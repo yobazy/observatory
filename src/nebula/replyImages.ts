@@ -2,6 +2,8 @@
 // option shows its own, and which two are a before and after. Kept free of
 // the app so its tests run under plain Node.
 
+import { fileHref } from "./fileLinks.ts";
+
 const EXT = "(?:png|jpe?g|gif|webp|svg|avif)";
 /** In order: a code span that's only a path (spaces and all, as a vault's or
  *  a render's file name often has), a Markdown image's address, and an
@@ -25,14 +27,17 @@ const decoded = (path: string) => {
  *  relative to the thread's checkout when it's in backticks or a Markdown
  *  image. One on the web isn't a file, so it isn't here. */
 export function imagesIn(text: string): string[] {
-  const out: string[] = [];
+  const out = new Set<string>();
   for (const m of text.matchAll(IMAGE)) {
-    // "`/a/one.png /a/two.png`" is two paths, "/Personal Projects/x.png" one.
-    if (m[1] !== undefined) out.push(...m[1].split(/\s+(?=~?\/)/));
-    else out.push(decoded(m[4] ?? m[2] ?? m[3]).replace(/^file:\/\/(?=\/)/i, ""));
+    // Only destinations are URL-encoded. A raw path may literally contain "%2F".
+    const href = m[2] ?? m[3];
+    const paths = m[1] !== undefined ? m[1].split(/\s+(?=(?:sandbox:|~)?\/)/i) : [href ?? m[4]];
+    for (const raw of paths) {
+      const path = /^sandbox:/i.test(raw) ? fileHref(raw)?.path : href ? decoded(raw).replace(/^file:\/\/(?=\/)/i, "") : raw;
+      if (path && !/^[a-z][a-z0-9+.-]*:/i.test(path)) out.add(path);
+    }
   }
-  const local = out.map((p) => p.replace(/^sandbox:(?=\/(?![\/\\]))/i, ""));
-  return [...new Set(local.filter((p) => !/^[a-z][a-z0-9+.-]*:/i.test(p)))];
+  return [...out];
 }
 
 /** `text` without the pictures it names, for where they're drawn beside it:

@@ -72,6 +72,7 @@ export function useActions<T extends { [k: string]: (...args: never[]) => unknow
 }
 
 export interface RowProps {
+  imagesOnly?: boolean;
   entry: Entry;
   agentId: string;
   root: string;
@@ -152,6 +153,10 @@ const NO_PICKS: Record<number, string> = {};
 /** One entry and what goes around it. */
 export const EntryRow = memo(function EntryRow(p: RowProps) {
   const e = p.entry;
+  const images = e.images?.length ? (
+    <div className="rd-reply"><Pictures paths={e.images} from={p.agentId} /></div>
+  ) : null;
+  if (p.imagesOnly) return images;
   return (
     <>
       {p.mark && (
@@ -175,10 +180,6 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
         ) : (
           <ReplyRow {...p} />
         )
-      ) : e.kind === "image" ? (
-        <div className="rd-reply" data-n={e.n}>
-          <Pictures paths={[e.text]} from={p.agentId} />
-        </div>
       ) : e.kind === "steps" ? (
         <StepsRow {...p} />
       ) : e.kind === "summary" ? (
@@ -188,6 +189,7 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
       ) : (
         <p className={`rd-note${p.fresh ? " is-new" : ""}`}>{p.plain ? "Stopped" : "Stopped by you"}</p>
       )}
+      {images}
       {p.files && <TurnFiles files={p.files} root={p.root} />}
       {p.prs && <OpenedPrs urls={p.prs} />}
       {p.answered && <AnsweredLines list={p.answered} />}

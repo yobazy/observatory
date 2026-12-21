@@ -181,3 +181,11 @@ test('an mcp tool is named by its server and its tool', () => {
   assert.equal(toolName('mcp__claude_ai_Gmail__send_message'), 'claude_ai_Gmail / send_message');
   assert.equal(toolName('Bash'), 'Bash');
 });
+
+test('polling picks up a tool image on the last entry without changing reply numbers', () => {
+  const entries = [e(0, 'you'), e(1, 'steps')];
+  const updated = merge(entries, [{ ...entries[1], images: ['/mnt/data/x.png'] }, e(2)], 0);
+  assert.deepEqual(updated[1].images, ['/mnt/data/x.png']);
+  assert.equal(updated[2].n, 2);
+  assert.equal(merge(updated, structuredClone(updated), 0), updated);
+});

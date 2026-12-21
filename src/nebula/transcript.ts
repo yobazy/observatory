@@ -53,11 +53,13 @@ export interface Entry {
   n: number;
   /** "summary": the CLI's recap of what came before, written when it
    *  compacted the conversation. Logged as your message, but you didn't type it. */
-  kind: "you" | "image" | "claude" | "steps" | "stopped" | "summary";
+  kind: "you" | "claude" | "steps" | "stopped" | "summary";
   text: string;
   /** Unix seconds. */
   at: number;
   steps: TStep[];
+  /** Tool results displayed immediately after this entry. */
+  images?: string[];
   /** What Claude thought before saying this or taking these steps, and for
    *  how long when the log's times say. */
   thought?: { text: string; secs: number | null };
@@ -128,6 +130,7 @@ export function merge(prev: Entry[], next: Entry[], dropped: number): Entry[] {
 export function sameEntry(a: Entry, b: Entry): boolean {
   if (a === b) return true;
   if (a.n !== b.n || a.kind !== b.kind || a.at !== b.at || a.text !== b.text || a.steps.length !== b.steps.length) return false;
+  if (a.images?.length !== b.images?.length || a.images?.some((path, i) => path !== b.images?.[i])) return false;
   if (a.thought?.text !== b.thought?.text || a.thought?.secs !== b.thought?.secs) return false;
   return a.steps.every((s, i) => {
     const t = b.steps[i];

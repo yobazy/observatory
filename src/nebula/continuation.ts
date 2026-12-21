@@ -99,8 +99,6 @@ function entryText(e: Entry): string | null {
       return e.text.trim() ? `You: ${clip(tidy(e.text), YOU_CHARS)}` : null;
     case "claude":
       return e.text.trim() ? `Agent: ${clip(tidy(e.text), SAID_CHARS)}` : null;
-    case "image":
-      return `Image: ${e.text}`;
     case "summary":
       return e.text.trim() ? `Recap of what came before: ${clip(tidy(e.text), YOU_CHARS)}` : null;
     case "stopped":
