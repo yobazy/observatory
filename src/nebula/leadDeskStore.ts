@@ -1,11 +1,10 @@
 // Each lead's desk as the app keeps it (leadDesk.ts reads it, leadWake.ts
 // decides what's held): the questions and the NOW line, so a transcript that
 // has dropped its oldest entries loses none; the lines held for its next
-// wake; whether it's been told of the desk; and what it did, for the log.
+// wake, to show; whether it's been told of the desk; and what it did, for the log.
 import { useSyncExternalStore } from "react";
 import { EMPTY_DESK, openQuestions, readDesk, type Desk, type DeskEntry, type DeskQuestion, wordingOf } from "./leadDesk.ts";
 import { deskRulesLine } from "./leadDeskRules.ts";
-import { hold } from "./leadWake.ts";
 
 /** One thing the lead did or was told, as its [observatory] line. */
 export interface DeskDid {
@@ -16,6 +15,8 @@ export interface DeskDid {
 
 export interface DeskRecord {
   desk: Desk;
+  /** Held for its next wake, as its shared record last had them
+   *  (leadBook.ts): shown here, never sent from here. */
   held: string[];
   did: DeskDid[];
   /** It knows the desk's lines: from its starting prompt, or sent since. */
@@ -43,7 +44,8 @@ function load(): All {
         : [];
       out[id] = {
         desk: { now: r.desk?.now && typeof r.desk.now.text === "string" && Array.isArray(r.desk.now.seq) ? r.desk.now : null, questions },
-        held: Array.isArray(r.held) ? r.held.filter((x) => typeof x === "string") : [],
+        // Other copies of the app may have sent what this one kept.
+        held: [],
         did: Array.isArray(r.did) ? r.did.filter((d) => d && typeof d.line === "string" && typeof d.at === "number") : [],
         told: r.told === true,
         sent: r.sent && typeof r.sent === "object" ? r.sent : {},
@@ -90,23 +92,14 @@ export function noteDesk(leadId: string, entries: readonly DeskEntry[] | null | 
   if (JSON.stringify(desk) !== JSON.stringify(was)) patch(leadId, { desk });
 }
 
-/** Hold lines for the lead's next wake. */
-export const holdLines = (leadId: string, lines: readonly string[]) => lines.length && patch(leadId, { held: hold(deskRecord(leadId).held, lines) });
-
-/** What goes to the lead ahead of the next thing it's sent: the desk's rules
- *  when it hasn't had them, and the held lines. */
-export function preamble(leadId: string): string[] {
-  const r = deskRecord(leadId);
-  return [...(r.told ? [] : [deskRulesLine()]), ...r.held];
+/** The lines held for the lead's next wake, as its record has them now. */
+export function showHeld(leadId: string, held: string[]) {
+  if (JSON.stringify(deskRecord(leadId).held) !== JSON.stringify(held)) patch(leadId, { held });
 }
 
-/** `lines` went: they're held no more. A line held since stays. */
-export function wentAlong(leadId: string, lines: readonly string[]) {
-  if (!lines.length) return;
-  const gone = new Set(lines);
-  const r = deskRecord(leadId);
-  patch(leadId, { held: r.held.filter((l) => !gone.has(l)), told: r.told || gone.has(deskRulesLine()) });
-}
+/** The desk's rules, for a lead that hasn't had them. */
+export const rulesOwed = (leadId: string): string[] => (deskRecord(leadId).told ? [] : [deskRulesLine()]);
+export const rulesTold = (leadId: string) => patch(leadId, { told: true });
 
 /** What the lead did, or you answered, for the desk's log. */
 export const noteDid = (leadId: string, lines: readonly string[], at = Date.now()) =>
@@ -116,7 +109,7 @@ export const noteDid = (leadId: string, lines: readonly string[], at = Date.now(
 export function handOver(from: string | undefined, to: string) {
   const r = from ? deskRecord(from) : NONE;
   // Its NOW line was the old session's; the new one says its own.
-  patch(to, { desk: { now: null, questions: r.desk.questions.filter((q) => !q.listed) }, did: r.did, held: r.held, told: true });
+  patch(to, { desk: { now: null, questions: r.desk.questions.filter((q) => !q.listed) }, did: r.did, told: true });
 }
 
 /** You said `words` to a question (null: that you don't follow it); undefined

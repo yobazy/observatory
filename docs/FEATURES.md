@@ -535,6 +535,13 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   that commit is merged. A PR labelled `hold` still merges, and the lead is told it was held. Drafts, and branches that merge through a queue, are left to you.
 - **Every action line gets an answer.** One the app can't read, one inside a code block that never
   closes, or one that a message from you or a change of level overtook is refused with the reason.
+- **Each action line runs once, whichever copy of the app is open.** What was carried out for a lead
+  is kept beside it on its own machine (`leads-…/` in the installed app's config folder), shared by
+  the installed app, Observatory Dev and Live. One copy acts for a lead at a time; when it goes,
+  another takes over within a minute. A turn is noted before anything in it runs, so when a copy dies
+  partway the lead hears which lines were in doubt, and none is run again. Held updates and your Yes
+  on an ASK go once too. A lead on another machine needs that machine's Observatory up to date: until
+  then its action lines wait.
 - **REMOVE** takes a worktree's name or its full path. When the app doesn't know that the work
   there merged, it asks GitHub: the commit checked out must be in main or in a merged PR's final
   head, with nothing uncommitted and no thread at work there.

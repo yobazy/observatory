@@ -97,6 +97,11 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
     byId(args.thread);
     return out;
   }
+  // What was carried out for a lead is kept where the lead runs (leadBook.ts).
+  if (cmd === "lead_record_read" || cmd === "lead_record_write") {
+    byId(args.lead);
+    return out;
+  }
   // A moment marked here, copied to the machine its task starts on
   // (moments.ts `sendMoment`): it goes where the project is.
   if (cmd === "receive_moment") {
