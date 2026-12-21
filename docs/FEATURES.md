@@ -155,10 +155,15 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **New shell** in the branch menu opens a terminal in that checkout. Rename a shell from
   its menu. For a linked Claude cloud session, the thread menu can open it in the browser
   or send it a message.
-- **Right-click a task** for the TUI's menu: follow-up prompt, restart, duplicate, rename,
-  archive, run or stop the dev server, open the worktree, delete. Observatory adds pin to top,
-  priority, tags, a color (a swatch before its name), **Move to project…**, which starts a
-  new thread in another project with a brief of this one, and **Continue with…** (below).
+- **Right-click a thread**, in any list of them, for its menu, in the order you'd use it: send
+  it a prompt or review its changes; mark it active (`A`), flag it (`F`) or pin it; rename,
+  duplicate or **Move to project…**, which starts a new thread in another project with a brief
+  of this one; then four submenus: **Label** (color, tags, priority), **Agent** (restart,
+  **Continue in another agent…** (below), how carefully it's checked), **Branch** (run or stop
+  the dev server, open the worktree, the branch note, delete the worktree) and **Copy** (name,
+  branch, path); then Archive, and Delete last. Its row is ringed while the menu is up. In the
+  open menu the arrows move (→ into a submenu, ← back out) and typing goes to the item that
+  starts with what you type.
 - **Continue with…**: when a thread stops at a usage limit or is flagged stuck, a line under its
   band offers to hand it to an agent from another CLI (another session of the same CLI shares
   its usage limit, so it isn't offered, and a CLI with a thread at its limit right now is greyed
