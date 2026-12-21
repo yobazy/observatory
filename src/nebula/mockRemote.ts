@@ -151,6 +151,9 @@ function known(p: string): { git: boolean } | null {
 }
 const inGit = (p: string | null): boolean => !!p && (!!known(p)?.git || inGit(parentOf(p)));
 
+let clones = 0;
+const cloning: Record<string, { at: number; path: string }> = {};
+
 /** Its projects' entries in nebula's settings, by repo. */
 const settings: Record<string, Record<string, string>> = {};
 
@@ -177,6 +180,27 @@ export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promi
       checkouts: rows.filter(([, g]) => g).map(([n]) => n),
     });
   }
+  // Where its checkouts came from: render-farm was never pushed anywhere.
+  if (cmd === "git_origin") return reply(nameOf(at) === "render-farm" ? null : `git@github.com:acme/${nameOf(at)}.git`, 0);
+  // A clone into its folders (RunOnField's Clone on pc): a few steps of
+  // progress, then the checkout is there.
+  if (cmd === "clone_start") {
+    const { parent, name } = args as Record<string, string>;
+    const id = `mock-clone-${++clones}`;
+    cloning[id] = { at: 0, path: `${trimmed(parent)}/${name}` };
+    return reply(id, 100);
+  }
+  if (cmd === "clone_poll") {
+    const job = cloning[args.id as string];
+    if (!job) return fail("No such clone.");
+    job.at += 1;
+    if (job.at < 5) return reply({ phase: "Receiving objects", percent: job.at * 20, done: false, path: null, error: null }, 100);
+    delete cloning[args.id as string];
+    const up = parentOf(job.path) ?? "/";
+    FOLDERS[up] = [...(FOLDERS[up] ?? []).filter(([n]) => n !== nameOf(job.path)), [nameOf(job.path), true]];
+    return reply({ phase: null, percent: 100, done: true, path: job.path, error: null }, 100);
+  }
+  if (cmd === "clone_cancel") return reply(null, 0);
   // Its nebula settings, where a project's permissions level is kept.
   if (cmd === "read_settings") return reply({ projects: structuredClone(settings) }, 0);
   if (cmd === "read_desktop_prefs") return reply({}, 0);

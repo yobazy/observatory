@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  cloneCommand,
+  cloneFrom,
   cloneFolder,
   defaultMachine,
   folderName,
@@ -9,7 +9,7 @@ import {
   pushHintSeen,
   rememberMachine,
   runOnChoices,
-  shellWord,
+  originLabel,
   suggestPush,
 } from '../src/nebula/runOn.ts';
 
@@ -114,12 +114,20 @@ test('a clone goes beside most of that machine\'s projects, else in its home fol
   assert.equal(folderName('/Users/dev/code/My Shop/'), 'My Shop');
 });
 
-test('the clone command uses gh for a GitHub repo, and quotes what a shell would split', () => {
-  assert.equal(cloneCommand('acme/shop', '/home/dev/code/shop'), 'gh repo clone acme/shop /home/dev/code/shop');
-  assert.equal(cloneCommand('acme/shop', '/home/dev/My Shop'), "gh repo clone acme/shop '/home/dev/My Shop'");
-  assert.equal(cloneCommand(null, '/home/dev/shop'), 'git clone <origin address> /home/dev/shop');
-  assert.equal(shellWord("it's"), "'it'\\''s'");
-  assert.equal(shellWord('$(rm -rf ~)'), "'$(rm -rf ~)'");
+test('a project is cloned from its origin when that is an address, and from nothing when it is a folder', () => {
+  assert.equal(cloneFrom('git@github.com:acme/shop.git'), 'git@github.com:acme/shop.git');
+  assert.equal(cloneFrom('https://github.com/acme/shop'), 'https://github.com/acme/shop');
+  assert.equal(cloneFrom('ssh://git@pc:2222/srv/shop.git'), 'ssh://git@pc:2222/srv/shop.git');
+  assert.equal(cloneFrom(null), null);
+  assert.equal(cloneFrom(''), null);
+  assert.equal(cloneFrom('/srv/mirror/shop.git'), null);
+  assert.equal(cloneFrom('../shop'), null);
+  assert.equal(cloneFrom('file:///srv/shop.git'), null);
+  assert.equal(cloneFrom('C:\\code\\shop'), null);
+  assert.equal(cloneFrom('--upload-pack=x'), null);
+  assert.equal(originLabel('git@github.com:acme/shop.git'), 'github.com/acme/shop');
+  assert.equal(originLabel('https://github.com/acme/shop.git'), 'github.com/acme/shop');
+  assert.equal(originLabel('ssh://git@pc:2222/srv/shop.git'), 'pc:2222/srv/shop');
 });
 
 test('push after turn is suggested once, for a project on both machines with it off somewhere', () => {

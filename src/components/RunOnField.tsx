@@ -9,22 +9,23 @@
 // point at a folder that's there), inline in the dialog rather than a second
 // one over it. Add existing folder… goes straight to that machine's folders,
 // as Orca's Browse folder goes straight to the picker.
-import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flash, getState, useAppState, type State } from "../nebula/store";
 import { machineList } from "../nebula/machines";
 import { IS_WEB } from "../web/platform";
 import { savePrefs } from "../nebula/theme";
-import { addProjectOn, homeFolderOn, retryHub } from "../nebula/hubs";
+import { addProjectOn, homeFolderOn, invokeOn, retryHub } from "../nebula/hubs";
 import { repoOn } from "../nebula/repoIds";
-import { pickFolderOn } from "../nebula/addProjectOps";
+import { cancelClone, inspectOn, pickFolderOn, pollClone, startClone } from "../nebula/addProjectOps";
+import { progressLine } from "../nebula/addSource";
 import { unreachableText, type HubLink } from "../nebula/remote";
 import { cardFor, draftCard, saveCard } from "../nebula/cards";
 import {
-  cloneCommand,
   cloneFolder,
+  cloneFrom,
   defaultMachine,
   folderName,
+  originLabel,
   pushHintSeen,
   rememberMachine,
   runOnChoices,
@@ -33,10 +34,10 @@ import {
 } from "../nebula/runOn";
 import { explain, isTrouble, stateLabel, type Health } from "../nebula/machineHealth";
 import { checkNow, useHealth } from "../web/machineWatch";
-import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../nebula/client";
 import type { Project } from "../nebula/types";
 import "./runOn.css";
+import "./addProject.css";
 
 /** New task's machine: opened from a checkout, that checkout's; else where
  *  the project ran last, or Settings' "New tasks run on" (runOn.ts). With it,
@@ -159,17 +160,27 @@ async function sameGitHubRepo(machine: string | null, folder: string, project: P
   return !!a && a.toLowerCase() === b?.toLowerCase();
 }
 
-/** "Not set up on pc": clone it there, or add a folder that's there. */
+/** "Not set up on pc": clone it there, or add a folder that's there. The
+ *  clone is Observatory's own (project_add/clone.rs), on that machine, from
+ *  the address the project's checkout was cloned from. */
 export function NotSetUp({ machine, project }: { machine: string | null; project: Project }) {
   const where = machine ?? "This Mac";
+  const here = getState().machineOf[project.id] ?? null;
+  const there = here ?? "This Mac";
   const name = folderName(project.repo_path);
   const [open, setOpen] = useState<"clone" | "folder" | null>(null);
   const [path, setPath] = useState("");
-  const [slug, setSlug] = useState<string | null>(null);
+  // What to clone from: undefined while asking, null when there's nothing,
+  // false when the machine with the project couldn't be asked.
+  const [source, setSource] = useState<string | null | false | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<{ phase: string | null; percent: number | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const browsing = useRef(false);
+  const job = useRef<string | null>(null);
+
+  // A clone still going stops when the dialog goes.
+  useEffect(() => () => void (job.current && cancelClone(machine, job.current).catch(() => {})), [machine]);
 
   async function cloneDest() {
     const theirs = Object.values(getState().projects)
@@ -178,14 +189,15 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
     return cloneFolder(theirs, await homeFolderOn(machine), name);
   }
 
-  // Where a clone would go, and the repo to clone, once either is opened.
+  // Where a clone would go, and where it comes from, once either is opened.
   useEffect(() => {
     if (!open) return;
     let live = true;
     void cloneDest().then((dest) => live && dest && setPath((p) => p || dest));
-    if (open === "clone" && slug === null) {
-      const ask = isPreview() ? Promise.resolve("acme/" + name) : invoke<string | null>("gh_repo_slug", { path: project.repo_path });
-      void ask.then((sl) => live && setSlug(sl ?? "")).catch(() => live && setSlug(""));
+    if (open === "clone" && source === undefined) {
+      const ask =
+        isPreview() && !here ? Promise.resolve(`git@github.com:acme/${name}.git`) : invokeOn<string | null>(here, "git_origin", { path: project.repo_path });
+      void ask.then((o) => live && setSource(cloneFrom(o))).catch(() => live && setSource(false));
     }
     return () => {
       live = false;
@@ -197,6 +209,9 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
     setBusy(true);
     setError(null);
     try {
+      const f = await inspectOn(machine, folder).catch(() => null);
+      if (f && !f.exists) return setError(`There's no folder at ${folder} on ${where}.`);
+      if (f && !f.inGitRepo) return setError(`${folder} on ${where} isn't a git checkout.`);
       await addProjectOn(machine, folder);
       // Copies are matched by their folder's name, else their GitHub repo
       // (remote.ts `twins`).
@@ -210,8 +225,44 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
     }
   }
 
+  /** Clone it into the folder written, on `machine`, then add that. */
+  async function clone() {
+    const dest = path.trim().replace(/\/+$/, "");
+    if (!source || busy) return;
+    if (!dest.startsWith("/")) return setError(`Write the folder's full path on ${where}, starting with /.`);
+    const parent = dest.replace(/\/[^/]*$/, "") || "/";
+    setBusy(true);
+    setError(null);
+    setProgress({ phase: null, percent: null });
+    try {
+      const id = await startClone(machine, source, parent, folderName(dest));
+      job.current = id;
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 300));
+        const s = await pollClone(machine, id);
+        if (!s.done) {
+          setProgress({ phase: s.phase, percent: s.percent });
+          continue;
+        }
+        job.current = null;
+        if (s.error || !s.path) throw new Error(s.error ?? "The clone didn't say where it went.");
+        setProgress(null);
+        setBusy(false);
+        return void (await add(s.path));
+      }
+    } catch (e) {
+      job.current = null;
+      setProgress(null);
+      setBusy(false);
+      const why = e instanceof Error ? e.message : String(e);
+      if (why !== "Clone cancelled.")
+        setError(/already exists/.test(why) ? `${why} If it's a copy of ${name}, use Add existing folder… instead.` : why);
+    }
+  }
+
   /** Pick it from that machine's folders, rather than typing its path. An
-   *  existing folder is added as it's picked; a clone's is only filled in. */
+   *  existing folder is added as it's picked; for a clone, the folder picked
+   *  is where its own folder goes. */
   async function browse(mode = open) {
     // Finding where to start asks that machine: a second click meanwhile
     // would open a second picker.
@@ -220,15 +271,15 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
     // Where a clone would go, when no path's there yet: beside its other projects.
     const from = path.trim() || (await cloneDest().catch(() => null)) || "";
     const start = from.startsWith("/") ? from.replace(/\/[^/]*\/*$/, "") : "";
-    const title = `Where ${name} is on ${where}`;
     const adds = mode === "folder";
+    const title = adds ? `Where ${name} is on ${where}` : `Where to clone ${name} on ${where}`;
     try {
       const picked = await pickFolderOn(machine, start || undefined, title, {
-        checkoutsLead: true,
+        checkoutsLead: adds,
         ...(adds && { action: (n: string) => `Add ${n} on ${where}` }),
       });
       if (!picked) return;
-      setPath(picked);
+      setPath(adds || folderName(picked) === name ? picked : `${picked.replace(/\/+$/, "")}/${name}`);
       setError(null);
       if (adds) await add(picked);
     } catch (e) {
@@ -238,20 +289,23 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
     }
   }
 
-  const command = cloneCommand(slug || null, path.trim() || `~/${name}`);
+  const cloning = open === "clone";
+  const canClone = cloning && !!source;
   return (
     <div className="run-on-setup" role="group" aria-label={`Not set up on ${where}`}>
       <p className="run-on-setup-head">
         <strong>Not set up on {where}</strong>
         <span>
-          <button type="button" className={`btn btn-sm${open === "clone" ? " is-on" : ""}`} onClick={() => setOpen("clone")}>
+          <button type="button" className={`btn btn-sm${cloning ? " is-on" : ""}`} onClick={() => setOpen("clone")} disabled={busy}>
             Clone on {where}
           </button>
           <button
             type="button"
             className={`btn btn-sm${open === "folder" ? " is-on" : ""}`}
+            disabled={busy}
             onClick={() => {
               setOpen("folder");
+              setError(null);
               void browse("folder");
             }}
           >
@@ -259,54 +313,60 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
           </button>
         </span>
       </p>
-      {open === "clone" && (
-        <>
-          <p className="dialog-note">
-            Observatory can't run a clone on {where} by itself yet. Run this in a terminal on {where}, then add the folder
-            below:
-          </p>
-          <div className="run-on-command">
-            <code>{slug === null ? "Looking up the repo…" : command}</code>
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={slug === null}
-              onClick={() =>
-                void writeClipboard(command).then(
-                  () => {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1500);
-                  },
-                  () => flash("Couldn't copy it: select the command and copy it by hand."),
-                )
-              }
-            >
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </div>
-        </>
+      {cloning && (
+        <p className="dialog-note">
+          {source === undefined ? (
+            `Looking up where ${name} comes from…`
+          ) : source ? (
+            <>
+              Clones <code>{originLabel(source)}</code> into this folder on {where}, then adds it:
+            </>
+          ) : source === null ? (
+            `${name} on ${there} has no remote to clone it from. Push it to GitHub from ${there} first, or use Add existing folder… for a copy ${where} already has.`
+          ) : (
+            `Couldn't ask ${there} where ${name} comes from. Try again once it's connected, or use Add existing folder….`
+          )}
+        </p>
       )}
-      {open && (
+      {(open === "folder" || canClone) && (
         <div className="run-on-folder">
           <input
             value={path}
-            onChange={(e) => setPath(e.target.value)}
+            disabled={busy}
+            onChange={(e) => {
+              setPath(e.target.value);
+              setError(null);
+            }}
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
               e.preventDefault();
               e.stopPropagation();
-              void add();
+              void (cloning ? clone() : add());
             }}
             placeholder={`The folder on ${where}, such as /home/you/code/${name}`}
-            aria-label={`Folder on ${where}`}
+            aria-label={cloning ? `Clone into this folder on ${where}` : `Folder on ${where}`}
             spellCheck={false}
           />
           <button type="button" className="btn btn-sm" onClick={() => void browse()} disabled={busy}>
             Browse…
           </button>
-          <button type="button" className="btn btn-sm" onClick={() => void add()} disabled={busy || !path.trim()}>
-            {busy ? "Adding…" : `Add on ${where}`}
-          </button>
+          {cloning ? (
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => void clone()} disabled={busy || !path.trim()}>
+              {progress ? "Cloning…" : busy ? "Adding…" : "Clone"}
+            </button>
+          ) : (
+            <button type="button" className="btn btn-sm" onClick={() => void add()} disabled={busy || !path.trim()}>
+              {busy ? "Adding…" : `Add on ${where}`}
+            </button>
+          )}
+        </div>
+      )}
+      {progress && (
+        <div className="add-progress" role="status">
+          <span className="add-progress-line">{progressLine(progress.phase, progress.percent)}</span>
+          <span className="add-bar">
+            <span className={`add-bar-fill${progress.percent == null ? " is-waiting" : ""}`} style={{ width: `${progress.percent ?? 100}%` }} />
+          </span>
         </div>
       )}
       {error && (
