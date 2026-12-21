@@ -1,0 +1,56 @@
+// Moving through a menu from the keyboard: the arrows skip what can't be
+// picked, and typing goes to the item that starts with what was typed, as
+// menus on a Mac do. Pure, so Menu.tsx and the tests share it.
+
+export interface KeyItem {
+  label: string;
+  /** Why it can't be picked; such an item is passed over. */
+  disabled?: string;
+}
+
+/** The next item that can be picked from `from`, going `dir`, round the ends.
+ *  `from` itself when nothing else can be. */
+export function step(items: KeyItem[], from: number, dir: 1 | -1): number {
+  const n = items.length;
+  for (let k = 1; k <= n; k++) {
+    const i = (((from + dir * k) % n) + n) % n;
+    if (!items[i].disabled) return i;
+  }
+  return from;
+}
+
+/** The first (`dir` 1) or last (`dir` -1) item that can be picked. */
+export function edge(items: KeyItem[], dir: 1 | -1): number {
+  return step(items, dir === 1 ? -1 : items.length, dir);
+}
+
+/** What has been typed into an open menu, and when its last letter came. */
+export interface Typed {
+  text: string;
+  at: number;
+}
+
+/** Letters typed this close together spell one word. */
+export const TYPE_GAP_MS = 700;
+
+/** `key` typed at `now` with `hover` highlighted: where the highlight goes.
+ *  Letters in quick succession spell the start of a label; one letter again
+ *  and again steps through the items that start with it. No match leaves
+ *  the highlight where it is. */
+export function typeAhead(items: KeyItem[], hover: number, typed: Typed | null, key: string, now: number): { hover: number; typed: Typed } {
+  const k = key.toLowerCase();
+  const fresh = !typed || now - typed.at > TYPE_GAP_MS;
+  const text = fresh ? k : typed.text + k;
+  const same = [...text].every((c) => c === k);
+  const want = same ? k : text;
+  const starts = (i: number) => !items[i].disabled && items[i].label.toLowerCase().startsWith(want);
+  // A word being spelled keeps the item it's on while it still fits; one
+  // letter repeated moves on from it.
+  const first = same ? 1 : 0;
+  const n = items.length;
+  for (let d = first; d < n + first; d++) {
+    const i = (((hover + d) % n) + n) % n;
+    if (starts(i)) return { hover: i, typed: { text, at: now } };
+  }
+  return { hover, typed: { text, at: now } };
+}

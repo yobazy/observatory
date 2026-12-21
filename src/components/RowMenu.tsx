@@ -15,6 +15,8 @@ import { selectAgent } from "./selectAgent";
 import { openReview } from "../nebula/diff";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { isActive, isFollowUp, isPinned, moveTask, setTaskPriority, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
+import { threadMenuItems, type ThreadAct, type ThreadFacts } from "../nebula/threadMenu";
+import { writeClipboard } from "../nebula/clipboard";
 import { priorityLabel } from "../nebula/priority";
 import { careDefaultLabel, careLabel, careOf } from "../nebula/care";
 import { threadCare } from "../nebula/threadCare";
@@ -110,34 +112,102 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = useCallback(() => setMenu(null), []);
 
+  /** A thread's menu: threadMenu.ts says which items and where, this says
+   *  what each does. */
   const agentItems = (a: Agent): MenuItem[] => {
     const s = getState();
     const wt = s.worktrees[a.worktree_id];
-    // Listed outside its project or on another page (the filter's threads, the
-    // Threads page), it goes to both.
-    const open = () => (setState({ view: "sessions" }), selectAgent(a));
-    const rename: MenuItem = {
-      label: "Rename",
-      run: () =>
+    const pins = (s.prefs.pinnedTasks?.[a.worktree_id] ?? []).filter((id) => s.agents[id] && !s.agents[id].archived);
+    const care = careOf(s.prefs, a.id);
+    const running = !!wt && !!runTerminal(s, wt.id)?.alive;
+    const facts: ThreadFacts = {
+      archived: a.archived,
+      cloud: !!a.cloud_session_id,
+      active: isActive(s, a),
+      flagged: isFollowUp(s, a.id),
+      pinned: isPinned(s, a),
+      otherPins: pins.length > 1 || (pins.length === 1 && pins[0] !== a.id),
+      checkout: wt
+        ? { branch: wt.branch, main: wt.is_main, machine: s.machineOf[wt.id] ?? null, running, hasNote: !!noteOf(s.prefs, wt.path) }
+        : null,
+      web: IS_WEB,
+      hasIssue: !!a.issue_url,
+      priority: priorityLabel(s.prefs.taskPriorities?.[a.id]) ?? null,
+      care: care ? careLabel(care) : `Default (${careDefaultLabel(threadCare(s, a.id).level)})`,
+    };
+    const copy = (what: string, text: string) =>
+      void writeClipboard(text).then(
+        () => flash(`Copied ${what}`),
+        (e) => flash(`Couldn't copy: ${errText(e)}`),
+      );
+    const acts: Record<ThreadAct, () => void> = {
+      // Listed outside its project or on another page (the filter's threads,
+      // the Threads page), it goes to both.
+      open: () => (setState({ view: "sessions" }), selectAgent(a)),
+      prompt: () =>
         setDialog({
           kind: "text",
-          title: "Rename task",
+          title: `Send ${a.name} a prompt`,
+          label: "Prompt",
+          initial: "",
+          multiline: true,
+          submit: "Send",
+          note: isIdle(a) ? undefined : `${a.name} is mid-turn: this waits in its queue and is sent when the turn ends.`,
+          onSubmit: async (text) => {
+            if ((await enqueue(a, text)) === "queued") flash(`Queued for ${a.name}`);
+          },
+        }),
+      review: () => wt && openReview(wt.id),
+      browser: () => void openLink(`https://claude.ai/code/${a.cloud_session_id}`),
+      cloudSend: () =>
+        setDialog({
+          kind: "text",
+          title: `Message ${a.name}`,
+          label: "Message",
+          initial: "",
+          multiline: true,
+          submit: "Send",
+          onSubmit: (message) => request("SendCloudMessage", { id: a.id, message }).then(() => {}),
+        }),
+      // Arranging it: the desktop app's own marks, kept in its prefs.
+      active: () => void attempt(toggleActive(a)),
+      flag: () => void attempt(toggleFlag(a)),
+      pin: () => void attempt(facts.pinned ? unpinTask(a) : moveTask(a, 0)),
+      unpinAll: () => void attempt(unpinAll(a.worktree_id)),
+      rename: () =>
+        setDialog({
+          kind: "text",
+          title: "Rename thread",
           label: "Name",
           initial: a.name,
           submit: "Rename",
           onSubmit: (name) => request("RenameAgent", { id: a.id, name }).then(() => {}),
+          alt: { label: "Name it for me", title: "A name from what it was asked and what it last said", onSubmit: () => autoRename(a) },
         }),
-    };
-    const autoName: MenuItem = { label: "Rename (auto)", run: () => void attempt(autoRename(a)) };
-    const duplicate: MenuItem = {
-      label: "Duplicate",
-      run: () => onDuplicate(a.worktree_id, { task: a.recent_prompts[0]?.text ?? "", kind: a.kind }),
-    };
-    const del: MenuItem = {
-      label: "Delete",
-      destructive: true,
-      separated: true,
+      duplicate: () => onDuplicate(a.worktree_id, { task: a.recent_prompts[0]?.text ?? "", kind: a.kind }),
+      move: () => void attempt(moveThread(a)),
+      color: () => setDialog({ kind: "task-color", agent: a }),
+      tags: () => setDialog({ kind: "thread-tags", agents: [a] }),
+      priority: () => setDialog({ kind: "priority", agent: a }),
+      care: () => setDialog({ kind: "care", agent: a }),
+      restart: () => void attempt(request("RestartAgent", { id: a.id })),
+      continue: () => setDialog({ kind: "continue", agent: a, ...(continueReason(s, loadStuck(), a) ?? { why: "asked" }) }),
       run: () =>
+        wt &&
+        void (running
+          ? attempt(stopRun(wt.id))
+          : startRun(wt.id).catch((e) => (e instanceof NoRunCommand ? setDialog({ kind: "run-setup", worktree: wt }) : flash(errText(e))))),
+      openWorktree: () => wt && void attempt(openWorktree(wt)),
+      note: () => wt && setDialog({ kind: "note", worktree: wt }),
+      issue: () => void openLink(a.issue_url!),
+      deleteWorktree: () => wt && confirmDeleteWorktree(wt, false),
+      copyName: () => copy("its name", a.name),
+      copyBranch: () => wt && copy("the branch name", wt.branch),
+      copyPath: () => wt && copy("the folder path", wt.path),
+      copyLink: () => void copyThreadLink(a),
+      archive: () => void attempt(request("ArchiveAgent", { id: a.id })),
+      unarchive: () => void attempt(request("UnarchiveAgent", { id: a.id })),
+      delete: () =>
         setDialog({
           kind: "confirm",
           title: `Delete ${a.name}?`,
@@ -146,137 +216,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
           onConfirm: () => request("DeleteAgent", { id: a.id }).then(() => {}),
         }),
     };
-    // Arranging it: the desktop app's own marks, kept in its prefs.
-    const level = priorityLabel(s.prefs.taskPriorities?.[a.id]);
-    const priority: MenuItem = {
-      label: level ? `Priority: ${level}…` : "Priority…",
-      run: () => setDialog({ kind: "priority", agent: a }),
-    };
-    const followUp: MenuItem = {
-      label: isFollowUp(s, a.id) ? "Clear flag" : "Flag for follow-up",
-      keys: "F",
-      separated: true,
-      run: () => void attempt(toggleFlag(a)),
-    };
-    const pins = (s.prefs.pinnedTasks?.[a.worktree_id] ?? []).filter((id) => s.agents[id] && !s.agents[id].archived);
-    const arrange: MenuItem[] = [
-      {
-        label: isActive(s, a) ? "Clear active mark" : "Mark active",
-        keys: "⇧⌘A",
-        separated: true,
-        run: () => void attempt(toggleActive(a)),
-      },
-      { ...followUp, separated: false },
-      isPinned(s, a)
-        ? { label: "Unpin", run: () => void attempt(unpinTask(a)) }
-        : { label: "Pin to top", run: () => void attempt(moveTask(a, 0)) },
-      ...(pins.length > 1 || (pins.length === 1 && pins[0] !== a.id)
-        ? [{ label: `Unpin all on ${wt?.branch ?? "this branch"}`, run: () => void attempt(unpinAll(a.worktree_id)) }]
-        : []),
-      { label: "Color…", run: () => setDialog({ kind: "task-color", agent: a }) },
-      { label: "Tags…", run: () => setDialog({ kind: "thread-tags", agents: [a] }) },
-      ...(wt ? [{ label: noteLabel(noteOf(s.prefs, wt.path)), run: () => setDialog({ kind: "note", worktree: wt }) }] : []),
-      priority,
-      { label: `Care: ${careOf(s.prefs, a.id) ? careLabel(careOf(s.prefs, a.id)) : `Default (${careDefaultLabel(threadCare(s, a.id).level)})`}…`, run: () => setDialog({ kind: "care", agent: a }) },
-    ];
-    const issue: MenuItem[] = a.issue_url ? [{ label: "Open issue", run: () => void openLink(a.issue_url!) }] : [];
-
-    if (a.archived) {
-      return [
-        { label: "Unarchive", run: () => void attempt(request("UnarchiveAgent", { id: a.id })) },
-        duplicate,
-        followUp,
-        { label: "Tags…", run: () => setDialog({ kind: "thread-tags", agents: [a] }) },
-        ...issue,
-        del,
-      ];
-    }
-    if (a.cloud_session_id) {
-      return [
-        { label: "Open in browser", run: () => void openLink(`https://claude.ai/code/${a.cloud_session_id}`) },
-        {
-          label: "Send to cloud session",
-          run: () =>
-            setDialog({
-              kind: "text",
-              title: `Message ${a.name}`,
-              label: "Message",
-              initial: "",
-              multiline: true,
-              submit: "Send",
-              onSubmit: (message) => request("SendCloudMessage", { id: a.id, message }).then(() => {}),
-            }),
-        },
-        duplicate,
-        rename,
-        autoName,
-        ...arrange,
-        { label: "Archive", separated: true, run: () => void attempt(request("ArchiveAgent", { id: a.id })) },
-        del,
-      ];
-    }
-
-    const items: MenuItem[] = [
-      { label: "Open", run: open },
-      {
-        label: "Follow-up prompt",
-        run: () =>
-          setDialog({
-            kind: "text",
-            title: `Follow up with ${a.name}`,
-            label: "Prompt",
-            initial: "",
-            multiline: true,
-            submit: "Send",
-            note: isIdle(a) ? undefined : `${a.name} is mid-turn: this waits in its queue and is sent when the turn ends.`,
-            onSubmit: async (text) => {
-              if ((await enqueue(a, text)) === "queued") flash(`Queued for ${a.name}`);
-            },
-          }),
-      },
-      { label: "Restart", run: () => void attempt(request("RestartAgent", { id: a.id })) },
-      duplicate,
-      { label: "Move to project…", run: () => void attempt(moveThread(a)) },
-      {
-        label: "Continue with…",
-        run: () => setDialog({ kind: "continue", agent: a, ...(continueReason(s, loadStuck(), a) ?? { why: "asked" }) }),
-      },
-      rename,
-      autoName,
-      ...(IS_WEB ? [{ label: "Copy link", run: () => void copyThreadLink(a) }] : []),
-      ...arrange,
-      { label: "Archive", separated: true, run: () => void attempt(request("ArchiveAgent", { id: a.id })) },
-    ];
-    if (wt) items.splice(2, 0, { label: "Review changes", run: () => openReview(wt.id) });
-    if (wt) {
-      const running = runTerminal(s, wt.id)?.alive;
-      items.push(
-        {
-          label: running ? "Stop run" : "Run",
-          separated: true,
-          run: () =>
-            void (running
-              ? attempt(stopRun(wt.id))
-              : startRun(wt.id).catch((e) =>
-                  e instanceof NoRunCommand ? setDialog({ kind: "run-setup", worktree: wt }) : flash(errText(e)),
-                )),
-        },
-        // Finder and the Open command are this Mac's: not for a checkout on pc (S44).
-        ...(IS_WEB || s.machineOf[wt.id] ? [] : [{ label: "Open", run: () => void attempt(openWorktree(wt)) }]),
-        ...issue,
-      );
-      if (!wt.is_main) {
-        items.push({
-          label: "Delete worktree",
-          destructive: true,
-          run: () => confirmDeleteWorktree(wt, false),
-        });
-      }
-    }
-    items.push(del);
-    // The checkout's Open and the session's Open would read alike: name the
-    // checkout's for what it opens.
-    return items.map((it, i) => (it.label === "Open" && i > 0 ? { ...it, label: "Open worktree" } : it));
+    return threadMenuItems(facts, (act) => acts[act]());
   };
 
   /** What outlives the checkout: its branch, or for one on no branch,
