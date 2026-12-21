@@ -24,6 +24,10 @@ export interface OfItem {
   fromReview: boolean;
   /** Its threads, the builder first: what archiving the row archives. */
   members: Agent[];
+  /** The thread its actions are for, as it is: the builder, or a review with none. */
+  lead: Agent;
+  /** The thread whose status it shows, as it is. */
+  shown: Agent;
 }
 
 /** Where a group's work stands, from the machine's world. */
@@ -53,7 +57,7 @@ type GroupsOf = (hostId: string) => ReadonlyMap<string, WorkGroup>;
 
 /** What to say of an item on a row that shows `shown`. */
 function said(m: HostWorld, groups: ReadonlyMap<string, WorkGroup>, item: WorkItem<Agent>, shown: Agent, prOf: PrOf): OfItem {
-  return { stage: hostStage(m.hostId, m.world, groups, item.group, prOf), fromReview: item.lead.id !== shown.id && item.group.reviewers.includes(shown.id), members: item.threads };
+  return { stage: hostStage(m.hostId, m.world, groups, item.group, prOf), fromReview: item.lead.id !== shown.id && item.group.reviewers.includes(shown.id), members: item.threads, lead: item.lead, shown };
 }
 
 /** Rows with each piece of work once, where its first thread stood. */
@@ -67,7 +71,7 @@ export function foldRows<T extends HostThread>(rows: readonly T[], machines: rea
         const agent = asOne(item);
         const of = (id: string) => mine.find((r) => r.agent.id === id)!;
         const first = Math.min(...item.threads.map((t) => at.get(of(t.id).key)!));
-        return { first, row: { ...of(agent.id), agent, item: said(m, groups, item, agent, prOf) } };
+        return { first, row: { ...of(agent.id), agent, item: said(m, groups, item, item.speaks, prOf) } };
       });
     })
     .sort((a, b) => a.first - b.first)

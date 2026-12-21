@@ -42,6 +42,8 @@ export interface PrReviewState {
   /** Its checks wait for a runner: how many runs are up to and including its
    *  own in the queue, 0 when that isn't known. Unset once they run. */
   runnerLine?: number;
+  /** Its last commit, ms; unset when GitHub couldn't be asked. */
+  committedAt?: number;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -73,6 +75,7 @@ export function foldReview(pr: Record<string, unknown>): PrReviewState {
         }))
         .filter((t) => t.id)
     : null;
+  const committed = Date.parse(str(obj(nodes(p.commits)[0]?.commit).committedDate));
   return {
     threads,
     autoMerge: !!pr.autoMergeRequest && typeof pr.autoMergeRequest === "object",
@@ -81,6 +84,7 @@ export function foldReview(pr: Record<string, unknown>): PrReviewState {
     queued: p.isInMergeQueue === true,
     nodeId: str(p.id),
     ...(p.comments ? { verdict: latestVerdict(nodes(p.comments)) } : {}),
+    ...(Number.isFinite(committed) ? { committedAt: committed } : {}),
     ...(typeof pr.runnerLine === "number" ? { runnerLine: pr.runnerLine } : {}),
   };
 }

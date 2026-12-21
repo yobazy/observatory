@@ -9,8 +9,8 @@
 import { memo, useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { dismissAway, useAwaySince } from "../nebula/away";
 import { archiveItem } from "../nebula/itemActions";
-import { itemOf, reviewsIn, stageIn, useItemFacts, type Item } from "../nebula/itemsNow";
-import { ItemLine, ReviewOpen } from "./StageLine";
+import { itemOf, reviewsIn, useItemFacts, type Item } from "../nebula/itemsNow";
+import { ItemLine, ReviewOpen, speaksUp } from "./StageLine";
 import { awayAgents, feedGroups, feedItems, feedTime, inboxFeed, type FeedGroupKey, type FeedKind } from "../nebula/inboxFeed";
 import { isAutoFollowUp, isFollowUp, followUpAgents, toggleFlag } from "../nebula/organize";
 import { isReminder, onReminders, remindersVersion } from "../nebula/reminders";
@@ -139,7 +139,7 @@ export function InboxFeed() {
       root: wt?.path ?? "",
       selected: item.threads.some((t) => sameSession(state.selectedSession, { Agent: t.id })),
       item,
-      staged: item.threads.length > 1 || !!stageIn(state, item),
+      staged: speaksUp(state, item),
       flagged,
       yourFlag: flagged && !isAutoFollowUp(state, agent.id),
       reminder: isReminder(agent.id, state.prefs.followUps?.[agent.id]),
@@ -245,6 +245,15 @@ const FeedItem = memo(function FeedItem({
   // Waiting, it opens what waits; else the work, at whatever in it asks.
   const open = kind === "waiting" ? agent : item.opens;
   const when = new Date(at).toLocaleString();
+  /** What the thread itself has to say. */
+  const own = failed ? (
+    <span className="feed-text is-bad">
+      <ToneMark tone="bad" />
+      Stopped
+    </span>
+  ) : (
+    <DidMarks agent={agent} root={root} />
+  );
   return (
     <li className={`feed-item has-review is-${kind}${edge}${answering ? " is-answering" : ""}`}>
       <button
@@ -290,14 +299,9 @@ const FeedItem = memo(function FeedItem({
             ) : agent.archived ? (
               <span className="feed-text is-quiet">Archived</span>
             ) : staged ? (
-              <ItemLine item={item} plain={null} />
-            ) : failed ? (
-              <span className="feed-text is-bad">
-                <ToneMark tone="bad" />
-                Stopped
-              </span>
+              <ItemLine item={item} plain={own} />
             ) : (
-              <DidMarks agent={agent} root={root} />
+              own
             )}
           </span>
         </span>

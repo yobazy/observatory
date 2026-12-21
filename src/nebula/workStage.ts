@@ -27,7 +27,7 @@ type Thread = { status: AgentStatus; status_changed_at: number };
 
 /** What a stage goes by of the pull request. */
 export type StagePull = Pick<PullRequest, "number" | "state" | "checks" | "failing" | "conflicts" | "review" | "threads"> &
-  Partial<Pick<PullRequest, "autoMerge" | "queued" | "verdict" | "runnerLine">>;
+  Partial<Pick<PullRequest, "autoMerge" | "queued" | "verdict" | "runnerLine" | "committedAt">>;
 
 export interface StageFacts {
   builder: Thread | null;
@@ -74,7 +74,13 @@ export function found(pr: StagePull): string | null {
   return `review left ${some(pr.threads.length, "comment")}`;
 }
 
-const passed = (pr: StagePull) => pr.review === "approved" || pr.verdict?.pass === true;
+/** Whether the work was passed as it is now: a pass older than its last commit
+ *  is of something else. Null when it isn't known when that was. */
+function passed(pr: StagePull, committed: number | undefined): boolean | null {
+  if (pr.review === "approved") return true;
+  if (pr.verdict?.pass !== true) return false;
+  return committed === undefined ? null : committed <= pr.verdict.at;
+}
 
 /** Where the work stands, or null when the app doesn't know enough to say
  *  (a branch with no pull request and nobody building on it). */
@@ -95,11 +101,13 @@ export function stageOf(f: StageFacts): StageNow | null {
 
   if (!pr) return building && (f.dirty || f.ahead || last) ? { stage: "building", words: "" } : null;
 
+  // GitHub's word on its last commit, or this checkout's when that's later.
+  const committed = pr.committedAt === undefined && f.committedAt === undefined ? undefined : Math.max(pr.committedAt ?? 0, f.committedAt ?? 0);
   const left = found(pr);
   if (left) {
     if (building) return { stage: "fixing", words: `${left}, fixing` };
     // Committed since: whether that settles it is the next review's to say.
-    const since = pr.verdict?.pass === false && (f.committedAt ?? 0) > pr.verdict.at;
+    const since = pr.verdict?.pass === false && (committed ?? 0) > pr.verdict.at;
     return { stage: "review", words: since ? "changed since its review" : left };
   }
   if (building && (pr.state === "draft" || f.dirty)) return { stage: "building", words: `#${pr.number} ${pr.state}` };
@@ -111,9 +119,12 @@ export function stageOf(f: StageFacts): StageNow | null {
   }
   if (pr.queued) return { stage: "checks", words: "in the merge queue" };
   const green = pr.checks === "passing";
-  if (passed(pr) && pr.state !== "draft") return green ? { stage: "checks", words: "all pass, ready to merge" } : { stage: "review", words: "passed, ready to merge" };
+  const ok = passed(pr, committed);
+  if (pr.verdict?.pass && ok === false && !building) return { stage: "review", words: "changed since its review" };
+  if (ok === null && green && pr.state !== "draft") return { stage: "checks", words: "all pass" };
+  if (ok && pr.state !== "draft") return green ? { stage: "checks", words: "all pass, ready to merge" } : { stage: "review", words: "passed, ready to merge" };
   if (building) return { stage: "building", words: `#${pr.number} ${pr.state}` };
   if (pr.state === "draft") return { stage: "building", words: `#${pr.number} draft, nobody on it now` };
-  if (f.reviewers.length) return { stage: "review", words: passed(pr) ? "passed" : pr.verdict === null ? "review finished, no verdict on the PR" : "review finished" };
+  if (f.reviewers.length) return { stage: "review", words: ok ? "passed" : pr.verdict === null ? "review finished, no verdict on the PR" : "review finished" };
   return { stage: "review", words: green ? "checks pass, not reviewed yet" : "not reviewed yet" };
 }

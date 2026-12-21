@@ -4,6 +4,7 @@
 // limit (S85's records) and the leads left out; each machine's best-scored
 // ideas; and the working threads' live lines, read off their terminals a
 // few at a time while the tab is on screen.
+import type { OfItem } from "@shared/nebula/hostItems";
 import { useIsFocused } from "expo-router";
 import { useFoldTasks, useItemPrs } from "./items";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -58,7 +59,7 @@ const LIVE_EVERY_MS = 6_000;
 
 /** The live line of the first few working threads, by threadKey, read one
  *  at a time while `on` (the tab on screen, the app in front). */
-export function useLiveLines(working: readonly Task[], on: boolean): Record<string, LiveLine> {
+export function useLiveLines(working: readonly (Task & { item?: OfItem })[], on: boolean): Record<string, LiveLine> {
   const [lines, setLines] = useState<Record<string, LiveLine>>({});
   const rows = useRef(working);
   rows.current = working;
@@ -67,7 +68,7 @@ export function useLiveLines(working: readonly Task[], on: boolean): Record<stri
     let live = true;
     let t: ReturnType<typeof setTimeout>;
     const pass = async () => {
-      const now = rows.current.filter((r) => r.agent.status === "running" && r.agent.alive).slice(0, LIVE_MAX);
+      const now = rows.current.map((r) => ({ ...r, agent: r.item?.shown ?? r.agent })).filter((r) => r.agent.status === "running" && r.agent.alive).slice(0, LIVE_MAX);
       for (const r of now) {
         if (!live) return;
         if (AppState.currentState !== "active") break;

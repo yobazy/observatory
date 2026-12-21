@@ -8,7 +8,7 @@ import { needsForce } from "../nebula/actions";
 import { ANSI } from "../nebula/pathtext";
 import { NoRunCommand, runTerminal, startRun, stopRun } from "../nebula/runs";
 import { flash, flashSetting, getState, setState } from "../nebula/store";
-import { archiveItem, wholeOf, wholeOfAll } from "../nebula/itemActions";
+import { archiveItem, busyIn, wholeOf, wholeOfAll } from "../nebula/itemActions";
 import type { Agent, AgentKind, TerminalTab, Worktree } from "../nebula/types";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { openLink, RunSetupDialog } from "./Run";
@@ -58,13 +58,17 @@ const tasks = (n: number) => `${n} ${n === 1 ? "task" : "tasks"}`;
 /** Archive (or unarchive) several tasks at once, saying how many failed. */
 export async function setArchived(picked: Agent[], archived: boolean) {
   // A row stands for all of its piece of work.
-  const agents = wholeOfAll(picked);
+  // One whose review is busy stays, unless you picked that review too.
+  const ids = new Set(picked.map((a) => a.id));
+  const stays = archived ? picked.filter((a) => busyIn(a) && !wholeOf(a).every((t) => ids.has(t.id))) : [];
+  const going = picked.filter((a) => !stays.includes(a));
+  const agents = wholeOfAll(going);
   const results = await Promise.allSettled(
     agents.map((a) => request(archived ? "ArchiveAgent" : "UnarchiveAgent", { id: a.id })),
   );
   const failed = results.filter((r) => r.status === "rejected");
   if (failed.length) flash(`Couldn't ${archived ? "archive" : "unarchive"} ${tasks(failed.length)}: ${errText((failed[0] as PromiseRejectedResult).reason)}`);
-  else flash(`${archived ? "Archived" : "Unarchived"} ${tasks(picked.length)}`);
+  else flash(`${archived ? "Archived" : "Unarchived"} ${tasks(going.length)}${stays.length ? `. ${stays[0].name}${stays.length > 1 ? ` and ${stays.length - 1} more stay` : " stays"}: a review there is busy` : ""}`);
 }
 
 /** Rename (auto): have Claude title the task from its prompts and the end

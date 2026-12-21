@@ -1,5 +1,5 @@
-import { itemOf, stageIn, useItemFacts } from "../nebula/itemsNow";
-import { ItemLine } from "./StageLine";
+import { itemOf, useItemFacts } from "../nebula/itemsNow";
+import { ItemLine, speaksUp } from "./StageLine";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { POP_EXIT, useExit } from "./useExit";
@@ -128,7 +128,7 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
 
   if (!agent) return null;
   const item = itemOf(state, agent);
-  const staged = item.threads.length > 1 || stageIn(state, item);
+  const staged = speaksUp(state, item);
   const wt = state.worktrees[agent.worktree_id];
   const project = projectOfWorktree(state, agent.worktree_id);
   const prompts = agent.recent_prompts;

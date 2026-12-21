@@ -45,7 +45,7 @@ test('on Stages, a review under way is In review; one that asks, or left somethi
   assert.deepEqual(card([b, thread('r', 'needs_feedback')]), ['needs', 'b', 'r', 1]);
   assert.deepEqual(card([b, thread('r', 'finished', { unseen: true })], ['r']), ['needs', 'b', 'r', 1]);
   // It only finished: the pull request has moved on, and nothing is asked.
-  assert.deepEqual(card([b, thread('r', 'finished', { unseen: true })]), ['ready', 'b', 'b', 1]);
+  assert.deepEqual(card([b, thread('r', 'finished', { unseen: true })]), ['ready', 'b', 'r', 1]);
   assert.deepEqual(card([thread('b', 'finished', { unseen: true }), thread('r', 'running')]), ['needs', 'b', 'b', 1]);
   assert.deepEqual(card([thread('b', 'running'), thread('r', 'finished')]), ['working', 'b', 'b', 1]);
   // Another worker's question isn't lost behind them.
@@ -86,10 +86,10 @@ test('the Inbox has one row for it, the most urgent, and says how many more', ()
 
 test('finished work closes whole: the review goes with its builder, and holds it while it has something for you', () => {
   const old = { status_changed_at: NOW - CLOSE_AFTER_MS };
-  const closes = (b, r, tones) => {
+  const closes = (b, r, tones, asks = false) => {
     const s = { loaded: true, agents: { b, r }, selectedSession: null, queue: {}, prefs: {} };
     const last = (NOW - CLOSE_AFTER_MS) / 1000;
-    return closable(s, NOW, (a) => (tones[a.id] === undefined ? null : { tone: tones[a.id], last }), { groups });
+    return closable(s, NOW, (a) => (tones[a.id] === undefined ? null : { tone: tones[a.id], last }), { groups, asks: () => asks });
   };
   const b = thread('b', 'finished', old);
   const r = thread('r', 'finished', { ...old, unseen: true });
@@ -97,6 +97,8 @@ test('finished work closes whole: the review goes with its builder, and holds it
   assert.deepEqual(closes(b, r, { b: 'done', r: 'wait' }), []);
   assert.deepEqual(closes(b, r, { b: 'done', r: null }), []);
   assert.deepEqual(closes(b, { ...r, unseen: false }, { b: 'done', r: null }), ['b', 'r']);
+  // You read it, and it asked you something you haven't answered, or that isn't known.
+  for (const asks of [true, null]) assert.deepEqual(closes(b, { ...r, unseen: false }, { b: 'done', r: null }, asks), []);
   // Its log not read: not known to be safe.
   assert.deepEqual(closes(b, { ...r, unseen: false }, { b: 'done' }), []);
   assert.deepEqual(closes(b, thread('r', 'needs_feedback', old), { b: 'done', r: 'done' }), []);
@@ -144,6 +146,9 @@ test('a project on the phone lists it once, with every thread archiving it takes
   const prOf = () => pr();
   const list = foldRows(groupThreads([{ hostId: 'pc', projectId: 'p' }], [m]), [m], () => hostGroups('pc', m.world, prOf), prOf);
   assert.deepEqual(list.map((r) => [r.agent.name, r.agent.status, r.item.members.map((t) => t.id)]).sort(), [['Cart Sync', 'running', ['b', 'r']], ['Cart Tests', 'running', ['w']]]);
+  // What the row's actions go to: each thread as it is, never one's id with the other's status.
+  const cart = list.find((r) => r.agent.name === 'Cart Sync').item;
+  assert.deepEqual([cart.lead.id, cart.lead.status, cart.shown.id, cart.shown.status], ['b', 'finished', 'r', 'running']);
   // The branch's pull request is told of the work it's about, not of the other.
   assert.deepEqual(list.map((r) => r.item.stage?.stage ?? null).sort(), ['review', null].sort());
 });

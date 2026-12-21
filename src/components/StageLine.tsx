@@ -80,6 +80,13 @@ export function ItemLine({ item, plain, bare }: { item: Item; plain: React.React
   return <>{plain}</>;
 }
 
+/** Whether ItemLine has something of its own to say of an item, rather than
+ *  what a thread on its own would. */
+export function speaksUp(state: ReturnType<typeof useAppState>, item: Item): boolean {
+  const ask = askLine(item);
+  return ask ? !!ask.from || ask.more > 0 : item.speaks !== item.lead || !!stageIn(state, item);
+}
+
 /** The unread dot of an item: any of its threads has a turn you haven't read. */
 export function ItemUnread({ item }: { item: Item }) {
   const unread = item.threads.find((t) => t.unseen);

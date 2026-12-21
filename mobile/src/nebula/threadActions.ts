@@ -2,6 +2,8 @@
 // what the web phone's ThreadSheet.tsx offers where the hub supports it from
 // a phone (its terminal, its changes and files, its pull request, a link,
 // Restart, Archive, Stop), and its settings (S95).
+import { threadKey } from "@shared/nebula/projectThreads";
+import { waitsOnYou } from "./decisions";
 import { Linking } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
@@ -28,6 +30,14 @@ async function act(what: string, run: () => Promise<unknown>) {
     haptic.warn();
     toast(errText(e));
   }
+}
+
+/** What archiving a whole row (S161) would cut short besides `agent`: a review
+ *  at work, or one that wants something of you. */
+function busyReview(hostId: string, agent: Agent, whole: Agent[] = []): string | null {
+  const rest = whole.filter((t) => t.id !== agent.id && !t.archived);
+  if (rest.some((t) => t.status === "needs_feedback" || (t.status === "terminated" && t.unseen) || waitsOnYou(threadKey(hostId, t.id)))) return "its review wants something of you";
+  return rest.some((t) => t.status === "running" || t.status === "fresh") ? "its review is still at work" : null;
 }
 
 export function threadActions(
@@ -57,6 +67,8 @@ export function threadActions(
           // Back at the tap: on a slow link you may have gone elsewhere by
           // the time it's done. A refusal says so in a toast.
           onPress: () => {
+            const busy = busyReview(hostId, agent, opts.whole);
+            if (busy) return toast(`${agent.name} stays: ${busy}`, 8_000, undefined, { label: "Archive anyway", run: () => void archiveThread(hostId, agent, opts.whole) });
             if (opts.here !== "list" && router.canGoBack()) router.back();
             void archiveThread(hostId, agent, opts.whole).then((ok) => ok && haptic.ok());
           },
@@ -65,7 +77,9 @@ export function threadActions(
     : [{ label: "Unarchive", onPress: () => void unarchiveThread(hostId, agent) }];
   // S95: rename it, its care, don't compact, don't auto-continue.
   manage.unshift({ label: "Settings", detail: "›", onPress: () => setTimeout(() => openThreadSettings(hostId, agent.id), 350) });
-  const stop: SheetAction[] =
-    live && agent.status === "running" ? [{ label: "Stop", destructive: true, onPress: () => void act(`Stopped ${agent.name}`, () => stopTurn(hostId, agent)) }] : [];
+  // Each of its threads at work, stopped by name: never the idle one for the other.
+  const stop: SheetAction[] = (opts.whole ?? [agent])
+    .filter((t) => !t.archived && t.status === "running")
+    .map((t) => ({ label: t.id === agent.id ? "Stop" : "Stop its review", destructive: true, onPress: () => void act(`Stopped ${t.name}`, () => stopTurn(hostId, t)) }));
   return [view, manage, stop];
 }

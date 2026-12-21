@@ -18,6 +18,7 @@ const REVIEW_QUERY: &str = "query($owner: String!, $repo: String!, $pr: Int!) {
     pullRequest(number: $pr) {
       id isInMergeQueue isMergeQueueEnabled
       comments(last: 30) { nodes { authorAssociation createdAt body } }
+      commits(last: 1) { nodes { commit { committedDate } } }
       reviewThreads(first: 100) {
         totalCount
         nodes {

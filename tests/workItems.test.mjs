@@ -60,7 +60,7 @@ test('a reviewer elsewhere belongs to the pull request it was asked about', () =
 });
 
 test('with no prompt kept, a title counts only beside another fact', () => {
-  const threads = [t('build', 1, 'Fix the cart'), t('rev', 5, null, { name: 'Review Cart Fix' })];
+  const threads = [t('build', 1, 'Fix the cart'), t('rev', 5, null, { name: 'Review Cart Fix PR' })];
   assert.deepEqual(grouped(threads), [['build', 'rev']]);
   assert.deepEqual(grouped(threads, { prOf: () => null }), [['build'], ['rev']]);
   assert.deepEqual(grouped(threads, { prOf: () => null, startedBy: (id) => (id === 'rev' ? 'build' : null) }), [['build', 'rev']]);
@@ -85,7 +85,7 @@ test('whichever thread needs you, the row says so and opens it', () => {
   // A review you haven't read marks the row; one that said something's left
   // opens, until the builder is at work on it again.
   const left = { open: () => true };
-  assert.deepEqual(row({}, { unseen: true }), ['build', 'build', 'rev', 'unread']);
+  assert.deepEqual(row({}, { unseen: true }), ['build', 'rev', 'rev', 'unread']);
   assert.deepEqual(row({}, { unseen: true }, left), ['build', 'rev', 'rev', 'asks']);
   assert.deepEqual(row({ status: 'running' }, { unseen: true }, left), ['build', 'rev', 'build', 'asks']);
   assert.deepEqual(row({ status: 'running', status_changed_at: 9 }, { unseen: true }, left), ['build', 'build', 'build', 'unread']);
@@ -105,4 +105,24 @@ test('the pull request is told of the item that was reviewed, else the first wor
   assert.equal(primary(two), 'build');
   assert.equal(primary([...two, t('rev', 9, REVIEW(12))]), 'tests');
   assert.equal(primary([]), undefined);
+});
+
+test('work that starts with the word review is work', () => {
+  for (const p of ['Review the onboarding flow and fix what is broken', 'Review queue: build it', 'Code review tooling: add a diff view', 'do a final review of the diff, then push', 'Review PR #12 (https://github.com/acme/shop/pull/12) and fix what you find', 'Review the changes and update the docs']) assert.equal(asksReview(p), false, p);
+  for (const p of ['Review PR #12 and merge it if it passes', 'Review the diff and add a comment with your verdict', 'Review this branch: read it, then say what to fix', 'Do a full review of the changes on this branch']) assert.equal(asksReview(p), true, p);
+});
+
+test('with its first prompt no longer kept, a builder stays one and a reviewer goes by its title', () => {
+  const many = (first) => [{ text: first, submitted_at: 50 }, ...Array.from({ length: 9 }, (_, i) => ({ text: 'go on', submitted_at: 51 + i }))];
+  const build = t('build', 1, null, { name: 'Cart Sync', recent_prompts: many(REVIEW(12)) });
+  const rev = t('rev', 5, null, { name: 'Review Cart Sync PR', recent_prompts: many('and the tests?') });
+  assert.deepEqual(grouped([build, rev]), [['build', 'rev']]);
+  assert.deepEqual(grouped([build, { ...rev, name: 'Review Panel' }]), [['build'], ['rev']]);
+});
+
+test('with the work read, a click reaches the review you haven\'t, unless it left nothing', () => {
+  const pair = [t('build', 1, 'Fix the cart'), t('rev', 5, REVIEW(12), { unseen: true })];
+  assert.equal(items(pair)[0].opens.id, 'rev');
+  assert.equal(items(pair, { settled: () => true })[0].opens.id, 'build');
+  assert.equal(items([{ ...pair[0], unseen: true }, pair[1]])[0].opens.id, 'build');
 });

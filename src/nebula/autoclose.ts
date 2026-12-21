@@ -37,6 +37,9 @@ export interface CloseOptions {
   /** Which threads are one piece of work (workItems.ts, S161): they close
    *  together, once none of them is kept. */
   groups?: ReadonlyMap<string, WorkGroup>;
+  /** Whether its last reply waits on you to decide something; null when
+   *  that hasn't been read. */
+  asks?: (a: Agent) => boolean | null;
 }
 
 /** Whether a thread is the kind whose log the app reads, at rest long
@@ -106,7 +109,7 @@ const openReviews = (s: CloseState, g: WorkGroup): Agent[] => g.reviewers.map((i
  *  it said it's safe to close, or you've read it and it left nothing open. */
 function goesWith(s: CloseState, a: Agent, now: number, r: Reading | null | undefined, o: CloseOptions): boolean {
   if (!mayClose(s, a, now, { ...o, after: 0 })) return false;
-  return readingAllows(a, r) || (!a.unseen && !!r && r.tone === null);
+  return readingAllows(a, r) || (!a.unseen && !!r && r.tone === null && o.asks?.(a) === false);
 }
 
 /** Every thread whose latest turn a sweep reads first: the candidates, and

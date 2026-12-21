@@ -29,7 +29,7 @@ test('in review: who is on it, and what happens when nobody is', () => {
   assert.equal(says({ reviewers: [th('finished'), th('running')], pr: pr({ verdict: FAIL }) }), 'review: second review under way');
   assert.equal(says({ reviewers: [th('needs_feedback')], pr: pr() }), 'review: its reviewer is waiting on you');
   assert.equal(says({ reviewers: [th('disconnected')], pr: pr() }), 'review: its reviewer was cut off');
-  assert.equal(says({ reviewers: [th('terminated', 100)], pr: pr({ verdict: PASS }) }), 'checks: all pass, ready to merge');
+  assert.equal(says({ reviewers: [th('terminated', 100)], pr: pr({ verdict: PASS, committedAt: 150 }) }), 'checks: all pass, ready to merge');
   assert.equal(says({ reviewers: [th('finished')], pr: pr() }), 'review: review finished, no verdict on the PR');
   assert.equal(says({ reviewers: [th('finished')], pr: pr({ verdict: undefined }) }), 'review: review finished');
   assert.equal(says({ pr: pr() }), 'review: checks pass, not reviewed yet');
@@ -45,7 +45,7 @@ test('fixing only while someone is on it', () => {
 });
 
 test('checks: running, waiting for the runner, failing, passed', () => {
-  const at = (over) => says({ reviewers: [th('finished')], pr: pr({ verdict: PASS, ...over }) });
+  const at = (over) => says({ reviewers: [th('finished')], pr: pr({ verdict: PASS, committedAt: 150, ...over }) });
   assert.equal(at({ checks: 'pending' }), 'checks: running');
   assert.equal(at({ checks: 'pending', runnerLine: 3 }), 'checks: waiting for the check runner, 3rd in line');
   assert.equal(at({ checks: 'pending', runnerLine: 0 }), 'checks: waiting for the check runner');
@@ -53,6 +53,11 @@ test('checks: running, waiting for the runner, failing, passed', () => {
   assert.equal(at({ checks: 'failing', failing: ['e2e', 'lint'] }), 'checks: 2 checks failing');
   assert.equal(at({ conflicts: true }), 'checks: has conflicts to settle');
   assert.equal(at({}), 'checks: all pass, ready to merge');
+  // Commits since the pass: nobody has reviewed those. Not known: not claimed.
+  assert.equal(at({ committedAt: 250 }), 'review: changed since its review');
+  assert.equal(says({ reviewers: [th('finished')], committedAt: 250, pr: pr({ verdict: PASS, committedAt: 150 }) }), 'review: changed since its review');
+  assert.equal(at({ committedAt: undefined }), 'checks: all pass');
+  assert.equal(foldPr({ number: 1, url: 'u', state: 'OPEN', review: { pullRequest: { commits: { nodes: [{ commit: { committedDate: '2026-12-21T10:00:00Z' } }] } } } }).committedAt, Date.UTC(2026, 11, 21, 10));
   assert.deepEqual([1, 2, 3, 4, 11, 12, 21].map(inLine), ['next in line', '2nd in line', '3rd in line', '4th in line', '11th in line', '12th in line', '21st in line']);
 });
 

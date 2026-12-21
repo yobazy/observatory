@@ -52,17 +52,23 @@ const PASTED = /<\/?pasted_content\b[^>]*>/g;
 const plain = (text: string) => text.replace(PASTED, " ").replace(/\s+/g, " ").trim();
 
 const KIND = "(?:fresh|final|second|third|new|independent|code|quick|careful|full|adversarial|break-in|read-only|another|one more|last)";
-/** "Review PR #12 …", "Please do a fresh review of …", "Re-review …". */
-const ASKS_REVIEW = new RegExp(`^(?:(?:please|now|can you|could you|then|also)[, ]+)*(?:(?:do|give|run|start) )?(?:(?:a|an|the|it|this) )?(?:${KIND}[, ]+)*(?:re-?)?review\\b`, "i");
+/** What a review is of: a pull request, or the work on a branch. "Review the
+ *  onboarding flow" and "Review queue: build it" ask for work. */
+const OF_WORK = "[^.:;\\n]{0,80}?(?:#\\d|\\bPRs?\\b|\\bpull requests?\\b|\\bdiffs?\\b|\\bbranch\\b|\\bcommits?\\b|\\bpatch\\b|\\bchanges?\\b)";
+/** "Review PR #12 …", "Please do a fresh review of the diff", "Re-review …". */
+const ASKS_REVIEW = new RegExp(`^(?:(?:please|now|can you|could you|then|also)[, ]+)*(?:(?:do|give|run|start) )?(?:(?:a|an|the|it|this) )?(?:${KIND}[, ]+)*(?:re-?)?review\\b${OF_WORK}`, "i");
 /** "You are the reviewer for PR #12". */
 const IS_REVIEWER = new RegExp(`^(?:you are|you['’]re|act as|as) (?:a|an|the|another)? ?(?:${KIND}[, ]+)*reviewer\\b`, "i");
 /** Going through what a review said is the builder's job, not a review. */
 const ANSWERS_REVIEW = /^[^.:]{0,40}\breview (?:the |these |those |my |its |all |open |every )*(?:comments?|feedback|threads?|findings|notes)\b/i;
+/** So is a review with work to do after it, in the same breath. */
+const THEN_WORKS = /^[^.:;\n]*\b(?:and|then) (?:then )?(?:fix|implement|build|add|change|address|update|push|commit|finish)\b(?! (?:a |your |the )?(?:comments?|verdict|review)\b)/i;
 
-/** Whether a prompt asks for a review of someone's work. */
+/** Whether a prompt asks for a review of someone's work. When it could as
+ *  well be work, it isn't one: a row too many hides nothing. */
 export function asksReview(prompt: string): boolean {
-  const text = plain(prompt);
-  return (ASKS_REVIEW.test(text) || IS_REVIEWER.test(text)) && !ANSWERS_REVIEW.test(text);
+  const text = plain(prompt.replace(/https?:\/\/\S+/g, " ")).replace(/\( *\)?/g, " ").replace(/\s+/g, " ");
+  return (ASKS_REVIEW.test(text) || IS_REVIEWER.test(text)) && !ANSWERS_REVIEW.test(text) && !THEN_WORKS.test(text);
 }
 
 /** The pull request a review prompt is about: the first one it names. */
@@ -72,9 +78,13 @@ export function prAsked(prompt: string): number | null {
 }
 
 const REVIEW_TITLE = /^(?:fresh |final |second |code )*(?:re-?)?review(?:er|ing)?\b/i;
+/** "Review PR #12", "Review Low Stock PR", "Reviewer": not "Review Panel". */
+const REVIEW_OF_PR = /^(?:fresh |final |second |code )*(?:re-?)?review(?:er|ing)?(?:$|.*(?:#\d|\bPR\b|\bpull request\b))/i;
 
-/** What a thread was first asked, as far as nebula keeps its prompts. */
-const brief = (t: WorkThread) => t.recent_prompts[0]?.text ?? null;
+/** nebula keeps this many of a thread's prompts, the newest. */
+const PROMPTS_KEPT = 10;
+/** What a thread was first asked; null when nebula no longer has it. */
+const brief = (t: WorkThread) => (t.recent_prompts.length < PROMPTS_KEPT ? (t.recent_prompts[0]?.text ?? null) : null);
 
 /** When a thread started: from its id, else its first prompt; null when
  *  neither says. */
@@ -89,11 +99,12 @@ function after(t: WorkThread, b: WorkThread): boolean {
 
 /** Whether a thread was started to review: by what it was asked. With no
  *  prompt to read, by its title, and then only when another thread started
- *  it or there's a pull request there to review. */
+ *  it, or it names a pull request and there's one there to review. */
 function reviews(t: WorkThread, f: WorkFacts): boolean {
   const asked = brief(t);
   if (asked !== null) return asksReview(asked);
-  return REVIEW_TITLE.test(t.name.trim()) && (!!f.startedBy?.(t.id) || f.prOf(t.worktree_id) !== null);
+  const name = t.name.trim();
+  return f.startedBy?.(t.id) ? REVIEW_TITLE.test(name) : REVIEW_OF_PR.test(name) && f.prOf(t.worktree_id) !== null;
 }
 
 // ---- the rule ----
@@ -181,6 +192,8 @@ export interface AskFacts {
   asks?: (id: string) => boolean;
   /** Its last reply said to keep it open (🟠, 🔴): something's left to do. */
   open?: (id: string) => boolean;
+  /** Its last reply said it's safe to close (✅): nothing in it for you. */
+  settled?: (id: string) => boolean;
 }
 
 /** What a thread asks, by the app's facts. `reviews` is the builder whose
@@ -213,7 +226,8 @@ export interface WorkItem<T extends ItemThread = WorkThread> {
   asks: { thread: T; ask: Ask }[];
   /** The thread the row's status and the counts go by. */
   speaks: T;
-  /** The thread a click opens: the one that asked, else its title's. */
+  /** The thread a click opens: the one that asked, else its title's, else
+   *  (that one read) a review you haven't. */
   opens: T;
 }
 
@@ -249,7 +263,9 @@ export function itemsOf<T extends ItemThread>(list: readonly T[], groups: Readon
       const n = loudness(h.thread, h.ask);
       if (n < best) [speaks, best] = [h.thread, n];
     }
-    const asked = asks.find((a) => a.ask !== "unread");
+    // What asked, else the work; or, with that read, a review that wasn't,
+    // unless it left nothing for you (then opening the work reads it).
+    const asked = asks.find((a) => a.ask !== "unread") ?? (lead.unseen || lead.status === "running" ? undefined : asks.filter((a) => !f.settled?.(a.thread.id)).at(-1));
     return { key: group.key, group, lead, builder, reviewers, threads, asks, speaks, opens: asked?.thread ?? lead };
   });
 }

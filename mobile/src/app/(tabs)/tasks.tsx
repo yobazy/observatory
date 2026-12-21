@@ -292,7 +292,7 @@ export default function TasksTab() {
       <Sheet
         open={!!held}
         title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
-        groups={held ? threadActions(held.hostId, held.agent, { here: "list", whole: held.item?.members, machine: hosts.find((h) => h.id === held.hostId)?.machine ?? held.hostName }) : []}
+        groups={held ? threadActions(held.hostId, held.item?.lead ?? held.agent, { here: "list", whole: held.item?.members, machine: hosts.find((h) => h.id === held.hostId)?.machine ?? held.hostName }) : []}
         onClose={() => setHeld(null)}
       />
     </View>

@@ -8,11 +8,11 @@ import { prTone, prWord, type StageCard } from "../nebula/stages";
 import { relativeTime } from "../nebula/status";
 import { setState, useAppState, type State } from "../nebula/store";
 import type { Agent } from "../nebula/types";
-import { itemOf, stageIn } from "../nebula/itemsNow";
+import { itemOf } from "../nebula/itemsNow";
 import { DeskLeft } from "./DeskLeft";
 import { selectAgent } from "./selectAgent";
 import { Group } from "./Group";
-import { ItemLine, ReviewOpen } from "./StageLine";
+import { ItemLine, ReviewOpen, speaksUp } from "./StageLine";
 import { AgentDot } from "./StatusDot";
 import { ThreadPlate } from "./Plate";
 
@@ -60,7 +60,7 @@ export function DeskWork({ projectId, work, lead }: { projectId: string; work: W
             {(shown) =>
               shown.map((r) => {
                 const item = r.agent && agents[r.agent.id] ? itemOf(state, agents[r.agent.id]) : null;
-                const staged = item && (item.threads.length > 1 || stageIn(state, item));
+                const staged = item && speaksUp(state, item);
                 return (
                 <div key={r.key} className="has-review">
                 <button type="button" className="desk-row" onClick={() => (r.agent ? selectAgent(r.agent) : r.card && openCard(r.card, agents))} title={`Open ${r.title}`}>

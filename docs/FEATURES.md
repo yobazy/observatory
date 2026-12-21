@@ -243,8 +243,9 @@ search, ⌘K and the phone.
 - **If either one needs you, the row does.** It says "from its review" when that's who is asking,
   and a click opens the thread that asked.
 - **Counts are of work, not threads.** "2 working" is two pieces of work.
-- **Archive, Close and Done take the whole row**, with one Undo. A review you opened by itself is
-  archived by itself.
+- **Archive, Close and Done take the whole row**, with one Undo. If a
+  review in it is still at work or wants you, the row stays and says so, with **Archive anyway**. A
+  review you opened by itself is archived by itself.
 - **A second thread working on the same branch keeps its own row.**
 - The stage comes from the threads, the pull request, its checks and the review's verdict on GitHub.
   When the app can't tell, it leaves the stage out.

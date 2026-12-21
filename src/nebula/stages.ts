@@ -140,8 +140,8 @@ export function stageCards(i: StageInput): StageCard[] {
       const threads = byWorktree.get(wt.id) ?? [];
       const items = itemsOf(threads, i.groups ?? new Map(), i.asks).sort((a, b) => urgencyOf(a) - urgencyOf(b) || changedAt(b) - changedAt(a));
       const top = items[0];
-      const building = !!top?.threads.some((t) => t.status === "running" && !top.group.reviewers.includes(t.id));
-      const reviewing = !!top?.threads.some((t) => t.status === "running") && !building;
+      const building = items.some((x) => x.threads.some((t) => t.status === "running" && !x.group.reviewers.includes(t.id)));
+      const reviewing = !building && threads.some((t) => t.status === "running");
       const pr = i.prs[wt.id] ?? null;
       const since = Math.max(i.lastCommit[wt.id] ?? 0, ...threads.map((t) => t.status_changed_at));
       const quiet = since > 0 && i.now - since >= i.staleMs;

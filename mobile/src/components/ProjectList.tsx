@@ -25,7 +25,6 @@ import { layoutNext, useLayoutOnChange } from "@/lib/motion";
 import { useIsFocused } from "expo-router";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
-import type { Agent } from "@shared/nebula/types";
 import { groupThreads, type HostThread } from "@shared/nebula/projectThreads";
 import { setApp, useApp } from "@/nebula/store";
 import { conn, errText, refreshHost } from "@/nebula/client";
@@ -411,7 +410,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
       <Sheet
         open={!!held}
         title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
-        groups={held ? threadActions(held.hostId, held.agent as Agent, { here: "list", whole: held.item.members, machine: machineName(held.hostId) }) : []}
+        groups={held ? threadActions(held.hostId, held.item.lead, { here: "list", whole: held.item.members, machine: machineName(held.hostId) }) : []}
         onClose={() => setHeld(null)}
       />
     </>

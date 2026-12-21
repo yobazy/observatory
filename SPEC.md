@@ -2355,13 +2355,13 @@ Type: feature · Risk: medium (a row could hide a thread that needs you) · Bloc
 As a user, I want one piece of work to be one row, so that a builder and its reviewer don't read as two jobs.
 
 Notes:
-- One rule, `workItems.ts`, for the desktop and the phone. A reviewer is a thread whose first prompt asks for a review. It belongs to the pull request that prompt names, else to the thread that started it, else to its branch. Its title counts only when no prompt is kept, and then only beside another fact.
+- One rule, `workItems.ts`, for the desktop and the phone. A reviewer is a thread whose first prompt asks for a review of a pull request, a diff or a branch, with no other work in the same breath. When it could be either, it's work and keeps its own row. It belongs to the pull request that prompt names, else to the thread that started it, else to its branch. Its title counts only when its first prompt isn't kept (nebula keeps ten), and then only beside another fact.
 - Several reviewers join the same row. A second real worker on the branch keeps its own. Reviewers with no builder left are one row of their own. The main checkout is never grouped.
 - The threads themselves aren't changed. Opening either directly still works, and ⌘[ still goes between the two.
 - What needs you wins the row: waiting on you, then failed, then at work, then a reply that leaves you something, then cut off, then unread. The row says when it's from the review, and a click opens the thread that asked.
 - A review that ended ✅ and that you haven't read is marked read when you open its builder: it left nothing for you.
 - Counts, dots, plates, badges and the tray count rows, not threads. ⌘J still visits every thread that waits.
-- Archive, Close, Done and the daily auto-close act on the whole row, with one Undo. A review opened by itself archives by itself. Auto-close waits while a review hasn't been read or left something.
+- Archive, Close, Done and the daily auto-close act on the whole row, with one Undo. A review opened by itself archives by itself. While a review in it is at work or wants something of you, the row stays and says why, with Archive anyway. Auto-close waits while a review hasn't been read or left something.
 
 Acceptance criteria:
 - Given a builder and one or more reviewers, then they are one group; given two workers, a reviewer elsewhere, one asked about several pull requests, or one with no builder left, then each goes where the notes say (unit tests on `workGroups()`).
@@ -2376,7 +2376,7 @@ As a user, I want to see where a piece of work is, so that I don't open two thre
 
 Notes:
 - Building, In review, Fixing, Checks, Merged, Cleared, with a few words of what's happening there: "review found 1 problem, fixing", "waiting for the check runner, 3rd in line".
-- `workStage.ts` decides from facts only: the threads' statuses, the pull request, its checks, its open comments, and a verdict comment by someone who can write to the repo. Never from what a thread says of itself. What isn't known isn't said: no pull request read, no stage.
+- `workStage.ts` decides from facts only: the threads' statuses, the pull request, its checks, its open comments, and a verdict comment by someone who can write to the repo. Never from what a thread says of itself. A pass older than the last commit doesn't count as one. What isn't known isn't said: no pull request read, no stage.
 - The place in line is GitHub's queue of runs for the repo, asked only while a check waits for a runner.
 - The stage line is grey. Only a row that needs you is coloured, as before.
 

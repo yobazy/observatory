@@ -63,6 +63,10 @@ export const ASK_FACTS: AskFacts = {
     const tone = a && verdictOf(a)?.tone;
     return tone === "wait" || tone === "bad";
   },
+  settled: (id) => {
+    const a = getState().agents[id];
+    return !!a && verdictOf(a)?.tone === "done" && asksNow(a) !== true;
+  },
 };
 
 /** `list` as items, each where its first thread stood, holding only the
