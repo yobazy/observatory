@@ -25,7 +25,14 @@ export interface Showable {
  *  isn't absolute is found from `root`, the thread's checkout. Asked again
  *  when that machine comes back. */
 export function useShowable(paths: string[], from: string, root: string | null = null): Showable[] {
-  const [ready, setReady] = useState<Showable[]>([]);
+  return useShown(paths, from, root).ready;
+}
+
+/** useShowable's, and whether the asking is done: until it is, one not
+ *  among `ready` may still come. */
+export function useShown(paths: string[], from: string, root: string | null = null): { ready: Showable[]; settled: boolean } {
+  const key = paths.join("\n");
+  const [got, setGot] = useState<{ key: string; ready: Showable[] }>({ key: "", ready: [] });
   const link = useStore((s) => s.hubs[s.machineOf[from] ?? ""]?.state);
   useEffect(() => {
     let live = true;
@@ -38,14 +45,14 @@ export function useShowable(paths: string[], from: string, root: string | null =
           }),
         ),
       )
-      .then((got) => {
-        if (live) setReady(got.filter((p): p is Showable => !!p));
+      .then((found) => {
+        if (live) setGot({ key, ready: found.filter((p): p is Showable => !!p) });
       });
     return () => {
       live = false;
     };
-  }, [paths.join("\n"), from, root, link]);
-  return ready;
+  }, [key, from, root, link]);
+  return { ready: got.ready, settled: got.key === key };
 }
 
 /** Each path as an absolute one; null for a relative one that isn't there. */
