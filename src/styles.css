@@ -826,8 +826,20 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   flex: none;
   white-space: nowrap;
 }
-.side-row-sub > .project-dot {
-  margin-right: 0;
+/* The project a thread is in, where it's listed outside it. */
+.row-project {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text);
+}
+.row-project > span:last-child,
+.band-project > span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .side-row-sub.is-error {
   color: var(--st-error);
@@ -1762,10 +1774,25 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   text-overflow: ellipsis;
   color: var(--faint);
 }
-/* On the desktop the band keeps to the name and its status: where the
-   thread is shows in the sidebar, and on hover over its name or plate. */
-.app:not(.is-phone) .thread-band .band-where {
-  display: none;
+/* On the desktop, its project alone, which goes to it in the list; the
+   branch shows on hover. */
+.band-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 20ch;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  transition: color var(--t-micro) var(--ease-smooth);
+}
+.band-project:hover {
+  background: var(--shade-hover);
+  color: var(--text);
 }
 /* Its status and tags show whole; the name gives way for them. */
 .app:not(.is-phone) .thread-band .pane-meta {
@@ -1902,6 +1929,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 /* Short of room, the band drops what's said elsewhere; its rare actions
    are in its "…" either way. */
 @container band (max-width: 860px) {
+  .band-project,
   .band-where,
   .band-wide {
     display: none;

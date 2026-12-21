@@ -109,6 +109,7 @@ import { MarkupHost } from "./components/Markup";
 import { Palette, type PaletteContext } from "./components/Palette";
 import { CornerPet } from "./components/CornerPet";
 import { doDeps } from "./components/doActions";
+import { useListForAsk } from "./components/showInList";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
 
@@ -308,6 +309,7 @@ export default function App() {
     },
     [hideProjects, setHideProjects],
   );
+  useListForAsk(() => showPage("threads"));
   const openMap = useCallback(() => {
     if (getState().view === "sessions") return toggleMap();
     setState({ view: "sessions" });
