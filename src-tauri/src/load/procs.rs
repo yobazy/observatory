@@ -184,7 +184,10 @@ mod system {
             .filter_map(|pid| {
                 let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
                 let (_, ppid, _, started) = parse_stat(&stat)?;
-                (ppid == parent).then_some((pid, started_ms(&started)?))
+                if ppid != parent {
+                    return None;
+                }
+                Some((pid, started_ms(&started)?))
             })
             .collect()
     }

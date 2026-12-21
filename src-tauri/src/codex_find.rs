@@ -43,8 +43,9 @@ pub(crate) struct Opened {
     /// that conversation's rollout and starts none; `Some(None)` is a resume
     /// whose id its arguments don't give.
     pub resumed: Option<Option<String>>,
-    /// When the other Codex processes working in its folder started: a
-    /// plain terminal's, or another thread's nebula hasn't told of yet.
+    /// When the other processes working in its folder started: any of them
+    /// could be a Codex (a plain terminal's, or another thread's nebula
+    /// hasn't told of yet), so one near a rollout leaves it a guess.
     pub others: Vec<i64>,
 }
 
