@@ -9,13 +9,15 @@ use crate::gh::{gh, merge_method};
 use std::path::{Path, PathBuf};
 
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/main/github/client/fetch/pr-review-threads-query.ts
-/// Threads and merge settings in one round trip. A thread's first comments
+/// Threads, comments (a review's verdict is one, prVerdict.ts) and merge
+/// settings in one round trip. A thread's first comments
 /// are what it asks; later replies are the conversation under it.
 const REVIEW_QUERY: &str = "query($owner: String!, $repo: String!, $pr: Int!) {
   repository(owner: $owner, name: $repo) {
     autoMergeAllowed
     pullRequest(number: $pr) {
       id isInMergeQueue isMergeQueueEnabled
+      comments(last: 30) { nodes { authorAssociation createdAt body } }
       reviewThreads(first: 100) {
         totalCount
         nodes {
@@ -87,6 +89,51 @@ pub(crate) fn review_state(dir: &Path, url: &str, number: u64) -> Option<serde_j
     )
     .ok()?;
     repository_of(&answer)
+}
+
+/// Whether every check still to finish is waiting for a runner to take it.
+fn waits_for_runner(pr: &serde_json::Value) -> bool {
+    let words = |c: &serde_json::Value| c["status"].as_str().unwrap_or_default().to_string();
+    let open: Vec<String> = pr["statusCheckRollup"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(words)
+        .filter(|w| !w.is_empty() && w != "COMPLETED")
+        .collect();
+    !open.is_empty() && open.iter().all(|w| w == "QUEUED")
+}
+
+/// Where the run of commit `head` stands among the repo's queued runs, the
+/// oldest first: 1 is next. 0 when it isn't among them.
+fn place_in_line(answer: &serde_json::Value, head: &str) -> u64 {
+    let runs = answer["workflow_runs"].as_array();
+    let mut runs: Vec<(&str, &str)> = runs
+        .into_iter()
+        .flatten()
+        .filter_map(|r| Some((r["created_at"].as_str()?, r["head_sha"].as_str()?)))
+        .collect();
+    runs.sort_unstable();
+    let at = runs.iter().position(|(_, sha)| *sha == head);
+    at.map_or(0, |i| i as u64 + 1)
+}
+
+/// How far down the runner's queue an open pull request's checks are, or None
+/// when they aren't waiting for one.
+pub(super) fn runner_line(dir: &Path, pr: &serde_json::Value) -> Option<u64> {
+    if !waits_for_runner(pr) {
+        return None;
+    }
+    let (host, owner, repo) = pr_repo(pr["url"].as_str()?)?;
+    let route = format!("repos/{owner}/{repo}/actions/runs?status=queued&per_page=100");
+    let answer = gh(dir, &["api", "--hostname", &host, &route])
+        .ok()
+        .and_then(|out| serde_json::from_str(&out).ok())
+        .unwrap_or_default();
+    Some(place_in_line(
+        &answer,
+        pr["headRefOid"].as_str().unwrap_or_default(),
+    ))
 }
 
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/main/github/client/merge/pr-auto-merge.ts
@@ -291,6 +338,29 @@ mod tests {
         assert_eq!(pr_repo("http://github.com/acme/shop/pull/12"), None);
         assert_eq!(pr_repo("https://github.com//shop/pull/12"), None);
         assert_eq!(pr_repo(""), None);
+    }
+
+    #[test]
+    fn a_pr_whose_checks_are_all_queued_has_a_place_in_the_runners_line() {
+        let checks = |statuses: &[&str]| {
+            let of: Vec<_> = statuses.iter().map(|s| json!({"status": s})).collect();
+            json!({"statusCheckRollup": of})
+        };
+        assert!(waits_for_runner(&checks(&["COMPLETED", "QUEUED"])));
+        assert!(!waits_for_runner(&checks(&["IN_PROGRESS", "QUEUED"])));
+        assert!(!waits_for_runner(&checks(&["COMPLETED"])));
+        assert!(!waits_for_runner(
+            &json!({"statusCheckRollup": [{"state": "PENDING"}]})
+        ));
+        let runs = json!({"workflow_runs": [
+            {"created_at": "2026-12-21T10:03:00Z", "head_sha": "c"},
+            {"created_at": "2026-12-21T10:02:00Z", "head_sha": "b"},
+            {"created_at": "2026-12-21T10:01:00Z", "head_sha": "a"},
+        ]});
+        assert_eq!(place_in_line(&runs, "a"), 1);
+        assert_eq!(place_in_line(&runs, "c"), 3);
+        assert_eq!(place_in_line(&runs, "gone"), 0);
+        assert_eq!(place_in_line(&json!(null), "a"), 0);
     }
 
     #[test]

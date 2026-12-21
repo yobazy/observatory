@@ -8,6 +8,7 @@
 // Lovecast Inc.): src/shared/workspace-view/workspace-pr-groups.ts.
 import type { AgentStatus } from "./types";
 import type { PullRequest } from "./prFold.ts";
+import { itemsOf, type AskFacts, type WorkGroup, type WorkItem } from "./workItems.ts";
 
 export type Stage = "working" | "needs" | "review" | "ready" | "merged" | "quiet";
 
@@ -61,6 +62,10 @@ export interface StageInput {
   /** Quiet after this long with nothing happening (triage.ts staleMs). */
   staleMs: number;
   now: number;
+  /** Which threads are one piece of work (workItems.ts, S161), and what they
+   *  ask; without it, each is its own. */
+  groups?: ReadonlyMap<string, WorkGroup>;
+  asks?: AskFacts;
 }
 
 export interface StageCard {
@@ -68,9 +73,12 @@ export interface StageCard {
   project: string;
   branch: string;
   stage: Stage;
-  /** The thread the card speaks for: the most urgent one, else the latest. */
+  /** The thread the card is titled by: the builder of its most urgent piece
+   *  of work, else of the latest. */
   thread: StageThread | null;
-  /** Open threads on the branch. */
+  /** The thread a click opens: the one that needs you, else its title's. */
+  opens: StageThread | null;
+  /** The pieces of work open on the branch. */
   threads: number;
   pr: StagePr | null;
   /** The last thing that happened here (a thread's change, a commit), ms. */
@@ -87,15 +95,22 @@ function statusOf(t: StageThread, i: StageInput): AgentStatus {
   return t.status;
 }
 
-const needsYou = (status: AgentStatus, t: StageThread) => status === "needs_feedback" || (status === "finished" && t.unseen);
+type StageItem = WorkItem<StageThread>;
+
+/** Whether an item needs you: a thread waiting on you, the builder finished
+ *  and unread, or a review that left you something. A review that only
+ *  finished moves the pull request on, and needs nothing. */
+const needsYou = (item: StageItem) =>
+  item.asks.some((a) => a.ask === "waiting" || (a.thread.status === "finished" && a.thread.unseen && (a.ask === "asks" || !item.group.reviewers.includes(a.thread.id))));
 
 /** Lower is more urgent: waiting on you, finished unread, working, the rest. */
-function urgencyOf(status: AgentStatus, t: StageThread): number {
-  if (status === "needs_feedback") return 0;
-  if (status === "finished" && t.unseen) return 1;
-  if (status === "running") return 2;
-  return 3;
+function urgencyOf(item: StageItem): number {
+  if (item.asks[0]?.ask === "waiting") return 0;
+  if (needsYou(item)) return 1;
+  return item.threads.some((t) => t.status === "running") ? 2 : 3;
 }
+
+const changedAt = (item: StageItem) => Math.max(...item.threads.map((t) => t.status_changed_at));
 
 /** Where an open PR stands: ready once approved or green, with nothing
  *  failing, running, conflicting or asked to change; in review otherwise. */
@@ -106,45 +121,51 @@ function prStage(pr: StagePr): "review" | "ready" {
 
 /** One card per branch that isn't a main checkout. The column, most urgent
  *  first: a thread waiting on you or finished unread; a thread working; the
- *  PR merged or closed; the PR ready; nothing for the stale days; the PR in
+ *  PR merged or closed; a review under way; the PR ready; nothing for the stale days; the PR in
  *  review; else under way with no PR. */
 export function stageCards(i: StageInput): StageCard[] {
   const byWorktree = new Map<string, StageThread[]>();
   for (const t of i.threads) {
     if (t.archived) continue;
-    const list = byWorktree.get(t.worktree_id);
-    if (list) list.push(t);
-    else byWorktree.set(t.worktree_id, [t]);
+    // A review run from elsewhere is of the branch it reviews.
+    const tree = i.groups?.get(t.id)?.worktree ?? t.worktree_id;
+    const now = { ...t, status: statusOf(t, i) };
+    const list = byWorktree.get(tree);
+    if (list) list.push(now);
+    else byWorktree.set(tree, [now]);
   }
   return i.worktrees
     .filter((wt) => !wt.is_main)
     .map((wt) => {
-      const threads = (byWorktree.get(wt.id) ?? [])
-        .map((t) => ({ t, status: statusOf(t, i) }))
-        .sort((a, b) => urgencyOf(a.status, a.t) - urgencyOf(b.status, b.t) || b.t.status_changed_at - a.t.status_changed_at);
-      const top = threads[0];
+      const threads = byWorktree.get(wt.id) ?? [];
+      const items = itemsOf(threads, i.groups ?? new Map(), i.asks).sort((a, b) => urgencyOf(a) - urgencyOf(b) || changedAt(b) - changedAt(a));
+      const top = items[0];
+      const building = !!top?.threads.some((t) => t.status === "running" && !top.group.reviewers.includes(t.id));
+      const reviewing = !!top?.threads.some((t) => t.status === "running") && !building;
       const pr = i.prs[wt.id] ?? null;
-      const since = Math.max(i.lastCommit[wt.id] ?? 0, ...threads.map(({ t }) => t.status_changed_at));
+      const since = Math.max(i.lastCommit[wt.id] ?? 0, ...threads.map((t) => t.status_changed_at));
       const quiet = since > 0 && i.now - since >= i.staleMs;
       let stage: Stage;
-      if (top && needsYou(top.status, top.t)) stage = "needs";
-      else if (top?.status === "running") stage = "working";
+      if (top && needsYou(top)) stage = "needs";
+      else if (building) stage = "working";
       else if (pr && (pr.state === "merged" || pr.state === "closed")) stage = "merged";
+      else if (reviewing) stage = "review";
       else if (pr && prStage(pr) === "ready") stage = "ready";
       else if (quiet) stage = "quiet";
       else if (pr) stage = "review";
       else stage = "working";
-      const tags = [...new Set(threads.flatMap(({ t }) => t.tags ?? []))];
+      const tags = [...new Set(threads.flatMap((t) => t.tags ?? []))];
       return {
         worktree: wt.id,
         project: i.listedAs ? i.listedAs(wt.project_id) : wt.project_id,
         branch: wt.branch,
         stage,
-        thread: top?.t ?? null,
-        threads: threads.length,
+        thread: top?.lead ?? null,
+        opens: top?.opens ?? null,
+        threads: items.length,
         pr,
         since,
-        idle: stage === "working" && top?.status !== "running",
+        idle: stage === "working" && !building,
         tags,
       };
     });

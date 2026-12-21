@@ -10,6 +10,9 @@ import { gitKeeps } from "../nebula/cleanupRunner";
 import { cleanUp } from "../nebula/prs";
 import { columns, filterCards, prTone, prWord, STAGES, tagsOn, type Stage, type StageCard, type StagePr } from "../nebula/stages";
 import { cardsOf } from "../nebula/stagesNow";
+import { itemOf, stageIn } from "../nebula/itemsNow";
+import { asOne } from "../nebula/workItems";
+import { ItemLine, ReviewOpen } from "./StageLine";
 import { flash, getState, setState, sortedProjects, useAppState, type State } from "../nebula/store";
 import { relativeTime, statusLine } from "../nebula/status";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
@@ -184,9 +187,11 @@ const CHECK_MARK: Record<StagePr["checks"], MarkKind | null> = { passing: "good"
 
 function Card({ card, state, now, verdict, onCleanUp }: { card: StageCard; state: State; now: number; verdict: Verdict | undefined; onCleanUp: () => void }) {
   const project = state.projects[card.project];
-  const agent = card.thread ? state.agents[card.thread.id] : undefined;
-  const line = agent && (card.stage === "needs" || card.stage === "working") ? statusLine(agent) : null;
+  const thread = card.thread ? state.agents[card.thread.id] : undefined;
+  const item = thread && itemOf(state, thread);
+  const agent = item && asOne(item);
   const open = () => setState({ view: "sessions", selectedProject: card.project, ...(agent ? { selectedSession: { Agent: agent.id } } : {}) });
+  const staged = !!item && !!stageIn(state, item);
   const age = card.since ? relativeTime(card.since, now) : "";
   const machine = state.machineOf[card.worktree];
   const git = state.git[card.worktree];
@@ -194,7 +199,7 @@ function Card({ card, state, now, verdict, onCleanUp }: { card: StageCard; state
   const newer = p?.kind === "found" && p.pr.state === "merged" && !!git && !("error" in git) && !holdsPrWork(p.pr, git.head);
   const keepText = verdict?.keep ? `Stays: ${verdict.keep}` : card.pr?.state === "closed" ? "Closed without merging" : newer ? "Has commits after the merge" : null;
   return (
-    <li className={`st-card is-${card.stage}${card.idle ? " is-idle" : ""}`}>
+    <li className={`st-card has-review is-${card.stage}${card.idle ? " is-idle" : ""}`}>
       <button className="st-open" onClick={open} title={agent ? `Open ${agent.name}` : `Open ${project?.name ?? "the project"}`}>
         <span className="st-top">
           {project && <ProjectIcon project={project} size={14} />}
@@ -214,19 +219,24 @@ function Card({ card, state, now, verdict, onCleanUp }: { card: StageCard; state
         ) : (
           <span className="st-thread st-nothread">No open thread</span>
         )}
-        {line && <span className="st-line">{line}</span>}
+        {item && (
+          <span className="st-line">
+            <ItemLine item={item} plain={card.stage === "needs" || card.stage === "working" ? statusLine(item.speaks) : null} />
+          </span>
+        )}
         {card.pr && (
-          <span className={`st-pr tone-${prTone(card.pr)}`} title={card.pr.title}>
+          <span className={`st-pr tone-${prTone(card.pr)}`} title={`${card.pr.title}: ${prWord(card.pr)}`}>
             <span className="st-pr-num">#{card.pr.number}</span>
             {CHECK_MARK[card.pr.checks] && card.pr.state !== "merged" && card.pr.state !== "closed" && (
               <span className={`st-checks is-${card.pr.checks}`} aria-hidden>
                 <ToneMark tone={CHECK_MARK[card.pr.checks]} />
               </span>
             )}
-            <span>{prWord(card.pr)}</span>
+            {!staged && <span>{prWord(card.pr)}</span>}
           </span>
         )}
       </button>
+      {item && <ReviewOpen item={item} onOpen={(a) => setState({ view: "sessions", selectedProject: card.project, selectedSession: { Agent: a.id } })} />}
       {card.stage === "merged" && (
         <div className="st-act">
           {verdict?.keep === null ? (

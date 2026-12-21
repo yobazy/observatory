@@ -41,7 +41,7 @@ const firstLine = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 140);
 
 /** Every channel and thread as a Go to row. A channel names its machine
  *  only when it's on one; goToLabel says it only when more than one is paired. */
-export function goToRows(tasks: readonly Task[], groups: readonly ProjectGroup[]): GoToRow[] {
+export function goToRows(tasks: readonly (Task & { item?: { members: readonly { name: string }[] } })[], groups: readonly ProjectGroup[]): GoToRow[] {
   const groupOf = new Map<string, ProjectGroup>();
   for (const g of groups) for (const l of g.locations) groupOf.set(`${l.hostId}\n${l.projectId}`, g);
   const latest = new Map<string, number>();
@@ -62,7 +62,8 @@ export function goToRows(tasks: readonly Task[], groups: readonly ProjectGroup[]
       isNew: t.why === "unread",
       machine: t.hostName,
       recentAt,
-      extra: [project, branch, prompt ? firstLine(prompt) : null].filter((x): x is string => !!x),
+      // Found by its review's name too (S161).
+      extra: [project, branch, prompt ? firstLine(prompt) : null, ...(t.item?.members.map((m) => m.name).filter((n) => n !== t.agent.name) ?? [])].filter((x): x is string => !!x),
       detail: [project, branch].filter(Boolean).join(" · "),
       status: t.agent.status,
       hostId: t.hostId,

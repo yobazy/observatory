@@ -12,6 +12,7 @@
 // search button by the title is Go to (components/GoTo.tsx). S148: each
 // machine's failing n8n pipelines list above Ready for you
 // (components/PipelineRows.tsx), where a pipeline push opens.
+import type { OfItem } from "@shared/nebula/hostItems";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
@@ -77,7 +78,7 @@ export default function TasksTab() {
   const [resolvedOpen, setResolvedOpen] = useState(false);
   /** One state only, from its pill; null for all. */
   const [only, setOnly] = useState<TaskState | null>(null);
-  const [held, setHeld] = useState<Task | null>(null);
+  const [held, setHeld] = useState<(Task & { item?: OfItem }) | null>(null);
   const list = useRef<SectionList<Item, Section>>(null);
 
   useEffect(() => {
@@ -291,7 +292,7 @@ export default function TasksTab() {
       <Sheet
         open={!!held}
         title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
-        groups={held ? threadActions(held.hostId, held.agent, { here: "list", machine: hosts.find((h) => h.id === held.hostId)?.machine ?? held.hostName }) : []}
+        groups={held ? threadActions(held.hostId, held.agent, { here: "list", whole: held.item?.members, machine: hosts.find((h) => h.id === held.hostId)?.machine ?? held.hostName }) : []}
         onClose={() => setHeld(null)}
       />
     </View>

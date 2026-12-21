@@ -1,6 +1,7 @@
 // The river sidebar's own controls: the buttons on a project's row (new
 // task, pin). The By project / By status switch and the rail of project icons
 // ⌘B used to shrink it to are the app rail's Threads and Inbox now (AppRail.tsx).
+import { oneEach } from "../nebula/itemsNow";
 import { projectAgents, projectWorktrees, useAppState } from "../nebula/store";
 import { openThreads } from "../nebula/threadsNav";
 import type { Project } from "../nebula/types";
@@ -20,7 +21,7 @@ export function RiverActions({ project, onNewTask }: { project: Project; onNewTa
   const state = useAppState();
   const { pinned } = useSidebarPrefs();
   const on = pinned.includes(project.id);
-  const working = projectAgents(state, project.id).filter((a) => a.status === "running").length;
+  const working = oneEach(state, projectAgents(state, project.id)).filter((a) => a.status === "running").length;
   return (
     <span className="river-actions">
       {working > 0 && (

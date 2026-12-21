@@ -8,9 +8,11 @@ import { prTone, prWord, type StageCard } from "../nebula/stages";
 import { relativeTime } from "../nebula/status";
 import { setState, useAppState, type State } from "../nebula/store";
 import type { Agent } from "../nebula/types";
+import { itemOf, stageIn } from "../nebula/itemsNow";
 import { DeskLeft } from "./DeskLeft";
 import { selectAgent } from "./selectAgent";
 import { Group } from "./Group";
+import { ItemLine, ReviewOpen } from "./StageLine";
 import { AgentDot } from "./StatusDot";
 import { ThreadPlate } from "./Plate";
 
@@ -39,13 +41,14 @@ export function cardAbout(cards: readonly StageCard[], about: string): StageCard
 }
 
 export const openCard = (c: StageCard, agents: State["agents"]) => {
-  const agent = c.thread ? agents[c.thread.id] : undefined;
+  const agent = c.opens ? agents[c.opens.id] : undefined;
   if (agent) selectAgent(agent);
   else setState({ view: "sessions", selectedProject: c.project });
 };
 
 export function DeskWork({ projectId, work, lead }: { projectId: string; work: Work; lead: Agent }) {
-  const { agents, machineOf } = useAppState();
+  const state = useAppState();
+  const { agents, machineOf } = state;
   return (
     <div className="desk-work">
       <DeskLeft projectId={projectId} lead={lead} rows={work.left} lane="stalled" />
@@ -55,13 +58,19 @@ export function DeskWork({ projectId, work, lead }: { projectId: string; work: W
         return (
           <Group key={id} id={`desk.${projectId}.${id}`} title={label} items={rows} limit={6} className={`desk-lane is-${id}`}>
             {(shown) =>
-              shown.map((r) => (
-                <button key={r.key} type="button" className="desk-row" onClick={() => (r.agent ? selectAgent(r.agent) : r.card && openCard(r.card, agents))} title={`Open ${r.title}`}>
+              shown.map((r) => {
+                const item = r.agent && agents[r.agent.id] ? itemOf(state, agents[r.agent.id]) : null;
+                const staged = item && (item.threads.length > 1 || stageIn(state, item));
+                return (
+                <div key={r.key} className="has-review">
+                <button type="button" className="desk-row" onClick={() => (r.agent ? selectAgent(r.agent) : r.card && openCard(r.card, agents))} title={`Open ${r.title}`}>
                   {r.agent ? <AgentDot agent={r.agent} plate={<ThreadPlate agent={r.agent} size={20} />} /> : <span className="desk-row-gap" aria-hidden />}
                   <span className="desk-row-name">{r.title}</span>
                   <span className="desk-row-age">{r.at ? relativeTime(r.at) : ""}</span>
                   <span className="desk-row-sub">
-                    {r.card?.pr ? (
+                    {staged ? (
+                      <ItemLine item={item} plain={null} />
+                    ) : r.card?.pr ? (
                       <span className={`desk-pr tone-${prTone(r.card.pr)}`}>
                         #{r.card.pr.number} {prWord(r.card.pr)}
                       </span>
@@ -71,7 +80,10 @@ export function DeskWork({ projectId, work, lead }: { projectId: string; work: W
                     {r.agent && machineOf[r.agent.id] && <span> · {machineOf[r.agent.id]}</span>}
                   </span>
                 </button>
-              ))
+                {item && <ReviewOpen item={item} />}
+                </div>
+                );
+              })
             }
           </Group>
         );

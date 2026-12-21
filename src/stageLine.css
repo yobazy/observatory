@@ -1,0 +1,165 @@
+/* Where a piece of work stands (StageLine.tsx, S161): a small track, filled
+   to the stage it's at, the stage's name and a few words. One quiet grey: only
+   a row that needs you is coloured, as it always was. */
+.stage-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+}
+.stage-track {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+.stage-track > i {
+  width: 5px;
+  height: 3px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--muted) 30%, transparent);
+  transition: background var(--t-micro) var(--ease-smooth);
+}
+.stage-track > i.is-past {
+  background: var(--muted);
+}
+.stage-track > i.is-now {
+  background: var(--text);
+}
+.stage-name {
+  flex: none;
+  font-weight: 550;
+  color: var(--text);
+}
+.stage-line.is-rest .stage-name {
+  color: var(--muted);
+}
+.stage-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A review's thread, one click from the row it belongs to. It takes the end
+   of the row's second line on hover or focus, and stays where there's no
+   pointer to hover with. */
+.has-review {
+  position: relative;
+}
+.review-open {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--t-micro) var(--ease-smooth);
+}
+.has-review:hover > .review-open,
+.has-review:focus-within > .review-open,
+.review-open:focus-visible {
+  opacity: 1;
+}
+.review-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (hover: none) {
+  .review-open {
+    opacity: 1;
+  }
+}
+
+/* On the hover card the words take the line's own gap. */
+.preview-stage {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+}
+.preview-stage > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The open thread's: every stage by name, and its threads to switch between. */
+.stage-pane {
+  container: stage-pane / inline-size;
+  flex: none;
+}
+.stage-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 5px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.stage-steps {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stage-steps > li {
+  color: var(--faint);
+}
+.stage-steps > .is-past {
+  color: var(--muted);
+}
+.stage-steps > .is-now {
+  color: var(--text);
+  font-weight: 600;
+}
+.stage-bar > .stage-words {
+  flex: 1 1 60px;
+}
+.stage-threads {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 90px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 2px;
+}
+.stage-thread {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.stage-thread:hover {
+  color: var(--text);
+}
+.stage-thread.is-on {
+  background: var(--raised);
+  color: var(--text);
+}
+.stage-thread:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@container stage-pane (max-width: 760px) {
+  .stage-steps > li:not(.is-now) {
+    display: none;
+  }
+}

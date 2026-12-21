@@ -27,6 +27,7 @@ import { chipFor, hasTerms, searchTerms, tagCounts, tagList, threadShows, toggle
 import { tagProjectNow } from "../nebula/taggingRunner";
 import type { DesktopPrefs } from "../nebula/theme";
 import { reorderKey, useReorder } from "./useReorder";
+import { useItems } from "../nebula/itemsNow";
 import { AgentRow, PicksContext, type OpenMenu, type Picks } from "./SessionRow";
 import { LooseRows } from "./LooseSand";
 import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, DeleteWorktreeButton, ContactSheet, ListMotion } from "./SessionsParts";
@@ -397,6 +398,9 @@ function Band({
     ? [...sorted].sort((a, b) => rank(reorder.frozen!, a.id) - rank(reorder.frozen!, b.id))
     : sorted;
   const agents = searching ? ordered.filter((a) => agentMatches(a, worktree, filter)) : ordered;
+  // A builder and its reviews are one row (S161), found by any of their names.
+  const all = useItems(state, ordered);
+  const items = searching ? all.filter((i) => i.threads.some((a) => agents.includes(a))) : all;
   const allArchived = worktreeAgents(state, worktree.id, true);
   const archived = searching ? allArchived.filter((a) => agentMatches(a, worktree, filter)) : allArchived;
   const allTerminals = worktreeTerminals(state, worktree.id);
@@ -483,13 +487,14 @@ function Band({
       <BandRunLine worktree={worktree} />
 
       <ul className="rows" ref={reorder.list}>
-        {agents.map((a, i) => (
-          <li key={a.id} {...reorder.item(a.id)}>
+        {items.map((item, i) => (
+          <li key={item.lead.id} {...reorder.item(item.lead.id)}>
             <AgentRow
-              agent={a}
+              agent={item.lead}
+              item={item}
               compact={compact}
               onMenu={onMenu}
-              onKeyDown={searching ? undefined : (e) => reorderKey(e, i, agents.length, (to) => void moveTask(a, to))}
+              onKeyDown={searching ? undefined : (e) => reorderKey(e, i, items.length, (to) => void moveTask(item.lead, to, items.map((x) => x.lead.id)))}
             />
           </li>
         ))}

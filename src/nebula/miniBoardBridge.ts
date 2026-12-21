@@ -1,6 +1,7 @@
 // The main window's side of the pop-out mini board (miniBoard.ts): opens
 // the board window where it was last, sends it the lanes whenever the
 // threads change while it's open, and opens a thread the board asks for.
+import { oneEach } from "./itemsNow";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -15,7 +16,7 @@ import { boardBounds, BOUNDS_KEY, DEFAULT_BOUNDS, projectBoard, type Board, type
 export function boardNow(now = Date.now()): Board {
   const s = getState();
   const triage = loadTriage();
-  const threads: BoardThread[] = threadAgents(s).map((a) => {
+  const threads: BoardThread[] = oneEach(s, threadAgents(s).filter((a) => !a.archived)).map((a) => {
     const wt = s.worktrees[a.worktree_id];
     const reason = statusReason(a);
     return {

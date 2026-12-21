@@ -2,6 +2,7 @@
 // from it (hiddenProjects.ts), the last hidden first. Folded, it still shows
 // a hidden project with a thread waiting on you, with its badge; open, all
 // of them, each with Unhide.
+import { oneEach } from "../nebula/itemsNow";
 import { useState } from "react";
 import { projectAgents, setState, useAppState } from "../nebula/store";
 import { setProjectHidden } from "../nebula/organize";
@@ -16,7 +17,7 @@ export function HiddenProjects({ projects, onMenu }: { projects: Project[]; onMe
   // Folded each time something is first hidden: it goes once nothing is.
   const [open, setOpen] = useState(false);
   const counts = (p: Project) => {
-    const agents = projectAgents(state, p.id);
+    const agents = oneEach(state, projectAgents(state, p.id));
     return {
       needs: agents.filter((a) => a.status === "needs_feedback").length,
       running: agents.filter((a) => a.status === "running").length,

@@ -63,3 +63,10 @@ test('closing the project\'s only thread stays in the project with nothing open'
   const s = state([agent('a'), agent('other', 'w2')], 'a');
   assert.deepEqual(afterClosing(s), { selectedProject: 'p1', selectedSession: null });
 });
+
+test('closing a piece of work moves on past every thread in it', () => {
+  const at = (id, n) => agent(id, 'w1', { status_changed_at: n });
+  const s = state([at('a', 5), at('b', 4), at('r1', 3), at('c', 2)], 'b');
+  assert.deepEqual(afterClosing(s, ['b', 'r1']).selectedSession, { Agent: 'c' });
+  assert.deepEqual(afterClosing(state([at('a', 5), at('r1', 4), at('b', 3)], 'b'), ['b', 'r1']).selectedSession, { Agent: 'a' });
+});

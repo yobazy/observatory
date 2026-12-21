@@ -3,6 +3,8 @@
 // what's new marked. The ranking is shared with the iPhone app (goTo.ts).
 // In an open thread, "Next needing you ›" goes to the next thread waiting
 // on you.
+import { itemsIn } from "../nebula/itemsNow";
+import { asOne } from "../nebula/workItems";
 import { useMemo, useRef, useState } from "react";
 import { daemonName, getState, projectAgents, projectOfWorktree, setState, sortedProjects, threadAgents, useAppState, waitingAgents, type State } from "../nebula/store";
 import { goToLabel, nextWaiting, rank, type GoToItem } from "../nebula/goTo";
@@ -43,9 +45,9 @@ function rowsOf(s: State, here: string | null): Row[] {
       extra: p.name === daemonName(p) ? [] : [daemonName(p)],
     };
   });
-  const threads: Row[] = threadAgents(s)
-    .filter((a) => !a.archived)
-    .map((a) => {
+  const threads: Row[] = itemsIn(s, threadAgents(s).filter((a) => !a.archived))
+    .map((item) => {
+      const a = asOne(item);
       const project = projectOfWorktree(s, a.worktree_id);
       const branch = s.worktrees[a.worktree_id]?.branch ?? "";
       return {
@@ -57,7 +59,7 @@ function rowsOf(s: State, here: string | null): Row[] {
         isNew: a.unseen,
         machine: s.machineOf[a.id] ?? here,
         recentAt: Math.max(lastPromptedAt(a), a.status_changed_at),
-        extra: [branch, firstLine(lastPrompt(a)), project?.name ?? ""],
+        extra: [branch, firstLine(lastPrompt(item.lead)), project?.name ?? "", ...item.reviewers.map((r) => r.name)],
       };
     });
   return [...projects, ...threads];

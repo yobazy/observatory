@@ -5,6 +5,7 @@
 import type { Agent } from "./types.ts";
 import type { PrState } from "./prs.ts";
 import { stateWord, type StateExtras, type StateKind } from "./statusShape.ts";
+import { asOne, itemsOf, type AskFacts, type WorkGroup, type WorkItem } from "./workItems.ts";
 import type { PipelineFailure } from "./pipelineFailures.ts";
 
 export type ThreadsTab = "active" | "needs" | "working" | "done" | "archived";
@@ -50,10 +51,16 @@ export interface PageStore {
   /** n8n workflows whose last run failed (pipelineFailures.ts, S146): they
    *  need you too, in no project. */
   pipelines?: PipelineFailure[];
+  /** Which threads are one piece of work (workItems.ts, S161): one row each,
+   *  and one in the counts. Without it, each thread is its own. */
+  groups?: ReadonlyMap<string, WorkGroup>;
+  asks?: AskFacts;
 }
 
 export interface ThreadRow {
+  /** Its builder, with the status that speaks for the work (asOne). */
   agent: Agent;
+  item: WorkItem<Agent>;
   /** Its state word (statusShape.ts stateWord). */
   kind: StateKind;
   word: string;
@@ -83,15 +90,17 @@ function inTab(a: Agent, tab: ThreadsTab): boolean {
   return true;
 }
 
-function rowOf(s: PageStore, a: Agent): ThreadRow {
+function rowOf(s: PageStore, item: WorkItem<Agent>): ThreadRow {
+  const a = asOne(item);
   const wt = s.worktrees[a.worktree_id];
   const own = wt?.project_id ?? null;
   const projectId = own ? (s.twins?.get(own) ?? own) : null;
   const found = s.prs[a.worktree_id];
   const pr = found?.kind === "found" ? { number: found.pr.number, state: found.pr.state, url: found.pr.url } : null;
-  const { kind, text } = stateWord(a, { ...s.extras?.(a), pr: pr?.state ?? null });
+  const { kind, text } = stateWord(a, { ...s.extras?.(item.speaks), pr: pr?.state ?? null });
   return {
     agent: a,
+    item,
     kind,
     word: text,
     projectId,
@@ -125,7 +134,9 @@ const BY: Record<ThreadsSort, (a: ThreadRow, b: ThreadRow) => number> = {
 };
 
 function matching(s: PageStore, filter: ThreadsFilter): ThreadRow[] {
-  return s.threads.map((a) => rowOf(s, a)).filter((r) => !filter.project || r.projectId === filter.project);
+  // What was put away is listed apart from what's open, though it's of the same work.
+  const items = [false, true].flatMap((away) => itemsOf(s.threads.filter((a) => a.archived === away), s.groups ?? new Map(), s.asks));
+  return items.map((i) => rowOf(s, i)).filter((r) => !filter.project || r.projectId === filter.project);
 }
 
 /** A tab's rows: those waiting on you first, then the rest, each part in the

@@ -35,8 +35,9 @@ export function recentThreads(s: State, ids: string[] = recent): Agent[] {
 
 /** The selection once the open thread or shell closes: the thread below it
  *  in its project's list (else the one above, else the project's first),
- *  staying in that project; nothing open when it has no other thread. */
-export function afterClosing(s: State): Partial<State> {
+ *  staying in that project; nothing open when it has no other thread. `gone`
+ *  are threads closing with it. */
+export function afterClosing(s: State, gone: readonly string[] = []): Partial<State> {
   const sel = s.selectedSession;
   const open = sel && "Agent" in sel ? s.agents[sel.Agent] : undefined;
   const shell = sel && "Terminal" in sel ? s.terminals[sel.Terminal] : undefined;
@@ -45,8 +46,8 @@ export function afterClosing(s: State): Partial<State> {
   if (!projectId) return { selectedSession: null };
   const list = projectWorktrees(s, projectId).flatMap((w) => worktreeAgents(s, w.id));
   const at = open ? list.findIndex((a) => a.id === open.id) : -1;
-  const rest = list.filter((a) => a.id !== open?.id);
-  const next = at >= 0 ? (list[at + 1] ?? list[at - 1]) : rest[0];
+  const stays = (a: Agent) => a.id !== open?.id && !gone.includes(a.id);
+  const next = at >= 0 ? (list.slice(at + 1).find(stays) ?? list.slice(0, at).reverse().find(stays)) : list.find(stays);
   return { selectedProject: projectId, selectedSession: next ? { Agent: next.id } : null };
 }
 

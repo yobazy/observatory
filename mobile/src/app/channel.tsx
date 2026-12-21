@@ -4,11 +4,12 @@
 // Tasks is the Tasks tab's list (S96) for this project only, by where each
 // stands. Notes is what its project page says it holds (S95's description)
 // and the notes on its branches (S94), from every machine it's on.
+import { useFoldRows, useItemPrs } from "@/nebula/items";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, Stack, useFocusEffect, useLocalSearchParams, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { groupThreads, type HostThread } from "@shared/nebula/projectThreads";
+import { groupThreads } from "@shared/nebula/projectThreads";
 import { byState, type Task, type TaskState } from "@shared/nebula/taskStates";
 import { projectValue } from "@shared/nebula/settingsPages";
 import { noteOf } from "@shared/nebula/branchNotes";
@@ -113,17 +114,19 @@ function Threads({ locations }: { locations: Place[] }) {
   const machines = useMachines();
   const leads = useLeadsAcross();
   const insets = useSafeAreaInsets();
+  const fold = useFoldRows(machines);
+  useItemPrs(machines, useIsFocused());
   const rows = useMemo(() => {
     const hide = leadKeys(leads);
-    return groupThreads(locations, machines).filter((r) => !hide.has(r.key));
-  }, [locations, machines, leads]);
+    return fold(groupThreads(locations, machines).filter((r) => !hide.has(r.key)));
+  }, [locations, machines, leads, fold]);
   const many = new Set(locations.map((l) => l.hostId)).size > 1;
   const start = () => {
     const at = locations.find((l) => machines.find((m) => m.hostId === l.hostId)?.online) ?? locations[0];
     router.push({ pathname: "/new", params: { project: at.projectId, host: at.hostId } });
   };
   return (
-    <FlatList<HostThread>
+    <FlatList
       data={rows}
       keyExtractor={(r) => r.key}
       contentContainerStyle={{ paddingTop: 6, paddingBottom: insets.bottom + 40 }}
@@ -132,6 +135,7 @@ function Threads({ locations }: { locations: Place[] }) {
           {index > 0 && <View style={listStyles.sep} />}
           <ThreadRow
             row={item}
+            of={item.item}
             hostId={item.hostId}
             machine={many ? item.hostName : undefined}
             onPress={() => {

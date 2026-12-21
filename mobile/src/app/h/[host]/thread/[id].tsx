@@ -10,6 +10,8 @@
 // S105: your messages in the project's tint, its replies in grey bubbles,
 // and the time only where time has passed. S106: a reply arrives in steps
 // (ThreadChat): Seen, the pill's word, then the reply landing with a tap.
+import { notePr, useThreadWork } from "@/nebula/items";
+import { WorkBar } from "@/components/WorkBar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -103,6 +105,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const [writing, setWriting] = useState(false);
   const picking = useTaps(`${hostId}/${id}`)?.n === cards.live && !!cards.card;
   const hold = writing && !picking;
+  const work = useThreadWork(hostId, world, id);
   const [menu, setMenu] = useState(false);
   const [quick, setQuick] = useState(false);
   const [pr, setPr] = useState<PullRequest | null>(null);
@@ -129,7 +132,12 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
     let live = true;
     conn(hostId)
       .invoke<{ kind: string; pr?: Record<string, unknown> }>("gh_pr", { path: wt.path })
-      .then((r) => live && r.kind === "found" && r.pr && typeof r.pr.url === "string" && setPr(foldPr(r.pr)))
+      .then((r) => {
+        if (!live || r.kind !== "found" || !r.pr || typeof r.pr.url !== "string") return;
+        const pr = foldPr(r.pr);
+        setPr(pr);
+        notePr(hostId, wt.id, pr);
+      })
       .catch(() => {});
     return () => {
       live = false;
@@ -213,6 +221,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
       <MediaHost.Provider value={media}>
       <DropZone hostId={hostId} agentId={agent.id} off={agent.archived}>
       <OfflineBar hosts={[hostId]} />
+      <WorkBar hostId={hostId} world={world} agent={agent} />
       <Progress hostId={hostId} agent={agent} worktree={wt} entries={transcript?.entries} pr={pr} up={up} />
       {files.all.length ? (
         // S81: the files it made or showed, newest first.
@@ -266,7 +275,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
       <Sheet
         open={menu}
         title={agent.name}
-        groups={threadActions(hostId, agent, { here: "thread", pr, machine: host?.machine ?? host?.name, onQuick: () => setTimeout(() => setQuick(true), 350) })}
+        groups={threadActions(hostId, agent, { here: "thread", pr, whole: work.builder?.id === id ? [work.builder, ...work.reviewers] : undefined, machine: host?.machine ?? host?.name, onQuick: () => setTimeout(() => setQuick(true), 350) })}
         onClose={() => setMenu(false)}
       />
       <Sheet

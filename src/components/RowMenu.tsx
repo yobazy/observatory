@@ -8,6 +8,7 @@ import { needsForce } from "../nebula/actions";
 import { ANSI } from "../nebula/pathtext";
 import { NoRunCommand, runTerminal, startRun, stopRun } from "../nebula/runs";
 import { flash, flashSetting, getState, setState } from "../nebula/store";
+import { archiveItem, wholeOf, wholeOfAll } from "../nebula/itemActions";
 import type { Agent, AgentKind, TerminalTab, Worktree } from "../nebula/types";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { openLink, RunSetupDialog } from "./Run";
@@ -55,13 +56,15 @@ async function attempt(what: Promise<unknown>) {
 const tasks = (n: number) => `${n} ${n === 1 ? "task" : "tasks"}`;
 
 /** Archive (or unarchive) several tasks at once, saying how many failed. */
-export async function setArchived(agents: Agent[], archived: boolean) {
+export async function setArchived(picked: Agent[], archived: boolean) {
+  // A row stands for all of its piece of work.
+  const agents = wholeOfAll(picked);
   const results = await Promise.allSettled(
     agents.map((a) => request(archived ? "ArchiveAgent" : "UnarchiveAgent", { id: a.id })),
   );
   const failed = results.filter((r) => r.status === "rejected");
   if (failed.length) flash(`Couldn't ${archived ? "archive" : "unarchive"} ${tasks(failed.length)}: ${errText((failed[0] as PromiseRejectedResult).reason)}`);
-  else flash(`${archived ? "Archived" : "Unarchived"} ${tasks(agents.length)}`);
+  else flash(`${archived ? "Archived" : "Unarchived"} ${tasks(picked.length)}`);
 }
 
 /** Rename (auto): have Claude title the task from its prompts and the end
@@ -116,16 +119,18 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     const s = getState();
     const wt = s.worktrees[a.worktree_id];
     const pins = (s.prefs.pinnedTasks?.[a.worktree_id] ?? []).filter((id) => s.agents[id] && !s.agents[id].archived);
+    const row = wholeOf(a);
+    const marked = (is: (t: Agent) => boolean) => row.find(is) ?? a;
     const care = careOf(s.prefs, a.id);
     const running = !!wt && !!runTerminal(s, wt.id)?.alive;
     const clean = !!wt && nothingToReview(s.git[wt.id], wt.is_main);
     const facts: ThreadFacts = {
       archived: a.archived,
       cloud: !!a.cloud_session_id,
-      active: isActive(s, a),
-      flagged: isFollowUp(s, a.id),
-      pinned: isPinned(s, a),
-      otherPins: pins.length > 1 || (pins.length === 1 && pins[0] !== a.id),
+      active: row.some((t) => isActive(s, t)),
+      flagged: row.some((t) => isFollowUp(s, t.id)),
+      pinned: row.some((t) => isPinned(s, t)),
+      otherPins: pins.length > 1 || (pins.length === 1 && !row.some((t) => t.id === pins[0])),
       checkout: wt
         ? { branch: wt.branch, main: wt.is_main, machine: s.machineOf[wt.id] ?? null, running, note: noteOf(s.prefs, wt.path), clean }
         : null,
@@ -171,9 +176,10 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
           onSubmit: (message) => request("SendCloudMessage", { id: a.id, message }).then(() => {}),
         }),
       // Arranging it: the desktop app's own marks, kept in its prefs.
-      active: () => void attempt(toggleActive(a)),
-      flag: () => void attempt(toggleFlag(a)),
-      pin: () => void attempt(facts.pinned ? unpinTask(a) : moveTask(a, 0)),
+      // A mark on one of its reviews shows on its row, and clears from here.
+      active: () => void attempt(toggleActive(marked((t) => isActive(s, t)))),
+      flag: () => void attempt(toggleFlag(marked((t) => isFollowUp(s, t.id)))),
+      pin: () => void attempt(facts.pinned ? unpinTask(marked((t) => isPinned(s, t))) : moveTask(a, 0)),
       unpinAll: () => void attempt(unpinAll(a.worktree_id)),
       rename: () =>
         setDialog({
@@ -211,8 +217,8 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       copyBranch: () => wt && copy("the branch name", wt.branch),
       copyPath: () => wt && copy("the worktree path", wt.path),
       copyLink: () => void copyThreadLink(a),
-      archive: () => void attempt(request("ArchiveAgent", { id: a.id })),
-      unarchive: () => void attempt(request("UnarchiveAgent", { id: a.id })),
+      archive: () => void attempt(archiveItem(a)),
+      unarchive: () => void attempt(Promise.all(wholeOf(a).map((t) => request("UnarchiveAgent", { id: t.id })))),
       delete: () =>
         setDialog({
           kind: "confirm",

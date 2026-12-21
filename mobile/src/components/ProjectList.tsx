@@ -15,6 +15,8 @@
 // more, ease open and shut. S97: a project opens as a channel (its chat,
 // tasks and notes) from its header; the chevron folds it. The assistant's
 // own project isn't one: it's the Chat tab.
+import type { OfItem } from "@shared/nebula/hostItems";
+import { useFoldRows, useItemPrs } from "@/nebula/items";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isCollapsed, readFolded, setAll, setCollapsed, visibleRows } from "@/nebula/collapse";
@@ -45,6 +47,8 @@ import { Sheet, type SheetAction } from "./Sheet";
 import { haptic } from "@/lib/haptics";
 import { C, R, T } from "@/theme";
 
+/** A thread's row, with the piece of work it's of. */
+type Row = HostThread & { item: OfItem };
 type Lead = { hostId: string; hostName: string; lead: LeadEntry };
 type Section = {
   key: string;
@@ -52,13 +56,13 @@ type Section = {
   /** The project's first section: its header goes above it. */
   first: boolean;
   /** The machine this section is for, when the project is on several. */
-  machine: MachineBlock<HostThread, Lead>["machine"];
+  machine: MachineBlock<Row, Lead>["machine"];
   waiting: number;
   /** All its threads (shown or not). */
   total: number;
   folded: boolean;
   more: number;
-  data: HostThread[];
+  data: Row[];
   leads: Lead[];
 };
 
@@ -76,7 +80,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   const [query, setQuery] = useState("");
   const [pulling, setPulling] = useState(false);
   const [open, setOpen] = useState<Open | null>(null);
-  const [held, setHeld] = useState<HostThread | null>(null);
+  const [held, setHeld] = useState<Row | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState<ReadonlySet<string>>(new Set());
   const [allMenu, setAllMenu] = useState(false);
@@ -88,19 +92,24 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
     setFolded(next);
     void AsyncStorage.setItem(FOLDED, JSON.stringify([...next])).catch(() => {});
   };
-  const list = useRef<SectionList<HostThread, Section>>(null);
+  const list = useRef<SectionList<Row, Section>>(null);
   const later = (next: Open) => setTimeout(() => setOpen(next), 350);
   /** The machine's own name, as Copy link and notifications say it. */
   const machineName = (id: string) => hosts.find((h) => h.id === id)?.machine ?? hosts.find((h) => h.id === id)?.name;
 
   const leads = useLeadsAcross();
+  const foldWork = useFoldRows(machines);
+  useItemPrs(machines, useIsFocused());
   const sections: Section[] = useMemo(() => {
     const q = query.trim();
     const hide = leadKeys(leads);
     return groups
       .flatMap((group) => {
-        const all = groupThreads(group.locations, machines).filter((r) => !hide.has(r.key));
-        const found = q ? all.filter((r) => matches(r, q)) : all;
+        const each = groupThreads(group.locations, machines).filter((r) => !hide.has(r.key));
+        // One row per piece of work (S161), found by any of its threads.
+        const all = foldWork(each);
+        const hits = q ? new Set(each.filter((r) => matches(r, q)).map((r) => r.agent.id + r.hostId)) : null;
+        const found = hits ? all.filter((r) => r.item.members.some((t) => hits.has(t.id + r.hostId))) : all;
         const collapsed = isCollapsed(folded, group);
         const chats: Lead[] = group.locations.flatMap((l) =>
           (leads[l.hostId] ?? []).filter((x) => x.projectId === l.projectId).map((lead) => ({ hostId: l.hostId, hostName: l.hostName, lead })),
@@ -114,7 +123,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
         });
       })
       .filter((s) => !q || s.data.length > 0 || words(q).every((w) => s.group.name.toLowerCase().includes(w)));
-  }, [groups, machines, query, leads, folded, showAll]);
+  }, [groups, machines, query, leads, folded, showAll, foldWork]);
 
   // A project just added, or opened from elsewhere: scroll to it once it's
   // in the list (once its machine's projects have come), mark it a while.
@@ -316,6 +325,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
             {index > 0 && <View style={styles.sep} />}
             <ThreadRow
               row={item}
+              of={item.item}
               hostId={item.hostId}
               onPress={() => openThread(item)}
               onLongPress={() => {
@@ -401,7 +411,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
       <Sheet
         open={!!held}
         title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
-        groups={held ? threadActions(held.hostId, held.agent as Agent, { here: "list", machine: machineName(held.hostId) }) : []}
+        groups={held ? threadActions(held.hostId, held.agent as Agent, { here: "list", whole: held.item.members, machine: machineName(held.hostId) }) : []}
         onClose={() => setHeld(null)}
       />
     </>

@@ -33,7 +33,7 @@ async function act(what: string, run: () => Promise<unknown>) {
 export function threadActions(
   hostId: string,
   agent: Agent,
-  opts: { here: "list" | "thread" | "terminal"; pr?: { number: number; url: string } | null; onQuick?: () => void; machine?: string | null },
+  opts: { here: "list" | "thread" | "terminal"; pr?: { number: number; url: string } | null; onQuick?: () => void; /** Every open thread of its piece of work (S161), when it stands for all of them: Archive takes them all. */ whole?: Agent[]; machine?: string | null },
 ): SheetAction[][] {
   const c = conn(hostId);
   const live = !agent.archived;
@@ -58,7 +58,7 @@ export function threadActions(
           // the time it's done. A refusal says so in a toast.
           onPress: () => {
             if (opts.here !== "list" && router.canGoBack()) router.back();
-            void archiveThread(hostId, agent).then((ok) => ok && haptic.ok());
+            void archiveThread(hostId, agent, opts.whole).then((ok) => ok && haptic.ok());
           },
         },
       ]

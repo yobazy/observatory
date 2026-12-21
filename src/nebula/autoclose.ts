@@ -7,6 +7,7 @@
 import type { State } from "./store";
 import type { Tone } from "./replycard";
 import type { Agent } from "./types";
+import type { WorkGroup } from "./workItems.ts";
 
 /** What `closable` reads of the app's state. */
 export type CloseState = Pick<State, "loaded" | "agents" | "selectedSession" | "queue" | "prefs">;
@@ -33,6 +34,9 @@ export interface CloseOptions {
   closedAt?: Record<string, number>;
   /** Project leads' threads (lead.ts): a project's chat, never closed. */
   leads?: Set<string>;
+  /** Which threads are one piece of work (workItems.ts, S161): they close
+   *  together, once none of them is kept. */
+  groups?: ReadonlyMap<string, WorkGroup>;
 }
 
 /** Whether a thread is the kind whose log the app reads, at rest long
@@ -76,7 +80,42 @@ export function closable(
   readings: (a: Agent) => Reading | null | undefined,
   o: CloseOptions = {},
 ): string[] {
-  return candidates(s, now, o)
-    .filter((a) => readingAllows(a, readings(a)))
-    .map((a) => a.id);
+  const ids = new Set(
+    candidates(s, now, o)
+      .filter((a) => readingAllows(a, readings(a)))
+      .map((a) => a.id),
+  );
+  const out: string[] = [];
+  for (const g of new Set([...ids].map((id) => o.groups?.get(id) ?? id))) {
+    if (typeof g === "string") {
+      out.push(g);
+      continue;
+    }
+    const builder = g.builder ? s.agents[g.builder] : undefined;
+    const reviews = openReviews(s, g);
+    // With its builder gone or put away, each review goes by itself.
+    if (!builder || builder.archived) out.push(...reviews.filter((r) => ids.has(r.id)).map((r) => r.id));
+    else if (ids.has(builder.id) && reviews.every((r) => ids.has(r.id) || goesWith(s, r, now, readings(r), o))) out.push(builder.id, ...reviews.map((r) => r.id));
+  }
+  return out;
+}
+
+const openReviews = (s: CloseState, g: WorkGroup): Agent[] => g.reviewers.map((id) => s.agents[id]).filter((a) => a && !a.archived);
+
+/** Whether a review can go with its builder: at rest and not kept, and either
+ *  it said it's safe to close, or you've read it and it left nothing open. */
+function goesWith(s: CloseState, a: Agent, now: number, r: Reading | null | undefined, o: CloseOptions): boolean {
+  if (!mayClose(s, a, now, { ...o, after: 0 })) return false;
+  return readingAllows(a, r) || (!a.unseen && !!r && r.tone === null);
+}
+
+/** Every thread whose latest turn a sweep reads first: the candidates, and
+ *  the reviews of their work. */
+export function toRead(s: CloseState, now: number, o: CloseOptions = {}): Agent[] {
+  const all = candidates(s, now, o);
+  const more = all.flatMap((a) => {
+    const g = o.groups?.get(a.id);
+    return g?.builder === a.id ? openReviews(s, g).filter((r) => r.status === "finished" && r.session_id) : [];
+  });
+  return [...new Set([...all, ...more])];
 }

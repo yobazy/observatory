@@ -16,7 +16,11 @@ import { harnessLabel, relativeTime, statusLabel, statusLine, usualHarness } fro
 import { rowDetail } from "../nebula/rowLine";
 import { useLeadActs } from "../nebula/leadActions";
 import { reportText } from "../nebula/workerReport";
-import { sameSession, type Agent } from "../nebula/types";
+import type { Agent } from "../nebula/types";
+import type { Item } from "../nebula/itemsNow";
+import { useItemFacts } from "../nebula/itemsNow";
+import { asOne } from "../nebula/workItems";
+import { ItemLine, ItemUnread, ReviewOpen } from "./StageLine";
 import { activeClick, isActive, isAutoFollowUp, isFollowUp, isPinned, threadRowKey } from "../nebula/organize";
 import { useVerdict } from "../nebula/verdicts";
 import { warmth } from "../nebula/warmth";
@@ -25,11 +29,11 @@ import { RowMeter } from "./HealthParts";
 import { FlagGlyph, PinGlyph, PriorityMark, ThreadMarks, useTaskColorStyle } from "./Organize";
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
-import { StateWord, UnreadDot } from "./StateWord";
+import { StateWord } from "./StateWord";
 import { MachineTag } from "./MachineTag";
 import { ToneMark } from "./Marks";
 import { useStackedOn } from "../nebula/stacks";
-import { useAsks } from "../nebula/decisions";
+import { asksNow, useAsks } from "../nebula/decisions";
 import { markDone } from "../nebula/markDone";
 import { doneDeps } from "./doneDeps";
 import { RowMade } from "./RowMade";
@@ -45,41 +49,49 @@ export type OpenMenu = ReturnType<typeof useRowMenu>["openFor"];
 
 export function AgentRow({
   agent,
+  item = alone(agent),
   compact,
   onMenu,
   onKeyDown,
 }: {
+  /** The thread it's titled by. */
   agent: Agent;
+  /** The piece of work it's a row for (S161); the thread alone, unset. */
+  item?: Item;
   compact?: boolean;
   onMenu: OpenMenu;
   onKeyDown?: (e: React.KeyboardEvent) => void;
 }) {
   const state = useAppState();
-  const selected = sameSession(state.selectedSession, { Agent: agent.id });
+  const openId = state.selectedSession && "Agent" in state.selectedSession ? state.selectedSession.Agent : null;
+  const selected = item.threads.some((t) => t.id === openId);
+  // Its status is whichever of its threads speaks for it.
+  const one = asOne(item);
+  const of = item.speaks;
   // A lead-started task's DONE report, once it has one (workerReport.ts).
   const report = useLeadActs().tasks.find((t) => t.agentId === agent.id)?.report;
   const detail = rowDetail(agent, statusLine(agent), report ? reportText(report) : null, state.worktrees[agent.worktree_id]?.branch);
   const stackedOn = useStackedOn(agent.worktree_id);
-  const pinned = !agent.archived && isPinned(state, agent);
+  const pinned = !agent.archived && item.threads.some((t) => isPinned(state, t));
   // Your flag; the app's own, on a turn that ended unseen, would be on most
   // rows and say nothing a row can tell apart (the Inbox lists those).
-  const flagged = isFollowUp(state, agent.id) && !isAutoFollowUp(state, agent.id);
-  const active = isActive(state, agent);
+  const flagged = item.threads.some((t) => isFollowUp(state, t.id) && !isAutoFollowUp(state, t.id));
+  const active = item.threads.some((t) => isActive(state, t));
   const priority = agent.archived ? undefined : state.prefs.taskPriorities?.[agent.id];
   const colorStyle = useTaskColorStyle(agent);
   const picks = useContext(PicksContext);
   const isPicked = picks?.ids.has(agent.id) ?? false;
-  const safe = useVerdict(agent)?.tone === "done";
-  const warm = agent.archived ? 0 : warmth(agent.status, agent.status_changed_at, Date.now());
+  const safe = useVerdict(agent)?.tone === "done" && item.speaks === agent;
+  const warm = agent.archived ? 0 : warmth(of.status, of.status_changed_at, Date.now());
   const harness = harnessLabel(agent);
   const odd = harness !== usualHarness(state.agents);
   return (
     <>
       <button
-        className={`row row-${agent.status}${compact ? " is-compact" : ""}${warm ? ` warm-${warm}` : ""}${selected ? " is-selected" : ""}${isPicked ? " is-picked" : ""}${agent.unseen ? " is-unseen" : ""}${active ? " is-active" : ""}${colorStyle ? " has-color" : ""}`}
+        className={`row row-${of.status}${compact ? " is-compact" : ""}${warm ? ` warm-${warm}` : ""}${selected ? " is-selected" : ""}${isPicked ? " is-picked" : ""}${one.unseen ? " is-unseen" : ""}${active ? " is-active" : ""}${colorStyle ? " has-color" : ""}`}
         data-agent={agent.id}
         style={colorStyle}
-        onClick={(e) => activeClick(e, agent) || picks?.click(e, agent.id) || setState((s) => ({ selectedProject: s.worktrees[agent.worktree_id]?.project_id ?? s.selectedProject, selectedSession: { Agent: agent.id } }))}
+        onClick={(e) => activeClick(e, agent) || picks?.click(e, agent.id) || setState((s) => ({ selectedProject: s.worktrees[agent.worktree_id]?.project_id ?? s.selectedProject, selectedSession: { Agent: item.opens.id } }))}
         onContextMenu={(e) => onMenu(e, { Agent: agent })}
         aria-pressed={picks?.ids.size ? isPicked : undefined}
         // F flags the task to come back to, or clears the flag; A marks it
@@ -90,7 +102,7 @@ export function AgentRow({
       >
         {/* The plate stays the thread's face; its status is a mark on the
             plate's edge, and a word on the second line. */}
-        <AgentDot agent={agent} plate={<ThreadPlate agent={agent} size={18} />} label={statusLabel(agent)} />
+        <AgentDot agent={of} plate={<ThreadPlate agent={agent} size={18} />} label={of === agent ? statusLabel(agent) : `Its review: ${statusLabel(of)}`} />
         <span className="row-main">
           <span className="row-top">
             <span className="row-name">
@@ -118,11 +130,12 @@ export function AgentRow({
                   <PinGlyph />
                 </span>
               )}
-              {relativeTime(agent.status_changed_at)}
-              <UnreadDot agent={agent} />
+              {relativeTime(of.status_changed_at)}
+              <ItemUnread item={item} />
             </span>
           </span>
           <span className="row-detail">
+            <ItemLine item={item} plain={<>
             <StateWord agent={agent} />
             {[
               // The agent only when it isn't the one most threads use.
@@ -143,16 +156,21 @@ export function AgentRow({
                   {part}
                 </Fragment>
               ))}
+            </>} />
             {!odd && <span className="sr-only">, {harness}</span>}
           </span>
         </span>
         {active && <span className="sr-only">, marked active</span>}
       </button>
-      <DotAction agent={agent} queued={!!state.queue[agent.id]?.length} />
+      <DotAction item={item} />
+      <ReviewOpen item={item} />
       <RowMade agent={agent} compact={compact} />
     </>
   );
 }
+
+/** A thread on its own, as a piece of work. */
+const alone = (a: Agent): Item => ({ key: a.id, group: { key: a.id, worktree: "", builder: a.id, reviewers: [] }, lead: a, builder: a, reviewers: [], threads: [a], asks: [], speaks: a, opens: a });
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -165,20 +183,26 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
  *  button can't hold one.
  *  After Orca's WorktreeCardStatusSlot (MIT, Copyright (c) 2026 Lovecast
  *  Inc.): src/renderer/src/components/sidebar/workspace-card/surface/. */
-function DotAction({ agent, queued }: { agent: Agent; queued: boolean }) {
-  const act = dotAction(agent, { asks: useAsks(agent), queued });
+function DotAction({ item }: { item: Item }) {
+  const agent = item.speaks;
+  const { queue } = useAppState();
+  useItemFacts();
+  const own = dotAction(agent, { asks: useAsks(agent), queued: !!queue[agent.id]?.length });
+  // Done is of the whole piece of work: once every thread in it is at rest.
+  const rest = item.threads.filter((t) => t !== agent);
+  const act = own === "done" && rest.some((t) => dotAction(t, { asks: asksNow(t), queued: !!queue[t.id]?.length }) !== "done") ? null : own;
   if (!act) return null;
   const { title, label, glyph } = DOT[act];
   return (
     <button
       className={`dot-action is-${act}`}
       title={title}
-      aria-label={label(agent.name)}
+      aria-label={label(item.lead.name)}
       onClick={(e) => {
         // Back to the row, since this button goes once its status changes.
         (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
-        if (act === "seen") void send("MarkAgentSeen", { id: agent.id }).catch((err) => flash(errText(err)));
-        else if (act === "done") void markDone(agent.id, doneDeps);
+        if (act === "seen") for (const t of item.threads.filter((x) => x.unseen)) void send("MarkAgentSeen", { id: t.id }).catch((err) => flash(errText(err)));
+        else if (act === "done") void markDone(item.lead.id, doneDeps, item.threads.filter((t) => t !== item.lead).map((t) => t.id));
         else {
           selectAgent(agent);
           setPaneMode("read");

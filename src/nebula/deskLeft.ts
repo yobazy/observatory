@@ -12,6 +12,7 @@ import type { PrState } from "./prs";
 import { branchLabel } from "./quietBranches.ts";
 import { prWord } from "./stages.ts";
 import type { AgentStatus } from "./types";
+import type { WorkGroup } from "./workItems.ts";
 
 /** What can be done about one: send the thread on, start a thread in the
  *  worktree, ask the lead to look into it, or remove it. */
@@ -52,6 +53,8 @@ export interface LeftInput {
    *  can't shows its threads cut off, and they may be fine. */
   reachable: (id: string) => boolean;
   now: number;
+  /** Which threads are one piece of work (workItems.ts, S161). */
+  groups?: ReadonlyMap<string, WorkGroup>;
 }
 
 const HOUR = 60 * 60_000;
@@ -113,6 +116,18 @@ function leftWhy(wt: { branch: string }, git: GitState | null | undefined, pr: P
   return { why: `${ahead}, no pull request`, does: "start" };
 }
 
+/** Whether a cut-off thread is what stopped its piece of work: nobody else in
+ *  it is at work, no later review took its place, and, when the builder was
+ *  cut off too, it's the builder that goes on. */
+function speaksFor(t: LeftThread, open: LeftThread[], i: LeftInput): boolean {
+  const g = i.groups?.get(t.id);
+  if (!g) return true;
+  const here = open.filter((o) => o.id === g.builder || g.reviewers.includes(o.id));
+  if (here.some((o) => live(o, i.now))) return false;
+  if (t.id === g.builder) return true;
+  return g.reviewers.at(-1) === t.id && !here.some((o) => o.id === g.builder && o.status === "disconnected");
+}
+
 /** The stalled threads and left-over worktrees, the latest first. A thread
  *  you've been in today keeps its worktree out of Left over, and so does an
  *  hour of rest: the app's own clean up goes first. */
@@ -126,9 +141,13 @@ export function leftRows(i: LeftInput): LeftRow[] {
     const pr = i.prs[wt.id];
     const g = known(git);
     const done = !wt.is_main && doneWith(git, pr);
-    const cut = done ? [] : threads.filter((t) => t.status === "disconnected");
-    for (const t of cut)
-      out.push({ key: t.id, lane: "stalled", worktree: wt.id, agent: t.id, title: t.name, why: wt.is_main ? "Cut off mid-work" : stalledWhy(git, pr), does: git && "error" in git && git.missing ? null : "carry on", at: t.status_changed_at });
+    const cut = done ? [] : threads.filter((t) => t.status === "disconnected" && speaksFor(t, open, i));
+    for (const t of cut) {
+      const g = i.groups?.get(t.id);
+      const review = g?.reviewers.includes(t.id);
+      const why = wt.is_main ? "Cut off mid-work" : stalledWhy(git, pr);
+      out.push({ key: t.id, lane: "stalled", worktree: wt.id, agent: t.id, title: (review && i.threads.find((b) => b.id === g!.builder)?.name) || t.name, why: review ? why.replace("Cut off mid-work", "Its review was cut off") : why, does: git && "error" in git && git.missing ? null : "carry on", at: t.status_changed_at });
+    }
     if (wt.is_main || cut.length || i.shown.has(wt.id) || threads.some((t) => live(t, i.now))) continue;
     const rested = Math.max(0, ...threads.map((t) => t.status_changed_at));
     const at = Math.max(rested, (g?.lastCommit?.time ?? 0) * 1000);
