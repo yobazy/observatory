@@ -4,9 +4,11 @@
 // pictures are shown as they were; a video is a frame of it, and opens in
 // the preview. A picture or video that isn't there any more is a chip with
 // its name, so the message still says it carried one.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { lineCount } from "../../nebula/pastes";
 import { sentParts } from "../../nebula/sentParts";
+import { loadPasteText, onPasteText, pasteText, type PasteText } from "../../nebula/pasteTexts";
+import { useStore } from "../../nebula/store";
 import { baseName, openPreview, previewUrl } from "../../nebula/preview";
 import { useShown } from "../ReaderAttach";
 import { Pictures } from "./Media";
@@ -15,9 +17,6 @@ import "./sent.css";
 
 /** How much of a paste is read, to count it and to show it. */
 const READ_BYTES = 200_000;
-
-/** What each paste's file holds, as far as it's read; null when it's gone. */
-const texts = new Map<string, string | null>();
 
 /** Your words and their attachments. `words` false: only the attachments,
  *  for a row that shows the words its own way (the queue). */
@@ -70,26 +69,19 @@ function SentFiles({ pastes, videos, pictures, from }: { pastes: string[]; video
           ))}
         </div>
       )}
-      {open && <PastePeek path={open} />}
+      {open && <PastePeek path={open} from={from} />}
     </div>
   );
 }
 
-function usePasteText(path: string, from: string): string | null | undefined {
-  const [text, setText] = useState(() => texts.get(path));
+/** `path`'s text, asked for again when the thread's machine comes back:
+ *  a read that failed while it was away left it unknown (pasteTexts.ts). */
+function usePasteText(path: string, from: string): PasteText {
+  const text = useSyncExternalStore(onPasteText, () => pasteText(path));
+  const link = useStore((s) => s.hubs[s.machineOf[from] ?? ""]?.state);
   useEffect(() => {
-    if (texts.has(path)) return setText(texts.get(path));
-    let live = true;
-    void readPaste(from, path, READ_BYTES)
-      .catch(() => null)
-      .then((got) => {
-        texts.set(path, got);
-        if (live) setText(got);
-      });
-    return () => {
-      live = false;
-    };
-  }, [path, from]);
+    void loadPasteText(path, () => readPaste(from, path, READ_BYTES));
+  }, [path, from, link]);
   return text;
 }
 
@@ -109,8 +101,9 @@ function PasteChip({ path, from, open, onToggle }: { path: string; from: string;
   );
 }
 
-function PastePeek({ path }: { path: string }) {
-  const text = texts.get(path);
+/** The text opened under the chips; it fills in when it arrives. */
+function PastePeek({ path, from }: { path: string; from: string }) {
+  const text = usePasteText(path, from);
   if (!text) return null;
   return <pre className="rd-sent-peek">{text}</pre>;
 }
