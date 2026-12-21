@@ -34,6 +34,9 @@ export interface Acted {
    *  in order of time: numbers and clocks can go back, and these stay. Unset
    *  in a record from before they were kept. */
   settled?: string[];
+  /** Entry `n`'s own: while it's still at `n` in that session's log, the log
+   *  hasn't been renumbered, and what comes after it is new for certain. */
+  last?: string;
   /** Up to this time, replies may have been settled that `settled` hasn't. */
   from?: number;
 }
@@ -42,11 +45,18 @@ export interface Acted {
  *  back 600 entries at most, and the latest from before it. */
 const KEEP_SETTLED = 1_000;
 
+/** Kept per reply read: a log is looked at on every change in the app. */
+const marked = new WeakMap<object, string>();
+
 /** A reply's time and a short hash (FNV-1a) of its words. */
 export function markOf(r: Pick<TurnReply, "at" | "text">): string {
+  const had = marked.get(r);
+  if (had) return had;
   let h = 0x811c9dc5;
   for (let i = 0; i < r.text.length; i++) h = Math.imul(h ^ r.text.charCodeAt(i), 0x01000193);
-  return `${r.at || 0}.${(h >>> 0).toString(36)}`;
+  const mark = `${r.at || 0}.${(h >>> 0).toString(36)}`;
+  marked.set(r, mark);
+  return mark;
 }
 const timeOf = (mark: string) => Number.parseInt(mark, 10) || 0;
 
@@ -75,6 +85,7 @@ function settledWith(was: Acted | undefined, turn: LeadTurn, since: number): Act
     at: Math.max(was?.at ?? 0, timeOf(settled.at(-1) ?? "")),
     ...(turn.session ? { session: turn.session } : {}),
     settled,
+    last: here.at(-1),
     from: Math.max(was ? (was.from ?? was.at ?? 0) : since, timeOf(gone.at(-1) ?? "")),
   };
 }
@@ -125,15 +136,17 @@ export function replyToAct(
   const acted = unsure ? undefined : was;
   const other = !!acted?.session && !!turn.session && acted.session !== turn.session;
   const same = !!acted?.session && acted.session === turn.session;
+  // As it was when last settled, but for what was added since.
+  const grown = same && !!acted?.last && turn.said.some((r) => r.n === acted.n && markOf(r) === acted.last);
   // Up to here a reply that isn't in `known` may have been settled.
   const from = acted?.from ?? acted?.at ?? 0;
-  const known = counted(acted?.settled ?? []);
-  const seconds = counted((acted?.settled ?? []).map(timeOf));
+  const known = counted(grown ? [] : (acted?.settled ?? []));
+  const seconds = counted([...known].flatMap(([m, n]) => Array<number>(n).fill(timeOf(m))));
   /** Which one it is of those in this log with the same mark, or time. */
   const nth = new Map<TurnReply, { mark: number; second: number }>();
   const marks = new Map<string, number>();
   const times = new Map<number, number>();
-  for (const r of turn.said) {
+  for (const r of acted?.settled && !grown ? turn.said : []) {
     const [m, at] = [markOf(r), r.at || 0];
     marks.set(m, (marks.get(m) ?? 0) + 1);
     times.set(at, (times.get(at) ?? 0) + 1);
@@ -144,6 +157,7 @@ export function replyToAct(
     if (!acted) return (since > 0 && r.at > since) || !r.since || r.since === "stopped";
     // Started by this app: it has said nothing before.
     if (acted.n < 0) return true;
+    if (grown) return r.n > acted.n;
     // Whatever isn't known to be settled is new, if only to be refused.
     if (acted.settled) return nth.get(r)!.mark > (known.get(markOf(r)) ?? 0) || (!r.at && same && r.n > acted.n);
     // A record from before those were kept goes by time when it's known: a
@@ -155,8 +169,8 @@ export function replyToAct(
   // New to this record, but maybe carried out all the same.
   const doubt = (r: TurnReply) => {
     if (unsure || (since > 0 && (r.at || 0) <= since)) return true;
-    if (!acted || acted.n < 0) return false;
-    if (!r.at) return other || !!acted.at || r.n <= acted.n || nth.get(r)!.mark <= (known.get(markOf(r)) ?? 0);
+    if (!acted || acted.n < 0 || grown) return false;
+    if (!r.at) return other || !!acted.at || r.n <= acted.n || (!!acted.settled && nth.get(r)!.mark <= (known.get(markOf(r)) ?? 0));
     if (!acted.at) return other;
     if (r.at <= from) return true;
     // Brought here by another session, it may be from before this record.

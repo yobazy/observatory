@@ -111,9 +111,10 @@ export function parseRecord(raw: unknown): LeadRecord | null {
 }
 
 /** Settled replies that can't be made out count as not kept. */
-function actedFrom({ settled, from, ...a }: Acted): Acted {
+function actedFrom({ settled, from, last, at, ...rest }: Acted): Acted {
+  const a = typeof at === "number" ? { ...rest, at } : rest;
   const whole = Array.isArray(settled) && settled.every((m) => typeof m === "string") && typeof from === "number";
-  return whole ? { ...a, settled, from } : a;
+  return whole ? { ...a, settled, from, ...(typeof last === "string" ? { last } : {}) } : a;
 }
 
 /** The record with `me` holding the lead, or null while another copy does. */

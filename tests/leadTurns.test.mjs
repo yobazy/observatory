@@ -69,6 +69,26 @@ test('a clock put right after running ahead: what the lead says until it catches
   assert.deepEqual([l.ran, l.refused], [['r1', 'r2', 'r3', 'r4'], []]);
 });
 
+test('a record begun, or left by an older app, under a clock that ran ahead: one refusal, then the lead is heard again', () => {
+  for (const l of [marked(null, 5_000), marked({ n: 0, at: 5_000, session: 'a' })]) {
+    const said = [reply(1, 100), reply(2, 110), reply(3, 120)];
+    for (let i = 1; i <= 3; i++) l.looks(said.slice(0, i));
+    assert.deepEqual([l.ran, l.refused], [['r2', 'r3'], ['r1']]);
+  }
+});
+
+test('the same words again in the same second are run again when the log shows they came after', () => {
+  const l = started();
+  l.looks([reply(1, 100, 'NUDGE'), reply(2, 100, 'ok')]);
+  l.looks([reply(2, 100, 'ok'), reply(3, 100, 'NUDGE')]);
+  assert.deepEqual(l.ran, ['NUDGE', 'ok', 'NUDGE']);
+});
+
+test('a record whose time is not a number is read as having none', () => {
+  const r = parseRecord({ ...newRecord(0, true), acted: { n: 1, at: 'z', session: 'a', settled: ['1.a', 2], from: 0 } });
+  assert.deepEqual(r.acted, { n: 1, session: 'a' });
+});
+
 test('a record left by the app that went round in circles: nothing in it runs again, and it goes on from there', () => {
   // It had carried out both, and kept whichever it did last.
   for (const acted of [{ n: 1, at: 100, session: 'a' }, { n: 2, at: 50, session: 'a' }]) {

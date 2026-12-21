@@ -124,7 +124,7 @@ test('every message of a turn is acted on, each once, and with nothing acted on 
     { n: 4, kind: 'steps', text: '', at: 22 },
     { n: 5, kind: 'claude', text: 'Merging it now.', at: 23 },
   ]);
-  assert.deepEqual(toAct(said, { n: 1, at: 10 }), { n: 5, at: 23, upTo: { n: 5, at: 23, settled: said.map(markOf), from: 10 }, texts: ['MERGE #12: green', 'Merging it now.'], overtaken: [] });
+  assert.deepEqual(toAct(said, { n: 1, at: 10 }), { n: 5, at: 23, upTo: { n: 5, at: 23, settled: said.map(markOf), last: markOf(said[2]), from: 10 }, texts: ['MERGE #12: green', 'Merging it now.'], overtaken: [] });
   // The first message was acted on before the last one landed.
   assert.deepEqual(toAct(said, { n: 3, at: 21 }).texts, ['Merging it now.']);
   assert.equal(toAct(said, { n: 5, at: 23 }), null);
