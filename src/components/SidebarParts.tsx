@@ -1,5 +1,6 @@
 // Pieces of the sidebar that stand on their own: the Recent panel, the
 // update button, the status pips and the glyphs.
+import { oneEach } from "../nebula/itemsNow";
 import { useMemo, useRef } from "react";
 import { projectAgents, setState, useAppState } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
@@ -43,7 +44,7 @@ export function RecentPanel({ projects, onMenu }: { projects: Project[]; onMenu:
       </div>
       <ul ref={list}>
         {recent.map(({ project, at, here }) => {
-          const agents = projectAgents(state, project.id);
+          const agents = oneEach(state, projectAgents(state, project.id));
           const needs = agents.filter((a) => a.status === "needs_feedback").length;
           const running = agents.filter((a) => a.status === "running").length;
           return (

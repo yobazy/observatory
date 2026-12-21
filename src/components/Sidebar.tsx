@@ -1,3 +1,4 @@
+import { oneEach } from "../nebula/itemsNow";
 import { useMemo, useRef, useState, useEffect } from "react";
 import {
   STATUS_ORDER,
@@ -155,7 +156,7 @@ export function Sidebar({
       }}
       project={p}
       index={keyOf(p)}
-      agents={projectAgents(state, p.id)}
+      agents={oneEach(state, projectAgents(state, p.id))}
       live={Object.values(state.terminals).some(
         (t) => t.alive && t.run_command !== null && state.worktrees[t.worktree_id]?.project_id === p.id,
       )}

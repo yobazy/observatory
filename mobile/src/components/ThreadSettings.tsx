@@ -7,10 +7,12 @@
 // named for what they do when on ("Compact while idle", "Continue after a
 // limit"), as Settings names the machine's, with what they do behind (i);
 // no note under Care or the model.
+import { archiveRow } from "@/nebula/threadActions";
+import { useThreadWork } from "@/nebula/items";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { launchWords, THREAD_CARE, threadCareOf } from "@shared/nebula/settingsPages";
-import { archiveThread, openThreadSettings, renameThread, restartThread, setThreadFlag, unarchiveThread, useThreadSettingsOpen } from "@/nebula/threadSettings";
+import { openThreadSettings, renameThread, restartThread, setThreadFlag, unarchiveThread, useThreadSettingsOpen } from "@/nebula/threadSettings";
 import { changeThreadCare, loadMachine, useMachineSettings } from "@/nebula/machineSettings";
 import { useThreadHealth } from "@/nebula/health";
 import { useLive } from "@/nebula/store";
@@ -25,6 +27,8 @@ export function ThreadSettings() {
   const hostId = at?.hostId ?? "";
   const live = useLive(hostId);
   const agent = at ? live.world.agents[at.agentId] : undefined;
+  // S161: a builder's reviews are archived with it.
+  const work = useThreadWork(hostId ?? "", live.world, at?.agentId ?? "");
   const health = useThreadHealth(hostId, agent?.id);
   const m = useMachineSettings()[hostId];
   const { height } = useWindowDimensions();
@@ -96,7 +100,7 @@ export function ThreadSettings() {
           {(live2
             ? [
                 { label: "Restart", run: () => void restartThread(hostId, agent) },
-                { label: "Archive", run: () => void archiveThread(hostId, agent) },
+                { label: "Archive", run: () => archiveRow(hostId, agent, work.builder?.id === agent.id ? [work.builder, ...work.reviewers] : undefined) },
               ]
             : [{ label: "Unarchive", run: () => void unarchiveThread(hostId, agent) }]
           ).map((a, i) => (

@@ -3,10 +3,12 @@
 // its count, sorted by one key and filtered to one project (threadsPage.ts).
 // A row opens its thread; right-click gives its usual menu. It opens from the
 // rail, ⌘K, a sidebar project's "Show all" and its "in progress" mark.
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { projectTwins, setState, threadAgents, useAppState, type State } from "../nebula/store";
 import { relativeTime, statusReason } from "../nebula/status";
-import { onVerdicts, verdictOf } from "../nebula/verdicts";
+import { ASK_FACTS, groupsNow, useItemFacts } from "../nebula/itemsNow";
+import { ItemLine, ItemUnread, ReviewOpen } from "./StageLine";
+import { verdictOf } from "../nebula/verdicts";
 import { counts, groups, pipelinesShown, projectChoices, rows, SORTS, TABS, type PageStore, type ThreadRow } from "../nebula/threadsPage";
 import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { openThreads, setThreadsNav, useThreadsNav } from "../nebula/threadsNav";
@@ -15,7 +17,7 @@ import { useOverlayKeys } from "./Overlay";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { useRowMenu, type Seed } from "./RowMenu";
 import { threadRowKey } from "../nebula/organize";
-import { StateWord, UnreadDot } from "./StateWord";
+import { StateWord } from "./StateWord";
 import { MachineTag } from "./MachineTag";
 import { PrGlyph } from "./Pr";
 import { RailButton } from "./RailButton";
@@ -34,14 +36,10 @@ export function pageStore(s: State, words = true): PageStore {
     machineOf: s.machineOf,
     prs: s.prs,
     twins: projectTwins(s),
+    groups: groupsNow(s),
+    asks: ASK_FACTS,
     extras: words ? (a) => ({ reason: statusReason(a), safe: verdictOf(a)?.tone === "done" }) : undefined,
   };
-}
-
-/** Re-render when a thread's ✅ verdict is read: it can make it Ready for review. */
-function useVerdictsRead() {
-  const [, bump] = useState(0);
-  useEffect(() => onVerdicts(() => bump((n) => n + 1)), []);
 }
 
 /** Rows a group shows before "Show N more": a page has room for more than a
@@ -52,7 +50,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 export function ThreadsPage({ onNewTask }: { onNewTask: (worktree?: string, seed?: Seed) => void }) {
   const state = useAppState();
-  useVerdictsRead();
+  // A ✅ verdict can make a thread Ready for review.
+  useItemFacts();
   const { tab, sort, project } = useThreadsNav();
   const title = useRef<HTMLHeadingElement>(null);
   useOverlayKeys(title);
@@ -159,8 +158,9 @@ export function ThreadsPage({ onNewTask }: { onNewTask: (worktree?: string, seed
               {(rows) => (
                 <ul className="tp-rows">
                   {rows.map((r) => (
-                    <li key={r.agent.id}>
-                      <PageRow row={r} onOpen={() => open(r.agent)} onMenu={(e) => rowMenu.openFor(e, { Agent: r.agent })} />
+                    <li key={r.item.key} className="has-review">
+                      <PageRow row={r} onOpen={() => open(r.agent)} onMenu={(e) => rowMenu.openFor(e, { Agent: r.item.lead })} />
+                      <ReviewOpen item={r.item} onOpen={open} />
                     </li>
                   ))}
                 </ul>
@@ -184,15 +184,18 @@ const EMPTY: Record<string, string> = {
 };
 
 function PageRow({ row, onOpen, onMenu }: { row: ThreadRow; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {
-  const { agent, pr } = row;
+  const { agent, item, pr } = row;
   return (
-    <button className="tp-row" data-agent={agent.id} onClick={onOpen} onContextMenu={onMenu} onKeyDown={(e) => void threadRowKey(e, agent)}>
+    <button className="tp-row" data-agent={agent.id} onClick={onOpen} onContextMenu={onMenu} onKeyDown={(e) => void threadRowKey(e, item.lead)}>
       <span className="tp-word">
-        <StateWord agent={agent} />
+        <StateWord agent={item.speaks} />
       </span>
       <span className="tp-main">
         <span className="tp-name">{agent.name}</span>
-        <span className="tp-where">{[row.projectName, row.branch].filter(Boolean).join(" · ")}</span>
+        <span className="tp-where">
+          <span>{[row.projectName, row.branch].filter(Boolean).join(" · ")}</span>
+          <ItemLine item={item} plain={null} bare />
+        </span>
       </span>
       <span className="tp-tags">
         <MachineTag id={agent.id} />
@@ -204,7 +207,7 @@ function PageRow({ row, onOpen, onMenu }: { row: ThreadRow; onOpen: () => void; 
       </span>
       <span className="tp-age" title={new Date(row.at).toLocaleString()}>
         {relativeTime(row.at)}
-        <UnreadDot agent={agent} />
+        <ItemUnread item={item} />
       </span>
     </button>
   );

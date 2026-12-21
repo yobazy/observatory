@@ -59,6 +59,10 @@ export function keptWhy(s: Pick<State, "machineOf">, worktree: string): string |
   return all[s.machineOf[worktree] ?? HERE]?.kept.find((k) => k.worktree === worktree)?.why ?? null;
 }
 
+/** Whether a machine's clean up took this worktree: its log says so, on
+ *  whichever machine (one that's gone is on none). */
+export const cleanedUp = (worktree: string): boolean => Object.values(all).some((m) => m.log.some((c) => c.worktree === worktree));
+
 const machines = (s: State) => [...(s.loaded ? [HERE] : []), ...Object.keys(s.hubs).filter((m) => s.hubs[m].state === "connected" && s.hubs[m].loaded)];
 
 export async function readAutoclean(): Promise<void> {

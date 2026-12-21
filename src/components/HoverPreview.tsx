@@ -1,3 +1,5 @@
+import { itemOf, useItemFacts } from "../nebula/itemsNow";
+import { ItemLine, speaksUp } from "./StageLine";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { POP_EXIT, useExit } from "./useExit";
@@ -90,6 +92,7 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
   const agent = state.agents[id];
   const [screen, setScreen] = useState<string[] | null | undefined>(undefined);
   const costs = useSessionCosts();
+  useItemFacts();
   // What the app already knows of its last turn (threadIndexRunner.ts).
   const summary = useThreadIndex()[id]?.summary;
 
@@ -124,6 +127,8 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
   });
 
   if (!agent) return null;
+  const item = itemOf(state, agent);
+  const staged = speaksUp(state, item);
   const wt = state.worktrees[agent.worktree_id];
   const project = projectOfWorktree(state, agent.worktree_id);
   const prompts = agent.recent_prompts;
@@ -145,11 +150,19 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
   return createPortal(
     <div className="preview" ref={card} style={{ left, top, width: WIDTH, transformOrigin }} role="tooltip">
       <header className="preview-head">
-        <AgentDot agent={agent} />
+        <AgentDot agent={item.speaks} />
         <span className="preview-name">{agent.name}</span>
-        <span className={`pill pill-${agent.status}`}>{statusLabel(agent)}</span>
+        <span className={`pill pill-${item.speaks.status}`}>{statusLabel(item.speaks)}</span>
       </header>
       <dl className="preview-facts">
+        {staged && (
+          <>
+            <dt>Stage</dt>
+            <dd className="preview-stage">
+              <ItemLine item={item} plain={null} />
+            </dd>
+          </>
+        )}
         {wt && (
           <>
             <dt>Branch</dt>

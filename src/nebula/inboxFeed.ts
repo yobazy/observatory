@@ -52,8 +52,21 @@ export function inboxFeed(waiting: Agent[], away: Agent[], followUps: { agent: A
   return [...first.sort(newest), ...rest.sort(newest)];
 }
 
+/** The feed with one row per piece of work (S161): its threads' most urgent
+ *  row, where that stood. The others are still in `rest`, so what else waits
+ *  there can be said. */
+export function feedItems<K>(rows: FeedRow[], keyOf: (a: Agent) => K): (FeedRow & { rest: FeedRow[] })[] {
+  const by = new Map<K, FeedRow & { rest: FeedRow[] }>();
+  for (const r of rows) {
+    const got = by.get(keyOf(r.agent));
+    if (got) got.rest.push(r);
+    else by.set(keyOf(r.agent), { ...r, rest: [] });
+  }
+  return [...by.values()];
+}
+
 export type FeedGroupKey = "waiting" | "today" | "yesterday" | "week" | "earlier";
-export type FeedGroup = { key: FeedGroupKey; rows: FeedRow[] };
+export type FeedGroup<R extends FeedRow = FeedRow> = { key: FeedGroupKey; rows: R[] };
 
 /** The feed under small headings, keeping its order: what's waiting on you
  *  first, as one group, then the rest by the day of its time, in this
@@ -61,7 +74,7 @@ export type FeedGroup = { key: FeedGroupKey; rows: FeedRow[] };
  *  earlier this week (from `weekStart`, the locale's first day of the week,
  *  0 Sunday to 6 Saturday, up to yesterday), then earlier. Empty groups are
  *  left out. */
-export function feedGroups(rows: FeedRow[], now: number, weekStart = 1): FeedGroup[] {
+export function feedGroups<R extends FeedRow>(rows: R[], now: number, weekStart = 1): FeedGroup<R>[] {
   const midnight = new Date(now);
   midnight.setHours(0, 0, 0, 0);
   const daysBack = (n: number) => {
@@ -75,7 +88,7 @@ export function feedGroups(rows: FeedRow[], now: number, weekStart = 1): FeedGro
   const week = daysBack((midnight.getDay() - weekStart + 7) % 7);
   const keyOf = (r: FeedRow): FeedGroupKey =>
     r.kind === "waiting" ? "waiting" : r.at >= today ? "today" : r.at >= yesterday ? "yesterday" : r.at >= week ? "week" : "earlier";
-  const groups: FeedGroup[] = [];
+  const groups: FeedGroup<R>[] = [];
   for (const r of rows) {
     const key = keyOf(r);
     const group = groups.find((g) => g.key === key);

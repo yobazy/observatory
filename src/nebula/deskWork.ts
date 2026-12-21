@@ -2,6 +2,8 @@
 // in hand, what's stalled or left over (deskLeft.ts), and the line of facts.
 // DeskWork.tsx draws it.
 import { keptWhy } from "./autocleanNote";
+import { groupsNow, itemOf, itemsIn } from "./itemsNow";
+import { asOne } from "./workItems";
 import { leftRows, type LeftRow } from "./deskLeft";
 import type { Stage, StageCard } from "./stages";
 import { cardsOf } from "./stagesNow";
@@ -38,15 +40,22 @@ export function workOf(s: State, projectId: string, now: number): Work {
   const rows: Row[] = cards.flatMap((card) => {
     // Under way with nobody on it counts as quiet.
     if (card.stage === "quiet" || (card.idle && !card.pr) || (card.stage === "merged" && now - card.since > DAY)) return [];
-    const agent = card.thread ? s.agents[card.thread.id] : undefined;
-    const lane = card.stage === "needs" && card.thread?.status === "finished" ? "unread" : card.stage;
+    const thread = card.thread ? s.agents[card.thread.id] : undefined;
+    const agent = thread && asOne(itemOf(s, thread));
+    const lane = card.stage === "needs" && card.opens?.status === "finished" ? "unread" : card.stage;
     return [{ key: card.worktree, lane, title: agent?.name ?? card.branch, branch: agent ? card.branch : null, agent, card, at: card.since }];
   });
-  for (const a of threadAgents(s)) {
-    const wt = s.worktrees[a.worktree_id];
-    if (!wt || a.archived || listedProject(s, wt.project_id) !== projectId) continue;
-    if (a.status === "terminated" && now - a.status_changed_at < DAY) {
-      rows.push({ key: a.id, lane: "failed", title: a.name, branch: wt.branch, agent: a, card: null, at: a.status_changed_at });
+  const open = threadAgents(s).filter((a) => !a.archived);
+  for (const item of itemsIn(s, open)) {
+    const a = asOne(item);
+    const wt = s.worktrees[item.group.worktree];
+    if (!wt || listedProject(s, wt.project_id) !== projectId) continue;
+    // The builder, or its latest review, with nobody at work on it since.
+    const ended = [item.builder, item.reviewers.at(-1)].find((t) => t?.status === "terminated" && now - t.status_changed_at < DAY);
+    if (ended && !item.threads.some((t) => t.status === "running" || t.status === "needs_feedback")) {
+      const at = rows.findIndex((r) => r.card?.worktree === wt.id && r.agent?.id === a.id && r.lane !== "ready");
+      if (at >= 0 && item.threads.length > 1) rows.splice(at, 1);
+      rows.push({ key: a.id, lane: "failed", title: a.name, branch: wt.branch, agent: { ...ended, name: item.lead.name }, card: null, at: ended.status_changed_at });
       continue;
     }
     if (!wt.is_main) continue;
@@ -62,7 +71,7 @@ export function workOf(s: State, projectId: string, now: number): Work {
   // A merged one gives way to Left over once the app's own clean up has had
   // its turn, and a branch whose thread was cut off to Stalled.
   const inHand = rows.filter((r) => r.lane !== "merged").map((r) => (r.card ? r.card.worktree : r.agent!.worktree_id));
-  const left = leftRows({ worktrees: trees, threads: threadAgents(s), git: s.git, prs: s.prs, shown: new Set(inHand), reachable: (id) => reachable(s, id), kept: (id) => keptWhy(s, id), now });
+  const left = leftRows({ worktrees: trees, threads: threadAgents(s), git: s.git, prs: s.prs, shown: new Set(inHand), reachable: (id) => reachable(s, id), kept: (id) => keptWhy(s, id), now, groups: groupsNow(s) });
   const taken = new Set(left.map((l) => l.worktree));
   const kept = rows.filter((r) => !r.card || !taken.has(r.card.worktree) || r.lane === "needs" || r.lane === "unread" || r.lane === "working");
   rows.splice(0, rows.length, ...kept);

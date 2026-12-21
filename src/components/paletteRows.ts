@@ -52,7 +52,8 @@ export interface Item {
 /** "Thread · observatory · 2h", leaving out what isn't known. */
 export const metaLine = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
 
-export function taskItem(s: State, a: Agent): Item {
+/** `also` are more names it's found by: its reviews' (S161). */
+export function taskItem(s: State, a: Agent, also: string[] = []): Item {
   const wt = s.worktrees[a.worktree_id];
   const project = projectOfWorktree(s, a.worktree_id)?.name;
   const tags = threadTagsOf(s.prefs, a.id).map((t) => `#${t}`);
@@ -61,7 +62,7 @@ export function taskItem(s: State, a: Agent): Item {
     group: "Tasks",
     label: a.name,
     detail: [statusLabel(a), ...(wt && !wt.is_main ? [wt.branch] : []), ...(tags.length ? [tags.join(" ")] : [])].join(" · "),
-    find: project,
+    find: [project, ...also].filter(Boolean).join(" "),
     meta: metaLine("Thread", project, relativeTime(a.status_changed_at)),
     agentId: a.id,
     look: statusLook(a, statusReason(a)),
