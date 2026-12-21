@@ -61,7 +61,7 @@ import { useTranscriptRead } from "./useTranscript";
 import { useReaderScroll } from "./useReaderScroll";
 import { useReaderKeys } from "./useReaderKeys";
 import { NO_TAPS, useDecisions } from "./useDecisions";
-import { openedBySendNext, useSend } from "./useSend";
+import { openedBySendNext, useOutbox, useSend } from "./useSend";
 import { ReadError, ReaderWhere } from "./ReadState";
 import { OfflineCard, useSendGate } from "./OfflineCard";
 
@@ -207,7 +207,7 @@ export function Reader({
   const turnPreview = (n: number) => previewOf(entries, n);
   // A finished turn's work folds behind "Worked for 2m 10s", unless it
   // changed files or opened a PR; a click opens or folds it either way.
-  const lastLive = (agent.status === "running" && !atPrompt) || !!s.runs?.length;
+  const { live: lastLive, ...out } = useOutbox(entries, (agent.status === "running" && !atPrompt) || !!s.runs?.length);
   const work = useMemo(() => turnWork(entries, lastLive), [entries, lastLive]);
   const [turnOpen, setTurnOpen] = useState<Record<number, boolean>>({});
   // Chat bubbles (S101, on unless off): your messages in the project's tint,
@@ -278,11 +278,11 @@ export function Reader({
     setPointed({ entry, quote: reply.clean(text), shot: null, passage: true, mine });
     box.current?.focus();
   };
-  // Sending, and Send & next (useSend.ts); the glide takes your message
-  // from the box as it goes.
+  // Sending, and Send & next (useSend.ts); the glide takes your message from the box.
   const glideRef = useRef<ReturnType<typeof useGlide> | null>(null);
   const { outbox, landedN, nextUp, goNext, send, sendNow, sendAll } = useSend({
     agent,
+    out,
     entries,
     turnEndedAt,
     waiting,
