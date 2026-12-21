@@ -11,6 +11,7 @@ import { flash, flashSetting, getState, setState } from "../nebula/store";
 import type { Agent, AgentKind, TerminalTab, Worktree } from "../nebula/types";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { openLink, RunSetupDialog } from "./Run";
+import { selectAgent } from "./selectAgent";
 import { openReview } from "../nebula/diff";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { isActive, isFollowUp, isPinned, moveTask, setTaskPriority, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
@@ -112,7 +113,9 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
   const agentItems = (a: Agent): MenuItem[] => {
     const s = getState();
     const wt = s.worktrees[a.worktree_id];
-    const open = () => setState({ selectedSession: { Agent: a.id } });
+    // Listed outside its project or on another page (the filter's threads, the
+    // Threads page), it goes to both.
+    const open = () => (setState({ view: "sessions" }), selectAgent(a));
     const rename: MenuItem = {
       label: "Rename",
       run: () =>

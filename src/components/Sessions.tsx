@@ -132,7 +132,7 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
 
   const bandsRef = useRef<HTMLDivElement>(null);
   const [pickedIds, setPicked] = useState<Set<string>>(() => new Set());
-  // Where a ⇧-click range starts: the last row clicked without ⇧.
+  // Where a ⇧⌘-click range starts: the last row clicked without ⇧.
   const anchor = useRef<string | null>(null);
   const picked = useMemo(() => [...pickedIds].map((id) => state.agents[id]).filter(Boolean), [pickedIds, state.agents]);
   const clearPicks = () => setPicked(new Set());
@@ -145,13 +145,13 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
   const picks: Picks = {
     ids: pickedIds,
     click: (e, id) => {
-      if (e.shiftKey) {
+      if (e.shiftKey && e.metaKey) {
         // The range runs in the order the rows are shown, across branches.
         const rows = [...(bandsRef.current?.querySelectorAll<HTMLElement>("[data-agent]") ?? [])].map((el) => el.dataset.agent!);
         const from = rows.indexOf(anchor.current ?? openAgent ?? id);
         const to = rows.indexOf(id);
         const range = from < 0 ? [id] : rows.slice(Math.min(from, to), Math.max(from, to) + 1);
-        setPicked(new Set(e.metaKey ? [...pickedIds, ...range] : range));
+        setPicked(new Set([...pickedIds, ...range]));
         return true;
       }
       if (e.metaKey) {

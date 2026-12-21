@@ -11,6 +11,7 @@ mod cards;
 mod cleanup;
 mod cli_files;
 mod codex_find;
+mod codex_launch;
 mod codex_log;
 mod codex_models;
 mod control;

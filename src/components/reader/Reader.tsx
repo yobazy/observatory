@@ -490,7 +490,7 @@ export function Reader({
                       </p>
                     )}
                     <Working
-                      show={agent.status === "running" || !!run}
+                      show={(agent.status === "running" && !(atPrompt && agent.kind === "codex")) || !!run}
                       bubbles={bubbles}
                       grows={replyNext(arrival, entries)}
                       pet={prefs.pet !== false}

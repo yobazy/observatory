@@ -90,15 +90,25 @@ fn meta(path: &Path) -> Option<(String, String, String)> {
     Some((get("id")?, get("timestamp")?, get("cwd")?))
 }
 
-/// `session_for` in Codex's own sessions folder.
+/// `session_for` in Codex's own sessions folder, noted for `agent`'s next
+/// start (codex_launch.rs). An app from before that names no agent.
 #[tauri::command]
 pub async fn codex_session_for(
     cwd: String,
     since: i64,
     taken: Vec<String>,
+    agent: Option<String>,
 ) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::codex_log::sessions_root().and_then(|root| session_for(&root, &cwd, since, &taken))
+        let root = crate::codex_log::sessions_root()?;
+        let session = session_for(&root, &cwd, since, &taken)?;
+        if let (Some(agent), Ok(config)) = (agent, crate::permission_hooks::config_path()) {
+            let dir = crate::codex_launch::found_dir(&config);
+            if let Err(e) = crate::codex_launch::note(&dir, &agent, &session) {
+                eprintln!("codex: {e}");
+            }
+        }
+        Some(session)
     })
     .await
     .map_err(|e| e.to_string())

@@ -1,5 +1,5 @@
-// Holds a Claude thread as finished while its CLI sits at its input box
-// after a turn that ended without telling nebula (stall.ts), the way
+// Holds a Claude or Codex thread as finished while its CLI sits at its input
+// box after a turn that ended without telling nebula (stall.ts), the way
 // limits.ts holds Codex and Cursor at a usage limit. It lets go when the
 // screen gets busy again or the daemon reports a status of its own.
 import { useEffect } from "react";
@@ -7,16 +7,19 @@ import { invoke } from "@tauri-apps/api/core";
 import { statusChanged, tailOutput } from "./client";
 import { getState, setState } from "./store";
 import { readScreen } from "./screen";
-import { screenIdle, stalled } from "./stall";
+import { screenIdle, stalled, worthReading } from "./stall";
 import type { Transcript } from "./transcript";
-import type { Agent } from "./types";
+import type { Agent, AgentKind } from "./types";
+
+/** The harnesses whose logs say when a turn ended. */
+const KINDS = new Set<AgentKind>(["claude", "codex"]);
 
 const POLL_MS = 4_000;
 /** Per agent: the output ring position last read, and since when it has sat
  *  at an idle prompt (null while busy). */
 const seen = new Map<string, { seq: number; idleSince: number | null }>();
-/** Per agent, the status and ring position its log was last read at: it's
- *  read again only once either moves. */
+/** Per agent, the status and ring position its log was last read at, and how
+ *  long it had been still: it's read again only once one of them moves. */
 const logRead = new Map<string, string>();
 /** Agents with a read still out, so a slow one isn't stacked on. */
 const busy = new Set<string>();
@@ -49,8 +52,9 @@ async function check(a: Agent) {
   }
   const now = getState().agents[a.id];
   if (!now || getState().stalls[a.id] || now.status !== "running" || !now.session_id) return;
-  if (!stalled(now, s.idleSince, {})) return;
-  const key = `${now.status_changed_at}:${tail.end_seq}`;
+  const still = worthReading(now, s.idleSince);
+  if (!still) return;
+  const key = `${now.status_changed_at}:${tail.end_seq}:${still}`;
   if (logRead.get(a.id) === key) return;
   logRead.set(a.id, key);
   const log = await invoke<Transcript | null>("thread_transcript", { session: now.session_id, from: null, kind: now.kind }).catch(
@@ -67,14 +71,14 @@ async function check(a: Agent) {
   statusChanged(next, "running");
 }
 
-/** Mount once: reads the screens of Claude agents the daemon has running,
+/** Mount once: reads the screens of Claude and Codex agents the daemon has running,
  *  and of those held as stopped. */
 export function useStallWatch() {
   useEffect(() => {
     const t = setInterval(() => {
       const s = getState();
       const watched = Object.values(s.agents).filter(
-        (a) => a.kind === "claude" && a.alive && !a.archived && (a.status === "running" || s.stalls[a.id]),
+        (a) => KINDS.has(a.kind) && a.alive && !a.archived && (a.status === "running" || s.stalls[a.id]),
       );
       for (const id of seen.keys())
         if (!watched.some((a) => a.id === id)) {

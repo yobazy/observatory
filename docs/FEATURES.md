@@ -137,8 +137,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Worktree bands**: sessions grouped by branch, with the ones that need you first. Switching
   projects brings back the session you last had open there.
 - **Thread rows**: two lines each, the name and its age, then its status shape, agent and latest
-  line (or its branch). Only the thread you have open is shaded. One marked active (`A`, or
-  `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their marks.
+  line (or its branch). Only the thread you have open is shaded. One marked active (`⇧`-click,
+  `A`, or `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their
+  marks. `⌘`-click picks several to act on together, and `⇧⌘`-click picks a run of them.
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
   did and the end of its screen. The Active chip's threads and the phone's list read the same way. In
   the one-column sidebar, a project's **+** (on hover or keyboard focus) starts a task there.
@@ -208,7 +209,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   what your threads said; **Not now** puts the question away, and Settings › Privacy has a switch for
   each machine. With it on, typing in the filter lists the threads where you or the agent said those
   words, under the projects and the threads with a matching name, on every connected machine that
-  keeps an index. The words as you typed them come first, then messages that have them all. Each
+  keeps an index. Right-click one for its thread's menu. The words as you typed them come first, then messages that have them all. Each
   index is a file on its own machine that only you can read, with your prompts and the agents'
   replies as written, never tool output. It's kept current as you search. Turning it off deletes it.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the
@@ -790,6 +791,11 @@ answer counts only from that lead's own thread, for the one command it was asked
 thread wrote reaches the lead marked as data, so a thread can't approve itself. The list under the
 switch shows each decision, who made it and why. A project on another machine uses that machine's lead,
 switch and list. Restarting the lead keeps the switch on; a different lead needs it turned on again.
+
+Codex starts through a small launcher too (`codex-launch`, put in the same way wherever Codex has been
+used, Run free or not). It gives each thread its own Codex server (`--no-daemon`), so nebula hears
+which conversation the thread is in and wakes it there after it's been asleep. A thread nebula never
+heard that from wakes in the conversation the Read view shows.
 
 Codex and Cursor threads never ask in any project: nebula starts them with their own bypass flags. A
 Claude program you set in nebula yourself is wrapped, not replaced: the launcher runs it instead of
