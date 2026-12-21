@@ -8,6 +8,7 @@ mod board;
 mod browser;
 mod browser_logs;
 mod cards;
+mod claude_models;
 mod cleanup;
 mod cli_files;
 mod codex_find;
@@ -328,6 +329,7 @@ pub fn run() {
             project_add::clone_poll,
             project_add::clone_cancel,
             project_add::create_project,
+            claude_models::claude_models,
             codex_models::codex_models,
             project_add::scan_repos,
             cards::read_card_sources,

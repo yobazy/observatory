@@ -276,6 +276,9 @@ search, ⌘K and the phone.
   an hour, this evening, tomorrow morning or next week. Cancel it from the thread.
 - **Under the reply box**, change the project's permission level on the machine running it.
   Run free needs a new start for bypass mode. Pick a model and effort where available.
+  The model menu lists the versions Claude Code or Codex has on that machine: type to find one
+  ("opus 5.5"), or open **More models** for the older ones. Effort is a slider with the levels that
+  model takes. The menu stays open, so you can set both.
   Claude Code gets the command when idle and can remember it for later sessions. For CLIs
   without a live switch, the choice changes launch settings for new threads. The model menu also
   lists your other agents: pick one and a new thread carries on there (**Continue with…**, above).

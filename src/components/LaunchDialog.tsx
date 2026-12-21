@@ -500,6 +500,7 @@ export function LaunchDialog({
           model={
             <StartModel
               kind={startKind}
+              machine={runOn.machine}
               settings={settings}
               preset={chosenPreset}
               picked={launchPick}

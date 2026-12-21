@@ -8,6 +8,7 @@
 // plain Node.
 import { launchSetting } from "./harnesses.ts";
 import { modelWord } from "./inspectorThread.ts";
+import { fitEffort, versionOf, type ModelOption } from "./modelCatalog.ts";
 import { modelMenu, type MenuRow } from "./stripMenus.ts";
 import type { AgentKind } from "./types";
 
@@ -40,10 +41,18 @@ export function isPicked(p: Picked | null | undefined): boolean {
   return !!(p?.model || p?.effort);
 }
 
-/** The choice's words: "Opus 5.5 · high", "Default model · low". */
-export function startWords(l: Launch): string {
-  const model = l.model ? modelWord(l.model) : "Default model";
+/** The choice's words: "Opus 5.5 · high", "Default model · low". An alias is
+ *  said as the version it runs, once the CLI has said which (`offered`). */
+export function startWords(l: Launch, offered: readonly ModelOption[] = []): string {
+  const model = l.model ? modelWord(versionOf(offered, l.model)) : "Default model";
   return l.effort ? `${model} · ${l.effort}` : model;
+}
+
+/** `picked` once `model` is picked too. An effort the model doesn't take
+ *  becomes the nearest one under it that it does. */
+export function pickModel(model: ModelOption, now: Launch, picked: Picked): Picked {
+  const effort = fitEffort(model.efforts, now.effort);
+  return { ...picked, model: model.id, ...(effort !== now.effort ? { effort } : {}) };
 }
 
 /** Said under the menu's title. */
@@ -52,10 +61,10 @@ export const THIS_THREAD = "For this thread only. New threads still start on Set
 /** The menu for a new thread of `kind` that would start on `l`: the strip's
  *  model and effort rows with those ticked, or null when nebula starts the
  *  kind on neither. */
-export function startMenu(kind: AgentKind, l: Launch): { models: MenuRow[]; efforts: MenuRow[]; sub: string } | null {
-  const menu = modelMenu({ kind, model: l.model, effort: l.effort });
+export function startMenu(kind: AgentKind, l: Launch, offered?: readonly ModelOption[]): { models: MenuRow[]; efforts: MenuRow[]; noEffort: string | null; sub: string } | null {
+  const menu = modelMenu({ kind, model: l.model, effort: l.effort, offered });
   if (!menu) return null;
   // Nothing here reaches a running thread, so no row needs to say it won't.
   const mine = (r: MenuRow): MenuRow => ({ ...r, note: null });
-  return { models: menu.models.map(mine), efforts: menu.efforts.map(mine), sub: THIS_THREAD };
+  return { models: menu.models.map(mine), efforts: menu.efforts.map(mine), noEffort: menu.noEffort, sub: THIS_THREAD };
 }
