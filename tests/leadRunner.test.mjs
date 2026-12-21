@@ -180,13 +180,15 @@ test('ASK merge is asked of GitHub: one that has closed is refused, not put to y
 });
 
 test("after an update, a lead whose session had started over gets an answer, and is heard from then on", async () => {
-  const app = await start({ storage: new Map([['observatory.leadActions', JSON.stringify({ acted: { L: 50 } })]]), github: github(12) });
+  const app = await start({ storage: new Map([['observatory.leadActions', JSON.stringify({ acted: { L: 50 } })]]), records: new Map(), github: github(12) });
   app.says('MERGE #12: green');
   await app.rests();
   assert.deepEqual([merges(app), app.did()], [[], ["[observatory] refused MERGE #12: Observatory can't tell whether it carried this out before; write it again if it still holds"]]);
+  app.time.t = Date.now() / 1_000;
   app.says('MERGE #12: green');
   await app.rests();
-  assert.equal(merges(app).length, 1);
+  // Once the lead has been told of the last one.
+  await until(() => merges(app).length === 1);
 });
 
 test("a Codex lead, whose status changes without its time, stops at your words too", async () => {
@@ -264,17 +266,20 @@ test('a restart in the middle of carrying lines out is told, not left unanswered
   app.github = () => new Promise(() => {}); // The app quits while GitHub is asked.
   app.says('MERGE #12: green');
   await app.rests();
-  const again = await start({ storage: new Map(app.storage), github: github(12) });
+  app.dies();
+  const { records } = app;
+  const again = await start({ storage: new Map(app.storage), records: new Map(records), github: github(12) });
   // A lead on another machine isn't listed until that machine is in.
   const { L } = again.m.getState().agents;
-  const far = await start({ storage: new Map(app.storage), github: github(12) , state: { agents: {} } });
+  await again.later(56_000);
+  assert.match(again.toLead(), /Observatory restarted while carrying out MERGE #12: it can't tell which of them went through, so it won't run them again/);
+  assert.deepEqual(merges(again), []);
+  const far = await start({ storage: new Map(app.storage), records: new Map(records), github: github(12), state: { agents: {} } });
+  await far.later(56_000);
   assert.doesNotMatch(far.toLead(), /Observatory restarted/);
-  await far.later(1_000);
   far.m.setState({ agents: { L } });
   await settled();
   assert.match(far.toLead(), /Observatory restarted while carrying out MERGE #12/);
-  assert.match(again.toLead(), /Observatory restarted while carrying out MERGE #12: check which of them went through/);
-  assert.deepEqual(merges(again), []);
 });
 
 test("a lead is woken once, not over and over, for lines the app can't read", async () => {
@@ -503,6 +508,7 @@ test('a thread removed by the lead with its worktree is not lost', async () => {
   const app = await start({ storage: withTask(task()), worktrees: FIX, agents: worker({ status: 'finished', status_changed_at: 50 }), git: { w1: clean(HEAD) }, turns: () => [], github: (cmd) => (cmd === 'cleanup_check' ? { keep: null } : cmd === 'gh_worktree_landed' ? landed() : null) });
   app.says('REMOVE fix: merged');
   await app.rests();
+  await until(() => app.did().length > 0);
   app.m.setState((s) => ({ agents: { L: s.agents.L } }));
   await app.later(60_000);
   await app.later(60_000);

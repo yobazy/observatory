@@ -37,6 +37,14 @@ pub fn config_dir() -> Result<PathBuf, String> {
     under(dirs::config_dir(), "config")
 }
 
+/// The installed app's config folder, for a dev build too: for what every
+/// copy of the app on this machine must agree on (lead_record.rs).
+pub fn installed_config_dir() -> Result<PathBuf, String> {
+    dirs::config_dir()
+        .map(|d| d.join(IDENTIFIER))
+        .ok_or_else(|| "No config folder for this user".into())
+}
+
 pub fn data_dir() -> Result<PathBuf, String> {
     under(dirs::data_dir(), "data")
 }
