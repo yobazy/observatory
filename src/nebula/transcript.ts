@@ -53,7 +53,7 @@ export interface Entry {
   n: number;
   /** "summary": the CLI's recap of what came before, written when it
    *  compacted the conversation. Logged as your message, but you didn't type it. */
-  kind: "you" | "claude" | "steps" | "stopped" | "summary";
+  kind: "you" | "image" | "claude" | "steps" | "stopped" | "summary";
   text: string;
   /** Unix seconds. */
   at: number;

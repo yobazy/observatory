@@ -120,3 +120,11 @@ test('a message time is the time today, Yesterday, else the date', () => {
   assert.equal(messageTime(at(new Date(2025, 0, 3, 8, 0)), now, 'en-US'), 'Jan 3, 2025, 8:00 AM');
   assert.equal(messageTime(0, now), '', 'no time logged');
 });
+
+test('an inline tool image stays visible when the steps before the final reply fold', () => {
+  const prompt = e('you', 100);
+  const step = e('steps', 101, [s('Read')]);
+  const picture = e('image', 102, [], '/mnt/data/test.png');
+  const turn = turnWork([prompt, step, picture, e('claude', 103, [], 'Done.')], false).get(prompt.n);
+  assert.deepEqual(turn.work, [step.n]);
+});

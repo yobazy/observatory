@@ -95,7 +95,7 @@ import { useUpdateCheck } from "./nebula/updates";
 import { useAgentCliCheck } from "./nebula/agentCli";
 import { AgentCliUpdateCard } from "./components/AgentCliUpdate";
 import { useFolderWatch } from "./nebula/relocate";
-import { usePreviewEvents } from "./nebula/preview";
+import { besideThread, usePreviewEvents } from "./nebula/preview";
 import { useShelf } from "./nebula/shelf";
 import { previousThread, trackRecent } from "./nebula/recentThreads";
 import { HoverCard } from "./components/FileHoverCard";
@@ -272,7 +272,8 @@ export default function App() {
   const { view, preview, prefs } = useAppState();
   const barOn = prefs.statusBar !== false;
   // A card showing the preview has it; otherwise it lies over or beside.
-  const previewBeside = !!preview && prefs.previewPlacement === "beside" && !usePreviewSlot();
+  const previewSlot = usePreviewSlot();
+  const previewBeside = !previewSlot && besideThread(preview, prefs.previewPlacement);
   // A phone shows one column at a time (web/phone.tsx), and the rail's pages
   // as a row under the list.
   const phone = usePhone();

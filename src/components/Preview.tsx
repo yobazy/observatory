@@ -12,7 +12,7 @@ import {
   closePreviewFile,
   dirName,
   openPreview,
-  previewUrl,
+  previewUrl, besideThread,
   modifiedAt,
   showPreviewFile,
   type PreviewFile,
@@ -36,7 +36,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** The files open in the preview, over the terminal or beside it. */
 export function PreviewPane() {
   const { preview, prefs } = useAppState();
-  const beside = prefs.previewPlacement === "beside";
+  const beside = besideThread(preview, prefs.previewPlacement);
   const root = useRef<HTMLElement>(null);
   const [width, setWidth] = useState<Width>("full");
   const [rev, setRev] = useState(0);

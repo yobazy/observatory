@@ -94,7 +94,7 @@ struct Reading {
 pub struct Entry {
     /// Its place in the thread, from 0; stable as the thread grows.
     n: u64,
-    /// "you", "claude", "steps", "stopped" or "summary".
+    /// "you", "claude", "image", "steps", "stopped" or "summary".
     kind: &'static str,
     text: String,
     /// Unix seconds.
@@ -754,6 +754,11 @@ impl Reading {
                     let text = b.get("text").and_then(|t| t.as_str()).unwrap_or("").trim();
                     if !text.is_empty() {
                         self.push("claude", clip_to(text, MAX_REPLY), at);
+                    }
+                }
+                Some("image_view") => {
+                    if let Some(path) = b["path"].as_str() {
+                        self.push("image", path.to_owned(), at);
                     }
                 }
                 Some("tool_use") => {
@@ -1666,11 +1671,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_codex_thread_reads_as_a_conversation() {
-        let item = |item: &str| {
-            format!(
-                r#"{{"timestamp":"2026-10-14T01:00:00Z","type":"event_msg","payload":{{"type":"item_completed","item":{item}}}}}"#
-            )
-        };
+        let item = |raw: &str| codex_log::tests::event(serde_json::from_str(raw).unwrap());
         let mut r = Reading {
             codex: true,
             ..Reading::default()
@@ -1682,6 +1683,7 @@ pub(super) mod tests {
                 r#"{"type":"CommandExecution","id":"e1","command":["zsh","-lc","npm test"],"parsed_cmd":[],"status":"completed","exit_code":0}"#,
             ),
             item(r#"{"type":"FileChange","id":"f1","changes":{"/r/a.ts":{"type":"update"}}}"#),
+            item(r#"{"type":"ImageView","path":"file:///mnt/data/a%20b.png"}"#),
             item(r#"{"type":"AgentMessage","content":[{"type":"Text","text":"Fixed it."}]}"#),
         ] {
             for l in codex_log::as_claude(&raw) {
@@ -1689,12 +1691,9 @@ pub(super) mod tests {
             }
         }
         let kinds: Vec<_> = r.entries.iter().map(|e| e.kind).collect();
-        assert_eq!(kinds, ["you", "claude", "steps", "claude"]);
-        assert_eq!(
-            r.entries[2].steps.len(),
-            2,
-            "the command and the edit share one entry"
-        );
+        assert_eq!(kinds, ["you", "claude", "steps", "image", "claude"]);
+        assert_eq!(r.entries[3].text, "/mnt/data/a b.png");
+        assert_eq!(r.entries[2].steps.len(), 2);
         assert!(r.entries[2].steps.iter().all(|s| s.ok == Some(true)));
     }
 

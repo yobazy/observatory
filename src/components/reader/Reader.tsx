@@ -117,7 +117,7 @@ export function Reader({
   // Every picture the thread shows, in order, for the preview to step
   // through; the same list while the same pictures, so replies don't redraw.
   const pictures = useMemo(
-    () => [...new Set(entries.flatMap((e) => (e.kind === "claude" ? readCard(e.text).images : e.kind === "you" ? picturesIn(e.text).map((p) => p.path) : [])))],
+    () => [...new Set(entries.flatMap((e) => (e.kind === "image" ? [e.text] : e.kind === "claude" ? readCard(e.text).images : e.kind === "you" ? picturesIn(e.text).map((p) => p.path) : [])))],
     [entries],
   );
   const gallery = useMemo(() => pictures, [pictures.join("\n")]);

@@ -34,12 +34,17 @@ function withLine(path: string, hash: string): FileTarget {
   return out;
 }
 
+// Codex uses sandbox:/absolute/path for files on the thread's host.
+// Never turn an authority (//host) into a browser navigation.
+const SANDBOX = /^sandbox:(?=\/(?![\/\\]))/i;
+
 /** The file `text` names, as written in a code span or a step's target:
  *  `a/b.ts`, `a/b.ts:12`, `a/b.ts:12:5`, `a/b.ts#L10C5`, `~/x.md`, `/abs/x`.
  *  Null for anything else: prose, a URL, a bare name that isn't worth it
  *  ("v1.2"). */
 export function fileTarget(text: string): FileTarget | null {
   const t = text.trim();
+  if (SANDBOX.test(t)) return fileHref(t);
   if (/^file:\/\//i.test(t)) return fileUrl(t);
   const hashAt = t.indexOf("#");
   const bare = hashAt > 0 ? t.slice(0, hashAt) : t;
@@ -54,7 +59,7 @@ export function fileTarget(text: string): FileTarget | null {
  *  written link says it's a link, so any relative path with a folder or an
  *  extension counts. */
 export function fileHref(href: string): FileTarget | null {
-  const t = href.trim();
+  const t = href.trim().replace(SANDBOX, "");
   if (/^file:\/\//i.test(t)) return fileUrl(t);
   // A scheme, unless what follows the colon is only a line: "a.ts:12".
   if (!t || t.startsWith("#") || (/^[a-z][a-z0-9+.-]*:/i.test(t) && !BARE_LINE.test(t))) return null;
@@ -76,17 +81,17 @@ const BARE_LINE = /^[^/:#]+:\d+(?::\d+)?(?:#.*)?$/;
 /** A file link's address in a form the reply's sanitizer keeps. It drops an
  *  address whose scheme it doesn't know, which `file:` is and `a.ts:12`
  *  looks like: a `file:` URL becomes its path (with `#L12` for its line), a
- *  bare name with a line gets `./` before it. Any other address is given
- *  back as it was. */
+ *  bare name with a line gets `./` before it, and a sandbox link keeps its
+ *  absolute path. */
 export function keptFileHref(href: string): string {
-  const t = href.trim();
+  const t = href.trim().replace(SANDBOX, "");
   if (/^file:\/\//i.test(t)) {
     const f = fileUrl(t);
     if (!f) return href;
     const line = f.line ? `#L${f.line}${f.col ? `C${f.col}` : ""}` : "";
     return f.path.split("/").map(encodeURIComponent).join("/") + line;
   }
-  return BARE_LINE.test(t) && fileHref(t) ? `./${t}` : href;
+  return BARE_LINE.test(t) && fileHref(t) ? `./${t}` : t;
 }
 
 function fileUrl(t: string): FileTarget | null {

@@ -50,7 +50,7 @@ export function turnWork(entries: Entry[], lastLive: boolean): Map<number, TurnW
       if (e.kind === "claude") last = i;
     });
     const stopped = turn.some((e) => e.kind === "stopped");
-    const work = last > 0 ? turn.slice(0, last) : [];
+    const work = last > 0 ? turn.slice(0, last).filter((e) => e.kind !== "image") : [];
     if (!work.length) return;
     const steps = work.flatMap((e) => e.steps);
     out.set(entries[from].n, {

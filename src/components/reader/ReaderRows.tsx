@@ -16,6 +16,7 @@ import { fullTime } from "../../nebula/readerTurns";
 import { Stamp, TimeDivider, WorkedFor } from "../ReaderTime";
 import { Seen as SeenNote } from "../ReaderArrival";
 import { Compacted } from "../HealthParts";
+import { Pictures } from "./Media";
 import { Md } from "./Md";
 import { SentBody } from "./SentBody";
 import { Reply, Revealed, type CheckInView, type Ship } from "./Cards";
@@ -174,6 +175,10 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
         ) : (
           <ReplyRow {...p} />
         )
+      ) : e.kind === "image" ? (
+        <div className="rd-reply" data-n={e.n}>
+          <Pictures paths={[e.text]} from={p.agentId} />
+        </div>
       ) : e.kind === "steps" ? (
         <StepsRow {...p} />
       ) : e.kind === "summary" ? (

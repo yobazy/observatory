@@ -699,3 +699,13 @@ test('an own-line option written all in bold is read too', () => {
    - B Monday`);
   assert.deepEqual(c.asks[0].options, [{ letter: 'A', label: 'today', bold: true }, { letter: 'B', label: 'Monday' }]);
 });
+
+test('Reader finds both absolute and sandbox pictures in prose, links and Markdown images', () => {
+  for (const href of ['/data/repos/liquid-studio/ninebark/preview.png', 'sandbox:/mnt/data/a%20b.png']) {
+    const path = decodeURIComponent(href.replace(/^sandbox:/, ''));
+    for (const text of [href, `[open](${href})`, `![shot](${href})`]) {
+      assert.deepEqual(readCard(text).images, [path]);
+    }
+  }
+  assert.deepEqual(readCard('![x](sandbox://host/a.png) [x](https://host/a.png)').images, []);
+});
