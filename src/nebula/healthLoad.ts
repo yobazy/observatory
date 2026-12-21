@@ -9,7 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isPreview } from "./client";
 import { flash, useAppState } from "./store";
-import { HEALTH_EVENT, withHealth, type HealthSettings, type ThreadHealth } from "./sessionHealth.ts";
+import { HEALTH_EVENT, gather, withAllHealth, withHealth, type HealthSettings, type ThreadHealth } from "./sessionHealth.ts";
 
 interface Health {
   threads: Record<string, ThreadHealth>;
@@ -23,14 +23,18 @@ const set = (next: Partial<Health>) => {
   subs.forEach((f) => f());
 };
 
-const useHealth = () =>
-  useSyncExternalStore(
-    (f) => {
-      subs.add(f);
-      return () => subs.delete(f);
-    },
-    () => state,
-  );
+const subscribe = (f: () => void) => {
+  subs.add(f);
+  return () => void subs.delete(f);
+};
+const useHealth = () => useSyncExternalStore(subscribe, () => state);
+
+/** The machine says each thread on its own, and all of them at once on its
+ *  first look after the app opens: one redraw for the lot, not one each. */
+const heard = gather<ThreadHealth>((all) => set({ threads: withAllHealth(state.threads, all) }));
+function hear(h: ThreadHealth) {
+  heard.add(h);
+}
 
 async function load() {
   if (isPreview()) return;
@@ -38,6 +42,8 @@ async function load() {
     invoke<ThreadHealth[]>("threads_health", { agents: null }).catch(() => null),
     invoke<HealthSettings>("session_health_settings").catch(() => null),
   ]);
+  // What it said before this answer goes in first, so the answer wins.
+  heard.flush();
   if (all) set({ threads: Object.fromEntries(all.map((h) => [h.agent, h])) });
   if (settings) set({ settings });
 }
@@ -50,15 +56,14 @@ export function useHealthWatch() {
   }, [connected]);
   useEffect(() => {
     if (isPreview()) return;
-    const off = listen<ThreadHealth>(HEALTH_EVENT, (e) => set({ threads: withHealth(state.threads, e.payload) }));
+    const off = listen<ThreadHealth>(HEALTH_EVENT, (e) => hear(e.payload));
     return () => void off.then((f) => f());
   }, []);
 }
 
-export const useThreadHealth = (agent: string | undefined): ThreadHealth | null => {
-  const h = useHealth();
-  return agent ? (h.threads[agent] ?? null) : null;
-};
+/** One thread's; a row redraws only when its own changes. */
+export const useThreadHealth = (agent: string | undefined): ThreadHealth | null =>
+  useSyncExternalStore(subscribe, () => (agent ? (state.threads[agent] ?? null) : null));
 
 /** The threads stopped at a usage limit whose auto-continue hasn't gone yet. */
 export function useLimitedThreads(): string[] {
