@@ -161,30 +161,3 @@ export function dividersAt(entries: { at: number; kind: string }[], compactions:
 export function withHealth(map: Record<string, ThreadHealth>, h: ThreadHealth): Record<string, ThreadHealth> {
   return { ...map, [h.agent]: h };
 }
-
-/** Several threads' at once, into one copy of the map; the last word on a
- *  thread wins. */
-export function withAllHealth(map: Record<string, ThreadHealth>, all: ThreadHealth[]): Record<string, ThreadHealth> {
-  return { ...map, ...Object.fromEntries(all.map((h) => [h.agent, h])) };
-}
-
-/** Holds what's added for `ms` and hands it to `use` together, in order.
- *  `flush` hands over what's held now. */
-export function gather<T>(use: (all: T[]) => void, ms = 100): { add: (one: T) => void; flush: () => void } {
-  let held: T[] = [];
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const flush = () => {
-    if (timer) clearTimeout(timer);
-    timer = null;
-    const all = held;
-    held = [];
-    if (all.length) use(all);
-  };
-  return {
-    add: (one) => {
-      held.push(one);
-      timer ??= setTimeout(flush, ms);
-    },
-    flush,
-  };
-}

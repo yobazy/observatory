@@ -14,8 +14,6 @@ import {
   showOnRow,
   tokens,
   usedPercent,
-  gather,
-  withAllHealth,
 } from '../src/nebula/sessionHealth.ts';
 
 const ctx = (used, window = 200_000, estimated = false) => ({ used, window, model: null, at: 0, estimated });
@@ -87,28 +85,4 @@ test('a divider goes before the recap its compaction wrote, else before what cam
   assert.deepEqual([...dividersAt(entries.slice(0, 2), [idle]).keys()], [2]);
   // A recap from long before isn't its.
   assert.deepEqual([...dividersAt([{ at: 10, kind: 'summary' }, ...entries.slice(0, 2)], [idle]).keys()], [3]);
-});
-
-test('threads said all at once are handed over once, in order, the last word on each kept', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const said = (agent, used) => ({ agent, context: { used, window: 200_000, model: null, at: 0, estimated: false } });
-  let map = { old: said('old', 1) };
-  let times = 0;
-  const heard = gather((all) => {
-    times++;
-    map = withAllHealth(map, all);
-  });
-  for (let i = 0; i < 846; i++) heard.add(said(`t${i}`, i));
-  heard.add(said('t0', 5));
-  assert.equal(times, 0);
-  t.mock.timers.tick(100);
-  assert.equal(times, 1);
-  assert.equal(Object.keys(map).length, 847);
-  assert.equal(map.t0.context.used, 5);
-  // The next one starts a wait of its own; a flush doesn't wait, or come twice.
-  heard.add(said('t1', 9));
-  heard.flush();
-  assert.equal(map.t1.context.used, 9);
-  t.mock.timers.tick(100);
-  assert.equal(times, 2);
 });
