@@ -2,7 +2,7 @@
 //! console lines, exceptions and failed requests since its page loaded.
 
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
 
 /// How many log entries are kept, oldest dropped first.
@@ -30,13 +30,55 @@ pub struct LogEntry {
 }
 
 /// What each tab's page said since its last page load, newest last, by the
-/// tab's label; a lock so two opens at once don't both make a webview; and
-/// the tab in front.
+/// tab's label; a lock so two opens at once don't both make a webview; the
+/// tab in front; and what was asked of a tab whose webview is still being
+/// made, which can't hear it yet.
 #[derive(Default)]
 pub struct BrowserState {
     logs: Mutex<HashMap<String, VecDeque<LogEntry>>>,
     pub opening: tokio::sync::Mutex<()>,
     pub front: Mutex<Option<String>>,
+    /// Tabs closed while their webview was still being made.
+    closed: Mutex<HashSet<String>>,
+}
+
+/// What a webview just made should do: what was asked of its tab meanwhile.
+#[derive(Debug, PartialEq)]
+pub enum Made {
+    Show,
+    Hide,
+    Close,
+}
+
+impl BrowserState {
+    /// `tab` is shown, or hidden, before or after its webview exists.
+    pub fn placed(&self, tab: &str, visible: bool) {
+        let mut front = self.front.lock().unwrap();
+        if visible {
+            *front = Some(tab.to_string());
+        } else if front.as_deref() == Some(tab) {
+            *front = None;
+        }
+    }
+
+    /// `tab` was closed before its webview was made.
+    pub fn closed_early(&self, tab: &str) {
+        self.closed.lock().unwrap().insert(tab.to_string());
+    }
+
+    /// `tab`'s webview is made: closed if it was meanwhile, hidden unless
+    /// it's still the one in front.
+    pub fn made(&self, tab: &str) -> Made {
+        if self.closed.lock().unwrap().remove(tab) {
+            self.clear(tab);
+            return Made::Close;
+        }
+        if self.front.lock().unwrap().as_deref() == Some(tab) {
+            Made::Show
+        } else {
+            Made::Hide
+        }
+    }
 }
 
 impl BrowserState {
@@ -62,6 +104,35 @@ impl BrowserState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tab_left_while_its_page_is_made_comes_up_hidden() {
+        let state = BrowserState::default();
+        state.placed("browser-2", true);
+        state.placed("browser-1", true);
+        assert_eq!(
+            state.made("browser-2"),
+            Made::Hide,
+            "you went back to tab 1"
+        );
+        state.placed("browser-3", true);
+        state.placed("browser-3", false);
+        assert_eq!(state.made("browser-3"), Made::Hide, "a menu went over it");
+        state.placed("browser-4", true);
+        assert_eq!(state.made("browser-4"), Made::Show);
+    }
+
+    #[test]
+    fn a_tab_closed_while_its_page_is_made_goes_once_it_is() {
+        let state = BrowserState::default();
+        state.placed("browser-5", true);
+        state.add("browser-5", vec![entry("error", "x")]);
+        state.closed_early("browser-5");
+        assert_eq!(state.made("browser-5"), Made::Close);
+        assert!(state.list("browser-5").is_empty());
+        // Once: a later page of a tab with that label isn't closed for it.
+        assert_eq!(state.made("browser-5"), Made::Show);
+    }
 
     fn entry(level: &str, text: &str) -> LogEntry {
         LogEntry {

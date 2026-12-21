@@ -13,7 +13,7 @@
 //! stays one: Tauri counts its own schemes (tauri://, preview://) and the dev
 //! build's own address as the app, so the page may never go to those.
 
-use crate::browser_logs::{BrowserState, LogEntry};
+use crate::browser_logs::{BrowserState, LogEntry, Made};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -153,8 +153,10 @@ pub async fn browser_open<R: Runtime>(
     if !may_visit(&url, dev.as_ref()) {
         return Err(format!("{url} is the app itself"));
     }
+    // In front now, before waiting for another tab's webview: you may have
+    // moved on by the time this one is made (`made`).
+    state.placed(&tab, true);
     let _opening = state.opening.lock().await;
-    *state.front.lock().unwrap() = Some(tab.clone());
     if let Some(view) = browser(&app, &tab) {
         // The same address again reloads it, as a browser does.
         view.navigate(url).map_err(|e| e.to_string())?;
@@ -213,32 +215,36 @@ pub async fn browser_open<R: Runtime>(
         });
     let position = LogicalPosition::new(bounds.x, bounds.y);
     let size = LogicalSize::new(bounds.w.max(1.0), bounds.h.max(1.0));
-    window
+    let view = window
         .add_child(builder, position, size)
         .map_err(|e| e.to_string())?;
-    Ok(())
+    // Closed or left while it was being made: what was asked of it then.
+    match state.made(&tab) {
+        Made::Close => view.close().map_err(|e| e.to_string()),
+        Made::Hide => view.hide().map_err(|e| e.to_string()),
+        Made::Show => Ok(()),
+    }
 }
 
 /// Move a tab to `bounds`, or hide it (a menu or dialog is over it, or
 /// its pane is out of sight).
 #[tauri::command]
-pub async fn browser_place<R: Runtime>(
+pub fn browser_place<R: Runtime>(
     app: AppHandle<R>,
     tab: String,
     bounds: Bounds,
     visible: bool,
     state: State<'_, BrowserState>,
 ) -> Result<(), String> {
-    // After any webview still being made: one hidden before it exists would
-    // otherwise come up visible, with nothing left to hide it.
-    let _made = state.opening.lock().await;
     let Some(view) = browser(&app, &tab) else {
+        // Still being made: it comes up as asked last (browser_open).
+        state.placed(&tab, visible);
         return Ok(());
     };
     if !visible {
         return view.hide().map_err(|e| e.to_string());
     }
-    *state.front.lock().unwrap() = Some(tab);
+    state.placed(&tab, true);
     view.set_bounds(bounds.rect()).map_err(|e| e.to_string())?;
     view.show().map_err(|e| e.to_string())
 }
@@ -281,14 +287,17 @@ pub fn browser_zoom<R: Runtime>(app: AppHandle<R>, tab: String, scale: f64) -> R
 
 /// Close a tab, or every one of them: gone until a page is opened again.
 #[tauri::command]
-pub async fn browser_close<R: Runtime>(
+pub fn browser_close<R: Runtime>(
     app: AppHandle<R>,
     tab: Option<String>,
     state: State<'_, BrowserState>,
 ) -> Result<(), String> {
-    // After any webview still being made, so a tab closed meanwhile goes too.
-    let _made = state.opening.lock().await;
     let closing = match &tab {
+        // Still being made: it goes once it is (browser_open).
+        Some(tab) if browser(&app, tab).is_none() => {
+            state.closed_early(tab);
+            Vec::new()
+        }
         Some(tab) => browser(&app, tab).into_iter().collect(),
         None => tabs(&app),
     };
