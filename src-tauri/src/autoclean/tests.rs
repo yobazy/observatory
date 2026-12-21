@@ -1,8 +1,7 @@
-//! What stays and what goes (rules.rs), and one look with a stand-in for
-//! nebula, git, GitHub and the logs (run.rs): the order things go in, and
+//! One look with a stand-in for nebula, git, GitHub and the logs (run.rs): the order things go in, and
 //! what happens when something changes, or nebula goes away, halfway.
 
-use super::rules::{holds, stays, Thread, Tree};
+use super::rules::{Thread, Tree};
 use super::run::{tick, Landed, Machine};
 use super::store::{self, Hold, Note, Script};
 use super::word::Word;
@@ -10,10 +9,10 @@ use crate::health::lease::{Lease, Role};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-const MIN: i64 = 60_000;
-const NOW: i64 = 1_800_000_000_000;
+pub(super) const MIN: i64 = 60_000;
+pub(super) const NOW: i64 = 1_800_000_000_000;
 
-fn thread(id: &str, name: &str) -> Thread {
+pub(super) fn thread(id: &str, name: &str) -> Thread {
     Thread {
         id: id.into(),
         name: name.into(),
@@ -25,7 +24,7 @@ fn thread(id: &str, name: &str) -> Thread {
     }
 }
 
-fn tree() -> Tree {
+pub(super) fn tree() -> Tree {
     Tree {
         id: "w1".into(),
         path: "/code/shop-worktrees/fix".into(),
@@ -37,137 +36,12 @@ fn tree() -> Tree {
     }
 }
 
-fn hold(agent: &str, why: &str) -> Hold {
+pub(super) fn hold(agent: &str, why: &str) -> Hold {
     Hold {
         agent: Some(agent.into()),
         why: why.into(),
         ..Hold::default()
     }
-}
-
-fn why(change: impl FnOnce(&mut Tree)) -> Option<String> {
-    let mut t = tree();
-    change(&mut t);
-    stays(&t, &[], NOW)
-}
-
-#[test]
-fn threads_finished_for_30_minutes_let_it_go() {
-    assert_eq!(why(|_| {}), None);
-    let soon = "its threads finished less than 30 minutes ago";
-    assert_eq!(
-        why(|t| t.threads[1].changed_at = NOW - 29 * MIN).as_deref(),
-        Some(soon)
-    );
-    // Archived ones have been put away; one just now may be brought back.
-    assert_eq!(
-        why(|t| {
-            t.threads[0].archived = true;
-            t.threads[0].archived_at = NOW - 31 * MIN;
-            t.threads[0].status = "terminated".into();
-        }),
-        None
-    );
-    assert_eq!(
-        why(|t| {
-            t.threads[0].archived = true;
-            t.threads[0].archived_at = NOW - MIN;
-        })
-        .as_deref(),
-        Some(soon)
-    );
-}
-
-#[test]
-fn a_thread_still_at_it_keeps_the_worktree() {
-    for (status, said) in [
-        ("running", "Fix the cart is working"),
-        ("needs_feedback", "Fix the cart is waiting on your answer"),
-        ("fresh", "Fix the cart hasn't started"),
-        ("terminated", "Fix the cart stopped before it finished"),
-        ("disconnected", "Fix the cart stopped before it finished"),
-    ] {
-        assert_eq!(
-            why(|t| t.threads[0].status = status.into()).as_deref(),
-            Some(said)
-        );
-    }
-}
-
-#[test]
-fn the_main_checkout_an_unused_one_and_one_with_a_terminal_open_stay() {
-    assert_eq!(
-        why(|t| t.is_main = true).as_deref(),
-        Some("it's the project's main checkout")
-    );
-    assert_eq!(
-        why(|t| t.threads.clear()).as_deref(),
-        Some("no thread has worked in it")
-    );
-    assert_eq!(
-        why(|t| t.terminal = true).as_deref(),
-        Some("a terminal is open there")
-    );
-    assert_eq!(
-        why(|t| t.threads[1].special = true).as_deref(),
-        Some("Review it isn't an ordinary thread")
-    );
-}
-
-#[test]
-fn what_an_app_holds_keeps_the_worktree() {
-    for (what, said) in [
-        ("pinned", "Review it is pinned"),
-        ("flagged", "Review it is flagged to follow up"),
-        ("reminder", "you asked to be reminded of Review it"),
-        ("draft", "Review it has a message you haven't sent"),
-        ("queued", "Review it has a message queued"),
-        ("open", "Review it is open in front of you"),
-        ("lead", "Review it is a lead"),
-        ("mail", "Review it has mail from another thread"),
-        ("something new", "the app is holding Review it"),
-    ] {
-        assert_eq!(
-            stays(&tree(), &[hold("a2", what)], NOW).as_deref(),
-            Some(said)
-        );
-    }
-    let on_tree = |what: &str| Hold {
-        worktree: Some("w1".into()),
-        why: what.into(),
-        ..Hold::default()
-    };
-    assert_eq!(
-        stays(&tree(), &[on_tree("schedule")], NOW).as_deref(),
-        Some("a scheduled task works in it")
-    );
-    assert_eq!(
-        stays(
-            &tree(),
-            &[Hold {
-                path: Some("/code/shop-worktrees/fix".into()),
-                why: "note".into(),
-                ..Hold::default()
-            }],
-            NOW
-        )
-        .as_deref(),
-        Some("you left a note on it")
-    );
-    assert_eq!(stays(&tree(), &[hold("other", "pinned")], NOW), None);
-}
-
-#[test]
-fn a_pin_outlives_its_app_and_an_open_thread_doesnt() {
-    let note = |at| Note {
-        client: "mac".into(),
-        holds: vec![hold("a1", "pinned"), hold("a2", "open")],
-        at,
-        ..Note::default()
-    };
-    assert_eq!(holds(&[note(NOW - MIN)], &[], NOW).len(), 2);
-    let days_later = holds(&[note(NOW - 5000 * MIN)], &[], NOW);
-    assert_eq!(days_later, vec![hold("a1", "pinned")]);
 }
 
 /// A machine of one worktree, which does what it's told and says in what order.
@@ -180,6 +54,8 @@ struct Fake {
     word: Result<Word, String>,
     remove: Result<(), String>,
     branch: Result<(), String>,
+    used_by: Option<String>,
+    typed: bool,
     /// nebula has gone away.
     gone: Mutex<bool>,
     /// Done as soon as a call of this name starts.
@@ -197,10 +73,12 @@ impl Fake {
             landed: Ok(vec![12]),
             word: Ok(Word {
                 reply: "Fixed.\n\n✅ Safe to close".into(),
-                earlier: vec![],
+                ..Word::default()
             }),
             remove: Ok(()),
             branch: Ok(()),
+            used_by: None,
+            typed: false,
             gone: Mutex::new(false),
             on: ("", None),
         }
@@ -261,13 +139,17 @@ impl Machine for Fake {
         self.landed.clone()
     }
     async fn last_word(&self, _: &Tree, _: &Thread) -> Result<Word, String> {
-        match &self.word {
-            Ok(w) => Ok(Word {
-                reply: w.reply.clone(),
-                earlier: vec![],
-            }),
-            Err(e) => Err(e.clone()),
-        }
+        self.word.clone()
+    }
+    async fn used_by(&self, _: &Tree) -> Result<Option<String>, String> {
+        Ok(self.used_by.clone())
+    }
+    async fn typed(&self, _: &Thread) -> bool {
+        self.typed
+    }
+    async fn tidy(&self, _: &Tree, done: Option<&str>) -> Option<String> {
+        self.act("tidy", done.unwrap_or("first")).ok()?;
+        (done != Some("c1")).then(|| "c1".into())
     }
     async fn archive(&self, id: &str) -> Result<(), String> {
         self.act("archive", id)?;
@@ -371,7 +253,15 @@ async fn what_git_github_or_a_log_says_keeps_it_and_nothing_is_touched() {
     let mut m = Fake::new();
     *m.local.get_mut().unwrap() = Err("it has uncommitted changes".into());
     assert_eq!(p.look(&m).await.unwrap(), "it has uncommitted changes");
-    assert!(m.did().is_empty());
+    assert_eq!(m.did(), ["tidy first"]);
+
+    let mut m = Fake::new();
+    m.typed = true;
+    assert_eq!(
+        p.look(&m).await.unwrap(),
+        "Fix the cart may have words typed in its terminal"
+    );
+    assert_eq!(m.did(), NOTHING_DONE);
 
     let mut m = Fake::new();
     m.landed = Err("its last commit isn't in what #12 merged".into());
@@ -379,7 +269,7 @@ async fn what_git_github_or_a_log_says_keeps_it_and_nothing_is_touched() {
         p.look(&m).await.unwrap(),
         "its last commit isn't in what #12 merged"
     );
-    assert_eq!(m.did(), NOTHING_DONE);
+    assert!(!m.did().iter().any(|d| d.starts_with("archive")));
 
     let mut m = Fake::new();
     m.word = Err("stopped at a usage limit".into());
@@ -392,7 +282,7 @@ async fn what_git_github_or_a_log_says_keeps_it_and_nothing_is_touched() {
     let mut m = Fake::new();
     m.word = Ok(Word {
         reply: "Merged. Should I also update the docs?".into(),
-        earlier: vec![],
+        ..Word::default()
     });
     assert_eq!(
         p.look(&m).await.unwrap(),
@@ -402,22 +292,58 @@ async fn what_git_github_or_a_log_says_keeps_it_and_nothing_is_touched() {
 }
 
 #[tokio::test]
-async fn turned_off_or_before_the_desktop_app_has_spoken_nothing_goes() {
+async fn turned_off_nothing_goes() {
     let (p, m) = (Place::new("off"), Fake::new());
     store::change(&p.file(), |s| s.off = true).unwrap();
     assert_eq!(p.look(&m).await, None);
     assert!(m.did().is_empty());
+}
 
-    // Only the phone has said anything: the Mac may have pins.
-    store::change(&p.file(), |s| {
-        s.off = false;
-        s.notes[0].desktop = false;
-    })
-    .unwrap();
+#[tokio::test]
+async fn with_no_app_anywhere_the_serve_waits_one_day_then_cleans_by_itself() {
+    let (p, m) = (Place::new("alone"), Fake::new());
+    std::fs::remove_file(p.file()).unwrap();
+    let mut serve = p.lease(Role::Serve);
+    let day = 24 * 60 * MIN;
+    for at in [NOW, NOW + day - MIN] {
+        assert_eq!(tick(&p.file(), &mut serve, &m, at).await, Ok(None));
+    }
+    assert!(m.did().is_empty());
+    let why = &store::read(&p.file()).unwrap().kept[0].why;
     assert_eq!(
-        p.look(&m).await.unwrap(),
-        "the desktop app hasn't said yet which threads you've pinned"
+        why,
+        "its machine waits a day, once, to hear which threads you've pinned"
     );
+    let gone = tick(&p.file(), &mut serve, &m, NOW + day).await.unwrap();
+    assert_eq!(gone.unwrap().threads.len(), 2);
+}
+
+#[tokio::test]
+async fn one_made_elsewhere_needs_no_thread_and_stays_while_someone_uses_it() {
+    let p = Place::new("outside");
+    let mut m = Fake::new();
+    {
+        let t = &mut m.trees.get_mut().unwrap()[0];
+        (t.outside, t.threads) = (true, vec![]);
+    }
+    m.used_by = Some("Fix the cart".into());
+    assert_eq!(p.look(&m).await.unwrap(), "Fix the cart may be using it");
+    assert_eq!(m.did(), NOTHING_DONE);
+    m.used_by = None;
+    assert_eq!(p.look(&m).await, None);
+    assert_eq!(m.did()[1], "remove /code/shop-worktrees/fix");
+}
+
+#[tokio::test]
+async fn one_that_stays_though_its_done_is_tidied_once() {
+    let (p, mut m) = (Place::new("tidy"), Fake::new());
+    *m.local.get_mut().unwrap() = Err("it has a file git ignores, .env".into());
+    p.look(&m).await;
+    p.look(&m).await;
+    assert_eq!(m.did(), ["tidy first", "tidy c1"]);
+    // One that still wants something is left as it is.
+    m.word = Err("left something running in the background".into());
+    p.look(&m).await;
     assert!(m.did().is_empty());
 }
 
@@ -487,6 +413,18 @@ async fn git_refusing_the_removal_brings_its_threads_back() {
     assert_eq!(m.archived(), 0);
     let s = store::read(&p.file()).unwrap();
     assert!(s.log.is_empty() && s.pending.is_empty());
+
+    // Not again at every look: its threads would be stopped each time.
+    m.did();
+    assert_eq!(
+        p.look(&m).await.unwrap(),
+        "it couldn't be removed: contains modified or untracked files"
+    );
+    assert!(!m.did().iter().any(|d| d.starts_with("archive")));
+    // Until it moves on.
+    *m.local.lock().unwrap() = Ok("c2".into());
+    p.look(&m).await;
+    assert!(m.did().contains(&"archive a1".to_string()));
 }
 
 #[tokio::test]
@@ -549,7 +487,7 @@ async fn nebula_going_away_halfway_is_put_back_and_started_over() {
     *m.local.get_mut().unwrap() = Err("it has uncommitted changes".into());
     m.did();
     assert_eq!(p.look(&m).await.unwrap(), "it has uncommitted changes");
-    assert_eq!(m.did(), ["unarchive a1", "unarchive a2"]);
+    assert_eq!(m.did(), ["unarchive a1", "unarchive a2", "tidy first"]);
     assert!(store::read(&p.file()).unwrap().pending.is_empty());
 }
 

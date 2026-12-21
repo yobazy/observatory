@@ -2352,11 +2352,15 @@ As a user, I want a merged change's threads and worktree to go by themselves on 
 
 Decided 2026-12-21, in these words: "Yes, clean up by itself: once a moment's change has merged and its threads have been quiet for 30 minutes, both threads are archived and the worktree is removed. Anything with unsaved work, a pinned thread or an unanswered question stays."
 
+Firm on the same day: "the pc is never off though yet i'm still cleaning everything up through you by telling you." So a machine's clean up needs no Mac, no open window, no lead and nobody asking.
+
 Notes:
-- Each machine cleans itself (`src-tauri/src/autoclean/`): `observatory serve` does it with the apps closed, the desktop app where no serve runs, and a lease (health/lease.rs) keeps it to one process per nebula daemon, across the installed app, Dev and Live. It replaces the app's own one-minute clean up, which reached only its own machine.
-- Merged means what #448 made it mean: the commit checked out is in the default branch or in a merged pull request, by GitHub. A worktree where nothing was ever committed merged nothing, so it stays.
-- Pins, flags, drafts and queued messages live in the apps. Each app tells every machine what it holds there (`autocleanNote.ts`, the phone too), and the machine keeps the last word it got, so a pin on the Mac still holds with the Mac closed. Until a desktop app has told a machine, nothing goes there.
-- The last reply is read for a question. In doubt it stays: any question mark, lettered choices, "Needs you" with something in it, an orange or red dot, a blocked report. The one thing that doesn't count is waiting for its own pull request to merge.
+- Each machine cleans itself on a timer (`src-tauri/src/autoclean/`): `observatory serve` does it by itself, the desktop app only where no serve runs, and a lease (health/lease.rs) keeps it to one process per nebula daemon, across the installed app, Dev and Live. It replaces the app's own one-minute clean up, which reached only its own machine.
+- Merged means what #448 made it mean: the commit checked out is in the default branch or in a pull request merged into it, by GitHub. A worktree where nothing was ever committed merged nothing, so it stays.
+- Pins, flags, drafts and queued messages live in the apps. Each app tells every machine what it holds there (`autocleanNote.ts`, the phone too), and the machine keeps the last word it got, so a pin on the Mac still holds with the Mac closed. A machine new to this waits a day, once, for that first word, since a pin made before can't be known any other way; then it cleans whether or not one came.
+- The rules are in one place, in Rust. The app's TypeScript shows what the machine decided, and a lead's REMOVE asks the same `gh/landed.rs`.
+- Worktrees made outside `<repo>-worktrees` count when git lists them as the project's and they're in its `.claude/worktrees` or a folder for temporary files. That's a list of what's allowed, so `/data/overnight` and anywhere nobody thought of is left alone. nebula may have no thread there, so they also need 30 minutes with nothing changed, no process in them, and no working thread whose log names them.
+- The last reply is read for a question. There are more ways to ask than can be listed, so it also has to say it's done: safe to close, a clean DONE report, a reviewer's pass, or only waiting for its own merge. It stays with any question mark, lettered choices, "Needs you" with something in it, an orange or red dot, a blocked report. 
 - Never force: git is asked without it, and a branch goes only while its tip is the commit that landed.
 - nebula drops a worktree's threads from its list with the worktree. Their conversations stay on disk, and the log names each thread and its session.
 
@@ -2366,7 +2370,10 @@ Acceptance criteria:
 - Given a last reply that only waits for its own pull request to merge, then it goes; for another's, it stays (unit tests on `open_question()`).
 - Given a commit made after the check and before the removal, then nothing is removed and the threads come back (unit test).
 - Given two copies of the app, then one cleans (unit test). Given nebula goes away halfway, then the next look puts the threads back and starts over (unit test).
-- Given the main checkout, a worktree outside `<repo>-worktrees`, or the default branch, then it's never touched (unit tests on a real git repository).
+- Given only the serve running, with no app and no note, then a merged worktree with two finished threads clears itself (unit test, and a private sandbox run).
+- Given a merged worktree in `.claude/worktrees` or a scratch folder, then it goes once it's quiet, and stays with a process in it, a working thread that names it, a recent change, or another project's git record (unit tests on real git repositories).
+- Given a job left running in the background, then it stays until its end is told; given a removal git refuses, then it isn't tried again at every look (unit tests).
+- Given the main checkout, a worktree anywhere else, or the default branch, then it's never touched (unit tests on a real git repository).
 - Given Settings › Sessions, then each machine has its own switch, on unless turned off, with what went lately and why; a left-over worktree on a lead's desk says why it stays (screenshot of the setting, unit test of the desk).
 
 Status: in review

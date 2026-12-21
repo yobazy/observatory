@@ -407,17 +407,23 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Add to merge queue**.
 - **Merged worktrees clean themselves up, on every machine.** Once GitHub says the commit checked
   out is in a merged PR or in main, and every thread there has been finished for 30 minutes, the
-  threads are archived, the worktree is removed and its branch goes. Each machine does its own, pc's
-  with the Mac closed too, and only one copy of Observatory cleans a machine at a time. It stays
+  threads are archived, the worktree is removed and its branch goes. Each machine does its own on a
+  timer: pc's `observatory serve` needs no Mac, no open window and no lead, and only one copy of
+  Observatory cleans a machine at a time. Worktrees made elsewhere for the project count too, in its
+  `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`), once nothing has
+  changed there for 30 minutes and no process or working thread uses them. Anywhere else, such as
+  `/data/overnight`, is left alone. A worktree stays
   when anything is uncommitted, unpushed or newer than what merged; when git ignores a file there
   that the main checkout doesn't have; when a thread is pinned, flagged, at work, open in front of
   you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
-  queued message, a reminder or a note there; and when a last reply asks something, unless it only
-  waits for its own PR to merge. In doubt, it stays. It never uses force, and never touches the main
-  checkout, a worktree outside the project's own folder, or a branch with commits that didn't merge.
+  queued message, a reminder or a note there; when a thread left a job running in the background; and
+  when a last reply asks something, or doesn't say it's done ("Safe to close", a clean `DONE` report,
+  a reviewer's `VERDICT: PASS`, or only waiting for its own PR to merge). A PR merged into another
+  branch than main hasn't landed yet. In doubt, it stays. It never uses force, and never touches the main
+  checkout or a branch with commits that didn't merge.
   A lead's desk, a merged card and **Settings › Sessions** say why one stays; Settings also lists
-  what went, and has a switch for each machine, on to begin with. Nothing goes on a machine until the
-  desktop app has told it which threads you've pinned. The conversations stay on disk.
+  what went, and has a switch for each machine, on to begin with. A machine new to this waits up to a
+  day, once, to hear from the desktop app which threads you've pinned. The conversations stay on disk.
 - **Each project's main branch keeps up with origin on its own.** 30 s after the app or `observatory
   serve` starts, then every 15 minutes, on window focus (at most every 5 minutes a project), right
   after a PR the app watches merges, and before New task makes a worktree (waited on for 10 s at

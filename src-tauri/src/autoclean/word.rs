@@ -10,10 +10,13 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 /// The end of a thread's conversation.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Word {
     /// Its last reply, whole.
     pub reply: String,
+    /// What else it said since your last message, before a tool call or a
+    /// job's news.
+    pub turn: Vec<String>,
     /// The replies before it, each with what you said next.
     pub earlier: Vec<(String, String)>,
 }
@@ -33,9 +36,11 @@ struct Reading {
     pending: HashSet<String>,
     /// Messages queued in its terminal and not taken up.
     queued: i64,
-    /// It set itself a time to go on.
-    wakes: bool,
+    /// When it set itself to go on (ms); far off for one with no end.
+    wakes: Option<i64>,
     crons: i64,
+    /// Jobs it left running in the background and hasn't heard the end of.
+    jobs: HashSet<String>,
 }
 
 fn text(v: &Value, key: &str) -> String {
@@ -64,6 +69,20 @@ fn local_command(content: &Value) -> bool {
         .any(|p| t.starts_with(p))
 }
 
+/// The tool calls a job's news says have ended: it has their status, which
+/// what a watch sends as it goes doesn't.
+fn ended(raw: &str) -> Vec<&str> {
+    raw.split("<task-notification>")
+        .skip(1)
+        .filter(|n| n.contains("<status>"))
+        .filter_map(|n| Some(n.split_once("<tool-use-id>")?.1.split_once('<')?.0))
+        .collect()
+}
+
+fn at(l: &Value) -> i64 {
+    chrono::DateTime::parse_from_rfc3339(&text(l, "timestamp")).map_or(0, |t| t.timestamp_millis())
+}
+
 impl Reading {
     fn line(&mut self, raw: &str) {
         let Ok(l) = serde_json::from_str::<Value>(raw) else {
@@ -78,19 +97,28 @@ impl Reading {
             return;
         }
         let content = l.pointer("/message/content").unwrap_or(&Value::Null);
+        if ["queue-operation", "attachment", "user"].contains(&text(&l, "type").as_str()) {
+            // Not from a file it read: a result's own text doesn't count.
+            let result = blocks(content)
+                .iter()
+                .any(|b| text(b, "type") == "tool_result");
+            for id in ended(raw).into_iter().filter(|_| !result) {
+                self.jobs.remove(id);
+            }
+        }
         match text(&l, "type").as_str() {
             "queue-operation" => match text(&l, "operation").as_str() {
                 "enqueue" => self.queued += 1,
                 "popAll" => self.queued = 0,
                 _ => self.queued = (self.queued - 1).max(0),
             },
-            "user" => self.user(content, is("isMeta") || is("isCompactSummary")),
+            "user" => self.user(content, is("isMeta") || is("isCompactSummary"), at(&l)),
             "assistant" => self.assistant(content, is("isApiErrorMessage"), &l),
             _ => {}
         }
     }
 
-    fn user(&mut self, content: &Value, meta: bool) {
+    fn user(&mut self, content: &Value, meta: bool, at: i64) {
         let mut result = false;
         for b in blocks(content) {
             if text(b, "type") == "tool_result" {
@@ -106,12 +134,15 @@ impl Reading {
             return;
         }
         if let Some(said) = typed_prompt(content) {
-            let reply = std::mem::take(&mut self.word.reply);
+            let mut said_all = std::mem::take(&mut self.word.turn);
+            said_all.push(std::mem::take(&mut self.word.reply));
+            let reply = said_all.join("\n\n").trim().to_string();
             if !reply.is_empty() {
                 self.word.earlier.push((reply, said));
             }
             self.pending.clear();
-            (self.last, self.interrupted, self.wakes) = (false, false, false);
+            (self.last, self.interrupted) = (false, false);
+            self.wakes = self.wakes.filter(|until| at < *until);
             (self.unsettled, self.error) = (false, None);
         } else if !local_command(content) {
             self.unsettled = true;
@@ -140,7 +171,10 @@ impl Reading {
                         self.word.reply.push_str("\n\n");
                         self.word.reply.push_str(&t);
                     } else {
-                        self.word.reply = t;
+                        let before = std::mem::replace(&mut self.word.reply, t);
+                        if !before.is_empty() {
+                            self.word.turn.push(before);
+                        }
                     }
                     (self.last, self.unsettled) = (true, false);
                     (self.interrupted, self.error) = (false, None);
@@ -151,10 +185,18 @@ impl Reading {
                     let input = b.get("input").unwrap_or(&Value::Null);
                     let yes = |k: &str| input.get(k).and_then(Value::as_bool) == Some(true);
                     match text(b, "name").as_str() {
-                        "ScheduleWakeup" => self.wakes = !yes("stop"),
-                        "Monitor" if yes("persistent") => self.wakes = true,
+                        "ScheduleWakeup" => {
+                            let wait = input.get("delaySeconds").and_then(Value::as_f64);
+                            let wait = (wait.unwrap_or(3600.0) * 1000.0) as i64;
+                            self.wakes = (!yes("stop")).then(|| at(l) + wait);
+                        }
+                        "Monitor" if yes("persistent") => self.wakes = Some(i64::MAX),
+                        "Monitor" => drop(self.jobs.insert(text(b, "id"))),
                         "CronCreate" => self.crons += 1,
                         "CronDelete" => self.crons = (self.crons - 1).max(0),
+                        _ if yes("run_in_background") => {
+                            self.jobs.insert(text(b, "id"));
+                        }
                         _ => {}
                     }
                 }
@@ -173,8 +215,10 @@ impl Reading {
             "hasn't ended its turn"
         } else if self.queued > 0 {
             "has a message it hasn't taken up"
-        } else if self.wakes || self.crons > 0 {
+        } else if self.wakes.is_some() || self.crons > 0 {
             "is set to carry on by itself later"
+        } else if !self.jobs.is_empty() {
+            "left something running in the background"
         } else if self.unsettled {
             "hasn't answered what reached it last"
         } else if !self.last || self.word.reply.trim().is_empty() {

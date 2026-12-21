@@ -31,6 +31,9 @@ pub struct Tree {
     pub path: String,
     pub branch: String,
     pub is_main: bool,
+    /// Made outside the folder nebula makes the project's in, by a thread or
+    /// its agents, so nebula may have no thread to go by.
+    pub outside: bool,
     pub repo: String,
     pub project: String,
     pub threads: Vec<Thread>,
@@ -78,7 +81,7 @@ pub fn stays(tree: &Tree, holds: &[Hold], now: i64) -> Option<String> {
     if tree.is_main {
         return Some("it's the project's main checkout".into());
     }
-    if tree.threads.is_empty() {
+    if tree.threads.is_empty() && !tree.outside {
         return Some("no thread has worked in it".into());
     }
     if let Some(h) = holds
@@ -118,9 +121,9 @@ pub fn stays(tree: &Tree, holds: &[Hold], now: i64) -> Option<String> {
                 t.changed_at
             }
         })
-        .max()
-        .unwrap_or(now);
-    if now - rested < REST_MS {
+        .max();
+    // With none, checks.rs goes by when anything last changed there.
+    if rested.is_some_and(|at| now - at < REST_MS) {
         return Some("its threads finished less than 30 minutes ago".into());
     }
     None

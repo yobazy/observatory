@@ -22,8 +22,8 @@ const policyNow = () => ({ ...(getState().prefs.cleanup ?? {}), on: true });
  *  null. Read from git right then: the folder is a linked worktree of its
  *  repo inside the project's worktree folder, HEAD is still `head`, nothing
  *  uncommitted but the app's own files, and nothing unpushed unless `merged`.
- *  Also used by autoclean (prs.ts) for worktrees whose PR merged. `auto`: the
- *  app would remove it on its own, which it does on this Mac only. */
+ *  `auto`: the cleanup policy would remove it on its own, which it does on
+ *  this Mac only. */
 export async function gitKeeps(
   wt: Worktree,
   o: { head: string | null | undefined; merged: boolean; anyLocalFiles: boolean; auto?: boolean },

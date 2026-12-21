@@ -1,6 +1,6 @@
 //! What a finished thread left behind (S154): the servers it started, and
 //! its worktree's build output. src/nebula/sweepRunner.ts asks for it when a
-//! worktree is gone from the list, or its PR merged and it has to stay.
+//! worktree is gone from the list, autoclean/ when its PR merged and it stays.
 //! procs.rs says whose each process is; `jobs_to_stop` decides, from that
 //! alone, so every refusal is tested without running anything.
 

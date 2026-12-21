@@ -5,6 +5,7 @@
 
 use crate::health::lease;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Removals kept in the log.
@@ -90,14 +91,29 @@ pub struct Pending {
     pub archived: Vec<String>,
 }
 
+/// A removal git or nebula refused at the last step.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Refused {
+    pub worktree: String,
+    pub head: String,
+    pub why: String,
+    pub at: i64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Store {
     pub off: bool,
+    /// When this machine first looked (ms).
+    pub since: i64,
     pub notes: Vec<Note>,
     pub kept: Vec<Kept>,
     pub log: Vec<Removed>,
     pub pending: Vec<Pending>,
+    /// Removals that were refused, not tried again until it moves on.
+    pub refused: Vec<Refused>,
+    /// The commit each worktree that stays had its leftovers cleared at.
+    pub tidied: BTreeMap<String, String>,
 }
 
 impl Store {
@@ -113,8 +129,8 @@ impl Store {
     pub fn noted(&mut self, note: Note) {
         let since = note.at - 24 * 60 * 60_000;
         self.notes.retain(|n| {
-            n.client != note.client
-                && (n.desktop || !n.holds.is_empty() || !n.scripts.is_empty() || n.at > since)
+            let holds = n.holds.iter().any(|h| h.why != "open");
+            n.client != note.client && (n.desktop || holds || !n.scripts.is_empty() || n.at > since)
         });
         self.notes.push(note);
     }

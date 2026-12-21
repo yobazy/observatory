@@ -206,17 +206,20 @@ fn only_merge(s: &str, merged: &[u64]) -> bool {
 
 /// "Nothing.", "- None", "Nothing for you": there's nothing to do.
 fn says_nothing(s: &str) -> bool {
-    let w = words(s);
-    match w.first().map(String::as_str) {
-        None => true,
-        Some("nothing" | "none" | "n") => {
-            w.len() <= 4
-                && !w
-                    .iter()
-                    .any(|w| ["but", "unless", "except", "until"].contains(&w.as_str()))
-        }
-        _ => false,
-    }
+    // "Nothing. Restart the app." is something.
+    let mut parts = s
+        .split(['.', ';', ','])
+        .map(words)
+        .filter(|w| !w.is_empty());
+    let Some(w) = parts.next() else {
+        return true;
+    };
+    ["nothing", "none", "n"].contains(&w[0].as_str())
+        && w.len() <= 4
+        && parts.next().is_none()
+        && !w
+            .iter()
+            .any(|w| ["but", "unless", "except", "until"].contains(&w.as_str()))
 }
 
 /// A line without its list mark, quote mark and emphasis.
@@ -290,24 +293,25 @@ fn report(line: &str) -> Option<(String, String)> {
     Some((outcome.trim().to_lowercase(), rest.to_string()))
 }
 
-/// What the reply still wants from you, or none. `merged`: the pull requests
-/// that landed what's checked out.
-pub fn open_question(w: &Word, merged: &[u64]) -> Option<String> {
-    let lines = prose(&w.reply);
-    if w.reply
+/// What `text` asks of you, or none. `last`: it's the reply the thread ended
+/// on, whose status is the one that stands.
+fn asks(text: &str, merged: &[u64], last: bool) -> Option<&'static str> {
+    if text
         .lines()
         .any(|l| plain(&l.replace('`', "")).starts_with("ASK LEAD"))
     {
-        return Some("asked its lead something".into());
+        return Some("asked its lead something");
     }
     let mut asked = false;
-    let mut needs = false;
+    // In the "Needs you" section, and whether it has had an item yet.
+    let mut needs = None;
     let mut said = Vec::new();
-    for raw in &lines {
+    for raw in prose(text) {
         if let Some((outcome, rest)) = report(raw) {
             let blockers = rest.split("blockers:").nth(1).unwrap_or("");
-            if outcome != "done" || !(says_nothing(blockers) || only_merge(blockers, merged)) {
-                return Some("reported that something blocks it".into());
+            let clear = says_nothing(blockers) || only_merge(blockers, merged);
+            if last && (outcome != "done" || !clear) {
+                return Some("reported that something blocks it");
             }
             continue;
         }
@@ -317,48 +321,74 @@ pub fn open_question(w: &Word, merged: &[u64]) -> Option<String> {
         for part in line.split('·') {
             if let Some((_, rest)) = part.split_once(['🟠', '🔴', '🟡']) {
                 let rest = rest.trim_start_matches('\u{fe0f}');
-                if !only_merge(rest, merged) {
-                    return Some("said it isn't finished with".into());
+                if last && !only_merge(rest, merged) {
+                    return Some("said it isn't finished with");
                 }
-                needs = false;
+                needs = None;
             }
         }
         let lower = line.to_lowercase();
         if let Some(at) = lower.find("needs you").filter(|at| *at < 4) {
             let rest = lower[at + "needs you".len()..].trim_start_matches([':', '.', ' ']);
             // "Needs you: nothing" is all there is to it.
-            needs = rest.is_empty();
+            needs = rest.is_empty().then_some(false);
             asked |= !(says_nothing(rest) || only_merge(rest, merged));
             continue;
         }
-        if needs && !verdict {
-            // The section ends at the next heading or the verdict.
-            let heading = raw.trim_start().starts_with('#')
-                || raw.trim().starts_with("**") && raw.trim().ends_with("**");
-            if heading || line.contains('✅') || !line.is_empty() && says_nothing(&line) {
-                needs = false;
-            } else if !(says_nothing(&line) || only_merge(&line, merged)) {
-                asked = true;
+        if let (Some(some), false, false) = (needs, verdict, line.is_empty()) {
+            // The section ends at the next heading or the verdict. A bold line
+            // right under it is its first item, not a heading.
+            let bold = raw.trim().starts_with("**") && raw.trim().ends_with("**");
+            let heading = raw.trim_start().starts_with('#') || bold && some;
+            if heading || line.contains('✅') || says_nothing(&line) {
+                needs = None;
+            } else {
+                needs = Some(true);
+                asked |= !only_merge(&line, merged);
             }
         }
-        said.push(*raw);
+        said.push(raw);
     }
     if asked {
-        return Some("needs something from you".into());
+        return Some("needs something from you");
     }
     if lettered(&said) {
-        return Some("asked you to choose".into());
+        return Some("asked you to choose");
     }
     let asks = |raw: &&str| {
         let lower = raw.to_lowercase().replace('’', "'");
         question_mark(raw)
             || ASKING.iter().any(|a| lower.contains(a)) && !only_merge(&plain(raw), merged)
     };
-    if said.iter().any(asks) {
-        return Some("asked you something".into());
+    said.iter().any(asks).then_some("asked you something")
+}
+
+/// Whether the reply says the thread is done with: safe to close, a report
+/// with nothing in the way, a reviewer's pass as its last word, or only its
+/// own merge to wait for. Asked once
+/// `asks` has found nothing in it, which any other status would be.
+fn says_done(reply: &str) -> bool {
+    let lines = prose(reply);
+    let last = lines.iter().rfind(|l| !l.trim().is_empty());
+    last.is_some_and(|l| plain(&l.replace("**", "")) == "VERDICT: PASS")
+        || lines
+            .iter()
+            .any(|l| safe(l) || report(l).is_some() || l.contains(['🟠', '🔴', '🟡']))
+}
+
+/// What the thread still wants from you, or none. `merged`: the pull requests
+/// that landed what's checked out. There are more ways to ask than anyone can
+/// list, so finding no question isn't enough: it has to have said it's done.
+pub fn open_question(w: &Word, merged: &[u64]) -> Option<String> {
+    let before = || w.turn.iter().find_map(|t| asks(t, merged, false));
+    if let Some(why) = asks(&w.reply, merged, true).or_else(before) {
+        return Some(why.into());
+    }
+    if !says_done(&w.reply) {
+        return Some("didn't say it's done with".into());
     }
     // One that says it's safe to close has moved past what was asked before.
-    if lines.iter().any(|l| safe(l)) {
+    if prose(&w.reply).iter().any(|l| safe(l)) {
         return None;
     }
     let since = w

@@ -4,8 +4,6 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, onAgentStatus, request } from "./client";
-import { keptWhy } from "./autocleanNote";
-import { cleanable } from "./autoclean";
 import { isDetached } from "./branches";
 import { runArchive } from "./workspaceHooks";
 import { flash, getState, projectWorktrees, setState, subscribe } from "./store";
@@ -96,7 +94,6 @@ export function usePrPolling() {
       return s.selectedProject ? projectWorktrees(s, s.selectedProject).map((w) => w.id) : [];
     };
     const tick = setInterval(() => {
-      sweepKept();
       void import("./cleanupRunner").then((m) => m.runCleanup());
       if (document.hidden) return;
       if (document.hasFocus()) void refreshPrs(selected(), FAST_MS - 5_000);
@@ -269,23 +266,6 @@ export async function cleanUp(
     return;
   }
   flash(done);
-}
-
-
-/** Worktrees swept since they last moved, by the commit they were at. */
-const swept = new Map<string, string | null>();
-
-/** Worktrees whose PR merged and which their machine keeps (autocleanNote.ts:
- *  a .env, say): what their threads left running and built goes (S154). */
-function sweepKept() {
-  const s = getState();
-  const watching = !document.hidden && document.hasFocus();
-  for (const id of cleanable({ ...s, pinned: s.prefs.pinnedTasks }, Date.now(), watching)) {
-    const g = s.git[id];
-    if (!g || "error" in g || swept.get(id) === g.head || !keptWhy(s, id)) continue;
-    swept.set(id, g.head);
-    void import("./sweepRunner").then((m) => m.sweepMerged(id, g.head));
-  }
 }
 
 /** The prompt that hands a red CI run to an agent. */

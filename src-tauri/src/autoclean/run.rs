@@ -24,6 +24,10 @@ pub trait Machine {
     async fn local(&self, tree: &Tree, head: Option<&str>) -> Result<String, String>;
     /// Where the commit landed, by GitHub, or why it isn't known to have.
     async fn landed(&self, tree: &Tree, head: &str) -> Result<Landed, String>;
+    /// Who else is using a worktree made outside the project's own folder.
+    async fn used_by(&self, tree: &Tree) -> Result<Option<String>, String>;
+    /// Whether words are typed in its terminal and not sent, or it can't be told.
+    async fn typed(&self, thread: &Thread) -> bool;
     async fn last_word(&self, tree: &Tree, thread: &Thread) -> Result<Word, String>;
     async fn archive(&self, thread: &str) -> Result<(), String>;
     async fn unarchive(&self, thread: &str) -> Result<(), String>;
@@ -34,7 +38,17 @@ pub trait Machine {
     async fn drop_branch(&self, tree: &Tree, head: &str) -> Result<(), String>;
     /// Stop what its threads left running.
     async fn sweep(&self, tree: &Tree);
+    /// For one that stays though its work landed: stop what its threads left
+    /// running and delete what they built there. The commit it was at, unless
+    /// it isn't one of those or `done` is that commit.
+    async fn tidy(&self, tree: &Tree, done: Option<&str>) -> Option<String>;
 }
+
+/// How long nothing goes on a machine new to this, for the desktop app to say
+/// which threads you've pinned; from then on it goes by what it knows.
+const FIRST_MS: i64 = 24 * 60 * 60_000;
+/// How long until a removal that was refused is tried again.
+const AGAIN_MS: i64 = 24 * 60 * 60_000;
 
 /// Put back what a removal cut off halfway had archived, so it's judged from
 /// the start; one that did go through is logged.
@@ -58,6 +72,23 @@ async fn put_back<M: Machine>(file: &Path, m: &M) -> Result<(), String> {
     Ok(())
 }
 
+/// What a thread there still wants, or is at.
+async fn wants<M: Machine>(m: &M, tree: &Tree, landed: &Landed) -> Option<String> {
+    for t in tree.open() {
+        let why = match m.last_word(tree, t).await {
+            Ok(w) => open_question(&w, landed),
+            Err(why) => Some(why),
+        };
+        if let Some(why) = why {
+            return Some(format!("{} {why}", t.name));
+        }
+        if m.typed(t).await {
+            return Some(format!("{} may have words typed in its terminal", t.name));
+        }
+    }
+    None
+}
+
 /// The commit there and where it landed, or why the worktree stays.
 async fn judge<M: Machine>(
     m: &M,
@@ -70,17 +101,22 @@ async fn judge<M: Machine>(
         return Err(why);
     }
     let head = m.local(tree, None).await?;
-    let landed = m.landed(tree, &head).await?;
-    for t in tree.open() {
-        let why = match m.last_word(tree, t).await {
-            Ok(w) => open_question(&w, &landed),
-            Err(why) => Some(why),
-        };
-        if let Some(why) = why {
-            return Err(format!("{} {why}", t.name));
+    let before = |r: &&store::Refused| r.worktree == tree.id && r.head == head;
+    if let Some(r) = s.refused.iter().find(before) {
+        if now - r.at < AGAIN_MS {
+            return Err(format!("it couldn't be removed: {}", r.why));
         }
     }
-    Ok((head, landed))
+    let landed = m.landed(tree, &head).await?;
+    if tree.outside {
+        if let Some(who) = m.used_by(tree).await? {
+            return Err(format!("{who} may be using it"));
+        }
+    }
+    match wants(m, tree, &landed).await {
+        Some(why) => Err(why),
+        None => Ok((head, landed)),
+    }
 }
 
 /// Everything still as it was judged, now its threads are archived.
@@ -111,6 +147,19 @@ async fn still<M: Machine>(
         return Err(why);
     }
     m.local(tree, Some(head)).await.map(|_| ())
+}
+
+/// The rest of a worktree that stays though its work landed and its threads
+/// are done, once for each commit.
+async fn tidy<M: Machine>(file: &Path, m: &M, tree: &Tree, s: &Store) -> Result<(), String> {
+    if tree.outside || wants(m, tree, &Vec::new()).await.is_some() {
+        return Ok(());
+    }
+    let done = s.tidied.get(&tree.id).map(String::as_str);
+    if let Some(head) = m.tidy(tree, done).await {
+        store::change(file, |s| drop(s.tidied.insert(tree.id.clone(), head)))?;
+    }
+    Ok(())
 }
 
 /// Archive its threads and remove the worktree. An error leaves it where it
@@ -165,15 +214,19 @@ async fn clear<M: Machine>(
             .cloned()
     })?;
     let mut notes = Vec::new();
+    // From here on the same thing would happen at every look.
+    let mut last_step = false;
     let gone = async {
         for t in &pending.archived {
             m.archive(t).await?;
         }
         still(file, m, tree, &head, now).await?;
         if let Some(script) = &script {
+            last_step = true;
             notes.extend(m.script(tree, script).await);
             still(file, m, tree, &head, now).await?;
         }
+        last_step = true;
         m.remove(tree).await
     }
     .await;
@@ -182,7 +235,18 @@ async fn clear<M: Machine>(
         for t in &pending.archived {
             m.unarchive(t).await?;
         }
-        store::change(file, |s| s.pending.retain(|p| p != &pending))?;
+        store::change(file, |s| {
+            s.pending.retain(|p| p != &pending);
+            s.refused.retain(|r| r.worktree != tree.id);
+            if last_step {
+                s.refused.push(store::Refused {
+                    worktree: tree.id.clone(),
+                    head,
+                    why: why.clone(),
+                    at: now,
+                });
+            }
+        })?;
         return Err(why);
     }
     if tree.branch.is_empty() || tree.branch.starts_with("detached") {
@@ -210,11 +274,16 @@ pub async fn tick<M: Machine>(
         return Ok(None);
     }
     put_back(file, m).await?;
-    let s = store::read(file)?;
+    let s = store::change(file, |s| {
+        if s.since == 0 {
+            s.since = now;
+        }
+        s.clone()
+    })?;
     let mut kept = Vec::new();
     let mut removed = None;
     if !s.off {
-        let heard = s.notes.iter().any(|n| n.desktop);
+        let heard = s.notes.iter().any(|n| n.desktop) || now - s.since >= FIRST_MS;
         for tree in m.trees().into_iter().filter(|t| !t.is_main) {
             let why = if removed.is_some() {
                 // Its turn comes at the next look; what's known of it stands.
@@ -223,10 +292,16 @@ pub async fn tick<M: Machine>(
                     None => continue,
                 }
             } else if !heard {
-                "the desktop app hasn't said yet which threads you've pinned".into()
+                "its machine waits a day, once, to hear which threads you've pinned".into()
             } else {
                 match judge(m, &tree, &s, now).await {
-                    Err(why) => why,
+                    Err(why) => {
+                        let holds = rules::holds(&s.notes, &m.holds()?, now);
+                        if rules::stays(&tree, &holds, now).is_none() {
+                            tidy(file, m, &tree, &s).await?;
+                        }
+                        why
+                    }
                     Ok((head, landed)) => match clear(file, m, &tree, head, &landed, now).await {
                         Err(why) => why,
                         Ok(r) => {
@@ -243,6 +318,12 @@ pub async fn tick<M: Machine>(
             });
         }
     }
-    store::change(file, |s| s.kept = kept)?;
+    store::change(file, |s| {
+        s.refused
+            .retain(|r| kept.iter().any(|k| k.worktree == r.worktree));
+        s.tidied
+            .retain(|id, _| kept.iter().any(|k| &k.worktree == id));
+        s.kept = kept;
+    })?;
     Ok(removed)
 }

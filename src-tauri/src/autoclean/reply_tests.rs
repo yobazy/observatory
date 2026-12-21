@@ -52,7 +52,8 @@ fn the_last_reply_is_read_whole_with_the_ones_before_it() {
         got,
         Ok(Word {
             reply: "Done.\n\n✅ Safe to close".into(),
-            earlier: vec![("A or B?".into(), "2 A".into())],
+            turn: vec![],
+            earlier: vec![("Looking.\n\nA or B?".into(), "2 A".into())],
         })
     );
 }
@@ -143,7 +144,7 @@ fn a_log_that_isnt_there_or_is_being_written_isnt_an_answer() {
 fn asks(reply: &str) -> Option<String> {
     let w = Word {
         reply: reply.into(),
-        earlier: vec![],
+        ..Word::default()
     };
     open_question(&w, &[55])
 }
@@ -151,11 +152,12 @@ fn asks(reply: &str) -> Option<String> {
 #[test]
 fn a_reply_that_asks_nothing_lets_it_go() {
     for reply in [
-        "Merged and tidy.",
+        "Merged and tidy. ✅ Safe to close",
         "**The cart adds up**\n✅ merged\n\n**Needs you**\nNothing.\n\n✅ Safe to close",
         "**Needs you:** none\n\n- `a ? b : c` is gone, see https://x.dev/?q=1\n\n✅ Safe to close. #55 is in review; memory has it",
         "✅ Safe to close\n\nDONE done: fixed the cart | evidence: is it? yes | blockers: none",
-        "```\nReally?\n```\nAll done.",
+        "```\nReally?\n```\n✅ Safe to close",
+        "Nothing blocks it.\n\n**VERDICT: PASS**",
     ] {
         assert_eq!(asks(reply), None, "{reply}");
     }
@@ -242,15 +244,129 @@ fn anything_that_may_be_a_question_keeps_it() {
 fn a_choice_left_open_earlier_keeps_it_until_a_reply_says_its_safe() {
     let word = |last: &str, next: &str| Word {
         reply: last.into(),
+        turn: vec![],
         earlier: vec![("1. Name it.  A Pine · B Oak".into(), next.into())],
     };
     let open = |last, next| open_question(&word(last, next), &[55]);
+    let done = "DONE done: did it | evidence: #55 | blockers: none";
     let left = "asked you to choose earlier, and you haven't";
-    assert_eq!(
-        open("Fixed the typo.", "fix the typo").as_deref(),
-        Some(left)
-    );
-    assert_eq!(open("Named it.", "1 B"), None);
-    assert_eq!(open("Named it.", "1b please"), None);
+    assert_eq!(open(done, "fix the typo").as_deref(), Some(left));
+    assert_eq!(open(done, "1 B"), None);
+    assert_eq!(open(done, "1b please"), None);
     assert_eq!(open("Fixed.\n\n✅ Safe to close", "fix the typo"), None);
+}
+
+#[test]
+fn asking_in_words_nobody_listed_keeps_it_as_it_never_said_its_done() {
+    for reply in [
+        "Shall I go ahead and ship it.",
+        "I can also drop the old table. Approve and I'll do it.",
+        "I need an API key to finish the last part.",
+        "Your turn: run the migration on the Mac, then I'll finish.",
+        "Waiting for approval before deploying.",
+        "Reply 1 or 2.",
+        "Decision needed: ship now or wait.",
+        "When you're ready, I'll publish.",
+        "マージしました。公開しますか？",
+        "Merged and tidy.",
+        "The tab stays empty.\n\nVERDICT: FAIL",
+        "VERDICT: PASS\n\nWaiting for approval before deploying.",
+    ] {
+        assert!(asks(reply).is_some(), "{reply}");
+    }
+    assert_eq!(
+        asks("Merged and tidy.").as_deref(),
+        Some("didn't say it's done with")
+    );
+}
+
+#[test]
+fn a_needs_you_section_of_bold_items_or_more_than_nothing_counts() {
+    for reply in [
+        "**Needs you**\n**Try it on your phone**\n\n✅ Safe to close",
+        "**Needs you:** nothing. Restart the app.\n\n✅ Safe to close",
+    ] {
+        assert_eq!(
+            asks(reply).as_deref(),
+            Some("needs something from you"),
+            "{reply}"
+        );
+    }
+    let next = "**Needs you**\nNothing.\n\n**Details**\n- one\n\n✅ Safe to close";
+    assert_eq!(asks(next), None);
+}
+
+#[test]
+fn a_question_before_the_turns_last_words_still_stands() {
+    let got = read(
+        "midturn",
+        &[
+            you("go"),
+            says("Merged. Should I also delete the old table?"),
+            call("t1", "Bash", json!({})),
+            result("t1"),
+            says("Saved notes.\n\n✅ Safe to close"),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        open_question(&got, &[55]).as_deref(),
+        Some("asked you something")
+    );
+    // How things stood on the way isn't how they stand.
+    let moved_on = Word {
+        reply: "✅ Safe to close".into(),
+        turn: vec!["🟠 Keep open: the tests are running".into()],
+        earlier: vec![],
+    };
+    assert_eq!(open_question(&moved_on, &[55]), None);
+}
+
+#[test]
+fn a_job_in_the_background_keeps_it_until_its_end_is_told() {
+    let news = |status: &str| {
+        you(&format!("<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>t1</tool-use-id>\n{status}</task-notification>"))
+    };
+    let running = "left something running in the background";
+    let bash = || {
+        call(
+            "t1",
+            "Bash",
+            json!({"command": "./render.sh", "run_in_background": true}),
+        )
+    };
+    let start = |job| vec![you("go"), job, result("t1"), says("✅ Safe to close")];
+    assert_eq!(why("job", &start(bash())), running);
+    let watch = call("t1", "Monitor", json!({"command": "tail -f log"}));
+    assert_eq!(why("watch", &start(watch)), running);
+    // What a watch says as it goes isn't its end.
+    let mut lines = start(bash());
+    lines.extend([news("<event>line</event>"), says("✅ Safe to close")]);
+    assert_eq!(why("event", &lines), running);
+    lines.extend([news("<status>completed</status>"), says("✅ Safe to close")]);
+    assert!(read("ended", &lines).is_ok());
+}
+
+#[test]
+fn a_wakeup_outlasts_your_next_message_until_its_time() {
+    let line = |mut v: Value, at: &str| {
+        v["timestamp"] = json!(format!("2026-12-21T{at}Z"));
+        v
+    };
+    let wake = call("t1", "ScheduleWakeup", json!({"delaySeconds": 900}));
+    let talk = |at| {
+        [
+            line(you("go"), "10:00:00"),
+            line(wake.clone(), "10:00:01"),
+            result("t1"),
+            says("Later."),
+            line(you("thanks"), at),
+            says("✅ Safe to close"),
+        ]
+    };
+    assert_eq!(
+        why("soon", &talk("10:05:00")),
+        "is set to carry on by itself later"
+    );
+    assert!(read("after", &talk("10:20:00")).is_ok());
 }

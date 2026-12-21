@@ -2,16 +2,17 @@
 //! (schedules/watch.rs), and once a minute, while this process holds the
 //! machine's `autoclean` lease, one look over its worktrees (run.rs).
 
-use super::rules::{Thread, Tree};
+use super::checks::Places;
+use super::rules::{Thread, Tree, REST_MS};
 use super::run::{tick, Landed, Machine};
 use super::store::{Hold, Script};
 use super::word::{last_word, Word};
+use super::world::{now, trees_of, Acks, Events, Reply, Tails, World};
 use super::{checks, dir, file, key, LEASE};
-use crate::daemon::{self, DaemonState, Sink};
+use crate::daemon::{self, DaemonState};
 use crate::health::lease::{Lease, Role};
-use nebula_core::{
-    Agent, AgentRole, Entity, EntityId, Project, ServerEvent, TerminalTab, Worktree,
-};
+use crate::health::{rules::Screen, screen::prompt_now};
+use nebula_core::{AgentId, ClientRequest, SessionRef};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -23,159 +24,15 @@ use tokio::sync::{mpsc, oneshot};
 const TICK: Duration = Duration::from_secs(60);
 const RECONNECT: Duration = Duration::from_secs(5);
 /// How long a "no" from git or GitHub is gone by before they're asked again.
-/// A "yes" is always asked for afresh.
+/// git's "yes" is always asked for afresh; GitHub's stands as long, a merge
+/// being for good.
 const ASK_AGAIN: Duration = Duration::from_secs(10 * 60);
 /// How long git may take over a big checkout.
 const REMOVE: Duration = Duration::from_secs(180);
 
-type Reply = Result<(), String>;
-type Acks = Arc<Mutex<HashMap<u64, oneshot::Sender<Reply>>>>;
-
-#[derive(Default)]
-struct World {
-    /// The daemon has said what there is: before that, nothing is gone.
-    heard: bool,
-    projects: HashMap<String, Project>,
-    worktrees: HashMap<String, Worktree>,
-    agents: HashMap<String, Agent>,
-    terminals: HashMap<String, TerminalTab>,
-}
-
-struct Events {
-    world: Arc<Mutex<World>>,
-    acks: Acks,
-    gone: mpsc::UnboundedSender<()>,
-}
-
-impl Sink for Events {
-    fn emit(&self, event: &str, payload: Value) {
-        if event == daemon::LINK {
-            if payload.get("state").and_then(Value::as_str) == Some("disconnected") {
-                let _ = self.gone.send(());
-            }
-            return;
-        }
-        if event != daemon::EVENT {
-            return;
-        }
-        let Ok(ev) = serde_json::from_value::<ServerEvent>(payload) else {
-            return;
-        };
-        let answer = |id: u64, r: Reply| {
-            if let Some(tx) = self.acks.lock().ok().and_then(|mut m| m.remove(&id)) {
-                let _ = tx.send(r);
-            }
-        };
-        let Ok(mut w) = self.world.lock() else {
-            return;
-        };
-        match ev {
-            ServerEvent::Snapshot {
-                projects,
-                worktrees,
-                agents,
-                terminals,
-                ..
-            } => {
-                w.heard = true;
-                w.projects = projects.into_iter().map(|p| (p.id.0.clone(), p)).collect();
-                w.worktrees = worktrees.into_iter().map(|t| (t.id.0.clone(), t)).collect();
-                w.agents = agents.into_iter().map(|a| (a.id.0.clone(), a)).collect();
-                w.terminals = terminals.into_iter().map(|t| (t.id.0.clone(), t)).collect();
-            }
-            ServerEvent::EntityUpserted { entity } => match entity {
-                Entity::Project(p) => drop(w.projects.insert(p.id.0.clone(), p)),
-                Entity::Worktree(t) => drop(w.worktrees.insert(t.id.0.clone(), t)),
-                Entity::Agent(a) => drop(w.agents.insert(a.id.0.clone(), a)),
-                Entity::Terminal(t) => drop(w.terminals.insert(t.id.0.clone(), t)),
-                _ => {}
-            },
-            ServerEvent::EntityRemoved { id } => match id {
-                EntityId::Project(p) => drop(w.projects.remove(&p.0)),
-                EntityId::Worktree(t) => drop(w.worktrees.remove(&t.0)),
-                EntityId::Agent(a) => drop(w.agents.remove(&a.0)),
-                EntityId::Terminal(t) => drop(w.terminals.remove(&t.0)),
-                _ => {}
-            },
-            ServerEvent::StatusChanged { agent, status, .. } => {
-                if let Some(a) = w.agents.get_mut(&agent.0) {
-                    if a.status != status {
-                        a.status_changed_at = now();
-                    }
-                    a.status = status;
-                }
-            }
-            ServerEvent::Ack { req_id, .. } => answer(req_id, Ok(())),
-            ServerEvent::Error {
-                req_id: Some(req_id),
-                message,
-            } => answer(req_id, Err(message)),
-            _ => {}
-        }
-    }
-}
-
-fn now() -> i64 {
-    chrono::Utc::now().timestamp_millis()
-}
-
-/// When a nebula id was made: the time a ULID starts with. 0 when it's none.
-fn made_at(id: &str) -> i64 {
-    const DIGITS: &str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-    if id.len() != 26 || !id.is_ascii() {
-        return 0;
-    }
-    id[..10]
-        .chars()
-        .try_fold(0i64, |n, c| {
-            Some(n * 32 + DIGITS.find(c.to_ascii_uppercase())? as i64)
-        })
-        .unwrap_or(0)
-}
-
-/// Every worktree as the rules read it.
-fn trees_of(w: &World) -> Vec<Tree> {
-    let mut out: Vec<Tree> = w
-        .worktrees
-        .values()
-        .filter_map(|t| {
-            let project = w.projects.get(&t.project_id.0)?;
-            let mut threads: Vec<Thread> = w
-                .agents
-                .values()
-                .filter(|a| a.worktree_id == t.id)
-                .map(|a| Thread {
-                    id: a.id.0.clone(),
-                    name: a.name.clone(),
-                    kind: a.kind.as_str().into(),
-                    status: a.status.as_str().into(),
-                    changed_at: a.status_changed_at,
-                    archived: a.archived,
-                    archived_at: a.archived_at,
-                    created_at: made_at(&a.id.0),
-                    session: a.session_id.clone(),
-                    special: a.cloud_session_id.is_some() || a.role != AgentRole::Worker,
-                })
-                .collect();
-            threads.sort_by(|a, b| a.id.cmp(&b.id));
-            Some(Tree {
-                id: t.id.0.clone(),
-                path: t.path.to_string_lossy().into_owned(),
-                branch: t.branch.clone(),
-                is_main: t.is_main,
-                repo: project.repo_path.to_string_lossy().into_owned(),
-                project: project.name.clone(),
-                threads,
-                terminal: w
-                    .terminals
-                    .values()
-                    .any(|x| x.worktree_id == t.id && x.alive),
-            })
-        })
-        .collect();
-    out.sort_by(|a, b| a.id.cmp(&b.id));
-    out
-}
+/// A log as it was when it was read.
+type LogAt = (u64, Option<std::time::SystemTime>);
+type Words = HashMap<PathBuf, (LogAt, Result<Word, String>)>;
 
 /// What this machine's own prefs hold: a page it serves keeps its pins here.
 fn own_prefs(prefs: &Value) -> Vec<Hold> {
@@ -206,9 +63,14 @@ struct Here {
     state: DaemonState,
     world: Arc<Mutex<World>>,
     acks: Acks,
+    tails: Tails,
     req: AtomicU64,
     /// The last "no" on each worktree, by what was asked.
     refused: Mutex<HashMap<String, (Instant, String)>>,
+    /// The last "yes" from GitHub, by the commit.
+    merged: Mutex<HashMap<String, (Instant, Landed)>>,
+    /// What each log's thread last said, by the log's size and time.
+    words: Mutex<Words>,
 }
 
 async fn off<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
@@ -315,8 +177,7 @@ impl Machine for Here {
         let (path, repo) = (PathBuf::from(&tree.path), PathBuf::from(&tree.repo));
         let expect = head.map(String::from);
         let ask = async {
-            let home = crate::scope_guard::home();
-            off(move || checks::local(&path, &repo, &home, expect.as_deref())).await?
+            off(move || checks::local(&path, &repo, &Places::here(), expect.as_deref())).await?
         };
         match head {
             Some(_) => ask.await,
@@ -326,9 +187,83 @@ impl Machine for Here {
 
     async fn landed(&self, tree: &Tree, head: &str) -> Result<Landed, String> {
         let (path, at) = (PathBuf::from(&tree.path), head.to_string());
+        let what = format!("github {} {head}", tree.id);
+        let known = self.merged.lock().ok().and_then(|m| m.get(&what).cloned());
+        if let Some((_, prs)) = known.filter(|(at, _)| at.elapsed() < ASK_AGAIN) {
+            return Ok(prs);
+        }
         let ask = async { off(move || crate::gh::landed::landed(&path, &at)).await? };
-        self.unless_refused(format!("github {} {head}", tree.id), ask)
-            .await
+        let got = self.unless_refused(what.clone(), ask).await?;
+        if let Ok(mut m) = self.merged.lock() {
+            m.retain(|_, (at, _)| at.elapsed() < ASK_AGAIN);
+            m.insert(what, (Instant::now(), got.clone()));
+        }
+        Ok(got)
+    }
+
+    /// By the project's threads at work, or that were lately, and whose log
+    /// has its path. A lead writes of worktrees it doesn't work in.
+    async fn used_by(&self, tree: &Tree) -> Result<Option<String>, String> {
+        let roster = crate::serve::leads::lead_roster();
+        let leads: Vec<String> = roster["leads"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|l| Some(l["id"].as_str()?.to_string()))
+            .collect();
+        let busy: Vec<(Tree, Thread)> = self
+            .trees()
+            .iter()
+            .filter(|t| t.repo == tree.repo && t.id != tree.id)
+            .flat_map(|w| w.open().map(move |t| (w.clone(), t.clone())))
+            .filter(|(_, t)| t.status != "finished" || now() - t.changed_at < REST_MS)
+            .filter(|(_, t)| t.status != "fresh" && !leads.contains(&t.id))
+            .collect();
+        for (home, t) in busy {
+            let path = tree.path.clone();
+            let Some(session) = self.session(&home, &t).await else {
+                return Ok(Some(t.name));
+            };
+            let kind = t.kind.clone();
+            let named = off(move || crate::thread_edits::log_names(&session, &kind, &path)).await?;
+            if named {
+                return Ok(Some(t.name));
+            }
+        }
+        Ok(None)
+    }
+
+    async fn typed(&self, t: &Thread) -> bool {
+        let alive = |w: &World| w.agents.get(&t.id).is_some_and(|a| a.alive);
+        // Asleep, there's no terminal to have anything in.
+        if !self.world.lock().is_ok_and(|w| alive(&w)) {
+            return false;
+        }
+        let req_id = self.req.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = oneshot::channel();
+        if let Ok(mut m) = self.tails.lock() {
+            m.insert(req_id, tx);
+        }
+        let session = SessionRef::Agent(AgentId(t.id.clone()));
+        let ask = ClientRequest::TailOutput {
+            req_id,
+            session,
+            max_bytes: 16_000,
+            after_seq: None,
+        };
+        let sent = match serde_json::to_value(ask) {
+            Ok(v) => daemon::send_to(&self.state, v).await.is_ok(),
+            Err(_) => false,
+        };
+        let got = match sent {
+            true => tokio::time::timeout(Duration::from_secs(5), rx).await.ok(),
+            false => None,
+        };
+        if let Ok(mut m) = self.tails.lock() {
+            m.remove(&req_id);
+        }
+        let screen = got.and_then(Result::ok).flatten().map(|b| prompt_now(&b));
+        screen != Some(Screen::Idle)
     }
 
     async fn last_word(&self, tree: &Tree, t: &Thread) -> Result<Word, String> {
@@ -338,12 +273,22 @@ impl Machine for Here {
         let session = self.session(tree, t).await;
         let session = session.ok_or("has no conversation that can be found")?;
         let kind = t.kind.clone();
-        off(move || {
-            let log = crate::thread_edits::thread_log_path(session, Some(kind.clone()))
-                .ok_or("has no conversation that can be found")?;
-            last_word(Path::new(&log), kind == "codex")
-        })
-        .await?
+        let log = crate::thread_edits::thread_log_path(session, Some(kind.clone()))
+            .ok_or("has no conversation that can be found")?;
+        let log = PathBuf::from(log);
+        let at = std::fs::metadata(&log).map(|m| (m.len(), m.modified().ok()));
+        let at = at.map_err(|e| format!("has a log that can't be read ({e})"))?;
+        let known = self.words.lock().ok().and_then(|m| m.get(&log).cloned());
+        if let Some((_, said)) = known.filter(|(was, _)| *was == at) {
+            return said;
+        }
+        let from = log.clone();
+        let said = off(move || last_word(&from, kind == "codex")).await?;
+        if let Ok(mut m) = self.words.lock() {
+            m.retain(|p, _| p.exists());
+            m.insert(log, (at, said.clone()));
+        }
+        said
     }
 
     async fn archive(&self, thread: &str) -> Result<(), String> {
@@ -402,6 +347,39 @@ impl Machine for Here {
         let home = crate::scope_guard::home();
         let _ = off(move || sweep(&ask, &home, daemon_pid(), Duration::from_secs(3))).await;
     }
+
+    async fn tidy(&self, tree: &Tree, done: Option<&str>) -> Option<String> {
+        use crate::load::sweep::{daemon_pid, sweep, Sweep};
+        let (path, repo) = (PathBuf::from(&tree.path), PathBuf::from(&tree.repo));
+        let at = crate::git::git(&path, &["rev-parse", "HEAD"]).ok()?;
+        let head = at.trim().to_string();
+        if done == Some(head.as_str()) {
+            return None;
+        }
+        self.landed(tree, &head).await.ok()?;
+        let others = self.trees().into_iter().filter(|t| t.id != tree.id);
+        let ask = Sweep {
+            worktree: path,
+            roots: checks::own_folder(&repo).into_iter().collect(),
+            repo,
+            head: Some(head.clone()),
+            agents: tree.threads.iter().map(|t| t.id.clone()).collect(),
+            others: others.map(|t| PathBuf::from(t.path)).collect(),
+            gone: false,
+        };
+        let home = crate::scope_guard::home();
+        let wait = Duration::from_secs(3);
+        let did = off(move || sweep(&ask, &home, daemon_pid(), wait)).await;
+        if let Ok(s) = did.as_ref().map(|s| (s.stopped.len(), s.freed)) {
+            if s != (0, 0) {
+                println!(
+                    "autoclean: {} stays; stopped {} and freed {} bytes",
+                    tree.path, s.0, s.1
+                );
+            }
+        }
+        Some(head)
+    }
 }
 
 /// Clean for as long as the process runs, reconnecting when the daemon goes.
@@ -411,9 +389,11 @@ pub async fn run(role: Role) {
         let (gone_tx, mut gone) = mpsc::unbounded_channel();
         let world = Arc::new(Mutex::new(World::default()));
         let acks: Acks = Arc::default();
+        let tails: Tails = Arc::default();
         let sink = Arc::new(Events {
             world: world.clone(),
             acks: acks.clone(),
+            tails: tails.clone(),
             gone: gone_tx,
         });
         let state = DaemonState::default();
@@ -422,8 +402,11 @@ pub async fn run(role: Role) {
                 state,
                 world,
                 acks,
+                tails,
                 req: AtomicU64::new(1 << 43),
                 refused: Mutex::default(),
+                merged: Mutex::default(),
+                words: Mutex::default(),
             };
             let mut every = tokio::time::interval(TICK);
             loop {
@@ -455,12 +438,6 @@ pub async fn run(role: Role) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_nebula_id_says_when_it_was_made() {
-        assert_eq!(made_at("01ARZ3NDEKTSV4RRFFQ69G5FAV"), 1_469_922_850_259);
-        assert_eq!(made_at("w1"), 0);
-    }
 
     #[test]
     fn this_machines_own_pins_and_flags_are_held() {

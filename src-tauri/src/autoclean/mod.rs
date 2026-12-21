@@ -18,11 +18,14 @@ mod run;
 mod store;
 pub mod watch;
 mod word;
+mod world;
 
 #[cfg(test)]
 mod checks_tests;
 #[cfg(test)]
 mod reply_tests;
+#[cfg(test)]
+mod rules_tests;
 #[cfg(test)]
 mod tests;
 

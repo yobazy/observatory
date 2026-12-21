@@ -6,7 +6,9 @@
 
 use crate::cleanup::{self, Expect};
 use crate::git::git;
+use crate::load::procs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 /// Where nebula makes a project's worktrees: `<repo>-worktrees`, beside it.
 /// Not the folder its worktrees happen to share, which one made elsewhere
@@ -14,6 +16,83 @@ use std::path::{Path, PathBuf};
 pub fn own_folder(repo: &Path) -> Option<PathBuf> {
     let name = repo.file_name()?.to_str()?;
     Some(repo.parent()?.join(format!("{name}-worktrees")))
+}
+
+/// Where a project's worktrees may be cleaned from: its own folder, the one
+/// Claude Code makes its agents' in, and folders for temporary files, where
+/// threads make them for a job. A list of what's allowed, so a folder nobody
+/// thought of (`/data/overnight`) is left alone.
+#[derive(Clone, Debug)]
+pub struct Places {
+    pub home: PathBuf,
+    pub temporary: Vec<PathBuf>,
+}
+
+impl Places {
+    pub fn here() -> Places {
+        let mut temporary: Vec<PathBuf> = ["/tmp", "/private/tmp", "/var/tmp", "/data/tmp"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        temporary.push(std::env::temp_dir());
+        Places {
+            home: crate::scope_guard::home(),
+            temporary,
+        }
+    }
+
+    /// The folder `path`, by its real name, may be cleaned from, and whether
+    /// that's the project's own.
+    fn root(&self, path: &Path, repo: &Path) -> Option<(PathBuf, bool)> {
+        let own = own_folder(repo)?;
+        let others = [repo.join(".claude/worktrees")];
+        let others = others.iter().chain(&self.temporary).map(|r| (r, false));
+        std::iter::once((&own, true))
+            .chain(others)
+            .filter_map(|(r, own)| Some((std::fs::canonicalize(r).ok()?, own)))
+            .find(|(r, _)| path != r && path.starts_with(r))
+    }
+}
+
+/// How long nothing has to have happened in a worktree made outside the
+/// project's own folder, as nebula's threads don't say who works there.
+const QUIET: Duration = Duration::from_secs(super::rules::REST_MS as u64 / 1000);
+
+/// Whether something is, or was lately, at work in it: a process in it or
+/// with a file of it open, or a file or git's record of it that just changed.
+fn at_work(path: &Path, admin: &Path) -> Result<Option<&'static str>, String> {
+    let recent = |p: PathBuf| {
+        let m = std::fs::symlink_metadata(&p).ok()?;
+        let at = m.modified().ok()?;
+        let since = SystemTime::now().duration_since(at).unwrap_or_default();
+        (since < QUIET).then_some(())
+    };
+    let files = git(path, &["ls-files", "-z"])?;
+    let own = ["HEAD", "logs/HEAD", "ORIG_HEAD", "COMMIT_EDITMSG"].map(|f| admin.join(f));
+    let mut all = own
+        .into_iter()
+        .chain([path.to_path_buf()])
+        .chain(files.split('\0').map(|f| path.join(f)));
+    if all.any(|p| recent(p).is_some()) {
+        return Ok(Some("something changed in it less than 30 minutes ago"));
+    }
+    Ok(None)
+}
+
+/// What git doesn't look at when asked what changed, or what it won't remove
+/// however clean: files it was told to skip, and submodules.
+fn blind_spot(path: &Path, admin: &Path) -> Result<Option<String>, String> {
+    let marked = git(path, &["ls-files", "-v"])?;
+    let skipped = |l: &&str| l.starts_with(|c: char| c == 'S' || c.is_ascii_lowercase());
+    if let Some(l) = marked.lines().find(skipped) {
+        return Ok(Some(format!("git was told not to look at {}", &l[2..])));
+    }
+    let staged = git(path, &["ls-files", "-s"])?;
+    let submodule = staged.lines().any(|l| l.starts_with("160000"));
+    if submodule || admin.join("modules").exists() {
+        return Ok(Some("it has a submodule, which git won't remove".into()));
+    }
+    Ok(None)
 }
 
 fn default_branch(repo: &Path) -> Option<String> {
@@ -99,13 +178,25 @@ fn only_here(path: &Path, repo: &Path) -> Result<Option<String>, String> {
 
 /// The commit checked out at `path` when nothing there would be lost, or why
 /// it stays. `head`: the commit that was judged, when one was.
-pub fn local(path: &Path, repo: &Path, home: &Path, head: Option<&str>) -> Result<String, String> {
-    let root = own_folder(repo).ok_or("its project has no folder of its own")?;
+pub fn local(
+    path: &Path,
+    repo: &Path,
+    places: &Places,
+    head: Option<&str>,
+) -> Result<String, String> {
+    if path == repo {
+        return Err("it's the project's main checkout".into());
+    }
+    // Past any link on the way: the folder that would go is the real one.
+    let path = &std::fs::canonicalize(path).map_err(|e| format!("its folder: {e}"))?;
+    let (root, own) = places
+        .root(path, repo)
+        .ok_or("it's outside the project's worktree folder")?;
     let expect = Expect { head, merged: true };
     let c = cleanup::check(
         path,
         repo,
-        home,
+        &places.home,
         std::slice::from_ref(&root),
         false,
         &expect,
@@ -113,15 +204,25 @@ pub fn local(path: &Path, repo: &Path, home: &Path, head: Option<&str>) -> Resul
     if let Some(why) = c.keep {
         return Err(why);
     }
-    // Past any link on the way: the folder that would go is the real one.
-    let real = |p: &Path| std::fs::canonicalize(p).map_err(|e| format!("{}: {e}", p.display()));
-    if !real(path)?.starts_with(real(&root)?) {
-        return Err("it's outside the project's worktree folder".into());
-    }
     let asked = |e: String| format!("couldn't ask git: {e}");
     let admin = git(path, &["rev-parse", "--absolute-git-dir"]).map_err(asked)?;
-    if Path::new(admin.trim()).join("locked").exists() {
+    let admin = Path::new(admin.trim());
+    if admin.join("locked").exists() {
         return Err("git has it locked".into());
+    }
+    if let Some(why) = blind_spot(path, admin).map_err(asked)? {
+        return Err(why);
+    }
+    if !own {
+        // Just before it goes, its archive script may have been at work there.
+        let busy = match head {
+            None => at_work(path, admin).map_err(asked)?,
+            Some(_) => None,
+        };
+        let open = || procs::in_use(path).map(|y| y.then_some("a process is working in it"));
+        if let Some(why) = busy.map_or_else(open, |b| Ok(Some(b)))? {
+            return Err(why.into());
+        }
     }
     if let Some(file) = only_here(path, repo).map_err(asked)? {
         return Err(format!("it has a file git ignores, {file}"));
