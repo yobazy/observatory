@@ -153,6 +153,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Agents", "Starting agents", [
     { id: "trust-preflight", label: "Trust new worktrees for the agent", hint: "Mark a new worktree as trusted the way its CLI would, so the task's prompt isn't held up." },
+    { id: "agent-teams", label: "Let threads work with other agents", hint: "A thread can start a teammate on Claude Code, Codex, Cursor, Pi or OpenCode and trade messages with it.", keywords: ["team", "teammate", "orchestration", "multi-agent", "mail", "second opinion"] },
     { id: "launch-table", label: "What each agent gets at launch", hint: "nebula passes the model and effort today.", keywords: ["plan mode", "flags"] },
   ]),
   ...rows("Agents", "Agent CLI updates", [

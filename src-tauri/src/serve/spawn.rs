@@ -320,14 +320,44 @@ async fn projects() -> Result<Value, Refusal> {
 }
 
 async fn spawn(ask: Ask) -> Result<Value, Refusal> {
-    if ask.task.trim().is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "A thread needs a task.".into()));
-    }
     if ask.kind != "claude" && ask.kind != "codex" {
         return Err((
             StatusCode::BAD_REQUEST,
             format!("--kind is claude or codex, not {}.", ask.kind),
         ));
+    }
+    let started = open_and_start(ask).await?;
+    println!(
+        "observatory: started {} in {} for another machine",
+        started["name"].as_str().unwrap_or("a thread"),
+        started["project"].as_str().unwrap_or("a project")
+    );
+    Ok(started)
+}
+
+/// A thread one on this machine asked for (team/): `{id, name, project,
+/// branch}`, as another machine's gets.
+pub(crate) async fn start_here(ask: Ask) -> Result<Value, String> {
+    open_and_start(ask).await.map_err(|(_, why)| why)
+}
+
+type Tree = (
+    Vec<nebula_core::Project>,
+    Vec<nebula_core::Worktree>,
+    Vec<nebula_core::Agent>,
+);
+
+/// This machine's projects, worktrees and threads, from its daemon.
+pub(crate) async fn world() -> Result<Tree, String> {
+    let d = Daemon::open().await.map_err(|(_, why)| why)?;
+    let tree = d.with(|w| (w.projects.clone(), w.worktrees.clone(), w.agents.clone()));
+    d.state.close().await;
+    tree.map_err(|(_, why)| why)
+}
+
+async fn open_and_start(ask: Ask) -> Result<Value, Refusal> {
+    if ask.task.trim().is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "A thread needs a task.".into()));
     }
     check_launch(&ask.kind, ask.model.as_deref(), ask.effort.as_deref())
         .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
@@ -408,10 +438,6 @@ async fn start(d: &Daemon, ask: &Ask) -> Result<Value, Refusal> {
         .map_err(failed)?
     {
         Some(EntityId::Agent(a)) => {
-            println!(
-                "observatory: started {name} in {} for another machine",
-                project.name
-            );
             Ok(json!({ "id": a.0, "name": name, "project": project.name, "branch": branch }))
         }
         _ => Err(failed("The daemon didn't name the new thread.")),

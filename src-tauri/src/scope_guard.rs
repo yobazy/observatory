@@ -29,8 +29,9 @@
 //!   of Observatory's own logs, settings and moments there (`folders.rs`).
 //! - `nebula spawn` (and `observatory spawn`, on another machine) only in
 //!   its own project, and `nebula ask`/`send` only to threads in its project
-//!   (or `Lead`, the top lead). Work elsewhere goes through the top lead,
-//!   which each reason says.
+//!   (or `Lead`, the top lead). `observatory team` (team/) is judged as
+//!   they are. Work elsewhere goes through the top lead, which each reason
+//!   says.
 //! - A card with "Keep threads to this project" off lets its threads through.
 //!
 //! Each spawn the guard lets through gets a line in `spawns.log`,
@@ -48,6 +49,7 @@ use crate::traffic;
 
 #[cfg(test)]
 mod app_tests;
+mod calls;
 mod folders;
 #[cfg(test)]
 mod lead_tests;
@@ -57,7 +59,10 @@ mod shell_paths;
 mod shell_split;
 #[cfg(test)]
 mod spawn_on_tests;
+#[cfg(test)]
+mod team_tests;
 
+use calls::{nebula_calls, TEAM};
 use folders::{app_file, SYSTEM_READS, TEMP_DIRS, TOOL_DIRS};
 pub(crate) use folders::{app_pattern, app_reads, in_library};
 pub(crate) use shell_split::{segments, subcommand, words};
@@ -209,6 +214,10 @@ impl Guard {
                 return Verdict::Deny("An observatory:// link from a lead has to say who it's from: add &from=$NEBULA_AGENT_ID.".into());
             }
         }
+        let team = calls::lead(command, self.top);
+        if team != Verdict::Allow {
+            return team;
+        }
         let words = words(command);
         for (i, w) in words.iter().enumerate() {
             let next = subcommand(&words[i + 1..]);
@@ -257,6 +266,9 @@ impl Guard {
                 continue;
             }
             let p = self.resolve(w);
+            if calls::own_command(command, w, &p, &self.home) {
+                continue;
+            }
             match self.place(&p) {
                 Place::Library => {
                     return Verdict::Deny(format!(
@@ -285,80 +297,6 @@ impl Guard {
             _ => Verdict::Allow,
         }
     }
-}
-
-/// The flags that take a value, as nebula's `spawn`, `ask` and `orchestrator` and `observatory spawn` take them.
-const NEBULA_VALUED: &[&str] = &[
-    "--kind",
-    "--worktree",
-    "--base",
-    "--project",
-    "--timeout",
-    "--bytes",
-    "--tab",
-    "--model",
-    "--effort",
-    "--on",
-];
-
-/// One `nebula …` in a command: its subcommand (`orchestrator spawn` reads as
-/// `spawn`), the project it names, and its other words.
-#[derive(Debug, PartialEq, Eq)]
-struct NebulaCall {
-    /// `nebula`, or `observatory` for its `spawn`.
-    via: String,
-    sub: String,
-    project: Option<String>,
-    args: Vec<String>,
-}
-
-/// Every `nebula …` in a command, and `observatory spawn` (S138), which
-/// starts a thread on another machine and is judged as `nebula spawn` is.
-fn nebula_calls(command: &str) -> Vec<NebulaCall> {
-    let mut out = Vec::new();
-    for seg in segments(command).into_iter().map(crate::load::past_turn) {
-        let Some(at) = seg
-            .iter()
-            .position(|w| matches!(w.rsplit('/').next(), Some("nebula" | "observatory")))
-        else {
-            continue;
-        };
-        let via = seg[at].rsplit('/').next().unwrap_or_default().to_string();
-        let mut rest = seg[at + 1..].iter();
-        let Some(mut sub) = rest.next().cloned() else {
-            continue;
-        };
-        if sub == "orchestrator" {
-            let Some(s) = rest.next() else { continue };
-            sub = s.clone();
-        }
-        if via == "observatory" && sub != "spawn" {
-            continue;
-        }
-        let mut project = None;
-        let mut args = Vec::new();
-        while let Some(w) = rest.next() {
-            if let Some((flag, value)) = w.split_once('=').filter(|(f, _)| f.starts_with("--")) {
-                if flag == "--project" {
-                    project = Some(value.to_string());
-                }
-            } else if NEBULA_VALUED.contains(&w.as_str()) {
-                let value = rest.next().cloned();
-                if w == "--project" {
-                    project = value;
-                }
-            } else if !w.starts_with('-') {
-                args.push(w.clone());
-            }
-        }
-        out.push(NebulaCall {
-            via,
-            sub,
-            project,
-            args,
-        });
-    }
-    out
 }
 
 // ---- every agent's limits, as the app writes them ----
@@ -615,7 +553,7 @@ impl TaskGuard<'_> {
 
     /// A session this thread talks to: allowed in its project and for the
     /// top lead, refused in another project, asked when it can't be placed.
-    fn talking(&self, sub: &str, target: Option<&String>, unknown_asks: bool) -> Verdict {
+    fn talking(&self, call: &str, target: Option<&String>, unknown_asks: bool) -> Verdict {
         let Some(target) = target else {
             return Verdict::Allow;
         };
@@ -632,8 +570,8 @@ impl TaskGuard<'_> {
             } else {
                 &other.project_name
             };
-            let why = format!("`nebula {sub} {t}` reaches a thread in {theirs}.");
-            return if sub == "read" {
+            let why = format!("`{call} {t}` reaches a thread in {theirs}.");
+            return if call.ends_with(" read") {
                 Verdict::Ask(self.leaving(why))
             } else {
                 Verdict::Deny(self.leaving(why))
@@ -658,9 +596,13 @@ impl TaskGuard<'_> {
                     ))),
                     _ => Verdict::Allow,
                 },
-                "ask" => self.talking("ask", call.args.first(), true),
-                "send" => self.talking("send", call.args.first(), true),
-                "read" => self.talking("read", call.args.first(), false),
+                "ask" | "send" if calls::to_starter(&call) => Verdict::Allow,
+                // As it was typed: `nebula send`, `observatory team send`.
+                sub @ ("ask" | "send" | "read") => self.talking(
+                    &format!("{} {sub}", call.via),
+                    call.args.first(),
+                    sub != "read",
+                ),
                 _ => Verdict::Allow,
             };
             if v != Verdict::Allow {
@@ -672,6 +614,9 @@ impl TaskGuard<'_> {
         }
         for w in shell_paths::paths(command) {
             let p = resolve_in(&self.home, &self.cwd, &w.word);
+            if !w.write && calls::own_command(command, &w.word, &p, &self.home) {
+                continue;
+            }
             if w.glob && folders::globs_library(&self.home, &p) {
                 return self.library(&p);
             }
@@ -803,6 +748,12 @@ fn one_line(text: &str, most: usize) -> String {
         .collect()
 }
 
+/// A spawn-log line: when, who started it and where, and its task.
+pub fn spawn_line(now: u64, agent: &str, project: &str, worktree: &str, task: &str) -> String {
+    let task = one_line(task, 200);
+    format!("{} {agent} {project} {worktree} {task}", rfc3339(now))
+}
+
 /// What an allowed tool call leaves in the logs: a spawn-log line for each
 /// `nebula spawn`, `<time> <agent id> <project id> <worktree id> <task>`,
 /// and a traffic-log line (traffic.rs, S39) for each `nebula ask`, `send`
@@ -814,19 +765,13 @@ pub fn records(scopes: &Scopes, me: &Scope, tool: &str, input: &Value, now: u64)
     }
     let command = input.get("command").and_then(Value::as_str).unwrap_or("");
     let mut out = Vec::new();
-    for c in nebula_calls(command) {
+    // `observatory team` logs its own, for the CLIs that run no hook.
+    for c in nebula_calls(command).into_iter().filter(|c| c.via != TEAM) {
         let (kind, to, text) = match c.sub.as_str() {
             "spawn" => {
                 out.push(Record {
                     log: SPAWNS,
-                    line: format!(
-                        "{} {} {} {} {}",
-                        rfc3339(now),
-                        me.id,
-                        me.project,
-                        me.worktree,
-                        one_line(&c.args.join(" "), 200)
-                    ),
+                    line: spawn_line(now, &me.id, &me.project, &me.worktree, &c.args.join(" ")),
                 });
                 let to = c
                     .project
@@ -1162,6 +1107,7 @@ pub fn scopes_sync(scopes: Scopes, worktrees: Vec<String>) -> Result<(), String>
 
 #[cfg(test)]
 mod tests {
+    use super::calls::NebulaCall;
     use super::*;
 
     pub(super) fn is_ask(v: &Verdict) -> bool {

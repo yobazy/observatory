@@ -73,6 +73,7 @@ mod state_commands;
 mod status_hooks;
 mod step_output;
 mod sync;
+mod team;
 mod thread_edits;
 mod title;
 mod traffic;
@@ -201,6 +202,10 @@ pub fn run() {
     if let Some(code) = load::cli_entry(&args) {
         std::process::exit(code);
     }
+    // And threads on this machine working together (team/).
+    if args.first().map(String::as_str) == Some(team::TEAM) {
+        std::process::exit(team::run_cli(&args[1..]));
+    }
     let builder = tauri::Builder::default();
     // After an update's relaunch made behind another app, the app starts
     // without taking focus from it (relaunch.rs).
@@ -250,6 +255,8 @@ pub fn run() {
             phone_serve::take_over_on_start();
             // Where this machine's threads start threads on other machines.
             tauri::async_runtime::spawn(spawn_on::run_endpoint());
+            // Threads on this machine working together: their mail (team/).
+            tauri::async_runtime::spawn(team::watch::run(health::lease::Role::App));
             Ok(())
         })
         .manage(daemon::DaemonState::default())
@@ -268,6 +275,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             scope_guard::scopes_sync,
             traffic::traffic_read,
+            team::team_read,
             traffic::traffic_write,
             lead_record::lead_record_read,
             lead_record::lead_record_write,

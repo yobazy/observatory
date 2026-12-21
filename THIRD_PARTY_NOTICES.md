@@ -72,6 +72,13 @@ Adapted in the Read view:
 
 Adapted elsewhere:
 
+- `src-tauri/src/team/` and `src/components/reader/TeamRoster.tsx`: agents on one machine starting
+  each other and passing messages, a message never typed into a thread but pointed to once it's
+  idle, a worker that exits without reporting told on to its coordinator, the skill that teaches
+  it, and the roster of workers (the design of `src/main/runtime/orchestration/`,
+  `src/cli/skills/guides/orchestration.md` and
+  `src/renderer/src/components/native-chat/tools/tasks/dock/WorkerDockRoster.tsx`; no task graph,
+  schema or decision gates were taken).
 - `src/components/reader/ContextGauge.tsx` and `src/nebula/contextGauge.ts`: the reply box's
   context ring, its label and hover card, opening and closing on a delay, not taking focus
   (`src/renderer/src/components/native-chat/usage/NativeChatContextUsageRing.tsx`,
