@@ -4,6 +4,7 @@
 // (components/TabBar.tsx). Each tab mounts on its first visit and is kept;
 // each draws its own header.
 import { Tabs } from "expo-router/js-tabs";
+import { useReduceMotion } from "@/lib/motion";
 import { SPRING } from "@/lib/joy";
 import { TabBar } from "@/components/TabBar";
 import { usePipelinesFeed } from "@/nebula/pipelines";
@@ -12,6 +13,7 @@ import { C } from "@/theme";
 export default function TabsLayout() {
   // Each machine's failing pipelines (S148), for Tasks and Next.
   usePipelinesFeed();
+  const still = useReduceMotion();
   return (
     <Tabs
       tabBar={(props) => <TabBar {...props} />}
@@ -20,8 +22,8 @@ export default function TabsLayout() {
         headerShown: false,
         lazy: true,
         sceneStyle: { backgroundColor: C.night },
-        animation: "fade",
-        transitionSpec: { animation: "spring", config: SPRING.ui },
+        animation: still ? "none" : "fade",
+        transitionSpec: still ? undefined : { animation: "spring", config: SPRING.ui },
       }}
     >
       <Tabs.Screen name="index" options={{ title: "Chat" }} />
