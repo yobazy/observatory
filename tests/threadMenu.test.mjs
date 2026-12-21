@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { threadMenuItems } from '../src/nebula/threadMenu.ts';
+import { nothingToReview, threadMenuItems } from '../src/nebula/threadMenu.ts';
 
 const base = {
   archived: false,
@@ -171,4 +171,15 @@ test('a cloud session opens in the browser, keeps its branch note and care, and 
     '---',
     'Delete… ! <delete>',
   ]);
+});
+
+test('there is nothing to review only when git was read, no file changed and the branch has no commits of its own', () => {
+  const git = { staged: 0, unstaged: 0, untracked: 0, conflicted: 0, baseAhead: 0 };
+  assert.equal(nothingToReview(git, false), true);
+  assert.equal(nothingToReview({ ...git, untracked: 1 }, false), false);
+  assert.equal(nothingToReview({ ...git, baseAhead: 2 }, false), false);
+  assert.equal(nothingToReview({ ...git, baseAhead: null }, false), false, 'not known yet: still offered');
+  assert.equal(nothingToReview({ ...git, baseAhead: null }, true), true, "the project's own folder has no base to be ahead of");
+  assert.equal(nothingToReview(undefined, false), false);
+  assert.equal(nothingToReview({ error: 'not a git repository' }, false), false);
 });

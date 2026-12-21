@@ -11,11 +11,10 @@ import { flash, flashSetting, getState, setState } from "../nebula/store";
 import type { Agent, AgentKind, TerminalTab, Worktree } from "../nebula/types";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { openLink, RunSetupDialog } from "./Run";
-import { changedFiles } from "../nebula/git";
 import { openReview } from "../nebula/diff";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { isActive, isFollowUp, isPinned, moveTask, setTaskPriority, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
-import { threadMenuItems, type ThreadAct, type ThreadFacts } from "../nebula/threadMenu";
+import { nothingToReview, threadMenuItems, type ThreadAct, type ThreadFacts } from "../nebula/threadMenu";
 import { writeClipboard } from "../nebula/clipboard";
 import { priorityLabel, type Priority } from "../nebula/priority";
 import { careDefaultLabel, careLabel, careOf } from "../nebula/care";
@@ -107,7 +106,7 @@ async function openWorktree(wt: Worktree) {
 /** The right-click menus for thread, terminal and branch rows. A thread's
  *  items and their order are threadMenu.ts's. */
 export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) {
-  const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string; anchor: Element } | null>(null);
+  const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string; anchor?: Element } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = useCallback(() => setMenu(null), []);
 
@@ -119,10 +118,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     const pins = (s.prefs.pinnedTasks?.[a.worktree_id] ?? []).filter((id) => s.agents[id] && !s.agents[id].archived);
     const care = careOf(s.prefs, a.id);
     const running = !!wt && !!runTerminal(s, wt.id)?.alive;
-    // Nothing to review: git has been read, no file is changed, and (off the
-    // project's own folder) the branch has no commits main lacks.
-    const git = wt && s.git[wt.id];
-    const clean = !!wt && !!git && !("error" in git) && changedFiles(git) === 0 && (wt.is_main || git.baseAhead === 0);
+    const clean = !!wt && nothingToReview(s.git[wt.id], wt.is_main);
     const facts: ThreadFacts = {
       archived: a.archived,
       cloud: !!a.cloud_session_id,
@@ -295,7 +291,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
   const at = (e: React.MouseEvent) => {
     e.preventDefault();
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    return { x: e.clientX || r.left + 24, y: e.clientY || r.bottom, anchor: e.currentTarget };
+    return { x: e.clientX || r.left + 24, y: e.clientY || r.bottom };
   };
 
   /** The branch header's menu, so a branch with no tasks can still be
@@ -323,7 +319,9 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     target: { Agent: Agent } | { Terminal: TerminalTab } | { Worktree: Worktree; extra?: MenuItem[] },
   ) => {
     const where = at(e);
-    if ("Agent" in target) setMenu({ items: agentItems(target.Agent), ...where, label: `${target.Agent.name} actions` });
+    // A thread's row is ringed while its menu is up: among many alike, it
+    // says which one Archive would take.
+    if ("Agent" in target) setMenu({ items: agentItems(target.Agent), ...where, anchor: e.currentTarget, label: `${target.Agent.name} actions` });
     else if ("Worktree" in target)
       setMenu({
         items: [...(target.extra ?? []), ...worktreeItems(target.Worktree).map((it, i) => (i === 0 && target.extra?.length ? { ...it, separated: true } : it))],

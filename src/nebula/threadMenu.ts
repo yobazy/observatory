@@ -73,6 +73,14 @@ export interface ThreadFacts {
   care: string;
 }
 
+/** Whether a checkout has nothing to review: git has been read without
+ *  trouble, no file is changed, and (off the project's own folder) its
+ *  branch has no commits main lacks. Unknown counts as something. */
+export function nothingToReview(git: { staged: number; unstaged: number; untracked: number; conflicted: number; baseAhead: number | null } | { error: string } | undefined, main: boolean): boolean {
+  if (!git || "error" in git) return false;
+  return git.staged + git.unstaged + git.untracked + git.conflicted === 0 && (main || git.baseAhead === 0);
+}
+
 export interface ThreadMenuItem {
   label: string;
   run: () => void;

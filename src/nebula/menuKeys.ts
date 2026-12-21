@@ -89,3 +89,18 @@ export function recall<P extends { t: number }>(trail: P[], now: number, age = 9
 export function keyPick(items: (KeyItem & { keys?: string })[], key: string): number {
   return items.findIndex((it) => !it.disabled && !!it.keys && it.keys.toLowerCase() === key.toLowerCase());
 }
+
+/** A letter typed into an open menu: an item's own letter picks it at once
+ *  (`pick`), unless a word is being spelled, when every letter belongs to
+ *  the word ("la" is Label, not L then Mark active's A). */
+export function typedKey(
+  items: (KeyItem & { keys?: string })[],
+  hover: number,
+  typed: Typed | null,
+  key: string,
+  now: number,
+): { pick: number } | { hover: number; typed: Typed } {
+  const spelling = !!typed && now - typed.at <= TYPE_GAP_MS;
+  const pick = spelling ? -1 : keyPick(items, key);
+  return pick >= 0 ? { pick } : typeAhead(items, hover, typed, key, now);
+}

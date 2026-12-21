@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { edge, headingInto, keyPick, menuTop, recall, step, typeAhead } from '../src/nebula/menuKeys.ts';
+import { edge, headingInto, keyPick, menuTop, recall, step, typeAhead, typedKey } from '../src/nebula/menuKeys.ts';
 
 const items = [
   { label: 'Open' },
@@ -93,4 +93,13 @@ test("a row's own letter picks its item at once, unless the item can't be picked
   assert.equal(keyPick(list, 'f'), -1);
   assert.equal(keyPick(list, 'd'), -1);
   assert.equal(keyPick(list, 'r'), -1);
+});
+
+test("a letter on its own picks the item that shows it, but inside a word it's just a letter", () => {
+  const list = [{ label: 'Mark active', keys: 'A' }, { label: 'Flag for follow-up', keys: 'F' }, { label: 'Label' }, { label: 'Agent' }, { label: 'Archive' }];
+  assert.deepEqual(typedKey(list, 0, null, 'a', 1000), { pick: 0 });
+  const l = typedKey(list, 0, null, 'l', 1000);
+  assert.deepEqual(l, { hover: 2, typed: { text: 'l', at: 1000 } });
+  assert.deepEqual(typedKey(list, l.hover, l.typed, 'a', 1300), { hover: 2, typed: { text: 'la', at: 1300 } }, '"la" stays on Label and marks nothing');
+  assert.deepEqual(typedKey(list, l.hover, l.typed, 'a', 1000 + 701), { pick: 0 }, 'after a pause it is a letter on its own again');
 });

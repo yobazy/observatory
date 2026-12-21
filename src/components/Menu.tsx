@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useIsPhone } from "../web/phone";
 import { MenuSheet } from "../web/Sheet";
 import { useExit, type ExitSpec } from "./useExit";
-import { edge, headingInto, keyPick, menuTop, recall, step, typeAhead, type Typed } from "../nebula/menuKeys";
+import { edge, headingInto, menuTop, recall, step, typedKey, type Typed } from "../nebula/menuKeys";
 
 export interface MenuItem {
   label: string;
@@ -187,7 +187,7 @@ function PopoverMenu({
     };
   }, [onClose]);
 
-  const sub = open !== null ? (items[open].sub ?? null) : null;
+  const sub = open !== null ? (items[open]?.sub ?? null) : null;
   const inSub = sub !== null && subHover !== null;
 
   /** Open item `i`'s submenu; `into` puts the highlight on its first item. */
@@ -203,8 +203,8 @@ function PopoverMenu({
     setSubHover(null);
   };
 
-  const pick = (item: MenuItem, el: Element | null | undefined) => {
-    if (item.disabled || !armed.current) return;
+  const pick = (item: MenuItem | undefined, el: Element | null | undefined) => {
+    if (!item || item.disabled || !armed.current) return;
     el?.setAttribute("data-picked", "");
     onClose();
     item.run();
@@ -302,13 +302,12 @@ function PopoverMenu({
           if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
           // An item's own shortcut picks it from the open menu too; any
           // other letter goes to the item that starts with what's typed.
-          const i = keyPick(list, e.key);
-          if (i >= 0) {
+          const to = typedKey(list, cur, typed.current, e.key, e.timeStamp);
+          if ("pick" in to) {
             armed.current = true;
-            if (inSub) pick(sub[i], subEl(i));
-            else pickAt(i);
+            if (inSub) pick(sub[to.pick], subEl(to.pick));
+            else pickAt(to.pick);
           } else {
-            const to = typeAhead(list, cur, typed.current, e.key, e.timeStamp);
             typed.current = to.typed;
             move(to.hover);
           }
@@ -371,7 +370,9 @@ function SubMenu({ label, onEnter, children }: { label: string; onEnter: () => v
   useExit(el, `menu-sub:${label}`, SUB_EXIT);
   useLayoutEffect(() => {
     const box = el.current;
-    const item = box?.previousElementSibling;
+    // Its item, not whatever stands before it: a copy of this submenu on
+    // its way out (useExit) may.
+    const item = box?.parentElement?.querySelector(":scope > .menu-item");
     const root = box?.parentElement?.parentElement;
     if (!box || !root || !(item instanceof HTMLElement)) return;
     // Laid-out sizes, as the menu's own place is worked out: it may still be
