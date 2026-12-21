@@ -41,8 +41,28 @@ export interface Outbox {
   sent: boolean;
 }
 
+/** Your reply on its way, until the thread's own copy of it lands
+ *  (`landedN`), and whether the last turn in the log is under way (`live`,
+ *  from `working`). Sent between turns, the thread says it's working before
+ *  its log has your copy: the turn it's on isn't there yet, and the last one
+ *  there stays finished, its changed files and folded work where they were.
+ *  Steered in mid-turn, the turn under way is the last one. */
+export function useOutbox(entries: Entry[], working: boolean) {
+  const [outbox, setOutbox] = useState<Outbox | null>(null);
+  // The thread's own copy of a reply you sent takes the Sending bubble's
+  // place, which already rose in, so it doesn't rise a second time.
+  const landedN = outbox ? entries.find((e) => e.kind === "you" && e.n > outbox.after)?.n : undefined;
+  // Whether a turn was under way as it went.
+  const asSent = useRef<{ at: number; working: boolean } | null>(null);
+  if (outbox && asSent.current?.at !== outbox.at) asSent.current = { at: outbox.at, working };
+  const ahead = !!outbox && landedN === undefined && !asSent.current?.working;
+  return { outbox, setOutbox, landedN, live: working && !ahead };
+}
+
 export function useSend(o: {
   agent: Agent;
+  /** The reply on its way (useOutbox). */
+  out: Omit<ReturnType<typeof useOutbox>, "live">;
   entries: Entry[];
   turnEndedAt: number | null;
   waiting: boolean;
@@ -63,10 +83,7 @@ export function useSend(o: {
 }) {
   const { agent, entries, turnEndedAt, dec } = o;
   // A reply on its way, shown in the thread until the agent's copy lands.
-  const [outbox, setOutbox] = useState<Outbox | null>(null);
-  // The thread's own copy of a reply you sent takes the Sending bubble's
-  // place, which already rose in, so it doesn't rise a second time.
-  const landedN = outbox ? entries.find((e) => e.kind === "you" && e.n > outbox.after)?.n : undefined;
+  const { outbox, setOutbox, landedN } = o.out;
   // The next thread waiting on you, as Decisions lists them: Send & next
   // answers this one and opens that, so a round of answers needs no hunting.
   // Taken in the list's order from where this thread is, so skipping goes on
