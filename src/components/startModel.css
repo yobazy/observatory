@@ -1,4 +1,4 @@
-/* New task's model and effort, next to Start (StartModel.tsx): the strip's
+/* New task's model and effort, in its run line (StartModel.tsx): the strip's
    quiet words, as a button that opens the strip's menu. */
 .start-model {
   display: inline-flex;

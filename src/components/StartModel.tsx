@@ -1,4 +1,4 @@
-// New task's "model · effort" choice next to Start (S139): Settings' launch
+// New task's "model · effort" choice in its run line (S139): Settings' launch
 // model and effort for the kind (or the preset's) until one is picked, for
 // this thread only. The menu is the strip's (StripMenus.tsx), with its rows
 // and words; what it starts on is startModel.ts's.
@@ -36,6 +36,7 @@ export function StartModel(p: {
         className={`start-model-btn${isPicked(p.picked) ? " is-picked" : ""}`}
         aria-haspopup="menu"
         aria-expanded={!!at}
+        aria-label={`Model and effort: ${startWords(now)}`}
         disabled={p.disabled}
         title="The model and effort this thread starts on. It doesn't change your default."
         onClick={(e) => setAt(e.currentTarget.getBoundingClientRect())}
@@ -59,6 +60,7 @@ export function StartModel(p: {
       )}
       {at && (
         <StripMenu
+          below
           at={at}
           title="Start this thread on"
           sub={menu.sub}

@@ -1,20 +1,10 @@
-/* New task's Run on picker (RunOnField.tsx). */
-.run-on button {
-  white-space: nowrap;
-}
-.run-on .run-on-state {
-  color: var(--faint);
-  font-size: 11.5px;
-}
-.run-on button:disabled .run-on-state {
-  color: var(--amber);
-}
+/* Under New task's run line (RunOnField.tsx): a machine out of reach, and
+   the one-time offer of push after turn. */
 .run-on-line,
 .run-on-push {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: 102px;
 }
 .run-on-line {
   color: var(--amber);
@@ -36,7 +26,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-left: 102px;
   padding: 10px 12px;
   border: 1px dashed var(--line);
   border-radius: var(--r-md);
