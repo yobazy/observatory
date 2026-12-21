@@ -237,6 +237,24 @@ test("a session that started over, its replies numbered from 0 again, has none o
   assert.deepEqual(gh.asked, [12, 13]);
 });
 
+test("a clock set back partway through a turn: no line of it runs twice, and the lead's next ones run", async () => {
+  const gh = github(12, 13);
+  const app = await start({ github: gh, worktrees: FIX, agents: fixer() });
+  app.says('NUDGE a1: add the test');
+  app.time.t -= 60;
+  app.says('MERGE #12: green');
+  let looks = 0;
+  app.onRecord = async (cmd) => void (cmd === 'lead_record_write' && ++looks > 200 && app.dies());
+  await app.rests();
+  await app.later(1_000);
+  assert.ok(!app.dead, "the lead's record is written over and over");
+  assert.deepEqual([gh.asked, app.m.leadActs().nudges.length, app.did().length], [[12], 1, 2]);
+  app.works();
+  app.says('MERGE #13: green');
+  await app.rests();
+  assert.deepEqual(gh.asked, [12, 13]);
+});
+
 test("lines held for the lead's next wake go once, whichever copy sends them, and not from what a copy kept from the night before", async () => {
   const old = '[observatory] finished: Old on old (agent a7)';
   const night = behind();

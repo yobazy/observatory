@@ -8,7 +8,7 @@ import { LINE_PREFIX } from "./lead";
 import { adoptAsks, leadActs } from "./leadActions";
 import { rulesOwed, rulesTold, showHeld } from "./leadDeskStore";
 import { type Mine, addAsks, addHeld, answerDone, answerOnce, BEAT_MS, change, claim, keepOn, LEASE_MS, newRecord, sentHeld, settle, take, takeHeld, tellOnce, tidy, turnId, type Asked, type Doing, type LeadRecord, type RecordIo } from "./leadRecord";
-import type { Acted } from "./leadTurns";
+import { actedOn, type Acted } from "./leadTurns";
 import { MAX_HELD } from "./leadWake";
 import { getState } from "./store";
 
@@ -105,7 +105,7 @@ export async function claimTurn<T extends Acted>(leadId: string, of: (r: LeadRec
   let got: T | null = null;
   const went = await update(leadId, (r, now) => {
     got = of(r);
-    return got && claim(r, ME, now, { n: got.n, at: got.at, session: got.session }, names(got));
+    return got && claim(r, ME, now, actedOn(got), names(got));
   });
   return went ? got : null;
 }
