@@ -5,17 +5,17 @@ import { readText } from "../nebula/preview";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function useText(path: string, rev: number): { text: string | null; error: string | null } {
+export function useText(path: string, rev: number, machine?: string): { text: string | null; error: string | null } {
   const [got, setGot] = useState<{ text: string | null; error: string | null }>({ text: null, error: null });
   useEffect(() => {
     let live = true;
-    readText(path)
+    readText(path, machine)
       .then((text) => live && setGot({ text, error: null }))
       .catch((e) => live && setGot({ text: null, error: errText(e) }));
     return () => {
       live = false;
     };
-  }, [path, rev]);
+  }, [path, rev, machine]);
   return got;
 }
 
@@ -34,8 +34,8 @@ function aroundLine(text: string, n: number): [string, string, string] | null {
 }
 
 /** A text file, plain; a line asked for is lit and scrolled to the middle. */
-export function TextView({ path, rev, goto }: { path: string; rev: number; goto?: { line: number; key: number } }) {
-  const { text, error } = useText(path, rev);
+export function TextView({ path, machine, rev, goto }: { path: string; machine?: string; rev: number; goto?: { line: number; key: number } }) {
+  const { text, error } = useText(path, rev, machine);
   const lit = useRef<HTMLElement>(null);
   const parts = useMemo(() => (text !== null && goto ? aroundLine(text, goto.line) : null), [text, goto?.line]);
   useEffect(() => {

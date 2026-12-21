@@ -191,7 +191,7 @@ export function DeskQuestions({
         <h2 dangerouslySetInnerHTML={{ __html: toHtml(it.q.text, true) }} />
         {it.q.why && <p className="desk-why" dangerouslySetInnerHTML={{ __html: toHtml(it.q.why, true) }} />}
         {it.q.options.length > 0 ? (
-          <AskRow bare ask={ask} def={it.q.pick} changed={changed} live={!busy} sent={false} pick={pick} onPick={(_n, p) => setPick(p)} onConfirm={() => void send()} />
+          <AskRow bare from={agent.id} ask={ask} def={it.q.pick} changed={changed} live={!busy} sent={false} pick={pick} onPick={(_n, p) => setPick(p)} onConfirm={() => void send()} />
         ) : (
           <OwnWords key={it.wording} value={pick} busy={busy} onSet={setPick} onSend={(v) => void send(v)} />
         )}

@@ -10,6 +10,11 @@ const PLACEMENTS = [
   { id: "beside", label: "Beside it" },
 ] as const;
 
+const LINK_PLACES = [
+  { here: false, label: "In your browser" },
+  { here: true, label: "In a tab here" },
+] as const;
+
 /** Previews of files agents make (Preview.tsx): where they open, and what
  *  opens them. */
 export function Previews() {
@@ -83,6 +88,27 @@ export function Previews() {
           on={prefs.devServersInApp !== false}
           onChange={(on) => void savePrefs({ ...prefs, devServersInApp: on })}
         />
+      </Setting>
+      <Setting id="web-links">
+        <div className="setting-text">
+          <span className="setting-label" id="web-links-label">
+            Open web links
+          </span>
+          <span className="setting-hint">Where a link in a thread opens. Hold ⌥ for the other one, or right-click it.</span>
+        </div>
+        <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="web-links-label">
+          {LINK_PLACES.map((p) => (
+            <button
+              key={p.label}
+              role="radio"
+              aria-checked={(prefs.webLinksInApp === true) === p.here}
+              className={(prefs.webLinksInApp === true) === p.here ? "is-on" : ""}
+              onClick={() => void savePrefs({ ...prefs, webLinksInApp: p.here })}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
       </Setting>
     </Group>
   );

@@ -7,34 +7,64 @@ import { useEffect, useRef, useState } from "react";
 import { IS_WEB } from "../nebula/client";
 import { VIDEO, addToDraft, picturesIn } from "../nebula/drafts";
 import { shellQuote } from "../nebula/dropfiles";
-import { baseName, describe, openPreview, previewUrl } from "../nebula/preview";
-import { flash } from "../nebula/store";
+import { baseName, describe, openPreview, previewUrl, type PreviewFile } from "../nebula/preview";
+import { flash, useStore } from "../nebula/store";
+import { resolve } from "../nebula/termpaths";
 import { upload } from "../web/uploads";
 import { MicButton } from "../web/Dictation";
 import "../web/attach.css";
 
-/** Those of `paths` that are there to show: the preview serves a file
- *  once it's been described. */
-export function useShowable(paths: string[]): string[] {
-  const [ready, setReady] = useState<string[]>([]);
+/** A file that's there to show: as the text named it, and as the preview has it. */
+export interface Showable {
+  path: string;
+  file: PreviewFile;
+}
+
+/** Those of `paths` that are there to show, on the machine `from`'s thread
+ *  runs on: the preview serves a file once it's been described. One that
+ *  isn't absolute is found from `root`, the thread's checkout. Asked again
+ *  when that machine comes back. */
+export function useShowable(paths: string[], from: string, root: string | null = null): Showable[] {
+  const [ready, setReady] = useState<Showable[]>([]);
+  const link = useStore((s) => s.hubs[s.machineOf[from] ?? ""]?.state);
   useEffect(() => {
     let live = true;
-    void Promise.all(paths.map((p) => describe(p).then(() => p, () => null))).then((got) => {
-      if (live) setReady(got.filter((p): p is string => !!p));
-    });
+    void resolveNamed(paths, root)
+      .then((abs) =>
+        Promise.all(
+          paths.map((path, i) => {
+            const at = abs[i];
+            return at ? describe(at, from).then((file) => ({ path, file }), () => null) : null;
+          }),
+        ),
+      )
+      .then((got) => {
+        if (live) setReady(got.filter((p): p is Showable => !!p));
+      });
     return () => {
       live = false;
     };
-  }, [paths.join("\n")]);
+  }, [paths.join("\n"), from, root, link]);
   return ready;
+}
+
+/** Each path as an absolute one; null for a relative one that isn't there. */
+async function resolveNamed(paths: string[], root: string | null): Promise<(string | null)[]> {
+  const loose = paths.filter((p) => !p.startsWith("/"));
+  if (!loose.length) return paths;
+  const found = await resolve(loose, root);
+  return paths.map((p) => (p.startsWith("/") ? p : found[loose.indexOf(p)]));
 }
 
 /** The pictures and videos your reply names, shown over the box as
  *  attached. × takes one out. */
 export function Attached({ draft, from, onRemove }: { draft: string; from: string; onRemove: (token: string) => void }) {
   const named = [...picturesIn(draft), ...picturesIn(draft, VIDEO)];
-  const ready = useShowable(named.map((p) => p.path));
-  const shown = named.filter((p) => ready.includes(p.path));
+  const ready = useShowable(named.map((p) => p.path), from);
+  const shown = named.flatMap((p) => {
+    const file = ready.find((r) => r.path === p.path)?.file;
+    return file ? [{ ...p, src: previewUrl(file.path, 0, false, file.machine) }] : [];
+  });
   return (
     <>
       {IS_WEB && <AttachButton agent={from} />}
@@ -46,9 +76,9 @@ export function Attached({ draft, from, onRemove }: { draft: string; from: strin
               <button className="rd-pic" onClick={() => void openPreview(shown.map((x) => x.path), from, p.path)} title={`Open ${p.path}`}>
                 {VIDEO.test(p.path) ? (
                   // A frame from its start stands in for a thumbnail.
-                  <video src={`${previewUrl(p.path)}#t=0.1`} muted playsInline preload="metadata" aria-label={baseName(p.path)} />
+                  <video src={`${p.src}#t=0.1`} muted playsInline preload="metadata" aria-label={baseName(p.path)} />
                 ) : (
-                  <img src={previewUrl(p.path)} alt={baseName(p.path)} />
+                  <img src={p.src} alt={baseName(p.path)} />
                 )}
               </button>
               <button className="rd-attached-x" onClick={() => onRemove(p.token)} aria-label={`Take ${baseName(p.path)} out of the reply`}>

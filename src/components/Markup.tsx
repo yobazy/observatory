@@ -30,18 +30,18 @@ export interface MarkupSource {
   from?: string;
 }
 
-/** Take a picture of the browser tab's page, or of `el` (part of the app's
+/** Take a picture of a browser tab's page, by its webview's label, or of an element (part of the app's
  *  own window, the preview), to mark up. */
-export async function capture(target: "browser" | HTMLElement): Promise<string> {
+export async function capture(target: string | HTMLElement): Promise<string> {
   if (isPreview()) return demoShot();
   const rect =
-    target === "browser"
+    typeof target === "string"
       ? null
       : (() => {
           const r = target.getBoundingClientRect();
           return { x: r.left, y: r.top, w: r.width, h: r.height };
         })();
-  const png = await invoke<ArrayBuffer>("snapshot", { label: target === "browser" ? "browser" : "main", rect });
+  const png = await invoke<ArrayBuffer>("snapshot", { label: typeof target === "string" ? target : "main", rect });
   return URL.createObjectURL(new Blob([png], { type: "image/png" }));
 }
 
@@ -331,7 +331,7 @@ export function openMarkup(source: MarkupSource) {
 }
 
 /** Take a picture of `target` and open it to mark up, saying so if it can't. */
-export async function markUp(target: "browser" | HTMLElement, what: string, from?: string) {
+export async function markUp(target: string | HTMLElement, what: string, from?: string) {
   try {
     openMarkup({ src: await capture(target), what, from });
   } catch (e) {

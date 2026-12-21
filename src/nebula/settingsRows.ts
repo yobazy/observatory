@@ -127,6 +127,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "preview-hover", label: "Preview on hover", hint: "Resting the pointer on a path shows a small preview of the file." },
     { id: "preview-shown-files", label: "Open files agents show", hint: "When an agent runs nebula open on a file, it opens in the preview." },
     { id: "dev-servers", label: "Open dev servers here", hint: "A dev server's address opens in the preview. Off, it opens in your browser.", keywords: ["browser", "localhost"] },
+    { id: "web-links", label: "Open web links", hint: "Where a link in a thread opens. Hold ⌥ for the other one, or right-click it.", keywords: ["browser", "url", "github", "external", "tabs"] },
   ]),
   ...rows("Dispatch & automations", "Dispatch", [
     { id: "router", label: "Router", hint: "The command that turns a pasted list into a plan." },

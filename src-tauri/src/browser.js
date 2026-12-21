@@ -58,7 +58,7 @@
     const text = show(e.reason);
     // The app's own scripts, which Tauri adds to every webview, asking for
     // what this page may not have: the app's noise, not the page's.
-    if (/not allowed on window .*webview "browser"/.test(text)) return;
+    if (/not allowed on window .*webview "browser-\d+"/.test(text)) return;
     push({ kind: "exception", level: "error", text: `Unhandled rejection: ${text}` });
   });
 
