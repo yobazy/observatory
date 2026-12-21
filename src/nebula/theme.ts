@@ -243,6 +243,10 @@ export interface DesktopPrefs
    *  app creates (launch.ts, trust.rs); off unless true, since it writes to
    *  the CLI's own config (Claude Code's ~/.claude.json). */
   trustPreflight?: boolean;
+  /** Threads start other agents and trade mail with them (`observatory
+   *  team`, src-tauri/src/team/); off unless true, since it types into idle
+   *  threads and puts a skill in the CLIs' own folders. */
+  agentTeams?: boolean;
   /** Observatory's extra Claude Code hooks for status (status_hooks.rs):
    *  failed turns, failed tool calls, MCP questions, session ends; on unless
    *  turned off. */

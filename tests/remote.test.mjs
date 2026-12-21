@@ -136,6 +136,9 @@ test("a moment sent to pc for a task is saved on pc, where its project is", () =
   const i = routeIndex(both());
   assert.deepEqual(routeOf('receive_moment', { project: 'p9', name: 'm', files: {} }, i), { machine: 'pc' });
   assert.equal(routeOf('receive_moment', { project: 'p1', name: 'm', files: {} }, i), null);
+  // A thread's team is read where the thread runs.
+  assert.deepEqual(routeOf('team_read', { agent: 'a9' }, i), { machine: 'pc' });
+  assert.equal(routeOf('team_read', { agent: 'a1' }, i), null);
   // Reading it out of this Mac's moments is never sent anywhere.
   assert.equal(routeOf('moment_bundle', { dir: '/Users/me/Library/Application Support/app/moments/m' }, i), null);
 });

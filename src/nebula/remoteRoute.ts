@@ -99,6 +99,11 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
   }
   // A moment marked here, copied to the machine its task starts on
   // (moments.ts `sendMoment`): it goes where the project is.
+  // A thread's team is kept where the thread runs (team/).
+  if (cmd === "team_read") {
+    byId(args.agent);
+    return out;
+  }
   if (cmd === "receive_moment") {
     byId(args.project);
     return out;
