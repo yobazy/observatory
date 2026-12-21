@@ -12,6 +12,41 @@ export function suggestBranch(task: string): string {
     .join("-");
 }
 
+/** Words that say nothing in a branch's name. */
+const FILLER = new Set(
+  "a an the to of for in on at by as and or but with when if that this these those it its is are be so please can could should would will you we i me my our your has have had into from then also just".split(
+    " ",
+  ),
+);
+const BRANCH_WORDS = 4;
+const BRANCH_MAX = 40;
+
+/** The branch New task offers for a task: its first telling words ("Fix the
+ *  login redirect loop when…" → fix-login-redirect-loop), short enough to
+ *  read in a list, and not one of `taken`. A task with nothing to name it by
+ *  (empty, an agent started idle) is named for when it started,
+ *  task-1221-0930, so Start never stops to ask for a name; without `now`
+ *  it's "". */
+export function taskBranch(task: string, taken: Iterable<string> = [], now?: Date): string {
+  const words = task
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/[\s-]+/)
+    .filter(Boolean);
+  const telling = words.filter((w) => !FILLER.has(w));
+  let name = "";
+  for (const w of (telling.length >= 2 ? telling : words).slice(0, BRANCH_WORDS)) {
+    const longer = name ? `${name}-${w}` : w.slice(0, BRANCH_MAX);
+    if (longer.length > BRANCH_MAX) break;
+    name = longer;
+  }
+  if (!name && now) {
+    const two = (n: number) => String(n).padStart(2, "0");
+    name = `task-${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}`;
+  }
+  return name ? freeName(name, new Set(taken)) : "";
+}
+
 /** `name`, or `name-2`, `name-3`… — the first one not taken. */
 export function freeName(name: string, taken: Set<string>): string {
   if (!taken.has(name)) return name;

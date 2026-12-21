@@ -15,9 +15,20 @@ export interface MenuItem {
   keys?: string;
   /** A checkbox item: shown with a tick when on. */
   checked?: boolean;
+  /** What picking it means, in a fainter line under its label. */
+  hint?: string;
 }
 
-type MenuProps = { items: MenuItem[]; x: number; y: number; label: string; onClose: () => void };
+type MenuProps = {
+  items: MenuItem[];
+  x: number;
+  y: number;
+  label: string;
+  onClose: () => void;
+  /** One of its checked items is on at a time (New task's run line): they
+   *  read as radios, and it opens on the one that's on. */
+  radio?: boolean;
+};
 
 /** What opened the menu up now, for one opened from its items. */
 let lastOpener: Element | null = null;
@@ -61,10 +72,11 @@ function PopoverMenu({
   y,
   label,
   onClose,
+  radio,
 }: MenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ left: x, top: y });
-  const [hover, setHover] = useState(0);
+  const [hover, setHover] = useState(() => (radio ? Math.max(0, items.findIndex((i) => i.checked)) : 0));
   useExit(menu, "menu", MENU_EXIT);
   // What had the focus: a menu opened from another menu's item gives it
   // back to what opened that one. Its row (band, list item) stands in if it
@@ -153,8 +165,14 @@ function PopoverMenu({
           // An item's own shortcut picks it from the open menu too.
           if (e.metaKey || e.ctrlKey || e.altKey) return;
           const i = items.findIndex((it) => it.keys && it.keys.toLowerCase() === e.key.toLowerCase());
-          if (i < 0) return;
-          pick(i);
+          if (i >= 0) pick(i);
+          else {
+            // A letter moves to the next item that starts with it, as a list does.
+            const starts = (it: MenuItem) => e.key.length === 1 && it.label.toLowerCase().startsWith(e.key.toLowerCase());
+            const next = [...items.keys()].map((n) => (hover + 1 + n) % items.length).find((n) => starts(items[n]));
+            if (next === undefined) return;
+            setHover(next);
+          }
         }
         e.preventDefault();
         e.stopPropagation();
@@ -164,7 +182,7 @@ function PopoverMenu({
         <div key={item.label} role="none">
           {item.separated && <div className="menu-rule" role="separator" />}
           <button
-            role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+            role={item.checked === undefined ? "menuitem" : radio ? "menuitemradio" : "menuitemcheckbox"}
             aria-checked={item.checked}
             tabIndex={-1}
             className={`menu-item${i === hover ? " is-hover" : ""}${item.destructive ? " is-destructive" : ""}`}
@@ -174,6 +192,7 @@ function PopoverMenu({
             {item.checked !== undefined && <span className="menu-tick" aria-hidden>{item.checked ? "✓" : ""}</span>}
             {item.label}
             {item.keys && <kbd className="menu-keys">{item.keys}</kbd>}
+            {item.hint && <span className="menu-hint">{item.hint}</span>}
           </button>
         </div>
       ))}

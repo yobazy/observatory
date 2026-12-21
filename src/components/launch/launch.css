@@ -59,6 +59,12 @@
   background: var(--raised);
   border-color: color-mix(in srgb, var(--text) 28%, var(--line));
 }
+/* A press shows at once (MOTION.md). */
+.run-part:active:not(:disabled),
+.task-run .start-model-btn:active:not(:disabled) {
+  background: var(--shade-press);
+  transition-duration: 0s;
+}
 .run-part:disabled {
   opacity: 0.6;
   cursor: default;

@@ -3,9 +3,9 @@ import { readPresets, readSettings, request } from "../nebula/client";
 import { createAgent, defaultKind, enabledKinds } from "../nebula/actions";
 import { flash, getState, listedProject, setState, sortedProjects, useAppState } from "../nebula/store";
 import { attemptBranches, fanOut, openCompare } from "../nebula/fanout";
-import { suggestBranch } from "../nebula/branches";
+import { taskBranch } from "../nebula/branches";
 import { queueNewTask } from "../nebula/batch";
-import { sentence, useWaitFor } from "../nebula/launchRoom";
+import { machineWords, sentence, useWaitFor } from "../nebula/launchRoom";
 import { withAskLine } from "../nebula/leadAsk";
 import { newWorktree, worktreeRow } from "../nebula/worktrees";
 import { track, trackStart, useMetricsScreen } from "../nebula/metricsDesktop";
@@ -29,7 +29,12 @@ import { StartModel } from "./StartModel";
 import { isPicked, type Picked } from "../nebula/startModel";
 import { RunLine } from "./launch/RunLine";
 import { useGrow } from "./launch/useGrow";
-import { FAN_OUT, NEW_WORKTREE, startWords } from "../nebula/runLine";
+import { tabLoop } from "./launch/useTabLoop";
+import { LaunchFoot } from "./launch/LaunchFoot";
+import { FAN_OUT, NEW_WORKTREE } from "../nebula/runLine";
+import { lastUsed, openingKind, opensFresh, rememberUsed } from "../nebula/taskDefaults";
+import { repoKey } from "../nebula/remote";
+import { KIND_LABEL } from "../nebula/status";
 import { AlreadyOn, CaptureLinks, NO_EXTRAS, TaskMore, type Extras } from "./TaskMore";
 import { draftFor, threadOnIssue, withDropped } from "../nebula/taskExtras";
 import { useTaskDraft } from "./useTaskDraft";
@@ -121,6 +126,10 @@ export function LaunchDialog({
   // Name, note, skip setup, start another (TaskMore.tsx).
   const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
   const [busy, setBusy] = useState(false);
+  // What a Start is doing now, said beside the button.
+  const [doing, setDoing] = useState("");
+  // When it opened: a task with no words is named for it (branches.ts).
+  const [openedAt] = useState(() => new Date());
   const [keepOld, setKeepOld] = useState(false);
   // A moved thread keeps its care level.
   const [care, setCare] = useState<CareLevel | null>(() => (moving ? (careOf(state.prefs, moving.agentId) ?? null) : null));
@@ -141,9 +150,8 @@ export function LaunchDialog({
     void readSettings()
       .then((s) => {
         setSettings(s);
-        if (!seed) setKind(defaultKind(s));
         setKinds([seed?.kind ?? defaultKind(s)]);
-        if (s.quick_prompt_new_worktree === true && !initialWorktree) setWhere(NEW_WORKTREE);
+        openOn(project, s);
       })
       .catch(() => setKinds([seed?.kind ?? "claude"]));
     void readPresets()
@@ -151,6 +159,28 @@ export function LaunchDialog({
       .catch(() => {});
     taskBox.current?.focus();
   }, [initialWorktree]);
+
+  /** Start where the project's last task did (taskDefaults.ts): its agent,
+   *  and a new worktree or not. A duplicate keeps its agent, and a task
+   *  opened from a checkout stays in it. */
+  function openOn(p: typeof project, s: Settings) {
+    const last = p ? lastUsed(repoKey(p.repo_path)) : null;
+    if (!seed) setKind(openingKind(last, enabledKinds(s), defaultKind(s)));
+    if (!initialWorktree) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
+  }
+
+  /** Started: the project's next task opens the same way. */
+  function remember() {
+    runOn.remember();
+    if (!project || fanning) return;
+    rememberUsed(repoKey(project.repo_path), { kind: chosenPreset ? undefined : kind, fresh: initialWorktree ? undefined : where === NEW_WORKTREE });
+  }
+
+  /** ⌘↵ or ⌃↵, wherever in the box the focus is. */
+  function go() {
+    if (canWait) wait();
+    else void launch();
+  }
 
   useTopEscape(() => !busy && dismiss());
 
@@ -179,6 +209,7 @@ export function LaunchDialog({
     setBranchTouched(false);
     setExtras({ ...extras, name: "", note: "" });
     setBusy(false);
+    setDoing("");
     flash("Started. New task is ready for the next one.", 2500);
     taskBox.current?.focus();
   }
@@ -187,12 +218,17 @@ export function LaunchDialog({
   const chosenPreset = presets.find((p) => p.name === preset);
   const startKind = chosenPreset?.kind ?? kind;
   const launchPick: Picked = picked.kind === startKind ? picked : {};
-  const effectiveBranch = branchTouched ? branch : issue.linked ? issueBranch(issue.linked) : suggestBranch(task);
   const fanning = where === FAN_OUT;
+  // The branch a new worktree gets unless one is typed: from the linked
+  // issue, else the task's words, else when it opened. Never empty, so
+  // Start doesn't stop to ask for a name.
+  const taken = worktrees.map((w) => w.branch);
+  const suggested = issue.linked ? issueBranch(issue.linked) : taskBranch(task, taken, fanning ? undefined : openedAt) || (fanning ? "attempt" : "");
+  const effectiveBranch = branchTouched && branch.trim() ? branch : suggested;
   // Where the new branch starts (S89): the project's base unless picked.
   const from = useFrom({ project, card: (projectId && cards[projectId]) || null, settings, worktrees, fanning, linkedPr: issue.linked?.kind === "pr" ? issue.linked.number : null });
   const onPr = !!from.prHead && where === NEW_WORKTREE;
-  const attempts = fanning ? attemptBranches(effectiveBranch.trim() || "attempt", kinds, copies) : [];
+  const attempts = fanning ? attemptBranches(effectiveBranch.trim(), kinds, copies) : [];
   // No room on its machine: a plain task can wait in Dispatch's line instead,
   // and start when there is. Fan-outs, presets and moves only start now.
   const full = useWaitFor(runProject);
@@ -216,7 +252,7 @@ export function LaunchDialog({
       { text: task, projectId: runProject, worktreeId: where === NEW_WORKTREE ? null : where, branch: effectiveBranch, kind },
       allCards(),
     );
-    runOn.remember();
+    remember();
     onStarted?.("dispatch");
     kickBatches();
     flash(`Queued in ${project?.name}${full ? `: ${full}` : ""}. It's on the Dispatch board until it starts.`, 6000);
@@ -235,6 +271,9 @@ export function LaunchDialog({
     }
     setBusy(true);
     setError(null);
+    // Said with each step when there's more than one machine it could be.
+    const on = choices.length > 1 ? ` on ${machineWords(state, runOn.machine)}` : "";
+    setDoing(fanning ? `Making ${attempts.length} ${attempts.length === 1 ? "worktree" : "worktrees"}${on}…` : "");
     // Where a failed Start stopped, for the metrics (S79).
     let step = "form";
     try {
@@ -273,11 +312,14 @@ export function LaunchDialog({
       if (plan?.via === "worktree") {
         if (!plan.branch) throw new Error("Name the new branch, or pick an existing one.");
         step = "worktree";
+        setDoing(`Making the worktree ${plan.branch}${on}…`);
         worktree = await newWorktree(runProject, plan.branch, plan.base, { setup: !extras.skipSetup });
         if (plan.onTopOf) recordStack(worktree, plan.onTopOf);
         track("action", "worktree.new", { ok: true });
       }
       step = "agent";
+      const into = plan ? ` in ${plan.via === "pr" ? plan.head : plan.branch}` : "";
+      setDoing(`Starting ${chosenPreset?.name ?? KIND_LABEL[kind]}${into}${on}…`);
 
       // A task with a lead to ask is told to ask it before asking you.
       const prompt = task.trim() ? withAskLine(task, askLineNow(projectId)) : task;
@@ -297,13 +339,15 @@ export function LaunchDialog({
       });
       trackStart(agent, kind);
       if (care && agent) await setThreadCare(agent, care);
-      if (agent) runOn.remember();
+      if (agent) remember();
       if (extras.note.trim()) {
         // A pull request's worktree is the one nebula put the thread in.
         const wt = await worktreeRow((agent && getState().agents[agent]?.worktree_id) || worktree);
         if (wt) await setBranchNote(wt.path, extras.note.trim());
       }
       onStarted?.(agent);
+      // Where it went, when that's somewhere new: a worktree just made, or another machine.
+      if (!moving && !extras.another && (plan || runOn.machine)) flash(`Started${into}${on}`, 3000);
       if (moving) {
         if (keepOld) flash(`Started in ${project?.name}; ${moving.name} is still where it was.`);
         else
@@ -318,6 +362,7 @@ export function LaunchDialog({
       track("action", "task.start", { ok: false, step, kind: fanning ? "fanout" : kind });
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
+      setDoing("");
     }
   }
 
@@ -337,10 +382,17 @@ export function LaunchDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="launch-title"
+        aria-busy={busy}
+        onKeyDown={(e) => {
+          tabLoop(e);
+          // From any field or button in it, not only the task box.
+          if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.defaultPrevented) return;
+          e.preventDefault();
+          go();
+        }}
         onSubmit={(e) => {
           e.preventDefault();
-          if (canWait) wait();
-          else void launch();
+          go();
         }}
       >
         {handoff && (
@@ -358,7 +410,7 @@ export function LaunchDialog({
               onChange={(e) => {
                 setPickedProject(e.target.value);
                 runOn.pick(undefined);
-                setWhere("");
+                openOn(state.projects[e.target.value], settings);
               }}
               aria-label="Project"
             >
@@ -378,20 +430,14 @@ export function LaunchDialog({
           className="task-box"
           value={task}
           onChange={(e) => setTask(e.target.value)}
-          onKeyDown={(e) => {
-            if (issue.onKeyDown(e)) return;
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              if (canWait) wait();
-              else void launch();
-            }
-          }}
+          onKeyDown={(e) => void issue.onKeyDown(e)}
           placeholder={
             chosenPreset?.skip_task
               ? `“${chosenPreset.name}” needs no task. Add one if you like.`
               : "What should the agent do?\n\nType # or paste a link to start from a GitHub issue or pull request. Drop files here to add their paths. Leave it empty to start the agent idle."
           }
           rows={6}
+          readOnly={busy}
           aria-label="Task"
           data-drop-task
           aria-controls={issue.active ? "issue-results" : undefined}
@@ -445,13 +491,13 @@ export function LaunchDialog({
               <label htmlFor="launch-branch">{fanning ? "Branches start with" : "Branch"}</label>
               <input
                 id="launch-branch"
-                value={onPr ? from.prHead! : effectiveBranch}
+                value={onPr ? from.prHead! : branchTouched ? branch : suggested}
                 readOnly={onPr}
                 onChange={(e) => {
                   setBranch(e.target.value);
                   setBranchTouched(true);
                 }}
-                placeholder="fix-login-redirect"
+                placeholder={suggested || "branch-name"}
                 spellCheck={false}
               />
             </div>
@@ -498,51 +544,20 @@ export function LaunchDialog({
           </p>
         )}
 
-        <footer className="dialog-foot">
-          <button type="button" className="btn" onClick={dismiss} disabled={busy}>
-            Cancel
-          </button>
-          {/* Where the idea goes is said on the button: the project above is
-              where a task would start, and an idea only goes there if you
-              picked it. */}
-          {onSaveIdea && (
-            <button
-              type="button"
-              className="btn btn-idea"
-              onClick={() => saveIdea!(task, pickedProject)}
-              disabled={busy || !task.trim()}
-              title={
-                pickedProject
-                  ? `Keep it in Ideas, under ${project.name}, to start later`
-                  : "Keep it in Ideas, in Unsorted until you know where it goes. Pick a project above to file it there."
-              }
-            >
-              {pickedProject ? `Save as idea for ${project.name}` : "Save as idea (Unsorted)"}
-            </button>
-          )}
-          {canWait && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={wait}
-              disabled={busy || unpicked || !!cantRun}
-              title="Wait in Dispatch's queue and start when there's room (⌘↵)"
-            >
-              Wait for room
-              <kbd>⌘↵</kbd>
-            </button>
-          )}
-          <button
-            type={canWait ? "button" : "submit"}
-            className={canWait ? "btn" : "btn btn-primary"}
-            onClick={canWait ? () => void launch() : undefined}
-            disabled={busy || unpicked || !!cantRun || (fanning && (!attempts.length || attempts.length > MAX_ATTEMPTS))}
-            title={unpicked ? "Pick the project first" : (cantRun ?? (canWait ? "Start it now, past the cap" : undefined))}
-          >
-            {busy ? "Starting…" : canWait ? "Start anyway" : startWords(fanning, attempts.length)}
-            {!busy && !canWait && <kbd>⌘↵</kbd>}
-          </button>
-        </footer>
+        <LaunchFoot
+          busy={busy}
+          note={busy ? doing : unpicked ? "Pick the project this task belongs in." : ""}
+          onCancel={dismiss}
+          onSaveIdea={saveIdea && (() => saveIdea(task, pickedProject))}
+          ideaFor={pickedProject}
+          projectName={project.name}
+          hasTask={!!task.trim()}
+          onWait={canWait ? wait : undefined}
+          onStart={() => void launch()}
+          blocked={unpicked ? "Pick the project first" : (cantRun ?? (fanning && !attempts.length ? "Pick at least one agent" : fanning && attempts.length > MAX_ATTEMPTS ? `${MAX_ATTEMPTS} attempts is the most at once` : null))}
+          fanning={fanning}
+          attempts={attempts.length}
+        />
       </form>
     </Scrim>
   );
