@@ -75,7 +75,7 @@ const LABEL: Record<ListChip, string> = { pinned: "Pinned", recent: "Recent", ac
 const TITLE: Record<ListChip, string> = {
   pinned: "Only the projects you pinned (the pin on a project's row, or its right-click menu)",
   recent: "The projects you were in lately, newest first",
-  active: "Projects with threads you marked active (⇧⌘A), and those threads under each",
+  active: "Projects with threads you marked active (⇧-click or ⇧⌘A), and those threads under each",
 };
 
 /** The chips, then any lost machine's line (S44). Which machine's threads
@@ -116,7 +116,7 @@ function OnlyChips({ chip, onChip, counts }: { chip: ListChip | null; onChip: (c
 export const CHIP_EMPTY: Record<ListChip, string> = {
   pinned: "No pinned projects. Pin one from its row's pin or its right-click menu.",
   recent: "No recent projects yet.",
-  active: "No active threads. Mark one with ⇧⌘A, or Mark active in its menu.",
+  active: "No active threads. ⇧-click one to mark it, or press ⇧⌘A with it open.",
 };
 
 /** A thread marked active; under its own project (`inProject`) it leaves the

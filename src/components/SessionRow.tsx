@@ -17,7 +17,7 @@ import { rowDetail } from "../nebula/rowLine";
 import { useLeadActs } from "../nebula/leadActions";
 import { reportText } from "../nebula/workerReport";
 import { sameSession, type Agent } from "../nebula/types";
-import { cyclePriority, isActive, isAutoFollowUp, isFollowUp, isPinned, toggleActive, toggleFlag } from "../nebula/organize";
+import { activeClick, cyclePriority, isActive, isAutoFollowUp, isFollowUp, isPinned, toggleActive, toggleFlag } from "../nebula/organize";
 import { useVerdict } from "../nebula/verdicts";
 import { warmth } from "../nebula/warmth";
 import { AgentServerMark } from "./Run";
@@ -36,7 +36,7 @@ import { RowMade } from "./RowMade";
 import type { useRowMenu } from "./RowMenu";
 import { selectAgent } from "./Sidebar";
 
-/** Tasks picked with ⇧-click (a range) or ⌘-click (one at a time), to act
+/** Tasks picked with ⇧⌘-click (a range) or ⌘-click (one at a time), to act
  *  on together. `click` handles a modified click and says if it did. */
 export type Picks = { ids: Set<string>; click: (e: React.MouseEvent, id: string) => boolean };
 export const PicksContext = createContext<Picks | null>(null);
@@ -79,7 +79,7 @@ export function AgentRow({
         className={`row row-${agent.status}${compact ? " is-compact" : ""}${warm ? ` warm-${warm}` : ""}${selected ? " is-selected" : ""}${isPicked ? " is-picked" : ""}${agent.unseen ? " is-unseen" : ""}${active ? " is-active" : ""}${colorStyle ? " has-color" : ""}`}
         data-agent={agent.id}
         style={colorStyle}
-        onClick={(e) => picks?.click(e, agent.id) || setState((s) => ({ selectedProject: s.worktrees[agent.worktree_id]?.project_id ?? s.selectedProject, selectedSession: { Agent: agent.id } }))}
+        onClick={(e) => activeClick(e, agent) || picks?.click(e, agent.id) || setState((s) => ({ selectedProject: s.worktrees[agent.worktree_id]?.project_id ?? s.selectedProject, selectedSession: { Agent: agent.id } }))}
         onContextMenu={(e) => onMenu(e, { Agent: agent })}
         aria-pressed={picks?.ids.size ? isPicked : undefined}
         onKeyDown={(e) => {

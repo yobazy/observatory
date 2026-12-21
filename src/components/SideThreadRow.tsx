@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { projectOfWorktree, useAppState } from "../nebula/store";
 import { harnessLabel, relativeTime } from "../nebula/status";
-import { isActive } from "../nebula/organize";
+import { activeClick, isActive } from "../nebula/organize";
 import { sameSession, type Agent, type Project } from "../nebula/types";
 import { StateWord, UnreadDot } from "./StateWord";
 import { ProjectIcon } from "./ProjectIcon";
@@ -50,7 +50,7 @@ export function SideThreadRow({
       className={`side-row${selected ? " is-selected" : ""}${active ? " is-active-thread" : ""}`}
       data-agent={agent.id}
       aria-current={selected ? "true" : undefined}
-      onClick={onOpen ?? (() => selectAgent(agent))}
+      onClick={(e) => activeClick(e, agent) || (onOpen ? onOpen() : selectAgent(agent))}
       onContextMenu={onMenu && ((e) => onMenu(e, { Agent: agent }))}
     >
       <span className="side-row-name">
