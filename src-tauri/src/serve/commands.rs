@@ -164,6 +164,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "since")?,
             arg(a, "taken")?,
             arg(a, "agent")?,
+            arg(a, "current")?,
         )
         .await),
         "step_output" => res(crate::step_output::step_output(

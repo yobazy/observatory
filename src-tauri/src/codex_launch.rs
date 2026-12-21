@@ -62,10 +62,20 @@ pub fn found_dir(config: &Path) -> PathBuf {
     config.with_file_name(FOUND)
 }
 
+/// The session noted for `agent`'s thread.
+pub fn noted(dir: &Path, agent: &str) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join(plain(agent).then_some(agent)?)).ok()?;
+    let id = text.trim();
+    plain(id).then(|| id.to_string())
+}
+
+/// Whether `s` is an id and no path: letters, digits and dashes.
+fn plain(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
 /// Note that `agent`'s thread is Codex session `session`, for the launcher.
 pub fn note(dir: &Path, agent: &str, session: &str) -> Result<(), String> {
-    let plain =
-        |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
     if !plain(agent) || !plain(session) {
         return Err("not a thread's id".into());
     }
