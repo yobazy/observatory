@@ -22,11 +22,48 @@ export const noteTurn = (leadId: string, t: LeadTurn) => void turns.set(leadId, 
 export const dropTurn = (leadId: string) => void turns.delete(leadId);
 export const turnOf = (leadId: string): LeadTurn | undefined => turns.get(leadId);
 
-/** The last reply acted on: its entry, and when it was said (Unix seconds). */
+/** How far a lead's replies are settled: each acted on, or refused and the
+ *  lead told. */
 export interface Acted {
+  /** The last entry of the log it was settled from, and the latest time of
+   *  any reply settled (Unix seconds). */
   n: number;
   at?: number;
   session?: string | null;
+  /** The time of each reply settled, in order, one for each: numbers and
+   *  clocks can go back, and what a reply was once logged as saying at a
+   *  time stays. Unset in a record from before they were kept. */
+  times?: number[];
+  /** Up to this time, replies may have been settled that `times` hasn't. */
+  from?: number;
+}
+
+/** How many times are kept: a log is read back this many entries at most. */
+const KEEP_TIMES = 600;
+
+/** The record once everything in `said` is settled. Nothing in that log is
+ *  new to it then, whatever its times and numbers are. */
+function settledWith(was: Acted | undefined, turn: LeadTurn, since: number): Acted {
+  const times: number[] = [];
+  const [kept, here] = [was?.times ?? [], turn.said.map((r) => r.at).filter((at) => at > 0)].map(counted);
+  for (const at of new Set([...kept.keys(), ...here.keys()])) times.push(...Array<number>(Math.max(kept.get(at) ?? 0, here.get(at) ?? 0)).fill(at));
+  times.sort((a, b) => a - b);
+  // The earliest go first, so a clock that once ran ahead doesn't put what's
+  // said after it in doubt.
+  const gone = times.splice(0, Math.max(0, times.length - KEEP_TIMES));
+  return {
+    n: turn.said.at(-1)?.n ?? -1,
+    at: Math.max(was?.at ?? 0, times.at(-1) ?? 0),
+    ...(turn.session ? { session: turn.session } : {}),
+    times,
+    from: Math.max(was ? (was.from ?? was.at ?? 0) : since, gone.at(-1) ?? 0),
+  };
+}
+
+function counted(times: readonly number[]): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const at of times) out.set(at, (out.get(at) ?? 0) + 1);
+  return out;
 }
 
 /** What to act on in a lead's turn: its last reply's entry and time, the
@@ -35,6 +72,8 @@ export interface ToAct {
   n: number;
   at: number;
   session?: string | null;
+  /** What the record says once this is claimed. */
+  upTo: Acted;
   texts: string[];
   overtaken: { text: string; by: keyof typeof OVERTAKEN }[];
 }
@@ -73,8 +112,10 @@ export function replyToAct(
   const acted = unsure ? undefined : was;
   const other = !!acted?.session && !!turn.session && acted.session !== turn.session;
   const same = !!acted?.session && acted.session === turn.session;
-  // Entries of one session only go up, whatever the clock did meanwhile.
-  const setBack = (r: TurnReply) => same && !!acted?.at && r.at < acted.at && r.n > acted.n;
+  // Up to here a reply that isn't among the times may have been settled.
+  const from = acted?.from ?? acted?.at ?? 0;
+  const settled = counted(acted?.times ?? []);
+  const passed = new Map<number, number>();
   // By time when it's known: a session that started over numbers its replies
   // from 0 again, and an older one brought back has higher numbers.
   const isNew = (r: TurnReply) => {
@@ -82,16 +123,29 @@ export function replyToAct(
     if (!acted) return (since > 0 && r.at > since) || !r.since || r.since === "stopped";
     // Started by this app: it has said nothing before.
     if (acted.n < 0) return true;
-    if (acted.at && r.at) return r.at > acted.at || (r.at === acted.at && !other && r.n > acted.n) || setBack(r);
-    return other || r.n > acted.n;
+    if (!acted.at || !r.at) return other || r.n > acted.n;
+    // Entries of one session only go up, whatever the clock did meanwhile.
+    if (r.at <= from) return r.n > acted.n && (same || (r.at === from && !other));
+    // As many as were settled of that second are the ones that were.
+    const nth = (passed.get(r.at) ?? 0) + 1;
+    passed.set(r.at, nth);
+    return nth > (settled.get(r.at) ?? 0);
   };
-  // The same second as the one acted on: it may be that one, renumbered.
-  const doubt = (r: TurnReply) => unsure || (!!acted?.at && r.at === acted.at) || setBack(r) || (since > 0 && (r.at || 0) <= since) || (other && !(acted?.at && r.at));
+  // New to this record, but maybe carried out all the same: by a record that
+  // kept no times, or before another session brought it here.
+  const doubt = (r: TurnReply) => {
+    if (unsure || (since > 0 && (r.at || 0) <= since)) return true;
+    if (!acted || acted.n < 0) return false;
+    if (!acted.at || !r.at) return other || !!acted.at;
+    if (r.at <= from) return true;
+    if (same) return !acted.times && r.n <= acted.n;
+    return r.at <= acted.at;
+  };
   const fresh = turn.said.filter(isNew);
   const last = fresh.at(-1);
   if (!last) return null;
   const by = (r: TurnReply) => (r.since === "words" || r.since === "stopped" ? r.since : levelAt > 0 && r.at <= levelAt ? "level" : doubt(r) ? "unsure" : null);
-  const out: ToAct = { n: last.n, at: last.at, ...(turn.session ? { session: turn.session } : {}), texts: [], overtaken: [] };
+  const out: ToAct = { n: last.n, at: last.at, ...(turn.session ? { session: turn.session } : {}), upTo: settledWith(was, turn, since), texts: [], overtaken: [] };
   for (const r of fresh) {
     const late = by(r);
     if (late) out.overtaken.push({ text: r.text, by: late });

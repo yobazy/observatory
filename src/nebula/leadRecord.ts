@@ -12,7 +12,7 @@
 //   next tells it so, and runs none of it.
 // - Every change is made to the record as it is now, or not at all.
 // Kept free of the app so its tests run under plain Node.
-import type { Acted } from "./leadTurns.ts";
+import type { Acted, ToAct } from "./leadTurns.ts";
 import { LINE_PREFIX } from "./lead.ts";
 import type { Outcome } from "./leadActions.ts";
 import { hold } from "./leadWake.ts";
@@ -21,7 +21,7 @@ export interface LeadRecord {
   /** The copy of the app acting for the lead, and when it last said so (ms,
    *  by the clock of the lead's machine). */
   holder: { copy: string; at: number } | null;
-  /** The last reply acted on. */
+  /** How far its replies are settled. */
   acted: Acted | null;
   /** When this record began (Unix seconds), until a turn is claimed: nobody
    *  can say whether what the lead wrote before it was carried out. */
@@ -97,7 +97,7 @@ export function parseRecord(raw: unknown): LeadRecord | null {
   if ((acted && typeof acted.n !== "number") || (doing && (typeof doing.copy !== "string" || typeof doing.id !== "string"))) return null;
   return {
     holder: holder && typeof holder.copy === "string" && typeof holder.at === "number" ? { copy: holder.copy, at: holder.at } : null,
-    acted: acted && (acted as unknown as Acted),
+    acted: acted && actedFrom(acted as unknown as Acted),
     since: r.since,
     doing: doing && { copy: doing.copy as string, id: doing.id as string, names: strings(doing.names) },
     held: strings(r.held),
@@ -110,6 +110,12 @@ export function parseRecord(raw: unknown): LeadRecord | null {
   };
 }
 
+/** Times that can't be made out count as not kept. */
+function actedFrom({ times, from, ...a }: Acted): Acted {
+  const whole = Array.isArray(times) && times.every((t) => typeof t === "number") && typeof from === "number";
+  return whole ? { ...a, times, from } : a;
+}
+
 /** The record with `me` holding the lead, or null while another copy does. */
 export function take(r: LeadRecord, me: string, now: number): LeadRecord | null {
   // Either way round: a clock set back mustn't keep a dead copy's hold for hours.
@@ -119,9 +125,9 @@ export function take(r: LeadRecord, me: string, now: number): LeadRecord | null 
 
 /** The record with a turn claimed, from before anything in it runs. Null
  *  while another copy holds the lead, or a claim before it isn't settled. */
-export function claim(r: LeadRecord, me: string, now: number, acted: Acted, names: string[]): LeadRecord | null {
+export function claim(r: LeadRecord, me: string, now: number, turn: Pick<ToAct, "n" | "at" | "upTo">, names: string[]): LeadRecord | null {
   const mine = r.doing ? null : take(r, me, now);
-  return mine && { ...mine, acted, since: 0, doing: names.length ? { copy: me, id: turnId(acted), names } : null };
+  return mine && { ...mine, acted: turn.upTo, since: 0, doing: names.length ? { copy: me, id: turnId(turn), names } : null };
 }
 
 /** The record with `me` holding on while it carries out turn `id`; null once
