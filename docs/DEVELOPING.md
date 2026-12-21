@@ -118,6 +118,15 @@ clicking for it: `state`, `view`, `select`, `click`, `type`, `key`, `shot` and m
 `scripts/drive run <steps>` does a whole list of those in one go, one per line, and stops at the
 first that fails; its `shot before` and `shot after` land numbered in one folder.
 
+To try threads working together (`observatory team`) there, start the sandbox with `FAKE_TEAM` set
+to the dev build's command, `FAKE_TEAM=~/.config/observatory/dev/bin/observatory scripts/sandbox.sh
+up`, and turn it on in Settings › Agents. nebula hands the stand-in CLI no first prompt, so a fake
+thread then asks for its brief (`team brief`) as it starts: a task of `ask <question>` asks its
+starter, `stall` ends its turn without saying it's done, `quit` leaves, and anything else is done at
+once. A fake thread told it has mail reads it, and answers a question with `$FAKE_TEAM_ANSWER`. In
+one, `run <command>` makes a Bash call through the hooks, which is how its starter runs
+`team start`.
+
 `npm run dev` on its own serves a browser preview with demo data and a canned terminal. It's
 handy for styling, and needs no daemon.
 
@@ -176,6 +185,8 @@ keep a full `target` per worktree, which is where the disk goes.
   talking to each other (`src/nebula/traffic.ts` reads it).
 - `src-tauri/src/spawn_on/` and `serve/spawn.rs`: `observatory spawn`, a thread starting a thread
   on another machine (docs/SERVE.md).
+- `src-tauri/src/team/`: `observatory team`, threads on one machine starting teammates and trading
+  mail (docs/SERVE.md); `src/nebula/team.ts` and `reader/TeamRoster.tsx` show a thread's team.
 - `src-tauri/src/load/`: a machine's memory and disk, `observatory heavy` (turns at full builds) and
   the sweep of what finished threads leave behind. `src/nebula/machineLoad.ts` and `launchOrder.ts`
   decide from the first what starts.

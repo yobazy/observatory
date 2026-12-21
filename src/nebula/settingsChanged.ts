@@ -149,6 +149,7 @@ const HAND: Record<string, Default> = {
   "automation-labels": pref("automationLabels", "", (p) => (p.automationLabels ?? []).join(", ")),
   // Agents
   "trust-preflight": pref("trustPreflight", false),
+  "agent-teams": pref("agentTeams", false),
   "status-hooks": pref("statusHooks", true),
   "agent-cli-check": pref("agentCliCheck", true),
   // Projects: the defaults page, then the shown project's
