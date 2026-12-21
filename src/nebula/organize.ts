@@ -276,6 +276,21 @@ export async function cyclePriority(agent: Agent) {
   flash(next ? `${agent.name}: ${priorityLabel(next)} priority` : `${agent.name}: no priority`);
 }
 
+/** A thread row's own keys, wherever threads are listed: F flags it to come
+ *  back to (or clears the flag), A marks it active, P steps its priority.
+ *  True when the key was one of them. Its menu shows A and F beside those
+ *  items (threadMenu.ts). */
+export function threadRowKey(e: { key: string; target: unknown; currentTarget: unknown; repeat: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean; preventDefault: () => void }, agent: Agent): boolean {
+  if (e.target !== e.currentTarget || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return false;
+  const key = e.key;
+  if (key === "f") void toggleFlag(agent);
+  else if (key === "a" && !agent.archived) void toggleActive(agent);
+  else if (key === "p" && !agent.archived) void cyclePriority(agent);
+  else return false;
+  e.preventDefault();
+  return true;
+}
+
 export function setProjectPriority(repo: string, priority: Priority | null) {
   return save((prefs) => {
     const projectPriorities = { ...prefs.projectPriorities };
