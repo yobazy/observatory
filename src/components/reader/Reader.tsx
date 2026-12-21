@@ -36,7 +36,7 @@ import { useGlide } from "../useGlide";
 import { EarlierTurns, useUnfold } from "../useUnfold";
 import "../chatBubbles.css";
 import { Where } from "./Md";
-import { LinkPeek, Pictures } from "./Media";
+import { LinkPeek } from "./Media";
 import { DockedTodos } from "./Steps";
 import { StepSource } from "./StepOutput";
 import { useTurnFiles } from "./Diffs";
@@ -456,9 +456,7 @@ export function Reader({
                     </StepSource.Provider>
                     <Compacting agent={agent} known={t.compactions?.length ?? 0} />
                     {outbox && !landed && (
-                      <Sending glide={`sent-${outbox.at}`} text={outbox.text} sent={outbox.sent} agent={agent}>
-                        <Pictures paths={picturesIn(outbox.text).map((p) => p.path)} from={agent.id} />
-                      </Sending>
+                      <Sending glide={`sent-${outbox.at}`} text={outbox.text} sent={outbox.sent} agent={agent} />
                     )}
                     <QueueList
                       agent={agent}
