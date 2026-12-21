@@ -7,6 +7,7 @@ import { toggleFolder } from "../nebula/organize";
 import { reducedMotion } from "../nebula/reducedMotion";
 import { openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { flash, getState, listedProject, setState } from "../nebula/store";
+import { revealPatch } from "../nebula/showInList";
 
 type Ask = { project: string; agent?: string };
 /** Waiting for the list, which may be sliding back in. */
@@ -37,8 +38,9 @@ export function useListForAsk(open: () => void) {
   }, [asked]);
 }
 
-/** The list's half: `clear` drops its filter, Needs you and chip; then the
- *  project opens, its folder too, and scrolls into view with the thread. */
+/** The list's half: `clear` drops its filter, Needs you and chip, and the
+ *  machine filter goes when it hides them; then the project opens, its
+ *  folder too, and scrolls into view with the thread. */
 export function useShowInList(clear: () => void) {
   const asked = useAsk();
   const run = useRef(clear);
@@ -50,7 +52,7 @@ export function useShowInList(clear: () => void) {
     if (!project) return set(null);
     run.current();
     setSidebarPrefs((p) => openOnPick(p, project.id));
-    setState({ selectedProject: project.id });
+    setState(revealPatch(getState(), project.id, asked.agent));
     if (isHidden(prefs, project.repo_path)) {
       flash(`${project.name} is hidden from the list. It's under Hidden, at the list's foot.`);
       return set(null);
