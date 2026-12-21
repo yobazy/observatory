@@ -5,8 +5,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { adoptAsks, leadActs } from "./leadActions";
 import { rulesOwed, rulesTold, showHeld } from "./leadDeskStore";
-import { addAsks, addHeld, answerOnce, BEAT_MS, change, claim, keepOn, LEASE_MS, newRecord, putBack, settle, take, tellOnce, turnId, type Asked, type Doing, type LeadRecord, type RecordIo } from "./leadRecord";
+import { type Mine, addAsks, addHeld, answerDone, answerOnce, BEAT_MS, change, claim, keepOn, LEASE_MS, newRecord, sentHeld, settle, take, takeHeld, tellOnce, tidy, turnId, type Asked, type Doing, type LeadRecord, type RecordIo } from "./leadRecord";
 import type { Acted } from "./leadTurns";
+import { MAX_HELD } from "./leadWake";
 import { getState } from "./store";
 
 /** This run of this copy: opened again, it's another. */
@@ -52,9 +53,13 @@ async function update(leadId: string, f: (r: LeadRecord, now: number) => LeadRec
   if (record.holder?.copy !== ME) mineUntil.delete(leadId);
   else if (changed && record.holder.at === at) mineUntil.set(leadId, asked + LEASE_MS - 5_000);
   showHeld(leadId, record.held);
-  adoptAsks(leadId, record.asks, record.answered.filter((k) => !answering.has(k)));
+  adoptAsks(leadId, record.asks, record.answered);
   return changed;
 }
+
+/** Held lines sent from here and asks answered here, for a record that hasn't
+ *  heard how they went. */
+const mine = new Map<string, ReturnType<Mine>>();
 
 const nextBeat = new Map<string, number>();
 /** Leads whose machine runs an Observatory without records. */
@@ -62,15 +67,21 @@ const old = new Set<string>();
 
 /** Say this copy is here for a lead, or take it over once nobody else is.
  *  `then` runs when it became this copy's; `tooOld` once, when its machine
- *  can't keep a record: nothing is done for that lead until it can. */
-export function keepLead(leadId: string, then: () => void, tooOld: () => void) {
+ *  can't keep a record: nothing is done for that lead until it can;
+ *  `othersHave` each time another copy is seen to have it. */
+export function keepLead(leadId: string, then: () => void, tooOld: () => void, othersHave: (leadId: string) => void) {
   if ((nextBeat.get(leadId) ?? 0) > Date.now()) return;
   nextBeat.set(leadId, Date.now() + BEAT_MS);
   const was = isMine(leadId);
-  void update(leadId, (r, now) => take(r, ME, now)).then(
+  const beat = (r: LeadRecord, now: number) => {
+    const held = take(r, ME, now);
+    return held && tidy(held, ME, now, (id) => mine.get(id) ?? "not done");
+  };
+  void update(leadId, beat).then(
     () => {
       old.delete(leadId);
       if (waiting.has(leadId)) void flush(leadId);
+      if (!isMine(leadId)) othersHave(leadId);
       if (!was && isMine(leadId)) then();
     },
     (e) => {
@@ -116,12 +127,12 @@ export const clearClaim = (leadId: string, d: Doing): Promise<boolean> => update
 /** Whether a claim ended here, and only the record is behind. */
 export const endedHere = (leadId: string, d: Doing) => ended.has(claimKey(leadId, d));
 
-/** The events among `keys` to tell now, each noted before it goes; null when
- *  another copy has the lead. */
-export async function claimEvents(leadId: string, keys: readonly string[]): Promise<Set<string> | null> {
+/** The events in `news` to tell now, by key, each noted before it goes; null
+ *  when another copy has the lead. */
+export async function claimEvents(leadId: string, news: readonly { key: string; ago: number }[]): Promise<Set<string> | null> {
   let fresh: Set<string> | null = null;
   await update(leadId, (r, now) => {
-    const t = tellOnce(r, ME, now, keys);
+    const t = tellOnce(r, ME, now, news);
     fresh = t && t.fresh;
     return t && t.record;
   });
@@ -134,70 +145,97 @@ export const unclaimEvents = (leadId: string, keys: ReadonlySet<string>) =>
 /** What a reply asked you, for the other copies to show too. */
 export const shareAsks = (leadId: string, o: Asked) => update(leadId, (r) => addAsks(r, o)).catch(() => false);
 
-/** Asks being answered here now: done with once their answer has been acted on. */
-const answering = new Set<string>();
-/** Answer an ask, unless it has been in some copy: `go` does it. */
+/** Answer an ask, unless it has been in some copy: `go` does it. When it
+ *  can't be noted first, nothing is done and it can be answered again. */
 export async function answerShared<T>(leadId: string, key: string, go: () => Promise<T>): Promise<T | null> {
-  if (answering.has(key)) return null;
-  answering.add(key);
+  if (mine.get(key) === "under way" || mine.get(key) === "done") return null;
+  mine.set(key, "under way");
+  let went = false;
   try {
-    return (await update(leadId, (r) => answerOnce(r, key))) ? await go() : null;
+    went = await update(leadId, (r, now) => answerOnce(r, ME, now, key));
+    return went ? await go() : null;
   } finally {
-    answering.delete(key);
+    mine.set(key, went ? "done" : "not done");
+    if (went) await update(leadId, (r) => answerDone(r, key)).catch(() => {});
   }
 }
 
 // ---- lines held for its next wake (S150) ----
 
-/** Held here, on their way to the record. */
-const waiting = new Map<string, { lines: readonly string[]; first: boolean }[]>();
+/** Held here, on their way to the record: kept over a restart, for a machine
+ *  that's out of reach. A batch that got there after all isn't added twice. */
+const WAITING = "observatory.heldWaiting";
+type Batch = { id: string; lines: string[] };
+const waiting = new Map<string, Batch[]>(loadWaiting());
 const flushing = new Map<string, Promise<unknown>>();
+
+function loadWaiting(): [string, Batch[]][] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(WAITING) ?? "{}");
+    return Object.entries(raw && typeof raw === "object" ? raw : {}).flatMap(([id, x]) => (Array.isArray(x) ? [[id, x.filter((h) => typeof h?.id === "string" && Array.isArray(h.lines))]] : []));
+  } catch {
+    return [];
+  }
+}
+function setWaiting(leadId: string, batches: Batch[]) {
+  if (batches.length) waiting.set(leadId, batches.slice(-MAX_HELD));
+  else waiting.delete(leadId);
+  try {
+    localStorage.setItem(WAITING, JSON.stringify(Object.fromEntries(waiting)));
+  } catch {
+    // Without storage they last until the app quits.
+  }
+}
 
 function flush(leadId: string): Promise<unknown> {
   const next = (flushing.get(leadId) ?? Promise.resolve()).then(async () => {
     const all = waiting.get(leadId);
     if (!all?.length) return;
     // A record that can't be reached gets them at a later beat.
-    const went = await update(leadId, (r) => all.reduce((x, h) => (h.first ? putBack(x, h.lines) : addHeld(x, h.lines)), r)).catch(() => false);
-    if (!went) return;
-    const left = waiting.get(leadId)!.filter((h) => !all.includes(h));
-    if (left.length) waiting.set(leadId, left);
-    else waiting.delete(leadId);
+    const went = await update(leadId, (r) => all.reduce((x, h) => addHeld(x, h.id, h.lines), r)).catch(() => false);
+    if (went) setWaiting(leadId, (waiting.get(leadId) ?? []).filter((h) => !all.includes(h)));
   });
   flushing.set(leadId, next);
   return next;
 }
 
-function keep(leadId: string, lines: readonly string[], first: boolean): Promise<unknown> {
+/** Lines a lead needn't be woken for: they go with the next thing it's sent. */
+export function holdLines(leadId: string, lines: readonly string[]): Promise<unknown> {
   if (!lines.length) return Promise.resolve();
-  waiting.set(leadId, [...(waiting.get(leadId) ?? []), { lines, first }]);
+  setWaiting(leadId, [...(waiting.get(leadId) ?? []), { id: crypto.randomUUID(), lines: [...lines] }]);
   return flush(leadId);
 }
-
-/** Lines a lead needn't be woken for: they go with the next thing it's sent. */
-export const holdLines = (leadId: string, lines: readonly string[]) => keep(leadId, lines, false);
 
 /** How long a message waits for the lines held for it. */
 const TAKE_MS = 2_000;
 
-/** What's held for a lead, taken off the record so that no other copy sends
- *  it too. Nothing when its machine doesn't answer in time. */
-async function takeHeld(leadId: string): Promise<string[]> {
+/** The held lines of one message went with it, or didn't. A record that
+ *  can't be told now is at a later beat. */
+function endSend(leadId: string, id: string, went: boolean) {
+  mine.set(id, went ? "done" : "not done");
+  return update(leadId, (r) => sentHeld(r, id, went)).catch(() => false);
+}
+
+/** What's held for a lead, marked in the record as on its way under `id` so
+ *  that no other copy sends it too. Nothing when its machine doesn't answer
+ *  in time; what turns out to be taken then is put back. */
+async function takeFor(leadId: string, id: string): Promise<string[]> {
+  mine.set(id, "under way");
   let late = false;
-  let held: string[] = [];
+  let lines: string[] = [];
   const taken = flush(leadId)
     .then(() =>
-      update(leadId, (r) => {
-        held = r.held;
-        return held.length ? { ...r, held: [] } : null;
+      update(leadId, (r, now) => {
+        lines = r.held;
+        return takeHeld(r, ME, now, id);
       }),
     )
     .then(
       () => {
-        if (late) void keep(leadId, held, true);
-        return held;
+        if (late) void endSend(leadId, id, false);
+        return lines;
       },
-      () => [],
+      () => (mine.set(id, "not done"), []),
     );
   let timer: ReturnType<typeof setTimeout> | undefined;
   const enough = new Promise<string[]>((r) => {
@@ -210,20 +248,25 @@ async function takeHeld(leadId: string): Promise<string[]> {
  *  hasn't had them, and the held lines. `go` resolves false when nothing
  *  went; then, and when it fails, the lines stay held. */
 export async function withHeldLines<T>(leadId: string, go: (first: string[]) => Promise<T>): Promise<T> {
-  const held = await takeHeld(leadId);
+  const id = crypto.randomUUID();
+  const held = await takeFor(leadId, id);
   const rules = rulesOwed(leadId);
   try {
     const how = await go([...rules, ...held]);
-    if (how === false) await keep(leadId, held, true);
-    else if (rules.length) rulesTold(leadId);
+    if (held.length) await endSend(leadId, id, how !== false);
+    if (how !== false && rules.length) rulesTold(leadId);
     return how;
   } catch (e) {
-    await keep(leadId, held, true);
+    if (held.length) await endSend(leadId, id, false);
     throw e;
   }
 }
 
 /** A restarted lead gets what was held for the one before it. */
 export async function handOverHeld(from: string | undefined, to: string) {
-  if (from) await holdLines(to, await takeHeld(from));
+  if (!from) return;
+  const id = crypto.randomUUID();
+  const held = await takeFor(from, id);
+  await holdLines(to, held);
+  if (held.length) await endSend(from, id, true);
 }

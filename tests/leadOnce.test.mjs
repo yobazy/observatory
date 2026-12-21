@@ -29,6 +29,8 @@ const fixer = (over = {}) => ({ a1: { id: 'a1', name: 'Fix', worktree_id: 'w1', 
 const behind = () => new Map([['observatory.leadActions', JSON.stringify({ acted: { L: 0 }, actedAt: { L: 1 } })]]);
 /** Everything typed to the lead or to a thread, by every copy. */
 const typed = (...apps) => apps.flatMap((x) => x.went('send_input').map((a) => a.data));
+/** That, and what waits in a copy's own queue to be typed. */
+const going = (...apps) => typed(...apps).concat(apps.flatMap((x) => (x.m.getState().queue.L ?? []).map((q) => q.text)));
 const count = (texts, part) => texts.join('\n').split(part).length - 1;
 /** Another copy of the app, opened once this one is gone. */
 const reopen = async (app, over = {}) => {
@@ -269,7 +271,7 @@ test('news both copies see is told once, and what comes as one dies is told by t
   const pr = (checks, headOid = HEAD) => ({ w1: { kind: 'found', at: 1, branch: 'fix', pr: { number: 5, url: 'https://github.com/acme/shop/pull/5', headOid, state: 'open', checks, failing: checks === 'failing' ? ['build'] : [], failedChecks: [] } } });
   const one = await start({ worktrees: FIX, agents: fixer(), prs: pr('pending') });
   const two = await start({ beside: one, storage: behind(), worktrees: FIX, agents: fixer(), prs: pr('pending') });
-  const told = () => typed(one, two).concat([one, two].flatMap((x) => (x.m.getState().queue.L ?? []).map((q) => q.text)));
+  const told = () => going(one, two);
   for (const x of [one, two]) x.m.setState({ prs: pr('failing') });
   await until(() => count(told(), 'CI failed #5') > 0);
   await one.later(20_000);
@@ -311,4 +313,146 @@ test('a lead started here is acted on from its first line', async () => {
   await settled();
   await app.later(1_000);
   assert.deepEqual(gh.asked, [12]);
+});
+
+// ---- answers that get lost on the way back from the lead's machine ----
+
+const needs = (x) => x.put('a1', { status: 'needs_feedback', status_changed_at: 60 });
+const rest = (x) => x.put('L', { status: 'finished', status_changed_at: 70 });
+const say = (x, words) => x.m.sayToLead(x.m.getState().agents.L, words);
+const NEEDS = 'needs you: Fix on fix';
+/** The first write that `match`es gets there, but its answer doesn't come back. */
+function lose(app, match) {
+  let hit = false;
+  app.onRecord = async (cmd, a) => {
+    if (cmd !== 'lead_record_write' || hit || !match(a.record)) return;
+    hit = true;
+    app.records.set('L', { rev: a.rev + 1, record: structuredClone(a.record) });
+    throw new Error('pc went away');
+  };
+  return () => hit;
+}
+const failing = (checks) => ({ w1: { kind: 'found', at: 1, branch: 'fix', pr: { number: 5, url: 'https://github.com/acme/shop/pull/5', headOid: HEAD, state: 'open', checks, failing: checks === 'failing' ? ['build'] : [], failedChecks: [] } } });
+
+test('a held line whose taking or adding got no answer goes once, with a later message', async () => {
+  for (const [match, first] of [[(r) => r.sending.length === 1, 0], [(r) => r.held.length === 1, 1]]) {
+    const app = await start({ worktrees: FIX, agents: fixer() });
+    const hit = lose(app, match);
+    needs(app);
+    await until(() => app.record().held.length === 1);
+    await settled();
+    rest(app);
+    await say(app, 'one');
+    assert.deepEqual([hit(), count(going(app), NEEDS)], [true, first]);
+    await app.later(GONE);
+    await say(app, 'two');
+    await app.later(GONE);
+    await say(app, 'three');
+    assert.equal(count(going(app), NEEDS), 1);
+  }
+});
+
+test("a held line another copy sent isn't added again by the one whose adding got no answer, nor after it's reopened", async () => {
+  const one = await start({ worktrees: FIX, agents: fixer() });
+  const two = await start({ beside: one, storage: behind(), worktrees: FIX, agents: fixer() });
+  [one, two].forEach(rest);
+  const hit = lose(one, (r) => r.held.length === 1);
+  needs(one);
+  await until(hit);
+  await settled();
+  await say(two, 'one');
+  one.dies();
+  const again = await reopen(one, { storage: new Map(one.storage), worktrees: {}, agents: {} });
+  await again.later(GONE);
+  await say(again, 'two');
+  assert.equal(count(going(one, two, again), NEEDS), 1);
+});
+
+test('a copy that dies as it sends held lines: the lead hears that some may not have come, and none is sent again', async () => {
+  const app = await start({ worktrees: FIX, agents: fixer() });
+  needs(app);
+  await until(() => app.record().held.length === 1);
+  rest(app);
+  app.refuse = (cmd) => cmd === 'send_input' && (app.dies(), false);
+  void say(app, 'one');
+  await until(() => app.record().sending.length === 1);
+  await until(() => app.dead);
+  const next = await reopen(app);
+  await next.later(6 * 60_000);
+  assert.deepEqual([next.record().sending, next.record().held.length], [[], 1]);
+  assert.match(next.record().held[0], /^\[observatory\] Observatory quit while sending you 1 routine update, and can't tell whether you got them/);
+});
+
+test("news that couldn't be noted, or came while the lead's machine was out of reach, is told once it can be", async () => {
+  const lost = await start({ worktrees: FIX, agents: fixer(), prs: failing('pending') });
+  const hit = lose(lost, (r) => r.told.length === 1);
+  lost.m.setState({ prs: failing('failing') });
+  await until(hit);
+  await lost.later(GONE);
+  await lost.later(GONE);
+  assert.equal(count([lost.toLead()], 'CI failed #5'), 1);
+
+  const app = await start({ worktrees: FIX, agents: fixer(), prs: failing('pending') });
+  app.away = 'pc is unreachable';
+  await app.later(GONE);
+  app.m.setState({ prs: failing('failing') });
+  await app.later(HOUR);
+  assert.equal(count([app.toLead()], 'CI failed #5'), 0);
+  app.away = null;
+  await app.later(GONE);
+  await app.later(GONE);
+  assert.equal(count([app.toLead()], 'CI failed #5'), 1);
+});
+
+test("your Yes that couldn't be noted can be given again, and one a copy died on is told to the lead", async () => {
+  const gh = github(12);
+  const app = await start({ level: 3, github: gh });
+  app.says('ASK merge #12: you asked for it');
+  await app.rests();
+  await until(() => app.record().asks.length === 1);
+  const [o] = app.m.leadActs().history;
+  const yes = (x) => x.m.answerLeadAsk('L', o.n, o.asks[0], true, o.at);
+  lose(app, (r) => r.answering.length === 1);
+  await assert.rejects(yes(app), /pc went away/);
+  assert.deepEqual(gh.asked, []);
+  app.github = () => (app.dies(), new Promise(() => {}));
+  void yes(app);
+  await until(() => app.dead);
+  const next = await reopen(app, { level: 3, github: gh });
+  assert.equal(await yes(next), null);
+  await next.later(6 * 60_000);
+  assert.deepEqual([gh.asked, next.record().answering], [[], []]);
+  assert.match(next.record().held.join(), /Observatory quit while acting on the user's answer to your ASK merge #12, and can't tell/);
+});
+
+test('a line that only looks like an action is refused for what is wrong with it', async () => {
+  const app = await start({ worktrees: FIX, agents: fixer() });
+  app.says('NUDGE a1');
+  await app.rests();
+  await until(() => app.did().length > 0);
+  assert.equal(app.did().length, 1);
+  assert.doesNotMatch(app.did()[0], /lost hold/);
+  assert.match(app.did()[0], /refused NUDGE a1: /);
+});
+
+test("a copy that freezes as it looks at what the lead was told since does nothing once another has taken over", async () => {
+  const app = await start({ worktrees: FIX, agents: fixer() });
+  let free;
+  const invoke = globalThis.leadAppInvoke;
+  globalThis.leadAppInvoke = async (cmd, a) => {
+    if (cmd === 'thread_transcript' && app.record().doing && !free) await new Promise((r) => (free = r));
+    return invoke(cmd, a);
+  };
+  app.says('NUDGE a1: add the test');
+  await app.rests();
+  await until(() => free);
+  globalThis.leadAppInvoke = invoke;
+  app.clock.ahead += 60_000;
+  const next = await reopen(app);
+  await next.later(1_000);
+  await until(() => next.did().length > 0);
+  free();
+  await until(() => app.did().length > 0);
+  assert.match(app.did()[0], /refused NUDGE a1: Observatory lost hold/);
+  assert.equal(count(typed(app, next).filter((t) => !t.includes('[observatory]')), 'add the test'), 0);
 });

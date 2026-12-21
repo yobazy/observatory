@@ -163,8 +163,6 @@ const misread = new Set<string>();
  *  move with it. */
 async function overtakenNow(leadId: string, turn: ToAct): Promise<string | null> {
   const { n, at } = turn;
-  // First, so that nothing is done for a turn that's another copy's by now.
-  if (!(await stillMine(leadId, turn))) return OVERTAKEN.taken;
   const lead = getState().agents[leadId];
   if (!lead || lead.archived) return "this lead was stopped";
   if (wordsQueued(leadId)) return OVERTAKEN.words;
@@ -178,7 +176,10 @@ async function overtakenNow(leadId: string, turn: ToAct): Promise<string | null>
     // Its session started over since: what it was told is gone with it.
     if (!reply) break;
     const { since } = reply;
-    return since === "words" || since === "stopped" ? OVERTAKEN[since] : null;
+    if (since === "words" || since === "stopped") return OVERTAKEN[since];
+    // Last, right before it's done: reading the log can take long enough for
+    // another copy to have taken over.
+    return (await stillMine(leadId, turn)) ? null : OVERTAKEN.taken;
   }
   return "Observatory couldn't read what you were told since; write it again if it still holds";
 }
@@ -188,7 +189,7 @@ export const wordsQueued = (leadId: string) => !!getState().queue[leadId]?.some(
 
 /** The actions in a turn, by name, for its claim: what's said of them if this
  *  copy goes while carrying them out. */
-export const claimNames = (t: ToAct): string[] => [...t.overtaken.map((o) => o.text), ...t.texts].flatMap(parseActions).filter((a) => a.kind !== "unread").map(actionName);
+export const claimNames = (t: ToAct): string[] => [...t.overtaken.map((o) => o.text), ...t.texts].flatMap(parseActions).map(actionName);
 
 /** Carry out the action lines in a lead's turn, claimed first (leadBook.ts). */
 export async function act(leadId: string, projectId: string, turn: ToAct) {

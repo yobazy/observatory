@@ -108,7 +108,7 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
   const clock = beside?.clock ?? { ahead: 0 };
   if (!beside) waits = new Set();
   Date.now = () => realNow() + clock.ahead;
-  records ??= beside?.records ?? new Map(acted ? [['L', { rev: 1, record: { holder: null, acted: { n: 0, at: 1 }, since: 0, doing: null, held: [], told: [], asks: [], answered: [] } }]] : []);
+  records ??= beside?.records ?? new Map(acted ? [['L', { rev: 1, record: { holder: null, acted: { n: 0, at: 1 }, since: 0, doing: null, held: [], batches: [], sending: [], told: [], asks: [], answered: [], answering: [] } }]] : []);
   globalThis.localStorage = { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) };
   if (acted && !storage.has('observatory.leadActions')) storage.set('observatory.leadActions', JSON.stringify({ acted: { L: 0 }, actedAt: { L: 1 } }));
   let m;

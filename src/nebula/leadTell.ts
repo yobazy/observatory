@@ -52,18 +52,29 @@ export function markOf(s: Pick<State, "agents" | "prs">, e: LeadEvent): string {
 /** One per PR, whichever of its threads raised it. */
 const keyOf = (e: LeadEvent) => `${e.kind}|${e.pr !== undefined ? `#${e.pr}` : e.threadId}|${e.mark ?? markOf(getState(), e)}`;
 
-/** Events noticed while another copy had the lead, or none yet: that one told
- *  them if it was there. If it had gone, this one does once it has the lead. */
-const missed = new Map<string, { at: number; e: LeadEvent }[]>();
-export const missEvents = (leadId: string, events: readonly LeadEvent[]) =>
-  void missed.set(leadId, [...(missed.get(leadId) ?? []), ...events.map((e) => ({ at: Date.now(), e }))].filter((m) => Date.now() - m.at < 2 * LEASE_MS));
+/** Events noticed while this copy couldn't tell them: another had the lead,
+ *  or its record was out of reach. They go once this one has the lead, but
+ *  for those another copy told. The latest of each. */
+const missed = new Map<string, LeadEvent[]>();
+const lookedAt = new Map<string, number>();
+const MOST_MISSED = 100;
+export function missEvents(leadId: string, events: readonly LeadEvent[]) {
+  const all = new Map([...(missed.get(leadId) ?? []), ...events].map((e) => [keyOf(e), e]));
+  missed.set(leadId, [...all.values()].slice(-MOST_MISSED));
+}
+/** Another copy is there and has the lead: it told what's not from just now. */
+export function othersTold(leadId: string) {
+  const left = (missed.get(leadId) ?? []).filter((e) => Date.now() - (e.at ?? 0) < 2 * LEASE_MS);
+  if (left.length) missed.set(leadId, left);
+  else missed.delete(leadId);
+}
 export function missedEvents(): [string, LeadEvent[]][] {
   const out: [string, LeadEvent[]][] = [];
-  for (const [leadId, list] of missed) {
-    if (!isMine(leadId)) continue;
+  for (const [leadId, events] of missed) {
+    if (!isMine(leadId) || Date.now() - (lookedAt.get(leadId) ?? 0) < 5_000) continue;
+    lookedAt.set(leadId, Date.now());
     missed.delete(leadId);
-    const events = list.filter((m) => Date.now() - m.at < 2 * LEASE_MS).map((m) => m.e);
-    if (events.length) out.push([leadId, events]);
+    out.push([leadId, events]);
   }
   return out;
 }
@@ -79,14 +90,20 @@ export async function send(leadId: string, all: LeadEvent[]) {
   };
   const events = oncePerPr(await reallyFinished(all));
   const lines = await Promise.all(events.map((e) => lineFor(e).catch(() => null)));
-  const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i], now: wakes(e, minding), key: keyOf(e) }] : []));
+  const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i], now: wakes(e, minding), key: keyOf(e), ago: e.at === undefined ? Infinity : Date.now() - e.at }] : []));
   const lead = getState().agents[leadId];
   // Stopped meanwhile: nothing goes.
   if (!lead || lead.archived) return false;
   if (!items.length) return true;
-  const fresh = await claimEvents(leadId, items.map((i) => i.key));
+  // A stall is tried again by stallNews.ts; the rest here, once it can be noted.
+  const again = events.filter((e) => e.kind !== "stalled");
+  const fresh = await claimEvents(leadId, items).catch((e) => {
+    missEvents(leadId, again);
+    if (again.length < events.length) throw e;
+    return null;
+  });
   if (!fresh) {
-    missEvents(leadId, events.filter((e) => e.kind !== "stalled"));
+    missEvents(leadId, again);
     return false;
   }
   const mine = items.filter((i) => fresh.has(i.key));

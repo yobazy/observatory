@@ -68,7 +68,7 @@ import { watchLeadCalls } from "./leadCalls";
 import { act, claimNames, refuseOvertaken, tellCutShort, tellReports, wordsQueued } from "./leadActRunner";
 import { answerShared, claimTurn, endTurn, handOverHeld, isMine, keepLead, noteStarted, recordOf, stillMine } from "./leadBook";
 import type { LeadRecord } from "./leadRecord";
-import { inTurn, leadQueue, markOf, missedEvents, missEvents, projectLead, send, tell } from "./leadTell";
+import { inTurn, leadQueue, markOf, missedEvents, missEvents, othersTold, projectLead, send, tell } from "./leadTell";
 import { mergeAsked } from "./leadMergeRunner";
 import { OVERTAKEN, turnOf, type ToAct } from "./leadTurns";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
@@ -369,7 +369,7 @@ function actOnTurns(again: () => void) {
     keepLead(leadId, again, () => {
       flash(`${s.agents[leadId].name}'s machine runs an older Observatory: update it there, and what the lead asked for is carried out then`);
       void tell(leadId, [`${LINE_PREFIX}your machine runs an older Observatory that can't keep a record of what was carried out. Your action lines wait until it's updated`]);
-    });
+    }, othersTold);
     const record = recordOf(leadId);
     if (!record || !isMine(leadId) || busy.has(leadId)) continue;
     if (record.doing) {
@@ -538,7 +538,7 @@ export function useLeadRunner() {
       const byLead = new Map<string, LeadEvent[]>();
       for (const e of events) byLead.set(e.leadId, [...(byLead.get(e.leadId) ?? []), e]);
       for (const [leadId, list] of byLead) {
-        const news = list.map((e) => ({ ...e, mark: markOf(s, e) }));
+        const news = list.map((e) => ({ ...e, mark: markOf(s, e), at: Date.now() }));
         if (isMine(leadId)) void inTurn(leadId, () => send(leadId, news));
         else missEvents(leadId, news);
       }

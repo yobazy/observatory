@@ -13,6 +13,7 @@
 // - Every change is made to the record as it is now, or not at all.
 // Kept free of the app so its tests run under plain Node.
 import type { Acted } from "./leadTurns.ts";
+import { LINE_PREFIX } from "./lead.ts";
 import type { Outcome } from "./leadActions.ts";
 import { hold } from "./leadWake.ts";
 
@@ -27,14 +28,28 @@ export interface LeadRecord {
   since: number;
   /** A turn being carried out: by which copy, and its actions by name. */
   doing: Doing | null;
-  /** Lines held for the lead's next wake (S150). */
+  /** Lines held for the lead's next wake (S150), and the latest batches of
+   *  them added: one whose write's answer was lost isn't added again. */
   held: string[];
+  batches: string[];
+  /** Held lines on their way to the lead: taken off `held` first, so no
+   *  other copy sends them, and off here once they've gone. */
+  sending: Sending[];
   /** The latest events told, so a copy that takes over doesn't tell them again. */
-  told: { key: string; copy: string }[];
+  told: { key: string; copy: string; at: number }[];
   /** What it asked you, reply by reply, so every copy shows it. */
   asks: Asked[];
   /** Asks answered, by askKey(): each once, in whichever copy. */
   answered: string[];
+  /** Asks whose answer is being acted on. */
+  answering: { key: string; copy: string; at: number }[];
+}
+
+export interface Sending {
+  id: string;
+  copy: string;
+  at: number;
+  lines: string[];
 }
 
 /** A reply's ASK lines, with what else came of it (leadActions.ts Outcome). */
@@ -52,6 +67,10 @@ export const LEASE_MS = 45_000;
 export const BEAT_MS = 10_000;
 const KEEP_TOLD = 200;
 const KEEP_ASKS = 40;
+/** What another copy left unfinished for this long, it never will. */
+export const LEFT_MS = 5 * 60_000;
+/** How far apart two copies notice the same news. */
+const SAME_NEWS_MS = 10 * 60_000;
 
 /** The turn a claim is for. */
 export const turnId = (t: { n: number; at?: number }) => `${t.n}@${t.at ?? 0}`;
@@ -60,10 +79,11 @@ export const turnId = (t: { n: number; at?: number }) => `${t.n}@${t.at ?? 0}`;
  *  before. Any other may have been acted on by an app from before records
  *  were shared: `mark` is what this copy knows of that. */
 export function newRecord(now: number, started: boolean, mark?: Acted): LeadRecord {
-  return { holder: null, acted: started ? { n: -1 } : (mark ?? null), since: started ? 0 : Math.floor(now / 1000), doing: null, held: [], told: [], asks: [], answered: [] };
+  return { holder: null, acted: started ? { n: -1 } : (mark ?? null), since: started ? 0 : Math.floor(now / 1000), doing: null, held: [], batches: [], sending: [], told: [], asks: [], answered: [], answering: [] };
 }
 
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
+const list = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.filter((o) => obj(o)) : []);
 const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
 
 /** A record as read from disk; null when it can't be made out, which counts
@@ -81,9 +101,12 @@ export function parseRecord(raw: unknown): LeadRecord | null {
     since: r.since,
     doing: doing && { copy: doing.copy as string, id: doing.id as string, names: strings(doing.names) },
     held: strings(r.held),
-    told: (Array.isArray(r.told) ? r.told : []).filter((t) => typeof obj(t)?.key === "string" && typeof t.copy === "string"),
-    asks: (Array.isArray(r.asks) ? r.asks : []).filter((o) => typeof obj(o)?.n === "number" && Array.isArray(o.asks) && Array.isArray(o.lines)),
+    batches: strings(r.batches),
+    sending: list(r.sending).filter((s) => typeof s.id === "string" && Array.isArray(s.lines)) as unknown as Sending[],
+    told: list(r.told).filter((t) => typeof t.key === "string" && typeof t.at === "number") as LeadRecord["told"],
+    asks: list(r.asks).filter((o) => typeof o.n === "number" && Array.isArray(o.asks) && Array.isArray(o.lines)) as unknown as Asked[],
     answered: strings(r.answered),
+    answering: list(r.answering).filter((a) => typeof a.key === "string") as LeadRecord["answering"],
   };
 }
 
@@ -109,24 +132,69 @@ export const keepOn = (r: LeadRecord, me: string, now: number, id: string): Lead
 /** The record with that claim settled. */
 export const settle = (r: LeadRecord, d: Doing): LeadRecord | null => (r.doing?.copy === d.copy && r.doing.id === d.id ? { ...r, doing: null } : null);
 
-/** The events among `keys` that no other copy has told, noted as told by
- *  `me` before they go. This copy's own may repeat: the same news again. */
-export function tellOnce(r: LeadRecord, me: string, now: number, keys: readonly string[]): { record: LeadRecord; fresh: Set<string> } | null {
+/** The events in `news` that no other copy has told, noted as told by `me`
+ *  before they go. This copy's own may repeat, and so may another's from
+ *  well before (`ago`, ms since it was noticed): the same news again. */
+export function tellOnce(r: LeadRecord, me: string, now: number, news: readonly { key: string; ago: number }[]): { record: LeadRecord; fresh: Set<string> } | null {
   const mine = take(r, me, now);
   if (!mine) return null;
-  const others = new Set(r.told.filter((t) => t.copy !== me).map((t) => t.key));
-  const fresh = new Set(keys.filter((k) => !others.has(k)));
-  const told = [...r.told.filter((t) => !fresh.has(t.key)), ...[...fresh].map((key) => ({ key, copy: me }))].slice(-KEEP_TOLD);
+  const known = (e: { key: string; ago: number }) => r.told.some((t) => t.copy !== me && t.key === e.key && t.at >= now - e.ago - SAME_NEWS_MS);
+  const fresh = new Set(news.filter((e) => !known(e)).map((e) => e.key));
+  const told = [...r.told.filter((t) => !fresh.has(t.key)), ...[...fresh].map((key) => ({ key, copy: me, at: now }))].slice(-KEEP_TOLD);
   return { record: { ...mine, told }, fresh };
 }
 
 export const addAsks = (r: LeadRecord, { n, at, lines, asks }: Asked): LeadRecord => ({ ...r, asks: [...r.asks, { n, at, lines, asks }].slice(-KEEP_ASKS) });
-/** An ask answered, from before anything is done about it; null when it was already. */
-export const answerOnce = (r: LeadRecord, key: string): LeadRecord | null => (r.answered.includes(key) ? null : { ...r, answered: [...r.answered, key].slice(-5 * KEEP_ASKS) });
+/** An ask being answered by `me`, from before anything is done about it; null
+ *  when it was answered already, or is being in another copy. */
+export const answerOnce = (r: LeadRecord, me: string, now: number, key: string): LeadRecord | null =>
+  r.answered.includes(key) || r.answering.some((a) => a.key === key && a.copy !== me)
+    ? null
+    : { ...r, answering: [...r.answering.filter((a) => a.key !== key), { key, copy: me, at: now }] };
+export const answerDone = (r: LeadRecord, key: string): LeadRecord => ({
+  ...r,
+  answering: r.answering.filter((a) => a.key !== key),
+  answered: [...r.answered.filter((k) => k !== key), key].slice(-5 * KEEP_ASKS),
+});
 
-export const addHeld = (r: LeadRecord, lines: readonly string[]): LeadRecord => ({ ...r, held: hold(r.held, lines) });
-/** Lines taken to go with a message that didn't go: before any held since. */
-export const putBack = (r: LeadRecord, lines: readonly string[]): LeadRecord => ({ ...r, held: hold(lines, r.held) });
+/** A batch of lines held, once however often it's tried. */
+export const addHeld = (r: LeadRecord, id: string, lines: readonly string[]): LeadRecord =>
+  r.batches.includes(id) ? r : { ...r, held: hold(r.held, lines), batches: [...r.batches, id].slice(-KEEP_TOLD) };
+/** What's held, on its way with a message; null when nothing is. */
+export const takeHeld = (r: LeadRecord, me: string, now: number, id: string): LeadRecord | null =>
+  r.held.length ? { ...r, held: [], sending: [...r.sending, { id, copy: me, at: now, lines: r.held }] } : null;
+/** That message went, or it didn't: then its lines go before any held since. */
+export function sentHeld(r: LeadRecord, id: string, went: boolean): LeadRecord | null {
+  const s = r.sending.find((x) => x.id === id);
+  return s ? { ...r, sending: r.sending.filter((x) => x !== s), held: went ? r.held : hold(s.lines, r.held) } : null;
+}
+
+/** What this copy knows of what the record has as unfinished by it. */
+export type Mine = (id: string) => "under way" | "done" | "not done";
+
+/** The record with what was left unfinished settled: this copy's by what it
+ *  knows, one that's gone by telling the lead it can't be told. */
+export function tidy(r: LeadRecord, me: string, now: number, mine: Mine): LeadRecord {
+  let out = r;
+  const left = (x: { copy: string; at: number }) => x.copy !== me && Math.abs(now - x.at) > LEFT_MS;
+  for (const s of r.sending) {
+    const how = mine(s.id);
+    if (s.copy === me && how !== "under way") out = sentHeld(out, s.id, how === "done")!;
+    else if (left(s)) {
+      const doubt = `${LINE_PREFIX}Observatory quit while sending you ${s.lines.length} routine ${s.lines.length === 1 ? "update" : "updates"}, and can't tell whether you got them: look at your threads and PRs as they are now`;
+      out = { ...sentHeld(out, s.id, true)!, held: hold(out.held, [doubt]) };
+    }
+  }
+  for (const a of r.answering) {
+    if (a.copy === me) {
+      if (mine(a.key) === "done") out = answerDone(out, a.key);
+    } else if (left(a)) {
+      const doubt = `${LINE_PREFIX}Observatory quit while acting on the user's answer to your ${a.key.split("|").slice(2).join("|")}, and can't tell whether it went through: check, and ask again if it still holds`;
+      out = { ...answerDone(out, a.key), held: hold(out.held, [doubt]) };
+    }
+  }
+  return out;
+}
 
 /** The file on the lead's machine: read with its revision, and written only
  *  if that's still its revision. `now` is that machine's clock. */
