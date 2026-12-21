@@ -3,7 +3,7 @@
 use super::rules::{Thread, Tree};
 use crate::cleanup::own_folder;
 use crate::daemon::{self, Sink};
-use base64::{engine::general_purpose::STANDARD, Engine};
+use crate::health::screen::Tail;
 use nebula_core::{
     Agent, AgentRole, Entity, EntityId, Project, ServerEvent, TerminalTab, Worktree,
 };
@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot};
 
 pub type Reply = Result<(), String>;
-pub type Tails = Arc<Mutex<HashMap<u64, oneshot::Sender<Option<Vec<u8>>>>>>;
+pub type Tails = Arc<Mutex<HashMap<u64, oneshot::Sender<Option<Tail>>>>>;
 pub type Acks = Arc<Mutex<HashMap<u64, oneshot::Sender<Reply>>>>;
 
 #[derive(Default)]
@@ -46,10 +46,8 @@ impl Sink for Events {
         }
         if let Some(t) = payload.get("OutputTail") {
             let id = t.get("req_id").and_then(Value::as_u64).unwrap_or(0);
-            let data = t.pointer("/tail/data").and_then(Value::as_str);
-            let bytes = data.and_then(|d| STANDARD.decode(d).ok());
             if let Some(tx) = self.tails.lock().ok().and_then(|mut m| m.remove(&id)) {
-                let _ = tx.send(bytes);
+                let _ = tx.send(Tail::of(t));
             }
             return;
         }

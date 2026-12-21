@@ -54,7 +54,8 @@ struct Fake {
     word: Result<Word, String>,
     remove: Result<(), String>,
     branch: Result<(), String>,
-    used_by: Option<String>,
+    /// The threads elsewhere that name it.
+    named_by: Vec<Thread>,
     typed: bool,
     /// nebula has gone away.
     gone: Mutex<bool>,
@@ -77,7 +78,7 @@ impl Fake {
             }),
             remove: Ok(()),
             branch: Ok(()),
-            used_by: None,
+            named_by: Vec::new(),
             typed: false,
             gone: Mutex::new(false),
             on: ("", None),
@@ -141,8 +142,13 @@ impl Machine for Fake {
     async fn last_word(&self, _: &Tree, _: &Thread) -> Result<Word, String> {
         self.word.clone()
     }
-    async fn used_by(&self, _: &Tree) -> Result<Option<String>, String> {
-        Ok(self.used_by.clone())
+    async fn named_by(&self, _: &Tree) -> Result<Vec<(Tree, Thread)>, String> {
+        let home = tree();
+        Ok(self
+            .named_by
+            .iter()
+            .map(|t| (home.clone(), t.clone()))
+            .collect())
     }
     async fn typed(&self, _: &Thread) -> bool {
         self.typed
@@ -326,10 +332,33 @@ async fn one_made_elsewhere_needs_no_thread_and_stays_while_someone_uses_it() {
         let t = &mut m.trees.get_mut().unwrap()[0];
         (t.outside, t.threads) = (true, vec![]);
     }
-    m.used_by = Some("Fix the cart".into());
-    assert_eq!(p.look(&m).await.unwrap(), "Fix the cart may be using it");
-    assert_eq!(m.did(), NOTHING_DONE);
-    m.used_by = None;
+    let mut maker = tree().threads.remove(0);
+    maker.name = "Fix the cart".into();
+    let busy = "Fix the cart may be using it";
+    // At work, only just finished, waiting on your answer, or pinned.
+    for (status, at) in [
+        ("running", 0),
+        ("needs_feedback", 0),
+        ("finished", NOW - MIN),
+    ] {
+        (maker.status, maker.changed_at) = (status.into(), at);
+        m.named_by = vec![maker.clone()];
+        assert_eq!(p.look(&m).await.unwrap(), busy);
+    }
+    (maker.status, maker.changed_at) = ("finished".into(), NOW - 60 * MIN);
+    m.named_by = vec![maker.clone()];
+    let done = std::mem::replace(&mut m.word, Err("asked you something".into()));
+    assert_eq!(p.look(&m).await.unwrap(), busy);
+    m.word = done;
+    m.holds.lock().unwrap().push(Hold {
+        agent: Some(maker.id.clone()),
+        why: "pinned".into(),
+        ..Hold::default()
+    });
+    assert_eq!(p.look(&m).await.unwrap(), busy);
+    m.holds.lock().unwrap().clear();
+    m.did();
+    // Done with itself, it's done with that too.
     assert_eq!(p.look(&m).await, None);
     assert_eq!(m.did()[1], "remove /code/shop-worktrees/fix");
 }

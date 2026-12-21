@@ -11,7 +11,10 @@ use super::{checks, dir, file, key, LEASE};
 use crate::cleanup::Places;
 use crate::daemon::{self, DaemonState};
 use crate::health::lease::{Lease, Role};
-use crate::health::{rules::Screen, screen::prompt_now};
+use crate::health::{
+    rules::Screen,
+    screen::{prompt_now, TAIL_BYTES},
+};
 use nebula_core::{AgentId, ClientRequest, SessionRef};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -71,6 +74,8 @@ struct Here {
     merged: Mutex<HashMap<String, (Instant, Landed)>>,
     /// What each log's thread last said, by the log's size and time.
     words: Mutex<Words>,
+    /// Whether a thread, as it stood when it last changed, has a folder in its log.
+    named: Mutex<HashMap<(String, i64, String), bool>>,
 }
 
 async fn off<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
@@ -201,36 +206,50 @@ impl Machine for Here {
         Ok(got)
     }
 
-    /// By the project's threads at work, or that were lately, and whose log
-    /// has its path. A lead writes of worktrees it doesn't work in.
-    async fn used_by(&self, tree: &Tree) -> Result<Option<String>, String> {
+    /// By name or by its folder's, as a path may be put together in a shell.
+    /// A lead writes of worktrees it doesn't work in.
+    async fn named_by(&self, tree: &Tree) -> Result<Vec<(Tree, Thread)>, String> {
         let roster = crate::serve::leads::lead_roster();
-        let leads: Vec<String> = roster["leads"]
+        let leads: Vec<&str> = roster["leads"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|l| Some(l["id"].as_str()?.to_string()))
+            .filter_map(|l| l["id"].as_str())
             .collect();
-        let busy: Vec<(Tree, Thread)> = self
-            .trees()
-            .iter()
-            .filter(|t| t.repo == tree.repo && t.id != tree.id)
-            .flat_map(|w| w.open().map(move |t| (w.clone(), t.clone())))
-            .filter(|(_, t)| t.status != "finished" || now() - t.changed_at < REST_MS)
-            .filter(|(_, t)| t.status != "fresh" && !leads.contains(&t.id))
-            .collect();
-        for (home, t) in busy {
-            let path = tree.path.clone();
-            let Some(session) = self.session(&home, &t).await else {
-                return Ok(Some(t.name));
-            };
-            let kind = t.kind.clone();
-            let named = off(move || crate::thread_edits::log_names(&session, &kind, &path)).await?;
-            if named {
-                return Ok(Some(t.name));
+        let name = Path::new(&tree.path).file_name().unwrap_or_default();
+        let name = name.to_string_lossy().into_owned();
+        let mut out = Vec::new();
+        for home in self.trees() {
+            if home.repo != tree.repo || home.id == tree.id {
+                continue;
+            }
+            let open = home.open().filter(|t| t.status != "fresh");
+            for t in open.filter(|t| !leads.contains(&t.id.as_str())) {
+                // Its log says no more once it has rested.
+                let what = (t.id.clone(), t.changed_at, name.clone());
+                let rested = t.status == "finished" && now() - t.changed_at >= REST_MS;
+                let known = self.named.lock().ok().and_then(|m| m.get(&what).copied());
+                let named = match known.filter(|_| rested) {
+                    Some(n) => n,
+                    None => match self.session(&home, t).await {
+                        None => true,
+                        Some(session) => {
+                            let (kind, name) = (t.kind.clone(), name.clone());
+                            let read = crate::thread_edits::log_names;
+                            off(move || read(&session, &kind, &name)).await?
+                        }
+                    },
+                };
+                if let Ok(mut m) = self.named.lock() {
+                    m.retain(|(id, at, _), _| *id != t.id || *at == t.changed_at);
+                    m.insert(what, named);
+                }
+                if named {
+                    out.push((home.clone(), t.clone()));
+                }
             }
         }
-        Ok(None)
+        Ok(out)
     }
 
     async fn typed(&self, t: &Thread) -> bool {
@@ -248,7 +267,7 @@ impl Machine for Here {
         let ask = ClientRequest::TailOutput {
             req_id,
             session,
-            max_bytes: 16_000,
+            max_bytes: TAIL_BYTES,
             after_seq: None,
         };
         let sent = match serde_json::to_value(ask) {
@@ -262,7 +281,7 @@ impl Machine for Here {
         if let Ok(mut m) = self.tails.lock() {
             m.remove(&req_id);
         }
-        let screen = got.and_then(Result::ok).flatten().map(|b| prompt_now(&b));
+        let screen = got.and_then(Result::ok).flatten().map(|t| prompt_now(&t));
         screen != Some(Screen::Idle)
     }
 
@@ -378,7 +397,8 @@ impl Machine for Here {
                 );
             }
         }
-        Some(head)
+        // One it couldn't do is tried again.
+        did.is_ok_and(|s| s.kept.is_none()).then_some(head)
     }
 }
 
@@ -407,6 +427,7 @@ pub async fn run(role: Role) {
                 refused: Mutex::default(),
                 merged: Mutex::default(),
                 words: Mutex::default(),
+                named: Mutex::default(),
             };
             let mut every = tokio::time::interval(TICK);
             loop {

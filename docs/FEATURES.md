@@ -416,8 +416,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   timer: pc's `observatory serve` needs no Mac, no open window and no lead, and only one copy of
   Observatory cleans a machine at a time. Worktrees made elsewhere for the project count too, in its
   `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`), once nothing has
-  changed there for 30 minutes and no process or working thread uses them. Anywhere else, such as
-  `/data/overnight`, is left alone. A worktree stays
+  changed there for 30 minutes, no process is in them and every thread that names them is done too.
+  Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
   when anything is uncommitted, unpushed or newer than what merged; when git ignores a file there
   that the main checkout doesn't have; when a thread is pinned, flagged, at work, open in front of
   you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a

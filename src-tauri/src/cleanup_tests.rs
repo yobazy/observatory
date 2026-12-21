@@ -289,6 +289,12 @@ fn where_the_others_are_doesnt_move_the_projects_folder() {
     let outside = "it's outside the project's worktree folder";
     assert_eq!(keep(&away, true).as_deref(), Some(outside));
     assert_eq!(keep(&away, false), None);
+    // Nor from an overnight run's folder among the temporary ones.
+    let dated = tmp.join("temp/overnight-2026-10-31/wt");
+    let at = dated.to_str().unwrap();
+    sh_git(&repo, &["worktree", "add", "-q", "-b", "dated", at]);
+    assert_eq!(keep(&dated, true).as_deref(), Some(outside));
+    assert!(places.root(&dated, &repo).is_none());
     // Nor is a folder that isn't a worktree one because its parent is given.
     std::fs::create_dir_all(tmp.join("photos")).unwrap();
     assert!(keep(&tmp.join("photos"), false).is_some());

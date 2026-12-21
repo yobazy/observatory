@@ -50,6 +50,19 @@ pub fn own_folder(repo: &Path) -> Option<PathBuf> {
     Some(repo.parent()?.join(format!("{name}-worktrees")))
 }
 
+/// Overnight runs keep their worktrees to look back at, in `/data/overnight`
+/// and in dated folders such as `/data/tmp/overnight-2026-10-31`.
+fn overnight(path: &Path) -> bool {
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let named = |p: &Path| {
+        p.components().any(|c| {
+            let name = c.as_os_str().to_string_lossy().to_lowercase();
+            name.starts_with("overnight")
+        })
+    };
+    named(path) || named(&real)
+}
+
 /// Where a project's worktrees may go from with nobody asking: its own
 /// folder, the one Claude Code makes its agents' in, and folders for temporary
 /// files, where threads make them for a job. A list of what's allowed, so a
@@ -86,6 +99,9 @@ impl Places {
     /// The one `path`, by its real name, is in, and whether it's the
     /// project's own.
     pub fn root(&self, path: &Path, repo: &Path) -> Option<(PathBuf, bool)> {
+        if overnight(path) {
+            return None;
+        }
         let own = own_folder(repo)?;
         self.folders(repo)
             .into_iter()
@@ -99,6 +115,8 @@ impl Places {
         let mut all = self.folders(repo);
         if !auto {
             all.extend(path.parent().map(Path::to_path_buf));
+        } else if overnight(path) {
+            all.clear();
         }
         all
     }

@@ -152,7 +152,7 @@ fn asks(reply: &str) -> Option<String> {
 #[test]
 fn a_reply_that_asks_nothing_lets_it_go() {
     for reply in [
-        "Merged and tidy. ✅ Safe to close",
+        "✅ Safe to close. Merged and tidy.",
         "**The cart adds up**\n✅ merged\n\n**Needs you**\nNothing.\n\n✅ Safe to close",
         "**Needs you:** none\n\n- `a ? b : c` is gone, see https://x.dev/?q=1\n\n✅ Safe to close. #55 is in review; memory has it",
         "✅ Safe to close\n\nDONE done: fixed the cart | evidence: is it? yes | blockers: none",
@@ -345,6 +345,96 @@ fn a_job_in_the_background_keeps_it_until_its_end_is_told() {
     assert_eq!(why("event", &lines), running);
     lines.extend([news("<status>completed</status>"), says("✅ Safe to close")]);
     assert!(read("ended", &lines).is_ok());
+}
+
+/// Nothing in the call says so: the command was moved there at its time limit,
+/// or the agent goes there by itself.
+#[test]
+fn a_job_only_its_result_says_is_in_the_background_keeps_it_too() {
+    let start = |tool: &str, input: Value, said: Value| {
+        let mut r = result("t1");
+        r["toolUseResult"] = said;
+        vec![
+            you("go"),
+            call("t1", tool, input),
+            r,
+            says("✅ Safe to close"),
+        ]
+    };
+    let cmd = json!({"command": "cargo test"});
+    let send = json!({"to": "a1", "message": "again"});
+    let running = [
+        start(
+            "Bash",
+            cmd.clone(),
+            json!({"stdout": "", "backgroundTaskId": "b1"}),
+        ),
+        start(
+            "Agent",
+            json!({}),
+            json!({"status": "async_launched", "agentId": "b1"}),
+        ),
+        start("Workflow", json!({}), json!({"status": "async_launched"})),
+        start(
+            "SendMessage",
+            send,
+            json!({"success": true, "resumedAgentId": "b1"}),
+        ),
+    ];
+    let end = "<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>t0</tool-use-id>\n<status>completed</status></task-notification>";
+    for (i, lines) in running.iter().enumerate() {
+        assert_eq!(
+            why("moved", lines),
+            "left something running in the background"
+        );
+        let mut lines = lines.clone();
+        lines.extend([you(end), says("✅ Safe to close")]);
+        // The workflow has no id of its own to go by.
+        assert_eq!(read("moved", &lines).is_ok(), i != 2);
+    }
+    let mut lines = running[0].clone();
+    lines.extend([
+        call("t2", "TaskStop", json!({"task_id": "b1"})),
+        result("t2"),
+        says("✅ Safe to close"),
+    ]);
+    assert!(read("stopped", &lines).is_ok());
+    for done in [
+        json!({"stdout": "ok"}),
+        json!({"status": "completed", "agentId": "b1"}),
+    ] {
+        assert!(read("done", &start("Agent", cmd.clone(), done)).is_ok());
+    }
+}
+
+#[test]
+fn safe_to_close_counts_only_as_the_verdict() {
+    let asks = |reply: &str| {
+        let w = Word {
+            reply: reply.into(),
+            ..Word::default()
+        };
+        open_question(&w, &[12])
+    };
+    for not in [
+        "Not ✅ Safe to close yet: the migration still has to run on the Mac.",
+        "I'll mark it ✅ Safe to close after the deploy finishes.",
+        "Don't treat this as ✅ Safe to close. The email has not been sent.",
+        "✅ Safe to close after the deploy finishes",
+        "✅ Safe to close, but not before the migration has run",
+        "✅ Safe to close once #13 merges",
+        "The test imports from that worktree, so remove it only once #13 is settled.\n\n✅ Safe to close",
+    ] {
+        assert!(asks(not).is_some(), "{not}");
+    }
+    for yes in [
+        "**✅ Safe to close.** The findings are on the PR.",
+        "✅ **Safe to close**",
+        "- ✅ Safe to close: #12 merged and nothing is running",
+        "✅ Safe to close once #12 merges",
+    ] {
+        assert_eq!(asks(yes), None, "{yes}");
+    }
 }
 
 #[test]

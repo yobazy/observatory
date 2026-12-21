@@ -24,8 +24,9 @@ pub trait Machine {
     async fn local(&self, tree: &Tree, head: Option<&str>) -> Result<String, String>;
     /// Where the commit landed, by GitHub, or why it isn't known to have.
     async fn landed(&self, tree: &Tree, head: &str) -> Result<Landed, String>;
-    /// Who else is using a worktree made outside the project's own folder.
-    async fn used_by(&self, tree: &Tree) -> Result<Option<String>, String>;
+    /// The project's threads elsewhere whose logs have a worktree made outside
+    /// its own folder in them, each with the worktree it's in.
+    async fn named_by(&self, tree: &Tree) -> Result<Vec<(Tree, Thread)>, String>;
     /// Whether words are typed in its terminal and not sent, or it can't be told.
     async fn typed(&self, thread: &Thread) -> bool;
     async fn last_word(&self, tree: &Tree, thread: &Thread) -> Result<Word, String>;
@@ -75,18 +76,41 @@ async fn put_back<M: Machine>(file: &Path, m: &M) -> Result<(), String> {
 /// What a thread there still wants, or is at.
 async fn wants<M: Machine>(m: &M, tree: &Tree, landed: &Landed) -> Option<String> {
     for t in tree.open() {
-        let why = match m.last_word(tree, t).await {
-            Ok(w) => open_question(&w, landed),
-            Err(why) => Some(why),
-        };
-        if let Some(why) = why {
+        if let Some(why) = wanted(m, tree, t, landed).await {
             return Some(format!("{} {why}", t.name));
-        }
-        if m.typed(t).await {
-            return Some(format!("{} may have words typed in its terminal", t.name));
         }
     }
     None
+}
+
+async fn wanted<M: Machine>(m: &M, tree: &Tree, t: &Thread, landed: &Landed) -> Option<String> {
+    let why = match m.last_word(tree, t).await {
+        Ok(w) => open_question(&w, landed),
+        Err(why) => Some(why),
+    };
+    match why {
+        None if m.typed(t).await => Some("may have words typed in its terminal".into()),
+        why => why,
+    }
+}
+
+/// The thread elsewhere that may come back to a worktree made outside the
+/// project's own folder: it has it in its log, and isn't done with itself.
+async fn used_by<M: Machine>(
+    m: &M,
+    tree: &Tree,
+    holds: &[Hold],
+    landed: &Landed,
+    now: i64,
+) -> Result<Option<String>, String> {
+    for (home, t) in m.named_by(tree).await? {
+        let rests = t.status == "finished" && now - t.changed_at >= rules::REST_MS;
+        let held = holds.iter().any(|h| h.agent.as_deref() == Some(&t.id));
+        if !rests || held || wanted(m, &home, &t, landed).await.is_some() {
+            return Ok(Some(t.name));
+        }
+    }
+    Ok(None)
 }
 
 /// The commit there and where it landed, or why the worktree stays.
@@ -109,7 +133,7 @@ async fn judge<M: Machine>(
     }
     let landed = m.landed(tree, &head).await?;
     if tree.outside {
-        if let Some(who) = m.used_by(tree).await? {
+        if let Some(who) = used_by(m, tree, &holds, &landed, now).await? {
             return Err(format!("{who} may be using it"));
         }
     }

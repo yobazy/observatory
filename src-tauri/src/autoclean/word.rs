@@ -5,7 +5,7 @@ use crate::codex_log;
 use crate::health::context::is_limit_text;
 use crate::turns::typed_prompt;
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
@@ -39,8 +39,9 @@ struct Reading {
     /// When it set itself to go on (ms); far off for one with no end.
     wakes: Option<i64>,
     crons: i64,
-    /// Jobs it left running in the background and hasn't heard the end of.
-    jobs: HashSet<String>,
+    /// Jobs it left running in the background and hasn't heard the end of, by
+    /// the call that started each, with the job's own id once it's known.
+    jobs: HashMap<String, String>,
 }
 
 fn text(v: &Value, key: &str) -> String {
@@ -69,14 +70,32 @@ fn local_command(content: &Value) -> bool {
         .any(|p| t.starts_with(p))
 }
 
-/// The tool calls a job's news says have ended: it has their status, which
-/// what a watch sends as it goes doesn't.
+/// The jobs its news says have ended, by their calls and their own ids: it has
+/// their status, which what a watch sends as it goes doesn't.
 fn ended(raw: &str) -> Vec<&str> {
     raw.split("<task-notification>")
         .skip(1)
         .filter(|n| n.contains("<status>"))
-        .filter_map(|n| Some(n.split_once("<tool-use-id>")?.1.split_once('<')?.0))
+        .flat_map(|n| {
+            ["<tool-use-id>", "<task-id>"]
+                .into_iter()
+                .filter_map(move |k| Some(n.split_once(k)?.1.split_once('<')?.0))
+        })
         .collect()
+}
+
+/// The job a tool's result says goes on in the background: a command, asked
+/// for or moved there at its time limit or by you, an agent or a workflow, or
+/// an agent that had ended and was sent a message.
+fn goes_on(result: &Value) -> Option<String> {
+    let id = |k: &str| Some(text(result, k)).filter(|t| !t.is_empty());
+    let launched = text(result, "status") == "async_launched";
+    id("backgroundTaskId")
+        .or_else(|| id("resumedAgentId"))
+        .or_else(|| {
+            let own = id("agentId").or_else(|| id("taskId"));
+            launched.then(|| own.unwrap_or_default())
+        })
 }
 
 fn at(l: &Value) -> i64 {
@@ -102,8 +121,12 @@ impl Reading {
             let result = blocks(content)
                 .iter()
                 .any(|b| text(b, "type") == "tool_result");
-            for id in ended(raw).into_iter().filter(|_| !result) {
-                self.jobs.remove(id);
+            if !result {
+                self.over(&ended(raw));
+            }
+            let call = content.pointer("/0/tool_use_id").and_then(Value::as_str);
+            if let (Some(call), Some(job)) = (call, l.get("toolUseResult").and_then(goes_on)) {
+                self.jobs.insert(call.into(), job);
             }
         }
         match text(&l, "type").as_str() {
@@ -116,6 +139,11 @@ impl Reading {
             "assistant" => self.assistant(content, is("isApiErrorMessage"), &l),
             _ => {}
         }
+    }
+
+    fn over(&mut self, ids: &[&str]) {
+        self.jobs
+            .retain(|call, job| !ids.contains(&call.as_str()) && !ids.contains(&job.as_str()));
     }
 
     fn user(&mut self, content: &Value, meta: bool, at: i64) {
@@ -191,11 +219,18 @@ impl Reading {
                             self.wakes = (!yes("stop")).then(|| at(l) + wait);
                         }
                         "Monitor" if yes("persistent") => self.wakes = Some(i64::MAX),
-                        "Monitor" => drop(self.jobs.insert(text(b, "id"))),
+                        "Monitor" => drop(self.jobs.insert(text(b, "id"), String::new())),
+                        "TaskStop" | "KillShell" => {
+                            let id = ["task_id", "shell_id"].map(|k| text(input, k));
+                            let id: Vec<&str> = id.iter().map(String::as_str).collect();
+                            self.over(
+                                &id.into_iter().filter(|i| !i.is_empty()).collect::<Vec<_>>(),
+                            );
+                        }
                         "CronCreate" => self.crons += 1,
                         "CronDelete" => self.crons = (self.crons - 1).max(0),
                         _ if yes("run_in_background") => {
-                            self.jobs.insert(text(b, "id"));
+                            self.jobs.insert(text(b, "id"), String::new());
                         }
                         _ => {}
                     }

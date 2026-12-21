@@ -369,7 +369,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "cleanup_check" => ok(cleanup::cleanup_check(
             arg(a, "path")?,
             arg(a, "repo")?,
-            arg(a, "auto").unwrap_or_default(),
+            arg(a, "auto")?,
             arg(a, "anyLocalFiles")?,
             arg(a, "head")?,
             arg(a, "merged")?,

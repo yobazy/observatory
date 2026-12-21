@@ -2,7 +2,7 @@ use super::context::{context_of, Scan, ThreadContext};
 use super::lease::{holder, Lease, Role};
 use super::plan::{self, Thread};
 use super::rules::{compaction_due, compaction_verdict, IdleFacts, Screen, Verdict, MINUTE};
-use super::screen::{limit_line, prompt_now, prompt_state};
+use super::screen::{limit_line, prompt_now, prompt_state, Tail};
 use super::store::{self, Store};
 use std::io::Write;
 use std::path::PathBuf;
@@ -352,26 +352,51 @@ fn the_input_box_reads_empty_behind_its_faint_placeholder_and_full_with_a_draft(
     assert_eq!(prompt_state(b"$ ls\r\nREADME.md\r\n"), Screen::Unknown);
 }
 
+fn screen(data: &[u8]) -> Screen {
+    // The size the fixtures were recorded at.
+    prompt_now(&Tail {
+        cols: 110,
+        rows: 40,
+        data: data.to_vec(),
+    })
+}
+
 /// Claude Code 2.1.353 colours its screen with `38;2;r;g;b`, whose 2 is not
 /// "faint": read as one, everything after the first grey word goes unseen,
 /// the input box with it. Mail is pointed to by the reading that knows.
 #[test]
 fn a_true_colour_before_the_input_box_doesnt_hide_it() {
-    let turn_over = "\x1b[38;2;168;168;168m✻\x1b[3GSautéed for 11s · done 5:00 AM\r\x1b[13B\x1b[39m\x1b[K\r\x1b[3B❯\u{a0}\r\x1b[38C\x1b[2B\x1b[K";
-    assert_eq!(prompt_now(turn_over.as_bytes()), Screen::Idle);
-    let fresh = "\x1b[38;2;136;136;136m────\r\x1b[1B\x1b[39m❯\u{a0}\x1b[2mTry \"how do I log an error?\"\r\x1b[1B\x1b[22m\x1b[38;2;136;136;136m────";
-    assert_eq!(prompt_now(fresh.as_bytes()), Screen::Idle);
-    let draft = "\x1b[38;2;168;168;168mRan 1 shell command\x1b[39m\r\x1b[3B❯\u{a0}fix the footer";
-    assert_eq!(prompt_now(draft.as_bytes()), Screen::Draft);
+    let turn_over = "\x1b[H\x1b[38;2;168;168;168m✻\x1b[3GSautéed for 11s · done 5:00 AM\r\x1b[13B\x1b[39m\x1b[K\r\x1b[3B❯\u{a0}\r\x1b[38C\x1b[2B\x1b[K";
+    assert_eq!(screen(turn_over.as_bytes()), Screen::Idle);
+    let fresh = "\x1b[H\x1b[38;2;136;136;136m────\r\x1b[1B\x1b[39m❯\u{a0}\x1b[2mTry \"how do I log an error?\"\r\x1b[1B\x1b[22m\x1b[38;2;136;136;136m────";
+    assert_eq!(screen(fresh.as_bytes()), Screen::Idle);
+    let draft =
+        "\x1b[H\x1b[38;2;168;168;168mRan 1 shell command\x1b[39m\r\x1b[3B❯\u{a0}fix the footer";
+    assert_eq!(screen(draft.as_bytes()), Screen::Draft);
     // A 256-colour code's 2 isn't faint either, and a real faint still is.
-    assert_eq!(
-        prompt_now("\x1b[38;5;2m──\r\n> typed".as_bytes()),
-        Screen::Draft
-    );
-    assert_eq!(
-        prompt_now("\x1b[1;2m──\r\n\x1b[22m> ".as_bytes()),
-        Screen::Idle
-    );
+    let typed = "\x1b[38;5;2m──\r\n> typed".as_bytes();
+    assert_eq!(screen(typed), Screen::Draft);
+    let empty = "\x1b[1;2m──\r\n\x1b[22m> ".as_bytes();
+    assert_eq!(screen(empty), Screen::Idle);
+}
+
+/// Recorded from Claude Code 2.1.354 and codex 0.178.0: "please dont delete"
+/// typed and left there. Each draws only the letters as they come.
+#[test]
+fn words_typed_and_left_are_seen_though_only_their_letters_were_drawn() {
+    let empty = include_bytes!("fixtures/claude-empty.raw");
+    assert_eq!(screen(empty), Screen::Idle);
+    let typed = include_bytes!("fixtures/claude-typed.raw");
+    assert_eq!(screen(typed), Screen::Draft);
+    let codex = include_bytes!("fixtures/codex-typed.raw");
+    assert_eq!(screen(codex), Screen::Draft);
+    // The same before the first letter came.
+    let first = codex.windows(8).position(|w| w == b"\x1b[37;3Hp");
+    assert_eq!(screen(&codex[..first.unwrap()]), Screen::Idle);
+    // A first line left empty, with words on the next.
+    let below = [&empty[..], b"\x1b[39;3Hand then the footer"].concat();
+    assert_eq!(screen(&below), Screen::Draft);
+    assert_eq!(screen(b"$ ls\r\nREADME.md\r\n"), Screen::Unknown);
 }
 
 #[test]

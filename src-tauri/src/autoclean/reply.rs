@@ -41,6 +41,16 @@ const ASKING: &[&str] = &[
     "keep this worktree",
     "keep the worktree",
     "from this worktree",
+    "leave this worktree",
+    "leave the worktree",
+    "don't remove",
+    "do not remove",
+    "don't delete",
+    "do not delete",
+    "remove it only",
+    "only remove it",
+    "still need this worktree",
+    "still needs this worktree",
 ];
 
 /// All the words a line that only waits for a merge is made of.
@@ -367,13 +377,13 @@ fn asks(text: &str, merged: &[u64], last: bool) -> Option<&'static str> {
 /// with nothing in the way, a reviewer's pass as its last word, or only its
 /// own merge to wait for. Asked once
 /// `asks` has found nothing in it, which any other status would be.
-fn says_done(reply: &str) -> bool {
+fn says_done(reply: &str, merged: &[u64]) -> bool {
     let lines = prose(reply);
     let last = lines.iter().rfind(|l| !l.trim().is_empty());
     last.is_some_and(|l| plain(&l.replace("**", "")) == "VERDICT: PASS")
         || lines
             .iter()
-            .any(|l| safe(l) || report(l).is_some() || l.contains(['🟠', '🔴', '🟡']))
+            .any(|l| safe(l, merged) || report(l).is_some() || l.contains(['🟠', '🔴', '🟡']))
 }
 
 /// What the thread still wants from you, or none. `merged`: the pull requests
@@ -384,17 +394,17 @@ pub fn open_question(w: &Word, merged: &[u64]) -> Option<String> {
     if let Some(why) = asks(&w.reply, merged, true).or_else(before) {
         return Some(why.into());
     }
-    if !says_done(&w.reply) {
+    if !says_done(&w.reply, merged) {
         return Some("didn't say it's done with".into());
     }
     // One that says it's safe to close has moved past what was asked before.
-    if prose(&w.reply).iter().any(|l| safe(l)) {
+    if prose(&w.reply).iter().any(|l| safe(l, merged)) {
         return None;
     }
     let since = w
         .earlier
         .iter()
-        .rposition(|(r, _)| r.lines().any(safe))
+        .rposition(|(r, _)| r.lines().any(|l| safe(l, merged)))
         .map_or(0, |i| i + 1);
     w.earlier[since..]
         .iter()
@@ -402,8 +412,29 @@ pub fn open_question(w: &Word, merged: &[u64]) -> Option<String> {
         .then(|| "asked you to choose earlier, and you haven't".into())
 }
 
-fn safe(line: &str) -> bool {
-    line.contains("Safe to close") && line.contains('✅')
+/// The verdict itself, "✅ Safe to close. The rest": its line starts with it,
+/// and doesn't go on to say when, or what's left.
+fn safe(line: &str, merged: &[u64]) -> bool {
+    let line = plain(line);
+    let Some(rest) = line
+        .strip_prefix('✅')
+        .map(|r| r.trim_start_matches(['\u{fe0f}', ' ']))
+        .and_then(|r| r.strip_prefix("Safe to close"))
+    else {
+        return false;
+    };
+    const NOT_YET: &[&str] = &[
+        "after", "until", "till", "once", "when", "if", "unless", "except", "but", "not", "yet",
+        "leave", "before", "as", "keep",
+    ];
+    let on = rest.trim_start();
+    let stops = on.is_empty() || on.starts_with(|c: char| !c.is_alphanumeric());
+    // The sentence it's in: what comes after is judged as any other.
+    let own = on.trim_start_matches(|c: char| !c.is_alphanumeric());
+    let own = if on.starts_with('.') { "" } else { own };
+    let own = own.split(". ").next().unwrap_or("");
+    let later = words(own).iter().any(|w| NOT_YET.contains(&w.as_str()));
+    (stops && !later) || only_merge(own, merged)
 }
 
 /// "2 A", "1a, 3 B", or a letter alone.

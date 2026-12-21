@@ -57,6 +57,9 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 # encryption, and the local time for quiet hours. Both already in the build.
 ring = "0.17"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# Whether words are typed in a terminal and not sent (health/screen.rs): what
+# the screen shows, as nebula itself works it out.
+vt100 = "0.16"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
