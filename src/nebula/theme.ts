@@ -107,7 +107,7 @@ export interface DesktopPrefs
   /** Projects in the order dragged into, by repo path (`organize.ts`);
    *  any not listed follow in the daemon's order. */
   projectOrder?: string[];
-  /** Where a preview opens: over the terminal (unset) or beside it. */
+  /** Where a preview opens: unset puts desktop pictures beside the thread and other files over it. */
   previewPlacement?: "over" | "beside";
   /** The Read view's text size; medium when unset. */
   readerText?: "small" | "large";

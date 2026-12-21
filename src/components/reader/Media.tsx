@@ -1,5 +1,6 @@
 // What a reply shows besides its words: its pictures and videos, and a card
 // for the link under the pointer.
+import { PreviewImage } from "../PreviewImage";
 import { useContext, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../../nebula/client";
@@ -50,7 +51,7 @@ export function Pictures({
         {two.map((p, i) => (
           <figure key={p!.path}>
             <button className="rd-pic" onClick={() => open(p!)} title={`Open ${p!.path}`}>
-              <img src={src(p!)} alt={i ? "After" : "Before"} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+              <PreviewImage src={src(p!)} alt={i ? "After" : "Before"} />
             </button>
             <figcaption>{i ? "After" : "Before"}</figcaption>
           </figure>
@@ -61,7 +62,7 @@ export function Pictures({
     <div className={`rd-pics${small ? " is-small" : ""}`}>
       {ready.map((p) => (
         <button key={p.path} className="rd-pic" onClick={() => open(p)} title={`Open ${p.path}`}>
-          <img src={src(p)} alt={baseName(p.path)} onError={(e) => (e.currentTarget.closest(".rd-pic") as HTMLElement).remove()} />
+          <PreviewImage src={src(p)} alt={baseName(p.path)} />
         </button>
       ))}
     </div>

@@ -38,6 +38,13 @@ export interface PreviewState {
   active: number;
 }
 
+/** Keep Reader visible for desktop images unless the user chose a placement. */
+export function besideThread(preview: PreviewState | null, placement?: "over" | "beside"): boolean {
+  if (!preview) return false;
+  if (placement) return placement === "beside";
+  return !IS_WEB && preview.files[preview.active]?.kind === "image";
+}
+
 const tilde = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
 export const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 export const dirName = (path: string) => tilde(path.slice(0, path.lastIndexOf("/")) || "/");
