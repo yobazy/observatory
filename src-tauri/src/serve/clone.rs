@@ -40,7 +40,9 @@ fn clone_into(input: &str, parent: &Path) -> Result<PathBuf, String> {
 
 /// The URL a checkout's `origin` is set to, as written in its config (not
 /// rewritten by an `insteadOf`), so the phone can group one project across
-/// machines. None when there's no origin, or `path` isn't a checkout.
+/// machines, and so the Mac's Clone on pc can clone it from there. None when
+/// there's no origin, or `path` isn't a checkout.
+#[tauri::command]
 pub async fn git_origin(path: PathBuf) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || origin_of(&path))
         .await

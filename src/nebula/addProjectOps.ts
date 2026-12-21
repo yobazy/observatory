@@ -45,7 +45,7 @@ export type BrowseResult =
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-function inspectOn(machine: string | null, path: string): Promise<Folder> {
+export function inspectOn(machine: string | null, path: string): Promise<Folder> {
   return machine ? invokeOn<Folder>(machine, "inspect_folder", { path }) : inspectFolder(path);
 }
 

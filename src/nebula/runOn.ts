@@ -130,16 +130,23 @@ export function cloneFolder(theirRepos: string[], home: string | null, name: str
   return best && name ? `${best}/${name}` : null;
 }
 
-/** A word for a POSIX shell: as it is when it's plain, else in single quotes. */
-export function shellWord(s: string): string {
-  return /^[A-Za-z0-9_./~:@%+=-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
+/** What another machine can clone the project from: its origin, when that's
+ *  an address (`https://…`, `ssh://…`, `git@host:path`) rather than a folder
+ *  only its own machine has. Null when there's nothing to clone from. */
+export function cloneFrom(origin: string | null | undefined): string | null {
+  const o = origin?.trim();
+  if (!o || o.startsWith("-")) return null;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(o)) return /^file:/i.test(o) ? null : o;
+  return /^[^/:\s]+:[^/]/.test(o) && !/^[A-Za-z]:[\\/]/.test(o) ? o : null;
 }
 
-/** The command that clones the project into `folder`: `gh repo clone` for a
- *  GitHub repo (it uses that machine's own gh login), else `git clone` with
- *  the address left for you to fill in. */
-export function cloneCommand(slug: string | null, folder: string): string {
-  return slug ? `gh repo clone ${shellWord(slug)} ${shellWord(folder)}` : `git clone <origin address> ${shellWord(folder)}`;
+/** The origin as a person reads it: host and path, no scheme, user or .git. */
+export function originLabel(url: string): string {
+  return url
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+    .replace(/^[^@/]+@/, "")
+    .replace(/^([^/:]+):(?!\d)/, "$1/")
+    .replace(/\.git\/?$/, "");
 }
 
 /** Whether to suggest push after turn: the project is on more than one
