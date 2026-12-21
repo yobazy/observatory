@@ -8,7 +8,7 @@ import { LINE_PREFIX } from "./lead";
 import { adoptAsks, leadActs } from "./leadActions";
 import { rulesOwed, rulesTold, showHeld } from "./leadDeskStore";
 import { type Mine, addAsks, addHeld, answerDone, answerOnce, BEAT_MS, change, claim, keepOn, LEASE_MS, newRecord, sentHeld, settle, take, takeHeld, tellOnce, tidy, turnId, type Asked, type Doing, type LeadRecord, type RecordIo } from "./leadRecord";
-import type { Acted } from "./leadTurns";
+import type { Acted, ToAct } from "./leadTurns";
 import { MAX_HELD } from "./leadWake";
 import { getState } from "./store";
 
@@ -101,11 +101,11 @@ export function keepLead(leadId: string, then: () => void, tooOld: () => void, o
 
 /** Claim what `of` finds to carry out in the record as it is now, before any
  *  of it runs. Null when there's nothing, or it isn't this copy's to do. */
-export async function claimTurn<T extends Acted>(leadId: string, of: (r: LeadRecord) => T | null, names: (t: T) => string[]): Promise<T | null> {
+export async function claimTurn<T extends ToAct>(leadId: string, of: (r: LeadRecord) => T | null, names: (t: T) => string[]): Promise<T | null> {
   let got: T | null = null;
   const went = await update(leadId, (r, now) => {
     got = of(r);
-    return got && claim(r, ME, now, { n: got.n, at: got.at, session: got.session }, names(got));
+    return got && claim(r, ME, now, got, names(got));
   });
   return went ? got : null;
 }
