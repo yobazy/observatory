@@ -577,7 +577,9 @@ observatory team list
   you work with. Read with: … team check", and only when the thread's turn has been over for two
   seconds and, for Claude Code and Codex, its input box is empty. Cursor, Pi and OpenCode have no
   box the app can read, so there it goes by the status alone. A thread asleep is woken for it. One
-  told three times that still hasn't read is told on to the sender.
+  told three times that still hasn't read is told on to the sender, and so is one that sat idle
+  for ten minutes with something typed in its box, so it couldn't be told. In the Read view the
+  typed line shows as Observatory's note, not as a message of yours.
 - **Nobody waits on a thread that went quiet.** A teammate whose turn ends, or whose CLI quits,
   without `done`, and with no question out or teammate of its own at work, is told on to its
   starter after ten seconds, once, with how to read where it got to. So is one held at its CLI's
@@ -601,8 +603,9 @@ observatory team list
   the brief and the skill both say it can't approve what you'd have to approve.
 - **In the app**, `team_read` gives a thread's team to the roster over its reply box, from the
   machine the thread runs on.
-- **Not tried yet** with the real CLIs: the round trip is proven in the sandbox with its stand-in
-  agent (docs/DEVELOPING.md).
+- **Tried with** Claude Code 2.1.353 on both ends, in a sandbox: the skill is picked up, the brief
+  arrives as the teammate's first prompt, and questions, answers and results go round. Codex,
+  Cursor, Pi and OpenCode as teammates are untried.
 
 ## n8n pipelines (S148)
 

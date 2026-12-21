@@ -172,7 +172,7 @@ impl Watcher {
             t.remove(&req_id);
         }
         match got.and_then(Result::ok).flatten() {
-            Some(bytes) => screen::prompt_state(&bytes),
+            Some(bytes) => screen::prompt_now(&bytes),
             None => Screen::Unknown,
         }
     }
