@@ -121,6 +121,8 @@ export function FromField({ from }: { from: From }) {
     setOpen(false);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // ⌘↵ starts the task from here too (LaunchDialog.tsx).
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) return;
     if (!open && (e.key === "ArrowDown" || e.key === "Enter")) {
       e.preventDefault();
       setOpen(true);

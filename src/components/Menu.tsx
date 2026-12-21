@@ -15,6 +15,11 @@ export interface MenuItem {
   keys?: string;
   /** A checkbox item: shown with a tick when on. */
   checked?: boolean;
+  /** With `checked`: one of a set where picking it unticks the others. The
+   *  menu opens on the one that's on (New task's run line). */
+  radio?: boolean;
+  /** What picking it means, in a fainter line under its label. */
+  hint?: string;
 }
 
 type MenuProps = { items: MenuItem[]; x: number; y: number; label: string; onClose: () => void };
@@ -64,7 +69,7 @@ function PopoverMenu({
 }: MenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ left: x, top: y });
-  const [hover, setHover] = useState(0);
+  const [hover, setHover] = useState(() => Math.max(0, items.findIndex((i) => i.radio && i.checked)));
   useExit(menu, "menu", MENU_EXIT);
   // What had the focus: a menu opened from another menu's item gives it
   // back to what opened that one. Its row (band, list item) stands in if it
@@ -164,7 +169,7 @@ function PopoverMenu({
         <div key={item.label} role="none">
           {item.separated && <div className="menu-rule" role="separator" />}
           <button
-            role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+            role={item.checked === undefined ? "menuitem" : item.radio ? "menuitemradio" : "menuitemcheckbox"}
             aria-checked={item.checked}
             tabIndex={-1}
             className={`menu-item${i === hover ? " is-hover" : ""}${item.destructive ? " is-destructive" : ""}`}
@@ -174,6 +179,7 @@ function PopoverMenu({
             {item.checked !== undefined && <span className="menu-tick" aria-hidden>{item.checked ? "✓" : ""}</span>}
             {item.label}
             {item.keys && <kbd className="menu-keys">{item.keys}</kbd>}
+            {item.hint && <span className="menu-hint">{item.hint}</span>}
           </button>
         </div>
       ))}
