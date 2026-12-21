@@ -7,7 +7,8 @@ import { isPreview, readSettings } from "./client";
 import { HARNESSES } from "./actions";
 import { LAUNCH } from "./launch";
 import { KIND_LABEL, settingsStem } from "./status";
-import { CLAUDE_MODELS, effortLabel } from "./stripMenus";
+import { CLAUDE_MODELS } from "./modelCatalog";
+import { effortLabel } from "./stripMenus";
 
 export type Settings = Record<string, unknown>;
 

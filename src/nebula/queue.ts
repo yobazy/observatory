@@ -11,6 +11,7 @@ import { findQuestion, readScreen } from "./screen";
 import { trackedCommand } from "./command";
 import * as gate from "./queuegate";
 import { moveQueued } from "./steer";
+import { changeIn } from "./stripMenus";
 import { endRun, startRun } from "./shellruns";
 import { flash, getState, setState } from "./store";
 import { isReport, promptKeys } from "./typed";
@@ -134,22 +135,34 @@ async function deliverGuarded(a: Agent, text: string) {
   await sendInput(session, "\r");
 }
 
+let typed: (agent: Agent, text: string) => Promise<void> = async () => {};
+
+/** Called after each prompt this file types, and waited for before the next
+ *  goes to that thread: a model switch has a question to answer first
+ *  (stripSwitch.ts). */
+export function onTyped(fn: typeof typed) {
+  typed = fn;
+}
+
 async function type(agent: Agent, text: string, select: boolean, guarded = false) {
   sending.set(agent.id, Date.now());
   // Stamped before typing: a turn that starts and ends before followUp
   // returns still counts as after it.
   const before = lastSent.get(agent.id);
   lastSent.set(agent.id, Date.now());
+  const unsent = () => void (before === undefined ? lastSent.delete(agent.id) : lastSent.set(agent.id, before));
   const command = trackedCommand(agent.kind, text);
   const run = command === null ? null : startRun(agent.id, command);
   try {
     // Mid-turn, into a live agent: watching for a prompt coming up.
     if (guarded && agent.alive) await deliverGuarded(agent, text);
     else await followUp(agent, text, { select });
+    await typed(agent, text);
+    // A model or effort switch starts no turn, so nothing waits for one.
+    if (changeIn(text)) unsent();
   } catch (e) {
     if (run) endRun(agent.id, run);
-    if (before === undefined) lastSent.delete(agent.id);
-    else lastSent.set(agent.id, before);
+    unsent();
     throw e;
   } finally {
     sending.delete(agent.id);
