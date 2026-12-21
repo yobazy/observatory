@@ -22,6 +22,8 @@ use std::path::{Path, PathBuf};
 const REGENERABLE: &[&str] = &[
     "node_modules",
     "dist",
+    "dist-web",
+    ".expo",
     "build",
     "target",
     ".venv",

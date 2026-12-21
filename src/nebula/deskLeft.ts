@@ -27,6 +27,8 @@ export interface LeftRow {
   /** What it left, in plain words. */
   why: string;
   does: Does | null;
+  /** Why its machine keeps it, though its work has landed (S160). */
+  stays?: string;
   /** When it was last touched, ms; 0 when that isn't known. */
   at: number;
 }
@@ -51,6 +53,8 @@ export interface LeftInput {
   /** Whether the machine a thread or worktree is on can be reached: one that
    *  can't shows its threads cut off, and they may be fine. */
   reachable: (id: string) => boolean;
+  /** Why a worktree's own machine keeps it, when it has said. */
+  kept?: (id: string) => string | null;
   now: number;
 }
 
@@ -134,7 +138,8 @@ export function leftRows(i: LeftInput): LeftRow[] {
     const at = Math.max(rested, (g?.lastCommit?.time ?? 0) * 1000);
     if (i.now - Math.max(at, ulidMs(wt.id) ?? 0) < HOUR || (!done && i.now - rested < DAY)) continue;
     const left = leftWhy(wt, git, pr, !threads.length ? "no thread on it" : threads.every((t) => t.status === "finished") ? "its thread has finished" : threads.every((t) => t.status === "fresh") ? "its thread never started" : "its thread has stopped");
-    if (left) out.push({ key: wt.id, lane: "left", worktree: wt.id, agent: null, title: isDetached(wt) ? worktreeName(wt) : branchLabel(wt.branch), ...left, at });
+    const stays = left?.does === "remove" ? i.kept?.(wt.id) : null;
+    if (left) out.push({ key: wt.id, lane: "left", worktree: wt.id, agent: null, title: isDetached(wt) ? worktreeName(wt) : branchLabel(wt.branch), ...left, ...(stays ? { stays } : {}), at });
   }
   return out.sort((a, b) => b.at - a.at);
 }

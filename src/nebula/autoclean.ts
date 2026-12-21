@@ -1,9 +1,8 @@
-// Which worktrees are done with, so their threads and worktree can go without
-// a click: once a branch's PR has merged at the commit checked out and every
-// thread there has stopped, nothing in the worktree is left to lose. Began
-// with moment tasks (moments.ts), whose reviewer merges their PR; now any
-// branch. Pure, so its tests run under Node; prs.ts acts on it, after
-// cleanup.rs's own git checks (cleanupRunner.ts, gitKeeps).
+// Which worktrees are done with by what the app sees: the branch's PR has
+// merged at the commit checked out and every thread there has stopped. Each
+// machine removes its own (S160, src-tauri autoclean/); prs.ts goes by this
+// for the ones that have to stay, whose build output can go. Pure, so its
+// tests run under Node.
 import type { State } from "./store";
 
 /** What `cleanable` reads of the app's state. */
@@ -12,9 +11,8 @@ export type CleanState = Pick<State, "loaded" | "worktrees" | "agents" | "select
   pinned?: Record<string, string[]>;
 };
 
-/** How long a thread has stopped before its worktree goes, so its last reply
- *  can still be read as it lands. */
-export const GRACE_MS = 60_000;
+/** How long a thread has stopped before its worktree is done with. */
+export const GRACE_MS = 30 * 60_000;
 
 /** Whether `head` is what the PR merged: its own commit, or that commit
  *  rebased with nothing added. */
@@ -25,7 +23,7 @@ export function holdsPrWork(pr: { headOid: string; rebasedHead?: string }, head:
 const STOPPED = new Set(["finished", "terminated", "disconnected"]);
 
 /** Worktrees whose PR merged what's checked out, with nothing uncommitted,
- *  every thread stopped a minute or more, none pinned, and none of them the
+ *  every thread stopped half an hour or more, none pinned, and none of them the
  *  one open in front of you (`watching`). New files aren't counted here: the
  *  app's own are in every worktree, and cleanup.rs asks git which are yours. */
 export function cleanable(s: CleanState, now: number, watching: boolean): string[] {

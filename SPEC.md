@@ -2345,3 +2345,28 @@ Acceptance criteria:
 - Given the demo project, then the desk reads calmly in dark, light and a narrow window, and each action does what it says (screenshots, `docs/pr-shots/1219-desk-left`).
 
 Status: in review
+
+### S160: Merged worktrees clean themselves up, on every machine
+Type: feature · Risk: high (removes worktrees and archives threads unattended) · Blocked by: S85, S154
+As a user, I want a merged change's threads and worktree to go by themselves on whichever machine they're on, so that finished work doesn't pile up on pc while my Mac is closed.
+
+Decided 2026-12-21, in these words: "Yes, clean up by itself: once a moment's change has merged and its threads have been quiet for 30 minutes, both threads are archived and the worktree is removed. Anything with unsaved work, a pinned thread or an unanswered question stays."
+
+Notes:
+- Each machine cleans itself (`src-tauri/src/autoclean/`): `observatory serve` does it with the apps closed, the desktop app where no serve runs, and a lease (health/lease.rs) keeps it to one process per nebula daemon, across the installed app, Dev and Live. It replaces the app's own one-minute clean up, which reached only its own machine.
+- Merged means what #448 made it mean: the commit checked out is in the default branch or in a merged pull request, by GitHub. A worktree where nothing was ever committed merged nothing, so it stays.
+- Pins, flags, drafts and queued messages live in the apps. Each app tells every machine what it holds there (`autocleanNote.ts`, the phone too), and the machine keeps the last word it got, so a pin on the Mac still holds with the Mac closed. Until a desktop app has told a machine, nothing goes there.
+- The last reply is read for a question. In doubt it stays: any question mark, lettered choices, "Needs you" with something in it, an orange or red dot, a blocked report. The one thing that doesn't count is waiting for its own pull request to merge.
+- Never force: git is asked without it, and a branch goes only while its tip is the commit that landed.
+- nebula drops a worktree's threads from its list with the worktree. Their conversations stay on disk, and the log names each thread and its session.
+
+Acceptance criteria:
+- Given a merged worktree whose threads all finished 30 minutes ago, then its threads are archived, the worktree is removed without force and its branch goes, in that order (unit test on `tick()`).
+- Given any one of these, then it stays, with that reason: uncommitted changes, a commit newer than what merged, work not on GitHub, a file git ignores that the main checkout doesn't have, a commit left on no branch, a locked worktree, a pinned or flagged thread, a draft, a queued message, a thread that's working, open, stopped by an error or a usage limit, or waiting on an answer, a question in its last reply, and a log that can't be read (a unit test each).
+- Given a last reply that only waits for its own pull request to merge, then it goes; for another's, it stays (unit tests on `open_question()`).
+- Given a commit made after the check and before the removal, then nothing is removed and the threads come back (unit test).
+- Given two copies of the app, then one cleans (unit test). Given nebula goes away halfway, then the next look puts the threads back and starts over (unit test).
+- Given the main checkout, a worktree outside `<repo>-worktrees`, or the default branch, then it's never touched (unit tests on a real git repository).
+- Given Settings › Sessions, then each machine has its own switch, on unless turned off, with what went lately and why; a left-over worktree on a lead's desk says why it stays (screenshots).
+
+Status: in review

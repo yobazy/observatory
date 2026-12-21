@@ -120,6 +120,49 @@ fn look(path: &Path) -> Result<Landed, String> {
     })
 }
 
+/// Why the commit isn't known to have landed (leadLanded.ts
+/// `landedRefusal`), or the merged pull requests that have it: none when the
+/// default branch does without one.
+fn landed_in(f: &Landed, head: &str) -> Result<Vec<u64>, String> {
+    if f.head != head {
+        return Err("it has new commits since it was checked".into());
+    }
+    let commit = format!("its last commit ({})", &head[..head.len().min(7)]);
+    if !f.known {
+        return Err(format!("{commit} isn't on GitHub"));
+    }
+    let merged: Vec<u64> = f
+        .prs
+        .iter()
+        .filter(|p| p.holds && p.state == "MERGED")
+        .map(|p| p.number)
+        .collect();
+    if f.in_main || !merged.is_empty() {
+        return Ok(merged);
+    }
+    let held = f.prs.iter().find(|p| p.holds);
+    Err(match held {
+        Some(p) if p.state == "OPEN" => {
+            format!("{commit} is in #{}, which is still open", p.number)
+        }
+        Some(p) => format!(
+            "{commit} is in #{}, which was closed without merging",
+            p.number
+        ),
+        None => match f.prs.iter().find(|p| p.state == "MERGED") {
+            Some(p) => format!("{commit} isn't in what #{} merged", p.number),
+            None => format!("{commit} isn't in main or in a merged pull request"),
+        },
+    })
+}
+
+/// The merged pull requests that have `head`, the commit checked out at
+/// `path`, or why it isn't known to have landed (autoclean/).
+pub(crate) fn landed(path: &Path, head: &str) -> Result<Vec<u64>, String> {
+    let facts = look(path).map_err(|e| format!("GitHub couldn't be asked: {e}"))?;
+    landed_in(&facts, head)
+}
+
 /// What GitHub says of the commit checked out at `path`.
 #[tauri::command]
 pub async fn gh_worktree_landed(path: PathBuf) -> Result<Landed, String> {
@@ -184,6 +227,47 @@ mod tests {
         let by_name = vec![pr(12, "MERGED", "c9", "acme/shop")];
         let got = facts(&answer(json!(null), by_name), "c1", |_| Ok(true)).unwrap();
         assert!(!got.known && !got.in_main && !got.prs[0].holds);
+    }
+
+    #[test]
+    fn only_a_commit_main_or_a_merged_pr_has_counts_as_landed() {
+        let facts = |known, in_main, prs: &[(u64, &str, bool)]| Landed {
+            head: "c123456789".into(),
+            known,
+            in_main,
+            prs: prs
+                .iter()
+                .map(|&(number, state, holds)| Pr {
+                    number,
+                    state: state.into(),
+                    holds,
+                })
+                .collect(),
+        };
+        let ask = |f: Landed| landed_in(&f, "c123456789");
+        assert_eq!(
+            ask(facts(true, false, &[(12, "MERGED", true)])),
+            Ok(vec![12])
+        );
+        assert_eq!(ask(facts(true, true, &[])), Ok(vec![]));
+        let no = |f| ask(f).unwrap_err();
+        assert_eq!(
+            no(facts(false, true, &[(12, "MERGED", true)])),
+            "its last commit (c123456) isn't on GitHub"
+        );
+        assert_eq!(
+            no(facts(true, false, &[(12, "MERGED", false)])),
+            "its last commit (c123456) isn't in what #12 merged"
+        );
+        assert_eq!(
+            no(facts(true, false, &[(13, "OPEN", true)])),
+            "its last commit (c123456) is in #13, which is still open"
+        );
+        assert_eq!(
+            no(facts(true, false, &[(13, "CLOSED", true)])),
+            "its last commit (c123456) is in #13, which was closed without merging"
+        );
+        assert!(landed_in(&facts(true, true, &[]), "c2").is_err());
     }
 
     #[test]

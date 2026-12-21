@@ -13,6 +13,7 @@ import { AGENTS_HEAD, dataRows, loadSettings, MACHINE_ROWS, SESSIONS, TUI_APPEAR
 import { savePrefs } from "../nebula/theme";
 import { Shortcuts } from "./SettingsHotkeys";
 import { Updates } from "./SettingsUpdates";
+import { AutoClean } from "./SettingsAutoClean";
 import { ThreadsSettings } from "./SettingsThreads";
 import { Appearance } from "./SettingsAppearance";
 import { LeadsSettings } from "./SettingsLeads";
@@ -113,6 +114,7 @@ export function SettingsView() {
         <Group title="Worktrees">
           {rows(WORKTREES)}
           <CodeEditor />
+          <AutoClean />
           <WorktreeCleanup />
         </Group>
         <Drafting />

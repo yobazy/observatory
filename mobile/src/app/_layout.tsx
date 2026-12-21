@@ -6,6 +6,7 @@ import { View } from "react-native";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useAutocleanNote } from "@/nebula/autocleanNote";
 import { boot } from "@/nebula/boot";
 import { Toast } from "@/components/Toast";
 import { ThreadSettings } from "@/components/ThreadSettings";
@@ -22,6 +23,7 @@ const theme = {
 export default function Layout() {
   useMetricsNav();
   useStatusHaptics();
+  useAutocleanNote();
   useEffect(() => {
     void boot();
   }, []);

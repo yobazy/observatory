@@ -291,7 +291,7 @@ fn real(path: &Path) -> PathBuf {
 }
 
 /// The daemon's PID, from its own file.
-fn daemon_pid() -> Option<u32> {
+pub(crate) fn daemon_pid() -> Option<u32> {
     std::fs::read_to_string(nebula_core::paths::pidfile_path())
         .ok()?
         .trim()

@@ -35,7 +35,7 @@ test('a branch rebased after its PR merged is the same work; a new commit on it 
 test('not while a thread there is still going, or only just stopped', () => {
   assert.deepEqual(cleanable(state({ agents: { a: agent('a'), r: agent('r', { status: 'running' }) } }), now, false), []);
   assert.deepEqual(cleanable(state({ agents: { a: agent('a'), r: agent('r', { status: 'needs_feedback' }) } }), now, false), []);
-  assert.deepEqual(cleanable(state({ agents: { a: agent('a', { status_changed_at: now - 5_000 }) } }), now, false), []);
+  assert.deepEqual(cleanable(state({ agents: { a: agent('a', { status_changed_at: now - 29 * 60_000 }) } }), now, false), []);
   // An archived thread doesn't hold it up.
   assert.deepEqual(cleanable(state({ agents: { a: agent('a'), r: agent('r', { status: 'running', archived: true }) } }), now, false), ['w1']);
 });

@@ -24,7 +24,7 @@ mod commands;
 mod devices;
 mod files;
 mod folders;
-mod leads;
+pub(crate) mod leads;
 pub mod machines;
 mod metrics;
 mod n8n;
@@ -199,6 +199,11 @@ async fn serve(opts: Options) -> Result<(), String> {
     tokio::spawn(crate::spawn_on::run_endpoint());
     // This machine's threads working together: their mail (team/).
     tokio::spawn(crate::team::watch::run(crate::health::lease::Role::Serve));
+    // Its merged worktrees clean themselves up, with the laptop closed too
+    // (S160, autoclean/).
+    tokio::spawn(crate::autoclean::watch::run(
+        crate::health::lease::Role::Serve,
+    ));
     // This machine's n8n, read for the phone and pushed when it fails (S148).
     tokio::spawn(crate::n8n::poll::run());
     let app = App {

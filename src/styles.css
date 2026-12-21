@@ -17585,3 +17585,15 @@ button.status-row:focus-visible {
   align-self: center;
   line-height: 1;
 }
+.autoclean-machine + .autoclean-machine {
+  margin-top: 10px;
+}
+.autoclean-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.autoclean-machine .cleanup-list {
+  margin-top: 6px;
+}

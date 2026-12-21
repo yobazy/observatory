@@ -1,0 +1,156 @@
+//! What a machine's clean up keeps in one file: its switch, what each app
+//! holds threads for, what stays and why, what went, and the removal under
+//! way. One file per nebula daemon, in the installed app's folder whichever
+//! build this is, so every copy of the app on the machine goes by the same.
+
+use crate::health::lease;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+/// Removals kept in the log.
+const LOG: usize = 200;
+
+/// Something an app holds, by the thread, the worktree or its folder.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Hold {
+    pub agent: Option<String>,
+    pub worktree: Option<String>,
+    pub path: Option<String>,
+    /// "pinned", "flagged", "reminder", "draft", "queued", "lead", "note",
+    /// "open".
+    pub why: String,
+}
+
+/// A project's archive script, as its card in an app has it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Script {
+    pub repo: String,
+    pub command: Option<String>,
+    pub orca: bool,
+}
+
+/// All one app holds on this machine, as it last said.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Note {
+    /// The app's own id, so its next note takes this one's place.
+    pub client: String,
+    /// The desktop app (or its page in a browser), where threads are pinned.
+    pub desktop: bool,
+    pub holds: Vec<Hold>,
+    pub scripts: Vec<Script>,
+    /// When it came, by this machine's clock.
+    pub at: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Kept {
+    pub worktree: String,
+    pub path: String,
+    pub why: String,
+}
+
+/// A thread that went with its worktree. Its conversation stays on disk.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Gone {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub session: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Removed {
+    pub at: i64,
+    pub worktree: String,
+    pub path: String,
+    pub branch: String,
+    pub project: String,
+    /// The commit that was checked out.
+    pub head: String,
+    /// "#12 merged", or "it's all in main".
+    pub why: String,
+    pub threads: Vec<Gone>,
+    /// What else there is to say: "the branch stayed: …".
+    pub note: Option<String>,
+}
+
+/// A removal under way, written before its first step so that one cut off
+/// halfway can be put back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pending {
+    pub removed: Removed,
+    /// The threads it archives.
+    pub archived: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Store {
+    pub off: bool,
+    pub notes: Vec<Note>,
+    pub kept: Vec<Kept>,
+    pub log: Vec<Removed>,
+    pub pending: Vec<Pending>,
+}
+
+impl Store {
+    pub fn logged(&mut self, r: Removed) {
+        self.log.push(r);
+        let extra = self.log.len().saturating_sub(LOG);
+        self.log.drain(..extra);
+    }
+
+    /// Each app's last word takes the place of its one before. A page that
+    /// holds nothing and hasn't been back in a day is forgotten: every private
+    /// window is a new one.
+    pub fn noted(&mut self, note: Note) {
+        let since = note.at - 24 * 60 * 60_000;
+        self.notes.retain(|n| {
+            n.client != note.client
+                && (n.desktop || !n.holds.is_empty() || !n.scripts.is_empty() || n.at > since)
+        });
+        self.notes.push(note);
+    }
+}
+
+pub fn path(dir: &Path, key: &str) -> PathBuf {
+    dir.join(format!("autoclean-{key}.json"))
+}
+
+/// What the file holds; none yet is a fresh start. One that can't be made
+/// out is an error: it may well have said to leave things alone.
+pub fn read(path: &Path) -> Result<Store, String> {
+    match std::fs::read(path) {
+        Ok(text) => serde_json::from_slice(&text)
+            .map_err(|e| format!("{} can't be made out: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Store::default()),
+        Err(e) => Err(format!("Couldn't read {}: {e}", path.display())),
+    }
+}
+
+/// Change the file under its lock; written whole and renamed into place.
+pub fn change<T>(path: &Path, f: impl FnOnce(&mut Store) -> T) -> Result<T, String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    lease::exclusive(&path.with_extension("json.lock"), || {
+        let mut store = read(path)?;
+        let before = store.clone();
+        let out = f(&mut store);
+        if store != before {
+            let text = serde_json::to_string_pretty(&store).map_err(|e| e.to_string())?;
+            let tmp = path.with_extension("json.tmp");
+            std::fs::write(&tmp, text)
+                .and_then(|()| std::fs::rename(&tmp, path))
+                .map_err(|e| format!("Couldn't write {}: {e}", path.display()))?;
+        }
+        Ok(out)
+    })
+}
