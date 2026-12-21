@@ -2,6 +2,7 @@ mod activity;
 mod agent_cli;
 mod app_dirs;
 mod assistant;
+mod autoclean;
 mod automations;
 mod awake;
 mod board;
@@ -258,6 +259,9 @@ pub fn run() {
             tauri::async_runtime::spawn(spawn_on::run_endpoint());
             // Threads on this machine working together: their mail (team/).
             tauri::async_runtime::spawn(team::watch::run(health::lease::Role::App));
+            // Merged worktrees clean themselves up (autoclean/), unless a
+            // serve does it here.
+            tauri::async_runtime::spawn(autoclean::watch::run(health::lease::Role::App));
             Ok(())
         })
         .manage(daemon::DaemonState::default())
@@ -392,6 +396,9 @@ pub fn run() {
             sync::set_main_sync,
             sync::sync_move_commits,
             sync::sync_undo_move,
+            autoclean::autoclean_state,
+            autoclean::autoclean_set,
+            autoclean::autoclean_note,
             schedules::schedules_list,
             schedules::schedules_save,
             schedules::schedules_pause,

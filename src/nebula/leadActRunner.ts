@@ -32,7 +32,6 @@ import {
 import { clearClaim, endedHere, holdLines, noteEnded, shareAsks, stillMine } from "./leadBook";
 import { noteDid } from "./leadDeskStore";
 import type { Doing } from "./leadRecord";
-import { landedRefusal, type LandedFacts } from "./leadLanded";
 import { levelOf } from "./leadLevel";
 import { askableForLead, mergeForLead } from "./leadMergeRunner";
 import { archiveChecks, archiveForLead, fileReport, observatoryLead, threadsFor } from "./leadReportRunner";
@@ -92,17 +91,20 @@ function worktreeAt(projectId: string, where: string) {
   return wt;
 }
 
+const OLDER = "the project's machine runs an older Observatory that can't check GitHub for its work; tell the user to update it there";
+
 /** Ask GitHub whether a worktree's work has landed; the commit it was asked
  *  about, or throws with why not. */
 async function landed(projectId: string, where: string): Promise<string> {
   const wt = worktreeAt(projectId, where);
   if (isPreview()) throw new Error("its PR hasn't merged");
-  const facts = await invoke<LandedFacts>("gh_worktree_landed", { path: wt.path }).catch((e) => {
-    throw new Error(/not available on the web yet/.test(errText(e)) ? "the project's machine runs an older Observatory that can't check GitHub for its work; tell the user to update it there" : `couldn't check whether its work has merged: ${errText(e)}`);
+  const got = await invoke<{ head: string; refusal?: string | null }>("gh_worktree_landed", { path: wt.path }).catch((e) => {
+    throw new Error(/not available on the web yet/.test(errText(e)) ? OLDER : `couldn't check whether its work has merged: ${errText(e)}`);
   });
-  const why = landedRefusal(facts);
-  if (why) throw new Error(why);
-  return facts.head;
+  // The machine decides (gh/landed.rs), as it does for its own clean up; one from before it did only gave the facts.
+  if (got.refusal === undefined) throw new Error(OLDER);
+  if (got.refusal) throw new Error(got.refusal);
+  return got.head;
 }
 
 /** Remove a worktree whose work landed at `head` (asked of GitHub; unset:

@@ -4,7 +4,6 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, onAgentStatus, request } from "./client";
-import { cleanable } from "./autoclean";
 import { isDetached } from "./branches";
 import { runArchive } from "./workspaceHooks";
 import { flash, getState, projectWorktrees, setState, subscribe } from "./store";
@@ -95,7 +94,6 @@ export function usePrPolling() {
       return s.selectedProject ? projectWorktrees(s, s.selectedProject).map((w) => w.id) : [];
     };
     const tick = setInterval(() => {
-      autoClean();
       void import("./cleanupRunner").then((m) => m.runCleanup());
       if (document.hidden) return;
       if (document.hasFocus()) void refreshPrs(selected(), FAST_MS - 5_000);
@@ -268,34 +266,6 @@ export async function cleanUp(
     return;
   }
   flash(done);
-}
-
-
-/** Worktrees being cleaned up on their own, and ones that failed to, which
- *  are left for the Clean up button rather than tried again every tick. */
-const cleaning = new Set<string>();
-
-/** Clean up worktrees whose PR merged (autoclean.ts): their threads and
- *  worktree go, and the branch with them, once git agrees nothing is left
- *  (cleanup.rs). Files git ignores hold one back only when Settings › Cleanup
- *  says to keep them. */
-function autoClean() {
-  const s = getState();
-  const watching = !document.hidden && document.hasFocus();
-  for (const id of cleanable({ ...s, pinned: s.prefs.pinnedTasks }, Date.now(), watching)) {
-    const wt = s.worktrees[id];
-    const p = s.prs[id];
-    const g = s.git[id];
-    if (cleaning.has(id) || p?.kind !== "found" || !g || "error" in g) continue;
-    cleaning.add(id);
-    void (async () => {
-      const { gitKeeps } = await import("./cleanupRunner");
-      const keep = await gitKeeps(wt, { head: g.head, merged: true, anyLocalFiles: s.prefs.cleanup?.keepWhen === "any-local-files", auto: true });
-      // It stays (a .env, say): what its threads left running and built goes (S154).
-      if (keep) return void (await (await import("./sweepRunner")).sweepMerged(id, g.head));
-      await cleanUp(wt, false, true, `#${p.pr.number} merged, so its threads and the ${wt.branch} worktree are cleaned up`);
-    })().catch((e) => flash(`Couldn't clean up ${wt.branch}: ${e instanceof Error ? e.message : String(e)}`));
-  }
 }
 
 /** The prompt that hands a red CI run to an agent. */
