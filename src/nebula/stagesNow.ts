@@ -1,5 +1,6 @@
 // The stages board's cards (stages.ts) from the app's state: for the board
 // (Stages.tsx) and a lead's desk (S149).
+import { ASK_FACTS, groupsNow } from "./itemsNow";
 import { stageCards, type StageCard, type StagePr } from "./stages";
 import { listedProject, threadAgents, type State } from "./store";
 import { threadTagsOf } from "./threadtags";
@@ -25,5 +26,7 @@ export function cardsOf(s: State, now: number): StageCard[] {
     listedAs: (id) => listedProject(s, id),
     staleMs: staleMs(s.prefs.triageStaleDays),
     now,
+    groups: groupsNow(s),
+    asks: ASK_FACTS,
   });
 }

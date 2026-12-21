@@ -230,6 +230,26 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   project at the new place, carrying its icon, color, settings and Claude Code history with it.
   Right-click a project to **Remove from list**; nothing on disk is touched.
 
+### One row per piece of work
+
+A thread and the threads that review it are one row, titled by the thread that does the work. Under
+the name is where the work stands: Building, In review, Fixing, Checks, Merged or Cleared, with a
+few words such as "review found 1 problem, fixing" or "waiting for the check runner, 3rd in line".
+It's the same in the sidebar, Active and Recent, the Inbox, a lead's desk, Stages, the Threads page,
+search, ⌘K and the phone.
+
+- **Nothing is merged underneath.** They're still separate threads. Point at a row and click
+  **Review** to open the review, or use Builder and Review under an open thread's header.
+- **If either one needs you, the row does.** It says "from its review" when that's who is asking,
+  and a click opens the thread that asked.
+- **Counts are of work, not threads.** "2 working" is two pieces of work.
+- **Archive, Close and Done take the whole row**, with one Undo. If a
+  review in it is still at work or wants you, the row stays and says so, with **Archive anyway**. A
+  review you opened by itself is archived by itself.
+- **A second thread working on the same branch keeps its own row.**
+- The stage comes from the threads, the pull request, its checks and the review's verdict on GitHub.
+  When the app can't tell, it leaves the stage out.
+
 ## Reading a thread
 
 ![The Read view: an agent's reply shown as a card with a headline, status chips, a Needs you list with lettered options as buttons, and a close verdict](screenshots/read.jpg)

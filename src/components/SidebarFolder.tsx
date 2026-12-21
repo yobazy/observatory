@@ -1,5 +1,6 @@
 // A folder of projects in the sidebar (Sidebar.tsx), and how a dragged
 // project is filed into one or out to the list.
+import { oneEach } from "../nebula/itemsNow";
 import { projectAgents, useAppState } from "../nebula/store";
 import type { Project } from "../nebula/types";
 import { moveInFolder, moveToFolder, toggleFolder } from "../nebula/organize";
@@ -40,7 +41,7 @@ export function FolderGroup({
 }) {
   const state = useAppState();
   const reorder = useReorder((repo, to) => void moveInFolder(folder.id, repo, to), true, fileInto(folder.id));
-  const agents = projects.flatMap((p) => projectAgents(state, p.id));
+  const agents = oneEach(state, projects.flatMap((p) => projectAgents(state, p.id)));
   const needs = agents.filter((a) => a.status === "needs_feedback").length;
   const running = agents.filter((a) => a.status === "running").length;
   const unseen = agents.filter((a) => a.status === "finished" && a.unseen).length;

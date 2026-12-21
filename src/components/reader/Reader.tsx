@@ -2,6 +2,7 @@
 // prose or cards, and the work between them folded to a line each. Replies
 // go in from the box at the bottom. This file puts the parts together; each
 // part is a file of its own in this folder.
+import { archiveItem } from "../../nebula/itemActions";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flash, projectOfWorktree, sameFields, useStore, type State } from "../../nebula/store";
 import { actOf, doingLine, failedStep, heldAtPrompt, liveStep, type Entry } from "../../nebula/transcript";
@@ -11,7 +12,6 @@ import { dividers } from "../../nebula/chatTime";
 import { colorOf, hueOf } from "../../nebula/projectIcons";
 import { entryPlan, openTodos, replayPlans } from "../../nebula/readerTodos";
 import { subagentsRunning, turnStart } from "../../nebula/subagents";
-import { closeThread } from "../../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../../nebula/checkinRunner";
 import { useLanded } from "../../nebula/prwatch";
 import { answerText, pointerText, readCard, replyQuote, turnsOf } from "../../nebula/replycard";
@@ -339,7 +339,7 @@ export function Reader({
   const actions = useActions({
     pick: dec.pick,
     confirm: () => void send(false),
-    close: () => closeThread(agent),
+    close: () => archiveItem(agent, "Closed"),
     toggleCheckIn: () => setCheckIn(agent.id, !checkIn.on),
     saveNote: (text: string) => void saveNote(agent, text),
     point: (e: Entry) => void point(e),

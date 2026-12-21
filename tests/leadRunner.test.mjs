@@ -439,7 +439,7 @@ test('a thread at work there, before GitHub is asked or by the time it answers, 
 
 const task = (over = {}) => ({ leadId: 'L', projectId: 'p', batchId: 'b', taskId: 't', branch: 'fix', at: Date.now() - 900_000, told: true, reports: true, agentId: 'a1', ...over });
 const withTask = (rec) => new Map([['observatory.leadActions', JSON.stringify({ acted: { L: 0 }, actedAt: { L: 1 }, tasks: [rec] })]]);
-const worker = (over = {}) => ({ a1: { id: 'a1', name: 'Fix', worktree_id: 'w1', kind: 'claude', session_id: 's1', status: 'running', status_changed_at: 50, archived: false, alive: true, unseen: false, ...over } });
+const worker = (over = {}) => ({ a1: { id: 'a1', name: 'Fix', worktree_id: 'w1', kind: 'claude', session_id: 's1', status: 'running', status_changed_at: 50, archived: false, alive: true, unseen: false, recent_prompts: [], ...over } });
 const FIX = folder('w1', 'fix', '/r-wt/fix');
 
 test('a DONE line that lands in the log after the thread stopped reaches the lead, once, though it was archived meanwhile; and it is not lost', async () => {
