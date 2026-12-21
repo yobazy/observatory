@@ -9,6 +9,15 @@ use super::rules::Screen;
 
 /// The bytes as fragments of plain text, faint text left out.
 pub fn fragments(bytes: &[u8]) -> Vec<String> {
+    pieces(bytes, false)
+}
+
+/// `colours` reads a colour's own numbers as part of it. Without it the 2
+/// in `38;2;r;g;b` counts as faint, as it always has here: Claude Code
+/// 2.1.353 colours its screen that way, so session health sees no input box
+/// on it and waits. Left so until that's tried on its own; threads working
+/// together (team/) read with `colours`.
+fn pieces(bytes: &[u8], colours: bool) -> Vec<String> {
     let text = String::from_utf8_lossy(bytes);
     let mut out = Vec::new();
     let mut cur = String::new();
@@ -35,10 +44,18 @@ pub fn fragments(bytes: &[u8]) -> Vec<String> {
                         params.push(p);
                     }
                     if end == 'm' {
-                        for code in params.split(';') {
+                        let mut codes = params.split(';');
+                        while let Some(code) = codes.next() {
                             match code {
                                 "2" => faint = true,
                                 "" | "0" | "22" => faint = false,
+                                // A colour's own numbers aren't codes: the 2
+                                // in `38;2;r;g;b` doesn't dim what follows.
+                                "38" | "48" | "58" if colours => match codes.next() {
+                                    Some("2") => drop(codes.nth(2)),
+                                    Some("5") => drop(codes.next()),
+                                    _ => {}
+                                },
                                 _ => {}
                             }
                         }
@@ -85,7 +102,15 @@ fn input_of(line: &str) -> Option<&str> {
 
 /// Whether the terminal is at its input box with nothing typed in it.
 pub fn prompt_state(bytes: &[u8]) -> Screen {
-    let frags = fragments(bytes);
+    input_state(&fragments(bytes))
+}
+
+/// The same, reading true-colour codes as colours (see `pieces`).
+pub fn prompt_now(bytes: &[u8]) -> Screen {
+    input_state(&pieces(bytes, true))
+}
+
+fn input_state(frags: &[String]) -> Screen {
     let Some(input) = frags.iter().rev().take(40).find_map(|f| input_of(f)) else {
         return Screen::Unknown;
     };
