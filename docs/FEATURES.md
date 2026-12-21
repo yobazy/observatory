@@ -488,8 +488,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Thread tags**: chips above a project's list show one tag's threads. **Tag untagged** asks an
   agent CLI (`claude -p --model haiku` by default) to tag the rest from the project's own tags.
 - **Ideas**: `⌘I` writes an idea down without leaving what you're doing, filed under a project or
-  Unsorted, with a priority and a deadline if you want. `⇧⌘I` shows them all, ready to start as a
-  task.
+  Unsorted, with a priority and a deadline if you want. `⇧⌘I` shows them all as a wall of cards in
+  their projects' colors, under a big box to write in. Stuck? Questions under the box, about your
+  projects and open ideas, give you somewhere to start; pick one and your answer goes under its
+  project.
 - **Matrix** (`⇧⌘R`): what to do next, across projects. Score an idea by Reach (who it helps, set
   once per project), Impact, Confidence and Effort (your own time, not the agent's), and it lands
   on a value-against-effort chart split into Quick wins, Big bets, Fill-ins and Time sinks, beside

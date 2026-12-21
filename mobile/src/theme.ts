@@ -1,11 +1,11 @@
 // The desktop's themes (src/nebula/palettes.ts): each a set of surfaces,
 // text and its own accent, in Dark, Black or Light, picked in Settings ›
 // Appearance (ThemeSetting.tsx). Status stays the only loud color, where only
-// what needs you is loud, and follows only the shade. Screens build their
+// what needs you is loud, and adapts to the surface. Screens build their
 // StyleSheets from C when they load, so the choice is read once, at launch,
 // and changing it restarts the app.
 import { Appearance, Platform } from "react-native";
-import { lookOf, mixHex, paletteOf, type Shade } from "@shared/nebula/palettes";
+import { contrast, lookOf, mixHex, paletteOf, type Shade } from "@shared/nebula/palettes";
 import type { AgentStatus } from "@shared/nebula/types";
 import type { Level } from "@shared/nebula/planLimits";
 import { lookStore } from "@/lib/lookStore";
@@ -41,6 +41,17 @@ const STATUS = {
 export function colorsFor(look: string, shade: Shade) {
   const p = paletteOf(look, shade);
   const light = shade === "light";
+  // Raised is the least contrasting surface. Keep passing colors intact
+  // and nudge only as far toward the theme's ink as small text needs.
+  const readable = (color: string) => {
+    for (let step = 0; step < 50; step++) {
+      const candidate = mixHex(p.text, color, step / 50);
+      if (contrast(candidate, p.raised) >= 4.5) return candidate;
+    }
+    return p.text;
+  };
+  const status = { ...(light ? STATUS.light : STATUS.dark) };
+  for (const key of Object.keys(status) as (keyof typeof status)[]) status[key] = readable(status[key]);
   return {
     night: p.night,
     panel: p.panel,
@@ -49,12 +60,12 @@ export function colorsFor(look: string, shade: Shade) {
     term: p.term,
     text: p.text,
     muted: p.muted,
-    faint: p.faint,
-    accent: p.accent,
+    faint: readable(p.faint),
+    accent: readable(p.accent),
     /** Words on the accent: ink on a dark theme's pale accent, white on a
      *  light one's deep accent. */
     accentInk: light ? "#ffffff" : p.panel,
-    ...(light ? STATUS.light : STATUS.dark),
+    ...status,
     /** A reply's bubble in a chat (S105): the desktop's `--bubble`. */
     bubble: p.bubble,
     /** A row's pressed state: halfway from a panel to what's raised. */

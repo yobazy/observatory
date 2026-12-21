@@ -16,6 +16,7 @@ import { Segmented } from "@/components/Segmented";
 import { CodeLine } from "@/components/CodeLine";
 import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
+import { ReadNotice } from "@/components/ReadNotice";
 import { C, MONO, R } from "@/theme";
 
 const STATUS: Record<DiffFile["status"], [string, string]> = {
@@ -120,14 +121,14 @@ export default function ChangesScreen() {
                 {changes.truncated ? <Text style={{ color: C.amber }}>  · cut short, it's big</Text> : null}
               </Text>
             )}
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {error ? <ReadNotice subject="changes" error={error} /> : null}
           </View>
         }
         ListEmptyComponent={
           changes && !error ? (
             <Text style={styles.none}>{scope === "branch" ? `Nothing on this branch that ${base} lacks.` : "Nothing uncommitted."}</Text>
-          ) : loading ? (
-            <Text style={styles.none}>Reading…</Text>
+          ) : loading && !error ? (
+            <ReadNotice subject="changes" />
           ) : undefined
         }
         renderItem={({ item: f }) => {
@@ -200,7 +201,6 @@ const styles = StyleSheet.create({
   branch: { color: C.text, fontSize: 17, fontWeight: "700", fontFamily: MONO },
   meta: { color: C.faint, fontSize: 13 },
   count: { color: C.muted, fontSize: 14, fontWeight: "600" },
-  error: { color: C.error, fontSize: 14 },
   none: { color: C.faint, fontSize: 14, padding: 12 },
   file: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   fileHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 54 },

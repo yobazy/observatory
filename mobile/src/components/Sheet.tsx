@@ -10,7 +10,7 @@ import { Animated, Easing, Modal, PanResponder, Pressable, StyleSheet, Text, Vie
 import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
 import { native, stillNow, useReduceMotion } from "@/lib/motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { C, LH, R, T } from "@/theme";
+import { C, LH, R, T, TAP } from "@/theme";
 import { haptic } from "@/lib/haptics";
 import { useKeyboardHeight } from "@/lib/keyboard";
 
@@ -109,7 +109,7 @@ export function Sheet({
         style={[styles.sheet, { paddingBottom: keyboard ? keyboard + 12 : Math.max(insets.bottom, 12), transform: [{ translateY: Animated.add(y, drag) }] }]}
         accessibilityViewIsModal
       >
-        <View {...grab.panHandlers}>
+        <View style={styles.handle} {...grab.panHandlers}>
           <View style={styles.grabber} />
           {title ? (
             <Text style={styles.title} numberOfLines={1}>
@@ -163,12 +163,12 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: R.sheet,
     borderTopRightRadius: R.sheet,
     paddingHorizontal: 12,
-    paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: C.line,
   },
-  grabber: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, backgroundColor: C.raised, marginBottom: 10 },
-  title: { color: C.muted, fontSize: 13, textAlign: "center", marginBottom: 10, fontWeight: "600" },
+  handle: { minHeight: TAP, justifyContent: "center", paddingVertical: 10, gap: 8 },
+  grabber: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, backgroundColor: C.faint },
+  title: { color: C.muted, fontSize: T.note, textAlign: "center", fontWeight: "600" },
   group: { backgroundColor: C.raised, borderRadius: R.card, overflow: "hidden", marginBottom: 10 },
   row: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 8, gap: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   words: { flexShrink: 1 },
