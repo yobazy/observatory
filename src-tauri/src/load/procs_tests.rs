@@ -71,8 +71,10 @@ fn this_process_is_found_as_the_system_has_it() {
 
 #[test]
 fn a_threads_cli_is_the_daemons_own_child_with_its_id() {
+    // `; :` keeps the shell: macOS's sh would become `sleep 30` and lose
+    // the arguments that make it a resume.
     let mut child_proc = std::process::Command::new("sh")
-        .args(["-c", "sleep 30", "resume"])
+        .args(["-c", "sleep 30; :", "resume"])
         .env("NEBULA_AGENT_ID", "01CHILD")
         .spawn()
         .unwrap();
@@ -86,6 +88,7 @@ fn a_threads_cli_is_the_daemons_own_child_with_its_id() {
         if found.is_some() {
             break;
         }
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let elsewhere = child(u32::MAX / 2, "01CHILD");
     let other = child(me, "01OTHER");
@@ -102,7 +105,7 @@ fn a_threads_cli_is_the_daemons_own_child_with_its_id() {
             child_proc.id(),
             &[
                 "-c".to_string(),
-                "sleep 30".to_string(),
+                "sleep 30; :".to_string(),
                 "resume".to_string()
             ][..]
         )
