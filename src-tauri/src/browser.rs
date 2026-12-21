@@ -164,6 +164,8 @@ pub async fn browser_open<R: Runtime>(
         return view.show().map_err(|e| e.to_string());
     }
     if tabs(&app).len() >= MAX_TABS {
+        // Refused: it isn't in front of anything after all.
+        state.placed(&tab, false);
         return Err(format!("{MAX_TABS} tabs are open: close one first"));
     }
     state.clear(&tab);
