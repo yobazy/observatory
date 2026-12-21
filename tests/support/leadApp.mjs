@@ -104,7 +104,7 @@ export const HEAD = 'a'.repeat(40);
  *  the lead's machine's disk, as another run or copy left it; `beside`, a copy
  *  of the app that's open at the same time, whose lead and clock this one
  *  shares. */
-export async function start({ level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, beside = null } = {}) {
+export async function start({ level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, leadId = 'L', beside = null } = {}) {
   const clock = beside?.clock ?? { ahead: 0 };
   if (!beside) waits = new Set();
   Date.now = () => realNow() + clock.ahead;
@@ -151,7 +151,7 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
   const main = { id: 'w0', project_id: 'p', path: '/r', branch: 'main', is_main: true };
   m.setState({ loaded: true, link: { state: 'connected' }, projects: { p: { id: 'p', name: 'shop', repo_path: '/r' } }, worktrees: { w0: main, ...worktrees }, agents: { L: lead, ...agents }, prs, git, ...state });
   m.notePrefsIn();
-  m.saveCard('p', { lead: { agentId: 'L', model: 'x', notes: '', level, startedAt: 1 } });
+  m.saveCard('p', { lead: { agentId: leadId, model: 'x', notes: '', level, startedAt: 1 } });
   m.useLeadCallRunner();
   m.useLeadRunner();
   await settled();

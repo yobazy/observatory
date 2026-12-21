@@ -315,9 +315,12 @@ async function move(m: Move) {
     // comes of that is held for it after this, so there's another move to make.
     let more = false;
     await update(from, (r, now) => {
-      const all = late.reduce((x, h) => addHeld(x, h.id, h.lines), settled(r, now));
-      more = all.sending.some((s) => s.id !== id) || all.answering.length > 0;
-      const out = all.sending.some((s) => s.id === id) ? all : takeHeld(all, ME, now, id);
+      // Marked by this move before the app quit: still whole, so not in doubt.
+      const own = r.sending.find((s) => s.id === id);
+      const rest = own ? { ...r, sending: r.sending.filter((s) => s !== own) } : r;
+      const all = late.reduce((x, h) => addHeld(x, h.id, h.lines), settled(rest, now));
+      more = all.sending.length > 0 || all.answering.length > 0 || (!!own && all.held.length > 0);
+      const out = own ? { ...all, sending: [...all.sending, own] } : takeHeld(all, ME, now, id);
       lines = out?.sending.find((s) => s.id === id)?.lines ?? [];
       return out ?? (all === r ? null : all);
     });

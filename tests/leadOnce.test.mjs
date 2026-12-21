@@ -484,9 +484,7 @@ test("what was held for a lead reaches the one it's restarted as, once, when its
     let now = app;
     if (how === 'dies') {
       app.dies();
-      now = await reopen(app, { storage: new Map(app.storage) });
-      // The harness opens every copy with L as the lead; the app's card has N by now.
-      now.m.saveCard('p', { lead: { ...now.m.allCards().p.lead, agentId: 'N' } });
+      now = await reopen(app, { storage: new Map(app.storage), leadId: 'N' });
     }
     const { L } = now.m.getState().agents;
     now.m.setState((s) => ({ agents: { ...s.agents, N: { ...L, id: 'N', archived: false, status: 'finished', status_changed_at: 80 } } }));
@@ -551,4 +549,26 @@ test("lines a copy died sending to a lead that's then restarted: the new one hea
   await app.later(GONE);
   assert.match(app.records.get('N').record.held.join(), /quit while sending you 1 routine update/);
   assert.equal(app.storage.get('observatory.heldMoves'), '[]');
+});
+
+test('a move cut short by the app quitting carries the lines themselves when it opens again hours later', async () => {
+  const app = await start({ worktrees: FIX, agents: fixer(), daemon: (w) => (w === 'CreateAgent' ? { Agent: 'N' } : null) });
+  needs(app);
+  await until(() => app.record().held.length === 1);
+  await settled();
+  app.onRecord = async (cmd, a) => {
+    if (cmd !== 'lead_record_write' || a.lead !== 'L' || !a.record.sending.length) return;
+    app.records.set('L', { rev: a.rev + 1, record: structuredClone(a.record) });
+    app.dies();
+    throw new Error('quit');
+  };
+  void app.m.startProjectLead('p', { model: 'x', notes: '', level: 4 });
+  await until(() => app.dead);
+  app.clock.ahead += HOUR;
+  const next = await reopen(app, { storage: new Map(app.storage), leadId: 'N' });
+  next.m.setState((s) => ({ agents: { ...s.agents, N: { ...s.agents.L, id: 'N', archived: false, status: 'finished', status_changed_at: 80 } } }));
+  await next.later(GONE);
+  await next.later(GONE);
+  assert.match(next.records.get('N').record.held.join(), /^\[observatory\] needs you: Fix on fix[^,]*$/);
+  assert.deepEqual(next.records.get('L').record.sending, []);
 });
