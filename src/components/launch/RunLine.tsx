@@ -9,7 +9,6 @@ import type { CareDefault, CareLevel } from "../../nebula/care";
 import { careRows, careWords, FAN_OUT, NEW_WORKTREE, whereRows, whereWords } from "../../nebula/runLine";
 import type { RunOnChoice } from "../../nebula/runOn";
 import { writeSetting } from "../../nebula/settings";
-import { forgetKinds } from "../../nebula/taskDefaults";
 import { KIND_LABEL, settingsStem } from "../../nebula/status";
 import { flash } from "../../nebula/store";
 import type { AgentKind, AgentPreset, Worktree } from "../../nebula/types";
@@ -82,6 +81,8 @@ export function RunLine(p: {
   onWhere: (where: string) => void;
   enabled: AgentKind[];
   kind: AgentKind;
+  /** Picked here, rather than what the box opened on. */
+  kindPicked: boolean;
   onKind: (k: AgentKind) => void;
   presets: AgentPreset[];
   preset: string;
@@ -122,8 +123,6 @@ export function RunLine(p: {
     try {
       await writeSetting("quick_prompt_kind", settingsStem(p.kind));
       p.onSettings({ ...p.settings, quick_prompt_kind: settingsStem(p.kind) });
-      // Everywhere, not only where no task has started yet.
-      forgetKinds();
       flash(`New tasks start with ${KIND_LABEL[p.kind]} now`);
     } catch (e) {
       flash(`Couldn't make ${KIND_LABEL[p.kind]} the default: ${e instanceof Error ? e.message : e}`);
@@ -143,29 +142,34 @@ export function RunLine(p: {
 
   return (
     <div className="task-run" role="group" aria-label="Where and how it runs">
+      {/* A word stays with its part when the line wraps. */}
       {p.choices.length > 1 && (
-        <>
+        <span className="task-run-pair">
           <span className="task-run-word">On</span>
           <Part name="Machine" words={chosen?.label ?? "This Mac"} items={machines} changed={!!chosen && (!chosen.ready || !chosen.projectId)} disabled={p.busy} />
-        </>
+        </span>
       )}
       {p.runProject && (
-        <>
+        <span className="task-run-pair">
           <span className="task-run-word">{p.choices.length > 1 ? "in" : "In"}</span>
           <Part name="Checkout" words={whereWords(p.where, p.worktrees)} items={wheres} disabled={p.busy} note="The checkout it works in: one that's there, or a new worktree on a branch of its own" />
-        </>
+        </span>
       )}
       {!fanning && (
         <>
-          <span className="task-run-word">with</span>
-          {p.enabled.length > 1 || p.presets.length > 0 ? (
-            <Part name="Agent" words={p.preset || KIND_LABEL[p.kind]} items={agents} changed={!!p.preset || !isDefault} disabled={p.busy} />
-          ) : (
-            <span className="task-run-fixed">{KIND_LABEL[p.kind]}</span>
-          )}
+          <span className="task-run-pair">
+            <span className="task-run-word">with</span>
+            {p.enabled.length > 1 || p.presets.length > 0 ? (
+              <Part name="Agent" words={p.preset || KIND_LABEL[p.kind]} items={agents} changed={!!p.preset || p.kindPicked} disabled={p.busy} />
+            ) : (
+              <span className="task-run-fixed">{KIND_LABEL[p.kind]}</span>
+            )}
+          </span>
           {p.model}
-          <span className="task-run-word">care</span>
-          <Part name="Care" words={careWords(p.care, p.inherited)} items={cares} changed={!!p.care} disabled={p.busy} note="How much checking the thread gets before it counts as done" />
+          <span className="task-run-pair">
+            <span className="task-run-word">care</span>
+            <Part name="Care" words={careWords(p.care, p.inherited)} items={cares} changed={!!p.care} disabled={p.busy} note="How much checking the thread gets before it counts as done" />
+          </span>
         </>
       )}
     </div>

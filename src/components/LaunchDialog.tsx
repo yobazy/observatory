@@ -22,7 +22,8 @@ import { Scrim } from "./Scrim";
 import { IssueLinked, IssueResults, useIssuePicker } from "./IssueResults";
 import { issueBranch, issuePrompt } from "../nebula/issues";
 import { NotSetUp, PushHint, RunOnOffline, useRunOn } from "./RunOnField";
-import { FromField, useFrom } from "./StartFrom";
+import { useFrom } from "./StartFrom";
+import { NewTree, useTaken } from "./launch/NewTree";
 import { recordStack } from "../nebula/stacks";
 import { FanOutFields } from "./FanOutFields";
 import { StartModel } from "./StartModel";
@@ -32,7 +33,7 @@ import { useGrow } from "./launch/useGrow";
 import { tabLoop } from "./launch/useTabLoop";
 import { LaunchFoot } from "./launch/LaunchFoot";
 import { FAN_OUT, NEW_WORKTREE } from "../nebula/runLine";
-import { lastUsed, openingKind, opensFresh, rememberUsed } from "../nebula/taskDefaults";
+import { lastUsed, openingKind, opensFresh, picked as pickedHere, rememberUsed } from "../nebula/taskDefaults";
 import { repoKey } from "../nebula/remote";
 import { KIND_LABEL } from "../nebula/status";
 import { AlreadyOn, CaptureLinks, NO_EXTRAS, TaskMore, type Extras } from "./TaskMore";
@@ -97,6 +98,8 @@ export function LaunchDialog({
     projects[0]?.id ??
     null;
   const project = projectId ? state.projects[projectId] : undefined;
+  const now = useRef(project);
+  now.current = project;
   // What Default gives a thread started here: the project's care, else the app's.
   const cards = useCards();
   const inherited = newThreadCare(state, projectId, cards);
@@ -130,6 +133,10 @@ export function LaunchDialog({
   const [doing, setDoing] = useState("");
   // When it opened: a task with no words is named for it (branches.ts).
   const [openedAt] = useState(() => new Date());
+  // What was picked here, not opened on: it's what the next task opens on (taskDefaults.ts).
+  const [byHand, setByHand] = useState({ kind: false, where: false });
+  // A worktree made by a Start whose agent then failed: the next Start uses it.
+  const made = useRef<{ project: string; branch: string; id: string } | null>(null);
   const [keepOld, setKeepOld] = useState(false);
   // A moved thread keeps its care level.
   const [care, setCare] = useState<CareLevel | null>(() => (moving ? (careOf(state.prefs, moving.agentId) ?? null) : null));
@@ -150,8 +157,8 @@ export function LaunchDialog({
     void readSettings()
       .then((s) => {
         setSettings(s);
-        setKinds([seed?.kind ?? defaultKind(s)]);
-        openOn(project, s);
+        // The project now, which quick capture's picker may have changed meanwhile.
+        openOn(now.current, s);
       })
       .catch(() => setKinds([seed?.kind ?? "claude"]));
     void readPresets()
@@ -165,15 +172,18 @@ export function LaunchDialog({
    *  opened from a checkout stays in it. */
   function openOn(p: typeof project, s: Settings) {
     const last = p ? lastUsed(repoKey(p.repo_path)) : null;
-    if (!seed) setKind(openingKind(last, enabledKinds(s), defaultKind(s)));
-    if (!initialWorktree) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
+    const opens = seed?.kind ?? openingKind(last, enabledKinds(s), defaultKind(s));
+    // What's been picked in the box already stays picked.
+    if (!byHand.kind) (setKind(opens), setKinds([opens]));
+    if (!initialWorktree && !byHand.where) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
   }
 
-  /** Started: the project's next task opens the same way. */
+  /** Started: the project's next task opens on what was picked for this one. */
   function remember() {
     runOn.remember();
-    if (!project || fanning) return;
-    rememberUsed(repoKey(project.repo_path), { kind: chosenPreset ? undefined : kind, fresh: initialWorktree ? undefined : where === NEW_WORKTREE });
+    if (!project) return;
+    const used = pickedHere({ kind, kindPicked: byHand.kind, preset: !!chosenPreset, fresh: where === NEW_WORKTREE, wherePicked: byHand.where, fanning });
+    rememberUsed(repoKey(project.repo_path), used, { kind: defaultKind(settings), fresh: settings.quick_prompt_new_worktree === true });
   }
 
   /** ⌘↵ or ⌃↵, wherever in the box the focus is. */
@@ -222,7 +232,7 @@ export function LaunchDialog({
   // The branch a new worktree gets unless one is typed: from the linked
   // issue, else the task's words, else when it opened. Never empty, so
   // Start doesn't stop to ask for a name.
-  const taken = worktrees.map((w) => w.branch);
+  const taken = useTaken(runProject, worktrees);
   const suggested = issue.linked ? issueBranch(issue.linked) : taskBranch(task, taken, fanning ? undefined : openedAt) || (fanning ? "attempt" : "");
   const effectiveBranch = branchTouched && branch.trim() ? branch : suggested;
   // Where the new branch starts (S89): the project's base unless picked.
@@ -244,10 +254,7 @@ export function LaunchDialog({
 
   function wait() {
     if (!projectId || !runProject || cantRun || busy || unpicked) return;
-    if (where === NEW_WORKTREE && !effectiveBranch.trim()) {
-      setError("Name the new branch, or pick an existing one.");
-      return;
-    }
+    setError(null);
     queueNewTask(
       { text: task, projectId: runProject, worktreeId: where === NEW_WORKTREE ? null : where, branch: effectiveBranch, kind },
       allCards(),
@@ -281,7 +288,6 @@ export function LaunchDialog({
       setState({ selectedProject: projectId });
       if (fanning) {
         const base = effectiveBranch.trim();
-        if (!base) throw new Error("Name the branch the attempts start from.");
         if (!task.trim()) throw new Error("Fanning out needs a task for every attempt to work on.");
         if (!attempts.length) throw new Error("Pick at least one agent.");
         if (attempts.length > MAX_ATTEMPTS) throw new Error(`${MAX_ATTEMPTS} attempts is the most at once.`);
@@ -310,12 +316,16 @@ export function LaunchDialog({
       let worktree = where; // A pull request's thread: nebula checks its branch out.
       const plan = where === NEW_WORKTREE ? from.plan(effectiveBranch.trim()) : null;
       if (plan?.via === "worktree") {
-        if (!plan.branch) throw new Error("Name the new branch, or pick an existing one.");
-        step = "worktree";
-        setDoing(`Making the worktree ${plan.branch}${on}…`);
-        worktree = await newWorktree(runProject, plan.branch, plan.base, { setup: !extras.skipSetup });
-        if (plan.onTopOf) recordStack(worktree, plan.onTopOf);
-        track("action", "worktree.new", { ok: true });
+        const kept = made.current;
+        if (kept && kept.project === runProject && kept.branch === plan.branch) worktree = kept.id;
+        else {
+          step = "worktree";
+          setDoing(`Making the worktree ${plan.branch}${on}…`);
+          worktree = await newWorktree(runProject, plan.branch, plan.base, { setup: !extras.skipSetup });
+          made.current = { project: runProject, branch: plan.branch, id: worktree };
+          if (plan.onTopOf) recordStack(worktree, plan.onTopOf);
+          track("action", "worktree.new", { ok: true });
+        }
       }
       step = "agent";
       const into = plan ? ` in ${plan.via === "pr" ? plan.head : plan.branch}` : "";
@@ -347,7 +357,8 @@ export function LaunchDialog({
       }
       onStarted?.(agent);
       // Where it went, when that's somewhere new: a worktree just made, or another machine.
-      if (!moving && !extras.another && (plan || runOn.machine)) flash(`Started${into}${on}`, 3000);
+      made.current = null;
+      if (agent && !moving && !extras.another && (plan || runOn.machine)) flash(`Started${into}${on}`, 3000);
       if (moving) {
         if (keepOld) flash(`Started in ${project?.name}; ${moving.name} is still where it was.`);
         else
@@ -360,7 +371,11 @@ export function LaunchDialog({
     } catch (e) {
       if (step === "worktree") track("action", "worktree.new", { ok: false });
       track("action", "task.start", { ok: false, step, kind: fanning ? "fanout" : kind });
-      setError(e instanceof Error ? e.message : String(e));
+      const why = e instanceof Error ? e.message : String(e);
+      const kept = step === "agent" && !fanning ? made.current : null;
+      // Its name stays put, so Start again goes into the worktree that's there now.
+      if (kept) (setBranch(kept.branch), setBranchTouched(true));
+      setError(kept ? `${why} The worktree ${kept.branch} was made: Start again uses it.` : why);
       setBusy(false);
       setDoing("");
     }
@@ -384,6 +399,8 @@ export function LaunchDialog({
         aria-labelledby="launch-title"
         aria-busy={busy}
         onKeyDown={(e) => {
+          // Not a key pressed in a menu it opened, which React hands on to it.
+          if (!e.currentTarget.contains(e.target as Node)) return;
           tabLoop(e);
           // From any field or button in it, not only the task box.
           if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.defaultPrevented) return;
@@ -456,12 +473,14 @@ export function LaunchDialog({
           where={where}
           onWhere={(w) => {
             setWhere(w);
+            setByHand((b) => ({ ...b, where: true }));
             // A checkout picked by hand keeps its machine, even if another comes online.
             runOn.pick(runOn.machine);
           }}
           enabled={enabled}
           kind={kind}
-          onKind={setKind}
+          kindPicked={byHand.kind}
+          onKind={(k) => (setKind(k), setByHand((b) => ({ ...b, kind: true })))}
           presets={presets}
           preset={preset}
           onPreset={setPreset}
@@ -486,25 +505,14 @@ export function LaunchDialog({
         {runOn.chosen?.ready && !runProject && <NotSetUp key={runOn.machine ?? ""} machine={runOn.machine} project={project} />}
 
         {runProject && newTree && (
-          <div className="launch-new">
-            <div className="field">
-              <label htmlFor="launch-branch">{fanning ? "Branches start with" : "Branch"}</label>
-              <input
-                id="launch-branch"
-                value={onPr ? from.prHead! : branchTouched ? branch : suggested}
-                readOnly={onPr}
-                onChange={(e) => {
-                  setBranch(e.target.value);
-                  setBranchTouched(true);
-                }}
-                placeholder={suggested || "branch-name"}
-                spellCheck={false}
-              />
-            </div>
-            <div>
-              <FromField from={from} />
-            </div>
-          </div>
+          <NewTree
+            fanning={fanning}
+            branch={onPr ? from.prHead! : branchTouched ? branch : suggested}
+            suggested={suggested}
+            fixed={onPr}
+            onBranch={(b) => (setBranch(b), setBranchTouched(true))}
+            from={from}
+          />
         )}
 
         {runProject && fanning && (

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { forgetKinds, lastUsed, openingKind, opensFresh, rememberUsed } from '../src/nebula/taskDefaults.ts';
+import { lastUsed, openingKind, opensFresh, picked, rememberUsed } from '../src/nebula/taskDefaults.ts';
 import { taskBranch } from '../src/nebula/branches.ts';
-import { careRows, careWords, startWords, whereRows, whereWords, NEW_WORKTREE, FAN_OUT } from '../src/nebula/runLine.ts';
+import { careRows, careWords, whereRows, whereWords, NEW_WORKTREE, FAN_OUT } from '../src/nebula/runLine.ts';
 
 function store(initial = {}) {
   const data = { ...initial };
@@ -10,62 +10,82 @@ function store(initial = {}) {
 }
 const KEY = 'observatory.taskDefaults';
 
-test("a project's next task opens on the agent and the kind of checkout its last one used", () => {
+const DEFAULTS = { kind: 'claude', fresh: false };
+
+test("a project's next task opens on the agent and the kind of checkout picked for its last one", () => {
   const s = store();
-  rememberUsed('shop', { kind: 'codex', fresh: true }, s, 1000);
-  assert.deepEqual(lastUsed('shop', s), { kind: 'codex', fresh: true, at: 1000 });
+  rememberUsed('shop', { kind: 'codex', fresh: true }, DEFAULTS, s, 1000);
+  assert.deepEqual(lastUsed('shop', s), { kind: 'codex', kindOver: 'claude', fresh: true, freshOver: false, at: 1000 });
   assert.equal(lastUsed('blog', s), null);
   assert.equal(openingKind(lastUsed('shop', s), ['claude', 'codex'], 'claude'), 'codex');
   assert.equal(opensFresh(lastUsed('shop', s), false), true);
+  assert.equal(opensFresh(lastUsed('shop', s), undefined), true);
 });
 
-test('a task opened from one checkout leaves where the next one starts as it was', () => {
+test('a default changed in Settings since the pick takes over again', () => {
   const s = store();
-  rememberUsed('shop', { kind: 'claude', fresh: true }, s, 1);
-  rememberUsed('shop', { kind: 'codex' }, s, 2);
-  assert.deepEqual(lastUsed('shop', s), { kind: 'codex', fresh: true, at: 2 });
+  rememberUsed('shop', { kind: 'codex', fresh: false }, { kind: 'claude', fresh: true }, s, 1);
+  const last = lastUsed('shop', s);
+  assert.equal(opensFresh(last, true), false);
+  assert.equal(opensFresh(last, false), false);
+  assert.equal(opensFresh({ fresh: true, freshOver: true, at: 1 }, false), false);
+  assert.equal(openingKind(last, ['claude', 'codex', 'cursor'], 'claude'), 'codex');
+  assert.equal(openingKind(last, ['claude', 'codex', 'cursor'], 'cursor'), 'cursor');
+});
+
+test('only what was picked is noted, and the rest stays as it was', () => {
+  const s = store();
+  rememberUsed('shop', { kind: 'codex', fresh: true }, DEFAULTS, s, 1);
+  rememberUsed('shop', { fresh: false }, { kind: 'cursor', fresh: true }, s, 2);
+  assert.deepEqual(lastUsed('shop', s), { kind: 'codex', kindOver: 'claude', fresh: false, freshOver: true, at: 2 });
+  rememberUsed('shop', {}, DEFAULTS, s, 3);
+  assert.equal(lastUsed('shop', s).at, 2);
+  assert.equal(s.data[KEY].includes('undefined'), false);
+});
+
+test('what a start leaves for the next task is what was picked in the box, nothing it came with', () => {
+  const plain = { kind: 'codex', kindPicked: true, preset: false, fresh: true, wherePicked: true, fanning: false };
+  assert.deepEqual(picked(plain), { kind: 'codex', fresh: true });
+  // A duplicate's agent, a checkout it was opened from or a linked issue chose: not picked.
+  assert.deepEqual(picked({ ...plain, kindPicked: false, wherePicked: false }), { kind: undefined, fresh: undefined });
+  assert.deepEqual(picked({ ...plain, preset: true }), { kind: undefined, fresh: true });
+  assert.deepEqual(picked({ ...plain, fanning: true }), { kind: 'codex', fresh: undefined });
+  assert.deepEqual(picked({ ...plain, fresh: false }), { kind: 'codex', fresh: false });
 });
 
 test('an agent turned off since falls back to the default; nothing kept follows the setting', () => {
-  assert.equal(openingKind({ kind: 'cursor', at: 1 }, ['claude', 'codex'], 'claude'), 'claude');
+  assert.equal(openingKind({ kind: 'cursor', kindOver: 'claude', at: 1 }, ['claude', 'codex'], 'claude'), 'claude');
   assert.equal(openingKind(null, ['claude', 'codex'], 'codex'), 'codex');
   assert.equal(opensFresh(null, true), true);
   assert.equal(opensFresh(null, undefined), false);
-  assert.equal(opensFresh({ fresh: false, at: 1 }, true), false);
-  assert.equal(opensFresh({ kind: 'codex', at: 1 }, true), true);
-});
-
-test('Make default clears each project\'s agent and keeps where it starts', () => {
-  const s = store();
-  rememberUsed('shop', { kind: 'codex', fresh: true }, s, 1);
-  rememberUsed('blog', { kind: 'cursor', fresh: false }, s, 2);
-  forgetKinds(s);
-  assert.deepEqual(lastUsed('shop', s), { kind: undefined, fresh: true, at: 1 });
-  assert.deepEqual(lastUsed('blog', s), { kind: undefined, fresh: false, at: 2 });
+  assert.equal(opensFresh({ kind: 'codex', kindOver: 'claude', at: 1 }, true), true);
 });
 
 test('a broken or hand-edited record reads as nothing kept, and the next write mends it', () => {
   for (const bad of ['{nope', '[]', '"x"', 'null']) {
     const s = store({ [KEY]: bad });
     assert.equal(lastUsed('shop', s), null);
-    rememberUsed('shop', { kind: 'claude' }, s, 5);
-    assert.deepEqual(JSON.parse(s.data[KEY]), { shop: { kind: 'claude', at: 5 } });
+    rememberUsed('shop', { kind: 'codex' }, DEFAULTS, s, 5);
+    assert.deepEqual(JSON.parse(s.data[KEY]), { shop: { kind: 'codex', kindOver: 'claude', at: 5 } });
   }
   const odd = store({ [KEY]: JSON.stringify({ shop: { kind: 7, fresh: 'yes', at: 'x' }, blog: 'main' }) });
-  assert.deepEqual(lastUsed('shop', odd), { kind: undefined, fresh: undefined, at: 0 });
+  assert.deepEqual(lastUsed('shop', odd), { kind: undefined, kindOver: undefined, fresh: undefined, freshOver: undefined, at: 0 });
   assert.equal(lastUsed('blog', odd), null);
+  rememberUsed('blog', { fresh: true }, DEFAULTS, odd, 9);
+  assert.deepEqual(lastUsed('blog', odd), { kind: undefined, kindOver: undefined, fresh: true, freshOver: false, at: 9 });
 });
 
 test('only the 200 projects used most recently are kept, and a full store loses nothing but the note', () => {
   const s = store();
-  for (let i = 0; i < 205; i++) rememberUsed(`p${i}`, { kind: 'claude' }, s, i);
+  for (let i = 0; i < 205; i++) rememberUsed(`p${i}`, { kind: 'codex' }, DEFAULTS, s, i);
   const kept = Object.keys(JSON.parse(s.data[KEY]));
   assert.equal(kept.length, 200);
   assert.equal(lastUsed('p4', s), null);
   assert.equal(lastUsed('p5', s).at, 5);
   const full = { getItem: () => null, setItem: () => { throw new Error('quota'); } };
-  assert.doesNotThrow(() => rememberUsed('shop', { kind: 'claude' }, full, 1));
-  assert.doesNotThrow(() => rememberUsed('', { kind: 'claude' }, s, 1));
+  assert.doesNotThrow(() => rememberUsed('shop', { kind: 'codex' }, DEFAULTS, full, 1));
+  rememberUsed('', { kind: 'codex' }, DEFAULTS, s, 999);
+  assert.equal(Object.keys(JSON.parse(s.data[KEY])).length, 200);
 });
 
 test("a task's branch is its first telling words, without the filler", () => {
@@ -73,6 +93,15 @@ test("a task's branch is its first telling words, without the filler", () => {
   assert.equal(taskBranch('Add dark mode to the settings page'), 'add-dark-mode-settings');
   assert.equal(taskBranch('Please can you rename `getUser()` → fetchUser, everywhere!'), 'rename-getuser-fetchuser-everywhere');
   assert.equal(taskBranch('re-index nightly\nand then report'), 're-index-nightly-report');
+});
+
+test("a link, a dropped file's path and accents don't end up in the name", () => {
+  assert.equal(taskBranch("'/home/dev/Pictures/shot 1.png' look at this crash"), 'look-crash');
+  assert.equal(taskBranch('/home/dev/shots/crash.png look at this crash'), 'look-crash');
+  assert.equal(taskBranch('Fix https://github.com/acme/shop/issues/12 before the demo'), 'fix-before-demo');
+  assert.equal(taskBranch('C:\\Users\\dev\\notes.txt summarise'), 'summarise');
+  assert.equal(taskBranch('Añadir página de búsqueda'), 'anadir-pagina-de-busqueda');
+  assert.equal(taskBranch('~/notes/todo.md', [], new Date(2026, 0, 2, 3, 4)), 'task-0102-0304');
 });
 
 test('a task of only filler keeps its words; a long word is cut, and a name stops before it runs long', () => {
@@ -115,16 +144,18 @@ test('the checkout menu keeps the main checkout and a new worktree on top of the
   ]);
 });
 
-test('the run line names the checkout, the care a thread will really get, and how many attempts start', () => {
+test('the run line calls the main checkout that, with its branch only when it is an unusual one', () => {
   assert.equal(whereWords('w2', trees), 'cart-sync');
   assert.equal(whereWords('w1', trees), 'the main checkout');
   assert.equal(whereWords('w1', [{ id: 'w1', branch: 'release-2', is_main: true }]), 'the main checkout (release-2)');
-  assert.equal(whereWords(NEW_WORKTREE, trees), 'a new worktree');
-  assert.equal(whereWords(FAN_OUT, trees), 'several new worktrees');
+  assert.equal(whereWords('gone', trees), 'a new worktree');
+});
+
+test('the care a thread will get is its own, else the one it inherits, and the unset row says whose that is', () => {
   assert.equal(careWords(null, { level: 'careful' }), 'Careful');
   assert.equal(careWords('quick', { level: 'careful' }), 'Quick');
-  assert.deepEqual(careRows({ level: 'standard', from: 'project' }).map((c) => c.label), ['Quick', "Standard (the project's default)", 'Careful']);
-  assert.equal(startWords(false, 0), 'Start task');
-  assert.equal(startWords(true, 1), 'Start 1 attempt');
-  assert.equal(startWords(true, 3), 'Start 3 attempts');
+  const rows = careRows({ level: 'standard', from: 'project' });
+  assert.deepEqual(rows.map((c) => c.label), ['Quick', "Standard (the project's default)", 'Careful']);
+  assert.equal(rows[1].note, 'Checked before done when Check before done is on.');
+  assert.equal(careRows({ level: 'careful', from: 'global' })[1].label, "Careful (Settings' default)");
 });

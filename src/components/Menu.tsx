@@ -61,8 +61,9 @@ export function markPicked(menu: HTMLElement | null, i: number) {
   menu?.querySelectorAll<HTMLElement>(".menu-item")[i]?.setAttribute("data-picked", "");
 }
 
-/** At the pointer, the way macOS menus behave: arrow keys move, Enter picks,
- *  Esc, a click elsewhere, a scroll or losing the window closes it. Kept
+/** At the pointer, the way macOS menus behave: arrow keys move, a letter
+ *  goes to the next item starting with it, Enter picks, Esc, a click
+ *  elsewhere, a scroll or losing the window closes it. Kept
  *  inside the window near its edges, and grows from the click. The
  *  highlighted item has the focus, and closing gives it back to what had it
  *  before (the ⋯ that opened it), unless what was picked moved it on. */

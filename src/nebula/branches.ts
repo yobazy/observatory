@@ -29,6 +29,13 @@ const BRANCH_MAX = 40;
  *  it's "". */
 export function taskBranch(task: string, taken: Iterable<string> = [], now?: Date): string {
   const words = task
+    // A link or a dropped file's path (quoted when it has a space) isn't
+    // what the task is about.
+    .replace(/(['"])[^'"\n]*[\\/][^'"\n]*\1/g, " ")
+    .replace(/\S*(?::\/\/|[\\/])\S*/g, " ")
+    // é → e, rather than a word cut in two at each accent.
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/[\s-]+/)

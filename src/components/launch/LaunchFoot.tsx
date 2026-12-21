@@ -51,7 +51,7 @@ export function LaunchFoot(p: {
       {p.onWait && (
         <button type="button" className="btn btn-primary" onClick={p.onWait} disabled={off} title="Wait in Dispatch's queue and start when there's room (⌘↵)">
           Wait for room
-          <kbd>⌘↵</kbd>
+          <kbd aria-hidden>⌘↵</kbd>
         </button>
       )}
       <button
@@ -62,7 +62,7 @@ export function LaunchFoot(p: {
         title={p.blocked || (p.onWait ? "Start it now, past the cap" : undefined)}
       >
         {p.busy ? "Starting…" : p.onWait ? "Start anyway" : startWords(p.fanning, p.attempts)}
-        {!p.busy && !p.onWait && <kbd>⌘↵</kbd>}
+        {!p.busy && !p.onWait && <kbd aria-hidden>⌘↵</kbd>}
       </button>
     </footer>
   );
