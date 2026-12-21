@@ -467,6 +467,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         }
         "status_hook_events" => ok(status_hooks::status_hook_events(arg(a, "offset")?).await),
         "spawn_log_tail" => res(spawns::spawn_log_tail(arg(a, "lines")?).await),
+        "team_read" => res(crate::team::team_read(arg(a, "agent")?).await),
         "traffic_read" => ok(traffic::traffic_read(arg(a, "limit")?)),
         "local_ports_open" => ok(serving::local_ports_open(arg(a, "ports")?).await),
         // Another machine's app asking about a dev server here (runs.ts).

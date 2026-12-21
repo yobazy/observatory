@@ -197,6 +197,8 @@ async fn serve(opts: Options) -> Result<(), String> {
     tokio::spawn(crate::permission_serve::run());
     // Where this machine's threads start threads on other machines (S138).
     tokio::spawn(crate::spawn_on::run_endpoint());
+    // This machine's threads working together: their mail (team/).
+    tokio::spawn(crate::team::watch::run(crate::health::lease::Role::Serve));
     // This machine's n8n, read for the phone and pushed when it fails (S148).
     tokio::spawn(crate::n8n::poll::run());
     let app = App {
