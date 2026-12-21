@@ -77,11 +77,24 @@ test('a record begun, or left by an older app, under a clock that ran ahead: one
   }
 });
 
-test('the same words again in the same second are run again when the log shows they came after', () => {
-  const l = started();
-  l.looks([reply(1, 100, 'NUDGE'), reply(2, 100, 'ok')]);
-  l.looks([reply(2, 100, 'ok'), reply(3, 100, 'NUDGE')]);
-  assert.deepEqual(l.ran, ['NUDGE', 'ok', 'NUDGE']);
+test('the same words in the same second as a settled reply never run again, and hide no other reply, whatever the numbers', () => {
+  const M = (n, at = 100) => reply(n, at, 'MERGE #12');
+  const cases = [
+    // Said again, or logged again: there's no telling.
+    [[M(1), reply(2, 100, 'ok')], [M(1), reply(2, 100, 'ok'), M(3)], ['MERGE #12', 'ok'], ['MERGE #12']],
+    [[M(1), reply(2, 200, 'ok')], [M(1), reply(2, 200, 'ok'), M(3)], ['MERGE #12', 'ok'], ['MERGE #12']],
+    // Two alike, renumbered so that one is where the other was.
+    [[M(1), M(2)], [M(2), M(3)], ['MERGE #12', 'MERGE #12'], []],
+    [[M(1, 0), M(2, 0)], [M(2, 0), M(3, 0)], ['MERGE #12', 'MERGE #12'], ['MERGE #12']],
+    // Renumbered lower, with a new reply between it and one just like it.
+    [[M(4)], [M(2), reply(3, 100, 'NEW'), M(4)], ['MERGE #12', 'NEW'], ['MERGE #12']],
+  ];
+  for (const [first, then, ran, refused] of cases) {
+    const l = started();
+    l.looks(first);
+    l.looks(then);
+    assert.deepEqual([l.ran, l.refused], [ran, refused], JSON.stringify(then));
+  }
 });
 
 test('a record whose time is not a number is read as having none', () => {

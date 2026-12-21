@@ -136,8 +136,10 @@ export function replyToAct(
   const acted = unsure ? undefined : was;
   const other = !!acted?.session && !!turn.session && acted.session !== turn.session;
   const same = !!acted?.session && acted.session === turn.session;
-  // As it was when last settled, but for what was added since.
-  const grown = same && !!acted?.last && turn.said.some((r) => r.n === acted.n && markOf(r) === acted.last);
+  // As it was when last settled, but for what was added since. Only told by
+  // a reply there's one of: another just like it may have come to be at `n`.
+  const lasts = same && acted?.last ? turn.said.filter((r) => (r.at || 0) === timeOf(acted.last!) && markOf(r) === acted.last) : [];
+  const grown = lasts.length === 1 && lasts[0].n === acted!.n && acted!.settled?.filter((m) => m === acted!.last).length === 1;
   // Up to here a reply that isn't in `known` may have been settled.
   const from = acted?.from ?? acted?.at ?? 0;
   const known = counted(grown ? [] : (acted?.settled ?? []));
@@ -169,8 +171,11 @@ export function replyToAct(
   // New to this record, but maybe carried out all the same.
   const doubt = (r: TurnReply) => {
     if (unsure || (since > 0 && (r.at || 0) <= since)) return true;
-    if (!acted || acted.n < 0 || grown) return false;
-    if (!r.at) return other || !!acted.at || r.n <= acted.n || (!!acted.settled && nth.get(r)!.mark <= (known.get(markOf(r)) ?? 0));
+    if (!acted || acted.n < 0) return false;
+    // The same words in the same second as one settled: never run again.
+    if (acted.settled?.includes(markOf(r))) return true;
+    if (grown) return false;
+    if (!r.at) return other || !!acted.at || r.n <= acted.n;
     if (!acted.at) return other;
     if (r.at <= from) return true;
     // Brought here by another session, it may be from before this record.
