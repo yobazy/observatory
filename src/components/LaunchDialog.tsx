@@ -534,6 +534,7 @@ export function LaunchDialog({
           {!fanning && (
             <StartModel
               kind={startKind}
+              machine={runOn.machine}
               settings={settings}
               preset={chosenPreset}
               picked={launchPick}

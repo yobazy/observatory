@@ -3,7 +3,8 @@
 // this thread only. The menu is the strip's (StripMenus.tsx), with its rows
 // and words; what it starts on is startModel.ts's.
 import { useRef, useState } from "react";
-import { launchFor, isPicked, startMenu, startWords, type Picked } from "../nebula/startModel";
+import { useModels } from "../nebula/models";
+import { launchFor, isPicked, pickModel, startMenu, startWords, type Picked } from "../nebula/startModel";
 import type { AgentKind } from "../nebula/types";
 import { StripMenu, type Group } from "./reader/StripMenus";
 import "./startModel.css";
@@ -14,19 +15,21 @@ export function StartModel(p: {
   preset?: Picked | null;
   picked: Picked;
   onPick: (picked: Picked) => void;
+  /** The machine it starts on; here when left out. */
+  machine?: string | null;
   disabled?: boolean;
 }) {
   const [at, setAt] = useState<DOMRect | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
+  const offered = useModels(p.kind, p.machine ?? null, !!at);
   const now = launchFor(p.kind, p.settings, p.preset, p.picked);
-  const menu = startMenu(p.kind, now);
+  const menu = startMenu(p.kind, now, offered);
   if (!menu) return null;
-  const set = (change: Picked) => () => p.onPick({ ...p.picked, ...change });
   const groups: Group[] = [
-    { head: "Model", tight: true, rows: menu.models.map((r) => ({ ...r, pick: set({ model: r.id }) })) },
-    { head: "Effort", scale: true, rows: menu.efforts.map((r) => ({ ...r, pick: set({ effort: r.id }) })) },
-  ].filter((g) => g.rows.length);
-  const base = startWords(launchFor(p.kind, p.settings, p.preset));
+    { head: "Model", tight: true, search: true, rows: menu.models.map((r) => ({ ...r, stay: true, pick: () => p.onPick(pickModel(offered.find((m) => m.id === r.id)!, now, p.picked)) })) },
+    { head: "Effort", scale: true, none: menu.noEffort, rows: menu.efforts.map((r) => ({ ...r, stay: true, pick: () => p.onPick({ ...p.picked, effort: r.id }) })) },
+  ].filter((g) => g.rows.length || g.none);
+  const base = startWords(launchFor(p.kind, p.settings, p.preset), offered);
 
   return (
     <span className="start-model">
@@ -40,7 +43,7 @@ export function StartModel(p: {
         title="The model and effort this thread starts on. It doesn't change your default."
         onClick={(e) => setAt(e.currentTarget.getBoundingClientRect())}
       >
-        {startWords(now)}
+        {startWords(now, offered)}
         <span className="start-model-caret" aria-hidden>
           ▾
         </span>
