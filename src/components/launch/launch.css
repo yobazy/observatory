@@ -1,0 +1,120 @@
+/* New task (LaunchDialog.tsx): the task box leads, and one line under it
+   says where and how the task will run (RunLine.tsx). */
+.launch-dialog {
+  width: min(620px, calc(100vw - 32px));
+}
+.launch-dialog .task-box {
+  min-height: 150px;
+  max-height: 46vh;
+  padding: 14px;
+  font-size: 14px;
+  resize: none;
+}
+.task-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.task-run-word {
+  padding: 0 3px;
+  color: var(--faint);
+}
+.task-run-fixed {
+  padding: 0 6px;
+  color: var(--text);
+}
+.run-part,
+.task-run .start-model-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--night);
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  transition: background-color var(--t-micro) var(--ease-smooth), border-color var(--t-micro) var(--ease-smooth);
+}
+.run-part-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.run-part-caret {
+  flex: none;
+  font-size: 10px;
+  color: var(--faint);
+}
+.run-part:hover:not(:disabled),
+.run-part[aria-expanded="true"],
+.task-run .start-model-btn:hover:not(:disabled),
+.task-run .start-model-btn[aria-expanded="true"] {
+  background: var(--raised);
+  border-color: color-mix(in srgb, var(--text) 28%, var(--line));
+}
+.run-part:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+/* Not what a new task here would get by itself: picked for this one. */
+.run-part.is-changed,
+.task-run .start-model-btn.is-picked {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+.task-run .start-model {
+  font-size: inherit;
+  color: inherit;
+  margin: 0 2px;
+}
+
+/* A new worktree's branch and where it's cut from, side by side. */
+.launch-new {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.launch-new .field {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  align-content: start;
+}
+.launch-new .field label {
+  font-size: 12px;
+}
+.launch-new .from-note {
+  margin-top: 6px;
+  padding-left: 0;
+}
+.launch-dialog .fan-note {
+  margin-left: 0;
+}
+
+/* Start says its own shortcut. */
+.launch-dialog .dialog-foot {
+  justify-content: flex-end;
+}
+.launch-dialog .dialog-foot .btn kbd {
+  margin-left: 6px;
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+  color: inherit;
+  opacity: 0.75;
+}
+.launch-foot-note {
+  margin-right: auto;
+  min-width: 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  .launch-new {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

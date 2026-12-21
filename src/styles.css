@@ -17687,7 +17687,7 @@ button.status-row:focus-visible {
   user-select: text;
 }
 
-/* New task's More options (TaskMore.tsx) and Agent's Make default (AgentField.tsx). */
+/* New task's More options (TaskMore.tsx). */
 .task-more > .link-btn {
   font-size: 12.5px;
 }
@@ -17699,12 +17699,6 @@ button.status-row:focus-visible {
 }
 .task-more .field-check {
   margin-top: 0;
-}
-.field-aside {
-  grid-column: 2;
-  justify-self: start;
-  margin-top: -6px;
-  font-size: 12px;
 }
 
 /* Where a lead runs (LeadWhere.tsx), when its project has leads on more

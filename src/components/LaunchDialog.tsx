@@ -12,7 +12,7 @@ import { track, trackStart, useMetricsScreen } from "../nebula/metricsDesktop";
 import { askLineNow } from "../nebula/leadRunner";
 import { kickBatches } from "../nebula/batchRunner";
 import { allCards } from "../nebula/cards";
-import { CARE_LEVELS, careDefaultLabel, careOf, type CareLevel } from "../nebula/care";
+import { careOf, type CareLevel } from "../nebula/care";
 import { useCards } from "../nebula/cards";
 import { newThreadCare } from "../nebula/threadCare";
 import { setThreadCare } from "../nebula/organize";
@@ -21,13 +21,15 @@ import type { Origin } from "../nebula/lineage";
 import { Scrim } from "./Scrim";
 import { IssueLinked, IssueResults, useIssuePicker } from "./IssueResults";
 import { issueBranch, issuePrompt } from "../nebula/issues";
-import { NotSetUp, PushHint, RunOnField, useRunOn } from "./RunOnField";
+import { NotSetUp, PushHint, RunOnOffline, useRunOn } from "./RunOnField";
 import { FromField, useFrom } from "./StartFrom";
 import { recordStack } from "../nebula/stacks";
 import { FanOutFields } from "./FanOutFields";
 import { StartModel } from "./StartModel";
 import { isPicked, type Picked } from "../nebula/startModel";
-import { AgentField } from "./AgentField";
+import { RunLine } from "./launch/RunLine";
+import { useGrow } from "./launch/useGrow";
+import { FAN_OUT, NEW_WORKTREE, startWords } from "../nebula/runLine";
 import { AlreadyOn, CaptureLinks, NO_EXTRAS, TaskMore, type Extras } from "./TaskMore";
 import { draftFor, threadOnIssue, withDropped } from "../nebula/taskExtras";
 import { useTaskDraft } from "./useTaskDraft";
@@ -36,9 +38,6 @@ import { TASK_DROP } from "../nebula/dropfiles";
 import { hasSetup } from "../nebula/workspaceHooks";
 import { setBranchNote } from "../nebula/organize";
 
-const NEW_WORKTREE = "__new__";
-/** Several new worktrees at once, one attempt each (fanout.ts). */
-const FAN_OUT = "__fanout__";
 const MAX_ATTEMPTS = 6;
 
 type Settings = Record<string, unknown>;
@@ -129,6 +128,7 @@ export function LaunchDialog({
   const [picked, setPicked] = useState<Picked & { kind?: AgentKind }>({});
   const [error, setError] = useState<string | null>(null);
   const taskBox = useRef<HTMLTextAreaElement>(null);
+  useGrow(taskBox, task);
   // A pasted issue link, #123 or #words: picking one fills the task from it.
   const issue = useIssuePicker(task, project?.repo_path ?? null, (d) => {
     setTask(issuePrompt(d));
@@ -389,9 +389,9 @@ export function LaunchDialog({
           placeholder={
             chosenPreset?.skip_task
               ? `“${chosenPreset.name}” needs no task. Add one if you like.`
-              : "What should the agent do? Paste an issue link or type # to start from GitHub. Leave empty to start it idle."
+              : "What should the agent do?\n\nType # or paste a link to start from a GitHub issue or pull request. Drop files here to add their paths. Leave it empty to start the agent idle."
           }
-          rows={5}
+          rows={6}
           aria-label="Task"
           data-drop-task
           aria-controls={issue.active ? "issue-results" : undefined}
@@ -401,55 +401,65 @@ export function LaunchDialog({
         {already && <AlreadyOn agent={already} onOpen={onClose} />}
         <CaptureLinks task={task} busy={busy} onDispatch={onDispatch && ((text) => (draft.used(), onDispatch(text)))} onSaveIdea={pickedProject ? saveIdea : undefined} />
 
-        {choices.length > 1 && (
-          <RunOnField choices={choices} machine={runOn.machine} onPick={runOn.pick} wanted={runOn.wanted} />
-        )}
-        {runOn.chosen?.ready && !runProject && <NotSetUp key={runOn.machine ?? ""} machine={runOn.machine} project={project} />}
-        {/* Keyed by project: "Not now" for one mustn't hide the offer for the next one picked. */}
-        {choices.length > 1 && <PushHint key={project.id} project={project} projectIds={choices.map((c) => c.projectId)} />}
-
-        {runProject && (
-          <div className="field">
-            <label htmlFor="launch-where">{choices.length > 1 ? "Worktree" : "Run on"}</label>
-            <select
-              id="launch-where"
-              value={where}
-              onChange={(e) => {
-                setWhere(e.target.value);
-                // A checkout picked by hand keeps its machine, even if another comes online.
-                runOn.pick(runOn.machine);
-              }}
-            >
-              {worktrees.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.branch}
-                  {w.is_main ? " (main checkout)" : ""}
-                </option>
-              ))}
-              <option value={NEW_WORKTREE}>A new worktree…</option>
-              <option value={FAN_OUT}>Several new worktrees, to compare…</option>
-            </select>
-          </div>
-        )}
-
-        {runProject && (where === NEW_WORKTREE || fanning) && (
-          <div className="field">
-            <label htmlFor="launch-branch">Branch</label>
-            <input
-              id="launch-branch"
-              value={onPr ? from.prHead! : effectiveBranch}
-              readOnly={onPr}
-              onChange={(e) => {
-                setBranch(e.target.value);
-                setBranchTouched(true);
-              }}
-              placeholder="fix-login-redirect"
-              spellCheck={false}
+        <RunLine
+          choices={choices}
+          machine={runOn.machine}
+          onMachine={runOn.pick}
+          runProject={runProject}
+          worktrees={worktrees}
+          where={where}
+          onWhere={(w) => {
+            setWhere(w);
+            // A checkout picked by hand keeps its machine, even if another comes online.
+            runOn.pick(runOn.machine);
+          }}
+          enabled={enabled}
+          kind={kind}
+          onKind={setKind}
+          presets={presets}
+          preset={preset}
+          onPreset={setPreset}
+          settings={settings}
+          onSettings={setSettings}
+          care={care}
+          onCare={setCare}
+          inherited={inherited}
+          busy={busy}
+          model={
+            <StartModel
+              kind={startKind}
+              settings={settings}
+              preset={chosenPreset}
+              picked={launchPick}
+              onPick={(p) => setPicked({ ...p, kind: startKind })}
+              disabled={busy}
             />
+          }
+        />
+        {choices.length > 1 && <RunOnOffline choices={choices} wanted={runOn.wanted} />}
+        {runOn.chosen?.ready && !runProject && <NotSetUp key={runOn.machine ?? ""} machine={runOn.machine} project={project} />}
+
+        {runProject && newTree && (
+          <div className="launch-new">
+            <div className="field">
+              <label htmlFor="launch-branch">{fanning ? "Branches start with" : "Branch"}</label>
+              <input
+                id="launch-branch"
+                value={onPr ? from.prHead! : effectiveBranch}
+                readOnly={onPr}
+                onChange={(e) => {
+                  setBranch(e.target.value);
+                  setBranchTouched(true);
+                }}
+                placeholder="fix-login-redirect"
+                spellCheck={false}
+              />
+            </div>
+            <div>
+              <FromField from={from} />
+            </div>
           </div>
         )}
-
-        {runProject && (where === NEW_WORKTREE || fanning) && <FromField from={from} />}
 
         {runProject && fanning && (
           <FanOutFields
@@ -463,48 +473,10 @@ export function LaunchDialog({
           />
         )}
 
-        {!fanning && presets.length > 0 && (
-          <div className="field">
-            <label htmlFor="launch-preset">Preset</label>
-            <select id="launch-preset" value={preset} onChange={(e) => setPreset(e.target.value)}>
-              <option value="">None</option>
-              {presets.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {!fanning && !chosenPreset && enabled.length > 1 && (
-          <AgentField enabled={enabled} kind={kind} setKind={setKind} settings={settings} onSettings={setSettings} />
-        )}
-
-        {!fanning && (
-          <div className="field">
-            <span className="field-label" id="launch-care">
-              Care
-            </span>
-            <div className="segmented" role="radiogroup" aria-labelledby="launch-care">
-              {CARE_LEVELS.map((c) => (
-                <button
-                  type="button"
-                  key={c.label}
-                  role="radio"
-                  aria-checked={care === c.id}
-                  className={care === c.id ? "is-on" : ""}
-                  onClick={() => setCare(c.id)}
-                  title={c.id ? c.note : `${careDefaultLabel(inherited.level)}, from ${inherited.from === "project" ? "the project" : "Settings"}. ${c.note}`}
-                >
-                  {c.id ? c.label : `Default (${careDefaultLabel(inherited.level)})`}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         <TaskMore extras={extras} onChange={setExtras} noteFor={newTree ? effectiveBranch.trim() || null : (worktrees.find((w) => w.id === where)?.branch ?? null)} setup={newTree && hasSetup(runProject ?? projectId!)} />
+
+        {/* Keyed by project: "Not now" for one mustn't hide the offer for the next one picked. */}
+        {choices.length > 1 && <PushHint key={project.id} project={project} projectIds={choices.map((c) => c.projectId)} />}
 
         {moving && (
           <label className="field-check" title={`Off: ${moving.name} is archived once this starts. Its conversation stays there either way.`}>
@@ -527,20 +499,6 @@ export function LaunchDialog({
         )}
 
         <footer className="dialog-foot">
-          <span className="hint">
-            <kbd>⌘</kbd>
-            <kbd>↵</kbd> {canWait ? "to wait" : "to start"}
-          </span>
-          {!fanning && (
-            <StartModel
-              kind={startKind}
-              settings={settings}
-              preset={chosenPreset}
-              picked={launchPick}
-              onPick={(p) => setPicked({ ...p, kind: startKind })}
-              disabled={busy}
-            />
-          )}
           <button type="button" className="btn" onClick={dismiss} disabled={busy}>
             Cancel
           </button>
@@ -571,6 +529,7 @@ export function LaunchDialog({
               title="Wait in Dispatch's queue and start when there's room (⌘↵)"
             >
               Wait for room
+              <kbd>⌘↵</kbd>
             </button>
           )}
           <button
@@ -580,7 +539,8 @@ export function LaunchDialog({
             disabled={busy || unpicked || !!cantRun || (fanning && (!attempts.length || attempts.length > MAX_ATTEMPTS))}
             title={unpicked ? "Pick the project first" : (cantRun ?? (canWait ? "Start it now, past the cap" : undefined))}
           >
-            {busy ? "Starting…" : fanning ? `Start ${attempts.length} attempts` : canWait ? "Start anyway" : "Start task"}
+            {busy ? "Starting…" : canWait ? "Start anyway" : startWords(fanning, attempts.length)}
+            {!busy && !canWait && <kbd>⌘↵</kbd>}
           </button>
         </footer>
       </form>
