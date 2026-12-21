@@ -30,7 +30,7 @@ function lead(record) {
   };
 }
 const started = () => lead(newRecord(0, true));
-/** Settled by an app from before the record listed times. */
+/** Settled by an app from before the record listed replies. */
 const marked = (acted, since = 0) => lead({ ...newRecord(0, true), acted, since });
 const reply = (n, at, text = `r${n}`) => ({ n, at, text });
 
@@ -88,16 +88,80 @@ test('old replies this record never saw, brought in by another session, are refu
   assert.deepEqual([l.ran, l.refused], [['r1', 'new'], ['old']]);
 });
 
-test('replies without a time go by number, and the record keeps a bounded number of times', () => {
+test('a clock set back, a new session, then the older one brought back: nothing runs again', () => {
+  const l = started();
+  const a = [reply(2, 200, 'a2'), reply(4, 50, 'a4')];
+  const b = [reply(1, 60, 'b1'), reply(3, 70, 'b3')];
+  l.looks(a, 'a');
+  l.looks(b.slice(0, 1), 'b');
+  l.looks(b, 'b');
+  l.looks(a, 'a');
+  l.looks([...a, reply(6, 300, 'a6')], 'a');
+  l.looks(b, 'b');
+  assert.deepEqual([l.ran, l.refused], [['a2', 'a4', 'b3', 'a6'], ['b1']]);
+});
+
+test('a new reply in the second of one settled is told to the lead, in a new session or a log cut short', () => {
+  for (const session of ['a', 'b']) {
+    const l = started();
+    l.looks([reply(1, 90), reply(2, 100)]);
+    l.looks([reply(0, 100, 'new')], session);
+    assert.deepEqual([l.ran, l.refused], [['r1', 'r2'], ['new']], session);
+  }
+});
+
+test('the same replies read a little differently, under new numbers, are not run again', () => {
+  const l = started();
+  l.looks([reply(1, 100, 'MERGE #12: ok'), reply(2, 90, 'MERGE #13: ok')]);
+  l.looks([reply(31, 100, 'MERGE #12: ok.'), reply(32, 90, 'MERGE #13: ok.')]);
+  assert.equal(l.ran.length, 2);
+});
+
+/** The same numbers every run, from 0 up to `k`. */
+function dice(seed) {
+  let s = seed;
+  return (k) => {
+    s = (Math.imul(s, 1_103_515_245) + 12_345) & 0x7fffffff;
+    return Math.floor((s / 0x80000000) * k);
+  };
+}
+
+test('replies at random, with clocks going back, logs cut short, renumbered and copied, and sessions changing: each is run once or refused once', () => {
+  const roll = dice(482);
+  for (let game = 0; game < 4_000; game++) {
+    const l = started();
+    const logs = [[]];
+    let [cur, t, id] = [0, 1_000, 0];
+    const steps = [];
+    for (let i = 2 + roll(7); i > 0; i--) {
+      const what = roll(10);
+      if (what === 0) cur = logs.push([]) - 1;
+      if (what === 1) cur = logs.push(logs[cur].map((r, j) => ({ ...r, n: 2 * j + roll(2) }))) - 1;
+      if (what === 2) cur = roll(logs.length);
+      if (what === 3) logs[cur] = logs[cur].slice(roll(logs[cur].length + 1)).map((r, n) => ({ ...r, n }));
+      if (what === 4) logs[cur] = logs[cur].map((r) => ({ ...r, n: r.n + 3 }));
+      for (let k = roll(4); k > 0; k--) {
+        t += roll(3) ? roll(20) : -roll(100);
+        logs[cur].push(reply((logs[cur].at(-1)?.n ?? -1) + 1 + roll(3), t, `r${id++}`));
+      }
+      steps.push([cur, logs[cur].map((r) => [r.n, r.at, r.text])]);
+      l.looks(logs[cur], `s${cur}`);
+    }
+    const all = Array.from({ length: id }, (_, i) => `r${i}`);
+    assert.deepEqual([...l.ran, ...l.refused].sort(), all.sort(), JSON.stringify(steps));
+  }
+});
+
+test('replies without a time go by number, and the record keeps a bounded number of replies', () => {
   const l = started();
   l.looks([reply(1, 0), reply(2, 0)]);
   l.looks([reply(1, 0), reply(2, 0), reply(3, 0)]);
   assert.deepEqual([l.ran, l.refused], [['r1', 'r2', 'r3'], []]);
+  // A log is read back 600 entries at most, its oldest dropped as it grows.
   const long = started();
-  const said = Array.from({ length: 2_000 }, (_, i) => reply(i, 10_000 + ((i * 7) % 2_000)));
-  long.looks(said.slice(0, 1_500));
-  long.looks(said);
-  assert.equal(long.ran.length + long.refused.length, 2_000);
-  assert.equal(new Set([...long.ran, ...long.refused]).size, 2_000);
-  assert.ok(JSON.stringify(long.record()).length < 10_000);
+  const said = Array.from({ length: 3_000 }, (_, i) => reply(i, 10_000 + ((i * 7) % 3_000)));
+  for (let i = 100; i <= 3_000; i += 100) long.looks(said.slice(Math.max(0, i - 600), i));
+  assert.equal(long.ran.length + long.refused.length, 3_000);
+  assert.equal(new Set([...long.ran, ...long.refused]).size, 3_000);
+  assert.equal(long.record().acted.settled.length, 1_000);
 });
