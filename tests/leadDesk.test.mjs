@@ -132,14 +132,12 @@ test('three threads on one PR raise one event, and a thread that ends three turn
   assert.deepEqual(hold([fin('a', 'one'), fin('b', 'one')], [fin('a', 'two')]), [fin('b', 'one'), fin('a', 'two')]);
 });
 
-test('held lines go with the next thing sent, once; one held meanwhile stays, and all of it outlives a restart of the app', () => {
-  store.holdLines('L', ['[observatory] nudged a1']);
-  const going = store.preamble('L');
-  assert.deepEqual(going, [deskRulesLine(), '[observatory] nudged a1']);
-  store.holdLines('L', ['[observatory] archived a2']);
-  store.wentAlong('L', going);
+test("the desk's rules go once, and lines this copy of the app kept held aren't sent from it after a restart", () => {
+  assert.deepEqual(store.rulesOwed('L'), [deskRulesLine()]);
+  store.rulesTold('L');
+  store.showHeld('L', ['[observatory] nudged a1']);
   store.reloadDesks();
-  assert.deepEqual(store.preamble('L'), ['[observatory] archived a2']);
+  assert.deepEqual([store.rulesOwed('L'), store.deskRecord('L').held], [[], []]);
 });
 
 test('an answer on its way hides its question until the transcript has it, and brings it back if it never arrives', () => {
@@ -164,7 +162,7 @@ test('broken storage reads as an empty desk', () => {
   assert.deepEqual(store.deskRecord('X'), { desk: { now: null, questions: [] }, held: [], did: [], told: false, sent: {} });
   data.set('observatory.leadDesk', 'nope');
   store.reloadDesks();
-  assert.deepEqual(store.preamble('X'), [deskRulesLine()]);
+  assert.deepEqual(store.rulesOwed('X'), [deskRulesLine()]);
 });
 
 test('the chat shows your words without the held lines under them, hides the desk\'s rules and "Noted", and the desk keeps only what you two said', () => {

@@ -14,12 +14,12 @@ import { allCards, homeCard, isFolderKey, saveLead, type CardLead, type ProjectC
 import { allBatches } from "./batch";
 import { isPreview, readSettings, request } from "./client";
 import {
+  LINE_PREFIX,
   levelLine,
   ciOf,
   changeLeadModel,
   cleanInstructions,
   cleanPersonality,
-  deliver,
   carryUnknown,
   isLeadThread,
   leadEvents,
@@ -31,7 +31,6 @@ import {
   startLead,
   startLeadThread,
   type LeadEvent,
-  type LeadQueue,
   voiceChangedLine,
   type Snapshot,
 } from "./lead";
@@ -59,37 +58,34 @@ import {
   replyToAct,
   reportLine,
   runPasses,
-  tasksOf,
   updateLeadActs,
+  type AnswerDeps,
   type AskAction,
   type PassTarget,
   type LeadTask,
 } from "./leadActions";
 import { watchLeadCalls } from "./leadCalls";
-import { act, refuseOvertaken, tellCutShort, tellReports, wordsQueued } from "./leadActRunner";
+import { act, claimNames, refuseOvertaken, tellCutShort, tellReports, wordsQueued } from "./leadActRunner";
+import { answerShared, claimTurn, endTurn, handOverHeld, isMine, keepLead, noteStarted, recordOf, stillMine } from "./leadBook";
+import type { LeadRecord } from "./leadRecord";
+import { inTurn, leadQueue, markOf, missedEvents, missEvents, projectLead, send, tell } from "./leadTell";
 import { mergeAsked } from "./leadMergeRunner";
-import { turnOf, type ToAct } from "./leadTurns";
+import { OVERTAKEN, turnOf, type ToAct } from "./leadTurns";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
 import type { LeadPet } from "./leadChat";
 import { checkVerdict, closeThread, onVerdicts, safeMark } from "./verdicts";
 import { openPreview } from "./preview";
-import { editQueued, enqueue } from "./queue";
 import { followReports } from "./workerReportRunner";
-import { deliverLogged, logHandoff } from "./traffic";
-import { lineFor } from "./leadEventLine";
-import { heldFinishes, reallyFinished } from "./leadFinishedRunner";
+import { logHandoff } from "./traffic";
+import { heldFinishes } from "./leadFinishedRunner";
 import { carriedQuestions } from "./leadDesk";
-import { handOver, holdLines, noteDid, preamble, standing, wentAlong } from "./leadDeskStore";
-import { oncePerPr, wakes, type Minding } from "./leadWake";
+import { handOver, noteDid, standing } from "./leadDeskStore";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, leadThreads, subscribe, type State } from "./store";
 import { stallEvents, stallsPaused, stallsTold } from "./stallNews";
 import { loadStuck, type StuckEntries } from "./stuck";
 import { loadReviews, type ReviewRecords } from "./review";
-import type { Agent } from "./types";
-
-/** How long after a nudge a lead still waits to hear from the thread. */
-const MINDED_MS = 24 * 60 * 60_000;
+export { projectLead, tell };
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -118,51 +114,6 @@ export function snapshot(s: Pick<State, "agents" | "worktrees" | "prs" | "projec
   return out;
 }
 
-/** One send at a time per lead, so a line can't race the one before it. */
-const chains = new Map<string, Promise<unknown>>();
-function inTurn(leadId: string, job: () => Promise<unknown>) {
-  const next = (chains.get(leadId) ?? Promise.resolve()).then(job).catch((e) => flash(`Couldn't tell the lead: ${errText(e)}`));
-  chains.set(leadId, next);
-  return next;
-}
-
-/** A lead's side of queue.ts, for deliver(). */
-function leadQueue(leadId: string, lead: Agent): LeadQueue {
-  return {
-    last: () => {
-      const q = getState().queue[leadId] ?? [];
-      return q[q.length - 1] ?? null;
-    },
-    enqueue: (text) => enqueue(getState().agents[leadId] ?? lead, text, { stay: true }),
-    edit: (id, text) => editQueued(leadId, id, text),
-  };
-}
-
-/** Tell a lead of events. False when it was stopped meanwhile, so nothing went. */
-async function send(leadId: string, all: LeadEvent[]) {
-  const started = tasksOf(getState().worktrees[getState().agents[leadId]?.worktree_id ?? ""]?.project_id ?? "");
-  const since = Date.now() - MINDED_MS;
-  const minding: Minding = {
-    started: (id) => started.some((t) => t.agentId === id),
-    nudged: (id) => leadActs().nudges.some((n) => n.leadId === leadId && n.agentId === id && n.at >= since),
-  };
-  const events = oncePerPr(await reallyFinished(all));
-  const lines = await Promise.all(events.map((e) => lineFor(e).catch(() => null)));
-  const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i], now: wakes(e, minding) }] : []));
-  const lead = getState().agents[leadId];
-  // Stopped meanwhile: nothing goes.
-  if (!lead || lead.archived) return false;
-  // What the desk already shows waits for the next line it must act on (S150).
-  holdLines(leadId, items.filter((i) => !i.now).map((i) => i.line));
-  const going = items.filter((i) => i.now);
-  if (!going.length) return true;
-  const first = preamble(leadId);
-  // Each line goes in the traffic log too (S39), from its thread.
-  await deliverLogged(leadId, [...first.map((line) => ({ from: null, line })), ...going], leadQueue(leadId, lead));
-  wentAlong(leadId, first);
-  return true;
-}
-
 /** A running lead's old thread, archived before Restart starts a new one,
  *  so two threads never answer to the same name. */
 async function retire(lead: CardLead | undefined) {
@@ -171,8 +122,8 @@ async function retire(lead: CardLead | undefined) {
 }
 
 /** A lead that starts now has said nothing yet: its first turn counts from
- *  the start. A minute back, for a machine whose clock is behind. */
-const heardFrom = (leadId: string) => markActed(leadId, -1, Math.floor(Date.now() / 1000) - 60);
+ *  the start. */
+const heardFrom = (leadId: string) => noteStarted(leadId);
 
 /** "Start a lead" (and Restart) on a project's card. `base` is the card as
  *  the dialog has it, for a project with no card saved yet. */
@@ -219,6 +170,7 @@ export async function startProjectLead(
   );
   heardFrom(lead.agentId);
   handOver(before?.agentId, lead.agentId);
+  void handOverHeld(before?.agentId, lead.agentId);
   // Its guard comes from scopes.json (scopesRunner.ts), rewritten as the
   // new agent shows up.
   return { ...lead, ...keep };
@@ -376,28 +328,6 @@ export function setLeadModel(projectId: string, lead: CardLead, model: string) {
 
 // ---- action lines (S28) ----
 
-/** Send lines to a lead, batched with its other [observatory] lines and,
- *  for a project's lead, whatever was held for its next wake (S150). True
- *  once they've gone or wait in its queue; a failure is flashed. */
-export function tell(leadId: string, lines: string[]): Promise<unknown> {
-  if (!lines.length) return Promise.resolve(true);
-  return inTurn(leadId, async () => {
-    const lead = getState().agents[leadId];
-    if (!lead || lead.archived) return false;
-    const first = projectLead(leadId) ? preamble(leadId) : [];
-    await deliver([...first, ...lines], leadQueue(leadId, lead));
-    wentAlong(leadId, first);
-    return true;
-  });
-}
-
-/** The project a lead runs for, and its card's lead, or null for the top
- *  lead and anything else. */
-export function projectLead(leadId: string): { projectId: string; lead: CardLead } | null {
-  for (const [projectId, card] of Object.entries(allCards())) if (card.lead?.agentId === leadId) return { projectId, lead: card.lead };
-  return null;
-}
-
 /** Lead-started tasks that have launched (or failed to) since last told. */
 function followStarts() {
   const batches = allBatches();
@@ -423,34 +353,65 @@ function followStarts() {
   }
 }
 
-/** Each running lead's finished turn, acted on once. The top lead acts
- *  only through project leads: its PASS lines go on to them, and its other
- *  action lines are refused. */
-function actOnTurns() {
+/** Leads with a turn being claimed or carried out here. */
+const busy = new Set<string>();
+
+/** Each running lead's finished turn, acted on once, by the one copy of the
+ *  app that holds the lead (leadRecord.ts). The top lead acts only through
+ *  project leads: its PASS lines go on to them, and its other action lines
+ *  are refused. */
+function actOnTurns(again: () => void) {
   const s = getState();
-  const { acted, actedAt, levelAt } = leadActs();
   const top = s.prefs.topLead?.agentId;
   const ids = [...Object.values(runningLeads(allCards(), s.agents, s.projects)), ...(top ? [top] : [])];
   for (const leadId of ids) {
-    const last = acted[leadId] === undefined ? undefined : { n: acted[leadId], at: actedAt[leadId] };
-    const turn = replyToAct(s.agents[leadId], turnOf(leadId), last, levelAt[leadId]);
-    if (!turn) continue;
-    // Words of yours on their way to it come first: once it has them, what
-    // it wrote before is overtaken.
-    if (wordsQueued(leadId)) continue;
-    markActed(leadId, turn.n, turn.at);
-    if (leadId === top) {
-      void passOn(leadId, turn).catch((e) => flash(`The top lead's PASS didn't go: ${errText(e)}`));
+    if (!s.agents[leadId]) continue;
+    keepLead(leadId, again, () => {
+      flash(`${s.agents[leadId].name}'s machine runs an older Observatory: update it there, and what the lead asked for is carried out then`);
+      void tell(leadId, [`${LINE_PREFIX}your machine runs an older Observatory that can't keep a record of what was carried out. Your action lines wait until it's updated`]);
+    });
+    const record = recordOf(leadId);
+    if (!record || !isMine(leadId) || busy.has(leadId)) continue;
+    if (record.doing) {
+      void tellCutShort(leadId, record.doing).then((settled) => settled && again());
       continue;
     }
-    const mine = projectLead(leadId);
-    if (mine) void act(leadId, mine.projectId, turn).catch((e) => flash(`The lead's actions didn't go: ${errText(e)}`));
+    // Words of yours on their way to it come first: once it has them, what
+    // it wrote before is overtaken.
+    if (!found(leadId, record) || wordsQueued(leadId)) continue;
+    busy.add(leadId);
+    void carry(leadId, leadId === top).then((went) => {
+      busy.delete(leadId);
+      if (went) again();
+    });
   }
+}
+
+/** What a lead's record says is still to act on. */
+const found = (leadId: string, r: LeadRecord) => replyToAct(getState().agents[leadId], turnOf(leadId), r.acted ?? undefined, leadActs().levelAt[leadId], r.since);
+
+/** Claim a lead's turn and carry it out. False when it couldn't be claimed. */
+async function carry(leadId: string, top: boolean): Promise<boolean> {
+  // Out of reach: it's still there to claim once it's back.
+  const turn = await claimTurn(leadId, (r) => found(leadId, r), claimNames).catch(() => null);
+  if (!turn) return false;
+  markActed(leadId, turn.n, turn.at);
+  try {
+    const mine = projectLead(leadId);
+    if (top) await passOn(leadId, turn);
+    else if (mine) await act(leadId, mine.projectId, turn);
+  } catch (e) {
+    flash(top ? `The top lead's PASS didn't go: ${errText(e)}` : `The lead's actions didn't go: ${errText(e)}`);
+  } finally {
+    await endTurn(leadId, turn);
+  }
+  return true;
 }
 
 /** The top lead's PASS lines, forwarded to each project's lead; its other
  *  action lines are refused. */
-async function passOn(topId: string, { texts, overtaken }: ToAct) {
+async function passOn(topId: string, turn: ToAct) {
+  const { texts, overtaken } = turn;
   const s = getState();
   const targets: PassTarget[] = Object.entries(allCards()).flatMap(([projectId, card]) => {
     const p = s.projects[projectId];
@@ -458,6 +419,7 @@ async function passOn(topId: string, { texts, overtaken }: ToAct) {
     return [{ project: p.name, agentId: card.lead.agentId, running: leadState(card.lead, s.agents) === "running", level: levelOf(card.lead) }];
   });
   const reports = await runPasses(texts.flatMap(parseActions), targets, async (agentId, line) => {
+    if (!(await stillMine(topId, turn))) throw new Error(OVERTAKEN.taken);
     await tell(agentId, [line]);
     void logHandoff({ from: topId, to: agentId, text: line });
   });
@@ -467,7 +429,8 @@ async function passOn(topId: string, { texts, overtaken }: ToAct) {
 /** Yes or No on a lead's ASK row in the dialogue. */
 export function answerLeadAsk(leadId: string, n: number, ask: AskAction, yes: boolean, at?: number) {
   const mine = projectLead(leadId);
-  return answerAsk(askKey(leadId, n, ask, at), ask, yes, {
+  const key = askKey(leadId, n, ask, at);
+  const deps: AnswerDeps = {
     merge: async (number) => {
       if (!mine) throw new Error("that lead isn't running its project any more");
       await mergeAsked(mine.projectId, number);
@@ -478,7 +441,8 @@ export function answerLeadAsk(leadId: string, n: number, ask: AskAction, yes: bo
       return closeThread(a);
     },
     tell: (line) => (noteDid(leadId, [line]), tell(leadId, [line])),
-  });
+  };
+  return answerShared(leadId, key, () => answerAsk(key, ask, yes, deps));
 }
 
 /** The lead's level, from Settings or its card: saved (which updates its
@@ -534,16 +498,17 @@ export function useLeadRunner() {
       const top = s.prefs.topLead;
       const topAgent = top ? s.agents[top.agentId] : undefined;
       const was = leadsBefore;
-      if (topAgent && !topAgent.archived && was && rosterLine(was) !== rosterLine(leadsNow))
+      if (topAgent && !topAgent.archived && isMine(topAgent.id) && was && rosterLine(was) !== rosterLine(leadsNow))
         void inTurn(topAgent.id, () => tellRoster(was, leadsNow, leadQueue(topAgent.id, topAgent)));
       leadsBefore = leadsNow;
       // S28: what each finished lead turn says to do, and how the tasks
       // leads started are getting on.
-      tellCutShort();
-      actOnTurns();
+      actOnTurns(tick);
       followStarts();
       followReports(tell);
-      for (const [leadId, stalls] of stallEvents(s, runningLeads(allCards(), s.agents, s.projects)))
+      // Told by the copy that holds the lead, not by each that's open.
+      const held = Object.fromEntries(Object.entries(runningLeads(allCards(), s.agents, s.projects)).filter(([, id]) => isMine(id)));
+      for (const [leadId, stalls] of stallEvents(s, held))
         void inTurn(leadId, () =>
           send(leadId, stalls).then(
             (went) => stallsTold(getState(), stalls, went ? "went" : "stopped"),
@@ -553,7 +518,8 @@ export function useLeadRunner() {
             },
           ),
         );
-      for (const e of heldFinishes()) void inTurn(e.leadId, () => send(e.leadId, [e]));
+      for (const e of heldFinishes()) if (isMine(e.leadId)) void inTurn(e.leadId, () => send(e.leadId, [e]));
+      for (const [leadId, list] of missedEvents()) void inTurn(leadId, () => send(leadId, list));
       const stuck = loadStuck();
       const reviews = loadReviews();
       // A lead hears when a thread says ✅ Safe to close: read the verdicts
@@ -571,7 +537,11 @@ export function useLeadRunner() {
       before = carryUnknown(before ?? {}, after);
       const byLead = new Map<string, LeadEvent[]>();
       for (const e of events) byLead.set(e.leadId, [...(byLead.get(e.leadId) ?? []), e]);
-      for (const [leadId, list] of byLead) void inTurn(leadId, () => send(leadId, list));
+      for (const [leadId, list] of byLead) {
+        const news = list.map((e) => ({ ...e, mark: markOf(s, e) }));
+        if (isMine(leadId)) void inTurn(leadId, () => send(leadId, news));
+        else missEvents(leadId, news);
+      }
     };
     const off = subscribe(tick);
     const offCalls = watchLeadCalls(tick);

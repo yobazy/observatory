@@ -26,6 +26,7 @@ writeFileSync(
     ['cards', 'saveCard, allCards'],
     ['leadActions', 'leadActs'],
     ['leadDeskStore', 'deskRecord'],
+    ['leadDeskActions', 'sayToLead'],
   ]
     .map(([file, names]) => `export { ${names} } from ${JSON.stringify(join(src, `${file}.ts`))};`)
     .join('\n'),
@@ -35,7 +36,10 @@ writeFileSync(join(dir, 'react.mjs'), `export * from ${JSON.stringify(pathToFile
 import React from ${JSON.stringify(resolve('node_modules/react/index.js'))};
 export default React;
 export const useEffect = (f) => void f();`);
-writeFileSync(join(dir, 'tauri.mjs'), `export const invoke = (c, a) => globalThis.leadAppInvoke(c, a);
+// Each copy of the app keeps the machine it was started on, unless a test
+// has put its own in place of the harness's since.
+writeFileSync(join(dir, 'tauri.mjs'), `const own = globalThis.leadAppInvoke;
+export const invoke = (c, a) => (globalThis.leadAppInvoke.harness ? own : globalThis.leadAppInvoke)(c, a);
 export class Channel {}
 export class Resource {}
 export class PluginListener {}
@@ -50,7 +54,8 @@ const bundle = await rolldown({
   transform: { define: { 'import.meta.env.DEV': 'false' } },
 });
 const { output } = await bundle.generate({ format: 'esm', codeSplitting: false });
-writeFileSync(join(dir, 'app.mjs'), output[0].code);
+// And its own storage: two copies on one Mac don't share it.
+writeFileSync(join(dir, 'app.mjs'), `const localStorage = globalThis.localStorage;\n${output[0].code}`);
 
 const none = () => {};
 const el = () => ({ style: { setProperty: none }, dataset: {}, classList: { add: none, remove: none, toggle: none }, setAttribute: none, appendChild: none, addEventListener: none, querySelector: () => null, querySelectorAll: () => [] });
@@ -95,21 +100,36 @@ export const HEAD = 'a'.repeat(40);
 
 /** The app started afresh with one project, its lead `L` at `level`, and
  *  `storage` from the run before. `github(cmd, args)` answers the gh_
- *  commands; `turns` the logs of threads other than the lead's. */
-export async function start({ level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null } = {}) {
-  let ahead = 0;
-  waits = new Set();
-  Date.now = () => realNow() + ahead;
+ *  commands; `turns` the logs of threads other than the lead's. `records` is
+ *  the lead's machine's disk, as another run or copy left it; `beside`, a copy
+ *  of the app that's open at the same time, whose lead and clock this one
+ *  shares. */
+export async function start({ level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, beside = null } = {}) {
+  const clock = beside?.clock ?? { ahead: 0 };
+  if (!beside) waits = new Set();
+  Date.now = () => realNow() + clock.ahead;
+  records ??= beside?.records ?? new Map(acted ? [['L', { rev: 1, record: { holder: null, acted: { n: 0, at: 1 }, since: 0, doing: null, held: [], told: [], asks: [], answered: [] } }]] : []);
   globalThis.localStorage = { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) };
   if (acted && !storage.has('observatory.leadActions')) storage.set('observatory.leadActions', JSON.stringify({ acted: { L: 0 }, actedAt: { L: 1 } }));
   let m;
-  const log = [{ n: 0, kind: 'you', text: 'You are the lead', at: 1 }];
+  const log = beside?.log ?? [{ n: 0, kind: 'you', text: 'You are the lead', at: 1 }];
   const sent = [];
-  const app = { storage, log, sent, gate: null, github };
+  const app = { storage, log, sent, gate: null, github, records, clock, dead: false, away: null, onRecord: null };
   globalThis.leadAppInvoke = async (cmd, args) => {
+    if (app.dead) return new Promise(() => {});
+    // The lead's machine's disk (lead_record.rs).
+    if (cmd === 'lead_record_read' || cmd === 'lead_record_write') {
+      if (app.away) throw new Error(app.away);
+      const at = structuredClone(records.get(args.lead) ?? { rev: 0, record: null });
+      await app.onRecord?.(cmd, args);
+      if (cmd === 'lead_record_read') return { ...at, now: Date.now() };
+      if ((records.get(args.lead)?.rev ?? 0) !== args.rev) return false;
+      records.set(args.lead, { rev: args.rev + 1, record: structuredClone(args.record) });
+      return true;
+    }
     if (cmd === 'thread_transcript') {
-      const entries = args.session === 'lead' ? structuredClone(log) : (turns(cmd, args) ?? []);
-      if (args.session === 'lead' && app.gate) await app.gate;
+      const entries = args.session.startsWith('lead') ? structuredClone(log) : (turns(cmd, args) ?? []);
+      if (args.session.startsWith('lead') && app.gate) await app.gate;
       return { entries, dropped: 0, turnEndedAt: null };
     }
     if (cmd === 'thread_turn') return turns(cmd, args);
@@ -125,6 +145,7 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
     if (cmd.startsWith('gh_') || cmd === 'cleanup_check') return app.github(cmd, args);
     return null;
   };
+  globalThis.leadAppInvoke.harness = true;
   m = await import(`${pathToFileURL(join(dir, 'app.mjs')).href}?run=${runs++}`);
   const lead = { id: 'L', name: 'Lead shop', worktree_id: 'w0', kind: 'claude', session_id: 'lead', status: 'running', status_changed_at: 1, archived: false, alive: true, unseen: false };
   const main = { id: 'w0', project_id: 'p', path: '/r', branch: 'main', is_main: true };
@@ -135,10 +156,15 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
   m.useLeadRunner();
   await settled();
   const put = (id, patch) => m.setState((s) => ({ agents: { ...s.agents, [id]: { ...s.agents[id], ...patch } } }));
-  let t = 100;
+  const time = beside?.time ?? { t: 100 };
   return Object.assign(app, {
     m,
     put,
+    time,
+    /** Force-quit, or frozen for good: nothing it asked for is answered, and it does nothing more. */
+    dies: () => void (app.dead = true),
+    /** What's on the lead's machine's disk for it. */
+    record: () => records.get('L')?.record,
     /** Move the clock on, and let the app look. */
     later: async (ms) => {
       const end = Date.now() + ms;
@@ -146,20 +172,20 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
         const next = [...waits].filter((w) => w.due <= end).sort((a, b) => a.due - b.due)[0];
         if (!next) break;
         waits.delete(next);
-        ahead += Math.max(0, next.due - Date.now());
+        clock.ahead += Math.max(0, next.due - Date.now());
         next.run();
         await settled();
       }
-      ahead += Math.max(0, end - Date.now());
+      clock.ahead += Math.max(0, end - Date.now());
       m.setState({});
       await settled();
     },
     /** The lead says something, or is told something, in its log. */
-    says: (text) => void log.push({ n: log.length, kind: 'claude', text, at: (t += 10) }),
-    told: (text) => void log.push({ n: log.length, kind: 'you', text, at: (t += 10) }),
-    works: () => put('L', { status: 'running', status_changed_at: ++t }),
+    says: (text) => void log.push({ n: log.length, kind: 'claude', text, at: (time.t += 10) }),
+    told: (text) => void log.push({ n: log.length, kind: 'you', text, at: (time.t += 10) }),
+    works: () => put('L', { status: 'running', status_changed_at: ++time.t }),
     rests: async () => {
-      put('L', { status: 'finished', status_changed_at: ++t });
+      put('L', { status: 'finished', status_changed_at: ++time.t });
       await settled();
     },
     /** The commands of one kind that went, by name. */
@@ -168,7 +194,7 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
     asked: (what) => sent.filter(([c, a]) => c === 'send' && a.request?.[what]).map(([, a]) => a.request[what]),
     /** What the lead did and was told, and what waits in its queue or is held. */
     did: () => m.deskRecord('L').did.map((d) => d.line),
-    stops: () => void log.push({ n: log.length, kind: 'stopped', text: '', at: (t += 10) }),
+    stops: () => void log.push({ n: log.length, kind: 'stopped', text: '', at: (time.t += 10) }),
     toLead: () => [...(m.getState().queue.L ?? []).map((q) => q.text), ...sent.filter(([c, a]) => c === 'send' && JSON.stringify(a).includes('[observatory]')).map(([, a]) => JSON.stringify(a)), ...m.deskRecord('L').held].join('\n'),
   });
 }
