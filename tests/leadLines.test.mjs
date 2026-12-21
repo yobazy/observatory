@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const { parseActions, replyToAct, reportLine, runActions, runPasses, withoutActions } = await import('../src/nebula/leadActions.ts');
+const { claim, newRecord, parseRecord } = await import('../src/nebula/leadRecord.ts');
+const { actedOn } = await import('../src/nebula/leadTurns.ts');
 const { worktreeFacts } = await import('../src/nebula/leadWorktrees.ts');
 const { turnReplies } = await import('../src/nebula/leadChat.ts');
 
@@ -170,6 +172,71 @@ test("a reply that may be the one acted on, under another number, isn't acted on
   // Said before the record began, and after.
   assert.deepEqual(act(says(4, 60), was, 'a', 60).overtaken, unsure);
   assert.deepEqual(act(says(4, 61), was, 'a', 60).texts, ['MERGE #12: green']);
+});
+
+/** Claims what's left to act on until nothing is, as the runner does, and
+ *  returns the texts it would run, and the record's mark after. */
+const claimAll = (said, acted, session = 'a', since = 0) => {
+  const ran = [];
+  const refused = [];
+  let record = { ...newRecord(0, false, acted), since };
+  for (let turns = 0; ; turns++) {
+    assert.ok(turns < 20, 'the same replies are claimed again and again');
+    const turn = replyToAct({ status: 'finished', archived: false, status_changed_at: 7 }, { said, of: 7, status: 'finished', session }, record.acted ?? undefined, 0, record.since);
+    if (!turn) return { ran, refused, acted: record.acted };
+    ran.push(...turn.texts);
+    refused.push(...turn.overtaken.map((o) => o.text));
+    // Written to disk and read back.
+    record = parseRecord(JSON.parse(JSON.stringify({ ...claim(record, 'me', 0, actedOn(turn), []) })));
+  }
+};
+const reply = (n, at) => ({ n, text: `reply ${n}`, at });
+
+test('replies whose times are out of order are each claimed once', () => {
+  // The browser preview's marketing-site lead, as it was on 2026-12-21.
+  const said = [reply(2, 1797886648), reply(4, 1797885988)];
+  for (const acted of [undefined, { n: 0, at: 1 }, { n: 2, at: 1797886648, session: 'a' }]) {
+    const { ran, refused } = claimAll(said, acted);
+    const all = [...ran, ...refused];
+    assert.equal(new Set(all).size, all.length, all.join());
+    assert.ok(all.includes('reply 4'));
+  }
+});
+
+test('whatever the clock does in a session, each of its replies is claimed once and none is missed', () => {
+  const times = [50, 100, 200];
+  for (const a of times) for (const b of times) for (const c of times) for (const d of times) {
+    const said = [reply(1, a), reply(3, b), reply(5, c), reply(7, d)];
+    const all = [];
+    let acted = { n: 0, at: 1, session: 'a' };
+    // One, or two, more of them there at each look.
+    for (const upTo of [1, 3, 4]) {
+      const got = claimAll(said.slice(0, upTo), acted);
+      all.push(...got.ran, ...got.refused);
+      acted = got.acted;
+    }
+    assert.deepEqual(all.sort(), said.map((r) => r.text), `at ${[a, b, c, d]}`);
+  }
+});
+
+test("a clock set back, then another session: neither what the first said, copied or brought back, runs again", () => {
+  const first = [reply(2, 200), reply(4, 50)];
+  const { acted } = claimAll(first, { n: 0, at: 1, session: 'a' });
+  // Carried over into the next session's log, under other numbers.
+  assert.deepEqual(claimAll([{ ...first[0], n: 9 }], acted, 'b').ran, []);
+  // What the next one says itself is refused once, not lost, and then runs.
+  const next = claimAll([reply(1, 60)], acted, 'b');
+  assert.deepEqual([next.ran, next.refused], [[], ['reply 1']]);
+  assert.deepEqual(claimAll([reply(1, 60), reply(3, 70)], next.acted, 'b').ran, ['reply 3']);
+  // The first one brought back.
+  const back = claimAll(first, next.acted, 'a');
+  assert.deepEqual([back.ran, back.refused], [[], []]);
+  assert.deepEqual(claimAll([...first, reply(6, 300)], next.acted, 'a').ran, ['reply 6']);
+});
+
+test('a session whose replies are renumbered lower is still heard', () => {
+  const { acted } = claimAll([reply(2, 100), reply(40, 200)], { n: 0, at: 1, session: 'a' });
+  assert.deepEqual(claimAll([reply(1, 210)], acted).ran, ['reply 1']);
 });
 
 test("the chat leaves out an action line with a path", () => {
