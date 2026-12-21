@@ -207,7 +207,7 @@ impl Canvas {
 
     /// A row named by its number on the screen. Nothing drawn before the
     /// first one can be placed against it, so that goes.
-    fn to_row(&mut self, n: i64) {
+    fn go_to_row(&mut self, n: i64) {
         if self.top.is_none() {
             self.rows.clear();
             self.top = Some(0);
@@ -264,9 +264,9 @@ impl Canvas {
             'E' => (self.row, self.col) = (self.row + n, 0),
             'F' => (self.row, self.col) = (self.row - n, 0),
             'G' | '`' => self.col = n as usize - 1,
-            'd' => self.to_row(n),
+            'd' => self.go_to_row(n),
             'H' | 'f' => {
-                self.to_row(n);
+                self.go_to_row(n);
                 let col = params.split(';').nth(1).unwrap_or("");
                 self.col = first(col) as usize - 1;
             }
@@ -348,6 +348,25 @@ fn busy(line: &str) -> bool {
     l.contains("esc to interrupt") || l.contains("ctrl+c to stop")
 }
 
+/// What the input box holds, from the screen's lines read upwards (or
+/// what was written, newest first), and how far up the box was.
+fn box_of(lines: &[&String]) -> Option<(usize, Screen)> {
+    let (at, input) = lines
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| Some((i, input_of(l)?)))?;
+    let typed = input
+        .trim_end()
+        .trim_end_matches('│')
+        .trim_matches(|c: char| c.is_whitespace());
+    let state = if typed.is_empty() {
+        Screen::Idle
+    } else {
+        Screen::Draft
+    };
+    Some((at, state))
+}
+
 /// Whether the terminal is at its input box with nothing typed in it. The
 /// lowest input line on the screen is the box: a menu's `❯ 1. Yes` and a
 /// prompt already sent (`❯ fix the footer`, further up) read as typed.
@@ -363,25 +382,27 @@ pub fn prompt_state(bytes: &[u8]) -> Screen {
         .filter(|l| !l.trim().is_empty())
         .take(40)
         .collect();
-    let Some((at, input)) = shown
-        .iter()
-        .enumerate()
-        .find_map(|(i, l)| Some((i, input_of(l)?)))
-    else {
-        return Screen::Unknown;
-    };
-    // Under the box, and the few rows over it where the spinner is.
-    if shown.iter().take(at + 4).any(|l| busy(l)) {
-        return Screen::Unknown;
+    match box_of(&shown) {
+        // Under the box, and the few rows over it where the spinner is.
+        Some((at, _)) if shown.iter().take(at + 4).any(|l| busy(l)) => Screen::Unknown,
+        Some((_, state)) => state,
+        None => Screen::Unknown,
     }
-    let typed = input
-        .trim_end()
-        .trim_end_matches('│')
-        .trim_matches(|c: char| c.is_whitespace());
-    if typed.is_empty() {
-        Screen::Idle
-    } else {
-        Screen::Draft
+}
+
+/// The same for Codex, which names every row by number, draws its `›` once
+/// and moves its history with a scroll region: most reads don't hold the
+/// box on a screen that can be followed. Then it's the last input line
+/// written, as it always was here, and that can't see a draft: Codex writes
+/// the letters at their place, without the `›`.
+pub fn codex_prompt_state(bytes: &[u8]) -> Screen {
+    match prompt_state(bytes) {
+        Screen::Unknown => {
+            let frags = fragments(bytes);
+            let last: Vec<&String> = frags.iter().rev().take(40).collect();
+            box_of(&last).map_or(Screen::Unknown, |(_, state)| state)
+        }
+        seen => seen,
     }
 }
 

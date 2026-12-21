@@ -1,5 +1,5 @@
 use super::rules::{compaction_verdict, Due, IdleFacts, Screen, Verdict, MINUTE};
-use super::screen::{limit_line, prompt_state};
+use super::screen::{codex_prompt_state, limit_line, prompt_state};
 
 /// Claude Code 2.1.354's own bytes, from a terminal of 120 by 40 with
 /// nothing else in it: opened, a draft typed and taken back, `/mod` typed,
@@ -11,6 +11,10 @@ const TRUE_COLOUR: &[u8] = include_bytes!("fixtures/claude-2.1.354.screen");
 /// folder, opened, a draft typed and taken back.
 const COLOUR_256: &[u8] = include_bytes!("fixtures/claude-2.1.354-256.screen");
 
+/// Codex 0.178.0 under tmux, 120 by 40: opened, a draft typed and rubbed
+/// out, `/mo` typed and rubbed out. Nothing was sent.
+const CODEX: &[u8] = include_bytes!("fixtures/codex-0.178.0.screen");
+
 /// What nebula hands over: the last 16,000 bytes.
 fn tail(bytes: &[u8]) -> &[u8] {
     &bytes[bytes.len().saturating_sub(16_000)..]
@@ -20,10 +24,7 @@ fn tail(bytes: &[u8]) -> &[u8] {
 fn a_colours_own_numbers_dont_dim_what_follows() {
     for (bytes, want) in [
         // Claude Code 2.1.353's grey, ended with 39: the box under it shows.
-        (
-            "\x1b[38;2;168;168;168m──\x1b[39m\r\n❯\u{a0}",
-            Screen::Idle,
-        ),
+        ("\x1b[38;2;168;168;168m──\x1b[39m\r\n❯\u{a0}", Screen::Idle),
         ("\x1b[38;5;2m──\x1b[39m\r\n> typed", Screen::Draft),
         ("\x1b[48;2;2;2;2m──\x1b[49m\r\n> typed", Screen::Draft),
         ("\x1b[58;2;2;2;2m──\x1b[59m\r\n> typed", Screen::Draft),
@@ -120,7 +121,7 @@ fn a_screen_that_isnt_followed_is_never_read_as_empty() {
     let spinner = "✻ Thinking… (esc to interrupt)\r\n╭──╮\r\n│ > │\r\n╰──╯";
     assert_eq!(prompt_state(spinner.as_bytes()), Screen::Unknown);
     // The words further up, in what a thread wrote, don't count.
-    let said = format!("Press esc to interrupt it.\r\n\r\none\r\ntwo\r\nthree\r\n❯\u{a0}");
+    let said = "Press esc to interrupt it.\r\n\r\none\r\ntwo\r\nthree\r\n❯\u{a0}";
     assert_eq!(prompt_state(said.as_bytes()), Screen::Idle);
 }
 
@@ -129,7 +130,11 @@ const STAGES: [(usize, &str, Screen); 11] = [
     (1805, "just opened", Screen::Idle),
     (1870, "\"half a thou\" typed", Screen::Draft),
     (2029, "taken back", Screen::Idle),
-    (4562, "\"/mod\" typed, the slash menu under it", Screen::Draft),
+    (
+        4562,
+        "\"/mod\" typed, the slash menu under it",
+        Screen::Draft,
+    ),
     (6247, "the model menu, its ❯ on a row", Screen::Draft),
     (7402, "the menu closed", Screen::Idle),
     (8097, "a draft of two rows", Screen::Draft),
@@ -210,7 +215,8 @@ fn compact_is_typed_only_into_an_empty_box_of_a_thread_at_rest() {
     // The box empty and on screen, and still not typed into:
     let idle = || quiet_thread(TRUE_COLOUR);
     assert_eq!(compaction_verdict(due, &idle(), now), Verdict::Send);
-    let cases: [(&str, Box<dyn Fn(&mut IdleFacts)>, Verdict); 9] = [
+    type Change = Box<dyn Fn(&mut IdleFacts)>;
+    let cases: [(&str, Change, Verdict); 9] = [
         (
             "working",
             Box::new(|f| f.status = "running".into()),
@@ -273,8 +279,30 @@ fn codexs_limit_line_is_read_past_a_true_colour() {
         Some("You've hit your usage limit. Upgrade to Pro, or try again in 2 hours.")
     );
     // Working again, in grey: seen now, so it isn't continued.
-    let retrying = format!(
-        "\x1b[1m■ You've hit your usage limit. Try again in 2 hours.\x1b[22m\r\n\x1b[38;2;120;120;120m• Working (12s • esc to interrupt)\x1b[39m\r\n› "
-    );
+    let retrying = "\x1b[1m■ You've hit your usage limit. Try again in 2 hours.\x1b[22m\r\n\x1b[38;2;120;120;120m• Working (12s • esc to interrupt)\x1b[39m\r\n› ";
     assert_eq!(limit_line(retrying.as_bytes()), None);
+}
+
+#[test]
+fn codexs_box_is_read_off_its_screen_while_the_read_holds_it() {
+    for (at, what, want) in [
+        (10511, "opened", Screen::Idle),
+        (10651, "\"half a thou\" typed", Screen::Draft),
+        (12085, "rubbed out", Screen::Idle),
+        (12385, "\"/mo\" typed, its menu over the box", Screen::Draft),
+        (13550, "rubbed out", Screen::Idle),
+    ] {
+        assert_eq!(codex_prompt_state(&CODEX[..at]), want, "{what}");
+        // Claude Code's reading says the same of it.
+        assert_eq!(prompt_state(&CODEX[..at]), want, "{what}");
+    }
+    // The box drawn before the read began: its `›` isn't in the bytes, and
+    // nor is the draft's. Nothing to go on, as before.
+    let late = &CODEX[10511..10651];
+    assert_eq!(prompt_state(late), Screen::Unknown);
+    assert_eq!(codex_prompt_state(late), Screen::Unknown);
+    // History moved by a scroll region: the last `›` written, as before.
+    let scrolled = "\x1b[1;30r\x1b[30;1H\r\n\x1b[r\x1b[37;1H› \x1b[2mAsk Codex\x1b[0m";
+    assert_eq!(prompt_state(scrolled.as_bytes()), Screen::Unknown);
+    assert_eq!(codex_prompt_state(scrolled.as_bytes()), Screen::Idle);
 }

@@ -172,6 +172,7 @@ impl Watcher {
             t.remove(&req_id);
         }
         match got.and_then(Result::ok).flatten() {
+            Some(bytes) if p.kind == "codex" => screen::codex_prompt_state(&bytes),
             Some(bytes) => screen::prompt_state(&bytes),
             None => Screen::Unknown,
         }
