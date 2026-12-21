@@ -2346,6 +2346,40 @@ Acceptance criteria:
 
 Status: in review
 
+### S160: Merged worktrees clean themselves up, on every machine
+Type: feature · Risk: high (removes worktrees and archives threads unattended) · Blocked by: S85, S154
+As a user, I want a merged change's threads and worktree to go by themselves on whichever machine they're on, so that finished work doesn't pile up on pc while my Mac is closed.
+
+Decided 2026-12-21, in these words: "Yes, clean up by itself: once a moment's change has merged and its threads have been quiet for 30 minutes, both threads are archived and the worktree is removed. Anything with unsaved work, a pinned thread or an unanswered question stays."
+
+Firm on the same day: "the pc is never off though yet i'm still cleaning everything up through you by telling you." So a machine's clean up needs no Mac, no open window, no lead and nobody asking.
+
+Notes:
+- Each machine cleans itself on a timer (`src-tauri/src/autoclean/`): `observatory serve` does it by itself, the desktop app only where no serve runs, and a lease (health/lease.rs) keeps it to one process per nebula daemon, across the installed app, Dev and Live. It replaces the app's own one-minute clean up, which reached only its own machine.
+- Merged means what #448 made it mean: the commit checked out is in the default branch or in a pull request merged into it, by GitHub. A worktree where nothing was ever committed merged nothing, so it stays.
+- Pins, flags, drafts and queued messages live in the apps. Each app tells every machine what it holds there (`autocleanNote.ts`, the phone too), and the machine keeps the last word it got, so a pin on the Mac still holds with the Mac closed. A machine new to this waits a day, once, for that first word, since a pin made before can't be known any other way; then it cleans whether or not one came.
+- The rules are in one place, in Rust. The app's TypeScript shows what the machine decided, and a lead's REMOVE asks the same `gh/landed.rs`.
+- Worktrees made outside `<repo>-worktrees` count when git lists them as the project's and they're in its `.claude/worktrees` or a folder for temporary files. That's a list of what's allowed, so `/data/overnight` and anywhere nobody thought of is left alone. nebula may have no thread there, so they also need 30 minutes with nothing changed, no process in them, and no thread whose log names them that is working, held or still wants something. A folder whose name starts with `overnight` is out wherever it is.
+- What's typed in a terminal is read off the screen the CLI drew (`vt100`), since the CLIs draw only the letters that changed.
+- The last reply is read for a question. There are more ways to ask than can be listed, so it also has to say it's done: safe to close, a clean DONE report, a reviewer's pass, or only waiting for its own merge. It stays with any question mark, lettered choices, "Needs you" with something in it, an orange or red dot, a blocked report. 
+- Never force: git is asked without it, and a branch goes only while its tip is the commit that landed.
+- nebula drops a worktree's threads from its list with the worktree. Their conversations stay on disk, and the log names each thread and its session.
+
+Acceptance criteria:
+- Given a merged worktree whose threads all finished 30 minutes ago, then its threads are archived, the worktree is removed without force and its branch goes, in that order (unit test on `tick()`).
+- Given any one of these, then it stays, with that reason: uncommitted changes, a commit newer than what merged, work not on GitHub, a file git ignores that the main checkout doesn't have, a commit left on no branch, a locked worktree, a pinned or flagged thread, a draft, a queued message, a thread that's working, open, stopped by an error or a usage limit, or waiting on an answer, a question in its last reply, and a log that can't be read (a unit test each).
+- Given a last reply that only waits for its own pull request to merge, then it goes; for another's, it stays (unit tests on `open_question()`).
+- Given a commit made after the check and before the removal, then nothing is removed and the threads come back (unit test).
+- Given two copies of the app, then one cleans (unit test). Given nebula goes away halfway, then the next look puts the threads back and starts over (unit test).
+- Given only the serve running, with no app and no note, then a merged worktree with two finished threads clears itself (unit test, and a private sandbox run).
+- Given a merged worktree in `.claude/worktrees` or a scratch folder, then it goes once it's quiet, and stays with a process in it, a working thread that names it, a recent change, or another project's git record (unit tests on real git repositories).
+- Given a job left running in the background, then it stays until its end is told; given a removal git refuses, then it isn't tried again at every look (unit tests).
+- Given a project on the Mac and pc, and one worktree made in `/tmp`, then a lead's REMOVE for the others still works: each machine works out the project's folders from its own copy, not from where the worktrees happen to be (tests on both sides).
+- Given the main checkout, a worktree anywhere else, or the default branch, then it's never touched (unit tests on a real git repository).
+- Given Settings › Sessions, then each machine has its own switch, on unless turned off, with what went lately and why; a left-over worktree on a lead's desk says why it stays (screenshot of the setting, unit test of the desk).
+
+Status: in review
+
 ## One row per piece of work (S161 to S163)
 
 Asked 2026-12-21: "it's kind of weird that we have the two threads showing up though. don't we have a better ui for that now? can it just show the process of where it is stage-wise instead of two different threads? it'll still be two different threads just visually."
@@ -2377,6 +2411,7 @@ As a user, I want to see where a piece of work is, so that I don't open two thre
 Notes:
 - Building, In review, Fixing, Checks, Merged, Cleared, with a few words of what's happening there: "review found 1 problem, fixing", "waiting for the check runner, 3rd in line".
 - `workStage.ts` decides from facts only: the threads' statuses, the pull request, its checks, its open comments, and a verdict comment by someone who can write to the repo. Never from what a thread says of itself. A pass older than the last commit doesn't count as one. What isn't known isn't said: no pull request read, no stage.
+- Cleared means its machine's clean up (S160) took the worktree, the worktree is gone, or every thread is archived. That clean up works by worktree, so a builder and its reviews go together, and either one can hold them.
 - The place in line is GitHub's queue of runs for the repo, asked only while a check waits for a runner.
 - The stage line is grey. Only a row that needs you is coloured, as before.
 

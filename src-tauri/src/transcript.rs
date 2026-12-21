@@ -17,6 +17,10 @@ use crate::transcript_tasks::task_output;
 use crate::turns::{target_of, typed_prompt};
 use crate::usage::{logs_root, parse_time};
 
+#[cfg(test)]
+#[path = "transcript_codex_tests.rs"]
+mod codex_tests;
+
 #[path = "transcript_window.rs"]
 mod window;
 
@@ -100,6 +104,9 @@ pub struct Entry {
     /// Unix seconds.
     at: i64,
     steps: Vec<Step>,
+    /// Codex tool images follow the entry without renumbering later replies.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    images: Vec<String>,
     /// What Claude thought before saying this or taking these steps.
     #[serde(skip_serializing_if = "Option::is_none")]
     thought: Option<Thought>,
@@ -468,6 +475,7 @@ impl Reading {
             text,
             at,
             steps: vec![],
+            images: vec![],
             thought,
         });
         if self.entries.len() > MAX_ENTRIES {
@@ -754,6 +762,14 @@ impl Reading {
                     let text = b.get("text").and_then(|t| t.as_str()).unwrap_or("").trim();
                     if !text.is_empty() {
                         self.push("claude", clip_to(text, MAX_REPLY), at);
+                    }
+                }
+                Some("image_view") if self.codex => {
+                    if let (Some(entry), Some(path)) = (self.entries.back_mut(), b["path"].as_str())
+                    {
+                        if !entry.images.iter().any(|p| p == path) {
+                            entry.images.push(path.to_owned());
+                        }
                     }
                 }
                 Some("tool_use") => {
@@ -1662,40 +1678,6 @@ pub(super) mod tests {
         ]);
         assert_eq!(r.entries[0].kind, "you");
         assert_eq!(r.entries[0].text, "Register client");
-    }
-
-    #[test]
-    fn a_codex_thread_reads_as_a_conversation() {
-        let item = |item: &str| {
-            format!(
-                r#"{{"timestamp":"2026-10-14T01:00:00Z","type":"event_msg","payload":{{"type":"item_completed","item":{item}}}}}"#
-            )
-        };
-        let mut r = Reading {
-            codex: true,
-            ..Reading::default()
-        };
-        for raw in [
-            item(r#"{"type":"UserMessage","content":[{"type":"text","text":"fix the build"}]}"#),
-            item(r#"{"type":"AgentMessage","content":[{"type":"Text","text":"Looking."}]}"#),
-            item(
-                r#"{"type":"CommandExecution","id":"e1","command":["zsh","-lc","npm test"],"parsed_cmd":[],"status":"completed","exit_code":0}"#,
-            ),
-            item(r#"{"type":"FileChange","id":"f1","changes":{"/r/a.ts":{"type":"update"}}}"#),
-            item(r#"{"type":"AgentMessage","content":[{"type":"Text","text":"Fixed it."}]}"#),
-        ] {
-            for l in codex_log::as_claude(&raw) {
-                r.read_line(&l);
-            }
-        }
-        let kinds: Vec<_> = r.entries.iter().map(|e| e.kind).collect();
-        assert_eq!(kinds, ["you", "claude", "steps", "claude"]);
-        assert_eq!(
-            r.entries[2].steps.len(),
-            2,
-            "the command and the edit share one entry"
-        );
-        assert!(r.entries[2].steps.iter().all(|s| s.ok == Some(true)));
     }
 
     /// Whether what you said reads as a fixture's `expect` wants: `you`, every

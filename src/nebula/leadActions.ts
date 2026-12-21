@@ -235,7 +235,7 @@ export interface RunDeps {
   /** Archive a thread (it said ✅ Safe to close). */
   archive: (agentId: string) => Promise<unknown> | void;
   /** Ask GitHub whether a worktree's work is in main or a merged PR, when
-   *  the app's record doesn't say (leadLanded.ts): the commit it's at, or
+   *  the app's record doesn't say (gh/landed.rs): the commit it's at, or
    *  throws with why not. */
   landed: (where: string) => Promise<string>;
   /** Remove a worktree, by its folder's path (its name when that isn't

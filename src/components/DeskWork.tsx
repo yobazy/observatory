@@ -3,6 +3,7 @@
 // checkout while it works or waits on you, then what's stalled and left over
 // (DeskLeft.tsx). Nothing here comes from the lead.
 import { useMemo } from "react";
+import { useAutoclean } from "../nebula/autocleanNote";
 import { workOf, type Lane, type Work } from "../nebula/deskWork";
 import { prTone, prWord, type StageCard } from "../nebula/stages";
 import { relativeTime } from "../nebula/status";
@@ -31,7 +32,9 @@ const LANES: { id: Lane; label: string }[] = [
 export function useDeskWork(projectId: string): Work {
   const state = useAppState();
   const now = state.minute * 60_000 || Date.now();
-  return useMemo(() => workOf(state, projectId, now), [state, projectId, now]);
+  // Why a merged one stays comes from its machine, outside the app's state.
+  const kept = useAutoclean();
+  return useMemo(() => workOf(state, projectId, now), [state, projectId, now, kept]);
 }
 
 /** A branch or a PR a question names, as it is now. */

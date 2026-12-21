@@ -115,21 +115,6 @@ export function evaluate(s: PolicyState, policy: CleanupPolicy, now: number): Ve
   return out.sort((a, b) => a.branch.localeCompare(b.branch));
 }
 
-/** The folder a project's worktrees live in, for cleanup.rs's guard: the
- *  deepest folder holding all of its linked worktrees (their parent when
- *  there's one). */
-export function worktreeRoot(paths: string[]): string | null {
-  const parents = paths.map((p) => p.replace(/\/+$/, "").split("/").slice(0, -1));
-  if (!parents.length) return null;
-  const common: string[] = [];
-  for (let i = 0; ; i++) {
-    const part = parents[0][i];
-    if (part === undefined || !parents.every((p) => p[i] === part)) break;
-    common.push(part);
-  }
-  return common.join("/") || null;
-}
-
 /** A verdict in words for the dry-run list. */
 export function verdictText(v: Verdict): string {
   const why = v.reason === "merged" ? "its PR merged" : "nobody has touched it for a while";

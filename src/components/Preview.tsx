@@ -12,8 +12,7 @@ import {
   closePreviewFile,
   dirName,
   openPreview,
-  previewUrl,
-  modifiedAt,
+  previewUrl, besideThread, modifiedAt,
   showPreviewFile,
   type PreviewFile,
 } from "../nebula/preview";
@@ -30,13 +29,14 @@ import { BrowserView, browserTabName, GlobeGlyph, WIDTHS, type Width } from "./B
 import { pageKey } from "../nebula/browserText";
 import { CameraGlyph, markUp } from "./Markup";
 import { TextView, useText } from "./PreviewText";
+import { PreviewImage } from "./PreviewImage";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The files open in the preview, over the terminal or beside it. */
 export function PreviewPane() {
   const { preview, prefs } = useAppState();
-  const beside = prefs.previewPlacement === "beside";
+  const beside = besideThread(preview, prefs.previewPlacement);
   const root = useRef<HTMLElement>(null);
   const [width, setWidth] = useState<Width>("full");
   const [rev, setRev] = useState(0);
@@ -485,7 +485,7 @@ function ImageView({
           setPanning(false);
         }}
       >
-        <img
+        <PreviewImage
           ref={img}
           src={previewUrl(file.path, rev, false, file.machine)}
           alt={baseName(file.path)}

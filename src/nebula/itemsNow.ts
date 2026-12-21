@@ -2,6 +2,7 @@
 // asks here which threads are one piece of work, and where it stands
 // (workStage.ts). The grouping is worked out once per change to what it goes
 // by, not once per row.
+import { cleanedUp, useAutoclean } from "./autocleanNote";
 import { useEffect, useMemo, useState } from "react";
 import { send } from "./client";
 import { asksNow, useWaiting } from "./decisions";
@@ -118,14 +119,15 @@ export function stageIn(s: ItemState & Pick<State, "git">, item: Pick<Item, "gro
     dirty: !!known && known.staged + known.unstaged + known.untracked + known.conflicted > 0,
     ahead: !!known && (known.baseAhead ?? 0) > 0,
     committedAt: known?.lastCommit ? known.lastCommit.time * 1000 : undefined,
-    cleared: all.every((t) => t.archived) || (!!git && "error" in git && !!git.missing),
+    cleared: cleanedUp(g.worktree) || all.every((t) => t.archived) || (!!git && "error" in git && !!git.missing),
   });
 }
 
-/** Re-render when a reply's verdict or open question is read: either can
- *  change what an item asks. */
+/** Re-render when a reply's verdict or open question is read, or a machine
+ *  cleans up: each can change what an item says. */
 export function useItemFacts(): number {
   useWaiting();
+  useAutoclean();
   const [n, bump] = useState(0);
   useEffect(() => onVerdicts(() => bump((v) => v + 1)), []);
   return n;

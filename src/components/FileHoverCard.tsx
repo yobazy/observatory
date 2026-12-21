@@ -1,5 +1,6 @@
 // The card a path shows while the pointer rests on it: the file, small.
 // Moved out of Preview.tsx to keep it under the size ratchet.
+import { PreviewImage } from "./PreviewImage";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { isPreview } from "../nebula/client";
@@ -88,7 +89,7 @@ export function HoverCard() {
             {...(isPreview() || page !== null ? { srcDoc: page ?? DEMO_HTML } : { src: previewUrl(file.path, 0, false, file.machine) })}
           />
         ) : file.kind === "image" ? (
-          <img className="fpv-card-img" src={previewUrl(file.path, 0, false, file.machine)} alt="" />
+          <PreviewImage className="fpv-card-img" src={previewUrl(file.path, 0, false, file.machine)} alt="" />
         ) : file.kind === "video" ? (
           <video className="fpv-card-img" src={previewUrl(file.path, 0, false, file.machine)} muted autoPlay loop playsInline />
         ) : file.kind === "markdown" && text !== null ? (

@@ -5,6 +5,7 @@
 import { useMemo, useRef, useState } from "react";
 import { needsForce } from "../nebula/actions";
 import { holdsPrWork } from "../nebula/autoclean";
+import { useAutoclean } from "../nebula/autocleanNote";
 import { evaluate, type Verdict } from "../nebula/cleanupPolicy";
 import { gitKeeps } from "../nebula/cleanupRunner";
 import { cleanUp } from "../nebula/prs";
@@ -197,7 +198,9 @@ function Card({ card, state, now, verdict, onCleanUp }: { card: StageCard; state
   const git = state.git[card.worktree];
   const p = state.prs[card.worktree];
   const newer = p?.kind === "found" && p.pr.state === "merged" && !!git && !("error" in git) && !holdsPrWork(p.pr, git.head);
-  const keepText = verdict?.keep ? `Stays: ${verdict.keep}` : card.pr?.state === "closed" ? "Closed without merging" : newer ? "Has commits after the merge" : null;
+  // Its machine's own reason first: that's the one that goes by itself (S160).
+  const stays = useAutoclean()[machine ?? ""]?.kept.find((k) => k.worktree === card.worktree)?.why ?? verdict?.keep;
+  const keepText = stays ? `Stays: ${stays}` : card.pr?.state === "closed" ? "Closed without merging" : newer ? "Has commits after the merge" : null;
   return (
     <li className={`st-card has-review is-${card.stage}${card.idle ? " is-idle" : ""}`}>
       <button className="st-open" onClick={open} title={agent ? `Open ${agent.name}` : `Open ${project?.name ?? "the project"}`}>

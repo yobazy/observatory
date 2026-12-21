@@ -66,3 +66,13 @@ test('asks in the same tick go to the app once, each getting its own answers', a
   assert.deepEqual(await c, ['D']);
   assert.equal(asked.length, 2, 'the next tick asks again');
 });
+
+test('sandbox file destinations survive sanitization as absolute paths without accepting authorities', () => {
+  const href = 'sandbox:/mnt/data/a%20b.png';
+  assert.equal(keptFileHref(href), '/mnt/data/a%20b.png');
+  assert.deepEqual(fileHref(href), { path: '/mnt/data/a b.png' });
+  assert.deepEqual(fileTarget(href), fileHref(keptFileHref(href)));
+  for (const bad of ['sandbox://host/a.png', 'sandbox:relative.png', 'sandbox:/%ZZ.png']) {
+    assert.equal(fileHref(bad), null);
+  }
+});
