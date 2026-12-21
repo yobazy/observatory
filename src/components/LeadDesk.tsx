@@ -11,9 +11,9 @@ import { lastReply, type LeadEntry } from "../nebula/leadChat";
 import { answerWords, closedQuestions, spokenAnswer } from "../nebula/leadDesk";
 import { sayToLead } from "../nebula/leadDeskActions";
 import { noteDesk, useDeskRecord, waitingOnYou } from "../nebula/leadDeskStore";
+import { lastExchange, talkFrom, unlogged } from "../nebula/deskSends";
 import { leadLog } from "../nebula/leadLog";
 import { openAsks } from "../nebula/leadOpenAsks";
-import { splitHeld } from "../nebula/leadWake";
 import { draftFor, keepDraft } from "../nebula/drafts";
 import { chatItems, deskTalk, leadActivity, readsScreen, runStarts } from "../nebula/projectChat";
 import { prWord } from "../nebula/stages";
@@ -29,10 +29,6 @@ import { LeadHead, LeadPrompt } from "./LeadHead";
 import { toHtml, useTranscript, Where } from "./reader";
 import { useScreenAsk } from "./useScreenAsk";
 import "./leadDesk.css";
-
-/** What you and the lead said last, shown without asking: your message and
- *  what came back. */
-const lastExchange = (talk: { kind: string }[]) => Math.max(0, talk.map((it) => it.kind).lastIndexOf("me"));
 
 export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const state = useAppState();
@@ -64,11 +60,12 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const log = useMemo(() => leadLog(entries ?? [], record.did, notes, record.desk, (id) => state.agents[id]?.name), [entries, record, notes, state.agents]);
 
   // What you sent, shown at once, until the log has it.
-  const [sent, setSent] = useState<{ text: string; after: number }[]>([]);
+  const [pending, setSent] = useState<{ text: string; after: number }[]>([]);
+  const sent = useMemo(() => unlogged(pending, entries), [pending, entries]);
   const lastN = entries?.length ? entries[entries.length - 1].n : -1;
   useEffect(() => {
-    if (entries) setSent((s) => s.filter((m) => !entries.some((e) => e.kind === "you" && e.n > m.after && splitHeld(e.text.trim()).words.trim() === m.text)));
-  }, [entries]);
+    if (sent.length < pending.length) setSent(sent);
+  }, [sent, pending.length]);
 
   const screenAsk = useScreenAsk(agent, readsScreen({ status: agent.status, replied: !!reply }));
   const activity = leadActivity({ status: agent.status, queued, sending: sent.length, onScreen: !!screenAsk });
@@ -78,7 +75,11 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const status: AvatarStatus = activity === "prompt" || items.length ? "calling" : working ? "working" : "idle";
 
   const [earlier, setEarlier] = useState(false);
-  const from = earlier ? 0 : lastExchange(talk);
+  // What you and the lead said last, shown without asking. It stays put while
+  // the desk is open: what you say next adds below it.
+  const anchor = useRef<string | null | undefined>(undefined);
+  if (t && anchor.current === undefined) anchor.current = talk[lastExchange(talk)]?.key ?? null;
+  const from = earlier ? 0 : talkFrom(talk, anchor.current ?? null);
   const shown = talk.slice(from);
   const starts = useMemo(() => runStarts(shown), [shown]);
   // Said while the desk is open: it fades in, and is brought into view.
