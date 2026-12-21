@@ -396,7 +396,11 @@ fn words_typed_and_left_are_seen_though_only_their_letters_were_drawn() {
     // A first line left empty, with words on the next.
     let below = [&empty[..], b"\x1b[39;3Hand then the footer"].concat();
     assert_eq!(screen(&below), Screen::Draft);
+    // Two of them, as Claude Code draws it.
+    let lower = include_bytes!("fixtures/claude-blank-lines.raw");
+    assert_eq!(screen(lower), Screen::Draft);
     assert_eq!(screen(b"$ ls\r\nREADME.md\r\n"), Screen::Unknown);
+    assert_eq!(prompt_now(&Tail::default()), Screen::Unknown);
 }
 
 #[test]

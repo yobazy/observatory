@@ -423,6 +423,11 @@ fn safe_to_close_counts_only_as_the_verdict() {
         "✅ Safe to close after the deploy finishes",
         "✅ Safe to close, but not before the migration has run",
         "✅ Safe to close once #13 merges",
+        "✅ Safe to close, though the email still has to go out.",
+        "✅ Safe to close, pending your review.",
+        "✅ Safe to close. Not before the deploy finishes, mind.",
+        "✅ Safe to close: no.",
+        "✅ Safe to close. Reply 1 or 2 for the follow-up.",
         "The test imports from that worktree, so remove it only once #13 is settled.\n\n✅ Safe to close",
     ] {
         assert!(asks(not).is_some(), "{not}");
@@ -430,6 +435,7 @@ fn safe_to_close_counts_only_as_the_verdict() {
     for yes in [
         "**✅ Safe to close.** The findings are on the PR.",
         "✅ **Safe to close**",
+        "✅ Safe to close. No edits made.",
         "- ✅ Safe to close: #12 merged and nothing is running",
         "✅ Safe to close once #12 merges",
     ] {

@@ -138,7 +138,11 @@ impl Tail {
 /// only what changed, so a word typed after the box was drawn is a letter
 /// here and there in the bytes, and nowhere near its mark.
 pub fn prompt_now(tail: &Tail) -> Screen {
-    let (rows, cols) = (tail.rows.max(1), tail.cols.max(1));
+    let (rows, cols) = (tail.rows, tail.cols);
+    // Too small to hold an input box, or for the emulator to draw on.
+    if rows < 3 || cols < 3 {
+        return Screen::Unknown;
+    }
     let mut term = vt100::Parser::new(rows, cols, 0);
     // One that draws from where the cursor is was at the bottom by now.
     term.process(format!("\x1b[{rows};1H").as_bytes());
@@ -161,11 +165,16 @@ pub fn prompt_now(tail: &Tail) -> Screen {
     let Some((at, state)) = lines.iter().enumerate().rev().find_map(found) else {
         return Screen::Unknown;
     };
-    // A draft whose first line is empty goes on under it.
-    let under = lines.get(at + 1).map_or("", |l| l.trim());
+    // A draft whose first lines are empty goes on under them, down to the
+    // box's border; with none on screen, the next line is all there is to go by.
+    let blank = |l: &&String| l.trim().is_empty();
     let border = |c: char| c.is_whitespace() || ('\u{2500}'..='\u{259f}').contains(&c);
+    let line = |l: &&String| !blank(l) && l.chars().all(border) && l.contains(['─', '━']);
+    let under = &lines[at + 1..];
+    let end = under.iter().position(|l| line(&l)).unwrap_or(1);
+    let more = under.iter().take(end).any(|l| !l.chars().all(border));
     match state {
-        Screen::Idle if !under.chars().all(border) => Screen::Draft,
+        Screen::Idle if more => Screen::Draft,
         s => s,
     }
 }

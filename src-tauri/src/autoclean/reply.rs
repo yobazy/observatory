@@ -34,6 +34,8 @@ const ASKING: &[&str] = &[
     "which one",
     "pick one",
     "reply with",
+    "reply 1",
+    "reply a ",
     "once you",
     "when you've",
     "before i ",
@@ -425,15 +427,18 @@ fn safe(line: &str, merged: &[u64]) -> bool {
     };
     const NOT_YET: &[&str] = &[
         "after", "until", "till", "once", "when", "if", "unless", "except", "but", "not", "yet",
-        "leave", "before", "as", "keep",
+        "leave", "before", "as", "keep", "though", "although", "pending",
     ];
     let on = rest.trim_start();
     let stops = on.is_empty() || on.starts_with(|c: char| !c.is_alphanumeric());
     // The sentence it's in: what comes after is judged as any other.
     let own = on.trim_start_matches(|c: char| !c.is_alphanumeric());
+    let next = words(own);
+    // "Safe to close: no.", "Safe to close. Not before the deploy."
+    let taken_back = next == ["no"] || next.first().is_some_and(|w| w == "not");
     let own = if on.starts_with('.') { "" } else { own };
     let own = own.split(". ").next().unwrap_or("");
-    let later = words(own).iter().any(|w| NOT_YET.contains(&w.as_str()));
+    let later = taken_back || words(own).iter().any(|w| NOT_YET.contains(&w.as_str()));
     (stops && !later) || only_merge(own, merged)
 }
 
