@@ -1,0 +1,227 @@
+// What was carried out for each lead, kept once per lead on the lead's own
+// machine (lead_record.rs) and shared by every copy of the app: the installed
+// one, Observatory Dev, Observatory Live and a page of `observatory serve`.
+// Kept in each copy's own storage, one opened after another did the work
+// would do it all again.
+//
+// Three rules make a line run at most once:
+// - Only the copy that holds a lead acts for it. It says so every few
+//   seconds; once it hasn't for LEASE_MS, another may take over.
+// - A turn is claimed, on disk, before anything in it is carried out. A copy
+//   that dies in between leaves its claim behind: whoever holds the lead
+//   next tells it so, and runs none of it.
+// - Every change is made to the record as it is now, or not at all.
+// Kept free of the app so its tests run under plain Node.
+import type { Acted } from "./leadTurns.ts";
+import { LINE_PREFIX } from "./lead.ts";
+import type { Outcome } from "./leadActions.ts";
+import { hold } from "./leadWake.ts";
+
+export interface LeadRecord {
+  /** The copy of the app acting for the lead, and when it last said so (ms,
+   *  by the clock of the lead's machine). */
+  holder: { copy: string; at: number } | null;
+  /** The last reply acted on. */
+  acted: Acted | null;
+  /** When this record began (Unix seconds), until a turn is claimed: nobody
+   *  can say whether what the lead wrote before it was carried out. */
+  since: number;
+  /** A turn being carried out: by which copy, and its actions by name. */
+  doing: Doing | null;
+  /** Lines held for the lead's next wake (S150), and the latest batches of
+   *  them added: one whose write's answer was lost isn't added again. */
+  held: string[];
+  batches: string[];
+  /** Held lines on their way to the lead: taken off `held` first, so no
+   *  other copy sends them, and off here once they've gone. */
+  sending: Sending[];
+  /** The latest events told, so a copy that takes over doesn't tell them again. */
+  told: { key: string; copy: string; at: number }[];
+  /** What it asked you, reply by reply, so every copy shows it. */
+  asks: Asked[];
+  /** Asks answered, by askKey(): each once, in whichever copy. */
+  answered: string[];
+  /** Asks whose answer is being acted on. */
+  answering: { key: string; copy: string; at: number }[];
+}
+
+export interface Sending {
+  id: string;
+  copy: string;
+  at: number;
+  lines: string[];
+}
+
+/** A reply's ASK lines, with what else came of it (leadActions.ts Outcome). */
+export type Asked = Pick<Outcome, "n" | "at" | "lines" | "asks">;
+
+export interface Doing {
+  copy: string;
+  id: string;
+  names: string[];
+}
+
+/** A holder that hasn't said it's there for this long is gone. */
+export const LEASE_MS = 45_000;
+/** How often the holder says so, and the others look. */
+export const BEAT_MS = 10_000;
+const KEEP_TOLD = 200;
+const KEEP_ASKS = 40;
+/** What another copy left unfinished for this long, it never will. */
+export const LEFT_MS = 5 * 60_000;
+/** How far apart two copies notice the same news. */
+const SAME_NEWS_MS = 10 * 60_000;
+
+/** The turn a claim is for. */
+export const turnId = (t: { n: number; at?: number }) => `${t.n}@${t.at ?? 0}`;
+
+/** A lead with no record yet. One `started` here just now has said nothing
+ *  before. Any other may have been acted on by an app from before records
+ *  were shared: `mark` is what this copy knows of that. */
+export function newRecord(now: number, started: boolean, mark?: Acted): LeadRecord {
+  return { holder: null, acted: started ? { n: -1 } : (mark ?? null), since: started ? 0 : Math.floor(now / 1000), doing: null, held: [], batches: [], sending: [], told: [], asks: [], answered: [], answering: [] };
+}
+
+const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
+const list = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.filter((o) => obj(o)) : []);
+const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
+
+/** A record as read from disk; null when it can't be made out, which counts
+ *  as there being none: what was said until now is then in doubt. */
+export function parseRecord(raw: unknown): LeadRecord | null {
+  const r = obj(raw);
+  if (!r || typeof r.since !== "number") return null;
+  const holder = obj(r.holder);
+  const acted = obj(r.acted);
+  const doing = obj(r.doing);
+  if ((acted && typeof acted.n !== "number") || (doing && (typeof doing.copy !== "string" || typeof doing.id !== "string"))) return null;
+  return {
+    holder: holder && typeof holder.copy === "string" && typeof holder.at === "number" ? { copy: holder.copy, at: holder.at } : null,
+    acted: acted && (acted as unknown as Acted),
+    since: r.since,
+    doing: doing && { copy: doing.copy as string, id: doing.id as string, names: strings(doing.names) },
+    held: strings(r.held),
+    batches: strings(r.batches),
+    sending: list(r.sending).filter((s) => typeof s.id === "string" && Array.isArray(s.lines)) as unknown as Sending[],
+    told: list(r.told).filter((t) => typeof t.key === "string" && typeof t.at === "number") as LeadRecord["told"],
+    asks: list(r.asks).filter((o) => typeof o.n === "number" && Array.isArray(o.asks) && Array.isArray(o.lines)) as unknown as Asked[],
+    answered: strings(r.answered),
+    answering: list(r.answering).filter((a) => typeof a.key === "string") as LeadRecord["answering"],
+  };
+}
+
+/** The record with `me` holding the lead, or null while another copy does. */
+export function take(r: LeadRecord, me: string, now: number): LeadRecord | null {
+  // Either way round: a clock set back mustn't keep a dead copy's hold for hours.
+  if (r.holder && r.holder.copy !== me && Math.abs(now - r.holder.at) < LEASE_MS) return null;
+  return { ...r, holder: { copy: me, at: now } };
+}
+
+/** The record with a turn claimed, from before anything in it runs. Null
+ *  while another copy holds the lead, or a claim before it isn't settled. */
+export function claim(r: LeadRecord, me: string, now: number, acted: Acted, names: string[]): LeadRecord | null {
+  const mine = r.doing ? null : take(r, me, now);
+  return mine && { ...mine, acted, since: 0, doing: names.length ? { copy: me, id: turnId(acted), names } : null };
+}
+
+/** The record with `me` holding on while it carries out turn `id`; null once
+ *  that turn isn't its to carry out any more. */
+export const keepOn = (r: LeadRecord, me: string, now: number, id: string): LeadRecord | null =>
+  r.doing?.copy === me && r.doing.id === id ? take(r, me, now) : null;
+
+/** The record with that claim settled. */
+export const settle = (r: LeadRecord, d: Doing): LeadRecord | null => (r.doing?.copy === d.copy && r.doing.id === d.id ? { ...r, doing: null } : null);
+
+/** The events in `news` that no other copy has told, noted as told by `me`
+ *  before they go. This copy's own may repeat, and so may another's from
+ *  well before (`ago`, ms since it was noticed): the same news again. */
+export function tellOnce(r: LeadRecord, me: string, now: number, news: readonly { key: string; ago: number }[]): { record: LeadRecord; fresh: Set<string> } | null {
+  const mine = take(r, me, now);
+  if (!mine) return null;
+  const known = (e: { key: string; ago: number }) => r.told.some((t) => t.copy !== me && t.key === e.key && t.at >= now - e.ago - SAME_NEWS_MS);
+  const fresh = new Set(news.filter((e) => !known(e)).map((e) => e.key));
+  const told = [...r.told.filter((t) => !fresh.has(t.key)), ...[...fresh].map((key) => ({ key, copy: me, at: now }))].slice(-KEEP_TOLD);
+  return { record: { ...mine, told }, fresh };
+}
+
+export const addAsks = (r: LeadRecord, { n, at, lines, asks }: Asked): LeadRecord => ({ ...r, asks: [...r.asks, { n, at, lines, asks }].slice(-KEEP_ASKS) });
+/** An ask being answered by `me`, from before anything is done about it; null
+ *  when it was answered already, or is being in another copy. */
+export const answerOnce = (r: LeadRecord, me: string, now: number, key: string): LeadRecord | null =>
+  r.answered.includes(key) || r.answering.some((a) => a.key === key && a.copy !== me)
+    ? null
+    : { ...r, answering: [...r.answering.filter((a) => a.key !== key), { key, copy: me, at: now }] };
+export const answerDone = (r: LeadRecord, key: string): LeadRecord => ({
+  ...r,
+  answering: r.answering.filter((a) => a.key !== key),
+  answered: [...r.answered.filter((k) => k !== key), key].slice(-5 * KEEP_ASKS),
+});
+
+/** A batch of lines held, once however often it's tried. */
+export const addHeld = (r: LeadRecord, id: string, lines: readonly string[]): LeadRecord =>
+  r.batches.includes(id) ? r : { ...r, held: hold(r.held, lines), batches: [...r.batches, id].slice(-KEEP_TOLD) };
+/** What's held, on its way with a message; null when nothing is. */
+export const takeHeld = (r: LeadRecord, me: string, now: number, id: string): LeadRecord | null =>
+  r.held.length ? { ...r, held: [], sending: [...r.sending, { id, copy: me, at: now, lines: r.held }] } : null;
+/** That message went, or it didn't: then its lines go before any held since. */
+export function sentHeld(r: LeadRecord, id: string, went: boolean): LeadRecord | null {
+  const s = r.sending.find((x) => x.id === id);
+  return s ? { ...r, sending: r.sending.filter((x) => x !== s), held: went ? r.held : hold(s.lines, r.held) } : null;
+}
+
+/** What this copy knows of what the record has as unfinished by it. */
+export type Mine = (id: string) => "under way" | "done" | "not done";
+
+/** The record with what was left unfinished settled: this copy's by what it
+ *  knows, one that's gone by telling the lead it can't be told. */
+export function tidy(r: LeadRecord, me: string, now: number, mine: Mine): LeadRecord {
+  let out = r;
+  const left = (x: { copy: string; at: number }) => x.copy !== me && Math.abs(now - x.at) > LEFT_MS;
+  for (const s of r.sending) {
+    const how = mine(s.id);
+    if (s.copy === me && how !== "under way") out = sentHeld(out, s.id, how === "done")!;
+    else if (left(s)) {
+      const doubt = `${LINE_PREFIX}Observatory quit while sending you ${s.lines.length} routine ${s.lines.length === 1 ? "update" : "updates"}, and can't tell whether you got them: look at your threads and PRs as they are now`;
+      out = { ...sentHeld(out, s.id, true)!, held: hold(out.held, [doubt]) };
+    }
+  }
+  for (const a of r.answering) {
+    if (a.copy === me) {
+      const how = mine(a.key);
+      if (how === "done") out = answerDone(out, a.key);
+      // Noted, but its answer was lost, so nothing was done: any copy may.
+      else if (how === "not done") out = { ...out, answering: out.answering.filter((x) => x !== a) };
+    } else if (left(a)) {
+      const doubt = `${LINE_PREFIX}Observatory quit while acting on the user's answer to your ${a.key.split("|").slice(2).join("|")}, and can't tell whether it went through: check, and ask again if it still holds`;
+      out = { ...answerDone(out, a.key), held: hold(out.held, [doubt]) };
+    }
+  }
+  return out;
+}
+
+/** The file on the lead's machine: read with its revision, and written only
+ *  if that's still its revision. `now` is that machine's clock. */
+export interface RecordIo {
+  read: (lead: string) => Promise<{ rev: number; now: number; record: unknown }>;
+  write: (lead: string, rev: number, record: LeadRecord) => Promise<boolean>;
+}
+
+/** Change a lead's record: `f` gets it as it is now, and again if another
+ *  copy changed it meanwhile; null leaves it. Resolves with what it is then,
+ *  and whether it changed. Throws when that can't be told, a write whose
+ *  answer was lost included. */
+export async function change(
+  io: RecordIo,
+  lead: string,
+  fresh: (now: number) => LeadRecord,
+  f: (r: LeadRecord, now: number) => LeadRecord | null,
+): Promise<{ record: LeadRecord; changed: boolean }> {
+  for (let tries = 0; tries < 10; tries++) {
+    const { rev, now, record } = await io.read(lead);
+    const was = parseRecord(record) ?? fresh(now);
+    const next = f(was, now);
+    if (!next) return { record: was, changed: false };
+    if (await io.write(lead, rev, next)) return { record: next, changed: true };
+  }
+  throw new Error("the lead's record keeps changing");
+}

@@ -16,13 +16,16 @@ export interface MenuItem {
   keys?: string;
   /** A checkbox item: shown with a tick when on. */
   checked?: boolean;
-  /** With `checked`: one of a set where picking it unticks the others. */
+  /** With `checked`: one of a set where picking it unticks the others. The
+   *  menu opens on the one that's on (New task's run line). */
   radio?: boolean;
   /** Why it can't be picked now, in a few words: shown dimmed with this at
    *  its right. */
   disabled?: string;
   /** More items behind it, opened to its side; its own `run` isn't called. */
   sub?: MenuItem[];
+  /** What picking it means, in a fainter line under its label. */
+  hint?: string;
 }
 
 type MenuProps = {
@@ -109,7 +112,10 @@ function PopoverMenu({
   // The item the pointer is crossing on its way into the open submenu, and
   // what resting on it does.
   const crossing = useRef<(() => void) | null>(null);
-  const [hover, setHover] = useState(() => edge(items, 1));
+  const [hover, setHover] = useState(() => {
+    const on = items.findIndex((i) => i.radio && i.checked && !i.disabled);
+    return on >= 0 ? on : edge(items, 1);
+  });
   // The submenu that's open (its item's index), and the item highlighted in
   // it: null while the keys are still in the list beside it.
   const [open, setOpen] = useState<number | null>(null);
@@ -242,6 +248,7 @@ function PopoverMenu({
       ) : (
         item.keys && <kbd className="menu-keys">{item.keys}</kbd>
       )}
+      {item.hint && <span className="menu-hint">{item.hint}</span>}
     </button>
   );
 

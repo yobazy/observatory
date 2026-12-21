@@ -1,7 +1,8 @@
-// New task's Run on picker (S44): This Mac or another machine, with a machine
-// that can't take a task now shown greyed with its state and a Retry, a
-// project a machine lacks shown as "Not set up on pc" with ways to set it up
-// there, and, for a project on both, a one-time offer of push after turn.
+// New task's machine (S44), picked in its run line (launch/RunLine.tsx):
+// This Mac or another machine, with a machine that can't take a task now
+// shown with its state and a Retry, a project a machine lacks shown as "Not
+// set up on pc" with ways to set it up there, and, for a project on both, a
+// one-time offer of push after turn.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/renderer/src/components/new-workspace/run-target/RunTargetRowActions.tsx
 // (a host that can't run yet keeps its row, with Connect) and
@@ -80,75 +81,49 @@ function offlineText(name: string, link: HubLink | undefined, h: Health | undefi
   return { word: "unreachable", line: `${unreachableText(name, link).replace(`${name} unreachable`, `${name} has been unreachable`)}.` };
 }
 
-export function RunOnField({
-  choices,
-  machine,
-  onPick,
-  wanted,
-}: {
-  choices: RunOnChoice[];
-  machine: string | null;
-  onPick: (machine: string | null) => void;
-  /** Where it would have run, had that machine been reachable. */
-  wanted: string | null;
-}) {
+/** The word after a machine's name where it's picked: its state when it
+ *  can't take a task, "not set up" when the project isn't there, else none. */
+export function useMachineWord(): (c: RunOnChoice) => string | null {
   const { hubs } = useAppState();
   const health = useHealth();
-  const off = choices.filter((c) => !c.ready && c.machine);
+  return (c) => {
+    const link = c.machine ? hubs[c.machine] : undefined;
+    if (!c.ready && c.machine) return offlineText(c.machine, link, link && health[link.url]).word;
+    return c.ready && !c.projectId ? "not set up" : null;
+  };
+}
+
+/** Ask an unreachable machine again. */
+export function retryMachine(name: string) {
+  const link = getState().hubs[name];
+  retryHub(name);
+  if (link) void checkNow(link.url, true);
+}
+
+/** A line for each machine that can't take a task now, with a Retry. */
+export function RunOnOffline({ choices, wanted }: { choices: RunOnChoice[]; wanted: string | null }) {
+  const { hubs } = useAppState();
+  const health = useHealth();
   return (
     <>
-      <div className="field">
-        <span className="field-label" id="launch-machine">
-          Run on
-        </span>
-        <div className="segmented run-on" role="radiogroup" aria-labelledby="launch-machine">
-          {choices.map((c) => {
-            const link = c.machine ? hubs[c.machine] : undefined;
-            const state = !c.ready && c.machine ? offlineText(c.machine, link, link && health[link.url]).word : null;
-            const missing = c.ready && !c.projectId;
-            return (
-              <button
-                type="button"
-                key={c.machine ?? ""}
-                role="radio"
-                aria-checked={machine === c.machine}
-                className={machine === c.machine ? "is-on" : ""}
-                disabled={!c.ready}
-                onClick={() => onPick(c.machine)}
-                title={missing ? `Not set up on ${c.label} yet` : undefined}
-              >
-                {c.label}
-                {(state || missing) && <span className="run-on-state"> · {state ?? "not set up"}</span>}
+      {choices
+        .filter((c) => !c.ready && c.machine)
+        .map((c) => {
+          const name = c.machine!;
+          const link = hubs[name];
+          const busy = link?.state === "connecting";
+          return (
+            <p key={name} className="dialog-note run-on-line" role="status">
+              <span>
+                {offlineText(name, link, link && health[link.url]).line}
+                {wanted === name ? ` This project's tasks usually run there.` : ""}
+              </span>
+              <button type="button" className="hub-retry" disabled={busy} onClick={() => retryMachine(name)} aria-label={`Retry ${name}`}>
+                {busy ? "Trying…" : "Retry"}
               </button>
-            );
-          })}
-        </div>
-      </div>
-      {off.map((c) => {
-        const name = c.machine!;
-        const link = hubs[name];
-        const busy = link?.state === "connecting";
-        return (
-          <p key={name} className="dialog-note run-on-line" role="status">
-            <span>
-              {offlineText(name, link, link && health[link.url]).line}
-              {wanted === name ? ` This project's tasks usually run there.` : ""}
-            </span>
-            <button
-              type="button"
-              className="hub-retry"
-              disabled={busy}
-              onClick={() => {
-                retryHub(name);
-                if (link) void checkNow(link.url, true);
-              }}
-              aria-label={`Retry ${name}`}
-            >
-              {busy ? "Trying…" : "Retry"}
-            </button>
-          </p>
-        );
-      })}
+            </p>
+          );
+        })}
     </>
   );
 }

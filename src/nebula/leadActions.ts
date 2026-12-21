@@ -427,13 +427,13 @@ export interface Outcome {
 }
 
 export interface LeadActs {
-  /** The last reply acted on, by lead, and when it was said (Unix seconds). */
+  /** The last reply this copy of the app acted on, by lead, and when it was
+   *  said (Unix seconds). What goes is the lead's record (leadRecord.ts), as
+   *  another copy may have acted since; this starts one off. */
   acted: Record<string, number>;
   actedAt: Record<string, number>;
   /** When each lead's level last changed (Unix seconds): what it wrote before goes by neither. */
   levelAt: Record<string, number>;
-  /** The actions being carried out for a lead now, by name, so a restart can say they were cut short. */
-  doing: Record<string, string[]>;
   nudges: Nudge[];
   /** Asks answered, by askKey(). */
   answered: string[];
@@ -445,7 +445,7 @@ export interface LeadActs {
 }
 
 const KEY = "observatory.leadActions";
-const EMPTY: LeadActs = { acted: {}, actedAt: {}, levelAt: {}, doing: {}, nudges: [], answered: [], outcomes: {}, history: [], tasks: [] };
+const EMPTY: LeadActs = { acted: {}, actedAt: {}, levelAt: {}, nudges: [], answered: [], outcomes: {}, history: [], tasks: [] };
 /** Asks and nudges kept: enough for the hour and for the dialogue. */
 const KEEP = 200;
 
@@ -459,7 +459,6 @@ function load(): LeadActs {
       acted: raw.acted && typeof raw.acted === "object" ? raw.acted : {},
       actedAt: raw.actedAt && typeof raw.actedAt === "object" ? raw.actedAt : {},
       levelAt: raw.levelAt && typeof raw.levelAt === "object" ? raw.levelAt : {},
-      doing: Object.fromEntries(Object.entries(raw.doing && typeof raw.doing === "object" ? raw.doing : {}).filter(([, x]) => Array.isArray(x))) as Record<string, string[]>,
       nudges: arr<Nudge>(raw.nudges).filter((n) => n && typeof n.agentId === "string" && typeof n.at === "number"),
       answered: arr<string>(raw.answered).filter((s) => typeof s === "string"),
       outcomes: raw.outcomes && typeof raw.outcomes === "object" ? raw.outcomes : {},
@@ -513,9 +512,18 @@ export function useLeadActs(): LeadActs {
 export const isAnswered = (key: string) => leadActs().answered.includes(key);
 const markAnswered = (key: string) => updateLeadActs((s) => ({ answered: [...s.answered, key] }));
 
-/** A reply acted on: nothing in it runs again. */
+/** A reply acted on by this copy. */
 export const markActed = (leadId: string, n: number, at?: number) =>
   updateLeadActs((s) => ({ acted: { ...s.acted, [leadId]: n }, ...(at ? { actedAt: { ...s.actedAt, [leadId]: at } } : {}) }));
+
+/** What another copy of the app has of a lead's asks, and which are answered. */
+export function adoptAsks(leadId: string, asks: readonly Outcome[], answered: readonly string[]) {
+  const { history, answered: known } = leadActs();
+  const had = new Set(history.filter((o) => o.leadId === leadId).map((o) => `${o.n}@${o.at}`));
+  const more = asks.filter((o) => !had.has(`${o.n}@${o.at}`)).map((o) => ({ ...o, leadId }));
+  const settled = answered.filter((k) => !known.includes(k));
+  if (more.length || settled.length) updateLeadActs((s) => ({ history: [...s.history, ...more], answered: [...s.answered, ...settled] }));
+}
 
 /** What each of a lead's replies made happen, in the order they came: the
  *  history, and its latest outcome (kept before S29 without a history). */

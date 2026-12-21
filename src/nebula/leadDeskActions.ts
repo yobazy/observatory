@@ -4,7 +4,8 @@
 // Through enqueue(), so a busy lead gets it when its turn ends and one that's
 // asleep wakes for it, on any machine.
 import { answerLine, answerWords, unclearLine, type DeskQuestion } from "./leadDesk";
-import { noteDid, noteSent, preamble, wentAlong } from "./leadDeskStore";
+import { withHeldLines } from "./leadBook";
+import { noteDid, noteSent } from "./leadDeskStore";
 import { withHeld } from "./leadWake";
 import { projectLead, tell } from "./leadRunner";
 import { NO_ANSWER } from "./inboxAnswers";
@@ -57,8 +58,6 @@ export async function askPlainly(agent: Agent, q: DeskQuestion) {
 
 /** Your own words to a lead, with what was held for it. */
 export async function sayToLead(agent: Agent, words: string, turnEndedAt?: number | null): Promise<"sent" | "queued"> {
-  const held = projectLead(agent.id) ? preamble(agent.id) : [];
-  const how = await enqueue(getState().agents[agent.id] ?? agent, withHeld(words, held), { stay: true, turnEndedAt });
-  wentAlong(agent.id, held);
-  return how;
+  const say = (held: string[]) => enqueue(getState().agents[agent.id] ?? agent, withHeld(words, held), { stay: true, turnEndedAt });
+  return projectLead(agent.id) ? withHeldLines(agent.id, say) : say([]);
 }

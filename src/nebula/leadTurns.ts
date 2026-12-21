@@ -12,6 +12,8 @@ export interface LeadTurn {
    *  changes without the time. */
   of: number;
   status: string;
+  /** The session whose log it is: another one numbers its replies afresh. */
+  session?: string | null;
 }
 
 const turns = new Map<string, LeadTurn>();
@@ -24,6 +26,7 @@ export const turnOf = (leadId: string): LeadTurn | undefined => turns.get(leadId
 export interface Acted {
   n: number;
   at?: number;
+  session?: string | null;
 }
 
 /** What to act on in a lead's turn: its last reply's entry and time, the
@@ -31,6 +34,7 @@ export interface Acted {
 export interface ToAct {
   n: number;
   at: number;
+  session?: string | null;
   texts: string[];
   overtaken: { text: string; by: keyof typeof OVERTAKEN }[];
 }
@@ -41,6 +45,7 @@ export const OVERTAKEN = {
   words: "you were sent a message before Observatory got to it; write it again if it still holds",
   stopped: "you were interrupted before Observatory got to it; write it again if it still holds",
   unsure: "Observatory can't tell whether it carried this out before; write it again if it still holds",
+  taken: "Observatory lost hold of your action lines partway (another copy of it took over, or it couldn't reach your machine); write it again if it still holds",
   level: "your level changed before Observatory got to it; write it again if it still holds",
 };
 
@@ -49,13 +54,16 @@ export const OVERTAKEN = {
  *  last. That's its last turn, and any before it that only Observatory's own
  *  lines came after (queued ones go in as a turn ends, before it's read
  *  here). What someone's words, an interrupt or a change of its level
- *  (`levelAt`, Unix seconds) came after is overtaken. Null when there's nothing new,
- *  so the same turn seen on two polls acts once. */
+ *  (`levelAt`, Unix seconds) came after is overtaken, and so is what nobody
+ *  can say wasn't carried out: said before its record began (`since`, Unix
+ *  seconds; leadRecord.ts). Null when there's nothing new, so the same turn
+ *  seen on two polls acts once. */
 export function replyToAct(
   lead: { status: string; archived: boolean; status_changed_at: number } | undefined,
   turn: LeadTurn | undefined,
   was: Acted | undefined,
   levelAt = 0,
+  since = 0,
 ): ToAct | null {
   if (!lead || lead.archived || !turn || turn.of !== lead.status_changed_at || turn.status !== lead.status) return null;
   if (lead.status === "running" || lead.status === "fresh") return null;
@@ -63,18 +71,27 @@ export function replyToAct(
   // session's: what this one's last turn says may be old, or done already.
   const unsure = !!was && !was.at && was.n > (turn.said.at(-1)?.n ?? -1);
   const acted = unsure ? undefined : was;
+  const other = !!acted?.session && !!turn.session && acted.session !== turn.session;
+  const same = !!acted?.session && acted.session === turn.session;
+  // Entries of one session only go up, whatever the clock did meanwhile.
+  const setBack = (r: TurnReply) => same && !!acted?.at && r.at < acted.at && r.n > acted.n;
   // By time when it's known: a session that started over numbers its replies
   // from 0 again, and an older one brought back has higher numbers.
   const isNew = (r: TurnReply) => {
     // With nothing acted on yet there's no telling how old an earlier turn is.
-    if (!acted) return !r.since || r.since === "stopped";
-    return acted.at && r.at ? r.at > acted.at || (r.at === acted.at && r.n > acted.n) : r.n > acted.n;
+    if (!acted) return (since > 0 && r.at > since) || !r.since || r.since === "stopped";
+    // Started by this app: it has said nothing before.
+    if (acted.n < 0) return true;
+    if (acted.at && r.at) return r.at > acted.at || (r.at === acted.at && !other && r.n > acted.n) || setBack(r);
+    return other || r.n > acted.n;
   };
+  // The same second as the one acted on: it may be that one, renumbered.
+  const doubt = (r: TurnReply) => unsure || (!!acted?.at && r.at === acted.at) || setBack(r) || (since > 0 && (r.at || 0) <= since) || (other && !(acted?.at && r.at));
   const fresh = turn.said.filter(isNew);
   const last = fresh.at(-1);
   if (!last) return null;
-  const by = (r: TurnReply) => (r.since === "words" || r.since === "stopped" ? r.since : levelAt > 0 && r.at <= levelAt ? "level" : unsure ? "unsure" : null);
-  const out: ToAct = { n: last.n, at: last.at, texts: [], overtaken: [] };
+  const by = (r: TurnReply) => (r.since === "words" || r.since === "stopped" ? r.since : levelAt > 0 && r.at <= levelAt ? "level" : doubt(r) ? "unsure" : null);
+  const out: ToAct = { n: last.n, at: last.at, ...(turn.session ? { session: turn.session } : {}), texts: [], overtaken: [] };
   for (const r of fresh) {
     const late = by(r);
     if (late) out.overtaken.push({ text: r.text, by: late });

@@ -182,7 +182,7 @@ export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promi
   }
   // Where its checkouts came from: render-farm was never pushed anywhere.
   if (cmd === "git_origin") return reply(nameOf(at) === "render-farm" ? null : `git@github.com:acme/${nameOf(at)}.git`, 0);
-  // A clone into its folders (RunOnField's Clone on pc): a few steps of
+  // A clone into its folders (New task's Clone on pc, RunOnField.tsx): a few steps of
   // progress, then the checkout is there.
   if (cmd === "clone_start") {
     const { parent, name } = args as Record<string, string>;

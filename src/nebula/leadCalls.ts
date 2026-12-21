@@ -132,7 +132,7 @@ export async function readLog(a: Agent | undefined): Promise<Transcript | null> 
 async function readReply(a: Agent, current: () => boolean): Promise<LeadReply | null> {
   const t = await readLog(a);
   // Its action lines go by a read of the thread as it was then (leadTurns.ts).
-  if (t && current()) noteTurn(a.id, { said: turnReplies(t.entries), of: a.status_changed_at, status: a.status });
+  if (t && current()) noteTurn(a.id, { said: turnReplies(t.entries), of: a.status_changed_at, status: a.status, session: a.session_id });
   // A project's lead has a desk (S149); the top lead's is a chat.
   if (getState().prefs.topLead?.agentId !== a.id) noteDesk(a.id, t?.entries);
   const reply = lastReply(t?.entries);
