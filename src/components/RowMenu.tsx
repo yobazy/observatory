@@ -62,6 +62,7 @@ export async function setArchived(picked: Agent[], archived: boolean) {
   const ids = new Set(picked.map((a) => a.id));
   const stays = archived ? picked.filter((a) => busyIn(a) && !wholeOf(a).every((t) => ids.has(t.id))) : [];
   const going = picked.filter((a) => !stays.includes(a));
+  if (!going.length && stays.length) return flash(`${tasks(stays.length)} ${stays.length === 1 ? "stays" : "stay"}: a review there is busy`);
   const agents = wholeOfAll(going);
   const results = await Promise.allSettled(
     agents.map((a) => request(archived ? "ArchiveAgent" : "UnarchiveAgent", { id: a.id })),

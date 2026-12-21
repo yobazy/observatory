@@ -108,8 +108,8 @@ test('the pull request is told of the item that was reviewed, else the first wor
 });
 
 test('work that starts with the word review is work', () => {
-  for (const p of ['Review the onboarding flow and fix what is broken', 'Review queue: build it', 'Code review tooling: add a diff view', 'do a final review of the diff, then push', 'Review PR #12 (https://github.com/acme/shop/pull/12) and fix what you find', 'Review the changes and update the docs']) assert.equal(asksReview(p), false, p);
-  for (const p of ['Review PR #12 and merge it if it passes', 'Review the diff and add a comment with your verdict', 'Review this branch: read it, then say what to fix', 'Do a full review of the changes on this branch']) assert.equal(asksReview(p), true, p);
+  for (const p of ['Review the onboarding flow and fix what is broken', 'Review queue: build it', 'Code review tooling: add a diff view', 'do a final review of the diff, then push', 'Review PR #12 (https://github.com/acme/shop/pull/12) and fix what you find', 'Review the changes and update the docs', 'Review the changes page and improve it', 'Review the diff view: it flickers', 'Review our branch picker, it is slow']) assert.equal(asksReview(p), false, p);
+  for (const p of ['Review PR #12 and merge it if it passes', 'Review the diff and add a comment with your verdict', 'Review https://github.com/o/r/pull/12', 'Re-review: PR #12 after the fixes', 'Fresh review. PR #12 on branch x', 'Do a fresh review of the work on one-row-stages', 'Please do an independent review of #12 and fix nothing', 'Review this branch: read it, then say what to fix', 'Do a full review of the changes on this branch']) assert.equal(asksReview(p), true, p);
 });
 
 test('with its first prompt no longer kept, a builder stays one and a reviewer goes by its title', () => {
@@ -118,6 +118,7 @@ test('with its first prompt no longer kept, a builder stays one and a reviewer g
   const rev = t('rev', 5, null, { name: 'Review Cart Sync PR', recent_prompts: many('and the tests?') });
   assert.deepEqual(grouped([build, rev]), [['build', 'rev']]);
   assert.deepEqual(grouped([build, { ...rev, name: 'Review Panel' }]), [['build'], ['rev']]);
+  assert.deepEqual(grouped([build, { ...rev, name: 'Review Panel' }], { startedBy: () => 'lead' }), [['build'], ['rev']]);
 });
 
 test('with the work read, a click reaches the review you haven\'t, unless it left nothing', () => {

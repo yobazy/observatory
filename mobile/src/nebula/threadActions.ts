@@ -40,6 +40,19 @@ function busyReview(hostId: string, agent: Agent, whole: Agent[] = []): string |
   return rest.some((t) => t.status === "running" || t.status === "fresh") ? "its review is still at work" : null;
 }
 
+/** Archive a thread, with the rest of its row when it stands for `whole`; one
+ *  whose review is busy stays, and says why, with Archive anyway. `going` runs
+ *  as it's archived. */
+export function archiveRow(hostId: string, agent: Agent, whole?: Agent[], going?: () => void) {
+  const go = () => {
+    going?.();
+    void archiveThread(hostId, agent, whole).then((ok) => ok && haptic.ok());
+  };
+  const busy = busyReview(hostId, agent, whole);
+  if (busy) toast(`${agent.name} stays: ${busy}`, 8_000, undefined, { label: "Archive anyway", run: go });
+  else go();
+}
+
 export function threadActions(
   hostId: string,
   agent: Agent,
@@ -67,10 +80,7 @@ export function threadActions(
           // Back at the tap: on a slow link you may have gone elsewhere by
           // the time it's done. A refusal says so in a toast.
           onPress: () => {
-            const busy = busyReview(hostId, agent, opts.whole);
-            if (busy) return toast(`${agent.name} stays: ${busy}`, 8_000, undefined, { label: "Archive anyway", run: () => void archiveThread(hostId, agent, opts.whole) });
-            if (opts.here !== "list" && router.canGoBack()) router.back();
-            void archiveThread(hostId, agent, opts.whole).then((ok) => ok && haptic.ok());
+            archiveRow(hostId, agent, opts.whole, () => opts.here !== "list" && router.canGoBack() && router.back());
           },
         },
       ]
@@ -80,6 +90,6 @@ export function threadActions(
   // Each of its threads at work, stopped by name: never the idle one for the other.
   const stop: SheetAction[] = (opts.whole ?? [agent])
     .filter((t) => !t.archived && t.status === "running")
-    .map((t) => ({ label: t.id === agent.id ? "Stop" : "Stop its review", destructive: true, onPress: () => void act(`Stopped ${t.name}`, () => stopTurn(hostId, t)) }));
+    .map((t, _, running) => ({ label: t.id === agent.id ? "Stop" : running.filter((x) => x.id !== agent.id).length > 1 ? `Stop review ${(opts.whole ?? []).filter((x) => x.id !== agent.id).indexOf(t) + 1}` : "Stop its review", destructive: true, onPress: () => void act(`Stopped ${t.name}`, () => stopTurn(hostId, t)) }));
   return [view, manage, stop];
 }

@@ -54,7 +54,7 @@ const plain = (text: string) => text.replace(PASTED, " ").replace(/\s+/g, " ").t
 const KIND = "(?:fresh|final|second|third|new|independent|code|quick|careful|full|adversarial|break-in|read-only|another|one more|last)";
 /** What a review is of: a pull request, or the work on a branch. "Review the
  *  onboarding flow" and "Review queue: build it" ask for work. */
-const OF_WORK = "[^.:;\\n]{0,80}?(?:#\\d|\\bPRs?\\b|\\bpull requests?\\b|\\bdiffs?\\b|\\bbranch\\b|\\bcommits?\\b|\\bpatch\\b|\\bchanges?\\b)";
+const OF_WORK = "[:.]?[^.:;\\n]{0,80}?(?:#\\d|\\bPRs?\\b|\\bpull requests?\\b|\\bdiffs?\\b|\\bbranch\\b|\\bcommits?\\b|\\bpatch\\b|\\bchanges?\\b|\\bwork\\b)(?! ?(?:page|view|viewer|picker|panel|list|tab|menu|button|screen|dialog|bar|row|card|queue|flow)s?\\b)";
 /** "Review PR #12 …", "Please do a fresh review of the diff", "Re-review …". */
 const ASKS_REVIEW = new RegExp(`^(?:(?:please|now|can you|could you|then|also)[, ]+)*(?:(?:do|give|run|start) )?(?:(?:a|an|the|it|this) )?(?:${KIND}[, ]+)*(?:re-?)?review\\b${OF_WORK}`, "i");
 /** "You are the reviewer for PR #12". */
@@ -62,12 +62,12 @@ const IS_REVIEWER = new RegExp(`^(?:you are|you['’]re|act as|as) (?:a|an|the|a
 /** Going through what a review said is the builder's job, not a review. */
 const ANSWERS_REVIEW = /^[^.:]{0,40}\breview (?:the |these |those |my |its |all |open |every )*(?:comments?|feedback|threads?|findings|notes)\b/i;
 /** So is a review with work to do after it, in the same breath. */
-const THEN_WORKS = /^[^.:;\n]*\b(?:and|then) (?:then )?(?:fix|implement|build|add|change|address|update|push|commit|finish)\b(?! (?:a |your |the )?(?:comments?|verdict|review)\b)/i;
+const THEN_WORKS = /^[^.:;\n]*\b(?:and|then) (?:then )?(?:fix|implement|build|add|change|address|update|improve|push|commit|finish)\b(?! (?:(?:nothing|no)\b|(?:a |your |the )?(?:comments?|verdict|review)\b))/i;
 
 /** Whether a prompt asks for a review of someone's work. When it could as
  *  well be work, it isn't one: a row too many hides nothing. */
 export function asksReview(prompt: string): boolean {
-  const text = plain(prompt.replace(/https?:\/\/\S+/g, " ")).replace(/\( *\)?/g, " ").replace(/\s+/g, " ");
+  const text = plain(prompt.replace(/https?:\/\/\S+\/pull\/(\d+)\S*/g, " #$1 ").replace(/https?:\/\/\S+/g, " ")).replace(/\( *\)?/g, " ").replace(/\s+/g, " ");
   return (ASKS_REVIEW.test(text) || IS_REVIEWER.test(text)) && !ANSWERS_REVIEW.test(text) && !THEN_WORKS.test(text);
 }
 
@@ -104,7 +104,7 @@ function reviews(t: WorkThread, f: WorkFacts): boolean {
   const asked = brief(t);
   if (asked !== null) return asksReview(asked);
   const name = t.name.trim();
-  return f.startedBy?.(t.id) ? REVIEW_TITLE.test(name) : REVIEW_OF_PR.test(name) && f.prOf(t.worktree_id) !== null;
+  return f.startedBy?.(t.id) && !t.recent_prompts.length ? REVIEW_TITLE.test(name) : REVIEW_OF_PR.test(name) && (!!f.startedBy?.(t.id) || f.prOf(t.worktree_id) !== null);
 }
 
 // ---- the rule ----
