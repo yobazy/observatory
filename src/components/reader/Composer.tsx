@@ -4,7 +4,7 @@
 //
 // Keys in the box: ↵ sends (or queues, mid-turn), ⌥↵ does the other for that
 // one message (steer.ts), ⇧⌥↵ sends the first queued message now, ⌘↵ sends
-// and opens the next thread waiting on you, Tab takes the suggested answer.
+// and opens the next thread waiting on you, Tab (or → in an empty box) takes the faint suggestion.
 // ↑ in an empty box brings back what you sent before (promptHistory.ts).
 // Esc shuts a picker, then a pasted text's preview, then drops what you
 // quoted, pointed at or tapped, and only then stops the turn, as ⌃C does.
@@ -159,7 +159,9 @@ export function Composer(p: {
       });
       return;
     }
-    if (e.key === "Tab" && !e.shiftKey && p.ghost) {
+    // Tab takes the faint suggestion; so does → in the empty box, as in Orca.
+    const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
+    if (p.ghost && ((e.key === "Tab" && !e.shiftKey) || (e.key === "ArrowRight" && plain && !draft))) {
       e.preventDefault();
       p.takeGhost();
       return;
