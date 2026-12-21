@@ -263,8 +263,26 @@ impl<'a> Desk<'a> {
 
     /// The mail, as `check` prints it.
     pub fn printed(&self, mail: &[Message]) -> String {
+        // Word from the thread that started this one puts it back on the
+        // job: it's told to say when that's dealt with, or it would read as
+        // having stopped.
+        let starter = self
+            .store
+            .link(&self.me.id)
+            .ok()
+            .flatten()
+            .map(|l| l.starter);
         mail.iter()
-            .map(|m| brief::printed(m, self.person(&m.from), self.cmd))
+            .map(|m| {
+                let mut text = brief::printed(m, self.person(&m.from), self.cmd);
+                if m.kind == Kind::Message && starter.as_deref() == Some(m.from.as_str()) {
+                    text.push_str(&format!(
+                        "\n(From the thread that started you. When you've dealt with it: {} team done \"<what you did>\")",
+                        self.cmd
+                    ));
+                }
+                text
+            })
             .collect::<Vec<_>>()
             .join("\n\n")
     }

@@ -330,6 +330,8 @@ for c in (f"<command-name>{name}</command-name>\n<command-message>{name[1:]}</co
         more=$(bash_call "$team reply $n \"${FAKE_TEAM_ANSWER:-yes, go ahead}\"")
       elif [ -n "$TEAMMATE" ] && printf '%s\n' "$said" | grep -q '^--- \[[0-9]*\] Reply'; then
         more=$(bash_call "$team done \"did it, with the answer: $(printf '%s\n' "$said" | sed -n 2p | tr -d '\"`$')\"")
+      elif [ -n "$TEAMMATE" ] && printf '%s\n' "$said" | grep -q "When you've dealt with it"; then
+        more=$(bash_call "$team done \"dealt with that too\"")
       else more=; fi
       [ -n "$more" ] && echo "  ⎿  $more"
       log_said "$line" "$said${more:+

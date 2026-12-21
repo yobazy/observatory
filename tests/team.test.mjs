@@ -39,7 +39,7 @@ test('done, stopped and waiting come from the links and the mail, not the status
   const team = {
     members: ['cod', 'pip', 'ray'],
     links: [link('cod', 'ann', { doneAt: T }), link('pip', 'ann'), link('ray', 'ann', { stoppedAt: T })],
-    messages: [q, msg('cod', 'ann', 'done', 'shipped'), msg('ray', 'ann', 'notice', 'It stopped without saying it was done.')],
+    messages: [q, msg('cod', 'ann', 'done', 'shipped'), msg('ray', 'ann', 'notice', 'It stopped without saying it was done. See where it got to: nebula read ray --lines 60\nSend it on with: obs team send ray "<what next>"')],
   };
   const mates = roster(team, 'ann', { ...AGENTS, cod: agent('cod', 'codex', 'running') }, label);
   // The one held up first, the one done last.

@@ -201,10 +201,17 @@ fn done_tells_the_starter_once_and_word_from_it_reopens_the_job() {
     );
     assert!(desk(&store, &people, "cod").done("again").is_err());
     assert_eq!(store.take("ann", T).unwrap()[0].kind, Kind::Done);
-    desk(&store, &people, "ann")
+    let (n, _) = desk(&store, &people, "ann")
         .send(Kind::Message, "cod", "one more thing")
         .unwrap();
     assert_eq!(store.link("cod").unwrap().unwrap().done_at, None);
+    // Back on the job, it's told to say when that's dealt with too.
+    let mail = store.take("cod", T).unwrap();
+    assert_eq!(
+        desk(&store, &people, "cod").printed(&mail),
+        format!("--- [{n}] Message from \"Thread ann\" (Claude Code), id ann\none more thing\n(From the thread that started you. When you've dealt with it: obs team done \"<what you did>\")")
+    );
+    assert!(desk(&store, &people, "cod").done("that too").is_ok());
 }
 
 #[test]

@@ -85,7 +85,8 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 /** What `m` reads as beside `mate`'s name. */
 function said(m: TeamMessage, mate: string): string {
   const body = oneLine(m.body);
-  if (m.kind === "notice") return `Observatory: ${body}`;
+  // A notice goes on to tell the agent what to run: its first sentence is yours.
+  if (m.kind === "notice") return `Observatory: ${body.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? body}`;
   if (m.from === mate) {
     const verb = { question: "Asked", reply: "Answered", done: "Done", message: "Said", task: "Started one on" }[m.kind];
     return `${verb}: ${body}`;
