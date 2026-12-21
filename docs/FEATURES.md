@@ -48,7 +48,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Map** draws projects and their threads and shows traffic between agents.
 - **Inbox**: one feed, waiting first and then newest first, of every thread waiting on you,
   finished while you were away, or flagged to follow up, across projects. Each row has the
-  thread's plate and name (bold while unread), what kind it is, its age, what it's asking or what
+  thread's agent icon and name (bold while unread), what kind it is, its age, what it's asking or what
   it did, and its project and branch. Click one to open it. On hover, **Answer** replies from the
   feed, ✓ clears a flag and **Archive** archives it (with Undo). The rail's Inbox shows how many
   are waiting on you.
@@ -83,17 +83,17 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **While you were away**: turns that finished while you weren't looking, with a line on what
   each did (tests passed, files edited). A finished task stays under Follow up until you reply,
   archive it or tick it off.
-- **Sand plates**: each thread's status dot is a Chladni plate. Every prompt or tool step moves
-  the sand to a new figure, so working threads keep shifting, waiting ones hold and pulse, and
-  finished ones settle. A project's plate is its emblem in its top band.
+- **Agent icons** identify the agent in each thread. Codex uses the OpenAI logo.
+  Status marks show activity and requests for input. Projects use a chosen icon, repository
+  logo or monogram. In Read view, select a pixel worker above the reply box to inspect its work.
 - **Top band**: every page starts with one slim row, level with the window's traffic lights and
-  draggable like a title bar. A thread's holds its plate, name, project and status, its views (**Read**,
+  draggable like a title bar. A thread's holds its agent icon, name, project and status, its views (**Read**,
   **Terminal**, **Browser** when it has started a dev server, and **Files**, the file tree in the
   inspector, `⇧⌘E`), then **Follow up**, **Restart** and **Archive** (in **…** when the window is
   narrow), and at its right end the split button and the inspector's toggle. **Read**,
   **Terminal** and **Browser** open in the focused card (or light up the card already showing
   them), and drag onto a card to put them there. Click the project to see the thread in the
-  sidebar's list, whatever it was filtered to (a narrow band leaves it out). Hover the plate for the project, branch, agent and
+  sidebar's list, whatever it was filtered to (a narrow band leaves it out). Hover the icon for the project, branch, agent and
   how long it's been as it is.
 - **Cards side by side**: the pane under the top band holds up to four cards, each showing **Read**,
   **Terminal**, **Browser**, **Preview** or **Files** for the open thread, or another thread's
@@ -132,7 +132,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   from **Files**, so the file isn't hidden behind it.
 - The inspector names the machine and checkout. **Plan** shows the latest task list.
   **Details** includes the thread's settings and the MCP servers its log reports.
-- **Live strip**: at the top band's right end, a small plate per working, waiting or unread
+- **Live strip**: at the top band's right end, an agent icon per working, waiting or unread
   thread across all projects. Click one to open it. When they don't all fit, **+N** shows them
   all.
 - **Worktree bands**: sessions grouped by branch, with the ones that need you first. Switching

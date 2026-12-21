@@ -1366,7 +1366,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   }
 }
 @container band (max-width: 380px) {
-  .sessions-plate {
+  .sessions-head > .picon {
     display: none;
   }
 }
@@ -1847,13 +1847,13 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   color: var(--faint);
 }
 
-/* The Live strip, as small plates at the band's right end. Its width comes
-   from the band, never its plates (LivePlates measures it), and it gives way
+/* The Live strip, as agent icons at the band's right end. Its width comes
+   from the band, never its icons (LivePlates measures it), and it gives way
    first when the band is short of room. */
 .band-live {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   flex: 0 100 auto;
   box-sizing: content-box;
   min-width: 36px;
@@ -1873,15 +1873,15 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   border-radius: 50%;
   background: none;
 }
-.band-lens .plate {
+.band-lens .agent-icon {
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--line);
   transition: transform var(--dur-fold) var(--ease-fold);
 }
-.band-lens:hover .plate {
+.band-lens:hover .agent-icon {
   transform: scale(1.12);
 }
-.band-lens.is-on .plate {
+.band-lens.is-on .agent-icon {
   box-shadow: 0 0 0 1.5px var(--night), 0 0 0 3px var(--accent);
 }
 .band-live-more {
@@ -1978,7 +1978,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .band-lens .plate {
+  .band-lens .agent-icon {
     transition: none;
   }
 }
@@ -5649,15 +5649,6 @@ td.task-last {
   object-fit: contain;
   line-height: 1;
   user-select: none;
-}
-/* A project's sigil: its still plate, round like every lens. */
-.picon-sigil {
-  border-radius: 50%;
-  overflow: hidden;
-}
-.picon-sigil .plate {
-  display: block;
-  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
 }
 /* A letter on a color of its own, soft enough to sit beside the name. */
 .picon-mono {
@@ -13161,8 +13152,24 @@ button.care-mark.is-inherited {
 .sdot.has-plate::before {
   content: none;
 }
-.sdot.has-plate .plate {
-  display: block;
+.agent-icon {
+  display: grid;
+  flex: none;
+  color: var(--text);
+  place-items: center;
+}
+.agent-icon > span {
+  width: 100%;
+  height: 100%;
+  background: currentColor;
+}
+.agent-icon > svg { width: 100%; }
+.agent-icon-claude { color: var(--accent); }
+.agent-icon-codex { color: var(--st-running); }
+.lens .sdot.has-plate { width: 44px; height: 44px; }
+.lens .agent-icon, .band-lens .agent-icon {
+  box-sizing: border-box;
+  padding: 10%;
 }
 .row {
   grid-template-columns: 18px minmax(0, 1fr);
@@ -13176,11 +13183,6 @@ button.care-mark.is-inherited {
 }
 
 /* Names and headlines are set in the display face. */
-.sessions-plate {
-  flex: none;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--line);
-}
 .sessions-name {
   min-width: 0;
   overflow: hidden;
@@ -13233,19 +13235,19 @@ button.care-mark.is-inherited {
   color: var(--muted);
   font-size: 11px;
 }
-.lens .plate {
+.lens .agent-icon {
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--line);
   transition: transform var(--dur-fold) var(--ease-fold);
 }
-.lens:hover .plate {
+.lens:hover .agent-icon {
   transform: scale(1.06);
 }
 .lens.is-on {
   color: var(--text);
   font-weight: 600;
 }
-.lens.is-on .plate {
+.lens.is-on .agent-icon {
   box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent);
 }
 .lens-name {
@@ -13256,75 +13258,8 @@ button.care-mark.is-inherited {
   text-align: center;
 }
 @media (prefers-reduced-motion: reduce) {
-  .lens .plate {
+  .lens .agent-icon {
     transition: none;
-  }
-}
-
-/* A working thread's plate hums: a faint ring of its blue leaves the rim
-   and fades, over and over, so you can tell it's working at a glance even
-   when its sand is sparse (ThreadPlate). Only transform and opacity move,
-   on one element, so the compositor runs it without repainting the page
-   or redrawing the plate. It goes when the thread stops working. */
-.plate-mount {
-  position: relative;
-  display: inline-block;
-  flex: none;
-  vertical-align: top;
-  line-height: 0;
-  border-radius: 50%;
-}
-.plate-mount > .plate {
-  display: block;
-}
-.plate-hum {
-  position: absolute;
-  inset: 0;
-  border: 1.5px solid var(--plate-running);
-  border-radius: 50%;
-  opacity: 0;
-  pointer-events: none;
-  animation: plate-hum 1.6s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
-}
-/* A big plate's ring spreads less of its size, or it would reach far past it. */
-.plate-mount.is-big .plate-hum {
-  border-width: 2px;
-  animation-name: plate-hum-big;
-  animation-duration: 2.2s;
-}
-@keyframes plate-hum {
-  from {
-    transform: scale(1);
-    opacity: 0.9;
-  }
-  55% {
-    opacity: 0.5;
-  }
-  to {
-    transform: scale(1.32);
-    opacity: 0;
-  }
-}
-@keyframes plate-hum-big {
-  from {
-    transform: scale(1);
-    opacity: 0.75;
-  }
-  55% {
-    opacity: 0.35;
-  }
-  to {
-    transform: scale(1.14);
-    opacity: 0;
-  }
-}
-/* No motion: a still ring at the rim says the same thing. */
-@media (prefers-reduced-motion: reduce) {
-  .plate-hum,
-  .plate-mount.is-big .plate-hum {
-    animation: none;
-    opacity: 0.55;
-    transform: scale(1.1);
   }
 }
 
