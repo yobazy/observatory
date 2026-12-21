@@ -3,6 +3,7 @@
 // lead's own machine, so for a lead on pc every call here goes there.
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
+import { LINE_PREFIX } from "./lead";
 import { adoptAsks, leadActs } from "./leadActions";
 import { rulesOwed, rulesTold, showHeld } from "./leadDeskStore";
 import { type Mine, addAsks, addHeld, answerDone, answerOnce, BEAT_MS, change, claim, keepOn, LEASE_MS, newRecord, sentHeld, settle, take, takeHeld, tellOnce, tidy, turnId, type Asked, type Doing, type LeadRecord, type RecordIo } from "./leadRecord";
@@ -77,6 +78,7 @@ export function keepLead(leadId: string, then: () => void, tooOld: () => void, o
     const held = take(r, ME, now);
     return held && tidy(held, ME, now, (id) => mine.get(id) ?? "not done");
   };
+  for (const m of moves) if (m.to === leadId) void move(m);
   void update(leadId, beat).then(
     () => {
       old.delete(leadId);
@@ -262,11 +264,70 @@ export async function withHeldLines<T>(leadId: string, go: (first: string[]) => 
   }
 }
 
+/** What was held for a lead that was restarted, on its way to the one that
+ *  took its place: tried until it's there, over a restart of the app too. */
+interface Move {
+  id: string;
+  from: string;
+  to: string;
+  at: number;
+}
+const MOVES = "observatory.heldMoves";
+/** After this long the lead before can't be read any more, and the new one is told. */
+const MOVE_MS = 60 * 60_000;
+let moves: Move[] = loadMoves();
+const moving = new Set<string>();
+
+function loadMoves(): Move[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MOVES) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((m) => [m?.id, m?.from, m?.to].every((x) => typeof x === "string") && typeof m.at === "number") : [];
+  } catch {
+    return [];
+  }
+}
+function setMoves(next: Move[]) {
+  moves = next;
+  try {
+    localStorage.setItem(MOVES, JSON.stringify(moves));
+  } catch {
+    // Without storage they last until the app quits.
+  }
+}
+
+/** Marked as on its way in the old record, kept here for the new one under the
+ *  move's id, then off the old one: tried again from any point, it adds once. */
+async function move({ id, from, to, at }: Move) {
+  if (moving.has(id)) return;
+  moving.add(id);
+  mine.set(id, "under way");
+  try {
+    const late = waiting.get(from) ?? [];
+    let lines: string[] = [];
+    await update(from, (r, now) => {
+      const all = late.reduce((x, h) => addHeld(x, h.id, h.lines), r);
+      const out = all.sending.some((s) => s.id === id) ? all : takeHeld(all, ME, now, id);
+      lines = out?.sending.find((s) => s.id === id)?.lines ?? [];
+      return out;
+    });
+    if (late.length) setWaiting(from, (waiting.get(from) ?? []).filter((h) => !late.includes(h)));
+    if (lines.length) setWaiting(to, [...(waiting.get(to) ?? []).filter((h) => h.id !== id), { id, lines }]);
+    setMoves(moves.filter((m) => m.id !== id));
+    void flush(to);
+    if (lines.length) await endSend(from, id, true);
+  } catch {
+    if (Date.now() - at < MOVE_MS) return;
+    setMoves(moves.filter((m) => m.id !== id));
+    void holdLines(to, [`${LINE_PREFIX}Observatory couldn't read the updates held for the lead before you, so some may be missing: look at your threads and PRs as they are now`]);
+  } finally {
+    moving.delete(id);
+  }
+}
+
 /** A restarted lead gets what was held for the one before it. */
-export async function handOverHeld(from: string | undefined, to: string) {
+export function handOverHeld(from: string | undefined, to: string) {
   if (!from) return;
-  const id = crypto.randomUUID();
-  const held = await takeFor(from, id);
-  await holdLines(to, held);
-  if (held.length) await endSend(from, id, true);
+  const m = { id: crypto.randomUUID(), from, to, at: Date.now() };
+  setMoves([...moves, m]);
+  void move(m);
 }

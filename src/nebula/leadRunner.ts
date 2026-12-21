@@ -170,7 +170,7 @@ export async function startProjectLead(
   );
   heardFrom(lead.agentId);
   handOver(before?.agentId, lead.agentId);
-  void handOverHeld(before?.agentId, lead.agentId);
+  handOverHeld(before?.agentId, lead.agentId);
   // Its guard comes from scopes.json (scopesRunner.ts), rewritten as the
   // new agent shows up.
   return { ...lead, ...keep };

@@ -456,3 +456,61 @@ test("a copy that freezes as it looks at what the lead was told since does nothi
   assert.match(app.did()[0], /refused NUDGE a1: Observatory lost hold/);
   assert.equal(count(typed(app, next).filter((t) => !t.includes('[observatory]')), 'add the test'), 0);
 });
+
+test("what was held for a lead reaches the one it's restarted as, once, when its machine is slow, out of reach or the app dies", async () => {
+  for (const how of ['fine', 'slow', 'away', 'lost', 'dies']) {
+    const app = await start({ worktrees: FIX, agents: fixer(), daemon: (w) => (w === 'CreateAgent' ? { Agent: 'N' } : null) });
+    needs(app);
+    await until(() => app.record().held.length === 1);
+    await settled();
+    let free;
+    const answer = new Promise((r) => (free = r));
+    let hit = false;
+    app.onRecord = async (cmd, a) => {
+      if (a.lead !== 'L') return;
+      if (how === 'slow') await answer;
+      if (how === 'away' || how === 'dies') throw new Error('pc is unreachable');
+      if (how === 'lost' && cmd === 'lead_record_write' && !hit) {
+        hit = true;
+        app.records.set('L', { rev: a.rev + 1, record: structuredClone(a.record) });
+        throw new Error('pc went away');
+      }
+    };
+    await app.m.startProjectLead('p', { model: 'x', notes: '', level: 4 });
+    await settled();
+    await app.later(3_000);
+    free();
+    app.onRecord = null;
+    let now = app;
+    if (how === 'dies') {
+      app.dies();
+      now = await reopen(app, { storage: new Map(app.storage) });
+      // The harness opens every copy with L as the lead; the app's card has N by now.
+      now.m.saveCard('p', { lead: { ...now.m.allCards().p.lead, agentId: 'N' } });
+    }
+    const { L } = now.m.getState().agents;
+    now.m.setState((s) => ({ agents: { ...s.agents, N: { ...L, id: 'N', archived: false, status: 'finished', status_changed_at: 80 } } }));
+    await now.later(GONE);
+    await now.later(GONE);
+    assert.deepEqual([how, now.records.get('L').record.held, now.records.get('L').record.sending, now.records.get('N').record.held.length], [how, [], [], 1]);
+  }
+});
+
+test("a Yes that couldn't be noted in one copy can be given in another", async () => {
+  const gh = github(12);
+  const one = await start({ level: 3, github: gh });
+  one.says('ASK merge #12: you asked for it');
+  await one.rests();
+  await until(() => one.record().asks.length === 1);
+  const two = await start({ beside: one, storage: behind(), level: 3, github: gh });
+  await two.later(GONE);
+  const [o] = one.m.leadActs().history;
+  const yes = (x) => x.m.answerLeadAsk('L', o.n, o.asks[0], true, o.at);
+  lose(one, (r) => r.answering.length === 1);
+  await assert.rejects(yes(one), /pc went away/);
+  await one.later(GONE);
+  await yes(two);
+  assert.deepEqual(gh.asked, [12]);
+  assert.equal(await yes(one), null);
+  assert.deepEqual(gh.asked, [12]);
+});

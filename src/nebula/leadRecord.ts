@@ -187,7 +187,10 @@ export function tidy(r: LeadRecord, me: string, now: number, mine: Mine): LeadRe
   }
   for (const a of r.answering) {
     if (a.copy === me) {
-      if (mine(a.key) === "done") out = answerDone(out, a.key);
+      const how = mine(a.key);
+      if (how === "done") out = answerDone(out, a.key);
+      // Noted, but its answer was lost, so nothing was done: any copy may.
+      else if (how === "not done") out = { ...out, answering: out.answering.filter((x) => x !== a) };
     } else if (left(a)) {
       const doubt = `${LINE_PREFIX}Observatory quit while acting on the user's answer to your ${a.key.split("|").slice(2).join("|")}, and can't tell whether it went through: check, and ask again if it still holds`;
       out = { ...answerDone(out, a.key), held: hold(out.held, [doubt]) };
