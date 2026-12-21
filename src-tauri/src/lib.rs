@@ -353,6 +353,7 @@ pub fn run() {
             gh::issues::gh_issue_find,
             gh::issues::gh_issue_detail,
             gh::issues::gh_repo_slug,
+            serve::clone::git_origin,
             n8n::n8n_connect,
             n8n::n8n_instances,
             n8n::n8n_remove,
