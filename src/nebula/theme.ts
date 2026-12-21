@@ -179,7 +179,7 @@ export interface DesktopPrefs
   tagCommand?: string;
   /** The command tagging had when it was switched off, for switching it back on. */
   tagCommandKept?: string;
-  /** Next-prompt suggestions in the Read view; off unless true. */
+  /** Next-prompt suggestions in the Read view; on unless false (2026-12-21, as Orca has them). */
   suggestNext?: boolean;
   /** The agent CLI that suggests them; unset is a cheap model, "off" is off
    *  (nextprompts.ts). */
