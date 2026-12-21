@@ -17,7 +17,7 @@ import type { Agent } from "../nebula/types";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { Group } from "./Group";
 import { newTaskIn } from "./Marks";
-import { AgentIcon } from "./AgentIcon";
+import { ThreadPlate } from "./Plate";
 import { selectAgent } from "./selectAgent";
 import { AgentDot } from "./StatusDot";
 
@@ -72,7 +72,7 @@ function Row({ row, lead, confirm }: { row: LeftRow; lead: Agent; confirm: (d: C
   return (
     <div className="desk-left">
       <button type="button" className="desk-row" onClick={open} title={`Open ${row.title}`}>
-        {agent ? <AgentDot agent={agent} plate={<AgentIcon agent={agent} size={20} />} /> : <span className="desk-row-gap" aria-hidden />}
+        {agent ? <AgentDot agent={agent} plate={<ThreadPlate agent={agent} size={20} />} /> : <span className="desk-row-gap" aria-hidden />}
         <span className="desk-row-name">{row.title}</span>
         <span className="desk-row-age">{row.at ? relativeTime(row.at) : ""}</span>
         <span className="desk-row-sub">

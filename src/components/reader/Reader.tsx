@@ -52,7 +52,6 @@ import { useEarlierSteps } from "./EarlierSteps";
 import { useAway, useNewRows } from "./useNewRows";
 import { useTurnLeave } from "./useTurnLeave";
 import { useDockInset } from "./useDockInset";
-import { ThreadTeam } from "./ThreadTeam";
 import { Composer, useDraft, type Pointed } from "./Composer";
 import { CatchUp } from "./CatchUp";
 import { NextChips, useSuggestions } from "./NextChips";
@@ -157,7 +156,7 @@ export function Reader({
   const run = s.runs?.[0];
   const runStep = useMemo(() => (run ? ({ tool: "Bash", target: run.command, ok: null } as const) : null), [run]);
   // The step under way, said as what it's doing; its kind and the run's
-  // failed steps are for the working cat.
+  // failed steps are for the cat on the working line.
   const { doing, act: acting, failed } = useMemo(() => {
     const last = entries[entries.length - 1];
     const live = liveStep(entries, !!run);
@@ -486,8 +485,12 @@ export function Reader({
                       show={(agent.status === "running" && !(atPrompt && agent.kind === "codex")) || !!run}
                       bubbles={bubbles}
                       grows={replyNext(arrival, entries)}
+                      pet={prefs.pet !== false}
                       arrival={arrival}
                       since={run?.at ?? agent.status_changed_at}
+                      act={acting ?? (runStep && actOf(runStep))}
+                      what={doing ?? run?.command ?? ""}
+                      failed={failed}
                       title={run?.command}
                       text={atPrompt && !run ? "Agents are working in the background. You can keep talking." : (doing ?? (runStep ? doingLine(runStep) : null))}
                     />
@@ -536,9 +539,6 @@ export function Reader({
                 />
               )}
               {gate.lost && <OfflineCard {...gate.lost} />}
-              {prefs.pet !== false && !gate.lost && <ThreadTeam entries={entries} running={subsRunning} turnFrom={turnFrom} open={sheets.open}
-                name={agent.kind === "custom" ? agent.name : agent.kind.replace("_", "")} busy={lastLive} needs={agent.status === "needs_feedback"}
-                act={acting ?? (runStep && actOf(runStep))} what={doing ?? run?.command ?? ""} failed={failed} />}
               <Composer
                 agent={agent}
                 root={root}

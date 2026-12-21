@@ -19,7 +19,7 @@ import { turnMarks } from "../nebula/turnMarks";
 import type { Priority } from "../nebula/priority";
 import { sameSession, type Agent, type Project } from "../nebula/types";
 import { CheckGlyph, FlagGlyph, PriorityMark } from "./Organize";
-import { AgentIcon } from "./AgentIcon";
+import { ThreadPlate } from "./Plate";
 import { QuickAnswer } from "./QuickAnswer";
 import { ProjectIcon } from "./ProjectIcon";
 import { AgentDot } from "./StatusDot";
@@ -238,7 +238,7 @@ const FeedItem = memo(function FeedItem({
         aria-current={selected ? "true" : undefined}
         onClick={() => selectAgent(agent)}
       >
-        <AgentDot agent={agent} label={statusLabel(agent)} plate={<AgentIcon agent={agent} size={18} />} />
+        <AgentDot agent={agent} label={statusLabel(agent)} plate={<ThreadPlate agent={agent} size={18} />} />
         <span className="feed-main">
           <span className="feed-top">
             <span className="feed-name">

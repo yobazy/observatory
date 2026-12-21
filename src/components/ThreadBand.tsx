@@ -18,7 +18,7 @@ import { openLeadChat, useIsLead } from "../nebula/leadCalls";
 import type { Agent, TerminalTab } from "../nebula/types";
 import { TextDialog, type TextDialogSpec } from "./Dialogs";
 import { AgentServerLink } from "./Run";
-import { AgentIcon } from "./AgentIcon";
+import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
 import { CareButton, PermissionChip } from "./Care";
 import { ContextMeter } from "./HealthParts";
@@ -128,7 +128,7 @@ export function ThreadBand({
           <>
             {agent && (
               <span className="band-plate" title={about}>
-                <AgentDot agent={agent} plate={<AgentIcon agent={agent} size={18} />} />
+                <AgentDot agent={agent} plate={<ThreadPlate agent={agent} size={18} />} />
               </span>
             )}
             <RenameableTitle

@@ -5,9 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { pillTime, type Arrival } from "../nebula/arrival";
 import { flash } from "../nebula/store";
 import { stopTurn } from "../nebula/actions";
-import { clock } from "../nebula/transcript";
+import { clock, type Act } from "../nebula/transcript";
 import type { Agent } from "../nebula/types";
 import { MORPH_MS, SEEN_DELAY_MS, T } from "../nebula/motion";
+import { WorkCat } from "./Pet";
 import "./arrival.css";
 
 /** The system's Reduce motion, kept up to date (one hook for the app). */
@@ -76,12 +77,19 @@ export function Sending(props: { glide: string; text: string; sent: boolean; age
 }
 
 /** The working line. With chat bubbles it's one quiet row where the reply
- *  will go, and grows into it (useGlide). It fades as the reply arrives. */
+ *  will go, and grows into it (useGlide): the cat (or, without it, a dot in
+ *  the project's colour), what it's doing and, past 10s, the time. It's the
+ *  thread's only moving part while it works. It fades out where it stood as the reply comes in, taking no room
+ *  as it goes, so the view doesn't jump. */
 export function Working(props: {
   show: boolean;
   bubbles: boolean;
   /** The reply will come in its place: it grows out of the row. */
   grows: boolean;
+  pet: boolean;
+  act: Act | null;
+  what: string;
+  failed: number;
   title?: string;
   /** What it's doing, said already: a command you ran, agents in the
    *  background. Else the arrival's word. */
@@ -89,7 +97,7 @@ export function Working(props: {
   arrival: Arrival;
   since: number;
 }) {
-  const { show, bubbles } = props;
+  const { show, bubbles, pet } = props;
   // What it showed last, kept for the fade out.
   const last = useRef(props);
   if (show) last.current = props;
@@ -104,10 +112,11 @@ export function Working(props: {
   if (!show && (gone || !bubbles)) return null;
   const leaving = !show;
   const p = show ? props : last.current;
+  const cat = pet ? <WorkCat act={p.act} what={p.what} failed={p.failed} /> : null;
   if (!bubbles) {
     return (
       <p className="rd-note rd-working">
-        <span className="rd-pulse" aria-hidden />
+        {cat ?? <span className="rd-pulse" aria-hidden />}
         <span className="rd-doing" title={p.title}>
           {p.text ?? "Working…"}
         </span>
@@ -123,8 +132,9 @@ export function Working(props: {
       data-glide={show && props.grows && !onPhone() ? "waiting" : undefined}
       role="status"
     >
+      {cat}
       <span className="rd-pill" title={p.title}>
-        <span className="rd-pill-dot" aria-hidden />
+        {(!cat || onPhone()) && <span className="rd-pill-dot" aria-hidden />}
         <PillWords text={word} />
         {time && <span className="rd-pill-time" aria-hidden>· {time}</span>}
       </span>

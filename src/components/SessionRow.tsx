@@ -23,7 +23,7 @@ import { warmth } from "../nebula/warmth";
 import { AgentServerMark } from "./Run";
 import { RowMeter } from "./HealthParts";
 import { FlagGlyph, PinGlyph, PriorityMark, ThreadMarks, useTaskColorStyle } from "./Organize";
-import { AgentIcon } from "./AgentIcon";
+import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
 import { StateWord, UnreadDot } from "./StateWord";
 import { MachineTag } from "./MachineTag";
@@ -102,7 +102,7 @@ export function AgentRow({
       >
         {/* The plate stays the thread's face; its status is a mark on the
             plate's edge, and a word on the second line. */}
-        <AgentDot agent={agent} plate={<AgentIcon agent={agent} size={18} />} label={statusLabel(agent)} />
+        <AgentDot agent={agent} plate={<ThreadPlate agent={agent} size={18} />} label={statusLabel(agent)} />
         <span className="row-main">
           <span className="row-top">
             <span className="row-name">
