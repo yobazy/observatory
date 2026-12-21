@@ -26,6 +26,7 @@ mod gh;
 mod git;
 mod health;
 mod icons;
+mod lead_record;
 mod limits;
 mod link_preview;
 mod load;
@@ -269,6 +270,8 @@ pub fn run() {
             scope_guard::scopes_sync,
             traffic::traffic_read,
             traffic::traffic_write,
+            lead_record::lead_record_read,
+            lead_record::lead_record_write,
             permission_hooks::permissions_sync,
             permission_log::permission_log,
             trust::trust_folder,

@@ -320,6 +320,15 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "read_desktop_prefs" => ok(settings::read_desktop_prefs()),
         // Which threads are leads, for the phone's project chats (leads.rs).
         "lead_roster" => ok(super::leads::lead_roster()),
+        // What was carried out for a lead that runs here, for the app on
+        // another machine (lead_record.rs).
+        "lead_record_read" => res(crate::lead_record::lead_record_read(arg(a, "lead")?).await),
+        "lead_record_write" => res(crate::lead_record::lead_record_write(
+            arg(a, "lead")?,
+            arg(a, "rev")?,
+            arg(a, "record")?,
+        )
+        .await),
         "write_desktop_prefs" => res(settings::write_desktop_prefs(
             arg(a, "prefs")?,
             arg(a, "removed")?,

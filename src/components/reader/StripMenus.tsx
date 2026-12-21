@@ -149,6 +149,8 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
  *  to the button it opened from. New task's model choice opens it too
  *  (StartModel.tsx). */
 export function StripMenu(p: {
+  /** Open under where it was opened from, not over it (New task's run line). */
+  below?: boolean;
   at: DOMRect;
   title: string;
   sub: string | null;
@@ -310,7 +312,11 @@ export function StripMenu(p: {
       role="menu"
       aria-label={p.title}
       tabIndex={-1}
-      style={{ left, bottom: window.innerHeight - p.at.top + 6, maxHeight: Math.max(160, p.at.top - 14) }}
+      style={
+        p.below
+          ? { left, top: p.at.bottom + 4, maxHeight: Math.max(160, window.innerHeight - p.at.bottom - 12) }
+          : { left, bottom: window.innerHeight - p.at.top + 6, maxHeight: Math.max(160, p.at.top - 14) }
+      }
       onKeyDown={onKey}
     >
       {asking?.ask ? (

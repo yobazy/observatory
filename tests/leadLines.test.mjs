@@ -152,6 +152,26 @@ test('a turn read for the thread as it was before, at work or archived is not ac
   assert.equal(of({ archived: true }, 7), null);
 });
 
+test("a reply that may be the one acted on, under another number, isn't acted on again, and one of a log that can't be placed is refused", () => {
+  const act = (said, acted, session, since) => replyToAct({ status: 'finished', archived: false, status_changed_at: 7 }, { said, of: 7, status: 'finished', session }, acted, 0, since);
+  const says = (n, at) => [{ n, text: 'MERGE #12: green', at }];
+  const unsure = [{ text: 'MERGE #12: green', by: 'unsure' }];
+  const was = { n: 3, at: 50, session: 'a' };
+  // Another session has it over from the first, under any number.
+  assert.equal(act(says(9, 50), was, 'b'), null);
+  assert.equal(act(says(9, 49), was, 'b'), null);
+  assert.deepEqual(act(says(1, 51), was, 'b').texts, ['MERGE #12: green']);
+  // Same session: the same second, or a clock set back.
+  assert.deepEqual(act(says(4, 50), was, 'a').overtaken, unsure);
+  assert.deepEqual(act(says(4, 20), was, 'a').overtaken, unsure);
+  assert.equal(act(says(2, 20), was, 'a'), null);
+  // No times to go by, in another session.
+  assert.deepEqual(act(says(1, 0), { n: 3, session: 'a' }, 'b').overtaken, unsure);
+  // Said before the record began, and after.
+  assert.deepEqual(act(says(4, 60), was, 'a', 60).overtaken, unsure);
+  assert.deepEqual(act(says(4, 61), was, 'a', 60).texts, ['MERGE #12: green']);
+});
+
 test("the chat leaves out an action line with a path", () => {
   assert.equal(withoutActions('Done.\nREMOVE /r-worktrees/my folder: merged'), 'Done.');
 });

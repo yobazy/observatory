@@ -179,7 +179,8 @@ export function goneMarks(
   arrivalMs: number,
 ): { goneAt?: number; closed?: boolean } {
   if (!agent) return rec.goneAt === undefined && now - rec.at > arrivalMs ? { goneAt: now } : {};
-  const closed = closedNow(agent, prState);
+  // One the lead removed can still be listed for a moment, at rest.
+  const closed = closedNow(agent, prState) || (!!rec.closed && !["fresh", "running", "needs_feedback"].includes(agent.status));
   return { ...(rec.goneAt !== undefined ? { goneAt: undefined } : {}), ...(closed !== !!rec.closed ? { closed } : {}) };
 }
 

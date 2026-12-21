@@ -169,12 +169,19 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   threads then link to each other: "Continued in …" on the old one, "Continued from …" on the new.
 - **Hide either column** with `⌘B` (the list; the rail stays, and its Threads or Inbox brings the
   list back) and `⌥⌘B` (tasks), or drag them to resize.
-- **New task** (`⌘N`): on an existing branch or a new worktree (the branch name is suggested from
-  the task), with your choice of agent and preset. Pick several agents to try the same task on
-  separate worktrees, then compare the attempts side by side and keep the best.
-  Leave the prompt empty to start idle. Drop files into the task. The box keeps an unfinished draft. Pick a model and effort for
-  this launch where supported, or set the default agent. **More options** lets you name the
-  thread, leave a branch note, skip setup or keep the dialog open for another task.
+- **New task** (`⌘N`): a box for the task, and one line under it that says where and how it will
+  run ("On pc in the main checkout with Claude, Opus · high, care Standard"). Each part of the line
+  opens its choices: the machine, the checkout (the main one, a worktree that's there, a new
+  worktree, or several to try the same task and compare), the agent or a preset (with **Make
+  default**), the model and effort for this launch where supported, and the care level. It opens
+  on the agent and the kind of checkout picked for the project's last task, until the default
+  for either changes in Settings. A new worktree's branch is
+  named from the task's telling words, past any branch already there, or for the time when the
+  task is empty; type over it to name it yourself. `⌘↵` starts from anywhere in the box, the foot
+  says which step a start is on, and a notice says where it went when that's a new worktree or
+  another machine. Leave the task empty to start idle. Drop files into the task. The box keeps an
+  unfinished draft. **More options** lets you name the thread, leave a branch note, skip setup or
+  keep the dialog open for another task.
 - **Start from a GitHub issue or PR**: in New task, paste its link, type `#123`, or `#` and a few
   words (`#` alone lists the latest), and the project's matching open issues and pull requests show
   under the box (`↑` `↓` and `↵` pick, `esc` closes the list). Picking one fills the task with its
@@ -478,8 +485,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   Careful always gets the reviewer's check before it counts as done, even with the check off, and
   is asked to keep its PRs draft until the check passes. Quick skips the check. Default takes the
   project's care, else the default for every project (both in Settings › Projects); Standard there
-  checks when Check before done is on. New task and the thread's menu say what Default gives
-  ("Default (Careful)"). Quick or Careful shows on the thread's row and in its top band, dashed when
+  checks when Check before done is on. New task's run line says the care a thread will get, and
+  the thread's menu says what Default gives ("Default (Careful)"). Quick or Careful shows on the thread's row and in its top band, dashed when
   it comes from a default.
 - **Thread tags**: chips above a project's list show one tag's threads. **Tag untagged** asks an
   agent CLI (`claude -p --model haiku` by default) to tag the rest from the project's own tags.
@@ -531,6 +538,13 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   that commit is merged. A PR labelled `hold` still merges, and the lead is told it was held. Drafts, and branches that merge through a queue, are left to you.
 - **Every action line gets an answer.** One the app can't read, one inside a code block that never
   closes, or one that a message from you or a change of level overtook is refused with the reason.
+- **Each action line runs once, whichever copy of the app is open.** What was carried out for a lead
+  is kept beside it on its own machine (`leads-…/` in the installed app's config folder), shared by
+  the installed app, Observatory Dev and Live. One copy acts for a lead at a time; when it goes,
+  another takes over within a minute. A turn is noted before anything in it runs, so when a copy dies
+  partway the lead hears which lines were in doubt, and none is run again. Held updates and your Yes
+  on an ASK go once too. A lead on another machine needs that machine's Observatory up to date: until
+  then its action lines wait.
 - **REMOVE** takes a worktree's name or its full path. When the app doesn't know that the work
   there merged, it asks GitHub: the commit checked out must be in main or in a merged PR's final
   head, with nothing uncommitted and no thread at work there.
@@ -598,14 +612,14 @@ that machine (S44):
   reason if reached another way.
 - If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
   since 14:02" with **Retry**; the reply box waits for the machine. It reconnects on its own too.
-- **Run on** in New task (`⌘N`) picks **This Mac** or **pc** before the worktree, and the worktrees
-  listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
+- New task (`⌘N`) says the machine first in its run line ("On pc"): it picks **This Mac** or
+  **pc** before the checkout, and the worktrees listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
   Dispatch's queue are all made on the machine picked. The default is where the project's last
   task ran, else **Settings › Machines › New tasks run on**, which starts as pc whenever pc is
   connected and has the project. Opened from a row's **+**, it starts on that checkout's machine,
-  in that row's project. A machine that can't be reached shows greyed with its state
-  (unreachable, asleep, server off) and a **Retry**; when that's where the project usually runs,
-  the line says so.
+  in that row's project. A machine that can't be reached can't be picked: a line under the run
+  line gives its state (unreachable, asleep, server off) and a **Retry**, and when that's where
+  the project usually runs, the line says so.
 - **pc's dev servers.** A pc thread's dev server, or pc's run command, shows as running when pc
   says its port is listening, and opens at pc's address on the tailnet (the host in Settings ›
   Machines, with the server's port), in the in-app browser or with ⌥ in your own. Links a pc
