@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { needsLook, NO_TEAM, roster, rosterLine, sameTeam } = await import('../src/nebula/team.ts');
+const { mailLine, needsLook, NO_TEAM, roster, rosterLine, sameTeam } = await import('../src/nebula/team.ts');
 
 const T = 1_800_000_000_000;
 const label = (kind) => ({ claude: 'Claude', codex: 'Codex' })[kind] ?? kind;
@@ -85,4 +85,15 @@ test('a read that brought nothing new is the same team', () => {
   const team = { members: ['cod'], links: [link('cod', 'ann')], messages: [msg('ann', 'cod', 'task', 'x')] };
   assert.equal(sameTeam(team, structuredClone(team)), true);
   assert.equal(sameTeam(team, { ...team, links: [link('cod', 'ann', { doneAt: T })] }), false);
+});
+
+test("the line Observatory types for mail is told apart from what you typed", () => {
+  assert.equal(
+    mailLine('You have a message from the agents you work with. Read with: ~/.config/observatory/bin/observatory team check'),
+    'Observatory told it there is a message from the agents it works with',
+  );
+  assert.equal(mailLine('You have 3 messages from the agents you work with. Read with: obs team check\n'), 'Observatory told it there are 3 messages from the agents it works with');
+  // Yours, even when it quotes the line.
+  assert.equal(mailLine('why did it say "You have a message from the agents you work with. Read with: obs team check"?'), null);
+  assert.equal(mailLine('You have a message'), null);
 });

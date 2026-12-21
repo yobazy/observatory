@@ -352,6 +352,28 @@ fn the_input_box_reads_empty_behind_its_faint_placeholder_and_full_with_a_draft(
     assert_eq!(prompt_state(b"$ ls\r\nREADME.md\r\n"), Screen::Unknown);
 }
 
+/// Claude Code 2.1.353 colours its screen with `38;2;r;g;b`, whose 2 is not
+/// "faint": read as one, everything after the first grey word went unseen,
+/// the input box with it.
+#[test]
+fn a_true_colour_before_the_input_box_doesnt_hide_it() {
+    let turn_over = "\x1b[38;2;168;168;168m✻\x1b[3GSautéed for 11s · done 5:00 AM\r\x1b[13B\x1b[39m\x1b[K\r\x1b[3B❯\u{a0}\r\x1b[38C\x1b[2B\x1b[K";
+    assert_eq!(prompt_state(turn_over.as_bytes()), Screen::Idle);
+    let fresh = "\x1b[38;2;136;136;136m────\r\x1b[1B\x1b[39m❯\u{a0}\x1b[2mTry \"how do I log an error?\"\r\x1b[1B\x1b[22m\x1b[38;2;136;136;136m────";
+    assert_eq!(prompt_state(fresh.as_bytes()), Screen::Idle);
+    let draft = "\x1b[38;2;168;168;168mRan 1 shell command\x1b[39m\r\x1b[3B❯\u{a0}fix the footer";
+    assert_eq!(prompt_state(draft.as_bytes()), Screen::Draft);
+    // A 256-colour code's 2 isn't faint either, and a real faint still is.
+    assert_eq!(
+        prompt_state("\x1b[38;5;2m──\r\n> typed".as_bytes()),
+        Screen::Draft
+    );
+    assert_eq!(
+        prompt_state("\x1b[1;2m──\r\n\x1b[22m> ".as_bytes()),
+        Screen::Idle
+    );
+}
+
 #[test]
 fn codexs_limit_line_is_read_off_its_screen_unless_its_still_working() {
     let stopped = "\x1b[1m■ You've hit your usage limit. Upgrade to Pro, or try again in 2 hours.\x1b[0m\r\n\r\n› \x1b[2mAsk Codex\x1b[0m\r\n";

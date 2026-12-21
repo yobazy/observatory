@@ -1,6 +1,6 @@
 use super::cli::{parse, Ask};
 use super::desk::Desk;
-use super::plan::{acts, Act, Mark, Now};
+use super::plan::{acts, held, Act, Mark, Now};
 use super::store::{Kind, Link, Message, Store};
 use super::{brief, skill, view, Person};
 use std::collections::HashMap;
@@ -546,6 +546,26 @@ fn a_question_read_and_left_is_told_to_its_asker() {
     let mut people = crew();
     people[1].status = "running".into();
     assert_eq!(plan(&people, &[], &[q], &[]), []);
+}
+
+#[test]
+fn mail_to_a_thread_that_couldnt_be_told_for_ten_minutes_tells_its_senders_once() {
+    let mut told = mail(3, "pip", "cod", Kind::Message);
+    told.noticed = true;
+    let unread = [
+        mail(1, "ann", "cod", Kind::Message),
+        mail(2, "cod", "ann", Kind::Message),
+        told,
+        mail(4, "pip", "cod", Kind::Notice),
+    ];
+    let ids = |since: i64| -> Vec<i64> {
+        held(&unread, "cod", since, T)
+            .iter()
+            .map(|m| m.id)
+            .collect()
+    };
+    assert_eq!(ids(T - 599_000), Vec::<i64>::new());
+    assert_eq!(ids(T - 600_000), [1]);
 }
 
 // ---- what's written ----

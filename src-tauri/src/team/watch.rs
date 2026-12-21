@@ -120,6 +120,8 @@ struct Watcher {
     world: Arc<Mutex<World>>,
     tails: Tails,
     req: AtomicU64,
+    /// Idle threads with mail that couldn't be told, and since when.
+    held: Mutex<HashMap<String, i64>>,
 }
 
 fn session(id: &str) -> SessionRef {
@@ -238,6 +240,19 @@ impl Watcher {
         Ok(true)
     }
 
+    /// Since when `to` couldn't be told, counted from now the first time.
+    fn held_since(&self, to: &str, at: i64) -> i64 {
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        *held.entry(to.to_string()).or_insert(at)
+    }
+
+    fn unheld(&self, to: &str) {
+        self.held
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(to);
+    }
+
     async fn tick(&self, store: &Store) -> Result<(), String> {
         let Some(people) = self.people() else {
             return Ok(());
@@ -258,8 +273,22 @@ impl Watcher {
             match act {
                 Act::Point { to, count } => {
                     match self.tell(&to, &brief::pointer(count, &cmd)).await {
-                        Ok(true) => store.mark_pointed(&to, super::now())?,
-                        Ok(false) => {}
+                        Ok(true) => {
+                            self.unheld(&to);
+                            store.mark_pointed(&to, super::now())?
+                        }
+                        // Not the moment: a draft in its box, a screen that
+                        // can't be read. Past ten minutes its senders hear.
+                        Ok(false) => {
+                            for m in plan::held(&unread, &to, self.held_since(&to, at), at) {
+                                let body = format!(
+                                    "It's idle, but for ten minutes it couldn't be told it has mail: something is typed in its input box, or its screen can't be read. Your message {} waits there. The user can open that thread and clear its box.",
+                                    m.id
+                                );
+                                store.add(&to, &m.from, Kind::Notice, &body, None, at)?;
+                                store.mark_noticed(m.id)?;
+                            }
+                        }
                         Err(e) => {
                             eprintln!("team: {e}");
                             // Counted, so it isn't woken every tick.
@@ -310,6 +339,7 @@ pub async fn run(role: Role) {
                 world,
                 tails,
                 req: AtomicU64::new(1 << 43),
+                held: Mutex::default(),
             };
             let mut tick = tokio::time::interval(TICK);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);

@@ -203,6 +203,22 @@ fn unheard(n: &Now, out: &mut Vec<Act>) {
     }
 }
 
+/// A thread can sit idle with a draft in its box for this long before the
+/// ones who wrote to it hear that it wasn't told.
+const HELD: i64 = 10 * 60_000;
+
+/// The mail to `to` whose senders should hear it couldn't be told, held
+/// `since`: each message once, and never Observatory's own notices.
+pub fn held<'a>(unread: &'a [Message], to: &str, since: i64, at: i64) -> Vec<&'a Message> {
+    if at - since < HELD {
+        return Vec::new();
+    }
+    unread
+        .iter()
+        .filter(|m| m.to == to && m.kind != Kind::Notice && !m.noticed)
+        .collect()
+}
+
 /// Idle threads with mail they haven't been told of, or not lately.
 fn points(n: &Now, out: &mut Vec<Act>) {
     let mut mail: Vec<(&str, Vec<&Message>)> = Vec::new();

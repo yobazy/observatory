@@ -167,6 +167,14 @@ export function rosterLine(mates: Mate[]): string {
   return `Working with ${mates.length} agents · ${counts.join(" · ")}`;
 }
 
+/** The line Observatory types into a thread with mail (team/brief.rs
+ *  `pointer`), as what to show for it: it reads as a message of yours in the
+ *  thread's log, and isn't one. Null for anything you typed. */
+export function mailLine(prompt: string): string | null {
+  const m = prompt.trim().match(/^You have (a message|\d+ messages) from the agents you work with\. Read with: \S+ team check$/);
+  return m ? `Observatory told it there ${m[1] === "a message" ? "is a message" : `are ${m[1]}`} from the agents it works with` : null;
+}
+
 /** The same team, when a read brought nothing new: what's shown stays as it is. */
 export function sameTeam(a: Team, b: Team): boolean {
   return JSON.stringify(a) === JSON.stringify(b);

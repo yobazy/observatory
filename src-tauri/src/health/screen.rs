@@ -35,10 +35,18 @@ pub fn fragments(bytes: &[u8]) -> Vec<String> {
                         params.push(p);
                     }
                     if end == 'm' {
-                        for code in params.split(';') {
+                        let mut codes = params.split(';');
+                        while let Some(code) = codes.next() {
                             match code {
                                 "2" => faint = true,
                                 "" | "0" | "22" => faint = false,
+                                // A colour's own numbers aren't codes: the 2
+                                // in `38;2;r;g;b` doesn't dim what follows.
+                                "38" | "48" | "58" => match codes.next() {
+                                    Some("2") => drop(codes.nth(2)),
+                                    Some("5") => drop(codes.next()),
+                                    _ => {}
+                                },
                                 _ => {}
                             }
                         }
