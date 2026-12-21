@@ -190,17 +190,17 @@ export function DispatchSettings() {
               Next-prompt suggestions
             </label>
             <span className="setting-hint">
-              A few things you might send next, under a reply that finished while you watched or that you haven't seen
-              yet. Each one is a model call.
+              What you might send next, after a reply that finished while you watched or that you haven't seen yet: the
+              first waits in the reply box, Tab takes it. Each one is a model call.
             </span>
           </div>
           <Switch
             id="set-suggest-on"
-            on={prefs.suggestNext === true}
-            onChange={(on) => void savePrefs({ ...prefs, suggestNext: on || undefined })}
+            on={prefs.suggestNext !== false}
+            onChange={(on) => void savePrefs({ ...prefs, suggestNext: on ? undefined : false })}
           />
         </Setting>
-        {prefs.suggestNext && (
+        {prefs.suggestNext !== false && (
           <>
             <Setting id="suggest-command" sub stack>
               <div className="setting-text">

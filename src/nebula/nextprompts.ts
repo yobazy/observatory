@@ -21,12 +21,12 @@ export const MAX_PROMPT_LENGTH = 140;
 const MAX_REPLY = 6000;
 const MAX_YOURS = 1200;
 
-/** The command to run, or null when suggestions are off. Off until you turn
- *  them on in Settings, since each one is a model call; then an unset
- *  command is a cheap model. */
+/** The command to run, or null when suggestions are off. On unless turned
+ *  off in Settings, as Orca has them (2026-12-21), though each one is a model
+ *  call; an unset command is a cheap model. */
 export const DEFAULT_SUGGEST = "claude -p --model haiku --no-session-persistence";
 export function suggestCommand(on: boolean | undefined, pref: string | undefined): string | null {
-  if (!on) return null;
+  if (on === false) return null;
   const c = pref?.trim();
   if (!c) return DEFAULT_SUGGEST;
   return c.toLowerCase() === "off" ? null : c;
