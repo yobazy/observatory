@@ -90,3 +90,13 @@ export function readSuggestions(text: string): string[] | null {
 export function previewSuggestions(): string {
   return JSON.stringify({ prompts: ["Open a PR for it", "Run the sandbox checks first", "What's left to do?"] });
 }
+
+/** Orca's way (2026-12-21): the first suggestion shows as the empty reply
+ *  box's faint placeholder, where Tab or → takes it, and the chips under the
+ *  reply offer the rest. While the box holds a decision's recommended answer,
+ *  a pick or a point, all of them stay chips. */
+export function nextInBox(next: string[] | null, boxFree: boolean): { ghost: string; chips: string[] | null } {
+  if (!next?.length) return { ghost: "", chips: null };
+  if (!boxFree) return { ghost: "", chips: next };
+  return { ghost: next[0], chips: next.length > 1 ? next.slice(1) : null };
+}

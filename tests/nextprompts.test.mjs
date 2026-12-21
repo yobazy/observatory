@@ -6,6 +6,7 @@ import {
   buildSuggestPrompt,
   readSuggestions,
   freshReply,
+  nextInBox,
   suggestCommand,
 } from '../src/nebula/nextprompts.ts';
 
@@ -51,4 +52,13 @@ test('no JSON, or the wrong shape, reads as null', () => {
   assert.equal(readSuggestions('I have no idea'), null);
   assert.equal(readSuggestions('{"prompts": "Open a PR"}'), null);
   assert.equal(readSuggestions('{nope}'), null);
+});
+
+test('the first suggestion waits in the empty box, the rest stay chips', () => {
+  assert.deepEqual(nextInBox(null, true), { ghost: '', chips: null });
+  assert.deepEqual(nextInBox([], true), { ghost: '', chips: null });
+  assert.deepEqual(nextInBox(['Open a PR', 'Run the checks'], true), { ghost: 'Open a PR', chips: ['Run the checks'] });
+  assert.deepEqual(nextInBox(['Open a PR'], true), { ghost: 'Open a PR', chips: null });
+  // A decision's recommended answer, a pick or a point holds the box: all chips.
+  assert.deepEqual(nextInBox(['Open a PR', 'Run the checks'], false), { ghost: '', chips: ['Open a PR', 'Run the checks'] });
 });
