@@ -77,6 +77,19 @@ export function tabFor(open: string[], url: string): { tab: number; go: boolean 
   return server < 0 ? null : { tab: server, go: to.pathname !== "/" || !!to.search || !!to.hash };
 }
 
+/** Where `url` opens among the tabs' addresses, `from` the empty tab it was
+ *  picked in, if it was: a tab already on it or on its dev server (tabFor),
+ *  else that empty tab, else a new one (null). */
+export function tabTo(open: string[], url: string, from: number | null = null): { tab: number; go: boolean } | null {
+  return tabFor(open, url) ?? (from !== null && from >= 0 && from < open.length && !open[from] ? { tab: from, go: true } : null);
+}
+
+/** A saved tab's page, as it comes back after a relaunch: on where it was,
+ *  at full size (its new webview starts at 100%), loading. */
+export function restoredPage<P extends { url: string; target: string; zoom: number; loading: boolean }>(page: P): P {
+  return { ...page, target: page.url, zoom: 1, loading: !!page.url };
+}
+
 /** Lets through `max` calls in any `ms`, and no more. */
 export function rateGate(max: number, ms: number): (now: number) => boolean {
   let at: number[] = [];

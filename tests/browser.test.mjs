@@ -106,3 +106,20 @@ test('a page can ask for only so many tabs in a row', () => {
   const allow = rateGate(2, 1000);
   assert.deepEqual([allow(0), allow(10), allow(20), allow(1005), allow(1006)], [true, true, false, true, false]);
 });
+
+test('a dev server picked in an empty tab opens in that tab, unless a tab is already on it', async () => {
+  const { tabTo } = await import('../src/nebula/browserText.ts');
+  assert.deepEqual(tabTo(['https://github.com/a', ''], 'http://localhost:5173/', 1), { tab: 1, go: true });
+  assert.deepEqual(tabTo(['http://localhost:5173/cart', ''], 'http://localhost:5173/', 1), { tab: 0, go: false });
+  // Not from an empty tab, or that tab has a page by now: a new one.
+  assert.equal(tabTo(['https://github.com/a', ''], 'http://localhost:5173/'), null);
+  assert.equal(tabTo(['https://github.com/a'], 'http://localhost:5173/', 0), null);
+  assert.equal(tabTo([''], 'http://localhost:5173/', 4), null);
+});
+
+test('a tab comes back after a relaunch on its page, at the size its new webview starts at', async () => {
+  const { restoredPage } = await import('../src/nebula/browserText.ts');
+  const page = { target: 'http://localhost:5173/', nav: 7, url: 'http://localhost:5173/cart', title: 'Cart', loading: false, errors: 2, warnings: 0, zoom: 1.5 };
+  assert.deepEqual(restoredPage(page), { ...page, target: 'http://localhost:5173/cart', zoom: 1, loading: true });
+  assert.deepEqual(restoredPage({ ...page, url: '', target: '' }), { ...page, url: '', target: '', zoom: 1, loading: false });
+});

@@ -194,7 +194,7 @@ pub async fn browser_open<R: Runtime>(
                 .emit_to("main", "browser-title", TitleEvent { tab, title });
         })
         // A link that asks for a new window: the React side opens it as a
-        // tab, or in the system browser (browser.ts `openFromPage`). Never a
+        // tab, or in the system browser (browser.ts `watchTabs`). Never a
         // window of the app's own.
         .on_new_window(move |url, _| {
             if matches!(url.scheme(), "http" | "https") {
@@ -222,13 +222,16 @@ pub async fn browser_open<R: Runtime>(
 /// Move a tab to `bounds`, or hide it (a menu or dialog is over it, or
 /// its pane is out of sight).
 #[tauri::command]
-pub fn browser_place<R: Runtime>(
+pub async fn browser_place<R: Runtime>(
     app: AppHandle<R>,
     tab: String,
     bounds: Bounds,
     visible: bool,
     state: State<'_, BrowserState>,
 ) -> Result<(), String> {
+    // After any webview still being made: one hidden before it exists would
+    // otherwise come up visible, with nothing left to hide it.
+    let _made = state.opening.lock().await;
     let Some(view) = browser(&app, &tab) else {
         return Ok(());
     };
@@ -278,11 +281,13 @@ pub fn browser_zoom<R: Runtime>(app: AppHandle<R>, tab: String, scale: f64) -> R
 
 /// Close a tab, or every one of them: gone until a page is opened again.
 #[tauri::command]
-pub fn browser_close<R: Runtime>(
+pub async fn browser_close<R: Runtime>(
     app: AppHandle<R>,
     tab: Option<String>,
     state: State<'_, BrowserState>,
 ) -> Result<(), String> {
+    // After any webview still being made, so a tab closed meanwhile goes too.
+    let _made = state.opening.lock().await;
     let closing = match &tab {
         Some(tab) => browser(&app, tab).into_iter().collect(),
         None => tabs(&app),

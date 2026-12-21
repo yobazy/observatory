@@ -50,7 +50,7 @@ export function AskRow({
   onPick,
   onConfirm,
   bare = false,
-  from = "",
+  from,
 }: {
   ask: Card["asks"][number];
   def: string | undefined;
@@ -63,10 +63,12 @@ export function AskRow({
   /** Its question is shown by the caller, which has the keys too (a lead's
    *  desk): only its options. */
   bare?: boolean;
-  /** The thread that asks, whose disk its options' pictures are on. */
+  /** The thread that asks, whose disk its options' pictures are on; else
+   *  the one the reply it's in is from. */
   from?: string;
 }) {
-  const { root } = useContext(Where);
+  const { root, from: replyFrom } = useContext(Where);
+  from ??= replyFrom;
   // Each option's pictures, drawn under it: to choose by looking.
   const named = useMemo(() => a.options.map((o) => imagesIn(optionText(o))), [a.options]);
   const shown = useShowable([...new Set(named.flat())], from, root || null);

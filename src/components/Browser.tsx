@@ -201,7 +201,7 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
         {page.target ? (
           <BrowserViewport stageRef={stage} label={tab} page={page} shown={shown} width={px} />
         ) : (
-          <NewTab />
+          <NewTab file={file} />
         )}
       </div>
       {drawer && <ConsoleDrawer file={file} onClose={() => setDrawer(false)} />}
@@ -238,7 +238,7 @@ function BrowserViewport({
 }
 
 /** An empty tab: the dev servers running now, a click from open. */
-function NewTab() {
+function NewTab({ file }: { file: BrowserTab }) {
   const { agentUrls, agents } = useAppState();
   const live = Object.entries(agentUrls).flatMap(([id, rows]) => rows.filter((r) => r.live).map((r) => ({ id, url: r.url })));
   const servers = live.filter((r, i) => live.findIndex((x) => x.url === r.url) === i);
@@ -246,7 +246,7 @@ function NewTab() {
     <div className="browser-new">
       <p>{servers.length ? "Type an address above, or open a dev server:" : "Type an address above. 5173 alone is localhost:5173."}</p>
       {servers.map((r) => (
-        <button key={r.url} className="btn btn-sm" onClick={() => openHere(r.url, r.id)}>
+        <button key={r.url} className="btn btn-sm" onClick={() => openHere(r.url, r.id, file.path)}>
           <span className="live-dot" aria-hidden /> {prettyUrl(r.url)}
           {agents[r.id] && <small>{agents[r.id].name}</small>}
         </button>

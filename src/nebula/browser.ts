@@ -11,7 +11,7 @@ import { enqueue } from "./queue";
 import { whereOpened } from "./runs";
 import { flash, getState, setState, subscribe } from "./store";
 import type { Agent } from "./types";
-import { errorPrompt, linkPlace, problems, rateGate, tabFor, type LogEntry } from "./browserText";
+import { errorPrompt, linkPlace, problems, rateGate, restoredPage, tabTo, type LogEntry } from "./browserText";
 
 /** What a browser tab's path in the preview starts with; no file has it.
  *  The rest is its webview's number. */
@@ -51,8 +51,10 @@ export const navSent = (label: string) => sentNav.get(label);
 export const markNavSent = (label: string, nav: number) => void sentNav.set(label, nav);
 
 // A reload of the app's own page leaves the tabs' webviews behind, over
-// the fresh UI: close them at start.
-if (!isPreview() && !IS_WEB) void invoke("browser_close", { tab: null }).catch(() => {});
+// the fresh UI: close them at start. Only the main window's: the mini board
+// and Quick entry load this page too, and have no tabs of their own.
+const main = !new URLSearchParams(location.search).get("view");
+if (main && !isPreview() && !IS_WEB) void invoke("browser_close", { tab: null }).catch(() => {});
 
 /** Open `url` in the system browser. */
 export async function openExternal(url: string): Promise<void> {
@@ -87,12 +89,14 @@ export const openDevServer = (url: string, from?: string | null, other = false):
 };
 
 /** Open `url` in a tab here: the one already on it (or on its dev server),
- *  else a new one. */
-export function openHere(url: string, from?: string | null): void {
+ *  else the empty tab it was picked in (`into`, its path), else a new one. */
+export function openHere(url: string, from?: string | null, into?: string): void {
   if (IS_WEB) return flash("The in-app browser needs the Mac app.");
-  const at = tabFor(
-    openTabs().map((t) => t.page.url || t.page.target),
+  const tabs = openTabs();
+  const at = tabTo(
+    tabs.map((t) => t.page.url || t.page.target),
     url,
+    into ? tabs.findIndex((t) => t.path === into) : null,
   );
   const tab = at && openTabs()[at.tab];
   if (!tab) return newTab(url, from);
@@ -155,7 +159,7 @@ export function restoredTabs(saved: PreviewState | null): PreviewState | null {
   const front = saved.files[saved.active];
   const files = saved.files
     .filter((f) => f.kind !== "web" || isTab(f))
-    .map((f) => (isTab(f) ? { ...f, page: { ...f.page, target: f.page.url, loading: !!f.page.url } } : f));
+    .map((f) => (isTab(f) ? { ...f, page: restoredPage(f.page) } : f));
   if (!files.length) return null;
   return { files, active: Math.max(0, files.findIndex((f) => f.path === front?.path)) };
 }
