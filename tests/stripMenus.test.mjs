@@ -2,17 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stripParts } from '../src/nebula/composerStrip.ts';
 import { continueChoices } from '../src/nebula/continuation.ts';
-import { afterSwitch, agentRows, confirmWords, continueWords, modeRows, modelMenu, moveHover, needsConfirm, settingFor, switchCommand } from '../src/nebula/stripMenus.ts';
+import { findQuestion } from '../src/nebula/question.ts';
+import { claudeOptions, codexOptions } from '../src/nebula/modelCatalog.ts';
+import { afterSwitch, agentRows, changeIn, confirmWords, continueWords, goAhead, listedRows, modeRows, modelMenu, moveHover, needsConfirm, settingFor, switchAnswered, switchCommand, waitingSwitch } from '../src/nebula/stripMenus.ts';
+
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const claude = (id, resolved, name, older = false, efforts = EFFORTS) => ({ id, resolved, name, line: 'From the CLI', efforts, older });
+const CLAUDE = claudeOptions([
+  claude('opus', 'claude-opus-5-6', 'Opus 5.6'),
+  claude('sonnet', 'claude-sonnet-5-6', 'Sonnet 5.6'),
+  claude('claude-opus-5-5', 'claude-opus-5-5', 'Opus 5.5', true),
+  claude('claude-haiku-4-5-20251001', 'claude-haiku-4-5-20251001', 'Haiku 4.5', true, []),
+]);
 
 test("choosing a model or an effort on a Claude thread types Claude Code's own command", () => {
   assert.equal(switchCommand('claude', { what: 'model', value: 'sonnet' }), '/model sonnet');
   assert.equal(switchCommand('claude', { what: 'model', value: 'fable' }), '/model fable');
+  assert.equal(switchCommand('claude', { what: 'model', value: 'claude-opus-5-5' }), '/model claude-opus-5-5', 'one version');
   assert.equal(switchCommand('claude', { what: 'effort', value: 'xhigh' }), '/effort xhigh');
 });
 
-test('nothing but the menu’s own choices is typed into a terminal', () => {
+test('nothing but a model id or a level is typed into a terminal', () => {
   assert.equal(switchCommand('claude', { what: 'model', value: 'sonnet\r/clear' }), null);
-  assert.equal(switchCommand('claude', { what: 'model', value: 'claude-opus-5-5' }), null, 'only the aliases the menu offers');
+  assert.equal(switchCommand('claude', { what: 'model', value: 'opus and more' }), null);
+  assert.equal(switchCommand('claude', { what: 'model', value: '--help' }), null);
   assert.equal(switchCommand('claude', { what: 'effort', value: 'ultra' }), null);
 });
 
@@ -40,22 +53,22 @@ test('each mode has its line and number key, and Run free says it waits for new 
   );
 });
 
-test('the model menu numbers its models, then its efforts, each with a short line, and warns of the re-read', () => {
-  const menu = modelMenu({ kind: 'claude', model: 'opus', effort: 'high', ran: 'claude-sonnet-5-5' });
+test('the model menu lists the CLI’s versions, ticks the one the log says it runs, and warns of the re-read', () => {
+  const menu = modelMenu({ kind: 'claude', model: 'opus', effort: 'high', ran: 'claude-opus-5-5', offered: CLAUDE });
   assert.equal(menu.live, true);
   assert.deepEqual(
-    menu.models.map((r) => [r.key, r.label, r.current]),
-    [['1', 'Opus', false], ['2', 'Fable', false], ['3', 'Sonnet', true], ['4', 'Haiku', false]],
-    'the log says what it runs on now',
+    menu.models.map((r) => [r.label, r.line, r.current, !!r.older]),
+    [
+      ['Opus 5.6', 'Complex and everyday work', false, false],
+      ['Sonnet 5.6', 'Quicker and cheaper', false, false],
+      ['Opus 5.5', '', true, true],
+      ['Haiku 4.5', '', false, true],
+    ],
+    'started on "opus" when that was 5.5',
   );
-  assert.deepEqual(
-    menu.efforts.map((r) => [r.key, r.id, r.current]),
-    [['5', 'low', false], ['6', 'medium', false], ['7', 'high', true], ['8', 'xhigh', false], ['9', 'max', false]],
-  );
-  assert.equal(menu.models[0].line, 'Complex and everyday work');
-  assert.deepEqual(menu.efforts.map((r) => r.label), ['Low', 'Medium', 'High', 'XHigh', 'Max']);
+  assert.deepEqual(menu.efforts.map((r) => [r.label, r.current]), [['Low', false], ['Medium', false], ['High', true], ['XHigh', false], ['Max', false]]);
   assert.equal(menu.efforts[4].line, 'The deepest and slowest. This session only.');
-  assert.ok([...menu.models, ...menu.efforts].every((r) => r.note === null));
+  assert.ok([...menu.models, ...menu.efforts].every((r) => r.note === null && r.key === ''), 'digits go to the search box');
   assert.deepEqual(menu.footer, [
     'Switching model re-reads the whole thread.',
     'Claude Code keeps your pick as its new default.',
@@ -63,23 +76,78 @@ test('the model menu numbers its models, then its efforts, each with a short lin
   assert.equal(menu.hint, 'A re-read uses more of your plan. To keep your default, start a new thread on this model instead.');
 });
 
-test('a Codex thread’s menu offers its efforts for new threads; a CLI with neither has no menu', () => {
-  const menu = modelMenu({ kind: 'codex', model: 'gpt-6-astra', effort: 'low', ran: null });
+test('before the CLI has answered, the four families stand in and match by family', () => {
+  const menu = modelMenu({ kind: 'claude', model: 'opus', effort: null, ran: 'claude-sonnet-5-5' });
+  assert.deepEqual(menu.models.map((r) => [r.label, r.current]), [['Opus', false], ['Fable', false], ['Sonnet', true], ['Haiku', false]]);
+  assert.equal(menu.efforts.length, 5);
+});
+
+test('a model with no effort levels says so in place of the slider', () => {
+  const menu = modelMenu({ kind: 'claude', model: 'claude-haiku-4-5-20251001', effort: 'high', offered: CLAUDE });
+  assert.deepEqual(menu.efforts, []);
+  assert.equal(menu.noEffort, 'Haiku 4.5 has no effort levels.');
+});
+
+test('older models wait behind the fold, except the one in use; a search looks through them all', () => {
+  const { models } = modelMenu({ kind: 'claude', model: 'claude-opus-5-5', effort: null, offered: CLAUDE });
+  const labels = (rows) => rows.map((r) => r.label);
+  const shut = listedRows(models, '', false);
+  assert.deepEqual([labels(shut.rows), labels(shut.older), shut.more], [['Opus 5.6', 'Sonnet 5.6', 'Opus 5.5'], [], 1]);
+  assert.deepEqual(labels(listedRows(models, '', true).older), ['Haiku 4.5']);
+  assert.deepEqual(labels(listedRows(models, 'opus', false).rows), ['Opus 5.6', 'Opus 5.5']);
+  assert.deepEqual(labels(listedRows(models, '4.5', false).rows), ['Haiku 4.5']);
+  assert.deepEqual(listedRows(models, 'gpt', false).rows, []);
+});
+
+test('a Codex thread’s menu offers its models and its own model’s efforts, for new threads; a CLI with neither has no menu', () => {
+  const offered = codexOptions([
+    { slug: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', line: 'Most capable.', efforts: ['low', 'max', 'ultra'] },
+    { slug: 'gpt-6-luna', name: 'GPT-6-Luna', efforts: ['low', 'medium'] },
+  ]);
+  const menu = modelMenu({ kind: 'codex', model: 'gpt-6-luna', effort: 'low', ran: null, offered });
   assert.equal(menu.live, false);
-  assert.deepEqual(menu.models, []);
-  assert.deepEqual(
-    menu.efforts.map((r) => [r.key, r.id, r.current, r.note]),
-    [
-      ['1', 'minimal', false, 'Applies to new Codex threads'],
-      ['2', 'low', true, 'Applies to new Codex threads'],
-      ['3', 'medium', false, 'Applies to new Codex threads'],
-      ['4', 'high', false, 'Applies to new Codex threads'],
-      ['5', 'xhigh', false, 'Applies to new Codex threads'],
-    ],
-  );
-  assert.deepEqual(menu.footer, ['Applies to new Codex threads'], 'said once under the scale too');
+  assert.deepEqual(menu.models.map((r) => [r.id, r.label, r.line, r.current]), [
+    ['gpt-6.3-astra', 'GPT-6.3-Astra', 'Most capable', false],
+    ['gpt-6-luna', 'GPT-6-Luna', '', true],
+  ]);
+  assert.deepEqual(menu.efforts.map((r) => [r.id, r.current]), [['low', true], ['medium', false]]);
+  assert.deepEqual(menu.footer, ['Applies to new Codex threads']);
+  assert.deepEqual(modelMenu({ kind: 'codex', model: null, effort: null, offered }).efforts.map((r) => r.label), ['Low', 'Max', 'Ultra'], 'its first model’s, on the default');
+  assert.deepEqual(modelMenu({ kind: 'codex', model: null, effort: null }).models, [], 'none known: only the scale');
   assert.equal(modelMenu({ kind: 'muse', model: null, effort: null }), null);
   assert.equal(modelMenu({ kind: 'grok', model: 'grok-4', effort: null }), null, 'no setting of its own in nebula');
+});
+
+test('a switch waiting in the queue is what the thread will be on', () => {
+  assert.deepEqual(changeIn('/model claude-opus-5-5'), { what: 'model', value: 'claude-opus-5-5' });
+  assert.equal(changeIn('/model opus and then fix it'), null);
+  assert.equal(changeIn('/effort loads'), null);
+  assert.deepEqual(waitingSwitch([{ text: '/model opus' }, { text: 'run the tests' }, { text: '/model sonnet' }, { text: '/effort max' }]), { model: 'sonnet', effort: 'max' });
+  assert.deepEqual(waitingSwitch([{ text: 'hello' }]), {});
+});
+
+test('Claude Code’s own “Switch model?” is answered yes, and nothing else is', () => {
+  const asked = [
+    '  Switch model?',
+    '  Your next response will be slower and use more tokens',
+    '  This conversation is cached for the current model. Switching to Opus 5 means the full history gets re-read.',
+    '',
+    '  ❯ 1. Yes, switch to Opus 5',
+    '    2. No, go back',
+    '',
+    '  enter to confirm · esc to cancel',
+  ];
+  assert.equal(goAhead(asked, findQuestion(asked))?.key, '1');
+  const other = ['  Do you want to run rm -rf build?', '', '  ❯ 1. Yes', '    2. No', '', '  esc to cancel'];
+  assert.equal(goAhead(other, findQuestion(other)), null);
+  assert.equal(goAhead(asked, null), null);
+});
+
+test('a switch is answered by the line under it, not by an earlier switch’s', () => {
+  const earlier = ['❯ /model opus', '  ⎿  Set model to Opus 5.6 and saved as your default for new sessions', ''];
+  assert.equal(switchAnswered([...earlier, '❯ /model claude-opus-5-5'], '/model claude-opus-5-5'), false);
+  assert.equal(switchAnswered([...earlier, '❯ /model claude-opus-5-5', '  ⎿  Set model to Opus 5.5 and saved as your default'], '/model claude-opus-5-5'), true);
+  assert.equal(switchAnswered(earlier, '/model claude-opus-5-5'), false);
 });
 
 test('the arrows step through the models, treat the effort scale as one stop, and run along it', () => {

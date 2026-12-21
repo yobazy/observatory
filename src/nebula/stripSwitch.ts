@@ -5,15 +5,17 @@
 // Agents. A switch typed in is remembered until the thread stops, so the
 // strip says it at once (nebula keeps what the thread started with).
 import { useEffect, useSyncExternalStore } from "react";
-import { followUp } from "./actions";
 import { cardFor, draftCard, PERMISSION_LABELS, type PermissionLevel } from "./cards";
 import { readCardSources } from "./client";
 import { KIND_LABEL } from "./harnesses";
 import { setLevel } from "./machineLevelRunner";
-import { enqueue, isIdle } from "./queue";
+import { modelsNow } from "./models";
+import { versionOf } from "./modelCatalog";
+import { enqueue, onTyped, unqueue } from "./queue";
+import { findQuestion, readScreen, sendChoice } from "./screen";
 import { writeSetting } from "./settings";
 import { flash, getState } from "./store";
-import { settingFor, switchCommand, type Change, type Switched } from "./stripMenus";
+import { changeIn, goAhead, settingFor, switchAnswered, switchCommand, type Change, type Switched } from "./stripMenus";
 import type { Agent, Project } from "./types";
 
 // ---- switches typed in, by agent ----
@@ -48,6 +50,33 @@ export function useSwitched(agent: Pick<Agent, "id" | "alive">): Switched | unde
   return agent.alive ? all[agent.id] : undefined;
 }
 
+// ---- once it's typed ----
+
+const ASK_MS = 4_000;
+
+/** Say yes to Claude Code's own "Switch model?", if it asks. A thread with no
+ *  history yet switches without asking, so this looks for a few seconds. */
+async function answerSwitch(agent: Agent, command: string) {
+  const until = Date.now() + ASK_MS;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 400));
+    const screen = await readScreen(getState().agents[agent.id] ?? agent).catch(() => null);
+    if (!screen) return;
+    const yes = goAhead(screen, findQuestion(screen));
+    if (yes) return sendChoice({ Agent: agent.id }, yes);
+    if (switchAnswered(screen, command)) return;
+  }
+}
+
+onTyped(async (agent, text) => {
+  const c = agent.kind === "claude" ? changeIn(text) : null;
+  if (!c) return;
+  // Said as the version it runs, as the log will.
+  const machine = getState().machineOf[agent.id] ?? null;
+  note(agent.id, c.what === "model" ? { ...c, value: versionOf(modelsNow("claude", machine), c.value) } : c);
+  if (c.what === "model") await answerSwitch(agent, text).catch(() => {});
+});
+
 // ---- picking ----
 
 /** Set `project`'s level, as its page would, on the machine it's on. */
@@ -61,8 +90,9 @@ export async function setMode(project: Project, level: PermissionLevel) {
 /** Switch `agent`'s model or effort: its CLI's command typed in now when
  *  it's idle with nothing queued ahead, else queued for when its turn ends;
  *  or nebula's launch setting, for a CLI with no command for it. `label` is
- *  the choice as the menu says it. */
-export async function switchThread(agent: Agent, c: Change, label: string) {
+ *  the choice as the menu says it. One already waiting for the turn to end
+ *  gives way to it; `back` is the one the thread is on, so that's all. */
+export async function switchThread(agent: Agent, c: Change, label: string, back = false) {
   const command = switchCommand(agent.kind, c);
   if (!command) {
     const { key, value } = settingFor(agent.kind, c);
@@ -72,16 +102,12 @@ export async function switchThread(agent: Agent, c: Change, label: string) {
   }
   const s = getState();
   const now = s.agents[agent.id] ?? agent;
+  for (const q of s.queue[agent.id] ?? []) if (!q.sending && changeIn(q.text)?.what === c.what) unqueue(agent.id, q.id);
+  if (back) return flash(`${agent.name} stays on ${label}`, 2500);
   const what = c.what === "model" ? `to ${label}` : `to ${label} effort`;
   try {
-    if (isIdle(now) && !s.queue[agent.id]?.length && s.link.state === "connected") {
-      await followUp(now, command, { select: false });
-      note(agent.id, c);
-      flash(`Switched ${agent.name} ${what}`, 2500);
-    } else {
-      await enqueue(now, command, { stay: true });
-      flash(`${agent.name} switches ${what} when its turn ends`, 3500);
-    }
+    if ((await enqueue(now, command, { stay: true })) === "sent") flash(`Switched ${agent.name} ${what}`, 2500);
+    else flash(now.status === "running" ? `${agent.name} switches ${what} when its turn ends` : `Switching ${agent.name} ${what}…`, 3500);
   } catch {
     flash(`Couldn't switch ${agent.name}`, 4000);
   }

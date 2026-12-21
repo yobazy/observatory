@@ -142,6 +142,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "create_project" => {
             res(crate::project_add::create_project(arg(a, "parent")?, arg(a, "name")?).await)
         }
+        "claude_models" => ok(crate::claude_models::claude_models().await),
         "codex_models" => ok(crate::codex_models::codex_models()),
         "scan_repos" => res(crate::project_add::scan_repos(arg(a, "path")?).await),
         // Where a checkout was cloned from, for grouping a project's machines.
