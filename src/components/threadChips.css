@@ -1,0 +1,36 @@
+/* The threads a lead's reply names, under it, in line with its bubble. */
+.chat-threads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -2px 0 2px 38px;
+  max-width: 80%;
+}
+.chat-thread {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--t-micro) var(--ease-smooth);
+}
+.chat-thread:hover {
+  background: var(--raised);
+}
+.chat-thread-title {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chat-thread-where {
+  flex: none;
+  color: var(--faint);
+}

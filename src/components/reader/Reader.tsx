@@ -54,6 +54,7 @@ import { useDockInset } from "./useDockInset";
 import { Composer, useDraft, type Pointed } from "./Composer";
 import { CatchUp } from "./CatchUp";
 import { NextChips, useSuggestions } from "./NextChips";
+import { nextInBox } from "../../nebula/nextprompts";
 import { QueueList } from "./Queue";
 import { useReply } from "./useReply";
 import { useSelected } from "./useSelected";
@@ -61,7 +62,7 @@ import { useTranscriptRead } from "./useTranscript";
 import { useReaderScroll } from "./useReaderScroll";
 import { useReaderKeys } from "./useReaderKeys";
 import { NO_TAPS, useDecisions } from "./useDecisions";
-import { openedBySendNext, useSend } from "./useSend";
+import { openedBySendNext, useOutbox, useSend } from "./useSend";
 import { ReadError, ReaderWhere } from "./ReadState";
 import { OfflineCard, useSendGate } from "./OfflineCard";
 
@@ -207,7 +208,7 @@ export function Reader({
   const turnPreview = (n: number) => previewOf(entries, n);
   // A finished turn's work folds behind "Worked for 2m 10s", unless it
   // changed files or opened a PR; a click opens or folds it either way.
-  const lastLive = (agent.status === "running" && !atPrompt) || !!s.runs?.length;
+  const { live: lastLive, ...out } = useOutbox(entries, (agent.status === "running" && !atPrompt) || !!s.runs?.length);
   const work = useMemo(() => turnWork(entries, lastLive), [entries, lastLive]);
   const [turnOpen, setTurnOpen] = useState<Record<number, boolean>>({});
   // Chat bubbles (S101, on unless off): your messages in the project's tint,
@@ -260,7 +261,7 @@ export function Reader({
   // Text selected in a reply, offered as "Reply about this" beside it.
   const { selected, setSelected, readSelection } = useSelected(scroller);
   const [pointing, setPointing] = useState<number | null>(null);
-  const ghost = !draft && !answerText(dec.picks, "") && !pointed && !dec.showQueued ? answerText(dec.recommended, "") : "";
+  const recommended = !draft && !answerText(dec.picks, "") && !pointed && !dec.showQueued ? answerText(dec.recommended, "") : "";
   const said = withPastes(answerText(dec.picks, draft), reply.pastes.list);
   const outgoing = pointed && said ? (pointed.passage ? quotedText(pointed.quote, said, pointed.mine) : pointerText(pointed.quote, pointed.shot, said)) : pointed ? "" : said;
   const point = async (e: Entry) => {
@@ -278,11 +279,11 @@ export function Reader({
     setPointed({ entry, quote: reply.clean(text), shot: null, passage: true, mine });
     box.current?.focus();
   };
-  // Sending, and Send & next (useSend.ts); the glide takes your message
-  // from the box as it goes.
+  // Sending, and Send & next (useSend.ts); the glide takes your message from the box.
   const glideRef = useRef<ReturnType<typeof useGlide> | null>(null);
   const { outbox, landedN, nextUp, goNext, send, sendNow, sendAll } = useSend({
     agent,
+    out,
     entries,
     turnEndedAt,
     waiting,
@@ -299,6 +300,9 @@ export function Reader({
     showReply,
   });
   const landed = landedN !== undefined;
+  // The first next prompt waits in the empty box, as Orca shows its one; the chips offer the rest.
+  const offer = nextInBox(next && !run && !draft && !(outbox && !landed) && !queue?.length ? next : null, !recommended && !pointed && !answerText(dec.picks, "") && !dec.showQueued);
+  const putNext = (p: string) => (setDraft(p), requestAnimationFrame(() => (box.current?.focus(), box.current?.setSelectionRange(p.length, p.length))));
   // Where the reply to your last message is: Seen under it, the pill's word.
   const arrival = useMemo(
     () => arrivalPhase(entries, atPrompt ? "finished" : agent.status, outbox && { after: outbox.after, at: outbox.at, delivered: outbox.sent }),
@@ -470,18 +474,7 @@ export function Reader({
                       onSendAll={(how) => void sendAll(how)}
                       onEditAway={(text) => setDraft(draft.trim() ? `${text}\n\n${draft}` : text)}
                     />
-                    {next && !run && !draft && !(outbox && !landed) && !queue?.length && (
-                      <NextChips
-                        prompts={next}
-                        onChoose={(p) => {
-                          setDraft(p);
-                          requestAnimationFrame(() => {
-                            box.current?.focus();
-                            box.current?.setSelectionRange(p.length, p.length);
-                          });
-                        }}
-                      />
-                    )}
+                    {offer.chips && <NextChips prompts={offer.chips} onChoose={putNext} />}
                     {view.note && (
                       <p className="rd-note rd-read-note" role="status">
                         {view.note}
@@ -561,8 +554,8 @@ export function Reader({
                 unpoint={() => setPointed(null)}
                 tappedText={answerText(dec.picks, "")}
                 clearTaps={() => dec.setTapped(NO_TAPS)}
-                ghost={ghost}
-                takeGhost={() => dec.tap(dec.recommended)}
+                ghost={recommended || offer.ghost}
+                takeGhost={() => (recommended ? dec.tap(dec.recommended) : putNext(offer.ghost))}
                 outgoing={outgoing}
                 gate={gate}
                 atPrompt={atPrompt}
