@@ -237,6 +237,24 @@ test("a session that started over, its replies numbered from 0 again, has none o
   assert.deepEqual(gh.asked, [12, 13]);
 });
 
+test("replies whose times go backwards are each acted on once, and the app comes to rest", async () => {
+  const gh = github(12, 13, 14);
+  const app = await start({ github: gh });
+  app.says('MERGE #12: green');
+  app.says('MERGE #13: green');
+  app.log.at(-1).at -= 50;
+  await app.rests();
+  await until(() => gh.asked.length >= 2);
+  const { rev } = app.records.get('L');
+  await app.later(1_000);
+  assert.ok(app.records.get('L').rev - rev < 5, 'it goes on claiming');
+  app.works();
+  app.says('MERGE #14: green');
+  await app.rests();
+  await until(() => gh.asked.length >= 3);
+  assert.deepEqual([gh.asked, app.did().join('\n').includes('refused')], [[12, 13, 14], false]);
+});
+
 test("lines held for the lead's next wake go once, whichever copy sends them, and not from what a copy kept from the night before", async () => {
   const old = '[observatory] finished: Old on old (agent a7)';
   const night = behind();
