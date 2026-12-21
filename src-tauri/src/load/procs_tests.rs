@@ -71,23 +71,79 @@ fn this_process_is_found_as_the_system_has_it() {
 
 #[test]
 fn a_threads_cli_is_the_daemons_own_child_with_its_id() {
-    let mut child = std::process::Command::new("sleep")
-        .arg("30")
+    let mut child_proc = std::process::Command::new("sh")
+        .args(["-c", "sleep 30", "resume"])
         .env("NEBULA_AGENT_ID", "01CHILD")
         .spawn()
         .unwrap();
-    // Until it's `sleep`, its environment is still this process's.
+    // Until it has exec'd, its environment is still this process's. What it
+    // starts carries the id too, and isn't the CLI (the pid says which).
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let me = std::process::id();
     let mut found = None;
-    while found.is_none() && std::time::Instant::now() < deadline {
-        found = child_started(me, "01CHILD");
+    while std::time::Instant::now() < deadline {
+        found = child(me, "01CHILD").filter(|c| c.args.len() == 4);
+        if found.is_some() {
+            break;
+        }
     }
-    let elsewhere = child_started(child.id(), "01CHILD");
-    let other = child_started(me, "01OTHER");
-    child.kill().unwrap();
-    child.wait().unwrap();
-    let off = chrono::Utc::now().timestamp_millis() - found.unwrap();
+    let elsewhere = child(u32::MAX / 2, "01CHILD");
+    let other = child(me, "01OTHER");
+    let mine = all()
+        .unwrap()
+        .into_iter()
+        .find(|p| p.pid == child_proc.id());
+    child_proc.kill().unwrap();
+    child_proc.wait().unwrap();
+    let found = found.unwrap();
+    assert_eq!(
+        (found.pid, &found.args[1..]),
+        (
+            child_proc.id(),
+            &[
+                "-c".to_string(),
+                "sleep 30".to_string(),
+                "resume".to_string()
+            ][..]
+        )
+    );
+    assert_eq!(started_ms(&mine.unwrap().started), Some(found.at));
+    let off = chrono::Utc::now().timestamp_millis() - found.at;
     assert!((-3_000..8_000).contains(&off), "{off} ms ago");
     assert_eq!((elsewhere, other), (None, None));
+}
+
+#[test]
+fn arguments_come_before_the_environment_in_procargs() {
+    let mut buf = 2i32.to_ne_bytes().to_vec();
+    buf.extend(b"/bin/codex\0\0\0codex\0resume\0NEBULA_AGENT_ID=01A\0");
+    assert_eq!(split_args(args_in(&buf)), ["codex", "resume"]);
+    assert_eq!(env_value(env_of(&buf), AGENT_VAR).as_deref(), Some("01A"));
+    assert_eq!(args_in(b""), b"");
+}
+
+#[test]
+fn what_works_in_a_folder_leaves_out_a_cli_and_what_it_started() {
+    let dir = std::env::temp_dir().join(format!("obs-beside-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir = dir.canonicalize().unwrap();
+    let spawn = |cwd: &std::path::Path| {
+        std::process::Command::new("sleep")
+            .arg("30")
+            .current_dir(cwd)
+            .spawn()
+            .unwrap()
+    };
+    let mut beside = spawn(&dir);
+    let mut elsewhere = spawn(&std::env::temp_dir());
+    let at = started_ms(&started(beside.id()).unwrap()).unwrap();
+    let seen = started_in(&dir, u32::MAX);
+    // This test process is the CLI: what it started doesn't count.
+    let mine = started_in(&dir, std::process::id());
+    for c in [&mut beside, &mut elsewhere] {
+        c.kill().unwrap();
+        c.wait().unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!((seen, mine), (vec![at], vec![]));
 }

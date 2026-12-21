@@ -46,21 +46,51 @@ pub fn undeleted(p: PathBuf) -> PathBuf {
     }
 }
 
-/// When the CLI thread `agent` has running started, in Unix ms; None when it
-/// has none. Only the daemon's own children count: what a thread's CLI
-/// starts carries the same id, and can outlive it.
-pub fn cli_started(agent: &str) -> Option<i64> {
-    let pid = std::fs::read_to_string(nebula_core::paths::pidfile_path()).ok()?;
-    child_started(pid.trim().parse().ok()?, agent)
+/// The CLI a thread has running: the daemon's own child with its id (what
+/// that CLI starts carries the same id, and can outlive it).
+#[derive(Debug, PartialEq)]
+pub struct Cli {
+    pub pid: u32,
+    /// When it started, in Unix ms.
+    pub at: i64,
+    pub args: Vec<String>,
 }
 
-/// `cli_started` for the daemon `parent`: the latest, should two overlap.
-pub fn child_started(parent: u32, agent: &str) -> Option<i64> {
-    children(parent)
+/// The CLI thread `agent` has running, if any.
+pub fn cli(agent: &str) -> Option<Cli> {
+    let pid = std::fs::read_to_string(nebula_core::paths::pidfile_path()).ok()?;
+    child(pid.trim().parse().ok()?, agent)
+}
+
+/// `cli` for the daemon `parent`: the latest, should two overlap.
+pub fn child(parent: u32, agent: &str) -> Option<Cli> {
+    let (pid, at) = children(parent)
         .into_iter()
         .filter(|(pid, _)| agent_of(*pid).as_deref() == Some(agent))
-        .map(|(_, at)| at)
-        .max()
+        .max_by_key(|(_, at)| *at)?;
+    Some(Cli {
+        pid,
+        at,
+        args: args_of(pid),
+    })
+}
+
+/// When the processes working in `dir` started (Unix ms), but for `cli` and
+/// what it started.
+pub fn started_in(dir: &Path, cli: u32) -> Vec<i64> {
+    let all = all().unwrap_or_default();
+    all.iter()
+        .filter(|p| p.cwd.as_deref() == Some(dir) && !line_of(&all, p.pid).contains(&cli))
+        .filter_map(|p| started_ms(&p.started))
+        .collect()
+}
+
+/// NUL-separated arguments, as the system keeps them.
+pub fn split_args(buf: &[u8]) -> Vec<String> {
+    buf.split(|b| *b == 0)
+        .filter(|a| !a.is_empty())
+        .map(|a| String::from_utf8_lossy(a).into_owned())
+        .collect()
 }
 
 /// `pid` and all it descends from.
@@ -135,23 +165,32 @@ mod system {
     }
 
     /// Start times count in hundredths of a second (USER_HZ) from boot.
+    /// A start as `/proc/<pid>/stat` gives it, in hundredths of a second
+    /// (USER_HZ) since boot, in Unix ms.
+    pub fn started_ms(started: &str) -> Option<i64> {
+        let stat = fs::read_to_string("/proc/stat").ok()?;
+        let boot: i64 = stat
+            .lines()
+            .find_map(|l| l.strip_prefix("btime "))?
+            .trim()
+            .parse()
+            .ok()?;
+        Some(boot * 1000 + started.parse::<i64>().ok()? * 10)
+    }
+
     pub fn children(parent: u32) -> Vec<(u32, i64)> {
-        let boot: Option<i64> = fs::read_to_string("/proc/stat").ok().and_then(|s| {
-            let l = s.lines().find_map(|l| l.strip_prefix("btime "))?;
-            l.trim().parse().ok()
-        });
-        let Some(boot) = boot else {
-            return vec![];
-        };
         pids()
             .into_iter()
             .filter_map(|pid| {
                 let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
                 let (_, ppid, _, started) = parse_stat(&stat)?;
-                let ticks: i64 = started.parse().ok()?;
-                (ppid == parent).then_some((pid, boot * 1000 + ticks * 10))
+                (ppid == parent).then_some((pid, started_ms(&started)?))
             })
             .collect()
+    }
+
+    pub fn args_of(pid: u32) -> Vec<String> {
+        split_args(&fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default())
     }
 
     pub fn agent_of(pid: u32) -> Option<String> {
@@ -281,6 +320,18 @@ mod system {
         Some(s.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|s| !s.is_empty())
     }
 
+    /// A start as `ps -o lstart` writes it ("Sat Dec 19 10:00:00 2026", in
+    /// local time), in Unix ms.
+    pub fn started_ms(started: &str) -> Option<i64> {
+        let words = started.split_whitespace().collect::<Vec<_>>().join(" ");
+        let at = chrono::NaiveDateTime::parse_from_str(&words, "%a %b %d %H:%M:%S %Y").ok()?;
+        Some(
+            at.and_local_timezone(chrono::Local)
+                .earliest()?
+                .timestamp_millis(),
+        )
+    }
+
     pub fn children(parent: u32) -> Vec<(u32, i64)> {
         run("/bin/ps", &["-axo", "pid=,ppid=,lstart="])
             .unwrap_or_default()
@@ -290,16 +341,16 @@ mod system {
                 if f.get(1)?.parse() != Ok(parent) {
                     return None;
                 }
-                let at = chrono::NaiveDateTime::parse_from_str(
-                    &f.get(2..7)?.join(" "),
-                    "%a %b %d %H:%M:%S %Y",
-                )
-                .ok()?
-                .and_local_timezone(chrono::Local)
-                .earliest()?;
-                Some((f.first()?.parse().ok()?, at.timestamp_millis()))
+                Some((
+                    f.first()?.parse().ok()?,
+                    started_ms(&f.get(2..7)?.join(" "))?,
+                ))
             })
             .collect()
+    }
+
+    pub fn args_of(pid: u32) -> Vec<String> {
+        split_args(args_in(&procargs(pid)))
     }
 
     pub fn agent_of(pid: u32) -> Option<String> {
@@ -357,28 +408,32 @@ mod system {
 /// environment. An argument that looks like a variable is no part of it.
 #[cfg(any(target_os = "macos", test))]
 pub fn env_of(buf: &[u8]) -> &[u8] {
-    let Some((count, rest)) = buf.split_first_chunk::<4>() else {
-        return &[];
-    };
+    procargs_parts(buf).map_or(&[], |(_, env)| env)
+}
+
+/// The arguments in what KERN_PROCARGS2 gives, NUL-separated.
+#[cfg(any(target_os = "macos", test))]
+pub fn args_in(buf: &[u8]) -> &[u8] {
+    procargs_parts(buf).map_or(&[], |(args, _)| args)
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn procargs_parts(buf: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (count, rest) = buf.split_first_chunk::<4>()?;
     let args = i32::from_ne_bytes(*count).max(0) as usize;
-    let Some(path_end) = rest.iter().position(|b| *b == 0) else {
-        return &[];
-    };
-    let mut at = path_end;
+    let mut at = rest.iter().position(|b| *b == 0)?;
     while rest.get(at) == Some(&0) {
         at += 1;
     }
+    let start = at;
     for _ in 0..args {
-        let Some(n) = rest.get(at..).and_then(|r| r.iter().position(|b| *b == 0)) else {
-            return &[];
-        };
-        at += n + 1;
+        at += rest.get(at..)?.iter().position(|b| *b == 0)? + 1;
     }
-    rest.get(at..).unwrap_or(&[])
+    Some((rest.get(start..at)?, rest.get(at..)?))
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-pub use system::{agent_of, all, children, in_use, started};
+pub use system::{agent_of, all, args_of, children, in_use, started, started_ms};
 #[cfg(all(test, target_os = "linux"))]
 pub use system::{parse_listeners, parse_stat};
 
@@ -401,6 +456,12 @@ mod elsewhere {
     pub fn agent_of(_: u32) -> Option<String> {
         None
     }
+    pub fn args_of(_: u32) -> Vec<String> {
+        vec![]
+    }
+    pub fn started_ms(_: &str) -> Option<i64> {
+        None
+    }
 }
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub use elsewhere::{agent_of, all, children, in_use, started};
+pub use elsewhere::{agent_of, all, args_of, children, in_use, started, started_ms};
