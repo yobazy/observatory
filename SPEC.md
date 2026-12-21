@@ -2373,6 +2373,7 @@ Acceptance criteria:
 - Given only the serve running, with no app and no note, then a merged worktree with two finished threads clears itself (unit test, and a private sandbox run).
 - Given a merged worktree in `.claude/worktrees` or a scratch folder, then it goes once it's quiet, and stays with a process in it, a working thread that names it, a recent change, or another project's git record (unit tests on real git repositories).
 - Given a job left running in the background, then it stays until its end is told; given a removal git refuses, then it isn't tried again at every look (unit tests).
+- Given a project on the Mac and pc, and one worktree made in `/tmp`, then a lead's REMOVE for the others still works: each machine works out the project's folders from its own copy, not from where the worktrees happen to be (tests on both sides).
 - Given the main checkout, a worktree anywhere else, or the default branch, then it's never touched (unit tests on a real git repository).
 - Given Settings › Sessions, then each machine has its own switch, on unless turned off, with what went lately and why; a left-over worktree on a lead's desk says why it stays (screenshot of the setting, unit test of the desk).
 

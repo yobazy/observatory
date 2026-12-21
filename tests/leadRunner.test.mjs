@@ -609,6 +609,25 @@ test("on another machine the app removes no worktree on its own, though you and 
   assert.equal(await app.m.gitKeeps(w1, ask), null);
 });
 
+/** cleanup.rs's word on the folders it's given, as a machine from before it worked them out. */
+const inside = ({ path, roots }) => ({ keep: roots.some((r) => path.startsWith(`${r}/`)) ? null : "it's outside the project's worktree folder" });
+
+test("a worktree on pc is removed wherever the project's others are, on either machine", async () => {
+  // As on 2026-12-21: the project is on the Mac and pc, and one thread on pc had just made a worktree in /tmp.
+  const wt = (id, project_id, path, is_main = false) => ({ [id]: { id, project_id, path, branch: is_main ? 'main' : path.split('/').pop(), is_main } });
+  const app = await start({
+    worktrees: { ...wt('m1', 'mac', '/Users/me/code/nebula-desktop-worktrees/theirs'), ...wt('w0', 'p', '/r', true), ...wt('w1', 'p', '/r-worktrees/lead-loop'), ...wt('w2', 'p', '/tmp/obs-pixel-live'), ...wt('w3', 'p', '/r-worktrees/other') },
+    git: { w1: clean(HEAD) },
+    state: {
+      projects: { mac: { id: 'mac', name: 'shop', repo_path: '/Users/me/code/nebula-desktop' }, p: { id: 'p', name: 'shop', repo_path: '/r' } },
+      machineOf: { p: 'pc', L: 'pc', w0: 'pc', w1: 'pc', w2: 'pc', w3: 'pc' },
+    },
+    github: (cmd, args) => (cmd === 'cleanup_check' ? inside(args) : null),
+  });
+  const { w1 } = app.m.getState().worktrees;
+  assert.equal(await app.m.gitKeeps(w1, { head: HEAD, merged: true, anyLocalFiles: false }), null);
+});
+
 const CUT = { worktrees: FIX, git: { w1: clean(HEAD) }, agents: worker({ status: 'disconnected', status_changed_at: Date.now() - 60_000, alive: false }) };
 const stallLines = (app) => app.toLead().split('stalled: Fix on fix').length - 1;
 /** Long enough for a stall to be news. */

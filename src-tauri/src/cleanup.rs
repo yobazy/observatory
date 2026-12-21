@@ -42,6 +42,68 @@ const REGENERABLE: &[&str] = &[
     ".DS_Store",
 ];
 
+/// Where nebula makes a project's worktrees: `<repo>-worktrees`, beside it.
+/// Not the folder its worktrees happen to share: one made in `/tmp` leaves
+/// them only `/`, and one in `/data/overnight` widens it to the whole disk.
+pub fn own_folder(repo: &Path) -> Option<PathBuf> {
+    let name = repo.file_name()?.to_str()?;
+    Some(repo.parent()?.join(format!("{name}-worktrees")))
+}
+
+/// Where a project's worktrees may go from with nobody asking: its own
+/// folder, the one Claude Code makes its agents' in, and folders for temporary
+/// files, where threads make them for a job. A list of what's allowed, so a
+/// folder nobody thought of is left alone. Each machine works it out from its
+/// own copy of the project.
+#[derive(Clone, Debug)]
+pub struct Places {
+    pub home: PathBuf,
+    pub temporary: Vec<PathBuf>,
+}
+
+impl Places {
+    pub fn here() -> Places {
+        let mut temporary: Vec<PathBuf> = ["/tmp", "/private/tmp", "/var/tmp", "/data/tmp"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        temporary.push(std::env::temp_dir());
+        Places {
+            home: crate::scope_guard::home(),
+            temporary,
+        }
+    }
+
+    /// The folders, the project's own first.
+    pub fn folders(&self, repo: &Path) -> Vec<PathBuf> {
+        own_folder(repo)
+            .into_iter()
+            .chain([repo.join(".claude/worktrees")])
+            .chain(self.temporary.iter().cloned())
+            .collect()
+    }
+
+    /// The one `path`, by its real name, is in, and whether it's the
+    /// project's own.
+    pub fn root(&self, path: &Path, repo: &Path) -> Option<(PathBuf, bool)> {
+        let own = own_folder(repo)?;
+        self.folders(repo)
+            .into_iter()
+            .filter_map(|r| Some((std::fs::canonicalize(&r).ok()?, r == own)))
+            .find(|(r, _)| path != r && path.starts_with(r))
+    }
+
+    /// The folders for one removal. You or a lead may ask for a worktree that's
+    /// anywhere by its name; the rest of the checks still hold it to be one.
+    pub fn for_removal(&self, path: &Path, repo: &Path, auto: bool) -> Vec<PathBuf> {
+        let mut all = self.folders(repo);
+        if !auto {
+            all.extend(path.parent().map(Path::to_path_buf));
+        }
+        all
+    }
+}
+
 /// Why `path` may never be removed by the policy, or None. `roots` are the
 /// folders the project's worktrees live in.
 pub fn path_refusal(path: &Path, repo: &Path, home: &Path, roots: &[PathBuf]) -> Option<String> {
@@ -313,31 +375,24 @@ pub fn check(
     }
 }
 
-/// The checks for one worktree the policy would remove.
+/// The checks for one worktree you, a lead or the policy (`auto`) would remove.
 #[tauri::command]
 pub async fn cleanup_check(
     path: String,
     repo: String,
-    roots: Vec<String>,
+    auto: Option<bool>,
     any_local_files: bool,
     head: Option<String>,
     merged: bool,
 ) -> Check {
-    let roots: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
-    let home = crate::scope_guard::home();
     tauri::async_runtime::spawn_blocking(move || {
         let expect = Expect {
             head: head.as_deref(),
             merged,
         };
-        check(
-            Path::new(&path),
-            Path::new(&repo),
-            &home,
-            &roots,
-            any_local_files,
-            &expect,
-        )
+        let (path, repo, places) = (Path::new(&path), Path::new(&repo), Places::here());
+        let roots = places.for_removal(path, repo, auto == Some(true));
+        check(path, repo, &places.home, &roots, any_local_files, &expect)
     })
     .await
     .unwrap_or_else(|e| Check {

@@ -2,13 +2,13 @@
 //! (schedules/watch.rs), and once a minute, while this process holds the
 //! machine's `autoclean` lease, one look over its worktrees (run.rs).
 
-use super::checks::Places;
 use super::rules::{Thread, Tree, REST_MS};
 use super::run::{tick, Landed, Machine};
 use super::store::{Hold, Script};
 use super::word::{last_word, Word};
 use super::world::{now, trees_of, Acks, Events, Reply, Tails, World};
 use super::{checks, dir, file, key, LEASE};
+use crate::cleanup::Places;
 use crate::daemon::{self, DaemonState};
 use crate::health::lease::{Lease, Role};
 use crate::health::{rules::Screen, screen::prompt_now};
@@ -360,7 +360,7 @@ impl Machine for Here {
         let others = self.trees().into_iter().filter(|t| t.id != tree.id);
         let ask = Sweep {
             worktree: path,
-            roots: checks::own_folder(&repo).into_iter().collect(),
+            roots: crate::cleanup::own_folder(&repo).into_iter().collect(),
             repo,
             head: Some(head.clone()),
             agents: tree.threads.iter().map(|t| t.id.clone()).collect(),

@@ -1,7 +1,7 @@
 //! What nebula has on this machine, as its events tell it, for watch.rs.
 
-use super::checks;
 use super::rules::{Thread, Tree};
+use crate::cleanup::own_folder;
 use crate::daemon::{self, Sink};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nebula_core::{
@@ -158,8 +158,7 @@ pub fn trees_of(w: &World) -> Vec<Tree> {
                 path: t.path.to_string_lossy().into_owned(),
                 branch: t.branch.clone(),
                 is_main: t.is_main,
-                outside: checks::own_folder(&project.repo_path)
-                    .is_none_or(|own| !t.path.starts_with(own)),
+                outside: own_folder(&project.repo_path).is_none_or(|own| !t.path.starts_with(own)),
                 repo: project.repo_path.to_string_lossy().into_owned(),
                 project: project.name.clone(),
                 threads,

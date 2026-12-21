@@ -1,6 +1,7 @@
 //! checks.rs on real git repositories, in temporary folders of their own.
 
-use super::checks::{drop_branch, local, Places};
+use super::checks::{drop_branch, local};
+use crate::cleanup::Places;
 use crate::git::git;
 use std::path::{Path, PathBuf};
 

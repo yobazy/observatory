@@ -4,55 +4,11 @@
 //! only matters when nobody is looking: commits left on no branch, a lock, a
 //! file git ignores that's nowhere else, and that something was done there.
 
-use crate::cleanup::{self, Expect};
+use crate::cleanup::{self, Expect, Places};
 use crate::git::git;
 use crate::load::procs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
-
-/// Where nebula makes a project's worktrees: `<repo>-worktrees`, beside it.
-/// Not the folder its worktrees happen to share, which one made elsewhere
-/// (`/data/overnight`) would widen to the whole disk.
-pub fn own_folder(repo: &Path) -> Option<PathBuf> {
-    let name = repo.file_name()?.to_str()?;
-    Some(repo.parent()?.join(format!("{name}-worktrees")))
-}
-
-/// Where a project's worktrees may be cleaned from: its own folder, the one
-/// Claude Code makes its agents' in, and folders for temporary files, where
-/// threads make them for a job. A list of what's allowed, so a folder nobody
-/// thought of (`/data/overnight`) is left alone.
-#[derive(Clone, Debug)]
-pub struct Places {
-    pub home: PathBuf,
-    pub temporary: Vec<PathBuf>,
-}
-
-impl Places {
-    pub fn here() -> Places {
-        let mut temporary: Vec<PathBuf> = ["/tmp", "/private/tmp", "/var/tmp", "/data/tmp"]
-            .iter()
-            .map(PathBuf::from)
-            .collect();
-        temporary.push(std::env::temp_dir());
-        Places {
-            home: crate::scope_guard::home(),
-            temporary,
-        }
-    }
-
-    /// The folder `path`, by its real name, may be cleaned from, and whether
-    /// that's the project's own.
-    fn root(&self, path: &Path, repo: &Path) -> Option<(PathBuf, bool)> {
-        let own = own_folder(repo)?;
-        let others = [repo.join(".claude/worktrees")];
-        let others = others.iter().chain(&self.temporary).map(|r| (r, false));
-        std::iter::once((&own, true))
-            .chain(others)
-            .filter_map(|(r, own)| Some((std::fs::canonicalize(r).ok()?, own)))
-            .find(|(r, _)| path != r && path.starts_with(r))
-    }
-}
 
 /// How long nothing has to have happened in a worktree made outside the
 /// project's own folder, as nebula's threads don't say who works there.

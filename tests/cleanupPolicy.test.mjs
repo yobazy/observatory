@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { evaluate, worktreeRoot, verdictText, runsAlone, DAY_MS, GRACE_MS } = await import('../src/nebula/cleanupPolicy.ts');
+const { evaluate, verdictText, runsAlone, DAY_MS, GRACE_MS } = await import('../src/nebula/cleanupPolicy.ts');
 const { pruned } = await import('../src/nebula/prune.ts');
 
 const NOW = 2_000_000_000_000;
@@ -77,13 +77,6 @@ test('unpushed commits keep an idle worktree, but not one whose PR merged them',
 
 test('nothing before the first snapshot', () => {
   assert.deepEqual(one(state({ loaded: false })), []);
-});
-
-test('the worktree folder is the deepest one holding every linked worktree', () => {
-  assert.equal(worktreeRoot(['/r/shop-wt/fix', '/r/shop-wt/feat']), '/r/shop-wt');
-  assert.equal(worktreeRoot(['/r/shop-wt/fix/']), '/r/shop-wt');
-  assert.equal(worktreeRoot(['/a/x', '/b/y']), null);
-  assert.equal(worktreeRoot([]), null);
 });
 
 test('it runs alone only when on and the first list was OK\'d', () => {

@@ -3,7 +3,6 @@
 // whose PR merged and has to stay is tidied by its own machine (autoclean/).
 // load/sweep.rs checks it all again on the machine it's on.
 import { useEffect } from "react";
-import { worktreeRoot } from "./cleanupPolicy";
 import { isPreview } from "./client";
 import { invokeOn } from "./hubs";
 import { gb } from "./machineLoad";
@@ -17,10 +16,8 @@ async function sweep(ask: SweepAsk): Promise<void> {
   if (isPreview()) return;
   const s = getState();
   const others = otherCheckouts(s, ask);
-  const siblings = Object.values(s.worktrees).filter((w) => !w.is_main && s.projects[w.project_id]?.repo_path === ask.repo && (s.machineOf[w.id] ?? null) === ask.machine);
-  const root = worktreeRoot(siblings.map((w) => w.path));
   const r = await invokeOn<Swept>(ask.machine, "worktree_sweep", {
-    sweep: { worktree: ask.worktree, repo: ask.repo, roots: root ? [root] : [], head: null, agents: ask.agents, others, gone: true },
+    sweep: { worktree: ask.worktree, repo: ask.repo, roots: [], head: null, agents: ask.agents, others, gone: true },
   });
   const note = sweptNote(r, ask, gb);
   if (note) flash(note, 6000);
