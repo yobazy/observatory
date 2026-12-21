@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getState, projectOfWorktree, setState, type State } from "./store";
 import { openPreview } from "./preview";
-import { goTo } from "./browser";
+import { openHere } from "./browser";
 import { snapshot } from "./moments";
 import { setPaneMode, standIn, type PaneMode } from "./pane";
 import { chord, labelOf, matching, pick } from "./drive";
@@ -97,9 +97,9 @@ async function run(req: Req): Promise<unknown> {
       if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === "string" && (p.startsWith("/") || /^https?:\/\//.test(p)))) {
         throw new Error("open needs \"paths\", absolute paths or web addresses");
       }
-      // A web address goes to the browser tab, the way a dev server's link does.
+      // A web address goes to a browser tab, the way a dev server's link does.
       const urls = (paths as string[]).filter((p) => /^https?:\/\//.test(p));
-      urls.forEach((u) => goTo(u));
+      urls.forEach((u) => openHere(u));
       const files = (paths as string[]).filter((p) => !urls.includes(p));
       if (files.length) await openPreview(files);
       const preview = getState().preview;

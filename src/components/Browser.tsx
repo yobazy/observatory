@@ -1,26 +1,28 @@
-// The in-app browser's tab in the preview: its toolbar, the page, find in
-// page, and the console drawer. The page itself is a second webview laid over
+// A tab of the in-app browser, in the preview: its toolbar, the page, find
+// in page, and the console drawer. The page itself is a second webview laid over
 // this one (browser.rs), so this keeps it where the page area is, and hides
 // it, frozen as a picture, while a menu or dialog would be under it.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { isPreview } from "../nebula/client";
 import { flash, getState, useAppState } from "../nebula/store";
 import {
   browserLogs,
   clearBrowserLogs,
   goTo,
+  labelOf,
   markNavSent,
   navSent,
   openExternal,
-  patchBrowser,
+  openHere,
+  patchTab,
   sendErrors,
   type BrowserPage,
+  type BrowserTab,
 } from "../nebula/browser";
 import { addressOf, pageKey, prettyUrl, problems, type LogEntry } from "../nebula/browserText";
 import { recipients, type Target } from "../nebula/comments";
-import { DEMO_HTML, type PreviewFile } from "../nebula/preview";
+import { DEMO_HTML } from "../nebula/preview";
 import type { Spot } from "./Comments";
 import { CameraGlyph, markUp } from "./Markup";
 import { useNativeView } from "./nativeView";
@@ -37,9 +39,8 @@ const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The tab's name: the page's title, else where it is. */
-export function browserTabName(page: BrowserPage | null): string {
-  if (!page) return "Browser";
-  return page.title || prettyUrl(page.url);
+export function browserTabName(page: BrowserPage): string {
+  return page.title || prettyUrl(page.url) || "New tab";
 }
 
 export function GlobeGlyph() {
@@ -52,63 +53,53 @@ export function GlobeGlyph() {
 }
 
 interface Props {
-  file: PreviewFile;
+  file: BrowserTab;
   commenting: boolean;
   onPick: (target: Target, spot: Spot) => void;
   onEscape: () => void;
 }
 
-/** Keep the browser's webview over `stage`, and open it on a new address. */
-function usePlacement(stage: React.RefObject<HTMLDivElement | null>, page: BrowserPage, shown: boolean) {
+/** Keep the tab's webview over `stage`, and open it on a new address. */
+function usePlacement(stage: React.RefObject<HTMLDivElement | null>, label: string, page: BrowserPage, shown: boolean) {
   return useNativeView(stage, {
-    label: "browser",
+    label,
     place: "browser_place",
+    args: { tab: label },
     shown,
     nav: page.nav,
     open: (bounds) => {
-      if (navSent() === page.nav) return null;
-      markNavSent(page.nav);
-      return invoke("browser_open", { url: page.target, bounds }).catch((e) =>
+      if (navSent(label) === page.nav) return null;
+      markNavSent(label, page.nav);
+      return invoke("browser_open", { tab: label, url: page.target, bounds }).catch((e) =>
         flash(`Couldn't open ${page.target}: ${errText(e)}`, 6000),
       );
     },
   });
 }
 
-/** The page's load and title, as browser.rs reports them. */
-function usePageEvents() {
-  useEffect(() => {
-    if (isPreview()) return;
-    const off = [
-      listen<{ url: string; loading: boolean }>("browser-load", (e) =>
-        patchBrowser({ url: e.payload.url, loading: e.payload.loading, ...(e.payload.loading ? { errors: 0, warnings: 0 } : {}) }),
-      ),
-      listen<string>("browser-title", (e) => patchBrowser({ title: e.payload })),
-    ];
-    return () => off.forEach((p) => void p.then((f) => f()));
-  }, []);
-}
-
 /** Drain what the page said a few times a second: the error count, and
  *  comment mode's picks. */
-function usePoll(onEvent: (e: Record<string, unknown>) => void, quick: boolean) {
+function usePoll(tab: BrowserTab, onEvent: (e: Record<string, unknown>) => void, quick: boolean) {
   const handler = useRef(onEvent);
   handler.current = onEvent;
   // Picks want an answer at once; the error count can wait a second.
   const pace = useRef(quick);
   pace.current = quick;
+  const { path } = tab;
+  const open = !!tab.page.target;
   useEffect(() => {
+    if (!open) return;
     if (isPreview()) {
-      patchBrowser({ errors: 2, warnings: 1, loading: false });
+      patchTab(path, { errors: 2, warnings: 1, loading: false });
       return;
     }
     let live = true;
     const tick = async () => {
       while (live) {
         try {
-          const got = await invoke<{ events: Record<string, unknown>[]; errors: number; warnings: number }>("browser_poll");
-          const b = getState().browser;
-          if (b && (b.errors !== got.errors || b.warnings !== got.warnings)) patchBrowser({ errors: got.errors, warnings: got.warnings });
+          const got = await invoke<{ events: Record<string, unknown>[]; errors: number; warnings: number }>("browser_poll", { tab: labelOf({ path }) });
+          const b = getState().preview?.files.find((f) => f.path === path)?.page;
+          if (b && (b.errors !== got.errors || b.warnings !== got.warnings)) patchTab(path, { errors: got.errors, warnings: got.warnings });
           for (const e of got.events) {
             try {
               handler.current(e);
@@ -126,27 +117,28 @@ function usePoll(onEvent: (e: Record<string, unknown>) => void, quick: boolean) 
     return () => {
       live = false;
     };
-  }, []);
+  }, [path, open]);
 }
 
+/** The tab in front. Each mounts afresh (Preview.tsx keys it). */
 export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
   const state = useAppState();
-  const page = state.browser;
+  const { page } = file;
+  const tab = labelOf(file);
   const [width, setWidth] = useState<Width>("full");
-  const zoom = page?.zoom ?? 1;
+  const { zoom } = page;
   const [finding, setFinding] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const shown = state.view === "sessions";
-  usePageEvents();
 
-  const key = page ? pageKey(page.url) : "";
+  const key = pageKey(page.url);
   const pins = JSON.stringify((state.comments[key] ?? []).map((c, i) => ({ n: i + 1, selector: c.target.selector, sent: c.sent })));
   useEffect(() => {
-    if (!isPreview() && page) void invoke("browser_comment", { on: commenting, pins: JSON.parse(pins) }).catch(() => {});
-  }, [commenting, pins, page?.url, page?.loading]);
+    if (!isPreview() && page.url) void invoke("browser_comment", { tab, on: commenting, pins: JSON.parse(pins) }).catch(() => {});
+  }, [commenting, pins, tab, page.url, page.loading]);
 
-  usePoll((e) => {
+  usePoll(file, (e) => {
     // Only while commenting, and only the shape pick.js sends: the page
     // could post these itself.
     if (!commenting) return;
@@ -163,15 +155,14 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
   }, commenting);
 
   const setZoomTo = (z: number) => {
-    patchBrowser({ zoom: z });
-    if (!isPreview()) void invoke("browser_zoom", { scale: z }).catch(() => {});
+    patchTab(file.path, { zoom: z });
+    if (!isPreview()) void invoke("browser_zoom", { tab, scale: z }).catch(() => {});
   };
   const zoomStep = (by: number) => {
     const at = ZOOMS.findIndex((z) => z >= zoom - 0.001);
     setZoomTo(ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (at < 0 ? ZOOMS.length - 1 : at) + by))]);
   };
 
-  if (!page) return null;
   const px = WIDTHS.find((w) => w.id === width)!.px;
 
   return (
@@ -190,12 +181,12 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
           else zoomStep(e.key === "-" ? -1 : 1);
         } else if (e.metaKey && e.key === "r") {
           e.preventDefault();
-          void go("reload");
+          void go(tab, "reload");
         }
       }}
     >
       <Toolbar
-        page={page}
+        file={file}
         width={width}
         onWidth={setWidth}
         zoom={zoom}
@@ -205,27 +196,33 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
         drawer={drawer}
         onDrawer={() => setDrawer((d) => !d)}
       />
-      {finding && <FindBar onClose={() => setFinding(false)} />}
+      {finding && <FindBar tab={tab} onClose={() => setFinding(false)} />}
       <div className="browser-stage">
-        <BrowserViewport stageRef={stage} page={page} shown={shown} width={px} />
+        {page.target ? (
+          <BrowserViewport stageRef={stage} label={tab} page={page} shown={shown} width={px} />
+        ) : (
+          <NewTab file={file} />
+        )}
       </div>
-      {drawer && <ConsoleDrawer file={file} page={page} onClose={() => setDrawer(false)} />}
+      {drawer && <ConsoleDrawer file={file} onClose={() => setDrawer(false)} />}
     </div>
   );
 }
 
 function BrowserViewport({
   stageRef,
+  label,
   page,
   shown,
   width,
 }: {
   stageRef: React.RefObject<HTMLDivElement | null>;
+  label: string;
   page: BrowserPage;
   shown: boolean;
   width: number;
 }) {
-  const frozen = usePlacement(stageRef, page, shown);
+  const frozen = usePlacement(stageRef, label, page, shown);
   return (
     <div ref={stageRef} className={`browser-page${width ? " is-framed" : ""}`} style={width ? { width } : undefined}>
       {isPreview() ? (
@@ -240,13 +237,31 @@ function BrowserViewport({
   );
 }
 
-async function go(to: "back" | "forward" | "reload" | "stop") {
+/** An empty tab: the dev servers running now, a click from open. */
+function NewTab({ file }: { file: BrowserTab }) {
+  const { agentUrls, agents } = useAppState();
+  const live = Object.entries(agentUrls).flatMap(([id, rows]) => rows.filter((r) => r.live).map((r) => ({ id, url: r.url })));
+  const servers = live.filter((r, i) => live.findIndex((x) => x.url === r.url) === i);
+  return (
+    <div className="browser-new">
+      <p>{servers.length ? "Type an address above, or open a dev server:" : "Type an address above. 5173 alone is localhost:5173."}</p>
+      {servers.map((r) => (
+        <button key={r.url} className="btn btn-sm" onClick={() => openHere(r.url, r.id, file.path)}>
+          <span className="live-dot" aria-hidden /> {prettyUrl(r.url)}
+          {agents[r.id] && <small>{agents[r.id].name}</small>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+async function go(tab: string, to: "back" | "forward" | "reload" | "stop") {
   if (isPreview()) return;
-  await invoke("browser_go", { to }).catch((e) => flash(errText(e)));
+  await invoke("browser_go", { tab, to }).catch((e) => flash(errText(e)));
 }
 
 function Toolbar({
-  page,
+  file,
   width,
   onWidth,
   zoom,
@@ -256,7 +271,7 @@ function Toolbar({
   drawer,
   onDrawer,
 }: {
-  page: BrowserPage;
+  file: BrowserTab;
   width: Width;
   onWidth: (w: Width) => void;
   zoom: number;
@@ -266,21 +281,23 @@ function Toolbar({
   drawer: boolean;
   onDrawer: () => void;
 }) {
+  const { page } = file;
+  const tab = labelOf(file);
   const [typed, setTyped] = useState<string | null>(null);
   const shown = typed ?? page.url;
   const problemsN = page.errors;
   return (
     <div className="browser-bar" role="toolbar" aria-label="Browser">
       <div className="browser-nav">
-        <button className="icon-btn" onClick={() => void go("back")} aria-label="Back" title="Back">
+        <button className="icon-btn" onClick={() => void go(tab, "back")} aria-label="Back" title="Back">
           <Chevron dir="left" />
         </button>
-        <button className="icon-btn" onClick={() => void go("forward")} aria-label="Forward" title="Forward">
+        <button className="icon-btn" onClick={() => void go(tab, "forward")} aria-label="Forward" title="Forward">
           <Chevron dir="right" />
         </button>
         <button
           className="icon-btn"
-          onClick={() => void go(page.loading ? "stop" : "reload")}
+          onClick={() => void go(tab, page.loading ? "stop" : "reload")}
           aria-label={page.loading ? "Stop" : "Reload"}
           title={page.loading ? "Stop" : "Reload (⌘R)"}
         >
@@ -294,11 +311,13 @@ function Toolbar({
           const url = addressOf(shown);
           setTyped(null);
           (e.currentTarget.elements[0] as HTMLInputElement).blur();
-          if (url) goTo(url);
+          if (url) goTo(file.path, url);
         }}
       >
         <input
           value={shown}
+          autoFocus={!page.target}
+          placeholder="Address"
           onChange={(e) => setTyped(e.target.value)}
           onFocus={(e) => e.currentTarget.select()}
           onBlur={() => setTyped(null)}
@@ -333,7 +352,7 @@ function Toolbar({
       </div>
       <button
         className="icon-btn"
-        onClick={() => void markUp("browser", `the page at ${page.url}`, getState().preview?.files.find((f) => f.kind === "web")?.from)}
+        onClick={() => void markUp(tab, `the page at ${page.url}`, file.from)}
         aria-label="Mark up a screenshot"
         title="Take a screenshot, mark it up, send it to the agent"
       >
@@ -364,7 +383,7 @@ function Toolbar({
   );
 }
 
-function FindBar({ onClose }: { onClose: () => void }) {
+function FindBar({ tab, onClose }: { tab: string; onClose: () => void }) {
   const [q, setQ] = useState("");
   const [result, setResult] = useState<{ found: boolean; count: number } | null>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -372,7 +391,7 @@ function FindBar({ onClose }: { onClose: () => void }) {
   const find = async (back = false, query = q) => {
     if (isPreview()) return setResult({ found: !!query, count: query ? 3 : 0 });
     try {
-      setResult(await invoke<{ found: boolean; count: number }>("browser_find", { query, back }));
+      setResult(await invoke<{ found: boolean; count: number }>("browser_find", { tab, query, back }));
     } catch {
       setResult(null);
     }
@@ -426,7 +445,8 @@ function FindBar({ onClose }: { onClose: () => void }) {
 const LEVEL_LABEL: Record<string, string> = { error: "Error", warn: "Warning", info: "Info", log: "Log", debug: "Debug" };
 
 /** What the page said: errors first in mind, and Send to the agent. */
-function ConsoleDrawer({ file, page, onClose }: { file: PreviewFile; page: BrowserPage; onClose: () => void }) {
+function ConsoleDrawer({ file, onClose }: { file: BrowserTab; onClose: () => void }) {
+  const { page } = file;
   const state = useAppState();
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [all, setAll] = useState(false);
@@ -439,7 +459,7 @@ function ConsoleDrawer({ file, page, onClose }: { file: PreviewFile; page: Brows
 
   useEffect(() => {
     let live = true;
-    browserLogs()
+    browserLogs(file)
       .then((l) => live && setLogs(l))
       .catch(() => {});
     return () => {
@@ -461,7 +481,7 @@ function ConsoleDrawer({ file, page, onClose }: { file: PreviewFile; page: Brows
           </button>
         </div>
         <span className="hint">Since the page loaded</span>
-        <button className="link-btn" onClick={() => void clearBrowserLogs().then(() => setLogs([]))}>
+        <button className="link-btn" onClick={() => void clearBrowserLogs(file).then(() => setLogs([]))}>
           Clear
         </button>
         <button className="icon-btn" onClick={onClose} aria-label="Close console" title="Close">
@@ -512,7 +532,7 @@ function ConsoleDrawer({ file, page, onClose }: { file: PreviewFile; page: Brows
             if (!agent) return;
             setBusy(true);
             try {
-              await sendErrors(agent, warnings);
+              await sendErrors(file, agent, warnings);
             } finally {
               setBusy(false);
             }

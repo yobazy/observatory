@@ -138,7 +138,7 @@ export function PdfView({ file, rev }: { file: PreviewFile; rev: number }) {
   // keeps your place.
   useEffect(() => {
     let stale = false;
-    readBytes(file.path)
+    readBytes(file.path, file.machine)
       .then(openPdf)
       .then(async ({ lib, doc, close }) => {
         const pages = await Promise.all(Array.from({ length: doc.numPages }, (_, i) => doc.getPage(i + 1))).catch((e) => {
@@ -157,7 +157,7 @@ export function PdfView({ file, rev }: { file: PreviewFile; rev: number }) {
     return () => {
       stale = true;
     };
-  }, [file.path, rev]);
+  }, [file.path, file.machine, rev]);
   useEffect(() => opened?.close, [opened]);
 
   useEffect(() => {

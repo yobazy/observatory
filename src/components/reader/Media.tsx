@@ -7,7 +7,8 @@ import { openInApp } from "../../nebula/openInApp";
 import { VOLUME_EVENT, fixInfiniteDuration, keepPlace, keepVolume, placeOf, resumeAt, volumeOf } from "../../nebula/mediaPlace";
 import { githubLine, previewFor, previewable, type LinkPreview } from "../../nebula/linkPreview";
 import { baseName, describe, openPreview, previewUrl } from "../../nebula/preview";
-import { useShowable } from "../ReaderAttach";
+import { resolve } from "../../nebula/termpaths";
+import { useShowable, type Showable } from "../ReaderAttach";
 import { Where } from "./Md";
 
 /** Open `front` in the preview with the rest of `all` beside it, in order;
@@ -15,28 +16,41 @@ import { Where } from "./Md";
  *  thread's pictures (Where.gallery), ← and → step across every reply's.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/media/images/gallery/NativeChatImageGallery.tsx */
-async function openGallery(all: string[], from: string, front: string) {
-  const there = await Promise.all(all.map((p) => describe(p).then(() => p, () => null)));
-  const shown = there.filter((p): p is string => !!p);
+export async function openGallery(all: string[], from: string, root: string, front: string) {
+  const abs = await resolve(all, root || null);
+  const there = await Promise.all(all.map((p, i) => describe(p.startsWith("/") ? p : (abs[i] ?? p), from).then((f) => f.path, () => null)));
+  const shown = [...new Set(there.filter((p): p is string => !!p))];
   void openPreview(shown.includes(front) ? shown : [front], from, front);
 }
 
 /** The images a reply names, shown in it; a click opens every picture in
  *  the thread in the preview, that one in front, for ← and → to step
- *  through. */
-export function Pictures({ paths, from, pair = null }: { paths: string[]; from: string; pair?: [string, string] | null }) {
-  const ready = useShowable(paths);
-  const gallery = useContext(Where).gallery ?? [];
-  const open = (p: string) => void openGallery(gallery.includes(p) ? gallery : ready, from, p);
+ *  through. `small`: beside an option, or in Decisions' list. */
+export function Pictures({
+  paths,
+  from,
+  pair = null,
+  small = false,
+}: {
+  paths: string[];
+  from: string;
+  pair?: [string, string] | null;
+  small?: boolean;
+}) {
+  const { gallery = [], root } = useContext(Where);
+  const ready = useShowable(paths, from, root || null);
   if (!ready.length) return null;
+  const open = (p: Showable) => void openGallery(gallery.includes(p.path) ? gallery : ready.map((r) => r.path), from, root, p.file.path);
+  const src = ({ file }: Showable) => previewUrl(file.path, 0, false, file.machine);
   // Before and after side by side, at the same size, to compare.
-  if (pair && pair.every((p) => ready.includes(p)))
+  const two = pair?.map((p) => ready.find((r) => r.path === p));
+  if (two?.every((p) => !!p))
     return (
       <div className="rd-pics is-pair">
-        {pair.map((p, i) => (
-          <figure key={p}>
-            <button className="rd-pic" onClick={() => open(p)} title={`Open ${p}`}>
-              <img src={previewUrl(p)} alt={i ? "After" : "Before"} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+        {two.map((p, i) => (
+          <figure key={p!.path}>
+            <button className="rd-pic" onClick={() => open(p!)} title={`Open ${p!.path}`}>
+              <img src={src(p!)} alt={i ? "After" : "Before"} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
             </button>
             <figcaption>{i ? "After" : "Before"}</figcaption>
           </figure>
@@ -44,10 +58,10 @@ export function Pictures({ paths, from, pair = null }: { paths: string[]; from: 
       </div>
     );
   return (
-    <div className="rd-pics">
+    <div className={`rd-pics${small ? " is-small" : ""}`}>
       {ready.map((p) => (
-        <button key={p} className="rd-pic" onClick={() => open(p)} title={`Open ${p}`}>
-          <img src={previewUrl(p)} alt="" onError={(e) => (e.currentTarget.closest(".rd-pic") as HTMLElement).remove()} />
+        <button key={p.path} className="rd-pic" onClick={() => open(p)} title={`Open ${p.path}`}>
+          <img src={src(p)} alt={baseName(p.path)} onError={(e) => (e.currentTarget.closest(".rd-pic") as HTMLElement).remove()} />
         </button>
       ))}
     </div>
@@ -60,7 +74,7 @@ export function Pictures({ paths, from, pair = null }: { paths: string[]; from: 
  *  that won't play offers your default app instead.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/editor/document-media/MediaViewer.tsx */
-function ThreadVideo({ path }: { path: string }) {
+function ThreadVideo({ path, machine }: { path: string; machine?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -102,7 +116,7 @@ function ThreadVideo({ path }: { path: string }) {
     v.addEventListener("loadedmetadata", onMeta, { once: true });
     v.addEventListener("pause", save);
     v.addEventListener("ratechange", save);
-    v.src = previewUrl(path);
+    v.src = previewUrl(path, 0, false, machine);
     return () => {
       stopFixing();
       save();
@@ -116,14 +130,16 @@ function ThreadVideo({ path }: { path: string }) {
       v.removeAttribute("src");
       v.load();
     };
-  }, [path]);
+  }, [path, machine]);
   if (failed)
     return (
       <p className="rd-video-failed" role="alert">
-        This video won't play here.{" "}
-        <button className="link-btn" onClick={() => void openInApp(path)}>
-          Open in default app
-        </button>
+        This video won't play here{machine ? `: it's on ${machine}, at ${path}.` : ". "}
+        {!machine && (
+          <button className="link-btn" onClick={() => void openInApp(path)}>
+            Open in default app
+          </button>
+        )}
       </p>
     );
   return <video ref={ref} controls playsInline preload="metadata" aria-label={baseName(path)} onError={() => setFailed(true)} />;
@@ -132,25 +148,16 @@ function ThreadVideo({ path }: { path: string }) {
 /** The videos a reply names, ready to play in it; Open puts one in the
  *  preview, bigger. */
 export function Videos({ paths, from }: { paths: string[]; from: string }) {
-  const [ready, setReady] = useState<string[]>([]);
-  useEffect(() => {
-    let live = true;
-    void Promise.all(paths.map((p) => describe(p).then(() => p, () => null))).then((got) => {
-      if (live) setReady(got.filter((p): p is string => !!p));
-    });
-    return () => {
-      live = false;
-    };
-  }, [paths.join("\n")]);
+  const ready = useShowable(paths, from);
   if (!ready.length) return null;
   return (
     <div className="rd-pics">
-      {ready.map((p) => (
-        <figure key={p} className="rd-video">
-          <ThreadVideo path={p} />
+      {ready.map(({ path, file }) => (
+        <figure key={path} className="rd-video">
+          <ThreadVideo path={file.path} machine={file.machine} />
           <figcaption>
-            <span title={p}>{baseName(p)}</span>
-            <button className="btn btn-sm" onClick={() => void openPreview([p], from)} title="Open in the preview">
+            <span title={path}>{baseName(path)}</span>
+            <button className="btn btn-sm" onClick={() => void openPreview([file.path], from)} title="Open in the preview">
               Open
             </button>
           </figcaption>

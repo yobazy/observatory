@@ -136,6 +136,7 @@ test('a code span that is only a path reads as that path', async () => {
   assert.equal(pathInCode('src/cart/sync.ts'), 'src/cart/sync.ts');
   assert.equal(pathInCode('src/cart/sync.ts:42'), 'src/cart/sync.ts');
   assert.equal(pathInCode('~/notes/plan.md:3:1'), '~/notes/plan.md');
+  assert.equal(pathInCode('/home/me/vault/Garden Notes/Order list - draft.png'), '/home/me/vault/Garden Notes/Order list - draft.png');
   assert.equal(pathInCode('Promise.all'), null);
   assert.equal(pathInCode('npm run build'), null);
   assert.equal(pathInCode('cat src/a.ts'), null);

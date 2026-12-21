@@ -23,7 +23,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { machineList, peersText, type Peer } from "./machines";
 import { savePrefs } from "./theme";
 import { placeSnapshot, type HubLink } from "./remote";
-import { routeIndex, routeOf, type RouteIndex } from "./remoteRoute";
+import { machineOfPath, routeIndex, routeOf, type RouteIndex } from "./remoteRoute";
 import { routeInvokes } from "./routedCore";
 import type { PortReach } from "./serving";
 import type { LinkState, PtyChunk, ServerEvent } from "./types";
@@ -195,13 +195,21 @@ function toHub(machine: string, cmd: string, args: unknown): Promise<unknown> {
   return hub.socket.invoke(cmd, args as Record<string, unknown>);
 }
 
-/** Where each command goes, from what the store knows now. */
-function route(cmd: string, args: unknown): Promise<unknown> | null {
-  if (pinned) return toHub(pinned, cmd, args);
+/** What the store knows now, as routes. */
+function routes(): RouteIndex {
   const s = getState();
   const from = [s.machineOf, s.projects, s.worktrees, s.agents];
   if (!index || index.from.some((x, i) => x !== from[i])) index = { from, index: routeIndex(s) };
-  const r = routeOf(cmd, args as Record<string, unknown> | undefined, index.index);
+  return index.index;
+}
+
+/** The machine `path` is in a checkout of; null for this Mac, or none. */
+export const machineAt = (path: string): string | null => machineOfPath(path, routes());
+
+/** Where each command goes, from what the store knows now. */
+function route(cmd: string, args: unknown): Promise<unknown> | null {
+  if (pinned) return toHub(pinned, cmd, args);
+  const r = routeOf(cmd, args as Record<string, unknown> | undefined, routes());
   if (!r) return null;
   if ("refuse" in r) return Promise.reject(r.refuse);
   return toHub(r.machine, cmd, args);

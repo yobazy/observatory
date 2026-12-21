@@ -43,3 +43,6 @@ latest.json
 # The impeccable design skill's config and cache
 .impeccable/
 dist-web
+
+# The hooks nebula writes into each checkout, different on every machine.
+.claude/settings.local.json
