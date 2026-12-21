@@ -319,6 +319,14 @@ export async function toggleActive(agent: Agent) {
   flash(on ? `Marked ${agent.name} active` : `${agent.name} is no longer marked active`);
 }
 
+/** ⇧-click on a thread's row marks it active, or clears the mark, without
+ *  opening it. Says if the click was that; ⇧⌘ picks a run instead (Sessions.tsx). */
+export function activeClick(e: { shiftKey: boolean; metaKey: boolean }, agent: Agent): boolean {
+  if (!e.shiftKey || e.metaKey || agent.archived) return false;
+  void toggleActive(agent);
+  return true;
+}
+
 export function isFollowUp(s: State, agentId: string): boolean {
   return s.prefs.followUps?.[agentId] !== undefined;
 }
