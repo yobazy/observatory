@@ -9,7 +9,7 @@ vi.mock("react-native", () => ({
 }));
 
 const { items } = await import("./stubs/secureStore");
-const { LOOKS, paletteOf } = await import("@shared/nebula/palettes");
+const { LOOKS, paletteOf, contrast } = await import("@shared/nebula/palettes");
 
 /** theme.ts as a fresh launch with `stored` in the keychain sees it. */
 async function launch(stored: Record<string, string>) {
@@ -37,9 +37,9 @@ test("a stored theme and appearance come back at launch", async () => {
   expect(t.SHADE).toBe("light");
   expect(t.isLight).toBe(true);
   const p = paletteOf("moss", "light");
-  expect(t.C).toMatchObject({ night: p.night, panel: p.panel, text: p.text, accent: p.accent, bubble: p.bubble });
-  // Status follows the shade, the same in every theme.
-  expect(t.C).toMatchObject({ waiting: "#b5482c", running: "#4a5fc4", done: "#1d7a57", error: "#b8365f", amber: "#96600a" });
+  expect(t.C).toMatchObject({ night: p.night, panel: p.panel, text: p.text, bubble: p.bubble });
+  expect(t.C.accent).not.toBe(p.accent);
+  expect(t.C.waiting).toBe("#a5442a");
   expect(t.C.accentInk).toBe("#ffffff");
 });
 
@@ -75,4 +75,19 @@ test("every theme in every shade has every color the app draws with", async () =
       expect(Object.keys(c).sort()).toEqual(keys);
       for (const v of Object.values(c)) expect(v).toMatch(/^(#[0-9a-f]{6}|rgba\(.+\))$/);
     }
+});
+
+test("normal text meets AA on each mobile surface and filled actions", async () => {
+  const { colorsFor } = await launch({});
+  for (const look of LOOKS) {
+    for (const shade of ["dark", "black", "light"] as const) {
+      const c = colorsFor(look.id, shade);
+      for (const bg of [c.night, c.panel, c.raised, c.press, c.bubble]) {
+        for (const fg of [c.text, c.muted, c.faint, c.accent, c.waiting, c.running, c.idle, c.done, c.error, c.amber]) {
+          expect(contrast(fg, bg), `${look.id} ${shade} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      for (const fill of [c.accent, c.waiting]) expect(contrast(c.accentInk, fill)).toBeGreaterThanOrEqual(4.5);
+    }
+  }
 });

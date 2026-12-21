@@ -21,7 +21,8 @@ export function Press({ style, pop, scaleTo = PRESS_SCALE, onPressIn, onPressOut
   const s = useRef(new Animated.Value(1)).current;
   const was = useRef(pop);
   useEffect(() => {
-    if (pop && !was.current && !still) {
+    if (still) s.setValue(1);
+    else if (pop && !was.current) {
       s.setValue(POP_SCALE);
       Animated.spring(s, { toValue: 1, ...SPRING.pop, useNativeDriver: native }).start();
     }
@@ -50,7 +51,8 @@ export function Pop({ on, from = 0.82, children }: { on: boolean; from?: number;
   const s = useRef(new Animated.Value(1)).current;
   const was = useRef(on);
   useEffect(() => {
-    if (on && !was.current && !still) {
+    if (still) s.setValue(1);
+    else if (on && !was.current) {
       s.setValue(from);
       Animated.spring(s, { toValue: 1, ...SPRING.pop, useNativeDriver: native }).start();
     }
@@ -149,7 +151,8 @@ export function Breathe({ on, children }: { on: boolean; children: ReactNode }) 
   const still = useReduceMotion();
   const s = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    if (!on || still) {
+    if (still) return s.setValue(1);
+    if (!on) {
       Animated.timing(s, { toValue: 1, duration: DUR.quick, useNativeDriver: native }).start();
       return;
     }

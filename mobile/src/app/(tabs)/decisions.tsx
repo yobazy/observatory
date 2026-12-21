@@ -47,7 +47,7 @@ import { WhereFilter } from "@/components/WhereFilter";
 import { listStyles } from "@/components/ProjectList";
 import { layoutNext, useLayoutOnChange } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
-import { C, R, SLOP, T, TAP } from "@/theme";
+import { C, LH, R, SLOP, T, TAP } from "@/theme";
 
 /** While the tab is open, the waits' ages move on this often. */
 const AGES_MS = 60_000;
@@ -227,7 +227,9 @@ export default function Decisions() {
             </View>
           ) : ready || !hosts.length ? (
             <View style={styles.calm} accessible accessibilityLabel="Nothing waiting on you">
-              <TaskGlyph why="done" status="finished" size={28} />
+              <View style={styles.done}>
+                <TaskGlyph why="done" status="finished" size={32} />
+              </View>
               <Text style={styles.calmTitle}>Nothing waiting on you</Text>
             </View>
           ) : (
@@ -307,6 +309,7 @@ const styles = StyleSheet.create({
   olderShow: { color: C.accent, fontSize: T.small, fontWeight: "600" },
   dayBtn: { alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 14 },
   dayText: { color: C.accent, fontSize: T.small, fontWeight: "600" },
-  calm: { paddingTop: 40, alignItems: "center", gap: 6, paddingHorizontal: 24 },
-  calmTitle: { color: C.muted, fontSize: T.label, fontWeight: "600" },
+  done: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.panel, alignItems: "center", justifyContent: "center" },
+  calm: { paddingTop: 80, alignItems: "center", gap: 16, paddingHorizontal: 24 },
+  calmTitle: { color: C.text, fontSize: T.heading, lineHeight: LH.heading, textAlign: "center", fontWeight: "700" },
 });
