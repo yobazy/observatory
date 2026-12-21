@@ -56,6 +56,16 @@ fn dir() -> PathBuf {
         .unwrap_or_else(|| crate::scope_guard::home().join(".config/observatory/team"))
 }
 
+/// The threads with mail they haven't read (autoclean/ leaves those be).
+pub(crate) fn unread_for() -> Result<Vec<String>, String> {
+    let dir = dir();
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mail = store::Store::open(&dir)?.unread()?;
+    Ok(mail.into_iter().map(|m| m.to).collect())
+}
+
 fn on() -> bool {
     crate::settings::read_desktop_prefs()
         .get(PREF)

@@ -143,6 +143,8 @@ test('each section counts its own changed rows', () => {
 test('every hand-written row that holds a value has a default; the rest are actions and lists', () => {
   const without = HAND_ROWS.filter((e) => resetFor(D, e.id, ctx()) === null).map((e) => e.id);
   assert.deepEqual(without, [
+    // Merged worktrees cleaning up (S160): kept by each machine (autoclean/store.rs).
+    'autoclean',
     'cleanup-list',
     'launch-table',
     'agent-cli-check-now',

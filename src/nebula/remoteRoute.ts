@@ -114,7 +114,7 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
     return out;
   }
   // The last check before a worktree is removed (cleanup.rs): it's asked
-  // where the worktree is. `roots`, the folder the worktrees are in, is
+  // where the worktree is. `roots`, the folder it's in, is
   // inside no checkout, which would keep the check on this Mac.
   if (cmd === "cleanup_check") {
     byPath(args.path);

@@ -1,6 +1,7 @@
 // A project's work for its lead's desk (S149), from the app's state: what's
 // in hand, what's stalled or left over (deskLeft.ts), and the line of facts.
 // DeskWork.tsx draws it.
+import { keptWhy } from "./autocleanNote";
 import { leftRows, type LeftRow } from "./deskLeft";
 import type { Stage, StageCard } from "./stages";
 import { cardsOf } from "./stagesNow";
@@ -61,7 +62,7 @@ export function workOf(s: State, projectId: string, now: number): Work {
   // A merged one gives way to Left over once the app's own clean up has had
   // its turn, and a branch whose thread was cut off to Stalled.
   const inHand = rows.filter((r) => r.lane !== "merged").map((r) => (r.card ? r.card.worktree : r.agent!.worktree_id));
-  const left = leftRows({ worktrees: trees, threads: threadAgents(s), git: s.git, prs: s.prs, shown: new Set(inHand), reachable: (id) => reachable(s, id), now });
+  const left = leftRows({ worktrees: trees, threads: threadAgents(s), git: s.git, prs: s.prs, shown: new Set(inHand), reachable: (id) => reachable(s, id), kept: (id) => keptWhy(s, id), now });
   const taken = new Set(left.map((l) => l.worktree));
   const kept = rows.filter((r) => !r.card || !taken.has(r.card.worktree) || r.lane === "needs" || r.lane === "unread" || r.lane === "working");
   rows.splice(0, rows.length, ...kept);

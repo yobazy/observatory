@@ -21,6 +21,7 @@ import { useCheckInRunner } from "./nebula/checkinRunner";
 import { useReminderRunner } from "./nebula/reminderRunner";
 import { usePermissionsSync } from "./nebula/permissionsRunner";
 import { useScopesSync } from "./nebula/scopesRunner";
+import { useAutocleanRunner } from "./nebula/autocleanNote";
 import { useSweepRunner } from "./nebula/sweepRunner";
 import { useProjectFieldsSync } from "./nebula/projectFieldsRunner";
 import { IS_WEB } from "./web/platform";
@@ -28,6 +29,7 @@ import { IS_WEB } from "./web/platform";
 /** Mount once, in App. IS_WEB is fixed at build time, so the hooks are
  *  called the same way on every render. */
 export function useBrain() {
+  useAutocleanRunner();
   if (IS_WEB) return;
   usePushAfterTurn();
   useBatchRunner();
