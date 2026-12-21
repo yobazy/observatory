@@ -228,7 +228,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   `⌘F` finds in the thread, and an outline down the side has one dot per turn. A long thread stays
   quick: a new read redraws only what changed. A thread that can't be read says why, with
   **Retry** (what was already read stays on screen, with a note); one with no conversation or whose
-  log has gone says that. What you type in the reply box is kept on this device, so a restart or a
+  log has gone says that. When a Codex thread starts a new conversation as it opens again, Read moves
+  to that one. What you type in the reply box is kept on this device, so a restart or a
   crash doesn't lose it; once sent, it's gone.
 - **Detail** in Settings › Reading & previews, or the thread's **…**, sets what opens.
   **Normal** folds the work. **Thinking** opens recorded thinking too. **Verbose** opens each
