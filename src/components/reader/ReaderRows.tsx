@@ -12,11 +12,12 @@ import type { Subagent } from "../../nebula/subagents";
 import type { TCompaction } from "../../nebula/contextGauge";
 import type { ReadOpens } from "../../nebula/readDetail";
 import { fullTime } from "../../nebula/readerTurns";
+import { picturesIn } from "../../nebula/drafts";
 import { Stamp, TimeDivider, WorkedFor } from "../ReaderTime";
 import { Seen as SeenNote } from "../ReaderArrival";
 import { Compacted } from "../HealthParts";
 import { Md } from "./Md";
-import { SentBody } from "./SentBody";
+import { Pictures } from "./Media";
 import { Reply, Revealed, type CheckInView, type Ship } from "./Cards";
 import { Steps, Thought } from "./Steps";
 import { TurnFiles } from "./Diffs";
@@ -196,7 +197,8 @@ function YouRow({ entry: e, agentId, fresh, bubbles, glide, seen, seenSince, wor
   return (
     <>
       <div data-n={e.n} data-glide={glide} className={`rd-you${fresh && !glide ? " is-new" : ""}`} title={bubbles ? fullTime(e.at) : undefined}>
-        <SentBody text={e.text} from={agentId} />
+        {e.text}
+        <Pictures paths={picturesIn(e.text).map((p) => p.path)} from={agentId} />
         <MessageTools entry={e} agentId={agentId} mine onReply={() => act.quote(e)} onSaveNote={() => act.saveNote(e.text)} />
       </div>
       {!bubbles && <Stamp at={e.at} className="rd-time rd-you-time" />}

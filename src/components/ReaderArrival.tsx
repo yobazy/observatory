@@ -1,7 +1,7 @@
 // How a reply arrives in the Read view (S102): the working line, which with
 // chat bubbles on is a pill whose word changes in place, and the round Stop
 // that stands in for Send while the turn runs. arrival.ts says which phase.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { pillTime, type Arrival } from "../nebula/arrival";
 import { flash } from "../nebula/store";
 import { stopTurn } from "../nebula/actions";
@@ -14,7 +14,6 @@ import "./arrival.css";
 /** The system's Reduce motion, kept up to date (one hook for the app). */
 export { reducedMotion, useReducedMotion } from "../nebula/reducedMotion";
 import { useNow } from "./reader/useNow";
-import { SentBody } from "./reader/SentBody";
 
 /** The phone web view (S103), which moves its chat itself (S110,
  *  src/web/chatMotion.ts): the desktop's motion stands down there. */
@@ -64,11 +63,12 @@ export function Seen({ show, since }: { show: boolean; since: number | null }) {
 }
 
 /** Your message on its way, until the thread's own copy of it shows up. */
-export function Sending(props: { glide: string; text: string; sent: boolean; agent: Agent }) {
+export function Sending(props: { glide: string; text: string; sent: boolean; agent: Agent; children: ReactNode }) {
   const { agent } = props;
   return (
     <div className="rd-you is-sending" data-glide={props.glide}>
-      <SentBody text={props.text} from={agent.id} />
+      {props.text}
+      {props.children}
       <span className="rd-queued-bar" role="status">
         <span>{!props.sent ? (agent.alive ? "Sending…" : `Waking ${agent.name} to send it…`) : `Sent. ${agent.name} is picking it up`}</span>
       </span>
