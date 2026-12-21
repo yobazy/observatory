@@ -78,6 +78,9 @@ fn only_plain_ids_are_noted() {
         std::fs::read_to_string(dir.join("01MA6JVG")).unwrap(),
         "01a2-9142"
     );
+    assert_eq!(noted(&dir, "01MA6JVG").as_deref(), Some("01a2-9142"));
+    assert_eq!(noted(&dir, "01OTHER"), None);
+    assert_eq!(noted(&dir, "../found/01MA6JVG"), None);
     assert!(note(&dir, "../up", "x").is_err());
     assert!(note(&dir, "a", "x y").is_err());
     assert!(note(&dir, "", "x").is_err());

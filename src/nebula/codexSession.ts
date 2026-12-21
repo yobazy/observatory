@@ -23,6 +23,12 @@ export function needsSession(a: Agent): boolean {
   return a.kind === "codex" && !a.session_id && !a.archived && !found.has(a.id);
 }
 
+/** A running Codex thread whose id came from its log: opened again after a
+ *  sleep it's a new Codex, with a new log, so the look is taken again. */
+export function mayHaveMoved(a: Agent): boolean {
+  return a.alive && !a.archived && a.kind === "codex" && !!a.session_id && found.get(a.id) === a.session_id;
+}
+
 /** Its log was found: the thread reads as having this session. */
 export function sessionFound(agentId: string, session: string) {
   found.set(agentId, session);
