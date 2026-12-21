@@ -154,3 +154,29 @@ pub fn change<T>(path: &Path, f: impl FnOnce(&mut Store) -> T) -> Result<T, Stri
         Ok(out)
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_page_that_held_nothing_is_forgotten_after_a_day() {
+        const NOW: i64 = 1_800_000_000_000;
+        let day = 24 * 60 * 60_000;
+        let note = |client: &str, desktop, holds, at| Note {
+            client: client.into(),
+            desktop,
+            holds,
+            at,
+            ..Note::default()
+        };
+        let mut s = Store::default();
+        s.noted(note("window", false, vec![], NOW - day));
+        s.noted(note("phone", false, vec![Hold::default()], NOW - day));
+        s.noted(note("mac", true, vec![], NOW - day));
+        s.noted(note("page", false, vec![], NOW - 1));
+        s.noted(note("page", false, vec![], NOW));
+        let left: Vec<_> = s.notes.iter().map(|n| n.client.as_str()).collect();
+        assert_eq!(left, ["phone", "mac", "page"]);
+    }
+}

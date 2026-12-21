@@ -3,9 +3,10 @@
 //! worktree's threads before git gets to refuse, so git is asked first, once
 //! the threads are archived and nothing writes there any more.
 
-use super::reply::{open_question, Word};
+use super::reply::open_question;
 use super::rules::{self, Thread, Tree};
 use super::store::{self, Gone, Hold, Kept, Pending, Removed, Script, Store};
+use super::word::Word;
 use crate::health::lease::Lease;
 use std::path::Path;
 

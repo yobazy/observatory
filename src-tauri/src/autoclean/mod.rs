@@ -6,7 +6,7 @@
 //! Each machine cleans its own. `observatory serve` and the desktop app both
 //! run the watcher (watch.rs), and only the holder of the `autoclean` lease
 //! (health/lease.rs) acts, so pc's go with the Mac closed. rules.rs judges by
-//! the threads, checks.rs by git, reply.rs by what each thread last said, and
+//! the threads, checks.rs by git, reply.rs by what each thread last said (word.rs), and
 //! run.rs asks them in order and does the removal. What the apps alone know
 //! (pins, drafts, queued messages) they send here (`autoclean_note`), and it's
 //! kept in one file (store.rs) with the switch and the log.
@@ -17,6 +17,7 @@ mod rules;
 mod run;
 mod store;
 pub mod watch;
+mod word;
 
 #[cfg(test)]
 mod checks_tests;

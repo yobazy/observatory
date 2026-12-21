@@ -2,10 +2,10 @@
 //! (schedules/watch.rs), and once a minute, while this process holds the
 //! machine's `autoclean` lease, one look over its worktrees (run.rs).
 
-use super::reply::{last_word, Word};
 use super::rules::{Thread, Tree};
 use super::run::{tick, Landed, Machine};
 use super::store::{Hold, Script};
+use super::word::{last_word, Word};
 use super::{checks, dir, file, key, LEASE};
 use crate::daemon::{self, DaemonState, Sink};
 use crate::health::lease::{Lease, Role};

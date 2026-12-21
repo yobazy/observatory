@@ -3,7 +3,6 @@
 // The machine keeps the switch and does the work (src-tauri autoclean/).
 import { useEffect, useState } from "react";
 import { readAutoclean, setAutoclean, useAutoclean, type AutocleanState } from "../nebula/autocleanNote";
-import { doneWith } from "../nebula/deskLeft";
 import { relativeTime } from "../nebula/status";
 import { useAppState } from "../nebula/store";
 import { More, Setting, Switch } from "./SettingsKit";
@@ -14,10 +13,13 @@ const RUNS = {
 };
 
 function MachineRow({ name, machine, s }: { name: string; machine: string; s: AutocleanState }) {
-  const { git, prs } = useAppState();
+  const { prs } = useAppState();
   const [open, setOpen] = useState(false);
-  // Only the ones whose work is done with: the rest are simply in use.
-  const stays = s.kept.filter((k) => doneWith(git[k.worktree], prs[k.worktree]));
+  // Only the ones whose pull request merged: the rest are simply in use.
+  const stays = s.kept.filter((k) => {
+    const pr = prs[k.worktree];
+    return pr?.kind === "found" && pr.pr.state === "merged";
+  });
   const some = s.log.length + stays.length > 0;
   const id = `set-autoclean-${machine || "here"}`;
   return (

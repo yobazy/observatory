@@ -2,10 +2,10 @@
 //! nebula, git, GitHub and the logs (run.rs): the order things go in, and
 //! what happens when something changes, or nebula goes away, halfway.
 
-use super::reply::Word;
 use super::rules::{holds, stays, Thread, Tree};
 use super::run::{tick, Landed, Machine};
 use super::store::{self, Hold, Note, Script};
+use super::word::Word;
 use crate::health::lease::{Lease, Role};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -168,26 +168,6 @@ fn a_pin_outlives_its_app_and_an_open_thread_doesnt() {
     assert_eq!(holds(&[note(NOW - MIN)], &[], NOW).len(), 2);
     let days_later = holds(&[note(NOW - 5000 * MIN)], &[], NOW);
     assert_eq!(days_later, vec![hold("a1", "pinned")]);
-}
-
-#[test]
-fn only_a_page_that_held_nothing_is_forgotten_after_a_day() {
-    let day = 24 * 60 * MIN;
-    let note = |client: &str, desktop, holds, at| Note {
-        client: client.into(),
-        desktop,
-        holds,
-        at,
-        ..Note::default()
-    };
-    let mut s = Store::default();
-    s.noted(note("window", false, vec![], NOW - day));
-    s.noted(note("phone", false, vec![hold("a1", "draft")], NOW - day));
-    s.noted(note("mac", true, vec![], NOW - day));
-    s.noted(note("page", false, vec![], NOW - MIN));
-    s.noted(note("page", false, vec![], NOW));
-    let left: Vec<_> = s.notes.iter().map(|n| n.client.as_str()).collect();
-    assert_eq!(left, ["phone", "mac", "page"]);
 }
 
 /// A machine of one worktree, which does what it's told and says in what order.

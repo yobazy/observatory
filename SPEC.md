@@ -2367,6 +2367,6 @@ Acceptance criteria:
 - Given a commit made after the check and before the removal, then nothing is removed and the threads come back (unit test).
 - Given two copies of the app, then one cleans (unit test). Given nebula goes away halfway, then the next look puts the threads back and starts over (unit test).
 - Given the main checkout, a worktree outside `<repo>-worktrees`, or the default branch, then it's never touched (unit tests on a real git repository).
-- Given Settings › Sessions, then each machine has its own switch, on unless turned off, with what went lately and why; a left-over worktree on a lead's desk says why it stays (screenshots).
+- Given Settings › Sessions, then each machine has its own switch, on unless turned off, with what went lately and why; a left-over worktree on a lead's desk says why it stays (screenshot of the setting, unit test of the desk).
 
 Status: in review

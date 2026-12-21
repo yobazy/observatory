@@ -1,6 +1,7 @@
-//! reply.rs: the end of a thread's log, and what still asks something.
+//! word.rs and reply.rs: the end of a thread's log, and what still asks something.
 
-use super::reply::{last_word, open_question, Word};
+use super::reply::open_question;
+use super::word::{last_word, Word};
 use serde_json::{json, Value};
 
 fn you(text: &str) -> Value {
