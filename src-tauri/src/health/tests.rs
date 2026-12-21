@@ -347,7 +347,8 @@ fn the_input_box_reads_empty_behind_its_faint_placeholder_and_full_with_a_draft(
     let working = "\x1b[2K\x1b[1A\x1b[2K✻ Thinking… (esc to interrupt)\r\n╭──────╮\r\n│ > \x1b[2mTry \"fix lint\"\x1b[22m │\r\n╰──────╯";
     let idle = format!("{working}\x1b[4A\x1b[J╭──────╮\r\n│ > \x1b[2mTry \"fix lint\"\x1b[22m   │\r\n╰──────╯\r\n  \x1b[2m? for shortcuts\x1b[0m");
     assert_eq!(prompt_state(idle.as_bytes()), Screen::Idle);
-    let draft = format!("{idle}\x1b[3A\x1b[2K│ > half a thou│");
+    // Up two rows from the hint under the box, to its input row.
+    let draft = format!("{idle}\x1b[2A\r\x1b[2K│ > half a thou│");
     assert_eq!(prompt_state(draft.as_bytes()), Screen::Draft);
     assert_eq!(prompt_state(b"$ ls\r\nREADME.md\r\n"), Screen::Unknown);
 }
