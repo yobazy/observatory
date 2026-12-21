@@ -30,3 +30,24 @@ Start with AA failures across the shared palette. Preserve hues and existing pas
 [After dark](ui-rounds/1-dark.webp) · [Light](ui-rounds/1-light.webp) · [Frames](ui-rounds/1-sheet.webp) · [Reduced](ui-rounds/1-still.webp)
 
 Typecheck and 389 tests passed after including Vite's types for shared desktop imports.
+
+## Round 2
+
+Start from [round 1](#round-1) after captures. Bring the blank Decisions view in line with Chat and make loading and recovery legible in Usage and Changes.
+
+| Area | Before | After | Evidence |
+|---|---|---|---|
+|Hierarchy and spacing|7|8|The Decisions check has a 64 pt disc and more top space.|
+|Typography|7|8|Failure titles, reasons and recovery cues now step from 16 to 15 to 14 pt.|
+|Colour and contrast|8|8|Notice uses tested text colours. Disabled settings are still dim.|
+|Consistency|7|8|Changes and Usage share a card, Every thread still uses inline warnings.|
+|Touch and gestures|7|7|Sheet grip remains 15 pt tall without a title.|
+|Empty/loading/error|6|8|Both failures explain pull to retry. Notifications still shows pending controls.|
+|Screen transitions|7|6|New reduced tab strip catches a blank frame between Tasks and Projects.|
+|Micro-interactions|7|7|Add responds on hold, no live send or arrival in this fixture.|
+|Animation quality|7|7|Sheet settles immediately under Reduce Motion, tabs still fade.|
+|Native polish|7|7|Clearer recovery, but the first tab switch visibly blinks.|
+
+Typecheck and 389 tests passed. [Tab switch](ui-rounds/2-tab.webp) · [Reduced](ui-rounds/2-quiet.webp)
+
+[After dark](ui-rounds/2-dark.webp) · [Light](ui-rounds/2-light.webp) · [Frames](ui-rounds/2-sheet.webp) · [Reduced](ui-rounds/2-still.webp)
