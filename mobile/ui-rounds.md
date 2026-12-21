@@ -51,3 +51,28 @@ Start from [round 1](#round-1) after captures. Bring the blank Decisions view in
 Typecheck and 389 tests passed. [Tab switch](ui-rounds/2-tab.webp) · [Reduced](ui-rounds/2-quiet.webp)
 
 [After dark](ui-rounds/2-dark.webp) · [Light](ui-rounds/2-light.webp) · [Frames](ui-rounds/2-sheet.webp) · [Reduced](ui-rounds/2-still.webp)
+
+## Round 3
+
+Start from [round 2](#round-2) after captures. Disable the tab transition under Reduce Motion, interrupt control springs when the preference changes and enlarge the drag target.
+
+| Area | Before | After | Evidence |
+|---|---|---|---|
+|Hierarchy and spacing|8|8|Sheet grip gains breathing room above its first row.|
+|Typography|8|8|Sheet title uses the note token. Large text wrapping remains untested.|
+|Colour and contrast|8|8|Grip uses faint ink instead of raised fill. No full AA audit of composited controls.|
+|Consistency|8|8|Badge and add button share visibility handling. Settings warnings still differ.|
+|Touch and gestures|7|8|Sheet drag area now spans at least 44 pt vertically. Native dismissal needs a device.|
+|Empty/loading/error|8|8|Recovery cues remain clear. First tab load has no placeholder.|
+|Screen transitions|6|7|Loaded tabs switch directly under Reduce Motion. First visit still shows blank frames.|
+|Micro-interactions|7|7|Press, pop and breathing reset on preference changes. Static transcript cannot verify sends, arrivals or live status feedback.|
+|Animation quality|7|8|Sheet settles, add button uses a clamped spring, reduced tabs skip the fade. No 60 fps measurement.|
+|Native polish|7|7|First visit blink and unverified keyboard, haptics and swipe feel limit confidence.|
+
+Typecheck and 389 tests passed. Expo exported the iOS bundle.
+
+[First tab switch](ui-rounds/3-tab.webp) · [Reduced](ui-rounds/3-quiet.webp) · [Repeat](ui-rounds/warm-tab.webp) · [Repeat reduced](ui-rounds/warm-quiet.webp)
+
+[After dark](ui-rounds/3-dark.webp) · [Light](ui-rounds/3-light.webp) · [Frames](ui-rounds/3-sheet.webp) · [Reduced](ui-rounds/3-still.webp)
+
+Stopped after three rounds at 7 for native polish and micro-interactions. A release build on an iPhone against a scripted mock conversation is needed to judge live feedback, frame pacing and gestures. The first-visit gap is visible in the web export. Lazy loading and data flow remain unchanged.
