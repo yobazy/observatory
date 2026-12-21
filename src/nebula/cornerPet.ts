@@ -20,6 +20,8 @@ export interface SaidLaunch {
 /** A model Codex offers (codex_models.rs), in Codex's own order, newest first. */
 export interface CodexModel {
   slug: string;
+  name?: string | null;
+  line?: string | null;
   efforts: string[];
 }
 
