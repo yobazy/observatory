@@ -198,6 +198,16 @@ impl Store {
         Ok(self.messages("WHERE id = ?1", [id])?.pop())
     }
 
+    /// The task `worker` was last started on.
+    pub fn task_for(&self, worker: &str) -> Res<Option<Message>> {
+        Ok(self
+            .messages(
+                "WHERE to_id = ?1 AND kind = 'task' ORDER BY id DESC LIMIT 1",
+                [worker],
+            )?
+            .pop())
+    }
+
     /// Take `to`'s unread mail, oldest first: two checks at once never both
     /// get a message.
     pub fn take(&self, to: &str, at: i64) -> Res<Vec<Message>> {

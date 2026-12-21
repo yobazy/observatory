@@ -196,6 +196,27 @@ impl<'a> Desk<'a> {
         Ok(to)
     }
 
+    /// The task this thread was started on, as it first came: for a thread
+    /// that lost it (a long session cut down to a summary), and for the
+    /// sandbox's stand-in CLI, which nebula hands no first prompt.
+    pub fn brief(&self) -> Res<String> {
+        let l = self
+            .store
+            .link(&self.me.id)?
+            .ok_or("No thread started this one, so it has no brief.")?;
+        let task = self
+            .store
+            .task_for(&self.me.id)?
+            .ok_or("Its task is no longer kept.")?;
+        let starter = self.person(&l.starter).cloned().unwrap_or(Person {
+            id: l.starter.clone(),
+            name: "a thread that's gone".into(),
+            ..Person::default()
+        });
+        let here = starter.worktree_id == self.me.worktree_id;
+        Ok(brief::task(&starter, here, &task.body, self.cmd))
+    }
+
     /// How deep a thread this one starts would be, when it may start one.
     pub fn may_start(&self) -> Res<i64> {
         let depth = self.store.link(&self.me.id)?.map_or(0, |l| l.depth) + 1;
@@ -206,14 +227,11 @@ impl<'a> Desk<'a> {
             );
         }
         let links = self.store.links()?;
-        // At work: not done, not archived, and its CLI hasn't quit.
+        // At work: not done, not told on as stopped, and still there.
         let open: Vec<&Link> = links
             .iter()
-            .filter(|l| l.done_at.is_none())
-            .filter(|l| {
-                self.person(&l.worker)
-                    .is_some_and(|p| !p.archived && p.status != "terminated")
-            })
+            .filter(|l| l.done_at.is_none() && l.stopped_at.is_none())
+            .filter(|l| self.person(&l.worker).is_some_and(|p| !p.archived))
             .collect();
         let mine = open.iter().filter(|l| l.starter == self.me.id).count();
         if mine >= MAX_OPEN {

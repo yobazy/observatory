@@ -208,6 +208,24 @@ fn done_tells_the_starter_once_and_word_from_it_reopens_the_job() {
 }
 
 #[test]
+fn a_started_thread_reads_its_brief_again_and_no_one_else_has_one() {
+    let t = Temp::new("brief");
+    let (store, people) = (Store::open(&t.0).unwrap(), crew());
+    assert_eq!(
+        desk(&store, &people, "cod").brief().unwrap_err(),
+        "No thread started this one, so it has no brief."
+    );
+    store.add_link("cod", "ann", 1, T).unwrap();
+    store
+        .add("ann", "cod", Kind::Task, "review the diff", None, T)
+        .unwrap();
+    let brief = desk(&store, &people, "cod").brief().unwrap();
+    assert!(brief.starts_with("You're working with another agent, \"Thread ann\" (Claude Code)"));
+    assert!(brief.ends_with("The task:\n\nreview the diff"));
+    assert!(brief.contains("`obs team done "));
+}
+
+#[test]
 fn two_threads_stop_at_thirty_messages_an_hour() {
     let t = Temp::new("rate");
     let (store, people) = (Store::open(&t.0).unwrap(), crew());
@@ -253,7 +271,7 @@ fn a_thread_starts_four_at_once_and_teammates_go_two_deep() {
 }
 
 #[test]
-fn a_whole_team_stops_at_eight_at_work_and_one_whose_cli_quit_frees_its_place() {
+fn a_whole_team_stops_at_eight_at_work_and_one_that_stopped_frees_its_place() {
     let t = Temp::new("team-cap");
     let store = Store::open(&t.0).unwrap();
     let mut people = crew();
@@ -272,7 +290,7 @@ fn a_whole_team_stops_at_eight_at_work_and_one_whose_cli_quit_frees_its_place() 
     );
     // Someone else's team is its own count.
     assert_eq!(desk(&store, &people, "far").may_start().unwrap(), 1);
-    people.iter_mut().find(|p| p.id == "w7").unwrap().status = "terminated".into();
+    store.set_stopped("w7", Some(T)).unwrap();
     assert_eq!(desk(&store, &people, "w2").may_start().unwrap(), 2);
 }
 

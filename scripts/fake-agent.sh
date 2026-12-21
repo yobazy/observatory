@@ -316,6 +316,25 @@ for c in (f"<command-name>{name}</command-name>\n<command-message>{name[1:]}</co
     keep*) verdict "$line" "🟠 Keep open: waiting on you" ;;
     # Work still going elsewhere, which the app checks in on (checkinRunner.ts).
     running*) verdict "$line" "🟠 Keep open: round 3 is running on \`pc\`." ;;
+    # Told it has mail from the agents it works with (team/): it reads it as a
+    # real agent is told to, answers a question with $FAKE_TEAM_ANSWER, and as
+    # a teammate with its answer in hand says it's done.
+    You\ have\ *team\ check)
+      hook UserPromptSubmit "mail"
+      team="${line##*Read with: }"; team="${team% check}"
+      echo "⏺ Bash($team check)"
+      said=$(bash_call "$team check")
+      printf '%s\n' "$said" | sed 's/^/  ⎿  /'
+      n=$(printf '%s\n' "$said" | sed -n 's/.* team reply \([0-9][0-9]*\) .*/\1/p' | head -1)
+      if [ -n "$n" ]; then
+        more=$(bash_call "$team reply $n \"${FAKE_TEAM_ANSWER:-yes, go ahead}\"")
+      elif [ -n "$TEAMMATE" ] && printf '%s\n' "$said" | grep -q '^--- \[[0-9]*\] Reply'; then
+        more=$(bash_call "$team done \"did it, with the answer: $(printf '%s\n' "$said" | sed -n 2p | tr -d '\"`$')\"")
+      else more=; fi
+      [ -n "$more" ] && echo "  ⎿  $more"
+      log_said "$line" "$said${more:+
+$more}"
+      hook Stop ;;
     # Anything else: a short turn, logged, that says what its @ paths held.
     *)
       hook UserPromptSubmit "$line"
@@ -327,9 +346,42 @@ for c in (f"<command-name>{name}</command-name>\n<command-message>{name[1:]}</co
       echo "done."; hook Stop ;;
   esac
 }
+# A teammate's brief (team/brief.rs), which ends on its task: "ask <question>"
+# asks the thread that started it and ends the turn, "quit" leaves without a
+# word, as a CLI that crashed does, "stall" ends the turn without saying it's
+# done, and anything else is done at once.
+team_task() { # $1 = the brief
+  local team task said
+  team=$(printf '%s\n' "$1" | sed -n 's/.*`\(.*\) team done .*/\1 team/p' | head -1)
+  task=$(printf '%s\n' "$1" | tail -1 | tr -d '\"`$')
+  TEAMMATE=1
+  hook UserPromptSubmit "a teammate's task"
+  echo "task from a teammate: $task"
+  log_prompt "$1"
+  case "$task" in
+    quit*) sleep 2; exit 0 ;;
+    stall*) said="Looked at it." ;;
+    ask\ *) echo "⏺ Bash($team ask starter …)"; said=$(bash_call "$team ask starter \"${task#ask }\"") ;;
+    *) sleep 2; echo "⏺ Bash($team done …)"; said=$(bash_call "$team done \"did: $task\"") ;;
+  esac
+  echo "  ⎿  $said"
+  log_turn_end "$said"
+  hook Stop
+}
 # A task it starts on: the prompts above work as tasks too, so scripts/drive
 # can start one without typing into a terminal.
+# nebula hands a stand-in CLI no first prompt, so with FAKE_TEAM set to the
+# observatory command (a sandbox that tries team/), a thread asks for the
+# brief a teammate would have been started with. One no thread started has
+# none, and waits at its prompt.
+if [ -z "$1" ] && [ -n "$FAKE_TEAM" ]; then
+  for _ in 1 2 3 4 5 6; do
+    sleep 1
+    brief=$(bash -c "$FAKE_TEAM team brief" 2>/dev/null) && { set -- "$brief"; break; }
+  done
+fi
 case "$1" in
+  "You're working with another agent"*) team_task "$1" ;;
   ask* | menu* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | codex* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '*) reply "$1" ;;
   ?*) hook UserPromptSubmit "$1"; echo "task: $1"; sleep 2; hook Stop ;;
 esac

@@ -553,7 +553,7 @@ impl TaskGuard<'_> {
 
     /// A session this thread talks to: allowed in its project and for the
     /// top lead, refused in another project, asked when it can't be placed.
-    fn talking(&self, sub: &str, target: Option<&String>, unknown_asks: bool) -> Verdict {
+    fn talking(&self, call: &str, target: Option<&String>, unknown_asks: bool) -> Verdict {
         let Some(target) = target else {
             return Verdict::Allow;
         };
@@ -570,8 +570,8 @@ impl TaskGuard<'_> {
             } else {
                 &other.project_name
             };
-            let why = format!("`nebula {sub} {t}` reaches a thread in {theirs}.");
-            return if sub == "read" {
+            let why = format!("`{call} {t}` reaches a thread in {theirs}.");
+            return if call.ends_with(" read") {
                 Verdict::Ask(self.leaving(why))
             } else {
                 Verdict::Deny(self.leaving(why))
@@ -597,9 +597,12 @@ impl TaskGuard<'_> {
                     _ => Verdict::Allow,
                 },
                 "ask" | "send" if calls::to_starter(&call) => Verdict::Allow,
-                "ask" => self.talking("ask", call.args.first(), true),
-                "send" => self.talking("send", call.args.first(), true),
-                "read" => self.talking("read", call.args.first(), false),
+                // As it was typed: `nebula send`, `observatory team send`.
+                sub @ ("ask" | "send" | "read") => self.talking(
+                    &format!("{} {sub}", call.via),
+                    call.args.first(),
+                    sub != "read",
+                ),
                 _ => Verdict::Allow,
             };
             if v != Verdict::Allow {

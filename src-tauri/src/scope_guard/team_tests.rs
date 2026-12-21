@@ -33,6 +33,14 @@ fn a_task_thread_works_with_others_in_its_own_project_only() {
     for no in ["send b1 hi", "ask --wait 60 b1 \"schema?\""] {
         assert!(is_deny(&run("t1", no)), "{no}");
     }
+    // The refusal names the command that was run.
+    let Verdict::Deny(why) = run("t1", "send b1 hi") else {
+        panic!("a send into another project is refused");
+    };
+    assert!(
+        why.contains("`observatory team send b1` reaches a thread in"),
+        "{why}"
+    );
 }
 
 #[test]

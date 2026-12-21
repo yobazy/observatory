@@ -21,12 +21,14 @@ pub const USAGE: &str = "Usage: observatory team start --kind claude|codex|curso
        observatory team reply <message number> \"<answer>\"
        observatory team check [--wait <seconds>]
        observatory team done \"<what you did>\"
+       observatory team brief
        observatory team list
 
 Works with other agents on this machine. <thread> is a thread's id or name, or
 starter for the one that started you. Give - in place of the text to read it
 from stdin, for text with quotes or backticks. Without --wait, ask returns at
-once: end your turn, and the answer wakes you.";
+once: end your turn, and the answer wakes you. brief prints the task another
+thread started you on again, with how to report back.";
 
 /// The longest `--wait`, seconds: a command that sits longer looks hung.
 const MAX_WAIT: u64 = 120;
@@ -60,6 +62,7 @@ pub enum Ask {
     Done {
         body: String,
     },
+    Brief,
     List,
 }
 
@@ -92,11 +95,11 @@ pub fn known_kind(kind: &str) -> Result<String, String> {
 pub fn parse(args: &[String]) -> Result<Ask, String> {
     let (cmd, rest) = args
         .split_first()
-        .ok_or("Say what to do: start, ask, send, reply, check, done or list.")?;
+        .ok_or("Say what to do: start, ask, send, reply, check, done, brief or list.")?;
     let takes: &[&str] = match cmd.as_str() {
         "start" => &["--kind", "--worktree", "--base", "--model", "--effort"],
         "ask" | "check" => &["--wait"],
-        "send" | "reply" | "done" | "list" => &[],
+        "send" | "reply" | "done" | "brief" | "list" => &[],
         other => return Err(format!("observatory team {other} isn't a command.")),
     };
     let mut flags: Vec<(String, String)> = Vec::new();
@@ -189,6 +192,7 @@ pub fn parse(args: &[String]) -> Result<Ask, String> {
         "done" => Ok(Ask::Done {
             body: words.join(" "),
         }),
+        "brief" => nothing(&words).map(|()| Ask::Brief),
         _ => nothing(&words).map(|()| Ask::List),
     }
 }
@@ -202,7 +206,7 @@ impl Ask {
             | Ask::Question { body: b, .. }
             | Ask::Reply { body: b, .. }
             | Ask::Done { body: b } => Some(b),
-            Ask::Check { .. } | Ask::List => None,
+            Ask::Check { .. } | Ask::Brief | Ask::List => None,
         }
     }
 }
@@ -391,6 +395,7 @@ async fn act(ask: Ask) -> Result<String, String> {
             log(&me.id, &to.id, traffic::Kind::Update, &body);
             Ok(format!("Told {}. End your turn now.", to.label()))
         }
+        Ask::Brief => desk.brief(),
         Ask::List => desk.list(),
     }
 }
