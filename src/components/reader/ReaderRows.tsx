@@ -4,6 +4,7 @@
 // divider, what it thought first, the files its turn changed). A row is
 // drawn again only when what it shows changed: a poll that adds to the last
 // run of steps redraws that run, not the six hundred entries above it.
+import { mailLine } from "../../nebula/team";
 import { createContext, memo, useContext, useMemo, useRef } from "react";
 import type { Entry } from "../../nebula/transcript";
 import type { EntryPlan } from "../../nebula/readerTodos";
@@ -193,6 +194,17 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
  *  marks, Seen, and the line its turn's work folds behind. */
 function YouRow({ entry: e, agentId, fresh, bubbles, glide, seen, seenSince, worked }: RowProps) {
   const act = useContext(Actions);
+  // Typed by Observatory, not by you (team.ts).
+  const told = mailLine(e.text);
+  if (told)
+    return (
+      <>
+        <p data-n={e.n} className={`rd-note${fresh ? " is-new" : ""}`}>
+          {told}
+        </p>
+        {worked && <WorkedFor line={worked.line} open={worked.open} onToggle={(open) => act.toggleTurn(e.n, open)} />}
+      </>
+    );
   return (
     <>
       <div data-n={e.n} data-glide={glide} className={`rd-you${fresh && !glide ? " is-new" : ""}`} title={bubbles ? fullTime(e.at) : undefined}>

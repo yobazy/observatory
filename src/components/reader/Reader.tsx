@@ -43,6 +43,7 @@ import { useTurnFiles } from "./Diffs";
 import { TurnRail, previewOf } from "./TurnRail";
 import { saveNote, useShip } from "./replyActions";
 import { OpenDecisions } from "./OpenDecisions";
+import { TeamRoster } from "./TeamRoster";
 import { SubagentSheet, useSheets } from "./Subagents";
 import { Actions, useActions, type RowProps } from "./ReaderRows";
 import { AboutSelection } from "./HoverTools";
@@ -512,6 +513,7 @@ export function Reader({
             <div className="rd-dock" ref={dockEl}>
               {ready && entries.length > 0 && <CatchUp hidden={waiting} agent={agent} entries={entries} queue={queue} turnEndedAt={turnEndedAt} />}
               {!waiting && docked && <DockedTodos todos={docked} />}
+              {!waiting && <TeamRoster agent={agent} />}
               {!waiting && dec.undecided.length > 0 && (
                 <OpenDecisions
                   open={dec.undecided}

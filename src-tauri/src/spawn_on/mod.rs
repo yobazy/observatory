@@ -116,7 +116,7 @@ fn token() -> Result<String, String> {
 /// text: an older one would open the app when asked for it.
 fn install_script(dir: &Path, exe: &Path) -> Result<(), String> {
     let text = format!(
-        "#!/bin/sh\n# Observatory's command for its threads: observatory spawn, machines, projects, and observatory heavy.\nexec {} \"$@\"\n",
+        "#!/bin/sh\n# Observatory's command for its threads: observatory team, spawn, machines, projects, and observatory heavy.\nexec {} \"$@\"\n",
         crate::scope_guard::quote(&exe.to_string_lossy())
     );
     put_script(&dir.join("observatory"), &text)
