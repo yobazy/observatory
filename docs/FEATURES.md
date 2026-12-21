@@ -164,7 +164,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   its usage limit, so it isn't offered, and a CLI with a thread at its limit right now is greyed
   out). One click starts it in the same worktree with the last turns, the whole transcript's
   path, and a request to check `git status` and say where things stopped before carrying on.
-  It's also in the thread's right-click menu and on stuck rows in the triage queue. The two
+  It's also on the limit card over the reply box, in the model menu under it (**Continue in
+  another agent**), in the thread's right-click menu and on stuck rows in the triage queue. The two
   threads then link to each other: "Continued in …" on the old one, "Continued from …" on the new.
 - **Hide either column** with `⌘B` (the list; the rail stays, and its Threads or Inbox brings the
   list back) and `⌥⌘B` (tasks), or drag them to resize.
@@ -243,7 +244,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Under the reply box**, change the project's permission level on the machine running it.
   Run free needs a new start for bypass mode. Pick a model and effort where available.
   Claude Code gets the command when idle and can remember it for later sessions. For CLIs
-  without a live switch, the choice changes launch settings for new threads.
+  without a live switch, the choice changes launch settings for new threads. The model menu also
+  lists your other agents: pick one and a new thread carries on there (**Continue with…**, above).
 - **It follows the thread's end** as replies come in, and stops only when you scroll up yourself
   (a picture loading or a fold opening never moves you). Past a short way up, **Jump to latest**
   takes you back. Switch to another thread and back, and it opens where you were reading, unless
@@ -326,7 +328,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   and after ("152k → 9.8k tokens"), and "Compacting the conversation…" shows while it runs.
 - **Usage limits**: a thread stopped at its plan's limit gets a card over the reply box saying when
   the limit resets. **Continue** turns on once it has, and **Continue when it resets** queues a
-  "continue" for a minute after, which you can cancel from the card. When the machine's own
+  "continue" for a minute after, which you can cancel from the card. **Continue with…** carries on
+  now in an agent from another CLI. When the machine's own
   auto-continue is on, the card says when it goes, with **Don't**, and **Auto-continue** to turn it
   back on for the thread. The card fades once the thread is working again.
 - **Continue after a stop**: when you stopped a turn and haven't sent anything since, a quiet

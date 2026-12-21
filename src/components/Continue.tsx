@@ -1,10 +1,12 @@
 // "Continue with…": offered under a thread's band when it stops at a usage
-// limit or is flagged stuck, on stuck rows in the triage queue, and in the
-// thread's right-click menu. The dialog lists the agents from other CLIs
+// limit or is flagged stuck, on the Read view's limit card, on stuck rows in
+// the triage queue, and in the thread's right-click menu. The model menu
+// under the reply box lists the agents too (StripMenus.tsx). The dialog lists the agents from other CLIs
 // (continuation.ts) and one click starts the pick in the same checkout
 // (continueThread.ts). The strip also links a thread to the one it was
 // continued from, and to the ones that continue it.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { cardOffers } from "../nebula/cardOffers";
 import { choicesFor, continueReason, continueThread } from "../nebula/continueThread";
 import { continuedFrom, continuedIn, type ContinueChoice, type ContinueWhy } from "../nebula/continuation";
 import { KIND_LABEL } from "../nebula/status";
@@ -133,13 +135,17 @@ function ThreadLink({ id }: { id: string }) {
 }
 
 /** Under a thread's band: where it was continued from or in, and while it's
- *  stopped at a usage limit or stuck (and not continued yet), the offer. */
+ *  stopped at a usage limit or stuck (and not continued yet), the offer.
+ *  A limit's is left to the thread's own limit card while that makes it
+ *  (cardOffers.ts). */
 export function ContinueStrip({ agent }: { agent: Agent }) {
   const state = useAppState();
   const stuck = useStuck();
   const from = continuedFrom(state.prefs, agent.id);
   const into = continuedIn(state.prefs, agent.id).filter((id) => state.agents[id]);
-  const offer = into.length ? null : continueReason(state, stuck, agent);
+  const carded = useSyncExternalStore(cardOffers.subscribe, () => cardOffers.has(agent.id));
+  const reason = into.length ? null : continueReason(state, stuck, agent);
+  const offer = carded && reason?.why === "limit" ? null : reason;
   const fromShown = !!from && !!state.agents[from];
   if (!fromShown && !into.length && !offer) return null;
   return (
