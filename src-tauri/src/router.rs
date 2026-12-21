@@ -275,7 +275,7 @@ pub async fn score_ideas(prompt: String) -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// The suggestions command as words: Err unless they're turned on, or when
+/// The suggestions command as words: Err when they're turned off, or when
 /// it's set to "off"; a cheap model when it isn't set.
 fn suggest_words(on: bool, command: Option<&str>) -> Result<Vec<String>, String> {
     if !on {
@@ -295,7 +295,8 @@ pub async fn suggest_next(prompt: String) -> Result<String, String> {
     let on = crate::settings::read_desktop_prefs()
         .get("suggestNext")
         .and_then(Value::as_bool)
-        .unwrap_or(false);
+        // On unless turned off (2026-12-21), as Orca has them.
+        .unwrap_or(true);
     let words = suggest_words(on, configured("suggestCommand").as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         run(

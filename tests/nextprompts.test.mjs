@@ -10,8 +10,8 @@ import {
   suggestCommand,
 } from '../src/nebula/nextprompts.ts';
 
-test('suggestions are off until turned on, then default to a cheap model', () => {
-  assert.equal(suggestCommand(undefined, undefined), null);
+test('suggestions are on unless turned off, and default to a cheap model', () => {
+  assert.equal(suggestCommand(undefined, undefined), DEFAULT_SUGGEST);
   assert.equal(suggestCommand(false, 'codex exec'), null);
   assert.equal(suggestCommand(true, undefined), DEFAULT_SUGGEST);
   assert.equal(suggestCommand(true, '  '), DEFAULT_SUGGEST);

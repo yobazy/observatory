@@ -112,8 +112,11 @@ test("a project's commands are changed for the project shown, and reset clears t
 
 test("a row folded under a switch counts while that switch is on, whether you turned it on or it came that way", () => {
   const prefs = { suggestCommand: 'codex exec', parkDays: 30, reviewCommand: 'codex review' };
-  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs }))], ['review-command']);
-  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { ...prefs, parkOn: true } }))].sort(), ['park-days', 'park-on', 'review-command']);
+  // Suggestions are on until you turn them off (2026-12-21), so their command counts.
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs }))].sort(), ['review-command', 'suggest-command']);
+  // Turned off, the switch counts and the command under it doesn't.
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { ...prefs, suggestNext: false } }))].sort(), ['review-command', 'suggest-on']);
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { ...prefs, parkOn: true } }))].sort(), ['park-days', 'park-on', 'review-command', 'suggest-command']);
   // ⌘K's model is on until you turn it off.
   const model = { intentModel: { model: 'qwen3:32b' } };
   assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: model }))], ['do-model-name']);
