@@ -5628,7 +5628,7 @@ td.task-last {
 }
 /* What a menu was opened on, while it's up (Menu.tsx's `anchor`). */
 [data-menu-open] {
-  outline: 1.5px solid var(--accent);
+  outline: 1.5px solid color-mix(in srgb, var(--text) 38%, transparent);
   outline-offset: -1.5px;
 }
 .btn-danger {

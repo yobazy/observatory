@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useIsPhone } from "../web/phone";
 import { MenuSheet } from "../web/Sheet";
 import { useExit, type ExitSpec } from "./useExit";
-import { edge, headingInto, menuTop, step, typeAhead, type Typed } from "../nebula/menuKeys";
+import { edge, headingInto, keyPick, menuTop, recall, step, typeAhead, type Typed } from "../nebula/menuKeys";
 
 export interface MenuItem {
   label: string;
@@ -16,6 +16,8 @@ export interface MenuItem {
   keys?: string;
   /** A checkbox item: shown with a tick when on. */
   checked?: boolean;
+  /** With `checked`: one of a set where picking it unticks the others. */
+  radio?: boolean;
   /** Why it can't be picked now, in a few words: shown dimmed with this at
    *  its right. */
   disabled?: string;
@@ -71,9 +73,14 @@ const SUB = ".menu-sub:not([data-ghost])";
  *  takes the submenu with it. */
 const SUB_EXIT: ExitSpec = { parts: [{ to: { opacity: 0 } }] };
 
+const ticked = (items: MenuItem[]) => items.some((it) => it.checked !== undefined);
+
 /** How long the pointer rests on another item before an open submenu
  *  gives way: long enough to cross a corner of the list on the way into it. */
 const SUB_GRACE_MS = 220;
+/** A beat before a submenu opens under the pointer, so one passing down the
+ *  list opens nothing. */
+const SUB_OPEN_MS = 90;
 
 /** At the pointer, the way macOS menus behave: arrow keys move, Enter picks,
  *  Esc, a click elsewhere, a scroll or losing the window closes it. Kept
@@ -97,7 +104,11 @@ function PopoverMenu({
   // double right-click would land on whatever came up beneath it.
   const armed = useRef(true);
   const typed = useRef<Typed | null>(null);
-  const pointer = useRef({ x, y });
+  // Where the pointer has just been, oldest first (recall in menuKeys.ts).
+  const trail = useRef<{ x: number; y: number; t: number }[]>([]);
+  // The item the pointer is crossing on its way into the open submenu, and
+  // what resting on it does.
+  const crossing = useRef<(() => void) | null>(null);
   const [hover, setHover] = useState(() => edge(items, 1));
   // The submenu that's open (its item's index), and the item highlighted in
   // it: null while the keys are still in the list beside it.
@@ -206,9 +217,9 @@ function PopoverMenu({
   /** Which side the open submenu is on. */
   const subSide = () => (menu.current?.querySelector(`${SUB}.is-left`) ? -1 : 1);
 
-  const row = (item: MenuItem, i: number, lit: boolean, attr: "data-item" | "data-sub", on: { enter: (e: React.MouseEvent) => void; click: () => void }) => (
+  const row = (item: MenuItem, i: number, lit: boolean, attr: "data-item" | "data-sub", on: { enter: (e: React.MouseEvent) => void; click: () => void }, ticks: boolean) => (
     <button
-      role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+      role={item.checked === undefined ? "menuitem" : item.radio ? "menuitemradio" : "menuitemcheckbox"}
       aria-checked={item.checked}
       aria-disabled={item.disabled ? true : undefined}
       aria-haspopup={item.sub ? "menu" : undefined}
@@ -219,7 +230,8 @@ function PopoverMenu({
       onMouseEnter={on.enter}
       onClick={on.click}
     >
-      {item.checked !== undefined && <span className="menu-tick" aria-hidden>{item.checked ? "✓" : ""}</span>}
+      {/* Where any item can be ticked, every label starts after the tick's place. */}
+      {ticks && <span className="menu-tick" aria-hidden>{item.checked ? "✓" : ""}</span>}
       {item.label}
       {item.disabled ? (
         <span className="menu-keys menu-why">{item.disabled}</span>
@@ -243,8 +255,28 @@ function PopoverMenu({
       tabIndex={-1}
       style={{ left: at.left, top: at.top, transformOrigin: `${x - at.left}px ${y - at.top}px` }}
       onMouseMove={(e) => {
-        if (!armed.current && Math.hypot(e.clientX - x, e.clientY - y) > 4) armed.current = true;
-        pointer.current = { x: e.clientX, y: e.clientY };
+        if (!armed.current && Math.hypot(e.clientX - x, e.clientY - y) > 4) {
+          armed.current = true;
+          // What it came up under the pointer on opens now, if it has more.
+          const on = Number((e.target as Element).closest?.("[data-item]")?.getAttribute("data-item") ?? -1);
+          if (open === null && items[on]?.sub) {
+            window.clearTimeout(grace.current);
+            grace.current = window.setTimeout(() => openSub(on, false), SUB_OPEN_MS);
+          }
+        }
+        const t = e.timeStamp;
+        const now = { x: e.clientX, y: e.clientY, t };
+        // Still on its way across: the wait starts over, so only resting
+        // on the item it's crossing gives the submenu up.
+        if (crossing.current && headingInto(recall(trail.current, t) ?? now, now, subSide())) {
+          window.clearTimeout(grace.current);
+          grace.current = window.setTimeout(crossing.current, SUB_GRACE_MS);
+        }
+        trail.current = [...trail.current.filter((p) => t - p.t < 300), now];
+      }}
+      onMouseLeave={() => {
+        window.clearTimeout(grace.current);
+        crossing.current = null;
       }}
       onKeyDown={(e) => {
         const list = inSub ? sub : items;
@@ -270,7 +302,7 @@ function PopoverMenu({
           if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
           // An item's own shortcut picks it from the open menu too; any
           // other letter goes to the item that starts with what's typed.
-          const i = list.findIndex((it) => it.keys && !it.disabled && it.keys.toLowerCase() === e.key.toLowerCase());
+          const i = keyPick(list, e.key);
           if (i >= 0) {
             armed.current = true;
             if (inSub) pick(sub[i], subEl(i));
@@ -291,33 +323,35 @@ function PopoverMenu({
           {row(item, i, i === hover, "data-item", {
             enter: (e) => {
               window.clearTimeout(grace.current);
+              crossing.current = null;
               if (open === i) return (setHover(i), setSubHover(null));
               const land = () => {
+                crossing.current = null;
                 setHover(i);
                 if (item.sub) openSub(i, false);
                 else closeSub();
               };
               if (open === null) {
                 setHover(i);
-                // A beat, so a pointer passing down the list opens nothing.
-                if (item.sub) grace.current = window.setTimeout(() => armed.current && openSub(i, false), 90);
-              } else if (headingInto(pointer.current, { x: e.clientX, y: e.clientY }, subSide())) {
+                if (item.sub) grace.current = window.setTimeout(() => armed.current && openSub(i, false), SUB_OPEN_MS);
+              } else if (headingInto(recall(trail.current, e.timeStamp) ?? { x, y }, { x: e.clientX, y: e.clientY }, subSide())) {
                 // On its way into the open submenu across this item: that
                 // one stays, and stays lit, unless the pointer rests here.
+                crossing.current = land;
                 grace.current = window.setTimeout(land, SUB_GRACE_MS);
               } else land();
             },
             click: () => (item.sub ? armed.current && openSub(i, false) : pickAt(i)),
-          })}
+          }, ticked(items))}
           {item.sub && open === i && (
-            <SubMenu label={item.label} onEnter={() => (window.clearTimeout(grace.current), setHover(i))}>
+            <SubMenu label={item.label} onEnter={() => (window.clearTimeout(grace.current), (crossing.current = null), setHover(i))}>
               {item.sub.map((child, j) => (
                 <div key={child.label} role="none">
                   {child.separated && <div className="menu-rule" role="separator" />}
                   {row(child, j, j === subHover, "data-sub", {
                     enter: () => !child.disabled && setSubHover(j),
                     click: () => pick(child, subEl(j)),
-                  })}
+                  }, ticked(item.sub!))}
                 </div>
               ))}
             </SubMenu>
@@ -355,7 +389,8 @@ function SubMenu({ label, onEnter, children }: { label: string; onEnter: () => v
       className={`menu menu-sub${place?.left ? " is-left" : ""}`}
       role="menu"
       aria-label={label}
-      style={{ top: place?.top ?? 0, visibility: place ? undefined : "hidden" }}
+      // Not yet placed, it's unseen but can already take the focus.
+      style={{ top: place?.top ?? 0, opacity: place ? undefined : 0 }}
       onMouseEnter={onEnter}
     >
       {children}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { edge, headingInto, menuTop, step, typeAhead } from '../src/nebula/menuKeys.ts';
+import { edge, headingInto, keyPick, menuTop, recall, step, typeAhead } from '../src/nebula/menuKeys.ts';
 
 const items = [
   { label: 'Open' },
@@ -71,4 +71,26 @@ test('a menu opens below the pointer, above it when only that fits, and says whe
   assert.deepEqual(menuTop(600, 300, 800), { top: 300, under: false });
   assert.deepEqual(menuTop(400, 500, 800), { top: 292, under: true });
   assert.deepEqual(menuTop(400, 900, 800), { top: 8, under: true }, 'taller than the window: from its top');
+});
+
+test('a slow move is read from where the pointer was a moment ago, not from its last pixel', () => {
+  // A pixel every 20ms, right and slightly down, toward a submenu on the right.
+  const trail = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ x: 100 + i, y: 100 + i * 0.5, t: 1000 + i * 20 }));
+  const now = { x: 107, y: 103.5 };
+  assert.equal(headingInto(trail[6], now, 1), false, 'one pixel says nothing');
+  assert.deepEqual(recall(trail, 1140), { x: 102, y: 101, t: 1040 });
+  assert.equal(headingInto(recall(trail, 1140), now, 1), true);
+});
+
+test('with only fresh moves to go on, the oldest is used, and none gives nothing', () => {
+  assert.deepEqual(recall([{ x: 1, y: 1, t: 990 }, { x: 5, y: 1, t: 995 }], 1000), { x: 1, y: 1, t: 990 });
+  assert.equal(recall([], 1000), null);
+});
+
+test("a row's own letter picks its item at once, unless the item can't be picked; other letters pick nothing", () => {
+  const list = [{ label: 'Archive' }, { label: 'Mark active', keys: 'A' }, { label: 'Flag for follow-up', keys: 'F', disabled: 'no' }, { label: 'Split', keys: '⌘D' }];
+  assert.equal(keyPick(list, 'a'), 1);
+  assert.equal(keyPick(list, 'f'), -1);
+  assert.equal(keyPick(list, 'd'), -1);
+  assert.equal(keyPick(list, 'r'), -1);
 });

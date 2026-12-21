@@ -1,14 +1,15 @@
 // A thread row's right-click menu: which items a thread gets for the state
 // it's in, their order and their groups. Every list of threads opens this one
 // (RowMenu.tsx gives each act its doing). The order is the order of use:
-// go to it, mark it, change it, the rarely used clusters behind a submenu
-// each, and what puts it away last, with Delete apart at the very end.
+// say more to it, mark it, change it, the rarely used clusters behind a
+// submenu each, and what puts it away last, with Delete apart at the very
+// end. Opening it isn't here: a click on the row does that in every list.
 // Grouping after Orca's worktree menu (a Copy submenu, destructive last).
 import { PRIORITIES, type Priority } from "./priority.ts";
+import { noteLabel } from "./branchNotes.ts";
 
 
 export type ThreadAct =
-  | "open"
   | "prompt"
   | "review"
   | "browser"
@@ -58,7 +59,11 @@ export interface ThreadFacts {
     machine: string | null;
     /** Its run command is going. */
     running: boolean;
-    hasNote: boolean;
+    /** Its branch note, when it has one. */
+    note: string | undefined;
+    /** Git has been read and there's nothing to review: no changed files
+     *  and no commits of its own. */
+    clean: boolean;
   } | null;
   /** The browser build: no Finder to open a folder in, and threads have links. */
   web: boolean;
@@ -76,12 +81,16 @@ export interface ThreadMenuItem {
   destructive?: boolean;
   /** One of a set of choices: ticked when it's the one in force. */
   checked?: boolean;
+  /** A choice that unticks the others in its group. */
+  radio?: boolean;
   /** Why it can't be picked now: shown dimmed, with this at its right. */
   disabled?: string;
   sub?: ThreadMenuItem[];
 }
 
-type Entry = { act: ThreadAct; label: string; keys?: string; destructive?: boolean; checked?: boolean; disabled?: string } | { label: string; sub: Group[] };
+type Entry =
+  | { act: ThreadAct; label: string; keys?: string; destructive?: boolean; checked?: boolean; radio?: boolean; disabled?: string }
+  | { label: string; sub: Group[] };
 type Group = (Entry | false | null | undefined)[];
 
 /** The groups as menu items: a rule above each group but the first, empty
@@ -115,30 +124,28 @@ export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): 
   // A and F are the row's own keys (threadRowKey in organize.ts).
   const flag: Entry = { act: "flag", label: f.flagged ? "Clear flag" : "Flag for follow-up", keys: "F" };
   const del: Entry = { act: "delete", label: "Delete…", destructive: true };
-  const note: Entry | null = co && { act: "note", label: co.hasNote ? "Edit branch note…" : "Add branch note…" };
-  const copy: Entry = {
-    label: "Copy",
-    sub: [
-      [
-        { act: "copyName", label: "Name" },
-        co && { act: "copyBranch", label: "Branch name" },
-        co && { act: "copyPath", label: "Worktree path" },
-        f.web && !f.cloud && { act: "copyLink", label: "Link" },
-      ],
-    ],
-  };
+  const note: Entry | null = co && { act: "note", label: noteLabel(co.note) };
+  const duplicate: Entry = { act: "duplicate", label: "Duplicate…" };
+  // One thing to copy is an item; several are a submenu.
+  const link = f.web && !f.cloud;
+  const copy: Entry =
+    co || link
+      ? {
+          label: "Copy",
+          sub: [
+            [
+              { act: "copyName", label: "Name" },
+              co && { act: "copyBranch", label: "Branch name" },
+              co && { act: "copyPath", label: "Worktree path" },
+              link && { act: "copyLink", label: "Link" },
+            ],
+          ],
+        }
+      : { act: "copyName", label: "Copy name" };
   const issue: Entry | false = f.hasIssue && { act: "issue", label: "Open issue" };
 
   if (f.archived) {
-    return build(
-      [
-        [{ act: "unarchive", label: "Unarchive" }, { act: "duplicate", label: "Duplicate" }],
-        [flag, { act: "tags", label: "Tags…" }],
-        [issue, copy],
-        [del],
-      ],
-      run,
-    );
+    return build([[{ act: "unarchive", label: "Unarchive" }, duplicate], [flag, { act: "tags", label: "Tags…" }], [issue, copy], [del]], run);
   }
 
   const mark: Group = [
@@ -147,6 +154,8 @@ export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): 
     { act: "pin", label: f.pinned ? "Unpin" : "Pin to top" },
     f.otherPins && { act: "unpinAll", label: `Unpin all on ${co?.branch ?? "this branch"}` },
   ];
+  const rename: Entry = { act: "rename", label: "Rename…" };
+  const care: Entry = { act: "care", label: `Care: ${f.care}…` };
   const label: Entry = {
     label: "Label",
     sub: [
@@ -156,10 +165,9 @@ export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): 
       ],
       // Its priority, picked here: the one in force is ticked.
       [
-        { act: "priority:none", label: "No priority", checked: !f.priority },
-        ...PRIORITIES.map((p): Entry => ({ act: `priority:${p.id}`, label: `${p.label} priority`, checked: f.priority === p.id })),
+        { act: "priority:none", label: "No priority", checked: !f.priority, radio: true },
+        ...PRIORITIES.map((p): Entry => ({ act: `priority:${p.id}`, label: `${p.label} priority`, checked: f.priority === p.id, radio: true })),
       ],
-      [{ act: "care", label: `Care: ${f.care}…` }],
     ],
   };
   const away: Group = [{ act: "archive", label: "Archive" }];
@@ -172,11 +180,8 @@ export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): 
           { act: "cloudSend", label: "Send a message…" },
         ],
         mark,
-        [
-          { act: "rename", label: "Rename…" },
-          { act: "duplicate", label: "Duplicate" },
-        ],
-        [label, note, issue, copy],
+        [rename, duplicate, note],
+        [label, care, issue, copy],
         away,
         [del],
       ],
@@ -186,31 +191,34 @@ export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): 
   return build(
     [
       [
-        { act: "open", label: "Open" },
         { act: "prompt", label: "Send a prompt…" },
-        co && { act: "review", label: "Review changes" },
+        co && { act: "review", label: "Review changes", disabled: co.clean ? "none" : undefined },
       ],
       mark,
-      [
-        { act: "rename", label: "Rename…" },
-        { act: "duplicate", label: "Duplicate" },
-        { act: "move", label: "Move to project…" },
-      ],
-      // For one that's stuck.
-      [
-        { act: "restart", label: "Restart" },
-        { act: "continue", label: "Continue with another agent…" },
-      ],
+      [rename, duplicate, { act: "move", label: "Move to project…" }],
       [
         label,
+        // The agent doing its work: start it again, hand it on, or say how
+        // carefully it's checked.
+        {
+          label: "Agent",
+          sub: [
+            [
+              { act: "restart", label: "Restart" },
+              { act: "continue", label: "Continue in another agent…" },
+            ],
+            [care],
+          ],
+        },
         {
           label: "Branch",
           sub: co
             ? [
                 [
                   { act: "run", label: co.running ? "Stop run" : "Start run" },
-                  // Finder and the Open command are this machine's.
-                  !f.web && { act: "openWorktree", label: "Open worktree", disabled: co.machine ? `on ${co.machine}` : undefined },
+                  // Finder and the Open command are this machine's: not for
+                  // a checkout on another one, nor in a browser.
+                  !f.web && !co.machine && { act: "openWorktree", label: "Open worktree" },
                   note,
                 ],
                 [!co.main && { act: "deleteWorktree", label: "Delete worktree…", destructive: true }],

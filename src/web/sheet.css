@@ -63,15 +63,8 @@
   border-radius: 12px;
   background: var(--raised);
 }
-.sheet-group + .sheet-group,
-[role="group"] + .sheet-group {
+.sheet-group + .sheet-group {
   margin-top: 10px;
-}
-/* A submenu's name over its rows (MenuSheet). */
-.sheet-caption {
-  padding: 14px 8px 6px;
-  color: var(--muted);
-  font-size: 12px;
 }
 .sheet-group > [role="none"] + [role="none"] > .sheet-row,
 .sheet-group > .sheet-row + .sheet-row {

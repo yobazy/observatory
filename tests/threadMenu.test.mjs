@@ -9,7 +9,7 @@ const base = {
   flagged: false,
   pinned: false,
   otherPins: false,
-  checkout: { branch: 'cart-sync', main: false, machine: null, running: false, hasNote: false },
+  checkout: { branch: 'cart-sync', main: false, machine: null, running: false, note: undefined, clean: false },
   web: false,
   hasIssue: false,
   priority: null,
@@ -31,9 +31,8 @@ function lines(facts) {
   return walk(threadMenuItems({ ...base, ...facts }, (act) => (ran = act)), '');
 }
 
-test('a thread on a branch of its own: go to it, mark it, change it, unstick it, the clusters, then put it away, Delete last and apart', () => {
+test('a thread on a branch of its own: say more, mark it, change it, the clusters, then put it away, Delete last and apart', () => {
   assert.deepEqual(lines({}), [
-    'Open <open>',
     'Send a prompt… <prompt>',
     'Review changes <review>',
     '---',
@@ -42,11 +41,8 @@ test('a thread on a branch of its own: go to it, mark it, change it, unstick it,
     'Pin to top <pin>',
     '---',
     'Rename… <rename>',
-    'Duplicate <duplicate>',
+    'Duplicate… <duplicate>',
     'Move to project… <move>',
-    '---',
-    'Restart <restart>',
-    'Continue with another agent… <continue>',
     '---',
     'Label',
     '  Color… <color>',
@@ -56,12 +52,15 @@ test('a thread on a branch of its own: go to it, mark it, change it, unstick it,
     '  Urgent priority <priority:urgent>',
     '  High priority <priority:high>',
     '  Low priority <priority:low>',
+    'Agent',
+    '  Restart <restart>',
+    '  Continue in another agent… <continue>',
     '  ---',
     '  Care: Default (Standard)… <care>',
     'Branch',
     '  Start run <run>',
     '  Open worktree <openWorktree>',
-    '  Add branch note… <note>',
+    '  Branch note… <note>',
     '  ---',
     '  Delete worktree… ! <deleteWorktree>',
     'Copy',
@@ -77,8 +76,8 @@ test('a thread on a branch of its own: go to it, mark it, change it, unstick it,
 
 test('marks it already has read as what picking them undoes, and its priority is the one ticked', () => {
   const m = lines({ active: true, flagged: true, pinned: true, otherPins: true, priority: 'high' });
-  assert.deepEqual(m.slice(4, 8), ['Clear active mark [A] <active>', 'Clear flag [F] <flag>', 'Unpin <pin>', 'Unpin all on cart-sync <unpinAll>']);
-  assert.deepEqual(m.slice(m.indexOf('  No priority <priority:none>'), m.indexOf('  Care: Default (Standard)… <care>') - 1), [
+  assert.deepEqual(m.slice(3, 7), ['Clear active mark [A] <active>', 'Clear flag [F] <flag>', 'Unpin <pin>', 'Unpin all on cart-sync <unpinAll>']);
+  assert.deepEqual(m.slice(m.indexOf('  No priority <priority:none>'), m.indexOf('Agent')), [
     '  No priority <priority:none>',
     '  Urgent priority <priority:urgent>',
     '  High priority ✓ <priority:high>',
@@ -86,19 +85,25 @@ test('marks it already has read as what picking them undoes, and its priority is
   ]);
 });
 
-test("the project's own folder can't be deleted from a thread, and a running command offers to stop", () => {
-  const m = lines({ checkout: { ...base.checkout, main: true, running: true, hasNote: true } });
+test('with nothing changed on its branch, Review changes stays in its place but says there is none', () => {
+  const m = lines({ checkout: { ...base.checkout, clean: true } });
+  assert.deepEqual(m.slice(0, 3), ['Send a prompt… <prompt>', 'Review changes (none) <review>', '---']);
+});
+
+test("the project's own folder can't be deleted from a thread, a running command offers to stop, and a note it has is edited", () => {
+  const m = lines({ checkout: { ...base.checkout, main: true, running: true, note: 'waiting on design' } });
   assert.deepEqual(m.slice(m.indexOf('Branch'), m.indexOf('Copy')), ['Branch', '  Stop run <run>', '  Open worktree <openWorktree>', '  Edit branch note… <note>']);
 });
 
-test('a worktree on another machine stays listed but says why it will not open', () => {
-  const m = lines({ checkout: { ...base.checkout, machine: 'pc' } });
-  assert.equal(m.includes('  Open worktree (on pc) <openWorktree>'), true);
+test('a worktree on another machine, or seen from a browser, has no folder to open here', () => {
+  const branch = (m) => m.slice(m.indexOf('Branch'), m.indexOf('Copy'));
+  const rest = ['Branch', '  Start run <run>', '  Branch note… <note>', '  ---', '  Delete worktree… ! <deleteWorktree>'];
+  assert.deepEqual(branch(lines({ checkout: { ...base.checkout, machine: 'pc' } })), rest);
+  assert.deepEqual(branch(lines({ web: true })), rest);
 });
 
-test('in the browser there is no folder to open, and a thread has a link to copy', () => {
+test('in the browser a thread has a link to copy', () => {
   const m = lines({ web: true });
-  assert.equal(m.some((l) => l.includes('Open worktree')), false);
   assert.deepEqual(m.slice(m.indexOf('Copy')), [
     'Copy',
     '  Name <copyName>',
@@ -112,24 +117,16 @@ test('in the browser there is no folder to open, and a thread has a link to copy
   ]);
 });
 
-test('a thread whose checkout is not known has no Review and no Branch submenu, and keeps its issue', () => {
+test('a thread whose checkout is not known has no Review and no Branch submenu, keeps its issue, and copies its name in one pick', () => {
   const m = lines({ checkout: null, hasIssue: true });
-  assert.deepEqual(m.slice(0, 3), ['Open <open>', 'Send a prompt… <prompt>', '---']);
-  assert.deepEqual(m.slice(m.indexOf('  Care: Default (Standard)… <care>') + 1), [
-    'Open issue <issue>',
-    'Copy',
-    '  Name <copyName>',
-    '---',
-    'Archive <archive>',
-    '---',
-    'Delete… ! <delete>',
-  ]);
+  assert.deepEqual(m.slice(0, 2), ['Send a prompt… <prompt>', '---']);
+  assert.deepEqual(m.slice(m.indexOf('  Care: Default (Standard)… <care>') + 1), ['Open issue <issue>', 'Copy name <copyName>', '---', 'Archive <archive>', '---', 'Delete… ! <delete>']);
 });
 
 test('an archived thread gets only what still applies: bring it back, copy it, flag, tag, delete', () => {
   assert.deepEqual(lines({ archived: true, active: true, pinned: true }), [
     'Unarchive <unarchive>',
-    'Duplicate <duplicate>',
+    'Duplicate… <duplicate>',
     '---',
     'Flag for follow-up [F] <flag>',
     'Tags… <tags>',
@@ -143,7 +140,7 @@ test('an archived thread gets only what still applies: bring it back, copy it, f
   ]);
 });
 
-test('a cloud session opens in the browser, keeps its branch note, and has no restart, move or worktree items', () => {
+test('a cloud session opens in the browser, keeps its branch note and care, and has no restart, move or worktree items', () => {
   assert.deepEqual(lines({ cloud: true, web: true }), [
     'Open in browser <browser>',
     'Send a message… <cloudSend>',
@@ -153,7 +150,8 @@ test('a cloud session opens in the browser, keeps its branch note, and has no re
     'Pin to top <pin>',
     '---',
     'Rename… <rename>',
-    'Duplicate <duplicate>',
+    'Duplicate… <duplicate>',
+    'Branch note… <note>',
     '---',
     'Label',
     '  Color… <color>',
@@ -163,9 +161,7 @@ test('a cloud session opens in the browser, keeps its branch note, and has no re
     '  Urgent priority <priority:urgent>',
     '  High priority <priority:high>',
     '  Low priority <priority:low>',
-    '  ---',
-    '  Care: Default (Standard)… <care>',
-    'Add branch note… <note>',
+    'Care: Default (Standard)… <care>',
     'Copy',
     '  Name <copyName>',
     '  Branch name <copyBranch>',

@@ -11,7 +11,7 @@ import { flash, flashSetting, getState, setState } from "../nebula/store";
 import type { Agent, AgentKind, TerminalTab, Worktree } from "../nebula/types";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { openLink, RunSetupDialog } from "./Run";
-import { selectAgent } from "./selectAgent";
+import { changedFiles } from "../nebula/git";
 import { openReview } from "../nebula/diff";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { isActive, isFollowUp, isPinned, moveTask, setTaskPriority, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
@@ -104,8 +104,8 @@ async function openWorktree(wt: Worktree) {
   }
 }
 
-/** The right-click menus for task and terminal rows: the TUI's items, in
- *  the TUI's order (nebula-tui menu_items_for_session_in / _for_terminal). */
+/** The right-click menus for thread, terminal and branch rows. A thread's
+ *  items and their order are threadMenu.ts's. */
 export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) {
   const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string; anchor: Element } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -119,6 +119,10 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     const pins = (s.prefs.pinnedTasks?.[a.worktree_id] ?? []).filter((id) => s.agents[id] && !s.agents[id].archived);
     const care = careOf(s.prefs, a.id);
     const running = !!wt && !!runTerminal(s, wt.id)?.alive;
+    // Nothing to review: git has been read, no file is changed, and (off the
+    // project's own folder) the branch has no commits main lacks.
+    const git = wt && s.git[wt.id];
+    const clean = !!wt && !!git && !("error" in git) && changedFiles(git) === 0 && (wt.is_main || git.baseAhead === 0);
     const facts: ThreadFacts = {
       archived: a.archived,
       cloud: !!a.cloud_session_id,
@@ -127,7 +131,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       pinned: isPinned(s, a),
       otherPins: pins.length > 1 || (pins.length === 1 && pins[0] !== a.id),
       checkout: wt
-        ? { branch: wt.branch, main: wt.is_main, machine: s.machineOf[wt.id] ?? null, running, hasNote: !!noteOf(s.prefs, wt.path) }
+        ? { branch: wt.branch, main: wt.is_main, machine: s.machineOf[wt.id] ?? null, running, note: noteOf(s.prefs, wt.path), clean }
         : null,
       web: IS_WEB,
       hasIssue: !!a.issue_url,
@@ -145,9 +149,6 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
         (e) => flash(`Couldn't save the priority: ${errText(e)}`),
       );
     const acts: Record<ThreadAct, () => void> = {
-      // Listed outside its project or on another page (the filter's threads,
-      // the Threads page), it goes to both.
-      open: () => (setState({ view: "sessions" }), selectAgent(a)),
       prompt: () =>
         setDialog({
           kind: "text",
@@ -186,7 +187,9 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
           initial: a.name,
           submit: "Rename",
           onSubmit: (name) => request("RenameAgent", { id: a.id, name }).then(() => {}),
-          alt: { label: "Name it for me", title: "A name from what it was asked and what it last said", free: true, onSubmit: () => autoRename(a) },
+          // Naming takes a model a moment: the dialog goes at once, and the
+          // notice line says what it was named.
+          alt: { label: "Name it for me", title: "A name from what it was asked and what it last said", free: true, onSubmit: async () => void attempt(autoRename(a)) },
         }),
       duplicate: () => onDuplicate(a.worktree_id, { task: a.recent_prompts[0]?.text ?? "", kind: a.kind }),
       move: () => void attempt(moveThread(a)),
@@ -210,7 +213,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       deleteWorktree: () => wt && confirmDeleteWorktree(wt, false),
       copyName: () => copy("its name", a.name),
       copyBranch: () => wt && copy("the branch name", wt.branch),
-      copyPath: () => wt && copy("the folder path", wt.path),
+      copyPath: () => wt && copy("the worktree path", wt.path),
       copyLink: () => void copyThreadLink(a),
       archive: () => void attempt(request("ArchiveAgent", { id: a.id })),
       unarchive: () => void attempt(request("UnarchiveAgent", { id: a.id })),
@@ -262,7 +265,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
   const terminalItems = (t: TerminalTab): MenuItem[] => [
     { label: "Open", run: () => setState({ selectedSession: { Terminal: t.id } }) },
     {
-      label: "Rename",
+      label: "Rename…",
       run: () =>
         setDialog({
           kind: "text",

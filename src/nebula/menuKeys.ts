@@ -73,3 +73,19 @@ export function menuTop(y: number, h: number, win: number, margin = 8): { top: n
   if (y - h >= margin) return { top: y - h, under: false };
   return { top: Math.max(margin, win - h - margin), under: true };
 }
+
+/** Where the pointer was a moment ago: the newest of `trail` (oldest first)
+ *  that's at least `age` ms old at `now`, or the oldest there is. Heading is
+ *  read from there, so a slow move, a pixel at a time, still has a direction. */
+export function recall<P extends { t: number }>(trail: P[], now: number, age = 90): P | null {
+  let found: P | null = trail[0] ?? null;
+  for (const p of trail) if (now - p.t >= age) found = p;
+  return found;
+}
+
+/** The item a bare `key` picks at once: the one that shows it as its
+ *  shortcut (a row's own A and F). Those letters are taken; every other
+ *  goes to typeAhead. -1 when no item has it. */
+export function keyPick(items: (KeyItem & { keys?: string })[], key: string): number {
+  return items.findIndex((it) => !it.disabled && !!it.keys && it.keys.toLowerCase() === key.toLowerCase());
+}

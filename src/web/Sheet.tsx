@@ -155,23 +155,37 @@ export function SheetRow({
   );
 }
 
-/** A context menu's items as a sheet: the menu's own order, then each
- *  submenu's items as a group under its name (a sheet scrolls, so nothing
- *  needs stepping into), and the destructive ones in a group of their own
- *  at the bottom. */
+/** A context menu's items as a sheet: the menu's own order, with the
+ *  destructive ones moved to a group of their own at the bottom. An item
+ *  with a submenu is one row that steps into its items, under a way back
+ *  (as ThreadSheet's Quick commands do), so the sheet stays one screen. */
 export function MenuSheet({ items, label, onClose }: { items: MenuItem[]; label: string; onClose: () => void }) {
-  const plain = items.filter((i) => !i.destructive && !i.sub);
-  const subs = items.filter((i) => i.sub);
-  const risky = items.filter((i) => i.destructive);
+  const [inside, setInside] = useState<MenuItem | null>(null);
+  const rows = useRef<HTMLDivElement>(null);
+  // Stepping in or back swaps every row: the first one takes the focus the
+  // tapped row had.
+  const stepped = useRef(false);
+  useEffect(() => {
+    if (stepped.current) rows.current?.querySelector<HTMLElement>(".sheet-row")?.focus();
+  }, [inside]);
+  const step = (to: MenuItem | null) => {
+    stepped.current = true;
+    setInside(to);
+  };
+  const shown = inside?.sub ?? items;
+  const plain = shown.filter((i) => !i.destructive);
+  const risky = shown.filter((i) => i.destructive);
   const row = (item: MenuItem, i: number) => (
     <div key={item.label} role="none">
       {item.separated && i > 0 && <div className="sheet-rule" role="separator" />}
       <SheetRow
         destructive={item.destructive}
         checked={item.checked}
+        chevron={!!item.sub}
         disabled={!!item.disabled}
         detail={item.disabled}
         onPick={() => {
+          if (item.sub) return step(item);
           // A pick closes at once: what it opens comes up in its place.
           onClose();
           item.run();
@@ -184,18 +198,15 @@ export function MenuSheet({ items, label, onClose }: { items: MenuItem[]; label:
   // "agent-4 actions" reads as just its name over the rows.
   const title = label.replace(/ actions$/, "");
   return (
-    <Sheet label={label} title={title} onClose={onClose}>
+    <Sheet label={label} title={inside ? `${title} · ${inside.label}` : title} onClose={onClose}>
       {() => (
-        <div role="menu" aria-label={label}>
-          {plain.length > 0 && <div className="sheet-group">{plain.map(row)}</div>}
-          {subs.map((s) => (
-            <div key={s.label} role="group" aria-label={s.label}>
-              <div className="sheet-caption" aria-hidden>
-                {s.label}
-              </div>
-              <div className="sheet-group">{s.sub!.map(row)}</div>
+        <div ref={rows} role="menu" aria-label={inside ? inside.label : label}>
+          {inside && (
+            <div className="sheet-group">
+              <SheetRow onPick={() => step(null)}>‹ Back</SheetRow>
             </div>
-          ))}
+          )}
+          {plain.length > 0 && <div className="sheet-group">{plain.map(row)}</div>}
           {risky.length > 0 && <div className="sheet-group">{risky.map(row)}</div>}
         </div>
       )}
