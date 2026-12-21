@@ -15,20 +15,14 @@ export interface MenuItem {
   keys?: string;
   /** A checkbox item: shown with a tick when on. */
   checked?: boolean;
+  /** With `checked`: one of a set where picking it unticks the others. The
+   *  menu opens on the one that's on (New task's run line). */
+  radio?: boolean;
   /** What picking it means, in a fainter line under its label. */
   hint?: string;
 }
 
-type MenuProps = {
-  items: MenuItem[];
-  x: number;
-  y: number;
-  label: string;
-  onClose: () => void;
-  /** One of its checked items is on at a time (New task's run line): they
-   *  read as radios, and it opens on the one that's on. */
-  radio?: boolean;
-};
+type MenuProps = { items: MenuItem[]; x: number; y: number; label: string; onClose: () => void };
 
 /** What opened the menu up now, for one opened from its items. */
 let lastOpener: Element | null = null;
@@ -61,9 +55,8 @@ export function markPicked(menu: HTMLElement | null, i: number) {
   menu?.querySelectorAll<HTMLElement>(".menu-item")[i]?.setAttribute("data-picked", "");
 }
 
-/** At the pointer, the way macOS menus behave: arrow keys move, a letter
- *  goes to the next item starting with it, Enter picks, Esc, a click
- *  elsewhere, a scroll or losing the window closes it. Kept
+/** At the pointer, the way macOS menus behave: arrow keys move, Enter picks,
+ *  Esc, a click elsewhere, a scroll or losing the window closes it. Kept
  *  inside the window near its edges, and grows from the click. The
  *  highlighted item has the focus, and closing gives it back to what had it
  *  before (the ⋯ that opened it), unless what was picked moved it on. */
@@ -73,11 +66,10 @@ function PopoverMenu({
   y,
   label,
   onClose,
-  radio,
 }: MenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ left: x, top: y });
-  const [hover, setHover] = useState(() => (radio ? Math.max(0, items.findIndex((i) => i.checked)) : 0));
+  const [hover, setHover] = useState(() => Math.max(0, items.findIndex((i) => i.radio && i.checked)));
   useExit(menu, "menu", MENU_EXIT);
   // What had the focus: a menu opened from another menu's item gives it
   // back to what opened that one. Its row (band, list item) stands in if it
@@ -166,14 +158,8 @@ function PopoverMenu({
           // An item's own shortcut picks it from the open menu too.
           if (e.metaKey || e.ctrlKey || e.altKey) return;
           const i = items.findIndex((it) => it.keys && it.keys.toLowerCase() === e.key.toLowerCase());
-          if (i >= 0) pick(i);
-          else {
-            // A letter moves to the next item that starts with it, as a list does.
-            const starts = (it: MenuItem) => e.key.length === 1 && it.label.toLowerCase().startsWith(e.key.toLowerCase());
-            const next = [...items.keys()].map((n) => (hover + 1 + n) % items.length).find((n) => starts(items[n]));
-            if (next === undefined) return;
-            setHover(next);
-          }
+          if (i < 0) return;
+          pick(i);
         }
         e.preventDefault();
         e.stopPropagation();
@@ -183,7 +169,7 @@ function PopoverMenu({
         <div key={item.label} role="none">
           {item.separated && <div className="menu-rule" role="separator" />}
           <button
-            role={item.checked === undefined ? "menuitem" : radio ? "menuitemradio" : "menuitemcheckbox"}
+            role={item.checked === undefined ? "menuitem" : item.radio ? "menuitemradio" : "menuitemcheckbox"}
             aria-checked={item.checked}
             tabIndex={-1}
             className={`menu-item${i === hover ? " is-hover" : ""}${item.destructive ? " is-destructive" : ""}`}

@@ -54,8 +54,8 @@ function Part({ name, words, items, changed, disabled, note }: { name: string; w
       </button>
       {at && (
         <ContextMenu
-          radio
-          items={items}
+          // Each part is one choice of several.
+          items={items.map((i) => (i.checked === undefined ? i : { ...i, radio: true }))}
           x={at.left}
           y={at.bottom + 4}
           label={name}
