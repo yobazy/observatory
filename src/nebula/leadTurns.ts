@@ -27,19 +27,7 @@ export interface Acted {
   n: number;
   at?: number;
   session?: string | null;
-  /** How far each of the latest sessions has been read. */
-  read?: ReadTo[];
 }
-
-/** How far a session was read when a turn of it was claimed: its highest
- *  entry and its latest time, which aren't one reply's when the clock was set
- *  back. A reply past neither has been acted on, or was too old to be. */
-export interface ReadTo {
-  session: string;
-  n: number;
-  at: number;
-}
-const KEEP_READ = 20;
 
 /** What to act on in a lead's turn: its last reply's entry and time, the
  *  words to carry out, and the words to refuse, with what overtook them. */
@@ -47,13 +35,9 @@ export interface ToAct {
   n: number;
   at: number;
   session?: string | null;
-  read?: ReadTo[];
   texts: string[];
   overtaken: { text: string; by: keyof typeof OVERTAKEN }[];
 }
-
-/** The mark a claimed turn leaves in the lead's record. */
-export const actedOn = ({ n, at, session, read }: Acted): Acted => ({ n, at, session, ...(read ? { read } : {}) });
 
 /** Why an action line isn't carried out, by what came after it was written
  *  and before it ran. */
@@ -89,12 +73,8 @@ export function replyToAct(
   const acted = unsure ? undefined : was;
   const other = !!acted?.session && !!turn.session && acted.session !== turn.session;
   const same = !!acted?.session && acted.session === turn.session;
-  const reads = was?.read ?? [];
-  const readTo = reads.find((x) => x.session === turn.session) ?? (same && acted ? { n: acted.n, at: acted.at ?? 0 } : undefined);
-  // Entries of one session go up whatever the clock did meanwhile, and times
-  // go up when a log is numbered afresh: past either, it wasn't there before.
-  const past = (r: TurnReply, to: { n: number; at: number }) => r.n > to.n || (to.at > 0 && r.at > to.at);
-  const latest = Math.max(0, ...reads.map((x) => x.at));
+  // Entries of one session only go up, whatever the clock did meanwhile.
+  const setBack = (r: TurnReply) => same && !!acted?.at && r.at < acted.at && r.n > acted.n;
   // By time when it's known: a session that started over numbers its replies
   // from 0 again, and an older one brought back has higher numbers.
   const isNew = (r: TurnReply) => {
@@ -102,27 +82,16 @@ export function replyToAct(
     if (!acted) return (since > 0 && r.at > since) || !r.since || r.since === "stopped";
     // Started by this app: it has said nothing before.
     if (acted.n < 0) return true;
-    if (readTo && !past(r, readTo)) return false;
-    if (same) return true;
-    if (acted.at && r.at) return r.at > acted.at || (r.at === acted.at && !other && r.n > acted.n);
+    if (acted.at && r.at) return r.at > acted.at || (r.at === acted.at && !other && r.n > acted.n) || setBack(r);
     return other || r.n > acted.n;
   };
-  // The same second as the one acted on, or before it by a clock set back: it
-  // may be that one or an earlier one, renumbered. In another session, so may
-  // one from before the latest time read in any.
-  const doubt = (r: TurnReply) =>
-    unsure || (!!acted?.at && (r.at === acted.at || (same && r.at < acted.at))) || (since > 0 && (r.at || 0) <= since) || (other && (!(acted?.at && r.at) || r.at <= latest));
+  // The same second as the one acted on: it may be that one, renumbered.
+  const doubt = (r: TurnReply) => unsure || (!!acted?.at && r.at === acted.at) || setBack(r) || (since > 0 && (r.at || 0) <= since) || (other && !(acted?.at && r.at));
   const fresh = turn.said.filter(isNew);
   const last = fresh.at(-1);
   if (!last) return null;
   const by = (r: TurnReply) => (r.since === "words" || r.since === "stopped" ? r.since : levelAt > 0 && r.at <= levelAt ? "level" : doubt(r) ? "unsure" : null);
-  const out: ToAct = { n: last.n, at: last.at, texts: [], overtaken: [] };
-  if (turn.session) {
-    const { session } = turn;
-    const n = Math.max(readTo?.n ?? -1, ...turn.said.map((r) => r.n));
-    const at = Math.max(readTo?.at ?? 0, ...turn.said.map((r) => r.at || 0));
-    Object.assign(out, { session, read: [...reads.filter((x) => x.session !== session), { session, n, at }].slice(-KEEP_READ) });
-  }
+  const out: ToAct = { n: last.n, at: last.at, ...(turn.session ? { session: turn.session } : {}), texts: [], overtaken: [] };
   for (const r of fresh) {
     const late = by(r);
     if (late) out.overtaken.push({ text: r.text, by: late });

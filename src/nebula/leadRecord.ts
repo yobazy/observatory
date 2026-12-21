@@ -97,7 +97,7 @@ export function parseRecord(raw: unknown): LeadRecord | null {
   if ((acted && typeof acted.n !== "number") || (doing && (typeof doing.copy !== "string" || typeof doing.id !== "string"))) return null;
   return {
     holder: holder && typeof holder.copy === "string" && typeof holder.at === "number" ? { copy: holder.copy, at: holder.at } : null,
-    acted: acted && ({ ...acted, ...(acted.read === undefined ? {} : { read: list(acted.read).filter((x) => typeof x.session === "string" && typeof x.n === "number" && typeof x.at === "number") }) } as unknown as Acted),
+    acted: acted && (acted as unknown as Acted),
     since: r.since,
     doing: doing && { copy: doing.copy as string, id: doing.id as string, names: strings(doing.names) },
     held: strings(r.held),

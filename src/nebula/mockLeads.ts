@@ -27,17 +27,16 @@ export const LEADS: Record<string, { project: string | null; said: string[]; cha
       "NOW: The cart fix is ready to look at, and two things on it are yours to decide.\n\nQUESTION Cart retries: When a shopper's cart can't save three times in a row, should we stop and tell them? | about: cart-sync | why: It changes what shoppers see, and nothing in the notes says which you'd want. | wait: it keeps retrying silently, as it does today | A Stop and tell them (my pick): they see \"Your cart isn't saving\" with a Try again button | B Keep trying quietly: they see nothing, and may lose what they added\n\nQUESTION Refund emails: Who should refund emails come from? | why: The address is a promise to customers that someone reads it. | A Support: replies land in the support inbox | B A no-reply address: nobody sees replies\n\nASK merge #128: the two-tab fix is pushed, and you asked for this",
     ],
   },
-  // Before the desk: a decision, then an update landing after it. All of it
-  // from before it came to rest, 40 minutes ago (mock.ts).
+  // Before the desk: a decision, then an update landing after it.
   lead1: {
     project: "p1",
     chat: [
-      { you: "Why is the hero so slow to paint?", ago: 75 },
+      { you: "Why is the hero so slow to paint?", ago: 30 },
       {
         said: "The hero image is 2.4 MB and isn't lazy-loaded.\n\n**Needs you**\n\n1. Shrink it now?  A START a task to serve it as AVIF at 1600px · B later\n\n🟠 Keep open: decision 1 is waiting on you.",
-        ago: 74,
+        ago: 29,
       },
-      { you: "[observatory] finished: Lighthouse Fixes on main", ago: 41 },
+      { you: "[observatory] finished: Lighthouse Fixes on main", ago: 5 },
     ],
     said: ["Lighthouse Fixes finished and merged. The hero redesign is waiting on you for a permission prompt.\n\n🟠 Keep open: the hero image decision is waiting on you."],
   },
