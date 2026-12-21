@@ -16,162 +16,163 @@ const base = {
   care: 'Default (Standard)',
 };
 
-/** The menu as lines: a rule as "---", a submenu's items indented under it. */
-function lines(items, indent = '') {
-  return items.flatMap((it) => [
-    ...(it.separated ? [`${indent}---`] : []),
-    `${indent}${it.label}${it.keys ? ` [${it.keys}]` : ''}${it.destructive ? ' !' : ''}${it.disabled ? ` (${it.disabled})` : ''}`,
-    ...(it.sub ? lines(it.sub, `${indent}  `) : []),
-  ]);
+/** The menu as lines, each item with the act picking it runs: a rule as
+ *  "---", a submenu's items indented under it, [keys], ✓ ticked, ! destructive. */
+function lines(facts) {
+  let ran = null;
+  const walk = (items, indent) =>
+    items.flatMap((it) => {
+      ran = null;
+      it.run();
+      const what = it.sub ? (ran === null ? '' : ' <ran something>') : ` <${ran}>`;
+      const marks = `${it.checked ? ' ✓' : ''}${it.keys ? ` [${it.keys}]` : ''}${it.destructive ? ' !' : ''}${it.disabled ? ` (${it.disabled})` : ''}`;
+      return [...(it.separated ? [`${indent}---`] : []), `${indent}${it.label}${marks}${what}`, ...(it.sub ? walk(it.sub, `${indent}  `) : [])];
+    });
+  return walk(threadMenuItems({ ...base, ...facts }, (act) => (ran = act)), '');
 }
-const menu = (facts) => lines(threadMenuItems({ ...base, ...facts }, () => {}));
 
-test('a thread on a branch of its own: go to it, mark it, change it, the clusters, then put it away, Delete last and apart', () => {
-  assert.deepEqual(menu({}), [
-    'Open',
-    'Send a prompt…',
-    'Review changes',
+test('a thread on a branch of its own: go to it, mark it, change it, unstick it, the clusters, then put it away, Delete last and apart', () => {
+  assert.deepEqual(lines({}), [
+    'Open <open>',
+    'Send a prompt… <prompt>',
+    'Review changes <review>',
     '---',
-    'Mark active [A]',
-    'Flag for follow-up [F]',
-    'Pin to top',
+    'Mark active [A] <active>',
+    'Flag for follow-up [F] <flag>',
+    'Pin to top <pin>',
     '---',
-    'Rename…',
-    'Duplicate',
-    'Move to project…',
+    'Rename… <rename>',
+    'Duplicate <duplicate>',
+    'Move to project… <move>',
+    '---',
+    'Restart <restart>',
+    'Continue with another agent… <continue>',
     '---',
     'Label',
-    '  Color…',
-    '  Tags…',
-    '  Priority…',
+    '  Color… <color>',
+    '  Tags… <tags>',
     '  ---',
-    '  Care: Default (Standard)…',
-    'Session',
-    '  Restart',
-    '  Continue with another agent…',
+    '  No priority ✓ <priority:none>',
+    '  Urgent priority <priority:urgent>',
+    '  High priority <priority:high>',
+    '  Low priority <priority:low>',
+    '  ---',
+    '  Care: Default (Standard)… <care>',
     'Branch',
-    '  Run',
-    '  Open folder',
-    '  Add note…',
+    '  Start run <run>',
+    '  Open worktree <openWorktree>',
+    '  Add branch note… <note>',
     '  ---',
-    '  Delete worktree… !',
+    '  Delete worktree… ! <deleteWorktree>',
     'Copy',
-    '  Name',
-    '  Branch name',
-    '  Folder path',
+    '  Name <copyName>',
+    '  Branch name <copyBranch>',
+    '  Worktree path <copyPath>',
     '---',
-    'Archive',
+    'Archive <archive>',
     '---',
-    'Delete… !',
+    'Delete… ! <delete>',
   ]);
 });
 
-test('marks it already has read as what picking them undoes', () => {
-  const m = menu({ active: true, flagged: true, pinned: true, otherPins: true, priority: 'High' });
-  assert.deepEqual(m.slice(4, 8), ['Clear active mark [A]', 'Clear flag [F]', 'Unpin', 'Unpin all on cart-sync']);
-  assert.equal(m.includes('  Priority: High…'), true);
+test('marks it already has read as what picking them undoes, and its priority is the one ticked', () => {
+  const m = lines({ active: true, flagged: true, pinned: true, otherPins: true, priority: 'high' });
+  assert.deepEqual(m.slice(4, 8), ['Clear active mark [A] <active>', 'Clear flag [F] <flag>', 'Unpin <pin>', 'Unpin all on cart-sync <unpinAll>']);
+  assert.deepEqual(m.slice(m.indexOf('  No priority <priority:none>'), m.indexOf('  Care: Default (Standard)… <care>') - 1), [
+    '  No priority <priority:none>',
+    '  Urgent priority <priority:urgent>',
+    '  High priority ✓ <priority:high>',
+    '  Low priority <priority:low>',
+  ]);
 });
 
 test("the project's own folder can't be deleted from a thread, and a running command offers to stop", () => {
-  const m = menu({ checkout: { ...base.checkout, main: true, running: true, hasNote: true } });
-  assert.deepEqual(m.slice(m.indexOf('Branch'), m.indexOf('Copy')), ['Branch', '  Stop run', '  Open folder', '  Edit note…']);
+  const m = lines({ checkout: { ...base.checkout, main: true, running: true, hasNote: true } });
+  assert.deepEqual(m.slice(m.indexOf('Branch'), m.indexOf('Copy')), ['Branch', '  Stop run <run>', '  Open worktree <openWorktree>', '  Edit branch note… <note>']);
 });
 
-test('a folder on another machine stays listed but says why it will not open', () => {
-  const m = menu({ checkout: { ...base.checkout, machine: 'pc' } });
-  assert.equal(m.includes('  Open folder (on pc)'), true);
+test('a worktree on another machine stays listed but says why it will not open', () => {
+  const m = lines({ checkout: { ...base.checkout, machine: 'pc' } });
+  assert.equal(m.includes('  Open worktree (on pc) <openWorktree>'), true);
 });
 
 test('in the browser there is no folder to open, and a thread has a link to copy', () => {
-  const m = menu({ web: true });
-  assert.equal(m.some((l) => l.includes('Open folder')), false);
-  assert.deepEqual(m.slice(m.indexOf('Copy')), ['Copy', '  Name', '  Branch name', '  Folder path', '  Link', '---', 'Archive', '---', 'Delete… !']);
+  const m = lines({ web: true });
+  assert.equal(m.some((l) => l.includes('Open worktree')), false);
+  assert.deepEqual(m.slice(m.indexOf('Copy')), [
+    'Copy',
+    '  Name <copyName>',
+    '  Branch name <copyBranch>',
+    '  Worktree path <copyPath>',
+    '  Link <copyLink>',
+    '---',
+    'Archive <archive>',
+    '---',
+    'Delete… ! <delete>',
+  ]);
 });
 
-test('a thread whose checkout is not known has no Review and no Branch submenu', () => {
-  assert.deepEqual(menu({ checkout: null, hasIssue: true }), [
-    'Open',
-    'Send a prompt…',
-    '---',
-    'Mark active [A]',
-    'Flag for follow-up [F]',
-    'Pin to top',
-    '---',
-    'Rename…',
-    'Duplicate',
-    'Move to project…',
-    '---',
-    'Label',
-    '  Color…',
-    '  Tags…',
-    '  Priority…',
-    '  ---',
-    '  Care: Default (Standard)…',
-    'Session',
-    '  Restart',
-    '  Continue with another agent…',
-    'Open issue',
+test('a thread whose checkout is not known has no Review and no Branch submenu, and keeps its issue', () => {
+  const m = lines({ checkout: null, hasIssue: true });
+  assert.deepEqual(m.slice(0, 3), ['Open <open>', 'Send a prompt… <prompt>', '---']);
+  assert.deepEqual(m.slice(m.indexOf('  Care: Default (Standard)… <care>') + 1), [
+    'Open issue <issue>',
     'Copy',
-    '  Name',
+    '  Name <copyName>',
     '---',
-    'Archive',
+    'Archive <archive>',
     '---',
-    'Delete… !',
+    'Delete… ! <delete>',
   ]);
 });
 
 test('an archived thread gets only what still applies: bring it back, copy it, flag, tag, delete', () => {
-  assert.deepEqual(menu({ archived: true, active: true, pinned: true }), [
-    'Unarchive',
-    'Duplicate',
+  assert.deepEqual(lines({ archived: true, active: true, pinned: true }), [
+    'Unarchive <unarchive>',
+    'Duplicate <duplicate>',
     '---',
-    'Flag for follow-up [F]',
-    'Tags…',
+    'Flag for follow-up [F] <flag>',
+    'Tags… <tags>',
     '---',
     'Copy',
-    '  Name',
-    '  Branch name',
-    '  Folder path',
+    '  Name <copyName>',
+    '  Branch name <copyBranch>',
+    '  Worktree path <copyPath>',
     '---',
-    'Delete… !',
+    'Delete… ! <delete>',
   ]);
 });
 
-test('a cloud session opens in the browser and has no session, branch or move items', () => {
-  assert.deepEqual(menu({ cloud: true, checkout: null, web: true }), [
-    'Open in browser',
-    'Send a message…',
+test('a cloud session opens in the browser, keeps its branch note, and has no restart, move or worktree items', () => {
+  assert.deepEqual(lines({ cloud: true, web: true }), [
+    'Open in browser <browser>',
+    'Send a message… <cloudSend>',
     '---',
-    'Mark active [A]',
-    'Flag for follow-up [F]',
-    'Pin to top',
+    'Mark active [A] <active>',
+    'Flag for follow-up [F] <flag>',
+    'Pin to top <pin>',
     '---',
-    'Rename…',
-    'Duplicate',
+    'Rename… <rename>',
+    'Duplicate <duplicate>',
     '---',
     'Label',
-    '  Color…',
-    '  Tags…',
-    '  Priority…',
+    '  Color… <color>',
+    '  Tags… <tags>',
     '  ---',
-    '  Care: Default (Standard)…',
+    '  No priority ✓ <priority:none>',
+    '  Urgent priority <priority:urgent>',
+    '  High priority <priority:high>',
+    '  Low priority <priority:low>',
+    '  ---',
+    '  Care: Default (Standard)… <care>',
+    'Add branch note… <note>',
     'Copy',
-    '  Name',
+    '  Name <copyName>',
+    '  Branch name <copyBranch>',
+    '  Worktree path <copyPath>',
     '---',
-    'Archive',
+    'Archive <archive>',
     '---',
-    'Delete… !',
+    'Delete… ! <delete>',
   ]);
-});
-
-test('picking an item runs its own act, in a submenu too, and a submenu itself runs nothing', () => {
-  const ran = [];
-  const items = threadMenuItems(base, (act) => ran.push(act));
-  const at = (label) => items.find((i) => i.label === label);
-  at('Archive').run();
-  at('Branch').run();
-  at('Branch').sub.find((i) => i.label === 'Delete worktree…').run();
-  at('Copy').sub.find((i) => i.label === 'Folder path').run();
-  at('Delete…').run();
-  assert.deepEqual(ran, ['archive', 'deleteWorktree', 'copyPath', 'delete']);
 });

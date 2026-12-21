@@ -14,6 +14,7 @@ import type { Agent } from "../nebula/types";
 import { useOverlayKeys } from "./Overlay";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { useRowMenu, type Seed } from "./RowMenu";
+import { threadRowKey } from "../nebula/organize";
 import { StateWord, UnreadDot } from "./StateWord";
 import { MachineTag } from "./MachineTag";
 import { PrGlyph } from "./Pr";
@@ -185,7 +186,7 @@ const EMPTY: Record<string, string> = {
 function PageRow({ row, onOpen, onMenu }: { row: ThreadRow; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {
   const { agent, pr } = row;
   return (
-    <button className="tp-row" data-agent={agent.id} onClick={onOpen} onContextMenu={onMenu}>
+    <button className="tp-row" data-agent={agent.id} onClick={onOpen} onContextMenu={onMenu} onKeyDown={(e) => void threadRowKey(e, agent)}>
       <span className="tp-word">
         <StateWord agent={agent} />
       </span>

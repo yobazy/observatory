@@ -5621,6 +5621,16 @@ td.task-last {
   right: calc(100% - 2px);
   transform-origin: 100% 12px;
 }
+.menu-more {
+  float: right;
+  margin: 5px 0 0 20px;
+  opacity: 0.75;
+}
+/* What a menu was opened on, while it's up (Menu.tsx's `anchor`). */
+[data-menu-open] {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
+}
 .btn-danger {
   background: var(--st-waiting);
   border-color: var(--st-waiting);

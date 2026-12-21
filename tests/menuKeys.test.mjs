@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { edge, step, typeAhead } from '../src/nebula/menuKeys.ts';
+import { edge, headingInto, menuTop, step, typeAhead } from '../src/nebula/menuKeys.ts';
 
 const items = [
   { label: 'Open' },
@@ -57,4 +57,18 @@ test('typing never lands on an item that cannot be picked, and no match leaves t
   assert.equal(typeAhead(items, 2, null, 'd', 1000).hover, 2);
   assert.equal(typeAhead(items, 4, null, 'o', 1000).hover, 0, 'Open, not the disabled Open folder');
   assert.equal(typeAhead(items, 2, null, 'z', 1000).hover, 2);
+});
+
+test('a pointer going down the list is not heading into the submenu; one cutting across toward it is', () => {
+  assert.equal(headingInto({ x: 100, y: 100 }, { x: 101, y: 128 }, 1), false, 'straight down, a pixel of drift');
+  assert.equal(headingInto({ x: 100, y: 100 }, { x: 130, y: 120 }, 1), true, 'down and to the right, where it is');
+  assert.equal(headingInto({ x: 100, y: 100 }, { x: 70, y: 120 }, 1), false, 'away from it');
+  assert.equal(headingInto({ x: 100, y: 100 }, { x: 70, y: 120 }, -1), true, 'a submenu that opened to the left');
+});
+
+test('a menu opens below the pointer, above it when only that fits, and says when it has to sit under it', () => {
+  assert.deepEqual(menuTop(100, 300, 800), { top: 100, under: false });
+  assert.deepEqual(menuTop(600, 300, 800), { top: 300, under: false });
+  assert.deepEqual(menuTop(400, 500, 800), { top: 292, under: true });
+  assert.deepEqual(menuTop(400, 900, 800), { top: 8, under: true }, 'taller than the window: from its top');
 });

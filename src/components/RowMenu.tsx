@@ -17,10 +17,10 @@ import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec 
 import { isActive, isFollowUp, isPinned, moveTask, setTaskPriority, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
 import { threadMenuItems, type ThreadAct, type ThreadFacts } from "../nebula/threadMenu";
 import { writeClipboard } from "../nebula/clipboard";
-import { priorityLabel } from "../nebula/priority";
+import { priorityLabel, type Priority } from "../nebula/priority";
 import { careDefaultLabel, careLabel, careOf } from "../nebula/care";
 import { threadCare } from "../nebula/threadCare";
-import { PriorityDialog, TaskColorDialog, ThreadTagsDialog } from "./Organize";
+import { TaskColorDialog, ThreadTagsDialog } from "./Organize";
 import { CareDialog } from "./Care";
 import { moveThread } from "../nebula/moveThread";
 import { continueReason } from "../nebula/continueThread";
@@ -38,7 +38,6 @@ type Dialog =
   | { kind: "run-setup"; worktree: Worktree }
   | { kind: "task-color"; agent: Agent }
   | { kind: "thread-tags"; agents: Agent[] }
-  | { kind: "priority"; agent: Agent }
   | { kind: "care"; agent: Agent }
   | ({ kind: "continue" } & ContinueAsk)
   | { kind: "note"; worktree: Worktree };
@@ -108,7 +107,7 @@ async function openWorktree(wt: Worktree) {
 /** The right-click menus for task and terminal rows: the TUI's items, in
  *  the TUI's order (nebula-tui menu_items_for_session_in / _for_terminal). */
 export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) {
-  const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string } | null>(null);
+  const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string; anchor: Element } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = useCallback(() => setMenu(null), []);
 
@@ -132,13 +131,18 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
         : null,
       web: IS_WEB,
       hasIssue: !!a.issue_url,
-      priority: priorityLabel(s.prefs.taskPriorities?.[a.id]) ?? null,
+      priority: (s.prefs.taskPriorities?.[a.id] as Priority | undefined) ?? null,
       care: care ? careLabel(care) : `Default (${careDefaultLabel(threadCare(s, a.id).level)})`,
     };
     const copy = (what: string, text: string) =>
       void writeClipboard(text).then(
         () => flash(`Copied ${what}`),
         (e) => flash(`Couldn't copy: ${errText(e)}`),
+      );
+    const prioritize = (p: Priority | null) =>
+      void setTaskPriority(a.id, p).then(
+        () => flash(p ? `${a.name}: ${priorityLabel(p)} priority` : `${a.name}: no priority`),
+        (e) => flash(`Couldn't save the priority: ${errText(e)}`),
       );
     const acts: Record<ThreadAct, () => void> = {
       // Listed outside its project or on another page (the filter's threads,
@@ -182,13 +186,16 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
           initial: a.name,
           submit: "Rename",
           onSubmit: (name) => request("RenameAgent", { id: a.id, name }).then(() => {}),
-          alt: { label: "Name it for me", title: "A name from what it was asked and what it last said", onSubmit: () => autoRename(a) },
+          alt: { label: "Name it for me", title: "A name from what it was asked and what it last said", free: true, onSubmit: () => autoRename(a) },
         }),
       duplicate: () => onDuplicate(a.worktree_id, { task: a.recent_prompts[0]?.text ?? "", kind: a.kind }),
       move: () => void attempt(moveThread(a)),
       color: () => setDialog({ kind: "task-color", agent: a }),
       tags: () => setDialog({ kind: "thread-tags", agents: [a] }),
-      priority: () => setDialog({ kind: "priority", agent: a }),
+      "priority:none": () => prioritize(null),
+      "priority:urgent": () => prioritize("urgent"),
+      "priority:high": () => prioritize("high"),
+      "priority:low": () => prioritize("low"),
       care: () => setDialog({ kind: "care", agent: a }),
       restart: () => void attempt(request("RestartAgent", { id: a.id })),
       continue: () => setDialog({ kind: "continue", agent: a, ...(continueReason(s, loadStuck(), a) ?? { why: "asked" }) }),
@@ -285,7 +292,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
   const at = (e: React.MouseEvent) => {
     e.preventDefault();
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    return { x: e.clientX || r.left + 24, y: e.clientY || r.bottom };
+    return { x: e.clientX || r.left + 24, y: e.clientY || r.bottom, anchor: e.currentTarget };
   };
 
   /** The branch header's menu, so a branch with no tasks can still be
@@ -298,7 +305,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     ];
     if (!wt.is_main)
       items.push({
-        label: "Delete worktree",
+        label: "Delete worktree…",
         destructive: true,
         separated: true,
         run: () => confirmDeleteWorktree(wt, false),
@@ -312,21 +319,20 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
      *  buttons its head has no room for. */
     target: { Agent: Agent } | { Terminal: TerminalTab } | { Worktree: Worktree; extra?: MenuItem[] },
   ) => {
-    const { x, y } = at(e);
-    if ("Agent" in target) setMenu({ items: agentItems(target.Agent), x, y, label: `${target.Agent.name} actions` });
+    const where = at(e);
+    if ("Agent" in target) setMenu({ items: agentItems(target.Agent), ...where, label: `${target.Agent.name} actions` });
     else if ("Worktree" in target)
       setMenu({
         items: [...(target.extra ?? []), ...worktreeItems(target.Worktree).map((it, i) => (i === 0 && target.extra?.length ? { ...it, separated: true } : it))],
-        x,
-        y,
+        ...where,
         label: `${target.Worktree.branch} actions`,
       });
-    else setMenu({ items: terminalItems(target.Terminal), x, y, label: `${target.Terminal.name} actions` });
+    else setMenu({ items: terminalItems(target.Terminal), ...where, label: `${target.Terminal.name} actions` });
   };
 
   /** The menu for several picked tasks: what can be done to all of them. */
   const openForMany = (e: React.MouseEvent, agents: Agent[], clear: () => void) => {
-    const { x, y } = at(e);
+    const where = at(e);
     const live = agents.filter((a) => !a.archived);
     const gone = agents.filter((a) => a.archived);
     const items: MenuItem[] = [];
@@ -334,7 +340,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     if (gone.length) items.push({ label: `Unarchive ${tasks(gone.length)}`, run: () => void setArchived(gone, false).then(clear) });
     items.push({ label: `Tags on ${tasks(agents.length)}…`, run: () => setDialog({ kind: "thread-tags", agents }) });
     items.push({ label: "Clear selection", separated: true, run: clear });
-    setMenu({ items, x, y, label: `${tasks(agents.length)} selected` });
+    setMenu({ items, ...where, label: `${tasks(agents.length)} selected` });
   };
 
   const element = (
@@ -344,14 +350,6 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       {dialog?.kind === "confirm" && <ConfirmDialog d={dialog} onClose={() => setDialog(null)} />}
       {dialog?.kind === "task-color" && <TaskColorDialog agent={dialog.agent} onClose={() => setDialog(null)} />}
       {dialog?.kind === "thread-tags" && <ThreadTagsDialog agents={dialog.agents} onClose={() => setDialog(null)} />}
-      {dialog?.kind === "priority" && (
-        <PriorityDialog
-          name={dialog.agent.name}
-          value={getState().prefs.taskPriorities?.[dialog.agent.id]}
-          onPick={(p) => setTaskPriority(dialog.agent.id, p)}
-          onClose={() => setDialog(null)}
-        />
-      )}
       {dialog?.kind === "care" && <CareDialog agent={dialog.agent} onClose={() => setDialog(null)} />}
       {dialog?.kind === "continue" && <ContinueDialog {...dialog} onClose={() => setDialog(null)} />}
       {dialog?.kind === "note" && <NoteDialog worktree={dialog.worktree} onClose={() => setDialog(null)} />}

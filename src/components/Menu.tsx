@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useIsPhone } from "../web/phone";
 import { MenuSheet } from "../web/Sheet";
 import { useExit, type ExitSpec } from "./useExit";
-import { edge, step } from "../nebula/menuKeys";
+import { edge, headingInto, menuTop, step, typeAhead, type Typed } from "../nebula/menuKeys";
 
 export interface MenuItem {
   label: string;
@@ -23,7 +23,16 @@ export interface MenuItem {
   sub?: MenuItem[];
 }
 
-type MenuProps = { items: MenuItem[]; x: number; y: number; label: string; onClose: () => void };
+type MenuProps = {
+  items: MenuItem[];
+  x: number;
+  y: number;
+  label: string;
+  onClose: () => void;
+  /** What it was opened on (a row): ringed while the menu is up, so it's
+   *  plain what the items act on. */
+  anchor?: Element | null;
+};
 
 /** What opened the menu up now, for one opened from its items. */
 let lastOpener: Element | null = null;
@@ -56,6 +65,12 @@ export function markPicked(menu: HTMLElement | null, i: number) {
   menu?.querySelectorAll<HTMLElement>(".menu-item")[i]?.setAttribute("data-picked", "");
 }
 
+/** The open submenu, apart from the copy of one that's leaving (useExit). */
+const SUB = ".menu-sub:not([data-ghost])";
+/** A submenu fades out as the menu does. When the whole menu goes, its copy
+ *  takes the submenu with it. */
+const SUB_EXIT: ExitSpec = { parts: [{ to: { opacity: 0 } }] };
+
 /** How long the pointer rests on another item before an open submenu
  *  gives way: long enough to cross a corner of the list on the way into it. */
 const SUB_GRACE_MS = 220;
@@ -73,9 +88,16 @@ function PopoverMenu({
   y,
   label,
   onClose,
+  anchor,
 }: MenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ left: x, top: y });
+  // Opened under the pointer (no room below or above it), it takes no click
+  // and opens no submenu until the pointer has moved: a second click of a
+  // double right-click would land on whatever came up beneath it.
+  const armed = useRef(true);
+  const typed = useRef<Typed | null>(null);
+  const pointer = useRef({ x, y });
   const [hover, setHover] = useState(() => edge(items, 1));
   // The submenu that's open (its item's index), and the item highlighted in
   // it: null while the keys are still in the list beside it.
@@ -104,9 +126,18 @@ function PopoverMenu({
     };
   }, []);
 
+  /** The open submenu's item `j`; not one in a submenu on its way out. */
+  const subEl = (j: number) => menu.current?.querySelector<HTMLElement>(`${SUB} [data-sub="${j}"]`);
+
+  useLayoutEffect(() => {
+    if (!anchor) return;
+    anchor.setAttribute("data-menu-open", "");
+    return () => anchor.removeAttribute("data-menu-open");
+  }, [anchor]);
+
   useEffect(() => {
-    const sel = open !== null && subHover !== null ? `[data-sub="${subHover}"]` : `[data-item="${hover}"]`;
-    menu.current?.querySelector<HTMLElement>(sel)?.focus();
+    const el = open !== null && subHover !== null ? subEl(subHover) : menu.current?.querySelector<HTMLElement>(`[data-item="${hover}"]`);
+    el?.focus();
   }, [hover, open, subHover]);
 
   useLayoutEffect(() => {
@@ -114,10 +145,9 @@ function PopoverMenu({
     if (!el) return;
     // Its laid-out size: it's still growing from the click, so its box on
     // screen is smaller.
-    setAt({
-      left: Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8)),
-      top: Math.max(8, Math.min(y, window.innerHeight - el.offsetHeight - 8)),
-    });
+    const { top, under } = menuTop(y, el.offsetHeight, window.innerHeight);
+    armed.current = !under;
+    setAt({ left: Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8)), top });
     el.focus();
   }, [x, y]);
 
@@ -163,7 +193,7 @@ function PopoverMenu({
   };
 
   const pick = (item: MenuItem, el: Element | null | undefined) => {
-    if (item.disabled) return;
+    if (item.disabled || !armed.current) return;
     el?.setAttribute("data-picked", "");
     onClose();
     item.run();
@@ -173,7 +203,10 @@ function PopoverMenu({
     else pick(items[i], menu.current?.querySelector(`[data-item="${i}"]`));
   };
 
-  const row = (item: MenuItem, i: number, lit: boolean, attr: "data-item" | "data-sub", on: { enter: () => void; click: () => void }) => (
+  /** Which side the open submenu is on. */
+  const subSide = () => (menu.current?.querySelector(`${SUB}.is-left`) ? -1 : 1);
+
+  const row = (item: MenuItem, i: number, lit: boolean, attr: "data-item" | "data-sub", on: { enter: (e: React.MouseEvent) => void; click: () => void }) => (
     <button
       role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
       aria-checked={item.checked}
@@ -191,9 +224,9 @@ function PopoverMenu({
       {item.disabled ? (
         <span className="menu-keys menu-why">{item.disabled}</span>
       ) : item.sub ? (
-        <span className="menu-keys menu-more" aria-hidden>
-          ›
-        </span>
+        <svg className="menu-more" width="6" height="10" viewBox="0 0 6 10" aria-hidden>
+          <path d="M1 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       ) : (
         item.keys && <kbd className="menu-keys">{item.keys}</kbd>
       )}
@@ -209,6 +242,10 @@ function PopoverMenu({
       aria-label={label}
       tabIndex={-1}
       style={{ left: at.left, top: at.top, transformOrigin: `${x - at.left}px ${y - at.top}px` }}
+      onMouseMove={(e) => {
+        if (!armed.current && Math.hypot(e.clientX - x, e.clientY - y) > 4) armed.current = true;
+        pointer.current = { x: e.clientX, y: e.clientY };
+      }}
       onKeyDown={(e) => {
         const list = inSub ? sub : items;
         const cur = inSub ? subHover : hover;
@@ -218,23 +255,31 @@ function PopoverMenu({
         else if (e.key === "Home") move(edge(list, 1));
         else if (e.key === "End") move(edge(list, -1));
         else if (e.key === "ArrowRight") {
-          if (inSub || !items[hover].sub) return;
+          if (inSub || !items[hover]?.sub) return;
           openSub(hover, true);
         } else if (e.key === "ArrowLeft") {
           if (!inSub) return;
           closeSub();
         } else if (e.key === "Enter" || e.key === " ") {
-          if (inSub) pick(sub[subHover], menu.current?.querySelector(`[data-sub="${subHover}"]`));
-          else pickAt(hover);
+          armed.current = true;
+          if (inSub) pick(sub[subHover], subEl(subHover));
+          else if (items[hover]) pickAt(hover);
         } else if (e.key === "Escape" && inSub) closeSub();
         else if (e.key === "Escape" || e.key === "Tab") onClose();
         else {
-          // An item's own shortcut picks it from the open menu too.
-          if (e.metaKey || e.ctrlKey || e.altKey) return;
+          if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
+          // An item's own shortcut picks it from the open menu too; any
+          // other letter goes to the item that starts with what's typed.
           const i = list.findIndex((it) => it.keys && !it.disabled && it.keys.toLowerCase() === e.key.toLowerCase());
-          if (i < 0) return;
-          if (inSub) pick(sub[i], menu.current?.querySelector(`[data-sub="${i}"]`));
-          else pickAt(i);
+          if (i >= 0) {
+            armed.current = true;
+            if (inSub) pick(sub[i], subEl(i));
+            else pickAt(i);
+          } else {
+            const to = typeAhead(list, cur, typed.current, e.key, e.timeStamp);
+            typed.current = to.typed;
+            move(to.hover);
+          }
         }
         e.preventDefault();
         e.stopPropagation();
@@ -244,15 +289,25 @@ function PopoverMenu({
         <div key={item.label} role="none" className={item.sub ? "menu-parent" : undefined}>
           {item.separated && <div className="menu-rule" role="separator" />}
           {row(item, i, i === hover, "data-item", {
-            enter: () => {
-              setHover(i);
+            enter: (e) => {
               window.clearTimeout(grace.current);
-              if (item.sub) {
-                if (open !== i) grace.current = window.setTimeout(() => openSub(i, false), open === null ? 90 : SUB_GRACE_MS);
-                else setSubHover(null);
-              } else if (open !== null) grace.current = window.setTimeout(closeSub, SUB_GRACE_MS);
+              if (open === i) return (setHover(i), setSubHover(null));
+              const land = () => {
+                setHover(i);
+                if (item.sub) openSub(i, false);
+                else closeSub();
+              };
+              if (open === null) {
+                setHover(i);
+                // A beat, so a pointer passing down the list opens nothing.
+                if (item.sub) grace.current = window.setTimeout(() => armed.current && openSub(i, false), 90);
+              } else if (headingInto(pointer.current, { x: e.clientX, y: e.clientY }, subSide())) {
+                // On its way into the open submenu across this item: that
+                // one stays, and stays lit, unless the pointer rests here.
+                grace.current = window.setTimeout(land, SUB_GRACE_MS);
+              } else land();
             },
-            click: () => (item.sub ? openSub(i, false) : pickAt(i)),
+            click: () => (item.sub ? armed.current && openSub(i, false) : pickAt(i)),
           })}
           {item.sub && open === i && (
             <SubMenu label={item.label} onEnter={() => (window.clearTimeout(grace.current), setHover(i))}>
@@ -260,8 +315,8 @@ function PopoverMenu({
                 <div key={child.label} role="none">
                   {child.separated && <div className="menu-rule" role="separator" />}
                   {row(child, j, j === subHover, "data-sub", {
-                    enter: () => setSubHover(j),
-                    click: () => pick(child, menu.current?.querySelector(`[data-sub="${j}"]`)),
+                    enter: () => !child.disabled && setSubHover(j),
+                    click: () => pick(child, subEl(j)),
                   })}
                 </div>
               ))}
@@ -279,16 +334,18 @@ function PopoverMenu({
 function SubMenu({ label, onEnter, children }: { label: string; onEnter: () => void; children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: boolean; top: number } | null>(null);
+  useExit(el, `menu-sub:${label}`, SUB_EXIT);
   useLayoutEffect(() => {
     const box = el.current;
     const item = box?.previousElementSibling;
-    const wrap = box?.parentElement?.getBoundingClientRect();
-    if (!box || !wrap || !(item instanceof HTMLElement)) return;
-    // Level with its item, less the menu's own padding and border.
+    const root = box?.parentElement?.parentElement;
+    if (!box || !root || !(item instanceof HTMLElement)) return;
+    // Laid-out sizes, as the menu's own place is worked out: it may still be
+    // growing from the click. Level with its item, less the padding and border.
     const top = item.offsetTop - 5;
-    const over = wrap.top + top + box.offsetHeight - (window.innerHeight - 8);
+    const over = root.offsetTop + (box.parentElement?.offsetTop ?? 0) + top + box.offsetHeight - (window.innerHeight - 8);
     setPlace({
-      left: wrap.right + box.offsetWidth > window.innerWidth - 8 && wrap.left - box.offsetWidth >= 8,
+      left: root.offsetLeft + root.offsetWidth + box.offsetWidth > window.innerWidth - 8 && root.offsetLeft - box.offsetWidth >= 8,
       top: top - Math.max(0, over),
     });
   }, []);

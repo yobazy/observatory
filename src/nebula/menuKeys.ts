@@ -54,3 +54,22 @@ export function typeAhead(items: KeyItem[], hover: number, typed: Typed | null, 
   }
   return { hover, typed: { text, at: now } };
 }
+
+/** Whether the pointer, going from `from` to `to`, is on its way into a
+ *  submenu open on `side` (1 to the right, -1 to the left): mostly sideways
+ *  and that way. Straight down the list isn't, so the next item's submenu
+ *  opens at once; cutting a corner on the way in is, so the open one stays. */
+export function headingInto(from: { x: number; y: number }, to: { x: number; y: number }, side: 1 | -1): boolean {
+  const dx = (to.x - from.x) * side;
+  const dy = Math.abs(to.y - from.y);
+  return dx >= 2 && dx >= dy * 0.35;
+}
+
+/** Where a menu `h` tall opens for a click at `y` in a window `win` tall:
+ *  below the pointer; above it when there's no room below and there is
+ *  above; else as low as it fits, which puts it under the pointer (`under`). */
+export function menuTop(y: number, h: number, win: number, margin = 8): { top: number; under: boolean } {
+  if (y + h <= win - margin) return { top: y, under: false };
+  if (y - h >= margin) return { top: y - h, under: false };
+  return { top: Math.max(margin, win - h - margin), under: true };
+}
