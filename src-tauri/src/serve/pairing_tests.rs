@@ -246,7 +246,8 @@ async fn revoking_a_device_closes_its_open_sockets_only() {
     let (other, _) = paired(&app).await;
     let mine = hold_socket(&id);
     let theirs = hold_socket(&other);
-    // A socket of a device paired elsewhere (another test's) isn't touched.
+    // A device this app's list doesn't hold, as another test's isn't.
+    let elsewhere = hold_socket("paired-elsewhere");
     let (status, _) = call(
         &app,
         "DELETE",
@@ -259,12 +260,14 @@ async fn revoking_a_device_closes_its_open_sockets_only() {
     tokio::time::timeout(std::time::Duration::from_secs(1), mine.kick.notified())
         .await
         .expect("the revoked device's socket is told to close");
-    let theirs_kicked = tokio::time::timeout(
-        std::time::Duration::from_millis(100),
-        theirs.kick.notified(),
-    )
-    .await;
-    assert!(theirs_kicked.is_err(), "the other device's socket stays");
+    for (held, whose) in [
+        (&theirs, "the other device's"),
+        (&elsewhere, "a device's from another list"),
+    ] {
+        let kicked =
+            tokio::time::timeout(std::time::Duration::from_millis(100), held.kick.notified()).await;
+        assert!(kicked.is_err(), "{whose} socket stays");
+    }
     let (status, _) = call(
         &app,
         "DELETE",
