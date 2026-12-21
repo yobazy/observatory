@@ -1,0 +1,385 @@
+/* Ideas (Ideas.tsx, IdeaComposer.tsx, IdeaCard.tsx): a big box to write in,
+   questions to start from, and a wall of cards in their projects' colors. */
+
+.ideas-body {
+  gap: 28px;
+  padding-top: 28px;
+}
+.ideas-compose,
+.ideas-group,
+.idea-spark,
+.idea-card {
+  --pc-ink: var(--faint);
+}
+:is(.ideas-compose, .ideas-group, .idea-spark, .idea-card).has-color {
+  --pc-ink: hsl(var(--pc) 72% 64%);
+}
+:root[data-mode="light"] :is(.ideas-compose, .ideas-group, .idea-spark, .idea-card).has-color {
+  --pc-ink: hsl(var(--pc) 62% 46%);
+}
+.ideas-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--pc-ink);
+}
+
+/* The box to write in: the page's one big thing. */
+.ideas-compose-wrap {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+.ideas-compose {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px 12px;
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent),
+    inset 0 3px 0 color-mix(in srgb, var(--pc-ink) 70%, transparent);
+  transition: box-shadow var(--t-micro) var(--ease-smooth);
+}
+.ideas-compose:focus-within {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--pc-ink) 55%, transparent),
+    inset 0 3px 0 var(--pc-ink);
+}
+.ideas-compose textarea {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  font: 500 19px/1.4 var(--display);
+  resize: none;
+}
+.ideas-compose textarea::placeholder {
+  color: var(--faint);
+}
+.ideas-compose-prompt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--pc-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ideas-compose-prompt span {
+  flex: 1;
+}
+.ideas-compose-prompt .icon-btn {
+  margin: -4px -6px 0 0;
+}
+.ideas-compose-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ideas-compose-foot select,
+.ideas-compose-foot input[type="date"] {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+.ideas-compose-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+.ideas-prio-pick {
+  display: inline-flex;
+  gap: 2px;
+}
+.ideas-prio-pick button {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  transition:
+    background var(--t-micro) var(--ease-smooth),
+    color var(--t-micro) var(--ease-smooth);
+}
+.ideas-prio-pick button:hover {
+  color: var(--text);
+}
+.ideas-prio-pick button.is-on {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.ideas-prio-pick .is-high.is-on {
+  color: var(--st-waiting);
+}
+.ideas-prio-pick .is-medium.is-on {
+  color: var(--accent);
+}
+.ideas-prio-pick .is-low.is-on {
+  color: var(--muted);
+}
+.ideas-compose-hint {
+  margin-left: auto;
+  color: var(--faint);
+}
+
+/* Questions to start from. */
+.ideas-sparks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 0 4px;
+  font-size: 12.5px;
+}
+.ideas-sparks-label {
+  color: var(--faint);
+}
+.idea-spark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 11px 4px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pc-ink) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pc-ink) 22%, transparent);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  transition: background var(--t-micro) var(--ease-smooth);
+}
+.idea-spark::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--pc-ink);
+}
+.idea-spark:hover,
+.idea-spark.is-on {
+  background: color-mix(in srgb, var(--pc-ink) 20%, transparent);
+}
+.ideas-sparks-more {
+  font-size: 12.5px;
+}
+
+/* The wall: one section per project, its ideas as cards. */
+.ideas-group h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--text);
+  font: 600 14px/1.2 var(--display);
+}
+.ideas-count {
+  color: var(--faint);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.ideas-wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  align-items: start;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.idea-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 10px;
+  min-height: 120px;
+  padding: 12px 14px 12px;
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent),
+    inset 0 3px 0 var(--pc-ink);
+  transition:
+    transform var(--t-micro) var(--ease-smooth),
+    background var(--t-micro) var(--ease-smooth);
+}
+.idea-card:hover {
+  background: color-mix(in srgb, var(--raised) 70%, var(--panel));
+  transform: translateY(-1px);
+}
+.idea-card.is-selected {
+  background: color-mix(in srgb, var(--pc-ink) 10%, var(--panel));
+}
+.idea-card.is-done {
+  opacity: 0.7;
+}
+.idea-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.idea-card-top .idea-age {
+  margin-left: auto;
+}
+.idea-card-top > input[type="checkbox"] {
+  margin: 0;
+}
+.idea-card .idea-text {
+  all: unset;
+  cursor: text;
+  color: var(--text);
+  font-size: 14.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.idea-card.is-short .idea-text {
+  font: 500 17px/1.35 var(--display);
+}
+.idea-card .idea-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+.idea-card.is-done .idea-text {
+  color: var(--muted);
+}
+.idea-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.idea-meta:empty {
+  display: none;
+}
+.idea-card {
+  align-content: start;
+}
+.idea-card > .idea-actions {
+  align-self: end;
+}
+:is(.idea-card-top, .idea-meta) select,
+.idea-due input {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+:is(.idea-card-top, .idea-meta) select:hover,
+.idea-due:hover {
+  color: var(--text);
+}
+.idea-prio.is-high,
+.idea-prio.is-medium,
+.idea-prio.is-low {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-weight: 600;
+}
+.idea-prio.is-high {
+  color: var(--st-waiting);
+}
+.idea-prio.is-medium {
+  color: var(--accent);
+}
+.idea-prio.is-low {
+  color: var(--muted);
+}
+.idea-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.idea-due input {
+  cursor: pointer;
+}
+.idea-due.is-overdue {
+  color: var(--st-waiting);
+}
+.idea-due.is-soon {
+  color: var(--accent);
+}
+.idea-tag {
+  color: var(--pc-ink);
+}
+.idea-add-due {
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.idea-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.idea-actions-gap {
+  flex: 1;
+}
+.idea-project {
+  min-width: 5em;
+  max-width: 9em;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+.idea-project:hover {
+  color: var(--text);
+}
+/* What a card hasn't been given yet, the project picker its section already
+   says, and its buttons wait for the pointer or the keyboard: at rest a card
+   reads as its words, its color and its marks. */
+@media (hover: hover) {
+  .idea-card:not(:hover, :focus-within, .is-selected) .idea-prio:not(.is-high, .is-medium, .is-low),
+  .ideas-wall:not(.is-picking) .idea-card:not(:hover, :focus-within) .idea-card-top > input[type="checkbox"],
+  .idea-card:not(:hover, :focus-within) .idea-actions {
+    visibility: hidden;
+  }
+}
+.idea-edit {
+  display: grid;
+  gap: 6px;
+}
+.idea-edit textarea {
+  width: 100%;
+  resize: vertical;
+}
+.idea-edit-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.idea-delete {
+  margin-left: auto;
+  color: var(--st-waiting);
+}
