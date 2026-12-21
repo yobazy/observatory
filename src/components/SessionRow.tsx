@@ -17,7 +17,7 @@ import { rowDetail } from "../nebula/rowLine";
 import { useLeadActs } from "../nebula/leadActions";
 import { reportText } from "../nebula/workerReport";
 import { sameSession, type Agent } from "../nebula/types";
-import { activeClick, cyclePriority, isActive, isAutoFollowUp, isFollowUp, isPinned, toggleActive, toggleFlag } from "../nebula/organize";
+import { activeClick, isActive, isAutoFollowUp, isFollowUp, isPinned, threadRowKey } from "../nebula/organize";
 import { useVerdict } from "../nebula/verdicts";
 import { warmth } from "../nebula/warmth";
 import { AgentServerMark } from "./Run";
@@ -82,21 +82,9 @@ export function AgentRow({
         onClick={(e) => activeClick(e, agent) || picks?.click(e, agent.id) || setState((s) => ({ selectedProject: s.worktrees[agent.worktree_id]?.project_id ?? s.selectedProject, selectedSession: { Agent: agent.id } }))}
         onContextMenu={(e) => onMenu(e, { Agent: agent })}
         aria-pressed={picks?.ids.size ? isPicked : undefined}
-        onKeyDown={(e) => {
-          // F flags the task to come back to, or clears the flag; A marks it
-          // active (still working on it); P steps its priority.
-          const bare = e.target === e.currentTarget && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey;
-          if (bare && e.key === "f") {
-            e.preventDefault();
-            void toggleFlag(agent);
-          } else if (bare && e.key === "a" && !agent.archived) {
-            e.preventDefault();
-            void toggleActive(agent);
-          } else if (bare && e.key === "p" && !agent.archived) {
-            e.preventDefault();
-            void cyclePriority(agent);
-          } else onKeyDown?.(e);
-        }}
+        // F flags the task to come back to, or clears the flag; A marks it
+        // active (still working on it); P steps its priority.
+        onKeyDown={(e) => threadRowKey(e, agent) || onKeyDown?.(e)}
         aria-current={selected ? "true" : undefined}
         aria-keyshortcuts={agent.archived ? "F" : "F A P Alt+ArrowUp Alt+ArrowDown"}
       >

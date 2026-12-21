@@ -14,6 +14,7 @@ import { AgentIcon } from "./AgentIcon";
 import { fanOutOf, openCompare } from "../nebula/fanout";
 import { useSessionCosts } from "../nebula/budget";
 import { money, sessionKey } from "../nebula/usage";
+import { threadRowKey } from "../nebula/organize";
 
 export function BranchGlyph() {
   return (
@@ -131,6 +132,7 @@ export function ContactSheet({ agents, selectedId, onMenu }: { agents: Agent[]; 
             aria-current={a.id === selectedId ? "true" : undefined}
             onClick={() => setState({ selectedSession: { Agent: a.id } })}
             onContextMenu={(e) => onMenu(e, { Agent: a })}
+            onKeyDown={(e) => void threadRowKey(e, a)}
             title={a.name}
           >
             <AgentIcon agent={a} size={56} />

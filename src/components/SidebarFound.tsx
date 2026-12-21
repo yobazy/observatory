@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { searchConvos, useIndexes } from "../nebula/convoIndex";
 import { hitDate, hitThread, type ConvoFound, type ConvoHit } from "../nebula/convoSearch";
 import { rank } from "../nebula/goTo";
-import { activeClick } from "../nebula/organize";
+import { activeClick, threadRowKey } from "../nebula/organize";
 import { machineFilterOf, projectOfWorktree, threadAgents, useAppState, type State } from "../nebula/store";
 import { onMachine } from "../nebula/remote";
 import type { Agent } from "../nebula/types";
@@ -118,7 +118,7 @@ function SaidRow({ agent, hit, onMenu }: { agent: Agent; hit: ConvoHit; onMenu: 
   const state = useAppState();
   const project = projectOfWorktree(state, agent.worktree_id);
   return (
-    <button className="side-row found-said" onClick={(e) => activeClick(e, agent) || openThread(agent, hit.matched, hit.at)} onContextMenu={(e) => onMenu(e, { Agent: agent })}>
+    <button className="side-row found-said" onClick={(e) => activeClick(e, agent) || openThread(agent, hit.matched, hit.at)} onContextMenu={(e) => onMenu(e, { Agent: agent })} onKeyDown={(e) => void threadRowKey(e, agent)}>
       <span className="side-row-name">
         <StatusDot look={statusLook(agent, statusReason(agent))} /> {agent.name}
         <MachineTag id={agent.id} />

@@ -16,7 +16,7 @@ export function useBranchNote(path: string | undefined): string | undefined {
 }
 
 /** The menu item's label: says whether there's a note to edit. */
-export const noteLabel = (note: string | undefined) => (note ? "Edit branch note…" : "Branch note…");
+export { noteLabel } from "../nebula/branchNotes";
 
 /** The note's line under a branch's header; a click edits it. Nothing when
  *  there's no note. */
