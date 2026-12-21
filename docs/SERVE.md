@@ -543,6 +543,67 @@ app's list at once, with the task as its first prompt.
   worktrees get no hooks without the app there, and pc has no way to pair with the Mac's serve
   except from the app.
 
+## Threads working together (`observatory team`)
+
+A thread on any agent can start a teammate on this machine and talk to it. It's off until
+Settings › Agents › **Let threads work with other agents** is on (`agentTeams` in `desktop.json`,
+each machine its own; the Mac's switch sets every connected machine's). Off, every command
+below says so and nothing is typed anywhere.
+
+```sh
+observatory team start --kind claude|codex|cursor|pi|opencode [--worktree <branch> [--base <ref>]] [--model <id>] [--effort <level>] "<task>"
+observatory team ask <thread> "<question>" [--wait <seconds>]   # at most 120
+observatory team send <thread> "<message>"
+observatory team reply <message number> "<answer>"
+observatory team check [--wait <seconds>]   # read your mail
+observatory team done "<what you did>"      # a teammate, once, to the thread that started it
+observatory team brief                      # a teammate's task again, with how to report
+observatory team list
+```
+
+`<thread>` is an id, a name, or `starter`. `-` in place of the text reads it from stdin.
+
+- **Who's asking** is nebula's `NEBULA_AGENT_ID`, which every CLI's shell has, so the command is
+  the same for every agent. Threads are told to run it by path
+  (`~/.config/observatory/bin/observatory`), since only Claude Code's have it on their PATH. It
+  talks to the daemon and the mail itself, so it works with the app closed.
+- **A teammate** is an ordinary thread in the starter's project: beside it in its checkout, or on
+  `--worktree`. Its first prompt is a brief (who started it, the four commands it reports with,
+  then the task). The start is written to `spawns.log` and the traffic log like `nebula spawn`.
+- **Mail** is a SQLite file, `~/.config/observatory/team/mail.db`, in a folder only you can open
+  (`OBSERVATORY_TEAM_DIR` moves it; the sandbox sets it). Messages are kept 30 days. A message is
+  never typed into a thread. The watcher (in the app, or in `observatory serve` where it runs; a
+  `team-<daemon>.lock` lease keeps it to one) types one line, "You have a message from the agents
+  you work with. Read with: … team check", and only when the thread's turn has been over for two
+  seconds and, for Claude Code and Codex, its input box is empty. Cursor, Pi and OpenCode have no
+  box the app can read, so there it goes by the status alone. A thread asleep is woken for it. One
+  told three times that still hasn't read is told on to the sender.
+- **Nobody waits on a thread that went quiet.** A teammate whose turn ends, or whose CLI quits,
+  without `done`, and with no question out or teammate of its own at work, is told on to its
+  starter after ten seconds, once, with how to read where it got to. So is one held at its CLI's
+  trust or sign-in screen for a minute, mail to a thread that's gone, and a question read and
+  left.
+- **Restarts.** Everything is in the mail file and nebula's own list of threads, so the app, the
+  serve or the daemon can restart at any point: unread mail is pointed to when the watcher is
+  back. A `--wait` in flight ends with its command.
+- **Limits.** Four teammates at work per thread, eight in a team (everyone under the thread that
+  started it first), a teammate's teammate starts none, 30 messages an hour between two threads,
+  16 KB a message. Each refusal says what to do instead.
+- **The scope guard** reads `team start` as `nebula spawn` and `team ask`/`send` as nebula's own:
+  only within the thread's project; a lead asks, answers and reads but doesn't start or send (the
+  top lead may start). Claude Code's hook judges the command before it runs, and the command asks
+  the guard again itself for the agents that run no hook. A thread the guard hasn't been told of
+  yet keeps to its own project. Running the command by its path isn't a read outside the project;
+  anything else done to that file still asks.
+- **How agents know.** With it on, an `observatory-team` skill is written to `~/.claude/skills`
+  and `~/.codex/skills` (a file there that Observatory didn't write is left alone); off takes it
+  away. A teammate needs no skill: its brief says it all. Mail is from an agent, never from you:
+  the brief and the skill both say it can't approve what you'd have to approve.
+- **In the app**, `team_read` gives a thread's team to the roster over its reply box, from the
+  machine the thread runs on.
+- **Not tried yet** with the real CLIs: the round trip is proven in the sandbox with its stand-in
+  agent (docs/DEVELOPING.md).
+
 ## n8n pipelines (S148)
 
 The serve reads this machine's own n8n instance, as the Mac app reads the Mac's (S145): every 60 s,

@@ -520,6 +520,20 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   the task. Configure the command with read-only access.
 - Optional project leads can start tasks and receive their reports, within the level you set.
   A top lead can coordinate across projects.
+- **Threads can work with other agents.** Off until you turn on **Let threads work with other
+  agents** in Settings › Agents. Then ask any thread to bring in another agent ("get Codex to review
+  this"): it starts a teammate on Claude Code, Codex, Cursor, Pi or OpenCode as a thread of its own,
+  in its checkout or a worktree, and the two pass questions, answers and results as mail
+  (`observatory team`, in [the server guide](SERVE.md#threads-working-together-observatory-team)).
+  A teammate reports to the thread that started it, not to you: its questions for you come through
+  that thread, or through its lead's desk where the starter is a lead. A thread is told it has
+  mail by one typed line, only while it's idle at an empty prompt, and a teammate that stops
+  before saying it's done is told on to its starter. Over the starter's reply box, **Working with
+  2 agents · 1 working · 1 done** opens to a row each: its agent, how it stands, the last thing
+  said, **Open**, and **Stop** while its turn runs. A thread has at most four teammates at work
+  and a team eight, a teammate's teammate starts none, two threads trade 30 messages an hour, and
+  every one keeps to its project like any task. Teammates aren't folded under their starter in
+  the sidebar yet.
 - **A lead's MERGE goes by GitHub, not the app's copy.** At Merge and release, a lead can merge any
   open PR of the project's own repo, with or without a worktree on its branch. GitHub is asked at that moment: the PR must come from a branch in the
   repo (not a fork), merge cleanly and have every check passed on its latest commit, and only
@@ -823,7 +837,8 @@ refused when added and again when used. **Suggest** offers the main checkout's i
 and its `node_modules` as one-click adds.
 
 **Agents** shows which launch options reach each CLI. The standard picker offers enabled
-CLIs from Claude Code, Codex, Cursor, Pi, Muse and OpenCode. Set defaults, trust new worktrees
+CLIs from Claude Code, Codex, Cursor, Pi, Muse and OpenCode. Set defaults, trust new worktrees,
+let threads work with other agents (off by default; the switch is set on connected machines too),
 or install Claude Code status hooks for more precise wait detection. Session settings include
 idle timeouts and prewarming. **Remember the last
 agent**, under Terminal app, carries a session's agent and model to the next one there.
