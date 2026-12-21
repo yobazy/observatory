@@ -1,6 +1,6 @@
 // The task list's glyphs, its header's lead pet, plate and settings menu,
 // and a branch band's cost, Compare link and Delete worktree button.
-import { openSettings, projectAgents, setState, useAppState } from "../nebula/store";
+import { openSettings, setState, useAppState } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
 import type { OpenMenu } from "./SessionRow";
 import { careDefaultLabel } from "../nebula/care";
@@ -10,7 +10,7 @@ import { newThreadCare, permissionsOf } from "../nebula/threadCare";
 import type { Agent, Project, Worktree } from "../nebula/types";
 import { isDetached, worktreeName } from "../nebula/branches";
 import { BandMore } from "./TopBand";
-import { Plate } from "./Plate";
+import { AgentIcon } from "./AgentIcon";
 import { fanOutOf, openCompare } from "../nebula/fanout";
 import { useSessionCosts } from "../nebula/budget";
 import { money, sessionKey } from "../nebula/usage";
@@ -67,22 +67,6 @@ export function ShellGlyph() {
  *  lead has none; its menu's Lead… starts one. */
 export { ProjectLeadPets as ProjectLeadPet } from "./LeadWhere";
 
-/** The project's plate: moved by every prompt across its threads, and
- *  drifting while any of them runs. */
-export function ProjectPlate({ projectId, seed }: { projectId: string; seed: string }) {
-  const agents = projectAgents(useAppState(), projectId);
-  return (
-    <Plate
-      className="sessions-plate"
-      seed={seed}
-      work={agents.reduce((n, a) => n + a.recent_prompts.length, 0)}
-      tone="sand"
-      size={20}
-      drift={agents.some((a) => a.status === "running")}
-    />
-  );
-}
-
 /** The header's "…": the project's settings, and straight to the rows people
  *  look for most, each saying what it's set to now. */
 export function ProjectHeadMenu({ project }: { project: Project }) {
@@ -135,8 +119,7 @@ export function CompareLink({ worktreeId }: { worktreeId: string }) {
   );
 }
 
-/** Archived threads as a sheet of negatives, newest first: each one's last
- *  plate, so you can spot a thread again by the figure its work made. */
+/** Archived threads, newest first. */
 export function ContactSheet({ agents, selectedId, onMenu }: { agents: Agent[]; selectedId: string | null; onMenu: OpenMenu }) {
   const newest = [...agents].sort((a, b) => (b.archived_at || b.status_changed_at) - (a.archived_at || a.status_changed_at));
   return (
@@ -150,7 +133,7 @@ export function ContactSheet({ agents, selectedId, onMenu }: { agents: Agent[]; 
             onContextMenu={(e) => onMenu(e, { Agent: a })}
             title={a.name}
           >
-            <Plate seed={a.id} work={a.recent_prompts.length} tone="sand" size={56} still />
+            <AgentIcon agent={a} size={56} />
             <span className="sheet-name">{a.name}</span>
             <small>{relativeTime(a.archived_at || a.status_changed_at)}</small>
           </button>
