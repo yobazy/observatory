@@ -144,7 +144,7 @@ const HAND: Record<string, Default> = {
   "review-command": pref("reviewCommand", ""),
   "park-on": pref("parkOn", false),
   "park-days": pref("parkDays", DEFAULT_PARK_DAYS),
-  "suggest-on": pref("suggestNext", false),
+  "suggest-on": pref("suggestNext", true),
   "suggest-command": pref("suggestCommand", ""),
   "automation-labels": pref("automationLabels", "", (p) => (p.automationLabels ?? []).join(", ")),
   // Agents
