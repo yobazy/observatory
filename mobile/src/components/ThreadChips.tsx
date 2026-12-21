@@ -1,0 +1,65 @@
+// The threads a reply from the assistant or a lead names (threadMentions.ts),
+// under it as small chips: each thread's dot, title and project (and its
+// machine, when it isn't the chat's), and a tap opens it.
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import type { ThreadMention } from "@shared/nebula/threadMentions";
+import { statusWord } from "@/nebula/home";
+import { threadHref } from "@/nebula/routes";
+import { haptic } from "@/lib/haptics";
+import { StatusDot } from "./StatusDot";
+import { C, R, T } from "@/theme";
+
+/** Beside the lead's face: its width and the gap after it (ChatParts.tsx). */
+const INDENT = 30 + 8;
+
+export function ThreadChips({ threads }: { threads: readonly ThreadMention[] }) {
+  return (
+    <View style={styles.row}>
+      {threads.map((t) => {
+        const where = [t.project, t.machine].filter(Boolean).join(" · ");
+        return (
+          <Pressable
+            key={`${t.hostId}/${t.agentId}`}
+            onPress={() => {
+              haptic.tap();
+              router.push(threadHref(t.hostId, t.agentId));
+            }}
+            accessibilityRole="link"
+            accessibilityLabel={`Open ${t.title}${where ? `, in ${where}` : ""}: ${statusWord(t.status)}`}
+            style={({ pressed }) => [styles.chip, pressed && { backgroundColor: C.raised }]}
+          >
+            <StatusDot status={t.status} size={7} />
+            <Text style={styles.title} numberOfLines={1}>
+              {t.title}
+            </Text>
+            {where ? (
+              <Text style={styles.where} numberOfLines={1}>
+                {where}
+              </Text>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { marginLeft: INDENT, marginTop: -4, flexDirection: "row", flexWrap: "wrap", gap: 6, maxWidth: "88%" },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    minHeight: 34,
+    maxWidth: "100%",
+    paddingLeft: 4,
+    paddingRight: 11,
+    borderRadius: R.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: C.line,
+    backgroundColor: C.night,
+  },
+  title: { color: C.text, fontSize: T.small, fontWeight: "600", flexShrink: 1 },
+  where: { color: C.faint, fontSize: T.note, marginLeft: 4, flexShrink: 2 },
+});

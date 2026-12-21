@@ -253,6 +253,7 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
               fresh={fresh(it.key)}
               reply={it.kind === "pet" ? replyOf(it.n) : undefined}
               onAnswer={it.kind === "pet" && it.n === latest && !sent.length ? answerAsk : undefined}
+              entries={entries}
             />
           ))}
           {sent.map((m, i) => (

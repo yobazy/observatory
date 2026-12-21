@@ -202,6 +202,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                     first={starts.has(it.key)}
                     fresh={!!known.current && !known.current.has(it.key)}
                     reply={{ live: false, sent: false, picks: {}, onPick: () => {} }}
+                    entries={entries}
                   />
                 ))}
                 {sent.map((m, i) => (
