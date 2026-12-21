@@ -3,8 +3,9 @@
 // across launches, since which session you were looking at is known only to
 // this app.
 import { useEffect } from "react";
-import { getState, setState, subscribe, threadAgents, type State } from "./store";
-import { sameSession, type SessionRef } from "./types";
+import { onMachine } from "./remote.ts";
+import { getState, listedProject, machineFilterOf, setState, subscribe, threadAgents, type State } from "./store.ts";
+import { sameSession, type SessionRef } from "./types.ts";
 
 const KEY = "observatory.lastSessions";
 
@@ -24,28 +25,36 @@ function save(last: Record<string, SessionRef>) {
   }
 }
 
-/** The project a session belongs to, if it still exists. */
+const sessionId = (ref: SessionRef) => ("Agent" in ref ? ref.Agent : ref.Terminal);
+
+/** The project a session is listed under, if it still exists: another
+ *  machine's goes under this Mac's twin of its project, which is the one
+ *  that gets selected (setState in store.ts). */
 export function projectOfSession(s: State, ref: SessionRef): string | null {
   const worktree =
     "Agent" in ref ? s.agents[ref.Agent]?.worktree_id : s.terminals[ref.Terminal]?.worktree_id;
-  return (worktree && s.worktrees[worktree]?.project_id) || null;
+  const project = worktree && s.worktrees[worktree]?.project_id;
+  return project ? listedProject(s, project) : null;
 }
 
 /** What to show on arriving in `projectId`: the session last open there if
  *  it's still around, else the live agent whose status changed last, else
- *  a terminal, else nothing. */
+ *  a terminal, else nothing. Only from the machine the list is filtered to:
+ *  opening another's thread would drop the filter. */
 export function sessionFor(s: State, projectId: string, last: Record<string, SessionRef>): SessionRef | null {
+  const filter = machineFilterOf(s);
+  const inProject = (ref: SessionRef) =>
+    projectOfSession(s, ref) === projectId && onMachine(filter, s.machineOf[sessionId(ref)] ?? null);
   const remembered = last[projectId];
-  if (remembered && projectOfSession(s, remembered) === projectId) {
+  if (remembered && inProject(remembered)) {
     const archived = "Agent" in remembered && s.agents[remembered.Agent]?.archived;
     if (!archived) return remembered;
   }
-  const inProject = (worktreeId: string) => s.worktrees[worktreeId]?.project_id === projectId;
   const agent = threadAgents(s)
-    .filter((a) => !a.archived && inProject(a.worktree_id))
+    .filter((a) => !a.archived && inProject({ Agent: a.id }))
     .sort((a, b) => b.status_changed_at - a.status_changed_at)[0];
   if (agent) return { Agent: agent.id };
-  const term = Object.values(s.terminals).find((t) => inProject(t.worktree_id));
+  const term = Object.values(s.terminals).find((t) => inProject({ Terminal: t.id }));
   return term ? { Terminal: term.id } : null;
 }
 
