@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { enqueue, unqueue, type Queued } from "../../nebula/queue";
 import { flash, useStore, type State } from "../../nebula/store";
 import { setThreadHealth, useThreadHealth } from "../../nebula/healthLoad";
+import { cardOffers } from "../../nebula/cardOffers";
 import { continuedIn } from "../../nebula/continuation";
 import { limitOf } from "../../nebula/continueThread";
 import { rateLimitHits } from "../../nebula/statusHooksRunner";
@@ -105,6 +106,9 @@ function LimitCard({ agent, stop, queue, turnEndedAt }: { agent: Agent; stop: No
   const ready = canContinue(stop.resetAt, now);
   // Taken over already: the line under its band says where.
   const taken = useStore((s) => continuedIn(s.prefs, agent.id).some((id) => !!s.agents[id]));
+  const offers = offersAnother(stop.resetAt, now) && !taken;
+  // While it's here, the line under this thread's band leaves the offer to it.
+  useEffect(() => (offers ? cardOffers.hold(agent.id) : undefined), [offers, agent.id]);
   const goNow = async () => {
     setGoing(true);
     if (mine) unqueue(agent.id, mine.id);
@@ -122,7 +126,7 @@ function LimitCard({ agent, stop, queue, turnEndedAt }: { agent: Agent; stop: No
         {limitTitle(stop.resetAt, now)}
       </span>
       <span className="rd-limit-acts">
-        {offersAnother(stop.resetAt, now) && !taken && <ContinueButton className="link-btn rd-limit-with" agent={agent} why="limit" reason={stop.text} />}
+        {offers && <ContinueButton className="link-btn" agent={agent} why="limit" reason={stop.text} />}
         {mine?.notBefore ? (
           <>
             <span className="rd-limit-when">{continuesLine(mine.notBefore, now, false)}</span>
