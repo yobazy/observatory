@@ -102,10 +102,16 @@ test("a link, a dropped file's path and accents don't end up in the name", () =>
   assert.equal(taskBranch('C:\\Users\\dev\\notes.txt summarise'), 'summarise');
   assert.equal(taskBranch('Añadir página de búsqueda'), 'anadir-pagina-de-busqueda');
   assert.equal(taskBranch('~/notes/todo.md', [], new Date(2026, 0, 2, 3, 4)), 'task-0102-0304');
+  assert.equal(taskBranch('tidy src/components/Menu.tsx and docs/testing.md'), 'tidy');
+  // Words with a slash or an apostrophe in them are still words.
+  assert.equal(taskBranch('Fix the CI/CD pipeline'), 'fix-ci-cd-pipeline');
+  assert.equal(taskBranch("don't use src/app/main.ts, it's broken"), 'dont-use-broken');
+  // Only the opening words are read, so a pasted log costs nothing.
+  assert.equal(taskBranch(`Fix login ${'x'.repeat(100000)}`), 'fix-login');
 });
 
 test('a task of only filler keeps its words; a long word is cut, and a name stops before it runs long', () => {
-  assert.equal(taskBranch('do it'), 'do-it');
+  assert.equal(taskBranch('do it'), 'do');
   assert.equal(taskBranch('to be or'), 'to-be-or');
   assert.equal(taskBranch('x'.repeat(60)), 'x'.repeat(40));
   assert.equal(taskBranch('internationalisation localisation accessibility compatibility'), 'internationalisation-localisation');

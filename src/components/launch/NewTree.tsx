@@ -12,6 +12,7 @@ import { FromField, type From } from "../StartFrom";
 export function useTaken(runProject: string | null, worktrees: Worktree[]): Set<string> {
   const [read, setRead] = useState<Set<string>>(new Set());
   useEffect(() => {
+    setRead(new Set());
     if (!runProject) return;
     let live = true;
     void takenBranches(runProject).then((t) => live && setRead(t));

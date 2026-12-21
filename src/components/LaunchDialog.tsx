@@ -135,6 +135,8 @@ export function LaunchDialog({
   const [openedAt] = useState(() => new Date());
   // What was picked here, not opened on: it's what the next task opens on (taskDefaults.ts).
   const [byHand, setByHand] = useState({ kind: false, where: false });
+  const hand = useRef(byHand);
+  hand.current = byHand;
   // A worktree made by a Start whose agent then failed: the next Start uses it.
   const made = useRef<{ project: string; branch: string; id: string } | null>(null);
   const [keepOld, setKeepOld] = useState(false);
@@ -174,8 +176,8 @@ export function LaunchDialog({
     const last = p ? lastUsed(repoKey(p.repo_path)) : null;
     const opens = seed?.kind ?? openingKind(last, enabledKinds(s), defaultKind(s));
     // What's been picked in the box already stays picked.
-    if (!byHand.kind) (setKind(opens), setKinds([opens]));
-    if (!initialWorktree && !byHand.where) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
+    if (!hand.current.kind) (setKind(opens), setKinds([opens]));
+    if (!initialWorktree && !hand.current.where) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
   }
 
   /** Started: the project's next task opens on what was picked for this one. */
@@ -283,6 +285,8 @@ export function LaunchDialog({
     setDoing(fanning ? `Making ${attempts.length} ${attempts.length === 1 ? "worktree" : "worktrees"}${on}…` : "");
     // Where a failed Start stopped, for the metrics (S79).
     let step = "form";
+    // The new worktree's branch, when this Start is to make or reuse one.
+    let tree: string | null = null;
     try {
       // Starting it anywhere means you want to see it there.
       setState({ selectedProject: projectId });
@@ -317,6 +321,7 @@ export function LaunchDialog({
       const plan = where === NEW_WORKTREE ? from.plan(effectiveBranch.trim()) : null;
       if (plan?.via === "worktree") {
         const kept = made.current;
+        tree = plan.branch;
         if (kept && kept.project === runProject && kept.branch === plan.branch) worktree = kept.id;
         else {
           step = "worktree";
@@ -347,6 +352,9 @@ export function LaunchDialog({
         care: care ?? undefined,
         name: extras.name,
       });
+      // It exists now: nothing that fails from here on is a reason to start it again.
+      made.current = null;
+      step = "started";
       trackStart(agent, kind);
       if (care && agent) await setThreadCare(agent, care);
       if (agent) remember();
@@ -357,7 +365,6 @@ export function LaunchDialog({
       }
       onStarted?.(agent);
       // Where it went, when that's somewhere new: a worktree just made, or another machine.
-      made.current = null;
       if (agent && !moving && !extras.another && (plan || runOn.machine)) flash(`Started${into}${on}`, 3000);
       if (moving) {
         if (keepOld) flash(`Started in ${project?.name}; ${moving.name} is still where it was.`);
@@ -372,7 +379,7 @@ export function LaunchDialog({
       if (step === "worktree") track("action", "worktree.new", { ok: false });
       track("action", "task.start", { ok: false, step, kind: fanning ? "fanout" : kind });
       const why = e instanceof Error ? e.message : String(e);
-      const kept = step === "agent" && !fanning ? made.current : null;
+      const kept = step === "agent" && made.current?.branch === tree ? made.current : null;
       // Its name stays put, so Start again goes into the worktree that's there now.
       if (kept) (setBranch(kept.branch), setBranchTouched(true));
       setError(kept ? `${why} The worktree ${kept.branch} was made: Start again uses it.` : why);

@@ -20,6 +20,8 @@ const FILLER = new Set(
 );
 const BRANCH_WORDS = 4;
 const BRANCH_MAX = 40;
+/** How far into a task its name is looked for. */
+const BRANCH_READS = 400;
 
 /** The branch New task offers for a task: its first telling words ("Fix the
  *  login redirect loop when…" → fix-login-redirect-loop), short enough to
@@ -29,20 +31,24 @@ const BRANCH_MAX = 40;
  *  it's "". */
 export function taskBranch(task: string, taken: Iterable<string> = [], now?: Date): string {
   const words = task
+    // Its opening words name it, however long the rest runs.
+    .slice(0, BRANCH_READS)
     // A link or a dropped file's path (quoted when it has a space) isn't
-    // what the task is about.
-    .replace(/(['"])[^'"\n]*[\\/][^'"\n]*\1/g, " ")
-    .replace(/\S*(?::\/\/|[\\/])\S*/g, " ")
+    // what the task is about. "CI/CD" and "and/or" are words, not paths.
+    .replace(/(^|\s)(['"])(?:[~.]|[A-Za-z]:)?[\\/][^'"\n]*\2(?=\s|$)/g, " ")
+    .replace(/(^|\s)(?:[a-z][a-z0-9+.-]*:\/\/|(?:[~.]|[A-Za-z]:)?[\\/]|[^\s\\/]+[\\/][^\s\\/]+[\\/.])\S*/gi, " ")
     // é → e, rather than a word cut in two at each accent.
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
+    // don't → dont
+    .replace(/([a-z])['’]([a-z])/g, "$1$2")
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/[\s-]+/)
     .filter(Boolean);
   const telling = words.filter((w) => !FILLER.has(w));
   let name = "";
-  for (const w of (telling.length >= 2 ? telling : words).slice(0, BRANCH_WORDS)) {
+  for (const w of (telling.length ? telling : words).slice(0, BRANCH_WORDS)) {
     const longer = name ? `${name}-${w}` : w.slice(0, BRANCH_MAX);
     if (longer.length > BRANCH_MAX) break;
     name = longer;
