@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nothingToReview, threadMenuItems } from '../src/nebula/threadMenu.ts';
+import { nothingToReview, threadMenuItems, threadRowAct } from '../src/nebula/threadMenu.ts';
 
 const base = {
   archived: false,
@@ -49,7 +49,7 @@ test('a thread on a branch of its own: say more, mark it, change it, the cluster
     '  Tags… <tags>',
     '  ---',
     '  No priority ✓ <priority:none>',
-    '  Urgent priority <priority:urgent>',
+    '  Urgent priority [P] <priority:urgent>',
     '  High priority <priority:high>',
     '  Low priority <priority:low>',
     'Agent',
@@ -81,7 +81,7 @@ test('marks it already has read as what picking them undoes, and its priority is
     '  No priority <priority:none>',
     '  Urgent priority <priority:urgent>',
     '  High priority ✓ <priority:high>',
-    '  Low priority <priority:low>',
+    '  Low priority [P] <priority:low>',
   ]);
 });
 
@@ -158,7 +158,7 @@ test('a cloud session opens in the browser, keeps its branch note and care, and 
     '  Tags… <tags>',
     '  ---',
     '  No priority ✓ <priority:none>',
-    '  Urgent priority <priority:urgent>',
+    '  Urgent priority [P] <priority:urgent>',
     '  High priority <priority:high>',
     '  Low priority <priority:low>',
     'Care: Default (Standard)… <care>',
@@ -182,4 +182,38 @@ test('there is nothing to review only when git was read, no file changed and the
   assert.equal(nothingToReview({ ...git, baseAhead: null }, true), true, "the project's own folder has no base to be ahead of");
   assert.equal(nothingToReview(undefined, false), false);
   assert.equal(nothingToReview({ error: 'not a git repository' }, false), false);
+});
+
+test("P is shown beside the priority it steps to: from low that's none, and from none it's urgent", () => {
+  const withP = (priority) => lines({ priority }).filter((l) => l.includes('[P]'));
+  assert.deepEqual(withP(null), ['  Urgent priority [P] <priority:urgent>']);
+  assert.deepEqual(withP('urgent'), ['  High priority [P] <priority:high>']);
+  assert.deepEqual(withP('low'), ['  No priority [P] <priority:none>']);
+  assert.deepEqual(lines({ archived: true, priority: 'high' }).filter((l) => l.includes('[P]')), [], 'an archived thread has no priority to step');
+});
+
+const row = {};
+const press = (key, more = {}) => ({ key, target: row, currentTarget: row, repeat: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
+
+test("a row's keys: F flags, A marks active, P steps the priority, and no other key is the row's", () => {
+  assert.equal(threadRowAct(press('f'), false), 'flag');
+  assert.equal(threadRowAct(press('a'), false), 'active');
+  assert.equal(threadRowAct(press('p'), false), 'priority');
+  assert.equal(threadRowAct(press('r'), false), null);
+  assert.equal(threadRowAct(press('Enter'), false), null);
+  assert.equal(threadRowAct(press('A'), false), null, 'with Shift it is another key');
+});
+
+test('an archived thread can still be flagged, but not marked active or given a priority', () => {
+  assert.equal(threadRowAct(press('f'), true), 'flag');
+  assert.equal(threadRowAct(press('a'), true), null);
+  assert.equal(threadRowAct(press('p'), true), null);
+});
+
+test("a key held down, one with ⌘, ⌃ or ⌥, or one typed into something inside the row isn't the row's", () => {
+  assert.equal(threadRowAct(press('a', { repeat: true }), false), null);
+  assert.equal(threadRowAct(press('a', { metaKey: true }), false), null, '⌘A is Select all');
+  assert.equal(threadRowAct(press('f', { ctrlKey: true }), false), null);
+  assert.equal(threadRowAct(press('p', { altKey: true }), false), null);
+  assert.equal(threadRowAct(press('a', { target: {} }), false), null, "a rename box inside the row gets its own a's");
 });
