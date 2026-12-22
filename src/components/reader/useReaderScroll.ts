@@ -212,6 +212,7 @@ export function useReaderScroll(o: {
       keeping.current = 0;
       const el = scroller.current;
       if (el) place.current = stick.current ? null : placeOf(el);
+      lightTurn();
     });
   };
   // A layout cleanup, so the rows are still on the page to read.
@@ -298,33 +299,34 @@ export function useReaderScroll(o: {
     if (stick.current && !programmatic && !gliding.current && !held.current && !nearEnd(g, REARM_PX)) pin();
   };
 
-  // The turn you're reading, lit on the rail: the last of your messages
-  // above a third of the way down. Watched, not measured on every scroll.
+  // The turn you're reading, lit on the rail: the first of your messages in
+  // the top third of the view, else the last one above it. Read off where
+  // they are as you scroll (a few measures: they go down the page in
+  // order), so a jump across the thread leaves the right one lit.
   const [activeTurn, setActiveTurn] = useState<number | null>(null);
-  const above = useRef(new Map<number, boolean>());
-  const io = useRef<IntersectionObserver | null>(null);
-  const findActiveTurn = () => {
+  const yours = useRef<HTMLElement[]>([]);
+  const lightTurn = () => {
     const el = scroller.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    io.current?.disconnect();
-    above.current.clear();
-    const watch = new IntersectionObserver(
-      (seen) => {
-        for (const s of seen) {
-          const n = Number((s.target as HTMLElement).dataset.n);
-          const line = s.rootBounds ? s.rootBounds.bottom : el.getBoundingClientRect().top + el.clientHeight / 3;
-          above.current.set(n, s.boundingClientRect.top <= line);
-        }
-        let at: number | null = null;
-        for (const [n, up] of above.current) if (up && (at === null || n > at)) at = n;
-        setActiveTurn(at);
-      },
-      { root: el, rootMargin: "0px 0px -66.6% 0px" },
-    );
-    for (const you of el.querySelectorAll<HTMLElement>(".rd-you[data-n]")) watch.observe(you);
-    io.current = watch;
+    if (!el) return;
+    const view = el.getBoundingClientRect();
+    const rows = yours.current;
+    // The first of them reaching below the view's top.
+    let lo = 0;
+    let hi = rows.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (rows[mid].getBoundingClientRect().bottom > view.top) hi = mid;
+      else lo = mid + 1;
+    }
+    const inView = rows[lo] && rows[lo].getBoundingClientRect().top <= view.top + el.clientHeight / 3;
+    const at = inView ? rows[lo] : rows[lo - 1];
+    setActiveTurn(at ? Number(at.dataset.n) : null);
   };
-  useEffect(() => () => io.current?.disconnect(), []);
+  /** Your messages changed (new entries, a fold): find them again. */
+  const findActiveTurn = () => {
+    yours.current = [...(scroller.current?.querySelectorAll<HTMLElement>(".rd-you[data-n]") ?? [])];
+    lightTurn();
+  };
 
   return { scroller, stick, behind, toBottom, onScroll, inputs, setTop, pin, leaveEnd, follow, activeTurn, findActiveTurn };
 }

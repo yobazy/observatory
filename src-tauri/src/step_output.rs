@@ -10,6 +10,7 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 use crate::codex_log;
+use crate::opencode_log;
 use crate::thread_edits::{find_log, plain_id};
 use crate::transcript::{own_log, result_text};
 use crate::usage::logs_root;
@@ -127,6 +128,14 @@ pub async fn step_output(
                 return Ok(None);
             };
             return Ok(read(&log, true)?.map(|t| capped(t, MAX_OUTPUT)));
+        }
+        if kind.as_deref() == Some("open_code") {
+            let Some(db) = opencode_log::database() else {
+                return Ok(None);
+            };
+            let found = opencode_log::output(&db, &session, &id)
+                .map_err(|e| format!("Couldn't read OpenCode's database: {e}"))?;
+            return Ok(found.map(|t| capped(t, MAX_OUTPUT)));
         }
         let root = logs_root().ok_or("no home folder to find Claude Code's logs in")?;
         let Some(main) = find_log(&root, &session) else {

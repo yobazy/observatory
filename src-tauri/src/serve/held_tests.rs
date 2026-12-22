@@ -121,6 +121,10 @@ fn a_restart_keeps_what_waits_and_does_not_type_again_what_was_going_in() {
     assert_eq!(v.state, State::Failed);
     assert!(v.error.unwrap().contains("may be in its terminal's input"));
 
+    // The file says so too, for auto-clean, which reads that.
+    let kept: Book = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(kept.view_of("m1").unwrap().state, State::Failed);
+
     use std::os::unix::fs::PermissionsExt;
     let mode = std::fs::metadata(&path).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);

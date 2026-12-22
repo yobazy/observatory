@@ -34,6 +34,12 @@
   border-radius: 20px;
   background: var(--bubble);
 }
+/* Elsewhere a table lends its box no width (.md-table); a bubble is as wide
+   as what's in it, so there a reply that's a line and a table would be as
+   narrow as the line. Here the table counts: the bubble stops at the column. */
+.reader.is-bubbles .rd-col > .rd-reply .md-table {
+  contain: none;
+}
 .reader.is-bubbles .rd-reply .md-doc.rd-md {
   line-height: 1.5;
 }

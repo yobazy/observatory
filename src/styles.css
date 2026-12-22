@@ -10290,6 +10290,10 @@ button.attempt-status:hover span:nth-child(2) {
 .md-doc table.is-sized td {
   overflow-wrap: anywhere;
 }
+/* A dragged column clips what leaves it, so its edge keeps inside. */
+.md-doc table.is-sized .col-grip {
+  right: 0;
+}
 .md-doc table.is-resizing {
   cursor: col-resize;
   user-select: none;
@@ -12368,6 +12372,37 @@ button.board-main:hover .board-title {
   scale: 1;
   opacity: 1;
 }
+/* Under a long thread's ticks, which are only some of its turns: three dots
+   that list them all (TurnRail.tsx). As tall as a tick. */
+.rd-rail-all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 100%;
+  padding: 4.5px 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background: none;
+  cursor: pointer;
+}
+.rd-rail-all > span {
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow:
+    -4px 0 var(--muted),
+    4px 0 var(--muted);
+  opacity: 0.6;
+  transition: opacity var(--t-micro) var(--ease-smooth);
+}
+.rd-rail:hover .rd-rail-all > span,
+.rd-rail-all:focus-visible > span,
+.rd-rail-all[aria-expanded="true"] > span {
+  opacity: 1;
+}
+.rd-rail-all:focus-visible,
 .rd-rail-tick:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
   outline-offset: -2px;
