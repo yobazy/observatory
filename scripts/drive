@@ -2,7 +2,8 @@
 """Drive the sandbox app the way you would, from a shell: for an agent that
 needs to see a change working without you (control.rs, control.ts).
 
-Start the app with `scripts/sandbox.sh up` (or `app`), then:
+Start the app with `scripts/sandbox.sh up` (or `app`), then the commands
+below. With NEBULA_SANDBOX set, both use that folder's own sandbox.
 
   scripts/drive state                  what's on screen, and every thread
   scripts/drive text                   the window's text, to read
@@ -17,8 +18,9 @@ Start the app with `scripts/sandbox.sh up` (or `app`), then:
   scripts/drive drag 400,300 520,360   press, move through the points, let go (window px)
   scripts/drive click Open --nth 1     the second of several that match
   scripts/drive click "Fix login" --hold shift   with keys held: shift, cmd, cmd+shift
-  scripts/drive menu "demo-api"        right-click it, for its menu (--nth too)
+  scripts/drive menu "demo-api"        right-click it, for its menu (--nth too); a branch's header by its name
   scripts/drive type "hello" --into Reply   fill a field or pick an option (else the focused one)
+  scripts/drive blur                   leave the focused field, so Settings saves what was typed
   scripts/drive key cmd+shift+m        press keys: esc, enter, cmd+k, ...
   scripts/drive wait "Done" [--timeout 30]  until the window shows that text
   scripts/drive replay MOMENT_DIR      put a marked moment back on screen
@@ -49,8 +51,24 @@ import sys
 import time
 from pathlib import Path
 
-SOCKET = os.environ.get("OBSERVATORY_CONTROL", "/tmp/observatory-sandbox/control.sock")
-SHOTS = Path(os.environ.get("OBSERVATORY_SHOTS", "/tmp/observatory-sandbox/shots"))
+
+
+def runtime():
+    """The folder the sandbox's sockets are in: the shared one, or that of
+    the sandbox NEBULA_SANDBOX names (sandbox.sh writes it there)."""
+    own = os.environ.get("NEBULA_SANDBOX")
+    if not own:
+        return Path("/tmp/observatory-sandbox")
+    try:
+        return Path((Path(own) / "runtime-dir").read_text().strip())
+    except OSError:
+        # Not started yet: its own folder, never another sandbox's app.
+        return Path(own)
+
+
+RUNTIME = runtime()
+SOCKET = os.environ.get("OBSERVATORY_CONTROL", str(RUNTIME / "control.sock"))
+SHOTS = Path(os.environ.get("OBSERVATORY_SHOTS", str(RUNTIME / "shots")))
 
 
 def call(req, timeout=30):
@@ -91,6 +109,7 @@ def parser():
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("state")
     sub.add_parser("text")
+    sub.add_parser("blur")
     sub.add_parser("shot").add_argument("out", nargs="?")
     sub.add_parser("view").add_argument("view")
     sub.add_parser("select").add_argument("thread")
@@ -132,7 +151,7 @@ def do(a, shots=None, counter=None):
                 name += ".png"
             out = shots / f"{counter[0]:02d}-{name}"
         return shot(out)
-    if a.cmd in ("state", "text"):
+    if a.cmd in ("state", "text", "blur"):
         return call({"cmd": a.cmd})
     if a.cmd == "view":
         return call({"cmd": "view", "view": a.view})
