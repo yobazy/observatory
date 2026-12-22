@@ -66,6 +66,19 @@ function readLine(line: string): LeadAction | null {
   return null;
 }
 
+// One line for several, when the reason is one: "ARCHIVE a1, a2: merged".
+const SEVERAL = /^(ARCHIVE|MERGE|REMOVE) ([^:]+?): (\S.*)$/;
+const ONE = { ARCHIVE: /^[\w-]+$/, MERGE: /^#\d+$/, REMOVE: /^[^\s,~/][^\s,]*$/ };
+
+/** A line that names several threads, PRs or branches, as a line for each;
+ *  any other line as itself. */
+function each(line: string): string[] {
+  const m = line.match(SEVERAL);
+  const items = m?.[2].split(/,\s*/) ?? [];
+  if (!m || items.length < 2 || !items.every((x) => ONE[m[1] as keyof typeof ONE].test(x))) return [line];
+  return items.map((x) => `${m[1]} ${x}: ${m[3]}`);
+}
+
 /** How each action is written. */
 const FORMS: [keyword: string, form: string][] = [
   ["START", "START <branch>: <brief>"],
@@ -116,10 +129,12 @@ export function parseActions(text: string): LeadAction[] {
       fenced.push(line);
       continue;
     }
-    const a = readLine(line);
-    const why = a ? null : unreadable(line);
-    if (a) out.push(a);
-    else if (why) out.push({ kind: "unread", line, why });
+    for (const one of each(line)) {
+      const a = readLine(one);
+      const why = a ? null : unreadable(one);
+      if (a) out.push(a);
+      else if (why) out.push({ kind: "unread", line: one, why });
+    }
   }
   for (const line of fenced ?? [])
     if (readLine(line)) out.push({ kind: "unread", line, why: "write it outside a code block (one above it never closes)" });
@@ -129,7 +144,7 @@ export function parseActions(text: string): LeadAction[] {
 /** Whether a line (outside a code fence) is an action line parseActions()
  *  would read, well-formed or not: the chat (S29) leaves them out of the
  *  lead's words. */
-const ACTION_LINE = /^(?:(?:START \S+|NUDGE \S+|REPLY \S+|ASK (?:merge|archive) \S+|PASS [^:]+|ARCHIVE \S+|REMOVE (?:\S+|~?\/[^:]+)|MERGE \S+|RELEASE \S+):|REPORT:?\s+\S|NOW: |SETTLED \S)/;
+const ACTION_LINE = /^(?:(?:START \S+|NUDGE \S+|REPLY \S+|ASK (?:merge|archive) \S+|PASS [^:]+|ARCHIVE \S+(?:,\s*\S+)*|REMOVE (?:\S+(?:,\s*\S+)*|~?\/[^:]+)|MERGE \S+(?:,\s*\S+)*|RELEASE \S+):|REPORT:?\s+\S|NOW: |SETTLED \S)/;
 
 /** A reply without its action lines, for the chat's bubble: the lines a
  *  code fence holds stay, as parseActions() leaves them too. */

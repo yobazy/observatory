@@ -176,3 +176,29 @@ test("a reply that may be the one acted on, under another number, isn't acted on
 test("the chat leaves out an action line with a path", () => {
   assert.equal(withoutActions('Done.\nREMOVE /r-worktrees/my folder: merged'), 'Done.');
 });
+
+test('ARCHIVE, MERGE and REMOVE take several at once when the reason is one, and each is carried out as its own line', () => {
+  assert.deepEqual(parseActions('ARCHIVE a1, a2,a-3: merged\nMERGE #1, #2: green\nREMOVE fix, cart-badge: merged, clean'), [
+    { kind: 'archive', agentId: 'a1', why: 'merged' },
+    { kind: 'archive', agentId: 'a2', why: 'merged' },
+    { kind: 'archive', agentId: 'a-3', why: 'merged' },
+    { kind: 'merge', pr: 1, why: 'green' },
+    { kind: 'merge', pr: 2, why: 'green' },
+    { kind: 'remove', branch: 'fix', why: 'merged, clean' },
+    { kind: 'remove', branch: 'cart-badge', why: 'merged, clean' },
+  ]);
+  // The chat leaves the line out of the lead's words, as it does one for one.
+  assert.equal(withoutActions('Tidying.\nARCHIVE a1, a2: merged\nMERGE #1, #2: green\nREMOVE fix, cart-badge: merged\nDone.'), 'Tidying.\nDone.');
+});
+
+test("a list that isn't one is read as before: a path with a comma, a why with one, and a list with something else in it", () => {
+  assert.deepEqual(parseActions('REMOVE /r wt/a, b: gone\nARCHIVE a1: fine, and done: yes'), [
+    { kind: 'remove', branch: '/r wt/a, b', why: 'gone' },
+    { kind: 'archive', agentId: 'a1', why: 'fine, and done: yes' },
+  ]);
+  assert.deepEqual(parseActions('ARCHIVE a1, b c: merged\nMERGE #1, 2: green\nNUDGE a1, a2: go on'), [
+    { kind: 'unread', line: 'ARCHIVE a1, b c: merged', why: 'write it as ARCHIVE <agent id>: <why>' },
+    { kind: 'unread', line: 'MERGE #1, 2: green', why: 'write it as MERGE #<number>: <why>' },
+    { kind: 'unread', line: 'NUDGE a1, a2: go on', why: 'write it as NUDGE <agent id>: <message>' },
+  ]);
+});

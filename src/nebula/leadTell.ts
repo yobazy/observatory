@@ -5,11 +5,12 @@
 import { allCards, type CardLead } from "./cards";
 import { deliver, type LeadEvent, type LeadQueue } from "./lead";
 import { leadActs, tasksOf } from "./leadActions";
-import { claimEvents, holdLines, isMine, unclaimEvents, withHeldLines } from "./leadBook";
+import { claimEvents, holdLines, isMine, recordOf, unclaimEvents, withHeldLines } from "./leadBook";
 import { digestText } from "./leadDigest";
 import { lineFor } from "./leadEventLine";
 import { reallyFinished } from "./leadFinishedRunner";
 import { LEASE_MS } from "./leadRecord";
+import { resumeSettles, settleLater, settles, type Wake } from "./leadSettle";
 import { oncePerPr, wakes, type Minding } from "./leadWake";
 import { editQueued, enqueue } from "./queue";
 import { flash, getState, type State } from "./store";
@@ -93,7 +94,7 @@ export async function send(leadId: string, all: LeadEvent[]) {
   };
   const events = oncePerPr(await reallyFinished(all));
   const lines = await Promise.all(events.map((e) => lineFor(e).catch(() => null)));
-  const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i], now: wakes(e, minding), key: keyOf(e), ago: e.at === undefined ? Infinity : Date.now() - e.at }] : []));
+  const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i], now: wakes(e, minding), soft: settles(e.kind), key: keyOf(e), ago: e.at === undefined ? Infinity : Date.now() - e.at }] : []));
   const lead = getState().agents[leadId];
   // Stopped meanwhile: nothing goes.
   if (!lead || lead.archived) return false;
@@ -111,9 +112,12 @@ export async function send(leadId: string, all: LeadEvent[]) {
   }
   const mine = items.filter((i) => fresh.has(i.key));
   // What the desk already shows waits for the next line it must act on (S150).
-  await holdLines(leadId, mine.filter((i) => !i.now).map((i) => i.line));
   const going = mine.filter((i) => i.now);
-  if (!going.length) return true;
+  // Only good news: it waits a moment for the rest of its burst (leadSettle.ts).
+  const waits = going.length > 0 && going.every((i) => i.soft);
+  await holdLines(leadId, mine.filter((i) => waits || !i.now).map((i) => i.line));
+  if (waits) settleLater(leadId, going.map((i) => i.line), wakeForHeld);
+  if (!going.length || waits) return true;
   try {
     return await withHeldLines(leadId, async (first) => {
       if (!running(leadId)) return false;
@@ -128,6 +132,26 @@ export async function send(leadId: string, all: LeadEvent[]) {
 }
 
 const running = (leadId: string) => getState().agents[leadId]?.archived === false;
+
+/** Wake a lead for lines that were held for it, unless they've gone since
+ *  with something else it was sent. */
+const wakeForHeld: Wake = (leadId, lines) => {
+  if (!getState().loaded) return Promise.resolve("later");
+  let went: boolean | "later" = false;
+  return inTurn(leadId, async () => {
+    const lead = getState().agents[leadId];
+    const held = recordOf(leadId)?.held ?? [];
+    if (!lead || lead.archived || !lines.some((l) => held.includes(l))) return;
+    // Another copy has it for now, or its record is out of reach.
+    if (!isMine(leadId)) return void (went = "later");
+    went = await withHeldLines(leadId, async (first) => {
+      if (!running(leadId) || !first.length) return false;
+      await deliver(first, leadQueue(leadId, lead));
+      return true;
+    });
+  }).then(() => went);
+};
+resumeSettles(wakeForHeld);
 
 /** Send lines to a lead, batched with its other [observatory] lines and,
  *  for a project's lead, whatever was held for its next wake (S150). True

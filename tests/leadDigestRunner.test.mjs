@@ -9,9 +9,11 @@ const FIX = { w1: { id: 'w1', project_id: 'p', path: '/r-wt/fix', branch: 'fix',
 const thread = (id, over = {}) => ({ [id]: { id, name: 'Fix', worktree_id: 'w1', kind: 'claude', session_id: `s${id}`, status: 'running', status_changed_at: 50, archived: false, alive: true, unseen: false, recent_prompts: [], ...over } });
 /** A task the lead started, so its PR's news wakes it. */
 /** It has had the desk's rules, so they don't go along. */
-const TOLD = ['observatory.leadDesk', JSON.stringify({ L: { told: true } })];
+const TOLD = ['observatory.leadDesk', JSON.stringify({ L: { told: true, rules: 2 } })];
 const started = () => new Map([TOLD, ['observatory.leadActions', JSON.stringify({ acted: { L: 0 }, actedAt: { L: 1 }, tasks: [{ leadId: 'L', projectId: 'p', batchId: 'b', taskId: 't', branch: 'fix', at: Date.now() - 900_000, told: true, agentId: 'a1' }] })]]);
 const pr = (state, checks, failing = []) => ({ w1: { kind: 'found', at: Date.now(), pr: { number: 12, url: 'https://github.com/acme/shop/pull/12', state, headOid: HEAD, checks, failing } } });
+/** How many messages it was typed. */
+const told = (app) => app.went('send_input').filter((a) => a.data.includes(P)).length;
 const typed = (app) => app.went('send_input').map((a) => a.data).join('\n');
 
 test("what happens to a PR while its lead is busy waits in its queue as one message, a line per thread", async () => {
@@ -21,17 +23,67 @@ test("what happens to a PR while its lead is busy waits in its queue as one mess
   await until(() => queue().length === 1);
   assert.deepEqual(queue(), [`${P}CI failed #12: Fix on fix (agent a1) https://github.com/acme/shop/pull/12: lint`]);
   app.m.setState({ prs: pr('open', 'passing') });
-  await until(() => queue()[0].includes('CI passed'));
+  await settled();
   app.m.setState({ prs: pr('merged', 'passing') });
-  await until(() => queue()[0].includes('PR merged'));
+  await app.later(121_000);
+  await app.later(6_000);
   // The checks that failed are still said; that they passed since, the merge says.
   assert.deepEqual(queue(), [`${P}CI failed #12: Fix on fix (agent a1) https://github.com/acme/shop/pull/12: lint\n${P}PR merged #12: Fix on fix (agent a1) https://github.com/acme/shop/pull/12`]);
 });
 
+test('good news about a task the lead started wakes it once, two minutes after the first of it, and is kept over a restart', async () => {
+  const at = { storage: started(), worktrees: FIX, agents: thread('a1'), prs: pr('open', 'pending') };
+  const app = await start(at);
+  await app.rests();
+  app.m.setState({ prs: pr('open', 'passing') });
+  await app.later(60_000);
+  app.m.setState({ prs: pr('merged', 'passing') });
+  await app.later(50_000);
+  assert.equal(typed(app), '');
+  assert.deepEqual(app.record().held, [`${P}PR merged #12: Fix on fix (agent a1) https://github.com/acme/shop/pull/12`]);
+  await app.later(11_000);
+  await app.later(6_000);
+  await until(() => typed(app).includes('PR merged #12'));
+  assert.equal(told(app), 1);
+  assert.doesNotMatch(typed(app), /CI passed/);
+  assert.deepEqual(app.record().held, []);
+  // Nothing more to wake it for.
+  await app.later(300_000);
+  assert.equal(told(app), 1);
+
+  // The app quits during the wait: the next run wakes it when the wait is over.
+  const first = await start(at);
+  await first.rests();
+  first.m.setState({ prs: pr('open', 'passing') });
+  await first.later(30_000);
+  first.dies();
+  const next = await start({ ...at, prs: pr('open', 'passing'), storage: new Map(first.storage), records: first.records });
+  next.put('L', { status: 'finished', status_changed_at: 99 });
+  await next.later(60_000);
+  assert.equal(typed(next), '');
+  await next.later(65_000);
+  await next.later(6_000);
+  await until(() => typed(next).includes('CI passed #12'));
+});
+
+test('something breaking wakes the lead at once, with the good news that was waiting', async () => {
+  const app = await start({ storage: started(), worktrees: FIX, agents: thread('a1'), prs: pr('open', 'pending') });
+  await app.rests();
+  app.m.setState({ prs: pr('open', 'passing') });
+  await app.later(10_000);
+  assert.equal(typed(app), '');
+  app.m.setState({ prs: pr('open', 'failing', ['e2e']) });
+  await until(() => typed(app).includes('CI failed #12'));
+  assert.doesNotMatch(typed(app), /CI passed/);
+  // The wait that was under way has nothing left to say.
+  await app.later(300_000);
+  assert.equal(told(app), 1);
+});
+
 test("a lead isn't woken to hear its ARCHIVEs lost a race; they go, as one line, with the next thing it's told", async () => {
-  // a3 was there once (the app saw it start) and went with its worktree.
-  const lineage = ['observatory.lineage', JSON.stringify({ entries: { a3: { id: 'a3', startedBy: 'you', parent: null, at: 1 } }, used: [] })];
-  const app = await start({ storage: new Map([TOLD, lineage]), worktrees: FIX, agents: { ...thread('a1', { archived: true, status: 'finished' }), ...thread('a2', { archived: true, status: 'finished' }) } });
+  // a3 was a task of this lead's, and went with its worktree.
+  const tasks = ['observatory.leadActions', JSON.stringify({ acted: { L: 0 }, actedAt: { L: 1 }, tasks: [{ leadId: 'L', projectId: 'p', batchId: 'b', taskId: 't', branch: 'gone', at: Date.now() - 900_000, told: true, agentId: 'a3', closed: true }] })];
+  const app = await start({ storage: new Map([TOLD, tasks]), worktrees: FIX, agents: { ...thread('a1', { archived: true, status: 'finished' }), ...thread('a2', { archived: true, status: 'finished' }) } });
   app.says('ARCHIVE a1: merged\nARCHIVE a2: merged\nARCHIVE a3: merged');
   await app.rests();
   await until(() => app.m.deskRecord('L').held.length === 3);
@@ -44,7 +96,7 @@ test("a lead isn't woken to hear its ARCHIVEs lost a race; they go, as one line,
   assert.deepEqual(app.record().held, []);
 });
 
-test("an ARCHIVE of an id the app never saw may be a slip, so the lead hears at once", async () => {
+test("an ARCHIVE of an id none of the lead's lines ever named may be a slip, so it hears at once", async () => {
   const app = await start({ storage: new Map([TOLD]), worktrees: FIX });
   app.says('ARCHIVE a3: merged');
   await app.rests();
@@ -56,4 +108,16 @@ test('a refusal that leaves something undone wakes it at once', async () => {
   app.says('ARCHIVE a1: merged');
   await app.rests();
   await until(() => /refused ARCHIVE a1: /.test(typed(app)));
+});
+
+test('a lead running on the rules from before hears what changed once, with the next thing it is sent', async () => {
+  const app = await start({ storage: new Map([['observatory.leadDesk', JSON.stringify({ L: { told: true } })]]), worktrees: FIX });
+  await app.rests();
+  const lead = () => app.m.getState().agents.L;
+  await app.m.sayToLead(lead(), 'Morning.');
+  await settled();
+  assert.match(typed(app), /Morning\.\n\n\[observatory\] how your lines arrive changed: routine lines now come as one per thread/);
+  await app.m.sayToLead(lead(), 'And again.');
+  await settled();
+  assert.equal(typed(app).split('how your lines arrive changed').length - 1, 1);
 });
