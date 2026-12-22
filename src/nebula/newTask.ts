@@ -28,4 +28,6 @@ export interface NewTask {
   origin?: Origin;
   /** A lane of its own to wait in (MOMENTS_LANE); unset is its project's. */
   lane?: string;
+  /** The idea it was started from: it's linked to the thread once that starts. */
+  ideaId?: string;
 }
