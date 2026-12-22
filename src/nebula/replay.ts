@@ -2,7 +2,6 @@
 // back as plain lines (screen.ts reads it from the daemon). Kept free of the
 // app, with the xterm passed in, so its tests run under Node.
 import type { Terminal } from "@xterm/xterm";
-import { SCROLLBACK, screenStart } from "./tallPrompt.ts";
 import { markPicked } from "./openCodeAsk.ts";
 
 /** The smallest grid the output is played into. The PTY's real size isn't
@@ -15,8 +14,7 @@ export const REPLAY_GRID = { cols: 400, rows: 120 };
 
 type Term = Pick<Terminal, "write" | "buffer" | "dispose">;
 
-/** The last `size.rows` rows of what `data` draws, trimmed, or more when a
- *  prompt taller than that has its top above them. `unwrap`: a row
+/** The last `size.rows` rows of what `data` draws, trimmed. `unwrap`: a row
  *  the terminal wrapped joins the row before it, so a long command reads
  *  whole instead of split mid-word. */
 export async function replayScreen(
@@ -28,7 +26,7 @@ export async function replayScreen(
   const term = make({
     cols: Math.max(size.cols, REPLAY_GRID.cols),
     rows: Math.max(size.rows, REPLAY_GRID.rows),
-    scrollback: SCROLLBACK,
+    scrollback: 200,
     allowProposedApi: true,
   });
   try {
@@ -43,8 +41,7 @@ export async function replayScreen(
     }
     while (phys.length && !phys[phys.length - 1].text.trim()) phys.pop();
     const lines: string[] = [];
-    const start = screenStart(phys.map((r) => r.text), size.rows);
-    for (const [n, r] of phys.slice(start).entries()) {
+    for (const [n, r] of phys.slice(-size.rows).entries()) {
       if (unwrap && r.wrapped && n > 0) lines[lines.length - 1] += r.text;
       else lines.push(r.text);
     }

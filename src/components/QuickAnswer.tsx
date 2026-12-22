@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { answer, findQuestion, lastRows, looksLikePicker, readScreen, type Choice, type Question } from "../nebula/screen";
 import { deliverPrompt } from "../nebula/actions";
-import { AskDetail } from "./AskDetail";
 import { ChoiceText } from "./AskStrip";
 import { flash } from "../nebula/store";
 import type { Agent } from "../nebula/types";
@@ -148,7 +147,7 @@ export function QuickAnswer({
     return (
       <div className="qa" role="group" aria-label={`Answer ${agent.name}`}>
         {/* What it asks about: the command, the file. */}
-        {q.detail && <AskDetail detail={q.detail} />}
+        {q.detail && <pre className="rd-ask-detail">{q.detail.join("\n")}</pre>}
         {q.prompt && <p className="qa-prompt">{q.prompt}</p>}
         <div className="qa-choices">
           {q.choices.map((c) => (

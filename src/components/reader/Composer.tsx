@@ -21,7 +21,6 @@ import type { Agent } from "../../nebula/types";
 import type { Choice, Question } from "../../nebula/screen";
 import type { TContext } from "../../nebula/contextGauge";
 import type { Gate } from "../../nebula/offlineThread";
-import { AskDetail } from "../AskDetail";
 import { Attached } from "../ReaderAttach";
 import { StopButton } from "../ReaderArrival";
 import { QuickButton } from "../QuickMenu";
@@ -182,7 +181,7 @@ export function Composer(p: {
       {waiting && question ? (
         <div className="rd-ask">
           {p.leaving && <h4 className="rd-ask-leaving">Leaving {p.leaving}</h4>}
-          {question.detail && <AskDetail detail={question.detail} />}
+          {question.detail && <pre className="rd-ask-detail">{question.detail.join("\n")}</pre>}
           {question.prompt && <p className="rd-wait">{question.prompt}</p>}
           <AskWithWords key={question.prompt} question={question} decline={decline} agent={agent} onPick={p.onChoice} onDecline={p.onDecline} />
         </div>
