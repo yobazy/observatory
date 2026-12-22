@@ -1,8 +1,8 @@
 // Things the app asks agents to do on the user's behalf: start one with a
 // task, or hand a prompt to one that's idle on a branch.
 import { isAttached, readSettings, request, send, sendInput } from "./client";
-import { sizeFor } from "./screen";
-import { promptKeys } from "./typed";
+import { pressKeys, sizeFor } from "./screen";
+import { promptKeys, stopKeys } from "./typed";
 import { defaultAgentName } from "./status";
 import { defaultKind } from "./harnesses";
 import { flash, getState, setState, type State } from "./store";
@@ -99,9 +99,9 @@ export async function deliverPrompt(agent: Agent, prompt: string) {
   await sendInput(session, "\r");
 }
 
-/** Stop the turn under way: Esc, as a key press, which Claude Code and
- *  Codex both read as stop. The thread and its worktree stay. */
-export const stopTurn = (agent: Agent) => sendInput({ Agent: agent.id }, "\x1b");
+/** Stop the turn under way: Esc, as a key press (stopKeys). The thread and
+ *  its worktree stay. */
+export const stopTurn = (agent: Agent) => pressKeys({ Agent: agent.id }, stopKeys(agent.kind));
 
 /** ⌃C, as in a terminal: stops a running turn so you can change course.
  *  True when it was ⌃C, whether or not there was a turn to stop, so the
