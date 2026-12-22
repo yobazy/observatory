@@ -254,7 +254,7 @@ search, ⌘K and the phone.
 
 ![The Read view: an agent's reply shown as a card with a headline, status chips, a Needs you list with lettered options as buttons, and a close verdict](screenshots/read.jpg)
 
-- **Read**, the first of a thread's tabs in the top band, shows a Claude Code or Codex thread as a
+- **Read**, the first of a thread's tabs in the top band, shows a Claude Code, Codex or OpenCode thread as a
   conversation, starting right under the band, with a reply box below it. A small line at the top
   says where it runs. It opens at what's new since you last looked, and earlier turns fold away.
   `⌘F` finds in the thread, and an outline down the side has one dot per turn. A long thread stays
