@@ -13,7 +13,7 @@ import { withReason } from "../nebula/needsYouWhy";
 import { imagesIn, withoutImages } from "../nebula/replyImages";
 import { previewUrl } from "../nebula/preview";
 import { Md, toHtml, Where } from "./reader/Md";
-import { useEnlarged } from "./reader/Enlarged";
+import { openGallery } from "./reader/Media";
 import { useShowable } from "./ReaderAttach";
 
 /** A question, its why muted, any command fenced under it as its own
@@ -73,7 +73,6 @@ export function AskRow({
   const named = useMemo(() => a.options.map((o) => imagesIn(optionText(o))), [a.options]);
   const shown = useShowable([...new Set(named.flat())], from, root || null);
   const pictured = shown.length > 0;
-  const { open: enlarge, big, at } = useEnlarged(from);
   const declined = pick === DECLINE;
   const written = pick.length > 1 && !declined ? pick : "";
   const takesEnter = !bare && live && !!def && a.options.length > 0;
@@ -124,7 +123,6 @@ export function AskRow({
           Changed after you picked, so your answer didn't go. Pick again.
         </p>
       )}
-      {big}
       {a.options.length > 0 && (
         <div className={`rd-picks${pictured ? " is-pictured" : ""}`} role="radiogroup" aria-label={bare ? a.text : `Decision ${a.n}`}>
           {a.options.map((o, i) => {
@@ -172,10 +170,8 @@ export function AskRow({
                   <button
                     key={path}
                     className="rd-pic"
-                    data-file={file.path}
-                    aria-expanded={at === file.path}
-                    title={at === file.path ? "Shrink it" : `Enlarge ${path}`}
-                    onClick={(e) => enlarge(file, shown.map((p) => p.path), e)}
+                    title={`Open ${path}`}
+                    onClick={() => void openGallery(shown.map((p) => p.path), from, root, file.path)}
                   >
                     <img src={previewUrl(file.path, 0, false, file.machine)} alt={`Option ${o.letter}`} />
                   </button>
