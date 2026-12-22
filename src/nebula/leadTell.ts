@@ -5,7 +5,7 @@
 import { allCards, type CardLead } from "./cards";
 import { deliver, type LeadEvent, type LeadQueue } from "./lead";
 import { leadActs, tasksOf } from "./leadActions";
-import { claimEvents, holdLines, isMine, unclaimEvents, withHeldLines } from "./leadBook";
+import { claimEvents, holdLines, holdOnce, isMine, unclaimEvents, withHeldLines } from "./leadBook";
 import { lineFor } from "./leadEventLine";
 import { reallyFinished } from "./leadFinishedRunner";
 import { LEASE_MS } from "./leadRecord";
@@ -81,7 +81,7 @@ export function missedEvents(): [string, LeadEvent[]][] {
 
 /** Tell a lead of events. False when it was stopped meanwhile, or another
  *  copy of the app has it, so nothing went. */
-export async function send(leadId: string, all: LeadEvent[]) {
+export async function send(leadId: string, all: LeadEvent[], elsewhere = false) {
   const started = tasksOf(getState().worktrees[getState().agents[leadId]?.worktree_id ?? ""]?.project_id ?? "");
   const since = Date.now() - MINDED_MS;
   const minding: Minding = {
@@ -97,7 +97,7 @@ export async function send(leadId: string, all: LeadEvent[]) {
   if (!items.length) return true;
   // A stall is tried again by stallNews.ts; the rest here, once it can be noted.
   const again = events.filter((e) => e.kind !== "stalled");
-  const fresh = await claimEvents(leadId, items).catch((e) => {
+  const fresh = await claimEvents(leadId, items, elsewhere).catch((e) => {
     missEvents(leadId, again);
     if (again.length < events.length) throw e;
     return null;
@@ -141,6 +141,25 @@ export function tell(leadId: string, lines: string[]): Promise<unknown> {
     };
     return projectLead(leadId) ? withHeldLines(leadId, go) : go([]);
   });
+}
+
+/** Tell a lead something that's told once, by whichever copy is there: held
+ *  in its record under `key` first, then sent. True once it has it (or is
+ *  gone). A copy that stops in between leaves it held, and the next, trying
+ *  the same, sends it. `quiet`: it needn't be woken for it. */
+export async function tellNews(leadId: string, key: string, lines: string[], quiet = false): Promise<boolean> {
+  const lead = getState().agents[leadId];
+  if (!lead || lead.archived || !projectLead(leadId)) return true;
+  await holdOnce(leadId, key, lines);
+  if (quiet) return true;
+  const went = await inTurn(leadId, () =>
+    withHeldLines(leadId, async (first, unread) => {
+      if (unread || !running(leadId)) return false;
+      if (first.length) await deliver(first, leadQueue(leadId, lead));
+      return true;
+    }),
+  );
+  return went === true || !running(leadId);
 }
 
 /** The project a lead runs for, and its card's lead, or null for the top

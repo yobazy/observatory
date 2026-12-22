@@ -408,7 +408,8 @@ function write(next: Cards) {
   listeners.forEach((l) => l());
 }
 
-function subscribe(listener: () => void) {
+/** Called on every change to a card. */
+export function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

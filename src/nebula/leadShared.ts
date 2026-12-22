@@ -38,15 +38,12 @@ export interface Shared {
   later: Later[];
   /** Leads told the desk's rules. */
   rules: string[];
-  /** The copies of the app that keep this. One that acted and isn't here is
-   *  older, and nobody knows what it counted. */
-  copies: string[];
 }
 
-export const EMPTY_SHARED: Shared = { tasks: [], nudges: [], did: [], history: [], later: [], rules: [], copies: [] };
+export const EMPTY_SHARED: Shared = { tasks: [], nudges: [], did: [], history: [], later: [], rules: [] };
 
 const DAY_MS = 24 * 60 * 60_000;
-const KEEP = { tasks: 100, did: 80, history: 40, later: 60, rules: 20, copies: 40 };
+const KEEP = { tasks: 100, did: 80, history: 40, later: 60, rules: 20 };
 /** A task queued in a copy that hasn't started it by now isn't counted: that
  *  copy may never be opened again. */
 export const QUEUED_MS = DAY_MS;
@@ -67,7 +64,6 @@ export function parseShared(raw: unknown): Shared {
     history: list(r.history, (o) => typeof o.leadId === "string" && typeof o.n === "number" && Array.isArray(o.lines) && Array.isArray(o.asks)),
     later: list(r.later, (l) => typeof l.id === "string" && typeof l.leadId === "string" && typeof l.noted === "number" && (l.kind === "mac" || l.kind === "archive")),
     rules: strings(r.rules),
-    copies: strings(r.copies),
   };
 }
 
@@ -83,9 +79,17 @@ const later = <T>(a: T, b: T, at: (x: T) => number): [T, T] => {
 function sameTask(a: LeadTask, b: LeadTask): LeadTask {
   const [new_, old] = later(a, b, (t) => t.mod ?? 0);
   const out = { ...new_ };
-  if (old.told) out.told = true;
+  // Whose it is goes by how often it changed hands, never by a clock: a copy
+  // that hasn't heard it was taken over mustn't take it back.
+  if ((old.moves ?? 0) > (new_.moves ?? 0)) Object.assign(out, { host: old.host, moves: old.moves });
+  if (old.launching) out.launching = true;
+  if (out.told || old.told) {
+    out.told = true;
+    delete out.brief;
+  }
   if (old.closed) out.closed = true;
   out.agentId ??= old.agentId;
+  out.failed ??= old.failed;
   out.escalated ??= old.escalated;
   out.report ??= old.report;
   if (old.readAt !== undefined) out.readAt = Math.max(out.readAt ?? 0, old.readAt);
@@ -121,7 +125,6 @@ export function merge(a: Shared, b: Shared, now: number): Shared {
     history: by(union(a.history, b.history, (o) => `${o.leadId}|${o.n}@${o.at}`), (o) => o.at ?? 0, KEEP.history),
     later: by(union(a.later, b.later, (l) => l.id, sameLater), (l) => l.noted, KEEP.later),
     rules: [...new Set([...a.rules, ...b.rules])].sort().slice(-KEEP.rules),
-    copies: a.copies.concat(b.copies.filter((c) => !a.copies.includes(c))).sort().slice(-KEEP.copies),
   };
 }
 
@@ -131,7 +134,7 @@ export const sameShared = (a: Shared, b: Shared) => text(a) === text(b);
  *  the Dispatch board that has it isn't here. */
 export function taskAt(t: LeadTask, now: number): { state: "pending" | "launched" | "failed"; agentId?: string; launchedAt?: number } {
   if (t.agentId) return { state: "launched", agentId: t.agentId, launchedAt: t.mod ?? t.at };
-  return { state: t.told || now - t.at > QUEUED_MS ? "failed" : "pending" };
+  return { state: t.told || t.failed !== undefined || now - t.at > QUEUED_MS ? "failed" : "pending" };
 }
 
 // ---- lines for later ----
@@ -144,6 +147,25 @@ export function laterDue(r: Pick<Shared, "later">, now: number): { fresh: Later[
 }
 
 const change = (r: Shared, id: string, f: (l: Later) => Later): Shared => ({ ...r, later: r.later.map((l) => (l.id === id ? f(l) : l)) });
+
+/** The record with `host`'s Dispatch about to start a task: nobody else may
+ *  from then on. Null when it isn't that copy's to start. */
+export function claimLaunch(r: Shared, taskId: string, host: string): Shared | null {
+  const t = r.tasks.find((x) => x.taskId === taskId);
+  if (!t || t.told || t.failed !== undefined || t.host !== host) return null;
+  return { ...r, tasks: r.tasks.map((x) => (x === t ? { ...t, launching: true } : x)) };
+}
+
+/** The tasks a copy that holds the lead takes into its own Dispatch: those
+ *  another copy has waiting and hasn't begun. A RELEASE stays with an app. */
+export const canTakeOver = (t: LeadTask, host: string): boolean => !t.told && !t.agentId && t.failed === undefined && !t.launching && !t.mac && !!t.brief && !!t.host && t.host !== host;
+export function takeOver(r: Shared, taskId: string, host: string): Shared | null {
+  const t = r.tasks.find((x) => x.taskId === taskId);
+  if (!t || !canTakeOver(t, host)) return null;
+  return { ...r, tasks: r.tasks.map((x) => (x === t ? { ...t, host, moves: (t.moves ?? 0) + 1 } : x)) };
+}
+/** How long a copy that began starting a task has to say how it went. */
+export const STARTING_MS = 20 * 60_000;
 
 /** With `copy` having begun it; null when another has, or it's gone. */
 export function claimLater(r: Shared, id: string, copy: string, at: number): Shared | null {

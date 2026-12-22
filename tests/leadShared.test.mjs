@@ -2,7 +2,7 @@
 // project cards a machine's serve goes by (leadHand.ts).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claimLater, EMPTY_SHARED, laterDone, laterDue, merge, parseShared, QUEUED_MS, taskAt } from '../src/nebula/leadShared.ts';
+import { canTakeOver, claimLater, claimLaunch, EMPTY_SHARED, laterDone, laterDue, merge, parseShared, QUEUED_MS, takeOver, taskAt } from '../src/nebula/leadShared.ts';
 import { handWords, leadsFrom, mayAct, noteLeads, wordsWaiting } from '../src/nebula/leadHand.ts';
 
 const NOW = 1_800_000_000_000;
@@ -10,8 +10,8 @@ const task = (over = {}) => ({ leadId: 'L', projectId: 'p', batchId: 'b', taskId
 const shared = (over = {}) => ({ ...EMPTY_SHARED, ...over });
 
 test('merging is the same either way round, and doing it again changes nothing', () => {
-  const a = shared({ tasks: [task({ agentId: 'a1', told: true })], nudges: [{ leadId: 'L', agentId: 'a1', at: NOW }], did: [{ at: NOW, line: 'x', by: 'pc' }], copies: ['one'] });
-  const b = shared({ tasks: [task({ mod: NOW + 5, report: { what: 'done', at: 3 } }), task({ taskId: 't2' })], nudges: [{ leadId: 'L', agentId: 'a1', at: NOW + 1 }], did: [{ at: NOW + 1, line: 'y', by: 'Mac' }], copies: ['two'] });
+  const a = shared({ tasks: [task({ agentId: 'a1', told: true })], nudges: [{ leadId: 'L', agentId: 'a1', at: NOW }], did: [{ at: NOW, line: 'x', by: 'pc' }] });
+  const b = shared({ tasks: [task({ mod: NOW + 5, report: { what: 'done', at: 3 } }), task({ taskId: 't2' })], nudges: [{ leadId: 'L', agentId: 'a1', at: NOW + 1 }], did: [{ at: NOW + 1, line: 'y', by: 'Mac' }] });
   const ab = merge(a, b, NOW);
   assert.deepEqual(ab, merge(b, a, NOW));
   assert.deepEqual(merge(ab, a, NOW), ab);
@@ -43,6 +43,21 @@ test("a task in another copy's line counts against the cap, until it's plain tha
   assert.equal(taskAt(task(), NOW + QUEUED_MS + 1).state, 'failed');
   assert.deepEqual(taskAt(task({ agentId: 'a1', told: true, mod: NOW + 9 }), NOW + 10), { state: 'launched', agentId: 'a1', launchedAt: NOW + 9 });
   assert.equal(taskAt(task({ told: true }), NOW).state, 'failed');
+});
+
+test('a task waiting in another copy is taken over once, and only by a copy that asks before the other begins it', () => {
+  const r = shared({ tasks: [task({ brief: 'Fix it' })] });
+  // Both at once: whichever is written first, the other finds it changed.
+  const begun = claimLaunch(r, 't', 'mac');
+  assert.equal(takeOver(begun, 't', 'pc'), null);
+  const taken = takeOver(r, 't', 'pc');
+  assert.equal(claimLaunch(taken, 't', 'mac'), null);
+  assert.equal(claimLaunch(taken, 't', 'pc').tasks[0].launching, true);
+  // The other copy, its clock ahead, noting something without having heard.
+  const late = shared({ tasks: [task({ brief: 'Fix it', mod: NOW + 60_000 })] });
+  assert.equal(merge(taken, late, NOW).tasks[0].host, 'pc');
+  assert.equal(merge(claimLaunch(taken, 't', 'pc'), late, NOW).tasks[0].launching, true);
+  for (const over of [{ mac: true }, { told: true }, { agentId: 'a' }, { failed: 'x' }, { brief: undefined }, { host: undefined }]) assert.equal(canTakeOver(task({ brief: 'b', ...over }), 'pc'), false);
 });
 
 test('a line left for the Mac is claimed by one copy, once, and one that died with it is told of', () => {

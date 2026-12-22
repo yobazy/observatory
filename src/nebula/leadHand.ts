@@ -12,7 +12,7 @@ import type { DesktopPrefs } from "./theme.ts";
 export type LeadNote = { projectId: string; at: number } & ({ card: ProjectCard; gone?: undefined } | { gone: string; card?: undefined });
 
 /** Your prefs that a lead's work goes by, wherever it runs. */
-export const HAND_PREFS = ["dailyBudget", "weeklyBudget", "dispatchCap", "cleanup", "taskBudget", "trustPreflight", "careDefault", "permissionsDefault", "topLead", "pinnedTasks", "followUps", "autoFollowUps", "notesFolder", "triageOn", "statusHooks"] as const;
+export const HAND_PREFS = ["dailyBudget", "weeklyBudget", "dispatchCap", "cleanup", "taskBudget", "trustPreflight", "careDefault", "permissionsDefault", "topLead"] as const;
 
 export interface HandNote {
   client: string;
@@ -21,7 +21,9 @@ export interface HandNote {
   leads: LeadNote[];
   /** Leads with words of yours waiting in that app for their turn to end. */
   words?: string[];
+  /** And when they last changed there. */
   prefs?: Partial<DesktopPrefs>;
+  prefsAt?: number;
   /** When each lead's level last changed there (Unix seconds). */
   levelAt?: Record<string, number>;
 }
@@ -32,8 +34,9 @@ export interface Hand {
   /** Its switch in Settings › Machines. */
   on: boolean;
   running: boolean;
-  /** The leads it acts for. */
+  /** The leads it acts for, and the level it goes by for each. */
   leads: string[];
+  levels?: Record<string, number>;
   /** When it began, and when it was last seen acting (ms). */
   since: number | null;
   seen: number | null;
@@ -86,6 +89,12 @@ export function leadsFrom(notes: readonly HandNote[], agents: Record<string, { a
     if (!had || better(n, had)) best[n.projectId] = n;
   }
   return Object.fromEntries(Object.entries(best).flatMap(([p, n]) => (n.card ? [[p, { card: n.card, at: n.at }]] : [])));
+}
+
+/** Your prefs as the app that changed them last has them. */
+export function prefsFrom(notes: readonly HandNote[]): Partial<DesktopPrefs> {
+  const best = notes.filter((n) => n.prefs).sort((a, b) => (b.prefsAt ?? 0) - (a.prefsAt ?? 0) || b.at - a.at)[0];
+  return best?.prefs ?? {};
 }
 
 /** How long words waiting in an app that's no longer heard from still hold its lead. */

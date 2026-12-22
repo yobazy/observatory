@@ -149,6 +149,8 @@ export type Report =
   | { kind: "started"; branch: string; agentId: string }
   | { kind: "queued"; branch: string; why: string }
   | { kind: "refused"; action: LeadAction; reason: string }
+  /** Left for an app on the Mac to carry out. */
+  | { kind: "left"; action: LeadAction; why: string }
   | { kind: "nudged"; agentId: string }
   | { kind: "replied"; agentId: string }
   | { kind: "archived"; agentId: string }
@@ -183,6 +185,8 @@ export function reportLine(r: Report): string {
         return `started ${r.branch} (agent ${r.agentId})`;
       case "queued":
         return `queued ${r.branch}, waiting: ${r.why}`;
+      case "left":
+        return `${actionName(r.action)} waits: ${r.why}`;
       case "refused":
         return `refused ${actionName(r.action)}: ${oneLine(r.reason)}`;
       case "nudged":
@@ -225,7 +229,9 @@ export interface RunDeps {
   still: () => Promise<string | null>;
   /** Queue a new task (queueNewTask()) and record it as the lead's; what it
    *  waits for (launchOrder.ts), or null when it starts now. */
-  start: (branch: string, brief: string) => { why: string | null };
+  start: (branch: string, brief: string) => Promise<{ why: string | null }> | { why: string | null };
+  /** Why an action waits for the Mac app instead, having been left for it, or null (leadLater.ts). */
+  leave?: (a: LeadAction) => Promise<string | null>;
   /** Send a follow-up through enqueue() (queue.ts) and count it. */
   nudge: (agentId: string, message: string) => Promise<unknown>;
   /** Send a task the answer to its question, through enqueue(). */
@@ -271,8 +277,16 @@ export async function runActions(actions: LeadAction[], deps: RunDeps): Promise<
       }
       const c = deps.context();
       const d = decide(a, c);
-      if (d.ok) await carryOut(a, c, deps, out);
-      else refuse(d.reason);
+      if (!d.ok) {
+        refuse(d.reason);
+        continue;
+      }
+      const why = await deps.leave?.(a);
+      if (why) {
+        const what = actionName(a);
+        out.reports.push({ kind: "left", action: a, why });
+        out.lines.push(`Left ${what} for the Mac`);
+      } else await carryOut(a, c, deps, out);
     } catch (e) {
       refuse(e instanceof Error ? e.message : String(e));
     }
@@ -289,7 +303,7 @@ async function carryOut(a: LeadAction, c: DecideContext, deps: RunDeps, out: Run
   switch (a.kind) {
     case "start":
     case "release": {
-      const { why } = deps.start(a.branch, a.brief);
+      const { why } = await deps.start(a.branch, a.brief);
       return why === null ? done(null, `Started ${a.branch}`) : done({ kind: "queued", branch: a.branch, why }, `Queued ${a.branch}`);
     }
     case "archive": {
@@ -407,6 +421,17 @@ export interface LeadTask {
   asked?: { question: string; at: number };
   /** When this last changed (ms), for two copies' word on it (leadShared.ts). */
   mod?: number;
+  /** The copy of the app whose Dispatch has it, and how often it changed hands. */
+  host?: string;
+  moves?: number;
+  /** That copy has begun starting its thread: no other may. */
+  launching?: boolean;
+  /** Why it never started. */
+  failed?: string;
+  /** What it's to do, until it has started: another copy can take it over. */
+  brief?: string;
+  /** Only an app starts it (a RELEASE). */
+  mac?: boolean;
 }
 
 // ---- what's kept ----
@@ -448,8 +473,10 @@ export interface LeadActs {
 
 const KEY = "observatory.leadActions";
 const EMPTY: LeadActs = { acted: {}, actedAt: {}, levelAt: {}, nudges: [], answered: [], outcomes: {}, history: [], tasks: [] };
-/** Asks and nudges kept: enough for the hour and for the dialogue. */
+/** Asks kept, and tasks and nudges: enough for every lead's, since what's
+ *  dropped here isn't counted against its limits. */
 const KEEP = 200;
+const KEEP_COUNTED = 1_000;
 
 const arr = <T>(x: unknown): T[] => (Array.isArray(x) ? (x as T[]) : []);
 
@@ -485,12 +512,18 @@ export function reloadLeadActs() {
   listeners.forEach((l) => l());
 }
 
-export function updateLeadActs(f: (s: LeadActs) => Partial<LeadActs>) {
+/** `asIs`: another copy's word, with the times it gave. */
+export function updateLeadActs(f: (s: LeadActs) => Partial<LeadActs>, opts: { asIs?: boolean } = {}) {
   const now = leadActs();
   const next = { ...now, ...f(now) };
-  next.nudges = next.nudges.slice(-KEEP);
+  if (next.tasks !== now.tasks && !opts.asIs) {
+    const was = new Map(now.tasks.map((t) => [t.taskId, t]));
+    // Later than what it was made from, whatever this machine's clock says.
+    next.tasks = next.tasks.map((t) => (was.get(t.taskId) === t ? t : { ...t, mod: Math.max(Date.now(), (was.get(t.taskId)?.mod ?? 0) + 1) }));
+  }
+  next.nudges = next.nudges.slice(-KEEP_COUNTED);
   next.answered = next.answered.slice(-KEEP);
-  next.tasks = next.tasks.slice(-KEEP);
+  next.tasks = next.tasks.slice(-KEEP_COUNTED);
   next.history = next.history.slice(-KEEP);
   state = next;
   try {

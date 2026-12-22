@@ -7,6 +7,9 @@ import { draftFor } from "./drafts";
 import { tasksOf, type DecideContext, type LeadAction } from "./leadActions";
 import { archiveHold, archiveHoldLine, archiveRefusal, type ArchiveFacts } from "./leadReport";
 import { getState, type State } from "./store";
+import { handNow } from "./leadHandNow";
+import { addLater, syncActs } from "./leadSharedBook";
+import { laterDone, type Later } from "./leadShared";
 import { logHandoff } from "./traffic";
 import type { Agent } from "./types";
 import { closeThread, readTurnNow, safeMark } from "./verdicts";
@@ -30,46 +33,47 @@ export async function archiveChecks(projectId: string, actions: LeadAction[]): P
 function archiveFacts(projectId: string, a: Agent, now: number): ArchiveFacts {
   const s = getState();
   const sel = s.selectedSession;
+  // In a serve's copy, what the apps hold it for.
+  const hand = handNow()?.holds(a.id);
   return {
     own: tasksOf(projectId).some((t) => t.agentId === a.id),
-    open: !!sel && "Agent" in sel && sel.Agent === a.id,
-    pinned: !!s.prefs.pinnedTasks?.[a.worktree_id]?.includes(a.id),
-    flagged: !!s.prefs.followUps?.[a.id] && !s.prefs.autoFollowUps?.[a.id],
-    queued: !!s.queue[a.id]?.length,
-    draft: draftFor(a.id) !== "",
+    open: (!!sel && "Agent" in sel && sel.Agent === a.id) || !!hand?.has("open"),
+    pinned: !!s.prefs.pinnedTasks?.[a.worktree_id]?.includes(a.id) || !!hand?.has("pinned"),
+    flagged: (!!s.prefs.followUps?.[a.id] && !s.prefs.autoFollowUps?.[a.id]) || !!hand?.has("flagged"),
+    queued: !!s.queue[a.id]?.length || !!hand?.has("queued"),
+    draft: draftFor(a.id) !== "" || !!hand?.has("draft"),
     rested: now - a.status_changed_at,
   };
 }
 
-/** Held ARCHIVEs waiting their turn, by thread. */
-const later = new Map<string, ReturnType<typeof setTimeout>>();
-
 /** A lead's ARCHIVE of a thread that said ✅ Safe to close: closed now, or
  *  (thrown, for the lead to hear) held while you may still want it, and
  *  closed after its rest if nothing has happened in it since. */
-export function archiveForLead(projectId: string, agentId: string) {
+export async function archiveForLead(leadId: string, projectId: string, agentId: string) {
   const a = getState().agents[agentId];
   if (!a) throw new Error("that thread is gone");
   const hold = archiveHold(archiveFacts(projectId, a, Date.now()));
   if (!hold) return closeThread(a);
-  if (hold.retry !== null) archiveLater(projectId, agentId, a.status_changed_at, hold.retry);
+  if (hold.retry !== null) await archiveLater({ leadId, projectId, agentId, restedSince: a.status_changed_at }, hold.retry);
   throw new Error(archiveHoldLine(hold));
 }
 
-function archiveLater(projectId: string, agentId: string, restedSince: number, wait: number) {
-  clearTimeout(later.get(agentId));
-  later.set(
-    agentId,
-    setTimeout(() => {
-      later.delete(agentId);
-      const a = getState().agents[agentId];
-      // Worked again, closed or gone since: no longer the thread that was asked about.
-      if (!a || a.archived || a.status_changed_at !== restedSince) return;
-      const hold = archiveHold(archiveFacts(projectId, a, Date.now()));
-      if (!hold) closeThread(a);
-      else if (hold.retry !== null) archiveLater(projectId, agentId, restedSince, hold.retry);
-    }, wait),
-  );
+type Waiting = Extract<Later, { kind: "archive" }>;
+const archiveLater = (w: Pick<Waiting, "leadId" | "projectId" | "agentId" | "restedSince">, wait: number) =>
+  addLater(w.leadId, { ...w, id: `${w.agentId}|${w.restedSince}|${Date.now()}`, kind: "archive", n: 0, at: 0, noted: Date.now(), due: Date.now() + wait });
+
+/** A held ARCHIVE whose time has come: closed, or held again while you may
+ *  still want it. */
+export async function archiveNow(l: Waiting) {
+  await handNow()?.refresh();
+  const a = getState().agents[l.agentId];
+  // Worked again, closed or gone since: no longer the thread that was asked about.
+  if (a && !a.archived && a.status_changed_at === l.restedSince) {
+    const hold = archiveHold(archiveFacts(l.projectId, a, Date.now()));
+    if (!hold) await closeThread(a);
+    else if (hold.retry !== null) await archiveLater(l, hold.retry);
+  }
+  await syncActs(l.leadId, (s) => laterDone(s, l.id, Date.now()));
 }
 
 /** Every thread as decide() sees it: its project, and whether it said ✅
