@@ -12,9 +12,9 @@
 
 ### Worth knowing before you update
 
-- **Run free now allows every call**, with no limits of its own. Before, it still stopped for some commands, such as deletes outside the project. If you want those checks, pick another permission level for the project.
-- **Merged worktrees clean themselves up**, half an hour after every thread in them has finished.
-- **Next-prompt suggestions are on.** Your likely next prompt waits in the reply box as faint text, and **Tab** or **→** takes it. Each suggestion is a small extra request to a model. Turn it off in Settings.
+- **Run free now allows every call**, with no limits of its own. Before, it still stopped for some commands, such as deletes outside the project. If you want those checks, pick **Reviewer approves** for the project.
+- **Merged worktrees clean themselves up.** Half an hour after a change has merged and its threads have finished, the threads are archived, and the worktree and its branch are removed. Uncommitted work or an open question keeps it. To turn it off, switch off **Clean up merged worktrees on their own** in Settings.
+- **Next-prompt suggestions are on.** Your likely next prompt waits in the reply box as faint text, and **Tab** or **→** takes it. Each suggestion is a small extra request to a model. Turn off **Next-prompt suggestions** in Settings if you'd rather not.
 - **⌘K's local model is off until you set it up.** ⌘K does what you type without one. For words it can't read, it can ask a model you run yourself: turn on **Read commands with a local model** in Settings › Shortcuts and enter its address. Nothing is sent until you do.
 - **Updates ask first.** From this version on, the app offers an update, shows the download, then restarts.
 
@@ -27,7 +27,7 @@
 
 ### A project's lead has a desk
 
-Open a lead and answer its questions there, without reading its thread. The desk also shows what's stalled and what's left over, with what to do about each. You can let a lead decide its threads' deletes, so you're asked only when it isn't sure.
+Open a lead and answer its questions there, without reading its thread. The desk also shows what's stalled and what's left over, with what to do about each. In a project set to **Reviewer approves**, you can let the lead decide its threads' deletes, so you're asked only when it isn't sure.
 
 ### Say what you want
 
@@ -44,7 +44,7 @@ The sidebar's filter finds threads by what you or the agent said, on every conne
 - The task box comes first, and one line says where the task will run.
 - You can name it, add a note, skip the setup script or start another straight away.
 - It offers the agents that are on where the task will run, including one you've turned on only on another machine.
-- Tasks start by what their machine has free, instead of at a fixed count.
+- Tasks start by what their machine has free, instead of at a fixed count. A number you've already set is kept.
 
 ### Models and other agents
 
@@ -62,11 +62,10 @@ The sidebar's filter finds threads by what you or the agent said, on every conne
 - Type, paste or dictate anywhere in a thread and it goes to the reply box.
 - Pictures enlarge where they are, to flip through and comment on.
 - Long pastes, pictures and videos you sent show as attachments instead of file paths.
-- A builder and its reviewers show as one row, with the stage the work is at.
 
 ### On the iPhone
 
-- Attach photos and videos to a reply, a new task or a chat with a lead or the assistant. Tap Send and lock the phone: the thread's machine sends the message once they arrive.
+- Attach photos and videos to a reply, a new task or a chat with a lead or the assistant. Tap Send and lock the phone: the thread's machine sends the message once they arrive. That machine needs 0.28.0 too.
 - Replies with a table, code or a list fit their bubble, and a working thread says each thing once.
 - Cloning a repo shows its progress, and you can cancel it.
 - The chat stays still unless a message really moves, and small text is easier to read.
@@ -75,10 +74,12 @@ The sidebar's filter finds threads by what you or the agent said, on every conne
 ### And smaller things
 
 - The app no longer freezes seconds after it opens when you have hundreds of threads.
+- A builder and its reviewers show as one row, with the stage the work is at.
+- Pictures from threads on any machine show in the conversation, and web links can open in tabs in the app.
 - Settings takes the whole window and says what each row does.
 - Ideas is a wall of cards in their projects' colors.
 - Shift-click a thread to mark it active, and ⇧⌘-click to pick a run of them.
 - A thread's right-click menu is grouped, and finds an item as you type.
 - Review comments in the pull request panel read as formatted text, tables included.
 - The Matrix's dots work from the keyboard.
-- See your n8n pipelines and their failures, on the Mac and the phone.
+- Connect n8n in Settings to see your pipelines and their failures, on the Mac and the phone.
