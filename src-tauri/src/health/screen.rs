@@ -261,6 +261,13 @@ pub fn prompt_now(tail: &Tail) -> Screen {
     if near.chain(&lines[at..]).any(|l| busy(l)) {
         return Screen::Unknown;
     }
+    // The box's mark is at its left edge; a draft's own lines are set in, so a
+    // `>` alone further in is the last line of one.
+    let row = lines[at].trim_start_matches('│');
+    let edge_gap = usize::from(row.len() < lines[at].len());
+    if row.chars().take_while(|c| *c == ' ').count() > edge_gap {
+        return Screen::Draft;
+    }
     // An empty box is one row. More of them are a draft whose first lines are
     // empty, or one scrolled inside the box, words in sight or not.
     let under = &lines[at + 1..];
@@ -278,8 +285,10 @@ pub fn prompt_now(tail: &Tail) -> Screen {
     } else if let Some(rows) = under.iter().position(border) {
         rows > 0
     } else {
-        // Its lower edge isn't on screen: anything further down may be its.
-        elsewhere || under.iter().any(|l| !blank(&l))
+        // Its lower edge isn't on screen: anything further down may be its,
+        // and with its upper one there, it goes on past the last row.
+        let cut_off = at == 0 || border(&lines[at - 1]);
+        elsewhere || cut_off || under.iter().any(|l| !blank(&l))
     };
     match state {
         Screen::Idle if more => Screen::Draft,

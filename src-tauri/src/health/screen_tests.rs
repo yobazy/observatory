@@ -33,7 +33,10 @@ fn read(bytes: &[u8]) -> Screen {
 fn a_colours_own_numbers_dont_dim_what_follows() {
     for (bytes, want) in [
         // Claude Code 2.1.353's grey, ended with 39: the box under it shows.
-        ("\x1b[38;2;168;168;168m──\x1b[39m\r\n❯\u{a0}", Screen::Idle),
+        (
+            "\x1b[38;2;168;168;168m──\x1b[39m\r\n❯\u{a0}\r\n──",
+            Screen::Idle,
+        ),
         ("\x1b[38;5;2m──\x1b[39m\r\n> typed", Screen::Draft),
         ("\x1b[48;2;2;2;2m──\x1b[49m\r\n> typed", Screen::Draft),
         ("\x1b[58;2;2;2;2m──\x1b[59m\r\n> typed", Screen::Draft),
@@ -99,6 +102,20 @@ fn a_box_in_doubt_is_never_read_as_empty() {
     // Words moved under the box, or written there, may be its own.
     assert_eq!(
         read("\x1b[5;1H❯\u{a0}\x1b[8;1H  and then".as_bytes()),
+        Screen::Draft
+    );
+    assert_eq!(
+        read("\x1b[5;1H❯\u{a0}\x1b[8;1H  and then\x1b[5;3H".as_bytes()),
+        Screen::Draft
+    );
+    // One empty line and then words, in a box with its border.
+    assert_eq!(
+        read("\x1b[4;1H───\x1b[5;1H❯\u{a0}\x1b[6;1H  words\x1b[7;1H───\x1b[5;3H".as_bytes()),
+        Screen::Draft
+    );
+    // The same in a shaded one that has lost its spare row.
+    assert_eq!(
+        read("\x1b[5;1H\x1b[48;5;8m›  \x1b[6;1H  words\x1b[m\x1b[5;3H".as_bytes()),
         Screen::Draft
     );
     // The cursor stands further down in it, its words drawn before the read.
@@ -304,6 +321,27 @@ fn codexs_box_is_read_off_its_screen_while_the_read_holds_it() {
     // History moved by a scroll region is followed.
     let scrolled = "\x1b[1;30r\x1b[30;1H\r\n\x1b[r\x1b[37;1H› \x1b[2mAsk Codex\x1b[0m";
     assert_eq!(read(scrolled.as_bytes()), Screen::Idle);
+}
+
+/// `<div`, `id="x"` and `>` on lines of their own: the last one looks like an
+/// empty input line. Then twelve empty lines and words on a terminal of ten
+/// rows, the cursor moved back to the top: only empty rows are in sight.
+#[test]
+fn a_draft_that_ends_in_a_bare_mark_or_below_the_screen_is_still_a_draft() {
+    assert_eq!(
+        read(include_bytes!("fixtures/claude-quote.raw")),
+        Screen::Draft
+    );
+    assert_eq!(
+        read(include_bytes!("fixtures/codex-quote.raw")),
+        Screen::Draft
+    );
+    let cut_off = Tail {
+        cols: 120,
+        rows: 10,
+        data: include_bytes!("fixtures/claude-cut-off.raw").to_vec(),
+    };
+    assert_eq!(prompt_now(&cut_off), Screen::Draft);
 }
 
 /// The shaded box has no border, and the footer under it isn't faint.
