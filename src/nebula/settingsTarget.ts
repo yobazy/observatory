@@ -2,6 +2,7 @@
 // on screen, scroll to it and tint it for a moment. A row can mount late
 // (settings still loading, a lead's state arriving), so it's watched for up
 // to five seconds; one folded away under a switch is shown by that switch.
+// The row's control takes the keyboard.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // components/settings/navigation/settings-deep-link-target-watcher.ts and
 // components/settings/section-layout/settings-target-highlight.ts
@@ -11,6 +12,10 @@ const WAIT_MS = 5000;
 /** How long the tint stays; the CSS fades it over its last part. */
 export const TINT_MS = 3000;
 const TINT = "is-target";
+
+/** A row's first control: not a button in its text, nor its ↺. */
+export const controlOf = (row: HTMLElement) =>
+  [...row.querySelectorAll<HTMLElement>("input, select, textarea, button")].find((c) => !c.closest(".setting-text") && !c.classList.contains("setting-reset"));
 
 const rowIn = (root: HTMLElement, id: string) => root.querySelector<HTMLElement>(`[data-setting="${CSS.escape(id)}"]`);
 
@@ -42,6 +47,10 @@ export function goToRow(root: HTMLElement, id: string, parent?: string): () => v
     void row.offsetWidth;
     row.classList.add(TINT);
     tintTimer = setTimeout(() => row.classList.remove(TINT), TINT_MS);
+    // And the keyboard is on its control, so Space flips the switch you
+    // searched for instead of Tab walking the whole list of sections first.
+    // Not where there's no pointer to hover with: a phone would open its keyboard.
+    if (owner.defaultView?.matchMedia("(hover: hover)").matches) controlOf(row)?.focus({ preventScroll: true });
   };
   const observer = new MutationObserver(check);
   observer.observe(root, { childList: true, subtree: true });

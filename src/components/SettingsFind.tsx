@@ -133,8 +133,10 @@ export function useSettingsFind({
     openSettings({ tab: "Projects", project: e.id.slice(PAGE.length) });
   };
 
-  // Focus starts in the box, so typing searches and no key reaches a terminal.
-  useEffect(() => box.current?.focus({ preventScroll: true }), []);
+  // Focus starts in the box, so typing searches and no key reaches a terminal;
+  // opened at a row, on that row's control (goToRow).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => void (!settingsRow && box.current?.focus({ preventScroll: true })), []);
 
   const shown = listOpen && searching && listed.length > 0;
   const state = useRef({ listOpen: shown, query });
@@ -150,6 +152,9 @@ export function useSettingsFind({
       const t = e.target;
       const inField = t !== box.current && (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement);
       const step = escapeStep({ overlay: overlayOpen(), inField, ...state.current });
+      // A picker you were taken to (goToRow) lets go, so the next Escape closes Settings;
+      // a text field does the same for itself (SettingsKit.tsx TextSetting).
+      if (step === "ignore" && t instanceof HTMLSelectElement && !overlayOpen()) t.blur();
       if (step === "ignore") return;
       e.preventDefault();
       if (step === "close-list") setListOpen(false);
@@ -227,8 +232,11 @@ function SearchBox(p: {
     if (!open || !box.current || !body.current) return;
     const r = box.current.getBoundingClientRect();
     const b = body.current.getBoundingClientRect();
-    // As wide as the box, so it lies over the sections and not the page's own matches.
-    setAt({ top: r.bottom - b.top + 4, left: r.left - b.left, width: r.width });
+    // As wide as the box, and on into the page's own margin where there is
+    // one (a wide window), but never over the matches the page shows.
+    const pane = body.current.querySelector<HTMLElement>(".settings-pane");
+    const room = pane ? pane.getBoundingClientRect().left + parseFloat(getComputedStyle(pane).paddingLeft) - r.left - 12 : 0;
+    setAt({ top: r.bottom - b.top + 4, left: r.left - b.left, width: Math.max(r.width, Math.min(380, room)) });
   }, [open, box, body]);
   // Kept in view by the list's own scroll: scrollIntoView would move the nav too.
   useEffect(() => {
@@ -259,6 +267,16 @@ function SearchBox(p: {
         onBlur={p.onCloseList}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            // Nothing to pick from: ↓ goes on down into the sections (SettingsNav.tsx).
+            if (!listed.length && e.key === "ArrowDown" && !p.query) {
+              const tabs = body.current?.querySelector<HTMLElement>(".settings-nav-list");
+              const to = tabs?.querySelector<HTMLElement>(".settings-tab.is-on") ?? tabs?.querySelector<HTMLElement>(".settings-tab");
+              if (to) {
+                e.preventDefault();
+                to.focus();
+              }
+              return;
+            }
             if (!listed.length) return;
             e.preventDefault();
             if (!open) return p.onOpenList();
