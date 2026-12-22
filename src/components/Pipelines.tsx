@@ -2,13 +2,14 @@
 // with its latest runs, and where a failed one stopped. It only watches:
 // a run opens in n8n's own editor, where workflows are changed. Read by the
 // app's Rust side (src-tauri/src/n8n/), every 15 s while this is open.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { openSettings, setState, useAppState } from "../nebula/store";
 import { firstInstance, refreshN8n, useN8n, useN8nWatch } from "../nebula/n8nLoad";
 import { healthLine, hostOf } from "../nebula/n8n";
 import { openOutside } from "../nebula/links";
 import { clock24 } from "../nebula/quietStrip";
 import { Empty } from "./Marks";
+import { useOverlayKeys } from "./Overlay";
 import { RailButton } from "./RailButton";
 import { PipelineRow } from "./PipelineRow";
 import "./pipelines.css";
@@ -28,6 +29,8 @@ function useNow(every = 5_000) {
 const toSettings = () => openSettings({ tab: "n8n", row: "n8n-instance" });
 
 export function PipelinesView() {
+  const title = useRef<HTMLHeadingElement>(null);
+  useOverlayKeys(title);
   useN8nWatch();
   const n8n = useN8n();
   const now = useNow();
@@ -48,7 +51,7 @@ export function PipelinesView() {
     <section className="usage pipelines" aria-labelledby="pipelines-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="pipelines-title" title="Your n8n workflows and their latest runs. Change them in n8n's editor.">
+          <h1 id="pipelines-title" ref={title} tabIndex={-1} title="Your n8n workflows and their latest runs. Change them in n8n's editor.">
             Pipelines
           </h1>
           <p className="usage-sub">

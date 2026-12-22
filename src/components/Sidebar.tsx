@@ -124,9 +124,11 @@ export function Sidebar({
   const onScreen = filtered ? shown : list.keyed;
   const keyOf = (p: Project) => (filtered ? null : onScreen.indexOf(p));
 
+  // Active shows each project's active threads in place of its tasks.
+  const opened = (p: Project) => river && chip !== "active" && isOpen(side, p.id, state.selectedProject);
+
   const row = (p: Project, i: number, count: number, move: (to: number) => void) => {
-    // Active shows each project's active threads in place of its tasks.
-    const open = river && chip !== "active" && isOpen(side, p.id, state.selectedProject);
+    const open = opened(p);
     const fold = (to: boolean) => setSidebarPrefs((s) => setOpen(s, p.id, state.selectedProject, to));
     const tasksId = `river-tasks-${p.id}`;
     return (
@@ -439,12 +441,10 @@ export function Sidebar({
               <LooseRows label="Loading projects…" />
             </li>
           )}
-          {shown.length === 0 && state.loaded && !needsOnly && (
+          {shown.length === 0 && state.loaded && !needsOnly && !query && (
             <li className="project-empty">
-              {chip && !query ? (
+              {chip ? (
                 CHIP_EMPTY[chip]
-              ) : query ? (
-                `No project matches “${query}”.`
               ) : (
                 <>
                   <p>{list.hidden.length ? "Every project is hidden. Unhide one below." : "No projects yet."}</p>
@@ -456,7 +456,9 @@ export function Sidebar({
             </li>
           )}
         </ul>
-        {state.loaded && <SidebarFound query={query} onMenu={rowMenu.openFor} />}
+        {state.loaded && (
+          <SidebarFound query={query} open={shown.filter(opened).map((p) => p.id)} noProject={shown.length === 0 && !needsOnly} onMenu={rowMenu.openFor} />
+        )}
         {list.hidden.length > 0 && <HiddenProjects projects={list.hidden} onMenu={projectMenu.openFor} />}
           </>
         )}

@@ -40,10 +40,8 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
   const [sort, setSort] = useState<SortBy | "score">("priority");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<ConfirmDialogSpec | null>(null);
-  const controls = useRef<HTMLDivElement>(null);
-  const composer = useRef<HTMLDivElement>(null);
-  const initialFocus = useRef(ideas.length || focus ? controls : composer);
-  useOverlayKeys(initialFocus.current);
+  const title = useRef<HTMLHeadingElement>(null);
+  useOverlayKeys(title);
   const today = localDay();
 
   const filtered = filterIdeas(ideas, { query, project: focus, show }, today);
@@ -72,7 +70,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
     <section className="usage ideas" aria-labelledby="ideas-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="ideas-title" title="Write ideas here, or save them from quick capture or a thread.">
+          <h1 id="ideas-title" ref={title} tabIndex={-1} title="Write ideas here, or save them from quick capture or a thread.">
             Ideas
           </h1>
           <p className="usage-sub">
@@ -81,7 +79,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
               : ideas.length ? "Nothing waiting to start" : "Write your first idea below"}
           </p>
         </div>
-        <div className="usage-controls" ref={controls}>
+        <div className="usage-controls">
           {(ideas.length > 0 || show === "done" || query || focus) && <>
             <input
               className="ideas-search"
@@ -139,7 +137,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
         </div>
       </header>
 
-      <div className="usage-body ideas-body" ref={composer}>
+      <div className="usage-body ideas-body">
         {show === "open" && (
           <IdeaComposer ideas={ideas} projects={projects} focus={focus === undefined ? undefined : focus === UNSORTED ? null : focus} hueFor={hueFor} />
         )}

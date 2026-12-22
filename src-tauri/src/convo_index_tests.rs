@@ -200,6 +200,59 @@ fn a_project_or_a_thread_narrows_it() {
     assert_eq!(hits(&home, "rope", &thread), ["you second [rope]"]);
 }
 
+#[test]
+fn an_agents_md_message_read_in_before_goes_and_the_rest_stays() {
+    let home = Home::new("index-agents-md");
+    let at = "2026-11-02T10:00:00Z";
+    let said = |role: &str, kind: &str, text: &str| serde_json::json!({ "timestamp": at, "type": "response_item", "payload": { "type": "message", "role": role, "content": [{ "type": kind, "text": text }] } });
+    home.codex(
+        "0199aaaa-bbbb-7ccc-8ddd-eeeeffff0002",
+        &[
+            said(
+                "user",
+                "input_text",
+                "# AGENTS.md instructions for /work/harbor\n\nMind the rope.",
+            ),
+            said("user", "input_text", "coil the rope"),
+        ],
+    );
+    home.claude(CWD, "a", &[you(CWD, at, "harbor rope")]);
+    turn_on(&db(&home)).unwrap();
+    index(&home);
+    // As the version before left it.
+    let c = connect(&db(&home)).unwrap();
+    let log: i64 = c
+        .query_row("SELECT id FROM log WHERE source = 'codex'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let old = "# AGENTS.md instructions for /work/harbor Mind the rope.";
+    c.execute(
+        "INSERT INTO said (log_id, at, you, cwd, hash, text) VALUES (?1, 0, 1, NULL, 1, ?2)",
+        params![log, old],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE log SET first_prompt = ?2 WHERE id = ?1",
+        params![log, old],
+    )
+    .unwrap();
+    assert_eq!(hits(&home, "rope", &Scope::default()).len(), 3);
+
+    index(&home);
+    let mut left = hits(&home, "rope", &Scope::default());
+    left.sort();
+    assert_eq!(left, ["you coil the [rope]", "you harbor [rope]"]);
+    let first: String = c
+        .query_row(
+            "SELECT first_prompt FROM log WHERE source = 'codex'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(first, "coil the rope");
+}
+
 /// How long and how big it is on this machine's own logs:
 /// `cargo test --release -- --ignored --nocapture index_of_your_own_logs`.
 #[test]

@@ -42,8 +42,8 @@ const editable = (t: EventTarget | null) => t instanceof HTMLInputElement || t i
  *  can be answered and sent together. */
 export function InboxView() {
   const state = useAppState();
-  const head = useRef<HTMLDivElement>(null);
-  useOverlayKeys(head);
+  const title = useRef<HTMLHeadingElement>(null);
+  useOverlayKeys(title);
   const found = useWaiting();
   const load = useLoadPhase(found === null);
   // How long each has waited, kept current while the list is open, and
@@ -231,7 +231,7 @@ export function InboxView() {
     <section className={`usage inbox${load.fresh ? " is-loaded" : ""}`} aria-labelledby="inbox-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="inbox-title">Decisions</h1>
+          <h1 id="inbox-title" ref={title} tabIndex={-1}>Decisions</h1>
           <p className="usage-sub">
             {found === null
               ? "Reading your threads…"
@@ -240,7 +240,7 @@ export function InboxView() {
                 : "No thread is waiting on you."}
           </p>
         </div>
-        <div className="usage-controls" ref={head}>
+        <div className="usage-controls">
           {live.length > 0 && <InboxKeys />}
           <button className="btn" onClick={() => setState({ view: "sessions" })}>
             Done

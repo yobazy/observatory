@@ -1,0 +1,5 @@
+/* Focus rests on a page's heading as it opens (Overlay.tsx), to keep keys
+   there: it's no control, so no ring. */
+:is(#inbox-title, #usage-title, #metrics-title, #ideas-title, #pipelines-title) {
+  outline: none;
+}
