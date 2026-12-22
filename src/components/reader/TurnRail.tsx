@@ -1,5 +1,5 @@
 // The rail of your messages down the side of the Read view.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { readCard, type turnsOf } from "../../nebula/replycard";
 import { withoutAdded } from "../../nebula/addedLines";
 import { messageTime, plainPreview } from "../../nebula/readerTurns";
@@ -30,7 +30,7 @@ export function previewOf(entries: Entry[], n: number) {
  *  beside it. A click goes to it. A thread with more turns than fit shows
  *  some of them, spread from first to last (railTicks.ts), over three dots
  *  that list them all as a menu: each with its time, the one you're
- *  reading ticked, found by typing how it starts.
+ *  reading ticked, found by typing its first word.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/viewport/rail/NativeChatMessageRail.tsx */
 export function TurnRail({
@@ -49,7 +49,7 @@ export function TurnRail({
   const leaving = useRef(0);
   const show = (n: number, tick: HTMLElement) => {
     window.clearTimeout(leaving.current);
-    const box = rail.current?.parentElement?.getBoundingClientRect();
+    const box = rail.current?.offsetParent?.getBoundingClientRect();
     const at = tick.getBoundingClientRect();
     if (box) setCard({ n, top: at.top + at.height / 2 - box.top });
   };
@@ -72,6 +72,17 @@ export function TurnRail({
   const some = turns.length > max;
   const ticks = railTicks(turns.length, active === null ? null : turns.findIndex((x) => x.n === active), some ? max - 1 : max);
   const [all, setAll] = useState<{ x: number; y: number } | null>(null);
+  // Made as the menu opens, not on every draw: a long thread has hundreds.
+  const items = useMemo(
+    () =>
+      (all ? turns : []).map((x) => {
+        const at = preview(x.n).at;
+        const said = /^\[Image #\d+\]$/.test(x.prompt) ? "" : x.prompt;
+        // The time after the words, so typing its first word still finds one.
+        return { label: `${said || "A picture"}${at ? `  ·  ${messageTime(at)}` : ""}`, checked: x.n === active, radio: true, run: () => onPick(x.n) };
+      }),
+    [all, turns, active],
+  );
   return (
     <>
       <nav ref={rail} className={`rd-rail${card ? " is-open" : ""}`} aria-label="Your messages" onPointerLeave={hide}>
@@ -114,11 +125,7 @@ export function TurnRail({
           label="Your messages"
           x={all.x}
           y={all.y}
-          items={turns.map((x) => {
-            const at = preview(x.n).at;
-            // The time after the words, so typing still finds one by how it starts.
-            return { label: `${x.prompt || "A picture"}${at ? `  ·  ${messageTime(at)}` : ""}`, checked: x.n === active, radio: true, run: () => onPick(x.n) };
-          })}
+          items={items}
           onClose={() => setAll(null)}
         />
       )}

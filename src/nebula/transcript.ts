@@ -302,8 +302,9 @@ export function liveStep(entries: Entry[] | undefined, commandRunning: boolean):
 }
 
 /** Whether the working line says all of the step under way: a command cut
- *  to its first line, or taken out of its cd, has more to read in its row. */
-export const saidWhole = (s: TStep) => s.tool !== "Bash" || commandLine(s.target) === s.target.trim();
+ *  to its first line, taken out of its cd, or too long for the line has
+ *  more to read in its row. */
+export const saidWhole = (s: TStep) => s.tool !== "Bash" || (s.target.trim().length <= 60 && commandLine(s.target) === s.target.trim());
 
 /** What the step under way is doing, for the reader's working line:
  *  "Editing sync.ts", "Running npm test". */

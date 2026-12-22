@@ -196,6 +196,7 @@ test('the working line says all of a one-line command, but not of one behind a c
   assert.equal(saidWhole(bash('npm run e2e')), true);
   assert.equal(saidWhole(bash('cd /r/app && npm run e2e')), false);
   assert.equal(saidWhole(bash('npm test\nnpm run lint')), false);
+  assert.equal(saidWhole(bash(`npm run e2e -- --grep ${'checkout '.repeat(12)}--reporter list`)), false);
   assert.equal(saidWhole(bash("python3 - <<'E'\nprint(1)\nE")), false);
   assert.equal(saidWhole({ tool: 'Edit', target: '/r/src/sync.ts', ok: null }), true);
 });
