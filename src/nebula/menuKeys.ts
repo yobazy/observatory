@@ -33,6 +33,11 @@ export interface Typed {
 /** Letters typed this close together spell one word. */
 export const TYPE_GAP_MS = 700;
 
+/** How long a shortcut letter that other items start with waits for a second
+ *  letter before it picks: shorter than a word's gap, so a lone A feels
+ *  prompt. A slower "ag" marks active instead, which A undoes. */
+export const PICK_WAIT_MS = 400;
+
 /** `key` typed at `now` with `hover` highlighted: where the highlight goes.
  *  Letters in quick succession spell the start of a label; one letter again
  *  and again steps through the items that start with it. No match leaves
@@ -96,7 +101,7 @@ export function keyPick(items: (KeyItem & { keys?: string; destructive?: boolean
  *  - On its own, and an item's shortcut: when no other item starts with it,
  *    that item is picked at once (`pick`). When others do (A is Mark active,
  *    and Agent and Archive start with it), the highlight goes to the
- *    shortcut's item and `wait` says to pick it once TYPE_GAP_MS passes with
+ *    shortcut's item and `wait` says to pick it once PICK_WAIT_MS passes with
  *    nothing more typed: "ag" goes on to Agent, the letter again steps
  *    through the items that start with it, and neither picks anything.
  *  - Any other letter moves the highlight (typeAhead) and picks nothing. */

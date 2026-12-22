@@ -93,7 +93,8 @@ const cardField = (read: (c: ProjectCard) => unknown, def: unknown, patch: Parti
 const intentModel = (field: keyof ModelSettings): Default => ({
   read: (c) => modelSettings(c.prefs)[field],
   def: MODEL_DEFAULT[field],
-  reset: (c) => ({ kind: "prefs", prefs: { intentModel: { ...c.prefs.intentModel, [field]: undefined } } }),
+  // Off is written out: an address with no switch beside it reads as on.
+  reset: (c) => ({ kind: "prefs", prefs: { intentModel: { ...c.prefs.intentModel, [field]: field === "on" ? false : undefined } } }),
 });
 
 const HAND: Record<string, Default> = {

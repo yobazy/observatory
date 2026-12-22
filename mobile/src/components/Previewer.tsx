@@ -26,6 +26,7 @@ import { Segmented } from "./Segmented";
 import { Empty } from "./Empty";
 import { FileChips } from "./FileChips";
 import { PageView } from "./PageView";
+import { useHeaderOffset } from "@/lib/keyboard";
 import { CsvView, DocView, ImageView, TextView } from "./PreviewBody";
 import { C, MONO, R, TAP } from "@/theme";
 
@@ -45,6 +46,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
   const { world, socket } = useLive(hostId);
   const up = socket === "up";
   const insets = useSafeAreaInsets();
+  const headerOffset = useHeaderOffset();
   const [info, setInfo] = useState<Opened | null>(null);
   const [error, setError] = useState("");
   const [text, setText] = useState<string | null>(null);
@@ -234,7 +236,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.term }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.term }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
       {header}
       {before && !commenting ? (
         <View style={styles.seg}>

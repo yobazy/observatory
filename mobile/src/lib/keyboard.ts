@@ -1,8 +1,9 @@
 // Whether the keyboard is up: the tab bar and ＋ step aside for it, and a
 // panel at a screen's foot drops the home indicator's room while it sits on
 // the keyboard instead.
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { Keyboard, Platform } from "react-native";
+import { HeaderHeightContext } from "expo-router/react-navigation";
 
 export function useKeyboardUp(): boolean {
   const [up, setUp] = useState(() => Keyboard.isVisible());
@@ -29,4 +30,12 @@ export function useKeyboardHeight(): number {
     };
   }, []);
   return h;
+}
+
+/** What's above a screen's KeyboardAvoidingView: its header, as tall as it
+ *  is on this phone. A guess that's short leaves the reply box that much
+ *  under the keyboard. */
+export function useHeaderOffset(): number {
+  const header = use(HeaderHeightContext) ?? 0;
+  return Platform.OS === "ios" ? header : 0;
 }
