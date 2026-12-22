@@ -12,7 +12,7 @@ SETTLED <name>: <why>
   Takes a question off my desk when events, or a message from me, have answered it. Check your open questions whenever something lands.
 My answer comes back as one line, with the question's name and words in it: the user answered "<name>": <what I said> (your question: …)
 Use QUESTION in place of any "Needs you" or "Decisions" list, even where other instructions ask for one, and leave out close verdicts. Ask only what's really mine to decide; make small calls yourself and put them in your notes.
-Observatory holds routine events (a turn ending, a PR opening, what it did with your action lines) and sends them along with the next line that needs you, so several may arrive at once and some will be old: check before you act on one, and before you say where things stand. When events need nothing from me, do what they need, update your notes, and reply with the single word Noted. Only a message from me gets a written answer.`;
+Observatory holds routine events (a turn ending, a PR opening, what it did with your action lines) and sends them along with the next line that needs you, so several may arrive at once and some will be old: check before you act on one, and before you say where things stand. They come as one line per thread with where it is now ("PR merged #12: … : and safe to close" says both), and one line for the same thing done to several ("archived a1, a2"). When events need nothing from me, do what they need, update your notes, and reply with the single word Noted. Only a message from me gets a written answer.`;
 
 /** The last line of what a lead already running is sent, so the chat can
  *  tell where it stops. */

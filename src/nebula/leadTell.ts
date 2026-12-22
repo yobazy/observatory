@@ -6,6 +6,7 @@ import { allCards, type CardLead } from "./cards";
 import { deliver, type LeadEvent, type LeadQueue } from "./lead";
 import { leadActs, tasksOf } from "./leadActions";
 import { claimEvents, holdLines, isMine, unclaimEvents, withHeldLines } from "./leadBook";
+import { digestText } from "./leadDigest";
 import { lineFor } from "./leadEventLine";
 import { reallyFinished } from "./leadFinishedRunner";
 import { LEASE_MS } from "./leadRecord";
@@ -35,8 +36,10 @@ export function leadQueue(leadId: string, lead: Agent): LeadQueue {
       const q = getState().queue[leadId] ?? [];
       return q[q.length - 1] ?? null;
     },
-    enqueue: (text) => enqueue(getState().agents[leadId] ?? lead, text, { stay: true }),
-    edit: (id, text) => editQueued(leadId, id, text),
+    // Digested as they go (leadDigest.ts), with what already waits there:
+    // one line per thread, however many piled up while it was busy.
+    enqueue: (text) => enqueue(getState().agents[leadId] ?? lead, digestText(text), { stay: true }),
+    edit: (id, text) => editQueued(leadId, id, digestText(text)),
   };
 }
 
