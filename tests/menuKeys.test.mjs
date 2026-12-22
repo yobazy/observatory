@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { edge, headingInto, keyPick, menuTop, recall, step, subStart, subTop, typeAhead, typedKey } from '../src/nebula/menuKeys.ts';
+import { edge, headingInto, keyPick, menuTop, PICK_WAIT_MS, recall, step, subStart, subTop, TYPE_GAP_MS, typeAhead, typedKey } from '../src/nebula/menuKeys.ts';
 
 const items = [
   { label: 'Open' },
@@ -167,4 +167,9 @@ test('a submenu sits level with its item, moves up where the window ends, and ne
   assert.equal(subTop(300, 5, 784, 8, 800), 0, 'as tall as the window allows: from the margin, where the menu starts');
   assert.equal(subTop(10, 5, 784, 200, 800), -192, 'with the menu lower down, up to the margin and no further');
   assert.equal(subTop(-300, 5, 150, 8, 800), 0, 'its item scrolled away above the menu: at the margin, not off the window');
+});
+
+test("a shortcut letter that other items start with waits 400 ms for a second letter, less than the gap that still spells a word", () => {
+  assert.equal(PICK_WAIT_MS, 400);
+  assert.ok(PICK_WAIT_MS < TYPE_GAP_MS);
 });

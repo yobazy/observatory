@@ -25,6 +25,8 @@ export interface Brief {
   at: number;
   finished: BriefItem[];
   waiting: BriefItem[];
+  /** Pipelines that failed in the quiet hours (S148): `thread` says which and where, `said` its error. */
+  failed: BriefItem[];
   top: BriefTop | null;
 }
 
@@ -47,6 +49,8 @@ export function readBrief(x: unknown): Brief | null {
     at: typeof b.at === "number" ? b.at : 0,
     finished: list(b.finished),
     waiting: list(b.waiting),
+    // The workflow's name comes as the project, and the failure names it too.
+    failed: list(b.failed).map((i) => ({ ...i, project: "" })),
     top: t && typeof t.text === "string" ? { text: t.text, project: str(t.project), score: typeof t.score === "number" ? t.score : 0, machine: str(t.machine) } : null,
   };
 }
@@ -54,11 +58,12 @@ export function readBrief(x: unknown): Brief | null {
 /** Shown on the day it was sent, until put away. */
 export const briefShows = (b: Brief | null, today: string, putAway: string | null): b is Brief => !!b && b.day === today && putAway !== b.day;
 
-/** "2 finished overnight · 1 waits on you", as the push's title said it. */
+/** "2 finished overnight · 1 waits on you · 1 pipeline failed", as the push's title said it. */
 export function briefHeadline(b: Brief): string {
   const parts: string[] = [];
   if (b.finished.length) parts.push(`${b.finished.length} finished overnight`);
   if (b.waiting.length) parts.push(`${b.waiting.length} wait${b.waiting.length === 1 ? "s" : ""} on you`);
+  if (b.failed.length) parts.push(`${b.failed.length} pipeline${b.failed.length === 1 ? "" : "s"} failed`);
   return parts.length ? parts.join(" · ") : "Nothing finished, nothing waits on you";
 }
 
