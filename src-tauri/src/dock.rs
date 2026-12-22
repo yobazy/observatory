@@ -26,7 +26,7 @@ fn show(app: &tauri::AppHandle, bytes: Option<Vec<u8>>) -> Result<(), String> {
     use objc2_app_kit::{NSApplication, NSImage};
     use objc2_foundation::NSData;
 
-    // AppKit wants this on the main thread.
+    // AppKit wants this on the main thread (CI proof).
     app.run_on_main_thread(move || {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
