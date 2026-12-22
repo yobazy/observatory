@@ -19,7 +19,6 @@ import { fitTables } from "../../nebula/tablecols";
 import { openFileAt } from "../../nebula/preview";
 import { openLink as openWebLink } from "../../nebula/browser";
 import { enlargeIn } from "./Enlarged";
-import { strangerHtml } from "./strangerHtml";
 import { textCache } from "../../nebula/textCache";
 
 // A line break in a reply is one on screen too, so lines written one under
@@ -137,7 +136,7 @@ async function runIn(agentId: string, command: string, turnEndedAt: number | nul
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/markdown/code/NativeChatCodeBlock.tsx,
  *  src/renderer/src/components/native-chat/markdown/code/NativeChatHtmlPreview.tsx */
-function codeHeader(pre: HTMLElement, lang: string, body: string, acts: HTMLElement, stranger: boolean): HTMLElement {
+function codeHeader(pre: HTMLElement, lang: string, body: string, acts: HTMLElement): HTMLElement {
   const box = document.createElement("div");
   box.className = "rd-codeblock";
   const head = document.createElement("div");
@@ -152,8 +151,7 @@ function codeHeader(pre: HTMLElement, lang: string, body: string, acts: HTMLElem
     };
     return b;
   };
-  // No Preview of a stranger's HTML: a link in it would open its page in there.
-  if (isHtmlBlock(lang) && !stranger) {
+  if (isHtmlBlock(lang)) {
     let frame: HTMLIFrameElement | null = null;
     const views = document.createElement("span");
     views.className = "rd-code-views";
@@ -203,9 +201,8 @@ function codeHeader(pre: HTMLElement, lang: string, body: string, acts: HTMLElem
   return box;
 }
 
-/** `stranger`: written by someone else, so nothing in it loads by itself (strangerHtml.ts). */
-export const Md = memo(function Md({ text, className = "", stranger = false }: { text: string; className?: string; stranger?: boolean }) {
-  const html = useMemo(() => (stranger ? strangerHtml(text) : toHtml(text)), [text, stranger]);
+export const Md = memo(function Md({ text, className = "" }: { text: string; className?: string }) {
+  const html = useMemo(() => toHtml(text), [text]);
   const el = useRef<HTMLDivElement>(null);
   const where = useContext(Where);
   // Read when Run is pressed: it changes long after a block's buttons are made.
@@ -265,7 +262,7 @@ export const Md = memo(function Md({ text, className = "", stranger = false }: {
         continue;
       }
       pre.classList.remove("is-command");
-      const box = codeHeader(pre, lang, body, acts, stranger);
+      const box = codeHeader(pre, lang, body, acts);
       wrapped.push({ box, pre });
     }
     return () => {
@@ -277,7 +274,7 @@ export const Md = memo(function Md({ text, className = "", stranger = false }: {
       el.current?.querySelectorAll("pre.is-command, pre.is-wrapped").forEach((p) => p.classList.remove("is-command", "is-wrapped"));
       el.current?.querySelectorAll("pre[hidden]").forEach((p) => p.removeAttribute("hidden"));
     };
-  }, [html, where.from, where.run, stranger]);
+  }, [html, where.from, where.run]);
   // A table scrolls sideways when it's wide, and its columns drag to resize.
   useEffect(() => (el.current ? fitTables(el.current) : undefined), [html]);
   // A code span or a link that names a file on disk opens it, at the line

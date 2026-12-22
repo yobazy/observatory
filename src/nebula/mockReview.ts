@@ -20,24 +20,6 @@ const HUNK = `@@ -30,9 +30,15 @@ export class CartSync {
 +    }
    }`;
 
-const REPORT = `**Potential issue:** the retry loop has no exit when \`send\` throws, and no backoff between attempts.
-
-| Status | Now | Should |
-| --- | --- | --- |
-| 409 | tries again at once | waits, then tries again |
-| 5xx | throws | tries three times |
-
-![Retries over time](https://example.com/retries.png)
-
-<details>
-<summary>Suggested change</summary>
-
-\`\`\`ts
-for (let i = 0; i < 3; i++) await this.trySend(u, i);
-\`\`\`
-
-</details>`;
-
 const thread = (id: string, path: string, line: number | null, author: string, body: string, isOutdated = false, bot = false) => ({
   id,
   isResolved: false,
@@ -62,7 +44,7 @@ const THREADS = [
   thread("r1", "src/cart/sync.ts", 42, "maya", "This retries forever if the server keeps returning 409. Cap it, and surface the last error?"),
   thread("r2", "src/cart/sync.ts", null, "maya", "Nit: the queue could be a plain array, the Map isn't buying anything here.", true),
   thread("r3", "src/cart/sync.test.ts", 77, "devon", "Can we cover two updates landing in the same tick?"),
-  thread("r5", "src/cart/sync.ts", 38, "coderabbitai", REPORT, false, true),
+  thread("r5", "src/cart/sync.ts", 38, "coderabbitai", "**Potential issue:** the retry loop has no exit when `send` throws, and no backoff between attempts.", false, true),
   { ...thread("r4", "README.md", 12, "devon", "Thanks for the docs update."), isResolved: true },
 ];
 
