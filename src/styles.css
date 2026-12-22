@@ -4524,7 +4524,8 @@ td.task-last {
   transition: opacity var(--dur-panel) var(--ease-panel);
 }
 .setting:hover > .setting-reset,
-.setting:focus-within > .setting-reset {
+.setting:focus-within > .setting-reset,
+.settings-pane.is-changed-only .setting-reset {
   opacity: 1;
 }
 .setting-reset:hover {
@@ -5059,6 +5060,18 @@ td.task-last {
 }
 .setting-cell.is-changed > .setting-input {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+/* A switch has no border to tint: the row's own dot, before it. */
+.setting-cell.is-changed:has(> .switch)::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -13px;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 /* An agent switched off shows it by its dimmed name; its ↺ is beside the
    switch, as a row's is. */

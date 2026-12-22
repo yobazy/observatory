@@ -7,7 +7,7 @@ import { useState } from "react";
 import { flash, setState } from "../nebula/store";
 import { connectN8n, firstInstance, removeN8n, useN8n } from "../nebula/n8nLoad";
 import { hostOf } from "../nebula/n8n";
-import { Group, Setting } from "./SettingsKit";
+import { Group, More, Setting } from "./SettingsKit";
 import { IS_WEB } from "../web/platform";
 import "./pipelines.css";
 
@@ -74,9 +74,11 @@ export function SettingsN8n() {
           <span className="setting-label">n8n instance</span>
           <span className="setting-hint">
             Its address, and an API key made in n8n under Settings › n8n API.{" "}
-            {IS_WEB
-              ? "The key goes once to the machine this page is on, which reads n8n and pushes its failures to your phone. It's kept there in a file only you can read, sent only to n8n, and never shown again."
-              : "The key is kept in this Mac's Keychain, sent only to n8n, and never shown again."}
+            <More>
+              {IS_WEB
+                ? "The key goes once to the machine this page is on, which reads n8n and pushes its failures to your phone. It's kept there in a file only you can read, sent only to n8n, and never shown again."
+                : "The key is kept in this Mac's Keychain, sent only to n8n, and never shown again."}
+            </More>
           </span>
         </div>
         {!inst ? (

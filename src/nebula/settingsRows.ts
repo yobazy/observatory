@@ -96,7 +96,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Appearance", "Terminal text", [
     { id: "terminal-size", label: "Size", hint: "⌘+ and ⌘− change it from anywhere; ⌘0 puts it back.", keywords: ["font size", "text size", "zoom"] },
-    { id: "terminal-line-spacing", label: "Line spacing", keywords: ["line height"] },
+    { id: "terminal-line-spacing", label: "Line spacing", hint: "The room between the terminal's lines.", keywords: ["line height"] },
     { id: "terminal-font", label: "Font", hint: "Shown in your size and spacing. Picking one changes the terminal now.", keywords: ["typeface", "monospace"] },
   ]),
   ...rows("Sessions", "Threads", [

@@ -216,7 +216,7 @@ export function StatusHooks() {
           <label className="setting-label" htmlFor="set-status-hooks">
             Hear more from Claude Code
           </label>
-          <span className="setting-hint">A thread shows when its turn hit an API error, a tool keeps failing, an MCP server asks you something, or its session ended.</span>
+          <span className="setting-hint">Threads show API errors, tools that keep failing, MCP questions and ended sessions.</span>
           <details className="setting-more">
             <summary>What it writes and logs</summary>
             <p>
@@ -300,7 +300,8 @@ export function StartingAgents() {
         <div className="setting-text">
           <span className="setting-label">What each agent gets at launch</span>
           <span className="setting-hint">
-            nebula passes the model and effort where the agent takes them. Plan mode and permission flags wait on nebula, so a task that stops at its plan is told so in its prompt.
+            nebula passes the model and effort where the agent takes them.{" "}
+            <More>Plan mode and permission flags wait on nebula, so a task that stops at its plan is told so in its prompt.</More>
           </span>
         </div>
         <details className="setting-more">
@@ -344,11 +345,8 @@ export function SidebarLayoutSetting() {
           One-column sidebar
         </label>
         <span className="setting-hint">
-          Projects fold open in place to show their tasks. Off, projects and tasks are two columns side by side.{" "}
-          <More>
-            Either way ⌘B hides the list and
-            leaves the rail.
-          </More>
+          Projects fold open in place to show their tasks.{" "}
+          <More>Off, projects and tasks are two columns side by side. Either way ⌘B hides the list and leaves the rail.</More>
         </span>
       </div>
       <Switch id="set-river" on={layout === "river"} onChange={(on) => setSidebarPrefs({ layout: on ? "river" : "columns" })} />
@@ -365,8 +363,8 @@ export function Handoffs() {
         <div className="setting-text">
           <span className="setting-label">Let agents start tasks in other projects</span>
           <span className="setting-hint">
-            Put this in your global <code>~/.claude/CLAUDE.md</code> or <code>AGENTS.md</code>. An agent that finds work for
-            another project opens a link, and it shows here as a New task for you to check and start.
+            Put this in your global <code>~/.claude/CLAUDE.md</code> or <code>AGENTS.md</code>.{" "}
+            <More>An agent that finds work for another project opens a link, and it shows here as a New task for you to check and start.</More>
           </span>
         </div>
         <pre className="handoff-text">{HANDOFF_INSTRUCTION}</pre>

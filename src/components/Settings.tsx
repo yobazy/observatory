@@ -213,7 +213,7 @@ export function SettingsView() {
             projectList={projectList}
             page={pageKey ?? DEFAULTS_PAGE}
           />
-          <div className={`settings-pane${filtering ? " is-filtering" : ""}${find.searching ? " is-searching" : ""}${load.fresh ? " is-loaded" : ""}`} ref={pane} aria-busy={load.phase !== "content" || undefined}>
+          <div className={`settings-pane${filtering ? " is-filtering" : ""}${find.searching ? " is-searching" : ""}${find.changedOnly ? " is-changed-only" : ""}${load.fresh ? " is-loaded" : ""}`} ref={pane} aria-busy={load.phase !== "content" || undefined}>
             {!settings || load.phase !== "content" ? (
               <Pending phase={load.phase} rows={8} />
             ) : filtering ? (

@@ -56,9 +56,9 @@ export function DispatchSettings() {
               Sessions at once
             </label>
             <span className="setting-hint">
-              The most that work at the same time on each machine, however they were started.{" "}
+              The most threads working at once on each machine.{" "}
               <More>
-                Automatic goes by its
+                However they were started. Automatic goes by its
                 cores and memory, 4 to 12. A task also waits while its machine is low on memory or disk, and says so. A
                 Shared project's own limit applies as well.
               </More>
@@ -190,8 +190,8 @@ export function DispatchSettings() {
               Next-prompt suggestions
             </label>
             <span className="setting-hint">
-              What you might send next, after a reply that finished while you watched or that you haven't seen yet: the
-              first waits in the reply box, Tab takes it. Each one is a model call.
+              What you might send next, waiting in the reply box: Tab takes it. Each is a model call.{" "}
+              <More>Only after a reply that finished while you watched, or that you haven&apos;t seen yet.</More>
             </span>
           </div>
           <Switch
@@ -270,7 +270,7 @@ export function DispatchSettings() {
               Stale after
             </label>
             <span className="setting-hint">
-              A thread unchanged this long is stale: last in the queue, and marked in Stages.
+              Unchanged this long, a thread is stale: last in the queue. <More>Stages marks it too.</More>
             </span>
           </div>
           <select
@@ -355,9 +355,9 @@ export function AutomationsSettings() {
             Jobs to list
           </label>
           <span className="setting-hint">
-            Label prefixes of the launchd agents Automations shows, with commas between.{" "}
+            Label prefixes of the launchd jobs Automations shows.{" "}
             <More>
-              Empty lists every
+              Commas between them. Empty lists every
               agent not from Apple, Google, Adobe or Valve. Names come from{" "}
               <code>~/.config/observatory/automations.json</code>, as{" "}
               <code>{'{"jobs": [{"label": "…", "name": "…"}]}'}</code>.
