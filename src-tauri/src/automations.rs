@@ -643,16 +643,15 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "observatory-automations-{}-{name}",
-            std::process::id()
-        ));
+        let name = format!("observatory-automations-{}-{name}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
     #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "plutil is macOS only")]
     fn plist_reads_as_json_without_its_environment() {
         let v = read_plist(&fixture("com.bazil.todos-notion.plist")).unwrap();
         assert_eq!(v["Label"], "com.bazil.todos-notion");
@@ -724,6 +723,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "plutil is macOS only")]
     fn scan_lists_each_plist_with_its_label() {
         let jobs = scan(&fixture(""));
         let labels: Vec<&str> = jobs.iter().map(|j| j.label.as_str()).collect();

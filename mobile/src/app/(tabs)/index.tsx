@@ -15,6 +15,7 @@ import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tasksAcross } from "@shared/nebula/taskStates";
 import { useApp } from "@/nebula/store";
+import { useDecisions } from "@/nebula/decisions";
 import { useMachines } from "@/nebula/fleet";
 import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
 import { assistantLead, setAssistantHome, useAssistant, useHomeKnown, useNoteMachines } from "@/nebula/assistant";
@@ -49,9 +50,10 @@ export default function Chat() {
     const t = setInterval(() => setNow(Date.now()), SUMMARY_MS);
     return () => clearInterval(t);
   }, [focused]);
-  const each = useMemo(() => tasksAcross({ machines: machines.filter((m) => m.world.loaded), decisions: [], hide: leadKeys(leads), now }), [machines, leads, now]);
+  const { list, ready } = useDecisions();
+  const each = useMemo(() => tasksAcross({ machines: machines.filter((m) => m.world.loaded), decisions: list.map((d) => d.key), hide: leadKeys(leads), now }), [machines, list, leads, now]);
   const tasks = useFoldTasks(each, machines);
-  useNoteMachines(home?.hostId ?? at?.hostId ?? null, tasks, now);
+  useNoteMachines(home?.hostId ?? at?.hostId ?? null, tasks, ready ? list : null, now);
   useHomeKnown(home, statuses);
   // S98: the morning brief, at the top while it's today's.
   const brief = useBrief(at ? (home?.hostId ?? at.hostId) : null, focused);

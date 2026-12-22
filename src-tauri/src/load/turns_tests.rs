@@ -103,6 +103,29 @@ fn a_dead_waiter_ahead_holds_no_one() {
     assert!(!dead.exists());
 }
 
+/// A child being started holds a copy of every open file until it execs, so
+/// asking whether a turn is free mustn't leave its lock to the closing.
+#[test]
+fn a_free_turn_is_free_while_other_threads_start_programs() {
+    let tmp = Tmp::new("forks");
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let refused = std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                    let _ = Command::new("true").current_dir("/").status();
+                }
+            });
+        }
+        let refused = (0..300)
+            .filter(|n| !matches!(look(&ticket(&tmp.0, "a", *n), 1), Look::Yours(_)))
+            .count();
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        refused
+    });
+    assert_eq!(refused, 0);
+}
+
 /// Run by the test below in a process of its own: take a turn and keep it.
 #[test]
 #[ignore]
