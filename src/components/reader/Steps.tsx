@@ -6,6 +6,7 @@ import {
   countsLine,
   failedStep,
   runSucceeded,
+  saidWhole,
   stepCounts,
   stepExit,
   stepTook,
@@ -196,9 +197,10 @@ export const Steps = memo(function Steps({
       ))}
     </div>
   );
-  // Its one call still under way is what the working line is saying: the
-  // run gets its row when there's more to it than that.
-  if (!others.length || (said && others.length === 1 && others[0].ok === null)) return rows || null;
+  // Its one call, still under way, is what the working line is saying, all
+  // of it: the run gets its row when there's more to it than that.
+  const only = entry.steps.length === 1 ? entry.steps[0] : null;
+  if (!others.length || (said && only?.ok === null && saidWhole(only))) return rows || null;
   return (
     <>
       <details

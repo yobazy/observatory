@@ -35,3 +35,9 @@ test('a message you opened stays open, folds again when you say, and its row hea
   setMessageOpen('t:1', true);
   assert.equal(heard, 2);
 });
+
+test('with a great many opened, the oldest are forgotten and the newest kept', () => {
+  for (let i = 0; i < 5000; i++) setMessageOpen(`many:${i}`, true);
+  assert.equal(messageOpen('many:0'), false);
+  assert.equal(messageOpen('many:4999'), true);
+});

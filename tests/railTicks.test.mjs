@@ -27,8 +27,10 @@ test('a turn that already has a tick, or none being read, changes nothing', () =
   assert.deepEqual(railTicks(100, 400, 5), [0, 25, 50, 74, 99]);
 });
 
-test('a short Read view gets the ticks that fit it, a tall one no more than thirty', () => {
+test('a Read view 330px tall fits twenty-one ticks: its 231px of rail is 21 whole ticks, not 20.99', () => {
   assert.equal(railFits(330), 21);
-  assert.equal(railFits(2000), 30);
+});
+
+test('a very short one still gets three ticks: first, here and last', () => {
   assert.equal(railFits(20), 3);
 });

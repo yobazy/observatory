@@ -42,7 +42,8 @@ export function SentBody({ text, from, words = true, fold }: { text: string; fro
 /** Long words: their first lines, fading out, over "Show full message".
  *  Find opens the one its match is in (ReaderFind.tsx). Folding one again
  *  from below its top brings that top back into view. Words that turn out
- *  to fit, or nearly (a wide window), aren't folded after all.
+ *  to fit, or nearly (a wide window), aren't folded after all: measured as
+ *  the row is first drawn, and kept through a resize.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/messages/rows/NativeChatUserMessageFold.tsx */
 function LongWords({ text, n }: { text: string; n: string | number }) {
