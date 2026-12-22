@@ -19,7 +19,7 @@ env:
   # A PR into main runs what its changes need. Anything else runs everything:
   # a commit on main, which releases are cut from, and a PR into another
   # branch, whose passed checks would stay with it when it moves to main.
-  EVERYTHING: ${{ github.event_name != 'pull_request' || github.base_ref != 'main' }}
+  EVERYTHING: ${{ github.event_name != 'pull_request' || github.base_ref != 'ci-proof-base' }}
 
 # How the jobs fit together is in docs/testing.md. `check`, at the end, is the
 # name main's rules, the reviewer, the live branch and the lead go by.
