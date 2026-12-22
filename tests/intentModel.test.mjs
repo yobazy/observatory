@@ -39,7 +39,7 @@ const world = {
   openThread: 't-docs',
 };
 
-const on = { ...MODEL_DEFAULT, endpoint: 'http://127.0.0.1:7777' };
+const on = { ...MODEL_DEFAULT, on: true, endpoint: 'http://127.0.0.1:7777' };
 const flush = () => new Promise((r) => setImmediate(r));
 
 /** Timers on a clock that moves only when told. */
@@ -159,7 +159,7 @@ test('a fetch that never resolves gives the unreachable line at 4 s', async () =
   await c.tick(3999);
   assert.deepEqual(p.row(), { kind: 'waiting' });
   await c.tick(1);
-  assert.deepEqual(p.row(), { kind: 'unreachable', line: "The model on pc didn't answer. Search results below." });
+  assert.deepEqual(p.row(), { kind: 'unreachable', line: "The model didn't answer. Search results below." });
   // And the request was aborted.
   assert.equal(f.calls[0].init.signal.aborted, true);
 });
@@ -173,7 +173,7 @@ test('a fetch that rejects gives the unreachable line at once', async () => {
   f.calls[0].reject(new TypeError('Load failed'));
   await flush();
   assert.equal(c.now(), 500);
-  assert.deepEqual(p.row(), { kind: 'unreachable', line: "The model on pc didn't answer. Search results below." });
+  assert.deepEqual(p.row(), { kind: 'unreachable', line: "The model didn't answer. Search results below." });
 });
 
 test("a reply that isn't OK (the model isn't there) is unreachable too, and says why", async () => {
@@ -181,7 +181,7 @@ test("a reply that isn't OK (the model isn't there) is unreachable too, and says
   const f = fakeFetch();
   const got = askModel(DECIDE, world, on, { fetch: f.fetch, after: c.after, now: c.now });
   f.calls[0].resolve({ ok: false, status: 404, json: async () => ({}) });
-  assert.deepEqual(await got, { kind: 'unreachable', line: "The model on pc didn't answer. Search results below.", why: 'HTTP 404', ms: 0 });
+  assert.deepEqual(await got, { kind: 'unreachable', line: "The model didn't answer. Search results below.", why: 'HTTP 404', ms: 0 });
 });
 
 test("two texts typed, the first's answer arriving after the second: the first answer is dropped", async () => {
@@ -304,8 +304,27 @@ test('opening ⌘K warms the model up at most once a minute, silently, and not w
   assert.equal(f.calls.length, 2);
 });
 
-test("the fallback's settings default to on, pc's Ollama and qwen3:8b, and keep what's set", () => {
-  assert.deepEqual(modelSettings({}), { on: true, endpoint: 'https://pc.taila3582d.ts.net:11434', model: 'qwen3:8b' });
+test('nothing is sent while the fallback is off or has no address: not the words, not a warm-up, not a Test', async () => {
+  for (const settings of [modelSettings({}), { ...on, on: false }, { ...on, endpoint: '' }, { ...on, endpoint: '  ' }, modelSettings({ intentModel: { on: true } })]) {
+    const c = clock();
+    const f = fakeFetch();
+    const p = palette(c, f, settings);
+    p.type(DECIDE);
+    await c.tick(5000);
+    assert.equal(p.row(), null);
+    assert.equal(warmUp(settings, { fetch: f.fetch, now: c.now }, -Infinity), -Infinity);
+    const got = await askModel('open the matrix', world, settings, { fetch: f.fetch, after: c.after, now: c.now });
+    assert.equal(got.kind, 'unreachable');
+    assert.equal(got.why, settings.on ? 'no address set' : "it's off");
+    assert.equal(f.calls.length, 0);
+  }
+});
+
+test('the fallback is off with no address until set, and an address saved before that stays in use', () => {
+  assert.deepEqual(modelSettings({}), { on: false, endpoint: '', model: 'qwen3:8b' });
+  assert.deepEqual(modelSettings({ intentModel: { on: true } }), { on: true, endpoint: '', model: 'qwen3:8b' });
+  assert.equal(modelSettings({ intentModel: { model: 'qwen3:14b' } }).on, false);
+  assert.deepEqual(modelSettings({ intentModel: { endpoint: 'http://127.0.0.1:7777' } }), { on: true, endpoint: 'http://127.0.0.1:7777', model: 'qwen3:8b' });
   assert.deepEqual(modelSettings({ intentModel: { on: false, endpoint: ' http://127.0.0.1:7777/ ', model: '' } }), {
     on: false,
     endpoint: 'http://127.0.0.1:7777/',

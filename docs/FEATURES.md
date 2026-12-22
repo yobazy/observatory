@@ -206,8 +206,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Made** in `⌘K` finds files threads produced, including pictures and mockups.
 - **Typed commands** in `⌘K` offer a **Do** row for words like "open the matrix" or "answer 2 A".
   Pick between matches when a name fits several threads. Archive asks for confirmation.
-  The model fallback is on by default. If parsing fails, it can send your words and project and thread names to
-  the configured endpoint. Set it up, test it or turn it off in Settings › Shortcuts.
+  A local model can read what the parser can't. It's off until you turn it on in Settings › Shortcuts and enter
+  the address of your own Ollama or another OpenAI-compatible server. Your words and your project and thread names
+  then go to that address only; nothing is sent while it's off or the address is empty.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
 - **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
