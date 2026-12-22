@@ -3,9 +3,10 @@
 // way, and comes back to the box if it couldn't go. Send & next then opens
 // the next thread waiting on you. Queued messages go now from here too, one
 // or all of them as one.
-import { useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { flash, getState, setState } from "../../nebula/store";
 import { enqueue, putQueue as setQueue, sendNow as typeNow, sendQueued, unqueue, type Queued } from "../../nebula/queue";
+import { landedAt, letGoStale, onOutbox, outboxOf, putOutbox, type Outbox } from "../../nebula/outbox";
 import { MISSING, pastesBlock } from "../../nebula/pastes";
 import { draftFor } from "../../nebula/drafts";
 import { sendAllText, type SendHow } from "../../nebula/steer";
@@ -33,29 +34,29 @@ export function openedBySendNext(): boolean {
  *  passed over meanwhile rather than offered again. */
 const justSent = new Map<string, number>();
 
-export interface Outbox {
-  text: string;
-  /** The last entry when it went: your copy lands after it. */
-  after: number;
-  at: number;
-  sent: boolean;
-}
-
 /** Your reply on its way, until the thread's own copy of it lands
  *  (`landedN`), and whether the last turn in the log is under way (`live`,
  *  from `working`). Sent between turns, the thread says it's working before
  *  its log has your copy: the turn it's on isn't there yet, and the last one
  *  there stays finished, its changed files and folded work where they were.
- *  Steered in mid-turn, the turn under way is the last one. */
-export function useOutbox(entries: Entry[], working: boolean) {
-  const [outbox, setOutbox] = useState<Outbox | null>(null);
+ *  Steered in mid-turn, the turn under way is the last one. Held for the
+ *  thread (outbox.ts), so it's still there after a look at the terminal. */
+export function useOutbox(thread: string, entries: Entry[], working: boolean) {
+  useState(() => letGoStale(thread, working, Date.now()));
+  const outbox = useSyncExternalStore(onOutbox, () => outboxOf(thread));
+  // Said again once it has gone, it keeps whether a turn was under way as it went.
+  const setOutbox = (o: Omit<Outbox, "working"> | null) => {
+    const was = outboxOf(thread);
+    putOutbox(thread, o && { ...o, working: was?.at === o.at ? was.working : working });
+  };
   // The thread's own copy of a reply you sent takes the Sending bubble's
   // place, which already rose in, so it doesn't rise a second time.
-  const landedN = outbox ? entries.find((e) => e.kind === "you" && e.n > outbox.after)?.n : undefined;
-  // Whether a turn was under way as it went.
-  const asSent = useRef<{ at: number; working: boolean } | null>(null);
-  if (outbox && asSent.current?.at !== outbox.at) asSent.current = { at: outbox.at, working };
-  const ahead = !!outbox && landedN === undefined && !asSent.current?.working;
+  const landedN = landedAt(outbox, entries);
+  // Landed, it's done with once you leave; until then it's kept for your return.
+  const landed = useRef<number | null>(null);
+  landed.current = landedN === undefined ? null : outbox!.at;
+  useEffect(() => () => void (landed.current !== null && outboxOf(thread)?.at === landed.current && putOutbox(thread, null)), [thread]);
+  const ahead = !!outbox && landedN === undefined && !outbox.working;
   return { outbox, setOutbox, landedN, live: working && !ahead };
 }
 
