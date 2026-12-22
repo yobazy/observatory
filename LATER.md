@@ -14,7 +14,6 @@
 - Tagging prompt suggestions for new tags: the prompt proposes a tag that isn't in the project's list for the user to accept. Why: S16 only picks from the list, so a hand-made list stays the source of truth.
 - S19, model and effort per task: each Dispatch task gets a model and effort, the router picks them from routing rules on the card ("docs and copy: haiku", "migrations: opus, high effort"), and a task that loops (S9's "Same error 3 times") is restarted one model up. Why: nebula's `CreateAgent` has no field for launch flags, so the model can't be set when a task starts; this needs a nebula-core protocol change, like native plan mode above. S17's leads now pass their model in `CreateAgent`'s `model` field, which nebula v0.45 has, so per-task models may not need a protocol change after all; a typed `/model` (tried first) saves the user's default model in Claude Code, so it's out (2026-11-09).
 - Sandbox demo repos get a bare `origin` remote (and `NEBULA_RUNTIME_DIR` can be set per checkout), so S21's push-after-turn can be checked live while other builders use the sandbox.
-- Prune `parkKeep` entries for sessions nebula has deleted, the way prune.ts drops other per-agent prefs. Why: S8 keeps them by agent id; they only grow by unticked, resumed or undone threads, so it can wait.
 - A "Check again" button on a row whose review couldn't run or wasn't trusted: today it waits for the checkout to change. Why: S10 keeps reruns automatic only, to avoid paid calls on unchanged work.
 - S26: fan-out attempts (New task with several agents) start without the ask-a-lead line, since attempts are compared side by side; add it there too if leads prove useful. Also the top lead needs a git folder (nebula projects only), so "the home folder" default fails unless Home is a project; see the Home-as-plain-folder note above.
 - S27: a "Talk to a lead" command in the ⌘K palette, and the pet clickable by keyboard on its project row (it sits inside the row's button, so today ⌘L is the keyboard way in). Also the dialogue's ▼ page turn has no way back to an earlier page.
@@ -25,8 +24,6 @@
 - S32 spawn log: `nebula spawn --worktree <branch>` logs the spawning thread's worktree id, not the new worktree's (the guard can't know its id yet), so S33 can't pair that child.
 - S32: check whether Claude Code picks up a hook added to a worktree's settings.local.json after its session started; a brand-new worktree may get the guard a moment after its first agent starts.
 - In-app browser, next: a CodeMirror editor for quick edits beside the preview, and a `nebula browser` command so agents drive the page themselves (headless Playwright, mirrored in the pane). Skipped on purpose: browser profiles, extensions, downloads and cookie import. Why: the browser tab, its errors and markup cover the loop of looking and telling the agent first (2026-11-30).
-- The Read view's @ file picker (#244) reads `git ls-files`, which misses files an agent just made; once #244 and the browser-and-files branch are both in, point it at files.rs (`all_files`, or `quick_open` for its recent-first ranking) so ⌘P, the tree and @ share one index.
-- Jump to the line in the preview or the editor when opening a ⇧⌘F result. Why: the preview's text view has no line anchors yet, and `open -a` can't pass a line.
 - S39: a lead's NUDGE (leadRunner's `nudge`, lead → thread) isn't in the traffic log; log it as `send` if the map should draw it.
 - S39: two guard processes trimming traffic.log at the same moment can drop a line written between one's read and its rename; lock the file if that ever matters.
 - S39: the guard logs a `nebula send` / `nebula ask` before the command runs, so an attempt nebula rejects (no such agent, refused) still shows in Traffic; log after it succeeds, or mark the failures.
@@ -55,13 +52,11 @@
 - S74: pc's `tailscale serve` refuses this user (no `tailscale set --operator`); the switch on Linux says so, but setting the operator on pc is the user's call.
 - S74: a port setting in the pane (today `OBSERVATORY_SERVE_PORT` in the app's environment) for when 7420 is taken by something else.
 - S84: keep the outbox's unsent and failed messages across a restart of the app (AsyncStorage), so a message waiting on an unreachable machine survives iOS ending the app; today it lasts while the app runs.
-- S84: send a notification's typed reply (push.ts) through the outbox too, so it shows in the thread as Sending… and retries on reconnect; it still awaits screen.ts's reply().
 - S84: when the words were in flight as the connection dropped, read the terminal's screen on reconnect to tell whether they're sitting in its input, instead of asking you (Not sent · Retry · Edit).
 - S83: the iPhone's app badge (`badgeCount`, push.ts) still counts threads on a prompt only; make it the Decisions tab's open count (cards too, less what's put away) so the two agree.
 - Round 1 (phone): show a working thread's live line on Home's Working rows too, so a glance at Home says what each agent is doing; it needs a screen or transcript read per row, so batch or slow it.
 - Round 1 (phone): New task's Start bar over the keyboard (InputAccessoryView) and the full-height modal are unchecked on an iPhone; look at both, and at the form with the largest text size.
 - Round 2 (phone): New task's freeze once you type (project, machine, place) is unchecked against a slow origin or a machine coming in late; the sandbox's come in too fast to see it move.
-- Round 3 (phone): a second action toast replaces a first still showing (only a plain toast over one is held back); queue them if two Starts finishing together ever lose one.
 - Round 3 (phone): a failed Start's toast Edit pushes another New task when the form is still open under where you went; bring that one forward instead.
 - Round 3 (phone): habits round 1 kept under a `local:…` group key aren't found once the project's origin turns its key to `github:…` (round 2's machine-project keys are); they fade as new starts are noted.
 - Phone Decisions reads (2026-12-12): a lead's chat row (`useLeads.ts`) still reads its lead's whole transcript once per status change; read its tail too (`thread_transcript`'s `last`) if leads' logs grow long on a slow link.
@@ -77,27 +72,18 @@
 - Merge with 0.22.0: on the phone web build, S51's tab bar (Threads, Waiting, Usage, Settings) and 0.22.0's app rail as a row in the dock both show; fold the rail's other pages (Inbox, Ideas, Automations, Activity) into the tab bar or a More tab and drop the row.
 - S86, the Matrix on the phone: scores and Do next in the phone app (the scores are already in the desktop prefs it reads). Why: the story kept to the desktop (2026-12-13).
 - S86: Suggest scores runs through the thread tagging command (Settings › Dispatch & automations) or Claude Haiku; give it a setting of its own if scoring wants a different model than tagging.
-- S86: the matrix's dots answer the mouse only (hover, click); ↑/↓ through Do next is the keyboard way. Make the dots reachable by Tab if that matters.
 - S92, Stages on the phone: the same board in the phone app (the grouping in `stages.ts` is pure and could be shared). Why: the story kept to the desktop (2026-12-13).
 - S92: a merged branch whose threads have all stopped is cleaned up on its own (`autoclean.ts`), so the board's Merged column mostly shows what's kept and why; a "Clean up" there only does something once the policy's hour has passed. Say on the card when autoclean already tried and git kept it, if that reads as a dead end.
 - S92 (seen in the sandbox): `git worktree remove` without force refuses a checkout holding ignored files, and nebula's own `.claude/` is one, so the cleanup policy's runs and autoclean (`cleanUp(wt, false, …)`) may fail on worktrees `cleanup.rs` already cleared; the PR line and Stages offer "Clean up anyway" by hand. Check on a Mac, and force when `cleanup_check` found only the app's own files.
 - Main sync (S87): fork sync, fast-forwarding a fork's main from `upstream` as Orca's `git-fork-sync.ts` does, isn't built; only origin is.
 - Main sync (S87): a pc project in the Mac's list gets its sync status on focus only (`sync_status` over the hub); pc's serve's `observatory://sync` events don't reach the Mac app. Forward them over the hub socket.
 - Main sync (S87): a failed fetch (offline, a sign-in) shows on hover but puts no ↓ on the row, so a project whose origin went away stays quiet; mark it once fetches have failed for a day.
-- Sandbox: `scripts/sandbox.sh` hard-codes `NEBULA_RUNTIME_DIR=/tmp/observatory-sandbox`, so parallel builds on pc share one sandbox daemon and one control socket (S86, S88 and S87 ran at once on 2026-12-13). Let it be set from outside, keyed on `NEBULA_SANDBOX`.
-- S88: New task's "Not set up on pc" (`RunOnField.tsx` `NotSetUp`) still offers a clone command to copy; it can now run the clone on pc itself with `clone_start`/`clone_poll` over the hub, as Add a project's On pc does.
-- S88: the phone's Clone (`mobile/src/app/add.tsx`) still waits on `git_clone` with no progress; it could use `clone_start`/`clone_poll`/`clone_cancel` for the same bar and Cancel the desktop has, and offer Import repositories for a folder of repos (`scan_repos`).
-- S88: `scripts/sandbox.sh` fixes the runtime dir (`/tmp/observatory-sandbox`) and so the daemon socket and control socket, so two sandboxes on one machine (parallel builders on pc) share one daemon and one app's control socket. Let `NEBULA_SANDBOX` pick its own runtime dir too (S88 ran its check from a copy with its own).
+- S88: the phone's Add project doesn't offer Import repositories for a folder of repos (`scan_repos`), as the desktop's does.
 - S94: the phone (web build and app) neither shows nor sets branch notes or hidden projects: the web build's thread sheet has no Branch note item (its `…` stays hidden there), and the phone's project list ignores `hiddenProjects`. Read both from the desktop prefs the serve already shares, if the phone should follow.
-- S94: `scripts/drive menu` can't right-click a branch's header (a `<header>`, not a control), so the branch menu's Branch note… wasn't driven live. Let `menu` also match elements with an `onContextMenu`, or give the header a role.
 - Shared files (S90): a Copy of a big folder on a disk without copy-on-write (Linux ext4, a non-APFS volume) holds the new task until it's done; give it a size budget as Orca does (`worktree-include-copy-budget.ts`), skipping with a log line past it, or say the size beside Copy.
-- scripts/drive: `type --into` can't reach New task's Run on picker (no aria-label or name on `#launch-where`), and a typed Settings text field never commits, since its blur doesn't come under xvfb; a `blur` command, or `type` committing on Enter, would let a run save one.
 - S89: the phone's New task doesn't use a project's "Start new work from" (cards live in the desktop's localStorage); share the base through the prefs or the serve when the phone starts worktrees.
 - S89: a task started on a pull request's branch goes through nebula's CreatePrAgent, which makes the worktree with the agent, so the folder-trust preflight (Settings › Agents) can't run first and the CLI may ask once.
 - S89: From lists origin's branches as last fetched; fetch in the background when New task opens if branches pushed meanwhile go missing.
-- S86, the Matrix on the phone: scores and Do next in the phone app (the scores are already in the desktop prefs it reads). Why: the story kept to the desktop (2026-12-13).
-- S86: Suggest scores runs through the thread tagging command (Settings › Dispatch & automations) or Claude Haiku; give it a setting of its own if scoring wants a different model than tagging.
-- S86: the matrix's dots answer the mouse only (hover, click); ↑/↓ through Do next is the keyboard way. Make the dots reachable by Tab if that matters.
 - S93: scheduled tasks are this machine's only: the Mac's Automations page doesn't list or edit pc's (its serve has the `schedules_*` commands). Show each machine's, as Inbox shows each machine's threads.
 - S93: a run in a new worktree doesn't run the project's setup script (`runSetup`, which New task starts from the webview); run it from Rust, or say so on the form.
 - S93: a run in a new worktree pre-accepts the CLI's folder trust only when Settings has trust preflight on; with it off, an unattended Claude run waits at the trust prompt. Consider pre-accepting for scheduled worktrees always.
@@ -114,7 +100,6 @@
 - S96: the phone has one palette (dark; `userInterfaceStyle: "dark"`), so Tasks' light and dark screenshots are the same. A light theme is its own story.
 - S96: a row's live line is read off the terminal for the first 4 working threads only (each read is up to 48 KB and a parse); the rest say their last reply or what you asked. Have the serve send each working thread's live line with its status if more should show.
 - S96: nebula has no error status, so Stopped is ended, cut off, or at a usage limit; a thread whose CLI crashed reads as ended. The assistant (S97) is left out of Tasks by its folder (`…/observatory/assistant`); S97 should name its thread the same way or give `tasksAcross` its key.
-- S96: the metrics don't count `tasks` as a reader screen (`READER_SCREENS`), so a terminal opened from a task's long-press sheet isn't a fallback from Tasks.
 - S97: the assistant starts tasks only on its own machine (nebula's orchestrator spawn is local). Starting one on another paired machine needs the serve to reach its peers (pair pc with the Mac, or route through the phone).
 - S97: the context file hears about the other machines only while a phone has Chat open; have each serve push its own summary to the assistant's home once machines pair with each other.
 - S97: the phone finds the assistant's tasks by its `Started <branch> in <project>.` line; if a real Claude words it differently the card is missing (the task still runs and shows in Tasks). Reading its `nebula orchestrator spawn` tool calls too would be sturdier.
@@ -124,7 +109,6 @@
 - S97: the phone's system rows say only the latest state of each task (finished, or needs you), not each time it happened.
 - S100: pc's serve applies permissions from nebula's settings and the desktop default only, so with the desktop app closed it doesn't know Home's plain folder (a `folder:` card) and keeps the leads the app last named in `permissions.json`. Put Home's folder and the leads where the serve can read them if pc should cover them.
 - S100: the serve stands back while a desktop app runs for the same daemon (`permissions-app-<key>.lock`); on a Mac where the app is open the app's cards decide, as before. A Mac whose app is closed and serve open follows nebula's settings, which the app keeps in step with its cards.
-- S100: `scripts/drive type --into` can't name a `<select>` that has only a `<label for>` (no aria-label, placeholder or name): Settings' pickers were driven by clicking their label, then `type` with no `--into`. Match a field by its label's text too.
 - S100: `scripts/drive shot` missed the confirm dialog over Settings while `text` and an X screenshot of the Xvfb screen showed it; the dialog shots were taken with the S88 sandbox's `xshot.sh`.
 - S100: Run free reads only the paths a shell command names, so `cd ~ && echo x >> .zshrc` (a relative path after `cd`) or a script that writes `~/.zshrc` itself isn't seen as touching a guarded file. Following `cd` would catch the first.
 - S98: a push for a thread waiting on a terminal prompt (a `[y/N]`, a permission menu) says the reply's first sentence, not the prompt: the serve reads the turn's log, not the screen (`health/screen.rs` could give it).
@@ -134,19 +118,16 @@
 - S98: the web build's service worker (`web/public/sw.js`) opens `/` for a check-in or the brief; it could open Tasks or the brief as the iPhone app does.
 - S99: on macOS Quick entry's box is a plain always-on-top window, so showing it activates Observatory; if that brings the main window forward too, make the box a non-activating panel (NSPanel, as tauri-nspanel does) so the app you were in stays in front.
 - S99: Quick entry's default moved from ⌥Space to ⌃⌥Space (the user's pick); anyone who set ⌥Space by hand keeps it. If ⌃⌥Space turns out taken on the Mac (an input-source switcher uses ⌃⌥Space by default when two input sources are on), say so on first run rather than only in the failure toast.
-- S99: while Settings records a new Quick entry hotkey, pressing the current one opens the box instead (the system takes it first); unregister it while recording if that trips anyone up.
 - S99: the menu bar icon has no Quick entry item; add one beside Mini board for when the hotkey is off.
 - Phone calm-down r1: the boxes-and-arrows AskUserQuestion reader (`listed` in mobile/src/nebula/terminalAsk.ts) is built from the iPhone screenshot's footer, not a capture; take a real one from the Mac's Claude Code and add it to mobile/tests/captures.ts, and move the reader into src/nebula/question.ts if the desktop wants it too.
 - Phone calm-down r1: Decisions still has its row of project and machine chips while Tasks moved them behind one "Everywhere ▾" button; pick one for both.
 - Phone calm-down r1: on the web build, a thread's long name in the header runs under the back arrow (app/h/[host]/thread/[id].tsx `title` maxWidth); check on the iPhone.
 - S103: on the phone a long press on a reply shows its action row instead of iOS's text selection, so "Reply about this" on part of a reply isn't reachable there; offer a Select text item in the row if it's missed.
-- S103: the phone header's name now opens the thread's actions, and there was never a touch way to rename a thread (double-click only); add Rename to ThreadSheet.
 - iPhone app: the reply box could read "Message <project>" as the desktop's Read view does since S101 (S105 left the placeholders as they are).
 - Motion r1: the phone web view (src/web/*.css) keeps its own timings (sheet's iOS curve, S110 chat); put them on the --t-* tokens once the phone gets its own motion pass.
-- Motion r1: animationClock's STATUS_LOOPS still names "beckon", which no longer loops (waiting wiggles once now); its test asserts the name, so drop both together.
 - Motion r2: a split's neighbour cards take their new size at once and only slide to their new place; growing them would mean scaling a terminal mid-reflow.
 - S115: remember the window's size and place across every launch, not only after an update's relaunch (relaunch.rs has the code).
-- S112: an idea started through Dispatch (`startedAs: "dispatch"`) doesn't follow the thread Dispatch starts for it, so it's on neither In motion nor Landed; record the agent id once Dispatch starts it.
+- S112: ideas sent to Dispatch as a list (Ideas' and the Matrix's Dispatch) still don't follow their threads: the router can merge or split them, so its plan would have to say which idea each task came from. One started from New task does.
 - S112: a started idea whose thread was deleted (not archived) leaves the Matrix without landing; offer Mark done for it too once every machine's threads are in.
 - S113: nebula's CreateAgent has no launch-flags field, so Run free starts Claude through a launcher named in nebula's `config.local.json`. A per-thread flags or permission-mode field upstream would replace it.
 - S113: the launcher's copy of nebula's shared `harnesses` (in `config.local.json`) is refreshed by pc's serve every few seconds, but by the desktop app only when a project's level changes or the app starts.
@@ -171,7 +152,6 @@
 - n8n: Orca-style generic connector model (one connector interface for n8n, GitHub and future tools).
 - n8n: Pipelines page entry in Quick entry and voice commands ("retry the ingest pipeline").
 - n8n: Run now on a workflow with several end nodes runs only up to one of them (n8n's /run takes one destination node)
-- automations.rs's two plist tests run macOS's `/usr/bin/plutil` and fail under `cargo test` on Linux (pc); mark them macOS-only.
 - S146: the Dock badge (notify.ts updateBadge) still counts only threads waiting on you, not failing pipelines; and the Pipelines page's "N failing" reads each workflow's newest run, not pipelineFailures.ts's rule (a canceled run last).
 - S146: a pipeline banner's click is read as the window coming forward within 10 minutes of it (desktop Tauri notifications report no click); a real click action would need the notification plugin's desktop actions.
 - S147: Run now learns that a workflow can't be run from here (no webhook, or off) only on the first click, since n8n can't be asked ahead; the reason is kept for the session, not across restarts.
@@ -180,7 +160,6 @@
 - S148: a Mac running both the app and `observatory serve` reads the same n8n twice (one `n8n.json`, one Keychain key), so a failure can banner on the Mac and push to the phone.
 - S148: a pipeline push tapped in the web view opens its home, not the Waiting tab where the row is (sw.js only knows threads).
 - S148: the iPhone app's Next, with only pipelines left, opens Tasks rather than the pipeline's own sheet.
-- S148: the phone's brief card (BriefCard, briefView.ts) doesn't list the brief's failed pipelines; only its push and title say them.
 
 ## Do it by saying it (S142 to S144)
 
