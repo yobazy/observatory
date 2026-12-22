@@ -71,7 +71,7 @@ export function readAsk(lines: string[]): TerminalAsk | null {
 }
 
 /** A picker's own footer: how to move and tick in it. */
-const NAV = /↑\s*\/\s*↓|\bto navigate\b|\bspace to toggle\b/i;
+const NAV = /↑\s*\/\s*↓|\bto navigate\b|\bspace to toggle\b|(?:⇆|↑↓) select\b/i;
 /** A row's tick box, before its label: ☐ ☒ or [ ] [x]. (◯ ○ ◉ ● are a
  *  radio list's marks, picked with Enter, not ticked: not read here.) */
 const TICK = /^(?:(☐)|([☒✔✓])|\[([ xX✔✓])\])\s+(.+)$/;

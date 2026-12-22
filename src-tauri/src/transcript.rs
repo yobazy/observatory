@@ -11,11 +11,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use crate::codex_log;
+use crate::opencode_log::Source;
 use crate::step_output::opened_pr;
-use crate::thread_edits::{find_log, plain_id};
+use crate::thread_edits::{log_for, plain_id};
 use crate::transcript_tasks::task_output;
 use crate::turns::{target_of, typed_prompt};
-use crate::usage::{logs_root, parse_time};
+use crate::usage::parse_time;
 
 #[cfg(test)]
 #[path = "transcript_codex_tests.rs"]
@@ -37,6 +38,9 @@ use mcp::Attachment;
 
 #[path = "transcript_subagents.rs"]
 mod subagents;
+
+#[path = "transcript_opencode.rs"]
+mod opencode;
 
 #[path = "transcript_queued.rs"]
 mod queued;
@@ -67,6 +71,8 @@ struct Reading {
     log: PathBuf,
     /// A Codex rollout, read through `codex_log`.
     codex: bool,
+    /// An OpenCode conversation, read through `opencode_log`.
+    opencode: Option<Source>,
     offset: u64,
     entries: VecDeque<Entry>,
     /// Entries dropped from the front: the first kept one's number.
@@ -816,6 +822,9 @@ impl Reading {
 
     /// Read what the log gained: an error when it can't, NotFound if it's gone.
     fn catch_up(&mut self) -> std::io::Result<()> {
+        if let Some(source) = self.opencode.take() {
+            return self.retell(source);
+        }
         let len = std::fs::metadata(&self.log)?.len();
         if len < self.offset {
             *self = Reading {
@@ -878,24 +887,11 @@ pub async fn thread_transcript(
         }
         let mut readings = readings.lock().map_err(|e| e.to_string())?;
         if !readings.contains_key(&session) {
-            let codex = kind.as_deref() == Some("codex");
-            let log = if codex {
-                codex_log::find_log(&session)
-            } else {
-                let root = logs_root().ok_or("no home folder to find Claude Code's logs in")?;
-                find_log(&root, &session)
-            };
-            let Some(log) = log else {
+            let Some(log) = log_for(&session, kind.as_deref())? else {
                 return Ok(None);
             };
-            readings.insert(
-                session.clone(),
-                Reading {
-                    log,
-                    codex,
-                    ..Reading::default()
-                },
-            );
+            let reading = Reading::of(log, &session, kind.as_deref());
+            readings.insert(session.clone(), reading);
         }
         let r = readings.get_mut(&session).expect("just inserted");
         match r.catch_up() {
