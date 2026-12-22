@@ -73,9 +73,7 @@ export function useDesktopShell(onCapture: () => void, onOpenAgent: (id: string)
   const wanted = useWantedHotkeys();
   captureNow = onCapture;
   // A change moves only the hotkey that changed; all go when the window does.
-  useEffect(() => {
-    if (!isPreview()) applyHotkeys(JSON.parse(wanted) as Binding[]);
-  }, [wanted]);
+  useEffect(() => syncHotkeys(), [wanted]);
   useEffect(() => () => void (isPreview() || applyHotkeys([])), []);
 }
 
@@ -133,6 +131,19 @@ function hotkeys<T>(fn: (gs: GlobalShortcut) => Promise<T>): Promise<T> {
   );
   hotkeyQueue = next.catch(() => {});
   return next;
+}
+
+/** Settings is recording a hotkey: none is registered until it's done, since
+ *  the keys pressed are for it and a registered hotkey never reaches it. */
+let recording = false;
+export function recordingHotkey(on: boolean) {
+  recording = on;
+  syncHotkeys();
+}
+
+/** Register what's wanted as of now, not as of a render that may be behind. */
+function syncHotkeys() {
+  if (!isPreview()) applyHotkeys(recording ? [] : (JSON.parse(wantedNow()) as Binding[]));
 }
 
 /** The hotkeys Settings ask for, as one string: only they matter here, so
