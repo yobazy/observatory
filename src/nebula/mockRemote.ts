@@ -18,12 +18,15 @@ const projects: Project[] = [
   // The demo's storefront, cloned on pc too: one project in the list.
   { id: "pc-p0", name: "storefront", repo_path: `${HOME}/storefront`, sort_order: 0 },
   { id: "pc-p1", name: "render-farm", repo_path: `${HOME}/render-farm`, sort_order: 1 },
+  // The assistant's own folder (S97): pc keeps it.
+  { id: "pc-as", name: "assistant", repo_path: "/home/dev/.local/share/observatory/assistant", sort_order: 2 },
 ];
 
 const worktrees: Worktree[] = [
   { id: "pc-w0", project_id: "pc-p0", path: `${HOME}/storefront-worktrees/nightly-reindex`, branch: "nightly-reindex", is_main: false, sort_order: 1 },
   { id: "pc-w1", project_id: "pc-p1", path: `${HOME}/render-farm`, branch: "main", is_main: true, sort_order: 0 },
   { id: "pc-wm0", project_id: "pc-p0", path: `${HOME}/storefront`, branch: "main", is_main: true, sort_order: 0 },
+  { id: "pc-was", project_id: "pc-as", path: "/home/dev/.local/share/observatory/assistant", branch: "main", is_main: true, sort_order: 0 },
 ];
 
 function agent(id: string, worktree_id: string, name: string, status: AgentStatus, ago: number, prompt: string, extra: Partial<Agent> = {}): Agent {
@@ -59,6 +62,7 @@ const agents: Agent[] = [
   agent("pc-a3", "pc-w1", "Frame Cache", "finished", 40, "cache rendered frames between runs", { unseen: true }),
   // pc's own storefront lead, beside this Mac's: both show under the project.
   agent("pc-lead", "pc-wm0", "Lead storefront", "finished", 12, "[observatory] finished: Nightly Search Reindex on nightly-reindex", { model: "sonnet" }),
+  agent("pc-assistant", "pc-was", "Assistant", "finished", 18, "what's waiting on me?", { model: "sonnet", role: "orchestrator" }),
 ];
 
 /** The render farm's run command, running: the mock's TailOutput prints
