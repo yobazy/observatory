@@ -13,8 +13,8 @@
 ### Worth knowing before you update
 
 - **Run free now allows every call**, with no limits of its own. Before, it still stopped for some commands, such as deletes outside the project. If you want those checks, pick **Reviewer approves** for the project.
-- **Merged worktrees clean themselves up.** Half an hour after a change has merged and its threads have finished, the threads are archived, and the worktree and its branch are removed. Uncommitted work or an open question keeps it. To turn it off, switch off **Clean up merged worktrees on their own** in Settings.
-- **Next-prompt suggestions are on.** Your likely next prompt waits in the reply box as faint text, and **Tab** or **→** takes it. Each suggestion is a small extra request to a model. Turn off **Next-prompt suggestions** in Settings if you'd rather not.
+- **Merged worktrees clean themselves up.** Half an hour after a change has merged and its threads have finished, the threads are archived, and the worktree and its branch are removed. Uncommitted work or an open question keeps it. Each machine has its own switch, under **Clean up merged worktrees on their own** in Settings › Sessions.
+- **Next-prompt suggestions are on**, even if you'd turned them off before. Your likely next prompt waits in the reply box as faint text, and **Tab** or **→** takes it. Each suggestion is a small extra request to a model. The switch is **Next-prompt suggestions** in Settings.
 - **⌘K's local model is off until you set it up.** ⌘K does what you type without one. For words it can't read, it can ask a model you run yourself: turn on **Read commands with a local model** in Settings › Shortcuts and enter its address. Nothing is sent until you do.
 - **Updates ask first.** From this version on, the app offers an update, shows the download, then restarts.
 
@@ -27,7 +27,7 @@
 
 ### A project's lead has a desk
 
-Open a lead and answer its questions there, without reading its thread. The desk also shows what's stalled and what's left over, with what to do about each. In a project set to **Reviewer approves**, you can let the lead decide its threads' deletes, so you're asked only when it isn't sure.
+Open a lead and answer its questions there, without reading its thread. The desk also shows what's stalled and what's left over, with what to do about each. In a project set to **Reviewer approves**, you can switch on **Let the lead decide deletes**, so you're asked only when the lead isn't sure or can't answer.
 
 ### Say what you want
 
@@ -45,6 +45,7 @@ The sidebar's filter finds threads by what you or the agent said, on every conne
 - You can name it, add a note, skip the setup script or start another straight away.
 - It offers the agents that are on where the task will run, including one you've turned on only on another machine.
 - Tasks start by what their machine has free, instead of at a fixed count. A number you've already set is kept.
+- Claude Code threads' `cargo` builds take turns, so they don't overload the machine.
 
 ### Models and other agents
 
