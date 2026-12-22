@@ -115,6 +115,17 @@ reply() { # $1 = a prompt, typed or given at start
         return
       fi
       printf '\r\e[8A\e[J  ⎿  Running gh pr checks 114 --watch…\n'; sleep 20; echo "checks passed."; hook Stop ;;
+    # A script taller than the terminal, as Claude Code draws one: the panel's
+    # top scrolls off, and the last rows say so.
+    tall*)
+      hook UserPromptSubmit "$line"
+      printf '────────────────────────────────\n Bash command\n Rewrite the header copy\n\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n │ python3 - <<EOF\n │ def r(a, b):\n │     print(a, b)\n'
+      for n in $(seq 1 80); do printf " │ r('old-%s', 'new value number %s for the header')\n" "$n" "$n"; done
+      printf ' │ EOF\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n ↑ 60 more lines\n'
+      hook PermissionRequest
+      read -rs -n1 key
+      printf '\nOK\n'
+      hook Stop ;;
     # A plan to approve, as Claude Code asks at the end of plan mode. 3 keeps
     # planning: what you type next is what to change.
     plan*)

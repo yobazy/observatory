@@ -6305,6 +6305,15 @@ button.pr-chip:focus-visible {
   line-height: 1.45;
   user-select: text;
 }
+/* What a prompt is about, over the command itself. */
+.qa-about {
+  margin: 0;
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .qa-choices {
   display: flex;
   flex-direction: column;
@@ -12901,6 +12910,10 @@ button.board-main:hover .board-title {
   padding: 12px 14px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--st-waiting) 7%, transparent);
+}
+/* The card has the page to itself, so a script gets room to be read. */
+.inbox-item > .qa > .rd-ask-detail {
+  max-height: min(40vh, 30em);
 }
 /* The card keys go to: a bar at its left edge, out in the gutter. */
 .inbox-item {
