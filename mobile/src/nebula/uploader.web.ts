@@ -28,12 +28,3 @@ export const upload: Upload = (hostId, file, thread, progress) => {
   })();
   return { done, cancel: () => xhr.abort() };
 };
-
-/** A file sent up on its own, for no thread yet (uploader.ts's). */
-export async function uploadFile(hostId: string, uri: string, name: string): Promise<string> {
-  const host = hostOf(getApp(), hostId);
-  if (!host) throw new Error("That machine isn't paired any more.");
-  const blob = await (await fetch(uri)).blob();
-  const res = await fetch(uploadUrl(host, name, null), { method: "POST", headers: authHeaders(host), body: blob });
-  return uploadedPath(res.status, await res.text());
-}

@@ -10,7 +10,7 @@ import type { Why } from "@shared/nebula/taskStates";
 import { StatusDot } from "../StatusDot";
 import { C } from "@/theme";
 
-export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone" | "search" | "folder" | "bug";
+export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone" | "search" | "folder";
 
 /** A glyph `size` points square, drawn in `color`; `bg` is what it sits on
  *  (the moon's shadow is cut from it). */
@@ -47,15 +47,6 @@ export function Glyph({ id, color, size = 16, bg = C.panel }: { id: GlyphId; col
         <View style={box}>
           <View style={{ width: s * 0.8, height: s * 0.8, borderRadius: s, backgroundColor: color }} />
           <View style={{ position: "absolute", top: s * 0.02, right: s * 0.02, width: s * 0.62, height: s * 0.62, borderRadius: s, backgroundColor: bg }} />
-        </View>
-      );
-    case "bug":
-      // A beetle: its head, then its shell parted down the middle.
-      return (
-        <View style={box}>
-          <View style={{ position: "absolute", top: s * 0.04, width: s * 0.36, height: s * 0.3, borderRadius: s, backgroundColor: color }} />
-          <View style={{ width: s * 0.7, height: s * 0.74, marginTop: s * 0.22, borderRadius: s, backgroundColor: color, borderWidth: w * 0.6, borderColor: bg }} />
-          <View style={{ position: "absolute", top: s * 0.34, bottom: s * 0.08, width: w * 0.8, backgroundColor: bg }} />
         </View>
       );
     case "folder":

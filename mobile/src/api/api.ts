@@ -71,10 +71,9 @@ export function previewUrl(host: Host, path: string, q: { rev?: number; pick?: b
 }
 
 /** Where a photo or video for `thread`'s reply goes up (serve/uploads.rs):
- *  saved in that thread's own folder on the machine, or in the uploads
- *  folder itself without one (a bug report's screenshot, bugReport.ts). */
-export const uploadUrl = (host: Host, name: string, thread: string | null) =>
-  `${base(host)}/upload?name=${encodeURIComponent(name)}${thread ? `&thread=${encodeURIComponent(thread)}` : ""}`;
+ *  saved in that thread's own folder on the machine. */
+export const uploadUrl = (host: Host, name: string, thread: string) =>
+  `${base(host)}/upload?name=${encodeURIComponent(name)}&thread=${encodeURIComponent(thread)}`;
 
 /** The path in the machine's answer to an upload, or why there's none. */
 export function uploadedPath(status: number, body: string): string {

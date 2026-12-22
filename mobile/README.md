@@ -242,17 +242,6 @@ Notifications: a switch per machine, and Test.
 The mic shows when the machine was started with `--whisper` (docs/SERVE.md). It records m4a and
 sends it to `/transcribe`; the words land in the reply box, unsent.
 
-## Reporting a bug
-
-Take a screenshot while the app is open (iOS, and Android 14 on) and a sheet slides up with the
-app's own view of that moment, a comment box, Send and Dismiss. The picture is the app's window,
-captured as the screenshot is taken (react-native-view-shot), so no photo access is asked for.
-Settings › App › Report a bug opens the same sheet without a picture. Send puts the picture on the
-machine (`POST /upload`, into `/tmp/observatory-uploads/`) and starts a new thread in the
-observatory project, on a `bug-…` worktree, with the comment, the picture's path, the screen, the
-app's version and update, and the time as its brief (src/nebula/bugReport.ts). It goes to the last
-machine used when that one has the project and is reached, else the first that is.
-
 ## Photos and videos in a reply
 
 + by a thread's reply box opens the photo library (several at once) or the camera; photos and
