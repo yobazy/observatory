@@ -181,7 +181,7 @@ export function FindInFiles({ onClose }: { onClose: () => void }) {
     if (!h || !where) return;
     onClose();
     if (editor) void openFileIn(`${where.root}/${h.path}`, "editor");
-    else void openFile(where.root, h.path, where.agent);
+    else void openFile(where.root, h.path, where.agent, h.line);
   };
 
   let n = -1;

@@ -12,12 +12,12 @@
 //! kept in one file (store.rs) with the switch and the log.
 
 mod checks;
-mod reply;
+pub(crate) mod reply;
 mod rules;
 mod run;
 mod store;
 pub mod watch;
-mod word;
+pub(crate) mod word;
 mod world;
 
 #[cfg(test)]
