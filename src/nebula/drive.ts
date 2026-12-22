@@ -41,6 +41,13 @@ export function matching<T>(items: T[], label: (t: T) => string, query: string):
   return [];
 }
 
+/** `matching` for things known by several names (a text field's label, hint
+ *  and name): each is ranked by its best one. */
+export function matchingAny<T>(items: T[], names: (t: T) => (string | null | undefined)[], query: string): T[] {
+  const each = items.flatMap((item) => names(item).map((name) => ({ item, name: labelOf({ label: name ?? null, text: null, title: null }) })));
+  return [...new Set(matching(each.filter((e) => e.name), (e) => e.name, query).map((e) => e.item))];
+}
+
 export interface Chord {
   key: string;
   code: string;
