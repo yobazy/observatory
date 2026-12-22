@@ -80,7 +80,9 @@ const HANDLES = [
   { at: "corner", x: 1, y: 1 },
 ] as const;
 
-/** The Read view's text size zooms its column: how much, for `el` in it. */
+/** The Read view's text size zooms its column: how much, for `el` in it.
+ *  Read from its style, not from a rect over its offsetWidth (useGlide.ts):
+ *  where rects ignore the zoom, that says 1. */
 const zoomOf = (el: HTMLElement) => {
   const col = el.closest(".rd-col");
   return (col && parseFloat(getComputedStyle(col).zoom)) || 1;
