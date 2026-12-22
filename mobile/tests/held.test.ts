@@ -262,6 +262,40 @@ describe("a reply sent with its video still going up", () => {
     expect(m.typed("pc")[0]).toEqual(["agent-1", "watch this /tmp/observatory-uploads/agent-1/x-a.mov"]);
   });
 
+  it("words already in the thread's box get only Enter on Retry, with a later message held for its files", async () => {
+    const { m, pc } = await ready();
+    m.hold("send_input:\r");
+    const first = replyDeliver("pc", a1)("ship it", {});
+    await m.answer("pc");
+    await m.pass(16_000);
+    expect(state()).toEqual([["ship it", "failed", null]]);
+    m.release("send_input:\r");
+    attach("pc", "agent-1", [clip("a.mov")]);
+    setDraft(key, "then watch this");
+    sendFromBox("pc", "agent-1", replyDeliver("pc", a1));
+    await pc.go();
+    expect(pc.asks.map((x) => x.text)).toEqual(["then watch this"]);
+    retry(first.id);
+    await m.answer("pc");
+    await pc.go();
+    expect(pc.asks.map((x) => x.text)).toEqual(["then watch this"]);
+    expect(m.typed("pc").map(([, d]) => d)).toEqual(["ship it", "\r", "\r"]);
+  });
+
+  it("one for a thread removed since says so on an older machine too", async () => {
+    const { m, up } = await ready();
+    m.refuse("held_messages", "held_messages is not available on the web yet.");
+    attach("pc", "agent-1", [clip("a.mov")]);
+    setDraft(key, "watch this");
+    sendFromBox("pc", "agent-1", replyDeliver("pc", a1));
+    await m.answer("pc");
+    m.world("pc", []);
+    up[0].ok("/tmp/observatory-uploads/agent-1/x-a.mov");
+    await settle();
+    expect(state()).toEqual([["watch this", "failed", null]]);
+    expect(outboxOf("pc", "agent-1")[0].error).toBe("That thread isn't there any more.");
+  });
+
   it("messages held for a turn's end keep every one's files when they go as one", async () => {
     const busy = { ...a1, status: "running" as const };
     const { m, up } = await ready(busy);
