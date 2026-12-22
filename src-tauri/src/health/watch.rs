@@ -11,8 +11,6 @@ use super::plan::{self, Thread};
 use super::rules::{self, Verdict, CONTINUE_TEXT};
 use super::{global, screen, Health};
 use crate::daemon::{self, DaemonState, Sink};
-use base64::engine::general_purpose::STANDARD as B64;
-use base64::Engine;
 use nebula_core::{Agent, ClientRequest, Entity, EntityId, ServerEvent, SessionRef};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -38,7 +36,7 @@ fn skew() -> i64 {
         * 1000
 }
 
-type Tails = Arc<Mutex<HashMap<u64, oneshot::Sender<Option<Vec<u8>>>>>>;
+type Tails = Arc<Mutex<HashMap<u64, oneshot::Sender<Option<screen::Tail>>>>>;
 
 /// The daemon's events, as the threads they describe and the tails asked for.
 struct Events {
@@ -60,13 +58,8 @@ impl Sink for Events {
         }
         if let Some(t) = payload.get("OutputTail") {
             let id = t.get("req_id").and_then(Value::as_u64).unwrap_or(0);
-            let data = t
-                .get("tail")
-                .and_then(|t| t.get("data"))
-                .and_then(Value::as_str)
-                .and_then(|d| B64.decode(d).ok());
             if let Some(tx) = self.tails.lock().ok().and_then(|mut m| m.remove(&id)) {
-                let _ = tx.send(data);
+                let _ = tx.send(screen::Tail::of(t));
             }
             return;
         }
@@ -150,7 +143,7 @@ impl Watcher {
     }
 
     /// The end of a thread's terminal, or None.
-    async fn tail(&self, id: &str, max_bytes: u32) -> Option<Vec<u8>> {
+    async fn tail(&self, id: &str, max_bytes: u32) -> Option<screen::Tail> {
         let req_id = self.req.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         self.tails.lock().ok()?.insert(req_id, tx);
@@ -273,9 +266,9 @@ impl Watcher {
             let mut verdict = plan::compaction(&store, t, scan, auto_compact_on, None, cache_now);
             if verdict == Verdict::Look {
                 let shown = self
-                    .tail(&t.id, 16_000)
+                    .tail(&t.id, screen::TAIL_BYTES)
                     .await
-                    .map(|b| screen::prompt_state(&b));
+                    .map(|t| screen::prompt_now(&t));
                 let scan = &self.scans[&t.id];
                 verdict = match shown {
                     Some(s) => {
@@ -373,7 +366,7 @@ impl Watcher {
         let line = self
             .tail(&t.id, 6_000)
             .await
-            .and_then(|b| screen::limit_line(&b));
+            .and_then(|t| screen::limit_line(&t.data));
         let Some(text) = line else {
             self.codex_stops.remove(&t.id);
             return None;

@@ -2,7 +2,7 @@ use super::context::{context_of, Scan, ThreadContext};
 use super::lease::{holder, Lease, Role};
 use super::plan::{self, Thread};
 use super::rules::{compaction_due, compaction_verdict, IdleFacts, Screen, Verdict, MINUTE};
-use super::screen::{limit_line, prompt_now, prompt_state, Tail};
+use super::screen::{limit_line, prompt_now, Tail};
 use super::store::{self, Store};
 use std::io::Write;
 use std::path::PathBuf;
@@ -346,10 +346,11 @@ fn a_compact_claude_code_never_logs_is_let_go_after_ten_minutes() {
 fn the_input_box_reads_empty_behind_its_faint_placeholder_and_full_with_a_draft() {
     let working = "\x1b[2K\x1b[1A\x1b[2K✻ Thinking… (esc to interrupt)\r\n╭──────╮\r\n│ > \x1b[2mTry \"fix lint\"\x1b[22m │\r\n╰──────╯";
     let idle = format!("{working}\x1b[4A\x1b[J╭──────╮\r\n│ > \x1b[2mTry \"fix lint\"\x1b[22m   │\r\n╰──────╯\r\n  \x1b[2m? for shortcuts\x1b[0m");
-    assert_eq!(prompt_state(idle.as_bytes()), Screen::Idle);
-    let draft = format!("{idle}\x1b[3A\x1b[2K│ > half a thou│");
-    assert_eq!(prompt_state(draft.as_bytes()), Screen::Draft);
-    assert_eq!(prompt_state(b"$ ls\r\nREADME.md\r\n"), Screen::Unknown);
+    assert_eq!(screen(idle.as_bytes()), Screen::Idle);
+    // Up two rows from the hint under the box, to its input row.
+    let draft = format!("{idle}\x1b[2A\r\x1b[2K│ > half a thou│");
+    assert_eq!(screen(draft.as_bytes()), Screen::Draft);
+    assert_eq!(screen(b"$ ls\r\nREADME.md\r\n"), Screen::Unknown);
 }
 
 fn screen(data: &[u8]) -> Screen {
@@ -366,7 +367,7 @@ fn screen(data: &[u8]) -> Screen {
 /// the input box with it. Mail is pointed to by the reading that knows.
 #[test]
 fn a_true_colour_before_the_input_box_doesnt_hide_it() {
-    let turn_over = "\x1b[H\x1b[38;2;168;168;168m✻\x1b[3GSautéed for 11s · done 5:00 AM\r\x1b[13B\x1b[39m\x1b[K\r\x1b[3B❯\u{a0}\r\x1b[38C\x1b[2B\x1b[K";
+    let turn_over = "\x1b[H\x1b[38;2;168;168;168m✻\x1b[3GSautéed for 11s · done 5:00 AM\r\x1b[13B\x1b[39m\x1b[K\r\x1b[3B❯\u{a0}\r\x1b[38C\x1b[2B\x1b[K\x1b[17;3H";
     assert_eq!(screen(turn_over.as_bytes()), Screen::Idle);
     let fresh = "\x1b[H\x1b[38;2;136;136;136m────\r\x1b[1B\x1b[39m❯\u{a0}\x1b[2mTry \"how do I log an error?\"\r\x1b[1B\x1b[22m\x1b[38;2;136;136;136m────";
     assert_eq!(screen(fresh.as_bytes()), Screen::Idle);
