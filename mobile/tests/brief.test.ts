@@ -100,16 +100,6 @@ describe("the morning brief's card", () => {
     expect(briefHeadline({ ...b, finished: [], waiting: [] })).toBe("Nothing finished, nothing waits on you");
   });
 
-  it("says which pipelines failed overnight, and never that nothing waits when one did", () => {
-    const failed = [{ project: "Ingest", thread: "Ingest failed at Store", agent: null, machine: null, said: "Connection refused" }];
-    const b = readBrief({ brief: { ...sent.brief, failed } })!;
-    expect(b.failed).toEqual([{ project: "", thread: "Ingest failed at Store", agent: null, machine: null, said: "Connection refused" }]);
-    expect(briefHeadline(b)).toBe("2 finished overnight · 1 waits on you · 1 pipeline failed");
-    expect(briefHeadline({ ...b, finished: [], waiting: [], failed: [...b.failed, ...b.failed] })).toBe("2 pipelines failed");
-    // An older serve sends none.
-    expect(readBrief(sent)!.failed).toEqual([]);
-  });
-
   it("a row opens on the machine it names, else on the home", () => {
     const hosts = [
       { id: "1", name: "pc" },

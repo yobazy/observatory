@@ -1,7 +1,6 @@
 // The morning brief (S98) as a card at the top of Chat (else of Tasks): its
-// headline as the push said it, what finished overnight, what waits on you
-// and the pipelines that failed (each opening its thread when the phone can
-// place it, else Tasks, where failing pipelines are),
+// headline as the push said it, what finished overnight and what waits on
+// you (each opening its thread when the phone can place it, else Tasks),
 // and the Matrix's top idea (the brief's, else the best the phone sees now),
 // which opens New task with it. × puts it away for the day.
 import { useMemo } from "react";
@@ -38,7 +37,7 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
       <View style={styles.block}>
         <Text style={styles.label}>{title}</Text>
         {list.slice(0, SHOWN).map((i, n) => (
-          <Pressable key={`${i.machine}/${i.agent ?? i.thread}/${n}`} onPress={() => open(i)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]} accessibilityRole="button" accessibilityLabel={`${i.project ? `${i.project} · ` : ""}${i.thread}${i.said ? `: ${i.said}` : ""}`}>
+          <Pressable key={`${i.machine}/${i.agent ?? i.thread}/${n}`} onPress={() => open(i)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]} accessibilityRole="button" accessibilityLabel={`${i.project} · ${i.thread}${i.said ? `: ${i.said}` : ""}`}>
             <View style={[styles.dot, { backgroundColor: dot }]} />
             <View style={{ flex: 1 }}>
               <Text style={styles.thread} numberOfLines={1}>
@@ -77,7 +76,6 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
       <Text style={styles.headline}>{briefHeadline(brief)}</Text>
       {rows("Finished overnight", brief.finished, C.done)}
       {rows("Waiting on you", brief.waiting, C.waiting)}
-      {rows("Pipelines that failed", brief.failed, C.error)}
       {top ? (
         <Pressable
           onPress={() => {
