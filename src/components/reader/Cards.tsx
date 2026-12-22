@@ -89,6 +89,9 @@ function CheckInButton({ view }: { view: CheckInView }) {
   );
 }
 
+/** A chip that says it waits on you ("Two choices are yours"), not how something is going. */
+const ASKS_CHIP = /\b(?:you|yours?|decisions?|choices?|questions?|picks?|answers?|approv\w+)\b/i;
+
 /** A reply written as a card: headline, status, pictures, decisions to tap,
  *  and details folded away. Decisions only take taps on the latest reply. */
 export function CardReply({
@@ -157,7 +160,7 @@ export function CardReply({
       {card.chips.length > 0 && (
         <div className="rd-chips">
           {card.chips.map((c, i) => (
-            <span key={i} className={`rd-chip is-${c.tone}`}>
+            <span key={i} className={`rd-chip is-${c.tone}${ASKS_CHIP.test(c.text) ? " is-asks" : ""}`}>
               {c.text}
             </span>
           ))}

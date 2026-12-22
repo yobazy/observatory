@@ -24,7 +24,7 @@ import { chatItems, leadActivity, liveReply, readsScreen, runStarts, splitAsks }
 import { putAwayIn } from "../nebula/putAway";
 import { moveInQueue, unqueue, type Queued } from "../nebula/queue";
 import { reducedMotion } from "../nebula/reducedMotion";
-import { answerText, typedAnswers } from "../nebula/replycard";
+import { answersIn, answerText, typedAnswers } from "../nebula/replycard";
 import { answersGiven, offersOwn, quoteOf } from "../nebula/openDecisions";
 import { readerAnswer } from "../nebula/resolvedDecisions";
 import { recordResolved } from "../nebula/resolvedStore";
@@ -53,6 +53,10 @@ function inOrder<T>(thread: string, go: () => Promise<T>): Promise<T> {
   lines.set(thread, next);
   return next;
 }
+
+/** The queued message each chat is changing, kept while you look elsewhere. */
+type Edit = { text: string; was: number; draft: string };
+const edits = new Map<string, Edit>();
 
 const clip = (s: string, n = 32) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const without = (picks: Record<number, string>, n: number) => Object.fromEntries(Object.entries(picks).filter(([k]) => Number(k) !== n));
@@ -143,10 +147,12 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const setBack = (next: Back) => (backs.set(thread, next), setBackNow(next));
   const changing = useChanging(thread, talk);
   // "1 A, 2 B" typed with nothing newer to answer is for the card before: shown on it as it's typed.
-  const before = earlier[earlier.length - 1];
   const latestText = talk[talk.length - 1]?.text ?? "";
-  const typedBack = before && !dec.latestCard?.asks.some((a) => a.options.length) && !offersOwn(latestText, d.draft) ? typedAnswers(before, d.draft, false) : null;
-  const pickedBack: Back = typedBack && Object.keys(typedBack.picks).length ? { ...back, [before.entry]: { ...typedBack.picks, ...back[before.entry] } } : back;
+  // So is a number the latest card doesn't have.
+  const own = dec.latestCard?.asks.filter((a) => a.options.length) ?? [];
+  const typedOn = (own.length ? Object.keys(answersIn(d.draft)).some((n) => own.some((a) => a.n === Number(n))) : offersOwn(latestText, d.draft)) ? undefined : [...earlier].reverse().find((o) => Object.keys(typedAnswers(o, d.draft, false).picks).length && (!own.length || Object.keys(answersIn(d.draft)).length));
+  const typedBack = typedOn ? typedAnswers(typedOn, d.draft, false) : null;
+  const pickedBack: Back = typedOn ? { ...back, [typedOn.entry]: { ...typedBack!.picks, ...back[typedOn.entry] } } : back;
   const pickEarlier = (entry: number, n: number, letter: string) => {
     stayPut();
     setBack(pickBack(back, entry, n, letter));
@@ -173,7 +179,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     if (n === dec.latest) return { live: true, sent: false, picks: dec.shown, answered, onPick, onConfirm, thread: dec.latestThread, marks, settled: !!dec.latestCard?.asks.some((a) => a.options.length) && dec.latestCard.asks.every((a) => !a.options.length || answered[a.n]) };
     // One before it still waits on you: answered on its own card, or in the strip over the box.
     if (earlier.some((o) => o.entry === n) || changing.list.some((o) => o.entry === n)) return { live: true, sent: false, picks: pickedBack[n] ?? {}, answered: changing.without(n, answered), given: answered, onChange: (k) => change(n, k), onPick: (k, letter) => pickEarlier(n, k, letter), onConfirm, marks };
-    return { live: false, sent: true, picks: answered, onPick, onChange: (k) => change(n, k), marks, settled: true };
+    const away = putAwayIn(thread).has(n);
+    return { live: false, sent: true, onBack: away ? () => (stayPut(), dec.dismiss({ entry: n }, true)) : undefined, picks: answered, onPick, onChange: (k) => change(n, k), marks, settled: true };
   };
   // A question it passed on in words, until you say something.
   const asking = useMemo(() => {
@@ -259,7 +266,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const blocked = gate.blocked;
   const busy = useRef(false);
   /** The queued message being edited, and what goes back if you don't. */
-  const edited = useRef<{ text: string; was: number; draft: string } | null>(null);
+  const edited = useMemo(() => ({ get current() { return edits.get(thread) ?? null; }, set current(e: Edit | null) { e ? edits.set(thread, e) : edits.delete(thread); } }), [thread]);
   const send = async (given?: string) => {
     const words = (given ?? named()).trim();
     if (!words || blocked || busy.current) return;
@@ -363,7 +370,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     }
   };
 
-  const cardShown = useInView(log, earlier.length === 1 ? earlier[0].entry : null, items.length);
+  const cardShown = useInView(log, earlier.map((o) => o.entry), items.length);
+  const unseen = earlier.filter((o) => !cardShown.has(o.entry));
   const days = dayLabels(items);
   const starts = useMemo(() => runStarts(items), [items]);
   const unpicked = dec.latestCard?.asks.filter((a) => a.options.length && !(dec.shown as Record<number, string>)[a.n] && !answeredNow[a.n]).length ?? 0;
@@ -508,9 +516,9 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
             {unpicked === 1 ? "1 decision is" : `${unpicked} decisions are`} waiting on you<span>Show ↑</span>
           </button>
         )}
-        {earlier.length > 0 && !(cardShown && earlier.length === 1) && (
+        {unseen.length > 0 && (
           <OpenDecisions
-            open={earlier}
+            open={unseen}
             onShow={showReply}
             picked={(u) => pickedBack[u.entry] ?? {}}
             onAnswer={(u, n, letter) => (pickEarlier(u.entry, n, letter), box.current?.focus({ preventScroll: true }))}

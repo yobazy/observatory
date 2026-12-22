@@ -6,9 +6,10 @@
 // way reads as it always did. Kept free of the app so its tests run under
 // plain Node.
 
+export { ENDS_MARKED, MARKED, suggested } from "./replyPicks.ts";
 import { saysRunning } from "./checkin.ts";
 import { textCache } from "./textCache.ts";
-import { OPTION, boldWhole, detailUnder, optionText, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
+import { OPTION, boldWhole, detailUnder, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
 import { imagesIn } from "./replyImages.ts";
 
 export type { Option } from "./askOptions.ts";
@@ -405,10 +406,13 @@ export function answersSaid(text: string): Record<number, string> {
 const SPOKEN = ["one", "two", "three", "four", "five", "six"];
 
 /** "Ok, 1 A", "let's go with 1 A", "actually, 1 B": said before the answers, and no part of them. */
-const OPENER = /^\s*(?:(?:(?:please|ok|okay|yes|yeah|yep|no|sure|alright|so|um|uh|actually|sorry|wait|great|good|perfect|cool|thanks|thank you|i think|make (?:that|it)|(?:let'?s |i'?d |i'?ll |i )?(?:go with|go for|do|pick|take|choose))\b[,.!]?\s+)){0,5}/i;
+const OPENER = /^\s*(?:(?:(?:please|ok|okay|yes|yeah|yep|no|sure|alright|so|um|uh|actually|sorry|wait|great|good|perfect|cool|thanks|thank you|i think|definitely|my answers?(?: is| are)?|i want|make (?:that|it)|(?:let'?s |i'?d |i would |i'?ll |i )?(?:go with|go for|do|pick|take|choose))\b[,.!]?\s+)){0,5}/i;
 
 const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) ?? [];
 const optionWords = (o: Option) => `${o.label} ${o.detail ?? ""}`;
+
+/** Whether a "yes" may be an answer; "own": only with words of the decision's, as other things were said since. */
+export type Words = boolean | "own";
 
 /** What goes on after one answer, and doesn't question it: "1 A but only the EU". */
 const GOES_ON = /^(?:$|[.!]\s*|[,;]\s+(?!or\b)|(?:[-–—]|but|and|with|only|just|for|then|please|because|since|if|when|unless|except|instead|thanks|sounds good|looks good|is fine|works)(?![\w'’]))/i;
@@ -418,7 +422,7 @@ const GOES_ON = /^(?:$|[.!]\s*|[,;]\s+(?!or\b)|(?:[-–—]|but|and|with|only|ju
  *  its letter ("A", "go with b"), or one letter "for both". A question, or a
  *  second letter ("1 A or B"), isn't an answer: left open, it can still be
  *  given; closed by mistake, it's gone from every list. */
-function loneAnswer(asks: readonly Ask[], text: string, words: boolean): { picks: Record<number, string>; rest: string } | null {
+function loneAnswer(asks: readonly Ask[], text: string, words: Words): { picks: Record<number, string>; rest: string } | null {
   const said = text
     .slice(OPENER.exec(text)?.[0].length ?? 0)
     .trim()
@@ -430,17 +434,19 @@ function loneAnswer(asks: readonly Ask[], text: string, words: boolean): { picks
   const yes = words && choices.length === 1 ? /^\s*(yes|yeah|yep|no|nope)\b([\s\S]*)$/i.exec(text) : null;
   const meant = yes && choices[0].options.filter((o) => (/^y/i.test(yes[1]) ? /^\W*yes\b/i : /^\W*no\b/i).test(o.label));
   if (yes && meant?.length === 1) {
-    const own = new Set([...wordsOf(`${choices[0].text} ${optionWords(meant[0])}`), "please", "thanks", "thank", "you", "go", "ahead", "do", "it", "that"]);
-    if (wordsOf(yes[2]).every((w) => own.has(w))) return { picks: { [choices[0].n]: meant[0].letter }, rest: "" };
+    const its = new Set(wordsOf(`${choices[0].text} ${optionWords(meant[0])}`));
+    const filler = ["please", "thanks", "thank", "you", "go", "ahead", "do", "it", "that", "the", "a", "to", "yes", "no"];
+    const after = wordsOf(yes[2]);
+    if (after.every((w) => its.has(w) || filler.includes(w)) && (words !== "own" || after.some((w) => !filler.includes(w)))) return { picks: { [choices[0].n]: meant[0].letter }, rest: "" };
   }
-  const numbered = new RegExp(`^(?:number\\s+|#)?(\\d+|${SPOKEN.join("|")})[ \\t]*(?:[:.)][ \\t]*|is\\s+)?([A-Za-z])(?![\\w'’/-])\\s*`, "i").exec(said);
+  const numbered = new RegExp(`^(?:number\\s+|#)?(\\d+|${SPOKEN.join("|")})[ \\t]*(?:[:.)][ \\t]*|is\\s+)?(?:option\\s+)?([A-Za-z])(?![\\w'’/-]|\\.[A-Za-z])\\s*`, "i").exec(said);
   const bare = numbered ? null : /^(?:option\s+)?([A-Za-z])(?![\w'’/-])\s*/i.exec(said);
   const m = numbered ?? bare;
   if (!m) return null;
   const rest = said.slice(m[0].length);
   const letter = m[numbered ? 2 : 1].toUpperCase();
   const all = bare && choices.length > 1 && /^for (?:both|all|everything|all of them|both of them)\b[.!]?\s*/i.exec(rest);
-  if (!GOES_ON.test(rest) || /(?<![\w'’])(?:[B-HJ-Z]|\d+\s*[A-Za-z])(?![\w'’])/.test(rest)) return null;
+  if (!GOES_ON.test(rest) || TAKES_BACK.test(rest) || /(?<![\w'’])(?:[B-HJ-Z]|\d+\s*[A-Za-z])(?![\w'’])/.test(rest)) return null;
   const ns = all ? choices.map((a) => a.n) : numbered ? [Number(m[1]) || SPOKEN.indexOf(m[1].toLowerCase()) + 1] : choices.length === 1 ? [choices[0].n] : [];
   if (!ns.length || !ns.every((n) => choices.some((a) => a.n === n && a.options.some((o) => o.letter === letter)))) return null;
   return { picks: Object.fromEntries(ns.map((n) => [n, letter])), rest: rest.slice(all ? all[0].length : 0).replace(/^[.,;!]\s*/, "").trim() };
@@ -448,7 +454,7 @@ function loneAnswer(asks: readonly Ask[], text: string, words: boolean): { picks
 
 /** Every answer a message gives to a card's decisions; `words`: a "yes" may
  *  be one, as nothing else has been said since it asked. */
-export function answersTo(asks: readonly Ask[], text: string, words = false): Record<number, string> {
+export function answersTo(asks: readonly Ask[], text: string, words: Words = false): Record<number, string> {
   const said = answersSaid(text);
   return Object.keys(said).length ? said : (loneAnswer(asks, text, words)?.picks ?? {});
 }
@@ -460,23 +466,32 @@ const SECOND_THOUGHT = /^[\s,.;–—-]*(?:(?:oh|no|wait|actually|sorry|i mean|s
 /** A question that asks for work, after the answers: they still count. */
 const ASKS_WORK = /^[\s,;]*(?:(?:and|also|then|but)\s+)*(?:can|could|will|would) you\b/i;
 
+/** An option talked about, not picked ("2 B sounds risky"), and one taken back ("1 A, never mind"). */
+const DESCRIBES = /^\s*(?:both\s+)?(is|are|isn'?t|aren'?t|sounds?|seems?|looks?|feels?|means|would|might|could|worries|scares)\b(?!\s+(?:both\s+)?(?:fine|good|great|ok|okay|perfect|best|right|better|the (?:one|way))\b)/i;
+const TAKES_BACK = /^\s*[,;–—-]?\s*(?:(?:actually|no|oh|hmm|wait|but)[\s,]+)*(?:(?:never ?mind|forget (?:it|that)|leave (?:it|that|them)|scratch that|cancel that|hold off|hold on|not yet|on second thoughts?)(?=\s*(?:[.,!;]|$))|(?:i'?m )?not (?:so |too |really )?(?:sure|convinced)|i (?:don'?t|do not) (?:like|want|think)|i take (?:it|that) back)/i;
+
 /** The answers a message opens with and what it says after them. */
 function leadingAnswers(text: string): { picks: Record<number, string>; rest: string } {
   // "1 A, 2 B", and the ways dictation writes it: "1a 2b", "1: A and 2: B", "one a, two b".
   // Read one pair at a time, so a long message can't make it backtrack.
-  const pair = /\s*(?:[,;.&/+]\s*)?(?:(?:and|then|also|for)\s+)*(?:number\s+|#)?(\d+|one|two|three|four|five|six)[ \t]*(?:[:.),][ \t]*|is\s+)?([a-z])(?![a-z]|\.[a-z])/iy;
+  const pair = /\s*(?:[,;.&/+]\s*)?(?:(?:and|then|also|for)\s+)*(?:number\s+|#)?(\d+|one|two|three|four|five|six)[ \t]*(?:[:.),][ \t]*|is\s+)?(?:option\s+)?(decline|[a-z])(?![a-z]|\.[a-z])/iy;
   const swapped = LETTER_FIRST.test(text) ? text.replace(/(?:option\s+)?\b([a-z])\s+for\s+(\d+|one|two|three|four|five|six)\b/gi, "$2 $1") : text;
   if (swapped !== text) return leadingAnswers(swapped);
   const out: Record<number, string> = {};
   let at = OPENER.exec(text)?.[0].length ?? 0;
   let count = 0;
+  // Those a full stop or a new line set apart from what comes after: doubts there aren't about them.
+  let apart: { picks: Record<number, string>; at: number } | null = null;
+  let last = 0;
   const next = (from: number) => ((pair.lastIndex = from), pair.exec(text));
   for (;;) {
     // "…, no, make that 2 B": what opens an answer can come between two.
     const gap = count ? at + /^[\s,;.]*/.exec(text.slice(at))![0].length : at;
     const m = next(at) ?? (count ? next(gap + OPENER.exec(text.slice(gap))![0].length) : null);
     if (!m) break;
-    out[Number(m[1]) || SPOKEN.indexOf(m[1].toLowerCase()) + 1] = m[2].toUpperCase();
+    if (count && /^\s*[.;]|^[ \t]*\n/.test(text.slice(at, pair.lastIndex))) apart = { picks: { ...out }, at };
+    last = Number(m[1]) || SPOKEN.indexOf(m[1].toLowerCase()) + 1;
+    out[last] = m[2].length > 1 ? DECLINE : m[2].toUpperCase();
     at = pair.lastIndex;
     count++;
   }
@@ -487,64 +502,38 @@ function leadingAnswers(text: string): { picks: Record<number, string>; rest: st
   const fix = count ? SECOND_THOUGHT.exec(rest) : null;
   const then = fix ? leadingAnswers(rest.slice(fix[0].length)) : null;
   if (then && Object.keys(then.picks).length) return { picks: { ...out, ...then.picks }, rest: then.rest };
+  const only = apart as { picks: Record<number, string>; at: number } | null;
+  const others = only ? { picks: only.picks, rest: text.slice(only.at).replace(/^\s*[.;,]?\s*/, "") } : { picks: {}, rest: text };
+  const about = count ? DESCRIBES.exec(rest) : null;
+  if (about) {
+    // "1 A, 2 B sounds risky" is about 2; "…are both risky" about them all.
+    const { [last]: _, ...kept } = out;
+    return /^are/i.test(about[1]) || !Object.keys(kept).length ? others : { picks: kept, rest: `${last} ${out[last]}${rest}` };
+  }
+  if (count && TAKES_BACK.test(rest)) return others;
   // "1 A, is that safe?" asks; "1 A, or 1 B" hasn't chosen.
-  if (count && (/^\s*[,;]?\s*or\b/i.test(rest) || (/^[^.!?\n]*\?/.test(rest) && !ASKS_WORK.test(rest)))) return { picks: {}, rest: text };
+  if (count && (/^\s*[,;]?\s*or\b/i.test(rest) || (/^[^.!?\n]*\?/.test(rest) && !ASKS_WORK.test(rest)))) return others;
   return count && (/^\s*($|[.;,!\n])/.test(rest) || (count >= 2 && /^\s/.test(rest)))
     ? { picks: out, rest: rest.replace(/^\s*[.;,!]?\s*/, "") }
     : { picks: {}, rest: text };
 }
 
+/** Whether a decision takes `l`: one of its letters, or none of them. */
+export const offersPick = (a: Ask, l: string) => a.options.some((o) => o.letter === l) || (l === DECLINE && a.options.length > 0);
+
 /** The answers you're typing or dictating into the box ("2 a, 3 b"), as
  *  taps on the card they answer, with the rest of what you said. Only
  *  answers the card offers count; anything else leaves the text alone.
  *  `words`: "yes" answers its one Yes or No. */
-export function typedAnswers(card: Pick<Card, "asks"> | null, text: string, words = true): { picks: Record<number, string>; rest: string } {
+export function typedAnswers(card: Pick<Card, "asks"> | null, text: string, words: Words = true): { picks: Record<number, string>; rest: string } {
   let got: { picks: Record<number, string>; rest: string } = card?.asks.length ? leadingAnswers(text) : { picks: {}, rest: text };
   if (card && !Object.keys(got.picks).length) got = loneAnswer(card.asks, text, words) ?? got;
-  const known = Object.entries(got.picks).every(([n, l]) => card!.asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l)));
+  const known = Object.entries(got.picks).every(([n, l]) => card!.asks.some((a) => a.n === Number(n) && offersPick(a, l)));
   return Object.keys(got.picks).length && known ? got : { picks: {}, rest: text };
 }
 
-// An option the reply marks as its pick, anywhere in its label: "(recommended)", "*(my pick)*", "(Recommended — why,
-// but slower)", "(recommended for now)"; not a condition ("(recommended only if…)", "(…, but only if…)", "(… — if…)")…
-export const MARKED = /\((?:recommended|my pick)(?:\s*(?:[;:,—–-]|for now\b)(?!\s*(?:but\s+only|only\s+(?:if|when)|if)\b)[^)]*)?\s*\)/i;
-// …or said at its end: "today, my pick", "today — recommended".
-export const ENDS_MARKED = /(?:,|\s[—–-])\s*(?:\*|_)?(?:recommended|my pick)(?:\*|_)?\.?\s*$/i;
-
 /** What Decline answers a decision with, as a written-in answer: "2: decline". */
 export const DECLINE = "decline";
-
-/** The answers a card recommends, for the reply box to offer: what follows
- *  "I'd pick" (or "I'd go with", "I recommend"), else each question's
- *  "(recommended)" or all-bold option. Empty when it recommends nothing. */
-export function suggested(card: Card): Record<number, string> {
-  const said =
-    /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(.+)/i.exec(`${card.asksNote}\n${card.body}`) ??
-    // "My picks: 1A, 2B", "My pick is 1A."
-    /\bmy picks?(?:\s+(?:is|are|would be))?\s*[:-]?\s+(.+)/i.exec(`${card.asksNote}\n${card.body}`);
-  const picked = said ? answersIn(said[1].replace(/\*\*|__/g, "")) : {};
-  const known = Object.entries(picked).filter(([n, l]) => card.asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l)));
-  if (known.length) return Object.fromEntries(known.map(([n, l]) => [Number(n), l]));
-  const out: Record<number, string> = {};
-  for (const a of card.asks) {
-    // "I'd go with **C**." said under the question itself, or "(my pick: C)".
-    const own =
-      /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(?:\*\*|__)?([A-Z])\b/.exec(a.text) ??
-      /\b(?:[Mm]y pick|[Rr]ecommended)(?:\s+is\s*|\s*:\s*)(?:\*\*|__)?([A-Z])(?![\w-])/.exec(a.text);
-    if (own && a.options.some((o) => o.letter === own[1])) {
-      out[a.n] = own[1];
-      continue;
-    }
-    // "(recommended)", also with a reason after it: "(recommended; ships now)",
-    // or "*(my pick)*" anywhere in the option.
-    const rec = a.options.find((o) => MARKED.test(optionText(o)) || ENDS_MARKED.test(optionText(o)));
-    if (rec) out[a.n] = rec.letter;
-    // "**B Monday**": the one option written all in bold.
-    const bold = a.options.filter((o) => o.bold);
-    if (!rec && bold.length === 1) out[a.n] = bold[0].letter;
-  }
-  return out;
-}
 
 /** What "Catch me up" sends: a fresh card restating every decision still
  *  open in the thread, so the earlier ones it replaces can be put away. */
@@ -579,7 +568,7 @@ export function onlyAnswers(text: string): boolean {
   const rest = text
     .replace(/^About your reply that starts ".+": [^\n]+$/gm, "")
     .replace(new RegExp(`^\\d{1,2}: ${DECLINE}$`, "gm"), "")
-    .replace(/\b\d{1,2}\s*[A-Za-z]\b/g, "")
+    .replace(/\b\d{1,2}\s*(?:[A-Za-z]|decline)\b/g, "")
     .replace(/\band\b|[,.;&\s]/gi, "");
   return !rest && text.trim() !== "";
 }

@@ -103,7 +103,7 @@ export function useDecisions(entries: Entry[], thread: string, draft: string, se
   // session, so what you put away is kept per session.
   const [dismissed, setDismissed] = useState<ReadonlySet<number>>(() => putAwayIn(thread));
   const undecided = useMemo(() => openDecisions(entries, latest, chat).filter((d) => !dismissed.has(d.entry)), [entries, latest, dismissed, chat]);
-  const dismiss = (d: Undecided, back = false) => (putAway(thread, d.entry, back), setDismissed(putAwayIn(thread)));
+  const dismiss = (d: Pick<Undecided, "entry">, back = false) => (putAway(thread, d.entry, back), setDismissed(putAwayIn(thread)));
   // Decisions a later reply asks again, and the newest asking of each.
   const revs = useMemo(() => revisions(entries), [entries]);
   return {

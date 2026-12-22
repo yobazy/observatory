@@ -193,7 +193,7 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   // The model's words are kept in what's sent: only the routing skips them.
   const launch = saidLaunch(said, codex);
   const rest = launch?.rest || said;
-  if (THANKS.test(said)) return { to: "nobody", line: "Thanks noted. Nothing to send", quiet: true };
+  if (THANKS.test(said)) return { to: "nobody", line: "Just thanks, so nothing is sent", quiet: true };
   if (answering || ANSWER.test(said) || (asking && YES_NO.test(said))) {
     const mark = asking ? { answers: true as const } : {};
     if ((talking ?? asking) === "lead" && t.lead) return { to: "lead", text: said, ...mark };

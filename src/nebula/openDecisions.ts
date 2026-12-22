@@ -2,7 +2,7 @@
 // told by going through its log, as an answer is only a message of yours
 // ("1 A, 2 B"). Pure, as replycard.ts is, which reads one reply.
 import { revisions, withBefore, withRevisions } from "./askVersions.ts";
-import { answersSaid, answersTo, askedBefore, asksYou, CATCH_UP, readCard, replyQuote, type Ask, type Card } from "./replycard.ts";
+import { answersSaid, answersTo, askedBefore, asksYou, CATCH_UP, offersPick, readCard, replyQuote, type Ask, type Card } from "./replycard.ts";
 
 type Lines = { n: number; kind: string; text: string }[];
 const ABOUT = /^About your reply that starts "(.+)": ([^\n]+)$/gm;
@@ -65,12 +65,18 @@ export function answersGiven(entries: Lines): Record<number, Record<number, stri
       const own = e.text.replace(ABOUT, "").trim();
       const { asks, heard } = card;
       // A message pointing at a reply says which first, then the answers.
-      const said = answersTo(asks, own, !heard && !since.trim());
+      const said = answersTo(asks, own, !heard && !since.trim() ? true : since.includes("?") ? false : "own");
       const got = Object.keys(said).length ? said : answersSaid(own.split(/\n\s*\n/).slice(1).join("\n\n"));
-      const offers = (n: string, l: string) => asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l));
+      const offers = (n: string, l: string) => asks.some((a) => a.n === Number(n) && offersPick(a, l));
       // A letter it doesn't offer is a slip ("2 D", heard for "2 B"), so that one stays open.
       const slip = (n: string, l: string) => l.length === 1 && asks.some((a) => a.n === Number(n) && a.options.length > 0);
-      const its = Object.entries(got).filter(([n, l]) => (offers(n, l) ? !offersOwn(since, own) : !slip(n, l) && !heard && !LETTERED.test(since) && !NUMBERED.test(since)));
+      const its = Object.entries(got).filter(([n, l]) => (offers(n, l) ? !offersOwn(since, own) : asks.some((a) => a.options.length) && !asks.some((a) => a.n === Number(n)) ? false : !slip(n, l) && !heard && !LETTERED.test(since) && !NUMBERED.test(since)));
+      // "2 B" to a card with no 2 is for the newest one before it that has.
+      for (const [n, l] of Object.entries(got)) {
+        if (asks.some((a) => a.n === Number(n)) || !asks.some((a) => a.options.length) || offersOwn(since, own)) continue;
+        const to = [...asked].reverse().find(([k, its]) => k < card!.n && !out[k]?.[Number(n)] && its.some((a) => a.n === Number(n) && offersPick(a, l)));
+        if (to) out[to[0]] = { ...out[to[0]], [n]: l };
+      }
       // Late, it's an answer only when all of it fits.
       if (its.length && (!heard || its.length === Object.keys(got).length)) out[card.n] = { ...out[card.n], ...Object.fromEntries(its) };
       card.heard = true;

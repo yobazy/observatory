@@ -257,9 +257,9 @@
   background: none;
 }
 .is-settled .rd-needs h4,
-.is-settled .rd-chip:is(.is-bad, .is-wait),
+.is-settled .rd-chip.is-wait.is-asks,
 /* "Two choices are yours", once one is made. */
-.is-part .rd-chip:is(.is-bad, .is-wait) {
+.is-part .rd-chip.is-wait.is-asks {
   display: none;
 }
 /* What it says goes over the foot, not over the box you're typing in. */
@@ -312,4 +312,29 @@
 .chat-more {
   margin-top: 6px;
   font-size: 12px;
+}
+.chat-back {
+  align-self: flex-start;
+  margin: 6px 0 0 40px;
+  font-size: 12px;
+}
+/* Ink enough for small words by day. */
+:root[data-mode="light"] .talk :is(.rd-needs h4, .chat-head .link-btn) {
+  color: color-mix(in srgb, var(--st-waiting) 82%, var(--text));
+}
+/* A low window: what an option does follows its name, so the question stays in view. */
+@media (max-height: 760px) {
+  .talk .rd-pick-text {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 10px;
+    align-items: baseline;
+  }
+  .talk .rd-needs .rd-pick {
+    padding-block: 6px;
+  }
+  .talk .rd-needs {
+    gap: 10px;
+    padding-block: 10px 12px;
+  }
 }

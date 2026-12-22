@@ -168,3 +168,24 @@ test('an ordinary yes or no is not an answer, and slips and corrections are read
   assert.deepEqual(said('I think 1 A'), { 1: 'A' });
   assert.deepEqual(said('1 A, 2 D'), { 1: 'A' });
 });
+
+test('a doubt about one decision leaves the others answered, and a take-back is no answer', () => {
+  const said = (text, ask = ASK) => answersGiven(log(['claude', ask], ['you', text]))[0] ?? {};
+  // Tapped 1 A, with a note about the other.
+  for (const text of ['1 A. 2 B sounds risky, why?', '1 A. 2 B sounds risky', '1 A, 2 B sounds risky, why?']) assert.deepEqual(said(text), { 1: 'A' }, text);
+  for (const text of ['1 A, 2 B are both risky', '1 A, never mind', '1 A, actually leave it', "1 A, I don't like it", '1 A, not sure', '2 a.m. is when the backup runs']) assert.deepEqual(said(text), {}, text);
+  for (const text of ['Number 1, option A. Number 2, option B.', 'I would go with 1 A and 2 B', 'definitely 1 A, 2 B', '1 A, 2 B sounds good', '1 A. 2 B. Is that safe?']) assert.deepEqual(said(text), { 1: 'A', 2: 'B' }, text);
+  assert.deepEqual(said('1 decline, 2 A'), { 1: 'decline', 2: 'A' });
+  assert.deepEqual(said('1 A, leave it running overnight'), { 1: 'A' });
+});
+
+test('"2 B" to a card with no 2 answers the one before it that has', () => {
+  const one = 'Morning.\n\n**Needs you**\n1. Ship?  A Yes, ship it · B No';
+  const e = log(['claude', ASK], ['you', 'what else?'], ['claude', one], ['you', '2 B']);
+  assert.deepEqual(answersGiven(e), { 0: { 2: 'B' } });
+  assert.deepEqual(answersGiven(log(['claude', ASK], ['claude', one], ['you', '1 A, 2 B'])), { 0: { 2: 'B' }, 1: { 1: 'A' } });
+  const talked = log(['claude', one], ['you', 'how long?'], ['claude', 'An hour.'], ['you', 'yes, ship it']);
+  assert.deepEqual(answersGiven(talked)[0], { 1: 'A' });
+  assert.deepEqual(answersGiven(log(['claude', one], ['you', 'how long?'], ['claude', 'An hour. Want a reminder?'], ['you', 'yes, ship it']))[0] ?? {}, {});
+  assert.deepEqual(answersGiven(log(['claude', one], ['you', 'how long?'], ['claude', 'An hour.'], ['you', 'yes please']))[0] ?? {}, {});
+});
