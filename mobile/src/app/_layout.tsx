@@ -10,6 +10,7 @@ import { useAutocleanNote } from "@/nebula/autocleanNote";
 import { boot } from "@/nebula/boot";
 import { Toast } from "@/components/Toast";
 import { ThreadSettings } from "@/components/ThreadSettings";
+import { BugReport } from "@/components/BugReport";
 import { useMetricsNav } from "@/metrics/phone";
 import { useStatusHaptics } from "@/lib/motion";
 import { C, isLight } from "@/theme";
@@ -66,6 +67,8 @@ export default function Layout() {
             <Stack.Screen name="new" dangerouslySingular options={{ title: "New task", presentation: "modal" }} />
           </Stack>
           <ThreadSettings />
+          {/* A screenshot, or Settings › Report a bug: the report sheet. */}
+          <BugReport />
           <Toast />
         </View>
       </ThemeProvider>

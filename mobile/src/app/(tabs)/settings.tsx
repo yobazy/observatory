@@ -9,7 +9,7 @@
 // and projects (S95: Every thread and each project's page), Assistant (S97:
 // the machine it lives on, or off), and App
 // (its version, what it's running, Check for updates, and the workflow
-// metrics, S79; Celebrations, S82), and Appearance (the desktop's themes). A machine on an older Observatory says
+// metrics, S79; Celebrations, S82; Report a bug, BugReport.tsx), and Appearance (the desktop's themes). A machine on an older Observatory says
 // so on its row, with how to update it (olderServer.ts). (The edit sheet waits for the menu's to
 // close: iOS shows one modal at a time.) Calm-down round 1: rows as iOS
 // Settings draws them, each with a small coloured tile (icons/), what
@@ -27,6 +27,7 @@ import { hostsChanged } from "@/nebula/boot";
 import { useApp } from "@/nebula/store";
 import { Sheet } from "@/components/Sheet";
 import { AppUpdate } from "@/components/AppUpdate";
+import { reportBug } from "@/components/BugReport";
 import { MetricsSetting } from "@/components/MetricsSetting";
 import { CelebrationsSetting } from "@/components/CelebrationsSetting";
 import { UsageRow } from "@/components/UsageLine";
@@ -181,6 +182,9 @@ export default function Hosts() {
         <MetricsSetting />
         <IconLine />
         <CelebrationsSetting />
+        <IconLine />
+        {/* As a screenshot does, without one: a bug thread in observatory. */}
+        <IconRow icon="bug" tint={TINT.red} label="Report a bug" onPress={reportBug} />
       </Section>
 
       <Sheet
