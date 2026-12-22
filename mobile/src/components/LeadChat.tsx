@@ -47,7 +47,7 @@ import { Mic, useDictation } from "./Mic";
 import { Breathe } from "./Motion";
 import { OfflineBar } from "./OfflineBar";
 import { Sheet } from "./Sheet";
-import { useKeyboardUp } from "@/lib/keyboard";
+import { useHeaderOffset, useKeyboardUp } from "@/lib/keyboard";
 import { C, R, TAP } from "@/theme";
 // S80: a lead's reply written as a card, its decisions answered with taps.
 import { useThreadCards } from "@/nebula/useCards";
@@ -86,6 +86,7 @@ export function LeadChat({
   const worktrees = useApp((s) => liveOf(s, hostId).world.worktrees);
   const up = useApp((s) => liveOf(s, hostId).socket === "up");
   const insets = useSafeAreaInsets();
+  const headerOffset = useHeaderOffset();
   // The reply bar drops the home indicator's room while it sits on the keyboard.
   const keyboard = useKeyboardUp();
   const t = useTranscript(hostId, agent);
@@ -335,7 +336,7 @@ export function LeadChat({
   return (
     <MediaHost.Provider value={media}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} // The header above it, which a tab hasn't.
-      keyboardVerticalOffset={Platform.OS === "ios" && bare !== "tab" ? 100 : 0}>
+      keyboardVerticalOffset={bare === "tab" ? 0 : headerOffset}>
       {bare ? (
         <View style={[styles.bareHead, { paddingTop: bare === "tab" ? insets.top + 6 : 4 }]}>
           {headerTitle()}
