@@ -15,6 +15,7 @@ import { subagentsRunning, turnStart } from "../../nebula/subagents";
 import { setCheckIn, useCheckIn } from "../../nebula/checkinRunner";
 import { useLanded } from "../../nebula/prwatch";
 import { answerText, pointerText, readCard, replyQuote, turnsOf } from "../../nebula/replycard";
+import { withoutAdded } from "../../nebula/addedLines";
 import { messageQuote, quotedText } from "../../nebula/messageQuote";
 import { readAt, readPlan } from "../../nebula/readmark";
 import { readingAt } from "../../nebula/readingPosition";
@@ -343,7 +344,7 @@ export function Reader({
     toggleCheckIn: () => setCheckIn(agent.id, !checkIn.on),
     saveNote: (text: string) => void saveNote(agent, text),
     point: (e: Entry) => void point(e),
-    quote: (e: Entry) => quote(e.n, messageQuote(e.text), e.kind === "you"),
+    quote: (e: Entry) => quote(e.n, messageQuote(e.kind === "you" ? withoutAdded(e.text) : e.text), e.kind === "you"),
     toggleTurn: (prompt: number, open: boolean) => setTurnOpen((was) => ({ ...was, [prompt]: open })),
     openAgent: sheets.open,
   });

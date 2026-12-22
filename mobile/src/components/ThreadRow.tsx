@@ -7,6 +7,7 @@
 import { stageLine, type OfItem } from "@shared/nebula/hostItems";
 import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { relativeTime } from "@shared/nebula/age";
 import type { ThreadRow as Row } from "@/nebula/home";
 import { statusWord } from "@/nebula/home";
@@ -44,7 +45,7 @@ export const ThreadRow = memo(function ThreadRow({
   const stage = of?.fromReview && agent.status === "needs_feedback" ? "Its review is waiting on you" : of?.stage ? stageLine(of.stage) : null;
   const sending = useSendMark(hostId, agent.id);
   const delivery = sending === "failed" ? "Not sent" : sending === "held" ? "Queued" : sending ? "Sending" : "";
-  const last = why ? null : agent.recent_prompts[agent.recent_prompts.length - 1]?.text.replace(/\s+/g, " ").trim();
+  const last = why ? null : withoutAddedLine((agent.recent_prompts[agent.recent_prompts.length - 1]?.text ?? "").replace(/\s+/g, " ").trim());
   const where = [showProject ? project?.name : null, worktree && !worktree.is_main ? worktree.branch : null].filter(Boolean).join(" · ");
   return (
     <Pressable
