@@ -169,6 +169,12 @@
 .prp-body > :first-child {
   margin-top: 0;
 }
+/* A link that goes nowhere here (strangerHtml.ts) is only its words. */
+.prp-body.rd-md a:not([href]) {
+  color: inherit;
+  text-decoration: none;
+  cursor: text;
+}
 .prp-body summary {
   cursor: pointer;
 }

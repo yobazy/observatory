@@ -9,9 +9,10 @@ import { textCache } from "../../nebula/textCache";
 
 const RULES = {
   USE_PROFILES: { html: true },
-  FORBID_TAGS: ["style", "video", "audio", "source", "track", "picture", "form", "button", "select", "textarea", "dialog"],
-  FORBID_ATTR: ["style", "id", "name", "srcset", "background", "poster", "popover", "popovertarget"],
+  FORBID_TAGS: ["style", "video", "audio", "source", "track", "picture", "form", "button", "select", "textarea", "dialog", "label", "map", "area"],
+  FORBID_ATTR: ["style", "id", "name", "srcset", "background", "poster", "popover", "popovertarget", "for", "role", "usemap", "tabindex", "accesskey", "autofocus", "contenteditable"],
   ALLOW_DATA_ATTR: false,
+  ALLOW_ARIA_ATTR: false,
 };
 
 const make = textCache((md) => {
@@ -31,6 +32,9 @@ const make = textCache((md) => {
       img.replaceWith(a);
     }
   }
+  // Only a link to the web or a mail address is one to click: an empty one
+  // would reload the app, and a path could open any file here under another name.
+  for (const a of body.querySelectorAll("a")) if (!/^(https?:\/\/|mailto:)/i.test(a.getAttribute("href") ?? "")) a.removeAttribute("href");
   // Only a task list's ticks.
   for (const i of body.querySelectorAll("input")) if (i.getAttribute("type") !== "checkbox") i.remove();
   for (const el of body.querySelectorAll("[class]")) {
