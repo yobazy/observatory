@@ -53,7 +53,7 @@ export function gatedBy(file, text) {
   const dir = path.posix.dirname(file);
   const stem = path.posix.basename(file, ".rs");
   const inside = ["mod", "lib", "main"].includes(stem) ? dir : path.posix.join(dir, stem);
-  for (const [, above, name] of text.matchAll(/((?:(?:#\[[^\]]*\]|\/\/[^\n]*\n|\/\*[^]*?\*\/)\s*)+)(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/g)) {
+  for (const [, above, name] of text.matchAll(/((?:(?:#\[[^\]]*\]|\/\/[^\n]*\n|\/\*(?:(?!\*\/)[^])*\*\/)\s*)+)(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/g)) {
     if (!/\btarget_|\bwindows\b|macos/.test(above)) continue;
     for (const [, at] of above.matchAll(/\bpath\s*=\s*"([^"]+)"/g)) out.push(path.posix.join(dir, at));
     out.push(`${inside}/${name}.rs`, `${inside}/${name}/`);

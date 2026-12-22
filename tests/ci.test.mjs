@@ -76,6 +76,10 @@ test('a file only a Mac compiles is known by the `mod` line that says so', () =>
     '#[cfg_attr(target_os = "macos", path = "mac.rs")]\n',
   ])
     assert.deepEqual(gatedBy('src-tauri/src/lib.rs', `mod git;\n${above}pub mod imp;\n`), found, above);
+  // Comments with no `mod` under them are passed over, not gone through every way they could be split.
+  const at = performance.now();
+  assert.deepEqual(gatedBy('src-tauri/src/lib.rs', '/* a */\n'.repeat(200) + '// b\n'.repeat(200) + '#[c]\n'.repeat(200)), []);
+  assert.ok(performance.now() - at < 2000);
   const gates = ['src-tauri/src/dock/'];
   assert.deepEqual(scope(['src-tauri/src/git.rs', 'src-tauri/src/dock/tile.rs'], () => plain, gates), { rust: 'src-tauri/src/git.rs', macos: 'src-tauri/src/dock/tile.rs' });
 });
