@@ -158,3 +158,13 @@ test('an answer with a question after it, or a second thought, is read as meant'
   // After something newer was said, a "yes" is to that.
   assert.deepEqual(answersGiven(log(['claude', yesNo], ['claude', 'Shall I tidy the branch too?'], ['you', 'yes']))[0] ?? {}, {});
 });
+
+test('an ordinary yes or no is not an answer, and slips and corrections are read right', () => {
+  const said = (text, ask = ASK) => answersGiven(log(['claude', ask], ['you', text]))[0] ?? {};
+  const deploy = 'Ready.\n\n**Needs you**\n\n1. Deploy storefront tonight?  A Yes, deploy it · B No, hold it';
+  for (const text of ['No, tell me about the invoices first', 'Yes, I saw that', "No, that's wrong", 'Yes. What changed since?', 'no idea']) assert.deepEqual(said(text, deploy), {}, text);
+  for (const [text, l] of [['yes', 'A'], ['Yes please', 'A'], ['yes, deploy it', 'A'], ['No, hold it.', 'B'], ['no thanks', 'B']]) assert.deepEqual(said(text, deploy), { 1: l }, text);
+  for (const text of ['Great, 1 A and 2 B', 'Thanks. 1 A, 2 B', '1 A & 2 B', '1 A / 2 B', 'option A for 1 and B for 2', 'for 1 A, for 2 B', "1 A, let's do 2 B", '1 A, 2 A, no, make that 2 B']) assert.deepEqual(said(text), { 1: 'A', 2: 'B' }, text);
+  assert.deepEqual(said('I think 1 A'), { 1: 'A' });
+  assert.deepEqual(said('1 A, 2 D'), { 1: 'A' });
+});

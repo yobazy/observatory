@@ -299,3 +299,17 @@
   color: var(--muted);
   opacity: 1;
 }
+.rd-was {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.chat-long {
+  max-height: 15.5em;
+  overflow: hidden;
+}
+.chat-more {
+  margin-top: 6px;
+  font-size: 12px;
+}

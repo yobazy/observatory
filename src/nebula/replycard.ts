@@ -405,7 +405,10 @@ export function answersSaid(text: string): Record<number, string> {
 const SPOKEN = ["one", "two", "three", "four", "five", "six"];
 
 /** "Ok, 1 A", "let's go with 1 A", "actually, 1 B": said before the answers, and no part of them. */
-const OPENER = /^\s*(?:(?:(?:please|ok|okay|yes|yeah|yep|no|sure|alright|so|um|uh|actually|sorry|wait|(?:let'?s |i'?d |i'?ll |i )?(?:go with|go for|do|pick|take|choose))\b[,.!]?\s+)){0,4}/i;
+const OPENER = /^\s*(?:(?:(?:please|ok|okay|yes|yeah|yep|no|sure|alright|so|um|uh|actually|sorry|wait|great|good|perfect|cool|thanks|thank you|i think|make (?:that|it)|(?:let'?s |i'?d |i'?ll |i )?(?:go with|go for|do|pick|take|choose))\b[,.!]?\s+)){0,5}/i;
+
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) ?? [];
+const optionWords = (o: Option) => `${o.label} ${o.detail ?? ""}`;
 
 /** What goes on after one answer, and doesn't question it: "1 A but only the EU". */
 const GOES_ON = /^(?:$|[.!]\s*|[,;]\s+(?!or\b)|(?:[-–—]|but|and|with|only|just|for|then|please|because|since|if|when|unless|except|instead|thanks|sounds good|looks good|is fine|works)(?![\w'’]))/i;
@@ -422,10 +425,14 @@ function loneAnswer(asks: readonly Ask[], text: string, words: boolean): { picks
     .replace(/^(?:both|all(?: of them)?)\s+([a-z])(?![\w'’])/i, "$1 for both");
   if (said.includes("?")) return null;
   const choices = asks.filter((a) => a.options.length);
-  // "Yes, merge it", on the one decision there is, with a Yes and a No.
-  const yes = words && choices.length === 1 ? /^\s*(yes|yeah|yep|no|nope)\b\s*(?=$|[.!,](?!\s*(?:but|or|if|wait|not|what|why|how|when|who)\b))/i.exec(text) : null;
+  // "Yes" to the one decision there is, with a Yes and a No, alone or in its
+  // own words ("yes, merge it"). "Yes, I saw that" isn't about it.
+  const yes = words && choices.length === 1 ? /^\s*(yes|yeah|yep|no|nope)\b([\s\S]*)$/i.exec(text) : null;
   const meant = yes && choices[0].options.filter((o) => (/^y/i.test(yes[1]) ? /^\W*yes\b/i : /^\W*no\b/i).test(o.label));
-  if (meant?.length === 1) return { picks: { [choices[0].n]: meant[0].letter }, rest: text.slice(yes![0].length).replace(/^[.!,\s]+/, "").trim() };
+  if (yes && meant?.length === 1) {
+    const own = new Set([...wordsOf(`${choices[0].text} ${optionWords(meant[0])}`), "please", "thanks", "thank", "you", "go", "ahead", "do", "it", "that"]);
+    if (wordsOf(yes[2]).every((w) => own.has(w))) return { picks: { [choices[0].n]: meant[0].letter }, rest: "" };
+  }
   const numbered = new RegExp(`^(?:number\\s+|#)?(\\d+|${SPOKEN.join("|")})[ \\t]*(?:[:.)][ \\t]*|is\\s+)?([A-Za-z])(?![\\w'’/-])\\s*`, "i").exec(said);
   const bare = numbered ? null : /^(?:option\s+)?([A-Za-z])(?![\w'’/-])\s*/i.exec(said);
   const m = numbered ?? bare;
@@ -447,7 +454,7 @@ export function answersTo(asks: readonly Ask[], text: string, words = false): Re
 }
 
 /** "A for 1, B for 2", and nothing else. */
-const LETTER_FIRST = /^\s*(?:please\s+)?(?:[a-z]\s+for\s+(?:\d+|one|two|three|four|five|six)\b[\s,.;&]*(?:and\s+)?){1,12}$/i;
+const LETTER_FIRST = /^\s*(?:please\s+)?(?:(?:option\s+)?[a-z]\s+for\s+(?:\d+|one|two|three|four|five|six)\b[\s,.;&]*(?:and\s+)?){1,12}$/i;
 /** "No wait," before a second answer. */
 const SECOND_THOUGHT = /^[\s,.;–—-]*(?:(?:oh|no|wait|actually|sorry|i mean|scratch that)\b[\s,.;–—-]*)+/i;
 /** A question that asks for work, after the answers: they still count. */
@@ -457,14 +464,22 @@ const ASKS_WORK = /^[\s,;]*(?:(?:and|also|then|but)\s+)*(?:can|could|will|would)
 function leadingAnswers(text: string): { picks: Record<number, string>; rest: string } {
   // "1 A, 2 B", and the ways dictation writes it: "1a 2b", "1: A and 2: B", "one a, two b".
   // Read one pair at a time, so a long message can't make it backtrack.
-  const pair = /\s*(?:[,;.]\s*)?(?:(?:and|then)\s+)*(?:number\s+|#)?(\d+|one|two|three|four|five|six)[ \t]*(?:[:.),][ \t]*|is\s+)?([a-z])(?![a-z]|\.[a-z])/iy;
-  const swapped = LETTER_FIRST.test(text) ? text.replace(/([a-z])\s+for\s+(\d+|one|two|three|four|five|six)\b/gi, "$2 $1") : text;
+  const pair = /\s*(?:[,;.&/+]\s*)?(?:(?:and|then|also|for)\s+)*(?:number\s+|#)?(\d+|one|two|three|four|five|six)[ \t]*(?:[:.),][ \t]*|is\s+)?([a-z])(?![a-z]|\.[a-z])/iy;
+  const swapped = LETTER_FIRST.test(text) ? text.replace(/(?:option\s+)?\b([a-z])\s+for\s+(\d+|one|two|three|four|five|six)\b/gi, "$2 $1") : text;
   if (swapped !== text) return leadingAnswers(swapped);
   const out: Record<number, string> = {};
   let at = OPENER.exec(text)?.[0].length ?? 0;
   let count = 0;
-  for (let m: RegExpExecArray | null; ((pair.lastIndex = at), (m = pair.exec(text))); at = pair.lastIndex, count++)
+  const next = (from: number) => ((pair.lastIndex = from), pair.exec(text));
+  for (;;) {
+    // "…, no, make that 2 B": what opens an answer can come between two.
+    const gap = count ? at + /^[\s,;.]*/.exec(text.slice(at))![0].length : at;
+    const m = next(at) ?? (count ? next(gap + OPENER.exec(text.slice(gap))![0].length) : null);
+    if (!m) break;
     out[Number(m[1]) || SPOKEN.indexOf(m[1].toLowerCase()) + 1] = m[2].toUpperCase();
+    at = pair.lastIndex;
+    count++;
+  }
   // Two answers or more can run into whatever else you said; one alone needs
   // punctuation or the end after it, so "3D printing" isn't an answer.
   const rest = text.slice(at);

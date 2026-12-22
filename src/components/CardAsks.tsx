@@ -185,6 +185,7 @@ export function AskRow({
                   <span className="rd-pick-label">
                     <span dangerouslySetInnerHTML={{ __html: said(o.label) }} />
                     {bare && def === o.letter && <small>lead's pick</small>}
+                    {live && was === o.letter && <small className="rd-was">your answer</small>}
                   </span>
                   {o.detail && <span className="rd-pick-detail" dangerouslySetInnerHTML={{ __html: said(o.detail) }} />}
                 </span>
@@ -214,20 +215,6 @@ export function AskRow({
           })}
         </div>
       )}
-      {onChange && (
-        <button
-          type="button"
-          className="link-btn rd-change"
-          onClick={(e) => {
-            const row = e.currentTarget.closest(".rd-q");
-            onChange();
-            // Its options are back: the keys are on them.
-            if (!live) requestAnimationFrame(() => row?.querySelector<HTMLElement>("[role=radio][tabindex='0'], [role=radio]:not([tabindex])")?.focus({ preventScroll: true }));
-          }}
-        >
-          {live ? `Keep ${was && was.length === 1 ? was : "my answer"}` : "Change"}
-        </button>
-      )}
       {a.options.length > 0 && (live || written || declined) && (
         <span className="rd-opts">
           {(live || written) && <OtherAnswer value={written} live={live} sent={sent} onSet={(v) => onPick(a.n, v)} />}
@@ -243,6 +230,20 @@ export function AskRow({
             </button>
           )}
         </span>
+      )}
+      {onChange && (
+        <button
+          type="button"
+          className="link-btn rd-change"
+          onClick={(e) => {
+            const row = e.currentTarget.closest(".rd-q");
+            onChange();
+            // Its options are back: the keys are on them.
+            if (!live) requestAnimationFrame(() => row?.querySelector<HTMLElement>("[role=radio][tabindex='0'], [role=radio]:not([tabindex])")?.focus({ preventScroll: true }));
+          }}
+        >
+          {live ? `Keep ${was && was.length === 1 ? was : "my answer"}` : "Change"}
+        </button>
       )}
     </div>
   );

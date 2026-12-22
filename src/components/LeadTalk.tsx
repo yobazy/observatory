@@ -37,6 +37,7 @@ import { LeadHead, LeadPrompt } from "./LeadHead";
 import { NO_TAPS, OfflineCard, OpenDecisions, PasteChips, ReadError, ReplyBox, SentBody, useDecisions, useDraft, useNow, usePasteBox, useSendGate, useTranscriptRead, Where } from "./reader";
 import { Attached } from "./ReaderAttach";
 import { StopButton } from "./ReaderArrival";
+import { LongWords } from "./LongWords";
 import { useChanging } from "./useChanging";
 import { useInView } from "./useInView";
 import { useScreenAsk } from "./useScreenAsk";
@@ -53,6 +54,7 @@ function inOrder<T>(thread: string, go: () => Promise<T>): Promise<T> {
   return next;
 }
 
+const clip = (s: string, n = 32) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const without = (picks: Record<number, string>, n: number) => Object.fromEntries(Object.entries(picks).filter(([k]) => Number(k) !== n));
 
 /** What to ask first, in an empty chat. */
@@ -256,8 +258,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   };
   const blocked = gate.blocked;
   const busy = useRef(false);
-  /** Where in line the queued message being edited was; -1 for none. */
-  const editedFrom = useRef(-1);
+  /** The queued message being edited, and what goes back if you don't. */
+  const edited = useRef<{ text: string; was: number; draft: string } | null>(null);
   const send = async (given?: string) => {
     const words = (given ?? named()).trim();
     if (!words || blocked || busy.current) return;
@@ -277,8 +279,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       busy.current = false;
       return flash(MISSING, 6000);
     }
-    const place = editedFrom.current;
-    editedFrom.current = -1;
+    const place = edited.current?.was ?? -1;
+    edited.current = null;
     const before = { changing: changing.list, draft: d.draft, back, tapped: dec.tapped, pastes: pastes.take() };
     const answers = readerAnswer(dec.latestCard, dec.picks, drafted, earlier);
     const mine: OnItsWay = { text: words, after: lastN, at: Date.now() };
@@ -318,6 +320,10 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const its = (getState().queue[agent.id] ?? []).filter((x) => splitHeld(x.text).words.trim() === words).pop();
     if (its && was >= 0) moveInQueue(agent.id, its.id, was);
   };
+  const requeue = (words: string, was: number) =>
+    void inOrder(agent.id, () => sayToLead(agent, words))
+      .then(() => inPlace(words, was))
+      .catch(() => d.setDraft([draftFor(agent.id), words].filter((x) => x.trim()).join("\n")));
   // Taken back off the queue, with what was held for it held again.
   const takeBack = (q: Queued, edit: boolean) => {
     const lines = splitHeld((line ?? []).find((x) => x.id === q.id)?.text ?? "").lines;
@@ -326,8 +332,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     setPending((s) => s.filter((m) => m.text !== q.text));
     if (!assistant) void holdLines(agent.id, lines);
     box.current?.focus();
-    if (!edit) return flash("Removed your queued message", 8000, { label: "Undo", run: () => void inOrder(agent.id, () => sayToLead(agent, q.text)).then(() => inPlace(q.text, was)).catch(() => d.setDraft([draftFor(agent.id), q.text].filter((x) => x.trim()).join("\n"))) });
-    editedFrom.current = was;
+    if (!edit) return flash("Removed your queued message", 8000, { label: "Undo", run: () => (box.current?.focus(), requeue(q.text, was)) });
+    edited.current = { text: q.text, was, draft: d.draft };
     // Its answers go back to being picks, on their cards.
     const { back: picked, rest } = takeLines(q.text, new Map([...earlier, ...(dec.latest >= 0 ? [{ entry: dec.latest, quote: quoteOf(talk, dec.latest) ?? "" }] : []), ...dec.undecided].map((o) => [o.quote, o.entry])));
     const { [dec.latest]: here, ...others } = picked;
@@ -338,11 +344,15 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>, picking: boolean) => {
     if (picking || e.nativeEvent.isComposing) return;
-    if (e.key === "Escape" && (pastes.peek || answeringQ || behindIt || changing.list.length > 0 || answerText(dec.picks, ""))) {
+    if (e.key === "Escape" && (pastes.peek || edited.current || answeringQ || behindIt || changing.list.length > 0 || answerText(dec.picks, ""))) {
       e.preventDefault();
       e.stopPropagation();
-      if (pastes.peek) pastes.closePeek();
-      else (dec.setTapped(NO_TAPS), setBack({}), changing.clear(), setAnsweringQ(null));
+      if (pastes.peek) return pastes.closePeek();
+      // The message you were editing goes back as it was.
+      const was = edited.current;
+      edited.current = null;
+      if (was) (d.setDraft(was.draft), requeue(was.text, was.was));
+      (dec.setTapped(NO_TAPS), setBack({}), changing.clear(), setAnsweringQ(null));
     } else if (e.key === "ArrowUp" && !d.draft && !e.shiftKey && !e.metaKey && !e.altKey) {
       // Up to the newest decision, whose arrows and letters pick.
       const first = [...(log.current?.querySelectorAll<HTMLElement>(`[data-n="${dec.latest >= 0 ? dec.latest : earlier[earlier.length - 1]?.entry}"] .rd-pick:not(:disabled)`) ?? [])].find((x) => x.tabIndex === 0);
@@ -361,7 +371,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const above = unpicked > 0 && !(lastItem?.kind === "pet" && lastItem.n === dec.latest);
   const waits = activity === "prompt" || unpicked > 0 || asking >= 0 || earlier.length > 0;
   const status: AvatarStatus = waits ? "calling" : working ? "working" : "idle";
-  const tapped = [answerText(dec.picks, ""), ...answerable.map((o) => o.entry).flatMap((n) => (answerText(pickedBack[n] ?? {}, "") ? [`${answerText(pickedBack[n], "").replace(/\n/g, ", ")}, earlier`] : []))].filter(Boolean).join(" · ");
+  const tapped = [answerText(dec.picks, ""), ...answerable.flatMap(({ entry: n, quote }) => (answerText(pickedBack[n] ?? {}, "") ? [`${answerText(pickedBack[n], "").replace(/\n/g, ", ")}, ${answerable.length > 1 ? `on “${clip(quote)}”` : "earlier"}`] : []))].filter(Boolean).join(" · ");
   const placeholder = blocked
     ? blocked
     : answeringQ && asking >= 0
@@ -436,7 +446,9 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           {going.map((m) => (
             <div key={m.at} className="chat-say is-me is-sending">
               <div className="chat-bubble">
-                <SentBody text={saidShort(m.text)} from={agent.id} />
+                <LongWords>
+                  <SentBody text={saidShort(m.text)} from={agent.id} />
+                </LongWords>
               </div>
             </div>
           ))}
@@ -445,7 +457,9 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           {queue.map((q, i) => (
             <div key={q.id} className="chat-say is-me is-queued">
               <div className="chat-bubble">
-                <SentBody text={saidShort(q.text)} from={agent.id} />
+                <LongWords>
+                  <SentBody text={saidShort(q.text)} from={agent.id} />
+                </LongWords>
               </div>
               <p className="talk-queued" role="status">
                 {q.sending ? "Sending…" : i === queue.length - 1 ? (queue.length > 1 ? sendsWhen.replace("It sends", "They send").replace("It goes", "They go") : sendsWhen) : null}
@@ -503,7 +517,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
             onDismiss={(u) => {
               dec.dismiss(u);
               box.current?.focus({ preventScroll: true });
-              flash("Put those decisions away", 8000, { label: "Undo", run: () => dec.dismiss(u, true) });
+              flash("Put those decisions away", 8000, { label: "Undo", run: () => (dec.dismiss(u, true), box.current?.focus()) });
             }}
           />
         )}

@@ -68,7 +68,9 @@ export function answersGiven(entries: Lines): Record<number, Record<number, stri
       const said = answersTo(asks, own, !heard && !since.trim());
       const got = Object.keys(said).length ? said : answersSaid(own.split(/\n\s*\n/).slice(1).join("\n\n"));
       const offers = (n: string, l: string) => asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l));
-      const its = Object.entries(got).filter(([n, l]) => (offers(n, l) ? !offersOwn(since, own) : !heard && !LETTERED.test(since) && !NUMBERED.test(since)));
+      // A letter it doesn't offer is a slip ("2 D", heard for "2 B"), so that one stays open.
+      const slip = (n: string, l: string) => l.length === 1 && asks.some((a) => a.n === Number(n) && a.options.length > 0);
+      const its = Object.entries(got).filter(([n, l]) => (offers(n, l) ? !offersOwn(since, own) : !slip(n, l) && !heard && !LETTERED.test(since) && !NUMBERED.test(since)));
       // Late, it's an answer only when all of it fits.
       if (its.length && (!heard || its.length === Object.keys(got).length)) out[card.n] = { ...out[card.n], ...Object.fromEntries(its) };
       card.heard = true;
