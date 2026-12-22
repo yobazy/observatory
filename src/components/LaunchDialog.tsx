@@ -21,7 +21,8 @@ import type { Origin } from "../nebula/lineage";
 import { Scrim } from "./Scrim";
 import { IssueLinked, IssueResults, useIssuePicker } from "./IssueResults";
 import { issueBranch, issuePrompt } from "../nebula/issues";
-import { NotSetUp, PushHint, RunOnOffline, useRunOn } from "./RunOnField";
+import { NotSetUp, PushHint, RunOnOffline, useRunOn, useSettingsOn } from "./RunOnField";
+import { settingsThere } from "../nebula/harnesses";
 import { useFrom } from "./StartFrom";
 import { NewTree, useTaken } from "./launch/NewTree";
 import { recordStack } from "../nebula/stacks";
@@ -109,6 +110,11 @@ export function LaunchDialog({
   const { choices, runProject, worktrees, cantRun } = runOn;
 
   const [settings, setSettings] = useState<Settings>({});
+  const [loaded, setLoaded] = useState(false);
+  // With the agents that are on only where it runs.
+  const there = useSettingsOn(runOn.machine);
+  const runSettings = useMemo(() => settingsThere(settings, there), [settings, there]);
+  const enabled = enabledKinds(runSettings);
   const [presets, setPresets] = useState<AgentPreset[]>([]);
   const [whereRaw, setWhere] = useState(initialWorktree ?? "");
   // A checkout on the machine picked; another machine's falls back to its first.
@@ -118,8 +124,12 @@ export function LaunchDialog({
       : (worktrees[0]?.id ?? NEW_WORKTREE);
   const [branch, setBranch] = useState("");
   const [branchTouched, setBranchTouched] = useState(false);
-  const [kind, setKind] = useState<AgentKind>(seed?.kind ?? "claude");
-  const [kinds, setKinds] = useState<AgentKind[]>([]);
+  const [kindRaw, setKind] = useState<AgentKind>(seed?.kind ?? "claude");
+  const [kindsRaw, setKinds] = useState<AgentKind[]>([]);
+  // One picked for another machine and off on this one falls back to the default.
+  const offHere = (k: AgentKind) => loaded && k !== seed?.kind && k !== defaultKind(settings) && !enabled.includes(k);
+  const kind = offHere(kindRaw) ? defaultKind(settings) : kindRaw;
+  const kinds = kindsRaw.filter((k) => !offHere(k));
   const [copies, setCopies] = useState(1);
   const [preset, setPreset] = useState<string>("");
   // Typed here before and closed unstarted: it's kept for this project.
@@ -159,8 +169,7 @@ export function LaunchDialog({
     void readSettings()
       .then((s) => {
         setSettings(s);
-        // The project now, which quick capture's picker may have changed meanwhile.
-        openOn(now.current, s);
+        setLoaded(true);
       })
       .catch(() => setKinds([seed?.kind ?? "claude"]));
     void readPresets()
@@ -169,6 +178,12 @@ export function LaunchDialog({
     taskBox.current?.focus();
   }, [initialWorktree]);
 
+  // Again once the machine's own agents are read: the last task may have used one.
+  // The project now, which quick capture's picker may have changed meanwhile.
+  useEffect(() => {
+    if (loaded) openOn(now.current, runSettings);
+  }, [loaded, there]);
+
   /** Start where the project's last task did (taskDefaults.ts): its agent,
    *  and a new worktree or not. A duplicate keeps its agent, and a task
    *  opened from a checkout stays in it. */
@@ -176,7 +191,7 @@ export function LaunchDialog({
     const last = p ? lastUsed(repoKey(p.repo_path)) : null;
     const opens = seed?.kind ?? openingKind(last, enabledKinds(s), defaultKind(s));
     // What's been picked in the box already stays picked.
-    if (!hand.current.kind) (setKind(opens), setKinds([opens]));
+    if (!hand.current.kind) (setKind(opens), whereRaw !== FAN_OUT && setKinds([opens]));
     if (!initialWorktree && !hand.current.where) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
   }
 
@@ -226,7 +241,6 @@ export function LaunchDialog({
     taskBox.current?.focus();
   }
 
-  const enabled = enabledKinds(settings);
   const chosenPreset = presets.find((p) => p.name === preset);
   const startKind = chosenPreset?.kind ?? kind;
   const launchPick: Picked = picked.kind === startKind ? picked : {};
@@ -304,7 +318,7 @@ export function LaunchDialog({
           copies,
           baseBranch: start.via === "worktree" ? start.base : null,
           setup: !extras.skipSetup,
-          settings,
+          settings: runSettings,
           issueUrl: issue.linked?.url ?? null,
         });
         step = "agent";
@@ -341,7 +355,7 @@ export function LaunchDialog({
       const agent = await createAgent({
         worktree,
         kind,
-        settings,
+        settings: runSettings,
         prompt,
         preset: chosenPreset,
         launch: { model: launchPick.model, effort: launchPick.effort },
@@ -434,7 +448,7 @@ export function LaunchDialog({
               onChange={(e) => {
                 setPickedProject(e.target.value);
                 runOn.pick(undefined);
-                openOn(state.projects[e.target.value], settings);
+                openOn(state.projects[e.target.value], runSettings);
               }}
               aria-label="Project"
             >
@@ -501,7 +515,7 @@ export function LaunchDialog({
             <StartModel
               kind={startKind}
               machine={runOn.machine}
-              settings={settings}
+              settings={runSettings}
               preset={chosenPreset}
               picked={launchPick}
               onPick={(p) => setPicked({ ...p, kind: startKind })}
