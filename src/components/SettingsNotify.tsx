@@ -126,7 +126,7 @@ export function QuietHours() {
             On these nights
           </span>
           <span className="setting-hint">
-            Pick the day each quiet stretch starts. <More>Friday&apos;s runs into Saturday morning.</More>
+            The day each quiet stretch starts. <More>Friday&apos;s runs into Saturday morning.</More>
           </span>
         </div>
         <div className="chips" role="group" aria-labelledby="quiet-days-label">

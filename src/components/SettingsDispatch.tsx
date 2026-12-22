@@ -357,7 +357,7 @@ export function AutomationsSettings() {
             <Where />
           </label>
           <span className="setting-hint">
-            Label prefixes of the launchd jobs Automations shows, with commas between.{" "}
+            Label prefixes of launchd jobs to show, commas between.{" "}
             <More>
               Empty lists every
               job not from Apple, Google, Adobe or Valve. Names come from{" "}
