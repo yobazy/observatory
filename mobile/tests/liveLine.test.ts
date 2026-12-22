@@ -72,6 +72,22 @@ describe("a working thread's live line, read off its terminal", () => {
       line: "Updated src/health.ts with 12 additions",
     });
   });
+
+  // Claude Code 2.x with a plugin's status line, as a pc thread showed it:
+  // the mode line under it says how to interrupt too.
+  const foot = ["─".repeat(33) + " Quick Greeting Hello ─", "❯ ", "─".repeat(56), "  ⚠ workbench: pc ✓ · ctx 69k", "  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ← 2…"];
+
+  it("a mode line that says how to interrupt isn't the spinner, so a plugin's status line isn't what it printed", () => {
+    const printed = ["● Bash(npm test)", "  ⎿  PASS src/plot04.test.ts (5 tests)", ""];
+    expect(readLive([...printed, "* Unraveling… (1m 9s · ↓ 5.4k tokens)", "  ⎿  Tip: Use /btw to ask a side question", "", ...foot])).toEqual({ busy: "Unraveling…", took: "1m 9s", line: "PASS src/plot04.test.ts (5 tests)" });
+    // Between the spinner's frames.
+    expect(readLive([...printed, ...foot])).toEqual({ busy: null, took: null, line: "PASS src/plot04.test.ts (5 tests)" });
+  });
+
+  it("a command that has printed nothing yet has no printed line", () => {
+    expect(readLive(["● Read(src/router.ts)", "  ⎿  Read 40 lines", "", "● Bash(npm test)", "  ⎿  Running…", "", "✻ Testing… (3s)", "", ...foot])).toEqual({ busy: "Testing…", took: "3s", line: null });
+  });
+
   it("a 15-item todo list under the spinner still leaves the spinner and what it printed in reach", () => {
     const todos = Array.from({ length: 15 }, (_, i) => `${i === 0 ? "  ⎿  " : "     "}${i < 4 ? "☒" : "☐"} Step ${i + 1} of the plan`);
     const screen = [

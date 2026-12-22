@@ -24,6 +24,10 @@ export const ARRIVE = { fade: MORPH_MS, seenDelay: SEEN_DELAY_MS, wordStep: WORD
 const EASE = Easing.bezier(0.2, 0, 0, 1);
 /** The room between the pill's dot and its first word. */
 const WORDS_LEFT = 8;
+/** The screen's width the pill's words never take: its own edges, or the
+ *  waiting bubble's too. */
+const PILL_ROOM = 150;
+const BESIDE_ROOM = 120;
 
 /** How far things travel, and whether the dot pulses, read from the shared
  *  arrivalMotion so the phone moves as the desktop does. */
@@ -156,7 +160,7 @@ function Words({ text, out, rise, still, tail, onSize, onGone }: { text: string;
 /** The pill's words, which change in place: the old ones fade out where the
  *  new ones build in, the capsule's width springing to fit each word as it
  *  comes (`tail`, the time, is in once they all are). */
-function PillWords({ text, tail }: { text: string; tail: ReactNode }) {
+function PillWords({ text, tail, room }: { text: string; tail: ReactNode; room: number }) {
   const still = useReduceMotion();
   const { wordRise } = arrivalMoves(still);
   const [groups, setGroups] = useState([{ text, k: 0, out: false, at: Date.now() }]);
@@ -171,7 +175,7 @@ function PillWords({ text, tail }: { text: string; tail: ReactNode }) {
   const fit = (k: number, at: number, ends: number[], whole: number) => {
     if (k !== lastK.current) return;
     timers.current.forEach(clearTimeout);
-    const most = Dimensions.get("window").width - 150;
+    const most = Dimensions.get("window").width - room;
     const to = (shown: number) => Math.min(most, pillWidth(ends, shown, whole, WORDS_LEFT, 0));
     if (still) return width.setValue(to(ends.length));
     const spring = (shown: number) => Animated.spring(width, { toValue: to(shown), ...springConfig(SPRING.omega), useNativeDriver: false }).start();
@@ -230,8 +234,9 @@ export function pillWord(arrival: Arrival, doing: string): string {
  *  project's colour, the phase's word and, past 10 s, the time. A tap opens
  *  the terminal; the last line it printed sits faint under it. While `show`
  *  it's there; once not, it fades where it stood, taking no room, so the
- *  reply coming in doesn't jump. */
-export function ArrivalPill({ show, word, since, hue, printed, onPress }: { show: boolean; word: string; since: number | null; hue: number | null; printed?: string | null; onPress?(): void }) {
+ *  reply coming in doesn't jump. `beside`: the waiting bubble's to its left
+ *  and its dots already say it works, so it's the words alone, no capsule. */
+export function ArrivalPill({ show, word, since, hue, printed, beside, onPress }: { show: boolean; word: string; since: number | null; hue: number | null; printed?: string | null; beside?: boolean; onPress?(): void }) {
   const kept = useRef({ word, since, printed });
   if (show) kept.current = { word, since, printed };
   const o = useRef(new Animated.Value(show ? 1 : 0)).current;
@@ -253,17 +258,18 @@ export function ArrivalPill({ show, word, since, hue, printed, onPress }: { show
       <Animated.View style={[styles.row, { opacity: o }]}>
         <Pressable
           onPress={onPress}
-          style={styles.pill}
+          style={[styles.pill, beside && styles.besidePill]}
+          hitSlop={beside ? 8 : undefined}
           accessibilityRole="button"
           accessibilityLabel={`${p.word}${time ? `, ${time}` : ""}. Open the terminal`}
           accessibilityLiveRegion="polite"
           testID="arrival-pill"
         >
-          <Dot hue={hue} />
-          <PillWords text={p.word} tail={time ? <Text style={styles.time}>· {time}</Text> : null} />
+          {beside ? null : <Dot hue={hue} />}
+          <PillWords text={p.word} room={beside ? BESIDE_ROOM : PILL_ROOM} tail={time ? <Text style={styles.time}>· {time}</Text> : null} />
         </Pressable>
         {p.printed ? (
-          <Text style={styles.printed} numberOfLines={1}>
+          <Text style={[styles.printed, beside && styles.besidePrinted]} numberOfLines={1}>
             {p.printed}
           </Text>
         ) : null}
@@ -286,11 +292,13 @@ function useTicking(on: boolean): number {
 const styles = StyleSheet.create({
   seen: { alignSelf: "flex-end", color: C.faint, fontSize: T.caption, fontWeight: "500", marginTop: -4 },
   seenLeaving: { position: "absolute", right: 0, bottom: -17 },
-  slot: { paddingTop: 14 },
+  slot: { flex: 1, paddingTop: 14 },
   // Leaving: no room of its own, it fades where it stood as the reply comes in.
   leavingSlot: { position: "absolute", top: 0, left: 0, right: 0, paddingTop: 14 },
   row: { alignSelf: "flex-start", maxWidth: "100%", gap: 6 },
   pill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", height: 30, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: C.line, maxWidth: "100%" },
+  besidePill: { height: 44, paddingHorizontal: 0, borderWidth: 0 },
+  besidePrinted: { paddingLeft: WORDS_LEFT, marginTop: -10 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   // The words lay out at their own width inside a clip the capsule's width springs to.
   clip: { alignSelf: "stretch", overflow: "hidden" },

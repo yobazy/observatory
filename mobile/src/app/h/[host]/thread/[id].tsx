@@ -23,6 +23,7 @@ import { useTranscript } from "@/nebula/useTranscript";
 import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { threadActions } from "@/nebula/threadActions";
 import { AskPanel } from "@/components/AskPanel";
+import { useHeaderOffset } from "@/lib/keyboard";
 import { Composer } from "@/components/Composer";
 import { StatusDot } from "@/components/StatusDot";
 import { OfflineBar } from "@/components/OfflineBar";
@@ -94,6 +95,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const up = socket === "up";
   const many = useApp((s) => s.hosts.length > 1);
   const insets = useSafeAreaInsets();
+  const headerOffset = useHeaderOffset();
   const transcript = useTranscript(hostId, agent);
   // What its terminal asks while it's on screen (S78): answered here. Read
   // every 2 s while it works, for the live line too (round 1).
@@ -178,7 +180,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const where = [project?.name, wt && !wt.is_main ? wt.branch : null, many ? host?.name : null].filter(Boolean).join(" · ");
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
       <Stack.Screen
         options={{
           headerTitle: () => (

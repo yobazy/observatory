@@ -157,23 +157,27 @@ export function ThreadChat({
               <Text style={styles.state}>{statusWord(agent.status)}</Text>
             </Fade>
           )}
-          {dots ? (
-            <View style={styles.dots}>
-              <WaitingBubble onSize={(size) => (dotsSize.current = size)} />
-            </View>
-          ) : null}
-          <ArrivalPill
-            show={going}
-            word={pillWord(arrival, doing)}
-            since={arrival.since ?? agent.status_changed_at}
-            hue={hue}
-            printed={printed}
-            onPress={() => {
-              haptic.tap();
-              track("action", "live_line.open", {}, hostId);
-              router.push(terminalHref(hostId, agent.id));
-            }}
-          />
+          {/* The dots and what it's doing are one line, not two. */}
+          <View style={styles.working}>
+            {dots ? (
+              <View style={styles.dots}>
+                <WaitingBubble onSize={(size) => (dotsSize.current = size)} />
+              </View>
+            ) : null}
+            <ArrivalPill
+              show={going}
+              word={pillWord(arrival, doing)}
+              since={arrival.since ?? agent.status_changed_at}
+              hue={hue}
+              printed={printed}
+              beside={dots}
+              onPress={() => {
+                haptic.tap();
+                track("action", "live_line.open", {}, hostId);
+                router.push(terminalHref(hostId, agent.id));
+              }}
+            />
+          </View>
         </GlideRow>
       }
       ListEmptyComponent={transcript === undefined ? <Skeleton rows={4} kind="bubbles" label="Reading" /> : <Text style={styles.state}>Nothing said yet.</Text>}
@@ -210,5 +214,6 @@ const styles = StyleSheet.create({
   gap: { height: 14 },
   row: { gap: 10 },
   state: { color: C.faint, fontSize: 13, marginTop: 12, textAlign: "center" },
+  working: { flexDirection: "row", alignItems: "flex-start", gap: 2 },
   dots: { paddingTop: 14 },
 });
