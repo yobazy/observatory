@@ -341,7 +341,8 @@ function PopoverMenu({
     >
       <div className="menu-scroll" role="none" onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
         {items.map((item, i) => (
-          <div key={item.label} role="none">
+          // By place too: two items can say the same (a thread's messages).
+          <div key={`${i} ${item.label}`} role="none">
             {item.separated && <div className="menu-rule" role="separator" />}
             {row(item, i, i === hover, "data-item", {
               enter: (e) => {

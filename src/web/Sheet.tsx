@@ -176,7 +176,7 @@ export function MenuSheet({ items, label, onClose }: { items: MenuItem[]; label:
   const plain = shown.filter((i) => !i.destructive);
   const risky = shown.filter((i) => i.destructive);
   const row = (item: MenuItem, i: number) => (
-    <div key={item.label} role="none">
+    <div key={`${i} ${item.label}`} role="none">
       {item.separated && i > 0 && <div className="sheet-rule" role="separator" />}
       <SheetRow
         destructive={item.destructive}
