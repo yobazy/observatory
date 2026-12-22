@@ -179,9 +179,7 @@ export function LaunchDialog({
   }, [initialWorktree]);
 
   // The project now, which quick capture's picker may have changed meanwhile.
-  useEffect(() => {
-    if (loaded) openOn(now.current, runSettings);
-  }, [loaded]);
+  useEffect(() => void (loaded && openOn(now.current, runSettings)), [loaded]);
   // Once the machine's own agents are read, the agent alone, which may be one
   // of them; where it starts stays as it is by now.
   useEffect(() => void (loaded && openOn(now.current, runSettings, true)), [there]);
