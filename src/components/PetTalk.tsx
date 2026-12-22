@@ -9,6 +9,7 @@ import type { Asked } from "../nebula/petAsks";
 import { withoutClose } from "../nebula/projectChat";
 import { answerText, readCard } from "../nebula/replycard";
 import { useAppState } from "../nebula/store";
+import { restartAssistant } from "../nebula/assistantSync";
 import { LeadAvatar } from "./LeadAvatar";
 import { Md } from "./reader";
 
@@ -30,6 +31,8 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
   const name = lead ? "The top lead" : "The assistant";
   const card = useMemo(() => (asked.answer ? readCard(asked.answer) : null), [asked.answer]);
   const choices = card?.asks.filter((a) => a.options.length) ?? [];
+  // One you've asked past stays to read; its choices are in the chat.
+  const live = asked.past ? [] : choices;
   const [picks, setPicks] = useState<Record<number, string>>({});
   // The decisions are drawn as buttons, so their list isn't said twice.
   const words = useMemo(() => {
@@ -44,7 +47,7 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
     : !agent || agent.archived
       ? `${name} stopped before it answered.`
       : agent.status === "terminated" || agent.status === "disconnected"
-        ? `${name} isn't running now. Restart it in Settings.`
+        ? `${name} ${agent.status === "terminated" ? "isn't running now" : "was cut off before it finished"}.`
         : agent.status === "needs_feedback"
           ? `${name} is waiting on a choice in its chat.`
           : queue[asked.agentId]?.length
@@ -64,7 +67,7 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
   const picked = answerText(picks, "");
   const title = asked.about ?? asked.text;
   return (
-    <section className="cpet-talk" aria-label={`You asked ${name.toLowerCase()}: ${title}`}>
+    <section className={`cpet-talk${asked.past ? " is-past" : ""}`} aria-label={`You asked ${name.toLowerCase()}: ${title}`}>
       <header>
         <LeadAvatar pet={lead ? petOf(prefs.topLead, null) : ASSISTANT_PET} size={18} />
         <b>{lead ? "Top lead" : "Assistant"}</b>
@@ -85,8 +88,17 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
           ×
         </button>
       </header>
-      {asked.answer ? <Md text={words} className="chat-md cpet-answer" /> : <p className="cpet-wait" role="status">{wait}</p>}
-      {choices.map((a) => (
+      {asked.answer ? <Md text={words} className="chat-md cpet-answer" /> : (
+        <p className="cpet-wait" role="status">
+          {wait}{" "}
+          {!away && !gone && (agent?.status === "terminated" || agent?.status === "disconnected") && (
+            <button type="button" className="link-btn" onClick={() => void restartAssistant(agent.id, name.toLowerCase())}>
+              Restart it
+            </button>
+          )}
+        </p>
+      )}
+      {live.map((a) => (
         <div key={a.n} className="cpet-choices" role="group" aria-label={a.text}>
           <p>{a.text}</p>
           {a.options.map((o) => (
@@ -96,7 +108,7 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
           ))}
         </div>
       ))}
-      {choices.length > 0 && (away || gone) && <p className="cpet-wait">{away ? `${away} can't be reached, so these wait until it's back.` : `${name} stopped, so these can't be answered here.`}</p>}
+      {live.length > 0 && (away || gone) && <p className="cpet-wait">{away ? `${away} can't be reached, so these wait until it's back.` : `${name} stopped, so these can't be answered here.`}</p>}
       {picked && (
         <div className="cpet-choices">
           <button type="button" className="btn btn-sm btn-primary" disabled={busy || !!away || gone} onClick={() => go(picks)}>

@@ -23,13 +23,14 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
     const read = async () => {
       for (const id of new Set(waiting.map((a) => a.agentId))) {
         const agent = agents[id];
-        if (!agent || agent.status === "running") continue;
+        // Mid-turn, or stopped at a prompt on the way: what it said so far isn't the answer.
+        if (!agent || agent.status === "running" || agent.status === "needs_feedback") continue;
         const log = await readLog(agent).catch(() => null);
         if (!log || !live) continue;
         for (const a of waiting) {
           const answer = a.agentId === id ? withoutActions(answerTo(log.entries, a) ?? "").trim() : "";
           if (!answer) continue;
-          setAsks((list) => list.map((x) => (x.at === a.at ? { ...x, answer, answeredAt: Date.now() } : x)));
+          setAsks((list) => list.map((x) => (x.at === a.at ? { ...x, answer, answeredAt: Date.now() } : x)).filter((x) => !x.past || x.agentId !== id));
           say.current({ ...a, answer });
         }
       }
@@ -45,7 +46,7 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
 
   return {
     asks,
-    ask: useCallback((a: Asked) => setAsks((list) => [...list.filter((x) => !x.answer || x.at === a.at), a]), []),
+    ask: useCallback((a: Asked) => setAsks((list) => [...list.filter((x) => !x.past && x.at !== a.at).slice(-2).map((x) => (x.answer ? { ...x, past: true } : x)), a]), []),
     drop: useCallback((at: number) => setAsks((list) => list.filter((a) => a.at !== at)), []),
     seeAll: useCallback(() => setAsks((list) => (list.some((a) => a.answer && !a.seen) ? list.map((a) => (a.answer ? { ...a, seen: true } : a)) : list)), []),
   };

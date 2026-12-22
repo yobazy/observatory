@@ -117,11 +117,11 @@ export type PetRoute =
   /** Several things match, or it needs a second look: ⌘K opens on the words. */
   | { to: "palette"; line: string };
 
-const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|am|was|were|did|has|have you|can|could|should|would|do|does|will|any|anything|tell me|show me|give me|remind me|list|summari[sz]e|catch me up)\b/i;
+const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|am|was|were|did|has|have you|can|could|should|would|do(?= (?:i|we|you|they|the|these|those|any|my|our)\b)|does|will|any|anything|tell me|show me|give me|remind me|list|summari[sz]e|catch me up)\b/i;
 /** "Ask the assistant how it's going": to it, whatever the rest says. */
-const TO_ASSISTANT = /^(?:hey\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?assistant\b/i;
+const TO_ASSISTANT = /^(?:hey\s+|please\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?assistant\b/i;
 /** "Ask the top lead what to do next". */
-const TO_LEAD = /^(?:hey\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?(?:top\s+lead|all[\s-]projects)\b/i;
+const TO_LEAD = /^(?:hey\s+|please\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?(?:top\s+lead\b|all[\s-]projects\b|lead(?=\s+(?:to|what|how|if|why|about|that|when)\b|[\s.,:]*$))/i;
 /** Work asked for as a question: "can you fix the login in storefront". */
 const REQUEST = /^(?:can|could|would|will) you\b(?!\s+(?:please\s+)?(?:tell|say|show|explain|check|remind|list|summari[sz]e)\b)/i;
 const IDEA = /^(what if|how about|what about|(an?\s+)?idea\b)/i;
@@ -159,7 +159,7 @@ function inProject(text: string, projects: QuickTargets["projects"], lead = fals
  *  you say next is to them, unless it names an agent to do it. */
 export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null, codex: readonly CodexModel[] = [], talking: "assistant" | "lead" | null = null): PetRoute {
   const ask = (words: string): PetRoute | null => (t.away ? { to: "away", machine: t.away } : t.assistant ? { to: "assistant", text: words } : null);
-  const nobody = (): PetRoute => ({ to: "nobody", line: t.starting ? "The assistant is starting. Try again in a moment" : "No assistant is on to answer" });
+  const nobody = (): PetRoute => ({ to: "nobody", line: t.starting ? `The assistant isn't up yet. ${t.starting}` : "No assistant is on to answer" });
   const said = text.trim();
   if (!said) return { to: "nothing" };
   if (picked) {
@@ -175,7 +175,8 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   if (TO_ASSISTANT.test(rest)) return ask(said) ?? nobody();
   if (TO_LEAD.test(rest)) return t.lead ? { to: "lead", text: said } : { to: "nobody", line: "The top lead isn't running" };
   if (t.world && !rest.includes("\n")) {
-    const intent = parseIntent(rest, t.world);
+    // "Will you start a task in storefront to…" is the command it asks for.
+    const intent = parseIntent(rest.replace(/^(?:please|(?:can|could|would|will) you(?: please)?)\s+/i, ""), t.world);
     if (intent.kind === "do" && intent.action.kind === "startTask") {
       const a = intent.action;
       if (a.brief.trim()) return { to: "project", id: a.project, name: a.projectName, text: a.brief };

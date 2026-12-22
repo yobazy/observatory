@@ -15,6 +15,7 @@ import { LeadAvatar } from "./LeadAvatar";
 import { LevelPicker, ModelPicker, PetPicker } from "./LeadCard";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { ContextMenu } from "./Menu";
+import { isAssistant } from "../nebula/assistant";
 import { Group, More, Setting } from "./SettingsKit";
 
 /** Every project's lead, one row each: its face, whether it runs, its
@@ -23,7 +24,9 @@ import { Group, More, Setting } from "./SettingsKit";
 function ProjectLeadsList() {
   const cards = useCards();
   const { projects, agents, machineOf } = useAppState();
-  const all = Object.values(projects).sort((a, b) => a.name.localeCompare(b.name));
+  const all = Object.values(projects)
+    .filter((p) => !isAssistant(p))
+    .sort((a, b) => a.name.localeCompare(b.name));
   const rows = all.flatMap((p) => {
     const lead = cards[p.id]?.lead;
     return lead ? [{ id: p.id, name: p.name, lead }] : [];

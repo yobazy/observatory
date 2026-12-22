@@ -1,3 +1,6 @@
+import { assistantNow } from "../nebula/assistantHere";
+import { openLeadChat } from "../nebula/leadCalls";
+import { topLeadAgent } from "../nebula/quickEntryBridge";
 import { archiveItem } from "../nebula/itemActions";
 import { itemsHolding, itemsIn, oneEach } from "../nebula/itemsNow";
 import { asOne } from "../nebula/workItems";
@@ -106,6 +109,10 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("dispatch-board", "Dispatch board", () => setState({ view: "dispatch" }));
   if (homeCard()) act("home-edit", "Home settings", ctx.editHome);
   act("home-pick", homeCard() ? "Move Home to another folder…" : "Set Home folder…", ctx.pickHome);
+  const top = topLeadAgent();
+  const helper = assistantNow(s);
+  if (helper) act("assistant", "Assistant: open its chat", () => openLeadChat(helper.agent.id));
+  if (top) act("top-lead", "All projects: open the top lead's chat", () => openLeadChat(top.id));
   if (waiting.length) act("waiting", "Next task waiting on you", () => selectAgent(waiting[0]), "⌘J", `${waiting.length} waiting`);
 
   const sel = s.selectedSession;

@@ -6,6 +6,7 @@ import { openSettings, useAppState } from "../nebula/store";
 import { openLeadChat, useAssistantLead, useLeadCalls, useLeads } from "../nebula/leadCalls";
 import { ASSISTANT_PET, leadsUnder, petLabel, petOf, QUIET, type Call, type LeadEntry } from "../nebula/leadChat";
 import { ASSISTANT_NAME, assistantWhere } from "../nebula/assistantHere";
+import { STARTS_HERE } from "../nebula/assistantStatus";
 import { LeadAvatar, tintVars } from "./LeadAvatar";
 import { ChatRow } from "./ProjectChat";
 
@@ -85,7 +86,7 @@ function AssistantAway() {
       <LeadAvatar pet={ASSISTANT_PET} size={32} />
       <span className="chat-row-txt">
         <span className="chat-row-name">{ASSISTANT_NAME}</span>
-        <span className="chat-row-sub">{at.state === "away" ? `${at.machine} can't be reached` : `Starting${at.machine ? ` on ${at.machine}` : ""}`}</span>
+        <span className="chat-row-sub">{at.state === "away" ? `${at.machine} can't be reached` : assistantOn ? STARTS_HERE : `Starting${at.machine ? ` on ${at.machine}` : ""}`}</span>
       </span>
     </button>
   );

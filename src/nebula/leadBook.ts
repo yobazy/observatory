@@ -226,6 +226,9 @@ export function holdRoster(topId: string, line: string): boolean {
   return false;
 }
 
+/** The leads it last heard of, once its record is read. */
+export const heardRoster = (topId: string): string | undefined => seen.get(topId)?.roster;
+
 /** How long a message waits for the lines held for it. */
 const TAKE_MS = 2_000;
 

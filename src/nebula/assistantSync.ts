@@ -1,0 +1,113 @@
+// What each connected machine says of the assistant, read now and then while
+// the app runs (assistantMove.ts decides what it means): the phone may move
+// it or turn it off while this Mac sleeps, and a machine that was away for a
+// move is told when it's back. Settings › Assistant reads the same answers.
+import { useEffect, useSyncExternalStore } from "react";
+import { assistantWhere } from "./assistantHere";
+import { movedTo, moveAssistant, stillOn, type Home } from "./assistantMove";
+import { homeWrite, readAssistantStatus, type AssistantStatus } from "./assistantStatus";
+import { isPreview, request } from "./client";
+import { invokeOn } from "./hubs";
+import { machineList } from "./machines";
+import { flash, getState, useAppState } from "./store";
+import { savePrefs } from "./theme";
+
+type Statuses = Readonly<Record<string, AssistantStatus | null>>;
+interface Known {
+  statuses: Statuses;
+  /** Machines that may still run one, as they couldn't be told not to. */
+  left: readonly string[];
+}
+
+const LEFT_KEY = "observatory.assistant.leftOn";
+const readLeft = (): string[] => {
+  try {
+    const x: unknown = JSON.parse(localStorage.getItem(LEFT_KEY) ?? "[]");
+    return Array.isArray(x) ? x.filter((m) => typeof m === "string") : [];
+  } catch {
+    return [];
+  }
+};
+let known: Known = { statuses: {}, left: readLeft() };
+const listeners = new Set<() => void>();
+function know(next: Partial<Known>) {
+  known = { ...known, ...next };
+  if (next.left)
+    try {
+      localStorage.setItem(LEFT_KEY, JSON.stringify(next.left));
+    } catch {
+      // Known while the app runs.
+    }
+  listeners.forEach((l) => l());
+}
+export const useAssistantKnown = (): Known =>
+  useSyncExternalStore(
+    (l) => (listeners.add(l), () => void listeners.delete(l)),
+    () => known,
+  );
+
+const machines = () => machineList(getState().prefs).map((p) => p.name);
+const isUp = (m: string) => getState().hubs[m]?.state === "connected";
+const hereName = () => getState().prefs.machineName?.trim() || "Mac";
+/** What a home is called in the prefs. */
+const named = (home: Home) => (home === "off" ? undefined : home === "here" ? hereName() : home.machine);
+/** The prefs as they are now: another setting may have changed meanwhile. */
+const save = (home: Home) => savePrefs({ ...getState().prefs, assistantOn: home === "here", assistantHome: named(home) });
+const tell = (m: string, keeps: boolean, home: Home) => invokeOn(m, "write_desktop_prefs", homeWrite(keeps, named(home) ?? null) as unknown as Record<string, unknown>);
+
+let moving = false;
+
+/** Ask every machine, and follow what they say. */
+export async function refreshAssistant() {
+  const up = machines().filter(isUp);
+  const got = await Promise.all(up.map(async (m) => [m, readAssistantStatus(await invokeOn(m, "assistant_status").catch(() => null))] as const));
+  if (moving) return;
+  const statuses = Object.fromEntries(got);
+  const { prefs } = getState();
+  const home = prefs.assistantOn ? null : assistantWhere().machine;
+  const again = stillOn(known.left, home, statuses);
+  for (const m of again) await tell(m, false, prefs.assistantOn ? "here" : home ? { machine: home } : "off").catch(() => {});
+  know({ statuses, left: known.left.filter((m) => !statuses[m] || again.includes(m)) });
+  const to = prefs.assistantOn ? null : movedTo(home, statuses);
+  if (to && !moving) await save(to).catch(() => {});
+}
+
+/** Move it, and say how that went. */
+export async function moveTo(from: Home, to: Home, label: (h: Home) => string) {
+  if (moving) return;
+  moving = true;
+  try {
+    const r = await moveAssistant(from, to, { machines: machines(), up: isUp, tell, save });
+    know({ left: r.left });
+    if (!r.ok) flash(`Couldn't move it, so the assistant stays ${label(from)}.`, 6000);
+    else if (!r.left.length) flash(to === "off" ? "The assistant is off" : `The assistant lives ${label(to)} now`);
+  } finally {
+    moving = false;
+  }
+  await refreshAssistant();
+}
+
+export const restartAssistant = (id: string, name = "the assistant") =>
+  request("RestartAgent", { id }).then(
+    () => flash(`Restarted ${name}`),
+    (e: unknown) => flash(`Couldn't restart it: ${e instanceof Error ? e.message : String(e)}`, 6000),
+  );
+
+/** Mount once, in the main window; `every` seconds for as long. */
+export function useAssistantWatch(every = 60) {
+  const { hubs } = useAppState();
+  const up = Object.keys(hubs)
+    .filter((m) => hubs[m]?.state === "connected")
+    .join("\n");
+  useEffect(() => {
+    if (!up || (isPreview() && every >= 60)) return;
+    const look = () => void (document.hidden || refreshAssistant());
+    look();
+    const t = setInterval(look, every * 1000);
+    window.addEventListener("focus", look);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", look);
+    };
+  }, [up, every]);
+}

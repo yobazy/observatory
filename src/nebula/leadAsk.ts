@@ -128,6 +128,15 @@ export function rosterLine(r: RosterEntry[]): string {
   return `${LINE_PREFIX}leads: ${r.length ? rosterList(r) : "none running"}`;
 }
 
+/** The list `heard` with the leads `now` adds. While a machine hasn't come in
+ *  its leads aren't there to see, so none is said to have gone. */
+export function rosterWith(heard: string, now: RosterEntry[]): string {
+  const old = heard.split(`${LINE_PREFIX}leads: `)[1] ?? "";
+  const had = old === "none running" ? [] : old.split(/(?<=\)), /).filter(Boolean);
+  const fresh = now.map((r) => rosterList([r])).filter((r) => !had.includes(r));
+  return fresh.length ? `${LINE_PREFIX}leads: ${[...had, ...fresh].sort((a, b) => a.localeCompare(b)).join(", ")}` : heard;
+}
+
 export interface TopLeadInput {
   /** The folder it runs in. */
   path: string;

@@ -1,0 +1,127 @@
+// The decisions a thread's replies ask, and which of them you've answered:
+// told by going through its log, as an answer is only a message of yours
+// ("1 A, 2 B"). Pure, as replycard.ts is, which reads one reply.
+import { revisions, withBefore, withRevisions } from "./askVersions.ts";
+import { answersSaid, askedBefore, asksYou, CATCH_UP, readCard, replyQuote, type Ask, type Card } from "./replycard.ts";
+
+type Lines = { n: number; kind: string; text: string }[];
+const ABOUT = /^About your reply that starts "(.+)": ([^\n]+)$/gm;
+
+/** How each reply with decisions is named to answer it later: how it starts,
+ *  and when an earlier one starts the same, what it asks. */
+function quotesOf(entries: Lines): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const e of entries) {
+    if (e.kind !== "claude") continue;
+    const { asks } = readCard(e.text);
+    if (!asks.length) continue;
+    const quote = replyQuote(e.text);
+    const named = out.has(quote) ? `${quote} (${asks[0].text.replace(/["\n]/g, " ").slice(0, 60).trim()})` : quote;
+    if (!out.has(named)) out.set(named, e.n);
+  }
+  return out;
+}
+
+/** An answer to a reply named in the line, with anything said after it:
+ *  "1 A but only the EU" is 1 A. */
+const answerAbout = (text: string): Record<number, string> => {
+  const said = answersSaid(text);
+  const first = Object.keys(said).length ? null : /^(\d+)\s+([A-Z])(?![\w-])/.exec(text.trim());
+  return first ? { [Number(first[1])]: first[2] } : said;
+};
+
+/** Lettered choices offered outside a Needs you, which "1 B" then answers. */
+const OFFERS = /(?:^|\s)\**A\**[.):]?\s+\S[^\n]*?(?:[·|/]\s*|\s{2,})\**B\**[.):]?\s/m;
+
+/** What you answered each reply's decisions with, by its entry. A message
+ *  after some other one answers too, when the card has what it picks; "About
+ *  your reply that starts "…": 2 B" answers the reply it names. */
+export function answersGiven(entries: Lines): Record<number, Record<number, string>> {
+  const out: Record<number, Record<number, string>> = {};
+  const quoted = quotesOf(entries);
+  let card: { n: number; asks: Ask[]; heard: boolean } | null = null;
+  let offered = false;
+  for (const e of entries) {
+    if (e.kind === "claude") {
+      const { asks } = readCard(e.text);
+      const picks = asks.some((a) => a.options.length);
+      offered = !picks && OFFERS.test(e.text);
+      if (asks.length && (picks || !card)) card = { n: e.n, asks, heard: false };
+    } else if (e.kind === "you") {
+      for (const m of e.text.matchAll(ABOUT)) {
+        const n = quoted.get(m[1]);
+        if (n !== undefined) out[n] = { ...out[n], ...answerAbout(m[2]) };
+      }
+      if (!card) continue;
+      const own = e.text.replace(ABOUT, "").trim();
+      // A message pointing at a reply says which first, then the answers.
+      const said = answersSaid(own);
+      const got = Object.keys(said).length ? said : answersSaid(own.split(/\n\s*\n/).slice(1).join("\n\n"));
+      const { asks, heard } = card;
+      const fits = !offered && Object.entries(got).every(([n, l]) => asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l)));
+      if (!heard || fits) out[card.n] = { ...out[card.n], ...got };
+      card.heard = true;
+    }
+  }
+  return out;
+}
+
+/** Decisions earlier replies asked that you haven't answered, newest last,
+ *  for the reader to keep in view. The latest reply's own are on its card,
+ *  so they don't count. A reply another replaced before you said anything
+ *  goes with it, unless `replaced` keeps it: a chat's next reply is often
+ *  about something else. */
+export function openDecisions(entries: Lines, latest: number, replaced = false): { entry: number; quote: string; asks: Ask[] }[] {
+  const given = answersGiven(entries);
+  const names = new Map([...quotesOf(entries)].map(([quote, n]) => [n, quote]));
+  const out: { entry: number; quote: string; asks: Ask[] }[] = [];
+  let pending: (typeof out)[number] | null = null;
+  const file = () => {
+    if (pending) out.push(pending);
+    pending = null;
+  };
+  for (const e of entries) {
+    if (e.kind === "claude") {
+      const asks = readCard(e.text).asks.filter((a) => a.options.length);
+      if (!asks.length) continue;
+      if (replaced) file();
+      if (e.n !== latest) pending = { entry: e.n, quote: names.get(e.n) ?? replyQuote(e.text), asks: asks.filter((a) => !given[e.n]?.[a.n]) };
+    } else if (e.kind === "you" && e.text.trim() === CATCH_UP) {
+      // The reply to it says again whatever is still open.
+      out.length = 0;
+      pending = null;
+    } else if (e.kind === "you") file();
+  }
+  if (replaced) file();
+  // One a later reply asks again lives on there, as the newest version.
+  const marks: ReturnType<typeof revisions> = out.length ? revisions(entries) : new Map();
+  return out.map((o) => ({ ...o, asks: o.asks.filter((a) => marks.get(o.entry)?.[a.n] !== "superseded") })).filter((o) => o.asks.length);
+}
+
+/** What a thread waits on you for, as Decisions lists it. */
+export interface Pending {
+  /** Its latest reply. */
+  n: number;
+  card: Card;
+  /** What you said that set this turn off, for remembering what it's about. */
+  asked: string;
+  /** Decisions earlier replies asked that you haven't answered. */
+  earlier: ReturnType<typeof openDecisions>;
+}
+
+/** What a thread is waiting on you to decide: its latest reply, when that
+ *  has a Needs you and nothing you said came after it, with any decisions
+ *  left open before it. Earlier ones alone count only while the latest
+ *  reply keeps the thread open; one that says it's safe to close, or ends
+ *  without a verdict, has moved past them. */
+export function pendingCard(entries: { n: number; kind: string; text: string }[]): Pending | null {
+  const last = [...entries].reverse().find((e) => e.kind === "claude" || e.kind === "you");
+  if (!last || last.kind !== "claude") return null;
+  const card = readCard(last.text);
+  const open = card.verdict?.tone === "wait" || card.verdict?.tone === "bad";
+  // A reply that says it's safe to close has moved past what was asked before.
+  const earlier = card.verdict?.tone === "done" ? [] : openDecisions(entries, last.n);
+  if (!asksYou(card) && !(earlier.length && open)) return null;
+  const marked = withRevisions(withBefore(card, entries, last.n), revisions(entries).get(last.n));
+  return { n: last.n, card: marked, asked: askedBefore(entries, last.n), earlier };
+}

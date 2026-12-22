@@ -5,7 +5,7 @@
 // leaves behind. A pick waits for Confirm (CardReply), or a double-click or
 // Enter on the picked row.
 
-import { Fragment, useContext, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useContext, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import "./decisionOptions.css";
 import { optionText } from "../nebula/askOptions";
 import { DECLINE, type Card, type Option } from "../nebula/replycard";
@@ -76,9 +76,23 @@ export function AskRow({
   const declined = pick === DECLINE;
   const written = pick.length > 1 && !declined ? pick : "";
   const takesEnter = !bare && live && !!def && a.options.length > 0;
+  /** The option a click began on: a second one lands on another if the page moved. */
+  const pressed = useRef("");
   // Picking is a radio's: the picked one stays picked.
   const choose = (letter: string) => {
     if (live && pick !== letter) onPick(a.n, letter);
+  };
+  // The arrows pick among the options, as in any radio group. Not in
+  // Decisions, where they move between its cards.
+  const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (!step || !live || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey || e.currentTarget.closest(".inbox-pane")) return;
+    const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")];
+    const next = (all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length;
+    e.preventDefault();
+    e.stopPropagation();
+    all[next]?.focus();
+    choose(a.options[next].letter);
   };
   return (
     <div
@@ -124,7 +138,7 @@ export function AskRow({
         </p>
       )}
       {a.options.length > 0 && (
-        <div className={`rd-picks${pictured ? " is-pictured" : ""}`} role="radiogroup" aria-label={bare ? a.text : `Decision ${a.n}`}>
+        <div className={`rd-picks${pictured ? " is-pictured" : ""}`} role="radiogroup" aria-label={bare ? a.text : `Decision ${a.n}`} onKeyDown={arrows}>
           {a.options.map((o, i) => {
             const on = pick === o.letter;
             const pics = shown.filter((p) => named[i].includes(p.path));
@@ -138,8 +152,11 @@ export function AskRow({
                 disabled={!live}
                 aria-checked={on}
                 title={sent && on ? "You answered this" : live && def === o.letter ? "The reply's pick" : undefined}
-                onClick={() => choose(o.letter)}
-                onDoubleClick={() => live && onConfirm?.()}
+                onClick={(e) => {
+                  if (e.detail < 2) pressed.current = o.letter;
+                  if (pressed.current === o.letter) choose(o.letter);
+                }}
+                onDoubleClick={() => live && pressed.current === o.letter && onConfirm?.()}
                 onKeyDown={(e) => {
                   // ⇧↵ in Decisions sends every answer, not this card's.
                   if (e.shiftKey && e.currentTarget.closest(".inbox-pane")) return;

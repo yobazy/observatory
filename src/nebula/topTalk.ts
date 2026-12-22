@@ -5,7 +5,8 @@
 import { checkedCommand, isVerdict } from "./leadChecks.ts";
 import { withoutActions } from "./leadActions.ts";
 import { isOpening, threadQuestion } from "./chatAside.ts";
-import { answersSaid, answerText, openDecisions, readCard, type Ask } from "./replycard.ts";
+import { answerText, readCard, type Ask } from "./replycard.ts";
+import { openDecisions } from "./openDecisions.ts";
 import { splitAsks } from "./projectChat.ts";
 import { splitHeld } from "./leadWake.ts";
 
@@ -21,8 +22,9 @@ const asked = (text: string) => choices(text).length + splitAsks(text).asks.leng
 
 /** Your words and what was said to them, in order. What it said to an event
  *  counts too, but for a reply with nothing to decide while one before it
- *  still waits on you: that one stays the latest. */
-export function talkOf<T extends Said>(entries: readonly T[]): T[] {
+ *  still waits on you: that one stays the latest, unless `updates` are
+ *  wanted too. */
+export function talkOf<T extends Said>(entries: readonly T[], updates = false): T[] {
   const out: T[] = [];
   let forThread = false;
   for (const e of entries) {
@@ -41,7 +43,7 @@ export function talkOf<T extends Said>(entries: readonly T[]): T[] {
       const text = forThread || isVerdict(e.text) ? "" : withoutActions(e.text);
       if (!text) continue;
       const last = out[out.length - 1];
-      if (last?.kind === "claude" && asked(last.text) && !asked(text)) continue;
+      if (!updates && last?.kind === "claude" && asked(last.text) && !asked(text)) continue;
       out.push(text === e.text ? e : { ...e, text });
     }
   }
@@ -69,26 +71,28 @@ export function openCount(entries: readonly Said[], away: ReadonlySet<number>, n
 
 /** The chat's latest reply to you, as its log has it. */
 export function replyIn<T extends Said>(entries: readonly T[]): T | null {
-  const n = talkOf(entries).filter((e) => e.kind === "claude").pop()?.n;
+  const n = talkOf(entries, true).filter((e) => e.kind === "claude").pop()?.n;
   return entries.find((e) => e.n === n) ?? null;
 }
 
-const about = (quote: string) => `About your reply that starts "${quote}": `;
+/** What you've picked on earlier replies, by entry: not sent yet. */
+export type Back = Readonly<Record<number, Readonly<Record<number, string>>>>;
 
-/** What a draft answers an earlier reply with. */
-export const answersFor = (draft: string, quote: string): Record<number, string> =>
-  Object.assign({}, ...draft.split("\n").filter((l) => l.startsWith(about(quote))).map((l) => answersSaid(l.slice(about(quote).length))));
-
-/** The draft with decision `n` of an earlier reply answered `letter`, or not
- *  any more when it was: one line for each, so a change of mind replaces it. */
-export function answerFor(draft: string, quote: string, n: number, letter: string): string {
-  const picks = answersFor(draft, quote);
-  const next = { ...picks, [n]: picks[n] === letter ? "" : letter };
-  const rest = draft.split("\n").filter((l) => !l.startsWith(about(quote)));
-  while (rest.length && !rest[rest.length - 1].trim()) rest.pop();
-  const lines = Object.entries(next).filter(([, l]) => l).map(([k, l]) => about(quote) + answerText({ [k]: l }, ""));
-  return [...rest, ...lines].join("\n");
+/** `back` with decision `n` of reply `entry` answered `letter`, or not any
+ *  more when it was. */
+export function pickBack(back: Back, entry: number, n: number, letter: string): Back {
+  const { [n]: was, ...rest } = back[entry] ?? {};
+  return { ...back, [entry]: was === letter ? rest : { ...rest, [n]: letter } };
 }
+
+/** Those picks as the lead reads them: a line for each, naming its reply. */
+export const backLines = (back: Back, open: readonly Open[]): string =>
+  open
+    .flatMap((o) => o.asks.flatMap((a) => (back[o.entry]?.[a.n] ? [`About your reply that starts "${o.quote}": ${answerText({ [a.n]: back[o.entry][a.n] }, "")}`] : [])))
+    .join("\n");
+
+/** A message of yours as the chat shows it: those lines said short. */
+export const saidShort = (text: string): string => text.replace(/^About your reply that starts "(.+)": ([^\n]+)$/gm, (_, quote: string, said: string) => `${said} · on “${quote}”`);
 
 /** What you sent, until the log has it: your words, the last entry when they
  *  went, and when (ms). */

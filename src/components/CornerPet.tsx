@@ -8,10 +8,11 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardE
 import { COATS, coatFor, FRAMES, SIZE, type CritterKind } from "../vendor/pixel-pets/frames.ts";
 import { CRITTER_W, gaitFor, react, SCALE, START, step, TICK_MS, type Critter } from "../vendor/pixel-pets/brain.ts";
 import { petLine, petMood, petRoute, saidLaunch, type CodexModel, type PetMoodNow, type PetRoute, type PetTarget, type SaidLaunch } from "../nebula/cornerPet";
-import { codexModels, petSend } from "../nebula/cornerPetSend";
+import { answerThread, codexModels, petSend } from "../nebula/cornerPetSend";
 import { onPetMood } from "../nebula/delight";
 import { readSettings } from "../nebula/client";
 import { defaultKind, enabledKinds, KIND_LABEL } from "../nebula/harnesses";
+import { retryHub } from "../nebula/hubs";
 import { modelWord } from "../nebula/inspectorThread";
 import { readLog } from "../nebula/leadCalls";
 import { petOf } from "../nebula/leadChat";
@@ -174,7 +175,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
   const said = useMemo(() => saidLaunch(text, codex)?.launch, [text, codex]);
   const launch: SaidLaunch | (Picked & { kind: AgentKind }) | undefined = byHand ?? said;
   const kind = launch?.kind ?? defaultKind(settings);
-  const starts = route.to === "idea" || route.to === "project" || route.to === "nothing";
+  const starts = route.to === "idea" || route.to === "project";
   const kinds = [...new Set([...enabledKinds(settings), kind])];
   const answers = assistantAgent();
   const here = targets.projects.find((p) => p.id === state.selectedProject);
@@ -186,17 +187,16 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
 
   // `on`: picks on an answer here, for the thread that gave it.
   const send = async (on?: { asked: Asked; picks: string; about: string }) => {
-    const to: PetRoute = !on ? route : on.asked.agentId === topLeadAgent()?.id ? { to: "lead", text: on.picks } : { to: "assistant", text: on.picks };
-    if (busy || to.to === "nothing" || to.to === "away" || to.to === "nobody") return;
+    const to = route;
+    if (busy || (!on && (to.to === "nothing" || to.to === "away" || to.to === "nobody"))) return;
     setBusy(true);
     // Its place in the log is read before it's sent: a quick answer can be
     // there before the send comes back.
-    const who = to.to === "assistant" ? answers?.agent : to.to === "lead" ? topLeadAgent() : null;
+    const who = on ? (state.agents[on.asked.agentId] ?? null) : to.to === "assistant" ? answers?.agent : to.to === "lead" ? topLeadAgent() : null;
     const log = who ? await readLog(who).catch(() => null) : null;
     const words = on ? picksFor(log?.entries ?? [], on.asked, on.picks) : text.trim();
-    if (on && "text" in to) to.text = words;
     const asked = who ? { agentId: who.id, text: words, at: Date.now(), after: log?.entries[log.entries.length - 1]?.n ?? -1, ...(on ? { about: on.about } : {}) } : null;
-    const r = await petSend(to, words, launch as SaidLaunch | undefined, app);
+    const r = on ? await answerThread(on.asked.agentId, words) : await petSend(to, words, launch as SaidLaunch | undefined, app);
     setBusy(false);
     if (r.ok) {
       if (asked) onAsk(asked);
@@ -204,7 +204,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
       setTarget(null);
       setByHand(null);
     }
-    if (to.to === "palette" || (to.to === "do" && r.ok)) onClose();
+    if (!on && (to.to === "palette" || (to.to === "do" && r.ok))) onClose();
     // What it asked shows over the box, with how that's going.
     if (r.note && !(r.ok && asked)) onSaid(r.note, r.ok, r.agentId);
     box.current?.focus();
@@ -220,9 +220,9 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
     { label: "New idea", to: { to: "idea" }, on: route.to === "idea" },
     ...(route.to === "project" && route.id !== here?.id ? [{ label: route.name, to: { to: "project" as const, id: route.id }, on: true }] : []),
     ...(here ? [{ label: here.name, to: { to: "project" as const, id: here.id }, on: route.to === "project" && route.id === here.id }] : []),
-    ...(targets.assistant || targets.away ? [{ label: `Ask ${targets.assistant ?? "Assistant"}`, to: { to: "assistant" as const }, on: route.to === "assistant" || route.to === "away" }] : []),
+    ...(targets.assistant || targets.away ? [{ label: targets.assistant === TOP_LEAD ? "Top lead" : "Assistant", to: { to: "assistant" as const }, on: route.to === "assistant" || route.to === "away" }] : []),
     // By name only: a question never goes to it instead without a word.
-    ...(targets.lead && targets.assistant !== TOP_LEAD ? [{ label: `Ask ${TOP_LEAD}`, to: { to: "lead" as const }, on: route.to === "lead" }] : []),
+    ...(targets.lead && targets.assistant !== TOP_LEAD ? [{ label: "Top lead", to: { to: "lead" as const }, on: route.to === "lead" }] : []),
   ];
   const empty = LANES.every((l) => !board[l.id].length);
   const open = (id: string) => {
@@ -232,7 +232,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
 
   return (
     <section className="cpet-pop" ref={pop} role="dialog" aria-label="Your pet">
-      <div className="cpet-list">
+      <div className={`cpet-list${asks.length ? " is-short" : ""}`}>
         {empty && <p className="cpet-none">Nothing needs you, and nothing is running.</p>}
         {LANES.map((l) =>
           board[l.id].length ? (
@@ -242,7 +242,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
               </h3>
               <ul>
                 {board[l.id].map((c, i) => (
-                  <ThreadRow key={c.id} card={c} lane={l.id} agent={state.agents[c.id]} answerHere={l.id === "needs" && i < ANSWERED_HERE} onOpen={() => open(c.id)} />
+                  <ThreadRow key={c.id} card={c} lane={l.id} agent={state.agents[c.id]} answerHere={!asks.length && l.id === "needs" && i < ANSWERED_HERE} onOpen={() => open(c.id)} />
                 ))}
               </ul>
             </div>
@@ -299,8 +299,8 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
             </span>
           )}
           {(route.to === "nobody" || route.to === "away") && (
-            <button type="button" className="btn" onClick={() => (onClose(), openSettings({ tab: "Assistant", row: "assistant-home" }))}>
-              {route.to === "away" || targets.starting ? "Its settings" : "Turn it on"}
+            <button type="button" className="btn" onClick={() => (route.to === "away" ? retryHub(route.machine) : (onClose(), openSettings({ tab: "Assistant", row: "assistant-home" })))}>
+              {route.to === "away" ? "Check again" : targets.starting ? "Its settings" : "Turn it on"}
             </button>
           )}
           <button type="submit" className="btn btn-primary" disabled={busy || route.to === "nothing" || route.to === "away" || route.to === "nobody"}>

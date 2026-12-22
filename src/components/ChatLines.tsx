@@ -4,10 +4,12 @@
 // it names (ThreadChips.tsx).
 import { startedIn } from "../nebula/assistant";
 import { useRef } from "react";
+import { readCard } from "../nebula/replycard";
 import type { LeadEntry } from "../nebula/leadChat";
 import { splitAsks, taskStep, withoutClose, type ChatItem, type ChatTask } from "../nebula/projectChat";
 import { setState, useAppState } from "../nebula/store";
 import type { Entry } from "../nebula/transcript";
+import { saidShort } from "../nebula/topTalk";
 import { LeadAvatar } from "./LeadAvatar";
 import { ThreadChips } from "./ThreadChips";
 import { Md, Reply, SentBody, useReveal } from "./reader";
@@ -64,16 +66,18 @@ export function ChatLine({
           <div className="chat-say is-me">
             <SaidAt at={item.at} />
             <div className="chat-bubble">
-              <SentBody text={item.text} from={lead.agentId} />
+              <SentBody text={saidShort(item.text)} from={lead.agentId} />
             </div>
           </div>
         );
       case "pet": {
         const { body, asks } = splitAsks(item.text);
+        // Every decision of it answered: it doesn't need you any more.
+        const settled = !!reply?.sent && Object.keys(reply.picks).length > 0 && readCard(item.text).asks.every((a) => !a.options.length || reply.picks[a.n] || reply.marks?.[a.n] === "superseded");
         return (
           <div className="chat-said" ref={said}>
             {body && (
-              <div className={`chat-say is-pet${first ? "" : " is-more"}`} data-n={item.n}>
+              <div className={`chat-say is-pet${first ? "" : " is-more"}${settled ? " is-settled" : ""}`} data-n={item.n}>
                 <SayAvatar lead={lead} first={first} />
                 {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} prose="chat-bubble chat-md" {...reply} />}
                 <SaidAt at={item.at} />

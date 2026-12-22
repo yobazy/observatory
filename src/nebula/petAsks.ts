@@ -18,6 +18,8 @@ export interface Asked {
   answeredAt?: number;
   /** What it's called over its answer, when `text` is only "1 A". */
   about?: string;
+  /** You've asked something since: kept in view until that's answered. */
+  past?: boolean;
   /** The answer was on show in the box. */
   seen?: boolean;
 }
@@ -34,7 +36,7 @@ const TALK_MS = 10 * 60_000;
 
 /** Who you're talking with: the thread whose answer came last, just now. */
 export const talkingWith = (asks: readonly Asked[], now = Date.now()): string | null =>
-  asks.filter((a) => a.answer && now - (a.answeredAt ?? 0) < TALK_MS).pop()?.agentId ?? null;
+  asks.filter((a) => a.answer && !a.past && now - (a.answeredAt ?? 0) < TALK_MS).pop()?.agentId ?? null;
 
 /** Your picks on `asked`'s answer, as its thread should read them: plain while
  *  that's the last thing said there, else naming the reply, so they can't

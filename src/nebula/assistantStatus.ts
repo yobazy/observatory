@@ -37,11 +37,16 @@ export function homeWrite(here: boolean, home: string | null): { prefs: Record<s
   return home ? { prefs: { assistantOn: here, assistantHome: home }, removed: [] } : { prefs: { assistantOn: here }, removed: ["assistantHome"] };
 }
 
+/** Why it isn't here yet when this Mac is its home. */
+export const STARTS_HERE = "Starts once this Mac serves the phone, in Machines";
+
 /** How it's doing where it lives, in a line. `thread`: its thread's own
  *  status, as one can be listed and not running. */
 export function assistantLine(o: { thread: AgentStatus | null; away: string | null; status: AssistantStatus | null | undefined }): { text: string; tone: "ok" | "wait" | "bad" } {
   if (o.away) return { text: `${o.away} can't be reached, so it can't answer`, tone: "bad" };
-  if (o.thread === "terminated" || o.thread === "disconnected") return { text: o.status?.why ?? "Stopped", tone: "bad" };
+  if (o.thread === "terminated") return { text: o.status?.why ?? "Stopped", tone: "bad" };
+  // Its session died mid-turn; a message wakes it.
+  if (o.thread === "disconnected") return { text: "Cut off in the middle of an answer. Ask again to wake it", tone: "wait" };
   if (o.thread === "needs_feedback") return { text: "Waiting on a prompt from you, in its chat", tone: "wait" };
   if (o.thread) return { text: o.thread === "running" ? "Answering a question" : "Ready", tone: "ok" };
   return o.status?.why ? { text: o.status.why, tone: "bad" } : { text: "Starting", tone: "wait" };

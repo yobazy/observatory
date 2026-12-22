@@ -8,7 +8,6 @@
 
 import { saysRunning } from "./checkin.ts";
 import { textCache } from "./textCache.ts";
-import { revisions, withBefore, withRevisions } from "./askVersions.ts";
 import { OPTION, boldWhole, detailUnder, optionText, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
 import { imagesIn } from "./replyImages.ts";
 
@@ -477,103 +476,6 @@ export function suggested(card: Card): Record<number, string> {
  *  open in the thread, so the earlier ones it replaces can be put away. */
 export const CATCH_UP =
   "Catch me up: where does this thread stand now? Reply as a card: what's done, what's still running or waiting, and under Needs you every decision from this thread that's still open, numbered from 1 with lettered options. Leave out the ones I've answered or that no longer matter. Give each decision's why after a dash, as I've asked for every Needs you item.";
-
-type Lines = { n: number; kind: string; text: string }[];
-const ABOUT = /^About your reply that starts "(.+)": ([^\n]+)$/gm;
-
-/** What you answered each reply's decisions with, by its entry. A message
- *  after some other one answers too, when the card has what it picks; "About
- *  your reply that starts "…": 2 B" answers the reply it names. */
-export function answersGiven(entries: Lines): Record<number, Record<number, string>> {
-  const out: Record<number, Record<number, string>> = {};
-  const quoted = new Map<string, number[]>();
-  let card: { n: number; asks: Ask[]; heard: boolean } | null = null;
-  for (const e of entries) {
-    if (e.kind === "claude") {
-      const { asks } = readCard(e.text);
-      if (!asks.length) continue;
-      card = { n: e.n, asks, heard: false };
-      const quote = replyQuote(e.text);
-      quoted.set(quote, [...(quoted.get(quote) ?? []), e.n]);
-    } else if (e.kind === "you") {
-      for (const m of e.text.matchAll(ABOUT)) {
-        // Of replies that start the same, the ones before the card up now.
-        const all = quoted.get(m[1]) ?? [];
-        const before = all.filter((n) => card?.heard || n !== card?.n);
-        for (const n of before.length ? before : all) out[n] = { ...out[n], ...answersSaid(m[2]) };
-      }
-      if (!card) continue;
-      const own = e.text.replace(ABOUT, "").trim();
-      // A message pointing at a reply says which first, then the answers.
-      const said = answersSaid(own);
-      const got = Object.keys(said).length ? said : answersSaid(own.split(/\n\s*\n/).slice(1).join("\n\n"));
-      const { asks, heard } = card;
-      const fits = Object.entries(got).every(([n, l]) => asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l)));
-      if (!heard || fits) out[card.n] = { ...out[card.n], ...got };
-      card.heard = true;
-    }
-  }
-  return out;
-}
-
-/** Decisions earlier replies asked that you haven't answered, newest last,
- *  for the reader to keep in view. The latest reply's own are on its card,
- *  so they don't count. A reply another replaced before you said anything
- *  goes with it, unless `replaced` keeps it: a chat's next reply is often
- *  about something else. */
-export function openDecisions(entries: Lines, latest: number, replaced = false): { entry: number; quote: string; asks: Ask[] }[] {
-  const given = answersGiven(entries);
-  const out: { entry: number; quote: string; asks: Ask[] }[] = [];
-  let pending: (typeof out)[number] | null = null;
-  const file = () => {
-    if (pending) out.push(pending);
-    pending = null;
-  };
-  for (const e of entries) {
-    if (e.kind === "claude") {
-      const asks = readCard(e.text).asks.filter((a) => a.options.length);
-      if (!asks.length) continue;
-      if (replaced) file();
-      if (e.n !== latest) pending = { entry: e.n, quote: replyQuote(e.text), asks: asks.filter((a) => !given[e.n]?.[a.n]) };
-    } else if (e.kind === "you" && e.text.trim() === CATCH_UP) {
-      // The reply to it says again whatever is still open.
-      out.length = 0;
-      pending = null;
-    } else if (e.kind === "you") file();
-  }
-  if (replaced) file();
-  // One a later reply asks again lives on there, as the newest version.
-  const marks: ReturnType<typeof revisions> = out.length ? revisions(entries) : new Map();
-  return out.map((o) => ({ ...o, asks: o.asks.filter((a) => marks.get(o.entry)?.[a.n] !== "superseded") })).filter((o) => o.asks.length);
-}
-
-/** What a thread waits on you for, as Decisions lists it. */
-export interface Pending {
-  /** Its latest reply. */
-  n: number;
-  card: Card;
-  /** What you said that set this turn off, for remembering what it's about. */
-  asked: string;
-  /** Decisions earlier replies asked that you haven't answered. */
-  earlier: ReturnType<typeof openDecisions>;
-}
-
-/** What a thread is waiting on you to decide: its latest reply, when that
- *  has a Needs you and nothing you said came after it, with any decisions
- *  left open before it. Earlier ones alone count only while the latest
- *  reply keeps the thread open; one that says it's safe to close, or ends
- *  without a verdict, has moved past them. */
-export function pendingCard(entries: { n: number; kind: string; text: string }[]): Pending | null {
-  const last = [...entries].reverse().find((e) => e.kind === "claude" || e.kind === "you");
-  if (!last || last.kind !== "claude") return null;
-  const card = readCard(last.text);
-  const open = card.verdict?.tone === "wait" || card.verdict?.tone === "bad";
-  // A reply that says it's safe to close has moved past what was asked before.
-  const earlier = card.verdict?.tone === "done" ? [] : openDecisions(entries, last.n);
-  if (!asksYou(card) && !(earlier.length && open)) return null;
-  const marked = withRevisions(withBefore(card, entries, last.n), revisions(entries).get(last.n));
-  return { n: last.n, card: marked, asked: askedBefore(entries, last.n), earlier };
-}
 
 /** What set a turn off: the last thing you said before entry `n` that
  *  wasn't only answers to decisions. */

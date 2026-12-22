@@ -840,3 +840,14 @@ test("a top lead started before pc answers hears of pc's leads once it does", as
   await until(() => heldRoster(app).length === 1);
   assert.deepEqual(heldRoster(app), ['[observatory] leads: Lead shop (/r)']);
 });
+
+test("a lead started here is heard of while pc is out of reach, and pc's aren't said to have gone", async () => {
+  const one = await start({ leadId: 'S', agents: { S: shopLead }, state: { ...TOP, hubs: { pc: { state: 'connected', loaded: true } } } });
+  await until(() => one.record().roster?.includes('Lead shop'));
+  one.dies();
+  one.record().roster = '[observatory] leads: Lead api (/code/api)';
+  const two = await start({ leadId: 'S', agents: { S: shopLead }, records: one.records, state: { ...TOP, hubs: { pc: { state: 'connecting', loaded: false } } } });
+  await two.later(60_000);
+  await until(() => heldRoster(two).length === 1);
+  assert.deepEqual(heldRoster(two), ['[observatory] leads: Lead api (/code/api), Lead shop (/r)']);
+});

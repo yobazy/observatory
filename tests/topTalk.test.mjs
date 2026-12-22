@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerFor, notLanded, openCount, replyIn, talkOf } from '../src/nebula/topTalk.ts';
+import { openDecisions } from '../src/nebula/openDecisions.ts';
+import { backLines, notLanded, openCount, pickBack, replyIn, saidShort, talkOf } from '../src/nebula/topTalk.ts';
 
 const S = 1_000_000;
 const NOW = (S + 100) * 1000;
@@ -58,12 +59,34 @@ test("the row shows what it last said to you, and /clear's first message is your
   assert.deepEqual(talkOf(e).map((x) => x.n), [0, 1]);
 });
 
-test('changing your mind on an earlier decision replaces the answer in the box', () => {
-  const about = 'About your reply that starts "Two things.": ';
-  let d = answerFor('only EU', 'Two things.', 1, 'A');
-  assert.equal(d, `only EU\n${about}1 A`);
-  d = answerFor(d, 'Two things.', 1, 'B');
-  d = answerFor(d, 'Two things.', 2, 'B');
-  assert.equal(d, `only EU\n${about}1 B\n${about}2 B`);
-  assert.equal(answerFor(d, 'Two things.', 2, 'B'), `only EU\n${about}1 B`);
+test('picks on earlier replies are one each, and go as lines that name the reply', () => {
+  const open = [{ entry: 1, quote: 'Two things.', asks: [{ n: 1 }, { n: 2 }] }];
+  let b = pickBack({}, 1, 1, 'A');
+  b = pickBack(pickBack(b, 1, 1, 'B'), 1, 2, 'decline');
+  const lines = backLines(b, open);
+  assert.equal(lines, 'About your reply that starts "Two things.": 1 B\nAbout your reply that starts "Two things.": 2: decline');
+  assert.equal(backLines(pickBack(b, 1, 2, 'decline'), open), 'About your reply that starts "Two things.": 1 B');
+  assert.equal(saidShort(`only EU\n${lines}`), 'only EU\n1 B · on “Two things.”\n2: decline · on “Two things.”');
+});
+
+test('two replies that start the same are answered one at a time, and a note after an answer keeps it', () => {
+  const card = (q) => `Morning.\n\n**Needs you**\n1. ${q}  A Yes · B No`;
+  const e = log(['you', START], ['claude', card('Ship?')], ['you', 'hold on'], ['claude', card('Email them?')], ['you', 'hold on'], ['claude', 'Sure.']);
+  const open = openDecisions(talkOf(e), -1, true);
+  assert.deepEqual(open.map((o) => o.quote), ['Morning.', 'Morning. (Email them?)']);
+  const after = [...e, { n: 6, kind: 'you', text: `${backLines({ 3: { 1: 'A' } }, open)} but only EU`, at: S + 9 }];
+  assert.deepEqual(openDecisions(talkOf(after), -1, true).map((o) => o.entry), [1]);
+});
+
+test("a bare answer doesn't reach past choices offered since, nor stop at a card with none", () => {
+  const offered = log(['claude', ASK], ['you', 'what about billing?'], ['claude', '1. Bill monthly or yearly?  A Monthly · B Yearly'], ['you', '1 B']);
+  assert.equal(openDecisions(offered, -1).length, 1);
+  const plain = log(['claude', ASK], ['claude', 'Done.\n\n**Needs you**\n1. Paste the key into Settings'], ['you', '1 A, 2 A']);
+  assert.deepEqual(openDecisions(plain, -1), []);
+});
+
+test("a routine update is still the latest thing it said", () => {
+  const e = log(['you', START], ['claude', ASK], ['you', '[observatory] leads: none running'], ['claude', 'Storefront merged its PR.']);
+  assert.equal(replyIn(e).text, 'Storefront merged its PR.');
+  assert.equal(openCount(e, none, NOW), 2);
 });

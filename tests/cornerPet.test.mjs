@@ -111,6 +111,10 @@ test('a question about a project is asked, and work in it is started', () => {
   const t = targets({ assistant: 'Assistant', lead: true });
   for (const q of ["What's failing in storefront?", 'how are things going in storefront']) assert.equal(petRoute(q, t, null).to, 'assistant', q);
   for (const q of ['can you fix the login in storefront?', 'in storefront, why does the cart fail?', 'fix the login in storefront']) assert.equal(petRoute(q, t, null).to, 'project', q);
+  // Work told as "do", which isn't a question.
+  assert.equal(petRoute('Do a security pass on the checkout in storefront', t, null).to, 'project');
+  assert.equal(petRoute('please ask the assistant how it went', t, null).to, 'assistant');
+  assert.equal(petRoute('tell the lead to fix it', t, null).to, 'lead');
   assert.equal(petRoute('ask the top lead what to do next', t, null).to, 'lead');
   assert.equal(petRoute('ask the top lead what to do next', { ...t, lead: false }, null).to, 'nobody');
 });

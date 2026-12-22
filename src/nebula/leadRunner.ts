@@ -42,7 +42,7 @@ import {
   logCounts,
   removeTopLeadWith,
   roster,
-  rosterLine,
+  rosterLine, rosterWith,
   topLeadPrompt,
   type LogCounts,
   type RosterEntry,
@@ -64,7 +64,7 @@ import {
 } from "./leadActions";
 import { watchLeadCalls } from "./leadCalls";
 import { act, claimNames, refuseOvertaken, tellCutShort, tellReports, wordsQueued } from "./leadActRunner";
-import { answerShared, claimTurn, endTurn, handOverHeld, holdRoster, isMine, keepLead, noteStarted, recordOf, stillMine } from "./leadBook";
+import { answerShared, claimTurn, endTurn, handOverHeld, heardRoster, holdRoster, isMine, keepLead, noteStarted, recordOf, stillMine } from "./leadBook";
 import type { LeadRecord } from "./leadRecord";
 import { inTurn, markOf, missedEvents, missEvents, othersTold, projectLead, send, tell } from "./leadTell";
 import { mergeAsked } from "./leadMergeRunner";
@@ -76,6 +76,7 @@ import { openPreview } from "./preview";
 import { followReports } from "./workerReportRunner";
 import { logHandoff } from "./traffic";
 import { heldFinishes } from "./leadFinishedRunner";
+import { isAssistant } from "./assistant";
 import { allLanded } from "./landed";
 import { carriedQuestions } from "./leadDesk";
 import { handOver, noteDid, standing } from "./leadDeskStore";
@@ -250,6 +251,7 @@ export async function startTopLead(opts: { path: string; model: string; notes: s
     notes: opts.notes,
     leads,
     projects: Object.values(s.projects)
+      .filter((p) => !isAssistant(p))
       .map((p) => ({ name: p.name, path: p.repo_path }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     vault: s.prefs.notesFolder,
@@ -504,6 +506,7 @@ export function useLeadRunner() {
         const first = startedWith.get(top.agentId);
         if (first) holdRoster(top.agentId, first) && startedWith.delete(top.agentId);
         else if (allLanded(s)) holdRoster(top.agentId, rosterLine(currentRoster(s)));
+        else if (heardRoster(top.agentId)) holdRoster(top.agentId, rosterWith(heardRoster(top.agentId)!, currentRoster(s)));
       }
       // S28: what each finished lead turn says to do, and how the tasks
       // leads started are getting on.

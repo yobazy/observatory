@@ -72,6 +72,18 @@ function ideasProject(): Promise<string> {
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Your picks on an answer, to the thread that gave it, whoever answers now. */
+export async function answerThread(agentId: string, words: string): Promise<PetResult> {
+  const agent = getState().agents[agentId];
+  if (!agent || agent.archived) return { ok: false, note: "The thread that asked has stopped, so it can't be answered here." };
+  try {
+    await sayToLead(agent, words);
+    return { ok: true, note: "" };
+  } catch (e) {
+    return { ok: false, note: `Couldn't send it: ${errText(e)}` };
+  }
+}
+
 export async function petSend<C>(route: PetRoute, said: string, launch: SaidLaunch | undefined, app: QuickApp<C>): Promise<PetResult> {
   const quick = (over: Partial<Parameters<typeof quickSend>[0]>) => quickSend({ id: "", text: said, target: ASSISTANT, open: false, ...over }, app);
   try {

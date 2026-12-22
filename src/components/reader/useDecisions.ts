@@ -4,7 +4,8 @@
 // typed or dictated into the box, what you answered earlier replies with,
 // and earlier decisions still open.
 import { useMemo, useRef, useState } from "react";
-import { answersGiven, answerText, openDecisions, readCard, suggested, typedAnswers } from "../../nebula/replycard";
+import { answerText, readCard, suggested, typedAnswers } from "../../nebula/replycard";
+import { answersGiven, openDecisions } from "../../nebula/openDecisions";
 import { revisions, seenOf, stalePicks, type Seen } from "../../nebula/askVersions";
 import { putAway, putAwayIn } from "../../nebula/putAway";
 import { withPreselect } from "../../nebula/confirmPick";
@@ -18,6 +19,7 @@ export interface Taps {
   seen: Record<number, Seen>;
 }
 export const NO_TAPS: Taps = { entry: -1, picks: {}, seen: {} };
+const taps = new Map<string, Taps>();
 
 /** Answers sent while it works, shown as sent until your message lands. */
 export interface SentAnswers {
@@ -31,7 +33,15 @@ export interface SentAnswers {
  *  the reply's own pick on each decision until you pick another. `chat`: a
  *  reply replaced before you answered keeps its decisions (openDecisions). */
 export function useDecisions(entries: Entry[], thread: string, draft: string, setDraft: (text: string) => void, queue: Queued[] | undefined, preselect: boolean, chat = false) {
-  const [tapped, setTapped] = useState<Taps>(NO_TAPS);
+  // Kept while you look at another thread, as the draft is.
+  const [tapped, setTaps] = useState<Taps>(() => taps.get(thread) ?? NO_TAPS);
+  const setTapped = (to: Taps | ((was: Taps) => Taps)) =>
+    setTaps((was) => {
+      const next = typeof to === "function" ? to(was) : to;
+      if (Object.keys(next.picks).length) taps.set(thread, next);
+      else taps.delete(thread);
+      return next;
+    });
   // The latest reply, while you haven't spoken since.
   const latest = useMemo(() => {
     const last = [...entries].reverse().find((e) => e.kind === "claude");
@@ -93,7 +103,7 @@ export function useDecisions(entries: Entry[], thread: string, draft: string, se
   // session, so what you put away is kept per session.
   const [dismissed, setDismissed] = useState<ReadonlySet<number>>(() => putAwayIn(thread));
   const undecided = useMemo(() => openDecisions(entries, latest, chat).filter((d) => !dismissed.has(d.entry)), [entries, latest, dismissed, chat]);
-  const dismiss = (d: Undecided) => (putAway(thread, d.entry), setDismissed(putAwayIn(thread)));
+  const dismiss = (d: Undecided, back = false) => (putAway(thread, d.entry, back), setDismissed(putAwayIn(thread)));
   // Decisions a later reply asks again, and the newest asking of each.
   const revs = useMemo(() => revisions(entries), [entries]);
   return {

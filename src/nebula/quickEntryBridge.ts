@@ -17,6 +17,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { createAgent, defaultKind } from "./actions";
 import { ASSISTANT_NAME, assistantWhere } from "./assistantHere";
+import { STARTS_HERE } from "./assistantStatus";
+import { useAssistantWatch } from "./assistantSync";
 import { queueNewTask } from "./batch";
 import { waitFor } from "./launchRoom";
 import { readLoad } from "./machineLoadWatch";
@@ -94,7 +96,7 @@ export function quickTargets(): QuickTargets {
     assistant: assistantAgent()?.name ?? null,
     away: where.state === "away" ? where.machine : null,
     lead: !!topLeadAgent(),
-    starting: where.state === "none" && (s.prefs.assistantOn === true || !!s.prefs.assistantHome),
+    starting: where.state !== "none" ? undefined : s.prefs.assistantOn ? STARTS_HERE : s.prefs.assistantHome ? "Try again in a moment" : undefined,
     fallback: fallbackProject({ selected: s.selectedProject, lastQuick, projects }),
     world: intentWorld(s),
   };
@@ -241,6 +243,7 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
 export function useQuickEntryBridge<C>(app: QuickApp<C>) {
   const latest = useRef(app);
   latest.current = app;
+  useAssistantWatch();
   useEffect(() => {
     if (isPreview()) return;
     const offs = [

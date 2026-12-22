@@ -160,8 +160,8 @@ export interface QuickTargets {
   away?: string | null;
   /** The top lead runs too, and can be asked by name (the pet). */
   lead?: boolean;
-  /** The assistant is on but hasn't come up yet. */
-  starting?: boolean;
+  /** The assistant is on but hasn't come up yet: what it takes. */
+  starting?: string;
   /** Where a message to the assistant starts a task when none runs: the last project used. */
   fallback: string | null;
   /** What commands are read against (intentWorld.ts, as ⌘K builds it); none
@@ -254,6 +254,8 @@ export function routeOf(target: Target, t: QuickTargets): Route {
   }
   if (t.away) return { to: "nowhere", line: `${t.away} can't be reached, so the assistant can't answer. Pick a project to start a task instead.` };
   if (t.assistant) return { to: "assistant", line: `Sends to ${t.assistant}.` };
+  // It's on: a question waits for it rather than start a task.
+  if (t.starting) return { to: "nowhere", line: `The assistant isn't up yet. ${t.starting}. Or pick a project to start a task.` };
   const p = t.projects.find((x) => x.id === t.fallback);
   return p
     ? { to: "project", id: p.id, line: `No assistant running: this starts a task in ${p.name}.`, fellBack: true }

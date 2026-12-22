@@ -345,3 +345,11 @@
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
+/* An answer has the room: the threads keep a couple of lines over it. */
+.cpet-list.is-short {
+  flex: 0 1 auto;
+  max-height: 132px;
+}
+.cpet-talk.is-past {
+  opacity: 0.6;
+}

@@ -76,5 +76,5 @@ test("a thread that's listed but not running isn't called ready", () => {
   const line = (thread, why = null) => assistantLine({ thread, away: null, status: { on: true, kept: true, agentId: 'a', why, home: 'pc' } }).text;
   assert.equal(line('finished'), 'Ready');
   assert.equal(line('terminated', 'It ended 3 times in 10 minutes'), 'It ended 3 times in 10 minutes');
-  assert.equal(line('disconnected'), 'Stopped');
+  assert.equal(line('terminated'), 'Stopped');
 });

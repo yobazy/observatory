@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { openLeadChat, useChatLead, useLeadCalls, useLeadReply } from "../nebula/leadCalls";
+import { chatThread, openLeadChat, useChatLead, useLeadCalls, useLeadReply } from "../nebula/leadCalls";
 import { QUIET, type LeadEntry } from "../nebula/leadChat";
 import { chatPreview } from "../nebula/projectChat";
 import { useAppState } from "../nebula/store";
@@ -25,6 +25,7 @@ export function ChatRow({ lead }: { lead: LeadEntry }) {
   const prompt = useAppState().agents[lead.agentId]?.status === "needs_feedback";
   const link = useAppState().hubs[lead.machine ?? ""]?.state;
   const away = !!lead.machine && link !== "connected";
+  const stopped = useAppState().agents[lead.agentId]?.status === "terminated";
   const top = lead.projectId === null;
   const name = top ? lead.name : `Chat with ${lead.name}`;
   const why = prompt ? "Waiting on a prompt in its terminal" : call.why === "ask" ? `${call.count === 1 ? "A question" : `${call.count} questions`} for you` : call.why === "unread" ? "An unread reply" : null;
@@ -40,7 +41,7 @@ export function ChatRow({ lead }: { lead: LeadEntry }) {
       <LeadAvatar pet={lead.pet} size={32} className="chat-row-pet" />
       <span className="chat-row-txt">
         <span className="chat-row-name">{name}</span>
-        <span className="chat-row-sub">{away ? `${lead.where} can't be reached` : prompt ? "Waiting on a prompt from you" : chatPreview(reply?.text) || (lead.assistant ? "Ask what's waiting on you" : top ? "Ask about any project" : `Ask ${lead.name}, or give it a task`)}</span>
+        <span className="chat-row-sub">{away ? `${lead.where} can't be reached` : prompt ? "Waiting on a prompt from you" : stopped ? "Stopped. Open it to restart it" : chatPreview(reply?.text) || (lead.assistant ? "Ask what's waiting on you" : top ? "Ask about any project" : `Ask ${lead.name}, or give it a task`)}</span>
       </span>
       {prompt ? (
         <span className="chat-badge is-prompt" aria-label={why ?? undefined}>
@@ -89,5 +90,5 @@ export function ProjectChat({ lead }: { lead: LeadEntry }) {
   const state = useAppState();
   const agent = state.agents[lead.agentId];
   if (!agent) return null;
-  return lead.projectId === null ? <LeadTalk key={agent.id} lead={lead} agent={agent} /> : <LeadDesk key={agent.id} lead={lead} agent={agent} />;
+  return lead.projectId === null ? <LeadTalk key={chatThread(agent)} lead={lead} agent={agent} /> : <LeadDesk key={agent.id} lead={lead} agent={agent} />;
 }

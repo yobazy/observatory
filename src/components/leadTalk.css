@@ -245,3 +245,30 @@
 .talk .rd-open .rd-opt.is-on :is(b, span) {
   color: inherit;
 }
+.talk-down:has(.btn) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+/* Every decision answered: it's part of the talk again, and asks for nothing. */
+.is-settled .rd-needs {
+  border-color: transparent;
+  background: none;
+  opacity: 0.75;
+}
+.is-settled .rd-needs h4,
+.is-settled .rd-chip:is(.is-bad, .is-wait) {
+  display: none;
+}
+/* What it says goes over the foot, not over the box you're typing in. */
+body:has(.talk-foot) .notices {
+  bottom: 120px;
+}
+.chat-row .chat-row-sub {
+  color: color-mix(in srgb, var(--text) 64%, transparent);
+}
+.talk .rd-opt.rd-decline:not(.is-on),
+.talk .rd-pick-key {
+  color: color-mix(in srgb, var(--text) 66%, transparent);
+}

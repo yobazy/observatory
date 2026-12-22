@@ -177,7 +177,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "quick-commands", label: "Quick commands", hint: "Prompts and terminal text you send to the thread you're on, from the palette or the Quick button.", keywords: ["snippets", "saved prompts", "macros", "shell"] },
   ]),
   ...rows("Assistant", "Assistant", [
-    { id: "assistant-home", label: "Lives on", hint: "Answers quick questions about every project, from the pet, Quick entry and the phone.", keywords: ["machine", "off", "restart", "pet", "question"] },
+    { id: "assistant-home", label: "Where the assistant lives", hint: "Answers quick questions about every project, from the pet, Quick entry and the phone.", keywords: ["machine", "off", "restart", "pet", "question"] },
   ]),
   ...rows("Leads", "Project leads", [
     { id: "project-leads", label: "Project leads", hint: "One thread per project that hears of its tasks and answers their questions.", keywords: ["level", "personality", "instructions", "pet"] },

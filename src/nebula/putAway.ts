@@ -17,11 +17,11 @@ const load = (): All => {
 
 export const putAwayIn = (thread: string): ReadonlySet<number> => new Set((all ??= load())[thread] ?? []);
 
-/** Put reply `n`'s decisions away. */
-export function putAway(thread: string, n: number) {
+/** Put reply `n`'s decisions away, or take them out again (`back`). */
+export function putAway(thread: string, n: number, back = false) {
   const { [thread]: was = [], ...rest } = (all ??= load());
   // The latest thread last, so the oldest go first.
-  all = Object.fromEntries([...Object.entries(rest), [thread, [...was.filter((x) => x !== n), n]]].slice(-MOST_THREADS)) as All;
+  all = Object.fromEntries([...Object.entries(rest), [thread, [...was.filter((x) => x !== n), ...(back ? [] : [n])]]].slice(-MOST_THREADS)) as All;
   try {
     localStorage.setItem(KEY, JSON.stringify(all));
   } catch {
