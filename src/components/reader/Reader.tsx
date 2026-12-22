@@ -305,6 +305,7 @@ export function Reader({
     agent,
     reader: readerEl,
     scroller,
+    box,
     leaveEnd: scroll.leaveEnd,
     sheetOpen: sheets.shown !== null,
     folded: foldTo !== null,
