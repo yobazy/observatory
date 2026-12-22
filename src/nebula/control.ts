@@ -20,12 +20,19 @@ const VIEWS: State["view"][] = ["sessions", "usage", "activity", "ideas", "setti
 const CONTROLS = "button, a[href], [role=button], [role=tab], [role=radio], [role=menuitem], [role=option], [role=treeitem], summary, label, input[type=checkbox]";
 
 /** What only a right-click works: a branch's header over its threads. */
-const MENU_ONLY = "header";
+const BRANCH_HEAD = ".band-head";
 
 const visible = (el: Element) => el.getClientRects().length > 0 && !el.closest("[aria-hidden=true], [hidden]");
 
 const labelFor = (el: Element) =>
   labelOf({ label: el.getAttribute("aria-label"), text: (el as HTMLElement).innerText ?? el.textContent, title: el.getAttribute("title") });
+
+/** What a right-click finds it by: a branch's header is its branch, not the
+ *  buttons beside that. */
+const menuLabel = (el: Element) => {
+  const branch = el.matches(BRANCH_HEAD) && el.querySelector(".band-branch-name");
+  return branch ? labelOf({ label: null, text: branch.textContent, title: null }) : labelFor(el);
+};
 
 /** What a field is called: its own label, hint and name, and the words of
  *  the `<label>` (or whatever `aria-labelledby` names) beside it. */
@@ -132,13 +139,14 @@ async function run(req: Req): Promise<unknown> {
     }
     case "click":
     case "menu": {
-      const all = [...document.querySelectorAll(CONTROLS)].filter(visible);
-      let hits = matching(all, labelFor, str(req, "text"));
-      if (!hits.length && req.cmd === "menu") hits = matching([...document.querySelectorAll(MENU_ONLY)].filter(visible), labelFor, str(req, "text"));
+      const menu = req.cmd === "menu";
+      const all = [...document.querySelectorAll(menu ? `${CONTROLS}, ${BRANCH_HEAD}` : CONTROLS)].filter(visible);
+      const label = menu ? menuLabel : labelFor;
+      const hits = matching(all, label, str(req, "text"));
       const nth = typeof req.nth === "number" ? req.nth : null;
       if (!hits.length) throw new Error(`nothing to click called "${req.text}"`);
       if (hits.length > 1 && nth === null) {
-        const list = hits.slice(0, 12).map((h, i) => `${i}: ${labelFor(h).slice(0, 60)}`).join("; ");
+        const list = hits.slice(0, 12).map((h, i) => `${i}: ${label(h).slice(0, 60)}`).join("; ");
         throw new Error(`${hits.length} controls match; pass nth. ${list}`);
       }
       const el = hits[nth ?? 0] as HTMLElement | undefined;
