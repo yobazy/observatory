@@ -5,7 +5,7 @@
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // components/settings/repository/worktrees/RepositoryWorktreeDefaultsSection.tsx
 // and components/settings/page/setting-ownership.ts
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CARE_DEFAULTS, careDefaultLabel, careDefaultOf, type CareDefault } from "../nebula/care";
 import { PERMISSION_LABELS, allCards, homeCard, isFolderKey, permissionOf, projectCare, projectPermissions, saveCard, useCards, type PermissionLevel, type ProjectCard } from "../nebula/cards";
 import { ownStricter, switchedToDefault } from "../nebula/permissions";
@@ -13,8 +13,8 @@ import { leadState } from "../nebula/lead";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
 import { flash, getState, openSettings, projectTwins, setState, sortedProjects, useAppState } from "../nebula/store";
-import { copiesOf, machinesLine } from "../nebula/machineLevel";
-import { setLevelThere } from "../nebula/machineLevelRunner";
+import { copiesOf, machinesLine, thereLine } from "../nebula/machineLevel";
+import { levelSaid, levelsVersion, readLevels, setLevelThere, watchLevels } from "../nebula/machineLevelRunner";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { savePrefs } from "../nebula/theme";
 import type { Project } from "../nebula/types";
@@ -108,35 +108,50 @@ export function ProjectMachines({ project }: { project: Project }) {
  *  here says nothing of pc's threads until this says so too. */
 function PermissionsThere({ project }: { project: Project }) {
   const app = useAppState();
-  const cards = useCards();
   const copies = copiesOf(project.id, projectTwins(app), app.projects, app.machineOf);
+  // Ask again on opening the page: a machine that connected since has its say.
+  const connected = copies.filter((c) => app.hubs[c.machine]?.state === "connected").length;
+  useEffect(() => void (connected && readLevels()), [connected]);
   if (!copies.length) return null;
   return (
     <div className="perm-there">
-      {copies.map(({ project: p, machine }) => {
-        const up = app.hubs[machine]?.state === "connected";
-        const level = projectPermissions(cards[p.id] ?? null, app.prefs.permissionsDefault).level;
-        const id = `proj-perms-${p.id}`;
-        return (
-          <div key={p.id} className="perm-there-row">
-            <div className="setting-text">
-              <label className="setting-label" htmlFor={id}>
-                On {machine}
-              </label>
-              <span className="setting-hint">
-                {up ? `${machine} keeps its own level for its copy. Threads there go by this one.` : `${machine} isn't connected: this is its level when it was last read.`}
-              </span>
-            </div>
-            <select id={id} className="setting-input" value={level} disabled={!up} onChange={(e) => void setLevelThere(p, permissionOf(e.target.value) ?? "ask")}>
-              {LEVELS.map((l) => (
-                <option key={l} value={l}>
-                  {PERMISSION_LABELS[l]}
-                </option>
-              ))}
-            </select>
-          </div>
-        );
-      })}
+      {copies.map(({ project: p, machine }) => (
+        <LevelThere key={p.id} project={p} machine={machine} up={app.hubs[machine]?.state === "connected"} />
+      ))}
+    </div>
+  );
+}
+
+/** One machine's level for its copy: what that machine last said, never a
+ *  guess from this Mac's card or default. */
+function LevelThere({ project, machine, up }: { project: Project; machine: string; up: boolean }) {
+  useSyncExternalStore(watchLevels, levelsVersion);
+  const level = levelSaid(project.id);
+  // The pick shows while it's on its way, then what the machine holds.
+  const [picked, setPicked] = useState<PermissionLevel | null>(null);
+  const id = `proj-perms-${project.id}`;
+  const pick = async (to: PermissionLevel) => {
+    setPicked(to);
+    const done = await setLevelThere(project, to);
+    setPicked(null);
+    if (done) flash(`${project.name} on ${machine}: ${PERMISSION_LABELS[to]}`);
+  };
+  return (
+    <div className="perm-there-row">
+      <div className="setting-text">
+        <label className="setting-label" htmlFor={id}>
+          On {machine}
+        </label>
+        <span className="setting-hint">{thereLine(machine, up, level !== undefined)}</span>
+      </div>
+      <select id={id} className="setting-input" value={picked ?? level ?? ""} disabled={!up || !!picked || level === undefined} onChange={(e) => void pick(permissionOf(e.target.value) ?? "ask")}>
+        {level === undefined && !picked && <option value="">Not read yet</option>}
+        {LEVELS.map((l) => (
+          <option key={l} value={l}>
+            {PERMISSION_LABELS[l]}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

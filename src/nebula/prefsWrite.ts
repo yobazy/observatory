@@ -37,10 +37,10 @@ export const keysOf = (w: PrefsWrite): string[] => [...Object.keys(w.prefs), ...
 export const NOTICE_GAP_MS = 10_000;
 
 /** What to tell you when a save didn't reach the file, or null when the last
- *  notice (at `lastAt`) still stands. The change shows here meanwhile and
- *  goes again with the next save (`unsaved` above). */
+ *  notice (at `lastAt`) still stands. The change shows here meanwhile; the
+ *  notice's Retry sends it again (`unsaved` above). */
 export function saveFailedNotice(error: unknown, lastAt: number, now: number): string | null {
   if (now - lastAt < NOTICE_GAP_MS) return null;
   const why = (error instanceof Error ? error.message : String(error)).trim().replace(/\.$/, "");
-  return `Couldn't save that setting${why ? `: ${why}` : ""}. Change it again to retry.`;
+  return `Couldn't save that setting${why ? `: ${why}` : ""}.`;
 }

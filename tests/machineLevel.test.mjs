@@ -52,3 +52,11 @@ test("a project's page says which machines it's on, unless that's this one alone
   assert.equal(machinesLine(null, [{ machine: 'pc' }]), 'Also on pc');
   assert.equal(machinesLine(null, [{ machine: 'mini' }, { machine: 'pc' }, { machine: 'pc' }]), 'Also on mini and pc');
 });
+
+test("the line under another machine's level says whose it is, and never passes off a level that wasn't read", async () => {
+  const { thereLine } = await import('../src/nebula/machineLevel.ts');
+  assert.equal(thereLine('pc', true, true), 'Threads on pc use this level, not the one above.');
+  assert.equal(thereLine('pc', true, false), 'Asking pc for its level.');
+  assert.equal(thereLine('pc', false, true), "pc isn't connected. This is its level when it last was.");
+  assert.equal(thereLine('pc', false, false), "pc isn't connected, so its level can't be read.");
+});

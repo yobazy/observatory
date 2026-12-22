@@ -8,6 +8,32 @@ import { entryIn } from "./projectFields";
 import { flash, getState } from "./store";
 import type { Project } from "./types";
 
+/** What each other machine said its project's level is, by project id, since
+ *  the app started: read from it (readLevels) or written to it here. A card
+ *  alone can't say: with none, or one never brought in step, it shows this
+ *  Mac's default, which is not that machine's. */
+const said = new Map<string, PermissionLevel>();
+const watchers = new Set<() => void>();
+let saidVersion = 0;
+
+function note(id: string, level: PermissionLevel) {
+  if (said.get(id) === level) return;
+  said.set(id, level);
+  saidVersion++;
+  watchers.forEach((w) => w());
+}
+
+/** The level another machine holds for its project `id`, or undefined when
+ *  it hasn't been read yet. */
+export const levelSaid = (id: string): PermissionLevel | undefined => said.get(id);
+
+/** For useSyncExternalStore: told when a machine's word on a level changes. */
+export function watchLevels(onChange: () => void): () => void {
+  watchers.add(onChange);
+  return () => void watchers.delete(onChange);
+}
+export const levelsVersion = () => saidVersion;
+
 /** Set `project`'s level (undefined: the default). On another machine it's
  *  written there first, and the card only changes once it's saved. False,
  *  having said why, when it wasn't. */
@@ -22,6 +48,7 @@ export async function setLevel(project: Project, level: PermissionLevel | undefi
       flash(`Couldn't change permissions on ${machine}: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
+    note(project.id, value);
   }
   patchCard(project.id, { permissions: level }, base);
   return true;
@@ -81,6 +108,7 @@ export async function readLevels(): Promise<void> {
         ]);
         const alive = (id: string) => getState().agents[id]?.archived === false;
         for (const p of projects) {
+          note(p.id, levelThere(settings, prefs, p.repo_path));
           const card = cardFor(p.id);
           const step = leadDecidesStep(card, entryIn(settings, p.repo_path).lead_decides, alive);
           if (card && step && "patch" in step) patchCard(p.id, { leadDecides: step.patch }, card);

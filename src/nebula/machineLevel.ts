@@ -70,3 +70,12 @@ export function machinesLine(own: string | null | undefined, copies: readonly { 
   if (!names.length) return null;
   return `Also on ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}`;
 }
+
+/** The line under "On pc" on a project's page: whose level it is, or why
+ *  there's none to show. `read`: the machine has said its level since the
+ *  app started. */
+export function thereLine(machine: string, connected: boolean, read: boolean): string {
+  if (!connected) return read ? `${machine} isn't connected. This is its level when it last was.` : `${machine} isn't connected, so its level can't be read.`;
+  if (!read) return `Asking ${machine} for its level.`;
+  return `Threads on ${machine} use this level, not the one above.`;
+}

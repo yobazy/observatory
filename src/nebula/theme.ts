@@ -334,11 +334,21 @@ export async function savePrefs(prefs: DesktopPrefs): Promise<void> {
     keys.forEach((k) => unsaved.delete(k));
   } catch (e) {
     keys.forEach((k) => unsaved.add(k));
-    // Most callers don't wait for the write (a switch flips at once), so say it here.
-    const notice = saveFailedNotice(e, failedAt, Date.now());
+    // Settings' rows don't wait for the write (a switch flips at once), so say it
+    // here, while Settings is what you're looking at: the app saves prefs of its
+    // own too, and those say what they need to themselves.
+    const notice = getState().view === "settings" ? saveFailedNotice(e, failedAt, Date.now()) : null;
     if (notice) {
       failedAt = Date.now();
-      flash(notice, 6000);
+      // Again with what's here now: the keys that didn't land go with it.
+      flash(notice, 8000, {
+        label: "Retry",
+        run: () => {
+          // A retry that fails says so too, however soon.
+          failedAt = -Infinity;
+          void savePrefs(getState().prefs).catch(() => {});
+        },
+      });
     }
     throw e;
   }

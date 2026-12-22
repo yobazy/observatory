@@ -20,7 +20,7 @@ registerHooks({
 });
 const kept = new Map();
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) };
-const { readLevels, resetCard, setLeadDecides, setLevel, setLevelThere } = await import('../src/nebula/machineLevelRunner.ts');
+const { levelSaid, levelsVersion, readLevels, resetCard, setLeadDecides, setLevel, setLevelThere, watchLevels } = await import('../src/nebula/machineLevelRunner.ts');
 const { cardFor, draftCard, saveCard, saveLead } = await import('../src/nebula/cards.ts');
 
 const repo = '/data/repos/shop';
@@ -155,4 +155,31 @@ test("a copy whose files can't be read isn't given a blank card", async () => {
   assert.deepEqual(t.there, {});
   assert.equal(cardFor(t.id), null);
   assert.deepEqual(t.said, ["Couldn't read shop on pc."]);
+});
+
+test("a machine's level is unknown until it's read, then is what the machine said, whatever this Mac's default is", async () => {
+  // This Mac's default is Run free (beforeEach) and pc's project sets nothing: pc asks.
+  assert.equal(levelSaid(t.id), undefined);
+  let told = 0;
+  const stop = watchLevels(() => told++);
+  const before = levelsVersion();
+  await readLevels();
+  assert.equal(levelSaid(t.id), 'ask');
+  assert.equal(told, 1);
+  assert.equal(levelsVersion(), before + 1);
+  // The same word again is no news.
+  await readLevels();
+  assert.equal(told, 1);
+  stop();
+});
+
+test("a machine that can't be reached leaves its level unknown", async () => {
+  t.fails = true;
+  await readLevels();
+  assert.equal(levelSaid(t.id), undefined);
+});
+
+test('a level written to a machine is its level from then on', async () => {
+  await setLevelThere(t.state.projects[t.id], 'review');
+  assert.equal(levelSaid(t.id), 'review');
 });

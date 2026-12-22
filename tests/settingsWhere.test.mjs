@@ -11,16 +11,18 @@ test('with no other machine listed, no row says where it applies', () => {
 
 test('a row that covers this machine alone says so, by the name Settings gives it', () => {
   assert.equal(whereLabel('review-on', 'This Mac', ['pc']), 'This Mac only');
+  assert.equal(whereLabel('cleanup', 'This Mac', ['pc']), 'This Mac only');
   assert.equal(whereLabel('review-on', 'studio', ['pc', 'mini']), 'studio only');
 });
 
 test('a value each machine keeps for itself names the other machine, or says each when there are several', () => {
   assert.equal(whereLabel('draft-command', 'This Mac', ['pc']), 'pc has its own');
+  // pc's threads follow pc's default, not this one: the confusion this tag is for.
+  assert.equal(whereLabel('permissions-default', 'This Mac', ['pc']), 'pc has its own');
   assert.equal(whereLabel('draft-command', 'This Mac', ['pc', 'mini']), 'Each machine has its own');
 });
 
-test('a row that covers every machine has no tag', () => {
-  assert.equal(whereLabel('auto-close', 'This Mac', ['pc']), null);
+test('a row with nothing said of it has no tag', () => {
   assert.equal(whereLabel('no-such-row', 'This Mac', ['pc']), null);
 });
 

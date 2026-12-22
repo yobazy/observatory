@@ -102,21 +102,10 @@ export const EVERY_THREAD_ROWS: PageRow[] = [
   ),
 ];
 
-/** A project's page, in the desktop page's groups. `project-base`'s choices
- *  are the project's branches, read when it's opened. */
+/** A project's page, in the desktop page's groups and their order
+ *  (ProjectPage.tsx). `project-base`'s choices are the project's branches,
+ *  read when it's opened. */
 export const PROJECT_GROUPS: { title: string; rows: PageRow[] }[] = [
-  { title: "What lives here", rows: [row("project-description", "text")] },
-  {
-    title: "Permissions and checks",
-    rows: [
-      row("project-permissions", "choice", [{ id: "default", label: "Default" }, ...permChoices]),
-      row("project-care", "choice", [{ id: "default", label: "Default" }, ...careChoices]),
-      row("project-scope", "switch", ON_OFF),
-      row("project-checks", "switch", ON_OFF, { hint: "Check finished work before it shows as done." }),
-      row("project-check-commands", "lines", undefined, { label: "Check commands", hint: "Run in the checkout, one per line, before a read-only reviewer reads the result." }),
-      row("project-budget", "money"),
-    ],
-  },
   {
     title: "How tasks run",
     rows: [
@@ -135,6 +124,18 @@ export const PROJECT_GROUPS: { title: string; rows: PageRow[] }[] = [
       row("project-shared-files", "list", undefined, { hint: "Files each new worktree gets from the main checkout. Change them in the Mac app." }),
     ],
   },
+  {
+    title: "Permissions and checks",
+    rows: [
+      row("project-permissions", "choice", [{ id: "default", label: "Default" }, ...permChoices]),
+      row("project-care", "choice", [{ id: "default", label: "Default" }, ...careChoices]),
+      row("project-scope", "switch", ON_OFF),
+      row("project-checks", "switch", ON_OFF, { hint: "Check finished work before it shows as done." }),
+      row("project-check-commands", "lines", undefined, { label: "Check commands", hint: "Run in the checkout, one per line, before a read-only reviewer reads the result." }),
+      row("project-budget", "money"),
+    ],
+  },
+  { title: "What lives here", rows: [row("project-description", "text")] },
   { title: "In the list", rows: [row("project-hidden", "switch", ON_OFF, { label: "Hidden", hint: "Out of the desktop's sidebar and ⌘1–9. Its threads still reach Decisions." })] },
 ];
 

@@ -6,37 +6,38 @@
 // conversations, Clean up merged worktrees) and a project's own page aren't
 // here. Kept free of the app so its tests run under plain Node.
 
-/** `here`: it acts on this machine's threads, worktrees and projects only,
- *  and another machine's are left as that machine has them.
- *  `own`: the value is this machine's, and another machine's threads go by
- *  that machine's own. */
+/** `here`: only this machine does it. Another machine's threads, worktrees
+ *  and projects go without, whatever this says.
+ *  `own`: every machine does it, each by its own value. This row is this
+ *  machine's; another's is set there (or from the phone, which reaches each). */
 export type Where = "here" | "own";
 
 export const WHERE: Record<string, Where> = {
-  // nebula's own settings: Settings writes this machine's config.json, which its daemon reads.
-  session_idle_timeout: "here",
-  prewarm_agents: "here",
-  prewarm_sessions: "here",
-  delete_empty_worktree: "here",
+  // nebula's own settings: Settings writes this machine's config.json, and each machine's daemon reads its own.
+  session_idle_timeout: "own",
+  prewarm_agents: "own",
+  prewarm_sessions: "own",
+  preset_text: "own",
+  delete_empty_worktree: "own",
   // The policy removes worktrees on this machine only (cleanupRunner.ts gitKeeps).
   cleanup: "here",
-  // A draft runs in the checkout, on its machine, with that machine's command (serve's draft_text).
+  // A draft runs in the checkout, on its machine, with that machine's command (drafting.rs draft_text).
   "draft-command": "own",
-  // The hooks go into the worktrees found on this disk (status_hooks.rs).
+  // The hooks go into the worktrees found on this disk (status_hooks.rs); a server only reads what they report.
   "status-hooks": "here",
   "agent-cli-check": "here",
-  // Kept by each machine (health/store.rs); this app flips this one's.
-  "idle-compaction": "here",
-  "auto-continue": "here",
+  // Kept by each machine, and done by its own app or server (health/store.rs).
+  "idle-compaction": "own",
+  "auto-continue": "own",
   // The reviewer reads the checkout through a command other machines' servers don't answer (reviewRunner.ts).
   "review-on": "here",
   // launchd's jobs on this machine.
   "automation-labels": "here",
   "projects-folder": "here",
-  // Another machine's projects keep the level that machine holds (permissionsRunner.ts, machineLevel.ts).
-  "permissions-default": "here",
-  // The switch is the machine's (sync/store.rs).
-  "main-sync-default": "here",
+  // Another machine's projects follow that machine's own default (machineLevel.ts levelThere).
+  "permissions-default": "own",
+  // Each machine syncs by its own switch (sync/store.rs).
+  "main-sync-default": "own",
 };
 
 /** What a row's tag says, or null when it has none or there's only this

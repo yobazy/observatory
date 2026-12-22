@@ -41,8 +41,8 @@ test('before the file has been read every key goes, a cleared one named', () => 
 
 test('a save that failed is said once, with why, and not again for the failures right behind it', async () => {
   const { saveFailedNotice } = await import('../src/nebula/prefsWrite.ts');
-  assert.equal(saveFailedNotice(new Error('No space left on device.'), -Infinity, 50_000), "Couldn't save that setting: No space left on device. Change it again to retry.");
+  assert.equal(saveFailedNotice(new Error('No space left on device.'), -Infinity, 50_000), "Couldn't save that setting: No space left on device.");
   assert.equal(saveFailedNotice('the server is not answering', 50_000, 59_999), null);
-  assert.equal(saveFailedNotice('the server is not answering', 50_000, 60_000), "Couldn't save that setting: the server is not answering. Change it again to retry.");
-  assert.equal(saveFailedNotice('', -Infinity, 0), "Couldn't save that setting. Change it again to retry.");
+  assert.equal(saveFailedNotice('the server is not answering', 50_000, 60_000), "Couldn't save that setting: the server is not answering.");
+  assert.equal(saveFailedNotice('', -Infinity, 0), "Couldn't save that setting.");
 });

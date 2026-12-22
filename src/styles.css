@@ -4611,6 +4611,9 @@ td.task-last {
   .settings-card .setting > :is(.btn, .budget-input) {
     justify-self: start;
   }
+  .perm-there-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
   /* Wider than a phone: the launch table scrolls inside its row. */
   .settings-card .launch-table {
     display: block;
@@ -4633,11 +4636,13 @@ td.task-last {
   line-height: 1.45;
 }
 /* Where a row applies, when that isn't every machine (SettingsKit.tsx Where):
-   the tag a thread on another machine wears, after the row's name. */
-.machine-tag.setting-where {
-  max-width: none;
-  margin-left: 4px;
-  font-weight: 500;
+   a few faint words after its name, quieter than the hint under it. */
+.setting-where {
+  margin-left: 6px;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 400;
+  white-space: nowrap;
 }
 /* A row's hint says what it does in a line; what else there is to know waits
    behind More (SettingsKit.tsx), and shows while searching, so a match in it

@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import { value, type Row, type Settings } from "../nebula/settings";
 import { settingEntry } from "../nebula/settingsIndex";
 import { whereLabel } from "../nebula/settingsWhere";
+import { controlOf } from "../nebula/settingsTarget";
 
 /** The rows changed from their defaults, and putting one back. */
 export const ChangedRows = createContext<{ changed: Set<string>; reset: (id: string) => void }>({
@@ -25,12 +26,8 @@ const RowId = createContext("");
 export function Where() {
   const m = useContext(Machines);
   const text = whereLabel(useContext(RowId), m.here, m.others);
-  return text ? <span className="machine-tag setting-where">{text}</span> : null;
+  return text ? <span className="setting-where">{text}</span> : null;
 }
-
-/** A row's first control: not a button in its text, nor its ↺. */
-const controlOf = (row: HTMLElement) =>
-  [...row.querySelectorAll<HTMLElement>("input, select, textarea, button")].find((c) => !c.closest(".setting-text") && !c.classList.contains("setting-reset"));
 
 /** One row of Settings, by the id search, ⌘K and links open it by
  *  (settingsRows.ts). Its text is on the left and its control on the right;
