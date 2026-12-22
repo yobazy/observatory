@@ -215,7 +215,7 @@ function YouRow({ entry: e, agentId, fresh, bubbles, glide, seen, seenSince, wor
   return (
     <>
       <div data-n={e.n} data-glide={glide} className={`rd-you${fresh && !glide ? " is-new" : ""}`} title={bubbles ? fullTime(e.at) : undefined}>
-        <SentBody text={e.text} from={agentId} fold={`${agentId}:${e.n}`} />
+        <SentBody text={e.text} from={agentId} fold={e.n} />
         <MessageTools entry={e} agentId={agentId} mine onReply={() => act.quote(e)} onSaveNote={() => act.saveNote(e.text)} />
       </div>
       {!bubbles && <Stamp at={e.at} className="rd-time rd-you-time" />}

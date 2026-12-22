@@ -42,6 +42,8 @@ export const toHtml = (md: string, inline = false) => (inline ? inlineHtml : blo
  *  from, its checkout, and any PR of its project, for the repo's address. */
 export const Where = createContext<{
   from: string;
+  /** The thread and its conversation: what's kept per message goes by it. */
+  thread?: string;
   root: string;
   prUrl: string | null;
   turnEndedAt: number | null;

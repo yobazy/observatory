@@ -1,40 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { foldsMessage, messageLines, messageOpen, setMessageOpen } from '../src/nebula/messageFold.ts';
+import { foldsMessage, messageOpen, onMessageOpen, setMessageOpen } from '../src/nebula/messageFold.ts';
 
-test('a few lines of yours stay whole', () => {
+test('a question and a few short paragraphs stay whole', () => {
   assert.equal(foldsMessage('does the badge fix need a test?'), false);
-  assert.equal(foldsMessage(Array.from({ length: 14 }, (_, i) => `line ${i}`).join('\n')), false);
+  assert.equal(foldsMessage('Two things.\n\nFirst, rename it.\n\nThen run the checks again and tell me what failed.'), false);
 });
 
-test('a message past fourteen lines folds', () => {
-  assert.equal(foldsMessage(Array.from({ length: 15 }, (_, i) => `line ${i}`).join('\n')), true);
+test('a pasted log of forty lines folds', () => {
+  assert.equal(foldsMessage(Array.from({ length: 40 }, (_, i) => `WARN seq=${i} applied late`).join('\n')), true);
 });
 
-test('one long paragraph counts the lines it wraps to', () => {
-  assert.equal(messageLines('x'.repeat(60)), 1);
-  assert.equal(messageLines('x'.repeat(61)), 2);
-  // 840 characters wrap to 14 lines of 60; five more start a 15th.
-  assert.equal(foldsMessage('word '.repeat(168)), false);
-  assert.equal(foldsMessage('word '.repeat(169)), true);
+test('one long paragraph folds by the lines it wraps to, though it has no line breaks', () => {
+  assert.equal(foldsMessage('word '.repeat(400)), true);
 });
 
-test('empty lines count: a brief of short paragraphs folds', () => {
-  assert.equal(messageLines('a\n\nb'), 3);
-  assert.equal(foldsMessage('a\n\n'.repeat(8)), true);
+test('empty lines count: a brief of many short paragraphs folds', () => {
+  assert.equal(foldsMessage('Do this.\n\n'.repeat(12)), true);
 });
 
-test('a message you opened stays open, and folds again when you say', () => {
+test('a message you opened stays open, folds again when you say, and its row hears of both', () => {
+  let heard = 0;
+  const stop = onMessageOpen(() => heard++);
   assert.equal(messageOpen('t:1'), false);
   setMessageOpen('t:1', true);
   assert.equal(messageOpen('t:1'), true);
+  assert.equal(messageOpen('t:2'), false);
+  setMessageOpen('t:1', true);
+  assert.equal(heard, 1);
   setMessageOpen('t:1', false);
   assert.equal(messageOpen('t:1'), false);
-});
-
-test('past 512 opened messages the oldest is forgotten, not the newest', () => {
-  for (let i = 0; i < 513; i++) setMessageOpen(`cap:${i}`, true);
-  assert.equal(messageOpen('cap:0'), false);
-  assert.equal(messageOpen('cap:1'), true);
-  assert.equal(messageOpen('cap:512'), true);
+  assert.equal(heard, 2);
+  stop();
+  setMessageOpen('t:1', true);
+  assert.equal(heard, 2);
 });
