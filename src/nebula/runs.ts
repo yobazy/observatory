@@ -85,8 +85,8 @@ export function findLocalUrl(text: string): string | null {
   return m ? clean(m[0]) : null;
 }
 
-/** A local address printed by thread or terminal `id`, where this Mac opens
- *  it: as printed for its own, at its machine's tailnet host for pc's. */
+/** An address printed by thread or terminal `id`, where this Mac opens it:
+ *  as printed, but pc's `localhost` is at its machine's tailnet host. */
 export function whereOpened(url: string, id: string): string {
   const s = getState();
   const machine = s.machineOf[id];

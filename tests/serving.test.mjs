@@ -83,6 +83,13 @@ test("another machine's dev servers open at the host its Observatory address nam
   assert.equal(atHost('http://[::]:3000/x', 'pc.example.ts.net'), 'http://pc.example.ts.net:3000/x');
 });
 
+test("a link to anywhere but that machine's localhost keeps its own address", () => {
+  for (const url of ['https://claude.ai/artifact/6Gt', 'https://github.com/a/b?x=http://localhost:3000', 'http://localhost.example.com/', 'http://192.168.1.4:8080/', 'https://box.example.ts.net:8443/x']) {
+    assert.equal(atHost(url, 'pc.example.ts.net'), url);
+  }
+  assert.equal(atHost('http://shop.localhost:3000/', 'pc.example.ts.net'), 'http://pc.example.ts.net:3000/');
+});
+
 test("each machine's ports are asked of that machine, once each", () => {
   const found = [
     ['a1', ['http://localhost:3000', 'http://localhost:5173']],
