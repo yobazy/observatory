@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { subagentOf, subagentClock, stateLine, type Subagent } from "../../nebula/subagents";
 import type { Entry, Act } from "../../nebula/transcript";
-import { useReducedMotion } from "../../nebula/reducedMotion";
+import { dur, useReducedMotion } from "../../nebula/reducedMotion";
 import { COATS, FRAMES } from "../../vendor/pixel-pets/frames";
 import { PixelSprite, paletteOf, WorkCat } from "../Pet";
 import { COAT } from "../petFrames";
@@ -21,7 +21,7 @@ function Worker({ sub, slot, open }: { sub: Subagent; slot: number; open: () => 
   const distance = side * (slot < 2 ? 1 : 2);
   const [walking, setWalking] = useState(true);
   useEffect(() => {
-    const timer = setTimeout(() => setWalking(false), 520);
+    const timer = setTimeout(() => setWalking(false), dur("chat"));
     return () => clearTimeout(timer);
   }, []);
   const moving = !reduced && (walking || sub.state === "done");
@@ -29,7 +29,7 @@ function Worker({ sub, slot, open }: { sub: Subagent; slot: number; open: () => 
   const colors = paletteOf(COATS[animal][0]);
   const label = [sub.about, stateLine(sub), elapsed].filter(Boolean).join(" · ");
   return (
-    <button className={`team-worker ${side < 0 ? "team-left" : "team-right"} team-${sub.state}`} aria-label={label} onClick={open}
+    <button inert={sub.state === "done"} className={`team-worker ${side < 0 ? "team-left" : "team-right"} team-${sub.state}`} aria-label={label} onClick={open}
       style={{ "--place": distance, "--face": moving && active ? side : -side } as CSSProperties}
       onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       onFocus={() => setHover(true)} onBlur={() => setHover(false)}>
@@ -80,7 +80,7 @@ export function ThreadTeam({ entries, running, turnFrom, open, name, busy, needs
         if (!timers.current.has(id)) timers.current.set(id, window.setTimeout(() => {
           timers.current.delete(id);
           setSlots(old => old.map(key => key === id ? undefined : key));
-        }, 950));
+        }, dur("view")));
       } else if (!sub || sub.state === "stopped") next[i] = undefined;
     });
     for (const sub of active) {
@@ -107,7 +107,9 @@ export function ThreadTeam({ entries, running, turnFrom, open, name, busy, needs
       {!!extra.length && <details className="team-more">
         <summary aria-label="More workers">+{extra.length}</summary>
         <div>{extra.map(s => <button key={s.call} onClick={e => {
-          e.currentTarget.closest("details")!.open = false;
+          const menu = e.currentTarget.closest("details")!;
+          menu.open = false;
+          menu.querySelector("summary")?.focus();
           open(s);
         }}>{s.about} · {stateLine(s)}</button>)}</div>
       </details>}
