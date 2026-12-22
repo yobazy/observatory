@@ -25,6 +25,8 @@ const SIDE = 44;
 const CHROME = 80;
 /** Inside the frame, around the picture. */
 const PAD = 16;
+/** The frame's border, both sides, which its width counts. */
+const BORDER = 2;
 const MIN_HEIGHT = 200;
 /** Dragged, it may come closer to the pane's edges, and be taller than the
  *  pane: the thread scrolls. */
@@ -46,7 +48,7 @@ export function fitPicture(
     const most = wide ? Math.max(column.width, pane.width - 2 * DRAGGED_SIDE) : column.width;
     const width = Math.round(Math.min(most, Math.max(MIN_WIDTH, size.width)));
     const height = Math.round(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, size.height)));
-    const scale = Math.min((width - PAD) / picture.width, (height - PAD) / picture.height);
+    const scale = Math.min((width - PAD - BORDER) / picture.width, (height - PAD) / picture.height);
     return { width, left: leftOf(width, column, pane, wide ? DRAGGED_SIDE : null), height, picture: Math.floor(picture.width * scale) };
   }
   const most = wide ? Math.max(column.width, pane.width - 2 * SIDE) : column.width;

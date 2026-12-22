@@ -29,7 +29,7 @@ test("outside the thread's own pane it stays in its column", () => {
 });
 
 test("dragged, it takes that size and the picture fills it, past its real size", () => {
-  assert.deepEqual(fitPicture({ width: 300, height: 100 }, column, pane, true, { width: 916, height: 416 }), { width: 916, left: -148, height: 416, picture: 900 });
+  assert.deepEqual(fitPicture({ width: 300, height: 100 }, column, pane, true, { width: 916, height: 416 }), { width: 916, left: -148, height: 416, picture: 898 });
 });
 
 test("dragged, it can be taller than the pane but not wider", () => {

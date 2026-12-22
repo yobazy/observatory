@@ -8,6 +8,8 @@
   min-width: 100%;
 }
 .rd-big {
+  /* Its header fits its own width, whatever the window's. */
+  container-type: inline-size;
   position: relative;
   z-index: 3;
   /* Clear of the fade over the dock when it scrolls into view. */
@@ -35,6 +37,20 @@
   padding: 6px 8px 6px 10px;
   border-bottom: 1px solid var(--line);
   font-size: 12.5px;
+}
+/* The arrows, the count and × always show; the name gives way first, then
+   the hint goes, then the button's words are cut short. */
+.rd-big-head > .icon-btn,
+.rd-big-n {
+  flex: none;
+}
+.rd-big-head > .btn {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .rd-big-n {
   color: var(--muted);
@@ -143,7 +159,7 @@ body.is-sizing-picture * {
 .rd-pic[aria-expanded="true"] {
   border-color: var(--accent);
 }
-@media (max-width: 700px) {
+@container (max-width: 480px) {
   .rd-big-head .hint {
     display: none;
   }
