@@ -1,0 +1,69 @@
+// Moving the assistant between machines (Settings › Assistant), and keeping
+// this Mac's idea of where it lives to what the machines say. Each machine's
+// prefs say whether its serve keeps the assistant, so a move is a write to
+// every one. Pure: who does the writing is handed in, so its tests run under
+// Node.
+import type { AssistantStatus } from "./assistantStatus.ts";
+
+/** Where it can live: a machine by name, this one, or nowhere. */
+export type Home = { machine: string } | "here" | "off";
+export const sameHome = (a: Home, b: Home) => (typeof a === "object" && typeof b === "object" ? a.machine === b.machine : a === b);
+
+export interface MoveDeps {
+  machines: readonly string[];
+  up: (machine: string) => boolean;
+  /** Tell a machine whether it keeps the assistant, given where it lives. */
+  tell: (machine: string, keeps: boolean, home: Home) => Promise<unknown>;
+  /** Save the same in this machine's own prefs. */
+  save: (home: Home) => Promise<unknown>;
+}
+
+export interface Moved {
+  ok: boolean;
+  /** Machines that may keep running one, as they couldn't be told not to. */
+  left: string[];
+}
+
+/** Move it from `from` to `to`. Everything it leaves is told first and the
+ *  new home last, so two never run at once; a home that can't be told puts
+ *  the old one back. One that didn't answer may have heard all the same. */
+export async function moveAssistant(from: Home, to: Home, d: MoveDeps): Promise<Moved> {
+  const say = async (home: Home): Promise<{ missed: string[]; saved: boolean }> => {
+    const missed: string[] = [];
+    let saved = true;
+    const others = d.machines.filter((m) => !sameHome({ machine: m }, home));
+    const here = () => d.save(home).catch(() => (saved = false));
+    const one = async (m: string) => {
+      if (!d.up(m)) missed.push(m);
+      else await d.tell(m, sameHome({ machine: m }, home), home).catch(() => missed.push(m));
+    };
+    if (home !== "here") await here();
+    // Not on to a new home while this machine still thinks it keeps it.
+    if (!saved) return { missed, saved };
+    for (const m of others) await one(m);
+    if (typeof home === "object") await one(home.machine);
+    if (home === "here") await here();
+    return { missed, saved };
+  };
+  const target = typeof to === "object" ? to.machine : null;
+  const old = typeof from === "object" ? from.machine : null;
+  const there = await say(to);
+  if (there.saved && !(target && there.missed.includes(target))) return { ok: true, left: there.missed.filter((m) => m === old) };
+  const back = await say(from);
+  return { ok: false, left: [...new Set([...(target && there.missed.includes(target) && d.up(target) ? [target] : []), ...back.missed.filter((m) => m === target)])] };
+}
+
+/** Where the machines say it lives, when this Mac's prefs have it on one that
+ *  says otherwise: moved, or turned off, from the phone while this Mac
+ *  slept. Null when they agree, or its home can't say. */
+export function movedTo(home: string | null, statuses: Readonly<Record<string, AssistantStatus | null>>): Home | null {
+  const at = home ? statuses[home] : null;
+  if (!at || at.on) return null;
+  const on = Object.keys(statuses).filter((m) => statuses[m]?.on);
+  // A home it names that this Mac knows none of by status isn't a "nowhere".
+  return on.length === 1 ? { machine: on[0] } : on.length || at.home ? null : "off";
+}
+
+/** Those of `left` that do still run one while its home does too: to be told again. */
+export const stillOn = (left: readonly string[], home: string | null, statuses: Readonly<Record<string, AssistantStatus | null>>) =>
+  left.filter((m) => m !== home && statuses[m]?.on && (home === null || statuses[home]?.on));
