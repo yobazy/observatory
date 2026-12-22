@@ -18,9 +18,10 @@ import { pathToFileURL } from "node:url";
  *  `cfg` on the system or the chip, Apple's frameworks, C types, and the
  *  commands and folders the two don't share. In a comment they count too. */
 const MAC_RUST =
-  /macos|darwin|\btarget_(os|vendor|family|env|arch|pointer_width)\b|\bobjc|core_?(foundation|graphics)|\blibc\b|\bextern "|\bconsts::(OS|ARCH|FAMILY)|\bos::(?!unix\b)\w+::|launchctl|launchd|plutil|osascript|screencapture|keychain|\/usr\/bin\/|\/private\/|\bLibrary\/|"(ps|lsof|stat|pgrep|sysctl|open|security|defaults)"/i;
-/** A frontend test that starts programs or asks which system it's on. */
-const MAC_TEST = /child_process|platform|darwin|plutil/i;
+  /macos|darwin|\btarget_(os|vendor|family|env|arch|pointer_width)\b|\bobjc|core_?(foundation|graphics)|\blibc\b|\bextern "|\bconsts::(OS|ARCH|FAMILY)|\bos::(?!unix\b)\w+::|launchctl|launchd|plutil|osascript|screencapture|keychain|\/usr\/bin\/|\/private\/|\bLibrary\b|"(ps|date|lsof|stat|pgrep|sysctl|open|security|defaults)"/i;
+/** A frontend test that starts programs, itself or through tests/support, or
+ *  asks which system it's on. */
+const MAC_TEST = /child_process|support\/|platform|darwin|plutil/i;
 
 /** `[pattern, rust, macos]`; the first that matches decides. */
 const RULES = [
@@ -44,21 +45,18 @@ export function needs(file, texts, gated) {
   return rule ? { rust: rule[1], macos: rule[2] } : { rust: true, macos: true };
 }
 
-/** The files and folders that are only compiled under a `cfg` on the system:
- *  `#[cfg(target_os = "macos")] mod x;`, with or without a `#[path]`. Nothing
- *  in such a file need say so itself. */
+/** The files and folders compiled only under a `cfg` on the system:
+ *  `#[cfg(target_os = "macos")] mod x;`, whatever other attributes and
+ *  comments are around it. Nothing in such a file need say so itself. */
 export function gatedBy(file, text) {
   const out = [];
-  for (const m of text.matchAll(/#\[cfg\(((?:(?!\)\])[^])*)\)\]\s*((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/g)) {
-    if (!/\btarget_|\bwindows\b/.test(m[1])) continue;
-    const dir = path.posix.dirname(file);
-    const at = /#\[path\s*=\s*"([^"]+)"\]/.exec(m[2])?.[1];
-    if (at) out.push(path.posix.join(dir, at));
-    else {
-      const stem = path.posix.basename(file, ".rs");
-      const inside = ["mod", "lib", "main"].includes(stem) ? dir : path.posix.join(dir, stem);
-      out.push(`${inside}/${m[3]}.rs`, `${inside}/${m[3]}/`);
-    }
+  const dir = path.posix.dirname(file);
+  const stem = path.posix.basename(file, ".rs");
+  const inside = ["mod", "lib", "main"].includes(stem) ? dir : path.posix.join(dir, stem);
+  for (const [, above, name] of text.matchAll(/((?:(?:#\[[^\]]*\]|\/\/[^\n]*\n|\/\*[^]*?\*\/)\s*)+)(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/g)) {
+    if (!/\btarget_|\bwindows\b|macos/.test(above)) continue;
+    for (const [, at] of above.matchAll(/\bpath\s*=\s*"([^"]+)"/g)) out.push(path.posix.join(dir, at));
+    out.push(`${inside}/${name}.rs`, `${inside}/${name}/`);
   }
   return out;
 }

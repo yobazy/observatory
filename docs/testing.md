@@ -67,8 +67,8 @@ What a PR can still miss without its Mac run: a Rust file that says nothing of m
 there, but behaves differently. Main's own run finds it, and no release is cut from a commit whose
 run didn't pass.
 
-**`check` is the name to go by**: main's rules require it, and the reviewer on pc, the live branch
-and a lead's merge wait for it. It passes only when every job that was needed passed. One that
+**`check` is the name to go by**: main's rules require it, so GitHub blocks a merge by the reviewer
+on pc or by a lead until it passes, and the live branch looks for it by name. It passes only when every job that was needed passed. One that
 failed, timed out, was cancelled, or was skipped without `scope` saying so fails it. A new job goes
 in its `needs` and its script; `tests/ci.test.mjs` fails until it does.
 

@@ -31,6 +31,8 @@ test('Rust needs a Mac only when a Mac may treat it differently', () => {
     'extern "C" { fn getpid() -> i32; }',
     'Command::new("/usr/bin/open")',
     'Command::new("ps")',
+    'Command::new("date")',
+    'home.join("Library")',
   ])
     assert.deepEqual(needs(f, [...plain, line], false), both, line);
   // Both systems are unix.
@@ -54,14 +56,26 @@ test('build, bundle, workflow and release files need a Mac, and so does anything
 test("what the Rust tests read from tests/ needs them, and a test that runs programs needs a Mac", () => {
   assert.deepEqual(needs('tests/fixtures/moments/a/log.jsonl', ['x'], false), rust);
   assert.deepEqual(needs('tests/prs.test.mjs', ["import test from 'node:test';"], false), none);
+  assert.deepEqual(needs('tests/leadOnce.test.mjs', ["import { app } from './support/leadApp.mjs';"], false), { rust: false, macos: true });
   assert.deepEqual(needs('tests/support/leadApp.mjs', ["import { spawn } from 'node:child_process';"], false), { rust: false, macos: true });
 });
 
 test('a file only a Mac compiles is known by the `mod` line that says so', () => {
-  assert.deepEqual(gatedBy('src-tauri/src/phone_serve/service.rs', '#[cfg(target_os = "macos")]\n#[path = "launchd.rs"]\nmod system;\n'), ['src-tauri/src/phone_serve/launchd.rs']);
+  assert.deepEqual(gatedBy('src-tauri/src/phone_serve/service.rs', '#[cfg(target_os = "macos")]\n#[path = "launchd.rs"]\nmod system;\n'), [
+    'src-tauri/src/phone_serve/launchd.rs', 'src-tauri/src/phone_serve/service/system.rs', 'src-tauri/src/phone_serve/service/system/',
+  ]);
   assert.deepEqual(gatedBy('src-tauri/src/lib.rs', '#[cfg(any(\n    target_os = "macos",\n    test\n))]\npub(crate) mod dock;\nmod git;\n'), ['src-tauri/src/dock.rs', 'src-tauri/src/dock/']);
   assert.deepEqual(gatedBy('src-tauri/src/pick.rs', '#[cfg(target_os = "macos")]\nmod mac;\n'), ['src-tauri/src/pick/mac.rs', 'src-tauri/src/pick/mac/']);
   assert.deepEqual(gatedBy('src-tauri/src/lib.rs', '#[cfg(test)]\nmod tests;\n#[cfg(target_os = "macos")]\nmod inline {\n}\n'), []);
+  // However it's written.
+  const found = ['src-tauri/src/mac.rs', 'src-tauri/src/imp.rs', 'src-tauri/src/imp/'];
+  for (const above of [
+    '#[path = "mac.rs"]\n#[cfg(target_os = "macos")]\n',
+    '#[cfg(target_os = "macos")]\n// The Dock.\n#[path = "mac.rs"]\n',
+    '#[cfg(test)]\n#[cfg(target_os = "macos")]\n/* a\n b */\n#[path = "mac.rs"]\n',
+    '#[cfg_attr(target_os = "macos", path = "mac.rs")]\n',
+  ])
+    assert.deepEqual(gatedBy('src-tauri/src/lib.rs', `mod git;\n${above}pub mod imp;\n`), found, above);
   const gates = ['src-tauri/src/dock/'];
   assert.deepEqual(scope(['src-tauri/src/git.rs', 'src-tauri/src/dock/tile.rs'], () => plain, gates), { rust: 'src-tauri/src/git.rs', macos: 'src-tauri/src/dock/tile.rs' });
 });
