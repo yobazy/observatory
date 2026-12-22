@@ -37,8 +37,8 @@ export function UsageView() {
   const [project, setProject] = useState<string | null>(null);
   const [source, setSource] = useState<AgentKind | null>(null);
   const report = state.usage;
-  const controls = useRef<HTMLDivElement>(null);
-  useOverlayKeys(controls);
+  const title = useRef<HTMLHeadingElement>(null);
+  useOverlayKeys(title);
   const summary = useMemo(
     () => (report ? summarize(report, state, { days, project, source }) : null),
     // Worktrees and agents decide attribution, and the minute when a window
@@ -56,13 +56,15 @@ export function UsageView() {
         <div data-tauri-drag-region>
           <h1
             id="usage-title"
+            ref={title}
+            tabIndex={-1}
             title="Token usage across local agents, with recorded costs or standard API estimates. Subscription charges and plan limits are separate."
           >
             Agent usage
           </h1>
           <p className="usage-sub">Tokens and estimated cost, by agent</p>
         </div>
-        <div className="usage-controls" ref={controls}>
+        <div className="usage-controls">
           <select
             aria-label="Filter usage by agent"
             value={source ?? ""}
