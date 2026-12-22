@@ -78,6 +78,8 @@ export interface BatchTask extends Omit<PlanTask, "needsChoice"> {
   /** Who it's started for (lineage.ts): a lead's START or RELEASE says the
    *  lead. Unset is you. */
   origin?: Origin;
+  /** The idea it was started from, until that says which thread it became (ideaList.ts's `becameThreads`). */
+  ideaId?: string;
 }
 
 export interface Batch {
@@ -565,6 +567,7 @@ export function newTaskBatch(task: NewTask, cards: Cards, id = `b${Date.now().to
     ...(task.launch ? { launch: task.launch } : {}),
     ...(task.report ? { report: true } : {}),
     ...(task.origin ? { origin: task.origin } : {}),
+    ...(task.ideaId ? { ideaId: task.ideaId } : {}),
     confidence: 1,
     planCheckpoint: false,
     context: [],

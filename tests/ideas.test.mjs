@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { daysUntil, due, dueLabel, filterIdeas, groupIdeas, localDay, openCounts, sortIdeas } from '../src/nebula/ideaList.ts';
+import { becameThreads, daysUntil, due, dueLabel, filterIdeas, groupIdeas, localDay, openCounts, sortIdeas } from '../src/nebula/ideaList.ts';
 
 const today = '2026-10-16';
 const idea = (id, o = {}) => ({ id, text: id, project: null, createdAt: Number(id.replace(/\D/g, '')) || 0, ...o });
@@ -61,4 +61,26 @@ test('groups put Unsorted first, then projects in the sidebar order', () => {
   const groups = groupIdeas(list, ['/r/shop', '/r/blog']);
   assert.deepEqual(groups.map((g) => g.project), [null, '/r/shop', '/r/blog', '/r/zzz']);
   assert.deepEqual([...openCounts([...list, idea('e', { project: '/r/shop', doneAt: 1 })])].sort(), [[null, 1], ['/r/blog', 1], ['/r/shop', 1], ['/r/zzz', 1]].sort());
+});
+
+test('an idea sent to Dispatch says which thread it became, unless you changed your mind meanwhile', () => {
+  const sent = { startedAs: 'dispatch' };
+  const ideas = [idea('i1', sent), idea('i2', sent), idea('i3'), idea('i4', { ...sent, doneAt: 5 }), idea('i5', sent)];
+  const task = (ideaId, o = {}) => ({ ideaId, state: 'launched', agentId: `a-${ideaId}`, ...o });
+  const got = becameThreads(
+    [
+      task('i1'),
+      // Still waiting, or failed: nothing to link yet.
+      task('i2', { state: 'pending', agentId: undefined }),
+      task('i5', { state: 'failed', agentId: undefined }),
+      // Reopened, and done by hand: let go.
+      task('i3'),
+      task('i4'),
+      // Not in the list: the prefs may still be loading.
+      task('i9'),
+      task(undefined, { agentId: 'a7' }),
+    ],
+    ideas,
+  );
+  assert.deepEqual(got.map((g) => [g.idea, g.as]), [['i1', 'a-i1'], ['i3', null], ['i4', null]]);
 });
