@@ -130,7 +130,7 @@ test('a digested line reads back as the lines it was made from, and one it never
   assert.deepEqual(unfold(`${P}removed the worktrees on fix, cart-badge`), [`${P}removed the worktree on fix`, `${P}removed the worktree on cart-badge`]);
   assert.deepEqual(unfold(`${P}refused REMOVE fix, other: no worktree on it in this project`), [`${P}refused REMOVE fix: no worktree on it in this project`, `${P}refused REMOVE other: no worktree on it in this project`]);
   assert.deepEqual(unfold(`${P}PR merged #7: Cart Badge on cart-badge (agent a1) ${URL}: and safe to close: Merged, nothing left`), [
-    `${P}PR merged #7: Cart Badge on cart-badge (agent a1) ${URL}: Merged, nothing left`,
+    `${P}PR merged #7: Cart Badge on cart-badge (agent a1) ${URL}`,
     `${P}safe to close: Cart Badge on cart-badge (agent a1): Merged, nothing left`,
   ]);
   assert.deepEqual(unfold(`${P}CI passed #7: Cart Badge on cart-badge (agent a1) ${URL}: and needs you: Merge it?`), [`${P}CI passed #7: Cart Badge on cart-badge (agent a1) ${URL}`, `${P}needs you: Cart Badge on cart-badge (agent a1): Merge it?`]);
@@ -141,7 +141,8 @@ test('a digested line reads back as the lines it was made from, and one it never
 test('digesting what was digested changes nothing, and lines that join a waiting message fold into it', () => {
   const first = [`${P}finished: Fix on fix (agent a1): one`, `${P}PR opened #7: Fix on fix (agent a1) ${URL}: one`, `${P}archived a8`, `${P}archived a9`];
   const once = digest(first);
-  assert.deepEqual(once, [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: and finished: one`, `${P}archived a8, a9`]);
+  // The PR's line has the turn's words, so the turn ending needs no line of its own.
+  assert.deepEqual(once, [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: one`, `${P}archived a8, a9`]);
   assert.deepEqual(digest(once), once);
   // The queue's message, with what came while the lead was still busy.
   assert.equal(
@@ -178,6 +179,12 @@ test("a PR's words aren't lost when its thread's lines join it one at a time", (
   for (const line of lines) text = digestText(text ? `${text}\n${line}` : line);
   assert.equal(text, [lines[0], lines[2]].join('\n'));
   assert.equal(digestText(lines.join('\n')), text);
+  // Nor does an earlier turn's summary stay on the PR's line once a later turn has spoken.
+  const merged = [`${P}PR merged #7: Fix on fix (agent a1) ${URL}: merged`, `${P}finished: Fix on fix (agent a1): Did X`, `${P}safe to close: Fix on fix (agent a1): All landed`];
+  let queued = '';
+  for (const line of merged) queued = digestText(queued ? `${queued}\n${line}` : line);
+  assert.equal(queued, `${P}PR merged #7: Fix on fix (agent a1) ${URL}: and safe to close: All landed`);
+  assert.equal(digestText(merged.join('\n')), queued);
 });
 
 test("a need that names another thread doesn't make the line that thread's", () => {
@@ -202,8 +209,11 @@ test("a PR's line and its thread's stay two lines when one would be too long, or
   assert.deepEqual(digest(title), title);
   const said = [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Opened with the migrations untested`, `${P}finished: Fix on fix (agent a1): Done`];
   assert.deepEqual(digest(said), said);
-  // The same words, or the app's own, are said once.
-  assert.deepEqual(digest([`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Done`, `${P}finished: Fix on fix (agent a1): Done`]), [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: and finished: Done`]);
+  // The turn's own words on the PR's line are said once; a question in the same words still has its line.
+  assert.deepEqual(digest([`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Done`, `${P}finished: Fix on fix (agent a1): Done`]), [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Done`]);
+  const asks = [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Merge it?`, `${P}needs you: Fix on fix (agent a1): Merge it?`];
+  assert.deepEqual(digest(asks), asks);
+  assert.deepEqual(digest([`${P}PR opened #7: Fix on fix (agent a1) ${URL}`, `${P}finished: Fix on fix (agent a1): Done`]), [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: and finished: Done`]);
   assert.deepEqual(digest([`${P}CI passed #7: Fix on fix (agent a1) ${URL}: every check passed`, `${P}needs you: Fix on fix (agent a1): Merge it?`]), [`${P}CI passed #7: Fix on fix (agent a1) ${URL}: and needs you: Merge it?`]);
 });
 
@@ -235,7 +245,7 @@ test('the chat and the log read a digested message as the events they always sho
   assert.equal(text.split('\n').length, 5);
   assert.deepEqual(splitHeld(text), {
     words: 'How is it going?',
-    lines: [`${P}PR merged #7: Fix on fix (agent a1) ${URL}: one`, `${P}finished: Fix on fix (agent a1): one`, `${P}archived a8`, `${P}archived a9`, `${P}refused ARCHIVE a4: that thread is archived`, `${P}refused ARCHIVE a5: that thread is archived`],
+    lines: [`${P}PR merged #7: Fix on fix (agent a1) ${URL}`, `${P}finished: Fix on fix (agent a1): one`, `${P}archived a8`, `${P}archived a9`, `${P}refused ARCHIVE a4: that thread is archived`, `${P}refused ARCHIVE a5: that thread is archived`],
   });
   const entries = [
     { n: 0, kind: 'you', text: 'You are the lead…', at: 0 },

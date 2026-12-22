@@ -22,9 +22,9 @@ interface Waiting {
   at: number;
   /** The lines it's woken for: if none is still held then, it has them. */
   lines: string[];
-  /** When it was first due: a wake that can't be tried is given up on
-   *  GIVE_UP_MS after, and the lines go with whatever wakes it next. */
-  due: number;
+  /** When a wake was first tried and couldn't go: it's given up on
+   *  GIVE_UP_MS after, and the lines go with whatever wakes the lead next. */
+  tried?: number;
 }
 
 const KEY = "observatory.leadSettle";
@@ -35,7 +35,7 @@ function load(): Record<string, Waiting> {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     const out: Record<string, Waiting> = {};
     for (const [id, w] of Object.entries(raw && typeof raw === "object" ? (raw as Record<string, Partial<Waiting> | null>) : {}))
-      if (w && typeof w.at === "number" && Array.isArray(w.lines)) out[id] = { at: w.at, lines: w.lines.filter((l) => typeof l === "string"), due: typeof w.due === "number" ? w.due : w.at };
+      if (w && typeof w.at === "number" && Array.isArray(w.lines)) out[id] = { at: w.at, lines: w.lines.filter((l) => typeof l === "string"), ...(typeof w.tried === "number" ? { tried: w.tried } : {}) };
     return out;
   } catch {
     return {};
@@ -49,8 +49,10 @@ function save(all: Record<string, Waiting>) {
   }
 }
 
-/** Wake `leadId` for `lines`: "later" while that can't be tried (the app is
- *  still loading, or doesn't have the lead just now). */
+/** Wake `leadId` for `lines`: true once it's woken, false when there's
+ *  nothing left to wake it for, and "later" while it couldn't go (the app is
+ *  still loading or doesn't have the lead just now, its record is out of
+ *  reach, the send failed). */
 export type Wake = (leadId: string, lines: string[]) => Promise<boolean | "later">;
 
 function arm(leadId: string, wake: Wake, now: number) {
@@ -68,21 +70,23 @@ function arm(leadId: string, wake: Wake, now: number) {
         void wake(leadId, due.lines).then(
           (how) => {
             const left = load();
-            const again = how === "later" && Date.now() < due.due + GIVE_UP_MS;
-            if (again) left[leadId] = { ...due, at: Date.now() + RETRY_MS };
+            const tried = due.tried ?? Date.now();
+            const again = how === "later" && Date.now() < tried + GIVE_UP_MS;
+            if (again) left[leadId] = { ...(left[leadId] ?? due), at: Date.now() + RETRY_MS, tried };
             else delete left[leadId];
             save(left);
             if (again) arm(leadId, wake, Date.now());
           },
+          // wake() answers; it doesn't throw.
           () => {},
         );
       },
-      // At least a second, so a test's clock runs it.
+      // Never at once: one that's overdue at launch lets the app load first.
       Math.max(1_000, w.at - now),
     ),
   );
 }
-const RETRY_MS = 5_000;
+const RETRY_MS = 20_000;
 const GIVE_UP_MS = 10 * 60_000;
 
 /** Good news for a lead, held: it's woken for it SETTLE_MS after the first,
@@ -90,20 +94,14 @@ const GIVE_UP_MS = 10 * 60_000;
 export function settleLater(leadId: string, lines: readonly string[], wake: Wake, now = Date.now()) {
   const all = load();
   const was = all[leadId];
-  const at = was?.at ?? now + SETTLE_MS;
-  all[leadId] = { at, due: was?.due ?? at, lines: [...(was?.lines ?? []), ...lines].slice(-KEEP) };
+  all[leadId] = { ...was, at: was?.at ?? now + SETTLE_MS, lines: [...(was?.lines ?? []), ...lines].slice(-KEEP) };
   save(all);
   arm(leadId, wake, now);
 }
 const KEEP = 40;
 
-/** Waits from before a restart, taken up again. */
+/** Waits from before a restart, taken up again: by the window that runs
+ *  the leads, not by each that's open. */
 export function resumeSettles(wake: Wake, now = Date.now()) {
   for (const leadId of Object.keys(load())) arm(leadId, wake, now);
-}
-
-/** Forget every wait (tests). */
-export function dropSettles() {
-  for (const t of timers.values()) clearTimeout(t);
-  timers.clear();
 }

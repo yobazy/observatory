@@ -202,3 +202,11 @@ test("a list that isn't one is read as before: a path with a comma, a why with o
     { kind: 'unread', line: 'NUDGE a1, a2: go on', why: 'write it as NUDGE <agent id>: <message>' },
   ]);
 });
+
+test('a long list with no colon after it is plain words, and read as fast as any line', () => {
+  const line = `ARCHIVE ${Array.from({ length: 400 }, (_, i) => `a${i}`).join(',')} all merged`;
+  const t = performance.now();
+  assert.equal(withoutActions(`Tidying.\n${line}`), `Tidying.\n${line}`);
+  assert.deepEqual(parseActions(line), []);
+  assert.ok(performance.now() - t < 200);
+});

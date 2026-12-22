@@ -26,7 +26,7 @@ test("what happens to a PR while its lead is busy waits in its queue as one mess
   await settled();
   app.m.setState({ prs: pr('merged', 'passing') });
   await app.later(121_000);
-  await app.later(6_000);
+  await app.later(21_000);
   // The checks that failed are still said; that they passed since, the merge says.
   assert.deepEqual(queue(), [`${P}CI failed #12: Fix on fix (agent a1) https://github.com/acme/shop/pull/12: lint\n${P}PR merged #12: Fix on fix (agent a1) https://github.com/acme/shop/pull/12`]);
 });
@@ -42,7 +42,7 @@ test('good news about a task the lead started wakes it once, two minutes after t
   assert.equal(typed(app), '');
   assert.deepEqual(app.record().held, [`${P}PR merged #12: Fix on fix (agent a1) https://github.com/acme/shop/pull/12`]);
   await app.later(11_000);
-  await app.later(6_000);
+  await app.later(21_000);
   await until(() => typed(app).includes('PR merged #12'));
   assert.equal(told(app), 1);
   assert.doesNotMatch(typed(app), /CI passed/);
@@ -62,7 +62,7 @@ test('good news about a task the lead started wakes it once, two minutes after t
   await next.later(60_000);
   assert.equal(typed(next), '');
   await next.later(65_000);
-  await next.later(6_000);
+  await next.later(21_000);
   await until(() => typed(next).includes('CI passed #12'));
 });
 
@@ -120,4 +120,45 @@ test('a lead running on the rules from before hears what changed once, with the 
   await app.m.sayToLead(lead(), 'And again.');
   await settled();
   assert.equal(typed(app).split('how your lines arrive changed').length - 1, 1);
+});
+
+test("good news whose wake can't go when its wait is over goes once it can: the record out of reach, the Mac asleep, the lead restarted", async () => {
+  const at = () => ({ storage: started(), worktrees: FIX, agents: thread('a1'), prs: pr('open', 'pending') });
+  // The lead's machine doesn't answer as the two minutes end.
+  const far = await start(at());
+  await far.rests();
+  far.m.setState({ prs: pr('open', 'passing') });
+  await far.later(110_000);
+  far.away = 'the machine is out of reach';
+  await far.later(15_000);
+  assert.equal(typed(far), '');
+  far.away = null;
+  await far.later(30_000);
+  await far.later(21_000);
+  await until(() => typed(far).includes('CI passed #12'));
+
+  // Asleep through the wait and long after: it still goes on waking.
+  const slept = await start(at());
+  await slept.rests();
+  slept.m.setState({ prs: pr('open', 'passing') });
+  await slept.later(10_000);
+  slept.clock.ahead += 20 * 60_000;
+  await slept.later(2_000);
+  await slept.later(21_000);
+  await until(() => typed(slept).includes('CI passed #12'));
+
+  // Restarted during the wait: the new lead has the line, and is the one woken.
+  const app = await start(at());
+  await app.rests();
+  app.m.setState({ prs: pr('open', 'passing') });
+  await app.later(10_000);
+  app.put('L', { archived: true });
+  app.m.setState((s) => ({ agents: { ...s.agents, L2: { ...s.agents.L, id: 'L2', archived: false, status: 'finished', session_id: 'lead2' } } }));
+  app.m.saveCard('p', { lead: { agentId: 'L2', model: 'x', notes: '', level: 4, startedAt: 2 } });
+  app.records.set('L2', { rev: 1, record: { ...app.record(), holder: null } });
+  app.records.set('L', { rev: 9, record: { ...app.record(), held: [] } });
+  await app.later(115_000);
+  await app.later(21_000);
+  await app.later(21_000);
+  await until(() => app.went('send_input').some((a) => a.session?.Agent === 'L2' && a.data.includes('CI passed #12')));
 });

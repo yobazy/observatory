@@ -58,6 +58,10 @@ test("a branch whose checks failed is marked until it merges; a refusal isn't tr
   assert.deepEqual(of(did('started fix (agent a1)', 'refused ARCHIVE a1: that thread is archived', 'stalled: Fix on fix (agent a1): cut off mid-work, nothing committed')), [["started, didn't archive, stalled", true]]);
   assert.deepEqual(of(did('started fix (agent a1)', "DONE blocked: Fix on fix (agent a1): Can't reach the API | blockers: no key")), [['started, reported blocked', true]]);
   assert.deepEqual(of(did('started fix (agent a1)', 'DONE failed: Fix on fix (agent a1): Tests fail', 'nudged a1', 'DONE done: Fix on fix (agent a1): Fixed')), [['started, reported failed, nudged, reported done', false]]);
+  // Its reviewer being done doesn't put a stalled builder right; the merge does.
+  const stalled = did('started fix (agent a1)', 'stalled: Fix on fix (agent a1): cut off mid-work', 'DONE done: Review Fix on fix (agent r1): Passed');
+  assert.deepEqual(of(stalled), [['started, stalled, reported done', true]]);
+  assert.deepEqual(of([...stalled, { at: 9 * MIN, line: `${P}PR merged #7: Fix on fix (agent a1): merged` }]), [['started, stalled, reported done, merged #7', false]]);
 });
 
 test('checks that passed since they failed, a line the log leaves out, take the mark off; failing again puts it back', () => {
@@ -79,7 +83,7 @@ test('a branch name used again after its worktree was removed is new work, with 
   const rows = leadLog([], record, [], EMPTY_DESK, name);
   assert.deepEqual(
     logGroups(rows, sentLines([], record)).map((it) => [it.group.key, it.group.steps, it.group.bad]),
-    [['wfix#2', 'started, stalled', true], ['wfix', 'started, merged #7, removed', false]],
+    [['wfix #2', 'started, stalled', true], ['wfix', 'started, merged #7, removed', false]],
   );
 });
 

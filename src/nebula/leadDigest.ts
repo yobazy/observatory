@@ -45,9 +45,9 @@ function eventOf(line: string): EventLine | null {
 const write = (kind: string, pr: number | undefined, about: string, need: string) =>
   `${PREFIX}${kind}${pr === undefined ? "" : ` #${pr}`}: ${about}${need ? `: ${need}` : ""}`;
 
-/** What a PR's line says after its thread when that's the app's own words, or
- *  nothing: all a line can lose by being said with the thread's turn. */
-const plain = (pr: EventLine, state: EventLine) => !pr.need || pr.need === state.need || pr.need === "merged" || pr.need === "every check passed";
+/** A PR's line that says nothing of its own after its thread (the app's
+ *  words, or none): all it can lose by being said with the thread's turn. */
+const plain = (pr: EventLine) => !pr.need || pr.need === "merged" || pr.need === "every check passed";
 
 // ---- what the app did, several to a line ----
 
@@ -96,9 +96,7 @@ export function unfold(line: string): string[] {
   const e = eventOf(line);
   const also = e && !isState(e) ? e.need.match(/^and (finished|needs you|safe to close)(?:: (.*))?$/) : null;
   if (!e || !also) return [line];
-  // The PR's line said the thread's words or the app's own (plain()): with
-  // the thread's, a later turn can't join it and take them away.
-  return [write(e.kind, e.pr, e.about, e.kind === "CI passed" ? "" : (also[2] ?? "")), write(also[1], undefined, e.about.replace(/ https?:\/\/\S+$/, ""), also[2] ?? "")];
+  return [write(e.kind, e.pr, e.about, ""), write(also[1], undefined, e.about.replace(/ https?:\/\/\S+$/, ""), also[2] ?? "")];
 }
 
 // ---- what no longer needs saying ----
@@ -155,7 +153,8 @@ export function overtaken(lines: readonly string[]): string[] {
  *  several action lines said once ("archived a1, a2, a3"), where the first
  *  of them stood: a line about what came after still comes after, and
  *  nothing is said together across a failure or a question. Two lines
- *  stay two when one would be too long, or would lose what the PR's said. */
+ *  stay two when one would be too long, or would lose what the PR's said
+ *  (unless that's the turn's own words: then the PR's line says it all). */
 export function digest(lines: readonly string[]): string[] {
   const kept = overtaken(lines.flatMap(unfold));
   const events = kept.map(eventOf);
@@ -166,7 +165,9 @@ export function digest(lines: readonly string[]): string[] {
   events.forEach((e, i) => {
     const p = e && isState(e) ? prAt.get(e.agent) : undefined;
     const pr = p === undefined ? null : events[p]!;
-    if (!e || !pr || !plain(pr, e)) return;
+    if (!e || !pr) return;
+    // The PR's line has the turn's own words: that the turn ended needs no line.
+    if (!plain(pr)) return void (e.kind === "finished" && e.need === pr.need && (out[i] = null));
     const both = write(pr.kind, pr.pr, pr.about, `and ${e.kind}${e.need ? `: ${e.need}` : ""}`);
     if (both.length > MAX) return;
     out[Math.max(i, p!)] = both;

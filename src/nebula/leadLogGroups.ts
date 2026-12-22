@@ -11,7 +11,7 @@ import type { LogRow } from "./leadLog.ts";
 import { splitHeld } from "./leadWake.ts";
 
 export interface LogGroup {
-  /** `w<branch>` (`w<branch>#2` for the next work on a branch name used
+  /** `w<branch>` (`w<branch> #2` for the next work on a branch name used
    *  again), or `t<agent id>` for a thread in the main checkout. */
   key: string;
   /** The thread's title, else the branch. */
@@ -127,7 +127,8 @@ export function logGroups(rows: readonly LogRow[], lines: readonly string[], o: 
       if (r.removed && (step.word === "started" || step.word === "queued")) round.set(key, { n: r.n + 1, removed: false });
       else round.set(key, { n: r.n, removed: r.removed || step.word === "removed" });
       const n = round.get(key)!.n;
-      if (n > 1) key = `${key}#${n}`;
+      // A space, which no branch name has.
+      if (n > 1) key = `${key} #${n}`;
     }
     groups.set(key, [...(groups.get(key) ?? []), { row, step }]);
   }
@@ -138,9 +139,16 @@ export function logGroups(rows: readonly LogRow[], lines: readonly string[], o: 
       items.push({ row: latest, key: latest.key, at: latest.at });
       continue;
     }
-    let bad = false;
-    for (const { step } of mine) bad = step.tone === "mended" ? false : step.tone === "bad" ? !(step.is === "pr" && mended.has(step.target)) || bad : bad;
-    const branch = key[0] === "w" ? key.slice(1).replace(/#\d+$/, "") : null;
+    // What's wrong, by the thread or PR it's wrong with: a merge puts all of
+    // it right, a task's "done" its own.
+    const wrong = new Set<string>();
+    for (const { step } of mine) {
+      if (step.tone === "bad") wrong.add(step.target);
+      else if (step.tone === "mended" && step.is === "pr") wrong.clear();
+      else if (step.tone === "mended") wrong.delete(step.target);
+    }
+    const bad = [...wrong].some((t) => !mended.has(t));
+    const branch = key[0] === "w" ? key.slice(1).replace(/ #\d+$/, "") : null;
     const thread = mine.find((x) => x.row.thread)?.row.thread;
     const title = branch !== null ? (titleOf.get(branch) ?? branch) : ((thread && o.name?.(thread)) ?? key.slice(1));
     items.push({ key: `g${key}`, at: latest.at, group: { key, title, at: latest.at, steps: inWords(mine.map((x) => x.step.word)), bad, rows: mine.map((x) => x.row).reverse() } });

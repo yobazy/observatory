@@ -134,24 +134,31 @@ export async function send(leadId: string, all: LeadEvent[]) {
 const running = (leadId: string) => getState().agents[leadId]?.archived === false;
 
 /** Wake a lead for lines that were held for it, unless they've gone since
- *  with something else it was sent. */
-const wakeForHeld: Wake = (leadId, lines) => {
-  if (!getState().loaded) return Promise.resolve("later");
-  let went: boolean | "later" = false;
+ *  with something else it was sent. One restarted meanwhile: the lead its
+ *  project has now, which was handed the lines. */
+const wakeForHeld: Wake = (was, lines) => {
+  const s = getState();
+  if (!s.loaded) return Promise.resolve("later");
+  const old = s.agents[was];
+  const leadId = old && !old.archived ? was : (allCards()[s.worktrees[old?.worktree_id ?? ""]?.project_id ?? ""]?.lead?.agentId ?? was);
+  let went: boolean | "later" = "later";
   return inTurn(leadId, async () => {
     const lead = getState().agents[leadId];
-    const held = recordOf(leadId)?.held ?? [];
-    if (!lead || lead.archived || !lines.some((l) => held.includes(l))) return;
-    // Another copy has it for now, or its record is out of reach.
-    if (!isMine(leadId)) return void (went = "later");
-    went = await withHeldLines(leadId, async (first) => {
+    if (!lead || lead.archived) return void (went = false);
+    // Its record isn't read yet, or another copy has it for now.
+    const record = recordOf(leadId);
+    if (!record || !isMine(leadId)) return;
+    if (!lines.some((l) => record.held.includes(l))) return void (went = false);
+    const how = await withHeldLines(leadId, async (first) => {
       if (!running(leadId) || !first.length) return false;
       await deliver(first, leadQueue(leadId, lead));
       return true;
     });
+    if (how) went = true;
   }).then(() => went);
 };
-resumeSettles(wakeForHeld);
+/** Take up the waits from before a restart (from the lead runner's window). */
+export const resumeWaits = () => resumeSettles(wakeForHeld);
 
 /** Send lines to a lead, batched with its other [observatory] lines and,
  *  for a project's lead, whatever was held for its next wake (S150). True
