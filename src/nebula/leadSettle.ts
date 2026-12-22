@@ -5,104 +5,56 @@
 // mostly said "Noted". Here the first of them starts a short wait, the rest
 // join it, and the lead wakes once to all of it (digested, leadDigest.ts).
 // Anything that broke still wakes it at once, and takes what was waiting
-// along. The wait is kept over a restart; if this copy of the app is gone
-// for good, the lines are still held for the lead's next wake, so they're
-// late, never lost.
+// along.
+//
+// The wait is a time in the lead's record (leadRecord.ts `wake`), beside the
+// lines it's for, not in this copy of the app: whichever copy holds the lead
+// when it's over wakes it, after a restart too, and a lead that was
+// restarted meanwhile is handed the wait with the lines. Lines that go
+// sooner, with a failure or under a message of yours, take the wait with
+// them. Kept free of the app so its tests run under plain Node.
 import type { LeadEventKind } from "./lead.ts";
+import { wakeDue, type LeadRecord } from "./leadRecord.ts";
 
 /** How long the first piece of good news waits for the rest. */
 export const SETTLE_MS = 2 * 60_000;
+/** How long before a wake that failed as it was sent is tried again. */
+export const RETRY_MS = 60_000;
+/** How often a wake that's due and couldn't go yet is looked at again (the
+ *  app still loading, the lead's machine out of reach, another copy having it). */
+export const LOOK_MS = 20_000;
 
 /** Whether an event that wakes a lead can wait for the rest of its burst:
  *  what went well. What broke can't. */
 export const settles = (kind: LeadEventKind) => kind === "finished" || kind === "safe to close" || kind === "CI passed" || kind === "PR merged";
 
-interface Waiting {
-  /** When the lead is woken (ms). */
-  at: number;
-  /** The lines it's woken for: if none is still held then, it has them. */
-  lines: string[];
-  /** How often a wake was tried and couldn't go: after MOST_TRIES it's
-   *  given up on, and the lines go with whatever wakes the lead next. Tries,
-   *  not time, so a Mac asleep for an hour hasn't used them up. */
-  tries?: number;
+const looks = new Map<string, { wake: number; timer: ReturnType<typeof setTimeout> }>();
+
+/** A lead's record as just seen, at `now` by its machine's clock: while good
+ *  news waits in it, `look` is called once the wait is over. A wait already
+ *  watched is left alone, so reading the record often never puts it off. */
+export function watchWake(leadId: string, r: Pick<LeadRecord, "held" | "wake">, now: number, look: (leadId: string) => void) {
+  const was = looks.get(leadId);
+  const wake = r.held.length ? r.wake : undefined;
+  if (was && was.wake === wake) return;
+  if (was) clearTimeout(was.timer);
+  looks.delete(leadId);
+  if (wake === undefined) return;
+  // Never at once: one that's overdue at launch lets the app load first.
+  lookIn(leadId, wake, Math.max(1_000, wake - now), look);
 }
 
-const KEY = "observatory.leadSettle";
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
-
-function load(): Record<string, Waiting> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    const out: Record<string, Waiting> = {};
-    for (const [id, w] of Object.entries(raw && typeof raw === "object" ? (raw as Record<string, Partial<Waiting> | null>) : {}))
-      if (w && typeof w.at === "number" && Array.isArray(w.lines)) out[id] = { at: w.at, lines: w.lines.filter((l) => typeof l === "string"), ...(typeof w.tries === "number" ? { tries: w.tries } : {}) };
-    return out;
-  } catch {
-    return {};
-  }
-}
-function save(all: Record<string, Waiting>) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(all));
-  } catch {
-    // Without storage the wait lasts until the app quits; the lines are held either way.
-  }
+function lookIn(leadId: string, wake: number, ms: number, look: (leadId: string) => void) {
+  const timer = setTimeout(() => {
+    if (looks.get(leadId)?.timer === timer) looks.delete(leadId);
+    look(leadId);
+  }, ms);
+  looks.set(leadId, { wake, timer });
 }
 
-/** Wake `leadId` for `lines`: true once it's woken, false when there's
- *  nothing left to wake it for, and "later" while it couldn't go (the app is
- *  still loading or doesn't have the lead just now, its record is out of
- *  reach, the send failed). */
-export type Wake = (leadId: string, lines: string[]) => Promise<boolean | "later">;
-
-function arm(leadId: string, wake: Wake, now: number) {
-  if (timers.has(leadId)) return;
-  const w = load()[leadId];
-  if (!w) return;
-  timers.set(
-    leadId,
-    setTimeout(
-      () => {
-        timers.delete(leadId);
-        const all = load();
-        const due = all[leadId];
-        if (!due) return;
-        void wake(leadId, due.lines).then(
-          (how) => {
-            const left = load();
-            const tries = (due.tries ?? 0) + 1;
-            const again = how === "later" && tries < MOST_TRIES;
-            if (again) left[leadId] = { ...(left[leadId] ?? due), at: Date.now() + RETRY_MS, tries };
-            else delete left[leadId];
-            save(left);
-            if (again) arm(leadId, wake, Date.now());
-          },
-          // wake() answers; it doesn't throw.
-          () => {},
-        );
-      },
-      // Never at once: one that's overdue at launch lets the app load first.
-      Math.max(1_000, w.at - now),
-    ),
-  );
-}
-const RETRY_MS = 20_000;
-const MOST_TRIES = 30;
-
-/** Good news for a lead, held: it's woken for it SETTLE_MS after the first,
- *  whatever joins meanwhile. */
-export function settleLater(leadId: string, lines: readonly string[], wake: Wake, now = Date.now()) {
-  const all = load();
-  const was = all[leadId];
-  all[leadId] = { ...was, at: was?.at ?? now + SETTLE_MS, lines: [...(was?.lines ?? []), ...lines].slice(-KEEP) };
-  save(all);
-  arm(leadId, wake, now);
-}
-const KEEP = 40;
-
-/** Waits from before a restart, taken up again: by the window that runs
- *  the leads, not by each that's open. */
-export function resumeSettles(wake: Wake, now = Date.now()) {
-  for (const leadId of Object.keys(load())) arm(leadId, wake, now);
+/** A look that couldn't wake the lead, though its record as last seen (`r`)
+ *  still has the wait: another in LOOK_MS, unless one is set already. */
+export function lookAgain(leadId: string, r: Pick<LeadRecord, "held" | "wake"> | undefined, now: number, look: (leadId: string) => void) {
+  if (looks.has(leadId) || !r || r.wake === undefined || !r.held.length) return;
+  lookIn(leadId, r.wake, wakeDue(r, now) ? LOOK_MS : Math.max(1_000, r.wake - now), look);
 }

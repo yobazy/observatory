@@ -68,7 +68,7 @@ import { watchLeadCalls } from "./leadCalls";
 import { act, claimNames, refuseOvertaken, tellCutShort, tellReports, wordsQueued } from "./leadActRunner";
 import { answerShared, claimTurn, endTurn, handOverHeld, isMine, keepLead, noteStarted, recordOf, stillMine } from "./leadBook";
 import type { LeadRecord } from "./leadRecord";
-import { inTurn, leadQueue, markOf, missedEvents, missEvents, othersTold, projectLead, resumeWaits, send, tell } from "./leadTell";
+import { inTurn, leadQueue, markOf, missedEvents, missEvents, othersTold, projectLead, send, tell } from "./leadTell";
 import { mergeAsked } from "./leadMergeRunner";
 import { OVERTAKEN, turnOf, type ToAct } from "./leadTurns";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
@@ -543,7 +543,6 @@ export function useLeadRunner() {
         else missEvents(leadId, news);
       }
     };
-    resumeWaits();
     const off = subscribe(tick);
     const offCalls = watchLeadCalls(tick);
     const offVerdicts = onVerdicts(() => {

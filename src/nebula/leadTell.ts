@@ -5,12 +5,12 @@
 import { allCards, type CardLead } from "./cards";
 import { deliver, type LeadEvent, type LeadQueue } from "./lead";
 import { leadActs, tasksOf } from "./leadActions";
-import { claimEvents, holdLines, isMine, recordOf, unclaimEvents, withHeldLines } from "./leadBook";
+import { claimEvents, holdLines, isMine, machineNow, onRecord, recordOf, refreshRecord, unclaimEvents, withHeldLines } from "./leadBook";
 import { digestText } from "./leadDigest";
 import { lineFor } from "./leadEventLine";
 import { reallyFinished } from "./leadFinishedRunner";
-import { LEASE_MS } from "./leadRecord";
-import { resumeSettles, settleLater, settles, type Wake } from "./leadSettle";
+import { LEASE_MS, wakeDue } from "./leadRecord";
+import { lookAgain, settles, watchWake } from "./leadSettle";
 import { oncePerPr, wakes, type Minding } from "./leadWake";
 import { editQueued, enqueue } from "./queue";
 import { flash, getState, type State } from "./store";
@@ -115,8 +115,8 @@ export async function send(leadId: string, all: LeadEvent[]) {
   const going = mine.filter((i) => i.now);
   // Only good news: it waits a moment for the rest of its burst (leadSettle.ts).
   const waits = going.length > 0 && going.every((i) => i.soft);
-  await holdLines(leadId, mine.filter((i) => waits || !i.now).map((i) => i.line));
-  if (waits) settleLater(leadId, going.map((i) => i.line), wakeForHeld);
+  // Held with a wake of their own, kept in the lead's record beside them.
+  await holdLines(leadId, mine.filter((i) => waits || !i.now).map((i) => i.line), waits);
   if (!going.length || waits) return true;
   try {
     return await withHeldLines(leadId, async (first) => {
@@ -133,32 +133,26 @@ export async function send(leadId: string, all: LeadEvent[]) {
 
 const running = (leadId: string) => getState().agents[leadId]?.archived === false;
 
-/** Wake a lead for lines that were held for it, unless they've gone since
- *  with something else it was sent. One restarted meanwhile: the lead its
- *  project has now, which was handed the lines. */
-const wakeForHeld: Wake = (was, lines) => {
-  const s = getState();
-  if (!s.loaded) return Promise.resolve("later");
-  const old = s.agents[was];
-  const leadId = old && !old.archived ? was : (allCards()[s.worktrees[old?.worktree_id ?? ""]?.project_id ?? ""]?.lead?.agentId ?? was);
-  let went: boolean | "later" = "later";
-  return inTurn(leadId, async () => {
+/** Wake a lead with what's held for it, the wait of the good news among it
+ *  being over (leadSettle.ts), unless it has gone since with something else
+ *  it was sent. Only from the copy that holds the lead, by the record as it
+ *  is now; one that can't go yet is looked at again. */
+function wakeForHeld(leadId: string) {
+  void inTurn(leadId, async () => {
     const lead = getState().agents[leadId];
-    if (!lead || lead.archived) return void (went = false);
-    // Its record isn't read yet, or another copy has it for now.
-    const record = recordOf(leadId);
-    if (!record || !isMine(leadId)) return;
-    if (!lines.some((l) => record.held.includes(l))) return void (went = false);
-    const how = await withHeldLines(leadId, async (first) => {
+    if (!getState().loaded || !lead || lead.archived || !isMine(leadId)) return;
+    // Out of reach: not a failure to flash, it's tried again.
+    if (!(await refreshRecord(leadId))) return;
+    if (!isMine(leadId) || !wakeDue(recordOf(leadId), machineNow(leadId))) return;
+    await withHeldLines(leadId, async (first) => {
       if (!running(leadId) || !first.length) return false;
       await deliver(first, leadQueue(leadId, lead));
       return true;
     });
-    if (how) went = true;
-  }).then(() => went);
-};
-/** Take up the waits from before a restart (from the lead runner's window). */
-export const resumeWaits = () => resumeSettles(wakeForHeld);
+  }).then(() => lookAgain(leadId, recordOf(leadId), machineNow(leadId), wakeForHeld));
+}
+// Each time a lead's record is read, here or for anything else.
+onRecord((leadId, record) => watchWake(leadId, record, machineNow(leadId), wakeForHeld));
 
 /** Send lines to a lead, batched with its other [observatory] lines and,
  *  for a project's lead, whatever was held for its next wake (S150). True
