@@ -43,3 +43,17 @@ export function defaultKind(settings: Settings): AgentKind {
 export function enabledKinds(settings: Settings): AgentKind[] {
   return HARNESSES.filter((k) => (k === "claude" ? settings.claude_enabled !== false : settings[`${settingsStem(k)}_enabled`] === true));
 }
+
+/** The settings a task on another machine starts with: this machine's
+ *  (`here`), and for an agent that's on only there, that machine's own switch,
+ *  model and effort. */
+export function settingsThere(here: Settings, there: Settings | null): Settings {
+  if (!there) return here;
+  const mine = enabledKinds(here);
+  const out = { ...here };
+  for (const k of enabledKinds(there)) {
+    if (mine.includes(k)) continue;
+    for (const which of ["enabled", "model", "effort"]) out[`${settingsStem(k)}_${which}`] = there[`${settingsStem(k)}_${which}`];
+  }
+  return out;
+}
