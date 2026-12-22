@@ -401,6 +401,13 @@ export function chatPreview(reply: string | null | undefined, max = 120): string
   return first.length <= max ? first : `${first.slice(0, max - 1).trimEnd()}…`;
 }
 
+/** What a chat asks you, for its row: the newest question left open. */
+export function asksLine(reply: { questions?: { text: string; open: number[] }[] } | null | undefined): string {
+  const q = reply?.questions?.at(-1);
+  const ask = q && readCard(q.text).asks.find((a) => a.n === q.open[0]);
+  return ask ? plainLine(ask.text) : "";
+}
+
 /** A usage report cut to today (local time), for "$0.42 today". Typed by
  *  its buckets alone, so the phone can import this file without the
  *  desktop's store (usageData.ts's UsageReport is one of these). */

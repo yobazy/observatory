@@ -234,7 +234,8 @@ test("an option's own words answer the one decision left, and a named project st
 test('small talk starts nothing, and a project named anywhere is where the task goes', () => {
   const t = targets();
   for (const text of ['Thanks', 'thank you so much!', 'Never mind', 'nevermind', 'Cancel that.']) assert.equal(petRoute(text, t, null).quiet, true, text);
-  assert.equal(petRoute('thanks', t, null, [], 'assistant').to, 'assistant');
+  assert.equal(petRoute('thanks', t, null, [], 'assistant').quiet, true);
+  assert.equal(petRoute('stop', t, null, [], 'assistant').to, 'assistant');
   for (const text of ['Storefront needs a dark mode', 'Merge the storefront PR', 'Check the storefront tests']) assert.equal(petRoute(text, t, null).id, 'b', text);
   for (const text of ['Show the open PRs', "I'd like a summary of today", 'Update on storefront', 'Assistant fix the login']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
   for (const text of ['stop motion video app', 'hey there app', 'a storefront for my mum', 'what if storefront could talk']) assert.equal(petRoute(text, t, null).to, 'idea', text);
@@ -248,4 +249,22 @@ test('a typed answer says what it picks, and one nobody offered says why', () =>
   assert.equal(wrongPick([a], '1 D'), '1 has only A and B');
   assert.equal(wrongPick([a], '1 A'), null);
   assert.equal(wrongPick([], '1 D'), null);
+});
+
+test('an answer stays one when it names a model, and the assistant is known by any wording', () => {
+  const t = targets({ lead: true });
+  for (const text of ['1 A, and use Opus', '1 A, 2 B with codex']) assert.equal(petRoute(text, t, null, CODEX, 'assistant', 'assistant', true).to, 'assistant', text);
+  assert.equal(petRoute('yes, use opus', t, null, CODEX, null, 'assistant').to, 'assistant');
+  assert.equal(petRoute('1 A, and use Opus', t, { to: 'idea' }, CODEX, 'assistant', 'assistant', true).to, 'idea');
+  for (const text of ['update me', 'brief me', 'go over the open PRs', 'find out why the build failed', "good morning, what's on today", 'Update me on storefront', 'I need the status of storefront']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
+  for (const text of ['turn the assistant on', 'turn off the assistant', 'the assistant is stuck', "the assistant isn't answering"]) assert.equal(petRoute(text, t, null).settings, true, text);
+  for (const text of ['open the assistant', 'show me the assistant']) assert.deepEqual(petRoute(text, t, null), { to: 'open', who: 'assistant' }, text);
+  assert.equal(paletteAsk('text the assistant hi').ask, 'hi');
+});
+
+test('a half-wrong answer, or a yes with two to answer, is held', () => {
+  const a = { agentId: 'x', text: 'q', at: 1, after: 0, answer: 'Two.\n\n**Needs you**\n\n1. Ship?  A Yes · B No\n2. Tell David?  A Yes · B No' };
+  assert.equal(wrongPick([a], '1 A 2 C'), '2 has only A and B');
+  assert.equal(wrongPick([a], 'yes'), 'Which one? Say 1 A or 2 A');
+  for (const text of ['1 A, 2 B', 'what about 2 C']) assert.equal(wrongPick([a], text), null, text);
 });

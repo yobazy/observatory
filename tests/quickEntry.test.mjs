@@ -356,3 +356,10 @@ test('the note the box shows says what was done, also when the main window had n
   assert.equal(quickNote({ kind: 'markDone', thread: 't-docs', threadName: 'Old docs' }, { ok: false, note: null }, world), 'Couldn\'t mark Old docs done');
   assert.equal(quickNote(matrix, { ok: true, note: 'Told Blog redesign: run the tests' }, world), 'Told Blog redesign: run the tests');
 });
+
+test('the top lead asked for by name gets it, not the assistant', () => {
+  const t = { projects: [], assistant: 'Assistant', fallback: null, lead: true };
+  for (const text of ["Ask the top lead what's next", 'tell the lead 1 A']) assert.equal(routeOf(ASSISTANT, t, text).to, 'lead', text);
+  assert.equal(routeOf(ASSISTANT, { ...t, lead: false }, 'ask the top lead what is next').to, 'nowhere');
+  assert.equal(routeOf(ASSISTANT, t, 'what did the lead say').to, 'assistant');
+});

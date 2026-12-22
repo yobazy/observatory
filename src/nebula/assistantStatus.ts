@@ -40,7 +40,7 @@ export function homeWrite(here: boolean, home: string | null): { prefs: Record<s
 /** Why it isn't here yet when this Mac is its home. */
 /** The same, short enough for its row. */
 export const STARTS_HERE_SHORT = "Waits for this Mac's server";
-export const STARTS_HERE = "Starts once this Mac serves the phone, in Machines";
+export const STARTS_HERE = "It runs in this Mac's server, which is off. Turn it on in Machines";
 
 /** How it's doing where it lives, in a line. `thread`: its thread's own
  *  status, as one can be listed and not running. */

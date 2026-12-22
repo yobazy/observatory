@@ -5,6 +5,7 @@
 // or an idea that's in no project yet). Both are shown under the box before
 // anything is sent, so a wrong guess is seen and not acted on.
 import { parseIntent, type Action } from "./intent.ts";
+import { opensChat, TO_LEAD } from "./paletteAsk.ts";
 import type { QuickTargets } from "./quickEntry.ts";
 import type { AgentKind } from "./types";
 
@@ -113,25 +114,29 @@ export type PetRoute =
   | { to: "away"; machine: string }
   /** Nobody runs who could answer: nothing is sent. */
   | { to: "nobody"; line: string; settings?: true; quiet?: true }
+  /** The chat of one of them. */
+  | { to: "open"; who: "assistant" | "lead" }
   | { to: "do"; action: Action; line: string }
   /** Several things match, or it needs a second look: ⌘K opens on the words. */
   | { to: "palette"; line: string };
 
-const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|am|was|were|did|has|have (?:you|we|i|they|the|any)|can|could|should|would|do(?= (?:i|we|you|they|the|these|those|any|my|our)\b)|does|will|any|anything|tell me|show (?:me|the (?:open|latest|failing|status|list)\b)|(?:i'd like|i want|i need) an? (?:summary|update|status)|(?:an? )?(?:summary|update) (?:of|on)|give me|remind me|let me know|i (?:need|want|would like) to know|i'd like to know|i wonder|check (?:what|which|who|when|where|why|how|if|whether)|status(?=\s*(?:$|[?.!]|of\b|on\b|(?:update|report)\s*[?.!]?$))|list|summari[sz]e|catch me up)\b/i;
+const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|am|was|were|did|has|have (?:you|we|i|they|the|any)|can|could|should|would|do(?= (?:i|we|you|they|the|these|those|any|my|our)\b)|does|will|any|anything|tell me|update me|brief me|fill me in|go over|find out (?:what|which|who|when|where|why|how|if|whether)|show (?:me|the (?:open|latest|failing|status|list)\b)|(?:i'd like|i want|i need) (?:an?|the) (?:summary|update|status|list)|(?:an? )?(?:summary|update) (?:of|on)|give me|remind me|let me know|i (?:need|want|would like) to know|i'd like to know|i wonder|check (?:what|which|who|when|where|why|how|if|whether)|status(?=\s*(?:$|[?.!]|of\b|on\b|(?:update|report)\s*[?.!]?$))|list|summari[sz]e|catch me up)\b/i;
 /** "Ask the assistant how it's going": to it, whatever the rest says. */
 const TO_ASSISTANT = /^(?:(?:hey\s+|please\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?assistant\b|(?:hey|hi|ok|okay)[\s,]+assistant\b|assistant(?=\s*[,:]|\s+(?:what|who|when|where|why|how|is|are|can|could|did|do|tell|show|check|please|fix|start|make|add|remind|open|run|find|give|merge|write|update|stop)\b))/i;
 /** Manners, or a change of mind: nothing to start, and nobody to wake for it. */
 const SMALL_TALK = /^(?:(?:thanks|thank you|thx|cheers|never\s?mind|cancel(?: that| it)?|forget it|stop|great|nice(?: one)?|cool|perfect|awesome|got it|good (?:job|work|morning|night)|hello|hi|hey)(?:\s+(?:so much|a lot|again|then|there))?[\s,.!]*)+$/i;
 /** "Restart the assistant": Settings does that. */
-const ITS_SETTINGS = /^(?:please\s+)?(?:restart|move|stop|turn\s+(?:on|off))\s+(?:the\s+|my\s+)?assistant\b/i;
+const ITS_SETTINGS = /^(?:please\s+)?(?:(?:restart|move|stop|turn\s+(?:on|off))\s+(?:the\s+|my\s+)?assistant\b|turn\s+(?:the\s+|my\s+)?assistant\s+(?:on|off)\b|(?:the\s+|my\s+)?assistant\s+is\s*(?:n't|not)?\s*(?:stuck|down|off|broken|dead|hung|frozen|working|answering|responding)\b(?!\?))/i;
+/** Only thanks: not worth waking anyone for, even mid-talk. */
+const THANKS = /^(?:(?:ok(?:ay)?|great|cool|perfect)[\s,.!]+)?(?:(?:thanks|thank you|thx|cheers)(?:\s+(?:so much|a lot|again))?[\s,.!]*)+$/i;
+/** "Yes, use Opus", to a question that's open. */
+const YES_NO = /^(?:yes|yeah|yep|no|nope)\b/i;
 /** Only an answer: "1 A, 2 B", "one a", "yes". Never an idea or a task. */
 const ANSWER = /^(?:(?:(?:number\s+)?(?:\d{1,2}|one|two|three|four|five|six)\s*[:.)]?\s*[a-z](?![\w'’])[\s,.;&]*(?:and\s+)?)+|(?:yes|yeah|yep|no|nope|ok|okay|sure|go ahead|do it|sounds good|both|neither)(?:[\s,]+(?:please|thanks|thank you|go ahead|do it))*[\s.!]*)$/i;
-/** "Ask the top lead what to do next". */
-const TO_LEAD = /^(?:hey\s+|please\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?(?:top\s+lead\b|all[\s-]projects\b|lead(?=\s+(?:to|what|how|if|why|about|that|when)\b|[\s.,:]*$))/i;
 /** Work asked for as a question: "can you fix the login in storefront". */
 const REQUEST = /^(?:can|could|would|will) you\b(?!\s+(?:please\s+)?(?:tell|say|show|explain|check|remind|list|summari[sz]e)\b)/i;
 /** What a sentence opens with before it gets to it: "so what should I do next". */
-const OPENER = /^(?:(?:hey|hi|so|ok|okay|and|um|uh|well|also|please)\b[\s,]*)+/i;
+const OPENER = /^(?:(?:good\s+(?:morning|afternoon|evening)|hey|hi|so|ok|okay|and|um|uh|well|also|please)\b[\s,]*)+/i;
 /** Said while you're talking with someone, this is still a new idea. */
 const NEW_IDEA = /^(?:(?:an?|new|another)\s+)*idea\b/i;
 const IDEA = /^(what if|how about|what about|(an?\s+)?idea\b)/i;
@@ -171,8 +176,9 @@ function inProject(text: string, projects: QuickTargets["projects"], lead = fals
  *  runs, else it's a new idea. `talking`: who you're talking with here, so
  *  what you say next is to them, unless it asks for a start: it names an
  *  agent, opens with a project ("in storefront, …"), or is "an idea".
- *  `asking`: who has a question open, for a bare "1 A" or "yes". */
-export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null, codex: readonly CodexModel[] = [], talking: "assistant" | "lead" | null = null, asking: "assistant" | "lead" | null = null): PetRoute {
+ *  `asking`: who has a question open, for a bare "1 A" or "yes".
+ *  `answering`: it picks an option that's up, whatever else it says. */
+export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null, codex: readonly CodexModel[] = [], talking: "assistant" | "lead" | null = null, asking: "assistant" | "lead" | null = null, answering = false): PetRoute {
   const ask = (words: string): PetRoute | null => (t.away ? { to: "away", machine: t.away } : t.assistant ? { to: "assistant", text: words } : null);
   const nobody = (): PetRoute => ({ to: "nobody", line: t.starting ? `The assistant isn't up yet. ${t.starting}` : "No assistant is on to answer" });
   const said = text.trim();
@@ -187,13 +193,16 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   // The model's words are kept in what's sent: only the routing skips them.
   const launch = saidLaunch(said, codex);
   const rest = launch?.rest || said;
-  if (ANSWER.test(said)) {
+  if (THANKS.test(said)) return { to: "nobody", line: "Thanks noted. Nothing to send", quiet: true };
+  if (answering || ANSWER.test(said) || (asking && YES_NO.test(said))) {
     const mark = asking ? { answers: true as const } : {};
     if ((talking ?? asking) === "lead" && t.lead) return { to: "lead", text: said, ...mark };
     const to = ask(said) ?? nobody();
     return to.to === "assistant" ? { ...to, ...mark } : to;
   }
   if (!talking && SMALL_TALK.test(said)) return { to: "nobody", line: "Say an idea, a task or a question", quiet: true };
+  const chat = opensChat(rest);
+  if (chat && (chat === "lead" ? t.lead : t.assistant)) return { to: "open", who: chat };
   if (ITS_SETTINGS.test(rest)) return { to: "nobody", line: "That's in the assistant's settings", settings: true };
   if (TO_ASSISTANT.test(rest)) return ask(said) ?? nobody();
   if (TO_LEAD.test(rest)) return t.lead ? { to: "lead", text: said } : { to: "nobody", line: "The top lead isn't running" };
@@ -230,6 +239,8 @@ export function petLine(r: PetRoute, t: QuickTargets): string {
       return r.answers ? "Answers the top lead" : "Asks the top lead";
     case "away":
       return t.connecting ? `Connecting to ${r.machine}…` : `${r.machine} can't be reached, so the assistant can't answer`;
+    case "open":
+      return r.who === "lead" ? "Opens the top lead's chat" : "Opens the assistant's chat";
     case "nobody":
     case "do":
       return r.line;

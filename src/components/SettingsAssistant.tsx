@@ -7,6 +7,7 @@ import { sameHome, type Home } from "../nebula/assistantMove";
 import { assistantLine, STARTS_HERE } from "../nebula/assistantStatus";
 import { homeNow, moveTo, restartAssistant, useAssistantKnown, useAssistantWatch } from "../nebula/assistantSync";
 import { serveHere, servesHere } from "../nebula/serveHere";
+import { modelWord } from "../nebula/inspectorThread";
 import { retryHub } from "../nebula/hubs";
 import { openLeadChat } from "../nebula/leadCalls";
 import { ASSISTANT_PET } from "../nebula/leadChat";
@@ -106,7 +107,7 @@ export function AssistantSettings() {
             <b>{ASSISTANT_NAME}</b>
             <span role="status" className={`is-${line.tone}`}>
               {busy ? "Moving it…" : line.text}
-              {!busy && line.tone === "ok" && agent?.model ? ` · ${agent.model}` : ""}
+              {!busy && line.tone === "ok" && agent?.model ? ` · ${modelWord(agent.model)}` : ""}
             </span>
           </span>
           {away && (
@@ -133,8 +134,8 @@ export function AssistantSettings() {
           )}
         </div>
         {unserved && (
-          <div className="assistant-ask" role="status">
-            <span>This Mac's phone server is off, and the assistant runs in it.</span>
+          <div className="assistant-ask" role="status" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setUnserved(false), group.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus())}>
+            <span>This Mac's server is off. It runs the assistant, and lets your phone reach this Mac.</span>
             <button type="button" autoFocus className="btn btn-sm btn-primary" onClick={() => void pick(HERE, true)}>
               Turn it on and move
             </button>

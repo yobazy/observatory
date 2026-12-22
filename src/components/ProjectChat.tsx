@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { chatThread, openLeadChat, useChatLead, useLeadCalls, useLeadReply } from "../nebula/leadCalls";
 import { QUIET, type LeadEntry } from "../nebula/leadChat";
-import { chatPreview } from "../nebula/projectChat";
+import { asksLine, chatPreview } from "../nebula/projectChat";
 import { useAppState } from "../nebula/store";
 import { notHere } from "../nebula/reach";
 import { LeadAvatar, tintVars } from "./LeadAvatar";
@@ -42,7 +42,7 @@ export function ChatRow({ lead }: { lead: LeadEntry }) {
       <LeadAvatar pet={lead.pet} size={32} className="chat-row-pet" />
       <span className="chat-row-txt">
         <span className="chat-row-name">{name}</span>
-        <span className="chat-row-sub">{away ? notHere(lead.where ?? "", { state: link ?? "unreachable" }) : prompt ? "Waiting on a prompt from you" : stopped ? "Stopped. Open it to restart it" : chatPreview(reply?.text) || (lead.assistant ? "Ask what's waiting on you" : top ? "Ask about any project" : `Ask ${lead.name}, or give it a task`)}</span>
+        <span className="chat-row-sub">{away ? notHere(lead.where ?? "", { state: link ?? "unreachable" }) : prompt ? "Waiting on a prompt from you" : stopped ? "Stopped. Open it to restart it" : asksLine(reply) || chatPreview(reply?.text) || (lead.assistant ? "Ask what's waiting on you" : top ? "Ask about any project" : `Ask ${lead.name}, or give it a task`)}</span>
       </span>
       {prompt ? (
         <span className="chat-badge is-prompt" aria-label={why ?? undefined}>

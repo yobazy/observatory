@@ -134,7 +134,7 @@ export function QuickEntry() {
   const t: QuickTargets = targets ?? { projects: [], assistant: null, fallback: null };
   const target = targets ? liveTarget(draft.target, targets) : draft.target;
   const d = { ...draft, target };
-  const route = routeOf(target, t);
+  const route = routeOf(target, t, draft.text);
   const query = atQuery(draft.text);
   const picks = query !== null ? matchProjects(query, t.projects).slice(0, 6) : t.projects.filter((p) => p.key !== null);
 

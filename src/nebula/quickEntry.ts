@@ -13,6 +13,7 @@
 // S144: text that reads as a command (S142's parser, against the world the
 // main window sends) shows a Do line instead of where it goes, and Enter has
 // the main window run it; ⌥Enter sends it as a message all the same.
+import { TO_LEAD } from "./paletteAsk.ts";
 import { actionLine, armedLine, confirmStep, parseIntent, type Action, type Intent, type World } from "./intent.ts";
 import type { DoResult } from "./intentRun.ts";
 
@@ -246,10 +247,13 @@ export function fallbackProject(o: { selected: string | null; lastQuick: string 
  *  project, and the line that says so under the box before it's sent. */
 export type Route =
   | { to: "assistant"; line: string }
+  /** The top lead, asked for by name. */
+  | { to: "lead"; line: string }
   | { to: "project"; id: string; line: string; fellBack: boolean }
   | { to: "nowhere"; line: string };
 
-export function routeOf(target: Target, t: QuickTargets): Route {
+export function routeOf(target: Target, t: QuickTargets, text = ""): Route {
+  if (target.kind === "assistant" && TO_LEAD.test(text.trim())) return t.lead ? { to: "lead", line: "Sends to the top lead." } : { to: "nowhere", line: "The top lead isn't running. Start it in Settings." };
   if (target.kind === "project") {
     const p = t.projects.find((x) => x.id === target.id);
     return p ? { to: "project", id: p.id, line: `Starts a task in ${p.name}.`, fellBack: false } : { to: "nowhere", line: "That project is gone. Pick another." };
@@ -316,7 +320,7 @@ export function doLine(d: Draft, t: QuickTargets): string | null {
     case "missing": {
       // A verb whose target isn't there: it goes as a message, and says both.
       const said = /[.!?]$/.test(intent.line) ? intent.line : `${intent.line}.`;
-      return `${said} ${routeOf(d.target, t).line}`;
+      return `${said} ${routeOf(d.target, t, d.text).line}`;
     }
   }
 }
@@ -357,7 +361,7 @@ export function keyAction(
       const step = confirmStep(!!d.armed, "enter", intent.confirm);
       return step.run ? { do: "run", action: intent.action, text, open: cmd } : { do: "draft", draft: { ...plain, armed: true } };
     }
-    return { do: "send", text, route: routeOf(d.target, t), open: cmd };
+    return { do: "send", text, route: routeOf(d.target, t, text), open: cmd };
   }
   if (cmd && !e.shiftKey && !e.altKey && /^[0-9]$/.test(e.key)) {
     const target = targetForDigit(Number(e.key), t);

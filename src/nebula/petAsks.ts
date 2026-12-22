@@ -4,7 +4,7 @@
 // pure; CornerPet.tsx watches the threads.
 
 import { withoutActions } from "./leadActions.ts";
-import { readCard, replyQuote, typedAnswers } from "./replycard.ts";
+import { onlyAnswers, readCard, replyQuote, typedAnswers } from "./replycard.ts";
 
 export interface Asked {
   agentId: string;
@@ -72,13 +72,21 @@ export const pickedWords = (a: Asked, picks: Readonly<Record<number, string>>): 
     .join(" · ")
     .replace(/\*\*|`/g, "");
 
-/** Why a bare "1 D" answers nothing up here, when that's all it is. */
+/** Why a bare "1 D", or a "yes" with two to answer, answers nothing up here. */
 export function wrongPick(asks: readonly Asked[], text: string): string | null {
-  const m = /^\s*(\d{1,2})\s*([a-z])[\s.!]*$/i.exec(text);
   const open = asks.flatMap(openIn);
-  if (!m || !open.length || answeredBy(asks, text)) return null;
-  const letters = open.filter((a) => a.n === Number(m[1])).pop()?.options.map((o) => o.letter);
-  return letters ? `${m[1]} has only ${letters.join(" and ")}` : `There's no ${m[1]} to answer`;
+  if (!open.length || answeredBy(asks, text)) return null;
+  if (/^\s*(?:yes|yeah|yep|no|nope)[\s.!]*$/i.test(text)) {
+    const own = [...asks].reverse().map(openIn).find((x) => x.length) ?? [];
+    return own.length > 1 ? `Which one? Say ${own.map((a) => `${a.n} ${a.options[0].letter}`).join(" or ")}` : null;
+  }
+  if (!onlyAnswers(text)) return null;
+  for (const [, n, l] of text.matchAll(/(\d{1,2})\s*([a-z])\b/gi)) {
+    const letters = open.filter((a) => a.n === Number(n)).pop()?.options.map((o) => o.letter);
+    if (!letters) return `There's no ${n} to answer`;
+    if (!letters.includes(l.toUpperCase())) return `${n} has only ${letters.join(" and ")}`;
+  }
+  return null;
 }
 
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}'’ ]+/gu, " ").replace(/\s+/g, " ").trim();

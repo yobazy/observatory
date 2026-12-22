@@ -1,6 +1,7 @@
 // The top of a lead's page, its chat or its desk: its face and name, where it
 // runs, what it's cost today and its level; and the prompt its terminal is
 // stopped on, to answer in place.
+import { modelWord } from "../nebula/inspectorThread";
 import { useMemo, useState } from "react";
 import { costBySession, dollars } from "../nebula/budgetHold";
 import { useCards } from "../nebula/cards";
@@ -39,7 +40,7 @@ export function LeadHead({ lead, agent, status, stopped }: { lead: LeadEntry; ag
         <p className="chat-meta">
           {stopped && <b className="chat-stopped">Stopped · </b>}
           <LeadWhere lead={lead} />
-          {lead.model ? ` · ${lead.model}` : ""}{cost ? ` · ${dollars(cost)} today` : ""}
+          {lead.model ? ` · ${modelWord(lead.model)}` : ""}{cost ? ` · ${dollars(cost)} today` : ""}
           {" · "}
           <button type="button" className="link-btn chat-raw" onClick={() => openLeadTerminal(agent.id)} title="The lead's raw session, as a thread's terminal">
             Open terminal

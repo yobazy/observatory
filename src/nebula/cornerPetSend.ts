@@ -9,7 +9,7 @@ import { joinPath } from "./addSource";
 import { isPreview } from "./client";
 import { IDEA_NOTE, type CodexModel, type PetRoute, type SaidLaunch } from "./cornerPet";
 import { sayToLead } from "./leadDeskActions";
-import { quickSend, startIn, topLeadAgent, type QuickApp } from "./quickEntryBridge";
+import { assistantAgent, openAssistant, quickSend, startIn, topLeadAgent, type QuickApp } from "./quickEntryBridge";
 import { ASSISTANT } from "./quickEntry";
 import { getState, subscribe } from "./store";
 
@@ -92,6 +92,12 @@ export async function petSend<C>(route: PetRoute, said: string, launch: SaidLaun
         return { ok: false, note: "" };
       case "nobody":
         return { ok: false, note: route.line };
+      case "open": {
+        const to = route.who === "lead" ? topLeadAgent() : assistantAgent()?.agent;
+        if (!to) return { ok: false, note: "It isn't running." };
+        openAssistant(to.id);
+        return { ok: true, note: "" };
+      }
       case "palette":
         app.openPalette(said);
         return { ok: true, note: "" };

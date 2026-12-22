@@ -257,7 +257,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
     return () => window.removeEventListener("pointerdown", away, true);
   }, [onClose]);
 
-  const route: PetRoute = useMemo(() => petRoute(text, targets, target, codex, talking, asking), [text, targets, target, codex, talking, asking]);
+  const route: PetRoute = useMemo(() => petRoute(text, targets, target, codex, talking, asking, !!answering), [text, targets, target, codex, talking, asking, !!answering]);
   const said = useMemo(() => saidLaunch(text, codex)?.launch, [text, codex]);
   const launch: SaidLaunch | (Picked & { kind: AgentKind }) | undefined = byHand ?? said;
   const kind = launch?.kind ?? defaultKind(settings);
@@ -272,7 +272,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
 
   // `on`: picks on an answer here, for the thread that gave it.
   const send = async (chosen?: { asked: Asked; picks: string; about: string }) => {
-    const on = chosen ?? (answering && (route.to === "assistant" || route.to === "lead") ? { asked: answering, picks: pickIn(answering, text) ?? text.trim(), about: text.trim() } : undefined);
+    const on = chosen ?? (answering && (route.to === "assistant" || route.to === "lead") ? { asked: answering, picks: pickIn(answering, text) ?? text.trim(), about: pickedWords(answering, picked) || text.trim() } : undefined);
     const to = route;
     if (busy || (!chosen && wrong) || (!on && (to.to === "nothing" || to.to === "away" || to.to === "nobody"))) return;
     setBusy(true);
@@ -290,7 +290,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
       setTarget(null);
       setByHand(null);
     }
-    if (!on && (to.to === "palette" || (to.to === "do" && r.ok))) onClose();
+    if (!on && (to.to === "palette" || (to.to === "open" && r.ok) || (to.to === "do" && r.ok))) onClose();
     // What it asked shows over the box, with how that's going.
     if (r.note && !(r.ok && asked)) onSaid(r.note, r.ok, r.agentId);
     box.current?.focus();
@@ -416,7 +416,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
 }
 
 const MOOD_WORDS: Record<PetMoodNow, (n: number) => string> = {
-  needs: (n) => `${n} ${n === 1 ? "thread needs" : "threads need"} you`,
+  needs: (n) => `${n} ${n === 1 ? "needs" : "need"} you`,
   ready: (n) => `${n} ${n === 1 ? "thread is" : "threads are"} ready to read`,
   working: (n) => `${n} ${n === 1 ? "thread is" : "threads are"} working`,
   idle: () => "Nothing needs you",
@@ -430,7 +430,6 @@ export function CornerPet<C>({ app }: { app: QuickApp<C> }) {
   const [drag, setDrag] = useState<number | null>(null);
   const press = useRef<{ x: number; moved: boolean } | null>(null);
   const [say, setSay] = useState<{ note: string; ok: boolean; open?: () => void } | null>(null);
-  const { mood, count } = useMemo(() => petMood(boardNow()), [state.agents, state.worktrees, state.projects]);
 
   // The answers to what you asked here are kept over the box; one that lands
   // while it's shut is said too, and marks the pet until you've looked.
@@ -445,6 +444,14 @@ export function CornerPet<C>({ app }: { app: QuickApp<C> }) {
   }, [say]);
 
   const { asks, seeAll } = talk;
+  // The assistant's question counts as one that needs you, unless you put it away.
+  const helper = assistantAgent();
+  const question = useQuestion(helper && helper.agent.id !== state.prefs.topLead?.agentId ? helper.agent.id : undefined, asks);
+  const waits = (!!question && nameOf(question) !== kept(HIDDEN_KEY)) || asks.some((a) => openIn(a).length > 0);
+  const { mood, count } = useMemo(() => {
+    const board = boardNow();
+    return petMood(waits ? { ...board, needs: [...board.needs, question] } : board);
+  }, [state.agents, state.worktrees, state.projects, waits]);
   useEffect(() => {
     if (open) seeAll();
   }, [open, asks, seeAll]);

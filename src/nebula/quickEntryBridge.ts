@@ -31,6 +31,7 @@ import { takenBranches } from "./fanout";
 import { sidebarList } from "./hiddenProjects";
 import { withAskLine } from "./leadAsk";
 import { openLeadChat } from "./leadCalls";
+import { sayToLead } from "./leadDeskActions";
 import { askLineNow } from "./leadRunner";
 import { machineList } from "./machines";
 import { trackStart } from "./metricsDesktop";
@@ -215,9 +216,19 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
     return { id: send.id, ok: true, note: "Opened ⌘K in Observatory, to pick which" };
   }
   if (send.do) return quickDo(send, send.do, app);
-  const route = routeOf(send.target, quickTargets());
+  const route = routeOf(send.target, quickTargets(), send.text);
   try {
     if (route.to === "nowhere") throw new Error(route.line);
+    if (route.to === "lead") {
+      const lead = topLeadAgent();
+      if (!lead) throw new Error("The top lead isn't running.");
+      const how = await sayToLead(lead, send.text);
+      if (send.open) {
+        openAssistant(lead.id);
+        showMain();
+      }
+      return { id: send.id, ok: true, note: how === "queued" ? "The top lead is busy; it gets this when its turn ends." : "Sent to the top lead." };
+    }
     if (route.to === "assistant") {
       const to = assistantAgent();
       if (!to) throw new Error("The assistant stopped. Send it again to start a task instead.");
