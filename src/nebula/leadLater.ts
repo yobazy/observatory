@@ -28,6 +28,7 @@ export async function leaveForMac(leadId: string, projectId: string, turn: { n: 
 type Run = (leadId: string, l: Extract<Later, { kind: "mac" }>, still: () => Promise<boolean>) => Promise<Report[]>;
 
 const under = new Set<string>();
+export const laterUnderWay = () => under.size;
 
 /** One look: called on each lead runner tick. */
 export function followLater(run: Run, now = Date.now()) {

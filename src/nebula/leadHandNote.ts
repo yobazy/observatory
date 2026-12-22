@@ -10,7 +10,7 @@ import { isPreview } from "./client";
 import { invokeOn } from "./hubs";
 import { wordsQueued } from "./leadActRunner";
 import { leadActs } from "./leadActions";
-import { HAND_PREFS, noteLeads, type Hand, type HandNote } from "./leadHand";
+import { HAND_PREFS, noteLeads, stamp, times, type Hand, type HandNote, type Stamps } from "./leadHand";
 import { flash, getState, subscribe, type State } from "./store";
 import type { DesktopPrefs } from "./theme";
 
@@ -20,11 +20,13 @@ const AGAIN_MS = 5 * 60_000;
 const READ_MS = 30_000;
 const HERE = "";
 
-const machines = (s: State) => [...(s.loaded ? [HERE] : []), ...Object.keys(s.hubs).filter((m) => s.hubs[m].state === "connected" && s.hubs[m].loaded)];
+/** Those whose projects are known, and of them those that are there now. */
+const seen = (s: State) => [...(s.loaded ? [HERE] : []), ...Object.keys(s.hubs).filter((m) => s.hubs[m].loaded)];
+const machines = (s: State) => seen(s).filter((m) => m === HERE || s.hubs[m].state === "connected");
 
 /** What was told of each machine's leads last, and when each changed: kept, so
  *  a change made while it was out of reach has its own time. */
-type Known = Record<string, { leads: Parameters<typeof noteLeads>[1]; prefs?: { json: string; at: number } }>;
+type Known = Record<string, { leads: Parameters<typeof noteLeads>[1]; prefs?: Stamps }>;
 const KEY = "observatory.leadHandNote";
 function known(): Known {
   try {
@@ -44,17 +46,16 @@ function noteFor(s: State, machine: string, prefs: DesktopPrefs, now: number): O
   const all = known();
   const was = all[machine] ?? { leads: {} };
   const cards = Object.fromEntries(Object.entries(allCards()).filter(([id]) => s.projects[id] && (s.machineOf[id] ?? HERE) === machine));
-  const { leads, known: next } = noteLeads(cards, was.leads, now);
+  const { leads, known: next } = noteLeads(cards, was.leads, now, leadActs().levels);
   const mine = Object.fromEntries(HAND_PREFS.flatMap((k) => (prefs[k] === undefined ? [] : [[k, prefs[k]]]))) as Partial<DesktopPrefs>;
-  const json = JSON.stringify(mine);
-  const kept = was.prefs?.json === json ? was.prefs : { json, at: was.prefs ? now : 0 };
+  const kept = stamp(mine, was.prefs, now);
   localStorage.setItem(KEY, JSON.stringify({ ...all, [machine]: { leads: next, prefs: kept } }));
   const ids = leads.flatMap((l) => (l.card?.lead ? [l.card.lead.agentId] : []));
   const { levelAt } = leadActs();
   return {
     leads,
     prefs: mine,
-    prefsAt: kept.at,
+    prefsAt: times(kept),
     words: ids.filter(wordsQueued),
     levelAt: Object.fromEntries(ids.flatMap((id) => (levelAt[id] ? [[id, levelAt[id]]] : []))),
   };
@@ -76,6 +77,8 @@ async function tell(): Promise<string[]> {
   const s = getState();
   if (!prefs || (!Object.keys(prefs).length && Object.keys(s.prefs).length)) return [];
   const failed: string[] = [];
+  // A change made while a machine is out of reach keeps the time it was made.
+  for (const m of seen(s)) if (!machines(s).includes(m)) noteFor(s, m, prefs, Date.now());
   await Promise.all(
     machines(s).map(async (m) => {
       const now = Date.now();

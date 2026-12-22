@@ -2462,10 +2462,11 @@ Notes:
 - `observatory serve` runs the app's own lead rules, not a second set: `src/headless/` is the same runners bundled into one file, carried in the binary, and run in a Node child that asks the serve for everything it does. App and serve can't drift, because there is one source.
 - One owner at a time, by the record beside the lead (#475). The serve is preferred. An app leaves a lead alone while its machine says the serve acts for it, and takes over once that stops: switched off, gone, too old, or without Node.js 20.
 - What the limits count (the tasks a lead started, its nudges this hour, what it was told no to) moved from each app's storage into a second record beside the first, so no limit starts from zero on a handover.
-- The project cards live in the apps. Each app tells the lead's machine about its leads and the prefs their work goes by; the newest change wins. A lead no app ever spoke of isn't acted for.
+- The project cards live in the apps. Each app tells the lead's machine about its leads and the prefs their work goes by, each field with the time it changed: the newest change wins, and between equals the one that allows less. The level is kept beside the lead too, so an app that missed a change goes by it before it acts. A lead no app ever spoke of isn't acted for.
 - Every limit is the same code: the level, its own project, tasks at once, nudges an hour, budgets, memory and disk, MERGE at the exact commit GitHub calls green, ARCHIVE's 30 minutes, REMOVE's checks. A line you overtook is refused.
 - RELEASE waits for the Mac and says so. A REPORT waits for an app when Observatory's lead isn't on that machine. What needs you still waits for you, and still pushes to your phone.
-- A machine's serve counts its own threads and spending. The top lead stays with the apps.
+- What a lead hasn't been told yet is kept over a restart, and told once. A failed review, which only the app sees, is told by the app.
+- A machine's serve counts its own threads and spending, and starts nothing under a budget until it has added that up. The top lead stays with the apps.
 
 Acceptance criteria:
 - Given no app open, then START, NUDGE, REPLY, ARCHIVE, REMOVE and MERGE are carried out and the lead hears its events (tests on the runners, and on the real bundle; a sandbox with only the serve running).

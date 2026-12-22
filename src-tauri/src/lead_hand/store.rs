@@ -55,7 +55,7 @@ pub struct Led {
 #[serde(default)]
 pub struct Beat {
     pub leads: Vec<Led>,
-    /// Messages waiting to be typed and tasks waiting to start.
+    /// What it has begun: lines being carried out, messages to type, tasks to start.
     pub left: u64,
 }
 

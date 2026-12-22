@@ -7,8 +7,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { leadActs, updateLeadActs, type LeadTask } from "./leadActions";
 import { adoptDid, deskRecord, rulesTold } from "./leadDeskStore";
-import { EMPTY_SHARED, merge, parseShared, sameShared, type Later, type Shared } from "./leadShared";
+import { EMPTY_SHARED, KEEP, merge, parseShared, sameShared, type Later, type Shared } from "./leadShared";
 import { getState } from "./store";
+import { allCards, saveLead } from "./cards";
+import { levelOf } from "./leadLevel";
+import { IS_HAND } from "../web/platform";
 
 /** This copy of the app, over its restarts: whose Dispatch a task waits in. */
 export const HOST = hostId();
@@ -36,7 +39,7 @@ const projectOf = (leadId: string) => getState().worktrees[getState().agents[lea
 /** What this copy has of a lead's. Its tasks are the project's, so one
  *  restarted keeps its cap. */
 function here(leadId: string): Shared {
-  const { tasks, nudges, history } = leadActs();
+  const { tasks, nudges, history, levels } = leadActs();
   const project = projectOf(leadId);
   const desk = deskRecord(leadId);
   return {
@@ -44,9 +47,11 @@ function here(leadId: string): Shared {
     tasks: tasks.filter((t) => t.leadId === leadId || t.projectId === project),
     nudges: nudges.filter((n) => n.leadId === leadId),
     did: desk.did,
-    history: history.filter((o) => o.leadId === leadId),
+    // This copy's own go back further, for its chat.
+    history: history.filter((o) => o.leadId === leadId).slice(-KEEP.history),
     later: laterOf(leadId),
     rules: desk.told ? [leadId] : [],
+    ...(levels[leadId] ? { level: levels[leadId] } : {}),
   };
 }
 
@@ -54,19 +59,35 @@ function adopt(leadId: string, got: Shared) {
   // Something may have been done here while it was written.
   const s = merge(here(leadId), got, Date.now());
   last.set(leadId, s);
+  if (s.level) goByLevel(leadId, s.level);
   const mine = here(leadId);
   if (sameShared(mine, s)) return;
   const tasks = new Set(s.tasks.map((t) => t.taskId));
+  const said = new Set(s.history.map((o) => `${o.n}@${o.at}`));
   updateLeadActs(
     (x) => ({
       tasks: [...x.tasks.filter((t) => !tasks.has(t.taskId)), ...s.tasks],
       nudges: [...x.nudges.filter((n) => n.leadId !== leadId), ...s.nudges],
-      history: [...x.history.filter((o) => o.leadId !== leadId), ...s.history],
+      history: [...x.history.filter((o) => o.leadId !== leadId || !said.has(`${o.n}@${o.at}`)), ...s.history],
     }),
     { asIs: true },
   );
   adoptDid(leadId, s.did);
   if (s.rules.includes(leadId) && !deskRecord(leadId).told) rulesTold(leadId);
+}
+
+/** The level as it was picked last, in another app too: this one's card says
+ *  the same from now on. A serve's cards come from the apps (leadHandCopy.ts). */
+function goByLevel(leadId: string, l: NonNullable<Shared["level"]>) {
+  const had = leadActs().levels[leadId];
+  if (had?.at !== l.at || had.level !== l.level)
+    updateLeadActs((x) => ({ levels: { ...x.levels, [leadId]: l }, levelAt: { ...x.levelAt, [leadId]: Math.max(x.levelAt[leadId] ?? 0, Math.floor(l.at / 1000)) } }));
+  if (IS_HAND) return;
+  for (const [projectId, { lead }] of Object.entries(allCards())) {
+    if (lead?.agentId !== leadId || levelOf(lead) === l.level) continue;
+    const { acts: _was, ...rest } = lead;
+    saveLead(projectId, { ...rest, level: l.level });
+  }
 }
 
 /** The preview has no disk. */

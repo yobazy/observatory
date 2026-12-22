@@ -15,6 +15,7 @@ import { HOST, patchTask, syncActs } from "./leadSharedBook";
 import { tellNews } from "./leadTell";
 import { byLead } from "./lineage";
 import { getState } from "./store";
+import { IS_HAND } from "../web/platform";
 
 const under = new Set<string>();
 const once = (id: string, go: () => Promise<unknown>) => {
@@ -31,6 +32,9 @@ const batchTask = (rec: LeadTask) => allBatches().find((b) => b.id === rec.batch
 export async function mayLaunch(t: Pick<BatchTask, "id">, batchId: string): Promise<boolean> {
   const rec = leadActs().tasks.find((x) => x.taskId === t.id);
   if (!rec || rec.host === undefined) return true;
+  // Just started, a serve hasn't added up what was spent: a budget can't hold yet.
+  const { prefs, usage } = getState();
+  if (IS_HAND && !usage && (prefs.dailyBudget || prefs.weeklyBudget || allCards()[rec.projectId]?.dailyBudget)) throw new Error("what's been spent isn't known yet");
   const mine = await syncActs(rec.leadId, (s) => claimLaunch(s, t.id, HOST));
   if (!mine) dropBatch(batchId);
   return mine;

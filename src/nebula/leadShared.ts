@@ -6,6 +6,7 @@
 // it has, and adding the same again changes nothing. Kept free of the app so
 // its tests run under plain Node.
 import type { LeadAction, LeadTask, Nudge, Outcome } from "./leadActions.ts";
+import type { LeadLevel } from "./leadLevel.ts";
 
 /** A line for later: an ARCHIVE waiting out its rest, or one only the Mac
  *  carries out (a RELEASE), left for an app there. */
@@ -38,12 +39,14 @@ export interface Shared {
   later: Later[];
   /** Leads told the desk's rules. */
   rules: string[];
+  /** The lead's level as last picked: an app's own card may be behind. */
+  level?: { level: LeadLevel; at: number };
 }
 
 export const EMPTY_SHARED: Shared = { tasks: [], nudges: [], did: [], history: [], later: [], rules: [] };
 
 const DAY_MS = 24 * 60 * 60_000;
-const KEEP = { tasks: 100, did: 80, history: 40, later: 60, rules: 20 };
+export const KEEP = { tasks: 100, did: 80, history: 40, later: 60, rules: 20 };
 /** A task queued in a copy that hasn't started it by now isn't counted: that
  *  copy may never be opened again. */
 export const QUEUED_MS = DAY_MS;
@@ -57,6 +60,7 @@ const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is
 /** As read from disk; what can't be made out is left out. */
 export function parseShared(raw: unknown): Shared {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const l = r.level as Shared["level"] | null;
   return {
     tasks: list(r.tasks, (t) => typeof t.taskId === "string" && typeof t.leadId === "string" && typeof t.projectId === "string"),
     nudges: list(r.nudges, (n) => typeof n.agentId === "string" && typeof n.at === "number"),
@@ -64,6 +68,7 @@ export function parseShared(raw: unknown): Shared {
     history: list(r.history, (o) => typeof o.leadId === "string" && typeof o.n === "number" && Array.isArray(o.lines) && Array.isArray(o.asks)),
     later: list(r.later, (l) => typeof l.id === "string" && typeof l.leadId === "string" && typeof l.noted === "number" && (l.kind === "mac" || l.kind === "archive")),
     rules: strings(r.rules),
+    ...(l && typeof l === "object" && [1, 2, 3, 4].includes(l.level) && typeof l.at === "number" ? { level: l } : {}),
   };
 }
 
@@ -113,8 +118,19 @@ function union<T>(a: readonly T[], b: readonly T[], key: (x: T) => string, both:
 }
 const by = <T>(all: T[], at: (x: T) => number, keep = all.length): T[] => all.sort((x, y) => at(x) - at(y) || (text(x) > text(y) ? 1 : -1)).slice(-keep);
 
+/** The level picked last; of two at once, the lower. */
+export const laterLevel = (a: Shared["level"], b: Shared["level"]): Shared["level"] => (!a || !b ? (a ?? b) : a.at !== b.at ? (a.at > b.at ? a : b) : a.level < b.level ? a : b);
+
+/** When to note a nudge as sent: no two to a thread are at once, or they'd count as one. */
+export function nudgeAt(nudges: readonly Nudge[], agentId: string, now: number): number {
+  const taken = new Set(nudges.flatMap((n) => (n.agentId === agentId ? [n.at] : [])));
+  while (taken.has(now)) now++;
+  return now;
+}
+
 /** What two copies have, as one. */
 export function merge(a: Shared, b: Shared, now: number): Shared {
+  const level = laterLevel(a.level, b.level);
   return {
     tasks: by(union(a.tasks, b.tasks, (t) => t.taskId, sameTask), (t) => t.at, KEEP.tasks),
     nudges: by(
@@ -125,6 +141,7 @@ export function merge(a: Shared, b: Shared, now: number): Shared {
     history: by(union(a.history, b.history, (o) => `${o.leadId}|${o.n}@${o.at}`), (o) => o.at ?? 0, KEEP.history),
     later: by(union(a.later, b.later, (l) => l.id, sameLater), (l) => l.noted, KEEP.later),
     rules: [...new Set([...a.rules, ...b.rules])].sort().slice(-KEEP.rules),
+    ...(level ? { level } : {}),
   };
 }
 

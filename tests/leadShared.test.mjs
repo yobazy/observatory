@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canTakeOver, claimLater, claimLaunch, EMPTY_SHARED, laterDone, laterDue, merge, parseShared, QUEUED_MS, takeOver, taskAt } from '../src/nebula/leadShared.ts';
-import { handWords, leadsFrom, mayAct, noteLeads, wordsWaiting } from '../src/nebula/leadHand.ts';
+import { handWords, leadsFrom, mayAct, noteLeads, prefsFrom, wordsWaiting } from '../src/nebula/leadHand.ts';
 
 const NOW = 1_800_000_000_000;
 const task = (over = {}) => ({ leadId: 'L', projectId: 'p', batchId: 'b', taskId: 't', branch: 'fix', at: NOW, mod: NOW, host: 'mac', ...over });
@@ -134,4 +134,21 @@ test('the desk says who acts, and plainly when nothing can, and since when', () 
   assert.equal(say({ hand: { ...hand, running: false } }).trouble, true);
   assert.match(say({ reach: false, hand: { ...hand, seen: 7 } }).text, /^pc can't be reached since T7/);
   assert.match(say({ waits: true }).text, /a message of yours/i);
+});
+
+test('each pref is as the app that changed it last has it; never changed, the one that allows less', () => {
+  const note = (at, prefs, prefsAt) => ({ client: `c${at}`, at, leads: [], prefs, prefsAt });
+  assert.deepEqual(prefsFrom([note(1, { dailyBudget: 5 }, { dailyBudget: 0 }), note(2, { dailyBudget: 9, dispatchCap: 3 }, { dailyBudget: 0, dispatchCap: 0 }), note(3, {}, {})]), { dailyBudget: 5, dispatchCap: 3 });
+  assert.deepEqual(prefsFrom([note(1, { dailyBudget: 5 }, { dailyBudget: 0 }), note(2, { dailyBudget: 9 }, { dailyBudget: 7 })]), { dailyBudget: 9 });
+  // Taken off, on purpose.
+  assert.deepEqual(prefsFrom([note(1, { dailyBudget: 5 }, { dailyBudget: 3 }), note(2, {}, { dailyBudget: 7 })]), {});
+});
+
+test('two apps that each changed something of a card: both changes hold', () => {
+  const a = noteLeads({ p: card(4) }, {}, NOW);
+  const b = noteLeads({ p: card(4) }, {}, NOW);
+  const a2 = noteLeads({ p: card(2) }, a.known, NOW + 1);
+  const b2 = noteLeads({ p: { ...card(4), dailyBudget: 3 } }, b.known, NOW + 2);
+  const got = leadsFrom([{ client: 'a', at: NOW, leads: a2.leads }, { client: 'b', at: NOW, leads: b2.leads }], agents).p.card;
+  assert.deepEqual([got.lead.level, got.dailyBudget], [2, 3]);
 });

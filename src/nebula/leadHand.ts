@@ -8,8 +8,9 @@ import { levelOf } from "./leadLevel.ts";
 import type { DesktopPrefs } from "./theme.ts";
 
 /** A lead's project as an app has it: its card, or that its lead was taken
- *  off, and when that last changed there (ms; 0: not since it was first seen). */
-export type LeadNote = { projectId: string; at: number } & ({ card: ProjectCard; gone?: undefined } | { gone: string; card?: undefined });
+ *  off, and when that last changed there (ms; 0: not since it was first
+ *  seen). `ats`: the same for each of the card's fields. */
+export type LeadNote = { projectId: string; at: number; ats?: Record<string, number> } & ({ card: ProjectCard; gone?: undefined } | { gone: string; card?: undefined });
 
 /** Your prefs that a lead's work goes by, wherever it runs. */
 export const HAND_PREFS = ["dailyBudget", "weeklyBudget", "dispatchCap", "cleanup", "taskBudget", "trustPreflight", "careDefault", "permissionsDefault", "topLead", "triageOn"] as const;
@@ -21,9 +22,9 @@ export interface HandNote {
   leads: LeadNote[];
   /** Leads with words of yours waiting in that app for their turn to end. */
   words?: string[];
-  /** And when they last changed there. */
+  /** And when each last changed there. */
   prefs?: Partial<DesktopPrefs>;
-  prefsAt?: number;
+  prefsAt?: Record<string, number>;
   /** When each lead's level last changed there (Unix seconds). */
   levelAt?: Record<string, number>;
 }
@@ -47,54 +48,116 @@ export interface Hand {
 /** Whether an app leaves a lead to its machine's serve. */
 export const mayAct = (h: Hand | null | undefined, leadId: string): boolean => !!h && h.on && h.running && h.leads.includes(leadId);
 
-type Known = Record<string, { json: string; at: number; gone?: string }>;
+/** When each field last changed in an app, and to what ("": it has none). */
+export type Stamps = Record<string, { json: string; at: number }>;
+type Known = Record<string, { fields: Stamps; at: number; gone?: string }>;
 
-/** What this app tells of its leads, with the time each changed: `known` is
- *  what it told last, and what to keep for the next time. */
-export function noteLeads(cards: Record<string, ProjectCard>, known: Known, now: number): { leads: LeadNote[]; known: Known } {
+/** `now`: what has another value than last time. The first look has no times. */
+export function stamp(o: Record<string, unknown>, was: Stamps | undefined, now: number): Stamps {
+  const out: Stamps = {};
+  for (const k of new Set([...Object.keys(o), ...Object.keys(was ?? {})])) {
+    const json = o[k] === undefined ? "" : JSON.stringify(o[k]);
+    out[k] = was?.[k]?.json === json ? was[k] : { json, at: was ? now : 0 };
+  }
+  return out;
+}
+export const times = (s: Stamps): Record<string, number> => Object.fromEntries(Object.entries(s).map(([k, x]) => [k, x.at]));
+
+/** How far a value lets a lead go, for those that limit it: of two with no
+ *  telling which is newer, the one that lets it do less counts. */
+function reach(field: string, v: unknown): number | null {
+  if (field === "lead.level") return levelOf({ level: v });
+  if (field === "leadDecides") return v ? 1 : 0;
+  if (["lead.maxTasks", "concurrency", "dailyBudget", "weeklyBudget", "taskBudget", "dispatchCap"].includes(field)) return typeof v === "number" && v > 0 ? v : Infinity;
+  return null;
+}
+type Said = { o: Record<string, unknown>; at: (field: string) => number }; // -1: it never had one
+/** One of several apps' words on the same thing: each field as it was changed
+ *  last, so an app that's behind on one doesn't undo it by changing another.
+ *  Between equals, the first one's. */
+function together(all: readonly Said[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of new Set(all.flatMap((x) => Object.keys(x.o)))) {
+    const best = all.reduce((a, b) => {
+      const [x, y] = [a.at(k), b.at(k)];
+      if (x !== y) return y > x ? b : a;
+      const [r, q] = [reach(k, a.o[k]), reach(k, b.o[k])];
+      return r !== null && q !== null ? (q < r ? b : a) : a.o[k] === undefined ? b : a;
+    });
+    if (best.o[k] !== undefined) out[k] = best.o[k];
+  }
+  return out;
+}
+
+/** A card with its lead's fields beside its own. */
+function flat({ lead, ...card }: ProjectCard): Record<string, unknown> {
+  const { acts: _old, ...l } = lead!;
+  return { ...card, ...Object.fromEntries(Object.entries({ ...l, level: levelOf(lead) }).map(([k, v]) => [`lead.${k}`, v])) };
+}
+function whole(o: Record<string, unknown>): ProjectCard {
+  const own = Object.entries(o).filter(([k]) => !k.startsWith("lead."));
+  return { ...Object.fromEntries(own), lead: Object.fromEntries(Object.entries(o).flatMap(([k, v]) => (k.startsWith("lead.") ? [[k.slice(5), v]] : []))) } as unknown as ProjectCard;
+}
+
+/** What this app tells of its leads, with the time each thing changed:
+ *  `known` is what it told last, and what to keep for the next time.
+ *  `levels`: when each lead's level was picked, where that's known (ms). */
+export function noteLeads(cards: Record<string, ProjectCard>, known: Known, now: number, levels: Record<string, { at: number }> = {}): { leads: LeadNote[]; known: Known } {
   const leads: LeadNote[] = [];
   const next: Known = {};
   for (const projectId of new Set([...Object.keys(cards), ...Object.keys(known)])) {
     const card = cards[projectId];
     const was = known[projectId];
     if (card?.lead) {
-      const json = JSON.stringify(card);
-      const at = !was ? 0 : was.json === json ? was.at : now;
-      next[projectId] = { json, at };
-      leads.push({ projectId, at, card });
+      const fields = stamp(flat(card), was && (was.gone === undefined ? was.fields : {}), now);
+      const ats = times(fields);
+      const picked = levels[card.lead.agentId]?.at;
+      if (picked) ats["lead.level"] = picked;
+      const at = Math.max(...Object.values(ats));
+      next[projectId] = { fields, at };
+      leads.push({ projectId, at, ats, card });
     } else if (was) {
-      const gone = was.gone ?? (JSON.parse(was.json) as ProjectCard).lead?.agentId ?? "";
-      next[projectId] = { json: was.json, at: was.gone === undefined ? now : was.at, gone };
+      const gone = was.gone ?? (JSON.parse(was.fields["lead.agentId"]?.json || '""') as string);
+      next[projectId] = { fields: was.fields, at: was.gone === undefined ? now : was.at, gone };
       leads.push({ projectId, at: next[projectId].at, gone });
     }
   }
   return { leads, known: next };
 }
 
-/** Each project's lead as the apps have it between them: the last change
- *  wins, then the later-started lead, then the lower level. A lead that isn't
- *  running isn't one. */
-export function leadsFrom(notes: readonly HandNote[], agents: Record<string, { archived: boolean } | undefined>): Record<string, { card: ProjectCard; at: number }> {
+/** Each project's lead as the apps have it between them: the last picked
+ *  wins, then the later-started one, then the lower level; the rest of its
+ *  card field by field. A lead that isn't running isn't one. */
+export function leadsFrom(notes: readonly HandNote[], agents: Record<string, { archived: boolean } | undefined>): Record<string, { card: ProjectCard; at: number; levelAt: number }> {
   const best: Record<string, LeadNote> = {};
+  const since = (n: LeadNote) => (n.card ? (n.ats?.["lead.agentId"] ?? n.at) : n.at);
   const better = (a: LeadNote, b: LeadNote): boolean => {
-    if (a.at !== b.at) return a.at > b.at;
+    if (since(a) !== since(b)) return since(a) > since(b);
     if (!a.card || !b.card) return !a.card;
     const [x, y] = [a.card.lead!, b.card.lead!];
     return x.agentId !== y.agentId ? x.agentId > y.agentId : levelOf(x) < levelOf(y);
   };
-  for (const n of notes.flatMap((x) => x.leads)) {
+  const all = notes.flatMap((x) => x.leads);
+  for (const n of all) {
     const id = n.card ? n.card.lead?.agentId : n.gone;
     if (n.card && (!id || !agents[id] || agents[id].archived)) continue;
     const had = best[n.projectId];
     if (!had || better(n, had)) best[n.projectId] = n;
   }
-  return Object.fromEntries(Object.entries(best).flatMap(([p, n]) => (n.card ? [[p, { card: n.card, at: n.at }]] : [])));
+  return Object.fromEntries(
+    Object.entries(best).flatMap(([p, n]) => {
+      if (!n.card) return [];
+      const same = all.filter((x) => x !== n && x.projectId === p && x.card?.lead?.agentId === n.card!.lead!.agentId);
+      const said = [n, ...same].map((x): Said => ({ o: flat(x.card!), at: (k) => (x.ats ? (x.ats[k] ?? -1) : x.at) }));
+      return [[p, { card: whole(together(said)), at: n.at, levelAt: Math.max(...said.map((x) => x.at("lead.level"))) }]];
+    }),
+  );
 }
 
-/** Your prefs as the app that changed them last has them. */
+/** Your prefs, each as the app that changed it last has it. */
 export function prefsFrom(notes: readonly HandNote[]): Partial<DesktopPrefs> {
-  const best = notes.filter((n) => n.prefs).sort((a, b) => (b.prefsAt ?? 0) - (a.prefsAt ?? 0) || b.at - a.at)[0];
-  return best?.prefs ?? {};
+  const said = notes.filter((n) => n.prefs).sort((a, b) => b.at - a.at);
+  return together(said.map((n): Said => ({ o: n.prefs as Record<string, unknown>, at: (k) => n.prefsAt?.[k] ?? -1 })));
 }
 
 /** How long words waiting in an app that's no longer heard from still hold its lead. */

@@ -461,6 +461,8 @@ export interface LeadActs {
   actedAt: Record<string, number>;
   /** When each lead's level last changed (Unix seconds): what it wrote before goes by neither. */
   levelAt: Record<string, number>;
+  /** The level last picked for each, by any copy, and when (ms). */
+  levels: Record<string, { level: LeadLevel; at: number }>;
   nudges: Nudge[];
   /** Asks answered, by askKey(). */
   answered: string[];
@@ -472,7 +474,7 @@ export interface LeadActs {
 }
 
 const KEY = "observatory.leadActions";
-const EMPTY: LeadActs = { acted: {}, actedAt: {}, levelAt: {}, nudges: [], answered: [], outcomes: {}, history: [], tasks: [] };
+const EMPTY: LeadActs = { acted: {}, actedAt: {}, levelAt: {}, levels: {}, nudges: [], answered: [], outcomes: {}, history: [], tasks: [] };
 /** Asks kept, and tasks and nudges: enough for every lead's, since what's
  *  dropped here isn't counted against its limits. */
 const KEEP = 200;
@@ -488,6 +490,7 @@ function load(): LeadActs {
       acted: raw.acted && typeof raw.acted === "object" ? raw.acted : {},
       actedAt: raw.actedAt && typeof raw.actedAt === "object" ? raw.actedAt : {},
       levelAt: raw.levelAt && typeof raw.levelAt === "object" ? raw.levelAt : {},
+      levels: raw.levels && typeof raw.levels === "object" ? raw.levels : {},
       nudges: arr<Nudge>(raw.nudges).filter((n) => n && typeof n.agentId === "string" && typeof n.at === "number"),
       answered: arr<string>(raw.answered).filter((s) => typeof s === "string"),
       outcomes: raw.outcomes && typeof raw.outcomes === "object" ? raw.outcomes : {},

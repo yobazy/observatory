@@ -15,7 +15,7 @@ import { LINE_PREFIX, leadName } from "./lead";
 import { handNow } from "./leadHandNow";
 import { leaveForMac } from "./leadLater";
 import { HOST, patchTask, syncActs } from "./leadSharedBook";
-import { taskAt, type Later } from "./leadShared";
+import { nudgeAt, taskAt, type Later } from "./leadShared";
 import { IS_HAND } from "../web/platform";
 import {
   actionName,
@@ -305,7 +305,7 @@ async function carryOut(leadId: string, projectId: string, turn: Pick<ToAct, "n"
     },
     nudge: async (agentId, message) => {
       // Counted first, by every copy: one that couldn't be isn't sent.
-      updateLeadActs((x) => ({ nudges: [...x.nudges, { leadId, agentId, at: Date.now() }] }));
+      updateLeadActs((x) => ({ nudges: [...x.nudges, { leadId, agentId, at: nudgeAt(x.nudges, agentId, Date.now()) }] }));
       if (!(await syncActs(leadId).catch(() => false))) throw new Error(NOT_NOTED);
       await enqueue(getState().agents[agentId], message, { stay: true });
     },

@@ -66,7 +66,7 @@ import { watchLeadCalls } from "./leadCalls";
 import { act, actLeft, claimNames, refuseOvertaken, tellCutShort, wordsQueued } from "./leadActRunner";
 import { answerShared, claimTurn, endTurn, handOverHeld, isMine, keepLead, noteStarted, recordOf, stillMine, yields } from "./leadBook";
 import type { LeadRecord } from "./leadRecord";
-import { inTurn, leadQueue, markOf, missedEvents, missEvents, othersTold, projectLead, send, tell, tellNews } from "./leadTell";
+import { appsOwn, inTurn, leadQueue, markOf, missedEvents, missEvents, newsFor, newsLeft, othersTold, projectLead, send, tell, tellNews } from "./leadTell";
 import { mergeAsked } from "./leadMergeRunner";
 import { OVERTAKEN, turnOf, type ToAct } from "./leadTurns";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
@@ -334,6 +334,8 @@ export function setLeadModel(projectId: string, lead: CardLead, model: string) {
 
 /** Leads with a turn being claimed or carried out here. */
 const busy = new Set<string>();
+/** Leads whose lines are being carried out here. */
+export const underWay = () => busy.size;
 
 /** Each running lead's finished turn, acted on once, by the one copy of the
  *  app that holds the lead (leadRecord.ts). The top lead acts only through
@@ -374,7 +376,7 @@ const found = (leadId: string, r: LeadRecord) => replyToAct(getState().agents[le
 async function carry(leadId: string, top: boolean): Promise<boolean> {
   // Everything done for it by any copy is counted, and what you've said to an
   // app is known, or it waits. Out of reach: it's still there to claim then.
-  const ready = await Promise.all([top || syncActs(leadId), handNow()?.refresh()]).then(() => !wordsQueued(leadId), () => false);
+  const ready = await Promise.resolve(top || syncActs(leadId)).then(() => handNow()?.refresh()).then(() => !wordsQueued(leadId), () => false);
   if (!ready) return false;
   const turn = await claimTurn(leadId, (r) => found(leadId, r), claimNames).catch(() => null);
   if (!turn) return false;
@@ -437,7 +439,9 @@ export function setLeadLevel(projectId: string, lead: CardLead, level: LeadLevel
   if (leadState(lead, getState().agents) !== "running") return;
   const id = lead.agentId;
   // What it said before now isn't acted on, in a turn under way too.
-  updateLeadActs((x) => ({ levelAt: { ...x.levelAt, [id]: Math.floor(Date.now() / 1000) } }));
+  const at = Math.max(Date.now(), (leadActs().levels[id]?.at ?? 0) + 1);
+  updateLeadActs((x) => ({ levelAt: { ...x.levelAt, [id]: Math.floor(Date.now() / 1000) }, levels: { ...x.levels, [id]: { level, at } } }));
+  void syncActs(id).catch(() => {});
   void tell(id, [levelLine(level, lead.maxTasks ?? DEFAULT_MAX_TASKS)]);
   void import("./leadHandNote").then((m) => m.tellLevel(projectId));
 }
@@ -474,6 +478,7 @@ export function useLeadRunner() {
     const kept = snapshotFrom();
     let before: Snapshot | null = kept?.threads ?? null;
     let since = kept?.at;
+    newsLeft();
     let seen: { agents: State["agents"]; prs: State["prs"]; stuck: StuckEntries; reviews: ReviewRecords; verdicts: number } | null = null;
     // Bumped when a verdict is read, which the store doesn't signal.
     let verdicts = 0;
@@ -511,7 +516,7 @@ export function useLeadRunner() {
           ),
         );
       for (const e of heldFinishes()) if (isMine(e.leadId)) void inTurn(e.leadId, () => send(e.leadId, [e]));
-      for (const [leadId, list] of missedEvents()) void inTurn(leadId, () => send(leadId, list));
+      for (const [leadId, list] of missedEvents()) void inTurn(leadId, () => send(leadId, list, !isMine(leadId)));
       const stuck = loadStuck();
       const reviews = loadReviews();
       // A lead hears when a thread says ✅ Safe to close: read the verdicts
@@ -530,13 +535,15 @@ export function useLeadRunner() {
       // The first look tells of what came since that one last looked.
       const at = since ?? Date.now();
       since = undefined;
-      keepSnapshot(before);
       const byLead = new Map<string, LeadEvent[]>();
-      for (const e of events) byLead.set(e.leadId, [...(byLead.get(e.leadId) ?? []), e]);
-      for (const [leadId, list] of byLead) {
-        const news = list.map((e) => ({ ...e, mark: markOf(s, e), at }));
+      for (const e of events) byLead.set(e.leadId, [...(byLead.get(e.leadId) ?? []), { ...e, mark: markOf(s, e), at }]);
+      for (const [leadId, news] of byLead) newsFor(leadId, news);
+      keepSnapshot(before);
+      for (const [leadId, news] of byLead) {
+        const own = isMine(leadId) ? [] : news.filter((e) => appsOwn(leadId, e));
         if (isMine(leadId)) void inTurn(leadId, () => send(leadId, news));
-        else missEvents(leadId, news);
+        else missEvents(leadId, news.filter((e) => !own.includes(e)));
+        if (own.length) void inTurn(leadId, () => send(leadId, own, true));
       }
     };
     const off = subscribe(tick);
