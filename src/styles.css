@@ -5650,19 +5650,29 @@ td.task-last {
   background: none;
   color: var(--muted);
 }
-/* An item with more behind it, and the menu that opens beside it. */
-.menu-parent {
-  position: relative;
+/* Menu.tsx's own: its items scroll in a box inside it, so the menu beside
+   an item isn't cropped by what scrolls them. */
+.menu-pop {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
 }
+.menu-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* The menu that opens beside an item with more behind it; it scrolls by
+   itself (.menu) when it's taller than the window. */
 .menu-sub {
   position: absolute;
-  left: calc(100% - 2px);
+  left: calc(100% - 6px);
   z-index: 1;
   transform-origin: 0 12px;
 }
 .menu-sub.is-left {
   left: auto;
-  right: calc(100% - 2px);
+  right: calc(100% - 6px);
   transform-origin: 100% 12px;
 }
 .menu-more {
