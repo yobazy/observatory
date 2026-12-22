@@ -72,6 +72,8 @@ fn two_builds_have_both_turns_and_a_third_starts_when_one_ends() {
     let app = Ticket::take(d, Kind::App, step("app", 4)).unwrap();
     assert!(matches!(look(&app, 1), Look::Yours(_)));
 
+    // Model the descriptor inherited by another test's child before exec.
+    let _inherited = first.duplicate_file();
     drop(first);
     assert!(matches!(look(&c, 2), Look::Yours(_)));
 }
