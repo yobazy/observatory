@@ -114,13 +114,24 @@ fn turn_path(dir: &Path, kind: Kind, n: usize) -> PathBuf {
     dir.join(format!("{}.{n}.turn", kind.name()))
 }
 
+/// Whether no one holds this file's lock. Unlocked again at once rather than
+/// by closing it: a child another thread is starting keeps a copy open until
+/// it execs, and with it the lock, so the free turn would look taken.
+fn is_free(file: &File) -> bool {
+    let free = try_lock(file);
+    if free {
+        let _ = file.unlock();
+    }
+    free
+}
+
 /// The steps that have a turn of this kind. Under the mutex.
 fn running(dir: &Path, kind: Kind) -> Vec<Step> {
     (0..MAX_TURNS)
         .filter_map(|n| {
             let f = File::open(turn_path(dir, kind, n)).ok()?;
             // Free: its last owner is done, or dead.
-            if try_lock(&f) {
+            if is_free(&f) {
                 return None;
             }
             step_in(&f)
@@ -148,7 +159,7 @@ fn tickets(dir: &Path, kind: Kind, mine: Option<&Path>) -> Vec<(PathBuf, Step)> 
         .into_iter()
         .filter_map(|p| {
             let f = File::open(&p).ok()?;
-            if Some(p.as_path()) != mine && try_lock(&f) {
+            if Some(p.as_path()) != mine && is_free(&f) {
                 let _ = std::fs::remove_file(&p);
                 return None;
             }

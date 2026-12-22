@@ -121,7 +121,7 @@ function decode(qr) {
   return new TextDecoder().decode(new Uint8Array(out));
 }
 
-const LINK = "observatory://pair?host=bazils-macbook-pro.taila3582d.ts.net:7443&code=WXYZ6789";
+const LINK = "observatory://pair?host=bazils-macbook-pro.tail1234.ts.net:7443&code=WXYZ6789";
 
 describe("the QR code of a pairing link", () => {
   it("reads back as the link, with the finder patterns in three corners", () => {

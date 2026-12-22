@@ -9,6 +9,8 @@ vi.mock("react-native", async () => await import("react-native-web"));
 
 const { StyleSheet, Text } = await import("react-native");
 const { YouBubble, ReplyBubble, TimeDivider, BUBBLE_RADIUS } = await import("@/components/Bubble");
+const { BlockView } = await import("@/components/Markdown");
+const { parseBlocks } = await import("@/lib/markdown");
 const { MINE_PLAIN, hueIn, hslHex, mineTint, projectHue } = await import("@/lib/bubbles");
 const { chatDividers, entryDividers } = await import("@/nebula/chatDividers");
 const { mix } = await import("@/lib/colors");
@@ -142,5 +144,24 @@ describe("a message with photos, in a thread", () => {
 
   it("outside a thread (a lead's chat), the text stays as it was", () => {
     expect(hosts(createElement(YouBubble, { text: `see ${path}` })).some((h) => h.text === `see ${path}`)).toBe(true);
+  });
+});
+
+// A bubble is as wide as what's in it, so what's in it must say how wide and
+// tall it is. Measured in the iOS simulator; these are the styles it hangs on.
+describe("a reply's Markdown in its bubble", () => {
+  const drawn = (md: string) => parseBlocks(md).flatMap((b) => hosts(createElement(BlockView, { b, needs: false })));
+
+  it("a table or code is as tall as its lines, not grown to fill the bubble", () => {
+    for (const md of ["| Video | Size |\n|---|---|\n| Recorded 2:52 | 21.4 MB |", "```sh\nls\n```"]) {
+      expect(drawn(md)[0].style).toMatchObject({ flexGrow: 0, flexShrink: 0 });
+    }
+  });
+
+  it("a list's words count toward the bubble's width, and wrap in it", () => {
+    const words = drawn("- Hi there").filter((h) => h.type === Text)[1]; // after its bullet
+    expect(words.style).toMatchObject({ flexGrow: 1, flexShrink: 1 });
+    expect(words.style.flex).toBeUndefined();
+    expect(words.style.flexBasis).toBeUndefined();
   });
 });

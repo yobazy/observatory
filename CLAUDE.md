@@ -5,7 +5,8 @@ releasing) and CONTRIBUTING.md (PR rules) apply to agents too.
 
 ## Checks
 
-Run these before calling a change done. CI runs the same ones.
+Run these before calling a change done. CI runs the same ones, on a Mac only when the change needs
+it ([docs/testing.md](docs/testing.md#what-ci-runs)).
 
 ```sh
 npm run build && npm test
