@@ -1,6 +1,7 @@
 // What a thread's row and its hover card say in words: the row's second line
 // after the agent, and a worktree's path written from home. Kept free of the
 // app so its tests run under plain Node.
+import { withoutAddedLine } from "./addedLines.ts";
 import type { AgentStatus, PromptEntry } from "./types.ts";
 
 /** The second line's text after the agent: while it works or waits, the line
@@ -18,8 +19,8 @@ export function rowDetail(
 }
 
 /** A prompt as one line of words: without the tags Claude Code wraps pasted
- *  text in, which would take the whole row. */
-const plainPrompt = (text: string) => text.replace(/<\/?pasted_content\b[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+ *  text in, which would take the whole row, or the lines the app added. */
+const plainPrompt = (text: string) => withoutAddedLine(text.replace(/<\/?pasted_content\b[^>]*>/g, " ").replace(/\s+/g, " ").trim());
 
 /** A path under a home folder (macOS's /Users/name, Linux's /home/name) as
  *  ~/…, so the card spends its width on the part that differs. */

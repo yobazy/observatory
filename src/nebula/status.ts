@@ -1,3 +1,4 @@
+import { withoutAddedLine } from "./addedLines.ts";
 import { getState } from "./store.ts";
 import { oneLine, pickLive, reasonText, shown, type Reason } from "./programStatus.ts";
 import { KIND_LABEL } from "./harnesses.ts";
@@ -73,7 +74,7 @@ export function usualHarness(agents: Record<string, Agent>): string | null {
 }
 
 export function lastPrompt(a: Agent): string | null {
-  return a.recent_prompts.length ? a.recent_prompts[a.recent_prompts.length - 1].text : null;
+  return a.recent_prompts.length ? withoutAddedLine(a.recent_prompts[a.recent_prompts.length - 1].text) : null;
 }
 
 export { relativeTime } from "./age.ts";
