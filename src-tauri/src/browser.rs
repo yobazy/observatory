@@ -217,7 +217,7 @@ pub async fn browser_open<R: Runtime>(
             NewWindowResponse::Deny
         });
     let position = LogicalPosition::new(bounds.x, bounds.y);
-    let size = LogicalSize::new(bounds.w.max(1.0), bounds.h.max(1.0));
+    let size = LogicalSize::new(bounds.width.max(1.0), bounds.h.max(1.0));
     let view = window
         .add_child(builder, position, size)
         .map_err(|e| e.to_string())?;
