@@ -4,7 +4,7 @@
 // choices, so the box above keeps the room and nothing about the start is
 // out of sight.
 import { useRef, useState, type ReactNode } from "react";
-import { defaultKind } from "../../nebula/actions";
+import { defaultKind, enabledKinds } from "../../nebula/actions";
 import type { CareDefault, CareLevel } from "../../nebula/care";
 import { careRows, careWords, FAN_OUT, NEW_WORKTREE, whereRows, whereWords } from "../../nebula/runLine";
 import type { RunOnChoice } from "../../nebula/runOn";
@@ -118,7 +118,8 @@ export function RunLine(p: {
     run: () => p.onWhere(r.id),
   }));
 
-  const isDefault = defaultKind(p.settings) === p.kind;
+  // One that's on only on the machine picked can't be this one's default.
+  const canDefault = defaultKind(p.settings) !== p.kind && enabledKinds(p.settings).includes(p.kind);
   async function makeDefault() {
     try {
       await writeSetting("quick_prompt_kind", settingsStem(p.kind));
@@ -135,7 +136,7 @@ export function RunLine(p: {
       run: () => (p.onPreset(""), p.onKind(k)),
     })),
     ...p.presets.map((x, i) => ({ label: `Preset: ${x.name}`, separated: i === 0, checked: x.name === p.preset, run: () => p.onPreset(x.name) })),
-    ...(!p.preset && !isDefault ? [{ label: `Make ${KIND_LABEL[p.kind]} the default`, separated: true, run: () => void makeDefault() }] : []),
+    ...(!p.preset && canDefault ? [{ label: `Make ${KIND_LABEL[p.kind]} the default`, separated: true, run: () => void makeDefault() }] : []),
   ];
 
   const cares: MenuItem[] = careRows(p.inherited).map((c) => ({ label: c.label, hint: c.note, checked: c.id === p.care, run: () => p.onCare(c.id) }));
