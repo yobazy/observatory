@@ -8,7 +8,7 @@ import { projectsFolderOn } from "../nebula/addProjectOps";
 import { tildify } from "../nebula/addSource";
 import { flash, getState, useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
-import { Setting } from "./SettingsKit";
+import { Setting, Where } from "./SettingsKit";
 
 export function ProjectsFolderRow() {
   const { prefs } = useAppState();
@@ -28,7 +28,7 @@ export function ProjectsFolderRow() {
   return (
     <Setting id="projects-folder">
       <div className="setting-text">
-        <span className="setting-label">Where new projects go</span>
+        <span className="setting-label">Where new projects go <Where /></span>
         <span className="setting-hint">
           Add a project clones and creates them in{" "}
           <code>{shown?.folder ? tildify(shown.folder, shown.home) : "…"}</code>

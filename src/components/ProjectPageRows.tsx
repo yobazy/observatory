@@ -12,7 +12,9 @@ import { ownStricter, switchedToDefault } from "../nebula/permissions";
 import { leadState } from "../nebula/lead";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
-import { flash, getState, openSettings, setState, sortedProjects, useAppState } from "../nebula/store";
+import { flash, getState, openSettings, projectTwins, setState, sortedProjects, useAppState } from "../nebula/store";
+import { copiesOf, machinesLine } from "../nebula/machineLevel";
+import { setLevelThere } from "../nebula/machineLevelRunner";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { savePrefs } from "../nebula/theme";
 import type { Project } from "../nebula/types";
@@ -20,7 +22,7 @@ import { LevelPicker } from "./LeadCard";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { PermissionLog } from "./PermissionLog";
 import { LeadDecides } from "./LeadDecides";
-import { Group, More, Setting } from "./SettingsKit";
+import { Group, More, Setting, Where } from "./SettingsKit";
 import { MainSyncDefault } from "./SyncSettings";
 import { ProjectsFolderRow } from "./ProjectsFolderSetting";
 import { PERMISSION_CHOICES, PERMISSION_LINES, PERMISSION_NOTES } from "../nebula/settingsPages";
@@ -85,9 +87,57 @@ export function PermissionsRow({ card, folder, saved, project, onPick }: { card:
         choices={LEVELS.map((id) => ({ id, label: PERMISSION_LABELS[id] }))}
         onPick={onPick}
       />
+      {project && <PermissionsThere project={project} />}
       {level === "review" && project && <LeadDecides card={card} project={project} />}
       {level === "review" && (saved || from === "global") && <PermissionLog root={folder} machine={(project && machineOf[project.id]) ?? null} />}
     </Setting>
+  );
+}
+
+/** Beside a project's folder at the top of its page: the machines it's on,
+ *  when that isn't this Mac alone. */
+export function ProjectMachines({ project }: { project: Project }) {
+  const app = useAppState();
+  const line = machinesLine(app.machineOf[project.id], copiesOf(project.id, projectTwins(app), app.projects, app.machineOf));
+  return line ? <span className="project-page-machines"> · {line}</span> : null;
+}
+
+/** Under a project's Permissions: the level each other machine holds for its
+ *  copy of the project (machineLevel.ts). The list shows the copies as one
+ *  project, and a level picked above is this Mac's alone, so "it runs free"
+ *  here says nothing of pc's threads until this says so too. */
+function PermissionsThere({ project }: { project: Project }) {
+  const app = useAppState();
+  const cards = useCards();
+  const copies = copiesOf(project.id, projectTwins(app), app.projects, app.machineOf);
+  if (!copies.length) return null;
+  return (
+    <div className="perm-there">
+      {copies.map(({ project: p, machine }) => {
+        const up = app.hubs[machine]?.state === "connected";
+        const level = projectPermissions(cards[p.id] ?? null, app.prefs.permissionsDefault).level;
+        const id = `proj-perms-${p.id}`;
+        return (
+          <div key={p.id} className="perm-there-row">
+            <div className="setting-text">
+              <label className="setting-label" htmlFor={id}>
+                On {machine}
+              </label>
+              <span className="setting-hint">
+                {up ? `${machine} keeps its own level for its copy. Threads there go by this one.` : `${machine} isn't connected: this is its level when it was last read.`}
+              </span>
+            </div>
+            <select id={id} className="setting-input" value={level} disabled={!up} onChange={(e) => void setLevelThere(p, permissionOf(e.target.value) ?? "ask")}>
+              {LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {PERMISSION_LABELS[l]}
+                </option>
+              ))}
+            </select>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -197,7 +247,8 @@ export function ProjectDefaults({ titled }: { /** Among other pages' rows (a sea
       <Setting id="permissions-default">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-perms-default">
-            Permissions
+            Permissions{" "}
+            <Where />
           </label>
           <span className="setting-hint">
             {PERMISSION_LINES[perms]} <More>{PERMISSION_NOTES[perms]}</More>
@@ -264,7 +315,7 @@ export function LeadRow({ project }: { project: Project }) {
         </span>
         <span className="setting-hint">
           {lead
-            ? "Answers this project's tasks, up to its level."
+            ? "Answers its tasks' questions, up to its level."
             : "One thread that hears of this project's tasks and answers their questions."}
         </span>
       </div>

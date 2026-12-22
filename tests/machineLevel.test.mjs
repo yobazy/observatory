@@ -30,3 +30,25 @@ test('a pick is written as it is, and "use the default" as the level it names he
   assert.equal(levelToWrite(undefined, 'review'), 'review');
   assert.equal(levelToWrite(undefined, undefined), 'ask');
 });
+
+test("a project's page lists the copies other machines have of it, and nobody else's", async () => {
+  const { copiesOf } = await import('../src/nebula/machineLevel.ts');
+  const projects = { shop: { id: 'shop' }, docs: { id: 'docs' }, 'pc-shop': { id: 'pc-shop' }, 'pc-farm': { id: 'pc-farm' }, 'mini-shop': { id: 'mini-shop' } };
+  const machineOf = { 'pc-shop': 'pc', 'pc-farm': 'pc', 'mini-shop': 'mini' };
+  const twins = new Map([['pc-shop', 'shop'], ['mini-shop', 'shop']]);
+  assert.deepEqual(copiesOf('shop', twins, projects, machineOf), [
+    { project: { id: 'mini-shop' }, machine: 'mini' },
+    { project: { id: 'pc-shop' }, machine: 'pc' },
+  ]);
+  assert.deepEqual(copiesOf('docs', twins, projects, machineOf), []);
+  // A copy whose project has gone from the list (its machine dropped) isn't offered.
+  assert.deepEqual(copiesOf('shop', new Map([['gone', 'shop']]), projects, machineOf), []);
+});
+
+test("a project's page says which machines it's on, unless that's this one alone", async () => {
+  const { machinesLine } = await import('../src/nebula/machineLevel.ts');
+  assert.equal(machinesLine(undefined, []), null);
+  assert.equal(machinesLine('pc', []), 'On pc');
+  assert.equal(machinesLine(null, [{ machine: 'pc' }]), 'Also on pc');
+  assert.equal(machinesLine(null, [{ machine: 'mini' }, { machine: 'pc' }, { machine: 'pc' }]), 'Also on mini and pc');
+});

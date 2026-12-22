@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { createPortal } from "react-dom";
 import { escapeStep, filterSettings, markWords, matches, rankSettings, searchWords } from "../nebula/settingsSearch";
 import { settingEntry, settingPlace, settingsEntries } from "../nebula/settingsIndex";
+import { projectRowPlace } from "../nebula/settingsRows";
 import { SETTINGS_TABS, settingsTabOf, type SettingEntry, type SettingsTab } from "../nebula/settingsRows";
 import { goToRow } from "../nebula/settingsTarget";
 import { openSettings, setState, useAppState } from "../nebula/store";
@@ -26,6 +27,7 @@ export function useSettingsFind({
   ready,
   changed,
   projects,
+  projectName,
 }: {
   pane: RefObject<HTMLDivElement | null>;
   body: RefObject<HTMLDivElement | null>;
@@ -34,6 +36,8 @@ export function useSettingsFind({
   changed: Set<string>;
   /** The project pages, found by their project's name. */
   projects: { key: string; name: string }[];
+  /** The project whose page a project's row opens at, by name. */
+  projectName?: string;
 }) {
   const { settingsTab, settingsRow, settingsProject } = useAppState();
   const tab = settingsTabOf(settingsTab);
@@ -184,6 +188,7 @@ export function useSettingsFind({
       onOpenList={() => setListOpen(true)}
       onCloseList={() => setListOpen(false)}
       onPick={openRow}
+      projectName={projectName}
     />
   );
   const toggleChangedOnly = () => {
@@ -192,6 +197,11 @@ export function useSettingsFind({
   };
   return { tab, query, searching, filtering, changedOnly, toggleChangedOnly, found, pages: pages.length, scope, openTab, field, showAll: () => setScope(null) };
 }
+
+/** Where a match is, under its name. Two rows can share a name (Permissions:
+ *  every project's default, and one project's own), so a project's row says
+ *  whose it is: "storefront › Permissions and checks". */
+const hitPlace = (e: SettingEntry, project?: string) => projectRowPlace(e, project) ?? settingPlace(e);
 
 function SearchBox(p: {
   box: RefObject<HTMLInputElement | null>;
@@ -205,10 +215,11 @@ function SearchBox(p: {
   onOpenList: () => void;
   onCloseList: () => void;
   onPick: (e: SettingEntry | undefined) => void;
+  projectName?: string;
 }) {
   const { box, body, listed, open, active } = p;
   const list = useRef<HTMLUListElement>(null);
-  const [at, setAt] = useState({ top: 0, left: 0, maxWidth: 380 });
+  const [at, setAt] = useState({ top: 0, left: 0, width: 212 });
   // Under the box, over the tabs and the pane: the nav scrolls and the box
   // sticks to its top, so the list is the body's own child (a portal) and
   // neither crops it nor scrolls sideways to show it.
@@ -216,8 +227,8 @@ function SearchBox(p: {
     if (!open || !box.current || !body.current) return;
     const r = box.current.getBoundingClientRect();
     const b = body.current.getBoundingClientRect();
-    // As wide as the box allows, and never past the window's edge.
-    setAt({ top: r.bottom - b.top + 4, left: r.left - b.left, maxWidth: b.right - r.left - 8 });
+    // As wide as the box, so it lies over the sections and not the page's own matches.
+    setAt({ top: r.bottom - b.top + 4, left: r.left - b.left, width: r.width });
   }, [open, box, body]);
   // Kept in view by the list's own scroll: scrollIntoView would move the nav too.
   useEffect(() => {
@@ -274,7 +285,7 @@ function SearchBox(p: {
               onClick={() => p.onPick(e)}
             >
               <span className="settings-hit-label">{e.label}</span>
-              <span className="settings-hit-place">{settingPlace(e)}</span>
+              <span className="settings-hit-place">{hitPlace(e, p.projectName)}</span>
               {e.shortcut && e.keywords?.[0] && <kbd>{e.keywords[0]}</kbd>}
             </li>
           ))}

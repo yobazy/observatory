@@ -58,7 +58,7 @@ function TerminalType() {
           <span className="setting-label" id="term-line-label">
             Line spacing
           </span>
-          <span className="setting-hint">The room between the terminal&apos;s lines.</span>
+          <span className="setting-hint">Tight fits more lines on screen; Relaxed is easier to read.</span>
         </div>
         <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="term-line-label">
           {LINE_HEIGHTS.map((l) => (

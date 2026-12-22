@@ -27,6 +27,18 @@ export async function setLevel(project: Project, level: PermissionLevel | undefi
   return true;
 }
 
+/** Set the level another machine holds for its copy of a project, from this
+ *  Mac's page of it. Its card may not be here yet: one is drafted from its
+ *  files, as readLevels() does. False, having said why, when it wasn't set. */
+export async function setLevelThere(project: Project, level: PermissionLevel): Promise<boolean> {
+  const base = cardFor(project.id) ?? (await readCardSources(project.repo_path).then(draftCard, () => null));
+  if (!base) {
+    flash(`Couldn't read ${project.name} on ${getState().machineOf[project.id] ?? "its machine"}.`);
+    return false;
+  }
+  return setLevel(project, level, base);
+}
+
 /** Let the lead `leadId` decide `project`'s deletes (S156), or nobody but
  *  you: on the machine it's on first, as setLevel() does. */
 export async function setLeadDecides(project: Project, leadId: string | undefined, base: ProjectCard): Promise<boolean> {

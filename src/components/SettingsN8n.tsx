@@ -73,11 +73,12 @@ export function SettingsN8n() {
         <div className="setting-text">
           <span className="setting-label">n8n instance</span>
           <span className="setting-hint">
-            Its address, and an API key made in n8n under Settings › n8n API.{" "}
+            {IS_WEB ? "Its address and an n8n API key. The key stays on the machine this page is on." : "Its address and an n8n API key. The key stays in this Mac's Keychain."}{" "}
             <More>
+              Make the key in n8n under Settings › n8n API.{" "}
               {IS_WEB
-                ? "The key goes once to the machine this page is on, which reads n8n and pushes its failures to your phone. It's kept there in a file only you can read, sent only to n8n, and never shown again."
-                : "The key is kept in this Mac's Keychain, sent only to n8n, and never shown again."}
+                ? "It goes once to that machine, which reads n8n and pushes its failures to your phone. It's kept there in a file only you can read, sent only to n8n, and never shown again."
+                : "It's sent only to n8n, and never shown again."}
             </More>
           </span>
         </div>

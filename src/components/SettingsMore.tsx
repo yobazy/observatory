@@ -10,7 +10,7 @@ import { previewCleanup } from "../nebula/cleanupRunner";
 import { verdictText, type CleanupPolicy, type KeepWhen, type Verdict } from "../nebula/cleanupPolicy";
 import { LAUNCH } from "../nebula/launch";
 import { KIND_LABEL } from "../nebula/status";
-import { Group, More, Setting, Switch, TextSetting } from "./SettingsKit";
+import { Group, More, Setting, Switch, TextSetting, Where } from "./SettingsKit";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { HANDOFF_INSTRUCTION } from "../nebula/handoff";
 export { AgentCliUpdates } from "./SettingsAgentCli";
@@ -27,7 +27,8 @@ export function Drafting() {
       <Setting id="draft-command" stack>
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-draft">
-            Draft command
+            Draft command{" "}
+            <Where />
           </label>
           <span className="setting-hint">
             The agent CLI behind Draft, beside Commit & push and Open PR.{" "}
@@ -82,7 +83,8 @@ export function WorktreeCleanup() {
       <Setting id="cleanup">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-cleanup">
-            Clean up old worktrees on their own
+            Clean up old worktrees on their own{" "}
+            <Where />
           </label>
           <span className="setting-hint">
             Removes a worktree and its branch once it's done with. You OK the list before the first one goes.{" "}
@@ -214,7 +216,8 @@ export function StatusHooks() {
       <Setting id="status-hooks">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-status-hooks">
-            Hear more from Claude Code
+            Hear more from Claude Code{" "}
+            <Where />
           </label>
           <span className="setting-hint">Threads show API errors, tools that keep failing, MCP questions and ended sessions.</span>
           <details className="setting-more">

@@ -20,7 +20,7 @@ registerHooks({
 });
 const kept = new Map();
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) };
-const { readLevels, resetCard, setLeadDecides, setLevel } = await import('../src/nebula/machineLevelRunner.ts');
+const { readLevels, resetCard, setLeadDecides, setLevel, setLevelThere } = await import('../src/nebula/machineLevelRunner.ts');
 const { cardFor, draftCard, saveCard, saveLead } = await import('../src/nebula/cards.ts');
 
 const repo = '/data/repos/shop';
@@ -131,4 +131,28 @@ test("what the machine says wins over the card, and a machine where it's off sta
   await readLevels();
   assert.equal(cardFor(t.id).leadDecides, 'lead-2');
   assert.deepEqual(t.there, { permissions: 'review', lead_decides: 'lead-2' });
+});
+
+test("a level picked for another machine's copy is written there, and its card drafted when it has none here", async () => {
+  assert.equal(cardFor(t.id), null);
+  assert.equal(await setLevelThere(t.state.projects[t.id], 'free'), true);
+  assert.equal(t.there.permissions, 'free');
+  const card = cardFor(t.id);
+  assert.equal(card.permissions, 'free');
+  assert.ok(card.checks.length, 'drafted from its files, checks and all');
+});
+
+test("a copy that can't be reached keeps its level, and says so", async () => {
+  t.fails = true;
+  assert.equal(await setLevelThere(t.state.projects[t.id], 'free'), false);
+  assert.deepEqual(t.there, {});
+  assert.deepEqual(t.said, ["Couldn't change permissions on pc: connection lost"]);
+});
+
+test("a copy whose files can't be read isn't given a blank card", async () => {
+  t.sources = async () => Promise.reject(new Error('gone'));
+  assert.equal(await setLevelThere({ ...t.state.projects[t.id], name: 'shop' }, 'review'), false);
+  assert.deepEqual(t.there, {});
+  assert.equal(cardFor(t.id), null);
+  assert.deepEqual(t.said, ["Couldn't read shop on pc."]);
 });

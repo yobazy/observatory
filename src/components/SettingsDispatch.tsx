@@ -10,7 +10,7 @@ import { CODEX_REVIEW_COMMAND, DEFAULT_REVIEW_COMMAND } from "../nebula/review";
 import { DEFAULT_PARK_DAYS } from "../nebula/park";
 import { setLimit } from "../nebula/machineLoad";
 import { defaultPrefixes, parsePrefixes } from "../nebula/automations";
-import { Group, More, Setting, Switch, TextSetting } from "./SettingsKit";
+import { Group, More, Setting, Switch, TextSetting, Where } from "./SettingsKit";
 
 /** router.rs's DEFAULT_COMMAND: no saved session, no tools. */
 const ROUTER_DEFAULT = 'claude -p --no-session-persistence --tools ""';
@@ -113,7 +113,7 @@ export function DispatchSettings() {
           </span>
         </Setting>
       </Group>
-      <Group title="Helpers" note="each asks a model, and is off until you turn it on">
+      <Group title="Helpers" note="each asks a model">
         <Setting id="triage-on">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-triage-on">
@@ -226,7 +226,8 @@ export function DispatchSettings() {
         <Setting id="review-on">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-review-on">
-              Check before done
+              Check before done{" "}
+              <Where />
             </label>
             <span className="setting-hint">
               When a turn ends with changes, its checks run, then a read-only reviewer.{" "}
@@ -352,13 +353,14 @@ export function AutomationsSettings() {
       <Setting id="automation-labels">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-automation-labels">
-            Jobs to list
+            Jobs to list{" "}
+            <Where />
           </label>
           <span className="setting-hint">
-            Label prefixes of the launchd jobs Automations shows.{" "}
+            Label prefixes of the launchd jobs Automations shows, with commas between.{" "}
             <More>
-              Commas between them. Empty lists every
-              agent not from Apple, Google, Adobe or Valve. Names come from{" "}
+              Empty lists every
+              job not from Apple, Google, Adobe or Valve. Names come from{" "}
               <code>~/.config/observatory/automations.json</code>, as{" "}
               <code>{'{"jobs": [{"label": "…", "name": "…"}]}'}</code>.
             </More>

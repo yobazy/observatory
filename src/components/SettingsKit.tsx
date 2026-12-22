@@ -5,12 +5,28 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { value, type Row, type Settings } from "../nebula/settings";
 import { settingEntry } from "../nebula/settingsIndex";
+import { whereLabel } from "../nebula/settingsWhere";
 
 /** The rows changed from their defaults, and putting one back. */
 export const ChangedRows = createContext<{ changed: Set<string>; reset: (id: string) => void }>({
   changed: new Set(),
   reset: () => {},
 });
+
+/** This machine's name and the others listed (Settings › Machines), for the
+ *  rows that don't cover them all (settingsWhere.ts). */
+export const Machines = createContext<{ here: string; others: readonly string[] }>({ here: "This Mac", others: [] });
+
+/** The row a label is in, by its id. */
+const RowId = createContext("");
+
+/** After a row's name, where it applies when that isn't every machine you
+ *  have: "This Mac only", "pc has its own". Nothing with one machine. */
+export function Where() {
+  const m = useContext(Machines);
+  const text = whereLabel(useContext(RowId), m.here, m.others);
+  return text ? <span className="machine-tag setting-where">{text}</span> : null;
+}
 
 /** A row's first control: not a button in its text, nor its ↺. */
 const controlOf = (row: HTMLElement) =>
@@ -53,7 +69,9 @@ export function Setting({ id, stack, sub, cell, search, children }: { id: string
       data-search={search}
     >
       {sub && entry?.parent && <span className="setting-parent">{settingEntry(entry.parent)?.label}</span>}
-      <RowLabel.Provider value={label}>{children}</RowLabel.Provider>
+      <RowId.Provider value={id}>
+        <RowLabel.Provider value={label}>{children}</RowLabel.Provider>
+      </RowId.Provider>
       {on && (
         <button
           type="button"
@@ -134,7 +152,7 @@ export function SettingRow({ row, v, save, of }: { row: Row; v: unknown; save: (
       <div className="setting-text">
         <label className="setting-label" htmlFor={id}>
           {of && <span className="setting-of">{of}: </span>}
-          {row.label}
+          {row.label} <Where />
         </label>
         <span className="setting-hint" id={hint}>
           {row.hint}
