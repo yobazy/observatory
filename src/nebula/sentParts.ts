@@ -2,12 +2,14 @@
 // carried taken out of them and shown as attachments. A long paste goes in
 // as `@<path>` to a file under pastes/ (pastes.ts, pastes.rs), a picture or
 // video as its path (drafts.ts); the thread keeps those in your text, and
-// they read as noise there. Copy still gives the whole text. Pure, so its
+// they read as noise there. So do the lines the app added (addedLines.ts).
+// Copy still gives the whole text. Pure, so its
 // tests run under Node.
+import { withoutAdded } from "./addedLines.ts";
 import { VIDEO, picturesIn, withoutToken } from "./drafts.ts";
 
 export interface SentParts {
-  /** Your words, without the paths below. */
+  /** Your words, without the paths below or what the app added. */
   text: string;
   /** Files your long pastes were saved as. */
   pastes: string[];
@@ -39,7 +41,7 @@ export function sentParts(text: string): SentParts {
   const pastes = pasteRefs(text);
   const pictures = picturesIn(text);
   const videos = picturesIn(text, VIDEO);
-  let words = text;
+  let words = withoutAdded(text);
   // Every copy of a token goes, as each is shown once.
   for (const { token } of [...pastes, ...pictures, ...videos]) {
     for (let before = ""; before !== words; ) {

@@ -5,6 +5,7 @@
 // (the desktop's prefs, read per machine), and New task with an idea
 // written in. The grouping itself is shared (`@shared/nebula/taskStates`).
 // Free of React Native, so its tests run under Node.
+import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { stageLine, type OfItem } from "@shared/nebula/hostItems";
 import { firstLine, type IdeaMachine, type NextIdea, type Task, type Why } from "@shared/nebula/taskStates";
 import { continueLine, type AutoContinue } from "@shared/nebula/sessionHealth";
@@ -57,7 +58,7 @@ export interface LineParts {
 /** What you last asked it, as a line. */
 const lastAsked = (t: Task) => {
   const p = t.agent.recent_prompts[t.agent.recent_prompts.length - 1]?.text;
-  const line = p ? firstLine(p) : null;
+  const line = p ? firstLine(withoutAddedLine(p)) : null;
   return line ? `You: ${line}` : null;
 };
 

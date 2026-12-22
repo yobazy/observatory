@@ -1,6 +1,7 @@
 // The rail of your messages down the side of the Read view.
 import { useEffect, useRef, useState } from "react";
 import { readCard, type turnsOf } from "../../nebula/replycard";
+import { withoutAdded } from "../../nebula/addedLines";
 import { plainPreview } from "../../nebula/readerTurns";
 import type { Entry } from "../../nebula/transcript";
 
@@ -15,7 +16,7 @@ export function previewOf(entries: Entry[], n: number) {
     .pop();
   const card = reply ? readCard(reply.text) : null;
   return {
-    prompt: plainPreview(entries[at]?.text ?? ""),
+    prompt: plainPreview(withoutAdded(entries[at]?.text ?? "")),
     reply: reply ? plainPreview(card?.headline ? `${card.headline} ${card.body}` : reply.text) : "",
   };
 }
