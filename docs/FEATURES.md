@@ -737,7 +737,8 @@ See [the server guide](SERVE.md) for scope rules and setup.
   and terminal prompts. Search across machines or jump to the next thread waiting.
   **Projects** groups checkouts by remote. Add projects, start tasks and open shells with extra terminal keys.
 - Read and stop turns, use saved quick commands and retry failed sends. Attach photos or
-  videos. Dictation needs Whisper configured on the machine running the thread.
+  videos to a reply, a chat or a new task, press Send and lock the phone: the thread's machine
+  sends the message once they've arrived. Dictation needs Whisper configured on the machine running the thread.
   Drafts survive a restart. Inspect changes, compare pictures with git and pin comments on
   previews. Change thread and project settings or set defaults across connected machines.
   Settings has plan limits and a switch for celebrations.

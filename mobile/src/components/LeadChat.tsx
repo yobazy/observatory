@@ -59,6 +59,8 @@ import { mineTint } from "@/lib/bubbles";
 import { useProjectHue } from "@/nebula/useProjectHue";
 import { TimeDivider } from "./Bubble";
 import { AnswerBar } from "./AnswerBar";
+import { AttachButton, Attached, MediaHost, SentMedia } from "./Attach";
+import { unsentOf, useAttachments } from "@/nebula/attachments";
 
 type Row = { key: string; view: () => React.ReactNode };
 
@@ -158,7 +160,7 @@ export function LeadChat({
   const early = !waiting && !!ask;
   // Its turn over with only subagents out: at rest, as the desktop has it.
   const status0 = agent.status === "running" && atRest(hostId, agent) ? "finished" : agent.status;
-  const activity = leadActivity({ status: status0, queued: queued.length, sending: sent.length, onScreen: early });
+  const activity = leadActivity({ status: status0, queued: queued.length, sending: sent.filter((o) => !o.parcel).length, onScreen: early });
   const working = activity === "working";
 
   // The latest reply, while nothing you said follows it: its questions for
@@ -180,6 +182,10 @@ export function LeadChat({
   const [answering, setAnswering] = useState<string | null>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const dictation = useDictation(hostId);
+  // Photos and videos going up are a message too.
+  useAttachments();
+  const canSend = !agent.archived && (!!text.trim() || unsentOf(draftKey(hostId, agent.id)).length > 0);
+  const media = useMemo(() => ({ hostId, thread: agent.id, Media: SentMedia }), [hostId, agent.id]);
 
   // S84: taken at the tap, the box cleared in the same moment.
   const submit = () => {
@@ -202,7 +208,7 @@ export function LeadChat({
       if (time) out.push({ key: `d${it.key}`, view: () => <TimeDivider label={time} /> });
       out.push(...itemRows(it, starts.has(it.key)));
     }
-    for (const m of [...failed, ...sent, ...queued]) out.push({ key: m.id, view: () => <Mine text={m.text} tint={mineColor} dim={m.state !== "sent"} footer={<OutNote item={m} />} /> });
+    for (const m of [...failed, ...sent, ...queued]) out.push({ key: m.id, view: () => <Mine text={m.text} attach={m.attach} tint={mineColor} dim={m.state !== "sent"} footer={<OutNote item={m} />} /> });
     const lastIsPet = items.length > 0 && items[items.length - 1].kind === "pet" && !sent.length && !queued.length;
     if (working) out.push({ key: "typing", view: () => <Typing lead={lead} first={!lastIsPet} /> });
     return out;
@@ -327,6 +333,7 @@ export function LeadChat({
   const foot = bare === "tab" ? 0 : insets.bottom;
 
   return (
+    <MediaHost.Provider value={media}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} // The header above it, which a tab hasn't.
       keyboardVerticalOffset={Platform.OS === "ios" && bare !== "tab" ? 100 : 0}>
       {bare ? (
@@ -378,7 +385,10 @@ export function LeadChat({
         />
       ) : null}
       {!asking && !cards.card && (
-        <View style={[styles.bar, { paddingBottom: (keyboard ? 0 : foot) + 8 }]}>
+        <View style={[styles.foot, { paddingBottom: (keyboard ? 0 : foot) + 8 }]}>
+        {agent.archived ? null : <Attached hostId={hostId} agentId={agent.id} draft={text} />}
+        <View style={styles.bar}>
+          {agent.archived ? null : <AttachButton hostId={hostId} agentId={agent.id} />}
           <TextInput
             ref={input}
             value={text}
@@ -391,13 +401,15 @@ export function LeadChat({
             accessibilityLabel={`Message ${lead.title}`}
           />
           {dictation && <Mic hostId={hostId} onText={(heard) => setText((s) => withHeard(s, heard))} />}
-          <Pressable onPress={submit} disabled={!text.trim()} style={[styles.send, !text.trim() && { opacity: 0.35 }]} accessibilityRole="button">
+          <Pressable onPress={submit} disabled={!canSend} style={[styles.send, !canSend && { opacity: 0.35 }]} accessibilityRole="button">
             <Text style={styles.sendText}>{working || waiting ? "Queue" : "Send"}</Text>
           </Pressable>
+        </View>
         </View>
       )}
       <Sheet open={menu} title={lead.title} groups={threadActions(hostId, agent, { here: "thread", machine: hostName })} onClose={() => setMenu(false)} />
     </KeyboardAvoidingView>
+    </MediaHost.Provider>
   );
 }
 
@@ -432,7 +444,8 @@ const styles = StyleSheet.create({
   promptText: { color: C.waiting, fontSize: 15 },
   promptBtn: { alignSelf: "flex-start", backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 16, paddingVertical: 9 },
   promptBtnText: { color: C.accent, fontSize: 15, fontWeight: "600" },
-  bar: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, paddingTop: 8, backgroundColor: C.night, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  foot: { backgroundColor: C.night, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  bar: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, paddingTop: 8 },
   input: {
     flex: 1,
     color: C.text,

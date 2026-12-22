@@ -65,6 +65,7 @@ import { ThreadChat } from "@/components/ThreadChat";
 // Photos and videos into a reply: dropped on the thread, or picked with +.
 import { DropZone } from "@/components/DropZone";
 import { MediaHost, SentMedia } from "@/components/Attach";
+import { OutBubble } from "@/components/Outgoing";
 
 /** A lead's thread is its project's chat (S77), as on the desktop. */
 export default function ThreadScreen() {
@@ -229,7 +230,14 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           <FileChips hostId={hostId} paths={files.all} thread={agent.id} />
         </View>
       ) : null}
-      {transcript === null ? (
+      {transcript === null && out.length ? (
+        // What it's been sent and hasn't logged: New task's words, its files still going up (S164).
+        <Pressable style={[styles.fill, styles.outAlone]} onPress={Keyboard.dismiss} accessible={false}>
+          {out.map((o) => (
+            <OutBubble key={o.id} item={o} tint={tint} />
+          ))}
+        </Pressable>
+      ) : transcript === null ? (
         // Nothing to scroll: a tap here puts the keyboard away.
         <Pressable style={styles.fill} onPress={Keyboard.dismiss} accessible={false}>
         <Empty
@@ -292,6 +300,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  outAlone: { justifyContent: "flex-end", gap: 12, padding: 14 },
   title: { alignItems: "center", maxWidth: 210 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 2 },
   dotAt: { alignItems: "center", justifyContent: "center" },

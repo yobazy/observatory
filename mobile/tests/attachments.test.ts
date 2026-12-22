@@ -13,12 +13,12 @@ import { machines, settle } from "./hostSim";
 
 /** A machine's uploads, answered by hand: what went up, and each one's finish. */
 function uploads() {
-  const calls: { hostId: string; name: string; thread: string; progress(sent: number, total: number): void; ok(path: string): void; no(e: Error): void; cancelled: boolean }[] = [];
+  const calls: { hostId: string; name: string; fid?: string; thread: string | null; progress(sent: number, total: number): void; ok(path: string): void; no(e: Error): void; cancelled: boolean }[] = [];
   const up: Upload = (hostId, file, thread, progress) => {
     let ok!: (p: string) => void;
     let no!: (e: Error) => void;
     const done = new Promise<string>((res, rej) => ((ok = res), (no = rej)));
-    const call = { hostId, name: file.name, thread, progress, ok, no, cancelled: false };
+    const call = { hostId, name: file.name, fid: file.fid, thread, progress, ok, no, cancelled: false };
     calls.push(call);
     return { done, cancel: () => ((call.cancelled = true), no(new Error("Stopped"))) };
   };
@@ -33,15 +33,18 @@ const key = "pc/agent-1";
 beforeEach(() => resetAttachments());
 
 describe("photos attached to a reply", () => {
-  it("go up one at a time to the thread's own folder, show how far they've got, and land in the reply box as their paths", async () => {
+  it("go up all at once to the thread's own folder, show how far they've got, and land in the reply box as their paths", async () => {
     const m = machines("pc");
     await m.up("pc", [a1]);
     const up = uploads();
     setDraft(key, "what's wrong here?");
     const [first, second] = attach("pc", "agent-1", [photo("IMG_0001.jpg"), photo("my shot.png")]);
-    // One at a time, so each shows its own progress.
-    expect(up.map((u) => [u.name, u.thread])).toEqual([["IMG_0001.jpg", "agent-1"]]);
-    expect(attachmentsOf([first.id, second.id]).map((a) => a.state)).toEqual(["uploading", "waiting"]);
+    // All of them: with the phone locked, none can wait for the app to start it.
+    expect(up.map((u) => [u.name, u.thread])).toEqual([
+      ["IMG_0001.jpg", "agent-1"],
+      ["my shot.png", "agent-1"],
+    ]);
+    expect(attachmentsOf([first.id, second.id]).map((a) => a.state)).toEqual(["uploading", "uploading"]);
     up[0].progress(500_000, 2_000_000);
     expect(attachmentsOf([first.id])[0]).toMatchObject({ sent: 500_000, total: 2_000_000 });
     up[0].ok("/tmp/observatory-uploads/agent-1/mj0abc-IMG_0001.jpg");
@@ -105,7 +108,7 @@ describe("photos attached to a reply", () => {
     remove(a.id);
     await settle();
     expect(up[0].cancelled).toBe(true);
-    // The next one starts at once.
+    // The other goes on.
     expect(up.map((u) => u.name)).toEqual(["IMG_0004.jpg", "IMG_0005.jpg"]);
     expect(unsentOf(key).map((x) => x.id)).toEqual([b.id]);
     expect(draftOf(key)).toBe("");
