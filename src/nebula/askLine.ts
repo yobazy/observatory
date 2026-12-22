@@ -2,11 +2,10 @@
 // Decisions (InboxRail.tsx): the command it would run, or the question that
 // names the file. Pure; the screen is read by terminalAsk.ts.
 import type { Question } from "./question.ts";
+import { aboutOf, CUT } from "./tallPrompt.ts";
 
 /** "Do you want to proceed?" says nothing on its own. */
 const GENERIC = /^(do you want to|would you like to)\s+(proceed|continue|allow this)\b[^/]*\?$/i;
-/** The panel's own title over a command: "Bash command", "Fetch". */
-const TITLE = /^(\S+ )?command$|^(fetch|web search|tool use)$/i;
 /** A form's row of tabs. */
 const TABS = /^[☐☒✔]/;
 
@@ -14,6 +13,8 @@ export function askLine(q: Pick<Question, "prompt" | "detail"> | null): string |
   if (!q) return null;
   const prompt = q.prompt.trim();
   if (prompt && !GENERIC.test(prompt)) return prompt;
-  const rows = (q.detail ?? []).map((l) => l.trim()).filter((l) => l && !TABS.test(l));
-  return rows.find((l) => !TITLE.test(l)) ?? (prompt || null);
+  const { about, body } = aboutOf(q.detail ?? []);
+  // What's left of a long one starts mid-script, which names nothing.
+  if (about === CUT) return "A long command in its terminal";
+  return body.map((l) => l.trim()).find((l) => l && !TABS.test(l)) ?? (prompt || null);
 }
