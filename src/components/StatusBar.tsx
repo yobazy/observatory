@@ -2,6 +2,7 @@
 // of what's true right now (the plans' limits, threads, the branch, dev
 // servers, keep awake, the daemon), each item opening a popover above it.
 // Right-click it to pick the items; Settings hides the whole bar.
+import { useWaiting } from "../nebula/decisions";
 import { oneEach } from "../nebula/itemsNow";
 import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { reconnectNow } from "../nebula/client";
@@ -118,10 +119,11 @@ function Slot({ id, open, onOpen, children }: { id: StatusItem; open: boolean; o
 function ThreadsItem({ state }: { state: State }) {
   const { close } = useContext(ItemContext);
   const agents = oneEach(state, threadAgents(state).filter((a) => !a.archived));
-  const { working, waiting: threads } = threadCounts(agents);
+  const { working, waiting } = threadCounts(agents);
   // Failing n8n pipelines need you too (S146).
   const pipes = usePipelineFailures();
-  const waiting = threads + pipes.rows.length;
+  const failing = pipes.rows.length;
+  const decisions = useWaiting()?.length ?? 0;
   const rows = agents
     .filter((a) => a.status === "needs_feedback" || a.status === "running")
     .sort((a, b) => (a.status === b.status ? b.status_changed_at - a.status_changed_at : a.status === "needs_feedback" ? -1 : 1))
@@ -134,18 +136,29 @@ function ThreadsItem({ state }: { state: State }) {
   return (
     <Item
       icon={<ThreadsGlyph />}
-      title="Threads working, and threads and pipelines waiting on you"
+      title="Threads working, threads stopped at a prompt in their terminal, and pipelines failing"
       label={
         <>
           <RollingNumber fade className={`status-count${working ? "" : " is-zero"}`} value={working} /> working
-          <span className="status-sep">·</span>
-          <RollingNumber fade className={`status-count${waiting ? " is-waiting" : " is-zero"}`} value={waiting} /> need you
+          {/* Only when there are some: "0" beside Decisions' count read as nothing waiting. */}
+          {waiting > 0 && (
+            <>
+              <span className="status-sep">·</span>
+              <RollingNumber fade className="status-count is-waiting" value={waiting} /> at a prompt
+            </>
+          )}
+          {failing > 0 && (
+            <>
+              <span className="status-sep">·</span>
+              <RollingNumber fade className="status-count is-waiting" value={failing} /> failing
+            </>
+          )}
         </>
       }
     >
       <PopHead>Threads</PopHead>
-      {rows.length === 0 && !pipes.rows.length ? (
-        <p className="status-note">Nothing working or waiting.</p>
+      {rows.length === 0 && !failing ? (
+        <p className="status-note">Nothing working or at a prompt.</p>
       ) : (
         <ul className="status-list">
           {pipes.rows.map((f) => (
@@ -178,7 +191,7 @@ function ThreadsItem({ state }: { state: State }) {
       <div className="status-pop-actions">
         <button
           className="btn btn-sm"
-          disabled={!threads}
+          disabled={!waiting && !decisions}
           onClick={() => {
             close();
             setState({ view: "inbox" });

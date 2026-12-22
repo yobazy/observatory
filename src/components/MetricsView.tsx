@@ -37,8 +37,8 @@ export function MetricsView() {
   const [machine, setMachine] = useState("");
   const [summary, setSummary] = useState<MetricsSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const controls = useRef<HTMLDivElement>(null);
-  useOverlayKeys(controls);
+  const title = useRef<HTMLHeadingElement>(null);
+  useOverlayKeys(title);
   const hub = metricsHub(prefs);
   const load = useCallback(() => {
     setError(null);
@@ -51,12 +51,12 @@ export function MetricsView() {
     <section className="usage metrics" aria-labelledby="metrics-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="metrics-title" title="How you use Observatory on the desktop, the web and the phone, to know what to improve.">
+          <h1 id="metrics-title" ref={title} tabIndex={-1} title="How you use Observatory on the desktop, the web and the phone, to know what to improve.">
             Metrics
           </h1>
           {summary && <p className="usage-sub">{summary.source === "hub" && hub ? `Counted on ${hub.name}` : "This machine's own"}</p>}
         </div>
-        <div className="usage-controls" ref={controls}>
+        <div className="usage-controls">
           <select aria-label="Filter by app" value={app} onChange={(e) => setApp(e.target.value)}>
             {APPS.map((a) => (
               <option key={a.value} value={a.value}>

@@ -16,6 +16,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use super::said::{head, said};
 use super::{logs, roots, Found, Log, Roots, Scope};
+use crate::turns::AGENTS_MD;
 
 #[path = "convo_index_find.rs"]
 mod lookup;
@@ -345,6 +346,40 @@ fn take(c: &mut Connection, log: &Log, stop: &dyn Fn() -> bool) -> Result<bool, 
     Ok(true)
 }
 
+/// Forget the logs read in when Codex's AGENTS.md message still counted as a
+/// prompt, for the pass to read again. Not a new VERSION: the app and the
+/// phone's server share the file, and while one of them is older each would
+/// empty it on finding the other's version, over and over.
+fn forget_agents_md(c: &mut Connection) -> Result<(), String> {
+    let old: Vec<i64> = c
+        .prepare(
+            "SELECT DISTINCT log_id FROM said JOIN log ON log.id = log_id
+             WHERE source = 'codex' AND you AND substr(text, 1, length(?1)) = ?1",
+        )
+        .and_then(|mut q| q.query_map([AGENTS_MD], |r| r.get(0))?.collect())
+        .map_err(text)?;
+    if old.is_empty() {
+        return Ok(());
+    }
+    let t = c
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(text)?;
+    if version(&t).map_err(text)? != VERSION {
+        return Ok(());
+    }
+    for id in old {
+        forget(&t, id)?;
+    }
+    t.commit().map_err(text)
+}
+
+fn forget(c: &Connection, log: i64) -> Result<(), String> {
+    c.execute("DELETE FROM said WHERE log_id = ?1", [log])
+        .and_then(|_| c.execute("DELETE FROM log WHERE id = ?1", [log]))
+        .map_err(text)?;
+    Ok(())
+}
+
 /// Read in what's new in every log, and forget the logs since deleted.
 pub(super) fn pass(
     db: &Path,
@@ -355,6 +390,7 @@ pub(super) fn pass(
     let Some(mut c) = open(db)? else {
         return Ok(());
     };
+    forget_agents_md(&mut c)?;
     let all = logs(roots, &Scope::default());
     for (i, log) in all.iter().enumerate() {
         tell(i, all.len());
@@ -380,9 +416,7 @@ pub(super) fn pass(
             .collect()
     };
     for id in gone {
-        t.execute("DELETE FROM said WHERE log_id = ?1", [id])
-            .and_then(|_| t.execute("DELETE FROM log WHERE id = ?1", [id]))
-            .map_err(text)?;
+        forget(&t, id)?;
     }
     if !built(&t).map_err(text)? {
         t.execute("INSERT INTO done VALUES (1)", []).map_err(text)?;

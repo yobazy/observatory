@@ -16732,7 +16732,6 @@ button.status-row:focus-visible {
   display: flex;
   gap: 2px;
   padding-left: 6px;
-  background: inherit;
   opacity: 0;
   visibility: hidden;
   transition:
@@ -16744,6 +16743,7 @@ button.status-row:focus-visible {
   height: 24px;
 }
 .river-item:has(> :is(.project-row, .river-actions, .river-chev-btn):is(:hover, :focus-within)) > .river-actions {
+  background: inherit;
   opacity: 1;
   visibility: visible;
   transition: opacity 120ms;

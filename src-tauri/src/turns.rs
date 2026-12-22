@@ -175,8 +175,12 @@ pub(crate) fn target_of(input: &serde_json::Value) -> String {
         .unwrap_or_default()
 }
 
+/// How Codex's own first message starts: the folder, then its AGENTS.md.
+pub(crate) const AGENTS_MD: &str = "# AGENTS.md instructions for ";
+
 /// A prompt you typed, as opposed to what the harness adds as a user message:
-/// command output, task notifications, skill text, another session's message.
+/// command output, task notifications, skill text, another session's message,
+/// the AGENTS.md Codex starts a conversation with.
 /// A picture you attach puts `[Image #1]` before your words; that tag is
 /// dropped, and a message of only pictures reads as "[image]".
 pub(crate) fn typed_prompt(content: &serde_json::Value) -> Option<String> {
@@ -216,7 +220,8 @@ pub(crate) fn typed_prompt(content: &serde_json::Value) -> Option<String> {
     }
     let harness = t.starts_with('<')
         || t.starts_with("Another Claude session sent a message")
-        || t.starts_with("Base directory for this skill");
+        || t.starts_with("Base directory for this skill")
+        || t.starts_with(AGENTS_MD);
     (!t.is_empty() && !harness).then(|| t.trim_end().to_string())
 }
 

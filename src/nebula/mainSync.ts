@@ -53,6 +53,9 @@ export function ago(ms: number, now: number): string {
   return `${d} ${d === 1 ? "day" : "days"} ago`;
 }
 
+/** A count for a mark: past 99 the exact number says no more, and is on hover. */
+export const capped = (n: number) => (n > 99 ? "99+" : String(n));
+
 /** The project's hover line, or null when it has never been synced. */
 export function syncLine(s: SyncStatus | null | undefined, now: number): string | null {
   const last = s?.last;
@@ -61,7 +64,9 @@ export function syncLine(s: SyncStatus | null | undefined, now: number): string 
   const off = s.enabled ? "" : " (not kept up to date)";
   if (last.state !== "skipped") return last.syncedAt ? `${branch} synced ${ago(last.syncedAt, now)}${off}` : null;
   const when = last.syncedAt ? `, last synced ${ago(last.syncedAt, now)}` : "";
-  return `${branch} not synced${when}: ${last.reason ?? "skipped"}${off}`;
+  // The row's mark stops at 99+, and gives way to the row's buttons on hover.
+  const far = last.behind > 99 ? `, ${last.behind} commits behind origin` : "";
+  return `${branch} not synced${far}${when}: ${last.reason ?? "skipped"}${off}`;
 }
 
 /** The sidebar's mark for a project its last sync skipped: "↓3", or "↓"
@@ -72,7 +77,7 @@ export function syncMark(s: SyncStatus | null | undefined): { text: string; titl
   const branch = last.branch ?? "main";
   const behind = last.behind > 0 ? `${last.behind} ${last.behind === 1 ? "commit" : "commits"} behind origin` : "not synced with origin";
   return {
-    text: last.behind > 0 ? `↓${last.behind}` : "↓",
+    text: last.behind > 0 ? `↓${capped(last.behind)}` : "↓",
     title: `${branch} is ${behind}: ${last.reason ?? "skipped"}\nRight-click for Sync now.`,
   };
 }
