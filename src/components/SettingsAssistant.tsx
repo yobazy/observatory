@@ -1,7 +1,7 @@
 // Settings › Assistant (S97): where it lives, or Off, and how it's doing
 // there. Each machine's prefs say whether its serve keeps the assistant, so
 // a pick turns it on in one and off in the others, as the phone's does.
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { ASSISTANT_NAME, assistantWhere } from "../nebula/assistantHere";
 import { sameHome, type Home } from "../nebula/assistantMove";
 import { assistantLine, STARTS_HERE } from "../nebula/assistantStatus";
@@ -42,15 +42,6 @@ export function AssistantSettings() {
     await moveTo(homeOf(on), homeOf(to), (h) => (h === "off" ? "off" : h === "here" ? "on this Mac" : `on ${h.machine}`)).finally(() => setBusy(null));
   };
 
-  // Opened to choose where it lives ("Turn it on"): the choices have the focus, not the search.
-  const group = useRef<HTMLDivElement>(null);
-  const wanted = s.settingsRow?.id === "assistant-home" ? s.settingsRow.n : null;
-  useEffect(() => {
-    if (wanted === null) return;
-    const t = setTimeout(() => group.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus({ preventScroll: true }), 60);
-    return () => clearTimeout(t);
-  }, [wanted]);
-
   const away = at.state === "away" ? at.machine : offline(on) ? on : null;
   const line =
     on === OFF
@@ -85,7 +76,7 @@ export function AssistantSettings() {
           </span>
         </div>
         <div className="setting-inline">
-          <div ref={group} className="segmented segmented-sm" role="radiogroup" aria-labelledby="assistant-home-label" aria-busy={!!busy} onKeyDown={arrows}>
+          <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="assistant-home-label" aria-busy={!!busy} onKeyDown={arrows}>
             {[...machines, HERE, OFF].map((m) => (
               <button key={m} type="button" role="radio" aria-checked={on === m} tabIndex={on === m ? 0 : -1} className={on === m ? "is-on" : ""} disabled={offline(m) && on !== m} aria-disabled={!!busy || undefined} title={offline(m) ? `${m} can't be reached now` : undefined} onClick={() => void pick(m)}>
                 {m}

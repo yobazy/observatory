@@ -79,7 +79,7 @@ export function ChatLine({
         return (
           <div className="chat-said" ref={said}>
             {body && (
-              <div className={`chat-say is-pet${first ? "" : " is-more"}${settled ? " is-settled" : ""}`} data-n={item.n}>
+              <div className={`chat-say is-pet${first ? "" : " is-more"}${settled ? " is-settled" : Object.keys(reply?.answered ?? {}).length ? " is-part" : ""}`} data-n={item.n}>
                 <SayAvatar lead={lead} first={first} />
                 {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} prose="chat-bubble chat-md" {...(bits as Omit<ReplyBits, "settled">)} />}
                 <SaidAt at={item.at} />

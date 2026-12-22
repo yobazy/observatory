@@ -9,6 +9,7 @@ import { reducedMotion } from "./reducedMotion.ts";
 
 const WAIT_MS = 5000;
 /** How long the tint stays; the CSS fades it over its last part. */
+const FOCUS_MS = 250;
 export const TINT_MS = 3000;
 const TINT = "is-target";
 
@@ -20,6 +21,7 @@ const rowIn = (root: HTMLElement, id: string) => root.querySelector<HTMLElement>
 export function goToRow(root: HTMLElement, id: string, parent?: string): () => void {
   let done = false;
   let tintTimer: ReturnType<typeof setTimeout> | null = null;
+  let focusTimer: ReturnType<typeof setTimeout> | undefined;
   let shown: HTMLElement | null = null;
   const owner = root.ownerDocument;
   const stopWatching = () => {
@@ -42,6 +44,12 @@ export function goToRow(root: HTMLElement, id: string, parent?: string): () => v
     void row.offsetWidth;
     row.classList.add(TINT);
     tintTimer = setTimeout(() => row.classList.remove(TINT), TINT_MS);
+    // Its control has the keys, not the search: once what opened it (⌘K) has
+    // gone and handed the focus back.
+    focusTimer = setTimeout(() => {
+      const controls = [...row.querySelectorAll<HTMLElement>("[aria-checked=true], input, select, textarea, button")].filter((c) => !c.closest(".setting-text") && !c.classList.contains("setting-reset"));
+      (controls.find((c) => c.matches("[role=radio][aria-checked=true]")) ?? controls[0])?.focus({ preventScroll: true });
+    }, FOCUS_MS);
   };
   const observer = new MutationObserver(check);
   observer.observe(root, { childList: true, subtree: true });
@@ -50,6 +58,7 @@ export function goToRow(root: HTMLElement, id: string, parent?: string): () => v
   owner.addEventListener("keydown", stopWatching, true);
   check();
   return () => {
+    clearTimeout(focusTimer);
     stopWatching();
     if (tintTimer) clearTimeout(tintTimer);
     shown?.classList.remove(TINT);

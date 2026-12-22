@@ -153,7 +153,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const marks = dec.revs.get(n);
     const answered = given[n] ?? {};
     const onConfirm = () => void send();
-    if (n === dec.latest) return { live: true, sent: false, picks: dec.shown, answered, onPick, onConfirm, thread: dec.latestThread, marks };
+    if (n === dec.latest) return { live: true, sent: false, picks: dec.shown, answered, onPick, onConfirm, thread: dec.latestThread, marks, settled: !!dec.latestCard?.asks.some((a) => a.options.length) && dec.latestCard.asks.every((a) => !a.options.length || answered[a.n]) };
     // One before it still waits on you: answered on its own card, or in the strip over the box.
     if (earlier.some((o) => o.entry === n)) return { live: true, sent: false, picks: back[n] ?? {}, answered, onPick: (k, letter) => pickEarlier(n, k, letter), onConfirm, marks };
     return { live: false, sent: true, picks: answered, onPick, marks, settled: true };
