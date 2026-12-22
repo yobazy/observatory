@@ -6,7 +6,8 @@
 // Reduce Motion. Its grabber drags it: let go far enough down, or flung, it
 // goes on down from the finger's speed; else it springs back up.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Modal, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { FullWindowOverlay } from "react-native-screens";
 import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
 import { native, stillNow, useReduceMotion } from "@/lib/motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -31,6 +32,8 @@ export function Sheet({
   onClose,
   children,
   lift = true,
+  above = false,
+  held = false,
 }: {
   open: boolean;
   title?: string;
@@ -39,6 +42,12 @@ export function Sheet({
   children?: ReactNode;
   /** Sits on the keyboard while it's up; off for one that makes its own room. */
   lift?: boolean;
+  /** Can open while another sheet or a form is up. iOS won't present a Modal
+   *  over the root's other one, and that Modal then never shows: this one is
+   *  drawn over the whole window there instead. */
+  above?: boolean;
+  /** Can't be dragged away for now: it's busy. */
+  held?: boolean;
 }) {
   const up = useKeyboardHeight();
   const keyboard = lift ? up : 0;
@@ -52,6 +61,8 @@ export function Sheet({
   const drag = useRef(new Animated.Value(0)).current;
   const close = useRef(onClose);
   close.current = onClose;
+  const stays = useRef(held);
+  stays.current = held;
   const tall = useRef(height);
   tall.current = height;
   const grab = useMemo(
@@ -62,7 +73,7 @@ export function Sheet({
         // Down 1:1; up it gives a little and no more.
         onPanResponderMove: (_, g) => drag.setValue(g.dy > 0 ? g.dy : g.dy * 0.2),
         onPanResponderRelease: (_, g) => {
-          const away = g.dy > tall.current * 0.3 || g.vy > 0.6;
+          const away = !stays.current && (g.dy > tall.current * 0.3 || g.vy > 0.6);
           // Reduce Motion: no fling down or spring back; it closes, or is back, at once.
           if (stillNow()) {
             drag.setValue(0);
@@ -98,8 +109,8 @@ export function Sheet({
     }
   }, [open, still, t]);
   const y = t.interpolate({ inputRange: [0, 1], outputRange: [height + 40, 0] });
-  return (
-    <Modal visible={shown} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+  const body = (
+    <>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: t }]}>
         <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
       </Animated.View>
@@ -152,6 +163,12 @@ export function Sheet({
           </Pressable>
         )}
       </Animated.View>
+    </>
+  );
+  if (above && Platform.OS === "ios") return shown ? <FullWindowOverlay>{body}</FullWindowOverlay> : null;
+  return (
+    <Modal visible={shown} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      {body}
     </Modal>
   );
 }
