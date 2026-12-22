@@ -15,7 +15,9 @@ import { ImageView } from "../PreviewPicture";
 import { Where } from "./Md";
 import "./enlarged.css";
 
-/** Those of `all` that are still there, once each, in order. */
+/** Those of `all` that are still there, once each, in order.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/media/images/gallery/NativeChatImageGallery.tsx */
 async function galleryFiles(all: string[], from: string, root: string): Promise<PreviewFile[]> {
   const abs = await resolve(all, root || null);
   const there = await Promise.all(all.map((p, i) => describe(p.startsWith("/") ? p : (abs[i] ?? p), from).catch(() => null)));
@@ -28,7 +30,11 @@ interface Opened {
   near: string[];
   /** The one clicked, to grow from and to go back to. */
   thumb: HTMLElement;
+  /** Which opening this is: each starts at its own picture. */
+  key: number;
 }
+
+let openings = 0;
 
 /** For whatever shows a reply's pictures: `open` on a click, `big` where the
  *  enlarged one goes, and `at`, the path enlarged. A click on that one again
@@ -43,9 +49,9 @@ export function useEnlarged(from: string): { open: (file: PreviewFile, near: str
   const open = (file: PreviewFile, near: string[], e: MouseEvent<HTMLElement>) => {
     if (at === file.path) return close();
     setAt(file.path);
-    setOpened({ file, near, thumb: e.currentTarget });
+    setOpened({ file, near, thumb: e.currentTarget, key: ++openings });
   };
-  const big = opened && <Enlarged key={opened.file.path} {...opened} from={from} onAt={setAt} onClose={close} />;
+  const big = opened && <Enlarged key={opened.key} file={opened.file} near={opened.near} thumb={opened.thumb} from={from} onAt={setAt} onClose={close} />;
   return { open, big, at };
 }
 
@@ -63,7 +69,7 @@ function growFrom(el: HTMLElement, was: DOMRect, kind: "view" | "exit") {
   );
 }
 
-function Enlarged({ file: first, near, thumb, from, onAt, onClose }: Opened & { from: string; onAt: (path: string) => void; onClose: () => void }) {
+function Enlarged({ file: first, near, thumb, from, onAt, onClose }: Omit<Opened, "key"> & { from: string; onAt: (path: string) => void; onClose: () => void }) {
   const { gallery = [], root } = useContext(Where);
   const [files, setFiles] = useState<PreviewFile[]>([first]);
   const [path, setPath] = useState(first.path);
