@@ -6,6 +6,7 @@ import { notePrefsIn } from "./landed";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
+import { keysOf, prefsWrite } from "./prefsWrite";
 import { loadSettings } from "./settings";
 import { getState, setState, subscribe } from "./store";
 import { DEFAULT_LOOK, lookOf, paletteOf, type Palette } from "./palettes";
@@ -287,23 +288,34 @@ export async function loadPrefs(): Promise<DesktopPrefs> {
 }
 
 let savedAt = 0;
+/** The file's prefs are in the store: before that, what's there says nothing
+ *  about what the file holds. */
+let fileRead = false;
+/** Keys whose write failed: the store has them and the file doesn't. */
+const unsaved = new Set<string>();
+
+/** Put what the file holds in the store. */
+function takePrefs(prefs: DesktopPrefs) {
+  fileRead = true;
+  unsaved.clear();
+  setState({ prefs });
+}
 
 /** Read the prefs again when the window comes to the front: the phone may
  *  have changed some on this machine meanwhile (S95). Not just after a save
  *  here, whose write may not have landed yet. */
 function reloadPrefs() {
   if (isPreview() || Date.now() - savedAt < 3_000) return;
-  void loadPrefs().then((prefs) => Date.now() - savedAt >= 3_000 && setState({ prefs }));
+  void loadPrefs().then((prefs) => Date.now() - savedAt >= 3_000 && takePrefs(prefs));
 }
 
-/** Save the prefs. desktop.json keeps any key not sent (one this build
- *  doesn't know, or that hadn't loaded yet); a key cleared here, set to
- *  undefined or left out where the last prefs had it, is named so it goes. */
+/** Save the prefs: the keys that changed since the last ones (prefsWrite.ts).
+ *  desktop.json keeps any key not sent (one this build doesn't know, or that
+ *  the phone or another copy of the app changed since); a key cleared here,
+ *  set to undefined or left out where the last prefs had it, is named so it goes. */
 export async function savePrefs(prefs: DesktopPrefs): Promise<void> {
   savedAt = Date.now();
-  const last = getState().prefs as Record<string, unknown>;
-  const next = prefs as Record<string, unknown>;
-  const removed = Object.keys({ ...last, ...next }).filter((k) => next[k] === undefined);
+  const write = prefsWrite(fileRead ? (getState().prefs as Record<string, unknown>) : null, prefs as Record<string, unknown>, unsaved);
   setState({ prefs });
   if (isPreview()) {
     try {
@@ -313,7 +325,15 @@ export async function savePrefs(prefs: DesktopPrefs): Promise<void> {
     }
     return;
   }
-  await invoke("write_desktop_prefs", { prefs, removed });
+  const keys = keysOf(write);
+  if (!keys.length) return;
+  try {
+    await invoke("write_desktop_prefs", { ...write });
+    keys.forEach((k) => unsaved.delete(k));
+  } catch (e) {
+    keys.forEach((k) => unsaved.add(k));
+    throw e;
+  }
 }
 
 const media = () => window.matchMedia("(prefers-color-scheme: light)");
@@ -387,7 +407,7 @@ export function themeName(t: unknown): string {
  *  them, the shared theme, and the OS appearance. */
 export function useTheme() {
   useEffect(() => {
-    void loadPrefs().then((prefs) => (notePrefsIn(), setState({ prefs })));
+    void loadPrefs().then((prefs) => (notePrefsIn(), takePrefs(prefs)));
     void loadTheme();
     const onFocus = () => {
       void loadTheme();
