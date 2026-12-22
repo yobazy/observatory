@@ -2,6 +2,8 @@
    than the column, so it hangs from a box that takes only the column's. */
 .rd-big-at {
   flex: 0 0 100%;
+  /* Over both of a Before and After pair. */
+  grid-column: 1 / -1;
   width: 0;
   min-width: 100%;
 }
@@ -62,6 +64,9 @@
 .rd-pics:has(> .rd-big-at) .rd-pic img,
 .rd-pics:has(> .rd-big-at) .rd-pic {
   max-height: 64px;
+}
+.rd-pics.is-pair:has(> .rd-big-at) .rd-pic img {
+  height: 64px;
 }
 .rd-pic[aria-expanded="true"] {
   border-color: var(--accent);
