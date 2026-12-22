@@ -10269,6 +10269,10 @@ button.attempt-status:hover span:nth-child(2) {
 .md-doc table.is-sized td {
   overflow-wrap: anywhere;
 }
+/* A dragged column clips what leaves it, so its edge keeps inside. */
+.md-doc table.is-sized .col-grip {
+  right: 0;
+}
 .md-doc table.is-resizing {
   cursor: col-resize;
   user-select: none;
