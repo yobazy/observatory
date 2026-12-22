@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { readCard, type turnsOf } from "../../nebula/replycard";
 import { withoutAdded } from "../../nebula/addedLines";
 import { plainPreview } from "../../nebula/readerTurns";
-import { railTicks } from "../../nebula/railTicks";
+import { RAIL_MAX, railFits, railTicks } from "../../nebula/railTicks";
 import type { Entry } from "../../nebula/transcript";
 
 /** What the rail's card says of the turn at prompt `n`: its prompt and its
@@ -56,7 +56,16 @@ export function TurnRail({
   };
   useEffect(() => () => window.clearTimeout(leaving.current), []);
   const said = card ? preview(card.n) : null;
-  const ticks = railTicks(turns.length, active === null ? null : turns.findIndex((x) => x.n === active));
+  // As many ticks as the Read view's height has room for.
+  const [max, setMax] = useState(RAIL_MAX);
+  useEffect(() => {
+    const view = rail.current?.offsetParent;
+    if (!view) return;
+    const watch = new ResizeObserver(() => setMax(railFits(view.clientHeight)));
+    watch.observe(view);
+    return () => watch.disconnect();
+  }, []);
+  const ticks = railTicks(turns.length, active === null ? null : turns.findIndex((x) => x.n === active), max);
   return (
     <>
       <nav ref={rail} className={`rd-rail${card ? " is-open" : ""}`} aria-label="Your messages" onPointerLeave={hide}>

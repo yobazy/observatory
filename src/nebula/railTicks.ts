@@ -1,12 +1,20 @@
-// Which of a long thread's turns get a tick on the Read view's rail. Every
-// turn had one, and past what fits the rail was cut off at its foot: the
-// newest turns, and the one you were reading, had no tick at all. Kept free
-// of the app so its tests run under plain Node.
+// Which of a long thread's turns get a tick on the Read view's rail: as many
+// as fit its height, spread from the first turn to the last, the one you're
+// reading always among them. Kept free of the app so its tests run under
+// plain Node.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/renderer/src/components/native-chat/viewport/rail/native-chat-message-rail-items.ts
 
-/** The most ticks the rail draws: they fit a short window (11px each). */
+/** The most ticks the rail draws, however tall it is. */
 export const RAIL_MAX = 30;
+/** A tick's height on the rail: 2px drawn, 4.5px above and below (styles.css). */
+const TICK_PX = 11;
+/** The share of the Read view's height the rail may take (`.rd-rail`), in tenths. */
+const RAIL_TENTHS = 7;
+
+/** How many ticks fit a Read view `height` px tall: never fewer than three,
+ *  so a short one still says first, here and last. */
+export const railFits = (height: number): number => Math.min(RAIL_MAX, Math.max(3, Math.floor((height * RAIL_TENTHS) / (TICK_PX * 10))));
 
 /** The turns that get a tick, by their place among `count`, in order: all
  *  of them while they fit, else `max` spread evenly from the first to the
