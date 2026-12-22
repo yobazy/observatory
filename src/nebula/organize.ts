@@ -18,6 +18,7 @@ import { withContinued } from "./continuation";
 import { withHidden } from "./hiddenProjects";
 import { withNote } from "./branchNotes";
 import { withThreadDetail, type ReadDetail } from "./readDetail";
+import { threadRowAct } from "./threadMenu";
 import type { Agent } from "./types";
 
 /** `ids` with `id` taken out and put back at `to`. */
@@ -276,17 +277,13 @@ export async function cyclePriority(agent: Agent) {
   flash(next ? `${agent.name}: ${priorityLabel(next)} priority` : `${agent.name}: no priority`);
 }
 
-/** A thread row's own keys, wherever threads are listed: F flags it to come
- *  back to (or clears the flag), A marks it active, P steps its priority.
- *  True when the key was one of them. Its menu shows A and F beside those
- *  items (threadMenu.ts). */
-export function threadRowKey(e: { key: string; target: unknown; currentTarget: unknown; repeat: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean; preventDefault: () => void }, agent: Agent): boolean {
-  if (e.target !== e.currentTarget || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return false;
-  const key = e.key;
-  if (key === "f") void toggleFlag(agent);
-  else if (key === "a" && !agent.archived) void toggleActive(agent);
-  else if (key === "p" && !agent.archived) void cyclePriority(agent);
-  else return false;
+/** A thread row's own keys, wherever threads are listed: F, A and P
+ *  (threadRowAct in threadMenu.ts says which does what, and its menu shows
+ *  them). True when the key was one of them. */
+export function threadRowKey(e: Parameters<typeof threadRowAct>[0] & { preventDefault: () => void }, agent: Agent): boolean {
+  const act = threadRowAct(e, agent.archived);
+  if (!act) return false;
+  void (act === "flag" ? toggleFlag(agent) : act === "active" ? toggleActive(agent) : cyclePriority(agent));
   e.preventDefault();
   return true;
 }
