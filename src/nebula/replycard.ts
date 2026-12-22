@@ -403,16 +403,18 @@ export function answersSaid(text: string): Record<number, string> {
   return out;
 }
 
+const SPOKEN = ["one", "two", "three", "four", "five", "six"];
+
 /** The answers a message opens with and what it says after them. */
 function leadingAnswers(text: string): { picks: Record<number, string>; rest: string } {
-  // "1 A, 2 B", and the ways dictation writes it: "1a 2b", "1: A and 2: B".
+  // "1 A, 2 B", and the ways dictation writes it: "1a 2b", "1: A and 2: B", "one a, two b".
   // Read one pair at a time, so a long message can't make it backtrack.
-  const pair = /\s*(?:[,;]\s*)?(?:and\s+)?(\d+)[ \t]*(?::[ \t]*)?([a-z])(?![a-z]|\.[a-z])/iy;
+  const pair = /\s*(?:[,;]\s*)?(?:and\s+)?(\d+|one|two|three|four|five|six)[ \t]*(?::[ \t]*)?([a-z])(?![a-z]|\.[a-z])/iy;
   const out: Record<number, string> = {};
   let at = 0;
   let count = 0;
   for (let m: RegExpExecArray | null; ((pair.lastIndex = at), (m = pair.exec(text))); at = pair.lastIndex, count++)
-    out[Number(m[1])] = m[2].toUpperCase();
+    out[Number(m[1]) || SPOKEN.indexOf(m[1].toLowerCase()) + 1] = m[2].toUpperCase();
   // Two answers or more can run into whatever else you said; one alone needs
   // punctuation or the end after it, so "3D printing" isn't an answer.
   const rest = text.slice(at);
@@ -471,75 +473,78 @@ export function suggested(card: Card): Record<number, string> {
   return out;
 }
 
-/** Decisions earlier replies asked that the message after them didn't
- *  answer, newest last, for the reader to keep in view. The latest reply's
- *  own are on its card, so they don't count. */
 /** What "Catch me up" sends: a fresh card restating every decision still
  *  open in the thread, so the earlier ones it replaces can be put away. */
 export const CATCH_UP =
   "Catch me up: where does this thread stand now? Reply as a card: what's done, what's still running or waiting, and under Needs you every decision from this thread that's still open, numbered from 1 with lettered options. Leave out the ones I've answered or that no longer matter. Give each decision's why after a dash, as I've asked for every Needs you item.";
 
-export function openDecisions(
-  entries: { n: number; kind: string; text: string }[],
-  latest: number,
-): { entry: number; quote: string; asks: Ask[] }[] {
+type Lines = { n: number; kind: string; text: string }[];
+const ABOUT = /^About your reply that starts "(.+)": ([^\n]+)$/gm;
+
+/** What you answered each reply's decisions with, by its entry. A message
+ *  after some other one answers too, when the card has what it picks; "About
+ *  your reply that starts "…": 2 B" answers the reply it names. */
+export function answersGiven(entries: Lines): Record<number, Record<number, string>> {
+  const out: Record<number, Record<number, string>> = {};
+  const quoted = new Map<string, number[]>();
+  let card: { n: number; asks: Ask[]; heard: boolean } | null = null;
+  for (const e of entries) {
+    if (e.kind === "claude") {
+      const { asks } = readCard(e.text);
+      if (!asks.length) continue;
+      card = { n: e.n, asks, heard: false };
+      const quote = replyQuote(e.text);
+      quoted.set(quote, [...(quoted.get(quote) ?? []), e.n]);
+    } else if (e.kind === "you") {
+      for (const m of e.text.matchAll(ABOUT)) {
+        // Of replies that start the same, the ones before the card up now.
+        const all = quoted.get(m[1]) ?? [];
+        const before = all.filter((n) => card?.heard || n !== card?.n);
+        for (const n of before.length ? before : all) out[n] = { ...out[n], ...answersSaid(m[2]) };
+      }
+      if (!card) continue;
+      const own = e.text.replace(ABOUT, "").trim();
+      // A message pointing at a reply says which first, then the answers.
+      const said = answersSaid(own);
+      const got = Object.keys(said).length ? said : answersSaid(own.split(/\n\s*\n/).slice(1).join("\n\n"));
+      const { asks, heard } = card;
+      const fits = Object.entries(got).every(([n, l]) => asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l)));
+      if (!heard || fits) out[card.n] = { ...out[card.n], ...got };
+      card.heard = true;
+    }
+  }
+  return out;
+}
+
+/** Decisions earlier replies asked that you haven't answered, newest last,
+ *  for the reader to keep in view. The latest reply's own are on its card,
+ *  so they don't count. A reply another replaced before you said anything
+ *  goes with it, unless `replaced` keeps it: a chat's next reply is often
+ *  about something else. */
+export function openDecisions(entries: Lines, latest: number, replaced = false): { entry: number; quote: string; asks: Ask[] }[] {
+  const given = answersGiven(entries);
   const out: { entry: number; quote: string; asks: Ask[] }[] = [];
-  let pending: { entry: number; quote: string; asks: Ask[] } | null = null;
+  let pending: (typeof out)[number] | null = null;
+  const file = () => {
+    if (pending) out.push(pending);
+    pending = null;
+  };
   for (const e of entries) {
     if (e.kind === "claude") {
       const asks = readCard(e.text).asks.filter((a) => a.options.length);
-      if (asks.length && e.n !== latest) pending = { entry: e.n, quote: replyQuote(e.text), asks };
+      if (!asks.length) continue;
+      if (replaced) file();
+      if (e.n !== latest) pending = { entry: e.n, quote: replyQuote(e.text), asks: asks.filter((a) => !given[e.n]?.[a.n]) };
     } else if (e.kind === "you" && e.text.trim() === CATCH_UP) {
       // The reply to it says again whatever is still open.
       out.length = 0;
       pending = null;
-      continue;
-    } else if (e.kind === "you") {
-      // "About your reply that starts "…": 2 B" answers an earlier one.
-      for (const m of e.text.matchAll(/^About your reply that starts "(.+)": ([^\n]+)$/gm)) {
-        const said = answersSaid(m[2]);
-        for (const o of out) if (o.quote === m[1]) o.asks = o.asks.filter((a) => !said[a.n]);
-      }
-    }
-    if (e.kind === "you" && pending) {
-      // A message pointing at a reply says which first, then the answers.
-      const said = answersSaid(e.text);
-      const got = Object.keys(said).length ? said : answersSaid(e.text.split(/\n\s*\n/).slice(1).join("\n\n"));
-      const left = pending.asks.filter((a) => !got[a.n]);
-      if (left.length) out.push({ ...pending, asks: left });
-      pending = null;
-    }
+    } else if (e.kind === "you") file();
   }
+  if (replaced) file();
   // One a later reply asks again lives on there, as the newest version.
   const marks: ReturnType<typeof revisions> = out.length ? revisions(entries) : new Map();
   return out.map((o) => ({ ...o, asks: o.asks.filter((a) => marks.get(o.entry)?.[a.n] !== "superseded") })).filter((o) => o.asks.length);
-}
-
-/** What "Reply about this" sends: the passage you selected in a reply,
- *  quoted, then what you said about it. */
-export function passageText(passage: string, said: string, max = 600): string {
-  const clipped = passage.trim().length > max ? `${passage.trim().slice(0, max - 1).trimEnd()}…` : passage.trim();
-  const quoted = clipped
-    .split("\n")
-    .map((l) => `> ${l}`.trimEnd())
-    .join("\n");
-  return `About this part of your reply:\n${quoted}\n\n${said.trim()}`;
-}
-
-/** The thread's turns for the outline beside it: each of your messages,
- *  and how the last reply to it ended (its verdict, else its worst chip). */
-export function turnsOf(entries: { n: number; kind: string; text: string }[]): { n: number; prompt: string; tone: Tone | null }[] {
-  const out: { n: number; prompt: string; tone: Tone | null }[] = [];
-  for (const e of entries) {
-    if (e.kind === "you") out.push({ n: e.n, prompt: replyQuote(e.text, 60), tone: null });
-    else if (e.kind === "claude" && out.length) {
-      const c = readCard(e.text);
-      const worst = (["bad", "wait", "done", "idle"] as Tone[]).find((t) => c.chips.some((x) => x.tone === t)) ?? null;
-      const tone = c.verdict?.tone ?? worst;
-      if (tone) out[out.length - 1].tone = tone;
-    }
-  }
-  return out;
 }
 
 /** What a thread waits on you for, as Decisions lists it. */
@@ -576,17 +581,6 @@ export function askedBefore(entries: { n: number; kind: string; text: string }[]
   return [...entries].reverse().find((e) => e.kind === "you" && e.n < n && !onlyAnswers(e.text))?.text ?? "";
 }
 
-/** What a thread stopped on to ask in its terminal: what you asked, and
- *  the last thing it said before the prompt came up. */
-export function promptContext(entries: { n: number; kind: string; text: string }[]): { asked: string; said: string } {
-  const asked = [...entries].reverse().find((e) => e.kind === "you" && !onlyAnswers(e.text));
-  // Only what it said since you last spoke: the card you just answered
-  // isn't where it stands now.
-  const lastYou = [...entries].reverse().find((e) => e.kind === "you")?.n ?? -1;
-  const said = [...entries].reverse().find((e) => e.kind === "claude" && e.n > lastYou);
-  return { asked: asked?.text ?? "", said: said?.text ?? "" };
-}
-
 /** The card itself asks you something: numbered decisions, or a Needs
  *  you note on a card that isn't finished ("Needs you: Nothing." isn't, nor
  *  "Nothing until it finishes" while its verdict says the work is running). */
@@ -605,7 +599,7 @@ export const emptyNote = (note: string) => !note.trim() || /^[-*•\s]*(nothing|
 
 /** A message that only answers decisions: "1 A, 2 B", or lines said
  *  against earlier replies. */
-function onlyAnswers(text: string): boolean {
+export function onlyAnswers(text: string): boolean {
   const rest = text
     .replace(/^About your reply that starts ".+": [^\n]+$/gm, "")
     .replace(new RegExp(`^\\d{1,2}: ${DECLINE}$`, "gm"), "")

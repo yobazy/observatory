@@ -40,7 +40,7 @@ export function ChatRow({ lead }: { lead: LeadEntry }) {
       <LeadAvatar pet={lead.pet} size={32} className="chat-row-pet" />
       <span className="chat-row-txt">
         <span className="chat-row-name">{name}</span>
-        <span className="chat-row-sub">{away ? `${lead.where} can't be reached` : chatPreview(reply?.text) || (lead.assistant ? "Ask what's waiting on you" : top ? "Ask about any project" : `Ask ${lead.name}, or give it a task`)}</span>
+        <span className="chat-row-sub">{away ? `${lead.where} can't be reached` : prompt ? "Waiting on a prompt from you" : chatPreview(reply?.text) || (lead.assistant ? "Ask what's waiting on you" : top ? "Ask about any project" : `Ask ${lead.name}, or give it a task`)}</span>
       </span>
       {prompt ? (
         <span className="chat-badge is-prompt" aria-label={why ?? undefined}>

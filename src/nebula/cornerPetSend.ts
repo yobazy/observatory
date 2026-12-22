@@ -78,6 +78,8 @@ export async function petSend<C>(route: PetRoute, said: string, launch: SaidLaun
     switch (route.to) {
       case "nothing":
         return { ok: false, note: "" };
+      case "nobody":
+        return { ok: false, note: route.line };
       case "palette":
         app.openPalette(said);
         return { ok: true, note: "" };

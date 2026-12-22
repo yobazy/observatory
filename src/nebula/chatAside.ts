@@ -34,3 +34,6 @@ export function rosterChange(was: readonly string[], now: readonly string[]): st
   const said = (names: string[], verb: string) => (names.length ? [`${list(names)}'s ${names.length > 1 ? "leads" : "lead"} ${verb}`] : []);
   return [...said(came, "started"), ...said(gone, "stopped")].join("; ") || null;
 }
+
+/** A lead's starting prompt, and not a first message of yours after /clear. */
+export const isOpening = (text: string) => /^\s*You are the (top )?lead\b/.test(text);

@@ -180,7 +180,7 @@ export function QuickEntry() {
       ? { ok: true, note: `Tab picks ${picks[0].name}.` }
       : command
         ? { ok: true, note: command }
-        : targets
+        : targets && !(route.to === "assistant" && route.line === `Sends to ${t.assistant}.`)
           ? { ok: route.to !== "nowhere", note: route.line }
           : null);
 
@@ -204,7 +204,7 @@ export function QuickEntry() {
         className="qe-box"
         rows={2}
         value={draft.text}
-        placeholder={target.kind === "assistant" ? `Text ${t.assistant ?? "the assistant"}, or @project to start a task` : "What should the task do?"}
+        placeholder={target.kind === "assistant" ? `Text ${t.assistant === "Assistant" || !t.assistant ? "the assistant" : t.assistant}, or @project to start a task` : "What should the task do?"}
         aria-label="Message"
         spellCheck
         onChange={(e) => {

@@ -59,6 +59,8 @@ describe('the assistant on the phone', () => {
     const at = (o) => assistantPlace({ ...mac, machineOf: {} }, { up: () => false, machines: ['pc'], ...o });
     // Nothing of pc's is here to know it by, as after opening the app without it.
     assert.deepEqual(at({ on: false, home: 'pc' }), { state: 'away', agent: null, machine: 'pc' });
+    // Known here by another name than its home's.
+    assert.deepEqual(at({ on: false, home: 'linux' }), { state: 'away', agent: null, machine: 'pc' });
     assert.equal(at({ on: false }).state, 'off');
     assert.equal(at({ on: true }).agent.id, 'm1');
     assert.equal(assistantPlace({ projects: {}, worktrees: {}, agents: {}, machineOf: {} }, { up: () => true, home: 'pc', machines: ['pc'] }).state, 'none');

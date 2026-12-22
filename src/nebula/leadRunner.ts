@@ -232,6 +232,10 @@ async function mainCheckoutAt(folder: string): Promise<{ id: string }> {
 const saveTopLead = (top: TopLead | undefined) => savePrefs({ ...getState().prefs, topLead: top });
 
 /** "Start the top lead" (and Restart) in Settings. */
+/** The leads a new top lead's prompt listed, until its record has them: one
+ *  started before another machine came in hears of that machine's leads. */
+const startedWith = new Map<string, string>();
+
 export async function startTopLead(opts: { path: string; model: string; notes: string }): Promise<CardLead> {
   const main = await mainCheckoutAt(opts.path);
   const settings = await readSettings();
@@ -240,10 +244,11 @@ export async function startTopLead(opts: { path: string; model: string; notes: s
   await retire(before);
   const pet = before?.pet ? { pet: before.pet } : {};
   const s = getState();
+  const leads = currentRoster(s);
   const prompt = topLeadPrompt({
     path: opts.path,
     notes: opts.notes,
-    leads: currentRoster(s),
+    leads,
     projects: Object.values(s.projects)
       .map((p) => ({ name: p.name, path: p.repo_path }))
       .sort((a, b) => a.name.localeCompare(b.name)),
@@ -255,7 +260,7 @@ export async function startTopLead(opts: { path: string; model: string; notes: s
     {
       create: (text, model) =>
         createAgent({ worktree: main.id, kind, settings, prompt: text, preset: { name: "Lead", kind, model }, select: false }),
-      save: (lead) => (heardFrom(lead.agentId), void saveTopLead({ ...lead, ...pet, path: opts.path })),
+      save: (lead) => (heardFrom(lead.agentId), startedWith.set(lead.agentId, rosterLine(leads)), void saveTopLead({ ...lead, ...pet, path: opts.path })),
     },
     DEFAULT_TOP_MODEL,
   );
@@ -495,7 +500,11 @@ export function useLeadRunner() {
       // The top lead hears which leads run with its next message, once every
       // machine's threads are in: one still connecting hasn't lost its leads.
       const top = s.prefs.topLead;
-      if (top && s.agents[top.agentId]?.archived === false && allLanded(s)) holdRoster(top.agentId, rosterLine(currentRoster(s)));
+      if (top && s.agents[top.agentId]?.archived === false) {
+        const first = startedWith.get(top.agentId);
+        if (first) holdRoster(top.agentId, first) && startedWith.delete(top.agentId);
+        else if (allLanded(s)) holdRoster(top.agentId, rosterLine(currentRoster(s)));
+      }
       // S28: what each finished lead turn says to do, and how the tasks
       // leads started are getting on.
       actOnTurns(tick);

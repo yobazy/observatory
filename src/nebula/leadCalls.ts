@@ -18,7 +18,7 @@ import { askedByThread } from "./leadDesk";
 import { isAssistant } from "./assistant";
 import { ASSISTANT_NAME, assistantWhere } from "./assistantHere";
 import { putAwayIn } from "./putAway";
-import { openCount } from "./topTalk";
+import { openCount, replyIn } from "./topTalk";
 import { openAsks } from "./leadOpenAsks";
 import { leadTerminalKept } from "./projectChat";
 import { getState, listedProject, setState, subscribe, useAppState, type State } from "./store";
@@ -144,8 +144,9 @@ async function readReply(a: Agent, current: () => boolean): Promise<LeadReply | 
   const assistant = isAssistant(s.projects[s.worktrees[a.worktree_id]?.project_id ?? ""]);
   const chat = assistant || s.prefs.topLead?.agentId === a.id;
   if (!chat) noteDesk(a.id, t?.entries);
-  const last = lastReply(t?.entries);
-  const reply = last && chat ? { ...last, open: openCount(t!.entries, putAwayIn(chatThread(a)), !assistant) } : last;
+  // A chat's is what it last said to you, not to another thread that asked.
+  const said = chat && t ? replyIn(t.entries) : null;
+  const reply = chat ? said && { n: said.n, text: said.text, at: said.at, open: openCount(t!.entries, putAwayIn(chatThread(a))) } : lastReply(t?.entries);
   const before = reply && [...(t?.entries ?? [])].reverse().find((e) => e.kind === "you" && e.n < reply.n);
   return reply && { ...reply, toYou: !!before && before.n > 0 && !!splitHeld(before.text).words.trim() && !askedByThread(before.text) };
 }

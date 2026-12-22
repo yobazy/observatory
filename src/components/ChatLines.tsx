@@ -20,6 +20,8 @@ export type ReplyBits = {
   sent: boolean;
   picks: Record<number, string>;
   onPick: (n: number, letter: string) => void;
+  /** Enter on what's picked, or a double click: send it. */
+  onConfirm?: () => void;
   landed?: string | null;
   thread?: { n: number; entries: Entry[] };
   marks?: Record<number, "revised" | "superseded">;

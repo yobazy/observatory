@@ -371,7 +371,7 @@ test('catching up puts away the decisions before it', async () => {
 });
 
 test('a passage you select is quoted ahead of what you say about it', async () => {
-  const { passageText } = await import('../src/nebula/replycard.ts');
+  const { passageText } = await import('../src/nebula/replyPassage.ts');
   assert.equal(passageText(' two\nlines ', 'why?'), 'About this part of your reply:\n> two\n> lines\n\nwhy?');
   assert.equal(passageText('abcdef', 'x', 4), 'About this part of your reply:\n> abc…\n\nx');
 });
@@ -383,7 +383,7 @@ test('an answer written in for "Other…" goes on its own line', () => {
 });
 
 test('each turn in the outline takes the tone its last reply ended on', async () => {
-  const { turnsOf } = await import('../src/nebula/replycard.ts');
+  const { turnsOf } = await import('../src/nebula/replyPassage.ts');
   const entries = [
     { n: 0, kind: 'you', text: '**fix** the build' },
     { n: 1, kind: 'claude', text: 'Looking.' },
@@ -623,7 +623,7 @@ test('a question under a lead-in line or bold heading is still a decision', () =
 });
 
 test('a terminal prompt is shown with what you asked and what the thread said this turn', async () => {
-  const { promptContext } = await import('../src/nebula/replycard.ts');
+  const { promptContext } = await import('../src/nebula/replyPassage.ts');
   const entries = [
     { n: 0, kind: 'you', text: 'fix the header' },
     { n: 1, kind: 'claude', text: 'Header fixed.' },

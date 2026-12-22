@@ -97,7 +97,11 @@ export function assistantPlace(w: JoinedWorld, o: PlaceOptions): AssistantPlace 
   const having = [...new Set(Object.entries(w.projects).flatMap(([id, p]) => (isAssistant(p) && w.machineOf[id] ? [w.machineOf[id]] : [])))];
   const named = [...having, ...(o.machines ?? [])].find(isHome);
   const others = named ? [named] : having;
-  if (!others.length) return place(null);
+  if (!others.length) {
+    // On one this app knows by another name, and that isn't here to be seen.
+    const unseen = o.home ? o.machines?.find((m) => !o.up(m)) : undefined;
+    return unseen ? { state: "away", agent: null, machine: unseen } : place(null);
+  }
   const up = others.filter(o.up);
   const found = up.map(place);
   const down = others.find((m) => !o.up(m));

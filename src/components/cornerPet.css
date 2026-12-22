@@ -335,3 +335,13 @@
 .cpet-foot .btn {
   margin-left: auto;
 }
+.cpet-talk header b {
+  font-size: 12px;
+}
+.cpet-talk header .lead-avatar {
+  align-self: center;
+}
+.cpet-choices .btn.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}

@@ -828,3 +828,15 @@ test('a thread cut off again while its first stall is being sent is a stall of i
   await until(() => app.storage.has('observatory.stallsTold'));
   assert.equal(JSON.parse(app.storage.get('observatory.stallsTold')).a1, CUT.agents.a1.status_changed_at);
 });
+
+test("a top lead started before pc answers hears of pc's leads once it does", async () => {
+  // It comes up as `L`, whose record is the one the harness shows.
+  const app = await start({ leadId: 'S', acted: false, daemon: (what) => (what === 'CreateAgent' ? { Agent: 'L' } : null), state: { ...TOP, prefs: { ...TOP.prefs, topLead: undefined }, hubs: { pc: { state: 'connecting', loaded: false } } } });
+  await app.m.startTopLead({ path: '/r', model: 'x', notes: '' });
+  await app.later(60_000);
+  assert.deepEqual(heldRoster(app), []);
+  app.m.setState((s) => ({ agents: { ...s.agents, S: shopLead }, hubs: { pc: { state: 'connected', loaded: true } } }));
+  await app.later(60_000);
+  await until(() => heldRoster(app).length === 1);
+  assert.deepEqual(heldRoster(app), ['[observatory] leads: Lead shop (/r)']);
+});

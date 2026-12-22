@@ -385,10 +385,12 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
  *  Markdown marks taken off, at most `max` characters. */
 export function chatPreview(reply: string | null | undefined, max = 120): string {
   if (!reply) return "";
-  const first = splitAsks(withoutActions(reply)).body
+  const lines = splitAsks(withoutActions(reply)).body
     .split("\n")
     .map(plainLine)
-    .find((l) => l && !/^(```|~~~)/.test(l) && !NOTED.test(l));
+    .filter((l) => l && !/^(```|~~~)/.test(l) && !NOTED.test(l));
+  // "Three threads need you:" says nothing without the line under it.
+  const first = lines[0]?.endsWith(":") && lines[1] ? `${lines[0]} ${lines[1]}` : lines[0];
   if (!first) return "";
   return first.length <= max ? first : `${first.slice(0, max - 1).trimEnd()}…`;
 }

@@ -315,6 +315,7 @@ export const HAND_ROWS: SettingEntry[] = [
 export const SHORTCUTS: [string, string][] = [
   ["⌘K", "Command palette: jump to anything, run any action"],
   ["⌃⌥Space", "Quick entry, from any app: text the assistant or start a task (set it above)"],
+  ["⇧⌘P", "Your pet: ask the assistant, start a task or an idea"],
   ["⌘N", "New task in the selected project"],
   ["⌘O", "Add a project"],
   ["⌘P", "Open a file in the selected project, by name"],

@@ -11,11 +11,14 @@ export function OpenDecisions({
   onShow,
   onAnswer,
   onDismiss,
+  picked,
 }: {
   open: Undecided[];
   onShow: (n: number) => void;
   onAnswer: (d: Undecided, n: number, letter: string) => void;
   onDismiss: (d: Undecided) => void;
+  /** What the box answers one with so far. */
+  picked?: (d: Undecided) => Record<number, string>;
 }) {
   const count = open.reduce((k, d) => k + d.asks.length, 0);
   return (
@@ -41,7 +44,7 @@ export function OpenDecisions({
               <AskText n={a.n} text={a.text} />
               <span className="rd-opts">
                 {a.options.map((o) => (
-                  <button key={o.letter} className="rd-opt" onClick={() => onAnswer(d, a.n, o.letter)}>
+                  <button key={o.letter} className={`rd-opt${picked?.(d)[a.n] === o.letter ? " is-on" : ""}`} aria-pressed={picked && picked(d)[a.n] === o.letter} onClick={() => onAnswer(d, a.n, o.letter)}>
                     <b>{o.letter}</b> <OptionText option={o} />
                   </button>
                 ))}

@@ -4,7 +4,7 @@
 // typed or dictated into the box, what you answered earlier replies with,
 // and earlier decisions still open.
 import { useMemo, useRef, useState } from "react";
-import { answersSaid, answerText, openDecisions, readCard, suggested, typedAnswers } from "../../nebula/replycard";
+import { answersGiven, answerText, openDecisions, readCard, suggested, typedAnswers } from "../../nebula/replycard";
 import { revisions, seenOf, stalePicks, type Seen } from "../../nebula/askVersions";
 import { putAway, putAwayIn } from "../../nebula/putAway";
 import { withPreselect } from "../../nebula/confirmPick";
@@ -28,8 +28,9 @@ export interface SentAnswers {
 }
 
 /** `preselect`: the setting "Preselect the recommended option", which picks
- *  the reply's own pick on each decision until you pick another. */
-export function useDecisions(entries: Entry[], thread: string, draft: string, setDraft: (text: string) => void, queue: Queued[] | undefined, preselect: boolean) {
+ *  the reply's own pick on each decision until you pick another. `chat`: a
+ *  reply replaced before you answered keeps its decisions (openDecisions). */
+export function useDecisions(entries: Entry[], thread: string, draft: string, setDraft: (text: string) => void, queue: Queued[] | undefined, preselect: boolean, chat = false) {
   const [tapped, setTapped] = useState<Taps>(NO_TAPS);
   // The latest reply, while you haven't spoken since.
   const latest = useMemo(() => {
@@ -44,21 +45,8 @@ export function useDecisions(entries: Entry[], thread: string, draft: string, se
   const [changed, setChanged] = useState<{ entry: number; ns: number[]; flash: number }>({ entry: -1, ns: [], flash: 0 });
   // A queued message you took back out of the queue no longer counts.
   const stillGoing = queued.how === "sent" || (queue ?? []).some((q) => q.text === queued.text);
-  // What you answered each earlier reply with, read from the message after it.
-  const answered = useMemo(() => {
-    const out: Record<number, Record<number, string>> = {};
-    let reply = -1;
-    for (const e of entries) {
-      if (e.kind === "claude" && readCard(e.text).asks.length) reply = e.n;
-      else if (e.kind === "you" && reply >= 0) {
-        // A message pointing at a reply says which first, then the answers.
-        const said = answersSaid(e.text);
-        out[reply] = Object.keys(said).length ? said : answersSaid(e.text.split(/\n\s*\n/).slice(1).join("\n\n"));
-        reply = -1;
-      }
-    }
-    return out;
-  }, [entries]);
+  // What you answered each earlier reply with.
+  const answered = useMemo(() => answersGiven(entries), [entries]);
   // Taps made on a version of a decision that isn't the one up now: the
   // reply was replaced, a newer one came, or it asks differently.
   const stale = useMemo(() => stalePicks(tapped.picks, tapped.seen, latest, latestCard), [tapped, latest, latestCard]);
@@ -104,7 +92,7 @@ export function useDecisions(entries: Entry[], thread: string, draft: string, se
   // until you answer or put them away. Entry numbers start over with each
   // session, so what you put away is kept per session.
   const [dismissed, setDismissed] = useState<ReadonlySet<number>>(() => putAwayIn(thread));
-  const undecided = useMemo(() => openDecisions(entries, latest).filter((d) => !dismissed.has(d.entry)), [entries, latest, dismissed]);
+  const undecided = useMemo(() => openDecisions(entries, latest, chat).filter((d) => !dismissed.has(d.entry)), [entries, latest, dismissed, chat]);
   const dismiss = (d: Undecided) => (putAway(thread, d.entry), setDismissed(putAwayIn(thread)));
   // Decisions a later reply asks again, and the newest asking of each.
   const revs = useMemo(() => revisions(entries), [entries]);

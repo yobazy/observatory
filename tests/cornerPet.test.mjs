@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isQuestion, petLine, petMood, petRoute, saidLaunch } from '../src/nebula/cornerPet.ts';
-import { answerTo, readAsks } from '../src/nebula/petAsks.ts';
+import { answerTo, picksFor, readAsks, talkingWith } from '../src/nebula/petAsks.ts';
 
 const CODEX = [
   { slug: 'gpt-6.3-astra', efforts: ['low', 'medium', 'high', 'ultra'] },
@@ -54,8 +54,8 @@ test('a question goes to the assistant, anything else is an idea', () => {
   assert.deepEqual(petRoute('What if plants could text you?', targets(), null), { to: 'idea', text: 'What if plants could text you?' });
   assert.deepEqual(petRoute('a tiny weather site', targets(), null), { to: 'idea', text: 'a tiny weather site' });
   assert.equal(isQuestion('how about a garden app'), false);
-  // With no assistant running, a question still gets a thread to answer it.
-  assert.equal(petRoute('why is the sky blue', targets({ assistant: null }), null).to, 'idea');
+  // With nobody to answer, it says so rather than start a thread.
+  assert.equal(petRoute('why is the sky blue', targets({ assistant: null }), null).to, 'nobody');
   assert.equal(petRoute('  ', targets(), null).to, 'nothing');
 });
 
@@ -99,9 +99,35 @@ test("with the assistant's machine out of reach a question goes nowhere, not to 
 
 test('with its last answer on show, what you say next is to the assistant, but not a task or an idea', () => {
   const t = targets({ assistant: 'Assistant' });
-  assert.equal(petRoute('the second one', t, null, [], true).to, 'assistant');
-  assert.equal(petRoute('fix the cart in storefront', t, null, [], true).to, 'project');
-  assert.equal(petRoute('what if it did both', t, null, [], true).to, 'idea');
+  assert.equal(petRoute('the second one', t, null, [], 'assistant').to, 'assistant');
+  assert.equal(petRoute('fix the cart in storefront', t, null, [], 'assistant').to, 'project');
+  assert.equal(petRoute('what if it did both', t, null, [], 'assistant').to, 'idea');
+  // Naming an agent is asking for a thread; and the top lead's own answer is answered to it.
+  assert.equal(petRoute('use codex to fix the login bug', t, null, CODEX, 'assistant').to, 'idea');
+  assert.equal(petRoute('the second one', { ...t, lead: true }, null, [], 'lead').to, 'lead');
+});
+
+test('a question about a project is asked, and work in it is started', () => {
+  const t = targets({ assistant: 'Assistant', lead: true });
+  for (const q of ["What's failing in storefront?", 'how are things going in storefront']) assert.equal(petRoute(q, t, null).to, 'assistant', q);
+  for (const q of ['can you fix the login in storefront?', 'in storefront, why does the cart fail?', 'fix the login in storefront']) assert.equal(petRoute(q, t, null).to, 'project', q);
+  assert.equal(petRoute('ask the top lead what to do next', t, null).to, 'lead');
+  assert.equal(petRoute('ask the top lead what to do next', { ...t, lead: false }, null).to, 'nobody');
+});
+
+test("a pick names the reply once its thread has moved on, so it can't answer a newer decision", () => {
+  const answer = 'Two choices.\n\n**Needs you**\n1. Ship?  A Yes · B No';
+  const log = [{ n: 1, kind: 'you', text: 'ship?', at: 1 }, { n: 2, kind: 'claude', text: answer, at: 2 }];
+  assert.equal(picksFor(log, { answer }, '1 A'), '1 A');
+  assert.equal(picksFor([...log, { n: 3, kind: 'you', text: 'and the email?', at: 3 }], { answer }, '1 A'), 'About your reply that starts "Two choices.": 1 A');
+  assert.equal(picksFor([], { answer }, '1 A'), 'About your reply that starts "Two choices.": 1 A');
+});
+
+test('you are talking with who answered last, for a few minutes', () => {
+  const now = 1e12;
+  const a = { agentId: 'x', text: 'q', at: 0, after: 1, answer: 'Yes.', answeredAt: now - 60_000 };
+  assert.equal(talkingWith([a], now), 'x');
+  assert.equal(talkingWith([{ ...a, answeredAt: now - 3600_000 }], now), null);
 });
 
 test('the answer is what was said after your words, not the end of an earlier turn', () => {

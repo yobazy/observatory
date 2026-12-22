@@ -3,6 +3,9 @@
 // a bubble that was gone when you looked. The reading and matching here is
 // pure; CornerPet.tsx watches the threads.
 
+import { withoutActions } from "./leadActions.ts";
+import { replyQuote } from "./replycard.ts";
+
 export interface Asked {
   agentId: string;
   text: string;
@@ -11,6 +14,10 @@ export interface Asked {
   /** The log's last entry when it went; -1 when it couldn't be read. */
   after: number;
   answer?: string;
+  /** When the answer was read, in ms. */
+  answeredAt?: number;
+  /** What it's called over its answer, when `text` is only "1 A". */
+  about?: string;
   /** The answer was on show in the box. */
   seen?: boolean;
 }
@@ -19,6 +26,25 @@ const KEY = "observatory.cornerPet.asked";
 /** An answer that hasn't come in this long won't be taken for one. */
 const WAIT_MS = 12 * 60 * 60 * 1000;
 const MOST = 6;
+
+/** The log clips a long message, so one is known by how it starts. */
+const KNOWN_BY = 4_000;
+/** How long after an answer what you type is still to who gave it. */
+const TALK_MS = 10 * 60_000;
+
+/** Who you're talking with: the thread whose answer came last, just now. */
+export const talkingWith = (asks: readonly Asked[], now = Date.now()): string | null =>
+  asks.filter((a) => a.answer && now - (a.answeredAt ?? 0) < TALK_MS).pop()?.agentId ?? null;
+
+/** Your picks on `asked`'s answer, as its thread should read them: plain while
+ *  that's the last thing said there, else naming the reply, so they can't
+ *  answer a newer decision. */
+export function picksFor(entries: readonly Said[], asked: Pick<Asked, "answer">, picks: string): string {
+  const answer = asked.answer ?? "";
+  const at = entries.map((e) => e.kind === "claude" && withoutActions(e.text).trim() === answer).lastIndexOf(true);
+  const moved = at < 0 || entries.slice(at + 1).some((e) => e.kind === "you" || (e.kind === "claude" && !!e.text.trim()));
+  return moved ? `About your reply that starts "${replyQuote(answer)}": ${picks}` : picks;
+}
 
 type Said = { n: number; kind: string; text: string; at: number };
 
@@ -30,7 +56,7 @@ type Said = { n: number; kind: string; text: string; at: number };
 export function answerTo(entries: readonly Said[], asked: Pick<Asked, "text" | "at" | "after">): string | null {
   const last = entries[entries.length - 1]?.n ?? -1;
   const over = last <= asked.after;
-  const from = entries.findIndex((e) => e.kind === "you" && (over || asked.after < 0 ? e.at * 1000 >= asked.at - 5_000 : e.n > asked.after) && e.text.includes(asked.text));
+  const from = entries.findIndex((e) => e.kind === "you" && (over || asked.after < 0 ? e.at * 1000 >= asked.at - 5_000 : e.n > asked.after) && e.text.includes(asked.text.slice(0, KNOWN_BY)));
   if (from < 0) return null;
   let said: string | null = null;
   for (const e of entries.slice(from + 1)) {

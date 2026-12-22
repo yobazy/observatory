@@ -1,15 +1,15 @@
 // Settings › Assistant (S97): where it lives, or Off, and how it's doing
 // there. Each machine's prefs say whether its serve keeps the assistant, so
 // a pick turns it on in one and off in the others, as the phone's does.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 import { ASSISTANT_NAME, assistantWhere } from "../nebula/assistantHere";
 import { assistantLine, homeWrite, readAssistantStatus, type AssistantStatus } from "../nebula/assistantStatus";
 import { request } from "../nebula/client";
-import { invokeOn } from "../nebula/hubs";
+import { invokeOn, retryHub } from "../nebula/hubs";
 import { openLeadChat } from "../nebula/leadCalls";
 import { ASSISTANT_PET } from "../nebula/leadChat";
 import { machineList } from "../nebula/machines";
-import { flash, openSettings, useAppState } from "../nebula/store";
+import { flash, getState, openSettings, useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { LeadAvatar } from "./LeadAvatar";
 import { Group, More, Setting } from "./SettingsKit";
@@ -19,6 +19,25 @@ import "./settingsAssistant.css";
 const HERE = "This Mac";
 const OFF = "Off";
 
+/** A machine it was moved off while that one couldn't be reached, so it may
+ *  still run there; kept until that machine answers. */
+const LEFT_KEY = "observatory.assistant.leftOn";
+const leftOn = () => {
+  try {
+    return localStorage.getItem(LEFT_KEY);
+  } catch {
+    return null;
+  }
+};
+const keepLeft = (m: string | null) => {
+  try {
+    if (m) localStorage.setItem(LEFT_KEY, m);
+    else localStorage.removeItem(LEFT_KEY);
+  } catch {
+    // Shown while this page is open.
+  }
+};
+
 export function AssistantSettings() {
   const s = useAppState();
   const { prefs, hubs } = s;
@@ -27,6 +46,7 @@ export function AssistantSettings() {
   const up = machines.filter((m) => hubs[m]?.state === "connected");
   const [statuses, setStatuses] = useState<Record<string, AssistantStatus | null>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [left, setLeft] = useState(leftOn);
 
   const key = up.join("\n");
   const load = useCallback(async () => {
@@ -40,30 +60,54 @@ export function AssistantSettings() {
   }, [load]);
 
   // What each machine says of itself, over what this one was last told.
-  const on = prefs.assistantOn ? HERE : (machines.find((m) => statuses[m]?.on) ?? at.machine ?? (at.state === "off" ? OFF : (machines.find((m) => m.toLowerCase() === prefs.assistantHome?.toLowerCase()) ?? OFF)));
+  const on = prefs.assistantOn ? HERE : (machines.find((m) => statuses[m]?.on) ?? (at.machine && statuses[at.machine]?.on === false ? OFF : at.machine) ?? (at.state === "off" ? OFF : (machines.find((m) => m.toLowerCase() === prefs.assistantHome?.toLowerCase()) ?? OFF)));
 
-  const pick = async (to: string) => {
-    if (busy || to === on) return;
-    setBusy(to);
-    const home = to === OFF ? null : to === HERE ? prefs.machineName?.trim() || "Mac" : to;
+  const offline = (m: string) => m !== HERE && m !== OFF && !up.includes(m);
+  const here = prefs.machineName?.trim() || "Mac";
+  /** Say it lives on `to`, the machines it leaves first so two never run at once; who couldn't be told. */
+  const tell = async (to: string) => {
+    const home = to === OFF ? null : to === HERE ? here : to;
     const missed: string[] = [];
-    // The one it's leaving first, so two never run at once.
     for (const m of [...machines].sort((a, b) => Number(a === to) - Number(b === to))) {
       if (!up.includes(m)) missed.push(m);
       else await invokeOn(m, "write_desktop_prefs", homeWrite(m === to, home) as unknown as Record<string, unknown>).catch(() => missed.push(m));
     }
-    if (to !== HERE && missed.includes(to)) {
-      flash(`Couldn't reach ${to}, so the assistant stays where it was.`, 6000);
+    return missed;
+  };
+  const pick = async (to: string) => {
+    if (busy || to === on || offline(to)) return;
+    setBusy(to);
+    const missed = await tell(to);
+    if (missed.includes(to)) {
+      // It didn't get there, so the one it left has it back.
+      await tell(on);
+      flash(`Couldn't reach ${to}, so the assistant stays ${on === OFF ? "off" : `on ${on}`}.`, 6000);
     } else {
-      await savePrefs({ ...prefs, assistantOn: to === HERE, assistantHome: home ?? undefined }).catch(() => missed.push(HERE));
-      flash(missed.length ? `Couldn't reach ${missed.join(" and ")}: it may still run there` : to === OFF ? "The assistant is off" : `The assistant lives on ${to === HERE ? "this Mac" : to} now`, missed.length ? 6000 : undefined);
+      // The prefs as they are now: another setting may have changed meanwhile.
+      const home = to === OFF ? undefined : to === HERE ? here : to;
+      await savePrefs({ ...getState().prefs, assistantOn: to === HERE, assistantHome: home }).catch(() => missed.push(HERE));
+      const left = missed.includes(on) ? on : null;
+      keepLeft(left);
+      setLeft(left);
+      if (!left) flash(missed.includes(HERE) ? "Couldn't save it on this Mac" : to === OFF ? "The assistant is off" : `The assistant lives on ${to === HERE ? "this Mac" : to} now`);
     }
     await load();
     setBusy(null);
   };
+  // One it was moved off while out of reach: back, it says for itself.
+  useEffect(() => {
+    if (!left || !statuses[left]) return;
+    keepLeft(null);
+    setLeft(null);
+  }, [left, statuses]);
 
-  const line = on === OFF ? { text: "Off. Questions go to the top lead, when it runs", tone: "wait" as const } : assistantLine({ answering: at.state === "on", away: at.state === "away" ? at.machine : on !== HERE && !up.includes(on) ? on : null, status: statuses[on] });
-  const text = on === HERE && at.state !== "on" ? "Starts once this Mac serves the phone, in Machines" : line.text;
+  const away = at.state === "away" ? at.machine : offline(on) ? on : null;
+  const line =
+    on === OFF
+      ? { text: "Off. Questions go to the top lead, when it runs", tone: "wait" as const }
+      : on === HERE && !at.agent
+        ? { text: "Starts once this Mac serves the phone, in Machines", tone: "wait" as const }
+        : assistantLine({ thread: at.state === "on" ? at.agent.status : null, away, status: statuses[on] });
   const agent = at.agent;
   const restart = () =>
     agent &&
@@ -71,6 +115,15 @@ export function AssistantSettings() {
       () => flash("Restarted the assistant"),
       (e: unknown) => flash(`Couldn't restart it: ${e instanceof Error ? e.message : String(e)}`, 6000),
     );
+
+  // The arrows move between the choices; Space or Enter picks, as a pick moves it at once.
+  const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+    all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus();
+  };
 
   return (
     <Group title="Assistant">
@@ -80,18 +133,18 @@ export function AssistantSettings() {
             Lives on
           </span>
           <span className="setting-hint">
-            Answers quick questions about every project, from the pet, Quick entry and the phone.{" "}
+            Answers quick questions about every project, from the pet, Quick entry and the phone. The top lead, All projects in the
+            sidebar, is the one that keeps notes and plans with you.{" "}
             <More>
-              It keeps its answers short and starts longer work as a task of its own, so it's free for the next question. The top lead is
-              the other one: it keeps notes, talks with each project's lead and helps you decide what to do. Pick a machine that stays on,
-              and the phone can reach it while this Mac sleeps.
+              It keeps its answers short and starts longer work as a task of its own, so it's free for the next question. Pick a machine
+              that stays on, and the phone can reach it while this Mac sleeps.
             </More>
           </span>
         </div>
         <div className="setting-inline">
-          <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="assistant-home-label" aria-busy={!!busy}>
+          <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="assistant-home-label" aria-busy={!!busy} onKeyDown={arrows}>
             {[...machines, HERE, OFF].map((m) => (
-              <button key={m} type="button" role="radio" aria-checked={on === m} className={on === m ? "is-on" : ""} disabled={!!busy} onClick={() => void pick(m)}>
+              <button key={m} type="button" role="radio" aria-checked={on === m} tabIndex={on === m ? 0 : -1} className={on === m ? "is-on" : ""} disabled={!!busy || (offline(m) && on !== m)} title={offline(m) ? `${m} can't be reached now` : undefined} onClick={() => void pick(m)}>
                 {m}
               </button>
             ))}
@@ -102,11 +155,16 @@ export function AssistantSettings() {
           <span className="assistant-now-text">
             <b>{ASSISTANT_NAME}</b>
             <span role="status" className={`is-${line.tone}`}>
-              {busy ? "Moving it…" : text}
+              {busy ? "Moving it…" : line.text}
               {!busy && at.state === "on" && agent?.model ? ` on ${agent.model}` : ""}
             </span>
           </span>
-          {on === HERE && at.state !== "on" && (
+          {away && (
+            <button type="button" className="btn btn-sm" onClick={() => retryHub(away)}>
+              Check again
+            </button>
+          )}
+          {(away || (on === HERE && at.state !== "on")) && (
             <button type="button" className="btn btn-sm" onClick={() => openSettings({ tab: "Machines" })}>
               Machines
             </button>
@@ -124,6 +182,11 @@ export function AssistantSettings() {
             </>
           )}
         </div>
+        {left && on !== left && (
+          <p className="assistant-left" role="status">
+            {left} couldn't be told, so it may still run there. This says so until {left} is back.
+          </p>
+        )}
       </Setting>
     </Group>
   );

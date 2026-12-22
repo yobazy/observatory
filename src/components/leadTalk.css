@@ -230,3 +230,18 @@
     --talk-side: 14px;
   }
 }
+.talk-down {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  color: var(--st-waiting);
+  font-size: 12.5px;
+}
+.talk .rd-open .rd-opt.is-on {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+}
+.talk .rd-open .rd-opt.is-on :is(b, span) {
+  color: inherit;
+}

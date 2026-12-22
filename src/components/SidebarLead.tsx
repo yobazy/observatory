@@ -4,7 +4,8 @@
 import { useMemo } from "react";
 import { openSettings, useAppState } from "../nebula/store";
 import { openLeadChat, useAssistantLead, useLeadCalls, useLeads } from "../nebula/leadCalls";
-import { leadsUnder, petLabel, petOf, QUIET, type Call, type LeadEntry } from "../nebula/leadChat";
+import { ASSISTANT_PET, leadsUnder, petLabel, petOf, QUIET, type Call, type LeadEntry } from "../nebula/leadChat";
+import { ASSISTANT_NAME, assistantWhere } from "../nebula/assistantHere";
 import { LeadAvatar, tintVars } from "./LeadAvatar";
 import { ChatRow } from "./ProjectChat";
 
@@ -67,8 +68,26 @@ export function TopLeadRow() {
           </span>
         </button>
       ) : null}
-      {assistant && <ChatRow lead={assistant} />}
+      {assistant ? <ChatRow lead={assistant} /> : loaded && <AssistantAway />}
     </div>
+  );
+}
+
+/** The assistant's row while it's on but has no chat to open: starting, or on
+ *  a machine that hasn't been reached since the app opened. */
+function AssistantAway() {
+  const state = useAppState();
+  const at = assistantWhere(state);
+  const { assistantOn, assistantHome } = state.prefs;
+  if (at.state !== "away" && !(at.state === "none" && (assistantOn || assistantHome))) return null;
+  return (
+    <button type="button" className="chat-row is-top" style={tintVars(ASSISTANT_PET)} onClick={() => openSettings({ tab: "Assistant", row: "assistant-home" })}>
+      <LeadAvatar pet={ASSISTANT_PET} size={32} />
+      <span className="chat-row-txt">
+        <span className="chat-row-name">{ASSISTANT_NAME}</span>
+        <span className="chat-row-sub">{at.state === "away" ? `${at.machine} can't be reached` : `Starting${at.machine ? ` on ${at.machine}` : ""}`}</span>
+      </span>
+    </button>
   );
 }
 

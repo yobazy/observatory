@@ -7,10 +7,11 @@
 // back.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { assistantTasks, systemRows, withSystemRows } from "../nebula/assistant";
+import { isOpening } from "../nebula/chatAside";
 import { draftFor, withoutToken } from "../nebula/drafts";
 import { holdLines } from "../nebula/leadBook";
 import { chatThread, markLeadSeen, noteReply, openLeadTerminal } from "../nebula/leadCalls";
-import { lastReply, type LeadEntry } from "../nebula/leadChat";
+import type { LeadEntry } from "../nebula/leadChat";
 import { sayToLead } from "../nebula/leadDeskActions";
 import { useDeskRecord } from "../nebula/leadDeskStore";
 import { splitHeld } from "../nebula/leadWake";
@@ -19,11 +20,11 @@ import { chatItems, leadActivity, liveReply, readsScreen, runStarts, splitAsks }
 import { putAwayIn } from "../nebula/putAway";
 import { unqueue, type Queued } from "../nebula/queue";
 import { reducedMotion } from "../nebula/reducedMotion";
-import { answerText } from "../nebula/replycard";
+import { answersGiven, answerText } from "../nebula/replycard";
 import { readerAnswer } from "../nebula/resolvedDecisions";
 import { recordResolved } from "../nebula/resolvedStore";
 import { flash, getState, useAppState } from "../nebula/store";
-import { notLanded, openCount, standingIn, talkOf, type OnItsWay } from "../nebula/topTalk";
+import { answerFor, answersFor, notLanded, openCount, replyIn, standingIn, talkOf, type OnItsWay } from "../nebula/topTalk";
 import type { Agent } from "../nebula/types";
 import { ChatLine, dayLabels, SayAvatar, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
@@ -34,6 +35,14 @@ import { StopButton } from "./ReaderArrival";
 import { useScreenAsk } from "./useScreenAsk";
 
 import "./leadTalk.css";
+
+/** Each thread's sends one after another, in the order you made them. */
+const lines = new Map<string, Promise<unknown>>();
+function inOrder<T>(thread: string, go: () => Promise<T>): Promise<T> {
+  const next = (lines.get(thread) ?? Promise.resolve()).then(go, go);
+  lines.set(thread, next);
+  return next;
+}
 
 /** What to ask first, in an empty chat. */
 const STARTERS = ["What's waiting on me?", "What should I do next?", "What changed since yesterday?"];
@@ -64,22 +73,21 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       return withSystemRows(chatItems(said, { ...named, tasks: started.map((x) => x.task), noOpening: true }), systemRows(started));
     }
     const waiting = held.length ? [{ n: lastN + 0.5, kind: "you" as const, text: held.join("\n"), at: said[said.length - 1]?.at ?? 0 }] : [];
-    return chatItems([...said, ...waiting], named);
+    return chatItems([...said, ...waiting], { ...named, noOpening: said[0]?.n === 0 && !isOpening(said[0].text) });
   }, [entries, assistant, held, lastN, agent.id, agents, projects, worktrees, state.machineOf, lead.machine]);
 
   // The queue as you wrote it: the lines held for it went along underneath.
   const line = state.queue[agent.id];
   const queue = useMemo(() => (line ?? []).map((q) => ({ ...q, text: splitHeld(q.text).words.trim() })).filter((q) => q.text), [line]);
-  const talk = useMemo(() => talkOf(entries ?? [], !assistant), [entries, assistant]);
-  const dec = useDecisions(talk, thread, d.draft, d.setDraft, queue, false);
-  const earlier = useMemo(() => standingIn(dec.undecided, talk, putAwayIn(thread)), [dec.undecided, talk, thread]);
+  const talk = useMemo(() => talkOf(entries ?? []), [entries]);
+  const dec = useDecisions(talk, thread, d.draft, d.setDraft, queue, false, true);
 
   // Opening the chat (or a reply landing while it's open) is seeing it.
   const reply = useMemo(() => {
-    const last = lastReply(entries);
-    return last && { ...last, open: openCount(entries!, putAwayIn(thread), !assistant) };
-    // `earlier` moves when you put one away.
-  }, [entries, thread, assistant, earlier]);
+    const last = replyIn(entries ?? []);
+    return last && { n: last.n, text: last.text, at: last.at, open: openCount(entries!, putAwayIn(thread)) };
+    // `undecided` moves when you put one away.
+  }, [entries, thread, dec.undecided]);
   useEffect(() => {
     if (t) noteReply(agent.id, reply);
   }, [t, reply, agent.id]);
@@ -95,6 +103,19 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     if (sent.length < pending.length) setPending(sent);
   }, [sent, pending.length]);
   const going = sent.filter((m) => !queue.some((q) => q.text === m.text));
+  // What's on its way answers too: marked on its card, and not open any more.
+  const given = useMemo(() => {
+    const mine = [...going, ...queue].map((m, i) => ({ n: lastN + 1 + i, kind: "you", text: m.text }));
+    return mine.length ? answersGiven([...talk, ...mine]) : dec.answered;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [talk, dec.answered, queue, sent, lastN]);
+  const earlier = useMemo(
+    () =>
+      standingIn(dec.undecided, talk, putAwayIn(thread))
+        .map((o) => ({ ...o, asks: o.asks.filter((a) => !given[o.entry]?.[a.n]) }))
+        .filter((o) => o.asks.length),
+    [dec.undecided, talk, thread, given],
+  );
 
   // What was said when the chat opened sits still; replies after it fade in.
   const known = useRef<Set<string> | null>(null);
@@ -102,10 +123,15 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const fresh = (key: string) => !!known.current && !known.current.has(key);
 
   const prompted = agent.status === "needs_feedback";
+  // A click goes back to the box, where Enter sends it; the arrow keys stay on the choices.
+  const onPick = (n: number, letter: string) => {
+    dec.pick(n, letter);
+    if (!document.activeElement?.matches(":focus-visible")) box.current?.focus({ preventScroll: true });
+  };
   const replyOf = (n: number): ReplyBits => {
     const marks = dec.revs.get(n);
-    if (n !== dec.latest) return { live: false, sent: true, picks: dec.answered[n] ?? {}, onPick: dec.pick, marks };
-    return { live: !dec.showQueued && !prompted, sent: dec.showQueued, picks: dec.showQueued ? dec.queued.picks : dec.shown, onPick: dec.pick, thread: dec.latestThread, marks };
+    if (n !== dec.latest) return { live: false, sent: true, picks: given[n] ?? {}, onPick, marks };
+    return { live: !dec.showQueued && !prompted, sent: dec.showQueued, picks: dec.showQueued ? dec.queued.picks : dec.shown, onPick, onConfirm: () => void send(), thread: dec.latestThread, marks };
   };
   // A question it passed on in words, until you say something.
   const asking = useMemo(() => {
@@ -128,6 +154,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   // Kept at the bottom as things land, unless you've scrolled up to read.
   const log = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const top = useRef(0);
   const [behind, setBehind] = useState(false);
   const [missed, setMissed] = useState(false);
   const count = items.length + going.length + queue.length;
@@ -138,6 +165,14 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     else if (count > was.current) setMissed(true);
     was.current = count;
   }, [count, working, t, !!screenAsk]);
+  // And as the foot grows or the window shrinks.
+  useEffect(() => {
+    const el = log.current;
+    if (!el) return;
+    const seen = new ResizeObserver(() => pinned.current && (el.scrollTop = el.scrollHeight));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
   const toLatest = () => {
     const el = log.current;
     if (!el) return;
@@ -172,11 +207,14 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     dec.setTapped(NO_TAPS);
     // Said without picking anything, the decision is still yours to make.
     if (Object.keys(dec.shown).length || asking >= 0) dec.setQueued({ entry: dec.latest, picks: dec.shown, text: words, how: "sent" });
-    setPending((s) => [...s, mine]);
+    // A command leaves no words of yours in the log to wait for.
+    if (!/^\/[\w:-]+(\s|$)/.test(words)) setPending((s) => [...s, mine]);
     setAnsweringQ(null);
     pinned.current = true;
+    // The next can be written and sent meanwhile; it goes after this one.
+    busy.current = false;
     try {
-      const how = await sayToLead(agent, words, t?.turnEndedAt);
+      const how = await inOrder(agent.id, () => sayToLead(agent, words, t?.turnEndedAt));
       dec.setQueued((q) => (q.text === words ? { ...q, how } : q));
       if (answers) recordResolved({ id: agent.id, name: lead.title, card: dec.latestCard, earlier, prompt: null }, answers);
     } catch (err) {
@@ -187,8 +225,6 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       d.setDraft([before.draft, draftFor(agent.id)].filter((x) => x.trim()).join("\n"));
       pastes.put(before.pastes);
       flash(`Couldn't send it: ${err instanceof Error ? err.message : String(err)}`, 6000);
-    } finally {
-      busy.current = false;
     }
   };
 
@@ -198,9 +234,9 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     unqueue(agent.id, q.id);
     setPending((s) => s.filter((m) => m.text !== q.text));
     if (!assistant) void holdLines(agent.id, lines);
-    if (!edit) return;
-    d.setDraft(d.draft.trim() ? `${q.text}\n\n${d.draft}` : q.text);
     box.current?.focus();
+    if (!edit) return flash("Removed your queued message", 8000, { label: "Undo", run: () => void inOrder(agent.id, () => sayToLead(agent, q.text)).catch(() => d.setDraft([draftFor(agent.id), q.text].filter((x) => x.trim()).join("\n"))) });
+    d.setDraft(d.draft.trim() ? `${q.text}\n\n${d.draft}` : q.text);
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>, picking: boolean) => {
@@ -246,7 +282,9 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
         tabIndex={-1}
         onScroll={(e) => {
           const el = e.currentTarget;
-          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          // Only you scrolling up lets go of the bottom, not the log growing or narrowing.
+          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 || (pinned.current && el.scrollTop >= top.current);
+          top.current = el.scrollTop;
           setBehind(el.scrollHeight - el.scrollTop - el.clientHeight > 240);
           if (pinned.current) setMissed(false);
         }}
@@ -329,7 +367,15 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
         )}
       </div>
       <div className="talk-foot">
-        {gate.lost && <OfflineCard {...gate.lost} />}
+        {gate.lost ? (
+          <OfflineCard {...gate.lost} />
+        ) : (
+          down && (
+            <p className="talk-down" role="status">
+              Observatory lost its connection to nebula and is reconnecting. What you send waits here.
+            </p>
+          )
+        )}
         {above && (
           <button type="button" className="talk-above" onClick={() => showReply(dec.latest)}>
             {unpicked === 1 ? "1 decision is" : `${unpicked} decisions are`} waiting on you<span>Show ↑</span>
@@ -339,9 +385,9 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           <OpenDecisions
             open={earlier}
             onShow={showReply}
+            picked={(u) => answersFor(d.draft, u.quote)}
             onAnswer={(u, n, letter) => {
-              const words = `About your reply that starts "${u.quote}": ${answerText({ [n]: letter }, "")}`;
-              d.setDraft(d.draft.trim() ? `${d.draft.trimEnd()}\n${words}` : words);
+              d.setDraft(answerFor(d.draft, u.quote, n, letter));
               box.current?.focus();
             }}
             onDismiss={dec.dismiss}

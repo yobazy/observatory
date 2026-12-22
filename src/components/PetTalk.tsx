@@ -1,40 +1,83 @@
-// What you asked from the pet's box and what came back, over the box: the
-// question, that it's being answered (or what holds it up), then the answer
-// set as its chat sets one, its choices one click to answer.
-import { useMemo } from "react";
+// What you asked from the pet's box and what came back, over the box: who
+// was asked, that it's being answered (or what holds it up), then the answer
+// set as its chat sets one, with its choices to pick. One choice goes as you
+// click it; several go together.
+import { useMemo, useState } from "react";
+import { ASSISTANT_PET, petOf } from "../nebula/leadChat";
 import { openAssistant } from "../nebula/quickEntryBridge";
 import type { Asked } from "../nebula/petAsks";
 import { withoutClose } from "../nebula/projectChat";
-import { readCard } from "../nebula/replycard";
+import { answerText, readCard } from "../nebula/replycard";
 import { useAppState } from "../nebula/store";
+import { LeadAvatar } from "./LeadAvatar";
 import { Md } from "./reader";
 
-export function PetTalk({ asked, name, onAnswer, onOpen, onDrop }: { asked: Asked; name: string; onAnswer: (words: string) => void; onOpen: () => void; onDrop: () => void }) {
-  const { agents, hubs, machineOf, queue } = useAppState();
+interface Props {
+  asked: Asked;
+  /** The top lead was asked, not the assistant. */
+  lead: boolean;
+  busy: boolean;
+  /** The picks ("1 A, 2 B"), and in words for the line over their answer. */
+  onAnswer: (picks: string, about: string) => void;
+  onOpen: () => void;
+  onDrop: () => void;
+}
+
+export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) {
+  const { agents, hubs, machineOf, queue, prefs } = useAppState();
   const agent = agents[asked.agentId];
   const machine = machineOf[asked.agentId];
+  const name = lead ? "The top lead" : "The assistant";
   const card = useMemo(() => (asked.answer ? readCard(asked.answer) : null), [asked.answer]);
   const choices = card?.asks.filter((a) => a.options.length) ?? [];
+  const [picks, setPicks] = useState<Record<number, string>>({});
   // The decisions are drawn as buttons, so their list isn't said twice.
   const words = useMemo(() => {
     const text = withoutClose(asked.answer ?? "");
     return choices.length ? text.split(/^\s*(?:#+\s*)?\**Needs you\**:?\s*$/im)[0].trim() || text : text;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked.answer, choices.length]);
-  const held = machine && hubs[machine]?.state !== "connected" ? `${machine} can't be reached. The answer shows here when it's back.` : null;
-  const wait = !agent || agent.archived
-    ? `${name} stopped before it answered.`
-    : (held ?? (agent.status === "needs_feedback" ? `${name} is waiting on a choice in its chat.` : queue[asked.agentId]?.length ? `${name} is busy. It gets this when its turn ends.` : agent.status === "terminated" || agent.status === "disconnected" ? `${name} isn't running now. Restart it in Settings.` : `${name} is thinking…`));
-  const open = () => {
-    openAssistant(asked.agentId);
-    onOpen();
+  const away = machine && hubs[machine]?.state !== "connected" ? machine : null;
+  const gone = !away && (!agent || agent.archived);
+  const wait = away
+    ? `${away} can't be reached. The answer shows here when it's back.`
+    : !agent || agent.archived
+      ? `${name} stopped before it answered.`
+      : agent.status === "terminated" || agent.status === "disconnected"
+        ? `${name} isn't running now. Restart it in Settings.`
+        : agent.status === "needs_feedback"
+          ? `${name} is waiting on a choice in its chat.`
+          : queue[asked.agentId]?.length
+            ? `${name} is busy. It gets this when its turn ends.`
+            : `${name} is thinking…`;
+  const go = (chosen: Record<number, string>) => {
+    const said = choices.flatMap((a) => {
+      const o = a.options.find((x) => x.letter === chosen[a.n]);
+      return o ? [`${a.text} ${o.label}`] : [];
+    });
+    onAnswer(answerText(chosen, ""), said.join(" · ").replace(/\*\*|`/g, ""));
   };
+  const pick = (n: number, letter: string) => {
+    if (choices.length === 1) return go({ [n]: letter });
+    setPicks((p) => ({ ...p, [n]: p[n] === letter ? "" : letter }));
+  };
+  const picked = answerText(picks, "");
+  const title = asked.about ?? asked.text;
   return (
-    <section className="cpet-talk" aria-label={`You asked: ${asked.text}`}>
+    <section className="cpet-talk" aria-label={`You asked ${name.toLowerCase()}: ${title}`}>
       <header>
-        <p title={asked.text}>{asked.text}</p>
+        <LeadAvatar pet={lead ? petOf(prefs.topLead, null) : ASSISTANT_PET} size={18} />
+        <b>{lead ? "Top lead" : "Assistant"}</b>
+        <p title={title}>{title}</p>
         {agent && !agent.archived && (
-          <button type="button" className="link-btn" onClick={open}>
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => {
+              openAssistant(asked.agentId);
+              onOpen();
+            }}
+          >
             Open chat
           </button>
         )}
@@ -47,12 +90,20 @@ export function PetTalk({ asked, name, onAnswer, onOpen, onDrop }: { asked: Aske
         <div key={a.n} className="cpet-choices" role="group" aria-label={a.text}>
           <p>{a.text}</p>
           {a.options.map((o) => (
-            <button key={o.letter} type="button" className="btn btn-sm" title={`Answer ${a.n} ${o.letter}`} onClick={() => onAnswer(`${a.n} ${o.letter}`)}>
+            <button key={o.letter} type="button" className={`btn btn-sm${picks[a.n] === o.letter ? " is-on" : ""}`} aria-pressed={choices.length > 1 ? picks[a.n] === o.letter : undefined} title={`Answer ${a.n} ${o.letter}`} disabled={busy || !!away || gone} onClick={() => pick(a.n, o.letter)}>
               {o.letter} {o.label}
             </button>
           ))}
         </div>
       ))}
+      {choices.length > 0 && (away || gone) && <p className="cpet-wait">{away ? `${away} can't be reached, so these wait until it's back.` : `${name} stopped, so these can't be answered here.`}</p>}
+      {picked && (
+        <div className="cpet-choices">
+          <button type="button" className="btn btn-sm btn-primary" disabled={busy || !!away || gone} onClick={() => go(picks)}>
+            Send {picked}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

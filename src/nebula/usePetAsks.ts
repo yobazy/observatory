@@ -14,7 +14,7 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
   useEffect(() => keepAsks(asks), [asks]);
 
   const waiting = useMemo(() => asks.filter((a) => !a.answer), [asks]);
-  // Each waiting thread's place: read when one moves, and once more a little
+  // Each waiting thread's place: read when one moves, and again a little
   // later, as a turn's last words can reach the log after it shows finished.
   const moved = [...new Set(waiting.map((a) => a.agentId))].map((id) => `${id}:${agents[id]?.status}:${agents[id]?.status_changed_at}`).join(" ");
   useEffect(() => {
@@ -29,16 +29,16 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
         for (const a of waiting) {
           const answer = a.agentId === id ? withoutActions(answerTo(log.entries, a) ?? "").trim() : "";
           if (!answer) continue;
-          setAsks((list) => list.map((x) => (x.at === a.at ? { ...x, answer } : x)));
+          setAsks((list) => list.map((x) => (x.at === a.at ? { ...x, answer, answeredAt: Date.now() } : x)));
           say.current({ ...a, answer });
         }
       }
     };
     void read();
-    const t = setTimeout(() => void read(), 4000);
+    const again = [4_000, 20_000, 90_000].map((ms) => setTimeout(() => void read(), ms));
     return () => {
       live = false;
-      clearTimeout(t);
+      again.forEach(clearTimeout);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moved, waiting.length]);

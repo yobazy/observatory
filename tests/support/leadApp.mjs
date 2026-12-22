@@ -14,7 +14,7 @@ process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 writeFileSync(
   join(dir, 'entry.ts'),
   [
-    ['leadRunner', 'useLeadRunner, setLeadLevel, answerLeadAsk, startProjectLead'],
+    ['leadRunner', 'useLeadRunner, setLeadLevel, answerLeadAsk, startProjectLead, startTopLead'],
     ['leadCalls', 'useLeadCallRunner, noteReply'],
     ['store', 'getState, setState'],
     ['client', 'handle'],

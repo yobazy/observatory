@@ -88,7 +88,6 @@ export function LeadPrompt({ lead, agent, ask, waits }: { lead: LeadEntry; agent
     setAnswering(true);
     try {
       await answer(agent, q, c);
-      flash(`Answered ${lead.title}: ${c.label}`);
       // A choice that opens a line to type on is finished in the terminal.
       if (c.typed) openLeadTerminal(agent.id);
     } catch (err) {

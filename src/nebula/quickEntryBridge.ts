@@ -94,6 +94,7 @@ export function quickTargets(): QuickTargets {
     assistant: assistantAgent()?.name ?? null,
     away: where.state === "away" ? where.machine : null,
     lead: !!topLeadAgent(),
+    starting: where.state === "none" && (s.prefs.assistantOn === true || !!s.prefs.assistantHome),
     fallback: fallbackProject({ selected: s.selectedProject, lastQuick, projects }),
     world: intentWorld(s),
   };

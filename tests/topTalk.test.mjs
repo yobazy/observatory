@@ -1,39 +1,69 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { notLanded, openCount, talkOf } from '../src/nebula/topTalk.ts';
+import { answerFor, notLanded, openCount, replyIn, talkOf } from '../src/nebula/topTalk.ts';
 
 const S = 1_000_000;
 const NOW = (S + 100) * 1000;
 const log = (...rows) => rows.map(([kind, text, at], n) => ({ n, kind, text, at: at ?? S + n }));
 const ASK = 'Two things.\n\n**Needs you**\n1. Ship?  A Today · B Monday\n2. Email them?  A Yes · B No';
 const none = new Set();
+const START = 'You are the top lead (/home/me). Notes follow.';
 
 test("a routine update doesn't end the decisions you haven't answered; your answer does", () => {
-  const e = log(['you', 'start'], ['you', 'what next?'], ['claude', ASK], ['you', '[observatory] leads: none running'], ['claude', 'Noted.']);
+  const e = log(['you', START], ['you', 'what next?'], ['claude', ASK], ['you', '[observatory] leads: none running'], ['claude', 'Noted.']);
   assert.deepEqual(talkOf(e).map((x) => x.n), [1, 2]);
-  assert.equal(openCount(e, none, true, NOW), 2);
+  assert.equal(openCount(e, none, NOW), 2);
   const answered = [...e, { n: 5, kind: 'you', text: '1 A, 2 B', at: S + 6 }, { n: 6, kind: 'claude', text: 'On it.', at: S + 7 }];
-  assert.equal(openCount(answered, none, true, NOW), 0);
+  assert.equal(openCount(answered, none, NOW), 0);
 });
 
 test('a decision left behind still counts until it is put away or three days old', () => {
-  const e = log(['you', 'start'], ['claude', ASK], ['you', '1 A'], ['claude', 'Shipping.']);
-  assert.equal(openCount(e, none, true, NOW), 1);
-  assert.equal(openCount(e, new Set([1]), true, NOW), 0);
-  assert.equal(openCount(e, none, true, NOW + 4 * 86400e3), 0);
+  const e = log(['you', START], ['claude', ASK], ['you', '1 A'], ['claude', 'Shipping.']);
+  assert.equal(openCount(e, none, NOW), 1);
+  assert.equal(openCount(e, new Set([1]), NOW), 0);
+  assert.equal(openCount(e, none, NOW + 4 * 86400e3), 0);
 });
 
 test("what it told another thread isn't to you", () => {
-  const e = log(['you', 'start'], ['you', '\n[question from session "Fix login"]\nWhich port?\n\nAnswer concisely; your reply is returned to the asking session.'], ['claude', 'Which one?\n\n1. Port?  A 80 · B 81']);
+  const e = log(['you', START], ['you', '\n[question from session "Fix login"]\nWhich port?\n\nAnswer concisely; your reply is returned to the asking session.'], ['claude', 'Which one?\n\n1. Port?  A 80 · B 81']);
   assert.deepEqual(talkOf(e), []);
-  assert.equal(openCount(e, none, true, NOW), 0);
+  assert.equal(openCount(e, none, NOW), 0);
 });
 
 test('what you sent shows until the log has it: under held lines, clipped, or in a session that started over', () => {
   const long = 'x'.repeat(9_000);
   const mine = (text, after = 1) => ({ text, after, at: S * 1000 });
-  const e = log(['you', 'start'], ['you', 'ok', S - 900], ['you', 'hello\n\n[observatory] leads: none running', S + 2], ['you', long.slice(0, 8_000), S + 3]);
+  const e = log(['you', START], ['you', 'ok', S - 900], ['you', 'hello\n\n[observatory] leads: none running', S + 2], ['you', long.slice(0, 8_000), S + 3]);
   assert.deepEqual(notLanded([mine('hello'), mine(long), mine('ok')], e).map((m) => m.text), ['ok']);
   assert.deepEqual(notLanded([mine('again', 40)], log(['you', 'again', S + 1])), []);
   assert.equal(notLanded([mine('hello')], undefined).length, 1);
+});
+
+test('an answer sent after another message still closes its decisions', () => {
+  const e = log(['you', START], ['claude', ASK], ['you', 'how much did storefront cost?'], ['claude', 'About $4.'], ['you', '1 A, 2 B'], ['claude', 'On it.']);
+  assert.equal(openCount(e.slice(0, 4), none, NOW), 2);
+  assert.equal(openCount(e, none, NOW), 0);
+});
+
+test('a second card before you answer the first leaves both open, and a question in words waits through an update', () => {
+  const e = log(['you', START], ['claude', ASK], ['you', '[observatory] that check did not run'], ['claude', 'Another.\n\n**Needs you**\n1. Rename the repo?  A Yes · B No']);
+  assert.equal(openCount(e, none, NOW), 3);
+  const words = log(['you', START], ['claude', 'ASK_USER: which port?'], ['you', '[observatory] leads: none running'], ['claude', 'Noted.']);
+  assert.equal(openCount(words, none, NOW), 1);
+});
+
+test("the row shows what it last said to you, and /clear's first message is yours", () => {
+  const e = log(['you', 'morning'], ['claude', 'Hello.'], ['you', '[question from session "Fix login"]\nWhich port?\n\nAnswer concisely; your reply is returned to the asking session.'], ['claude', 'Use 80.']);
+  assert.equal(replyIn(e).text, 'Hello.');
+  assert.deepEqual(talkOf(e).map((x) => x.n), [0, 1]);
+});
+
+test('changing your mind on an earlier decision replaces the answer in the box', () => {
+  const about = 'About your reply that starts "Two things.": ';
+  let d = answerFor('only EU', 'Two things.', 1, 'A');
+  assert.equal(d, `only EU\n${about}1 A`);
+  d = answerFor(d, 'Two things.', 1, 'B');
+  d = answerFor(d, 'Two things.', 2, 'B');
+  assert.equal(d, `only EU\n${about}1 B\n${about}2 B`);
+  assert.equal(answerFor(d, 'Two things.', 2, 'B'), `only EU\n${about}1 B`);
 });

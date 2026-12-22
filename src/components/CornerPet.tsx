@@ -17,12 +17,12 @@ import { readLog } from "../nebula/leadCalls";
 import { petOf } from "../nebula/leadChat";
 import { boardNow, openThread } from "../nebula/miniBoardBridge";
 import type { BoardCard, Lane } from "../nebula/miniBoard";
-import type { Asked } from "../nebula/petAsks";
+import { picksFor, talkingWith, type Asked } from "../nebula/petAsks";
 import { chatPreview } from "../nebula/projectChat";
 import { assistantAgent, quickTargets, TOP_LEAD, topLeadAgent, type QuickApp } from "../nebula/quickEntryBridge";
 import { useReducedMotion } from "../nebula/reducedMotion";
 import type { Picked } from "../nebula/startModel";
-import { useAppState } from "../nebula/store";
+import { openSettings, useAppState } from "../nebula/store";
 import type { Agent, AgentKind } from "../nebula/types";
 import { usePetAsks } from "../nebula/usePetAsks";
 import { paletteOf, PixelSprite } from "./Pet";
@@ -134,8 +134,9 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
   const state = useAppState();
   const board = useMemo(() => boardNow(), [state.agents, state.worktrees, state.projects]);
   const targets = useMemo(() => quickTargets(), [state.agents, state.worktrees, state.projects, state.prefs, state.hubs, state.selectedProject]);
-  // While its last answer is on show, what you say next is to it.
-  const talking = !!targets.assistant && asks.some((a) => a.answer);
+  // Just after an answer, what you say next is to who gave it.
+  const from = talkingWith(asks);
+  const talking = !from ? null : from === topLeadAgent()?.id ? "lead" : targets.assistant ? "assistant" : null;
   const [text, setText] = useState(() => kept(DRAFT_KEY));
   const [target, setTarget] = useState<PetTarget | null>(null);
   const [byHand, setByHand] = useState<(Picked & { kind: AgentKind }) | null>(null);
@@ -183,25 +184,27 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
     keep(DRAFT_KEY, next);
   };
 
-  const send = async (given?: string) => {
-    const words = (given ?? text).trim();
-    const to: PetRoute = given ? petRoute(given, targets, { to: "assistant" }, codex) : route;
-    if (busy || to.to === "nothing" || to.to === "away") return;
+  // `on`: picks on an answer here, for the thread that gave it.
+  const send = async (on?: { asked: Asked; picks: string; about: string }) => {
+    const to: PetRoute = !on ? route : on.asked.agentId === topLeadAgent()?.id ? { to: "lead", text: on.picks } : { to: "assistant", text: on.picks };
+    if (busy || to.to === "nothing" || to.to === "away" || to.to === "nobody") return;
     setBusy(true);
     // Its place in the log is read before it's sent: a quick answer can be
     // there before the send comes back.
     const who = to.to === "assistant" ? answers?.agent : to.to === "lead" ? topLeadAgent() : null;
     const log = who ? await readLog(who).catch(() => null) : null;
-    const asked = who ? { agentId: who.id, text: words, at: Date.now(), after: log?.entries[log.entries.length - 1]?.n ?? -1 } : null;
+    const words = on ? picksFor(log?.entries ?? [], on.asked, on.picks) : text.trim();
+    if (on && "text" in to) to.text = words;
+    const asked = who ? { agentId: who.id, text: words, at: Date.now(), after: log?.entries[log.entries.length - 1]?.n ?? -1, ...(on ? { about: on.about } : {}) } : null;
     const r = await petSend(to, words, launch as SaidLaunch | undefined, app);
     setBusy(false);
     if (r.ok) {
       if (asked) onAsk(asked);
-      if (!given) type("");
+      if (!on) type("");
       setTarget(null);
       setByHand(null);
     }
-    if (route.to === "palette" || (route.to === "do" && r.ok)) onClose();
+    if (to.to === "palette" || (to.to === "do" && r.ok)) onClose();
     // What it asked shows over the box, with how that's going.
     if (r.note && !(r.ok && asked)) onSaid(r.note, r.ok, r.agentId);
     box.current?.focus();
@@ -249,7 +252,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
       {asks.length > 0 && (
         <div className="cpet-talks">
           {asks.map((a) => (
-            <PetTalk key={a.at} asked={a} name={a.agentId === state.prefs.topLead?.agentId ? "The top lead" : "The assistant"} onAnswer={(words) => void send(words)} onOpen={onClose} onDrop={() => onDrop(a.at)} />
+            <PetTalk key={a.at} asked={a} lead={a.agentId === state.prefs.topLead?.agentId} busy={busy} onAnswer={(picks, about) => void send({ asked: a, picks, about })} onOpen={onClose} onDrop={() => onDrop(a.at)} />
           ))}
         </div>
       )}
@@ -295,7 +298,12 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
               <StartModel kind={kind} settings={settings} picked={launch ?? {}} onPick={(p) => setByHand({ ...p, kind })} disabled={busy} />
             </span>
           )}
-          <button type="submit" className="btn btn-primary" disabled={busy || route.to === "nothing" || route.to === "away"}>
+          {(route.to === "nobody" || route.to === "away") && (
+            <button type="button" className="btn" onClick={() => (onClose(), openSettings({ tab: "Assistant", row: "assistant-home" }))}>
+              {route.to === "away" || targets.starting ? "Its settings" : "Turn it on"}
+            </button>
+          )}
+          <button type="submit" className="btn btn-primary" disabled={busy || route.to === "nothing" || route.to === "away" || route.to === "nobody"}>
             Send
           </button>
         </div>
@@ -347,6 +355,18 @@ export function CornerPet<C>({ app }: { app: QuickApp<C> }) {
   const onSaid = useCallback((note: string, ok: boolean, agentId?: string | null) => {
     setSay({ note, ok, ...(agentId ? { open: () => (setOpen(false), openThread(agentId)) } : {}) });
   }, []);
+
+  // ⇧⌘P, from anywhere.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!e.metaKey || !e.shiftKey || e.altKey || e.code !== "KeyP") return;
+      e.preventDefault();
+      if (shown.current) close();
+      else setOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close]);
 
   const down = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
@@ -404,7 +424,7 @@ export function CornerPet<C>({ app }: { app: QuickApp<C> }) {
         style={{ width: YARD * PX, height: 18 * PX }}
         aria-label={`Your pet. ${label}.`}
         aria-expanded={open}
-        title={`${label}. Click to tell your pet something.`}
+        title={`${label}. Click, or ⇧⌘P, to tell your pet something.`}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}

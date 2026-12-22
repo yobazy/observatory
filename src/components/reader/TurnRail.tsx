@@ -1,6 +1,7 @@
 // The rail of your messages down the side of the Read view.
 import { useEffect, useRef, useState } from "react";
-import { readCard, type turnsOf } from "../../nebula/replycard";
+import type { turnsOf } from "../../nebula/replyPassage";
+import { readCard } from "../../nebula/replycard";
 import { withoutAdded } from "../../nebula/addedLines";
 import { plainPreview } from "../../nebula/readerTurns";
 import type { Entry } from "../../nebula/transcript";

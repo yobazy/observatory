@@ -160,6 +160,8 @@ export interface QuickTargets {
   away?: string | null;
   /** The top lead runs too, and can be asked by name (the pet). */
   lead?: boolean;
+  /** The assistant is on but hasn't come up yet. */
+  starting?: boolean;
   /** Where a message to the assistant starts a task when none runs: the last project used. */
   fallback: string | null;
   /** What commands are read against (intentWorld.ts, as ⌘K builds it); none
