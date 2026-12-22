@@ -121,10 +121,8 @@ const same = (a: string, b: string) => hotkeyLabel(a).toLowerCase() === hotkeyLa
 
 /** The system-wide hotkeys Settings ask for: quick capture (a New task in
  *  the main window) and Quick entry. One that's off isn't there; when both
- *  are the same keys, Quick entry has them. None while Settings records one:
- *  the keys pressed are for it, and a registered hotkey never reaches it. */
-export function wantedHotkeys(p: { quickCapture: string; quickEntry: string; recording?: boolean }): Binding[] {
-  if (p.recording) return [];
+ *  are the same keys, Quick entry has them. */
+export function wantedHotkeys(p: { quickCapture: string; quickEntry: string }): Binding[] {
   const out: Binding[] = [];
   if (p.quickEntry !== "off") out.push({ key: p.quickEntry, action: "entry" });
   if (p.quickCapture !== "off" && !out.some((b) => same(b.key, p.quickCapture))) out.push({ key: p.quickCapture, action: "capture" });

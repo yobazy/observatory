@@ -133,7 +133,8 @@ function hotkeys<T>(fn: (gs: GlobalShortcut) => Promise<T>): Promise<T> {
   return next;
 }
 
-/** Settings is recording a hotkey: none is registered until it's done. */
+/** Settings is recording a hotkey: none is registered until it's done, since
+ *  the keys pressed are for it and a registered hotkey never reaches it. */
 let recording = false;
 export function recordingHotkey(on: boolean) {
   recording = on;
@@ -142,14 +143,14 @@ export function recordingHotkey(on: boolean) {
 
 /** Register what's wanted as of now, not as of a render that may be behind. */
 function syncHotkeys() {
-  if (!isPreview()) applyHotkeys(JSON.parse(wantedNow()) as Binding[]);
+  if (!isPreview()) applyHotkeys(recording ? [] : (JSON.parse(wantedNow()) as Binding[]));
 }
 
 /** The hotkeys Settings ask for, as one string: only they matter here, so
  *  select them rather than re-render on every store write. */
 function wantedNow(): string {
   const p = getState().prefs;
-  return JSON.stringify(wantedHotkeys({ quickCapture: quickCaptureKey(), quickEntry: p.quickEntry ?? QUICK_ENTRY_DEFAULT, recording }));
+  return JSON.stringify(wantedHotkeys({ quickCapture: quickCaptureKey(), quickEntry: p.quickEntry ?? QUICK_ENTRY_DEFAULT }));
 }
 function useWantedHotkeys(): string {
   return useSyncExternalStore(subscribe, wantedNow);
