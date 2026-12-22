@@ -16,6 +16,10 @@ export function promptKeys(kind: AgentKind | undefined, text: string): string {
   return kind === "codex" || text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text;
 }
 
+/** The key presses that stop `kind`'s turn: Esc, and OpenCode asks for it
+ *  twice ("esc again to interrupt"). */
+export const stopKeys = (kind: AgentKind): string[] => (kind === "open_code" ? ["\x1b", "\x1b"] : ["\x1b"]);
+
 /** The line's text, or null when it can't be told from the keys. */
 const lines = new Map<string, string | null>();
 

@@ -156,7 +156,9 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const hue = useProjectHue(hostId, wt?.project_id);
   const tint = mineTint(hue);
   // Round 1: what its terminal shows while it works, so there's no need to peek.
-  const live = useMemo(() => (agent?.status === "running" && screen ? readLive(screen) : null), [agent?.status, screen]);
+  // Not OpenCode's: it draws the whole screen, with no last line to tell.
+  const printed = agent?.status === "running" && agent.kind !== "open_code";
+  const live = useMemo(() => (printed && screen ? readLive(screen) : null), [printed, screen]);
   // Its printed line seen once per visit, however often the live line comes
   // and goes (it waits on you, works again, its transcript arrives).
   const liveSeen = useRef(false);

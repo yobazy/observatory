@@ -52,7 +52,7 @@ export async function answer(agent: Agent, q: Question, choice: Choice, opts: { 
   // The fresh copy, since a row choice's arrow keys count from wherever the
   // mark is now.
   const same =
-    now && now.prompt === q.prompt && now.choices.find((c) => c.key === choice.key && c.label === choice.label);
+    now && now.prompt === q.prompt && now.about === q.about && now.choices.find((c) => c.key === choice.key && c.label === choice.label);
   if (!same) throw new Error(`${agent.name} isn't asking that any more`);
   await sendChoice({ Agent: agent.id }, same);
   if (!same.stays) promptAnswered(agent);
@@ -60,9 +60,11 @@ export async function answer(agent: Agent, q: Question, choice: Choice, opts: { 
 
 /** Type what picks a choice: its key, or its arrow keys and Enter one at a
  *  time, so the CLI reads each as its own press. */
-export async function sendChoice(ref: SessionRef, choice: Choice): Promise<void> {
-  if (!choice.keys) return sendInput(ref, choice.key);
-  for (const [n, k] of choice.keys.entries()) {
+export const sendChoice = (ref: SessionRef, choice: Choice): Promise<void> => pressKeys(ref, choice.keys ?? [choice.key]);
+
+/** Keys one at a time, each as its own press. */
+export async function pressKeys(ref: SessionRef, keys: string[]): Promise<void> {
+  for (const [n, k] of keys.entries()) {
     if (n) await new Promise((r) => setTimeout(r, 60));
     await sendInput(ref, k);
   }
