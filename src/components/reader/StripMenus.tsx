@@ -151,6 +151,8 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
 export function StripMenu(p: {
   /** Open under where it was opened from, not over it (New task's run line). */
   below?: boolean;
+  /** Over a marked moment's card, which sits above the app's own menus. */
+  over?: boolean;
   at: DOMRect;
   title: string;
   sub: string | null;
@@ -308,7 +310,7 @@ export function StripMenu(p: {
   return createPortal(
     <div
       ref={el}
-      className="menu strip-menu"
+      className={`menu strip-menu${p.over ? " is-over" : ""}`}
       role="menu"
       aria-label={p.title}
       tabIndex={-1}
