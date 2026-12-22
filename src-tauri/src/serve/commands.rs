@@ -337,6 +337,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "record")?,
         )
         .await),
+        // What a lead's REPORT handed over, sent by its machine itself.
+        "traffic_write" => res(crate::traffic::traffic_write(
+            arg(a, "from")?,
+            arg(a, "to")?,
+            arg(a, "kind")?,
+            arg(a, "text")?,
+        )),
         "write_desktop_prefs" => res(settings::write_desktop_prefs(
             arg(a, "prefs")?,
             arg(a, "removed")?,

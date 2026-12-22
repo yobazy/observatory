@@ -436,13 +436,12 @@ export function setLeadLevel(projectId: string, lead: CardLead, level: LeadLevel
   const { acts: _was, ...rest } = lead;
   const next = { ...rest, level };
   saveLead(projectId, next);
-  if (leadState(lead, getState().agents) !== "running") return;
   const id = lead.agentId;
-  // What it said before now isn't acted on, in a turn under way too.
+  // Noted for one that's stopped too: it goes by it once it's back. What it said before now isn't acted on, in a turn under way too.
   const at = Math.max(Date.now(), (leadActs().levels[id]?.at ?? 0) + 1);
   updateLeadActs((x) => ({ levelAt: { ...x.levelAt, [id]: Math.floor(Date.now() / 1000) }, levels: { ...x.levels, [id]: { level, at } } }));
   void syncActs(id).catch(() => {});
-  void tell(id, [levelLine(level, lead.maxTasks ?? DEFAULT_MAX_TASKS)]);
+  if (leadState(lead, getState().agents) === "running") void tell(id, [levelLine(level, lead.maxTasks ?? DEFAULT_MAX_TASKS)]);
   void import("./leadHandNote").then((m) => m.tellLevel(projectId));
 }
 

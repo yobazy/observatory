@@ -48,9 +48,15 @@ pub struct State {
     why: Option<String>,
 }
 
-fn state_at(dir: &Path, key: &str, name: String, now: i64) -> Result<State, String> {
-    let on = !store::read(&store::path(dir, key))?.off;
-    let g = store::going(dir, key);
+fn state_at(dir: &Path, key: &str, name: String, now: i64) -> State {
+    let kept = store::read(&store::path(dir, key));
+    let mut g = store::going(dir, key);
+    if let Err(e) = &kept {
+        // Nothing acts by it until the switch is set again.
+        g.why = Some(e.clone());
+        g.at = now;
+    }
+    let on = !kept.is_ok_and(|s| s.off);
     // A clock put back since counts as long ago.
     let fresh = |at: i64| (now - at).abs() < FRESH_MS;
     let running = g.why.is_none() && g.seen.is_some_and(fresh);
@@ -61,7 +67,7 @@ fn state_at(dir: &Path, key: &str, name: String, now: i64) -> Result<State, Stri
         _ if fresh(g.at) => Some("it's just starting".into()),
         _ => Some("its server isn't running".into()),
     };
-    Ok(State {
+    State {
         name,
         on,
         running,
@@ -70,20 +76,25 @@ fn state_at(dir: &Path, key: &str, name: String, now: i64) -> Result<State, Stri
         since: g.since,
         seen: g.seen,
         why: why.filter(|_| on),
-    })
+    }
 }
 
 /// `lead` only says which machine to ask (remoteRoute.ts).
 #[tauri::command]
 pub fn lead_hand_state(lead: Option<String>) -> Result<State, String> {
     let _ = lead;
-    state_at(&dir(), &key(), crate::serve::machines::here(), now())
+    Ok(state_at(
+        &dir(),
+        &key(),
+        crate::serve::machines::here(),
+        now(),
+    ))
 }
 
 /// Turn it on or off for this machine.
 #[tauri::command]
 pub fn lead_hand_set(on: bool) -> Result<State, String> {
-    store::change(&store::path(&dir(), &key()), |s| s.off = !on)?;
+    store::switch(&store::path(&dir(), &key()), on)?;
     lead_hand_state(None)
 }
 

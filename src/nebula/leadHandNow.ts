@@ -8,6 +8,8 @@ export interface HandNow {
   /** Read what the apps said again: asked before each thing done for a lead,
    *  so a lower level or your own words count at once. Throws when it can't. */
   refresh: () => Promise<void>;
+  /** Whether it's switched on: off, it finishes what it began and starts nothing. */
+  on: () => boolean;
   /** Words of yours for a lead wait in an app. */
   words: (leadId: string) => boolean;
   /** The projects it acts in. Nothing is asked of git or GitHub about others. */

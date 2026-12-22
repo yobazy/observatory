@@ -109,8 +109,20 @@ pub fn change(path: &Path, f: impl FnOnce(&mut Store)) -> Result<(), String> {
         if text.len() > MOST {
             return Err("that's more than the apps have to say".into());
         }
-        put(path, &text).map_err(|e| format!("Couldn't write {}: {e}", path.display()))
+        crate::lead_record::put(path, &text)
+            .map_err(|e| format!("Couldn't write {}: {e}", path.display()))
     })
+}
+
+/// The switch, as you set it. A file that can't be made out is begun again:
+/// your word on it is the newest there is, and the apps say theirs again.
+pub fn switch(path: &Path, on: bool) -> Result<(), String> {
+    if read(path).is_err() {
+        lease::exclusive(&path.with_extension("json.lock"), || {
+            crate::lead_record::put(path, b"{}").map_err(|e| e.to_string())
+        })?;
+    }
+    change(path, |s| s.off = !on)
 }
 
 pub fn going(dir: &Path, key: &str) -> Going {

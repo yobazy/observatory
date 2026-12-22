@@ -280,12 +280,14 @@ impl Keeper {
                 true
             }
         };
+        // The clock was put back: no wait is that long.
+        self.next = self.next.min(now + MOST_WAIT_MS);
         let mut silent = None;
         let mut beat = None;
         if let Some(r) = &mut self.running {
             let h = r.heard.lock().map(|h| (h.at, h.beat.clone()));
             if let Ok((at, b)) = h {
-                if now - at > SILENT_MS {
+                if (now - at).abs() > SILENT_MS {
                     silent = Some("they stopped answering".to_string());
                 }
                 beat = b;
@@ -306,6 +308,14 @@ impl Keeper {
                 // Alive, but it only says so while it has nebula's threads.
                 self.going.why = ((now - at).abs() >= store::FRESH_MS)
                     .then(|| "it can't reach nebula there".into());
+            }
+            // Asking for things, but it never got as far as nebula's threads.
+            else if self
+                .running
+                .as_ref()
+                .is_some_and(|r| (now - r.started).abs() >= store::FRESH_MS)
+            {
+                self.going.why = Some("it can't reach nebula there".into());
             }
         } else if !off && now >= self.next {
             match start(&self.dir, &self.key, &self.rules, &self.path) {

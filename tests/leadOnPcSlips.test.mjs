@@ -218,3 +218,68 @@ test('nudges typed at the same moment are each counted, and the sixth is refused
   assert.equal(new Set(went.map((n) => n.at)).size, went.length);
   assert.deepEqual([went.length + refused, refused > 0], [8, true]);
 });
+
+for (const gone of ['stopped', 'its machine out of sight']) test(`a level lowered while the lead is ${gone} stays lowered`, async () => {
+  const gh = github(12);
+  const serve = pcServe();
+  const a = await start({ serve, worktrees: FIX, agents: fixer(), github: gh });
+  const pc = await start({ beside: a, hand: true, storage: new Map(), worktrees: FIX, agents: fixer(), github: gh });
+  await pc.later(56_000);
+  // The user picks 4 (Run it), as from the card.
+  a.m.setLeadLevel('p', a.m.allCards().p.lead, 4);
+  for (let i = 0; i < 4; i++) { await a.later(11_000); await pc.later(6_000); }
+  const L = a.m.getState().agents.L;
+  if (gone === 'stopped') a.put('L', { archived: true });
+  else a.m.setState((s) => { const { L: _, ...agents } = s.agents; return { agents }; });
+  a.m.setLeadLevel('p', a.m.allCards().p.lead, 1);
+  assert.equal(a.m.allCards().p.lead.level, 1);
+  // back again
+  a.m.setState((s) => ({ agents: { ...s.agents, L: { ...L, archived: false } } }));
+  for (let i = 0; i < 6; i++) { await a.later(11_000); await pc.later(6_000); }
+  pc.works();
+  pc.time.t = Math.floor(Date.now() / 1000) + 100;
+  pc.says('MERGE #12: green');
+  await pc.rests(); await a.rests(); await settled(); await pc.later(56_000); await a.later(56_000);
+  assert.deepEqual([a.m.allCards().p.lead.level, gh.asked], [1, []]);
+});
+
+for (const off of [false, true]) test(`a pending task held by its project's budget stays held, switched off: ${off}`, async () => {
+  const n = nebula();
+  const serve = pcServe();
+  const a = await start({ serve, daemon: n.daemon, state: { prefs: { dispatchCap: 1 } } });
+  a.m.saveCard('p', { ...a.m.allCards().p, dailyBudget: 1 });
+  await settled(); await a.m.tellHands();
+  const pc = await copy(n, { beside: a, hand: true, storage: new Map() });
+  a.dies();
+  const usage = (cost) => ({ sources: [], files: 1, buckets: [{ source: 'claude', session: 'zz', cwd: '/r', model: 'claude-opus-5', hour: Math.floor(Date.now() / 3_600_000) * 3600, input: 1, output: 1, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0, recordedCost: cost }] });
+  pc.m.setState({ usage: usage(0.1) });
+  await pc.later(56_000);
+  pc.says('START one: first.\nSTART two: second.');
+  await pc.rests();
+  await passes(pc);
+  pc.m.setState({ usage: usage(50) });
+  pc.put('t1', { status: 'finished', status_changed_at: Date.now(), archived: true });
+  await passes(pc, 8);
+  const held = n.made.length;
+  if (off) serve.on = false;
+  await passes(pc, 12);
+  assert.equal(n.made.length, held);
+  if (off) assert.equal(serve.beat.left, 0);
+});
+
+test('a serve that never learns what was spent starts nothing under a budget, and says so once', async () => {
+  const n = nebula();
+  const a = await start({ serve: pcServe(), daemon: n.daemon });
+  a.m.saveCard('p', { ...a.m.allCards().p, dailyBudget: 1 });
+  await settled();
+  await a.m.tellHands();
+  const pc = await copy(n, { beside: a, hand: true, storage: new Map() });
+  a.dies();
+  await pc.later(GONE);
+  pc.m.setState({ usage: null });
+  pc.says('START one: first.');
+  await pc.rests();
+  await passes(pc, 90);
+  assert.equal(n.made.length, 0);
+  assert.equal(count(typed(pc) + pc.record().held.join('\n'), "can't add up what's been spent"), 1);
+});

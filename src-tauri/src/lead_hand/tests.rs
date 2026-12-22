@@ -48,14 +48,19 @@ fn an_apps_word_is_kept_as_it_said_it_in_place_of_its_last() {
 fn a_file_that_cant_be_made_out_turns_nothing_on() {
     let dir = Dir::new("t2");
     std::fs::write(store::path(dir.path(), "k"), "{").unwrap();
-    assert!(state_at(dir.path(), "k", "pc".into(), NOW).is_err());
-    assert!(store::change(&store::path(dir.path(), "k"), |s| s.off = false).is_err());
+    let file = store::path(dir.path(), "k");
+    let shown = state_at(dir.path(), "k", "pc".into(), NOW);
+    assert!(!shown.running && shown.why.unwrap().contains("can't be made out"));
+    assert!(store::change(&file, |s| s.off = false).is_err());
+    // Setting the switch puts it right.
+    store::switch(&file, false).unwrap();
+    assert!(store::read(&file).unwrap().off);
 }
 
 #[test]
 fn it_acts_only_while_its_rules_are_heard_from() {
     let dir = Dir::new("t3");
-    let state = |now| state_at(dir.path(), "k", "pc".into(), now).unwrap();
+    let state = |now| state_at(dir.path(), "k", "pc".into(), now);
     let none = state(NOW);
     assert!(none.on && !none.running);
     assert_eq!(none.why.as_deref(), Some("its server isn't running"));

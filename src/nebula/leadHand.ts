@@ -101,15 +101,16 @@ function whole(o: Record<string, unknown>): ProjectCard {
 
 /** What this app tells of its leads, with the time each thing changed:
  *  `known` is what it told last, and what to keep for the next time.
- *  `levels`: when each lead's level was picked, where that's known (ms). */
-export function noteLeads(cards: Record<string, ProjectCard>, known: Known, now: number, levels: Record<string, { at: number }> = {}): { leads: LeadNote[]; known: Known } {
+ *  `levels`: when each lead's level was picked, where that's known (ms).
+ *  `first`: it never looked before, so a card may be older than others' word. */
+export function noteLeads(cards: Record<string, ProjectCard>, known: Known, now: number, levels: Record<string, { at: number }> = {}, first = !Object.keys(known).length): { leads: LeadNote[]; known: Known } {
   const leads: LeadNote[] = [];
   const next: Known = {};
   for (const projectId of new Set([...Object.keys(cards), ...Object.keys(known)])) {
     const card = cards[projectId];
     const was = known[projectId];
     if (card?.lead) {
-      const fields = stamp(flat(card), was && (was.gone === undefined ? was.fields : {}), now);
+      const fields = stamp(flat(card), was && was.gone === undefined ? was.fields : was || !first ? {} : undefined, now);
       const ats = times(fields);
       const picked = levels[card.lead.agentId]?.at;
       if (picked) ats["lead.level"] = picked;

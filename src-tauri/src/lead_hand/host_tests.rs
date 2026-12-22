@@ -4,6 +4,8 @@
 use super::super::tests::Dir;
 use super::*;
 
+const NOW: i64 = 1_800_000_000_000;
+
 const RULES_OK: &str = r#"
 import { createInterface } from 'node:readline';
 const say = (id, cmd, args = {}) => process.stdout.write(JSON.stringify({ id, cmd, args }) + '\n');
@@ -63,6 +65,24 @@ async fn rules_that_end_are_started_again_after_a_wait() {
     assert!(k.running.is_none());
     k.tick(next);
     assert!(k.running.is_some());
+}
+
+#[test]
+fn a_clock_put_back_doesnt_hold_up_the_next_start() {
+    let dir = Dir::new("h6");
+    let mut k = keeper(dir.path(), "");
+    k.next = NOW + 3_600_000;
+    k.tick(NOW);
+    assert_eq!(k.next, NOW + MOST_WAIT_MS);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rules_that_never_reach_nebula_say_so() {
+    let dir = Dir::new("h7");
+    let mut k = keeper(dir.path(), "setInterval(() => {}, 1000)");
+    until(&mut k, |k| k.running.is_some()).await;
+    k.tick(now() + store::FRESH_MS);
+    assert_eq!(k.going.why.as_deref(), Some("it can't reach nebula there"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

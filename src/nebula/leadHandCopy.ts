@@ -47,6 +47,8 @@ function atLevel(card: ProjectCard, at: number): ProjectCard {
   return l && l.at > at ? { ...card, lead: { ...card.lead!, level: l.level } } : card;
 }
 
+const waiting = () => allBatches().flatMap((b) => b.tasks).filter((t) => t.state === "pending" || t.state === "launching");
+
 /** The leads here now, as cards the rules read as an app's own. */
 function apply() {
   const s = getState();
@@ -55,6 +57,8 @@ function apply() {
   if (JSON.stringify(prefs) !== JSON.stringify(s.prefs)) setState({ prefs });
   const leads = got.on ? leadsFrom(got.notes, s.agents) : {};
   const cards = Object.fromEntries(Object.entries(leads).flatMap(([id, l]) => (s.projects[id] && l.card.lead!.agentId !== prefs.topLead?.agentId ? [[id, atLevel(l.card, l.levelAt)]] : [])));
+  // A lead that's gone, or left to the apps: its project's limits still hold for what waits to start.
+  for (const t of waiting()) if (t.projectId && !cards[t.projectId] && allCards()[t.projectId]) cards[t.projectId] = { ...allCards()[t.projectId], lead: undefined };
   const json = JSON.stringify({ cards });
   if (localStorage.getItem("observatory.cards") !== json) {
     const before = Object.values(allCards()).flatMap((c) => (c.lead ? [c.lead.agentId] : []));
@@ -76,7 +80,8 @@ async function beat() {
   // One that can't reach nebula acts for nobody, so it doesn't say it does.
   if (!s.loaded || s.link.state !== "connected" || !got) return;
   const leads = Object.values(allCards()).flatMap((c) => (c.lead ? [{ id: c.lead.agentId, level: levelOf(c.lead) }] : []));
-  const starting = allBatches().flatMap((b) => b.tasks).filter((t) => t.state === "pending" || t.state === "launching").length;
+  // Off, it starts no more of them.
+  const starting = waiting().filter((t) => got!.on || t.state === "launching").length;
   // Switched off, it's only stopped once none of this is left (lead_hand/host.rs).
   const left = Object.values(s.queue).reduce((n, q) => n + q.length, starting + underWay() + laterUnderWay() + tellingNow());
   await invoke("lead_hand_beat", { beat: { leads, left } });
@@ -91,6 +96,7 @@ export async function startHand(): Promise<void> {
     },
     refresh,
     projects: () => new Set(Object.keys(allCards())),
+    on: () => !!got?.on,
     words: (leadId) => !got || wordsWaiting(got.notes, leadId, Date.now()),
     holds: (agentId) => new Set(got?.holds.filter((h) => h.agent === agentId).map((h) => h.why)),
   });

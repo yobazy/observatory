@@ -152,3 +152,9 @@ test('two apps that each changed something of a card: both changes hold', () => 
   const got = leadsFrom([{ client: 'a', at: NOW, leads: a2.leads }, { client: 'b', at: NOW, leads: b2.leads }], agents).p.card;
   assert.deepEqual([got.lead.level, got.dailyBudget], [2, 3]);
 });
+
+test('a lead started where an app has looked before counts from then; one on its first look may be old', () => {
+  const later = noteLeads({ p: card(4) }, {}, NOW, {}, false);
+  assert.equal(later.leads[0].at, NOW);
+  assert.equal(noteLeads({ p: card(4) }, {}, NOW).leads[0].at, 0);
+});

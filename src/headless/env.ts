@@ -57,14 +57,17 @@ function kept(): Record<string, string> {
 }
 const store = new Map(Object.entries(kept()));
 // Written before going on: what's about to be done may count on it.
+let unsaved = false;
 function save() {
+  unsaved = true;
   writeFileSync(`${file}.tmp`, JSON.stringify(Object.fromEntries(store)), { mode: 0o600 });
   renameSync(`${file}.tmp`, file);
+  unsaved = false;
 }
 const localStorage = {
   getItem: (k: string) => store.get(k) ?? null,
   setItem: (k: string, v: string) => {
-    if (store.get(k) === String(v)) return;
+    if (!unsaved && store.get(k) === String(v)) return;
     store.set(k, String(v));
     save();
   },

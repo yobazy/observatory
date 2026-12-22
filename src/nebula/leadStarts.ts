@@ -10,12 +10,12 @@ import { LINE_PREFIX } from "./lead";
 import { leadActs, reportLine, updateLeadActs, type LeadTask, type Report } from "./leadActions";
 import { isMine } from "./leadBook";
 import { noteDid } from "./leadDeskStore";
+import { handNow } from "./leadHandNow";
 import { canTakeOver, claimLaunch, STARTING_MS, takeOver } from "./leadShared";
 import { HOST, patchTask, syncActs } from "./leadSharedBook";
 import { tellNews } from "./leadTell";
 import { byLead } from "./lineage";
 import { getState } from "./store";
-import { IS_HAND } from "../web/platform";
 
 const under = new Set<string>();
 const once = (id: string, go: () => Promise<unknown>) => {
@@ -32,12 +32,29 @@ const batchTask = (rec: LeadTask) => allBatches().find((b) => b.id === rec.batch
 export async function mayLaunch(t: Pick<BatchTask, "id">, batchId: string): Promise<boolean> {
   const rec = leadActs().tasks.find((x) => x.taskId === t.id);
   if (!rec || rec.host === undefined) return true;
-  // Just started, a serve hasn't added up what was spent: a budget can't hold yet.
-  const { prefs, usage } = getState();
-  if (IS_HAND && !usage && (prefs.dailyBudget || prefs.weeklyBudget || allCards()[rec.projectId]?.dailyBudget)) throw new Error("what's been spent isn't known yet");
+  await handMay(rec);
   const mine = await syncActs(rec.leadId, (s) => claimLaunch(s, t.id, HOST));
   if (!mine) dropBatch(batchId);
   return mine;
+}
+
+const WAIT_TOLD_MS = 5 * 60_000;
+const unspent = new Map<string, number>();
+/** A serve starts nothing once it's switched off: the task is for whoever has
+ *  the lead next. Nor under a budget before it has added up what was spent,
+ *  which it hasn't when it's only just begun. Throws when it has to wait. */
+async function handMay(rec: LeadTask) {
+  const hand = handNow();
+  if (!hand) return;
+  await hand.refresh();
+  if (!hand.on()) throw new Error("it's switched off");
+  const { prefs, usage } = getState();
+  if (usage || !(prefs.dailyBudget || prefs.weeklyBudget || allCards()[rec.projectId]?.dailyBudget)) return void unspent.delete(rec.taskId);
+  const since = unspent.get(rec.taskId) ?? Date.now();
+  unspent.set(rec.taskId, since);
+  if (Date.now() - since > WAIT_TOLD_MS)
+    await tellNews(rec.leadId, `${rec.taskId}|unspent`, [`${LINE_PREFIX}${rec.branch} waits: there's a budget, and ${hand.name} can't add up what's been spent, so it can't tell whether there's room. It starts once it can`]);
+  throw new Error("what's been spent isn't known yet");
 }
 
 /** One look at every task a lead started: called on each lead runner tick. */

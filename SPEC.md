@@ -2466,7 +2466,7 @@ Notes:
 - Every limit is the same code: the level, its own project, tasks at once, nudges an hour, budgets, memory and disk, MERGE at the exact commit GitHub calls green, ARCHIVE's 30 minutes, REMOVE's checks. A line you overtook is refused.
 - RELEASE waits for the Mac and says so. A REPORT waits for an app when Observatory's lead isn't on that machine. What needs you still waits for you, and still pushes to your phone.
 - What a lead hasn't been told yet is kept over a restart, and told once. A failed review, which only the app sees, is told by the app.
-- A machine's serve counts its own threads and spending, and starts nothing under a budget until it has added that up. The top lead stays with the apps.
+- A machine's serve counts its own threads and spending, and starts nothing under a budget until it has added that up. If it can't for five minutes, the lead is told what waits. Switched off, it finishes what it began and starts nothing: what waits is for whoever has the lead next. The top lead stays with the apps.
 
 Acceptance criteria:
 - Given no app open, then START, NUDGE, REPLY, ARCHIVE, REMOVE and MERGE are carried out and the lead hears its events (tests on the runners, and on the real bundle; a sandbox with only the serve running).
