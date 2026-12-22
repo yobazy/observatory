@@ -50,8 +50,9 @@ fn build() -> &'static str {
 
 /// The hook's command: inert outside nebula sessions; else the event goes to
 /// this binary in the background, all of that half's output sent nowhere, so
-/// Claude never waits on it. The input is read whole first: Claude Code stops writing it
-/// once the hook has exited, which cut an event over 64 KB short on a Mac.
+/// Claude never waits on it. The input is read whole first: Claude Code's
+/// runtime stops writing it once the hook has exited, which lost the end of
+/// a large event (past 219 KB with its Bun 1.5 on Linux).
 pub fn hook_command(exe: &str, dir: &str) -> String {
     let q = crate::scope_guard::quote;
     format!(
