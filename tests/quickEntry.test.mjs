@@ -327,7 +327,9 @@ test('text that isn\'t a command goes as a message; a verb whose target isn\'t t
   const d = { text: 'what is left on the release?', target: ASSISTANT };
   assert.equal(doLine(d, said), null);
   assert.equal(keyAction(key('Enter'), d, said).do, 'send');
-  const m = { text: 'show me the failing tests', target: ASSISTANT };
+  // A question isn't a command that found nothing.
+  assert.equal(doLine({ text: 'show me the failing tests', target: ASSISTANT }, said), null);
+  const m = { text: 'open the failing tests', target: ASSISTANT };
   assert.equal(doLine(m, said), 'No project or thread matches “failing tests”. Sends to Lead.');
   assert.equal(keyAction(key('Enter'), m, said).do, 'send');
   // A message of more than one line is a message, and no world (an older main window) reads nothing.

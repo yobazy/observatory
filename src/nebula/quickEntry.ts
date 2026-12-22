@@ -13,6 +13,7 @@
 // S144: text that reads as a command (S142's parser, against the world the
 // main window sends) shows a Do line instead of where it goes, and Enter has
 // the main window run it; ⌥Enter sends it as a message all the same.
+import { isQuestion } from "./cornerPet.ts";
 import { helperSaid, NO_THANKS } from "./paletteAsk.ts";
 import { actionLine, armedLine, confirmStep, parseIntent, type Action, type Intent, type World } from "./intent.ts";
 import type { DoResult } from "./intentRun.ts";
@@ -326,6 +327,8 @@ export function doLine(d: Draft, t: QuickTargets): string | null {
       return `${intent.options.length} ${what} match “${intent.name}”: ${intent.options.map((o) => nameIn(o.action)).join(" · ")} · ↩ picks in ⌘K`;
     }
     case "missing": {
+      // A question isn't a command that found nothing.
+      if (d.target.kind === "assistant" && isQuestion(d.text)) return null;
       // A verb whose target isn't there: it goes as a message, and says both.
       const said = /[.!?]$/.test(intent.line) ? intent.line : `${intent.line}.`;
       return `${said} ${routeOf(d.target, t, d.text).line}`;

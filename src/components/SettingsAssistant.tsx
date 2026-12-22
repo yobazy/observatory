@@ -150,7 +150,7 @@ export function AssistantSettings() {
             <span>This Mac's server is off. It runs the assistant, and lets your phone reach this Mac.</span>
             <div>
             <button type="button" autoFocus className="btn btn-sm btn-primary" onClick={() => void pick(HERE, true)}>
-              Turn it on and move
+              {on === OFF ? "Turn it on" : "Turn it on and move"}
             </button>
             <button type="button" className="btn btn-sm" onClick={() => setUnserved(false)}>
               Not now

@@ -14,8 +14,13 @@ const core = (text: string) => wordsOf(text).filter((w) => !FILLER.has(w)).join(
 const YES = /^\W*yes\b/i;
 const NO = /^\W*no\b/i;
 const AGREES = /^\s*(?:yes|yeah|yep|sure|go ahead|go for it|do it|please do)\b/i;
-const REFUSES = /^\s*(?:no|nope|don'?t|do not)\b/i;
+const REFUSES = /^\s*(?:no|nope|don['’]?t|do not)\b/i;
+const DONT = /\b(?:don['’]?t|do not|not|never)\b/i;
 const BOTH = /\s*\b(?:(?:with|to|for)\s+)?(?:both|all)(?: of them)?\b\s*/i;
+
+const NUMBERS = [["1", "one", "first"], ["2", "two", "second"], ["3", "three", "third"], ["4", "four", "fourth"], ["5", "five", "fifth"], ["6", "six", "sixth"]];
+const NUMBERED = /^\s*(?:the\s+|number\s+|for\s+)?([1-6]|one|two|three|four|five|six|first|second|third|fourth|fifth|sixth)(?:\s+one)?\s*[:,.)]?\s+(?:is\s+)?(?=\S)/i;
+const LEADS_IN = /^\s*(?:(?:ok|okay|sure|yes|yeah|just|i think|i'd|i’d|let'?s|(?:i'?ll )?go with|go for|pick|choose)\b[\s,]*)+/i;
 
 /** The one yes and the one no a decision offers. */
 function yesNo(a: Ask) {
@@ -27,23 +32,45 @@ function yesNo(a: Ask) {
 export function answerInWords(choices: readonly Ask[], text: string, words: Words): Record<number, string> | null {
   if (!words || !choices.length || text.includes("?") || text.length > 200) return null;
   const agree = AGREES.test(text);
+  // "Don't send them" says no to sending, never yes to a "No, send them".
+  const dont = !agree && /^\s*(?:don['’]?t|do not)\b/i.test(text);
+  if (!dont && DONT.test(text)) return null;
   if (agree || REFUSES.test(text)) {
     const all = BOTH.test(text);
     const asks = choices.map((a) => ({ a, yn: yesNo(a) }));
     if ((all ? words === true && choices.length > 1 : choices.length === 1) && asks.every((x) => x.yn)) {
-      const said = wordsOf(all ? text.replace(BOTH, " ") : text).filter((w) => !["yeah", "yep", "sure", "nope", "for", "don't", "don’t", "not"].includes(w));
-      const own = new Set(asks.flatMap(({ a, yn }) => wordsOf(`${a.text} ${(agree ? yn!.yes : yn!.no).label} ${(agree ? yn!.yes : yn!.no).detail ?? ""}`)));
+      const said = wordsOf(all ? text.replace(BOTH, " ") : text).filter((w) => !["yeah", "yep", "sure", "nope", "for", "don't", "don’t", "dont", ...(dont ? ["not"] : [])].includes(w));
+      const own = new Set(asks.flatMap(({ a, yn }) => wordsOf(`${a.text} ${(agree || dont ? yn!.yes : yn!.no).label} ${(agree || dont ? yn!.yes : yn!.no).detail ?? ""}`)));
+      const refused = new Set(dont ? asks.flatMap(({ yn }) => wordsOf(yn!.no.label).filter((w) => !own.has(w))) : []);
       const its = said.filter((w) => !FILLER.has(w));
-      if (its.every((w) => own.has(w)) && (words !== "own" || its.length)) return Object.fromEntries(asks.map(({ a, yn }) => [a.n, (agree ? yn!.yes : yn!.no).letter]));
+      if (its.every((w) => own.has(w) && !refused.has(w)) && (words !== "own" || its.length)) return Object.fromEntries(asks.map(({ a, yn }) => [a.n, (agree ? yn!.yes : yn!.no).letter]));
     }
   }
+  if (dont) return null;
+  const labels = choices.flatMap((a) => a.options.map((o) => ({ n: a.n, letter: o.letter, core: core(o.label), all: wordsOf(o.label).join(" ") })));
+  // "Go with you and David": what opens it and thanks aside, the label word for word.
+  const bare = (part: string) => wordsOf(part.replace(LEADS_IN, "").replace(/[\s,]*\b(?:please|thanks|thank you)[\s.!]*$/i, "")).join(" ");
+  const fits = (part: string, among: typeof labels) => {
+    const exact = among.filter((x) => x.all && x.all === bare(part));
+    return exact.length ? exact : among.filter((x) => x.core && x.core === core(part));
+  };
+  // "1 tonight, 2 yes": its number says which decision.
+  const part = (text: string) => {
+    const m = NUMBERED.exec(text);
+    const n = m ? NUMBERS.findIndex((words) => words.includes(m[1].toLowerCase())) + 1 : 0;
+    const of = n ? choices.find((a) => a.n === n) : undefined;
+    if (!of) return fits(text, labels);
+    const agrees = yesNo(of);
+    const said = text.slice(m![0].length);
+    const its = fits(said, labels.filter((x) => x.n === n));
+    return its.length || !agrees || !/^\W*(?:yes|yeah|yep|no|nope)\W*$/i.test(said) ? its : labels.filter((x) => x.n === n && x.letter === (/^\W*n/i.test(said) ? agrees.no : agrees.yes).letter);
+  };
   // Each part is one option's label, and no two are for one decision.
-  const parts = text.split(/[.,;\n]+|\s+and\s+(?=\S)/i).map(core).filter(Boolean);
-  const labels = choices.flatMap((a) => a.options.map((o) => ({ n: a.n, letter: o.letter, words: core(o.label) }))).filter((x) => x.words);
-  const whole = labels.filter((x) => x.words === core(text));
-  const found = whole.length === 1 ? [whole] : parts.map((p) => labels.filter((x) => x.words === p));
+  const parts = text.split(/[.,;\n]+|\s+and\s+(?=\S)/i).filter((x) => /\w/.test(x) && !/^\s*(?:please|thanks|thank you|ok|okay|sure)\s*$/i.test(x));
+  const whole = part(text);
+  const found = whole.length === 1 ? [whole] : parts.map(part);
   if (!found.length || found.some((f) => f.length !== 1) || new Set(found.map((f) => f[0].n)).size < found.length) return null;
   // One word, once you've talked of other things, may be about those.
-  if (words === "own" && found.some((f) => !f[0].words.includes(" "))) return null;
+  if (words === "own" && found.some((f) => !f[0].core.includes(" ")) && !parts.every((x) => NUMBERED.test(x))) return null;
   return Object.fromEntries(found.map((f) => [f[0].n, f[0].letter]));
 }

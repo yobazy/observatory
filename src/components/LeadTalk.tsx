@@ -270,7 +270,9 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const quote = waitsForIt && Object.keys(dec.shown).length ? quoteOf(talk, dec.latest) : null;
     if (!quote || !dec.latestCard) return said;
     const its = backLines({ [dec.latest]: dec.shown }, [{ entry: dec.latest, quote, asks: dec.latestCard.asks }]);
-    return withPastes([typedAnswers(dec.latestCard, d.draft).rest.trim(), its, behindIt].filter(Boolean).join("\n"), pastes.list);
+    // Answered in words, they go along: the letter is only how they were read.
+    const inWords = !Object.keys(answersIn(d.draft)).length && Object.keys(typedAnswers(dec.latestCard, d.draft).picks).length > 0 && d.draft.trim().length > 3;
+    return withPastes([typedAnswers(dec.latestCard, d.draft).rest.trim(), inWords ? `${its}. I said “${d.draft.trim()}”` : its, behindIt].filter(Boolean).join("\n"), pastes.list);
   };
   const blocked = gate.blocked;
   const busy = useRef(false);
@@ -303,7 +305,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     d.setDraft("");
     dec.setTapped(NO_TAPS);
     setBack({});
-    changing.clear();
+    // One you only asked about stays taken up.
+    changing.put(changing.list.map((o) => ({ ...o, asks: o.asks.filter((a) => !pickedBack[o.entry]?.[a.n]) })).filter((o) => o.asks.length));
     box.current?.focus({ preventScroll: true });
     // Said without picking anything, the decision is still yours to make.
     if (Object.keys(dec.shown).length || asking >= 0) dec.setQueued({ entry: dec.latest, picks: dec.shown, text: words, how: "sent" });
@@ -376,7 +379,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       (dec.setTapped(NO_TAPS), setBack({}), changing.clear(), setAnsweringQ(null));
     } else if (e.key === "ArrowUp" && !d.draft && !e.shiftKey && !e.metaKey && !e.altKey) {
       // Up to the newest decision, whose arrows and letters pick.
-      const first = [...(log.current?.querySelectorAll<HTMLElement>(`[data-n="${dec.latest >= 0 ? dec.latest : earlier[earlier.length - 1]?.entry}"] .rd-pick:not(:disabled)`) ?? [])].find((x) => x.tabIndex === 0);
+      const first = [...(log.current?.querySelectorAll<HTMLElement>(`[data-n="${own.some((a) => !answeredNow[a.n]) ? dec.latest : earlier[earlier.length - 1]?.entry}"] .rd-pick:not(:disabled)`) ?? [])].find((x) => x.tabIndex === 0);
       if (first) (e.preventDefault(), first.focus());
     } else if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
       e.preventDefault();
@@ -452,10 +455,11 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
               </div>
             </div>
           )}
-          {items.map((it) => (
+          {items.map((it, i) => (
             <ChatLine
               key={it.key}
               item={it}
+              under={it.kind === "me" && items[i - 1]?.kind === "pet" ? quoteOf(talk, (items[i - 1] as { n: number }).n) : null}
               lead={lead}
               day={days.get(it.key)}
               first={starts.has(it.key)}

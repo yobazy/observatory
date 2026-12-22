@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { movedTo, moveAssistant, stillOn, unfinished } from '../src/nebula/assistantMove.ts';
+import { movedTo, moveAssistant, stillOn, strays, unfinished } from '../src/nebula/assistantMove.ts';
 import { assistantLine } from '../src/nebula/assistantStatus.ts';
 
 const pc = { machine: 'pc' };
@@ -128,4 +128,12 @@ test('the old home is told to go on even when this machine cannot save that', as
   const deps = { ...w.deps, save: async () => { throw new Error('disk full'); } };
   assert.equal((await moveAssistant(pc, 'here', deps)).ok, false);
   assert.equal(w.kept.pc, true);
+});
+
+test('one running only because nobody told it otherwise is told, and a phone\'s choice is not', () => {
+  const s = (on, home) => ({ on, kept: on, agentId: null, why: null, home });
+  assert.deepEqual(strays('pc', { pc: s(true, 'pc'), mini: s(true, null) }), ['mini']);
+  assert.deepEqual(strays('pc', { pc: s(true, 'pc'), mini: s(true, 'mini') }), []);
+  assert.deepEqual(strays('pc', { pc: s(false, 'pc'), mini: s(true, null) }), []);
+  assert.deepEqual(strays(null, { mini: s(true, null) }), []);
 });

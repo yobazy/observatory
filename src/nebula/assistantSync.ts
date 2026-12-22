@@ -4,7 +4,7 @@
 // move is told when it's back. Settings › Assistant reads the same answers.
 import { useEffect, useSyncExternalStore } from "react";
 import { assistantWhere } from "./assistantHere";
-import { movedTo, moveAssistant, stillOn, unfinished, type Home } from "./assistantMove";
+import { movedTo, moveAssistant, stillOn, strays, unfinished, type Home } from "./assistantMove";
 import { homeWrite, readAssistantStatus, type AssistantStatus } from "./assistantStatus";
 import { isPreview, request } from "./client";
 import { invokeOn } from "./hubs";
@@ -121,7 +121,7 @@ export async function refreshAssistant() {
     return know({ statuses, lost: told || home !== m ? null : m });
   }
   const again = stillOn(known.left, home, statuses);
-  for (const m of again) await tell(m, false, prefs.assistantOn ? "here" : home ? { machine: home } : "off").catch(() => {});
+  for (const m of new Set([...again, ...strays(prefs.assistantOn ? "here" : home, statuses)])) await tell(m, false, prefs.assistantOn ? "here" : home ? { machine: home } : "off").catch(() => {});
   know({ statuses, left: known.left.filter((m) => !statuses[m] || again.includes(m)) });
   const to = movedTo(at, statuses, known.left);
   if (to && !moving) await save(to).catch(() => {});
@@ -136,6 +136,7 @@ export async function moveTo(from: Home, to: Home, label: (h: Home) => string) {
     const r = await moveAssistant(from, to, { machines: machines(), up: isUp, tell, save });
     know({ left: r.left, lost: r.lost });
     if (r.lost) flash(`Couldn't move it, and ${r.lost} dropped out before it heard to go on. It's told again once it's back.`, 8000);
+    else if (r.unsaved) flash("Couldn't move it, or save that it stays here, so none may be running. Pick where it lives again.", 10_000);
     else if (!r.ok) flash(`Couldn't move it, so the assistant stays ${label(from)}.`, 6000);
     else if (!r.left.length) flash(to === "off" ? "The assistant is off" : `The assistant lives ${label(to)} now`);
   } finally {

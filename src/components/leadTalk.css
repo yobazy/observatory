@@ -337,3 +337,15 @@
 .talk .rd-picks:not(.is-pictured):has(> .rd-pick.is-on.is-sent) > .rd-pick:not(.is-on) {
   display: none;
 }
+/* Answered is quiet: the lead's colour is for what waits on you. */
+.talk .rd-pick.is-on.is-sent {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.talk .rd-pick.is-on.is-sent .rd-pick-mark {
+  --accent: var(--muted);
+  border-color: var(--muted);
+}
+.talk .rd-confirm-row:has(> :disabled) {
+  display: none;
+}

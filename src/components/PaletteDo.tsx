@@ -13,7 +13,8 @@ import { intentWorld } from "../nebula/intentWorld";
 import { runAction } from "../nebula/intentRun";
 import { sayToLead } from "../nebula/leadDeskActions";
 import { openLeadChat } from "../nebula/leadCalls";
-import { paletteAsk } from "../nebula/paletteAsk";
+import { isQuestion } from "../nebula/cornerPet";
+import { helperSaid, paletteAsk } from "../nebula/paletteAsk";
 import { assistantAgent, TOP_LEAD, topLeadAgent } from "../nebula/quickEntryBridge";
 import { assistantWhere } from "../nebula/assistantHere";
 import { retryHub } from "../nebula/hubs";
@@ -56,7 +57,9 @@ const mutedRow = (label: string): Item => ({ id: "do:muted", group: "Do", label,
 
 /** "Ask the assistant what's failing", or "open assistant", as a row. */
 function askRow(q: string): Item | null {
-  const said = paletteAsk(q);
+  const its = helperSaid(q);
+  if (its?.kind === "settings") return { id: "do:ask", group: "Do", label: "Open the assistant's settings", meta: "Command", run: () => openSettings({ tab: "Assistant", row: "assistant-home" }) };
+  const said = paletteAsk(q) ?? (its?.kind === "ask" ? { who: its.who, ask: q.replace(/^assistant[\s,:]*/i, "") || null } : null);
   if (!said) return null;
   const helper = assistantAgent();
   const agent = said.who === "lead" ? topLeadAgent() : helper?.name === TOP_LEAD ? null : helper?.agent;
@@ -112,6 +115,9 @@ export function useDoRows(query: string, ctx: PaletteContext): { items: Item[]; 
     if (asked) return [asked];
     if (model?.kind === "waiting") return [mutedRow(WAITING_LINE)];
     if (model?.kind === "nothing" || model?.kind === "unreachable") return [mutedRow(model.line)];
+    // A question no command answers is the assistant's.
+    const ask = (intent.kind === "none" || intent.kind === "missing") && q.split(/\s+/).length > 2 && isQuestion(q) ? askRow(`ask the assistant ${q}`) : null;
+    if (ask) return [ask];
     if (intent.kind === "none") return [];
     if (intent.kind === "missing") return [mutedRow(intent.line)];
     const choices = intent.kind === "do" ? [intent] : intent.options;

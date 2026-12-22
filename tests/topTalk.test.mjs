@@ -206,3 +206,16 @@ test("answers in a decision's own words close it, and hesitating doesn't", () =>
   assert.deepEqual(said('1 A, 2 B. Actually, make 2 A'), { 1: 'A', 2: 'A' });
   assert.deepEqual(said('1 A, 2 A. 2 B sounds risky'), { 1: 'A', 2: 'A' });
 });
+
+test("\"don't\" is never read as the option that says to, and answers go before a question about something else", () => {
+  const said = (text, ask = ASK) => answersGiven(log(['claude', ask], ['you', text]))[0] ?? {};
+  const hold = 'Hi.\n\n**Needs you**\n1. Hold the 212 unsent invoices?  A Yes, hold them · B No, send them';
+  const old = 'Hi.\n\n**Needs you**\n1. Delete the old branch?  A Yes · B No, keep it';
+  for (const [text, ask] of [["don't send them", hold], ['do not send them', hold], ["don't keep it", old], ["no, don't keep it", old], ["yes, don't", old]]) assert.deepEqual(said(text, ask), {}, text);
+  for (const [text, ask] of [["don't hold them", hold], ['no, send them', hold], ["don't delete it", old], ['no, keep it', old], ["don't", old]]) assert.deepEqual(said(text, ask), { 1: 'B' }, text);
+  for (const text of ["1 A, 2 B, and what's the status of the cart?", '1 A, 2 B, how long will it take?', '1A, 2B, also is pc up?']) assert.deepEqual(said(text), { 1: 'A', 2: 'B' }, text);
+  for (const text of ['1 A, 2 B, and what do you think?', '1 A, 2 B, is that safe?', '1 A, 2 B, and is that safe?']) assert.deepEqual(said(text), {}, text);
+  for (const text of ['1 A, 2 a bit later', '1 A, 2 a lot more work']) assert.deepEqual(said(text), { 1: 'A' }, text);
+  assert.deepEqual(said('1 a 2 a please'), { 1: 'A', 2: 'A' });
+  for (const text of ['a and c', 'A, then B', 'b and a']) assert.deepEqual(said(text, old), {}, text);
+});

@@ -280,3 +280,20 @@ test('what you say back to its open question goes to it, and an idea still is on
   assert.equal(pickIn(a, 'tonight'), '1 A');
   assert.equal(pickedWords(a, { 1: 'decline' }), 'Ship? Declined');
 });
+
+test('the pet reads an answer in words as the chat does, and few words with its question up are for it', () => {
+  const ask = (answer) => ({ agentId: 'x', text: 'q', at: 1, after: 0, answer: `Hi.\n\n**Needs you**\n\n${answer}` });
+  const who = ask('1. Who should get it?  A You · B You and David');
+  const two = ask('1. Send when?  A Tonight · B Monday\n2. Merge it?  A Yes · B No');
+  assert.equal(pickIn(who, 'go with you and David please'), '1 B');
+  assert.equal(pickIn(who, 'just you'), '1 A');
+  for (const text of ['1 tonight, 2 yes', 'first one tonight, second one yes']) assert.equal(pickIn(two, text), '1 A, 2 A', text);
+  assert.equal(pickIn(two, 'second one yes'), '2 A');
+  assert.equal(pickIn(two, '1 a day is fine'), null);
+  const t = targets({ lead: true });
+  assert.equal(petRoute('maybe David only', t, null, [], null, 'assistant').to, 'assistant');
+  assert.equal(petRoute('a recipe app', t, null, [], null, 'assistant').to, 'idea');
+  assert.equal(petRoute('maybe David only', t, null).to, 'idea');
+  for (const text of ['Stop fix-login', 'Status update please', "Morning, what's on today", "I'm wondering whether we should merge", 'Remember that I prefer short replies']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
+  assert.equal(petRoute('stop motion video of a cat', t, null).to, 'idea');
+});

@@ -3,8 +3,9 @@
 // a bubble that was gone when you looked. The reading and matching here is
 // pure; CornerPet.tsx watches the threads.
 
+import type { Words } from "./replyWords.ts";
 import { withoutActions } from "./leadActions.ts";
-import { DECLINE, onlyAnswers, readCard, replyQuote, typedAnswers } from "./replycard.ts";
+import { answersIn, answerText, DECLINE, onlyAnswers, readCard, replyQuote, typedAnswers } from "./replycard.ts";
 
 export interface Asked {
   agentId: string;
@@ -52,9 +53,11 @@ export const openIn = (a: Pick<Asked, "answer" | "given" | "past">) => (a.answer
 
 /** What `text` picks on `a`'s open decisions, as its thread is told: "1 A" as
  *  you said it, or an option's own words ("yes") when only one decision has them. */
-export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string): string | null {
+export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string, words: Words = true): string | null {
   const asks = openIn(a);
-  if (Object.keys(typedAnswers({ asks }, text, false).picks).length) return text.trim();
+  const picks = typedAnswers({ asks }, text, words).picks;
+  // Said by letter it goes as you said it; in words, as its letters, as the thread may have said more since.
+  if (Object.keys(picks).length) return Object.keys(answersIn(text)).length ? text.trim() : answerText(picks, "") || text.trim();
   const said = plain(text).replace(/ (?:please|thanks|thank you)$/, "");
   if (!said) return null;
   const options = asks.flatMap((a) => a.options.map((o) => ({ n: a.n, letter: o.letter, label: plain(o.label) })));
@@ -94,7 +97,10 @@ const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}'’ ]+/gu, " 
 /** The answer here that `text` ("1 A") picks from: the newest whose open
  *  decisions offer it, not only the newest. */
 export const answeredBy = (asks: readonly Asked[], text: string): Asked | null =>
-  [...asks].reverse().find((a) => pickIn(a, text)) ?? null;
+  {
+  const open = [...asks].reverse().filter((a) => openIn(a).length);
+  return open.find((a, i) => pickIn(a, text, i ? "own" : true)) ?? null;
+};
 
 /** The asks with a new one, which may be `picks` on the answer `on`: the last
  *  answer stays in view, dimmed, until the new one lands. One still waiting,

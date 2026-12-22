@@ -24,6 +24,8 @@ export interface Moved {
   left: string[];
   /** The old home, when it couldn't be told it keeps it after all: none may be running. */
   lost: string | null;
+  /** This machine was its home and couldn't save that it still is: none may be running. */
+  unsaved?: true;
 }
 
 /** Move it from `from` to `to`. Everything it leaves is told first and the
@@ -55,7 +57,7 @@ export async function moveAssistant(from: Home, to: Home, d: MoveDeps): Promise<
   const there = await say(to, true);
   if (there.saved && !there.refused && !(target && there.missed.includes(target))) return { ok: true, left: there.missed.filter((m) => m === old), lost: null };
   const back = await say(from);
-  return { ok: false, left: [...new Set([...(target && there.missed.includes(target) && d.up(target) ? [target] : []), ...back.missed.filter((m) => m === target)])], lost: old && back.missed.includes(old) && (there.refused || !there.missed.includes(old)) ? old : null };
+  return { ok: false, left: [...new Set([...(target && there.missed.includes(target) && d.up(target) ? [target] : []), ...back.missed.filter((m) => m === target)])], lost: old && back.missed.includes(old) && (there.refused || !there.missed.includes(old)) ? old : null, ...(from === "here" && !back.saved ? { unsaved: true as const } : {}) };
 }
 
 /** Where the machines say it lives, when this Mac's prefs (`home`) have it
@@ -85,3 +87,8 @@ export function unfinished(move: { from: Home; to: Home }, statuses: Readonly<Re
 /** Those of `left` that do still run one while its home does too: to be told again. */
 export const stillOn = (left: readonly string[], home: string | null, statuses: Readonly<Record<string, AssistantStatus | null>>) =>
   left.filter((m) => m !== home && statuses[m]?.on && (home === null || statuses[home]?.on));
+
+/** Machines running one only as nobody has told them where it lives (a serve
+ *  on Linux does, unasked), while its home runs it: to be told not to. */
+export const strays = (home: string | "here" | null, statuses: Readonly<Record<string, AssistantStatus | null>>) =>
+  home === null ? [] : Object.keys(statuses).filter((m) => m !== home && statuses[m]?.on && !statuses[m]!.home && (home === "here" || statuses[home]?.on));

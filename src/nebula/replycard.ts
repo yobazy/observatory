@@ -436,6 +436,7 @@ function loneAnswer(asks: readonly Ask[], text: string, words: Words): { picks: 
   const rest = said.slice(m[0].length);
   const letter = m[numbered ? 2 : 1].toUpperCase();
   const all = bare && choices.length > 1 && /^for (?:both|all|everything|all of them|both of them)\b[.!]?\s*/i.exec(rest);
+  if (/^[,\s]*(?:and|then|or)\s+(?:then\s+)?(?:option\s+)?[a-z](?![\w'’])\s*[.!]?$/i.test(rest)) return null;
   if (!GOES_ON.test(rest) || TAKES_BACK.test(rest) || /(?<![\w'’])(?:[B-HJ-Z]|\d+\s*[A-Za-z])(?![\w'’])/.test(rest)) return null;
   const ns = all ? choices.map((a) => a.n) : numbered ? [Number(m[1]) || SPOKEN.indexOf(m[1].toLowerCase()) + 1] : choices.length === 1 ? [choices[0].n] : [];
   if (!ns.length || !ns.every((n) => choices.some((a) => a.n === n && a.options.some((o) => o.letter === letter)))) return null;
@@ -455,6 +456,9 @@ const LETTER_FIRST = /^\s*(?:please\s+)?(?:(?:option\s+)?[a-z]\s+for\s+(?:\d+|on
 const SECOND_THOUGHT = /^[\s,.;–—-]*(?:(?:oh|no|wait|actually|sorry|i mean|scratch that)\b[\s,.;–—-]*)+/i;
 /** A question that asks for work, after the answers: they still count. */
 const ASKS_WORK = /^[\s,;]*(?:(?:and|also|then|but)\s+)*(?:can|could|will|would) you\b/i;
+
+/** One about something else ("1 A, 2 B, and what's the status of the cart?"). */
+const NEXT_QUESTION = /^\s*,?\s*(?:(?:and|also)\s+(?:also\s+)?(?:what|how|when|where|who|which|is|are|did|does|do|has|have)(?:'s|’s)?\b(?![^?]*\b(?:that|this|those|them|you think|difference|mean|happens?)\b)|(?:how long|when|where)\b)/i;
 
 /** An option talked about, not picked ("2 B sounds risky"), and one taken back ("1 A, never mind"). */
 const DESCRIBES = /^\s*(?:both\s+)?(is|are|isn'?t|aren'?t|sounds?|seems?|looks?|feels?|means|would|might|could|worries|scares)\b(?!\s+(?:both\s+)?(?:fine|good|great|ok|okay|perfect|best|right|better|the (?:one|way))\b)/i;
@@ -479,6 +483,9 @@ function leadingAnswers(text: string): { picks: Record<number, string>; rest: st
     const gap = count ? at + /^[\s,;.]*/.exec(text.slice(at))![0].length : at;
     const m = next(at) ?? (count ? next(gap + OPENER.exec(text.slice(gap))![0].length) : null);
     if (!m) break;
+    // "2 a bit later": a word, not the letter.
+    const word = m[2] === "a" ? /^[ \t]+([a-z'’]+)/i.exec(text.slice(pair.lastIndex)) : null;
+    if (word && !GOES_ON.test(word[0].trim()) && !SPOKEN.includes(word[1].toLowerCase()) && !OPENER.exec(`${word[1]} `)?.[0].trim() && !DESCRIBES.test(word[0]) && !/^(?:let'?s|also|both|or|explain|never|not|sounds|number|option)$/i.test(word[1])) break;
     if (count && /^\s*[.;]|^[ \t]*\n/.test(text.slice(at, pair.lastIndex))) apart = { picks: { ...out }, at };
     last = Number(m[1]) || SPOKEN.indexOf(m[1].toLowerCase()) + 1;
     out[last] = m[2].length > 1 ? DECLINE : m[2].toUpperCase();
@@ -505,7 +512,7 @@ function leadingAnswers(text: string): { picks: Record<number, string>; rest: st
   if (count && THEN_NOT.test(rest)) return { picks: {}, rest: text };
   if (count && TAKES_BACK.test(rest)) return others;
   // "1 A, is that safe?" asks; "1 A, or 1 B" hasn't chosen.
-  if (count && (/^\s*[,;]?\s*or\b/i.test(rest) || (/^[^.!?\n]*\?/.test(rest) && !ASKS_WORK.test(rest)))) return others;
+  if (count && (/^\s*[,;]?\s*or\b/i.test(rest) || (/^[^.!?\n]*\?/.test(rest) && !ASKS_WORK.test(rest) && !NEXT_QUESTION.test(rest)))) return others;
   return count && (/^\s*($|[.;,!\n])/.test(rest) || (count >= 2 && /^\s/.test(rest)))
     ? { picks: out, rest: rest.replace(/^\s*[.;,!]?\s*/, "") }
     : { picks: {}, rest: text };

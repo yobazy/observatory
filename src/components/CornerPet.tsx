@@ -336,7 +336,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
           board[l.id].length ? (
             <div key={l.id} className="cpet-lane">
               <h3>
-                {l.label} <span>{board[l.id].length}</span>
+                {l.label} <span>{count(l.id)}</span>
               </h3>
               <ul>
                 {board[l.id].map((c, i) => (

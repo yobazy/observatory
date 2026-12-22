@@ -48,6 +48,7 @@ export function SayAvatar({ lead, first }: { lead: LeadEntry; first: boolean }) 
 
 export function ChatLine({
   item,
+  under,
   lead,
   day,
   first,
@@ -57,6 +58,8 @@ export function ChatLine({
   entries,
 }: {
   item: ChatItem;
+  /** How the reply just above starts: an answer to it needn't name it. */
+  under?: string | null;
   lead: LeadEntry;
   day: string | undefined;
   first: boolean;
@@ -77,7 +80,7 @@ export function ChatLine({
           <div className="chat-say is-me">
             <SaidAt at={item.at} />
             <div className="chat-bubble">
-              <SentBody text={saidShort(item.text)} from={lead.agentId} fold={`${lead.agentId}:${item.key}`} />
+              <SentBody text={under ? saidShort(item.text).replaceAll(` · on “${under}”`, "") : saidShort(item.text)} from={lead.agentId} fold={`${lead.agentId}:${item.key}`} />
             </div>
           </div>
         );
