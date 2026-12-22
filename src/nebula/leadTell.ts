@@ -138,6 +138,8 @@ const running = (leadId: string) => getState().agents[leadId]?.archived === fals
  *  it was sent. Only from the copy that holds the lead, by the record as it
  *  is now; one that can't go yet is looked at again. */
 function wakeForHeld(leadId: string) {
+  // Stopped for good: what's held goes to the lead it's restarted as (leadBook.ts move()).
+  const gone = () => getState().loaded && getState().agents[leadId]?.archived !== false;
   void inTurn(leadId, async () => {
     const lead = getState().agents[leadId];
     if (!getState().loaded || !lead || lead.archived || !isMine(leadId)) return;
@@ -149,7 +151,7 @@ function wakeForHeld(leadId: string) {
       await deliver(first, leadQueue(leadId, lead));
       return true;
     });
-  }).then(() => lookAgain(leadId, recordOf(leadId), machineNow(leadId), wakeForHeld));
+  }).then(() => gone() || lookAgain(leadId, recordOf(leadId), machineNow(leadId), wakeForHeld));
 }
 // Each time a lead's record is read, here or for anything else.
 onRecord((leadId, record) => watchWake(leadId, record, machineNow(leadId), wakeForHeld));
