@@ -75,7 +75,7 @@ The sidebar's filter finds threads by what you or the agent said, on every conne
 ### And smaller things
 
 - The app no longer freezes seconds after it opens when you have hundreds of threads.
-- When a thread asks to run a long script, the card shows all of it, or says when its top is cut off.
+- On the Mac, when a thread asks to run a long script, the card shows all of it, or says when its top is cut off.
 - A builder and its reviewers show as one row, with the stage the work is at.
 - Pictures from threads on any machine show in the conversation, and web links can open in tabs in the app.
 - Settings takes the whole window and says what each row does.
