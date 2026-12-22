@@ -1,5 +1,4 @@
-// New task's "model · effort" choice in its run line (S139), and a marked
-// moment's (Moments.tsx): Settings' launch
+// New task's "model · effort" choice in its run line (S139): Settings' launch
 // model and effort for the kind (or the preset's) until one is picked, for
 // this thread only. The menu is the strip's (StripMenus.tsx), with its rows
 // and words; what it starts on is startModel.ts's.
@@ -19,8 +18,6 @@ export function StartModel(p: {
   /** The machine it starts on; here when left out. */
   machine?: string | null;
   disabled?: boolean;
-  /** On a marked moment's card: which way its menu has room to open. */
-  card?: "up" | "down";
 }) {
   const [at, setAt] = useState<DOMRect | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -66,8 +63,7 @@ export function StartModel(p: {
       )}
       {at && (
         <StripMenu
-          below={p.card !== "up"}
-          over={!!p.card}
+          below
           at={at}
           title="Start this thread on"
           sub={menu.sub}

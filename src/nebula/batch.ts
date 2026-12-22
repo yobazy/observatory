@@ -12,7 +12,6 @@ import { dispatchItems, linkItems, setItemsChecked, unlinkBatch, type DispatchIt
 import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
 import { freeName, suggestBranch } from "./branches.ts";
 import type { Origin } from "./lineage";
-import type { Picked } from "./startModel";
 import type { Agent, AgentKind } from "./types";
 import type { NewTask } from "./newTask.ts";
 import { occupies } from "./launchOrder.ts";
@@ -61,10 +60,9 @@ export interface BatchTask extends Omit<PlanTask, "needsChoice"> {
   cancelled?: boolean;
   /** Checked off on the board; its source items are checked too. */
   done?: boolean;
-  /** Queued from the New task box (queueNewTask) or a marked moment: the
-   *  harness, model and branch picked there, used in place of the defaults. */
+  /** Queued from the New task box (queueNewTask): the harness and branch
+   *  picked there, used in place of the default kind and a suggested name. */
   kind?: AgentKind;
-  launch?: Picked;
   branch?: string;
   /** "Start anyway" on a row a budget held (budgetHold.ts): it launches
    *  despite the hold. */
@@ -273,9 +271,9 @@ export interface LaunchDeps {
   /** Reopen an archived thread (nebula's UnarchiveAgent). */
   unarchive(agentId: string): Promise<void>;
   /** Start a session without selecting it; resolves with its id. `kind`
-   *  is the task's own harness, when it was picked (New task), and `launch`
-   *  its model and effort; `origin` is the task's, for the lineage record. */
-  createAgent(worktreeId: string, prompt: string, kind?: AgentKind, origin?: Origin, launch?: Picked): Promise<string | null>;
+   *  is the task's own harness, when it was picked (New task); `origin`
+   *  is the task's, for the lineage record. */
+  createAgent(worktreeId: string, prompt: string, kind?: AgentKind, origin?: Origin): Promise<string | null>;
   createWorktree(projectId: string, branch: string): Promise<string>;
   takenBranches(projectId: string): Promise<Set<string>>;
   /** Add a folder as a nebula project; resolves with its id. */
@@ -370,7 +368,7 @@ export async function launchTask(t: BatchTask, deps: LaunchDeps): Promise<Outcom
       }
       const prompt = promptFor(t.kind ?? deps.kind, worktreeId, where.how === "new_worktree" ? where.projectId : undefined, true);
       deps.progress({ prompt });
-      const id = await deps.createAgent(worktreeId, prompt, t.kind, t.origin, t.launch);
+      const id = await deps.createAgent(worktreeId, prompt, t.kind, t.origin);
       if (!id) return { state: "failed", note: "The daemon didn't return the new session." };
       return where.note ? { state: "launched", agentId: id, note: where.note } : { state: "launched", agentId: id };
     }
@@ -562,7 +560,6 @@ export function newTaskBatch(task: NewTask, cards: Cards, id = `b${Date.now().to
     ...(task.worktreeId ? { worktreeId: task.worktreeId } : {}),
     ...(task.branch?.trim() ? { branch: task.branch.trim() } : {}),
     ...(task.kind ? { kind: task.kind } : {}),
-    ...(task.launch ? { launch: task.launch } : {}),
     ...(task.report ? { report: true } : {}),
     ...(task.origin ? { origin: task.origin } : {}),
     confidence: 1,

@@ -9,16 +9,11 @@ import {
   tellDraft,
   useMark,
   type MarkState,
-  type MomentAgent,
   type MomentBox,
   type MomentMarks as Marks,
 } from "../nebula/moments";
 import { getState, sortedProjects, useAppState } from "../nebula/store";
-import { readSettings } from "../nebula/client";
-import { defaultKind, enabledKinds, KIND_LABEL } from "../nebula/harnesses";
-import type { AgentKind } from "../nebula/types";
 import { MomentMarks, markedPng } from "./MomentMarks";
-import { StartModel } from "./StartModel";
 import { usePresence } from "./usePresence";
 import { useRunOn } from "./RunOnField";
 
@@ -28,8 +23,8 @@ type Saved = Extract<MarkState, { kind: "saved" }>;
  *  use behind it, says the moment's saved and its path copied, and takes a
  *  line on what you noticed. Its picture opens to fill the window and box
  *  what you mean on (MomentMarks.tsx). ↵ saves both, ⌘↵ queues a task on it,
- *  on this Mac or another machine (the moment copied there), with the agent
- *  and model picked for it, Esc goes without either. Focus goes back to where it was. */
+ *  on this Mac or another machine (the moment copied there), Esc goes
+ *  without either. Focus goes back to where it was. */
 export function MomentCard() {
   const mark = useMark();
   const state = useAppState();
@@ -40,11 +35,6 @@ export function MomentCard() {
   const [boxes, setBoxes] = useState<MomentBox[]>([]);
   const [drawing, setDrawing] = useState(false);
   const [top, setTop] = useState(false);
-  // The agent and model for this one's task; Settings' until picked.
-  const [agent, setAgent] = useState<MomentAgent | null>(null);
-  const [settings, setSettings] = useState<Record<string, unknown>>({});
-  const kind = agent?.kind ?? defaultKind(settings);
-  const kinds = [...new Set([...enabledKinds(settings), kind])];
   const field = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLFormElement>(null);
   const cameFrom = useRef<HTMLElement | null>(null);
@@ -55,7 +45,7 @@ export function MomentCard() {
   const start = () => {
     if (!canStart) return;
     runOn.remember();
-    void taskMoment(project, note, marks(), runOn.runProject ? { machine: runOn.machine, projectId: runOn.runProject } : undefined, agent ?? undefined);
+    void taskMoment(project, note, marks(), runOn.runProject ? { machine: runOn.machine, projectId: runOn.runProject } : undefined);
   };
 
   // The saved moment stays on screen while it leaves.
@@ -75,8 +65,6 @@ export function MomentCard() {
       setDrawing(false);
       setProject(momentProject(getState()) ?? "");
       runOn.pick(undefined);
-      setAgent(null);
-      void readSettings().then(setSettings, () => {});
       const was = document.activeElement as HTMLElement | null;
       cameFrom.current = focusBack(was, { page: document.body, inCard: !!card.current?.contains(was), kept: cameFrom.current });
       field.current?.focus();
@@ -128,8 +116,6 @@ export function MomentCard() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      // The model menu open over the card has its own keys.
-      if (document.activeElement?.closest(".strip-menu")) return;
       if (e.key === "Escape" && (drawing || card.current?.contains(document.activeElement))) {
         e.preventDefault();
         e.stopPropagation();
@@ -174,13 +160,6 @@ export function MomentCard() {
           e.preventDefault();
           void noteMoment(note, marks());
         }}
-        // From the pickers too, not only the note.
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && e.metaKey && canStart) {
-            e.preventDefault();
-            start();
-          }
-        }}
       >
         <div className="moment-head">
           {shot && !drawing && (
@@ -202,19 +181,13 @@ export function MomentCard() {
           aria-label="What did you notice"
           spellCheck={false}
           onChange={(e) => setNote(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && e.metaKey && canStart) {
+              e.preventDefault();
+              start();
+            }
+          }}
         />
-        <div className="moment-agent">
-          {kinds.length > 1 && (
-            <select value={kind} onChange={(e) => setAgent({ kind: e.target.value as AgentKind })} aria-label="Agent for the task" title="The agent “Start task” starts">
-              {kinds.map((k) => (
-                <option key={k} value={k}>
-                  {KIND_LABEL[k]}
-                </option>
-              ))}
-            </select>
-          )}
-          <StartModel kind={kind} settings={settings} picked={agent ?? {}} onPick={(p) => setAgent({ ...p, kind })} machine={runOn.machine} card={drawing && top ? "down" : "up"} />
-        </div>
         <div className="moment-actions">
           <select
             value={project}

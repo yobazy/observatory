@@ -2,7 +2,6 @@
 // queueNewTask): from New task when its machine has no room, a lead's START, or
 // a marked moment.
 import type { Origin } from "./lineage";
-import type { Picked } from "./startModel";
 import type { AgentKind } from "./types";
 
 /** Tasks started from marked moments (moments.ts). Two at once, so marking
@@ -20,8 +19,6 @@ export interface NewTask {
   worktreeId?: string | null;
   branch?: string;
   kind?: AgentKind;
-  /** The model and effort picked for it, over Settings' (startModel.ts). */
-  launch?: Picked;
   /** A lead's START: the task ends with a DONE report. */
   report?: boolean;
   /** Who it's started for (lineage.ts); unset is you. */

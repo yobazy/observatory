@@ -944,7 +944,7 @@ was on) and a picture of the window to a folder under `moments/` beside the log,
 folder's path. A card in the corner takes a line on what you saw, and the app stays yours to use
 meanwhile. Click its picture to fill the window with it and drag to box what you mean (⌘Z takes a
 box back, and the card moves to the top to box what's under it). The boxes go in `marked.png` beside the
-screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or choose a machine, an agent and a model (Settings' until you pick) and start a task from it. The task asks an agent to fix it in its
+screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or choose a machine and start a task from it. The task asks an agent to fix it in its
 own worktree and open a PR for a second agent to review and merge. Those tasks wait in
 Dispatch's queue with the rest and run two at a time, so you can mark as many as you like. The
 minute is kept in memory whether or not the log is on, and only written when you press it. The
