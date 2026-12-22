@@ -153,8 +153,9 @@ export function overtaken(lines: readonly string[]): string[] {
  *  several action lines said once ("archived a1, a2, a3"), where the first
  *  of them stood: a line about what came after still comes after, and
  *  nothing is said together across a failure or a question. Two lines
- *  stay two when one would be too long, or would lose what the PR's said
- *  (unless that's the turn's own words: then the PR's line says it all). */
+ *  stay two when one would be too long, or would lose what the PR's said.
+ *  Of a thread's turns the latest counts, here as everywhere: joined with a
+ *  later turn, a PR's line no longer carries an earlier one's summary. */
 export function digest(lines: readonly string[]): string[] {
   const kept = overtaken(lines.flatMap(unfold));
   const events = kept.map(eventOf);
@@ -165,9 +166,9 @@ export function digest(lines: readonly string[]): string[] {
   events.forEach((e, i) => {
     const p = e && isState(e) ? prAt.get(e.agent) : undefined;
     const pr = p === undefined ? null : events[p]!;
-    if (!e || !pr) return;
-    // The PR's line has the turn's own words: that the turn ended needs no line.
-    if (!plain(pr)) return void (e.kind === "finished" && e.need === pr.need && (out[i] = null));
+    // Said together when the PR's line has nothing of its own to lose: the
+    // app's words, or the very words of the turn it's joined with.
+    if (!e || !pr || !(plain(pr) || pr.need === e.need)) return;
     const both = write(pr.kind, pr.pr, pr.about, `and ${e.kind}${e.need ? `: ${e.need}` : ""}`);
     if (both.length > MAX) return;
     out[Math.max(i, p!)] = both;

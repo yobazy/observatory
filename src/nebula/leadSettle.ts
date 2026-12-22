@@ -22,9 +22,10 @@ interface Waiting {
   at: number;
   /** The lines it's woken for: if none is still held then, it has them. */
   lines: string[];
-  /** When a wake was first tried and couldn't go: it's given up on
-   *  GIVE_UP_MS after, and the lines go with whatever wakes the lead next. */
-  tried?: number;
+  /** How often a wake was tried and couldn't go: after MOST_TRIES it's
+   *  given up on, and the lines go with whatever wakes the lead next. Tries,
+   *  not time, so a Mac asleep for an hour hasn't used them up. */
+  tries?: number;
 }
 
 const KEY = "observatory.leadSettle";
@@ -35,7 +36,7 @@ function load(): Record<string, Waiting> {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     const out: Record<string, Waiting> = {};
     for (const [id, w] of Object.entries(raw && typeof raw === "object" ? (raw as Record<string, Partial<Waiting> | null>) : {}))
-      if (w && typeof w.at === "number" && Array.isArray(w.lines)) out[id] = { at: w.at, lines: w.lines.filter((l) => typeof l === "string"), ...(typeof w.tried === "number" ? { tried: w.tried } : {}) };
+      if (w && typeof w.at === "number" && Array.isArray(w.lines)) out[id] = { at: w.at, lines: w.lines.filter((l) => typeof l === "string"), ...(typeof w.tries === "number" ? { tries: w.tries } : {}) };
     return out;
   } catch {
     return {};
@@ -70,9 +71,9 @@ function arm(leadId: string, wake: Wake, now: number) {
         void wake(leadId, due.lines).then(
           (how) => {
             const left = load();
-            const tried = due.tried ?? Date.now();
-            const again = how === "later" && Date.now() < tried + GIVE_UP_MS;
-            if (again) left[leadId] = { ...(left[leadId] ?? due), at: Date.now() + RETRY_MS, tried };
+            const tries = (due.tries ?? 0) + 1;
+            const again = how === "later" && tries < MOST_TRIES;
+            if (again) left[leadId] = { ...(left[leadId] ?? due), at: Date.now() + RETRY_MS, tries };
             else delete left[leadId];
             save(left);
             if (again) arm(leadId, wake, Date.now());
@@ -87,7 +88,7 @@ function arm(leadId: string, wake: Wake, now: number) {
   );
 }
 const RETRY_MS = 20_000;
-const GIVE_UP_MS = 10 * 60_000;
+const MOST_TRIES = 30;
 
 /** Good news for a lead, held: it's woken for it SETTLE_MS after the first,
  *  whatever joins meanwhile. */

@@ -141,8 +141,7 @@ test('a digested line reads back as the lines it was made from, and one it never
 test('digesting what was digested changes nothing, and lines that join a waiting message fold into it', () => {
   const first = [`${P}finished: Fix on fix (agent a1): one`, `${P}PR opened #7: Fix on fix (agent a1) ${URL}: one`, `${P}archived a8`, `${P}archived a9`];
   const once = digest(first);
-  // The PR's line has the turn's words, so the turn ending needs no line of its own.
-  assert.deepEqual(once, [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: one`, `${P}archived a8, a9`]);
+  assert.deepEqual(once, [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: and finished: one`, `${P}archived a8, a9`]);
   assert.deepEqual(digest(once), once);
   // The queue's message, with what came while the lead was still busy.
   assert.equal(
@@ -173,18 +172,19 @@ test("what was done after a failure or a question isn't said together with what 
   assert.deepEqual(digest([`${P}archived a8`, `${P}started fix-2 (agent a3)`, `${P}finished: Late on main (agent a4): done`, `${P}archived a9`]), [`${P}archived a8, a9`, `${P}started fix-2 (agent a3)`, `${P}finished: Late on main (agent a4): done`]);
 });
 
-test("a PR's words aren't lost when its thread's lines join it one at a time", () => {
-  const lines = [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Opened with the migrations untested`, `${P}finished: Fix on fix (agent a1): Opened with the migrations untested`, `${P}needs you: Fix on fix (agent a1): Which database?`];
-  let text = '';
-  for (const line of lines) text = digestText(text ? `${text}\n${line}` : line);
-  assert.equal(text, [lines[0], lines[2]].join('\n'));
-  assert.equal(digestText(lines.join('\n')), text);
-  // Nor does an earlier turn's summary stay on the PR's line once a later turn has spoken.
+test("a turn's words stay with its PR as the PR's lines join a waiting message one at a time, until a later turn speaks", () => {
+  const joined = (lines) => lines.reduce((text, line) => digestText(text ? `${text}\n${line}` : line), '');
+  // The turn that opened the PR, then its checks: its words go on to the line that says where the PR is now.
+  const green = [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: rewrote the parser`, `${P}finished: Fix on fix (agent a1): rewrote the parser`, `${P}CI passed #7: Fix on fix (agent a1) ${URL}: every check passed`];
+  assert.equal(joined(green), `${P}CI passed #7: Fix on fix (agent a1) ${URL}: and finished: rewrote the parser`);
+  assert.equal(digestText(green.join('\n')), joined(green));
+  // A later turn's words take an earlier turn's place.
   const merged = [`${P}PR merged #7: Fix on fix (agent a1) ${URL}: merged`, `${P}finished: Fix on fix (agent a1): Did X`, `${P}safe to close: Fix on fix (agent a1): All landed`];
-  let queued = '';
-  for (const line of merged) queued = digestText(queued ? `${queued}\n${line}` : line);
-  assert.equal(queued, `${P}PR merged #7: Fix on fix (agent a1) ${URL}: and safe to close: All landed`);
-  assert.equal(digestText(merged.join('\n')), queued);
+  assert.equal(joined(merged), `${P}PR merged #7: Fix on fix (agent a1) ${URL}: and safe to close: All landed`);
+  assert.equal(digestText(merged.join('\n')), joined(merged));
+  // And a question is never lost to either.
+  const asks = [green[0], green[1], `${P}needs you: Fix on fix (agent a1): Which database?`];
+  assert.equal(joined(asks), `${P}PR opened #7: Fix on fix (agent a1) ${URL}: and needs you: Which database?`);
 });
 
 test("a need that names another thread doesn't make the line that thread's", () => {
@@ -209,11 +209,8 @@ test("a PR's line and its thread's stay two lines when one would be too long, or
   assert.deepEqual(digest(title), title);
   const said = [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Opened with the migrations untested`, `${P}finished: Fix on fix (agent a1): Done`];
   assert.deepEqual(digest(said), said);
-  // The turn's own words on the PR's line are said once; a question in the same words still has its line.
-  assert.deepEqual(digest([`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Done`, `${P}finished: Fix on fix (agent a1): Done`]), [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Done`]);
-  const asks = [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Merge it?`, `${P}needs you: Fix on fix (agent a1): Merge it?`];
-  assert.deepEqual(digest(asks), asks);
-  assert.deepEqual(digest([`${P}PR opened #7: Fix on fix (agent a1) ${URL}`, `${P}finished: Fix on fix (agent a1): Done`]), [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: and finished: Done`]);
+  // The same words, or the app's own, are said once.
+  assert.deepEqual(digest([`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Done`, `${P}finished: Fix on fix (agent a1): Done`]), [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: and finished: Done`]);
   assert.deepEqual(digest([`${P}CI passed #7: Fix on fix (agent a1) ${URL}: every check passed`, `${P}needs you: Fix on fix (agent a1): Merge it?`]), [`${P}CI passed #7: Fix on fix (agent a1) ${URL}: and needs you: Merge it?`]);
 });
 
