@@ -29,7 +29,9 @@ test("what happens to a PR while its lead is busy waits in its queue as one mess
 });
 
 test("a lead isn't woken to hear its ARCHIVEs lost a race; they go, as one line, with the next thing it's told", async () => {
-  const app = await start({ storage: new Map([TOLD]), worktrees: FIX, agents: { ...thread('a1', { archived: true, status: 'finished' }), ...thread('a2', { archived: true, status: 'finished' }) } });
+  // a3 was there once (the app saw it start) and went with its worktree.
+  const lineage = ['observatory.lineage', JSON.stringify({ entries: { a3: { id: 'a3', startedBy: 'you', parent: null, at: 1 } }, used: [] })];
+  const app = await start({ storage: new Map([TOLD, lineage]), worktrees: FIX, agents: { ...thread('a1', { archived: true, status: 'finished' }), ...thread('a2', { archived: true, status: 'finished' }) } });
   app.says('ARCHIVE a1: merged\nARCHIVE a2: merged\nARCHIVE a3: merged');
   await app.rests();
   await until(() => app.m.deskRecord('L').held.length === 3);
@@ -40,6 +42,13 @@ test("a lead isn't woken to hear its ARCHIVEs lost a race; they go, as one line,
   await settled();
   assert.match(typed(app), /Anything left to tidy\?\n\n\[observatory\] refused ARCHIVE a1, a2: that thread is archived\n\[observatory\] refused ARCHIVE a3: no thread has that id/);
   assert.deepEqual(app.record().held, []);
+});
+
+test("an ARCHIVE of an id the app never saw may be a slip, so the lead hears at once", async () => {
+  const app = await start({ storage: new Map([TOLD]), worktrees: FIX });
+  app.says('ARCHIVE a3: merged');
+  await app.rests();
+  await until(() => /refused ARCHIVE a3: no thread has that id/.test(typed(app)));
 });
 
 test('a refusal that leaves something undone wakes it at once', async () => {

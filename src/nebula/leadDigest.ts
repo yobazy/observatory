@@ -25,7 +25,8 @@ interface EventLine {
   need: string;
 }
 
-const EVENT = /^(finished|needs you|safe to close|PR opened|CI passed|PR merged)(?: #(\d+))?: (.* on (\S+) \(agent ([\w-]+)\)(?: https?:\/\/\S+)?)(?:: (.*))?$/;
+// The first ` on <branch> (agent <id>)` is the line's own: a need may name another thread.
+const EVENT = /^(finished|needs you|safe to close|PR opened|CI passed|PR merged)(?: #(\d+))?: (.*? on (\S+) \(agent ([\w-]+)\)(?: https?:\/\/\S+)?)(?:: (.*))?$/;
 const STATES: readonly string[] = ["finished", "needs you", "safe to close"];
 const RANK: Record<PrKind, number> = { "PR opened": 0, "CI passed": 1, "PR merged": 2 };
 const isState = (e: EventLine): e is EventLine & { kind: State } => STATES.includes(e.kind);
@@ -41,12 +42,12 @@ function eventOf(line: string): EventLine | null {
   return { kind, ...(m[2] ? { pr: Number(m[2]) } : {}), about: m[3], branch: m[4], agent: m[5], need: m[6] ?? "" };
 }
 
-const write = (kind: string, pr: number | undefined, about: string, need: string) => {
-  const head = `${PREFIX}${kind}${pr === undefined ? "" : ` #${pr}`}: ${about}`;
-  if (!need) return head;
-  const line = `${head}: ${need}`;
-  return line.length <= MAX || head.length + 3 > MAX ? line.slice(0, MAX) : `${line.slice(0, MAX - 1)}…`;
-};
+const write = (kind: string, pr: number | undefined, about: string, need: string) =>
+  `${PREFIX}${kind}${pr === undefined ? "" : ` #${pr}`}: ${about}${need ? `: ${need}` : ""}`;
+
+/** What a PR's line says after its thread when that's the app's own words, or
+ *  nothing: all a line can lose by being said with the thread's turn. */
+const plain = (pr: EventLine, state: EventLine) => !pr.need || pr.need === state.need || pr.need === "merged" || pr.need === "every check passed";
 
 // ---- what the app did, several to a line ----
 
@@ -105,7 +106,8 @@ export function unfold(line: string): string[] {
  *  - nothing of a thread's turns from before the lead archived it, or
  *    removed its worktree;
  *  - no `merged #12` beside the `PR merged #12` that says the same.
- *  Only ever drops lines, so it can run over the same ones again. */
+ *  Only ever drops lines, and only for a line that comes after them, so it
+ *  can run over the same ones again. */
 export function overtaken(lines: readonly string[]): string[] {
   const events = lines.map(eventOf);
   const drop = new Set<number>();
@@ -132,7 +134,7 @@ export function overtaken(lines: readonly string[]): string[] {
     let m: RegExpMatchArray | null;
     const before = (gone: (e: EventLine) => boolean) => events.forEach((e, j) => j < i && e && gone(e) && drop.add(j));
     if ((m = b.match(/^CI failed #(\d+): /))) before((e) => e.kind === "CI passed" && e.pr === Number(m![1]));
-    else if ((m = b.match(/^DONE (?:done|blocked|failed): .* \(agent ([\w-]+)\)/))) before((e) => e.kind === "finished" && e.agent === m![1]);
+    else if ((m = b.match(/^DONE (?:done|blocked|failed): .*? \(agent ([\w-]+)\)/))) before((e) => e.kind === "finished" && e.agent === m![1]);
     else if ((m = b.match(/^(?:archived|the user archived) ([\w-]+)(?: \(your ASK\))?$/))) before((e) => isState(e) && e.agent === m![1]);
     else if ((m = b.match(/^removed the worktree on (\S+)$/))) before((e) => isState(e) && e.branch === m![1]);
     else if ((m = b.match(/^merged #(\d+)$/)) && mergedPrs.has(Number(m[1]))) drop.add(i);
@@ -145,8 +147,9 @@ export function overtaken(lines: readonly string[]): string[] {
 /** The lines a lead is sent, from the ones that piled up for it: what's
  *  overtaken dropped, a thread's PR and its last turn said on one line
  *  ("PR merged #12: … : and safe to close"), and what the app did with
- *  several action lines said once ("archived a1, a2, a3"). Each line stands
- *  where the last of those it was made from stood. */
+ *  several action lines said once ("archived a1, a2, a3"), where the first
+ *  of them stood: a line about what came after still comes after. Two lines
+ *  stay two when one would be too long, or would lose what the PR's said. */
 export function digest(lines: readonly string[]): string[] {
   const kept = overtaken(lines.flatMap(unfold));
   const events = kept.map(eventOf);
@@ -157,11 +160,13 @@ export function digest(lines: readonly string[]): string[] {
   events.forEach((e, i) => {
     const p = e && isState(e) ? prAt.get(e.agent) : undefined;
     const pr = p === undefined ? null : events[p]!;
-    if (!e || !pr) return;
-    out[Math.max(i, p!)] = write(pr.kind, pr.pr, pr.about, `and ${e.kind}${e.need ? `: ${e.need}` : ""}`);
+    if (!e || !pr || !plain(pr, e)) return;
+    const both = write(pr.kind, pr.pr, pr.about, `and ${e.kind}${e.need ? `: ${e.need}` : ""}`);
+    if (both.length > MAX) return;
+    out[Math.max(i, p!)] = both;
     out[Math.min(i, p!)] = null;
   });
-  // The same thing done several times, said at the last of them.
+  // The same thing done several times, said at the first of them.
   const groups = new Map<string, { at: number; why: string; items: string[]; where: number[] }>();
   kept.forEach((line, i) => {
     const d = out[i] === null ? null : didOf(line);
@@ -185,7 +190,7 @@ export function digest(lines: readonly string[]): string[] {
     }
     said.push(PREFIX + DID[g.at].write(items, g.why));
     for (const i of g.where) out[i] = null;
-    extra.set(g.where[g.where.length - 1], said);
+    extra.set(g.where[0], said);
   }
   return out.flatMap((line, i) => extra.get(i) ?? (line === null ? [] : [line]));
 }

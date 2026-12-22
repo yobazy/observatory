@@ -30,7 +30,8 @@ import {
   type Report,
 } from "./leadActions";
 import { clearClaim, endedHere, holdLines, noteEnded, shareAsks, stillMine } from "./leadBook";
-import { noteDid } from "./leadDeskStore";
+import { deskRecord, noteDid } from "./leadDeskStore";
+import { branchesIn } from "./leadQuiet";
 import type { Doing } from "./leadRecord";
 import { levelOf } from "./leadLevel";
 import { askableForLead, mergeForLead } from "./leadMergeRunner";
@@ -41,7 +42,7 @@ import { tell } from "./leadRunner";
 import { OVERTAKEN, type ToAct } from "./leadTurns";
 import { reportWakes, splitHeld } from "./leadWake";
 import { worktreeFacts } from "./leadWorktrees";
-import { byLead } from "./lineage";
+import { byLead, lineageRecord } from "./lineage";
 import { readLoad } from "./machineLoadWatch";
 import { enqueue } from "./queue";
 import { getState, type State } from "./store";
@@ -54,7 +55,10 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function tellReports(leadId: string, reports: Report[], quiet = false) {
   const lines = reports.map(reportLine);
   noteDid(leadId, lines);
-  if (!quiet && reports.some(reportWakes)) return tell(leadId, lines);
+  // Gone, not mistyped: a thread the app saw start, a branch this lead's log names.
+  const branches = branchesIn(deskRecord(leadId).did.map((d) => d.line));
+  const knew = { thread: (id: string) => !!lineageRecord().entries[id], branch: (b: string) => branches.has(b) };
+  if (!quiet && reports.some((r) => reportWakes(r, knew))) return tell(leadId, lines);
   return holdLines(leadId, lines);
 }
 

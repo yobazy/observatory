@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const { digest, digestText, overtaken, unfold } = await import('../src/nebula/leadDigest.ts');
-const { needsNothing } = await import('../src/nebula/leadQuiet.ts');
+const { branchesIn, needsNothing } = await import('../src/nebula/leadQuiet.ts');
 const { hold, reportWakes, splitHeld, withHeld } = await import('../src/nebula/leadWake.ts');
 const { decide } = await import('../src/nebula/leadActions.ts');
 const { archiveHold, archiveHoldLine } = await import('../src/nebula/leadReport.ts');
@@ -88,7 +88,7 @@ test("a task's own DONE report says its turn ended; a thread the lead archived, 
   assert.deepEqual(overtaken([`${P}merged #8`, merged]), [`${P}merged #8`, merged]);
 });
 
-test('what the app did with several action lines is said once per kind, at the last of them', () => {
+test('what the app did with several action lines is said once per kind, where the first of them stood', () => {
   const lines = [
     `${P}archived a1`,
     `${P}removed the worktree on fix`,
@@ -104,11 +104,11 @@ test('what the app did with several action lines is said once per kind, at the l
     `${P}merged #8, which was labelled hold`,
   ];
   assert.deepEqual(digest(lines), [
-    `${P}nudged a9`,
-    `${P}refused ARCHIVE a4, a5: that thread is archived`,
-    `${P}refused ARCHIVE a6: it hasn't said ✅ Safe to close`,
-    `${P}removed the worktrees on fix, cart-badge`,
     `${P}archived a1, a2, a3`,
+    `${P}removed the worktrees on fix, cart-badge`,
+    `${P}refused ARCHIVE a4, a5: that thread is archived`,
+    `${P}nudged a9`,
+    `${P}refused ARCHIVE a6: it hasn't said ✅ Safe to close`,
     `${P}merged #7, #9`,
     `${P}merged #8, which was labelled hold`,
   ]);
@@ -142,8 +142,27 @@ test('digesting what was digested changes nothing, and lines that join a waiting
   // The queue's message, with what came while the lead was still busy.
   assert.equal(
     digestText([...once, `${P}PR merged #7: Fix on fix (agent a1) ${URL}: merged`, `${P}safe to close: Fix on fix (agent a1): done`, `${P}archived a7`].join('\n')),
-    [`${P}PR merged #7: Fix on fix (agent a1) ${URL}: and safe to close: done`, `${P}archived a8, a9, a7`].join('\n'),
+    [`${P}archived a8, a9, a7`, `${P}PR merged #7: Fix on fix (agent a1) ${URL}: and safe to close: done`].join('\n'),
   );
+});
+
+test("a thread that speaks after its branch was removed, or after it was archived, is still heard however often the message is digested", () => {
+  // One line at a time, as they join a busy lead's queue: a new task took the branch's name.
+  const lines = [`${P}CI failed #9: Other on other (agent c3): lint`, `${P}removed the worktree on fix`, `${P}needs you: Retry on fix (agent b2): Which database?`, `${P}removed the worktree on old`, `${P}archived b1`, `${P}finished: Late on main (agent b1): one more thing`, `${P}archived b9`, `${P}nudged c3`];
+  let text = '';
+  for (const line of lines) text = digestText(text ? `${text}\n${line}` : line);
+  assert.equal(
+    text,
+    [`${P}CI failed #9: Other on other (agent c3): lint`, `${P}removed the worktrees on fix, old`, `${P}needs you: Retry on fix (agent b2): Which database?`, `${P}archived b1, b9`, `${P}finished: Late on main (agent b1): one more thing`, `${P}nudged c3`].join('\n'),
+  );
+  assert.equal(digestText(text), text);
+  assert.equal(digestText(lines.join('\n')), text);
+});
+
+test("a need that names another thread doesn't make the line that thread's", () => {
+  const lines = [`${P}needs you: B task on b (agent b2): Pick A or B?`, `${P}finished: A task on a (agent a1): Handed the rest to Other on b (agent b2)`, `${P}DONE done: C task on c (agent c3): as Other on b (agent b2) asked`];
+  assert.deepEqual(digest(lines), lines);
+  assert.deepEqual(digest([lines[1], lines[0]]), [lines[1], lines[0]]);
 });
 
 test("rules that run over lines of their own, and your words, aren't touched", () => {
@@ -154,12 +173,27 @@ test("rules that run over lines of their own, and your words, aren't touched", (
   assert.equal(withHeld('Hi', []), 'Hi');
 });
 
-test('a long need gives way so the line still fits, with its PR, branch and agent whole', () => {
-  const need = 'x'.repeat(280);
-  const [line] = digest([`${P}PR opened #7: Fix on fix (agent a1) ${URL}: short`, `${P}finished: Fix on fix (agent a1): ${need}`]);
-  assert.equal(line.length, 300);
-  assert.ok(line.startsWith(`${P}PR opened #7: Fix on fix (agent a1) ${URL}: and finished: xxx`));
-  assert.ok(line.endsWith('x…'));
+test("a PR's line and its thread's stay two lines when one would be too long, or would lose what the PR's line said", () => {
+  const long = [`${P}PR opened #7: Fix on fix (agent a1) ${URL}`, `${P}needs you: Fix on fix (agent a1): ${'Which database should I use? '.repeat(8)}`];
+  assert.deepEqual(digest(long), long);
+  // A title so long its line was cut to fit: the question still has a line.
+  const title = [`${P}PR opened #12: ${'T'.repeat(220)} on fix (agent a1) ${URL}`, `${P}needs you: ${'T'.repeat(220)} on fix (agent a1): Which database should I use?`];
+  assert.deepEqual(digest(title), title);
+  const said = [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Opened with the migrations untested`, `${P}finished: Fix on fix (agent a1): Done`];
+  assert.deepEqual(digest(said), said);
+  // The same words, or the app's own, are said once.
+  assert.deepEqual(digest([`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Done`, `${P}finished: Fix on fix (agent a1): Done`]), [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: and finished: Done`]);
+  assert.deepEqual(digest([`${P}CI passed #7: Fix on fix (agent a1) ${URL}: every check passed`, `${P}needs you: Fix on fix (agent a1): Merge it?`]), [`${P}CI passed #7: Fix on fix (agent a1) ${URL}: and needs you: Merge it?`]);
+});
+
+test('held lines past what is kept go oldest first, and the lead is told some did, once', () => {
+  const lines = Array.from({ length: 45 }, (_, i) => `${P}finished: T${i} on b${i} (agent a${i}): ${i}`);
+  const DROPPED = `${P}more routine updates than Observatory keeps came before these, and the oldest were dropped: look at your threads and PRs as they are now`;
+  const held = hold([], lines);
+  assert.deepEqual([held.length, held[0], held[1], held[39]], [40, DROPPED, lines[6], lines[44]]);
+  const more = hold(held, [`${P}finished: T45 on b45 (agent a45): 45`]);
+  assert.deepEqual([more.length, more[0], more[1], more.filter((l) => l === DROPPED).length], [40, DROPPED, lines[7], 1]);
+  assert.deepEqual(hold([], lines.slice(0, 40)), lines.slice(0, 40));
 });
 
 test('held lines keep only what still holds, so a thread that finished and then merged holds one place', () => {
@@ -279,7 +313,13 @@ test("a lead isn't woken to hear that what it asked for is so already, or is Obs
     refusal({ kind: 'merge', pr: 7, why: '' }, askRefusal({ number: 7, ours: true, state: 'merged' }, 7)),
     refusal({ kind: 'ask', what: 'merge', pr: 7, why: '' }, askRefusal({ number: 7, ours: true, state: 'merged' }, 7)),
   ];
-  for (const r of quiet) assert.equal(reportWakes(r), false, r.reason);
+  // What the app saw start, and the branches this lead's own log names.
+  const knew = { thread: (id) => id === 'gone', branch: (b) => branchesIn([`${P}started landed (agent a7)`, `${P}removed the worktree on /r-wt/landed`, `${P}archived other`]).has(b) };
+  for (const r of quiet) assert.equal(reportWakes(r, knew), false, r.reason);
+  // A thread or a branch nothing ever showed may be a slip of the lead's: it hears now.
+  assert.deepEqual(quiet.map((r) => reportWakes(r)), [false, true, false, true, true, false, false, false, false]);
+  assert.equal(reportWakes(refused({ kind: 'archive', agentId: 'typo', why: '' }), knew), true);
+  assert.equal(reportWakes(refused({ kind: 'remove', branch: 'other', why: '' }), knew), true);
   assert.deepEqual(
     quiet.map((r) => r.reason),
     [
@@ -310,8 +350,8 @@ test('a refusal that leaves something undone still wakes it', () => {
     refusal({ kind: 'archive', agentId: 'a2', why: '' }, 'no such agent'),
   ];
   for (const r of loud) {
-    assert.equal(needsNothing(r), false, r.reason);
-    assert.equal(reportWakes(r), true, r.reason);
+    assert.equal(needsNothing(r, { thread: () => true, branch: () => true }), false, r.reason);
+    assert.equal(reportWakes(r, { thread: () => true, branch: () => true }), true, r.reason);
   }
   assert.equal(reportWakes({ kind: 'answered', ask: { kind: 'ask', what: 'merge', pr: 7, why: '' }, yes: true }), true);
   assert.equal(reportWakes({ kind: 'archived', agentId: 'a1' }), false);

@@ -5,7 +5,7 @@
 import { LINE_PREFIX, type LeadEvent } from "./lead.ts";
 import type { Report } from "./leadActions.ts";
 import { digest, overtaken, unfold } from "./leadDigest.ts";
-import { needsNothing } from "./leadQuiet.ts";
+import { needsNothing, type Knew } from "./leadQuiet.ts";
 
 /** What a lead's own threads are to it. */
 export interface Minding {
@@ -39,7 +39,7 @@ export function wakes(e: Pick<LeadEvent, "kind" | "threadId">, m: Minding): bool
 /** Whether what came of an action line is for the lead to act on: what was
  *  refused, unless it's done already or the app's to do (leadQuiet.ts), and
  *  your answer to what it asked. */
-export const reportWakes = (r: Report) => (r.kind === "refused" && !needsNothing(r)) || r.kind === "answered";
+export const reportWakes = (r: Report, knew?: Knew) => (r.kind === "refused" && !needsNothing(r, knew)) || r.kind === "answered";
 
 /** One event per PR and commit: every thread on its branch raises the same one. */
 export function oncePerPr(events: LeadEvent[]): LeadEvent[] {
@@ -55,6 +55,8 @@ export function oncePerPr(events: LeadEvent[]): LeadEvent[] {
 
 /** Held lines kept per lead. */
 export const MAX_HELD = 40;
+/** What stands for the held lines there was no room to keep. */
+export const DROPPED = `${LINE_PREFIX}more routine updates than Observatory keeps came before these, and the oldest were dropped: look at your threads and PRs as they are now`;
 
 /** What a held line is about: its kind and its thread, so a thread that ends
  *  ten turns is one line, its latest. */
@@ -76,7 +78,9 @@ export function hold(held: readonly string[], lines: readonly string[]): string[
   }
   // And none that a later one has overtaken (leadDigest.ts): a thread that
   // finished and then merged is one line, not three.
-  return overtaken([...out.values()]).slice(-MAX_HELD);
+  const kept = overtaken([...out.values()]).filter((l) => l !== DROPPED);
+  // Past what's kept, the oldest go, and the lead is told that some did.
+  return kept.length > MAX_HELD || [...held, ...lines].includes(DROPPED) ? [DROPPED, ...kept.slice(1 - MAX_HELD)] : kept;
 }
 
 /** Your message with the held lines under it, digested (leadDigest.ts), so
