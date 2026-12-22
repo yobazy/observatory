@@ -16,6 +16,7 @@ const NO = /^\W*no\b/i;
 const AGREES = /^\s*(?:yes|yeah|yep|sure|go ahead|go for it|do it|please do)\b/i;
 const REFUSES = /^\s*(?:no|nope|don['’]?t|do not)\b/i;
 const DONT = /\b(?:don['’]?t|do not|not|never)\b/i;
+const PAUSE = /^\s*(?:(?:oh|no|please|just|ok|okay|actually)\s+)*(?:wait|stop|hold(?: on| off)?|hang on|cancel|not yet|never ?mind)(?: a (?:sec|second|minute|moment|bit))?[\s.!]*$/i;
 const BOTH = /\s*\b(?:(?:with|to|for)\s+)?(?:both|all)(?: of them)?\b\s*/i;
 
 const NUMBERS = [["1", "one", "first"], ["2", "two", "second"], ["3", "three", "third"], ["4", "four", "fourth"], ["5", "five", "fifth"], ["6", "six", "sixth"]];
@@ -31,19 +32,22 @@ function yesNo(a: Ask) {
 
 export function answerInWords(choices: readonly Ask[], text: string, words: Words): Record<number, string> | null {
   if (!words || !choices.length || text.includes("?") || text.length > 200) return null;
+  // "Yeah, no" and "no, do it" say both; "wait" may only mean hold on.
   const agree = AGREES.test(text);
+  if ((agree && /\b(?:no|nope)\b/i.test(text)) || (REFUSES.test(text) && /\b(?:yes|yeah|yep|sure|go ahead|go for it|do it)\b/i.test(text))) return null;
+  if (text.split(/[.,;\n]+|\s+and\s+/i).some((x) => PAUSE.test(x))) return null;
   // "Don't send them" says no to sending, never yes to a "No, send them".
   const dont = !agree && /^\s*(?:don['’]?t|do not)\b/i.test(text);
   if (!dont && DONT.test(text)) return null;
-  if (agree || REFUSES.test(text)) {
+  if (words === true && (agree || REFUSES.test(text))) {
     const all = BOTH.test(text);
     const asks = choices.map((a) => ({ a, yn: yesNo(a) }));
-    if ((all ? words === true && choices.length > 1 : choices.length === 1) && asks.every((x) => x.yn)) {
+    if ((all ? choices.length > 1 : choices.length === 1) && asks.every((x) => x.yn)) {
       const said = wordsOf(all ? text.replace(BOTH, " ") : text).filter((w) => !["yeah", "yep", "sure", "nope", "for", "don't", "don’t", "dont", ...(dont ? ["not"] : [])].includes(w));
       const own = new Set(asks.flatMap(({ a, yn }) => wordsOf(`${a.text} ${(agree || dont ? yn!.yes : yn!.no).label} ${(agree || dont ? yn!.yes : yn!.no).detail ?? ""}`)));
       const refused = new Set(dont ? asks.flatMap(({ yn }) => wordsOf(yn!.no.label).filter((w) => !own.has(w))) : []);
       const its = said.filter((w) => !FILLER.has(w));
-      if (its.every((w) => own.has(w) && !refused.has(w)) && (words !== "own" || its.length)) return Object.fromEntries(asks.map(({ a, yn }) => [a.n, (agree ? yn!.yes : yn!.no).letter]));
+      if (its.every((w) => own.has(w) && !refused.has(w)) ) return Object.fromEntries(asks.map(({ a, yn }) => [a.n, (agree ? yn!.yes : yn!.no).letter]));
     }
   }
   if (dont) return null;
@@ -59,7 +63,8 @@ export function answerInWords(choices: readonly Ask[], text: string, words: Word
     const m = NUMBERED.exec(text);
     const n = m ? NUMBERS.findIndex((words) => words.includes(m[1].toLowerCase())) + 1 : 0;
     const of = n ? choices.find((a) => a.n === n) : undefined;
-    if (!of) return fits(text, labels);
+    // A bare "no", with two to answer, is for neither.
+    if (!of) return fits(text, labels.filter((x) => x.core || choices.length === 1));
     const agrees = yesNo(of);
     const said = text.slice(m![0].length);
     const its = fits(said, labels.filter((x) => x.n === n));
@@ -70,7 +75,7 @@ export function answerInWords(choices: readonly Ask[], text: string, words: Word
   const whole = part(text);
   const found = whole.length === 1 ? [whole] : parts.map(part);
   if (!found.length || found.some((f) => f.length !== 1) || new Set(found.map((f) => f[0].n)).size < found.length) return null;
-  // One word, once you've talked of other things, may be about those.
-  if (words === "own" && found.some((f) => !f[0].core.includes(" ")) && !parts.every((x) => NUMBERED.test(x))) return null;
+  // Once you've talked of other things, words may be about those: only a numbered answer is one.
+  if (words === "own" && !(whole.length === 1 ? [text] : parts).every((x) => NUMBERED.test(x))) return null;
   return Object.fromEntries(found.map((f) => [f[0].n, f[0].letter]));
 }

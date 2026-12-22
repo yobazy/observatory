@@ -262,12 +262,10 @@
 .is-part .rd-chip.is-wait.is-asks {
   display: none;
 }
-/* What it says goes over the foot, not over the box you're typing in. */
+/* What the app says goes under the head: at the foot it covers the box, or the newest reply. */
 .app:has(.talk-foot) .notices {
-  bottom: calc(var(--talk-foot, 80px) + 10px);
-}
-.app.has-status-bar:has(.talk-foot) .notices {
-  bottom: calc(var(--talk-foot, 80px) + 38px);
+  top: 48px;
+  bottom: auto;
 }
 /* One width, so the box doesn't move as Stop and Send change places. */
 .talk .chat-compose > :is(.chat-send, .rd-stop) {
@@ -290,11 +288,6 @@
   margin-top: 6px;
   font-size: 12px;
 }
-.talk .rd-confirm:disabled {
-  border-color: var(--line);
-  background: none;
-  color: var(--faint);
-}
 .talk .rd-pick.is-sent .rd-pick-detail {
   color: var(--muted);
   opacity: 1;
@@ -311,7 +304,7 @@
   font-size: 12px;
 }
 /* Ink enough for small words by day. */
-:root[data-mode="light"] .talk :is(.rd-needs h4, .chat-head .link-btn) {
+:root[data-mode="light"] .talk .rd-needs h4 {
   color: color-mix(in srgb, var(--st-waiting) 82%, var(--text));
 }
 /* A low window: what an option does follows its name, so the question stays in view. */
@@ -346,6 +339,10 @@
   --accent: var(--muted);
   border-color: var(--muted);
 }
-.talk .rd-confirm-row:has(> :disabled) {
+/* Send is right below, and sends the picks. */
+.talk .rd-confirm-row {
   display: none;
+}
+.talk .link-btn:not(:hover) {
+  color: color-mix(in srgb, var(--text) 68%, transparent);
 }

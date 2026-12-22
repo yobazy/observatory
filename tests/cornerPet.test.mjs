@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isQuestion, petLine, petMood, petRoute, saidLaunch } from '../src/nebula/cornerPet.ts';
 import { paletteAsk } from '../src/nebula/paletteAsk.ts';
-import { answeredBy, answerTo, openIn, pickedIn, pickedWords, pickIn, picksFor, readAsks, talkingWith, withAsk, wrongPick } from '../src/nebula/petAsks.ts';
+import { answeredBy, answeredHere, reopened, settle, answerTo, openIn, pickedIn, pickedWords, pickIn, picksFor, readAsks, talkingWith, withAsk, wrongPick } from '../src/nebula/petAsks.ts';
 
 const CODEX = [
   { slug: 'gpt-6.3-astra', efforts: ['low', 'medium', 'high', 'ultra'] },
@@ -296,4 +296,32 @@ test('the pet reads an answer in words as the chat does, and few words with its 
   assert.equal(petRoute('maybe David only', t, null).to, 'idea');
   for (const text of ['Stop fix-login', 'Status update please', "Morning, what's on today", "I'm wondering whether we should merge", 'Remember that I prefer short replies']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
   assert.equal(petRoute('stop motion video of a cat', t, null).to, 'idea');
+});
+
+test('a question answered in the chat is gone from the pet, and an answer given there can be changed', () => {
+  const answer = 'Two.\n\n**Needs you**\n1. Merge it?  A Yes · B No\n2. Ship?  A Today · B Monday';
+  const a = { agentId: 'x', text: 'q', at: 1000, after: 0, answer };
+  const left = (open) => settle([a], () => ({ at: 9, questions: open.length ? [{ text: answer, open }] : [] }));
+  assert.deepEqual(openIn(left([2])[0]).map((x) => x.n), [2]);
+  assert.deepEqual(openIn(left([])[0]), []);
+  assert.equal(answeredBy(left([]), 'yes'), null);
+  // Not by a reply from before it, nor one not read yet.
+  assert.equal(settle([a], () => ({ at: 0, questions: [] }))[0], a);
+  assert.equal(settle([a], () => null)[0], a);
+  const older = { ...a, at: 1, answer: 'Older.\n\n**Needs you**\n1. Who gets it?  A You · B David' };
+  const list = withAsk([older, a], { agentId: 'x', text: '1 A', at: 2000, after: 1 }, { asked: a, picks: '1 A' });
+  const mine = list.find((x) => x.at === 1000);
+  assert.deepEqual(answeredHere(mine), [{ n: 1, text: 'Yes' }]);
+  // "1 B" corrects it, and isn't taken for the older question's.
+  const again = reopened(list, '1 B', null);
+  assert.equal(answeredBy(again, '1 B').at, 1000);
+  const fixed = withAsk(list, { agentId: 'x', text: '1 B', at: 3000, after: 2 }, { asked: again.find((x) => x.at === 1000), picks: '1 B' });
+  assert.equal(fixed.find((x) => x.at === 1000).given[1], 'B');
+  assert.equal(reopened(list, 'what now', null)[0], list[0]);
+});
+
+test('a word about work there already is goes to the assistant', () => {
+  const t = targets({ lead: true });
+  for (const text of ['merge the login fix', 'approve the login fix', 'keep going', 'make a note that the client prefers blue', 'add to my list: buy milk', 'add milk to my list', 'review the open PRs']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
+  for (const text of ['merge two PDFs in the browser', 'a review site for cafes']) assert.equal(petRoute(text, t, null).to, 'idea', text);
 });

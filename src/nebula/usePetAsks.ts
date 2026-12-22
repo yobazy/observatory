@@ -2,8 +2,8 @@
 // waiting, keeps what came back (petAsks.ts), and says once when it's there.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { withoutActions } from "./leadActions";
-import { readLog } from "./leadCalls";
-import { answerTo, keepAsks, loadAsks, withAsk, type Asked } from "./petAsks";
+import { latestReply, readLog, useReplyChanges } from "./leadCalls";
+import { answerTo, keepAsks, loadAsks, settle, withAsk, type Asked } from "./petAsks";
 import { useAppState } from "./store";
 
 export function usePetAsks(onAnswer: (asked: Asked) => void) {
@@ -49,8 +49,11 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moved, waiting.length]);
 
+  // An answer given in the chat counts here too.
+  const calls = useReplyChanges();
+  const now = useMemo(() => settle(asks, latestReply), [asks, calls]);
   return {
-    asks,
+    asks: now,
     ask: useCallback((a: Asked, on?: { asked: Asked; picks: string }) => setAsks((list) => withAsk(list, a, on)), []),
     drop: useCallback((at: number) => setAsks((list) => list.filter((a) => a.at !== at)), []),
     seeAll: useCallback(() => setAsks((list) => (list.some((a) => a.answer && !a.seen) ? list.map((a) => (a.answer ? { ...a, seen: true } : a)) : list)), []),

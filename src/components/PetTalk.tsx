@@ -3,10 +3,9 @@
 // set as its chat sets one, with its choices to pick. One choice goes as you
 // click it; several go together.
 import { useMemo, useState } from "react";
-import { useLeadReply } from "../nebula/leadCalls";
 import { ASSISTANT_PET, petOf } from "../nebula/leadChat";
 import { openAssistant } from "../nebula/quickEntryBridge";
-import { openIn, type Asked } from "../nebula/petAsks";
+import { answeredHere, openIn, type Asked } from "../nebula/petAsks";
 import { withoutClose } from "../nebula/projectChat";
 import { answerText, readCard } from "../nebula/replycard";
 import { useAppState } from "../nebula/store";
@@ -26,11 +25,13 @@ interface Props {
   older: boolean;
   /** The picks ("1 A, 2 B"), and in words for the line over their answer. */
   onAnswer: (picks: string, about: string) => void;
+  /** Take an answer given here up again. */
+  onChange: (n: number) => void;
   onOpen: () => void;
   onDrop: () => void;
 }
 
-export function PetTalk({ asked, lead, busy, typed, older, onAnswer, onOpen, onDrop }: Props) {
+export function PetTalk({ asked, lead, busy, typed, older, onAnswer, onChange, onOpen, onDrop }: Props) {
   const { agents, hubs, machineOf, queue, prefs } = useAppState();
   const agent = agents[asked.agentId];
   // Its thread is only here to see once its machine has been reached.
@@ -39,10 +40,7 @@ export function PetTalk({ asked, lead, busy, typed, older, onAnswer, onOpen, onD
   const card = useMemo(() => (asked.answer ? readCard(asked.answer) : null), [asked.answer]);
   const choices = card?.asks.filter((a) => a.options.length) ?? [];
   // One you've asked past stays to read; its choices are in the chat.
-  // Nor does one settled there since.
-  const reply = useLeadReply(asked.agentId);
-  const settled = reply?.open === 0 && reply.at * 1000 > asked.at;
-  const live = settled ? [] : openIn(asked);
+  const live = openIn(asked);
   const [picks, setPicks] = useState<Record<number, string>>({});
   // The decisions are drawn as buttons, so their list isn't said twice.
   const words = useMemo(() => {
@@ -119,6 +117,14 @@ export function PetTalk({ asked, lead, busy, typed, older, onAnswer, onOpen, onD
           )}
         </p>
       )}
+      {!folded && answeredHere(asked).map((a) => (
+        <p key={a.n} className="cpet-given">
+          {choices.length > 1 ? `${a.n}. ` : ""}You answered “{a.text}”{" "}
+          <button type="button" className="link-btn" disabled={busy || !!away || gone} onClick={() => onChange(a.n)}>
+            Change
+          </button>
+        </p>
+      ))}
       {!folded && live.map((a) => (
         <div key={a.n} className="cpet-choices" role="group" aria-label={a.text}>
           <p>{choices.length > 1 ? `${a.n}. ` : ""}{a.text}</p>

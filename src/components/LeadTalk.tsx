@@ -29,7 +29,7 @@ import { answersGiven, offersOwn, quoteOf } from "../nebula/openDecisions";
 import { readerAnswer } from "../nebula/resolvedDecisions";
 import { recordResolved } from "../nebula/resolvedStore";
 import { flash, getState, useAppState } from "../nebula/store";
-import { backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, standingIn, takeLines, talkOf, withSends, type Back, type OnItsWay } from "../nebula/topTalk";
+import { backLines, inYourWords, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, standingIn, takeLines, talkOf, withSends, type Back, type OnItsWay } from "../nebula/topTalk";
 import type { Agent } from "../nebula/types";
 import { ChatLine, dayLabels, SayAvatar, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
@@ -98,7 +98,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const talk = useMemo(() => talkOf(entries ?? []), [entries]);
   const changing = useChanging(thread, talk);
   // "1 B" with a decision taken up again is for that one, whatever's asked since.
-  const redo = [...changing.list].reverse().find((o) => Object.keys(typedAnswers(o, d.draft, false).picks).length);
+  const redo = [...changing.list].reverse().find((o) => Object.keys(typedAnswers(o, d.draft, "own").picks).length);
   const dec = useDecisions(talk, thread, redo ? "" : d.draft, d.setDraft, queue, false, true);
 
   // What you sent, shown at once, until the log has it.
@@ -151,8 +151,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const latestText = talk[talk.length - 1]?.text ?? "";
   // So is a number the latest card doesn't have.
   const own = dec.latestCard?.asks.filter((a) => a.options.length) ?? [];
-  const typedOn = redo ?? ((own.length ? Object.keys(answersIn(d.draft)).some((n) => own.some((a) => a.n === Number(n))) : offersOwn(latestText, d.draft)) ? undefined : [...earlier].reverse().find((o) => Object.keys(typedAnswers(o, d.draft, false).picks).length && (!own.length || Object.keys(answersIn(d.draft)).length)));
-  const typedBack = typedOn ? typedAnswers(typedOn, d.draft, false) : null;
+  const typedOn = redo ?? ((own.length ? Object.keys(answersIn(d.draft)).some((n) => own.some((a) => a.n === Number(n))) : offersOwn(latestText, d.draft)) ? undefined : [...earlier].reverse().find((o) => Object.keys(typedAnswers(o, d.draft, "own").picks).length && (!own.length || Object.keys(answersIn(d.draft)).length)));
+  const typedBack = typedOn ? typedAnswers(typedOn, d.draft, "own") : null;
   const pickedBack: Back = typedOn ? { ...back, [typedOn.entry]: { ...back[typedOn.entry], ...typedBack!.picks } } : back;
   const pickEarlier = (entry: number, n: number, letter: string) => {
     stayPut();
@@ -240,16 +240,6 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     seen.observe(el);
     return () => (seen.disconnect(), clearTimeout(t));
   }, []);
-  // How tall the foot is, for the notices to rise over it.
-  const foot = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = foot.current;
-    const app = el?.closest<HTMLElement>(".app");
-    if (!el || !app) return;
-    const seen = new ResizeObserver(() => app.style.setProperty("--talk-foot", `${el.offsetHeight}px`));
-    seen.observe(el);
-    return () => (seen.disconnect(), void app.style.removeProperty("--talk-foot"));
-  }, []);
   const toLatest = () => {
     const el = log.current;
     if (!el) return;
@@ -262,7 +252,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
 
   const answerable = changing.withOpen(earlier);
   const behindIt = backLines(pickedBack, answerable);
-  const drafted = [pickedBack === back ? d.draft.trim() : typedBack!.rest.trim(), behindIt].filter(Boolean).join("\n");
+  const oneCard = Object.values(pickedBack).filter((x) => Object.values(x).some(Boolean)).length === 1;
+  const drafted = (typedBack?.rest.trim() && oneCard && inYourWords(behindIt, d.draft.trim())) || [pickedBack === back ? d.draft.trim() : typedBack!.rest.trim(), behindIt].filter(Boolean).join("\n");
   const said = withPastes(answerText(dec.picks, drafted), pastes.list);
   // Its turn may end on another card before this gets there: what waits says which one it answers.
   const waitsForIt = agent.status === "running" || agent.status === "terminated" || prompted || state.link.state !== "connected" || queue.length > 0;
@@ -270,9 +261,11 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const quote = waitsForIt && Object.keys(dec.shown).length ? quoteOf(talk, dec.latest) : null;
     if (!quote || !dec.latestCard) return said;
     const its = backLines({ [dec.latest]: dec.shown }, [{ entry: dec.latest, quote, asks: dec.latestCard.asks }]);
-    // Answered in words, they go along: the letter is only how they were read.
-    const inWords = !Object.keys(answersIn(d.draft)).length && Object.keys(typedAnswers(dec.latestCard, d.draft).picks).length > 0 && d.draft.trim().length > 3;
-    return withPastes([typedAnswers(dec.latestCard, d.draft).rest.trim(), inWords ? `${its}. I said “${d.draft.trim()}”` : its, behindIt].filter(Boolean).join("\n"), pastes.list);
+    // Said with anything more than letters, your words go along whole.
+    const typed = typedAnswers(dec.latestCard, d.draft);
+    const more = Object.keys(typed.picks).length > 0 && (!!typed.rest.trim() || !Object.keys(answersIn(d.draft)).length) && d.draft.trim().length > 3;
+    const whole = more ? inYourWords(its, d.draft.trim()) : null;
+    return withPastes([whole ? "" : typed.rest.trim(), whole ?? its, behindIt].filter(Boolean).join("\n"), pastes.list);
   };
   const blocked = gate.blocked;
   const busy = useRef(false);
@@ -397,14 +390,20 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const waits = activity === "prompt" || unpicked > 0 || asking >= 0 || earlier.length > 0;
   const status: AvatarStatus = waits ? "calling" : working ? "working" : "idle";
   const tapped = [answerText(dec.picks, ""), ...answerable.flatMap(({ entry: n, quote }) => (answerText(pickedBack[n] ?? {}, "") ? [`${answerText(pickedBack[n], "").replace(/\n/g, ", ")}, ${answerable.length > 1 ? `on “${clip(quote)}”` : "earlier"}`] : []))].filter(Boolean).join(" · ");
+  const waitingOn = unpicked + earlier.reduce((k, o) => k + o.asks.length, 0);
+  // One taken up again: how to answer it, or leave it.
+  const again = changing.list[changing.list.length - 1];
+  const redoing = again && `Say ${again.asks[0].n} ${again.asks[0].options.find((o) => o.letter !== given[again.entry]?.[again.asks[0].n])?.letter ?? "A"}, or Esc to keep your answer`;
   const placeholder = blocked
     ? blocked
     : answeringQ && asking >= 0
       ? `Your answer: ${answeringQ}`
       : tapped
         ? "Add a note to your answers, or just send"
-        : unpicked + earlier.reduce((k, o) => k + o.asks.length, 0) > 0
-          ? unpicked + earlier.reduce((k, o) => k + o.asks.length, 0) === 1 ? "Say 1 A, or ask anything" : "Say 1 A, 2 B, or ask anything"
+        : redoing
+          ? redoing
+        : waitingOn > 0
+          ? waitingOn === 1 ? "Say 1 A, or ask anything" : "Say 1 A, 2 B, or ask anything"
         : assistant
           ? "Ask what's waiting, or hand it something to start"
           : "Ask about any project, or hand one some work";
@@ -507,7 +506,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           </div>
         )}
       </div>
-      <div className="talk-foot" ref={foot}>
+      <div className="talk-foot">
         {gate.lost ? (
           <OfflineCard {...gate.lost} />
         ) : (
@@ -519,7 +518,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
         )}
         {stopped && (
           <p className="talk-down" role="status">
-            {assistant ? "The assistant" : "The top lead"} has stopped. What you send waits for it.
+            {assistant ? "The assistant" : "The top lead"} has stopped. {waitingOn > 0 ? "Your decisions keep, and what you send waits for it." : "What you send waits for it."}
             <button type="button" className="btn btn-sm" onClick={() => void restartAssistant(agent.id, assistant ? "the assistant" : "the top lead")}>
               Restart
             </button>

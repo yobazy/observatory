@@ -64,6 +64,9 @@ export function useLeadReply(agentId: string): LeadReply | null {
   return useSyncExternalStore(watch, () => replies[agentId] ?? null);
 }
 
+/** Moves on every change here, for what reads several replies. */
+export const useReplyChanges = () => useSyncExternalStore(watch, () => version);
+
 /** Called on every change here: a reply read, a chat or terminal opened. */
 export const watchLeadCalls = watch;
 

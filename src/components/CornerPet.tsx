@@ -20,7 +20,7 @@ import { withoutActions } from "../nebula/leadActions";
 import { ASSISTANT_PET, petOf } from "../nebula/leadChat";
 import { boardNow, openThread } from "../nebula/miniBoardBridge";
 import type { BoardCard, Lane } from "../nebula/miniBoard";
-import { answeredBy, openIn, pickedIn, pickedWords, pickIn, picksFor, talkingWith, wrongPick, type Asked } from "../nebula/petAsks";
+import { answeredBy, openIn, pickedIn, pickedWords, pickIn, picksFor, reopened, talkingWith, wrongPick, type Asked } from "../nebula/petAsks";
 import { chatPreview } from "../nebula/projectChat";
 import { assistantAgent, quickTargets, TOP_LEAD, topLeadAgent, type QuickApp } from "../nebula/quickEntryBridge";
 import { readCard } from "../nebula/replycard";
@@ -204,14 +204,16 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
     if (nowKey !== null) keep(QUESTION_KEY, nowKey);
   }, [nowKey]);
   const leads = useQuestion(lead?.id, asks);
-  const own = question && nameOf(question) !== hidden ? [question, ...asks] : asks;
+  // An answer given here being changed: its decision is open again.
+  const [again, setAgain] = useState<{ at: number; n: number } | null>(null);
+  const own = reopened(question && nameOf(question) !== hidden ? [question, ...asks] : asks, text, again);
   // The top lead's shows as you answer it, so it's never answered unseen; not while something here is open.
   const leadShown = !!leads && !own.some((a) => openIn(a).length) && !!answeredBy([leads], text);
   const shownAsks = leadShown ? [leads, ...own] : own;
   const answering = answeredBy(shownAsks, text);
   const picked = useMemo(() => (answering ? pickedIn(answering, text) : {}), [answering?.at, answering?.given, text]);
   const wrong = wrongPick(shownAsks, text);
-  const asking = question && own.includes(question) ? "assistant" : leadShown ? "lead" : null;
+  const asking = question && own.some((a) => a.at === question.at && a.agentId === question.agentId) ? "assistant" : leadShown ? "lead" : null;
   const from = answering?.agentId ?? talkingWith(asks);
   const talking = !from ? null : from === state.prefs.topLead?.agentId ? "lead" : "assistant";
   const [target, setTarget] = useState<PetTarget | null>(() => keptPick().target);
@@ -286,6 +288,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
     setBusy(false);
     if (r.ok) {
       if (asked) onAsk(asked, on);
+      setAgain(null);
       if (!chosen) type("");
       setTarget(null);
       setByHand(null);
@@ -331,6 +334,11 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
         </button>
       ) : (
       <div className="cpet-list">
+        {shownAsks.length > 0 && !empty && (
+          <button type="button" className="link-btn cpet-hide" onClick={() => setUnfolded(false)}>
+            Hide
+          </button>
+        )}
         {empty && <p className="cpet-none">Nothing needs you, and nothing is running.</p>}
         {LANES.map((l) =>
           board[l.id].length ? (
@@ -351,7 +359,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
       {shownAsks.length > 0 && (
         <div className="cpet-talks" ref={talks}>
           {shownAsks.map((a, i) => (
-            <PetTalk key={a.at} typed={a === answering ? picked : null} older={i < shownAsks.length - 1 && a !== answering} asked={a} lead={a.agentId === state.prefs.topLead?.agentId} busy={busy} onAnswer={(picks, about) => void send({ asked: a, picks, about })} onOpen={onClose} onDrop={() => (a === question ? (setHidden(nameOf(a)), keep(HIDDEN_KEY, nameOf(a))) : a === leads ? type("") : onDrop(a.at))} />
+            <PetTalk key={a.at} typed={a === answering ? picked : null} older={i < shownAsks.length - 1 && a !== answering} asked={a} lead={a.agentId === state.prefs.topLead?.agentId} busy={busy} onAnswer={(picks, about) => void send({ asked: a, picks, about })} onChange={(n) => (setAgain({ at: a.at, n }), box.current?.focus())} onOpen={onClose} onDrop={() => (question && nameOf(a) === nameOf(question) ? (setHidden(nameOf(a)), keep(HIDDEN_KEY, nameOf(a))) : a === leads ? type("") : onDrop(a.at))} />
           ))}
         </div>
       )}
@@ -459,9 +467,15 @@ export function CornerPet<C>({ app }: { app: QuickApp<C> }) {
   }, [open, asks, seeAll]);
   const unread = asks.filter((a) => a.answer && !a.seen).length;
   const animal = useRef<HTMLButtonElement>(null);
+  const from = useRef<HTMLElement | null>(null);
+  const cameFrom = () => {
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at !== document.body && !at.closest(".cpet")) from.current = at;
+    else if (at === document.body) from.current = null;
+  };
   const close = useCallback(() => {
-    // Back on the pet, if the box had it.
-    if (document.activeElement?.closest(".cpet-pop")) animal.current?.focus({ preventScroll: true });
+    // Back where you were typing, if the box had it; else on the pet.
+    if (document.activeElement?.closest(".cpet-pop")) (from.current?.isConnected ? from.current : animal.current)?.focus({ preventScroll: true });
     setOpen(false);
   }, []);
   const onSaid = useCallback((note: string, ok: boolean, agentId?: string | null) => {
@@ -474,7 +488,10 @@ export function CornerPet<C>({ app }: { app: QuickApp<C> }) {
       if (!e.metaKey || !e.shiftKey || e.altKey || e.code !== "KeyP") return;
       e.preventDefault();
       if (shown.current) close();
-      else setOpen(true);
+      else {
+        cameFrom();
+        setOpen(true);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -482,6 +499,7 @@ export function CornerPet<C>({ app }: { app: QuickApp<C> }) {
 
   const down = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
+    if (!open) cameFrom();
     press.current = { x: e.clientX, moved: false };
     e.currentTarget.setPointerCapture(e.pointerId);
   };

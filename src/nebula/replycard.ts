@@ -390,7 +390,7 @@ export function pointerText(quote: string, shot: string | null, said: string): s
 }
 
 /** The same, a sentence of its own. */
-const THEN_NOT = /^\s*[.!]\s*(?:(?:actually|no|oh|hmm|wait)[\s,]+)*(?:never ?mind|forget (?:it|that)|scratch that|cancel that)[\s.!]*$/i;
+const THEN_NOT = /^\s*[.!]\s*(?:(?:actually|no|oh|hmm|wait)[\s,]+)*(?:never ?mind|forget (?:it|that)|scratch that|cancel(?: that| it)?|no(?: way| wait)?|nope|never|stop|wait|hold (?:on|off)|hang on|not yet|let me (?!know\b)[^.!?\n]*|on second thoughts?|i have (?:some )?doubts)[\s.!]*$/i;
 
 /** The answers a message opens with, as tapping writes them ("1 A, 2 B"),
  *  so a reply can show what you picked. Nothing for anything else, like
@@ -413,7 +413,7 @@ const SPOKEN = ["one", "two", "three", "four", "five", "six"];
 const OPENER = /^\s*(?:(?:(?:please|ok|okay|yes|yeah|yep|no|sure|alright|so|um|uh|actually|sorry|wait|great|good|perfect|cool|thanks|thank you|i think|definitely|my answers?(?: is| are)?|i want|make(?: that| it)?|(?:let'?s |i'?d |i would |i'?ll |i )?(?:go with|go for|do|pick|take|choose))\b[,.!]?\s+)){0,5}/i;
 
 /** What goes on after one answer, and doesn't question it: "1 A but only the EU". */
-const GOES_ON = /^(?:$|[.!]\s*|[,;]\s+(?!or\b)|(?:[-–—]|but|and|with|only|just|for|then|please|because|since|if|when|unless|except|instead|thanks|sounds good|looks good|is fine|works|by|before|after|until|today|tonight|tomorrow|first|again|now|too|as well)(?![\w'’]))/i;
+const GOES_ON = /^(?:$|[.!]\s*|[,;]\s+(?!or\b)|(?:[-–—]|but|and|with|only|just|for|then|please|because|since|if|when|unless|except|instead|thanks|sounds good|looks good|is fine|works|by|before|after|until|today|tonight|tomorrow|first|again|now|too(?=\s*(?:$|[.,;!]))|as well|go ahead|go for it|do it|both|on both|right away|asap|immediately|soon|next|using|via|also|plus|so|to|in|on|at|from|once|while|like|i think|i guess|as)(?![\w'’]))/i;
 
 /** One answer said on its own way, when the card offers it: with words
  *  after it ("1 A but only the EU"), or, on a card that asks one thing, by
@@ -437,7 +437,7 @@ function loneAnswer(asks: readonly Ask[], text: string, words: Words): { picks: 
   const letter = m[numbered ? 2 : 1].toUpperCase();
   const all = bare && choices.length > 1 && /^for (?:both|all|everything|all of them|both of them)\b[.!]?\s*/i.exec(rest);
   if (/^[,\s]*(?:and|then|or)\s+(?:then\s+)?(?:option\s+)?[a-z](?![\w'’])\s*[.!]?$/i.test(rest)) return null;
-  if (!GOES_ON.test(rest) || TAKES_BACK.test(rest) || /(?<![\w'’])(?:[B-HJ-Z]|\d+\s*[A-Za-z])(?![\w'’])/.test(rest)) return null;
+  if (!GOES_ON.test(rest) || THEN_NOT.test(rest) || TAKES_BACK.test(rest) || /(?<![\w'’])(?:[B-HJ-Z]|\d+\s*[A-Za-z])(?![\w'’])/.test(rest)) return null;
   const ns = all ? choices.map((a) => a.n) : numbered ? [Number(m[1]) || SPOKEN.indexOf(m[1].toLowerCase()) + 1] : choices.length === 1 ? [choices[0].n] : [];
   if (!ns.length || !ns.every((n) => choices.some((a) => a.n === n && a.options.some((o) => o.letter === letter)))) return null;
   return { picks: Object.fromEntries(ns.map((n) => [n, letter])), rest: rest.slice(all ? all[0].length : 0).replace(/^[.,;!]\s*/, "").trim() };
@@ -453,7 +453,7 @@ export function answersTo(asks: readonly Ask[], text: string, words: Words = fal
 /** "A for 1, B for 2", and nothing else. */
 const LETTER_FIRST = /^\s*(?:please\s+)?(?:(?:option\s+)?[a-z]\s+for\s+(?:\d+|one|two|three|four|five|six)\b[\s,.;&]*(?:and\s+)?){1,12}$/i;
 /** "No wait," before a second answer. */
-const SECOND_THOUGHT = /^[\s,.;–—-]*(?:(?:oh|no|wait|actually|sorry|i mean|scratch that)\b[\s,.;–—-]*)+/i;
+const SECOND_THOUGHT = /^[\s,.;–—-]*(?:(?:oh|no|wait|actually|sorry|i meant?|rather|scratch that)\b[\s,.;–—-]*)+/i;
 /** A question that asks for work, after the answers: they still count. */
 const ASKS_WORK = /^[\s,;]*(?:(?:and|also|then|but)\s+)*(?:can|could|will|would) you\b/i;
 
@@ -462,7 +462,8 @@ const NEXT_QUESTION = /^\s*,?\s*(?:(?:and|also)\s+(?:also\s+)?(?:what|how|when|w
 
 /** An option talked about, not picked ("2 B sounds risky"), and one taken back ("1 A, never mind"). */
 const DESCRIBES = /^\s*(?:both\s+)?(is|are|isn'?t|aren'?t|sounds?|seems?|looks?|feels?|means|would|might|could|worries|scares)\b(?!\s+(?:both\s+)?(?:fine|good|great|ok|okay|perfect|best|right|better|the (?:one|way))\b)/i;
-const TAKES_BACK = /^\s*[,;–—-]?\s*(?:(?:actually|no|oh|hmm|wait|but|can you|could you|please)[\s,]+)*(?:let me think|explain\b|tell me (?:the difference|more|why|what|how)\b|(?:first )?show me\b|(?:never ?mind|forget (?:it|that)|leave (?:it|that|them)|scratch that|cancel that|hold off|hold on|not yet|on second thoughts?)(?=\s*(?:[.,!;]|$))|(?:i'?m )?not (?:so |too |really )?(?:sure|convinced)|i (?:don'?t|do not) (?:like|want|think)|i take (?:it|that) back)/i;
+const FINE = /^\s*(?:both\s+)?(?:is|are|sounds?|seems?|looks?|feels?)\s+(?:both\s+)?(?:fine|good|great|ok|okay|perfect|best|right|better|the (?:one|way))\b/i;
+const TAKES_BACK = /^\s*[,;–—-]?\s*(?:(?:actually|no|oh|hmm|wait|but|can you|could you|please)[\s,]+)*(?:let me (?!know\b)|i have (?:some )?doubts|i'?m worried|explain\b|tell me (?:the difference|more|why|what|how)\b|(?:first )?show me\b|(?:never ?mind|forget (?:it|that)|leave (?:it|that|them)|scratch that|cancel(?: that| it)?|no(?: way)?|nope|never|stop|wait|(?:please )?don['’]?t|hang on|hold off|hold on|not yet|on second thoughts?)(?=\s*(?:[.,!;]|$))|(?:i'?m )?not (?:so |too |really )?(?:sure|convinced)|i (?:don'?t|do not) (?:like|want|think)|i take (?:it|that) back)/i;
 
 /** The answers a message opens with and what it says after them. */
 function leadingAnswers(text: string): { picks: Record<number, string>; rest: string } {
@@ -501,7 +502,9 @@ function leadingAnswers(text: string): { picks: Record<number, string>; rest: st
   if (then && Object.keys(then.picks).length) return { picks: { ...out, ...then.picks }, rest: then.rest };
   const only = apart as { picks: Record<number, string>; at: number } | null;
   const others = only ? { picks: only.picks, rest: text.slice(only.at).replace(/^\s*[.;,]?\s*/, "") } : { picks: {}, rest: text };
-  const about = count ? DESCRIBES.exec(rest) : null;
+  // Only words that can follow an answer leave it one: "2 B won't work" is about 2.
+  const goesOn = /^\s*(?:$|[.,;!)\n])/.test(rest) || GOES_ON.test(rest.trimStart()) || FINE.test(rest) || SECOND_THOUGHT.test(rest) || ASKS_WORK.test(rest) || NEXT_QUESTION.test(rest) || TAKES_BACK.test(rest) || /^\s*or\b/i.test(rest);
+  const about = count ? (DESCRIBES.exec(rest) ?? (goesOn ? null : [rest, ""])) : null;
   if (about) {
     // "1 A, 2 B sounds risky" is about 2; "…are both risky" about them all.
     const { [last]: _, ...left } = out;

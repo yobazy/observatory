@@ -191,9 +191,8 @@
 
 /* What you asked and what came back, over the box. */
 .cpet-talks {
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: 300px;
+  flex: none;
+  max-height: min(300px, 36vh);
   overflow-y: auto;
   border-top: 1px solid var(--line);
 }
@@ -243,6 +242,16 @@
   gap: 6px;
   align-items: center;
   margin-top: 8px;
+}
+.cpet-given {
+  margin: 6px 0 0;
+  color: color-mix(in srgb, var(--text) 72%, transparent);
+  font-size: 12.5px;
+}
+.cpet-hide {
+  float: right;
+  padding: 4px 8px;
+  font-size: 12px;
 }
 .cpet-unread {
   position: absolute;

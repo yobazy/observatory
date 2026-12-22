@@ -94,10 +94,46 @@ export function wrongPick(asks: readonly Asked[], text: string): string | null {
 
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}'’ ]+/gu, " ").replace(/\s+/g, " ").trim();
 
+/** The asks as their threads have them now: a decision answered in the chat,
+ *  or from the phone, isn't up here any more. */
+export function settle(asks: readonly Asked[], reply: (agentId: string) => { at: number; questions?: readonly { text: string; open: readonly number[] }[] } | null | undefined): Asked[] {
+  return asks.map((a) => {
+    const open = openIn(a);
+    const now = open.length ? reply(a.agentId) : null;
+    if (!now || now.at * 1000 <= a.at) return a;
+    const left = now.questions?.find((q) => withoutActions(q.text).trim() === a.answer)?.open ?? [];
+    const gone = open.filter((x) => !left.includes(x.n));
+    return gone.length ? { ...a, given: { ...a.given, ...Object.fromEntries(gone.map((x) => [x.n, ELSEWHERE])) } } : a;
+  });
+}
+/** What stands for an answer given elsewhere. */
+const ELSEWHERE = "-";
+
+/** What you answered `a` here, to change: by decision, in words. */
+export const answeredHere = (a: Asked): { n: number; text: string }[] =>
+  Object.keys(a.given ?? {}).length && a.answer
+    ? readCard(a.answer).asks.flatMap((x) => {
+        const l = a.given?.[x.n];
+        const label = l === DECLINE ? "Declined" : x.options.find((o) => o.letter === l)?.label;
+        return label ? [{ n: x.n, text: label.replace(/\*\*|`/g, "") }] : [];
+      })
+    : [];
+
+/** `asks` with a decision you answered here open again: the one you asked to
+ *  change (`again`), or the newest card's that `text` ("1 B") gives anew. */
+export function reopened(asks: readonly Asked[], text: string, again: { at: number; n: number } | null): Asked[] {
+  const open = (a: Asked, ns: readonly number[]) => asks.map((x) => (x === a ? { ...a, past: false, given: Object.fromEntries(Object.entries(a.given ?? {}).filter(([n]) => !ns.includes(Number(n)))) } : x));
+  const changing = again && asks.find((a) => a.at === again.at);
+  if (changing) return open(changing, [again.n]);
+  const ns = Object.keys(answersIn(text)).map(Number);
+  const newest = ns.length ? [...asks].reverse().find((a) => openIn(a).some((x) => ns.includes(x.n)) || answeredHere(a).some((x) => ns.includes(x.n))) : undefined;
+  const had = newest ? answeredHere(newest).filter((x) => ns.includes(x.n)).map((x) => x.n) : [];
+  return newest && had.length ? open(newest, had) : [...asks];
+}
+
 /** The answer here that `text` ("1 A") picks from: the newest whose open
  *  decisions offer it, not only the newest. */
-export const answeredBy = (asks: readonly Asked[], text: string): Asked | null =>
-  {
+export const answeredBy = (asks: readonly Asked[], text: string): Asked | null => {
   const open = [...asks].reverse().filter((a) => openIn(a).length);
   return open.find((a, i) => pickIn(a, text, i ? "own" : true)) ?? null;
 };
@@ -106,7 +142,7 @@ export const answeredBy = (asks: readonly Asked[], text: string): Asked | null =
  *  answer stays in view, dimmed, until the new one lands. One still waiting,
  *  or with a decision still open, is never dropped for it. */
 export function withAsk(asks: readonly Asked[], a: Asked, on?: { asked: Asked; picks: string }): Asked[] {
-  const all = on && !asks.some((x) => x.at === on.asked.at) ? [on.asked, ...asks] : asks;
+  const all = !on ? asks : asks.some((x) => x.at === on.asked.at) ? asks.map((x) => (x.at === on.asked.at ? on.asked : x)) : [on.asked, ...asks];
   const kept = all
     .filter((x) => !x.past && x.at !== a.at)
     .map((x) => (on && x.at === on.asked.at ? { ...x, given: { ...x.given, ...typedAnswers({ asks: openIn(x) }, on.picks).picks } } : x));

@@ -121,6 +121,8 @@ export type PetRoute =
   | { to: "palette"; line: string };
 
 const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|am|was|were|did|has|have (?:you|we|i|they|the|any)|can|could|should|would|do(?= (?:i|we|you|they|the|these|those|any|my|our)\b)|does|will|any|anything|tell me|(?:i'?m )?wondering|stop(?! motion)|remember(?= (?:that|to|i)\b)|note(?= (?:that|down)\b)|schedule (?:an?|the|it|this|that|my)|status update|update me|brief me|fill me in|go over|find out (?:what|which|who|when|where|why|how|if|whether)|show (?:me|the (?:open|latest|failing|status|list)\b)|(?:i'd like|i want|i need) (?:an?|the) (?:summary|update|status|list)|(?:an? )?(?:summary|update) (?:of|on)|give me|remind me|let me know|i (?:need|want|would like) to know|i'd like to know|i wonder|check (?:what|which|who|when|where|why|how|if|whether)|status(?=\s*(?:$|[?.!]|of\b|on\b|(?:update|report)\s*[?.!]?$))|list|summari[sz]e|catch me up)\b/i;
+/** A word about work there already is, not something new to start. */
+const COMMAND = /^(?:(?:merge|approve|review|continue|resume|finish|close)\s+(?:the|that|this|it|my|all|both|pr|#?\d+|open)\b|keep going|carry on|make a note|add\b.*\bto (?:my|the) (?:list|notes?)\b|put\b.*\bon (?:my|the) list\b)/i;
 /** Manners, or a change of mind: nothing to start, and nobody to wake for it. */
 const SMALL_TALK = /^(?:(?:thanks|thank you|thx|cheers|never\s?mind|cancel(?: that| it)?|forget it|stop|great|nice(?: one)?|cool|perfect|awesome|got it|good (?:job|work|morning|night)|hello|hi|hey)(?:\s+(?:so much|a lot|again|then|there))?[\s,.!]*)+$/i;
 /** "Yes, use Opus", to a question that's open. */
@@ -218,7 +220,7 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   const back = !!to && !launch && !NEW_IDEA.test(rest);
   const named = inProject(rest, t.projects, asks || back);
   if (named) return { to: "project", id: named.id, name: named.name, text: inProject(said, t.projects)?.text ?? said };
-  if (!back && !isQuestion(rest)) return { to: "idea", text: said };
+  if (!back && !isQuestion(rest) && !(COMMAND.test(rest.replace(OPENER, "")) && (t.assistant || t.away) && !launch)) return { to: "idea", text: said };
   return to === "lead" && t.lead ? { to: "lead", text: said } : (ask(said) ?? nobody());
 }
 

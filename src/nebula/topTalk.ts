@@ -113,6 +113,10 @@ export const backLines = (back: Back, open: readonly Open[]): string =>
 
 const NAMED = /^About your reply that starts "(.+)": ([^\n]+)$/;
 
+/** `lines`, answers read out of what you typed, with your words whole on the last: the lead can tell what they were about. */
+export const inYourWords = (lines: string, words: string) => (/\n/.test(words) || words.length > 400 ? null : `${lines}. I said “${words}”`);
+const SAID = /^.+?\. I said “(.+)”$/;
+
 /** A message of yours as the chat shows it: those lines said short, the ones
  *  about one reply together. */
 export function saidShort(text: string): string {
@@ -120,7 +124,11 @@ export function saidShort(text: string): string {
   let last = "";
   for (const line of text.split("\n")) {
     const m = NAMED.exec(line);
-    if (m && m[1] === last) out.push(out.pop()!.replace(` · on “${last}”`, `, ${m[2]} · on “${last}”`));
+    const words = m && SAID.exec(m[2])?.[1];
+    if (words) {
+      if (m[1] === last) out.pop();
+      out.push(`${words} · on “${m[1]}”`);
+    } else if (m && m[1] === last) out.push(out.pop()!.replace(` · on “${last}”`, `, ${m[2]} · on “${last}”`));
     else out.push(m ? `${m[2]} · on “${m[1]}”` : line);
     last = m?.[1] ?? "";
   }
@@ -131,15 +139,18 @@ export function saidShort(text: string): string {
  *  still up (`at`: each one's entry by its quote), and the rest. */
 export function takeLines(text: string, at: ReadonlyMap<string, number>): { back: Back; rest: string } {
   const back: Record<number, Record<number, string>> = {};
+  const words: string[] = [];
   const rest = text.split("\n").filter((line) => {
     const m = NAMED.exec(line);
     const n = m ? at.get(m[1]) : undefined;
     const said = m && n !== undefined ? answersSaid(m[2]) : {};
     if (n === undefined || !Object.keys(said).length) return true;
     back[n] = { ...back[n], ...said };
+    const own = SAID.exec(m![2])?.[1];
+    if (own) words.push(own);
     return false;
   });
-  return { back, rest: rest.join("\n").trim() };
+  return { back, rest: [...words, ...rest].join("\n").trim() };
 }
 
 /** The log with what you've sent that it doesn't have yet, so its decisions count as answered. */

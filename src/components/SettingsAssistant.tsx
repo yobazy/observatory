@@ -99,7 +99,7 @@ export function AssistantSettings() {
             Answers quick questions about every project, from the pet, Quick entry and the phone. The top lead, All projects in the
             sidebar, is the one that keeps notes and plans with you.{" "}
             <More>
-              It keeps its answers short and starts longer work as a task of its own, so it's free for the next question. Pick a machine
+              The assistant keeps its answers short and starts longer work as a task of its own, so it's free for the next question. Pick a machine
               that stays on, and the phone can reach it while this Mac sleeps.
             </More>
           </span>

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answersGiven, openDecisions, quoteOf } from '../src/nebula/openDecisions.ts';
-import { backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
+import { inYourWords, backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
 
 const S = 1_000_000;
 const NOW = (S + 100) * 1000;
@@ -185,7 +185,9 @@ test('"2 B" to a card with no 2 answers the one before it that has', () => {
   assert.deepEqual(answersGiven(e), { 0: { 2: 'B' } });
   assert.deepEqual(answersGiven(log(['claude', ASK], ['claude', one], ['you', '1 A, 2 B'])), { 0: { 2: 'B' }, 1: { 1: 'A' } });
   const talked = log(['claude', one], ['you', 'how long?'], ['claude', 'An hour.'], ['you', 'yes, ship it']);
-  assert.deepEqual(answersGiven(talked)[0], { 1: 'A' });
+  // Once something else was said, words may be about that: it takes a number.
+  assert.deepEqual(answersGiven(talked)[0] ?? {}, {});
+  assert.deepEqual(answersGiven(log(['claude', one], ['you', 'how long?'], ['claude', 'An hour.'], ['you', '1 yes, ship it']))[0], { 1: 'A' });
   assert.deepEqual(answersGiven(log(['claude', one], ['you', 'how long?'], ['claude', 'An hour. Want a reminder?'], ['you', 'yes, ship it']))[0] ?? {}, {});
   assert.deepEqual(answersGiven(log(['claude', one], ['you', 'how long?'], ['claude', 'An hour.'], ['you', 'yes please']))[0] ?? {}, {});
 });
@@ -218,4 +220,31 @@ test("\"don't\" is never read as the option that says to, and answers go before 
   for (const text of ['1 A, 2 a bit later', '1 A, 2 a lot more work']) assert.deepEqual(said(text), { 1: 'A' }, text);
   assert.deepEqual(said('1 a 2 a please'), { 1: 'A', 2: 'A' });
   for (const text of ['a and c', 'A, then B', 'b and a']) assert.deepEqual(said(text, old), {}, text);
+});
+
+test('only a clear answer closes a decision: an objection or a bare word never does', () => {
+  const said = (text, ask = ASK) => answersGiven(log(['claude', ask], ['you', text]))[0] ?? {};
+  for (const tail of ["won't work", "can't work", 'needs more detail', 'has a problem', 'is too risky', 'too risky', 'never', "please don't", 'worries me', 'breaks the build', 'no way'])
+    assert.equal(said(`1 A, 2 B ${tail}`)[2], undefined, tail);
+  assert.deepEqual(said("1 A, 2 B won't work"), { 1: 'A' });
+  for (const tail of ['but only the EU ones', 'by Friday', 'please', 'go ahead', 'sounds good', 'for now', ', thanks', '. Then deploy', 'and tell me when it is out', 'so we can move on']) assert.deepEqual(said(`1 A, 2 B${/^[,.]/.test(tail) ? '' : ' '}${tail}`), { 1: 'A', 2: 'B' }, tail);
+  assert.deepEqual(said('1 A, sorry I meant 1 B'), { 1: 'B' });
+  const yn = 'Hi.\n\n**Needs you**\n1. Merge #61?  A Yes · B No';
+  for (const text of ['yeah no', 'yeah, no', 'No, do it', 'no, go ahead', 'A, never', 'A. No.', 'A, stop', 'A, cancel', 'A, wait', 'A, let me check first', 'A, no', 'A, no way']) assert.deepEqual(said(text, yn), {}, text);
+  assert.deepEqual(said('A. Let me know when it lands', yn), { 1: 'A' });
+  const two = 'Hi.\n\n**Needs you**\n1. Merge?  A Yes, merge · B No, wait\n2. Ship?  A Yes · B No';
+  assert.deepEqual(said('no', two), {});
+  const wait = 'Hi.\n\n**Needs you**\n1. Send when?  A Tonight · B Wait\n2. How?  A Open a PR · B Merge';
+  for (const text of ['wait', 'Wait.', 'hold on', 'wait a sec']) assert.deepEqual(said(text, wait), {}, text);
+  assert.deepEqual(said('1 wait', wait), { 1: 'B' });
+  const talked = log(['claude', wait], ['you', 'how do the docs look?'], ['claude', 'Good.'], ['you', 'open a PR']);
+  assert.deepEqual(answersGiven(talked)[0] ?? {}, {});
+});
+
+test('an answer that says more goes with your words whole, reads as you said it, and comes apart again', () => {
+  const line = inYourWords('About your reply that starts "Two things.": 1 A', "1 A, 2 B won't work");
+  assert.equal(saidShort(line), "1 A, 2 B won't work · on “Two things.”");
+  assert.deepEqual(answersGiven(log(['claude', ASK.replace(/^[^\n]*/, 'Two things.')], ['you', line]))[0], { 1: 'A' });
+  assert.deepEqual(takeLines(line, new Map([['Two things.', 0]])), { back: { 0: { 1: 'A' } }, rest: "1 A, 2 B won't work" });
+  assert.equal(inYourWords('x', 'two\nlines'), null);
 });

@@ -242,7 +242,7 @@ export function AskRow({
             if (!live) requestAnimationFrame(() => row?.querySelector<HTMLElement>("[role=radio][tabindex='0'], [role=radio]:not([tabindex])")?.focus({ preventScroll: true }));
           }}
         >
-          {live ? `Keep ${was && was.length === 1 ? was : "my answer"}` : "Change"}
+          {live ? (was === DECLINE ? "Keep it declined" : was?.length === 1 ? `Keep ${was}` : "Keep my answer") : "Change"}
         </button>
       )}
     </div>
@@ -331,6 +331,7 @@ function OtherAnswer({ value, was = "", live, sent, onSet }: { value: string; /*
       }}
     >
       {value || "Other…"}
+      {live && !value && was && <small className="rd-was">your answer: {was}</small>}
     </button>
   );
 }
