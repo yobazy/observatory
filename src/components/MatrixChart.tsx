@@ -2,7 +2,8 @@
 // impact × confidence) up and your effort across, both on log scales,
 // split into Quick wins, Big bets, Fill-ins and Time sinks. A dot is in
 // its project's color and carries its place in Do next; hover for its words
-// and breakdown, click to select it in the list. Work in motion (S112) is a
+// and breakdown, click to select it in the list, or Tab to it: that selects it too, so ↵
+// and the list's other keys (Matrix.tsx) work on it. Work in motion (S112) is a
 // hollow ring in its project's color: value for the effort left. One due
 // soon or overdue wears a thin outer ring in the deadline's color.
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -123,7 +124,7 @@ export function MatrixChart({
 
   return (
     <div className="mx-chart" onMouseLeave={() => setHover(null)}>
-      <svg ref={chart} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`The matrix: ${points.length} scored ideas, value against effort`}>
+      <svg ref={chart} viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`The matrix: ${points.length} scored ideas, value against effort`}>
         {quads.map((r) => (
           <g key={r.q} className={`mx-quad q-${r.q}`}>
             <rect x={r.rx} y={r.ry} width={Math.max(0, r.w)} height={Math.max(0, r.h)}>
@@ -164,7 +165,14 @@ export function MatrixChart({
             style={{ transform: `translate(${d.cx}px, ${d.cy}px)`, ...(d.hue === null ? {} : ({ "--pc": d.hue } as React.CSSProperties)) }}
             onMouseEnter={() => setHover(d.id)}
             onClick={() => onSelect(d.id)}
+            onFocus={() => {
+              setHover(d.id);
+              onSelect(d.id);
+            }}
+            onBlur={() => setHover((h) => (h === d.id ? null : h))}
             role="button"
+            tabIndex={0}
+            aria-pressed={d.id === selected}
             aria-label={d.ring ? `In motion: ${d.text}: ${d.breakdown}` : `${d.rank}. ${d.text}: ${d.breakdown}`}
           >
             {d.due && <circle className={`mx-due-ring is-${d.due === "overdue" ? "overdue" : "soon"}`} r={(d.ring ? 7.5 : d.rank <= 9 ? 10 : 7) + 4} />}

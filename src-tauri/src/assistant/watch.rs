@@ -4,10 +4,12 @@
 //! prefs have the assistant on and this process holds the `assistant`
 //! lease, takes run.rs's step and refreshes `context.md`.
 
-use super::context;
+use super::asking::{Asking, Finished};
+use super::context::{self, Machine};
 use super::plan::{Proj, Thread, Tree, World};
 use super::run::{self, Did, Nebula, Runner};
 use super::{Status, LEASE};
+use crate::claude_models::ClaudeModel;
 use crate::daemon::{self, DaemonState, Sink};
 use crate::health::lease::{self, Lease, Role};
 use nebula_core::{AgentRole, Entity, EntityId, ServerEvent};
@@ -190,11 +192,21 @@ impl Daemon {
 }
 
 /// Settings › Agents' Claude model, as New task sends it.
-fn claude_model(settings: &Value) -> Value {
-    match settings.get("claude_model").and_then(Value::as_str) {
-        Some(m) if !m.is_empty() && m != "default" => json!(m),
-        _ => Value::Null,
-    }
+fn claude_model(settings: &Value) -> Option<String> {
+    let m = settings.get("claude_model")?.as_str()?;
+    (!m.is_empty() && m != "default").then(|| m.to_string())
+}
+
+/// The light model it starts on when Settings names none: a text needs no
+/// more. Sonnet as this machine's Claude Code offers it, since one it
+/// doesn't (an organisation's list) is refused at startup; none then, which
+/// is Claude Code's own default.
+fn light_model(offered: &[ClaudeModel]) -> Option<String> {
+    let sonnet = |m: &&ClaudeModel| m.id.contains("sonnet") && !m.older;
+    let exact = offered.iter().find(|m| m.id == "sonnet");
+    exact
+        .or_else(|| offered.iter().find(sonnet))
+        .map(|m| m.id.clone())
 }
 
 impl Nebula for Daemon {
@@ -220,12 +232,16 @@ impl Nebula for Daemon {
         if let Err(e) = crate::trust::trust_folder("claude-json".into(), f.clone(), vec![f]).await {
             eprintln!("assistant: couldn't pre-accept its folder's trust: {e}");
         }
+        let model = match claude_model(&daemon::read_settings()) {
+            Some(m) => Some(m),
+            None => light_model(&crate::claude_models::claude_models().await),
+        };
         let body = json!({
             "worktree": worktree,
             "name": super::NAME,
             "kind": "claude",
             "custom_harness": null,
-            "model": claude_model(&daemon::read_settings()),
+            "model": model,
             "effort": null,
             "auto_title": false,
             "cloud_prompt": null,
@@ -289,7 +305,40 @@ fn status_of(did: &Did, on: bool, folder: &Path) -> Status {
     }
 }
 
-/// The context file's words for now and for a phone's time.
+impl Daemon {
+    /// The finished threads the context file tells of, with the conversation
+    /// each is in.
+    fn finished(&self, w: &World, folder: &Path) -> Vec<Finished> {
+        let Ok(seen) = self.seen.lock() else {
+            return Vec::new();
+        };
+        context::listed(w, folder)
+            .into_iter()
+            .filter(|(_, _, a)| a.status == "finished")
+            .filter_map(|(_, _, a)| {
+                Some(Finished {
+                    agent: a.id.clone(),
+                    session: seen.agents.get(&a.id)?.session_id.clone()?,
+                    kind: a.kind.clone(),
+                    at: a.status_changed_at,
+                })
+            })
+            .collect()
+    }
+}
+
+/// This machine for the context file: its threads, and its Matrix's top idea.
+async fn this_machine(d: &Daemon, asking: &mut Asking, folder: &Path, now: i64) -> Machine {
+    let w = d.world();
+    asking.catch_up(d.finished(&w, folder), now).await;
+    let name = crate::serve::machines::here();
+    let mut m = context::here(&w, &name, folder, &asking.now());
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    m.top = crate::serve::brief::top_idea(&crate::settings::read_desktop_prefs(), &today);
+    m
+}
+
+/// The context file's words for now and for when a machine was heard from.
 fn local_time(ms: i64) -> String {
     chrono::DateTime::from_timestamp_millis(ms)
         .map(|t| {
@@ -315,6 +364,7 @@ pub async fn run() {
     let mut lease = Lease::named(&dir, LEASE, &key, Role::Serve);
     let mut runner = Runner::new(folder.clone());
     let mut last: Option<Did> = None;
+    let mut asking = Asking::default();
     loop {
         let (gone_tx, mut gone) = mpsc::unbounded_channel();
         let seen = Arc::new(Mutex::new(Seen::default()));
@@ -345,10 +395,9 @@ pub async fn run() {
                         }
                         super::set_status(status_of(&did, on, &folder));
                         if !matches!(did, Did::Off | Did::NotHeld) {
-                            let here = context::here(&d.world(), &crate::serve::machines::here(), &folder);
-                            let mut machines = vec![here];
-                            machines.extend(super::others());
-                            let text = context::render(&machines, &local_time(now), &local_time);
+                            let mut machines = vec![this_machine(&d, &mut asking, &folder, now).await];
+                            machines.extend(super::others::others());
+                            let text = context::render(&machines, now, &local_time);
                             if let Err(e) = super::refresh_context(&folder, &text) {
                                 eprintln!("assistant: {e}");
                             }
@@ -363,5 +412,43 @@ pub async fn run() {
         runner.forget_hold();
         lease.release();
         tokio::time::sleep(RECONNECT).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn offered(id: &str, older: bool) -> ClaudeModel {
+        ClaudeModel {
+            id: id.into(),
+            resolved: None,
+            name: id.into(),
+            line: String::new(),
+            efforts: vec![],
+            older,
+        }
+    }
+
+    #[test]
+    fn it_starts_on_sonnet_unless_settings_name_a_model_or_this_machine_has_none() {
+        let set = |m: &str| claude_model(&json!({ "claude_model": m }));
+        assert_eq!(set("opus"), Some("opus".into()));
+        assert_eq!((set("default"), set("")), (None, None));
+        assert_eq!(claude_model(&json!({})), None);
+
+        let all = [
+            offered("opus", false),
+            offered("claude-sonnet-4-5", true),
+            offered("sonnet", false),
+        ];
+        assert_eq!(light_model(&all), Some("sonnet".into()));
+        // A list of full ids: the one it offers, not an older version.
+        let ids = [
+            offered("claude-sonnet-4-5", true),
+            offered("claude-sonnet-5", false),
+        ];
+        assert_eq!(light_model(&ids), Some("claude-sonnet-5".into()));
+        assert_eq!(light_model(&all[..1]), None);
     }
 }
