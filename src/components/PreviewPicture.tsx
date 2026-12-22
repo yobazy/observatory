@@ -25,11 +25,14 @@ export function ImageView({
   onPick,
   steps,
   onSize,
+  fill = false,
 }: {
   file: PreviewFile;
   rev: number;
   steps?: { at: number; n: number; go: (by: number) => void };
   onSize?: (width: number, height: number) => void;
+  /** Fitting may draw it bigger than it is. */
+  fill?: boolean;
 } & Omit<Picking, "onEscape">) {
   const notes = useAppState().comments[file.path];
   const stage = useRef<HTMLDivElement>(null);
@@ -49,9 +52,12 @@ export function ImageView({
     if (el) setBox({ left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight });
   }, []);
 
+  const fillNow = useRef(fill);
+  fillNow.current = fill;
+
   const scaleNow = () => {
     const el = img.current;
-    return el?.naturalWidth ? el.getBoundingClientRect().width / el.naturalWidth : 1;
+    return el?.naturalWidth ? el.offsetWidth / el.naturalWidth : 1;
   };
   const fitScale = () => {
     const el = img.current;
@@ -61,7 +67,7 @@ export function ImageView({
     const pad = getComputedStyle(box);
     const w = box.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
     const h = box.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
-    return Math.min(1, w / el.naturalWidth, h / el.naturalHeight);
+    return Math.min(fillNow.current ? MAX_ZOOM : 1, w / el.naturalWidth, h / el.naturalHeight);
   };
   const measure = () => setFit(fitScale());
 

@@ -2,11 +2,11 @@
 // the words) opens it across the pane, with the thread and the reply box
 // still there to read and use. ← and → step through every picture in the
 // thread, a click on a spot says something about it, and Esc or × puts it
-// back. The preview (Preview.tsx) is one button away.
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+// back. Dragging an edge or a lower corner sizes it. The preview (Preview.tsx) is one button away.
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Target } from "../../nebula/comments";
-import { fitPicture, type PictureFit } from "../../nebula/pictureFit";
+import { fitPicture, type FrameSize, type PictureFit } from "../../nebula/pictureFit";
 import { baseName, describe, openPreview, useRev, type PreviewFile } from "../../nebula/preview";
 import { dur, ease, reducedMotion } from "../../nebula/reducedMotion";
 import { resolve } from "../../nebula/termpaths";
@@ -52,6 +52,40 @@ export function useEnlarged(from: string): { open: (file: PreviewFile, near: str
   return { open, big, at };
 }
 
+const SIZE_KEY = "observatory.pictureSize";
+/** The size you last dragged it to, for every picture after, across
+ *  launches; null fits each to the pane. */
+let dragged: FrameSize | null = null;
+try {
+  const saved = JSON.parse(localStorage.getItem(SIZE_KEY) ?? "null") as FrameSize | null;
+  if (saved && saved.width > 0 && saved.height > 0) dragged = saved;
+} catch {
+  // A remembered size is a convenience; fit it to the pane.
+}
+function keepSize() {
+  try {
+    if (dragged) localStorage.setItem(SIZE_KEY, JSON.stringify(dragged));
+    else localStorage.removeItem(SIZE_KEY);
+  } catch {
+    // Ignore: storage may be unavailable.
+  }
+}
+
+/** Where it's dragged from, and which way each makes it bigger. */
+const HANDLES = [
+  { at: "left", x: -1, y: 0 },
+  { at: "right", x: 1, y: 0 },
+  { at: "bottom", x: 0, y: 1 },
+  { at: "corner-left", x: -1, y: 1 },
+  { at: "corner", x: 1, y: 1 },
+] as const;
+
+/** The Read view's text size zooms its column: how much, for `el` in it. */
+const zoomOf = (el: HTMLElement) => {
+  const col = el.closest(".rd-col");
+  return (col && parseFloat(getComputedStyle(col).zoom)) || 1;
+};
+
 /** `el` moves from where `was` is on screen to its own place. */
 function growFrom(el: HTMLElement, was: DOMRect, kind: "view" | "exit") {
   const to = el.getBoundingClientRect();
@@ -60,8 +94,10 @@ function growFrom(el: HTMLElement, was: DOMRect, kind: "view" | "exit") {
     return;
   }
   const scale = was.width / to.width;
+  // Screen pixels to its own, which the text size may zoom.
+  const z = to.width / el.offsetWidth || 1;
   el.animate(
-    [{ transformOrigin: "0 0", transform: `translate(${was.left - to.left}px, ${was.top - to.top}px) scale(${scale})` }, { transformOrigin: "0 0", transform: "none" }],
+    [{ transformOrigin: "0 0", transform: `translate(${(was.left - to.left) / z}px, ${(was.top - to.top) / z}px) scale(${scale})` }, { transformOrigin: "0 0", transform: "none" }],
     { duration: dur(kind), easing: ease("smooth") },
   );
 }
@@ -106,9 +142,14 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
     const box = pane?.getBoundingClientRect() ?? own;
     const inset = pane ? parseFloat(getComputedStyle(pane).scrollPaddingBottom) || 0 : 0;
     // Its notes and their Send stay in view under it, over the reply box.
-    const under = inset + (notes.current?.offsetHeight ?? 0);
-    const room = { left: box.left, width: pane?.clientWidth ?? own.width, height: (pane?.clientHeight ?? window.innerHeight * 0.8) - under };
-    setFit(fitPicture(natural.current, { left: own.left, width: own.width }, room, !!pane));
+    const under = notes.current?.offsetHeight ?? 0;
+    // All in the column's own pixels, which the text size may zoom. Some
+    // webviews give rects in it already so, hence `seen`.
+    const z = zoomOf(el);
+    const seen = own.width / el.offsetWidth || 1;
+    const column = { left: own.left / seen, width: el.offsetWidth };
+    const room = { left: pane ? box.left / z : column.left, width: pane ? pane.clientWidth / z : column.width, height: ((pane?.clientHeight ?? window.innerHeight * 0.8) - inset) / z - under };
+    setFit(fitPicture(natural.current, column, room, !!pane, dragged));
   }, []);
   useLayoutEffect(measure, [measure]);
   useEffect(() => {
@@ -125,15 +166,71 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
   useLayoutEffect(() => {
     const el = frame.current;
     if (!placed || !el) return;
-    el.scrollIntoView({ block: "nearest" });
+    intoView(el);
     el.focus({ preventScroll: true });
     growFrom(el, was.current, "view");
   }, [placed]);
 
-  // A new size, or a first note's row under it: still whole in view.
+  // A new size, or a first note's row under it: still whole in view. Not
+  // while you drag it, or once it's taller than the pane.
+  const sizing = useRef(false);
   useLayoutEffect(() => {
-    if (frame.current?.contains(document.activeElement)) frame.current.scrollIntoView({ block: "nearest" });
+    const el = frame.current;
+    if (el?.contains(document.activeElement) && !sizing.current && !tallerThanPane(el)) el.scrollIntoView({ block: "nearest" });
   }, [fit]);
+
+  const resize = (to: FrameSize | null) => {
+    dragged = to;
+    measure();
+  };
+  const startDrag = (e: ReactPointerEvent<HTMLElement>, dir: { x: number; y: number }) => {
+    if (e.button !== 0 || !fit) return;
+    e.preventDefault();
+    const from = { x: e.clientX, y: e.clientY };
+    const start = { width: fit.width, height: fit.height };
+    let moved = false;
+    const z = zoomOf(e.currentTarget);
+    const cursor = getComputedStyle(e.currentTarget).cursor;
+    // Keeps the release even when it lands outside the window; the window
+    // listeners cover a webview that refuses it.
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Keep going on the window listeners alone.
+    }
+    sizing.current = true;
+    setPicked(null);
+    document.body.classList.add("is-sizing-picture");
+    document.body.style.setProperty("--sizing-cursor", cursor);
+    const move = (ev: PointerEvent) => {
+      // Centred, so both sides move: twice as far keeps the edge on the pointer.
+      const x = (dir.x * 2 * (ev.clientX - from.x)) / z;
+      const y = (dir.y * (ev.clientY - from.y)) / z;
+      if (!x && !y) return;
+      moved = true;
+      resize({ width: start.width + x, height: start.height + y });
+    };
+    const up = () => {
+      stopDrag.current = null;
+      sizing.current = false;
+      document.body.classList.remove("is-sizing-picture");
+      document.body.style.removeProperty("--sizing-cursor");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      if (!moved) return;
+      keepSize();
+      // Dragged under the reply box: bring the edge you hold back over it.
+      const el = frame.current;
+      if (el && dir.y) el.scrollIntoView({ block: tallerThanPane(el) ? "end" : "nearest" });
+    };
+    stopDrag.current = up;
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+  const stopDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopDrag.current?.(), []);
 
   // Another one clicked: straight to it, at its size, with the keys here.
   const shown = useRef(opened);
@@ -144,7 +241,7 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
     setPicked(null);
     measure();
     frame.current?.focus({ preventScroll: true });
-    frame.current?.scrollIntoView({ block: "nearest" });
+    if (frame.current) intoView(frame.current);
   }, [opened, measure]);
 
   const close = () => {
@@ -168,10 +265,10 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
     <div ref={hold} className="rd-big-at">
       <section
         ref={frame}
-        className="rd-big"
+        className={`rd-big${fit?.picture ? " is-sized" : ""}`}
         tabIndex={-1}
         aria-label={`${baseName(file.path)}, enlarged`}
-        style={fit ? { width: fit.width, marginLeft: fit.left } : undefined}
+        style={fit ? ({ width: fit.width, marginLeft: fit.left, "--pic-w": fit.picture && `${fit.picture}px` } as CSSProperties) : undefined}
         onKeyDown={(e) => {
           if (e.metaKey || e.ctrlKey || e.altKey) return;
           // Not the decision's it may be in, whose letters pick an option.
@@ -215,6 +312,7 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
             file={file}
             rev={rev}
             commenting
+            fill={!!fit?.picture}
             onPick={(target, spot) => setPicked({ target, spot })}
             onSize={(width, height) => {
               natural.current = { width, height };
@@ -225,6 +323,18 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
         <div ref={notes}>
           <CommentPanel file={file} />
         </div>
+        {HANDLES.map((h) => (
+          <div
+            key={h.at}
+            className={`rd-big-size is-${h.at}`}
+            title="Drag to resize, double-click to fit"
+            onPointerDown={(e) => startDrag(e, h)}
+            onDoubleClick={() => {
+              resize(null);
+              keepSize();
+            }}
+          />
+        ))}
         {picked &&
           // Drawn out of the thread, whose fade at its foot would cut it off;
           // its keys still come through here.
@@ -245,6 +355,16 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
     </div>
   );
 }
+
+function tallerThanPane(el: HTMLElement): boolean {
+  const pane = el.closest<HTMLElement>(".rd-scroll");
+  if (!pane) return false;
+  const inset = parseFloat(getComputedStyle(pane).scrollPaddingBottom) || 0;
+  return el.offsetHeight * zoomOf(el) > pane.clientHeight - inset;
+}
+
+/** All of it in view, or from its top when there's more than fits. */
+const intoView = (el: HTMLElement) => el.scrollIntoView({ block: tallerThanPane(el) ? "start" : "nearest" });
 
 /** The real size of the picture in `thumb`. */
 function sizeOf(thumb: HTMLElement) {
