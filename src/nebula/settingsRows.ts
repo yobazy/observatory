@@ -298,10 +298,10 @@ export const HAND_ROWS: SettingEntry[] = [
     {
       id: "do-model",
       label: "Read commands with a local model",
-      hint: "When the palette finds no command in what you typed, the model on pc reads it and offers its guess as a Do row.",
+      hint: "When the palette finds no command in what you typed, a local model you set up reads it and offers its guess as a Do row.",
       keywords: ["ollama", "qwen", "pc", "voice", "dictation", "palette", "command k", "ai", "llm"],
     },
-    { id: "do-endpoint", label: "Endpoint", hint: "Where Ollama listens: pc on your tailnet, or any OpenAI-compatible server.", parent: "do-model", keywords: ["ollama", "url", "pc"] },
+    { id: "do-endpoint", label: "Endpoint", hint: "The address and port Ollama listens on, or any OpenAI-compatible server. Nothing is sent until you enter it.", parent: "do-model", keywords: ["ollama", "url", "pc"] },
     { id: "do-model-name", label: "Model", hint: "One that calls tools. Its answers are marked Guessed with its name.", parent: "do-model", keywords: ["qwen", "ollama"] },
     { id: "do-test", label: "Test the model", hint: "Asks it “open the matrix” and says what came back and how long it took.", parent: "do-model", keywords: ["ollama", "try"] },
   ]),

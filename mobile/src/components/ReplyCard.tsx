@@ -174,7 +174,7 @@ function AskView({
     <View style={styles.ask}>
       <View style={styles.askHead}>
         <Text style={styles.num}>{ask.n}.</Text>
-        <View style={{ flex: 1 }}>
+        <View style={{ flexGrow: 1, flexShrink: 1 }}>
           <AskText text={ask.text} />
           {ask.revised ? <Text style={styles.revised}>revised</Text> : null}
         </View>
