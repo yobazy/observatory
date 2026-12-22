@@ -127,7 +127,12 @@ export function MetricsView() {
       </header>
       {!summary ? (
         error ? (
-          <Empty icon="gauge" line={`Couldn't read the metrics: ${error.replace(/\.$/, "")}. ${check}`} action={{ label: "Try again", run: again }} />
+          <p className="usage-empty" role="alert">
+            Couldn&apos;t read the metrics: {error.replace(/\.$/, "")}. {check}{" "}
+            <button className="link-btn" onClick={again}>
+              Try again
+            </button>
+          </p>
         ) : (
           <p className="usage-empty">Counting…</p>
         )

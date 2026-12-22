@@ -289,6 +289,7 @@ export function PromptItem({
         return !!choice;
       }
       if (e.key === "o") openThread(agent);
+      else if (e.key === "e") self.current?.querySelector<HTMLInputElement>(".qa-reply input")?.focus();
       else if (e.key === "l") keys.onLater();
       else return false;
       return true;
