@@ -79,9 +79,10 @@ function stepOf(b: string): { word: string; target: string; is: "branch" | "thre
   if ((m = b.match(/^merged (#\d+)/)) || (m = b.match(/^PR merged (#\d+): /)) || (m = b.match(/^the user merged (#\d+) /))) return { word: `merged ${m[1]}`, target: m[1], is: "pr", tone: "mended" };
   if ((m = b.match(/^the user archived ([\w-]+) /))) return { word: "archived", target: m[1], is: "thread" };
   if ((m = b.match(/^CI failed (#\d+): /))) return { word: "checks failed", target: m[1], is: "pr", tone: "bad" };
-  if ((m = b.match(/^(failed|stalled|exited|lost): .* \(agent ([\w-]+)\)/))) return { word: m[1] === "exited" || m[1] === "lost" ? "stopped without a report" : m[1], target: m[2], is: "thread", tone: "bad" };
-  if ((m = b.match(/^DONE (done|blocked|failed): .* \(agent ([\w-]+)\)/))) return { word: m[1] === "done" ? "reported done" : `reported ${m[1]}`, target: m[2], is: "thread", tone: m[1] === "done" ? "mended" : "bad" };
-  if ((m = b.match(/^ASK from .+ \(agent ([\w-]+)\): /))) return { word: "asked the lead", target: m[1], is: "thread" };
+  // The first thread a line names is its own: its words may name another.
+  if ((m = b.match(/^(failed|stalled|exited|lost): .*? \(agent ([\w-]+)\)/))) return { word: m[1] === "exited" || m[1] === "lost" ? "stopped without a report" : m[1], target: m[2], is: "thread", tone: "bad" };
+  if ((m = b.match(/^DONE (done|blocked|failed): .*? \(agent ([\w-]+)\)/))) return { word: m[1] === "done" ? "reported done" : `reported ${m[1]}`, target: m[2], is: "thread", tone: m[1] === "done" ? "mended" : "bad" };
+  if ((m = b.match(/^ASK from .+? \(agent ([\w-]+)\): /))) return { word: "asked the lead", target: m[1], is: "thread" };
   if ((m = b.match(/^refused (START|RELEASE|NUDGE|REPLY|ARCHIVE|REMOVE|MERGE|ASK merge|ASK archive) (\S+?): /))) {
     const verb = { START: "start", RELEASE: "release", NUDGE: "nudge", REPLY: "answer", ARCHIVE: "archive", REMOVE: "remove", MERGE: "merge", "ASK merge": "ask to merge", "ASK archive": "ask to archive" }[m[1]];
     return { word: `didn't ${verb}`, target: m[2], is: m[1] === "START" || m[1] === "RELEASE" || m[1] === "REMOVE" ? "branch" : /merge/i.test(m[1]) ? "pr" : "thread" };

@@ -160,3 +160,13 @@ test('twelve pieces of work, built, merged and cleaned up: 72 rows of log are 12
   assert.equal(all.length, 12);
   assert.deepEqual([all[0].group.title, all[0].group.steps], ['Work 12', 'started, merged #212, 2 archived, removed']);
 });
+
+test("trouble that names another thread in its words is still the first thread's", () => {
+  const record = did('started fix (agent a1)', 'started other (agent a2)', 'failed: Fix on fix (agent a1): the reviewer (agent a2) said no', 'nudged a1', 'DONE blocked: Fix on fix (agent a1): waiting on Other on other (agent a2)', 'ASK from Fix (agent a1): may I copy from Other (agent a2)? Answer with REPLY a1: <answer>');
+  const rows = leadLog([], record, [], EMPTY_DESK, name);
+  const items = logGroups(rows, sentLines([], record), { main: 'main', name });
+  assert.deepEqual(
+    items.map((it) => ('group' in it ? [it.group.key, it.group.steps, it.group.bad] : it.row.text)),
+    [['wfix', 'started, failed, nudged, reported blocked, asked the lead', true], 'Started other'],
+  );
+});

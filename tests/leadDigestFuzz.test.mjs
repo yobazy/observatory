@@ -223,3 +223,17 @@ test("a PR's line whose own words open like a turn said with it isn't read as th
   assert.equal(ownWords('and then some'), 'and then some');
   assert.equal(ownWords('and finished'), 'And finished');
 });
+
+test("a turn from before a failure isn't said after it, and what was done twice isn't moved to where it was first done", () => {
+  const A = 'Fix on fix (agent a1)';
+  const lines = [`${P}finished: ${A}: did the thing`, `${P}failed: ${A}: crashed on the same error`, `${P}PR opened #7: ${A} https://github.com/acme/shop/pull/7: did the thing`, `${P}CI failed #7: ${A} https://github.com/acme/shop/pull/7: lint`];
+  // Joined, "finished" would read as coming after the crash.
+  assert.deepEqual(digest(lines), lines);
+  assert.deepEqual(digest(digest(lines)), lines);
+  // With nothing broken in between, they still join.
+  assert.deepEqual(digest([lines[0], lines[2]]), [`${P}PR opened #7: ${A} https://github.com/acme/shop/pull/7: and finished: did the thing`]);
+  // Nudged, it ended a turn, and was nudged again: the second nudge still comes after that turn.
+  const again = [`${P}nudged a1`, `${P}finished: ${A}: looked at it`, `${P}nudged a1`, `${P}nudged a2`];
+  assert.deepEqual(digest(again), [`${P}nudged a1, a2`, `${P}finished: ${A}: looked at it`, `${P}nudged a1`]);
+  assert.deepEqual(digest(digest(again)), digest(again));
+});

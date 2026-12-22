@@ -165,6 +165,10 @@ export function digest(lines: readonly string[]): string[] {
   const kept = overtaken(lines.flatMap(unfold));
   const events = kept.map(eventOf);
   const out: (string | null)[] = [...kept];
+  // How many lines that aren't routine (a failure, a question, an answer)
+  // come before each: nothing is said together, or moved, across one.
+  let broke = 0;
+  const span = kept.map((line, i) => (!events[i] && !didOf(line) && body(line) !== null && !CALM.test(body(line)!) ? broke++ : broke));
   // A thread's PR line and its state line, said together at the later one.
   const prAt = new Map<string, number>();
   events.forEach((e, i) => e && !isState(e) && prAt.set(e.agent, i));
@@ -173,7 +177,7 @@ export function digest(lines: readonly string[]): string[] {
     const pr = p === undefined ? null : events[p]!;
     // Said together when the PR's line has nothing of its own to lose: the
     // app's words, or the very words of the turn it's joined with.
-    if (!e || !pr || !(plain(pr) || pr.need === e.need)) return;
+    if (!e || !pr || span[i] !== span[p!] || !(plain(pr) || pr.need === e.need)) return;
     const both = write(pr.kind, pr.pr, pr.about, `and ${e.kind}${e.need ? `: ${e.need}` : ""}`);
     if (both.length > MAX) return;
     out[Math.max(i, p!)] = both;
@@ -183,13 +187,14 @@ export function digest(lines: readonly string[]): string[] {
   const groups = new Map<string, { at: number; why: string; items: string[]; where: number[] }>();
   // Not across a line that isn't routine: what was done after a failure
   // stays after it.
-  let span = 0;
   kept.forEach((line, i) => {
     const d = out[i] === null ? null : didOf(line);
-    if (!d) return void (!events[i] && body(line) !== null && !CALM.test(body(line)!) && span++);
-    const key = `${span}|${d.key}`;
+    if (!d) return;
+    const key = `${span[i]}|${d.key}`;
     const g = groups.get(key) ?? { at: d.at, why: d.why, items: [], where: [] };
-    if (!g.items.includes(d.item)) g.items.push(d.item);
+    // Done to the same one again (nudged, a turn, nudged): that stays where it was done.
+    if (g.items.includes(d.item)) return;
+    g.items.push(d.item);
     g.where.push(i);
     groups.set(key, g);
   });
