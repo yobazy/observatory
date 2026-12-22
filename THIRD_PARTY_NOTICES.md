@@ -60,7 +60,7 @@ Adapted in the Read view:
 - `src/nebula/pickers.ts`: slash command descriptions (data) and file matching, from
   `src/renderer/src/components/native-chat/composer/pickers/native-chat-slash-command-descriptions.ts`
   and `src/renderer/src/components/native-chat/composer/pickers/use-native-chat-mention-files.ts`.
-- `galleryFiles` in `src/components/reader/Enlarged.tsx`: from
+- `openGallery` in `src/components/Reader.tsx`: from
   `src/renderer/src/components/native-chat/media/images/gallery/NativeChatImageGallery.tsx`.
 - `src/nebula/linkPreview.ts`, `src-tauri/src/link_preview.rs` and `LinkPeek` in
   `src/components/Reader.tsx`: from `src/renderer/src/components/native-chat/links/previews/`.

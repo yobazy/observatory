@@ -18,7 +18,6 @@ import { isRunning } from "../../nebula/shellruns";
 import { fitTables } from "../../nebula/tablecols";
 import { openFileAt } from "../../nebula/preview";
 import { openLink as openWebLink } from "../../nebula/browser";
-import { enlargeIn } from "./Enlarged";
 import { textCache } from "../../nebula/textCache";
 
 // A line break in a reply is one on screen too, so lines written one under
@@ -48,8 +47,8 @@ export const Where = createContext<{
   /** Whether command blocks get a Run, as "! cmd"; the project chat's lead
    *  runs nothing typed at its prompt. */
   run?: boolean;
-  /** Every picture the thread shows, in order, for a click on one to enlarge
-   *  them all: ← and → then step across every reply's (Enlarged.tsx). */
+  /** Every picture the thread shows, in order, for a click on one to open
+   *  them all: ← and → in the preview then step across every reply's. */
   gallery?: string[];
 }>({
   from: "",
@@ -66,8 +65,6 @@ export function openLink(e: MouseEvent) {
   const path = (e.target as HTMLElement).closest<HTMLElement>("[data-path], [data-target]");
   if (path) {
     e.preventDefault();
-    // One the reply shows as a picture enlarges there instead.
-    if (path.dataset.path && !e.metaKey && !e.ctrlKey && enlargeIn(path, path.dataset.path)) return;
     if (path.dataset.path) openFileAt(e, path.dataset.path, Number(path.dataset.line) || undefined, path.dataset.from || null);
     return;
   }
