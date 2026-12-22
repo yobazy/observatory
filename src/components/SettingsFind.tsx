@@ -165,7 +165,8 @@ export function useSettingsFind({
       // Settings: a picker or slider always, a box to type in while nothing's
       // been typed (leaving it saves what was). A text row puts its own text
       // back and lets go by itself (SettingsKit.tsx TextSetting).
-      if (step === "ignore" && inField && !overlayOpen() && document.activeElement === t && letsGo(t)) (t as HTMLElement).blur();
+      // The keyboard goes back to the search box, where typing searches and Escape closes.
+      if (step === "ignore" && inField && !overlayOpen() && document.activeElement === t && letsGo(t)) box.current?.focus({ preventScroll: true });
       if (step === "ignore") return;
       e.preventDefault();
       if (step === "close-list") setListOpen(false);
