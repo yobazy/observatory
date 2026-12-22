@@ -1,11 +1,11 @@
 //! The assistant (S97) against a stand-in daemon: its folder and CLAUDE.md
 //! made once, its thread started, started again when killed, an edited
-//! CLAUDE.md left alone, one process keeping it; and the context file.
+//! CLAUDE.md left alone and one of ours brought up to date, one process
+//! keeping it.
 
-use super::context::{self, Machine, Project, State, ThreadLine};
 use super::plan::{Proj, Thread, Tree, World};
 use super::run::{tick, Did, Nebula, Runner, GRACE_MS, MAX_RESTARTS};
-use super::{ensure_files, on_in, CLAUDE_MD, LEASE};
+use super::{ensure_files, keep, on_in, Wrote, CLAUDE_MD, CLAUDE_MD_BEFORE, LEASE, SETTINGS};
 use crate::health::lease::{Lease, Role};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -197,7 +197,58 @@ fn an_edited_claude_md_is_left_alone() {
         std::fs::read_to_string(folder.join(".claude/settings.json")).unwrap(),
         "{}"
     );
-    assert_eq!(ensure_files(&folder).unwrap(), super::Wrote::default());
+    assert_eq!(ensure_files(&folder).unwrap(), Wrote::default());
+}
+
+#[test]
+fn a_claude_md_as_we_once_wrote_it_is_brought_up_to_date_and_any_edit_keeps_it() {
+    let dir = Dir::new("shipped");
+    let folder = dir.0.join("assistant");
+    let md = folder.join("CLAUDE.md");
+    let read = || std::fs::read_to_string(&md).unwrap();
+    let both = Wrote {
+        claude_md: true,
+        settings: true,
+    };
+    assert_eq!(ensure_files(&folder).unwrap(), both);
+    let only_md = Wrote {
+        settings: false,
+        ..both
+    };
+    for old in CLAUDE_MD_BEFORE {
+        std::fs::write(&md, old).unwrap();
+        assert_eq!(ensure_files(&folder).unwrap(), only_md);
+        assert_eq!(read(), CLAUDE_MD);
+        // Now it's this one: nothing to do.
+        assert_eq!(ensure_files(&folder).unwrap(), Wrote::default());
+
+        // One line more, or one end of line less, is an edit.
+        for edited in [format!("{old}\nReply in French.\n"), old.trim_end().into()] {
+            std::fs::write(&md, &edited).unwrap();
+            assert_eq!(ensure_files(&folder).unwrap(), Wrote::default());
+            assert_eq!(read(), edited);
+        }
+    }
+
+    // A link to a file kept elsewhere is the user's, whatever is in it.
+    let elsewhere = dir.0.join("mine.md");
+    std::fs::write(&elsewhere, CLAUDE_MD_BEFORE[0]).unwrap();
+    std::fs::remove_file(&md).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &md).unwrap();
+    assert_eq!(ensure_files(&folder).unwrap(), Wrote::default());
+    assert_eq!(read(), CLAUDE_MD_BEFORE[0]);
+}
+
+#[test]
+fn a_settings_json_goes_by_the_same_rule() {
+    let dir = Dir::new("settings");
+    let path = dir.0.join("settings.json");
+    let old = "{ \"permissions\": {} }\n";
+    std::fs::write(&path, old).unwrap();
+    assert_eq!(keep(&path, SETTINGS, &["{}", old]), Ok(true));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), SETTINGS);
+    std::fs::write(&path, "{ \"model\": \"opus\" }").unwrap();
+    assert_eq!(keep(&path, SETTINGS, &["{}", old]), Ok(false));
 }
 
 #[test]
@@ -325,189 +376,4 @@ fn it_runs_on_linux_unless_the_prefs_say() {
     assert!(on_in(&serde_json::json!({ "assistantOn": true })));
     assert!(!on_in(&serde_json::json!({ "assistantOn": false })));
     assert_eq!(on_in(&serde_json::json!({})), cfg!(target_os = "linux"));
-}
-
-fn thread(name: &str, state: State) -> ThreadLine {
-    ThreadLine {
-        name: name.into(),
-        state,
-        branch: None,
-    }
-}
-
-#[test]
-fn the_context_lists_each_machines_projects_and_threads_by_state() {
-    let pc = Machine {
-        name: "pc".into(),
-        here: true,
-        seen_at: None,
-        projects: vec![
-            Project {
-                name: "garden".into(),
-                path: "/home/me/garden".into(),
-                threads: vec![
-                    thread("Checkout redesign", State::Waiting),
-                    ThreadLine {
-                        name: "Health check".into(),
-                        state: State::Working,
-                        branch: Some("health-check".into()),
-                    },
-                    thread("Search index", State::Working),
-                    thread("Release notes", State::Ready),
-                    thread("Cron sync", State::Stopped),
-                ],
-            },
-            Project {
-                name: "tools".into(),
-                path: "/home/me/tools".into(),
-                threads: vec![],
-            },
-        ],
-        top: None,
-    };
-    let mac = Machine {
-        name: "mac".into(),
-        here: false,
-        seen_at: Some(1),
-        projects: vec![Project {
-            name: "garden".into(),
-            path: String::new(),
-            threads: vec![thread("Sync config", State::Waiting)],
-        }],
-        top: None,
-    };
-    let text = context::render(&[pc, mac], "at 14:02 on 2026-12-13", &|_| "at 13:58".into());
-    assert_eq!(
-        text,
-        "# What's on my machines\n\n\
-         Observatory refreshed this at 14:02 on 2026-12-13. You run on pc: tasks you start go there.\n\
-         \n## pc (you run here)\n\
-         \n### garden (/home/me/garden)\n\
-         - Waiting on me: Checkout redesign\n\
-         - Ready for me: Release notes\n\
-         - Working: Health check [health-check]; Search index\n\
-         - Stopped: Cron sync\n\
-         \n### tools (/home/me/tools)\n\
-         - Nothing open.\n\
-         \n## mac (as my phone saw it at 13:58)\n\
-         \n### garden\n\
-         - Waiting on me: Sync config\n"
-    );
-}
-
-#[test]
-fn a_big_fleet_still_fits_in_20_kb_and_names_every_machine() {
-    let machine = |name: &str, here: bool| Machine {
-        name: name.into(),
-        here,
-        seen_at: (!here).then_some(1),
-        projects: (0..80)
-            .map(|p| Project {
-                name: format!("project-number-{p}"),
-                path: format!("/home/someone/Programming/project-number-{p}"),
-                threads: (0..40)
-                    .map(|t| {
-                        thread(
-                            &format!("A rather long thread name, number {t}, about the login page"),
-                            State::ALL[t % 5],
-                        )
-                    })
-                    .collect(),
-            })
-            .collect(),
-        top: None,
-    };
-    let text = context::render(
-        &[
-            machine("pc", true),
-            machine("mac", false),
-            machine("laptop", false),
-        ],
-        "now",
-        &|_| "then".into(),
-    );
-    assert!(text.len() <= context::MAX_BYTES, "{} bytes", text.len());
-    for m in [
-        "## pc (you run here)",
-        "## mac (as my phone saw it then)",
-        "## laptop",
-    ] {
-        assert!(text.contains(m), "{m} missing");
-    }
-    assert!(text.contains("### project-number-0"));
-}
-
-#[test]
-fn this_machines_threads_come_from_its_world_without_the_assistants_own() {
-    let folder = Path::new("/home/me/.local/share/observatory/assistant");
-    let w = World {
-        projects: vec![
-            Proj {
-                id: "p1".into(),
-                name: "garden".into(),
-                repo_path: "/r/garden".into(),
-            },
-            Proj {
-                id: "p9".into(),
-                name: "Assistant".into(),
-                repo_path: folder.display().to_string(),
-            },
-        ],
-        worktrees: vec![
-            Tree {
-                id: "w1".into(),
-                project_id: "p1".into(),
-                path: "/r/garden".into(),
-                branch: "main".into(),
-                is_main: true,
-            },
-            Tree {
-                id: "w2".into(),
-                project_id: "p1".into(),
-                path: "/r/garden-fix".into(),
-                branch: "fix-login".into(),
-                is_main: false,
-            },
-            Tree {
-                id: "w9".into(),
-                project_id: "p9".into(),
-                path: folder.display().to_string(),
-                branch: "main".into(),
-                is_main: true,
-            },
-        ],
-        threads: [
-            ("a1", "w1", "Read me", "finished", true, false),
-            ("a2", "w2", "Fix login", "needs_feedback", false, false),
-            ("a3", "w1", "Old", "finished", false, true),
-            ("a9", "w9", "Assistant", "running", false, false),
-        ]
-        .into_iter()
-        .map(|(id, wt, name, status, unseen, archived)| Thread {
-            id: id.into(),
-            worktree_id: wt.into(),
-            name: name.into(),
-            status: status.into(),
-            archived,
-            unseen,
-            alive: true,
-            kind: "claude".into(),
-            orchestrator: false,
-            status_changed_at: 0,
-        })
-        .collect(),
-    };
-    let m = context::here(&w, "pc", folder);
-    assert_eq!(m.projects.len(), 1);
-    assert_eq!(
-        m.projects[0].threads,
-        vec![
-            thread("Read me", State::Ready),
-            ThreadLine {
-                name: "Fix login".into(),
-                state: State::Waiting,
-                branch: Some("fix-login".into())
-            },
-        ]
-    );
 }

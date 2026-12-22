@@ -55,7 +55,7 @@ pub struct Store {
 
 /// Write `bytes` readable by this user only: the key signs our pushes, and an
 /// endpoint lets anyone who has it buzz the phone.
-pub(super) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let tmp = path.with_extension("tmp");
