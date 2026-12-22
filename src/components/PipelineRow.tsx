@@ -7,7 +7,7 @@ import type { MouseEvent } from "react";
 import type { N8nExecution, N8nWorkflow } from "../nebula/n8nTypes";
 import { editorUrl, failureLine, runLength, runLine, startWords, statusWord, toneOf, workflowUrl } from "../nebula/n8n";
 import { openOutside } from "../nebula/links";
-import { pendingRetry, pendingRun, shownOn, type PendingRun } from "../nebula/pendingRuns";
+import { blockedNow, pendingRetry, pendingRun, shownOn, type PendingRun } from "../nebula/pendingRuns";
 import { failureOf } from "../nebula/pipelineFailures";
 import { forgetLate, retryRun, runNow, switchOn, usePipelineActions } from "../nebula/pipelineActions";
 
@@ -37,7 +37,7 @@ export function PipelineRow({
   const thrown = acts.throws[w.id];
   const on = shownOn(w, thrown, now);
   const running = acts.asking.includes(`run:${w.id}`) || !!pendingRun(acts.pending, w.id);
-  const blocked = acts.blocked[w.id];
+  const blocked = blockedNow(acts.blocked[w.id], w);
   // Why it's failing, said without opening it.
   const failing = failureOf(w);
   const failedRun = failing && w.executions.find((e) => e.id === failing.latestId);

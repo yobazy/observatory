@@ -17,6 +17,17 @@ export interface PendingRun {
   at: number;
 }
 
+/** Why Run now can't start a workflow from here, and how the workflow stood then. */
+export interface Blocked {
+  reason: string;
+  hasWebhook: boolean;
+  on: boolean;
+}
+
+/** The reason, while the workflow is still as it was: a webhook added or a
+ *  switch thrown in n8n since may have lifted it. */
+export const blockedNow = (b: Blocked | undefined, w: N8nWorkflow): string | null => (b && b.hasWebhook === w.hasWebhook && b.on === w.on ? b.reason : null);
+
 export interface Settled {
   /** Still under way, or not read yet. */
   pending: PendingRun[];

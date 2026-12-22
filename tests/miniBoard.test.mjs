@@ -104,6 +104,15 @@ test('reset rows: provider windows and limit lines, soonest first, past ones dro
     { label: 'Codex, weekly window', usedPercent: 10, at: NOW + 3 * 24 * H },
   ]);
   assert.deepEqual(resetRows(undefined, [], NOW), []);
+  // The plans' own numbers win over the logs', provider by provider; a
+  // window that has just reset is empty with no countdown.
+  const plan = (provider, session) => ({ provider, status: 'ok', session, weekly: null, fableWeekly: null, monthly: null, extra: null, plan: null, error: null, updatedAt: NOW });
+  const at = (usedPercent, resetsAt) => ({ usedPercent, windowMinutes: 300, resetsAt });
+  assert.deepEqual(resetRows(windows, [], NOW, { providers: [plan('claude', at(34, NOW + 2 * H)), plan('codex', at(83, NOW - M))] }), [
+    { label: 'Claude, 5-hour window', usedPercent: 34, at: NOW + 2 * H },
+    { label: 'Codex, 5-hour window', usedPercent: 0, at: null },
+  ]);
+  assert.equal(resetRows(windows, [], NOW, { providers: [plan('codex', null)] }).length, 2);
 });
 
 test('the countdown ticks when its shown minute, or hour past a day, changes', () => {

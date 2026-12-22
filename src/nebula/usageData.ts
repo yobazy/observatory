@@ -241,7 +241,8 @@ export function summarize(
   const tasks = new Map<string, TaskRow>();
   const range = zero();
   const todayT = zero();
-  const dailyDays = 14;
+  // The range's own days; a week for today, which alone is no chart.
+  const dailyDays = opts.days > 1 ? opts.days : 7;
   const dailyFrom = daysBefore(now, dailyDays - 1);
   const daily = new Map<number, { cost: number; tokens: number; unpricedTokens: number }>();
 
@@ -292,6 +293,13 @@ export function summarize(
     }
     addTo(t, b, cost);
     if (!t.models.includes(b.model)) t.models.push(b.model);
+  }
+
+  // The one picked stays in the list with nothing in this range, so it's
+  // named and can be let go.
+  if (opts.project && !projects.has(opts.project)) {
+    const project = s.projects[opts.project] ?? null;
+    projects.set(opts.project, { ...zero(), key: opts.project, label: project?.name ?? basename(opts.project.replace(/^cwd:/, "")), project });
   }
 
   return {

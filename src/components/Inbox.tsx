@@ -14,7 +14,7 @@ import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
 import { withPreselect } from "../nebula/confirmPick";
-import { stepIn, waitingLine } from "../nebula/decisionStep";
+import { OpenCard, waitingLine } from "../nebula/decisionStep";
 import { ItemHead, openThread, type KeyHandler, type Keys } from "./InboxHead";
 import { InboxRail, keyOf } from "./InboxRail";
 import { answered, Moving } from "./InboxMoving";
@@ -71,21 +71,20 @@ export function InboxView() {
   const forget = (w: Waiting) => setAnswers(({ [w.agent.id]: _, ...rest }) => rest);
   // The card keys go to: the one you moved to, or whichever took the place
   // of one that just left.
-  const [focusKey, setFocusKey] = useState<string | null>(null);
-  const lastAt = useRef(0);
+  const [opened] = useState(() => new OpenCard());
+  const goTo = (k: string) => (opened.goTo(k), bump((n) => n + 1));
   // Later cards come last, and can have the keys too.
   const live = [...list, ...putOff].filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)));
   // Where it stands in the list's order, for "3 of 9 ‹ ›" and j/k.
-  const step = stepIn(live.map(keyOf), focusKey, lastAt.current, live.filter((w) => !later.has(keyOf(w))).length);
+  const step = opened.in(live.map(keyOf), live.filter((w) => !later.has(keyOf(w))).length);
   const focus = step.key;
-  if (focus !== null && focus === focusKey) lastAt.current = step.at;
   const handler = useRef<KeyHandler | null>(null);
   // The focused card sets it again as it renders below.
   handler.current = null;
   const rail = useRef<HTMLElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   const moveTo = (k: string) => {
-    setFocusKey(k);
+    goTo(k);
     requestAnimationFrame(() => rail.current?.querySelector(`[data-key="${CSS.escape(k)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
   // A new card starts at its top.
@@ -212,7 +211,7 @@ export function InboxView() {
       else {
         later.add(keyOf(w));
         // Put off: on to the card that takes its place, not after it.
-        if (keyOf(w) === focus) setFocusKey(null);
+        if (keyOf(w) === focus) opened.letGo();
       }
       bump((n) => n + 1);
     },
@@ -268,12 +267,12 @@ export function InboxView() {
             const branch = wt?.branch ?? "";
             const keys = keysFor(w);
             return w.prompt ? (
-              <PromptItem key={k} waiting={w} project={project} branch={branch} root={wt?.path ?? ""} keys={keys} onFocus={() => setFocusKey(k)} />
+              <PromptItem key={k} waiting={w} project={project} branch={branch} root={wt?.path ?? ""} keys={keys} onFocus={() => goTo(k)} />
             ) : (
               <InboxItem
                 key={k}
                 keys={keys}
-                onFocus={() => setFocusKey(k)}
+                onFocus={() => goTo(k)}
                 waiting={w as Waiting & { card: Card }}
                 project={project}
                 branch={branch}

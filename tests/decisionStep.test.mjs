@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stepIn, stepLabel } from '../src/nebula/decisionStep.ts';
+import { OpenCard, stepIn, stepLabel } from '../src/nebula/decisionStep.ts';
 
 const at = (keys, want, was = 0) => {
   const s = stepIn(keys, want, was);
@@ -42,4 +42,20 @@ test('sending the last open card goes to another open one, not to one put off wi
 
 test('an empty list has no open card and nowhere to step', () => {
   assert.deepEqual(stepIn([], 'a', 3), { key: null, at: -1, of: 0, prev: null, next: null });
+});
+
+test('the card on screen stays while others come in, untouched or after a send, until it leaves', () => {
+  const card = new OpenCard();
+  assert.equal(card.in(['h/a:3', 'h/b:1']).key, 'h/a:3');
+  // A prompt from another thread sorts above it: a key still answers a.
+  assert.equal(stepLabel(card.in(['h/n:p9', 'h/a:3', 'h/b:1'])), '2 of 3');
+  assert.equal(card.in(['h/n:p9', 'h/a:3', 'h/b:1']).key, 'h/a:3');
+  // a's next reply is still a's card.
+  assert.equal(card.in(['h/n:p9', 'h/b:1', 'h/a:4']).key, 'h/a:4');
+  // a answered: b, before it, takes over, and stays as another comes in.
+  assert.equal(card.in(['h/n:p9', 'h/b:1']).key, 'h/b:1');
+  assert.equal(card.in(['h/d:p9', 'h/n:p9', 'h/b:1']).key, 'h/b:1');
+  // Later lets it go.
+  card.letGo();
+  assert.equal(card.in(['h/d:p9', 'h/n:p9', 'h/b:1'], 2).key, 'h/n:p9');
 });

@@ -335,7 +335,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
         </div>
       )}
 
-      {picked.length > 0 && (
+      {tab === "ideas" && picked.length > 0 && (
         <footer className="ideas-bar" role="toolbar" aria-label="Ticked ideas">
           <span>{picked.length} ticked</span>
           <button

@@ -31,6 +31,38 @@ export function stepIn(keys: readonly string[], want: string | null, was: number
   };
 }
 
+/** The thread a card is from: its key is the thread's id, then its reply's
+ *  number or its prompt's time (keyOf, InboxRail.tsx). */
+const threadOf = (key: string) => (key.includes(":") ? key.slice(0, key.lastIndexOf(":")) : key);
+
+/** Which card is open while the list changes under it. The one on screen
+ *  keeps its place, moved to or not, so a key never answers a thread that
+ *  slid in where another was; a newer reply or prompt from its thread is
+ *  still its card. Only once it has left does another take its place. */
+export class OpenCard {
+  private key: string | null = null;
+  private at = 0;
+
+  /** Where it stands in the list as it is now; `open` as in stepIn. */
+  in(keys: readonly string[], open = keys.length): Step {
+    const held = this.key;
+    const want = held === null || keys.includes(held) ? held : (keys.find((k) => threadOf(k) === threadOf(held)) ?? held);
+    const step = stepIn(keys, want, this.at, open);
+    this.key = step.key;
+    this.at = Math.max(step.at, 0);
+    return step;
+  }
+
+  goTo(key: string) {
+    this.key = key;
+  }
+
+  /** Put off with Later: on to the one that takes its place. */
+  letGo() {
+    this.key = null;
+  }
+}
+
 /** "3 of 9". */
 export const stepLabel = (s: Step) => `${s.at + 1} of ${s.of}`;
 

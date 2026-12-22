@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PRIORITIES, PRIORITY_LABEL, type Idea, type Priority } from "../nebula/ideaList";
 import { addIdea } from "../nebula/ideas";
 import { sparks, type Spark } from "../nebula/ideaSparks";
@@ -28,26 +28,35 @@ export function IdeaComposer({
   const [project, setProject] = useKept<string>("ideas.project", focus ?? "");
   const [priority, setPriority] = useKept<Priority | "">("ideas.priority", "");
   const [deadline, setDeadline] = useKept("ideas.deadline", "");
-  const [spark, setSpark] = useState<Spark | null>(null);
+  const [spark, setSpark] = useKept<Spark | null>("ideas.spark", null);
   const [round, setRound] = useState(0);
   const box = useRef<HTMLTextAreaElement>(null);
   const offered = useMemo(() => sparks(ideas, projects, round, 3, focus), [ideas, projects, round, focus]);
   const hue = hueFor(project || null);
 
-  // Looking at one project's ideas, a new one is for it, unless one is half written.
-  useEffect(() => {
-    if (focus !== undefined && !text.trim()) setProject(focus ?? "");
+  // With nothing written, a new idea is for the project in view, or Unsorted
+  // with every one: what was picked before was for the words that went.
+  useLayoutEffect(() => {
+    if (!text.trim()) setProject(spark?.project ?? focus ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
+  useLayoutEffect(() => {
+    if (text.trim()) return;
+    setPriority("");
+    setDeadline("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const add = async () => {
     if (!text.trim()) return;
-    const made = await addIdea(text, project || null, { kind: "ideas" }, { priority: priority || null, deadline: deadline || null });
+    const made = await addIdea(text, project || null, { kind: "ideas" }, { priority: priority || null, deadline: deadline || null, ...(spark ? { question: spark.prompt } : {}) });
     if (!made) return;
     onAdded(made);
     setText("");
     setDeadline("");
     setPriority("");
+    setProject(focus ?? "");
     if (spark) {
       setSpark(null);
       setRound((r) => r + 1);

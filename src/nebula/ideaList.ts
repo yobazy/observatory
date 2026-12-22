@@ -24,6 +24,8 @@ export interface Idea {
   /** A parked thread's brief (moveBrief), for Start fresh: what was asked,
    *  where it got to, what it changed. */
   brief?: string;
+  /** The question it answers, when it was written from one (ideaSparks.ts). */
+  question?: string;
   /** Done by hand, ms. */
   doneAt?: number | null;
   /** Started as a task: the agent's id, or "dispatch" when sent there. */

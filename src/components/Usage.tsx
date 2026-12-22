@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { Limits } from "./Limits";
+import { refreshLimits } from "../nebula/limitsLoad";
 import { RailButton } from "./RailButton";
 import { budgetLevel, budgets } from "../nebula/budget";
 import { budgetHold, topLine } from "../nebula/budgetHold";
@@ -103,7 +104,7 @@ export function UsageView() {
             aria-busy={reading}
             onClick={() => {
               setReading(true);
-              void refreshUsage().finally(() => setReading(false));
+              void Promise.all([refreshUsage(), refreshLimits(true)]).finally(() => setReading(false));
             }}
           >
             {reading ? "Reading…" : "Refresh"}
@@ -166,7 +167,7 @@ export function UsageView() {
             <section className="usage-card" aria-labelledby="per-day">
               <header className="usage-card-head">
                 <h2 id="per-day">Per day</h2>
-                <span className="usage-note">last 14 days{filtered ? ", all projects" : ""}</span>
+                <span className="usage-note">last {summary.daily.length} days{filtered ? ", all projects" : ""}</span>
               </header>
               <DailyBars daily={summary.daily} />
             </section>
@@ -352,8 +353,9 @@ function ProjectBars({
   const amount = (r: ProjectRow) => tokenMode ? r.tokens : r.cost;
   const max = Math.max(...rows.map(amount), 1);
   const denominator = tokenMode ? rows.reduce((n, r) => n + r.tokens, 0) : total;
-  const shown = rows.slice(0, 8);
-  const rest = rows.slice(8);
+  // The first eight, and the one picked wherever it ranks.
+  const shown = rows.filter((r, i) => i < 8 || r.key === selected);
+  const rest = rows.filter((r) => !shown.includes(r));
   const restCost = rest.reduce((t, r) => ({ cost: t.cost + r.cost, unpricedTokens: t.unpricedTokens + r.unpricedTokens }), { cost: 0, unpricedTokens: 0 });
   return (
     <ul className="pbars" aria-label={tokenMode ? "Projects by tokens" : "Projects by known cost"}>
@@ -374,7 +376,7 @@ function ProjectBars({
               <span className="pbar-share">{share(amount(r), denominator)}{tokenMode ? " tokens" : ""}</span>
             </span>
             <span className="pbar-track" aria-hidden>
-              <span className="pbar-fill" style={{ width: `${Math.max(1.5, (amount(r) / max) * 100)}%` }} />
+              <span className="pbar-fill" style={{ width: `${amount(r) ? Math.max(1.5, (amount(r) / max) * 100) : 0}%` }} />
             </span>
           </button>
         </li>
@@ -405,7 +407,7 @@ function DailyBars({ daily }: { daily: UsageSummary["daily"] }) {
         <span className="dbars-val">{spend(shown)}</span>
         <span className="dbars-tok">{compact(shown.tokens)} tokens</span>
       </p>
-      <div className="dbars" role="list" aria-label={tokenMode ? "Daily tokens" : "Daily known cost"} onMouseLeave={() => setHover(null)}>
+      <div className="dbars" role="list" aria-label={tokenMode ? "Daily tokens" : "Daily known cost"} style={{ gridTemplateColumns: `repeat(${daily.length}, 1fr)` }} onMouseLeave={() => setHover(null)}>
         {daily.map((d, i) => (
           <div
             key={d.day}

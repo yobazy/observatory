@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useKept } from "./useKept";
 import { parseTags } from "../nebula/folders";
 import { dueLabel, due, isOpen, PRIORITIES, PRIORITY_LABEL, type Idea, type Priority } from "../nebula/ideaList";
 import { setDone, updateIdea } from "../nebula/ideas";
@@ -44,21 +45,23 @@ export function IdeaCard({
   source: string | null;
   startedName: string | undefined;
 }) {
-  const [editing, setEditing] = useState(false);
+  // The words and tags half changed, kept by idea until Save or Cancel:
+  // moving it to another project, or leaving the page, remakes the card.
+  const [edited, setEdited] = useKept<{ text: string; tags: string } | null>(`idea.edit.${idea.id}`, null);
+  // Opened just now, not found open again: only then does it take the keys.
+  const [opening, setOpening] = useState(false);
   const [dating, setDating] = useState(false);
-  const [text, setText] = useState(idea.text);
-  const [tags, setTags] = useState((idea.tags ?? []).join(", "));
   const when = due(idea, today);
   const open = isOpen(idea);
   // From the idea as it is now, not from an edit you cancelled.
   const edit = () => {
-    setText(idea.text);
-    setTags((idea.tags ?? []).join(", "));
-    setEditing(true);
+    setEdited({ text: idea.text, tags: (idea.tags ?? []).join(", ") });
+    setOpening(true);
   };
   const save = () => {
-    void updateIdea(idea.id, { text: text.trim() || idea.text, tags: parseTags(tags) });
-    setEditing(false);
+    if (!edited) return;
+    // Not saved: what you wrote is still there to save again.
+    void updateIdea(idea.id, { text: edited.text.trim() || idea.text, tags: parseTags(edited.tags) }).then((ok) => ok && setEdited(null));
   };
 
   return (
@@ -88,29 +91,30 @@ export function IdeaCard({
         <input type="checkbox" checked={selected} onChange={onSelect} aria-label={`Select “${idea.text}”`} title="Select it, to dispatch or mark several at once" />
       </div>
 
-      {editing ? (
+      {idea.question && <p className="idea-question">{idea.question}</p>}
+      {edited ? (
         <div className="idea-edit">
           <textarea
-            value={text}
+            value={edited.text}
             data-composer
-            onChange={(e) => setText(e.target.value)}
-            rows={Math.min(8, Math.max(3, text.split("\n").length))}
+            onChange={(e) => setEdited({ ...edited, text: e.target.value })}
+            rows={Math.min(8, Math.max(3, edited.text.split("\n").length))}
             aria-label="Idea"
-            autoFocus
+            autoFocus={opening}
             onKeyDown={(e) => {
               if (e.key === "Enter" && e.metaKey) save();
               if (e.key === "Escape") {
                 e.stopPropagation();
-                setEditing(false);
+                setEdited(null);
               }
             }}
           />
-          <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Tags: ui, docs" aria-label="Tags" spellCheck={false} />
+          <input value={edited.tags} onChange={(e) => setEdited({ ...edited, tags: e.target.value })} placeholder="Tags: ui, docs" aria-label="Tags" spellCheck={false} />
           <div className="idea-edit-foot">
             <button className="btn btn-sm btn-primary" onClick={save} title="Save the changes (⌘↵)">
               Save
             </button>
-            <button className="btn btn-sm" onClick={() => setEditing(false)}>
+            <button className="btn btn-sm" onClick={() => setEdited(null)}>
               Cancel
             </button>
             <button className="link-btn idea-delete" onClick={onDelete}>

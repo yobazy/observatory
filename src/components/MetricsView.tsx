@@ -35,6 +35,7 @@ export function MetricsView() {
   const [got, setGot] = useState<{ asked: string; summary: MetricsSummary } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
+  const [reading, setReading] = useState(true);
   // Every machine seen while this is open: a count for one names only that one.
   const [machines, setMachines] = useState<string[]>([]);
   const title = useRef<HTMLHeadingElement>(null);
@@ -44,13 +45,19 @@ export function MetricsView() {
   useEffect(() => {
     let current = true;
     setError(null);
+    setReading(true);
     metricsSummary(days, { app: app || null, machine: machine || null }).then(
       (summary) => {
         if (!current) return;
+        setReading(false);
         setGot({ asked, summary });
         setMachines((m) => [...new Set([...m, ...summary.apps.flatMap((a) => a.machine ?? [])])]);
       },
-      (e) => current && setError(errText(e)),
+      (e) => {
+        if (!current) return;
+        setReading(false);
+        setError(errText(e));
+      },
     );
     return () => {
       current = false;
@@ -96,8 +103,8 @@ export function MetricsView() {
               </button>
             ))}
           </div>
-          <button className="btn btn-sm" onClick={() => setRound((n) => n + 1)}>
-            Refresh
+          <button className="btn btn-sm" disabled={reading} aria-busy={reading} onClick={() => setRound((n) => n + 1)}>
+            {reading ? "Counting…" : "Refresh"}
           </button>
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
             Done
@@ -128,6 +135,10 @@ export function MetricsView() {
 
 function Body({ s }: { s: MetricsSummary }) {
   const [newTask, needsYou] = ["new_task", "needs_you"].map((n) => s.funnels.find((f) => f.name === n)?.steps ?? []);
+  // What else you open and may not finish, without steps of its own.
+  const others = s.abandoned.filter((a) => a.path !== "new_task" && a.path !== "needs_you");
+  // Time to answer has its tile.
+  const slowest = s.slowest.filter((t) => t.name !== "needs_you.answered");
   const fallbacks = s.fallbacks.reduce((n, f) => n + f.count, 0);
   return (
     <>
@@ -138,6 +149,7 @@ function Body({ s }: { s: MetricsSummary }) {
           <span className="tile-note">
             {s.answer.count ? `half of ${s.answer.count} were quicker; 9 in 10 within ${durationText(s.answer.p90Ms)}` : "nothing answered yet"}
           </span>
+          {s.answer.byVia.length > 1 && <span className="tile-note">{s.answer.byVia.map((v) => `${durationText(v.medianMs)} in the ${v.via}`).join(", ")}</span>}
         </div>
         <div className="tile">
           <span className="tile-label">New tasks you started</span>
@@ -146,7 +158,7 @@ function Body({ s }: { s: MetricsSummary }) {
             {newTask[1]?.count ?? 0} of the {newTask[0]?.count ?? 0} times you opened New task
           </span>
         </div>
-        <div className="tile">
+        <div className="tile" title={s.fallbacks.map((f) => `${f.app}, from the ${nameOf(f.from).toLowerCase()}: ${f.count}`).join("\n")}>
           <span className="tile-label">Went to the terminal instead</span>
           <span className="tile-value">{fallbacks}</span>
           <span className="tile-note">{s.fallbacks.reduce((n, f) => n + f.waiting, 0)} while it waited on you</span>
@@ -166,29 +178,19 @@ function Body({ s }: { s: MetricsSummary }) {
         <Card id="m-funnels" title="Opened, then finished">
           <Funnel title="New task" steps={newTask} />
           <Funnel title="Needs you" steps={needsYou} />
+          {others.map((a) => (
+            <Funnel key={a.path} title={nameOf(a.path)} steps={[{ name: "opened", count: a.opened }, { name: "finished", count: a.finished }]} />
+          ))}
         </Card>
-        <Card id="m-answer" title="Time to answer" note="from a thread starting to wait to your first key">
-          <Table
-            nums={2} head={["Answered from", "Answers", "Median"]}
-            rows={s.answer.byVia.map((v) => [v.via, v.count, durationText(v.medianMs)])}
-          />
-          <Table nums={3} head={["App", "Slowest", "Median", "9 in 10", "Count"]} rows={s.slowest.map((t) => [t.app, nameOf(t.name), durationText(t.medianMs), durationText(s.timings.find((x) => x.app === t.app && x.name === t.name)?.p90Ms), t.count])} />
-        </Card>
-      </div>
-
-      <div className="usage-grid">
-        <Card id="m-fallbacks" title="Went to the terminal instead" note="a thread's terminal opened from its reader">
-          <Table nums={2} head={["App", "From", "Count", "Waiting on you"]} rows={s.fallbacks.map((f) => [f.app, f.from, f.count, f.waiting])} />
-        </Card>
-        <Card id="m-abandoned" title="Left without finishing">
-          <Table nums={3} head={["Path", "Opened", "Finished", "Left"]} rows={s.abandoned.map((a) => [nameOf(a.path), a.opened, a.finished, pct(a.opened - a.finished, a.opened)])} />
+        <Card id="m-slowest" title="What you wait for">
+          <Table nums={3} head={["App", "Wait", "Median", "9 in 10", "Count"]} rows={slowest.map((t) => [t.app, nameOf(t.name), durationText(t.medianMs), durationText(s.timings.find((x) => x.app === t.app && x.name === t.name)?.p90Ms), t.count])} />
         </Card>
       </div>
 
       <div className="usage-grid">
         <Card id="m-errors" title="Errors and failed steps">
-          <Table nums={1} head={["App", "Where", "Kind", "Count"]} rows={s.errors.map((e) => [e.app, e.name, e.kind ?? "–", e.count])} />
-          <Table nums={1} head={["App", "Action", "Failed at", "Count"]} rows={s.failedSteps.map((f) => [f.app, nameOf(f.name), f.step, f.count])} />
+          <Table nums={1} head={["App", "Error", "Count"]} rows={s.errors.map((e) => [e.app, nameOf(e.kind ?? e.name), e.count])} />
+          <Table nums={1} head={["App", "Action", "Failed at", "Count"]} rows={s.failedSteps.map((f) => [f.app, nameOf(f.name), nameOf(f.step), f.count])} />
           {s.retries.length > 0 && (
             <p className="usage-note">Tried again within 5 minutes: {s.retries.map((r) => `${r.app} ${nameOf(r.name)} ${r.count}`).join(" · ")}</p>
           )}

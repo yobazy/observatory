@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GIVE_UP_MS, matchRun, settle, shownOn, THROW_HOLD_MS } from '../src/nebula/pendingRuns.ts';
+import { failingFirst, inOrder } from '../src/nebula/pipelineFailures.ts';
+import { blockedNow, GIVE_UP_MS, matchRun, settle, shownOn, THROW_HOLD_MS } from '../src/nebula/pendingRuns.ts';
 
 // A retry or Run now started from the app (S147), followed through reads of
 // n8n until its run finishes, or given up on after a minute; and a switch's
@@ -72,4 +73,19 @@ test('a thrown switch shows its way until n8n agrees and a read shows it, then t
   assert.equal(shownOn(off, { on: true, doneAt: CLICK }, CLICK + 5 * S), true);
   assert.equal(shownOn(off, { on: true, doneAt: CLICK }, CLICK + THROW_HOLD_MS + S), false);
   assert.equal(shownOn({ ...off, on: true }, { on: true, doneAt: CLICK }, CLICK + S), true);
+});
+
+test('why Run now is off holds only while the workflow is as it was', () => {
+  const b = { reason: 'no webhook', hasWebhook: false, on: true };
+  assert.equal(blockedNow(b, wf('A', [])), 'no webhook');
+  assert.equal(blockedNow(b, { ...wf('A', []), hasWebhook: true }), null);
+  assert.equal(blockedNow(b, { ...wf('A', []), on: false }), null);
+  assert.equal(blockedNow(undefined, wf('A', [])), null);
+});
+
+test('a read leaves the rows where they were, and a new workflow goes last', () => {
+  const [ok, bad] = [run('1', 'success', CLICK), run('2', 'error', CLICK)];
+  const order = failingFirst([wf('A', [ok]), wf('B', [bad])]);
+  assert.deepEqual(order, ['B', 'A']);
+  assert.deepEqual(inOrder([wf('N', [bad]), wf('A', [bad]), wf('B', [ok])], order).map((w) => w.id), ['B', 'A', 'N']);
 });

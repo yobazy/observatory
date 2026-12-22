@@ -27,8 +27,10 @@
   .mx-body {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* What to do next comes first; the chart is a scroll away. */
   .mx-left {
     position: static;
+    order: 1;
     max-width: 560px;
   }
 }
@@ -105,6 +107,9 @@
   font-size: 11px;
   font-weight: 700;
   pointer-events: none;
+}
+:root[data-mode="light"] .mx-dot.is-unsorted:not(.is-suggested) text {
+  fill: var(--night);
 }
 .mx-dot.is-suggested circle {
   fill: color-mix(in srgb, var(--pc-ink) 28%, var(--night));

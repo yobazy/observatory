@@ -126,7 +126,7 @@
   color: var(--st-waiting);
 }
 .ideas-prio-pick .is-medium.is-on {
-  color: var(--accent);
+  color: var(--amber);
 }
 .ideas-prio-pick .is-low.is-on {
   color: var(--muted);
@@ -305,7 +305,7 @@
   color: var(--st-waiting);
 }
 .idea-prio.is-medium {
-  color: var(--accent);
+  color: var(--amber);
 }
 .idea-prio.is-low {
   color: var(--muted);
@@ -322,7 +322,7 @@
   color: var(--st-waiting);
 }
 .idea-due.is-soon {
-  color: var(--accent);
+  color: var(--amber);
 }
 .idea-tag {
   color: var(--pc-ink);
@@ -376,9 +376,23 @@
   display: grid;
   gap: 6px;
 }
-.idea-edit textarea {
+.idea-edit :is(textarea, input) {
   width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--night);
+  color: var(--text);
+}
+.idea-edit textarea {
   resize: vertical;
+}
+/* The question it answers, small over its words. */
+.idea-question {
+  margin: 0 0 -6px;
+  color: var(--faint);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
 }
 .idea-edit-foot {
   display: flex;

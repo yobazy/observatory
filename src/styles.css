@@ -13094,6 +13094,14 @@ button.board-main:hover .board-title {
   display: flex;
   gap: 8px;
 }
+/* In Decisions the answer's box stays in sight under a long card. */
+.inbox-item > .inbox-compose {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-block: 8px 10px;
+  background: var(--panel);
+}
 .inbox-compose input {
   flex: 1;
   min-width: 0;

@@ -93,3 +93,10 @@ test('a family alias or a versioned name not in the table takes the latest known
   assert.equal(costOf(million, 'claude-future-model'), null);
   assert.equal(costOf(million, 'claude-haikus'), null);
 });
+
+test('the project picked stays listed and named with nothing in the range, and the days follow the range', () => {
+  const sum = summarize(report(bucket({ hour: now - 3 * 86400 })), state, { days: 1, project: 'p', now });
+  assert.deepEqual(sum.projects.map((p) => [p.label, p.cost]), [['Project', 0]]);
+  assert.equal(summarize(report(), state, { days: 1, project: 'cwd:/x/notes', now }).projects[0].label, 'notes');
+  assert.deepEqual([1, 7, 30].map((days) => summarize(report(), state, { days, now }).daily.length), [7, 7, 30]);
+});

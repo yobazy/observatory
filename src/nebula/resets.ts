@@ -9,6 +9,8 @@
 // (c) 2026 Lovecast Inc.): src/main/rate-limits/claude-limit-line.ts,
 // src/shared/agent-usage/rate-limits/rate-limit-reset-format.ts
 
+import { providerName, rolled, sections, type LimitsReport } from "./planLimits.ts";
+
 export interface RateWindow {
   source: string;
   window: string;
@@ -113,8 +115,8 @@ export interface ResetRow {
   label: string;
   /** How full it is, when the provider says. */
   usedPercent?: number;
-  /** When it resets (ms). */
-  at: number;
+  /** When it resets (ms); null when that isn't known, or it just has. */
+  at: number | null;
 }
 
 const WINDOW_NAME = (w: RateWindow) => {
@@ -129,7 +131,8 @@ const WINDOW_NAME = (w: RateWindow) => {
 const SOURCE_NAME: Record<string, string> = { codex: "Codex", claude: "Claude", cursor: "Cursor" };
 
 /** Every known reset still ahead (or within the last minute), soonest
- *  first: the providers' own windows, then threads stopped at a limit
+ *  first: the plans' limits as the status bar reads them (`plans`), a
+ *  provider's windows from its logs where those can't be read, then threads stopped at a limit
  *  whose line says when it lifts. A window a newer limit line supersedes
  *  isn't repeated. */
 export function resetRows(
@@ -137,9 +140,17 @@ export function resetRows(
   /** Limit lines, each with when it was seen (ms): "in 2 hours" counts from then. */
   hits: { label: string; text: string; at: number }[],
   now: number,
+  plans: LimitsReport | null = null,
 ): ResetRow[] {
   const rows: ResetRow[] = [];
+  const read = new Set<string>();
+  for (const p of rolled(plans, now)?.providers ?? [])
+    for (const s of sections(p)) {
+      read.add(p.provider);
+      rows.push({ label: `${providerName(p.provider)}, ${s.title.replace(/^[WM]/, (c) => c.toLowerCase())} window`, usedPercent: Math.round(s.window.usedPercent), at: s.window.resetsAt });
+    }
   for (const w of windows ?? []) {
+    if (read.has(w.source)) continue;
     const at = w.resetsAt * 1000;
     if (at < now - 60_000) continue;
     rows.push({
@@ -152,7 +163,7 @@ export function resetRows(
     const at = parseReset(h.text, h.at);
     if (at !== null && at >= now - 60_000) rows.push({ label: h.label, at });
   }
-  return rows.sort((a, b) => a.at - b.at);
+  return rows.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || 0);
 }
 
 /** When the next countdown changes: at the next whole minute (or hour,
