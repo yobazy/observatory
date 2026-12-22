@@ -15,6 +15,8 @@ import { takenBranches } from "./fanout";
 import { newWorktree } from "./worktrees";
 import { enqueue, isIdle } from "./queue";
 import { askLineNow } from "./leadRunner";
+import { becameThreads } from "./ideaList";
+import { markStarted } from "./ideas";
 import { loadPrefs, type DesktopPrefs } from "./theme";
 import { flash, getState, subscribe } from "./store";
 import { decideSummary } from "./board";
@@ -158,9 +160,19 @@ function summarize(now: number) {
   }
 }
 
+/** Ideas sent to Dispatch say which thread they became. Read off the board each
+ *  pass, so a launch found again after a quit counts too. */
+function linkIdeas() {
+  const tasks = allBatches().flatMap((b) => b.tasks.filter((t) => t.ideaId).map((t) => ({ ...t, batchId: b.id })));
+  for (const { task, idea, as } of becameThreads(tasks, getState().prefs.ideas ?? [])) {
+    updateTask(task.batchId, task.id, { ideaId: undefined });
+    if (as) void markStarted([idea], as);
+  }
+}
+
 /** One pass: settle launches cut short, retry what Home blocked, start
- *  what the caps and budgets have room for, and report batches that have
- *  settled. */
+ *  what the caps and budgets have room for, link ideas to their threads, and
+ *  report batches that have settled. */
 function tick() {
   const s = getState();
   if (!s.loaded || s.link.state !== "connected" || !prefsLoaded) return;
@@ -192,6 +204,7 @@ function tick() {
     const next = launchPick(all.map((x) => x.t), s.agents, limits, holds(s, cards), now);
     for (const t of next) void launch(pending.find((x) => x.t === t)!.batchId, t);
   }
+  linkIdeas();
   summarize(now);
 }
 

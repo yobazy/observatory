@@ -75,8 +75,8 @@ export function LaunchDialog({
    *  the project picked here, or null when none was. */
   onSaveIdea?: (text: string, projectId: string | null) => void;
   /** The task to start with, in this project: an idea being started. */
-  initial?: { task: string; projectId: string | null } | null;
-  /** Once the agent exists: its id. */
+  initial?: { task: string; projectId: string | null; ideaId: string } | null;
+  /** Once the idea's agent exists: its id. */
   onStarted?: (agentId: string | null) => void;
   /** The thread being moved here (moveThread.ts): archived once this starts, unless kept. */
   moving?: { agentId: string; name: string; origin?: Origin } | null;
@@ -226,9 +226,14 @@ export function LaunchDialog({
     onClose();
   }
 
+  /** The idea this starts, until something has: "Start another" is a task of its own. */
+  const idea = useRef(initial?.ideaId);
+  const tellIdea = (as: string | null) => idea.current && onStarted?.(as);
+
   /** Started: forget the draft, and close, or clear for the next one. */
   function started() {
     draft.used(extras.another);
+    idea.current = undefined;
     if (!extras.another) return onClose();
     setTask("");
     // The next one isn't about this one's issue, nor on its pull request.
@@ -274,11 +279,11 @@ export function LaunchDialog({
     if (!projectId || !runProject || cantRun || busy || unpicked) return;
     setError(null);
     queueNewTask(
-      { text: task, projectId: runProject, worktreeId: where === NEW_WORKTREE ? null : where, branch: effectiveBranch, kind },
+      { text: task, projectId: runProject, worktreeId: where === NEW_WORKTREE ? null : where, branch: effectiveBranch, kind, ideaId: idea.current },
       allCards(),
     );
     remember();
-    onStarted?.("dispatch");
+    tellIdea("dispatch");
     kickBatches();
     flash(`Queued in ${project?.name}${full ? `: ${full}` : ""}. It's on the Dispatch board until it starts.`, 6000);
     started();
@@ -379,7 +384,7 @@ export function LaunchDialog({
         const wt = await worktreeRow((agent && getState().agents[agent]?.worktree_id) || worktree);
         if (wt) await setBranchNote(wt.path, extras.note.trim());
       }
-      onStarted?.(agent);
+      tellIdea(agent);
       // Where it went, when that's somewhere new: a worktree just made, or another machine.
       if (agent && !moving && !extras.another && (plan || runOn.machine)) flash(`Started${into}${on}`, 3000);
       if (moving) {
