@@ -67,7 +67,7 @@ export function Sending(props: { glide: string; text: string; sent: boolean; age
   const { agent } = props;
   return (
     <div className="rd-you is-sending" data-glide={props.glide}>
-      <SentBody text={props.text} from={agent.id} />
+      <SentBody text={props.text} from={agent.id} fold={props.glide} />
       <span className="rd-queued-bar" role="status">
         <span>{!props.sent ? (agent.alive ? "Sending…" : `Waking ${agent.name} to send it…`) : `Sent. ${agent.name} is picking it up`}</span>
       </span>

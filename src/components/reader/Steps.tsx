@@ -6,6 +6,7 @@ import {
   countsLine,
   failedStep,
   runSucceeded,
+  saidWhole,
   stepCounts,
   stepExit,
   stepTook,
@@ -152,12 +153,15 @@ export const Steps = memo(function Steps({
   thisTurn,
   open = false,
   outputs = false,
+  said = false,
   onOpenAgent,
 }: {
   entry: Entry;
   root: string;
   fresh: boolean;
   live: boolean;
+  /** The working line under the thread names its step under way. */
+  said?: boolean;
   /** What it shows of the plan (entryPlan). */
   plan: EntryPlan | null;
   /** Where the thread is, for how its subagents are going: whether its
@@ -193,7 +197,10 @@ export const Steps = memo(function Steps({
       ))}
     </div>
   );
-  if (!others.length) return rows || null;
+  // Its one call, still under way, is what the working line is saying, all
+  // of it: the run gets its row when there's more to it than that.
+  const only = entry.steps.length === 1 ? entry.steps[0] : null;
+  if (!others.length || (said && only?.ok === null && saidWhole(only))) return rows || null;
   return (
     <>
       <details

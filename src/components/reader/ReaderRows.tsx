@@ -124,6 +124,8 @@ export interface RowProps {
   notesFolder?: string;
   // A run of steps.
   stepsLive?: boolean;
+  /** The working line names its step under way (Steps.tsx). */
+  stepSaid?: boolean;
   plan?: EntryPlan | null;
   subsRunning?: boolean;
   thisTurn?: boolean;
@@ -215,7 +217,7 @@ function YouRow({ entry: e, agentId, fresh, bubbles, glide, seen, seenSince, wor
   return (
     <>
       <div data-n={e.n} data-glide={glide} className={`rd-you${fresh && !glide ? " is-new" : ""}`} title={bubbles ? fullTime(e.at) : undefined}>
-        <SentBody text={e.text} from={agentId} />
+        <SentBody text={e.text} from={agentId} fold={e.n} />
         <MessageTools entry={e} agentId={agentId} mine onReply={() => act.quote(e)} onSaveNote={() => act.saveNote(e.text)} />
       </div>
       {!bubbles && <Stamp at={e.at} className="rd-time rd-you-time" />}
@@ -277,6 +279,7 @@ function StepsRow(p: RowProps) {
       root={p.root}
       fresh={p.fresh}
       live={!!p.stepsLive}
+      said={!!p.stepSaid}
       plan={p.plan ?? null}
       subsRunning={!!p.subsRunning}
       thisTurn={!!p.thisTurn}
