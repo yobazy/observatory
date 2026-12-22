@@ -2,12 +2,13 @@
 import { useEffect, useRef, useState } from "react";
 import { readCard, type turnsOf } from "../../nebula/replycard";
 import { withoutAdded } from "../../nebula/addedLines";
-import { plainPreview } from "../../nebula/readerTurns";
+import { messageTime, plainPreview } from "../../nebula/readerTurns";
 import { RAIL_MAX, railFits, railTicks } from "../../nebula/railTicks";
 import type { Entry } from "../../nebula/transcript";
+import { ContextMenu } from "../Menu";
 
 /** What the rail's card says of the turn at prompt `n`: its prompt and its
- *  last reply, as plain words. */
+ *  last reply, as plain words, and when you sent it. */
 export function previewOf(entries: Entry[], n: number) {
   const at = entries.findIndex((e) => e.n === n);
   const next = entries.findIndex((e, i) => i > at && e.kind === "you");
@@ -17,6 +18,7 @@ export function previewOf(entries: Entry[], n: number) {
     .pop();
   const card = reply ? readCard(reply.text) : null;
   return {
+    at: entries[at]?.at ?? 0,
     prompt: plainPreview(withoutAdded(entries[at]?.text ?? "")),
     reply: reply ? plainPreview(card?.headline ? `${card.headline} ${card.body}` : reply.text) : "",
   };
@@ -26,8 +28,9 @@ export function previewOf(entries: Entry[], n: number) {
  *  lit, each is colored by how its last reply ended, and hovering or
  *  focusing one shows its prompt (two lines) and reply (three) in a card
  *  beside it. A click goes to it. A thread with more turns than fit shows
- *  some of them, spread from first to last (railTicks.ts); ⌘↑ and ⌘↓ reach
- *  the ones between.
+ *  some of them, spread from first to last (railTicks.ts), over three dots
+ *  that list them all as a menu: each with its time, the one you're
+ *  reading ticked, found by typing how it starts.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/viewport/rail/NativeChatMessageRail.tsx */
 export function TurnRail({
@@ -38,7 +41,7 @@ export function TurnRail({
 }: {
   turns: ReturnType<typeof turnsOf>;
   active: number | null;
-  preview: (n: number) => { prompt: string; reply: string };
+  preview: (n: number) => { prompt: string; reply: string; at?: number };
   onPick: (n: number) => void;
 }) {
   const [card, setCard] = useState<{ n: number; top: number } | null>(null);
@@ -65,7 +68,10 @@ export function TurnRail({
     watch.observe(view);
     return () => watch.disconnect();
   }, []);
-  const ticks = railTicks(turns.length, active === null ? null : turns.findIndex((x) => x.n === active), max);
+  // The dots take a tick's room.
+  const some = turns.length > max;
+  const ticks = railTicks(turns.length, active === null ? null : turns.findIndex((x) => x.n === active), some ? max - 1 : max);
+  const [all, setAll] = useState<{ x: number; y: number } | null>(null);
   return (
     <>
       <nav ref={rail} className={`rd-rail${card ? " is-open" : ""}`} aria-label="Your messages" onPointerLeave={hide}>
@@ -86,7 +92,36 @@ export function TurnRail({
             <span aria-hidden />
           </button>
         ))}
+        {some && (
+          <button
+            className="rd-rail-all"
+            aria-label={`All ${turns.length} of your messages`}
+            title={`All ${turns.length} of your messages`}
+            aria-haspopup="menu"
+            aria-expanded={!!all}
+            onClick={(e) => {
+              const at = e.currentTarget.getBoundingClientRect();
+              setCard(null);
+              setAll({ x: at.left, y: at.top });
+            }}
+          >
+            <span aria-hidden />
+          </button>
+        )}
       </nav>
+      {all && (
+        <ContextMenu
+          label="Your messages"
+          x={all.x}
+          y={all.y}
+          items={turns.map((x) => {
+            const at = preview(x.n).at;
+            // The time after the words, so typing still finds one by how it starts.
+            return { label: `${x.prompt || "A picture"}${at ? `  ·  ${messageTime(at)}` : ""}`, checked: x.n === active, radio: true, run: () => onPick(x.n) };
+          })}
+          onClose={() => setAll(null)}
+        />
+      )}
       {card && said && (
         <div className="rd-rail-card" style={{ top: card.top }} aria-hidden onPointerEnter={() => window.clearTimeout(leaving.current)} onPointerLeave={hide}>
           <p className="rd-rail-prompt">{said.prompt}</p>
