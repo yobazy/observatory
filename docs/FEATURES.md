@@ -602,6 +602,15 @@ search, ⌘K and the phone.
   partway the lead hears which lines were in doubt, and none is run again. Held updates and your Yes
   on an ASK go once too. A lead on another machine needs that machine's Observatory up to date: until
   then its action lines wait.
+- **A lead's own machine acts for it, with every app closed.** `observatory serve` on the machine a
+  lead lives on starts its tasks, sends its nudges and replies, archives, removes and merges, and
+  tells it what happened, while your Mac sleeps. An open app then shows what's done and doesn't act;
+  it takes over when the serve is off, gone or too old, and hands back. The rules and limits are the
+  app's own, and what they count is kept beside the lead, so a handover starts nothing over. A
+  release waits for the Mac. The desk says which machine acts, or in amber that nothing can, since
+  when and why; its log says which machine did each thing. **Settings › Machines › Project leads**
+  has a switch for each machine, on to begin with. The machine needs Node.js 20 or later, and to
+  have heard of the lead from the desktop app once.
 - **REMOVE** takes a worktree's name or its full path. When the app doesn't know that the work
   there merged, it asks GitHub: the commit checked out must be in main or in a merged PR's final
   head, with nothing uncommitted and no thread at work there.

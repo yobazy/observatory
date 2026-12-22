@@ -2449,3 +2449,42 @@ Acceptance criteria:
 - Given an open builder with two reviews, then its line has all three, the open one marked, and a click opens the other (checked in the preview).
 
 Status: in review
+
+## A lead's machine acts for it (S165 and S166)
+
+Asked 2026-12-22: "Yes, move it to pc: overnight jobs start, merges go in and stuck threads get picked up without your Mac, with the same limits as today." The night before, the lead on pc gave an approved job the go at 23:15, and it reached the thread at 13:19, once the Mac was open.
+
+### S165: pc carries out its leads' instructions with every app closed
+Type: feature · Risk: high (it starts, merges and removes with nobody watching) · Blocked by: none
+As a user, I want the machine a lead lives on to carry out its instructions, so that work goes on while my Mac sleeps.
+
+Notes:
+- `observatory serve` runs the app's own lead rules, not a second set: `src/headless/` is the same runners bundled into one file, carried in the binary, and run in a Node child that asks the serve for everything it does. App and serve can't drift, because there is one source.
+- One owner at a time, by the record beside the lead (#475). The serve is preferred. An app leaves a lead alone while its machine says the serve acts for it, and takes over once that stops: switched off, gone, too old, or without Node.js 20.
+- What the limits count (the tasks a lead started, its nudges this hour, what it was told no to) moved from each app's storage into a second record beside the first, so no limit starts from zero on a handover.
+- The project cards live in the apps. Each app tells the lead's machine about its leads and the prefs their work goes by; the newest change wins. A lead no app ever spoke of isn't acted for.
+- Every limit is the same code: the level, its own project, tasks at once, nudges an hour, budgets, memory and disk, MERGE at the exact commit GitHub calls green, ARCHIVE's 30 minutes, REMOVE's checks. A line you overtook is refused.
+- RELEASE waits for the Mac and says so. A REPORT waits for an app when Observatory's lead isn't on that machine. What needs you still waits for you, and still pushes to your phone.
+- A machine's serve counts its own threads and spending. The top lead stays with the apps.
+
+Acceptance criteria:
+- Given no app open, then START, NUDGE, REPLY, ARCHIVE, REMOVE and MERGE are carried out and the lead hears its events (tests on the runners, and on the real bundle; a sandbox with only the serve running).
+- Given an app and a serve, two serves, a serve killed partway through a line, one restarted, a line written while nobody could act, an old app with a new serve or the reverse, or a clock put back, then each line runs once or is refused aloud, never twice and never silently dropped (`tests/leadOnPc*.test.mjs`, `tests/leadOnce.test.mjs`).
+- Given a limit reached by the app, then the serve holds to it after a handover, and the reverse (unit tests).
+- Given words of yours after the lead's line, or waiting in an app, then the line is refused or held (unit tests).
+
+Status: in review
+
+### S166: See who acts for a lead, and turn it off
+Type: feature · Risk: low · Blocked by: S165
+As a user, I want to see which machine acts for a lead and since when nothing could, so that a quiet night never means a stuck one.
+
+Notes:
+- Settings › Machines › Project leads has a switch for each machine, on unless turned off, with how it stands: acting for how many leads, or why it can't.
+- The desk has one grey line: who carries out the lead's instructions, and whether that goes on with your Mac asleep. It turns amber when nothing can, with since when and why. Its log says which machine did each thing.
+
+Acceptance criteria:
+- Given each state, then the line and the switch say it in plain words (unit tests on `handWords()`, screenshots in the pull request).
+- Given the switch off, then the serve finishes what it has begun, leaves the rest, and an open app carries on (unit tests, sandbox).
+
+Status: in review
