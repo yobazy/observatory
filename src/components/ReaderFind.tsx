@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { findAll, type Entry } from "../nebula/transcript";
+import { setMessageOpen } from "../nebula/messageFold";
 import { landingEntry, takeJump, useJump } from "../nebula/convoSearch";
 
 /** Where find starts: `query`, at its first match from entry `n` on (-1:
@@ -127,6 +128,9 @@ export function ReaderFind({
     if (!r || !el || shownFor.current === asked) return;
     shownFor.current = asked;
     for (let d = r.startContainer.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+    // A long message of yours, folded: it opens, and stays open after.
+    const long = r.startContainer.parentElement?.closest<HTMLElement>(".rd-long")?.dataset.fold;
+    if (long) setMessageOpen(long, true);
     const box = r.getBoundingClientRect();
     const view = el.getBoundingClientRect();
     // The foot of the scroller runs on behind the reply box (useDockInset.ts).
