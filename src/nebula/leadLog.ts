@@ -5,7 +5,7 @@
 import { LINE_PREFIX } from "./lead.ts";
 import { closedQuestions, type Desk, type DeskEntry } from "./leadDesk.ts";
 import { DESK_ON } from "./leadDeskRules.ts";
-import { splitHeld } from "./leadWake.ts";
+import { DROPPED, splitHeld } from "./leadWake.ts";
 import { chatPreview, eventText, eventThread, type ChatItem } from "./projectChat.ts";
 
 export interface LogRow {
@@ -37,7 +37,7 @@ export function leadLog(
   const rows: LogRow[] = [];
   const add = (key: string, at: number, line: string) => {
     const body = line.slice(LINE_PREFIX.length);
-    if (ROUTINE.test(body) || line.startsWith(DESK_ON) || /^your (?:level|personality|instructions)/.test(body)) return;
+    if (ROUTINE.test(body) || line.startsWith(DESK_ON) || body.startsWith("how your lines arrive changed") || line === DROPPED || /^your (?:level|personality|instructions)/.test(body)) return;
     const thread = eventThread(line);
     rows.push({ key, at, text: eventText(line, name), kind: ANSWER.test(body) ? "answer" : WOKE.test(body) ? "woke" : "did", ...(thread ? { thread } : {}), line });
   };

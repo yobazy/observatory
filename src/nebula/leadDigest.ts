@@ -62,6 +62,9 @@ const DID: { one: RegExp; many: RegExp; write: (items: string[], why: string) =>
   { one: /^refused REMOVE ([^\s,]+): (.+)$/, many: /^refused REMOVE ([^\s,]+(?:, [^\s,]+)+): (.+)$/, write: (x, why) => `refused REMOVE ${x.join(", ")}: ${why}` },
 ];
 
+/** What the app did that is no trouble either, and isn't said together. */
+const CALM = /^(?:started|queued|sent your answer to|reported the bug to|passed to|merged #\d+, which was labelled hold) /;
+
 interface Did {
   /** Which of DID, and the refusal's reason: lines alike in both fold. */
   key: string;
@@ -93,7 +96,9 @@ export function unfold(line: string): string[] {
   const e = eventOf(line);
   const also = e && !isState(e) ? e.need.match(/^and (finished|needs you|safe to close)(?:: (.*))?$/) : null;
   if (!e || !also) return [line];
-  return [write(e.kind, e.pr, e.about, ""), write(also[1], undefined, e.about.replace(/ https?:\/\/\S+$/, ""), also[2] ?? "")];
+  // The PR's line said the thread's words or the app's own (plain()): with
+  // the thread's, a later turn can't join it and take them away.
+  return [write(e.kind, e.pr, e.about, e.kind === "CI passed" ? "" : (also[2] ?? "")), write(also[1], undefined, e.about.replace(/ https?:\/\/\S+$/, ""), also[2] ?? "")];
 }
 
 // ---- what no longer needs saying ----
@@ -148,7 +153,8 @@ export function overtaken(lines: readonly string[]): string[] {
  *  overtaken dropped, a thread's PR and its last turn said on one line
  *  ("PR merged #12: … : and safe to close"), and what the app did with
  *  several action lines said once ("archived a1, a2, a3"), where the first
- *  of them stood: a line about what came after still comes after. Two lines
+ *  of them stood: a line about what came after still comes after, and
+ *  nothing is said together across a failure or a question. Two lines
  *  stay two when one would be too long, or would lose what the PR's said. */
 export function digest(lines: readonly string[]): string[] {
   const kept = overtaken(lines.flatMap(unfold));
@@ -168,13 +174,17 @@ export function digest(lines: readonly string[]): string[] {
   });
   // The same thing done several times, said at the first of them.
   const groups = new Map<string, { at: number; why: string; items: string[]; where: number[] }>();
+  // Not across a line that isn't routine: what was done after a failure
+  // stays after it.
+  let span = 0;
   kept.forEach((line, i) => {
     const d = out[i] === null ? null : didOf(line);
-    if (!d) return;
-    const g = groups.get(d.key) ?? { at: d.at, why: d.why, items: [], where: [] };
+    if (!d) return void (!events[i] && body(line) !== null && !CALM.test(body(line)!) && span++);
+    const key = `${span}|${d.key}`;
+    const g = groups.get(key) ?? { at: d.at, why: d.why, items: [], where: [] };
     if (!g.items.includes(d.item)) g.items.push(d.item);
     g.where.push(i);
-    groups.set(d.key, g);
+    groups.set(key, g);
   });
   const extra = new Map<number, string[]>();
   for (const g of groups.values()) {

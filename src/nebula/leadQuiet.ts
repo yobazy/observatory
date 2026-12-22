@@ -28,6 +28,17 @@ export function needsNothing(r: Extract<Report, { kind: "refused" }>, knew?: Kne
   return false;
 }
 
-/** The branches a lead's log shows it started or removed (its `did` lines). */
-export const branchesIn = (lines: readonly string[]): Set<string> =>
-  new Set(lines.flatMap((l) => l.match(/^\[observatory\] (?:started (\S+) \(agent |removed the worktree on (\S+)$)/)?.slice(1).filter(Boolean) ?? []));
+/** The threads and branches a lead's own lines name: what it started,
+ *  nudged, archived or removed, and what it was told of. */
+export function namedIn(lines: readonly string[]): { threads: Set<string>; branches: Set<string> } {
+  const threads = new Set<string>();
+  const branches = new Set<string>();
+  for (const l of lines) {
+    if (!l.startsWith("[observatory] ")) continue;
+    const about = l.match(/ on (\S+) \(agent ([\w-]+)\)/);
+    const did = l.match(/^\[observatory\] (?:started (\S+) \(agent ([\w-]+)\)|removed the worktree on (\S+)|(?:nudged|archived|sent your answer to) ([\w-]+))$/);
+    for (const b of [about?.[1], did?.[1], did?.[3]]) if (b) branches.add(b);
+    for (const t of [about?.[2], did?.[2], did?.[4]]) if (t) threads.add(t);
+  }
+  return { threads, branches };
+}

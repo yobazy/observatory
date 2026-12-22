@@ -26,7 +26,7 @@ test('a branch that was started, nudged, merged, archived and removed is one row
     { n: 0, kind: 'you', text: 'You are the lead…', at: 0 },
     { n: 1, kind: 'you', text: `${P}finished: Review Cart Badge on cart-badge (agent r1): VERDICT: PASS`, at: 200 },
   ];
-  assert.deepEqual(grouped(record, entries), [['Cart Badge', 'started, nudged, merged #7, archived 2, removed']]);
+  assert.deepEqual(grouped(record, entries), [['Cart Badge', 'started, nudged, merged #7, 2 archived, removed']]);
 });
 
 test('each branch is its own row, newest first, and what belongs to none stays a row of its own', () => {
@@ -46,7 +46,7 @@ test("threads in the main checkout aren't one piece of work: each has its own ro
   ];
   assert.deepEqual(grouped(record, entries), [['Read Logs', 'nudged, archived'], ['Tidy Notes', 'nudged, archived']]);
   // With no main checkout named, they'd be one.
-  assert.deepEqual(grouped(record, entries, { name }), [['Tidy Notes', 'nudged 2, archived 2']]);
+  assert.deepEqual(grouped(record, entries, { name }), [['Tidy Notes', '2 nudged, 2 archived']]);
 });
 
 test("a branch whose checks failed is marked until it merges; a refusal isn't trouble by itself", () => {
@@ -57,12 +57,48 @@ test("a branch whose checks failed is marked until it merges; a refusal isn't tr
   assert.deepEqual(of([...failed, { at: 9 * MIN, line: `${P}merged #7` }]), [['started, checks failed, nudged, merged #7', false]]);
   assert.deepEqual(of(did('started fix (agent a1)', 'refused ARCHIVE a1: that thread is archived', 'stalled: Fix on fix (agent a1): cut off mid-work, nothing committed')), [["started, didn't archive, stalled", true]]);
   assert.deepEqual(of(did('started fix (agent a1)', "DONE blocked: Fix on fix (agent a1): Can't reach the API | blockers: no key")), [['started, reported blocked', true]]);
+  assert.deepEqual(of(did('started fix (agent a1)', 'DONE failed: Fix on fix (agent a1): Tests fail', 'nudged a1', 'DONE done: Fix on fix (agent a1): Fixed')), [['started, reported failed, nudged, reported done', false]]);
 });
 
-test('a group opens its thread and keeps its rows, newest first, as the log had them', () => {
+test('checks that passed since they failed, a line the log leaves out, take the mark off; failing again puts it back', () => {
+  const record = did('started fix (agent a1)', 'CI failed #7: Fix on fix (agent a1) https://github.com/acme/shop/pull/7: lint', 'nudged a1');
+  const rows = leadLog([], record, [], EMPTY_DESK, name);
+  const passed = `${P}CI passed #7: Fix on fix (agent a1) https://github.com/acme/shop/pull/7: every check passed`;
+  const bad = (...more) => logGroups(rows, [...sentLines([], record), ...more])[0].group.bad;
+  assert.deepEqual([bad(), bad(passed), bad(passed, record[1].line)], [true, false, true]);
+});
+
+test('what was done in one reply, at one moment, reads in the order it was done', () => {
+  const record = [{ at: MIN, line: `${P}started fix (agent a1)` }, ...['CI failed #7: Fix on fix (agent a1): lint', 'merged #7', 'archived a1', 'removed the worktree on fix'].map((l) => ({ at: 2 * MIN, line: `${P}${l}` }))];
+  const [it] = logGroups(leadLog([], record, [], EMPTY_DESK, name), sentLines([], record));
+  assert.deepEqual([it.group.steps, it.group.bad, it.group.rows.map((r) => r.text)], ['started, checks failed, merged #7, archived, removed', false, ['Removed fix', 'Archived Cart Badge', 'Merged #7', 'CI failed on #7: lint', 'Started fix']]);
+});
+
+test('a branch name used again after its worktree was removed is new work, with its own row', () => {
+  const record = did('started fix (agent a1)', 'PR merged #7: Fix on fix (agent a1) https://github.com/acme/shop/pull/7: merged', 'removed the worktree on fix', 'started fix (agent b2)', 'stalled: Retry on fix (agent b2): cut off mid-work, nothing committed');
+  const rows = leadLog([], record, [], EMPTY_DESK, name);
+  assert.deepEqual(
+    logGroups(rows, sentLines([], record)).map((it) => [it.group.key, it.group.steps, it.group.bad]),
+    [['wfix#2', 'started, stalled', true], ['wfix', 'started, merged #7, removed', false]],
+  );
+});
+
+test("your Yes to the lead's ASK is a step of the branch's work; your answer to a question isn't", () => {
+  const record = did('started fix (agent a1)', 'CI failed #7: Fix on fix (agent a1): lint', 'the user merged #7 (your ASK)', 'the user answered "Fix colour": Blue (your question: Which?)');
+  assert.deepEqual(grouped(record), ['You answered Fix colour: Blue', ['Fix', 'started, checks failed, merged #7']]);
+});
+
+test("a branch is called by the thread that was started on it, not by its reviewer, whoever's line came first", () => {
+  const lines = [`${P}stalled: Review Fix on fix (agent r1): cut off`, `${P}PR merged #7: Review Fix on fix (agent r1) https://github.com/acme/shop/pull/7`, `${P}finished: Fix the cart on fix (agent a1): done`];
+  assert.equal(workIndex(lines).titleOf.get('fix'), 'Fix the cart');
+  assert.equal(workIndex([`${P}started fix (agent b2)`, ...lines, `${P}finished: Retry on fix (agent b2): done`]).titleOf.get('fix'), 'Retry');
+  assert.equal(workIndex(lines.slice(0, 2)).titleOf.get('fix'), 'Review Fix');
+});
+
+test('a group keeps its rows, newest first, as the log had them', () => {
   const record = did('started fix (agent a1)', 'nudged a1', 'removed the worktree on fix');
   const [it] = logGroups(leadLog([], record, [], EMPTY_DESK, name), sentLines([], record));
-  assert.deepEqual([it.key, it.at, it.group.thread, it.group.rows.map((r) => r.text)], ['gwfix', 3 * MIN, 'a1', ['Removed fix', 'Nudged Cart Badge', 'Started fix']]);
+  assert.deepEqual([it.key, it.at, it.group.rows.map((r) => r.text)], ['gwfix', 3 * MIN, ['Removed fix', 'Nudged Cart Badge', 'Started fix']]);
 });
 
 test("a PR or a thread the lead's lines never placed is a row of its own, not a branch called by its number or id", () => {
@@ -71,17 +107,37 @@ test("a PR or a thread the lead's lines never placed is a row of its own, not a 
 });
 
 test('which branch a thread and a PR are on is read off every line, the routine ones too', () => {
-  const { branchOf, titleOf } = workIndex([`${P}finished: Review A, on its own on fix-a (agent r1): ok`, `${P}PR opened #7: Fix A on fix-a (agent a1) https://github.com/acme/shop/pull/7`, `${P}started fix-b (agent b1)`, `${P}archived a1`, 'not a line']);
+  const { branchOf, titleOf, mended } = workIndex([`${P}finished: Review A, on its own on fix-a (agent r1): ok`, `${P}PR opened #7: Fix A on fix-a (agent a1) https://github.com/acme/shop/pull/7`, `${P}started fix-b (agent b1)`, `${P}archived a1`, 'not a line']);
   assert.deepEqual([...branchOf], [['r1', 'fix-a'], ['a1', 'fix-a'], ['#7', 'fix-a'], ['b1', 'fix-b']]);
   assert.deepEqual([...titleOf], [['fix-a', 'Fix A']]);
+  assert.deepEqual([...mended], []);
 });
 
-test('the tally says what happened since you last wrote, and nothing when nothing counted did', () => {
-  const record = did('started fix (agent a1)', 'merged #7', 'the user merged #8 (your ASK)', 'archived a1', 'archived r1', 'removed the worktree on fix', 'nudged a2', 'CI failed #9: Other on other (agent a2): lint', 'refused REMOVE other: other has uncommitted changes', 'the user answered "Cart retries": Stop (your question: Stop?)');
-  const rows = leadLog([], record, [], EMPTY_DESK, name);
-  assert.equal(tally(rows, 0), '2 merged, 1 started, 2 archived, 1 worktree removed, 1 nudged, 1 went wrong, 1 not done');
-  assert.equal(tally(rows, 4 * MIN), '2 archived, 1 worktree removed, 1 nudged, 1 went wrong, 1 not done');
-  assert.equal(tally(rows, 10 * MIN), '');
+test('the tally says what happened since you last wrote, each PR, thread and branch once, and nothing when nothing counted did', () => {
+  const record = did(
+    'started fix (agent a1)',
+    'merged #7',
+    'PR merged #7: Fix on fix (agent a1) https://github.com/acme/shop/pull/7: merged',
+    'the user merged #8 (your ASK)',
+    'archived a1',
+    'archived r1',
+    'removed the worktree on fix',
+    'nudged a2',
+    'CI failed #9: Other on other (agent a2): lint',
+    'CI failed #9: Other on other (agent a2): e2e',
+    'refused REMOVE other: other has uncommitted changes',
+    'refused ARCHIVE a1: that thread is archived',
+    'the user answered "Cart retries": Stop (your question: Stop?)',
+  );
+  const entries = [
+    { n: 0, kind: 'you', text: 'You are the lead…', at: 0 },
+    // Merged on GitHub, by someone else.
+    { n: 1, kind: 'you', text: `${P}PR merged #10: Third on third (agent a3) https://github.com/acme/shop/pull/10: merged`, at: 14 * 60 },
+  ];
+  const rows = leadLog(entries, record, [], EMPTY_DESK, name);
+  assert.equal(tally(rows, 0), '3 merged, 1 started, 1 failed or stalled, 1 refused, 2 archived, 1 worktree removed');
+  assert.equal(tally(rows, 5 * MIN), '1 merged, 1 failed or stalled, 1 refused, 2 archived, 1 worktree removed');
+  assert.equal(tally(rows, 15 * MIN), '');
 });
 
 test('twelve pieces of work, built, merged and cleaned up: 72 rows of log are 12', () => {
@@ -98,5 +154,5 @@ test('twelve pieces of work, built, merged and cleaned up: 72 rows of log are 12
   const seen = Array.from({ length: 12 }, (_, i) => `${P}finished: Review Work ${i + 1} on work-${i + 1} (agent r${i + 1}): VERDICT: PASS`);
   const all = logGroups(rows, [...sentLines([], record), ...seen], { main: 'main' });
   assert.equal(all.length, 12);
-  assert.deepEqual([all[0].group.title, all[0].group.steps], ['Work 12', 'started, merged #212, archived 2, removed']);
+  assert.deepEqual([all[0].group.title, all[0].group.steps], ['Work 12', 'started, merged #212, 2 archived, removed']);
 });

@@ -55,6 +55,9 @@ export function DeskLog({ id, log, lines, main, since }: { id: string; log: LogR
                   <span className="desk-log-at">{relativeTime(g.at)}</span>
                   <span>
                     <b>{g.title}</b> {g.steps}
+                    <span className="desk-log-more" aria-hidden>
+                      {shows ? " ▾" : " ▸"}
+                    </span>
                   </span>
                 </button>
                 {shows && g.rows.map((r) => row(r, true))}

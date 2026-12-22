@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const { digest, digestText, overtaken, unfold } = await import('../src/nebula/leadDigest.ts');
-const { branchesIn, needsNothing } = await import('../src/nebula/leadQuiet.ts');
+const { namedIn, needsNothing } = await import('../src/nebula/leadQuiet.ts');
 const { hold, reportWakes, splitHeld, withHeld } = await import('../src/nebula/leadWake.ts');
 const { decide } = await import('../src/nebula/leadActions.ts');
 const { archiveHold, archiveHoldLine } = await import('../src/nebula/leadReport.ts');
@@ -86,6 +86,9 @@ test("a task's own DONE report says its turn ended; a thread the lead archived, 
   assert.deepEqual(overtaken([merged, `${P}archived a1`]), [merged, `${P}archived a1`]);
   assert.deepEqual(overtaken([`${P}merged #7`, merged]), [merged]);
   assert.deepEqual(overtaken([`${P}merged #8`, merged]), [`${P}merged #8`, merged]);
+  // A report that names another thread is still its own thread's.
+  const other = `${P}finished: Other on b (agent b2): one`;
+  assert.deepEqual(overtaken([other, `${P}DONE done: Fix on fix (agent a1): as Other on b (agent b2) asked`]), [other, `${P}DONE done: Fix on fix (agent a1): as Other on b (agent b2) asked`]);
 });
 
 test('what the app did with several action lines is said once per kind, where the first of them stood', () => {
@@ -127,9 +130,10 @@ test('a digested line reads back as the lines it was made from, and one it never
   assert.deepEqual(unfold(`${P}removed the worktrees on fix, cart-badge`), [`${P}removed the worktree on fix`, `${P}removed the worktree on cart-badge`]);
   assert.deepEqual(unfold(`${P}refused REMOVE fix, other: no worktree on it in this project`), [`${P}refused REMOVE fix: no worktree on it in this project`, `${P}refused REMOVE other: no worktree on it in this project`]);
   assert.deepEqual(unfold(`${P}PR merged #7: Cart Badge on cart-badge (agent a1) ${URL}: and safe to close: Merged, nothing left`), [
-    `${P}PR merged #7: Cart Badge on cart-badge (agent a1) ${URL}`,
+    `${P}PR merged #7: Cart Badge on cart-badge (agent a1) ${URL}: Merged, nothing left`,
     `${P}safe to close: Cart Badge on cart-badge (agent a1): Merged, nothing left`,
   ]);
+  assert.deepEqual(unfold(`${P}CI passed #7: Cart Badge on cart-badge (agent a1) ${URL}: and needs you: Merge it?`), [`${P}CI passed #7: Cart Badge on cart-badge (agent a1) ${URL}`, `${P}needs you: Cart Badge on cart-badge (agent a1): Merge it?`]);
   for (const line of ['Not a line of the app', `${P}archived a1`, `${P}finished: A, b and c on main (agent a1): archived a1, a2`, `${P}refused NUDGE a1, a2: no thread has that id`, `${P}PR merged #7: T on b (agent a1): and then some`])
     assert.deepEqual(unfold(line), [line]);
 });
@@ -156,6 +160,23 @@ test("a thread that speaks after its branch was removed, or after it was archive
     [`${P}CI failed #9: Other on other (agent c3): lint`, `${P}removed the worktrees on fix, old`, `${P}needs you: Retry on fix (agent b2): Which database?`, `${P}archived b1, b9`, `${P}finished: Late on main (agent b1): one more thing`, `${P}nudged c3`].join('\n'),
   );
   assert.equal(digestText(text), text);
+  assert.equal(digestText(lines.join('\n')), text);
+});
+
+test("what was done after a failure or a question isn't said together with what was done before it", () => {
+  const failed = `${P}CI failed #8: Other on other (agent a2): lint`;
+  assert.deepEqual(digest([`${P}merged #7`, failed, `${P}merged #8`]), [`${P}merged #7`, failed, `${P}merged #8`]);
+  const stuck = `${P}failed: Fix on fix (agent a1): stuck on the same error`;
+  assert.deepEqual(digest([`${P}nudged a1`, `${P}archived a8`, stuck, `${P}nudged a1`, `${P}archived a9`, `${P}archived a7`]), [`${P}nudged a1`, `${P}archived a8`, stuck, `${P}nudged a1`, `${P}archived a9, a7`]);
+  // A thread starting, or its turn ending, is no such line.
+  assert.deepEqual(digest([`${P}archived a8`, `${P}started fix-2 (agent a3)`, `${P}finished: Late on main (agent a4): done`, `${P}archived a9`]), [`${P}archived a8, a9`, `${P}started fix-2 (agent a3)`, `${P}finished: Late on main (agent a4): done`]);
+});
+
+test("a PR's words aren't lost when its thread's lines join it one at a time", () => {
+  const lines = [`${P}PR opened #7: Fix on fix (agent a1) ${URL}: Opened with the migrations untested`, `${P}finished: Fix on fix (agent a1): Opened with the migrations untested`, `${P}needs you: Fix on fix (agent a1): Which database?`];
+  let text = '';
+  for (const line of lines) text = digestText(text ? `${text}\n${line}` : line);
+  assert.equal(text, [lines[0], lines[2]].join('\n'));
   assert.equal(digestText(lines.join('\n')), text);
 });
 
@@ -214,7 +235,7 @@ test('the chat and the log read a digested message as the events they always sho
   assert.equal(text.split('\n').length, 5);
   assert.deepEqual(splitHeld(text), {
     words: 'How is it going?',
-    lines: [`${P}PR merged #7: Fix on fix (agent a1) ${URL}`, `${P}finished: Fix on fix (agent a1): one`, `${P}archived a8`, `${P}archived a9`, `${P}refused ARCHIVE a4: that thread is archived`, `${P}refused ARCHIVE a5: that thread is archived`],
+    lines: [`${P}PR merged #7: Fix on fix (agent a1) ${URL}: one`, `${P}finished: Fix on fix (agent a1): one`, `${P}archived a8`, `${P}archived a9`, `${P}refused ARCHIVE a4: that thread is archived`, `${P}refused ARCHIVE a5: that thread is archived`],
   });
   const entries = [
     { n: 0, kind: 'you', text: 'You are the lead…', at: 0 },
@@ -314,7 +335,9 @@ test("a lead isn't woken to hear that what it asked for is so already, or is Obs
     refusal({ kind: 'ask', what: 'merge', pr: 7, why: '' }, askRefusal({ number: 7, ours: true, state: 'merged' }, 7)),
   ];
   // What the app saw start, and the branches this lead's own log names.
-  const knew = { thread: (id) => id === 'gone', branch: (b) => branchesIn([`${P}started landed (agent a7)`, `${P}removed the worktree on /r-wt/landed`, `${P}archived other`]).has(b) };
+  const named = namedIn([`${P}started landed (agent a7)`, `${P}removed the worktree on /r-wt/landed`, `${P}finished: Old on older (agent gone): done`, 'archived typo', `${P}refused ARCHIVE typo: no thread has that id`]);
+  assert.deepEqual([[...named.threads], [...named.branches]], [['a7', 'gone'], ['landed', '/r-wt/landed', 'older']]);
+  const knew = { thread: (id) => named.threads.has(id), branch: (b) => named.branches.has(b) };
   for (const r of quiet) assert.equal(reportWakes(r, knew), false, r.reason);
   // A thread or a branch nothing ever showed may be a slip of the lead's: it hears now.
   assert.deepEqual(quiet.map((r) => reportWakes(r)), [false, true, false, true, true, false, false, false, false]);
