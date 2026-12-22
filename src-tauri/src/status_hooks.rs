@@ -445,12 +445,16 @@ mod tests {
                 None => c.env_remove("NEBULA_AGENT_ID"),
             };
             let mut child = c.spawn().unwrap();
-            child
+            let sent = child
                 .stdin
                 .take()
                 .unwrap()
-                .write_all(b"{\"hook_event_name\":\"SessionEnd\"}")
-                .unwrap();
+                .write_all(b"{\"hook_event_name\":\"SessionEnd\"}");
+            // Outside nebula it may be gone before it's written to.
+            match sent {
+                Err(e) if agent.is_none() && e.kind() == std::io::ErrorKind::BrokenPipe => {}
+                sent => sent.unwrap(),
+            }
             let started = std::time::Instant::now();
             let status = child.wait_with_output().unwrap();
             (status, started.elapsed())
