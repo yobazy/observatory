@@ -291,7 +291,7 @@ export default function AddProject() {
             <Text style={[styles.goText, { color: C.text }]}>Cancel</Text>
           </Pressable>
         )}
-        {cloning && (
+        {cloning && !picking && (
           <Pressable onPress={cloning.cancel} style={({ pressed }) => [styles.go, styles.cancel, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Cancel the clone">
             <Text style={[styles.goText, { color: C.text }]}>Cancel</Text>
           </Pressable>
