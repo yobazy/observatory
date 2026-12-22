@@ -29,6 +29,15 @@ const CHROME = [
   /\? for shortcuts|shift\+tab|bypass permissions|auto-accept|accept edits|plan mode on|ctrl\+[a-z] to |⏵⏵|tab to (cycle|toggle)|\/help for help|⏎ send|context left|tokens? used/i,
   INPUT,
 ];
+/** Its mode line, at the very foot: while it works it can also say how to
+ *  interrupt ("⏵⏵ bypass permissions on · esc to interrupt"), or only that
+ *  when no mode is on: a spinner says what it's doing first. */
+const MODE = /⏵⏵|⏸|shift\+tab|\? for shortcuts|^(?:esc|ctrl\+c) to (?:interrupt|stop|cancel)\b/i;
+/** A command that has printed nothing yet. */
+const SILENT = /^Running…$/;
+/** The input box's top rule, with the thread's name written into it. Told
+ *  from the whole line: lastRows takes the rule off and leaves the name. */
+const NAMED_RULE = /^\s*─{3,}.*─\s*$/;
 const LONG = 160;
 /** Rows read: the whole of a 40-row screen, so a long todo list under the
  *  spinner doesn't push it out of reach (round 3). */
@@ -65,7 +74,7 @@ const tookOf = (inside: string | undefined) => inside?.split(/\s*[·•|]\s*/).f
 function spinnerOf(r: string): { busy: string | null; took: string | null } | null {
   const spin = SPINNER.exec(r);
   if (spin && (spin[1].endsWith("…") || INTERRUPT.test(r))) return { busy: tidy(spin[1]), took: tookOf(spin[2]) };
-  if (INTERRUPT.test(r)) return { busy: tidy(r.split("(")[0]) || null, took: tookOf(/\(([^)]*)\)/.exec(r)?.[1]) };
+  if (INTERRUPT.test(r) && !MODE.test(r)) return { busy: tidy(r.split("(")[0]) || null, took: tookOf(/\(([^)]*)\)/.exec(r)?.[1]) };
   return null;
 }
 
@@ -74,9 +83,13 @@ function spinnerOf(r: string): { busy: string | null; took: string | null } | nu
  *  its todo list, a tip, the input box and a custom status line, none of
  *  them what it printed. What it printed is the last row above the
  *  spinner, or above the input box's furniture when there's no spinner,
- *  a todo list's rows passed over either way. */
+ *  a todo list's rows passed over either way. A command still silent has
+ *  printed nothing, and what came before it is old. */
 export function readLive(lines: string[]): LiveLine {
-  const rows = lastRows(lines, ROWS).map((r) => r.trim());
+  const rows = lastRows(
+    lines.filter((l) => !NAMED_RULE.test(l)),
+    ROWS,
+  ).map((r) => r.trim());
   const todo = todoRows(rows);
   let at = rows.length;
   let spun: ReturnType<typeof spinnerOf> = null;
@@ -89,7 +102,8 @@ export function readLive(lines: string[]): LiveLine {
   let line: string | null = null;
   for (let i = at - 1; i >= 0 && !line; i--) {
     const r = rows[i];
-    if (todo.has(i) || spinnerOf(r) || CHROME.some((re) => re.test(r))) continue;
+    if (SILENT.test(tidy(r))) break;
+    if (todo.has(i) || spinnerOf(r) || MODE.test(r) || CHROME.some((re) => re.test(r))) continue;
     const said = tidy(r);
     if (said) line = said.length > LONG ? `${said.slice(0, LONG - 1)}…` : said;
   }

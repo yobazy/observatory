@@ -3,7 +3,7 @@
 // Several candidates show as rows of their own; a verb whose target isn't
 // there shows a muted row that can't run; archive waits for a second Enter.
 // The words are read by intent.ts and run by intentRun.ts. When they read
-// as no command, the local model on pc gets a try (S143, intentModel.ts),
+// as no command, a local model gets a try if you've set one up (S143, intentModel.ts),
 // and its guess shows as the same rows, marked as guessed.
 import { useEffect, useMemo, useState } from "react";
 import { askingNow } from "../nebula/decisions";

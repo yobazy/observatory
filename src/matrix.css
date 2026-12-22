@@ -121,6 +121,16 @@
 .mx-dot.is-hover circle {
   stroke: var(--text);
 }
+/* Reached with Tab: the ring goes on the dot itself, since an outline would
+   box in the due ring and its number. */
+.mx-dot:focus {
+  outline: none;
+}
+.mx-dot:focus-visible circle:not(.mx-due-ring) {
+  stroke: var(--accent);
+  stroke-width: 3.5;
+  stroke-dasharray: none;
+}
 .mx-dot.is-selected circle {
   stroke: var(--text);
   stroke-width: 2.5;

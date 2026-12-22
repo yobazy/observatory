@@ -1,22 +1,23 @@
-// When the words don't parse (S143): ⌘K asks the local model on pc
+// When the words don't parse (S143): ⌘K asks a local model of yours
 // (Ollama's OpenAI-compatible API, qwen3:8b) what was meant, as one tool
 // call, and its names go through intent.ts's same finding, candidates and
 // confirm. Pure: `fetch`, the timer and the clock are handed in, so the
-// tests run with no network and no real waiting. Names go only to the
-// endpoint set in Settings, and nothing goes when it's off.
+// tests run with no network and no real waiting. It's off until you turn it
+// on in Settings and give it an address: what's typed and your names go only
+// there, and nothing is sent while it's off or has no address (`ready`).
 import { resolveNamed, type Answer, type Choice, type Intent, type World } from "./intent.ts";
 
 // ---- Settings ----
 
 export interface ModelSettings {
-  /** Read commands with a local model; on unless turned off. */
+  /** Read commands with a local model; off unless turned on. */
   on: boolean;
-  /** Where Ollama listens, without /v1. */
+  /** Where Ollama listens, without /v1; "" until you give one. */
   endpoint: string;
   model: string;
 }
 
-export const MODEL_DEFAULT: ModelSettings = { on: true, endpoint: "https://pc.taila3582d.ts.net:11434", model: "qwen3:8b" };
+export const MODEL_DEFAULT: ModelSettings = { on: false, endpoint: "", model: "qwen3:8b" };
 
 export interface IntentModelPrefs {
   /** ⌘K's model fallback (S143); each field its default when unset. */
@@ -25,12 +26,18 @@ export interface IntentModelPrefs {
 
 export function modelSettings(prefs: IntentModelPrefs): ModelSettings {
   const p = prefs.intentModel ?? {};
+  const endpoint = p.endpoint?.trim() || MODEL_DEFAULT.endpoint;
   return {
-    on: p.on ?? MODEL_DEFAULT.on,
-    endpoint: p.endpoint?.trim() || MODEL_DEFAULT.endpoint,
+    // An address saved while this was on by default, with no switch saved
+    // beside it, was in use: it stays on.
+    on: p.on ?? (endpoint ? true : MODEL_DEFAULT.on),
+    endpoint,
     model: p.model?.trim() || MODEL_DEFAULT.model,
   };
 }
+
+/** Whether anything may be sent: it's on, and there's an address to send to. */
+export const ready = (settings: ModelSettings) => settings.on && settings.endpoint.trim() !== "";
 
 // ---- When to ask ----
 
@@ -42,17 +49,18 @@ export const CAP_MS = 4000;
 export const WARM_EVERY_MS = 60_000;
 
 export const NOTHING_LINE = "The model didn't find a command in that.";
-export const UNREACHABLE_LINE = "The model on pc didn't answer. Search results below.";
+export const UNREACHABLE_LINE = "The model didn't answer. Search results below.";
+export const NO_ADDRESS = "no address set";
 export const WAITING_LINE = "Do: reading that…";
 
 const wordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 
 /** Whether `text` goes to the model: the parser found no command in it (or
  *  a verb with nothing it names), it has 3 or more words, and the fallback
- *  is on. ⌘K's search prefixes (? and #) are searches, never commands. */
+ *  is on with an address. ⌘K's search prefixes (? and #) are searches, never commands. */
 export function shouldAsk(text: string, parsed: Intent, settings: ModelSettings): boolean {
   const t = text.trim();
-  if (!settings.on || t.startsWith("?") || t.startsWith("#")) return false;
+  if (!ready(settings) || t.startsWith("?") || t.startsWith("#")) return false;
   if (parsed.kind !== "none" && parsed.kind !== "missing") return false;
   return wordCount(t) >= 3;
 }
@@ -118,7 +126,7 @@ export function requestBody(text: string, world: World, model: string) {
     model,
     temperature: 0,
     // Ollama 0.40 has qwen3 think whatever the prompt says, which takes it
-    // past the cap (5 s against 0.3 s on pc); this is its switch for that.
+    // past the cap (5 s against 0.3 s); this is its switch for that.
     reasoning_effort: "none",
     messages: [
       { role: "system", content: systemPrompt(world) },
@@ -247,6 +255,7 @@ export function askModel(said: string, world: World, settings: ModelSettings, de
     const cancel = deps.after(CAP_MS, () => unreachable(`no answer in ${CAP_MS / 1000} s`));
     stop?.addEventListener("abort", () => unreachable("stopped"));
     if (stop?.aborted) return unreachable("stopped");
+    if (!ready(settings)) return unreachable(settings.on ? NO_ADDRESS : "it's off");
     let sent: ReturnType<ModelDeps["fetch"]>;
     try {
       sent = deps.fetch(`${base(settings.endpoint)}/v1/chat/completions`, {
@@ -269,12 +278,12 @@ export function askModel(said: string, world: World, settings: ModelSettings, de
 }
 
 /** Ollama loads a model on a request naming only it. Sent when ⌘K opens
- *  with the fallback on, so the model is loaded by the time words don't
+ *  with the fallback on and an address set, so the model is loaded by the time words don't
  *  parse; at most once a minute, and its failure is silent. Returns when
  *  it last went. */
 export function warmUp(settings: ModelSettings, deps: Pick<ModelDeps, "fetch" | "now">, lastAt: number): number {
   const now = deps.now();
-  if (!settings.on || now - lastAt < WARM_EVERY_MS) return lastAt;
+  if (!ready(settings) || now - lastAt < WARM_EVERY_MS) return lastAt;
   try {
     void deps
       .fetch(`${base(settings.endpoint)}/api/generate`, {
@@ -285,7 +294,7 @@ export function warmUp(settings: ModelSettings, deps: Pick<ModelDeps, "fetch" | 
       })
       .catch(() => {});
   } catch {
-    // Silent: the fallback's own call says when pc can't be reached.
+    // Silent: the fallback's own call says when it can't be reached.
   }
   return now;
 }

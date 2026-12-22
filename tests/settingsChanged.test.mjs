@@ -117,10 +117,10 @@ test("a row folded under a switch counts while that switch is on, whether you tu
   // Turned off, the switch counts and the command under it doesn't.
   assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { ...prefs, suggestNext: false } }))].sort(), ['review-command', 'suggest-on']);
   assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { ...prefs, parkOn: true } }))].sort(), ['park-days', 'park-on', 'review-command', 'suggest-command']);
-  // ⌘K's model is on until you turn it off.
+  // ⌘K's model is off until you turn it on.
   const model = { intentModel: { model: 'qwen3:32b' } };
-  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: model }))], ['do-model-name']);
-  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { intentModel: { ...model.intentModel, on: false } } }))], ['do-model']);
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: model }))], []);
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { intentModel: { ...model.intentModel, on: true } } }))].sort(), ['do-model', 'do-model-name']);
 });
 
 test("cleanup's rules count as changed only while cleanup is on, and resetting one asks for the list again", () => {
@@ -229,9 +229,12 @@ test('every section is listed once in the nav, and a tab saved before the sectio
 
 test("⌘K's model fallback counts as changed field by field, and putting one back keeps the others", () => {
   assert.equal(changed('do-model', {}), false);
-  assert.equal(changed('do-model', { prefs: { intentModel: { on: false } } }), true);
-  // The default endpoint typed out is no change.
-  assert.equal(changed('do-endpoint', { prefs: { intentModel: { endpoint: 'https://pc.taila3582d.ts.net:11434' } } }), false);
+  assert.equal(changed('do-model', { prefs: { intentModel: { on: true } } }), true);
+  assert.equal(changed('do-endpoint', { prefs: { intentModel: { endpoint: '' } } }), false);
+  // An address saved with no switch beside it is on; putting the switch back turns it off.
+  const kept = ctx({ prefs: { intentModel: { endpoint: 'http://127.0.0.1:7777' } } });
+  assert.equal(changed('do-model', { prefs: kept.prefs }), true);
+  assert.deepEqual(resetFor(D, 'do-model', kept), { kind: 'prefs', prefs: { intentModel: { endpoint: 'http://127.0.0.1:7777', on: false } } });
   assert.equal(changed('do-endpoint', { prefs: { intentModel: { endpoint: 'http://127.0.0.1:7777' } } }), true);
   assert.equal(changed('do-model-name', { prefs: { intentModel: { model: 'qwen3:14b' } } }), true);
   const set = ctx({ prefs: { intentModel: { on: false, endpoint: 'http://127.0.0.1:7777', model: 'qwen3:14b' } } });

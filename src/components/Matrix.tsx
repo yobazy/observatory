@@ -131,8 +131,9 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
       const idx = k.cursorEntry ? k.entries.indexOf(k.cursorEntry) : -1;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        // Off any button, so ↵ starts the row rather than pressing it.
-        if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+        // Off any button, so ↵ starts the row rather than pressing it, and off a dot, which isn't the one selected now.
+        const at = document.activeElement;
+        if (at instanceof HTMLButtonElement || at instanceof SVGElement) at.blur();
         const next = e.key === "ArrowDown" ? Math.min(k.entries.length - 1, idx + 1) : Math.max(0, idx < 0 ? 0 : idx - 1);
         setCursor(k.entries[next].key);
         setKeyField(null);
@@ -144,7 +145,8 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
         e.preventDefault();
         e.stopImmediatePropagation();
         setKeyField(null);
-      } else if (e.key === "Enter" && !(t instanceof HTMLButtonElement && !t.classList.contains("mx-row-text"))) {
+      } else if (e.key === "Enter" && !(t instanceof HTMLButtonElement && !t.matches(".mx-row.is-cursor .mx-row-text"))) {
+        // A button you've tabbed to does its own thing: another row's selects that row, it doesn't start this one.
         e.preventDefault();
         if (m) openThread(m.thread.id);
         else onStart(row.idea);
@@ -241,7 +243,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
             {!rows.length && unscored.length > 0 && (
               <p>Choose an unscored idea and set impact, confidence and effort to place it on the matrix.</p>
             )}
-            <MatrixChart points={[...points, ...rings]} split={at} selected={cursorEntry?.key ?? null} onSelect={setCursor} />
+            <MatrixChart points={[...points, ...rings]} split={at} selected={cursorEntry?.key ?? null} onSelect={(id) => (setCursor(id), setKeyField(null))} />
             <p
               className="mx-legend"
               title={`${at.median ? "Split at the median of what's scored." : "Split at value 5 and an hour or two, until six are scored."} Hover a dot for its score.`}
