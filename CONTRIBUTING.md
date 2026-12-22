@@ -34,7 +34,8 @@ work. [docs/DEVELOPING.md](docs/DEVELOPING.md#layout) says where things live.
 
 ## Checks
 
-CI runs these on every PR. Run them before you push:
+CI runs these on your PR, the Rust ones when it changes Rust, and on a Mac only when it has to
+([docs/testing.md](docs/testing.md#what-ci-runs)). Run them before you push:
 
 ```sh
 npm run build                                   # typecheck and build the frontend

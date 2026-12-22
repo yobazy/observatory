@@ -42,6 +42,41 @@ A screen or a style rarely needs a test. Look at it instead.
 - Exports or code paths added only so a test can reach them. Make the logic a pure module the app
   and the test both import, as `src/nebula/*.ts` files without app imports already are.
 
+## What CI runs
+
+`.github/workflows/ci.yml`. Macs are few on GitHub and PRs used to queue for one, so a PR into main
+runs on Linux and asks for a Mac only when it has to:
+
+| Job | Runs on | For a PR into main |
+| --- | --- | --- |
+| `frontend`: build, web build, `npm test` | Linux | always |
+| `rust`: format, clippy, `cargo test` | Linux | when something cargo reads changed |
+| `mac-lint`: clippy for the Mac's target (`scripts/ci-mac-lint.sh`) | Linux | with `rust` |
+| `macos`: all of it, on a Mac | macOS | when what changed can behave differently there |
+| `check` | Linux | always, last |
+
+A commit on main, and a PR into any other branch, runs everything.
+
+`scripts/ci-scope.mjs` decides, from everything the PR changes and not just its last push, by the
+rules main has. It asks for a Mac for Rust files that name macOS, a `cfg` on the system or Apple's
+frameworks (or that only a Mac compiles), the build, bundle, capability and Cargo files, workflows,
+scripts, `package.json`, tests that start programs, and any file it has no rule for. Its log says
+which file asked. Put a new kind of file in its `RULES` only when a Mac can't treat it differently.
+
+What a PR can still miss without its Mac run: a Rust file that says nothing of macOS and compiles
+there, but behaves differently. Main's own run finds it, and no release is cut from a commit whose
+run didn't pass.
+
+**`check` is the name to go by**: main's rules require it, and the reviewer on pc, the live branch
+and a lead's merge wait for it. It passes only when every job that was needed passed. One that
+failed, timed out, was cancelled, or was skipped without `scope` saying so fails it. A new job goes
+in its `needs` and its script; `tests/ci.test.mjs` fails until it does.
+
+A test that only a Mac can run says so with
+`#[cfg_attr(not(target_os = "macos"), ignore = "…")]`. The Linux and Mac jobs both run tests side by
+side, and a child being started holds a copy of every open file for a moment, so nothing may count
+on a lock or a port being let go by closing it.
+
 ## File size
 
 `npm test` also runs the max-lines ratchet (`scripts/max-lines.mjs`, `npm run check:lines`): no
