@@ -13,7 +13,7 @@ and which have stopped to ask you something, and you can answer, review and merg
 
 It's for developers who already use Claude Code, Codex or a similar command-line agent and want to
 run more than one or two at a time. Each agent session is a **thread**. Threads are grouped by
-project and branch, and each has its own terminal. Claude Code and Codex threads can also be read as
+project and branch, and each has its own terminal. Claude Code, Codex and OpenCode threads can also be read as
 a conversation, which is what the demo shows.
 
 The agents run in [nebula](https://github.com/AgentSystemLabs/nebula), an open-source background
@@ -112,7 +112,8 @@ projects then appear in the Mac app, and you can open the same threads in your p
 | --- | :-: | :-: | :-: |
 | Claude Code | Yes | Yes | Yes |
 | Codex | Yes | Yes | Yes |
-| Pi, OpenCode | Yes | No | Yes |
+| OpenCode | Yes | Yes | Yes |
+| Pi | Yes | No | Yes |
 | Cursor, Muse | Yes | No | No |
 
 Grok and custom agents you've set up in nebula show in their terminals too, but you start them from

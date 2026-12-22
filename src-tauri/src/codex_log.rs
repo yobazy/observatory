@@ -157,7 +157,7 @@ fn file_changes(item: &Value) -> Vec<(&'static str, String, Option<Value>)> {
 
 /// A unified diff's hunks as Claude Code's `structuredPatch` holds them;
 /// the file headers ahead of the first are skipped.
-fn hunks_of(diff: &str) -> Vec<Value> {
+pub(crate) fn hunks_of(diff: &str) -> Vec<Value> {
     let mut hunks: Vec<Value> = vec![];
     for line in diff.lines() {
         if let Some(head) = line.strip_prefix("@@ -") {

@@ -189,3 +189,14 @@ test('polling picks up a tool image on the last entry without changing reply num
   assert.equal(updated[2].n, 2);
   assert.equal(merge(updated, structuredClone(updated), 0), updated);
 });
+
+test('the working line says all of a one-line command, but not of one behind a cd or running on to more lines', async () => {
+  const { saidWhole } = await import('../src/nebula/transcript.ts');
+  const bash = (target) => ({ tool: 'Bash', target, ok: null });
+  assert.equal(saidWhole(bash('npm run e2e')), true);
+  assert.equal(saidWhole(bash('cd /r/app && npm run e2e')), false);
+  assert.equal(saidWhole(bash('npm test\nnpm run lint')), false);
+  assert.equal(saidWhole(bash(`npm run e2e -- --grep ${'checkout '.repeat(12)}--reporter list`)), false);
+  assert.equal(saidWhole(bash("python3 - <<'E'\nprint(1)\nE")), false);
+  assert.equal(saidWhole({ tool: 'Edit', target: '/r/src/sync.ts', ok: null }), true);
+});

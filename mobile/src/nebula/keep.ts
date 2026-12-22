@@ -2,7 +2,8 @@
 // phone as they change, and before a restart (a theme, an update), and read
 // back at launch. A message that hadn't gone comes back as "Not sent", with
 // Retry and Edit: it never goes by itself after a restart, since what its
-// thread was doing may have changed.
+// thread was doing may have changed. One its machine already holds (held.ts)
+// is the exception: the machine sends it, and the phone asks how it stands.
 import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { allDrafts, onDrafts, restoreDrafts } from "./drafts";

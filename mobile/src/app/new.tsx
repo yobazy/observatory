@@ -20,6 +20,11 @@
 // while Start runs nothing can be picked (a project picked then would take
 // its worktree), a failed one's draft is written at once, and there's only
 // ever one form (Edit brings it back rather than opening a second).
+// Photos and videos go up from the form (attachments.ts) and are kept with
+// its project's draft. Start doesn't wait for them: the thread starts with
+// nothing said, and its machine gives it the task once they're there
+// (held.ts), with the phone locked too. An older machine can't: there Start
+// waits for them.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, InputAccessoryView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
@@ -40,6 +45,11 @@ import { afterStart, draftOf, habitOf, openOn, placeFor, runFor, type At, type D
 import { flushDraft, keepDraft, updateTaskMemory, useTaskMemory } from "@/nebula/useTaskMemory";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
 import { ProjectMark } from "@/components/ProjectMark";
+import { AttachButton, Attached } from "@/components/Attach";
+import { adopt, allUp, claim, formKey, moveForm, notUp, release, unsentOf, useAttachments } from "@/nebula/attachments";
+import { askHolds } from "@/nebula/held";
+import { enqueue } from "@/nebula/outbox";
+import { shellQuote, withPath } from "@shared/nebula/drafts";
 import { Mic, useDictation } from "@/components/Mic";
 import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
@@ -164,6 +174,13 @@ export default function NewTask() {
   const isNew = !checkout;
   const branch = at ? freeBranch(wantedBranch(task, typed), allTrees, at.projectId, local) : "";
   const defaultBase = baseFor(settings, null) ?? main?.branch ?? "the default branch";
+  const form = group ? formKey(group.key) : "";
+  useAttachments();
+  const files = at ? unsentOf(`${at.hostId}/${form}`) : [];
+  // Left on another machine (the draft's last place): they go up to this one.
+  useEffect(() => {
+    if (form && at && !busy) moveForm(form, form, at.hostId);
+  }, [form, at?.hostId, busy]);
   const ready = !!at && at.online && !busy && !gone && (!isNew || !!branch);
   const toggle = (r: Row) => setOpen((o) => (o === r || (r === "where" && o === "base") ? null : r));
   const others = group ? hosts.filter((h) => !group.locations.some((l) => l.hostId === h.id)) : [];
@@ -223,6 +240,7 @@ export default function NewTask() {
       return;
     }
     setWhere(null);
+    if (group) moveForm(formKey(group.key), formKey(g.key), to.hostId);
     if (task.trim() || typed.trim()) keep({ task, branch: typed }, to, g);
   };
 
@@ -245,6 +263,13 @@ export default function NewTask() {
 
   const start = async () => {
     if (!ready || !at || !group || starting.current) return;
+    const carried = chosen === "terminal" ? [] : files;
+    const bad = carried.find((f) => f.state === "failed");
+    if (bad) {
+      haptic.warn();
+      return setError(`${notUp(bad)}. Tap it to try again, or × to leave it out.`);
+    }
+    const ids = carried.map((f) => f.id);
     starting.current = true;
     const place = placeOf(at);
     setPicked(place);
@@ -258,6 +283,9 @@ export default function NewTask() {
     // The form goes once it opens what started; until then it comes back.
     let leaving = false;
     try {
+      // Their paths go in the task when they're up already, or have to be.
+      const later = carried.some((f) => f.state !== "done") && (await whenReady(at.hostId).then(() => askHolds(at.hostId))) === true;
+      const said = later ? "" : (await allUp(ids)).map(shellQuote).reduce(withPath, task);
       // Started before they came in: Settings › Agents and the branches
       // taken are read once the machine is reached, so the model and a
       // free branch name are the right ones (startTask.ts).
@@ -274,7 +302,7 @@ export default function NewTask() {
               project: at.projectId,
               where: checkout ? { worktree: checkout.id } : { branch: freeBranch(wantedBranch(task, typed), allTrees, at.projectId, localNow), base: baseFor(settingsNow, base) },
               run: runNow === "terminal" ? "terminal" : { kind: runNow },
-              prompt: task,
+              prompt: said,
             };
           },
         },
@@ -289,6 +317,13 @@ export default function NewTask() {
               .map((a) => a.name),
         },
       );
+      if (ids.length && "thread" in started) {
+        if (later) {
+          adopt(ids, started.thread);
+          const fresh = { id: started.thread, status: "fresh" as const, archived: false, status_changed_at: Date.now() };
+          claim(ids, enqueue(at.hostId, fresh, task, { policy: "now", via: "new", attach: ids }).id);
+        } else release(ids);
+      }
       haptic.ok();
       usedHost(at.hostId);
       // Next time in this project: this machine, this kind of place, this agent.
@@ -431,8 +466,12 @@ export default function NewTask() {
               <Mic hostId={at.hostId} size={36} onText={(heard) => !busy && typeTask(withHeard(task, heard))} />
             </View>
           )}
+          <View style={styles.attach}>
+            <AttachButton hostId={at.hostId} agentId={form} size={36} title="Attach to the task" disabled={busy || gone} />
+          </View>
         </View>
       )}
+      {chosen === "terminal" ? null : <Attached hostId={at.hostId} agentId={form} draft="" flush locked={busy} />}
       <PickGroup>
         <PickRow
           first
@@ -556,6 +595,7 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
   },
   mic: { position: "absolute", right: 8, bottom: 8 },
+  attach: { position: "absolute", left: 8, bottom: 8 },
   headStart: { color: C.accent, fontSize: T.title, fontWeight: "600", paddingHorizontal: 6 },
   headBusy: { paddingHorizontal: 12 },
   muted: { color: C.faint, fontSize: T.small, lineHeight: 20 },
