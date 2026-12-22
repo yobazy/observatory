@@ -178,7 +178,22 @@ pub fn state(dir: &Path) -> State {
 
 /// A turn, until it's dropped or the process ends.
 #[derive(Debug)]
-pub struct Turn(#[allow(dead_code)] File);
+pub struct Turn(File);
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        // A concurrent fork can keep a copy open until exec. Release the
+        // slot now instead of waiting for the last descriptor to close.
+        let _ = self.0.unlock();
+    }
+}
+
+#[cfg(test)]
+impl Turn {
+    pub(super) fn duplicate_file(&self) -> File {
+        self.0.try_clone().unwrap()
+    }
+}
 
 /// A place in the line, until it's dropped or the process ends.
 pub struct Ticket {

@@ -10,13 +10,15 @@ import { projectOfWorktree, threadAgents, useAppState } from "../nebula/store";
 import { statusLabel } from "../nebula/status";
 import { liveThreads } from "../nebula/live";
 import type { Agent } from "../nebula/types";
-import { ThreadPlate, plateTone } from "./Plate";
+import { plateTone } from "./Plate";
+import { AgentDot } from "./StatusDot";
+import { AgentIcon } from "./AgentIcon";
 import { selectAgent } from "./Sidebar";
 import { ContextMenu, type MenuItem } from "./Menu";
 
-/** One small plate and the gap after it. */
-const STEP = 22;
-/** Room for the "+N" button when not every plate fits. */
+/** One small icon and the gap after it. */
+const STEP = 26;
+/** Room for the "+N" button when not every icon fits. */
 const MORE = 36;
 
 /** Every thread that's moving or waiting on you, across projects, as a small
@@ -41,7 +43,7 @@ export function LivePlates({ current }: { current: string | undefined }) {
   }, [any]);
   if (!any) return null;
   const all = live.length * STEP;
-  const fits = width >= all - 4 ? live.length : Math.max(0, Math.floor((width - MORE) / STEP));
+  const fits = width >= all - 5 ? live.length : Math.max(0, Math.floor((width - MORE) / STEP));
   const hidden = live.length - fits;
   const name = (a: Agent) => {
     const project = projectOfWorktree(state, a.worktree_id)?.name;
@@ -58,7 +60,7 @@ export function LivePlates({ current }: { current: string | undefined }) {
           aria-label={name(a)}
           title={name(a)}
         >
-          <ThreadPlate agent={a} size={18} />
+          <AgentDot agent={a} plate={<AgentIcon agent={a} size={18} />} />
         </button>
       ))}
       {hidden > 0 && (
@@ -86,7 +88,7 @@ export function LivePlates({ current }: { current: string | undefined }) {
               aria-current={a.id === current ? "true" : undefined}
               title={name(a)}
             >
-              <ThreadPlate agent={a} size={44} />
+              <AgentDot agent={a} plate={<AgentIcon agent={a} size={44} />} />
               <span className="lens-name">{a.name}</span>
             </button>
           ))}
