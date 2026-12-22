@@ -74,7 +74,7 @@ export function LaunchDialog({
    *  the project picked here, or null when none was. */
   onSaveIdea?: (text: string, projectId: string | null) => void;
   /** The task to start with, in this project: an idea being started. */
-  initial?: { task: string; projectId: string | null } | null;
+  initial?: { task: string; projectId: string | null; ideaId: string } | null;
   /** Once the agent exists: its id. */
   onStarted?: (agentId: string | null) => void;
   /** The thread being moved here (moveThread.ts): archived once this starts, unless kept. */
@@ -258,7 +258,7 @@ export function LaunchDialog({
     if (!projectId || !runProject || cantRun || busy || unpicked) return;
     setError(null);
     queueNewTask(
-      { text: task, projectId: runProject, worktreeId: where === NEW_WORKTREE ? null : where, branch: effectiveBranch, kind },
+      { text: task, projectId: runProject, worktreeId: where === NEW_WORKTREE ? null : where, branch: effectiveBranch, kind, ideaId: initial?.ideaId },
       allCards(),
     );
     remember();
