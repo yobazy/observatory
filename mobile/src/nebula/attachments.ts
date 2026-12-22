@@ -2,14 +2,17 @@
 // dropped on the thread, each sent up to the machine the thread runs on
 // (`POST /upload`, into that thread's own folder), and its path put in the
 // reply box once it's there, as a drop on the Mac app's Read view puts one.
-// One at a time per machine, so each shows its own progress; one whose
-// machine is out of reach waits for it and goes when it's back. Sent before
-// they're up, they're the message's (outbox.ts): it waits for them, then
-// goes with their paths. Kept while the app runs. Free of React Native: the
-// uploader is handed in (uploader.ts), so the tests drive it with a fake.
+// All of a machine's go at once, so iOS has every one of them if the phone is
+// locked, each showing its own progress; one cut off is sent again a few
+// times on its own, and one whose machine is out of reach waits for it. Sent
+// before they're up, they're the message's (outbox.ts): it goes with their
+// paths once they are. New task's (formKey) wait in its form instead: no box
+// takes their paths, and they move with it to another machine or project.
+// Kept while the app runs. Free of React Native: the uploader is handed in
+// (uploader.ts), so the tests drive it with a fake.
 import { useSyncExternalStore } from "react";
 import { shellQuote, withPath } from "@shared/nebula/drafts";
-import { refusal, type Picked } from "@/lib/media";
+import { CutOff, refusal, type Picked } from "@/lib/media";
 import { draftKey, draftOf, setDraft } from "./drafts";
 import { getApp, online, subscribe } from "./store";
 
@@ -17,7 +20,10 @@ export type AttachState = "waiting" | "uploading" | "failed" | "done";
 
 export interface Attachment extends Picked {
   id: string;
+  /** What the machine knows its upload by (held.ts); a new one each time it starts over elsewhere. */
+  fid: string;
   hostId: string;
+  /** The thread, or New task's form (formKey). */
   agentId: string;
   state: AttachState;
   /** Bytes sent and of how many, while it goes up. */
@@ -28,13 +34,28 @@ export interface Attachment extends Picked {
   error: string | null;
   /** The message that carries it, once it's sent (outbox.ts); null while it's the box's. */
   owner: string | null;
+  /** How often it was cut off and sent again. */
+  tries: number;
 }
 
-/** Sends `file` up for `thread` on `hostId`: the path it was saved at. */
+/** New task's form for a project: what its photos are kept under until its thread is there. */
+export const formKey = (group: string) => `new:${group}`;
+const inForm = (a: Pick<Attachment, "agentId">) => a.agentId.startsWith("new:");
+
+/** An id for the machine to know something by: a file, or a message (held.ts). */
+export const freshId = (kind: string) => `${kind}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+
+/** Cut off, it's sent again this often on its own, waiting longer each time. */
+export const TRIES = 5;
+const AGAIN_MS = 2_000;
+/** The pause before one cut off goes again, which the tests replace. */
+export const again = { later: (fn: () => void, ms: number) => void setTimeout(fn, ms) };
+
+/** Sends `file` up for `thread` on `hostId` (null: no thread yet): the path it was saved at. */
 export type Upload = (
   hostId: string,
-  file: Picked,
-  thread: string,
+  file: Picked & { fid?: string },
+  thread: string | null,
   progress: (sent: number, total: number) => void,
 ) => { done: Promise<string>; cancel(): void };
 
@@ -64,6 +85,7 @@ export function attach(hostId: string, agentId: string, files: Picked[]): Attach
     (f): Attachment => ({
       ...f,
       id: `u${nextId++}`,
+      fid: freshId("f"),
       hostId,
       agentId,
       state: refusal(f) ? "failed" : "waiting",
@@ -72,6 +94,7 @@ export function attach(hostId: string, agentId: string, files: Picked[]): Attach
       path: null,
       error: refusal(f),
       owner: null,
+      tries: 0,
     }),
   );
   items = [...items, ...added];
@@ -93,6 +116,49 @@ export const attachmentsOf = (ids: readonly string[]) => ids.map((id) => items.f
 /** The phone's own copy of a file that went up, for its thumbnail. */
 export const localCopy = (path: string) => local.get(path);
 
+/** New task's form is on another machine or project now: its files with it.
+ *  On another machine they go up again, there. */
+export function moveForm(from: string, to: string, hostId: string) {
+  const theirs = items.filter((a) => a.agentId === from && a.owner === null);
+  if (!theirs.some((a) => a.agentId !== to || a.hostId !== hostId)) return;
+  items = items.map((a) => {
+    if (!theirs.includes(a)) return a;
+    if (a.hostId === hostId) return { ...a, agentId: to };
+    cancels.get(a.id)?.();
+    cancels.delete(a.id);
+    const no = refusal(a);
+    return { ...a, agentId: to, hostId, fid: freshId("f"), state: no ? "failed" : "waiting", sent: 0, path: null, error: no, tries: 0 };
+  });
+  changed();
+  pump();
+}
+
+/** New task's thread is there: its files are that thread's. */
+export function adopt(ids: readonly string[], agentId: string) {
+  items = items.map((a) => (ids.includes(a.id) ? { ...a, agentId } : a));
+  changed();
+}
+
+/** Once all of these are up, their paths; rejects when one fails or is taken out. */
+export function allUp(ids: readonly string[]): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    const look = () => {
+      const got = attachmentsOf(ids);
+      const bad = got.find((a) => a.state === "failed");
+      if (got.length === ids.length && !bad && got.some((a) => a.state !== "done")) return;
+      stop();
+      if (bad) reject(new Error(notUp(bad)));
+      else if (got.length < ids.length) reject(new Error("One of its photos or videos was taken out. Start again."));
+      else resolve(got.map((a) => a.path!));
+    };
+    const stop = onAttachments(look);
+    look();
+  });
+}
+
+/** "clip.mov didn't go up: the disk is full". */
+export const notUp = (a: Attachment) => `${a.name} didn't go up: ${a.error ?? "it failed"}`;
+
 /** Taken by message `owner` (sent from the box); null gives them back to the box (Edit, Cancel). */
 export function claim(ids: readonly string[], owner: string | null) {
   if (!ids.length) return;
@@ -113,7 +179,6 @@ export function remove(id: string) {
   cancels.get(id)?.();
   cancels.delete(id);
   release([id]);
-  pump();
 }
 
 /** Try failed ones again (a tap on one, or the message's Retry). */
@@ -121,7 +186,7 @@ export function retryAttachments(ids: readonly string[]) {
   let any = false;
   for (const a of attachmentsOf(ids))
     if (a.state === "failed" && !refusal(a)) {
-      patch(a.id, { state: "waiting", error: null, sent: 0 });
+      patch(a.id, { state: "waiting", error: null, sent: 0, tries: 0 });
       any = true;
     }
   if (any) pump();
@@ -131,7 +196,7 @@ export function retryAttachments(ids: readonly string[]) {
 function settle(a: Attachment) {
   if (!a.path) return;
   local.set(a.path, a.uri);
-  if (a.owner !== null) return;
+  if (a.owner !== null || inForm(a)) return;
   const key = draftKey(a.hostId, a.agentId);
   setDraft(key, withPath(draftOf(key), shellQuote(a.path)));
   items = items.filter((x) => x.id !== a.id);
@@ -146,45 +211,59 @@ function watch() {
   });
 }
 
-/** Start the next waiting file on each machine that's reachable and has none going. */
+/** Start every waiting file whose machine is reachable. */
 export function pump() {
-  const busy = new Set(items.filter((a) => a.state === "uploading").map((a) => a.hostId));
-  for (const a of items) {
-    if (a.state !== "waiting" || busy.has(a.hostId) || !online(getApp(), a.hostId)) continue;
-    busy.add(a.hostId);
-    start(a);
+  for (const { id } of items) {
+    // Starting one tells who's listening, who may have changed another.
+    const a = items.find((x) => x.id === id);
+    if (a?.state === "waiting" && !resting.has(id) && online(getApp(), a.hostId)) start(a);
   }
 }
+
+/** Cut off just now: these wait a moment before they go again. */
+const resting = new Set<string>();
 
 function start(a: Attachment) {
   patch(a.id, { state: "uploading", sent: 0 });
   let task: ReturnType<Upload>;
+  // This try's own: one let go of (×, another machine) has no more to say.
+  const mine = () => cancels.get(a.id) === stop;
+  const stop = () => task.cancel();
   try {
-    task = upload(a.hostId, a, a.agentId, (sent, total) => {
-      if (cancels.has(a.id)) patch(a.id, { sent, total: total || a.total });
+    task = upload(a.hostId, a, inForm(a) ? null : a.agentId, (sent, total) => {
+      if (mine()) patch(a.id, { sent, total: total || a.total });
     });
   } catch (e) {
     task = { done: Promise.reject(e), cancel() {} };
   }
-  cancels.set(a.id, task.cancel);
+  cancels.set(a.id, stop);
+  const over = () => {
+    if (!mine()) return;
+    cancels.delete(a.id);
+    return items.find((x) => x.id === a.id);
+  };
   task.done.then(
     (path) => {
-      if (!cancels.delete(a.id)) return;
-      const now = items.find((x) => x.id === a.id);
+      const now = over();
       if (!now) return;
       const done = { ...now, state: "done" as const, path, sent: now.total, error: null };
       items = items.map((x) => (x.id === a.id ? done : x));
       settle(done);
       changed();
-      pump();
     },
     (e: unknown) => {
-      if (!cancels.delete(a.id)) return;
-      if (!items.some((x) => x.id === a.id)) return;
+      const now = over();
+      if (!now) return;
       // Its machine went out of reach: it waits for it to come back.
       if (!online(getApp(), a.hostId)) patch(a.id, { state: "waiting", sent: 0 });
-      else patch(a.id, { state: "failed", error: e instanceof Error ? e.message : String(e) });
-      pump();
+      else if (e instanceof CutOff && now.tries < TRIES) {
+        resting.add(a.id);
+        patch(a.id, { state: "waiting", sent: 0, tries: now.tries + 1 });
+        again.later(() => {
+          resting.delete(a.id);
+          pump();
+        }, AGAIN_MS * 2 ** now.tries);
+      } else patch(a.id, { state: "failed", error: e instanceof Error ? e.message : String(e) });
     },
   );
 }
@@ -198,6 +277,7 @@ export const useAttachments = () => useSyncExternalStore(onAttachments, snapshot
 export function resetAttachments() {
   for (const c of cancels.values()) c();
   cancels.clear();
+  resting.clear();
   items = [];
   local.clear();
   changed();

@@ -276,7 +276,18 @@ The reply box has a + for photos and videos from the device. Each one goes up to
 (same-origin only, up to 1 GB), is saved under `/tmp/observatory-uploads/`, and its path goes in the
 reply, as a file dropped on the Mac app's Read view does. Pictures and videos in replies load from
 `/preview/<path>`, which serves only what the page opened for preview, as `preview://` does in the
-Mac app.
+Mac app. A file has its name only once it's whole: until then it's a `.part`, removed when the
+upload is cut off or sends nothing for ten minutes. The server's log says how fast each file over 1 MB came, by its kind.
+
+The iPhone app may send a message before its files are up. It hands the message over (`hold_message`,
+naming them by the `id` each goes up under), and this server types it into the thread once they're
+all here (`serve/held.rs`, `serve/held_watch.rs`): a thread at rest only at an empty input box, one
+that's working at once (its CLI queues it), a lead at the end of its turn, and never one that's
+asking you something. A thread asleep is woken for it. It's never typed twice: a message is
+written down as going in before a key goes, and a restart that catches one there says it failed. One
+whose files haven't come in a day, or whose thread has had something typed in its box for ten minutes,
+goes back to the phone as Not sent. They're kept 8 days in `~/.config/observatory/held/`
+(`OBSERVATORY_HELD_DIR` moves it), readable only by you.
 
 On a phone-width page the app opens on a home with a tab bar (S51): Threads (the list, with New
 task floating over it), Waiting (only the threads waiting on you, across projects, newest first,
