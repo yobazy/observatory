@@ -16,6 +16,7 @@ import { Updates } from "./SettingsUpdates";
 import { AutoClean } from "./SettingsAutoClean";
 import { ThreadsSettings } from "./SettingsThreads";
 import { Appearance } from "./SettingsAppearance";
+import { AssistantSettings } from "./SettingsAssistant";
 import { LeadsSettings } from "./SettingsLeads";
 import { CodeEditor, MenuBar, Previews } from "./SettingsPreviews";
 import { AgentTable } from "./SettingsHarness";
@@ -141,6 +142,8 @@ export function SettingsView() {
       </>
     ) : t === "Quick commands" ? (
       <QuickCommandsSettings />
+    ) : t === "Assistant" ? (
+      <AssistantSettings />
     ) : t === "Leads" ? (
       <LeadsSettings />
     ) : t === "Projects" ? (

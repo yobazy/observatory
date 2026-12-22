@@ -43,6 +43,8 @@ export interface LeadRecord {
   answered: string[];
   /** Asks whose answer is being acted on. */
   answering: { key: string; copy: string; at: number }[];
+  /** The top lead's: the leads it last heard are running, as its line. */
+  roster?: string;
 }
 
 export interface Sending {
@@ -107,6 +109,7 @@ export function parseRecord(raw: unknown): LeadRecord | null {
     asks: list(r.asks).filter((o) => typeof o.n === "number" && Array.isArray(o.asks) && Array.isArray(o.lines)) as unknown as Asked[],
     answered: strings(r.answered),
     answering: list(r.answering).filter((a) => typeof a.key === "string") as LeadRecord["answering"],
+    ...(typeof r.roster === "string" ? { roster: r.roster } : {}),
   };
 }
 
@@ -163,6 +166,15 @@ export const answerDone = (r: LeadRecord, key: string): LeadRecord => ({
   answering: r.answering.filter((a) => a.key !== key),
   answered: [...r.answered.filter((k) => k !== key), key].slice(-5 * KEEP_ASKS),
 });
+
+/** The record with the leads running now (`line`) held for the top lead's next
+ *  wake, by the copy that holds it. Its first is only noted: its starting
+ *  prompt listed them. Null when it has heard them already. */
+export function noteRoster(r: LeadRecord, me: string, now: number, line: string): LeadRecord | null {
+  if (r.roster === line) return null;
+  const mine = take(r, me, now);
+  return mine && { ...mine, roster: line, held: r.roster === undefined ? r.held : hold(r.held, [line]) };
+}
 
 /** A batch of lines held, once however often it's tried. */
 export const addHeld = (r: LeadRecord, id: string, lines: readonly string[]): LeadRecord =>

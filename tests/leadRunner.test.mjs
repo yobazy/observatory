@@ -336,6 +336,44 @@ test("the top lead's lines that yours overtook are refused too", async () => {
   await until(() => app.toLead().includes('refused PASS shop: you were sent a message'));
 });
 
+// The top lead `L`, over a project whose own lead is `S`, on pc.
+const TOP = { prefs: { topLead: { agentId: 'L', path: '/r', model: 'x', notes: '' }, machineList: [{ name: 'pc', url: 'x' }] } };
+const shopLead = { id: 'S', name: 'Lead shop', worktree_id: 'w0', kind: 'claude', session_id: null, status: 'finished', status_changed_at: 1, archived: false, alive: true };
+const heldRoster = (app) => app.record().held.filter((l) => l.startsWith('[observatory] leads:'));
+
+test("the top lead isn't sent its list of leads again when pc's threads arrive late, and a lead that stops waits for your next message", async () => {
+  const one = await start({ leadId: 'S', agents: { S: shopLead }, state: { ...TOP, hubs: { pc: { state: 'connected', loaded: true } } } });
+  await until(() => one.record().roster === '[observatory] leads: Lead shop (/r)');
+  // Opened again: until pc answers, its lead isn't listed.
+  one.dies();
+  const two = await start({ leadId: 'S', records: one.records, state: { ...TOP, hubs: { pc: { state: 'connecting', loaded: false } } } });
+  await two.later(60_000);
+  assert.deepEqual([heldRoster(two), two.toLead()], [[], '']);
+  two.m.setState((s) => ({ agents: { ...s.agents, S: shopLead }, hubs: { pc: { state: 'connected', loaded: true } } }));
+  await two.later(60_000);
+  assert.deepEqual([heldRoster(two), two.toLead()], [[], '']);
+  // It stops for real: held, not sent, then with your words.
+  two.put('S', { archived: true });
+  await until(() => heldRoster(two).length === 1);
+  await two.rests();
+  assert.deepEqual(two.asked('SendInput'), []);
+  assert.equal(two.sent.filter(([c]) => c === 'send_input').length, 0);
+  await two.m.sayToLead(two.m.getState().agents.L, 'What is left?');
+  const said = JSON.stringify(two.sent.filter(([c]) => c === 'send_input'));
+  assert.match(said, /What is left\?.*\[observatory\] leads: none running/);
+  assert.ok(!said.includes('your desk is on'), "a chat isn't sent the desk's rules");
+  assert.deepEqual(heldRoster(two), []);
+});
+
+test("work the top lead passed on doesn't wake it; it's told with your next message", async () => {
+  const app = await start({ leadId: 'S', agents: { S: shopLead }, state: { ...TOP, prefs: { topLead: TOP.prefs.topLead } } });
+  app.m.saveCard('p', { lead: { ...app.m.allCards().p.lead, level: 4 } });
+  app.says('PASS shop: fix the cart');
+  await app.rests();
+  await until(() => app.record().held.some((l) => l === '[observatory] passed to Lead shop'));
+  assert.equal(app.sent.filter(([c, a]) => c === 'send_input' && a.session.Agent === 'L').length, 0);
+});
+
 test('a PR the app saw merged stays merged when gh is out of reach, and is forgotten once the checkout is on another branch', async () => {
   const seen = { w1: { kind: 'found', at: 1, branch: 'fix', pr: { number: 12, state: 'merged', headOid: HEAD } } };
   const after = async (branch) => {

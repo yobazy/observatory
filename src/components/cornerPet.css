@@ -189,6 +189,66 @@
   margin: 2px 8px 8px 24px;
 }
 
+/* What you asked and what came back, over the box. */
+.cpet-talks {
+  flex: none;
+  max-height: 240px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+.cpet-talk {
+  padding: 8px 14px 10px;
+}
+.cpet-talk + .cpet-talk {
+  border-top: 1px solid var(--line);
+}
+.cpet-talk header {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.cpet-talk header p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cpet-talk header .link-btn {
+  flex: none;
+  font-size: 12px;
+}
+.cpet-answer {
+  margin-top: 4px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.cpet-wait {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.cpet-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+.cpet-unread {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  padding: 0 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font: 700 14px/1 var(--ui);
+}
+
 .cpet-form {
   flex: none;
   padding: 10px;

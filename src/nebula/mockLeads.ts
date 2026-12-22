@@ -73,7 +73,7 @@ export const LEADS: Record<string, { project: string | null; said: string[]; cha
       { said: "Started nightly-reindex in storefront.", ago: 60 * 3 },
       { you: "how's that one going?", ago: 19 },
     ],
-    said: ["It's rebuilding the index now, 60% through. The email part is written and tested.\n\n1. Who should get it?  A You · B You and David"],
+    said: ["It's rebuilding the index now, 60% through. The email part is written and tested.\n\n**Needs you**\n1. Who should get it?  A You · B You and David"],
   },
   leadtop: {
     project: null,
@@ -116,3 +116,10 @@ export function leadSays(you: string, n: number): string {
   if (you.trimStart().startsWith("[observatory]")) return "Noted.";
   return LEAD_ANSWERS[n % LEAD_ANSWERS.length];
 }
+
+/** What the assistant answers, in turn. */
+export const ASSISTANT_ANSWERS = [
+  "Three threads need you:\n\n- **Sequential Cart Sync** in storefront: may it edit sync.ts?\n- **GPU Thumbnails** in render-farm: may it use the GPU queue?\n- **Hero Section Redesign** in marketing-site: a permission prompt\n\n**Needs you**\n1. Say yes to the cart edit?  A Yes · B Open it first",
+  "Done. Sequential Cart Sync is carrying on, and I'll say when its tests pass.",
+  "Nothing failed overnight. Two PRs merged in storefront.",
+];

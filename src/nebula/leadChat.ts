@@ -28,6 +28,8 @@ export interface LeadPet {
 
 /** The top lead is a big cat: the jaguar, in gold. */
 export const TOP_PET: LeadPet = { kind: "jaguar", coat: "jaguar" };
+/** The assistant's face, so it isn't taken for the top lead. */
+export const ASSISTANT_PET: LeadPet = { kind: "leopard", coat: "snow_leopard" };
 
 /** The animals a project's lead is picked from by default: the everyday
  *  ones, so the big cat stands for the top lead. Any kind can be picked. */
@@ -213,6 +215,8 @@ export interface LeadReply {
   at: number;
   /** It answers something you said, not an event (leadCalls.ts). */
   toYou?: boolean;
+  /** Decisions waiting on you in a chat (topTalk.ts). */
+  open?: number;
 }
 
 export interface TurnReply {
@@ -290,6 +294,8 @@ export function seenCovers(seen: Seen | null, reply: LeadReply): boolean {
 export function callState(o: { reply: LeadReply | null; unseen: boolean; seen: Seen | null; actions?: boolean; asks?: number }): Call {
   const { reply } = o;
   if (!reply) return QUIET;
+  // A decision counts until it's answered, seen or not.
+  if (reply.open) return { calling: true, count: reply.open, why: "ask", seen: seenCovers(o.seen, reply) };
   if (seenCovers(o.seen, reply)) return QUIET;
   const asks = o.asks !== undefined ? askCount(reply.text) + o.asks : askCount(reply.text, o.actions);
   if (asks > 0) return { calling: true, count: asks, why: "ask" };
@@ -330,6 +336,8 @@ export interface LeadEntry {
   /** A lead this app didn't start (it isn't on a card here): another
    *  machine's own, found by its name and prompts. No level or settings. */
   found?: boolean;
+  /** The assistant (S97), whose chat is a lead's: it starts tasks itself. */
+  assistant?: boolean;
 }
 
 /** Where leads run, for leadsOf(): which machine each thread is on

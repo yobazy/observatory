@@ -43,7 +43,6 @@ import {
   removeTopLeadWith,
   roster,
   rosterLine,
-  tellRoster,
   topLeadPrompt,
   type LogCounts,
   type RosterEntry,
@@ -56,7 +55,6 @@ import {
   markActed,
   parseActions,
   replyToAct,
-  reportLine,
   runPasses,
   updateLeadActs,
   type AnswerDeps,
@@ -66,9 +64,9 @@ import {
 } from "./leadActions";
 import { watchLeadCalls } from "./leadCalls";
 import { act, claimNames, refuseOvertaken, tellCutShort, tellReports, wordsQueued } from "./leadActRunner";
-import { answerShared, claimTurn, endTurn, handOverHeld, isMine, keepLead, noteStarted, recordOf, stillMine } from "./leadBook";
+import { answerShared, claimTurn, endTurn, handOverHeld, holdRoster, isMine, keepLead, noteStarted, recordOf, stillMine } from "./leadBook";
 import type { LeadRecord } from "./leadRecord";
-import { inTurn, leadQueue, markOf, missedEvents, missEvents, othersTold, projectLead, send, tell } from "./leadTell";
+import { inTurn, markOf, missedEvents, missEvents, othersTold, projectLead, send, tell } from "./leadTell";
 import { mergeAsked } from "./leadMergeRunner";
 import { OVERTAKEN, turnOf, type ToAct } from "./leadTurns";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
@@ -78,6 +76,7 @@ import { openPreview } from "./preview";
 import { followReports } from "./workerReportRunner";
 import { logHandoff } from "./traffic";
 import { heldFinishes } from "./leadFinishedRunner";
+import { allLanded } from "./landed";
 import { carriedQuestions } from "./leadDesk";
 import { handOver, noteDid, standing } from "./leadDeskStore";
 import { savePrefs, type TopLead } from "./theme";
@@ -423,7 +422,8 @@ async function passOn(topId: string, turn: ToAct) {
     await tell(agentId, [line]);
     void logHandoff({ from: topId, to: agentId, text: line });
   });
-  await tell(topId, [...refuseOvertaken(overtaken), ...reports].map(reportLine));
+  // Passed on is nothing to act on: only a refusal wakes it.
+  await tellReports(topId, [...refuseOvertaken(overtaken), ...reports]);
 }
 
 /** Yes or No on a lead's ASK row in the dialogue. */
@@ -489,18 +489,13 @@ export function useLeadRunner() {
     let seen: { agents: State["agents"]; prs: State["prs"]; stuck: StuckEntries; reviews: ReviewRecords; verdicts: number } | null = null;
     // Bumped when a verdict is read, which the store doesn't signal.
     let verdicts = 0;
-    let leadsBefore: RosterEntry[] | null = null;
     const tick = () => {
       const s = getState();
       if (!s.loaded || s.link.state !== "connected") return stallsPaused();
-      // The top lead hears when a project's lead starts or stops.
-      const leadsNow = currentRoster(s);
+      // The top lead hears which leads run with its next message, once every
+      // machine's threads are in: one still connecting hasn't lost its leads.
       const top = s.prefs.topLead;
-      const topAgent = top ? s.agents[top.agentId] : undefined;
-      const was = leadsBefore;
-      if (topAgent && !topAgent.archived && isMine(topAgent.id) && was && rosterLine(was) !== rosterLine(leadsNow))
-        void inTurn(topAgent.id, () => tellRoster(was, leadsNow, leadQueue(topAgent.id, topAgent)));
-      leadsBefore = leadsNow;
+      if (top && s.agents[top.agentId]?.archived === false && allLanded(s)) holdRoster(top.agentId, rosterLine(currentRoster(s)));
       // S28: what each finished lead turn says to do, and how the tasks
       // leads started are getting on.
       actOnTurns(tick);

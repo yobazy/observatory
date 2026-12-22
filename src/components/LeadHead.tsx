@@ -11,7 +11,7 @@ import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
 import { sinceToday } from "../nebula/projectChat";
 import { reducedMotion } from "../nebula/reducedMotion";
 import { answer, type Choice, type Question } from "../nebula/screen";
-import { flash, useAppState } from "../nebula/store";
+import { flash, openSettings, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { sessionKey } from "../nebula/usageData";
 import { avatarStatusLabel, LeadAvatar, type AvatarStatus } from "./LeadAvatar";
@@ -43,6 +43,14 @@ export function LeadHead({ lead, agent, status }: { lead: LeadEntry; agent: Agen
           <button type="button" className="link-btn chat-raw" onClick={() => openLeadTerminal(agent.id)} title="The lead's raw session, as a thread's terminal">
             Open terminal
           </button>
+          {projectId === null && (
+            <>
+              {" · "}
+              <button type="button" className="link-btn chat-raw" onClick={() => openSettings(lead.assistant ? { tab: "Assistant", row: "assistant-home" } : { tab: "Leads", row: "top-lead" })}>
+                Settings
+              </button>
+            </>
+          )}
           {card && projectId && (
             <>
               {" · "}

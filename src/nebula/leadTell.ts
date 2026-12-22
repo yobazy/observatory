@@ -126,8 +126,8 @@ export async function send(leadId: string, all: LeadEvent[]) {
 
 const running = (leadId: string) => getState().agents[leadId]?.archived === false;
 
-/** Send lines to a lead, batched with its other [observatory] lines and,
- *  for a project's lead, whatever was held for its next wake (S150). True
+/** Send lines to a lead, batched with its other [observatory] lines and
+ *  whatever was held for its next wake (S150). True
  *  once they've gone or wait in its queue; a failure is flashed. */
 export function tell(leadId: string, lines: string[]): Promise<unknown> {
   if (!lines.length) return Promise.resolve(true);
@@ -139,9 +139,12 @@ export function tell(leadId: string, lines: string[]): Promise<unknown> {
       await deliver([...first, ...lines], leadQueue(leadId, lead));
       return true;
     };
-    return projectLead(leadId) ? withHeldLines(leadId, go) : go([]);
+    return hasRecord(leadId) ? withHeldLines(leadId, go) : go([]);
   });
 }
+
+/** A lead this app runs, a project's or the top one: lines are held for it. */
+export const hasRecord = (leadId: string) => !!projectLead(leadId) || getState().prefs.topLead?.agentId === leadId;
 
 /** The project a lead runs for, and its card's lead, or null for the top
  *  lead and anything else. */

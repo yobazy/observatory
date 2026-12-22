@@ -2,10 +2,10 @@
 // is at its line limit): a project's lead face after its name, the top
 // lead's "All projects" row, and whether the daemon is connected.
 import { useMemo } from "react";
-import { useAppState } from "../nebula/store";
-import { openLeadChat, useLeadCalls, useLeads } from "../nebula/leadCalls";
-import { leadsUnder, petLabel, QUIET, type Call, type LeadEntry } from "../nebula/leadChat";
-import { LeadAvatar } from "./LeadAvatar";
+import { openSettings, useAppState } from "../nebula/store";
+import { openLeadChat, useAssistantLead, useLeadCalls, useLeads } from "../nebula/leadCalls";
+import { leadsUnder, petLabel, petOf, QUIET, type Call, type LeadEntry } from "../nebula/leadChat";
+import { LeadAvatar, tintVars } from "./LeadAvatar";
 import { ChatRow } from "./ProjectChat";
 
 /** A project's running leads, after its name, one per machine it has a
@@ -48,10 +48,28 @@ const leadTitle = (lead: LeadEntry, call: Call) =>
     call.why === "ask" ? `It has ${call.count === 1 ? "a question" : `${call.count} questions`} for you.` : call.why === "unread" ? "It has an unread reply." : "Nothing new."
   }`;
 
-/** The top lead's chat, "All projects", at the top of the projects list. */
+/** The chats at the top of the projects list: the top lead's, "All
+ *  projects", and the assistant's. A top lead that stopped says so. */
 export function TopLeadRow() {
   const top = useLeads().find((l) => l.projectId === null);
-  return top ? <ChatRow lead={top} /> : null;
+  const assistant = useAssistantLead();
+  const { prefs, loaded } = useAppState();
+  return (
+    <div className="chat-rows">
+      {top ? (
+        <ChatRow lead={top} />
+      ) : loaded && prefs.topLead ? (
+        <button type="button" className="chat-row is-top" style={tintVars(petOf(prefs.topLead, null))} onClick={() => openSettings({ tab: "Leads", row: "top-lead" })}>
+          <LeadAvatar pet={petOf(prefs.topLead, null)} size={32} />
+          <span className="chat-row-txt">
+            <span className="chat-row-name">All projects</span>
+            <span className="chat-row-sub">The top lead stopped. Start it again</span>
+          </span>
+        </button>
+      ) : null}
+      {assistant && <ChatRow lead={assistant} />}
+    </div>
+  );
 }
 
 export function LinkDot() {

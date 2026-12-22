@@ -8,7 +8,8 @@ import { createProjectOn, isFreeOn, projectAt, projectsFolderOn } from "./addPro
 import { joinPath } from "./addSource";
 import { isPreview } from "./client";
 import { IDEA_NOTE, type CodexModel, type PetRoute, type SaidLaunch } from "./cornerPet";
-import { quickSend, startIn, type QuickApp } from "./quickEntryBridge";
+import { sayToLead } from "./leadDeskActions";
+import { quickSend, startIn, topLeadAgent, type QuickApp } from "./quickEntryBridge";
 import { ASSISTANT } from "./quickEntry";
 import { getState, subscribe } from "./store";
 
@@ -84,6 +85,14 @@ export async function petSend<C>(route: PetRoute, said: string, launch: SaidLaun
         return await quick({ do: route.action });
       case "assistant":
         return await quick({});
+      case "away":
+        return { ok: false, note: `${route.machine} can't be reached, so the assistant can't answer. Try again when it's back.` };
+      case "lead": {
+        const lead = topLeadAgent();
+        if (!lead) return { ok: false, note: "The top lead isn't running. Start it in Settings › Leads." };
+        const how = await sayToLead(lead, route.text);
+        return { ok: true, note: how === "queued" ? "The top lead is busy; it gets this when its turn ends." : "Sent to the top lead." };
+      }
       case "project":
         return { ok: true, ...(await startIn(route.id, route.text, { launch })) };
       case "idea": {

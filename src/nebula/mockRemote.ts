@@ -162,6 +162,7 @@ const cloning: Record<string, { at: number; path: string }> = {};
 const settings: Record<string, Record<string, string>> = {};
 
 /** The made-up machine's answer to an app command (hubs.ts invokeOn). */
+let assistantOn = true;
 export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
   const how = new URLSearchParams(location.search).get("folders");
   const reply = (v: unknown, ms = how === "slow" ? 2500 : 450) => new Promise<T>((r) => setTimeout(() => r(v as T), ms));
@@ -208,6 +209,12 @@ export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promi
   // Its nebula settings, where a project's permissions level is kept.
   if (cmd === "read_settings") return reply({ projects: structuredClone(settings) }, 0);
   if (cmd === "read_desktop_prefs") return reply({}, 0);
+  // The assistant (S97), which pc keeps until Settings moves it.
+  if (cmd === "assistant_status") return reply({ on: assistantOn, kept: assistantOn, agentId: assistantOn ? "pc-assistant" : null, why: null, home: assistantOn ? "pc" : null }, 0);
+  if (cmd === "write_desktop_prefs") {
+    assistantOn = (args.prefs as { assistantOn?: boolean }).assistantOn ?? assistantOn;
+    return reply(null, 300);
+  }
   if (cmd === "write_project_setting") {
     if (new URLSearchParams(location.search).get("level") === "fail") return fail("connection lost");
     const { repo, field, value } = args as Record<string, string>;

@@ -3,9 +3,10 @@
 // tapped on, so one tapped on a version that's gone doesn't go), answers
 // typed or dictated into the box, what you answered earlier replies with,
 // and earlier decisions still open.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { answersSaid, answerText, openDecisions, readCard, suggested, typedAnswers } from "../../nebula/replycard";
 import { revisions, seenOf, stalePicks, type Seen } from "../../nebula/askVersions";
+import { putAway, putAwayIn } from "../../nebula/putAway";
 import { withPreselect } from "../../nebula/confirmPick";
 import type { Entry } from "../../nebula/transcript";
 import type { Queued } from "../../nebula/queue";
@@ -25,10 +26,6 @@ export interface SentAnswers {
   text: string;
   how: "sent" | "queued";
 }
-
-/** Earlier decisions you put away, per thread and session, for as long as
- *  the app runs. */
-const dismissedFor = new Map<string, Set<number>>();
 
 /** `preselect`: the setting "Preselect the recommended option", which picks
  *  the reply's own pick on each decision until you pick another. */
@@ -106,10 +103,9 @@ export function useDecisions(entries: Entry[], thread: string, draft: string, se
   // Decisions earlier replies asked that you haven't answered, kept in view
   // until you answer or put them away. Entry numbers start over with each
   // session, so what you put away is kept per session.
-  const [dismissed, setDismissed] = useState<Set<number>>(() => dismissedFor.get(thread) ?? new Set());
-  useEffect(() => void dismissedFor.set(thread, dismissed), [thread, dismissed]);
+  const [dismissed, setDismissed] = useState<ReadonlySet<number>>(() => putAwayIn(thread));
   const undecided = useMemo(() => openDecisions(entries, latest).filter((d) => !dismissed.has(d.entry)), [entries, latest, dismissed]);
-  const dismiss = (d: Undecided) => setDismissed((x) => new Set(x).add(d.entry));
+  const dismiss = (d: Undecided) => (putAway(thread, d.entry), setDismissed(putAwayIn(thread)));
   // Decisions a later reply asks again, and the newest asking of each.
   const revs = useMemo(() => revisions(entries), [entries]);
   return {

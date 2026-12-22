@@ -41,7 +41,7 @@ const MOCK: QuickTargets = {
     { id: "2", name: "docs-site", key: 2 },
     { id: "3", name: "dashboard", key: 3 },
   ],
-  assistant: "Lead",
+  assistant: "Assistant",
   fallback: "1",
   world: {
     projects: [

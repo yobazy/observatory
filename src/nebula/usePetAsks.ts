@@ -1,0 +1,52 @@
+// The pet's questions as they're answered: reads the thread of each one
+// waiting, keeps what came back (petAsks.ts), and says once when it's there.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { withoutActions } from "./leadActions";
+import { readLog } from "./leadCalls";
+import { answerTo, keepAsks, loadAsks, type Asked } from "./petAsks";
+import { useAppState } from "./store";
+
+export function usePetAsks(onAnswer: (asked: Asked) => void) {
+  const { agents } = useAppState();
+  const [asks, setAsks] = useState<Asked[]>(loadAsks);
+  const say = useRef(onAnswer);
+  say.current = onAnswer;
+  useEffect(() => keepAsks(asks), [asks]);
+
+  const waiting = useMemo(() => asks.filter((a) => !a.answer), [asks]);
+  // Each waiting thread's place: read when one moves, and once more a little
+  // later, as a turn's last words can reach the log after it shows finished.
+  const moved = [...new Set(waiting.map((a) => a.agentId))].map((id) => `${id}:${agents[id]?.status}:${agents[id]?.status_changed_at}`).join(" ");
+  useEffect(() => {
+    if (!waiting.length) return;
+    let live = true;
+    const read = async () => {
+      for (const id of new Set(waiting.map((a) => a.agentId))) {
+        const agent = agents[id];
+        if (!agent || agent.status === "running") continue;
+        const log = await readLog(agent).catch(() => null);
+        if (!log || !live) continue;
+        for (const a of waiting) {
+          const answer = a.agentId === id ? withoutActions(answerTo(log.entries, a) ?? "").trim() : "";
+          if (!answer) continue;
+          setAsks((list) => list.map((x) => (x.at === a.at ? { ...x, answer } : x)));
+          say.current({ ...a, answer });
+        }
+      }
+    };
+    void read();
+    const t = setTimeout(() => void read(), 4000);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moved, waiting.length]);
+
+  return {
+    asks,
+    ask: useCallback((a: Asked) => setAsks((list) => [...list.filter((x) => !x.answer || x.at === a.at), a]), []),
+    drop: useCallback((at: number) => setAsks((list) => list.filter((a) => a.at !== at)), []),
+    seeAll: useCallback(() => setAsks((list) => (list.some((a) => a.answer && !a.seen) ? list.map((a) => (a.answer ? { ...a, seen: true } : a)) : list)), []),
+  };
+}

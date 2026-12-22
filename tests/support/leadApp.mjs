@@ -195,6 +195,6 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
     /** What the lead did and was told, and what waits in its queue or is held. */
     did: () => m.deskRecord('L').did.map((d) => d.line),
     stops: () => void log.push({ n: log.length, kind: 'stopped', text: '', at: (time.t += 10) }),
-    toLead: () => [...(m.getState().queue.L ?? []).map((q) => q.text), ...sent.filter(([c, a]) => c === 'send' && JSON.stringify(a).includes('[observatory]')).map(([, a]) => JSON.stringify(a)), ...m.deskRecord('L').held].join('\n'),
+    toLead: () => [...(m.getState().queue.L ?? []).map((q) => q.text), ...sent.filter(([c, a]) => (c === 'send' || c === 'send_input') && JSON.stringify(a).includes('[observatory]')).map(([, a]) => JSON.stringify(a)), ...m.deskRecord('L').held].join('\n'),
   });
 }

@@ -155,6 +155,11 @@ export interface QuickTargets {
   projects: QuickProject[];
   /** The name of who answers (the assistant, else the top lead); null when neither runs. */
   assistant: string | null;
+  /** The machine the assistant lives on, while it can't be reached: a
+   *  question waits rather than going to someone else. */
+  away?: string | null;
+  /** The top lead runs too, and can be asked by name (the pet). */
+  lead?: boolean;
   /** Where a message to the assistant starts a task when none runs: the last project used. */
   fallback: string | null;
   /** What commands are read against (intentWorld.ts, as ⌘K builds it); none
@@ -245,6 +250,7 @@ export function routeOf(target: Target, t: QuickTargets): Route {
     const p = t.projects.find((x) => x.id === target.id);
     return p ? { to: "project", id: p.id, line: `Starts a task in ${p.name}.`, fellBack: false } : { to: "nowhere", line: "That project is gone. Pick another." };
   }
+  if (t.away) return { to: "nowhere", line: `${t.away} can't be reached, so the assistant can't answer. Pick a project to start a task instead.` };
   if (t.assistant) return { to: "assistant", line: `Sends to ${t.assistant}.` };
   const p = t.projects.find((x) => x.id === t.fallback);
   return p

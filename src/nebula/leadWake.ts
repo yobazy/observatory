@@ -57,6 +57,8 @@ export const MAX_HELD = 40;
  *  ten turns is one line, its latest. */
 function topic(line: string): string {
   const body = line.slice(LINE_PREFIX.length);
+  // The top lead's list of leads: only how it is now.
+  if (body.startsWith("leads: ")) return "leads";
   const kind = /^(finished|needs you|safe to close|PR opened|CI passed|PR merged)(?: #\d+)?:/.exec(body)?.[1];
   const thread = /\(agent ([\w-]+)\)/.exec(body)?.[1];
   return kind && thread ? `${kind}|${thread}` : body;

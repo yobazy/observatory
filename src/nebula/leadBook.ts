@@ -7,7 +7,7 @@ import { isPreview } from "./client";
 import { LINE_PREFIX } from "./lead";
 import { adoptAsks, leadActs } from "./leadActions";
 import { rulesOwed, rulesTold, showHeld } from "./leadDeskStore";
-import { type Mine, addAsks, addHeld, answerDone, answerOnce, BEAT_MS, change, claim, keepOn, LEASE_MS, newRecord, sentHeld, settle, take, takeHeld, tellOnce, tidy, turnId, type Asked, type Doing, type LeadRecord, type RecordIo } from "./leadRecord";
+import { type Mine, addAsks, addHeld, answerDone, answerOnce, BEAT_MS, change, claim, keepOn, LEASE_MS, newRecord, noteRoster, sentHeld, settle, take, takeHeld, tellOnce, tidy, turnId, type Asked, type Doing, type LeadRecord, type RecordIo } from "./leadRecord";
 import type { Acted, ToAct } from "./leadTurns";
 import { MAX_HELD } from "./leadWake";
 import { getState } from "./store";
@@ -212,6 +212,18 @@ export function holdLines(leadId: string, lines: readonly string[]): Promise<unk
   return flush(leadId);
 }
 
+const telling = new Set<string>();
+/** The leads running now, held for the top lead's next wake when they aren't
+ *  the ones it last heard of. Kept in its record, so neither a restart nor
+ *  another copy of the app tells it the same list again. */
+export function holdRoster(topId: string, line: string) {
+  if (!isMine(topId) || seen.get(topId)?.roster === line || telling.has(topId)) return;
+  telling.add(topId);
+  void update(topId, (r, now) => noteRoster(r, ME, now, line))
+    .catch(() => false)
+    .finally(() => telling.delete(topId));
+}
+
 /** How long a message waits for the lines held for it. */
 const TAKE_MS = 2_000;
 
@@ -251,12 +263,12 @@ async function takeFor(leadId: string, id: string): Promise<string[]> {
 }
 
 /** Send a lead something with what goes ahead of it: the desk's rules when it
- *  hasn't had them, and the held lines. `go` resolves false when nothing
+ *  has a desk and hasn't had them, and the held lines. `go` resolves false when nothing
  *  went; then, and when it fails, the lines stay held. */
 export async function withHeldLines<T>(leadId: string, go: (first: string[]) => Promise<T>): Promise<T> {
   const id = crypto.randomUUID();
   const held = await takeFor(leadId, id);
-  const rules = rulesOwed(leadId);
+  const rules = getState().prefs.topLead?.agentId === leadId ? [] : rulesOwed(leadId);
   try {
     const how = await go([...rules, ...held]);
     if (held.length) await endSend(leadId, id, how !== false);

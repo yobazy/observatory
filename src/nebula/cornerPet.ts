@@ -99,7 +99,7 @@ export function saidLaunch(text: string, codex: readonly CodexModel[] = []): { l
 
 // ---- where it goes ----
 
-export type PetTarget = { to: "idea" } | { to: "assistant" } | { to: "project"; id: string };
+export type PetTarget = { to: "idea" } | { to: "assistant" } | { to: "lead" } | { to: "project"; id: string };
 
 export type PetRoute =
   | { to: "nothing" }
@@ -107,15 +107,24 @@ export type PetRoute =
   | { to: "idea"; text: string }
   | { to: "project"; id: string; name: string; text: string }
   | { to: "assistant"; text: string }
+  /** The top lead, asked for by name. */
+  | { to: "lead"; text: string }
+  /** The assistant's machine can't be reached: nothing is sent. */
+  | { to: "away"; machine: string }
   | { to: "do"; action: Action; line: string }
   /** Several things match, or it needs a second look: ⌘K opens on the words. */
   | { to: "palette"; line: string };
 
-const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|was|did|has)\b/i;
-const IDEA = /^(what if|how about|what about)\b/i;
+const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|am|was|were|did|has|have you|can|could|should|would|do|does|will|any|anything|tell me|show me|give me|remind me|list|summari[sz]e|catch me up)\b/i;
+/** "Ask the assistant how it's going": to it, whatever the rest says. */
+const TO_ASSISTANT = /^(?:hey\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?assistant\b/i;
+const IDEA = /^(what if|how about|what about|(an?\s+)?idea\b)/i;
 
 /** Words asking something, which the assistant answers; "what if…" is an idea. */
-export const isQuestion = (text: string) => QUESTION.test(text.trim()) && !IDEA.test(text.trim());
+export const isQuestion = (text: string) => {
+  const t = text.trim();
+  return !IDEA.test(t) && (QUESTION.test(t) || TO_ASSISTANT.test(t) || /\?["')\]]*$/.test(t));
+};
 
 /** A project's name as it may be typed or dictated: "link-app", "link app". */
 const spoken = (name: string) =>
@@ -139,17 +148,22 @@ function inProject(text: string, projects: QuickTargets["projects"]): { id: stri
 
 /** Where `text` goes. A target picked by hand wins; else a command ⌘K would
  *  run, else a project it names, else a question to the assistant when one
- *  runs, else it's a new idea. */
-export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null, codex: readonly CodexModel[] = []): PetRoute {
+ *  runs, else it's a new idea. `talking`: its last answer is on show, so
+ *  what you say next is to it. */
+export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null, codex: readonly CodexModel[] = [], talking = false): PetRoute {
+  const ask = (words: string): PetRoute | null => (t.away ? { to: "away", machine: t.away } : t.assistant ? { to: "assistant", text: words } : null);
   const said = text.trim();
   if (!said) return { to: "nothing" };
   if (picked) {
-    if (picked.to !== "project") return picked.to === "assistant" && !t.assistant ? { to: "idea", text: said } : { ...picked, text: said };
-    const p = t.projects.find((x) => x.id === picked.id);
+    if (picked.to === "idea" || (picked.to === "lead" && t.lead)) return { to: picked.to, text: said };
+    const asked = picked.to === "assistant" ? ask(said) : null;
+    if (asked) return asked;
+    const p = picked.to === "project" ? t.projects.find((x) => x.id === picked.id) : undefined;
     if (p) return { to: "project", id: p.id, name: p.name, text: said };
   }
   // The model's words are kept in what's sent: only the routing skips them.
   const rest = saidLaunch(said, codex)?.rest || said;
+  if (TO_ASSISTANT.test(rest)) return ask(said) ?? { to: "idea", text: said };
   if (t.world && !rest.includes("\n")) {
     const intent = parseIntent(rest, t.world);
     if (intent.kind === "do" && intent.action.kind === "startTask") {
@@ -160,8 +174,7 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   }
   const named = inProject(rest, t.projects);
   if (named) return { to: "project", id: named.id, name: named.name, text: inProject(said, t.projects)?.text ?? said };
-  if (t.assistant && isQuestion(rest)) return { to: "assistant", text: said };
-  return { to: "idea", text: said };
+  return ((isQuestion(rest) || (talking && !IDEA.test(rest))) && ask(said)) || { to: "idea", text: said };
 }
 
 /** Where it goes, in the line under the box. */
@@ -175,35 +188,15 @@ export function petLine(r: PetRoute, t: QuickTargets): string {
       return `Starts a task in ${r.name}`;
     case "assistant":
       return `Asks ${t.assistant ?? "the assistant"}`;
+    case "lead":
+      return "Asks the top lead";
+    case "away":
+      return `${r.machine} can't be reached, so the assistant can't answer`;
     case "do":
       return r.line;
     case "palette":
       return `${r.line} · ↩ opens ⌘K`;
   }
-}
-
-// ---- what it answers ----
-
-/** What you asked the assistant here, until the pet has said its answer. */
-export interface Asked {
-  agentId: string;
-  text: string;
-  /** When, in whole seconds as log times are. */
-  at: number;
-}
-
-/** The answer to `asked` in its thread's log: the last thing said after your
- *  words and before anything else you said. Null until it's there, so the
- *  end of a turn it was busy with isn't taken for it. */
-export function answerTo(entries: readonly { kind: string; text: string; at: number }[], asked: Pick<Asked, "text" | "at">): string | null {
-  const from = entries.findIndex((e) => e.kind === "you" && e.at >= asked.at && e.text.includes(asked.text));
-  if (from < 0) return null;
-  let said: string | null = null;
-  for (const e of entries.slice(from + 1)) {
-    if (e.kind === "you") break;
-    if (e.kind === "claude" && e.text.trim()) said = e.text.trim();
-  }
-  return said;
 }
 
 // ---- how it looks ----

@@ -1,0 +1,82 @@
+// The top lead's and the assistant's chat as a talk between you two
+// (LeadTalk.tsx): the log without what the app and other threads put in it,
+// so an update doesn't end the decisions you haven't answered, and how many
+// of those there are. Free of the app, so its tests run under plain Node.
+import { checkedCommand, isVerdict } from "./leadChecks.ts";
+import { withoutActions } from "./leadActions.ts";
+import { threadQuestion } from "./chatAside.ts";
+import { openDecisions, readCard, type Ask } from "./replycard.ts";
+import { splitAsks } from "./projectChat.ts";
+import { splitHeld } from "./leadWake.ts";
+
+type Said = { n: number; kind: string; text: string; at: number };
+
+/** An unanswered decision older than this has been overtaken: a lead's
+ *  session runs for weeks. */
+export const STALE_S = 3 * 24 * 60 * 60;
+
+const choices = (text: string) => readCard(text).asks.filter((a) => a.options.length);
+
+/** Your words and what was said to them, in order. What it said to an event
+ *  counts too, but for a reply with nothing to decide while one before it
+ *  still waits on you: that one stays the latest. */
+export function talkOf<T extends Said>(entries: readonly T[], opening = true): T[] {
+  const out: T[] = [];
+  let forThread = false;
+  for (const e of entries) {
+    if (e.kind === "you") {
+      if (opening && e.n === 0) continue;
+      forThread = false;
+      if (checkedCommand(e.text) !== null) continue;
+      // Asked before it answered you, what it says next may be to you.
+      if (threadQuestion(e.text)) forThread = out[out.length - 1]?.kind !== "you";
+      else {
+        const words = splitHeld(e.text.trim()).words.trim();
+        if (words) out.push({ ...e, text: words });
+      }
+    } else if (e.kind === "claude") {
+      const text = forThread || isVerdict(e.text) ? "" : withoutActions(e.text);
+      if (!text) continue;
+      const last = out[out.length - 1];
+      if (last?.kind === "claude" && choices(last.text).length && !choices(text).length) continue;
+      out.push(text === e.text ? e : { ...e, text });
+    }
+  }
+  return out;
+}
+
+export type Open = { entry: number; quote: string; asks: Ask[] };
+
+/** The decisions of earlier replies still open: not put away, nor stale. */
+export function standingIn(open: readonly Open[], talk: readonly Said[], away: ReadonlySet<number>, now = Date.now()): Open[] {
+  const at = new Map(talk.map((e) => [e.n, e.at]));
+  return open.filter((o) => !away.has(o.entry) && now / 1000 - (at.get(o.entry) ?? 0) < STALE_S);
+}
+
+/** How many decisions and questions in the chat wait on you. */
+export function openCount(entries: readonly Said[], away: ReadonlySet<number>, opening = true, now = Date.now()): number {
+  const talk = talkOf(entries, opening);
+  const last = talk[talk.length - 1];
+  const latest = last?.kind === "claude" ? last : null;
+  const earlier = standingIn(openDecisions(talk, latest?.n ?? -1), talk, away, now);
+  return earlier.reduce((k, o) => k + o.asks.length, 0) + (latest ? choices(latest.text).length + splitAsks(latest.text).asks.length : 0);
+}
+
+/** What you sent, until the log has it: your words, the last entry when they
+ *  went, and when (ms). */
+export interface OnItsWay {
+  text: string;
+  after: number;
+  at: number;
+}
+
+/** The log keeps this much of a long message (transcript.rs MAX_PROMPT). */
+const CLIPPED = 7_000;
+
+/** What you sent that isn't in the log. By its words and its place in the
+ *  log, or in a session that started over, its time. */
+export function notLanded(sent: readonly OnItsWay[], entries: readonly Said[] | undefined): OnItsWay[] {
+  const same = (words: string, text: string) => words === text || (words.length >= CLIPPED && text.startsWith(words.slice(0, CLIPPED)));
+  const mine = (entries ?? []).filter((e) => e.kind === "you").map((e) => ({ ...e, words: splitHeld(e.text.trim()).words.trim() }));
+  return sent.filter((m) => !mine.some((e) => (e.n > m.after || e.at * 1000 >= m.at - 5_000) && same(e.words, m.text)));
+}

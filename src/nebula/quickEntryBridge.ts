@@ -16,7 +16,7 @@ import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { createAgent, defaultKind } from "./actions";
-import { ASSISTANT_NAME, assistantNow } from "./assistantHere";
+import { ASSISTANT_NAME, assistantWhere } from "./assistantHere";
 import { queueNewTask } from "./batch";
 import { waitFor } from "./launchRoom";
 import { readLoad } from "./machineLoadWatch";
@@ -26,7 +26,6 @@ import { allCards, cardFor } from "./cards";
 import { isPreview, readSettings } from "./client";
 import { takenBranches } from "./fanout";
 import { sidebarList } from "./hiddenProjects";
-import { TOP_LEAD_NAME } from "./lead";
 import { withAskLine } from "./leadAsk";
 import { openLeadChat } from "./leadCalls";
 import { askLineNow } from "./leadRunner";
@@ -49,19 +48,29 @@ import { fallbackProject, LAST_KEY, quickNote, resolveDo, routeOf, type QuickRes
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const clip = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-/** Who a question goes to: the assistant (S158), or the top lead while the
- *  assistant can't be reached. */
-export function assistantAgent(): { agent: Agent; name: string } | null {
+/** The top lead, as you ask for it by name. */
+export const TOP_LEAD = "the top lead";
+
+/** The top lead's thread, while it runs. */
+export function topLeadAgent(): Agent | null {
   const s = getState();
-  const assistant = assistantNow(s);
-  if (assistant) return { agent: assistant.agent, name: ASSISTANT_NAME };
-  const id = s.prefs.topLead?.agentId;
-  const a = id ? s.agents[id] : undefined;
-  return a && !a.archived ? { agent: a, name: TOP_LEAD_NAME } : null;
+  const a = s.agents[s.prefs.topLead?.agentId ?? ""];
+  return a && !a.archived ? a : null;
 }
 
-/** Show who answers: the top lead's chat, or the assistant's thread. */
-export const openAssistant = (agentId: string) => (getState().prefs.topLead?.agentId === agentId ? openLeadChat(agentId) : openThread(agentId));
+/** Who a question goes to: the assistant (S158), or the top lead when there's
+ *  no assistant. Null while its machine can't be reached: a question to it
+ *  isn't handed to someone else without a word. */
+export function assistantAgent(): { agent: Agent; name: string } | null {
+  const s = getState();
+  const at = assistantWhere(s);
+  if (at.state === "on") return { agent: at.agent, name: ASSISTANT_NAME };
+  const a = at.state === "away" ? null : topLeadAgent();
+  return a && { agent: a, name: TOP_LEAD };
+}
+
+/** Show the chat of who answers. */
+export const openAssistant = openLeadChat;
 
 /** What the box shows: the projects (⌘ numbers as the sidebar has them),
  *  the assistant, and the last project used for when there's none. */
@@ -73,6 +82,7 @@ export function quickTargets(): QuickTargets {
     const i = keyed.indexOf(p);
     return { id: p.id, name: p.name, key: i < 0 ? null : i + 1 };
   });
+  const where = assistantWhere(s);
   let lastQuick: string | null = null;
   try {
     lastQuick = localStorage.getItem(LAST_KEY);
@@ -82,6 +92,8 @@ export function quickTargets(): QuickTargets {
   return {
     projects,
     assistant: assistantAgent()?.name ?? null,
+    away: where.state === "away" ? where.machine : null,
+    lead: !!topLeadAgent(),
     fallback: fallbackProject({ selected: s.selectedProject, lastQuick, projects }),
     world: intentWorld(s),
   };

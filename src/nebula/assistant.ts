@@ -16,7 +16,7 @@ import type { Task } from "./taskStates";
 const FOLDER = /\/observatory\/assistant\/?$/;
 
 /** The assistant's project, by its folder. */
-export const isAssistant = (project: Pick<Project, "repo_path"> | null | undefined) => !!project && FOLDER.test(project.repo_path);
+export const isAssistant = (project: Pick<Project, "repo_path"> | null | undefined) => !!project && FOLDER.test(project.repo_path ?? "");
 
 export interface AssistantWorld {
   projects: Record<string, Project>;
@@ -61,26 +61,62 @@ export interface JoinedWorld extends AssistantWorld {
   machineOf: Record<string, string>;
 }
 
-/** The assistant the desktop asks (S158). `on`: this machine's prefs turn it
- *  on here. Else it's on another: the one `home` names, or when this app
- *  knows that machine by another name ("pc" may be "linux" here), any other
- *  machine that has one. `up` says whether a machine can be reached now; while
- *  it can't, none, so a leftover one here never answers for it. */
-export function desktopAssistant(w: JoinedWorld, o: { on?: boolean; home?: string; up: (machine: string) => boolean }): { agent: Agent; machine: string | null } | null {
+/** Where the desktop finds the assistant (S158): answering, on a machine that
+ *  can't be reached now, turned off, or nowhere yet (it may be starting). */
+export type AssistantPlace =
+  | { state: "on"; agent: Agent; machine: string | null }
+  | { state: "away"; agent: Agent | null; machine: string }
+  | { state: "off" | "none"; agent: null; machine: string | null };
+
+export interface PlaceOptions {
+  /** This machine's prefs turn it on or off here. */
+  on?: boolean;
+  /** The machine it lives on. This app may know it by another name ("pc" may
+   *  be "linux" here), so any other machine that has one will do. */
+  home?: string;
+  up: (machine: string) => boolean;
+  /** Every machine this app is paired with, as one that can't be reached
+   *  has nothing in the world to know it by. */
+  machines?: readonly string[];
+}
+
+/** While its machine can't be reached it's away, so a leftover one here never
+ *  answers for it. */
+export function assistantPlace(w: JoinedWorld, o: PlaceOptions): AssistantPlace {
   const at = (machine: string | null) => {
     const mine = <T>(rows: Record<string, T>) => Object.fromEntries(Object.entries(rows).filter(([id]) => (w.machineOf[id] ?? null) === machine));
-    const found = assistantIn({ projects: mine(w.projects), worktrees: mine(w.worktrees), agents: mine(w.agents) });
-    return found && { agent: found.agent, machine };
+    return assistantIn({ projects: mine(w.projects), worktrees: mine(w.worktrees), agents: mine(w.agents) })?.agent ?? null;
   };
-  if (o.on) return at(null);
-  const others = [...new Set(Object.entries(w.projects).flatMap(([id, p]) => (isAssistant(p) && w.machineOf[id] ? [w.machineOf[id]] : [])))];
-  if (!others.length) return at(null);
-  const named = others.filter((m) => m.toLowerCase() === o.home?.toLowerCase());
-  for (const m of named.length ? named : others) {
-    const found = o.up(m) ? at(m) : null;
-    if (found) return found;
-  }
-  return null;
+  const place = (machine: string | null): AssistantPlace => {
+    const agent = at(machine);
+    return agent ? { state: "on", agent, machine } : { state: "none", agent: null, machine };
+  };
+  if (o.on) return place(null);
+  if (o.on === false && !o.home) return { state: "off", agent: null, machine: null };
+  const isHome = (m: string) => m.toLowerCase() === o.home?.toLowerCase();
+  const having = [...new Set(Object.entries(w.projects).flatMap(([id, p]) => (isAssistant(p) && w.machineOf[id] ? [w.machineOf[id]] : [])))];
+  const named = [...having, ...(o.machines ?? [])].find(isHome);
+  const others = named ? [named] : having;
+  if (!others.length) return place(null);
+  const up = others.filter(o.up);
+  const found = up.map(place);
+  const down = others.find((m) => !o.up(m));
+  return found.find((p) => p.state === "on") ?? (down ? { state: "away", agent: at(down), machine: down } : found[0]);
+}
+
+/** The assistant the desktop can ask now, or null. */
+export function desktopAssistant(w: JoinedWorld, o: PlaceOptions): { agent: Agent; machine: string | null } | null {
+  const p = assistantPlace(w, o);
+  return p.state === "on" ? { agent: p.agent, machine: p.machine } : null;
+}
+
+/** `ids` with the threads in the assistant's folder, which are its chat and
+ *  not tasks. Turned off everywhere, a thread left over is one like any other. */
+export function withAssistant(ids: Set<string>, s: Partial<AssistantWorld> & { prefs?: { assistantOn?: boolean; assistantHome?: string } }): Set<string> {
+  if (!s.agents || !s.worktrees || !s.projects || (s.prefs?.assistantOn === false && !s.prefs.assistantHome)) return ids;
+  const homes = new Set(Object.entries(s.projects).flatMap(([id, p]) => (isAssistant(p) ? [id] : [])));
+  if (homes.size) for (const a of Object.values(s.agents)) if (homes.has(s.worktrees[a.worktree_id]?.project_id ?? "")) ids.add(a.id);
+  return ids;
 }
 
 // ---- the tasks its replies name ----

@@ -131,7 +131,7 @@ export function LeadsSettings() {
     if (!folder.trim()) return flash("Pick the folder the top lead runs in.");
     setBusy(true);
     startTopLead({ path: folder.trim(), model, notes: notes.trim() || TOP_NOTES })
-      .then(() => flash(`Started the top lead as ${TOP_LEAD_NAME}`))
+      .then(() => flash("Started the top lead"))
       .catch((e) => flash(`Couldn't start the top lead: ${errText(e)}`, 6000))
       .finally(() => setBusy(false));
   };
@@ -219,7 +219,7 @@ export function LeadsSettings() {
                 className="link-btn"
                 onClick={() => openLeadChat(agent.id)}
               >
-                Open its desk
+                Open its chat
               </button>
             )}
             <button
