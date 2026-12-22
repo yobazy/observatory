@@ -100,9 +100,10 @@ export function machineHost(peers: Peer[], machine: string): string | null {
 }
 
 /** A local address `url` at `host` instead, with its scheme, port and path.
- *  A link clicked in a terminal can still be written as `[::1]`. */
+ *  A link clicked in a terminal can still be written as `[::1]`. Any other
+ *  address (claude.ai, GitHub) is the same from everywhere, and stays. */
 export function atHost(url: string, host: string): string {
-  return url.replace(/^(https?:\/\/)(?:\[[^\]]*\]|[^/:]+)/, `$1${host}`);
+  return url.replace(/^(https?:\/\/)(?:\[::1?\]|127\.0\.0\.1|0\.0\.0\.0|(?:[\w-]+\.)*localhost)(?=[:/?#]|$)/i, `$1${host}`);
 }
 
 /** Each machine's ports to check (null: this Mac), from addresses by the id
