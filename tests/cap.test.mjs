@@ -36,7 +36,7 @@ test('given a global cap of 4 and 3 sessions working that were started from New 
 
 test('given 4 sessions working, a New task waits in the queue with the reason, and launches when one finishes', async () => {
   const agents = Object.fromEntries([1, 2, 3, 4].map((n) => [`a${n}`, agent(`a${n}`, 'running')]));
-  const batch = queueNewTask({ text: 'fix the login redirect', projectId: 'shop', worktreeId: null, branch: 'login-fix', kind: 'codex' }, cards);
+  const batch = queueNewTask({ text: 'fix the login redirect', projectId: 'shop', worktreeId: null, branch: 'login-fix', kind: 'codex', launch: { model: 'gpt-6.3-astra', effort: 'low' } }, cards);
   assert.deepEqual(allBatches().map((b) => b.id), [batch.id], 'saved where the runner reads');
   const [t] = batch.tasks;
   assert.equal(t.state, 'pending');
@@ -47,7 +47,7 @@ test('given 4 sessions working, a New task waits in the queue with the reason, a
   const next = nextLaunchable([t], freed, limits(4), NOW);
   assert.deepEqual(next.map((x) => x.id), [t.id], 'launches when one finishes');
 
-  // It starts as typed: its branch, its harness, its words.
+  // It starts as typed: its branch, its harness and model, its words.
   const calls = [];
   const out = await launchTask(next[0], {
     world: () => ({ projects: { shop: { id: 'shop', repo_path: '/code/shop' } }, worktrees: {}, agents: freed, cards }),
@@ -56,8 +56,8 @@ test('given 4 sessions working, a New task waits in the queue with the reason, a
     queuedFor: () => 0,
     followUp: async () => {},
     enqueue: async () => {},
-    createAgent: async (wt, prompt, kind) => {
-      calls.push(['createAgent', wt, prompt, kind]);
+    createAgent: async (wt, prompt, kind, _origin, launch) => {
+      calls.push(['createAgent', wt, prompt, kind, launch]);
       return 'new-1';
     },
     createWorktree: async (project, branch) => {
@@ -72,7 +72,7 @@ test('given 4 sessions working, a New task waits in the queue with the reason, a
   assert.deepEqual(out, { state: 'launched', agentId: 'new-1' });
   assert.deepEqual(calls, [
     ['createWorktree', 'shop', 'login-fix'],
-    ['createAgent', 'wt-login-fix', 'fix the login redirect', 'codex'],
+    ['createAgent', 'wt-login-fix', 'fix the login redirect', 'codex', { model: 'gpt-6.3-astra', effort: 'low' }],
   ]);
 
   // In an existing checkout, and a Shared project's lane.

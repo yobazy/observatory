@@ -2748,14 +2748,26 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   align-items: center;
   gap: 8px;
 }
-.moment-actions select {
-  flex: 1;
+.moment-actions select,
+.moment-agent select {
   min-width: 0;
-  margin-right: auto;
   background: var(--night);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   padding: 4px 8px;
+}
+.moment-actions select {
+  flex: 1;
+  margin-right: auto;
+}
+/* The agent and model the task starts on. */
+.moment-agent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.strip-menu.is-over {
+  z-index: 82;
 }
 /* The machine the task runs on, beside its project, when there's another. */
 .moment-actions select:has(+ .moment-machine) {
