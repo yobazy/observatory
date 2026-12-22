@@ -290,6 +290,8 @@ export async function loadPrefs(): Promise<DesktopPrefs> {
 let savedAt = 0;
 /** When a failed save was last said (prefsWrite.ts saveFailedNotice). */
 let failedAt = -Infinity;
+/** A change that failed to save was dropped when the file was read again. */
+let putBack = false;
 /** The file's prefs are in the store: before that, what's there says nothing
  *  about what the file holds. */
 let fileRead = false;
@@ -299,6 +301,8 @@ const unsaved = new Set<string>();
 /** Put what the file holds in the store. */
 function takePrefs(prefs: DesktopPrefs) {
   fileRead = true;
+  // What didn't reach the file goes back to what the file holds.
+  if (unsaved.size) putBack = true;
   unsaved.clear();
   setState({ prefs });
 }
@@ -334,6 +338,7 @@ export async function savePrefs(prefs: DesktopPrefs): Promise<void> {
     keys.forEach((k) => unsaved.delete(k));
   } catch (e) {
     keys.forEach((k) => unsaved.add(k));
+    putBack = false;
     // Settings' rows don't wait for the write (a switch flips at once), so say it
     // here, while Settings is what you're looking at: the app saves prefs of its
     // own too, and those say what they need to themselves.
@@ -346,8 +351,9 @@ export async function savePrefs(prefs: DesktopPrefs): Promise<void> {
         run: () => {
           // A retry that fails says so too, however soon.
           failedAt = -Infinity;
-          // The file was read again meanwhile (reloadPrefs) and what's here is what it holds.
-          if (!unsaved.size) return flash("That change went back to what was saved. Make it again.", 6000);
+          // Nothing left to send: a later save took it along, or the file was
+          // read again meanwhile (reloadPrefs) and the change went with that.
+          if (!unsaved.size) return flash(putBack ? "That change went back to what was saved. Make it again." : "Saved.", putBack ? 6000 : undefined);
           void savePrefs(getState().prefs).then(
             () => flash("Saved."),
             () => {},

@@ -132,19 +132,20 @@ export async function readLevels(): Promise<void> {
         noteRead(machine, true);
         for (const p of projects) {
           // Set from here since this read began: what it has is the older level.
-          if ((wroteAt.get(p.id) ?? 0) > before) continue;
-          note(p.id, levelThere(settings, prefs, p.repo_path));
+          const older = () => (wroteAt.get(p.id) ?? 0) > before;
+          if (!older()) note(p.id, levelThere(settings, prefs, p.repo_path));
           const card = cardFor(p.id);
           const step = leadDecidesStep(card, entryIn(settings, p.repo_path).lead_decides, alive);
           if (card && step && "patch" in step) patchCard(p.id, { leadDecides: step.patch }, card);
           else if (card && step && "write" in step) await setLeadDecides(p, step.write, card);
           const level = () => cardLevel(cardFor(p.id), getState().prefs.permissionsDefault, levelThere(settings, prefs, p.repo_path));
-          if (!level()) continue;
+          if (older() || !level()) continue;
           // With no card yet, one drafted from its files as its page would: a
           // blank one would count as saved, with its checks turned off.
           const base = cardFor(p.id) ?? (await readCardSources(p.repo_path).then(draftCard, () => null));
           const now = level();
-          if (base && now) patchCard(p.id, { permissions: now }, base);
+          // Again: a pick may have landed while its files were read.
+          if (base && now && !older()) patchCard(p.id, { permissions: now }, base);
         }
       } catch {
         // Out of reach, or an older serve.
