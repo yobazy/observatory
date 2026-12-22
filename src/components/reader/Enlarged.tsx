@@ -25,20 +25,17 @@ async function galleryFiles(all: string[], from: string, root: string): Promise<
 }
 
 interface Opened {
+  /** The one clicked last. */
   file: PreviewFile;
   /** The pictures it steps through when the thread's don't have it. */
   near: string[];
-  /** The one clicked, to grow from and to go back to. */
+  /** Its button: where it grows from, and goes back to. */
   thumb: HTMLElement;
-  /** Which opening this is: each starts at its own picture. */
-  key: number;
 }
 
-let openings = 0;
-
 /** For whatever shows a reply's pictures: `open` on a click, `big` where the
- *  enlarged one goes, and `at`, the path enlarged. A click on that one again
- *  puts it back. */
+ *  enlarged one goes, and `at`, the path enlarged. With one enlarged, a click
+ *  on another flips to it, and on the same one puts it back. */
 export function useEnlarged(from: string): { open: (file: PreviewFile, near: string[], e: MouseEvent<HTMLElement>) => void; big: ReactNode; at: string | null } {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [at, setAt] = useState<string | null>(null);
@@ -49,9 +46,9 @@ export function useEnlarged(from: string): { open: (file: PreviewFile, near: str
   const open = (file: PreviewFile, near: string[], e: MouseEvent<HTMLElement>) => {
     if (at === file.path) return close();
     setAt(file.path);
-    setOpened({ file, near, thumb: e.currentTarget, key: ++openings });
+    setOpened({ file, near, thumb: e.currentTarget });
   };
-  const big = opened && <Enlarged key={opened.key} file={opened.file} near={opened.near} thumb={opened.thumb} from={from} onAt={setAt} onClose={close} />;
+  const big = opened && <Enlarged opened={opened} path={at ?? opened.file.path} from={from} onAt={setAt} onClose={close} />;
   return { open, big, at };
 }
 
@@ -69,12 +66,12 @@ function growFrom(el: HTMLElement, was: DOMRect, kind: "view" | "exit") {
   );
 }
 
-function Enlarged({ file: first, near, thumb, from, onAt, onClose }: Omit<Opened, "key"> & { from: string; onAt: (path: string) => void; onClose: () => void }) {
+function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path: string; from: string; onAt: (path: string) => void; onClose: () => void }) {
+  const { file: clicked, near, thumb } = opened;
   const { gallery = [], root } = useContext(Where);
-  const [files, setFiles] = useState<PreviewFile[]>([first]);
-  const [path, setPath] = useState(first.path);
-  const at = Math.max(0, files.findIndex((f) => f.path === path));
-  const file = { ...files[at], from };
+  const [files, setFiles] = useState<PreviewFile[]>([clicked]);
+  const at = files.findIndex((f) => f.path === path);
+  const file = { ...(files[at] ?? clicked), from };
   const [rev] = useRev(file);
   const [picked, setPicked] = useState<{ target: Target; spot: Spot } | null>(null);
   const hold = useRef<HTMLDivElement>(null);
@@ -88,7 +85,7 @@ function Enlarged({ file: first, near, thumb, from, onAt, onClose }: Omit<Opened
     const ready = (all: string[]) =>
       galleryFiles(all, from, root).then((found) => {
         if (!live) return true;
-        const has = found.some((f) => f.path === first.path);
+        const has = found.some((f) => f.path === clicked.path);
         if (has) setFiles(found);
         return has;
       });
@@ -138,6 +135,18 @@ function Enlarged({ file: first, near, thumb, from, onAt, onClose }: Omit<Opened
     if (frame.current?.contains(document.activeElement)) frame.current.scrollIntoView({ block: "nearest" });
   }, [fit]);
 
+  // Another one clicked: straight to it, at its size, with the keys here.
+  const shown = useRef(opened);
+  useLayoutEffect(() => {
+    if (shown.current === opened) return;
+    shown.current = opened;
+    natural.current = sizeOf(thumb);
+    setPicked(null);
+    measure();
+    frame.current?.focus({ preventScroll: true });
+    frame.current?.scrollIntoView({ block: "nearest" });
+  }, [opened, measure]);
+
   const close = () => {
     const big = frame.current?.getBoundingClientRect();
     onClose();
@@ -152,10 +161,9 @@ function Enlarged({ file: first, near, thumb, from, onAt, onClose }: Omit<Opened
   const step = (by: number) => {
     const next = files[(at + by + files.length) % files.length];
     setPicked(null);
-    setPath(next.path);
     onAt(next.path);
   };
-  const many = files.length > 1;
+  const many = at >= 0 && files.length > 1;
   return (
     <div ref={hold} className="rd-big-at">
       <section
