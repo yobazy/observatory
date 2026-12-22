@@ -73,23 +73,6 @@ export function useRunOn(state: State, project: Project | undefined, initialWork
   return { choices, machine, pick, wanted: fallback.wanted, chosen, runProject, worktrees, cantRun, remember };
 }
 
-/** Another machine's nebula settings, for the agents that are on there
- *  (harnesses.ts `settingsThere`); null for this one, and until they're read. */
-export function useSettingsOn(machine: string | null): Record<string, unknown> | null {
-  const [read, setRead] = useState<{ machine: string; settings: Record<string, unknown> } | null>(null);
-  const up = useAppState().hubs[machine ?? ""]?.state === "connected";
-  useEffect(() => {
-    if (!machine || !up) return;
-    let on = true;
-    invokeOn<Record<string, unknown>>(machine, "read_settings")
-      .then((settings) => on && setRead({ machine, settings }))
-      // Out of reach, or an older serve: this machine's agents are offered.
-      .catch(() => {});
-    return () => void (on = false);
-  }, [machine, up]);
-  return read && read.machine === machine ? read.settings : null;
-}
-
 /** A machine that can't take a task now: a word for its button, and the
  *  sentence for the line under the picker. */
 function offlineText(name: string, link: HubLink | undefined, h: Health | undefined): { word: string; line: string } {
