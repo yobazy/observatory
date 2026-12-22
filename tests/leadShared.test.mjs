@@ -1,0 +1,122 @@
+// What limits a lead, shared by whoever acts for it (leadShared.ts), and which
+// project cards a machine's serve goes by (leadHand.ts).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { claimLater, EMPTY_SHARED, laterDone, laterDue, merge, parseShared, QUEUED_MS, taskAt } from '../src/nebula/leadShared.ts';
+import { handWords, leadsFrom, mayAct, noteLeads, wordsWaiting } from '../src/nebula/leadHand.ts';
+
+const NOW = 1_800_000_000_000;
+const task = (over = {}) => ({ leadId: 'L', projectId: 'p', batchId: 'b', taskId: 't', branch: 'fix', at: NOW, mod: NOW, host: 'mac', ...over });
+const shared = (over = {}) => ({ ...EMPTY_SHARED, ...over });
+
+test('merging is the same either way round, and doing it again changes nothing', () => {
+  const a = shared({ tasks: [task({ agentId: 'a1', told: true })], nudges: [{ leadId: 'L', agentId: 'a1', at: NOW }], did: [{ at: NOW, line: 'x', by: 'pc' }], copies: ['one'] });
+  const b = shared({ tasks: [task({ mod: NOW + 5, report: { what: 'done', at: 3 } }), task({ taskId: 't2' })], nudges: [{ leadId: 'L', agentId: 'a1', at: NOW + 1 }], did: [{ at: NOW + 1, line: 'y', by: 'Mac' }], copies: ['two'] });
+  const ab = merge(a, b, NOW);
+  assert.deepEqual(ab, merge(b, a, NOW));
+  assert.deepEqual(merge(ab, a, NOW), ab);
+  assert.deepEqual(merge(ab, b, NOW), ab);
+  assert.equal(ab.nudges.length, 2);
+  const t = ab.tasks.find((x) => x.taskId === 't');
+  assert.deepEqual([t.agentId, t.told, t.report.what], ['a1', true, 'done']);
+});
+
+test('a later change wins, but what has happened to a task never un-happens', () => {
+  const asked = task({ mod: NOW, asked: { question: 'which?', at: NOW } });
+  const answered = task({ mod: NOW + 10 });
+  assert.equal(merge(shared({ tasks: [answered] }), shared({ tasks: [asked] }), NOW).tasks[0].asked, undefined);
+  const closed = task({ mod: NOW, closed: true, escalated: 'lost', agentId: 'a1' });
+  const [t] = merge(shared({ tasks: [closed] }), shared({ tasks: [answered] }), NOW).tasks;
+  assert.deepEqual([t.closed, t.escalated, t.agentId], [true, 'lost', 'a1']);
+});
+
+test('a nudge from within the hour is never dropped to make room, and a broken record is an empty one', () => {
+  const many = Array.from({ length: 400 }, (_, i) => ({ leadId: 'L', agentId: `a${i}`, at: NOW - i }));
+  assert.equal(merge(shared({ nudges: many }), EMPTY_SHARED, NOW).nudges.length, 400);
+  const old = { leadId: 'L', agentId: 'a', at: NOW - 3 * 24 * 3_600_000 };
+  assert.equal(merge(shared({ nudges: [old] }), EMPTY_SHARED, NOW).nudges.length, 0);
+  for (const raw of [null, 'x', [], { tasks: 3, nudges: [null, { at: 'z' }], later: [{}] }]) assert.deepEqual(parseShared(raw), EMPTY_SHARED);
+});
+
+test("a task in another copy's line counts against the cap, until it's plain that copy won't start it", () => {
+  assert.equal(taskAt(task(), NOW + 1_000).state, 'pending');
+  assert.equal(taskAt(task(), NOW + QUEUED_MS + 1).state, 'failed');
+  assert.deepEqual(taskAt(task({ agentId: 'a1', told: true, mod: NOW + 9 }), NOW + 10), { state: 'launched', agentId: 'a1', launchedAt: NOW + 9 });
+  assert.equal(taskAt(task({ told: true }), NOW).state, 'failed');
+});
+
+test('a line left for the Mac is claimed by one copy, once, and one that died with it is told of', () => {
+  const later = { id: 'L|1@5|RELEASE v2', kind: 'mac', leadId: 'L', projectId: 'p', action: { kind: 'release', branch: 'v2', brief: 'b' }, n: 1, at: 5, noted: NOW };
+  const r = shared({ later: [later] });
+  assert.deepEqual(laterDue(r, NOW).fresh.map((x) => x.id), [later.id]);
+  const one = claimLater(r, later.id, 'mac', NOW);
+  assert.equal(claimLater(one, later.id, 'dev', NOW), null);
+  // A copy that hasn't heard yet can't bring it back.
+  const both = merge(one, r, NOW);
+  assert.deepEqual([laterDue(both, NOW).fresh, laterDue(both, NOW).cut], [[], []]);
+  assert.deepEqual(laterDue(both, NOW + 6 * 60_000).cut.map((x) => x.id), [later.id]);
+  const done = laterDone(both, later.id, NOW);
+  assert.deepEqual([laterDue(done, NOW + 6 * 60_000).cut, claimLater(merge(done, one, NOW), later.id, 'dev', NOW)], [[], null]);
+});
+
+// ---- the cards the apps send ----
+
+const card = (level, agentId = 'L', over = {}) => ({ description: '', lead: { agentId, model: '', notes: '', level }, ...over });
+const agents = { L: { archived: false }, L2: { archived: false }, old: { archived: true } };
+const levels = (notes) => Object.fromEntries(Object.entries(leadsFrom(notes, agents)).map(([p, x]) => [p, x.card.lead.level]));
+
+test('of what several apps say of a lead, the last change wins; with none known, the lower level', () => {
+  const note = (client, level, at, agentId) => ({ client, at: NOW, leads: [{ projectId: 'p', at, card: card(level, agentId) }] });
+  assert.deepEqual(levels([note('live', 4, 0), note('mac', 2, NOW)]), { p: 2 });
+  assert.deepEqual(levels([note('live', 4, NOW), note('mac', 2, 5)]), { p: 4 });
+  assert.deepEqual(levels([note('live', 4, 0), note('mac', 2, 0)]), { p: 2 });
+  // One that knows only a lead that's gone says nothing of this one.
+  assert.deepEqual(levels([note('live', 4, NOW, 'old'), note('mac', 2, 0)]), { p: 2 });
+});
+
+test('a lead taken off its project is off, whatever an app that missed it says', () => {
+  const on = { client: 'live', at: NOW, leads: [{ projectId: 'p', at: 0, card: card(4) }] };
+  const off = { client: 'mac', at: NOW, leads: [{ projectId: 'p', at: NOW, gone: 'L' }] };
+  assert.deepEqual(levels([on, off]), {});
+  // And a new one started since is on.
+  const next = { client: 'live', at: NOW, leads: [{ projectId: 'p', at: NOW + 5, card: card(3, 'L2') }] };
+  assert.deepEqual(levels([next, off]), { p: 3 });
+});
+
+test('what an app sends keeps the time each lead last changed, and says one is gone', () => {
+  const first = noteLeads({ p: card(4) }, {}, NOW);
+  assert.equal(first.leads[0].at, 0);
+  const same = noteLeads({ p: card(4) }, first.known, NOW + 1);
+  assert.equal(same.leads[0].at, 0);
+  const lower = noteLeads({ p: card(2) }, same.known, NOW + 2);
+  assert.equal(lower.leads[0].at, NOW + 2);
+  const gone = noteLeads({ p: { description: '' } }, lower.known, NOW + 3);
+  assert.deepEqual(gone.leads, [{ projectId: 'p', at: NOW + 3, gone: 'L' }]);
+  assert.deepEqual(noteLeads({ p: { description: '' } }, gone.known, NOW + 9).leads, gone.leads);
+});
+
+test('words of yours waiting in an app hold the lead, for a day after that app was last heard from', () => {
+  const n = [{ client: 'mac', at: NOW, leads: [], words: ['L'] }];
+  assert.equal(wordsWaiting(n, 'L', NOW + 3_600_000), true);
+  assert.equal(wordsWaiting(n, 'L2', NOW), false);
+  assert.equal(wordsWaiting(n, 'L', NOW + 25 * 3_600_000), false);
+});
+
+test('the serve is left to act only while it is on, running and knows the lead', () => {
+  const hand = { name: 'pc', on: true, running: true, leads: ['L'], since: 1, seen: NOW, why: null };
+  assert.equal(mayAct(hand, 'L'), true);
+  for (const [over, id] of [[{ on: false }, 'L'], [{ running: false }, 'L'], [{ leads: [] }, 'L'], [{}, 'L2']]) assert.equal(mayAct({ ...hand, ...over }, id), false);
+  assert.equal(mayAct(null, 'L'), false);
+});
+
+test('the desk says who acts, and plainly when nothing can, and since when', () => {
+  const hand = { name: 'pc', on: true, running: true, leads: ['L'], since: 1, seen: NOW, why: null };
+  const at = (ms) => `T${ms}`;
+  const say = (o) => handWords({ leadId: 'L', here: 'This Mac', machine: 'pc', reach: true, mine: false, hand, holder: null, waits: false, ...o }, NOW, at);
+  assert.deepEqual(say({}), { text: "pc carries out this lead's instructions, with your Mac asleep too", trouble: false });
+  assert.deepEqual(say({ hand: { ...hand, on: false }, mine: true }), { text: "This Mac carries out this lead's instructions, only while Observatory is open here", trouble: false });
+  assert.match(say({ hand: { ...hand, running: false, seen: 5, why: 'Node is missing there' }, holder: { copy: 'x', at: NOW - 3_600_000 } }).text, /^Nothing is carrying out this lead's instructions since T1799996400000: Node is missing there/);
+  assert.equal(say({ hand: { ...hand, running: false } }).trouble, true);
+  assert.match(say({ reach: false, hand: { ...hand, seen: 7 } }).text, /^pc can't be reached since T7/);
+  assert.match(say({ waits: true }).text, /a message of yours/i);
+});

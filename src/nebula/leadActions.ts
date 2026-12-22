@@ -405,6 +405,8 @@ export interface LeadTask {
   readAt?: number;
   /** Its open ASK LEAD question, until the lead answers. */
   asked?: { question: string; at: number };
+  /** When this last changed (ms), for two copies' word on it (leadShared.ts). */
+  mod?: number;
 }
 
 // ---- what's kept ----
