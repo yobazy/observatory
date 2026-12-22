@@ -2,6 +2,7 @@
 // file is, the name it goes up under, how big is too big, and a message's
 // text with the files it carries left out of its bubble (they show as
 // pictures under it). Pure, so its tests run under Node.
+import { withoutAdded } from "@shared/nebula/addedLines";
 import { picturesIn, VIDEO, withoutToken } from "@shared/nebula/drafts";
 
 export type MediaKind = "image" | "video";
@@ -74,9 +75,9 @@ export function mediaIn(text: string): { path: string; token: string; kind: Medi
 }
 
 /** What a message's bubble says: its words without the pictures and videos
- *  it carries, which show under it. */
+ *  it carries, which show under it, or the lines the app added. */
 export function wordsOf(text: string): string {
-  let out = text;
+  let out = withoutAdded(text);
   for (const m of mediaIn(text)) out = withoutToken(out, m.token);
   return out.trim();
 }

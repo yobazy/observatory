@@ -3,6 +3,7 @@
 // shared Go to ranks them (`@shared/nebula/goTo`), in the sheet's sections;
 // and, in a thread, the next thread that waits on you. Pure, so the tests
 // run it over fixtures; the sheet and the thread's header draw it.
+import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { nextWaiting, rank, type GoToItem } from "@shared/nebula/goTo";
 import { isAssistant } from "@shared/nebula/assistant";
 import { byState, type Task } from "@shared/nebula/taskStates";
@@ -63,7 +64,7 @@ export function goToRows(tasks: readonly (Task & { item?: { members: readonly { 
       machine: t.hostName,
       recentAt,
       // Found by its review's name too (S161).
-      extra: [project, branch, prompt ? firstLine(prompt) : null, ...(t.item?.members.map((m) => m.name).filter((n) => n !== t.agent.name) ?? [])].filter((x): x is string => !!x),
+      extra: [project, branch, prompt ? firstLine(withoutAddedLine(prompt)) : null, ...(t.item?.members.map((m) => m.name).filter((n) => n !== t.agent.name) ?? [])].filter((x): x is string => !!x),
       detail: [project, branch].filter(Boolean).join(" · "),
       status: t.agent.status,
       hostId: t.hostId,

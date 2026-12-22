@@ -10,6 +10,7 @@ import { findQuestion, lastRows, readScreen } from "../nebula/screen";
 import { useSessionCosts } from "../nebula/budget";
 import { money, sessionKey } from "../nebula/usage";
 import { useThreadIndex } from "../nebula/threadIndex";
+import { withoutAddedLine } from "../nebula/addedLines";
 import { homeShort, startedAt } from "../nebula/rowLine";
 import { noteOf } from "../nebula/branchNotes";
 import "./branchNote.css";
@@ -199,7 +200,7 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
       {last && (
         <p className="preview-prompt">
           <span className="preview-label">{prompts.length > 1 ? `Latest of ${prompts.length} prompts` : "Prompt"}</span>
-          {last.text}
+          {withoutAddedLine(last.text)}
         </p>
       )}
       {question ? (
