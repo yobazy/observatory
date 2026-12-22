@@ -75,6 +75,13 @@ export function movedTo(home: Home, statuses: Readonly<Record<string, AssistantS
   return on.length === 1 ? { machine: on[0] } : on.length || at.home ? null : "off";
 }
 
+/** Whether a move the app quit during is still to finish: nothing runs one,
+ *  and both ends have said so. One the old home still runs never started. */
+export function unfinished(move: { from: Home; to: Home }, statuses: Readonly<Record<string, AssistantStatus | null>>): boolean {
+  const ends = [move.from, move.to].flatMap((h) => (typeof h === "object" ? [h.machine] : []));
+  return move.to !== "off" && ends.every((m) => statuses[m]) && !Object.values(statuses).some((s) => s?.on);
+}
+
 /** Those of `left` that do still run one while its home does too: to be told again. */
 export const stillOn = (left: readonly string[], home: string | null, statuses: Readonly<Record<string, AssistantStatus | null>>) =>
   left.filter((m) => m !== home && statuses[m]?.on && (home === null || statuses[home]?.on));

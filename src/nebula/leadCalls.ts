@@ -19,7 +19,7 @@ import { isAssistant } from "./assistant";
 import { ASSISTANT_NAME, assistantWhere } from "./assistantHere";
 import { putAwayIn } from "./putAway";
 import { sendsNow } from "./talkSends";
-import { notLanded, openCount, replyIn, withSends } from "./topTalk";
+import { notLanded, openCount, openQuestion, replyIn, withSends } from "./topTalk";
 import { openAsks } from "./leadOpenAsks";
 import { leadTerminalKept } from "./projectChat";
 import { getState, listedProject, setState, subscribe, useAppState, type State } from "./store";
@@ -50,7 +50,7 @@ export function noteReply(agentId: string, reply: LeadReply | null) {
   // it last said to you stays its latest.
   if (reply && isVerdict(reply.text)) return;
   const was = replies[agentId];
-  if (was === reply || (was && reply && was.n === reply.n && was.text === reply.text && (reply.toYou === undefined || was.toYou === reply.toYou) && was.open === reply.open)) return;
+  if (was === reply || (was && reply && was.n === reply.n && was.text === reply.text && (reply.toYou === undefined || was.toYou === reply.toYou) && was.open === reply.open && JSON.stringify(was.question) === JSON.stringify(reply.question))) return;
   replies = { ...replies, [agentId]: reply };
   notify();
 }
@@ -147,7 +147,9 @@ async function readReply(a: Agent, current: () => boolean): Promise<LeadReply | 
   if (!chat) noteDesk(a.id, t?.entries);
   // A chat's is what it last said to you, not to another thread that asked.
   const said = chat && t ? replyIn(t.entries) : null;
-  const reply = chat ? said && { n: said.n, text: said.text, at: said.at, open: openCount(withSends(t!.entries, [...notLanded(sendsNow(chatThread(a)), t!.entries), ...(s.queue[a.id] ?? [])].map((q) => q.text)), putAwayIn(chatThread(a))) } : lastReply(t?.entries);
+  const answered = chat && t ? withSends(t.entries, [...notLanded(sendsNow(chatThread(a)), t.entries), ...(s.queue[a.id] ?? [])].map((q) => q.text)) : [];
+  const away = putAwayIn(chatThread(a));
+  const reply = chat ? said && { n: said.n, text: said.text, at: said.at, open: openCount(answered, away), question: openQuestion(answered, away) } : lastReply(t?.entries);
   const before = reply && [...(t?.entries ?? [])].reverse().find((e) => e.kind === "you" && e.n < reply.n);
   return reply && { ...reply, toYou: !!before && before.n > 0 && !!splitHeld(before.text).words.trim() && !askedByThread(before.text) };
 }

@@ -20,9 +20,10 @@ import { withoutActions } from "../nebula/leadActions";
 import { ASSISTANT_PET, petOf } from "../nebula/leadChat";
 import { boardNow, openThread } from "../nebula/miniBoardBridge";
 import type { BoardCard, Lane } from "../nebula/miniBoard";
-import { answeredBy, openIn, picksFor, talkingWith, type Asked } from "../nebula/petAsks";
+import { answeredBy, openIn, pickIn, picksFor, talkingWith, type Asked } from "../nebula/petAsks";
 import { chatPreview } from "../nebula/projectChat";
 import { assistantAgent, quickTargets, TOP_LEAD, topLeadAgent, type QuickApp } from "../nebula/quickEntryBridge";
+import { readCard } from "../nebula/replycard";
 import { useReducedMotion } from "../nebula/reducedMotion";
 import type { Picked } from "../nebula/startModel";
 import { openSettings, useAppState } from "../nebula/store";
@@ -46,6 +47,9 @@ const DRAG = 6;
 const SIDE_KEY = "observatory.cornerPet.side";
 const DRAFT_KEY = "observatory.cornerPet.draft";
 /** Where the draft goes and on what, when picked by hand. */
+/** The assistant's question, for when its machine is away, and the one put away. */
+const QUESTION_KEY = "observatory.cornerPet.question";
+const HIDDEN_KEY = "observatory.cornerPet.hidden";
 const PICKED_KEY = "observatory.cornerPet.picked";
 interface ByHand {
   target: PetTarget | null;
@@ -81,18 +85,32 @@ function keptPick(): ByHand {
   }
 }
 
-/** What a thread last said, as an answer here, while it asks you something. */
+/** What a thread asks you, as an answer here, until it's answered. */
 function useQuestion(agentId: string | undefined, asks: readonly Asked[]): Asked | null {
   const reply = useLeadReply(agentId ?? "");
   return useMemo(() => {
-    if (!agentId || !reply?.open) return null;
-    const answer = withoutActions(reply.text).trim();
-    const at = reply.at * 1000;
+    const asked = reply?.question;
+    if (!agentId || !asked) return null;
+    const answer = withoutActions(asked.text).trim();
+    const at = asked.at * 1000;
     // Up here already, or answered from here since.
-    if (asks.some((a) => a.agentId === agentId && (a.answer === answer || a.at > at))) return null;
-    const q: Asked = { agentId, text: "Asks you", at, after: -1, answer, answeredAt: at, seen: true };
+    if (asks.some((a) => a.agentId === agentId && (a.answer === answer || a.to === answer))) return null;
+    const given = Object.fromEntries(readCard(answer).asks.flatMap((a) => (asked.open.includes(a.n) ? [] : [[a.n, "-"]])));
+    const q: Asked = { agentId, text: "Asks you", at, after: -1, answer, answeredAt: at, seen: true, given };
     return openIn(q).length ? q : null;
   }, [agentId, reply, asks]);
+}
+
+const nameOf = (a: Asked) => `${a.agentId}:${a.at}`;
+
+/** The assistant's question as last seen, while `machine` can't be reached. */
+function keptQuestion(machine: string, asks: readonly Asked[]): Asked | null {
+  try {
+    const q = JSON.parse(kept(QUESTION_KEY) || "null") as Asked | null;
+    return q?.answer && q.machine === machine && !asks.some((a) => a.answer === q.answer || a.to === q.answer) ? q : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Its lanes, in the line they fold to. */
@@ -175,12 +193,21 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
   // "1 A, 2 B" answers what's up here, however long ago that came.
   const answers = assistantAgent();
   const lead = topLeadAgent();
-  const [hidden, setHidden] = useState(0);
-  const question = useQuestion(answers && answers.agent.id !== lead?.id ? answers.agent.id : undefined, asks);
+  const [hidden, setHidden] = useState(() => kept(HIDDEN_KEY));
+  const live = useQuestion(answers && answers.agent.id !== lead?.id ? answers.agent.id : undefined, asks);
+  const askedNow = live && { ...live, machine: state.machineOf[live.agentId] ?? null };
+  const question = askedNow ?? (targets.away ? keptQuestion(targets.away, asks) : null);
+  const nowKey = askedNow ? JSON.stringify(askedNow) : answers ? "" : null;
+  useEffect(() => {
+    if (nowKey !== null) keep(QUESTION_KEY, nowKey);
+  }, [nowKey]);
   const leads = useQuestion(lead?.id, asks);
-  const shownAsks = question && question.at !== hidden ? [question, ...asks] : asks;
-  const answering = answeredBy(shownAsks, text) ?? (question ? null : leads && answeredBy([leads], text));
-  const asking = question ? "assistant" : leads ? "lead" : null;
+  const own = question && nameOf(question) !== hidden ? [question, ...asks] : asks;
+  // The top lead's shows as you answer it, so it's never answered unseen; not while something here is open.
+  const leadShown = !!leads && !own.some((a) => openIn(a).length) && !!answeredBy([leads], text);
+  const shownAsks = leadShown ? [leads, ...own] : own;
+  const answering = answeredBy(shownAsks, text);
+  const asking = question && own.includes(question) ? "assistant" : leadShown ? "lead" : null;
   const from = answering?.agentId ?? talkingWith(asks);
   const talking = !from ? null : from === state.prefs.topLead?.agentId ? "lead" : "assistant";
   const [target, setTarget] = useState<PetTarget | null>(() => keptPick().target);
@@ -238,7 +265,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
 
   // `on`: picks on an answer here, for the thread that gave it.
   const send = async (picked?: { asked: Asked; picks: string; about: string }) => {
-    const on = picked ?? (answering && (route.to === "assistant" || route.to === "lead") ? { asked: answering, picks: text.trim(), about: text.trim() } : undefined);
+    const on = picked ?? (answering && (route.to === "assistant" || route.to === "lead") ? { asked: answering, picks: pickIn(answering, text) ?? text.trim(), about: text.trim() } : undefined);
     const to = route;
     if (busy || (!on && (to.to === "nothing" || to.to === "away" || to.to === "nobody"))) return;
     setBusy(true);
@@ -315,7 +342,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
       {shownAsks.length > 0 && (
         <div className="cpet-talks" ref={talks}>
           {shownAsks.map((a) => (
-            <PetTalk key={a.at} asked={a} lead={a.agentId === state.prefs.topLead?.agentId} busy={busy} onAnswer={(picks, about) => void send({ asked: a, picks, about })} onOpen={onClose} onDrop={() => (a === question ? setHidden(a.at) : onDrop(a.at))} />
+            <PetTalk key={a.at} asked={a} lead={a.agentId === state.prefs.topLead?.agentId} busy={busy} onAnswer={(picks, about) => void send({ asked: a, picks, about })} onOpen={onClose} onDrop={() => (a === question ? (setHidden(nameOf(a)), keep(HIDDEN_KEY, nameOf(a))) : a === leads ? type("") : onDrop(a.at))} />
           ))}
         </div>
       )}
@@ -331,7 +358,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
           rows={2}
           value={text}
           readOnly={busy}
-          placeholder={talking ? "Say something back, or an idea or a task" : "An idea, a task, or a question"}
+          placeholder={talking ? "Say something back, or pick where it goes" : "An idea, a task, or a question"}
           aria-label="Tell your pet"
           aria-describedby="cpet-line"
           onChange={(e) => type(e.target.value)}

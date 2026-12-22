@@ -15,7 +15,10 @@ import { sayToLead } from "../nebula/leadDeskActions";
 import { openLeadChat } from "../nebula/leadCalls";
 import { paletteAsk } from "../nebula/paletteAsk";
 import { assistantAgent, TOP_LEAD, topLeadAgent } from "../nebula/quickEntryBridge";
-import { flash, getState } from "../nebula/store";
+import { assistantWhere } from "../nebula/assistantHere";
+import { retryHub } from "../nebula/hubs";
+import { notHere } from "../nebula/reach";
+import { flash, getState, openSettings } from "../nebula/store";
 import { doDeps } from "./doActions";
 import type { PaletteContext } from "./Palette";
 import type { Item } from "./paletteRows";
@@ -58,7 +61,13 @@ function askRow(q: string): Item | null {
   const helper = assistantAgent();
   const agent = said.who === "lead" ? topLeadAgent() : helper?.name === TOP_LEAD ? null : helper?.agent;
   const name = said.who === "lead" ? "the top lead" : "the assistant";
-  if (!agent) return mutedRow(said.who === "lead" ? "The top lead isn't running" : "The assistant can't be reached, or is off");
+  if (!agent) {
+    const at = assistantWhere();
+    const away = said.who === "assistant" && at.state === "away" ? at.machine : null;
+    if (away) return { id: "do:ask", group: "Do", label: `${notHere(away, getState().hubs[away])} Check again`, meta: "Command", run: () => retryHub(away) };
+    const lead = said.who === "lead";
+    return { id: "do:ask", group: "Do", label: lead ? "The top lead isn't running. Start it in Settings" : "The assistant isn't running. Open its settings", meta: "Command", run: () => openSettings(lead ? { tab: "Leads", row: "top-lead" } : { tab: "Assistant", row: "assistant-home" }) };
+  }
   const open = () => openLeadChat(agent.id);
   if (!said.ask) return { id: "do:ask", group: "Do", label: `Open ${name}'s chat`, meta: "Command", run: open };
   const words = said.ask;

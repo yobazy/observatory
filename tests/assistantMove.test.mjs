@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { movedTo, moveAssistant, stillOn } from '../src/nebula/assistantMove.ts';
+import { movedTo, moveAssistant, stillOn, unfinished } from '../src/nebula/assistantMove.ts';
 import { assistantLine } from '../src/nebula/assistantStatus.ts';
 
 const pc = { machine: 'pc' };
@@ -112,4 +112,13 @@ test("an old home that's there but won't stop keeps it: the new one never starts
     assert.deepEqual(await moveAssistant(pc, to, deps), { ok: false, left: [], lost: null });
     assert.deepEqual([w.most(), w.kept], [1, { pc: true, mini: false, here: false }]);
   }
+});
+
+test('a move the app quit during is finished only once nothing runs it', () => {
+  const s = (on) => ({ on, kept: on, agentId: null, why: null, home: null });
+  assert.equal(unfinished({ from: pc, to: mini }, { pc: s(false), mini: s(false) }), true);
+  assert.equal(unfinished({ from: pc, to: mini }, { pc: s(true), mini: s(false) }), false);
+  assert.equal(unfinished({ from: pc, to: mini }, { mini: s(false) }), false);
+  assert.equal(unfinished({ from: pc, to: 'here' }, { pc: s(false) }), true);
+  assert.equal(unfinished({ from: pc, to: 'off' }, { pc: s(false) }), false);
 });

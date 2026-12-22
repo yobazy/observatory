@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isQuestion, petLine, petMood, petRoute, saidLaunch } from '../src/nebula/cornerPet.ts';
 import { paletteAsk } from '../src/nebula/paletteAsk.ts';
-import { answeredBy, answerTo, openIn, picksFor, readAsks, talkingWith, withAsk } from '../src/nebula/petAsks.ts';
+import { answeredBy, answerTo, openIn, pickIn, picksFor, readAsks, talkingWith, withAsk } from '../src/nebula/petAsks.ts';
 
 const CODEX = [
   { slug: 'gpt-6.3-astra', efforts: ['low', 'medium', 'high', 'ultra'] },
@@ -218,4 +218,15 @@ test('the assistant and the top lead are known by name in the palette', () => {
   assert.deepEqual(paletteAsk("Ask the assistant what's failing"), { who: 'assistant', ask: "what's failing" });
   assert.deepEqual(paletteAsk('tell the top lead to ship it'), { who: 'lead', ask: 'ship it' });
   for (const text of ['open assistant settings', 'open storefront', 'ask']) assert.equal(paletteAsk(text), null, text);
+});
+
+test("an option's own words answer the one decision left, and a named project starts there", () => {
+  const one = { answer: 'Ready.\n\n**Needs you**\n\n1. Say yes to the cart edit?  A Yes · B Open it first' };
+  for (const [text, want] of [['yes', '1 A'], ['Yes please.', '1 A'], ['open it', '1 B'], ['1 B', '1 B'], ['no', null], ['yes but why', null]]) assert.equal(pickIn(one, text), want, text);
+  const two = { answer: 'Two.\n\n**Needs you**\n\n1. Ship?  A Yes · B No\n2. Tell David?  A Yes · B No' };
+  assert.equal(pickIn(two, 'yes'), null);
+  assert.equal(pickIn({ ...two, given: { 1: 'A' } }, 'yes'), '2 A');
+  const t = targets();
+  for (const text of ['Add a dark mode to storefront', 'storefront: fix the login', 'please fix the footer on storefront', "fix storefront's footer"]) assert.equal(petRoute(text, t, null).id, 'b', text);
+  assert.equal(petRoute('a storefront for my mum', t, null).to, 'idea');
 });

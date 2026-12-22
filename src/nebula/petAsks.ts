@@ -24,6 +24,8 @@ export interface Asked {
   past?: boolean;
   /** Its decisions answered so far, by number. */
   given?: Record<number, string>;
+  /** The answer this one answers. */
+  to?: string;
   /** Its turn ended with nothing found that answers it: the chat has it. */
   missed?: boolean;
   /** The answer was on show in the box. */
@@ -48,10 +50,24 @@ export const talkingWith = (asks: readonly Asked[], now = Date.now()): string | 
 /** The decisions of an answer still to be answered here. */
 export const openIn = (a: Pick<Asked, "answer" | "given" | "past">) => (a.answer && !a.past ? readCard(a.answer).asks.filter((x) => x.options.length && !a.given?.[x.n]) : []);
 
+/** What `text` picks on `a`'s open decisions, as its thread is told: "1 A" as
+ *  you said it, or an option's own words ("yes") when one decision is left. */
+export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string): string | null {
+  const asks = openIn(a);
+  if (Object.keys(typedAnswers({ asks }, text).picks).length) return text.trim();
+  const said = plain(text).replace(/ (?:please|thanks|thank you)$/, "");
+  if (asks.length !== 1 || !said) return null;
+  const options = asks[0].options.map((o) => ({ letter: o.letter, label: plain(o.label) }));
+  const exact = options.filter((o) => o.label === said);
+  const fits = exact.length ? exact : options.filter((o) => o.label.startsWith(`${said} `));
+  return fits.length === 1 ? `${asks[0].n} ${fits[0].letter}` : null;
+}
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}'’ ]+/gu, " ").replace(/\s+/g, " ").trim();
+
 /** The answer here that `text` ("1 A") picks from: the newest whose open
  *  decisions offer it, not only the newest. */
 export const answeredBy = (asks: readonly Asked[], text: string): Asked | null =>
-  [...asks].reverse().find((a) => Object.keys(typedAnswers({ asks: openIn(a) }, text).picks).length) ?? null;
+  [...asks].reverse().find((a) => pickIn(a, text)) ?? null;
 
 /** The asks with a new one, which may be `picks` on the answer `on`: the last
  *  answer stays in view, dimmed, until the new one lands. One still waiting,
@@ -62,7 +78,7 @@ export function withAsk(asks: readonly Asked[], a: Asked, on?: { asked: Asked; p
     .filter((x) => !x.past && x.at !== a.at)
     .map((x) => (on && x.at === on.asked.at ? { ...x, given: { ...x.given, ...typedAnswers({ asks: openIn(x) }, on.picks).picks } } : x));
   const last = kept.filter((x) => x.answer).pop();
-  return [...kept.filter((x) => !x.answer || x === last || openIn(x).length).map((x) => (x.answer && !openIn(x).length ? { ...x, past: true } : x)), a];
+  return [...kept.filter((x) => !x.answer || x === last || openIn(x).length).map((x) => (x.answer && !openIn(x).length ? { ...x, past: true } : x)), on ? { ...a, to: on.asked.answer } : a];
 }
 
 /** Your picks on `asked`'s answer, as its thread should read them: plain while

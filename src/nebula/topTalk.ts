@@ -69,6 +69,24 @@ export function openCount(entries: readonly Said[], away: ReadonlySet<number>, n
   return earlier.reduce((k, o) => k + o.asks.length, 0) + (latest ? choices(latest.text).length : 0) + inWords;
 }
 
+/** The newest reply whose decisions still wait on you, and which of them do:
+ *  what you've talked about since doesn't close it. */
+export function openQuestion(entries: readonly (Said & { at: number })[], away: ReadonlySet<number>, now = Date.now()): Question | null {
+  const talk = talkOf(entries);
+  const last = talk[talk.length - 1];
+  const own = last?.kind === "claude" ? choices(last.text).map((a) => a.n) : [];
+  const before = own.length ? null : standingIn(openDecisions(talk, last?.kind === "claude" ? last.n : -1, true), talk, away, now).pop();
+  const e = entries.find((x) => x.n === (own.length ? last.n : before?.entry));
+  return e ? { text: e.text, at: e.at, open: own.length ? own : before!.asks.map((a) => a.n) } : null;
+}
+export interface Question {
+  text: string;
+  /** Unix seconds. */
+  at: number;
+  /** The decisions of it left to answer. */
+  open: number[];
+}
+
 /** The chat's latest reply to you, as its log has it. */
 export function replyIn<T extends Said>(entries: readonly T[]): T | null {
   const n = talkOf(entries, true).filter((e) => e.kind === "claude").pop()?.n;

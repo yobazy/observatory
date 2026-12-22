@@ -4,7 +4,7 @@
 // move is told when it's back. Settings › Assistant reads the same answers.
 import { useEffect, useSyncExternalStore } from "react";
 import { assistantWhere } from "./assistantHere";
-import { movedTo, moveAssistant, stillOn, type Home } from "./assistantMove";
+import { movedTo, moveAssistant, stillOn, unfinished, type Home } from "./assistantMove";
 import { homeWrite, readAssistantStatus, type AssistantStatus } from "./assistantStatus";
 import { isPreview, request } from "./client";
 import { invokeOn } from "./hubs";
@@ -65,6 +65,24 @@ export function homeNow(): Home {
 
 let moving = false;
 
+/** The move under way, kept so one the app quit during is finished. */
+const MOVE_KEY = "observatory.assistant.move";
+function keepMove(move: { from: Home; to: Home } | null) {
+  try {
+    if (move) localStorage.setItem(MOVE_KEY, JSON.stringify(move));
+    else localStorage.removeItem(MOVE_KEY);
+  } catch {
+    // Known while the app runs.
+  }
+}
+function cutShort(): { from: Home; to: Home } | null {
+  try {
+    return JSON.parse(localStorage.getItem(MOVE_KEY) ?? "null") as { from: Home; to: Home } | null;
+  } catch {
+    return null;
+  }
+}
+
 /** Ask every machine, and follow what they say. */
 export async function refreshAssistant() {
   const up = machines().filter(isUp);
@@ -74,6 +92,15 @@ export async function refreshAssistant() {
   const { prefs } = getState();
   const home = prefs.assistantOn ? null : assistantWhere().machine;
   const at = homeNow();
+  const cut = cutShort();
+  if (cut) {
+    const ends = [cut.from, cut.to].flatMap((h) => (typeof h === "object" ? [h.machine] : []));
+    if (unfinished(cut, statuses)) {
+      know({ statuses });
+      return moveTo("off", cut.to, (h) => (h === "off" ? "off" : h === "here" ? "on this Mac" : `on ${h.machine}`));
+    }
+    if (ends.every((m) => statuses[m]) || prefs.assistantOn) keepMove(null);
+  }
   if (known.lost) {
     const m = known.lost;
     const told = !!statuses[m] && (statuses[m].on || (await tell(m, true, { machine: m }).then(() => true, () => false)));
@@ -90,6 +117,7 @@ export async function refreshAssistant() {
 export async function moveTo(from: Home, to: Home, label: (h: Home) => string) {
   if (moving) return;
   moving = true;
+  keepMove({ from, to });
   try {
     const r = await moveAssistant(from, to, { machines: machines(), up: isUp, tell, save });
     know({ left: r.left, lost: r.lost });
@@ -98,6 +126,7 @@ export async function moveTo(from: Home, to: Home, label: (h: Home) => string) {
     else if (!r.left.length) flash(to === "off" ? "The assistant is off" : `The assistant lives ${label(to)} now`);
   } finally {
     moving = false;
+    keepMove(null);
   }
   await refreshAssistant();
 }

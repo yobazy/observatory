@@ -110,7 +110,7 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
       )}
       {live.map((a) => (
         <div key={a.n} className="cpet-choices" role="group" aria-label={a.text}>
-          <p>{a.text}</p>
+          <p>{choices.length > 1 ? `${a.n}. ` : ""}{a.text}</p>
           {a.options.map((o) => (
             <button key={o.letter} type="button" className={`btn btn-sm${picks[a.n] === o.letter ? " is-on" : ""}`} aria-pressed={live.length > 1 ? picks[a.n] === o.letter : undefined} title={`Answer ${a.n} ${o.letter}`} disabled={busy || !!away || gone} onClick={() => pick(a.n, o.letter)}>
               {o.letter} {o.label}

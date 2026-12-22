@@ -1,7 +1,7 @@
 // Settings › Assistant (S97): where it lives, or Off, and how it's doing
 // there. Each machine's prefs say whether its serve keeps the assistant, so
 // a pick turns it on in one and off in the others, as the phone's does.
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { ASSISTANT_NAME, assistantWhere } from "../nebula/assistantHere";
 import { sameHome, type Home } from "../nebula/assistantMove";
 import { assistantLine, STARTS_HERE } from "../nebula/assistantStatus";
@@ -37,6 +37,7 @@ export function AssistantSettings() {
   const offline = (m: string) => m !== HERE && m !== OFF && !up.includes(m);
   const homeOf = (x: string): Home => (x === OFF ? "off" : x === HERE ? "here" : { machine: x });
   // Asked before its old home is told to stop: here it needs this Mac's server.
+  const group = useRef<HTMLDivElement>(null);
   const [unserved, setUnserved] = useState(false);
   const pick = async (to: string, serve = false) => {
     // The one it's on already, clicked, puts right prefs that say otherwise.
@@ -53,6 +54,8 @@ export function AssistantSettings() {
       }
     }
     await moveTo(homeOf(on), homeOf(to), (h) => (h === "off" ? "off" : h === "here" ? "on this Mac" : `on ${h.machine}`)).finally(() => setBusy(null));
+    // Its button went with the question it answered.
+    if (serve) requestAnimationFrame(() => group.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus());
   };
 
   const away = at.state === "away" ? at.machine : offline(on) ? on : null;
@@ -89,7 +92,7 @@ export function AssistantSettings() {
           </span>
         </div>
         <div className="setting-inline">
-          <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="assistant-home-label" aria-busy={!!busy} onKeyDown={arrows}>
+          <div className="segmented segmented-sm" ref={group} role="radiogroup" aria-labelledby="assistant-home-label" aria-busy={!!busy} onKeyDown={arrows}>
             {[...machines, HERE, OFF].map((m) => (
               <button key={m} type="button" role="radio" aria-checked={on === m} tabIndex={on === m ? 0 : -1} className={on === m ? "is-on" : ""} disabled={offline(m) && on !== m} aria-disabled={!!busy || undefined} title={offline(m) ? `${m} can't be reached now` : undefined} onClick={() => void pick(m)}>
                 {m}

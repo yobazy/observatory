@@ -29,7 +29,7 @@ import { answersGiven, offersOwn, quoteOf } from "../nebula/openDecisions";
 import { readerAnswer } from "../nebula/resolvedDecisions";
 import { recordResolved } from "../nebula/resolvedStore";
 import { flash, getState, useAppState } from "../nebula/store";
-import { backLines, notLanded, openCount, pickBack, replyIn, saidShort, standingIn, takeLines, talkOf, withSends, type Back, type OnItsWay, type Open } from "../nebula/topTalk";
+import { backLines, notLanded, openCount, openQuestion, pickBack, replyIn, saidShort, standingIn, takeLines, talkOf, withSends, type Back, type OnItsWay, type Open } from "../nebula/topTalk";
 import type { Agent } from "../nebula/types";
 import { ChatLine, dayLabels, SayAvatar, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
@@ -104,7 +104,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const reply = useMemo(() => {
     const last = replyIn(entries ?? []);
     // What's on its way has answered what it answers.
-    return last && { n: last.n, text: last.text, at: last.at, open: openCount(withSends(entries!, mine), putAwayIn(thread)) };
+    return last && { n: last.n, text: last.text, at: last.at, open: openCount(withSends(entries!, mine), putAwayIn(thread)), question: openQuestion(withSends(entries!, mine), putAwayIn(thread)) };
     // `undecided` moves when you put one away.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries, thread, dec.undecided, mine.join("\n\n")]);

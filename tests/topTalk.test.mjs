@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answersGiven, openDecisions, quoteOf } from '../src/nebula/openDecisions.ts';
-import { backLines, notLanded, openCount, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
+import { backLines, notLanded, openCount, openQuestion, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
 
 const S = 1_000_000;
 const NOW = (S + 100) * 1000;
@@ -136,4 +136,10 @@ test('an answer after a question still closes the card, and can be changed', () 
   }
   const e = log(['claude', ASK], ['you', 'how?'], ['claude', 'Like so.'], ['you', '1 A but only the EU'], ['claude', 'Ok.'], ['you', 'actually 1 B']);
   assert.equal(answersGiven(e)[0][1], 'B');
+});
+
+test('the newest open question is kept through other talk, less what you answered', () => {
+  const e = log(['claude', ASK], ['you', '1 A'], ['claude', 'Ok.'], ['you', 'how is it going?'], ['claude', 'Fine.']).map((x) => ({ at: 0, ...x }));
+  const q = openQuestion(e, new Set(), 0);
+  assert.deepEqual([q.text, q.open], [ASK, [2]]);
 });

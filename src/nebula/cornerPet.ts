@@ -154,9 +154,9 @@ function inProject(text: string, projects: QuickTargets["projects"], lead = fals
   const byLength = [...projects].filter((p) => spoken(p.name)).sort((a, b) => b.name.length - a.name.length);
   for (const p of byLength) {
     const at = `@?${spoken(p.name)}(?:\\s+(?:project|repo|app))?`;
-    const first = new RegExp(`^(?:(?:in|for)\\s+(?:the\\s+)?${at}\\s*[,:]?|@${spoken(p.name)}\\s*[,:]?)\\s+(\\S[\\s\\S]*)$`, "i").exec(text);
+    const first = new RegExp(`^(?:(?:in|for)\\s+(?:the\\s+)?${at}\\s*[,:]?|@${spoken(p.name)}\\s*[,:]?|${spoken(p.name)}\\s*:)\\s+(\\S[\\s\\S]*)$`, "i").exec(text);
     if (first) return { id: p.id, name: p.name, text: first[1] };
-    if (!lead && new RegExp(`\\sin\\s+(?:the\\s+)?${at}\\s*[.!?]?$`, "i").test(text)) return { id: p.id, name: p.name, text };
+    if (!lead && new RegExp(`\\s(?:in|on|to|for)\\s+(?:the\\s+)?${at}\\s*[.!?]?$|(?:^|\\s)${spoken(p.name)}['’]s\\s`, "i").test(text)) return { id: p.id, name: p.name, text };
   }
   return null;
 }
