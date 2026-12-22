@@ -17,8 +17,11 @@
 }
 .rd-tools.rd-hover.is-mine {
   top: -13px;
-  right: auto;
-  left: 8px;
+  /* From the bubble's left corner (the pill is 259px wide), unless the
+     bubble is shorter than the pill: then from its right, reaching left,
+     so it never runs past the column and the thread can't scroll sideways. */
+  left: auto;
+  right: max(8px, calc(100% - 267px));
   /* Its own width, not what's left of a short bubble, so it stays a pill. */
   width: max-content;
 }
