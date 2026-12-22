@@ -1,0 +1,235 @@
+//! Which of this machine's finished threads ended on a question, for the
+//! context file: nebula calls them finished, and the apps' Decisions, which
+//! reads the reply, isn't here. The end of each one's log is read once per
+//! time it finishes, a few a tick, with the reader the clean up judges by
+//! (autoclean/word.rs). What you put away in an app's Decisions isn't known
+//! here, so it still counts.
+
+use crate::autoclean::{reply::asks_you, word::last_word};
+use crate::serve::answer::question_in;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+/// Logs read in one tick, the newest first: a first look at a long list is
+/// spread out.
+const READS: usize = 4;
+/// Finished longer ago than this, what it asked is stale (waiting.ts's
+/// STALE_MS).
+const STALE_MS: i64 = 14 * 24 * 3_600_000;
+/// A log with no clear end just after its thread finished may still be being
+/// written: read again until this long after.
+const SETTLE_MS: i64 = 60_000;
+
+/// A finished thread, and the conversation it's in.
+#[derive(Clone, Debug)]
+pub struct Finished {
+    pub agent: String,
+    pub session: String,
+    pub kind: String,
+    /// When it finished (ms).
+    pub at: i64,
+}
+
+/// What each asked, by thread, with when it had finished as it was read;
+/// none for nothing.
+#[derive(Default)]
+pub struct Asking {
+    read: HashMap<String, (i64, Option<String>)>,
+}
+
+/// What the thread whose log this is asks you ("" when it isn't one
+/// sentence), none for nothing; or the log has no clear end.
+fn asked(log: &Path, codex: bool) -> Result<Option<String>, String> {
+    let word = last_word(log, codex)?;
+    Ok(asks_you(&word).then(|| {
+        let q = question_in(&word.reply, 160);
+        if q.ends_with('?') {
+            q
+        } else {
+            String::new()
+        }
+    }))
+}
+
+impl Asking {
+    /// Read the ones of `threads` that finished since they were last read.
+    pub async fn catch_up(&mut self, threads: Vec<Finished>, now: i64) {
+        let log = |f: &Finished| {
+            crate::thread_edits::thread_log_path(f.session.clone(), Some(f.kind.clone()))
+                .map(PathBuf::from)
+        };
+        self.catch_up_in(threads, now, log).await
+    }
+
+    async fn catch_up_in(
+        &mut self,
+        mut threads: Vec<Finished>,
+        now: i64,
+        log: impl Fn(&Finished) -> Option<PathBuf> + Send + 'static,
+    ) {
+        threads.retain(|f| now - f.at < STALE_MS && (f.kind == "claude" || f.kind == "codex"));
+        self.read
+            .retain(|id, (at, _)| threads.iter().any(|f| f.agent == *id && f.at == *at));
+        threads.retain(|f| !self.read.contains_key(&f.agent));
+        threads.sort_by_key(|f| std::cmp::Reverse(f.at));
+        threads.truncate(READS);
+        if threads.is_empty() {
+            return;
+        }
+        let got = tauri::async_runtime::spawn_blocking(move || {
+            let read = |f: Finished| {
+                let path = log(&f).ok_or("no log".to_string());
+                let got = path.and_then(|p| asked(&p, f.kind == "codex"));
+                (f, got)
+            };
+            threads.into_iter().map(read).collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_default();
+        for (f, got) in got {
+            if got.is_ok() || now - f.at >= SETTLE_MS {
+                self.read.insert(f.agent, (f.at, got.unwrap_or(None)));
+            }
+        }
+    }
+
+    /// The threads that ask you something, with what.
+    pub fn now(&self) -> HashMap<String, String> {
+        self.read
+            .iter()
+            .filter_map(|(id, (_, q))| Some((id.clone(), q.clone()?)))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    struct Logs(PathBuf);
+    impl Logs {
+        fn new(name: &str) -> Logs {
+            let dir =
+                std::env::temp_dir().join(format!("obs-asking-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Logs(dir)
+        }
+        /// A log of one exchange, ending on `reply`; none for a prompt alone.
+        fn write(&self, id: &str, reply: Option<&str>) {
+            let mut text = format!(
+                "{}\n",
+                json!({"type": "user", "message": {"content": "go"}})
+            );
+            if let Some(r) = reply {
+                let said = json!({"type": "assistant", "message": {"content": [{"type": "text", "text": r}]}});
+                text.push_str(&format!("{said}\n"));
+            }
+            std::fs::write(self.0.join(id), text).unwrap();
+        }
+        fn catch_up(
+            &self,
+            a: &mut Asking,
+            threads: &[(&str, i64)],
+            now: i64,
+        ) -> Vec<(String, String)> {
+            let threads = threads
+                .iter()
+                .map(|(id, at)| Finished {
+                    agent: id.to_string(),
+                    session: id.to_string(),
+                    kind: "claude".into(),
+                    at: *at,
+                })
+                .collect();
+            let dir = self.0.clone();
+            let log = move |f: &Finished| Some(dir.join(&f.session));
+            tauri::async_runtime::block_on(a.catch_up_in(threads, now, log));
+            let mut now: Vec<_> = a.now().into_iter().collect();
+            now.sort();
+            now
+        }
+    }
+    impl Drop for Logs {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn pair(id: &str, q: &str) -> (String, String) {
+        (id.into(), q.into())
+    }
+
+    #[test]
+    fn only_a_reply_that_needs_you_waits_with_its_question() {
+        let logs = Logs::new("which");
+        logs.write("choice", Some("**Built**\n\n**Needs you**\n1. Ship today?  A today · B Monday\n\n🟠 Keep open: waiting on 1"));
+        logs.write(
+            "do",
+            Some(
+                "**Built**\n\n**Needs you**\nTurn on Remote Login.\n\n🟠 Keep open: waiting on you",
+            ),
+        );
+        logs.write(
+            "done",
+            Some("**Built**\n\n**Needs you**\nNothing.\n\n✅ Safe to close"),
+        );
+        // Something left for you, but it's done with: Decisions doesn't list it.
+        logs.write(
+            "safe",
+            Some("**Built**\n\n**Needs you**\nReopen the app.\n\n✅ Safe to close"),
+        );
+        logs.write("aside", Some("**Built**\n\nWant the old page back too?"));
+        let mut a = Asking::default();
+        logs.catch_up(&mut a, &[("choice", 1), ("do", 2)], 10);
+        let threads = [
+            ("choice", 1),
+            ("do", 2),
+            ("done", 3),
+            ("safe", 4),
+            ("aside", 5),
+        ];
+        assert_eq!(
+            logs.catch_up(&mut a, &threads, 10),
+            vec![pair("choice", "Ship today?"), pair("do", "")]
+        );
+    }
+
+    #[test]
+    fn each_is_read_once_per_finish_a_few_at_a_time_and_not_when_stale() {
+        let logs = Logs::new("once");
+        let ask = "**Needs you**\n1. Ship today?  A today · B Monday";
+        let ids = ["t1", "t2", "t3", "t4", "t5"];
+        ids.iter().for_each(|id| logs.write(id, Some(ask)));
+        let threads: Vec<(&str, i64)> = ids.iter().zip(1..).map(|(id, at)| (*id, at)).collect();
+        let mut a = Asking::default();
+        let ask_of =
+            |ids: &[&str]| -> Vec<_> { ids.iter().map(|i| pair(i, "Ship today?")).collect() };
+        // The newest four, then the one left.
+        assert_eq!(logs.catch_up(&mut a, &threads, 10), ask_of(&ids[1..]));
+        assert_eq!(logs.catch_up(&mut a, &threads, 20), ask_of(&ids));
+        // Its log moving on alone isn't a new finish; finishing again is.
+        logs.write("t5", Some("Done.\n\n✅ Safe to close"));
+        assert_eq!(logs.catch_up(&mut a, &threads, 30), ask_of(&ids));
+        let mut moved = threads.clone();
+        moved[4].1 = 25;
+        assert_eq!(logs.catch_up(&mut a, &moved, 40), ask_of(&ids[..4]));
+        // Gone from the list, or two weeks on, it asks nothing.
+        assert_eq!(logs.catch_up(&mut a, &moved[..1], 50), ask_of(&ids[..1]));
+        assert_eq!(logs.catch_up(&mut a, &moved[..1], 1 + STALE_MS), vec![]);
+    }
+
+    #[test]
+    fn a_log_still_being_written_is_read_again() {
+        let logs = Logs::new("late");
+        logs.write("t1", None);
+        let mut a = Asking::default();
+        assert_eq!(logs.catch_up(&mut a, &[("t1", 0)], 5_000), vec![]);
+        logs.write("t1", Some("1. Ship today?  A today · B Monday"));
+        assert_eq!(
+            logs.catch_up(&mut a, &[("t1", 0)], 15_000),
+            vec![pair("t1", "Ship today?")]
+        );
+    }
+}
