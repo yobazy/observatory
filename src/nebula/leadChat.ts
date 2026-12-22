@@ -217,8 +217,8 @@ export interface LeadReply {
   toYou?: boolean;
   /** Decisions waiting on you in a chat (topTalk.ts). */
   open?: number;
-  /** The newest of them, whatever was said since. */
-  question?: { text: string; at: number; open: number[] } | null;
+  /** The replies they're on, newest last, whatever was said since. */
+  questions?: { text: string; at: number; open: number[] }[];
 }
 
 export interface TurnReply {

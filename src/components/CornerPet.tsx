@@ -89,15 +89,17 @@ function keptPick(): ByHand {
 function useQuestion(agentId: string | undefined, asks: readonly Asked[]): Asked | null {
   const reply = useLeadReply(agentId ?? "");
   return useMemo(() => {
-    const asked = reply?.question;
-    if (!agentId || !asked) return null;
-    const answer = withoutActions(asked.text).trim();
-    const at = asked.at * 1000;
-    // Up here already, or answered from here since.
-    if (asks.some((a) => a.agentId === agentId && (a.answer === answer || a.to === answer))) return null;
-    const given = Object.fromEntries(readCard(answer).asks.flatMap((a) => (asked.open.includes(a.n) ? [] : [[a.n, "-"]])));
-    const q: Asked = { agentId, text: "Asks you", at, after: -1, answer, answeredAt: at, seen: true, given };
-    return openIn(q).length ? q : null;
+    if (!agentId) return null;
+    // The newest that isn't up here already, or answered from here since.
+    for (const asked of [...(reply?.questions ?? [])].reverse()) {
+      const answer = withoutActions(asked.text).trim();
+      if (asks.some((a) => a.agentId === agentId && (a.answer === answer || a.to === answer))) continue;
+      const at = asked.at * 1000;
+      const given = Object.fromEntries(readCard(answer).asks.flatMap((a) => (asked.open.includes(a.n) ? [] : [[a.n, "-"]])));
+      const q: Asked = { agentId, text: "Asks you", at, after: -1, answer, answeredAt: at, seen: true, given };
+      if (openIn(q).length) return q;
+    }
+    return null;
   }, [agentId, reply, asks]);
 }
 
@@ -374,7 +376,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
         <div className="cpet-foot">
           <span className="cpet-line" id="cpet-line" role="status">
             {(route.to === "assistant" || route.to === "lead") && <LeadAvatar pet={route.to === "lead" || targets.assistant === TOP_LEAD ? petOf(state.prefs.topLead, null) : ASSISTANT_PET} size={16} />}
-            {busy ? (route.to === "assistant" || route.to === "lead" ? "Sending…" : "Starting…") : stopped ? "Stopped. Your question waits until it restarts" : petLine(route, targets)}
+            {busy ? (route.to === "assistant" || route.to === "lead" ? "Sending…" : "Starting…") : stopped ? "Stopped. Your question waits until it restarts" : petLine(answering && (route.to === "assistant" || route.to === "lead") ? { ...route, answers: true } : route, targets)}
             {route.to === "assistant" && answers && !stopped ? ` · ${runsOn(answers.agent)}` : ""}
           </span>
           {starts && (

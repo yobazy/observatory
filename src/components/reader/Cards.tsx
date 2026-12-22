@@ -101,6 +101,7 @@ export function CardReply({
   sent,
   picks,
   answered,
+  given,
   onChange,
   onPick,
   onConfirm,
@@ -125,7 +126,9 @@ export function CardReply({
   picks: Record<number, string>;
   /** Decisions of a live card you've answered already: the rest stay open. */
   answered?: Record<number, string>;
-  /** Take an answer that went up again. */
+  /** Every answer that went, the ones being changed too. */
+  given?: Record<number, string>;
+  /** Take an answer that went up again, or leave it as it was. */
   onChange?: (n: number) => void;
   onPick: (n: number, letter: string) => void;
   /** Sends the picks: Confirm, and a double-click or Enter on a picked option. */
@@ -183,7 +186,8 @@ export function CardReply({
                 roving={!compact}
                 pick={answered?.[a.n] ?? picks[a.n] ?? ""}
                 onPick={onPick}
-                onChange={onChange && (answered?.[a.n] ?? (sent && picks[a.n])) ? () => onChange(a.n) : undefined}
+                was={given?.[a.n]}
+                onChange={onChange && (given?.[a.n] ?? answered?.[a.n] ?? (sent && picks[a.n])) ? () => onChange(a.n) : undefined}
                 onConfirm={onConfirm}
                 from={from}
               />
@@ -292,7 +296,9 @@ export function Reply(props: {
   picks: Record<number, string>;
   /** Decisions of a live card you've answered already: the rest stay open. */
   answered?: Record<number, string>;
-  /** Take an answer that went up again. */
+  /** Every answer that went, the ones being changed too. */
+  given?: Record<number, string>;
+  /** Take an answer that went up again, or leave it as it was. */
   onChange?: (n: number) => void;
   onPick: (n: number, letter: string) => void;
   onConfirm?: () => void;

@@ -65,7 +65,7 @@ export function answersGiven(entries: Lines): Record<number, Record<number, stri
       const own = e.text.replace(ABOUT, "").trim();
       const { asks, heard } = card;
       // A message pointing at a reply says which first, then the answers.
-      const said = answersTo(asks, own);
+      const said = answersTo(asks, own, !heard && !since.trim());
       const got = Object.keys(said).length ? said : answersSaid(own.split(/\n\s*\n/).slice(1).join("\n\n"));
       const offers = (n: string, l: string) => asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l));
       const its = Object.entries(got).filter(([n, l]) => (offers(n, l) ? !offersOwn(since, own) : !heard && !LETTERED.test(since) && !NUMBERED.test(since)));

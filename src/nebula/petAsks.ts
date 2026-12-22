@@ -54,7 +54,7 @@ export const openIn = (a: Pick<Asked, "answer" | "given" | "past">) => (a.answer
  *  you said it, or an option's own words ("yes") when one decision is left. */
 export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string): string | null {
   const asks = openIn(a);
-  if (Object.keys(typedAnswers({ asks }, text).picks).length) return text.trim();
+  if (Object.keys(typedAnswers({ asks }, text, false).picks).length) return text.trim();
   const said = plain(text).replace(/ (?:please|thanks|thank you)$/, "");
   if (asks.length !== 1 || !said) return null;
   const options = asks[0].options.map((o) => ({ letter: o.letter, label: plain(o.label) }));

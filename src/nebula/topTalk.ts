@@ -69,15 +69,17 @@ export function openCount(entries: readonly Said[], away: ReadonlySet<number>, n
   return earlier.reduce((k, o) => k + o.asks.length, 0) + (latest ? choices(latest.text).length : 0) + inWords;
 }
 
-/** The newest reply whose decisions still wait on you, and which of them do:
- *  what you've talked about since doesn't close it. */
-export function openQuestion(entries: readonly (Said & { at: number })[], away: ReadonlySet<number>, now = Date.now()): Question | null {
+/** The replies whose decisions still wait on you, newest last, and which of
+ *  them do: what you've talked about since doesn't close one. */
+export function questionsIn(entries: readonly Said[], away: ReadonlySet<number>, now = Date.now()): Question[] {
   const talk = talkOf(entries);
   const last = talk[talk.length - 1];
-  const own = last?.kind === "claude" ? choices(last.text).map((a) => a.n) : [];
-  const before = own.length ? null : standingIn(openDecisions(talk, last?.kind === "claude" ? last.n : -1, true), talk, away, now).pop();
-  const e = entries.find((x) => x.n === (own.length ? last.n : before?.entry));
-  return e ? { text: e.text, at: e.at, open: own.length ? own : before!.asks.map((a) => a.n) } : null;
+  const latest = last?.kind === "claude" ? last : null;
+  const own = latest ? choices(latest.text) : [];
+  return [...standingIn(openDecisions(talk, latest?.n ?? -1, true), talk, away, now), ...(own.length ? [{ entry: latest!.n, asks: own }] : [])].flatMap((o) => {
+    const e = entries.find((x) => x.n === o.entry);
+    return e ? [{ text: e.text, at: e.at, open: o.asks.map((a) => a.n) }] : [];
+  });
 }
 export interface Question {
   text: string;

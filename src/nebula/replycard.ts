@@ -405,7 +405,7 @@ export function answersSaid(text: string): Record<number, string> {
 const SPOKEN = ["one", "two", "three", "four", "five", "six"];
 
 /** "Ok, 1 A", "let's go with 1 A", "actually, 1 B": said before the answers, and no part of them. */
-const OPENER = /^\s*(?:(?:(?:ok|okay|yes|yeah|yep|no|sure|alright|so|um|uh|actually|sorry|wait|(?:let'?s |i'?d |i'?ll |i )?(?:go with|go for|do|pick|take|choose))\b[,.!]?\s+)){0,4}/i;
+const OPENER = /^\s*(?:(?:(?:please|ok|okay|yes|yeah|yep|no|sure|alright|so|um|uh|actually|sorry|wait|(?:let'?s |i'?d |i'?ll |i )?(?:go with|go for|do|pick|take|choose))\b[,.!]?\s+)){0,4}/i;
 
 /** What goes on after one answer, and doesn't question it: "1 A but only the EU". */
 const GOES_ON = /^(?:$|[.!]\s*|[,;]\s+(?!or\b)|(?:[-–—]|but|and|with|only|just|for|then|please|because|since|if|when|unless|except|instead|thanks|sounds good|looks good|is fine|works)(?![\w'’]))/i;
@@ -415,10 +415,17 @@ const GOES_ON = /^(?:$|[.!]\s*|[,;]\s+(?!or\b)|(?:[-–—]|but|and|with|only|ju
  *  its letter ("A", "go with b"), or one letter "for both". A question, or a
  *  second letter ("1 A or B"), isn't an answer: left open, it can still be
  *  given; closed by mistake, it's gone from every list. */
-function loneAnswer(asks: readonly Ask[], text: string): { picks: Record<number, string>; rest: string } | null {
-  const said = text.slice(OPENER.exec(text)?.[0].length ?? 0).trim();
+function loneAnswer(asks: readonly Ask[], text: string, words: boolean): { picks: Record<number, string>; rest: string } | null {
+  const said = text
+    .slice(OPENER.exec(text)?.[0].length ?? 0)
+    .trim()
+    .replace(/^(?:both|all(?: of them)?)\s+([a-z])(?![\w'’])/i, "$1 for both");
   if (said.includes("?")) return null;
   const choices = asks.filter((a) => a.options.length);
+  // "Yes, merge it", on the one decision there is, with a Yes and a No.
+  const yes = words && choices.length === 1 ? /^\s*(yes|yeah|yep|no|nope)\b\s*(?=$|[.!,](?!\s*(?:but|or|if|wait|not|what|why|how|when|who)\b))/i.exec(text) : null;
+  const meant = yes && choices[0].options.filter((o) => (/^y/i.test(yes[1]) ? /^\W*yes\b/i : /^\W*no\b/i).test(o.label));
+  if (meant?.length === 1) return { picks: { [choices[0].n]: meant[0].letter }, rest: text.slice(yes![0].length).replace(/^[.!,\s]+/, "").trim() };
   const numbered = new RegExp(`^(?:number\\s+|#)?(\\d+|${SPOKEN.join("|")})[ \\t]*(?:[:.)][ \\t]*|is\\s+)?([A-Za-z])(?![\\w'’/-])\\s*`, "i").exec(said);
   const bare = numbered ? null : /^(?:option\s+)?([A-Za-z])(?![\w'’/-])\s*/i.exec(said);
   const m = numbered ?? bare;
@@ -432,17 +439,27 @@ function loneAnswer(asks: readonly Ask[], text: string): { picks: Record<number,
   return { picks: Object.fromEntries(ns.map((n) => [n, letter])), rest: rest.slice(all ? all[0].length : 0).replace(/^[.,;!]\s*/, "").trim() };
 }
 
-/** Every answer a message gives to a card's decisions. */
-export function answersTo(asks: readonly Ask[], text: string): Record<number, string> {
+/** Every answer a message gives to a card's decisions; `words`: a "yes" may
+ *  be one, as nothing else has been said since it asked. */
+export function answersTo(asks: readonly Ask[], text: string, words = false): Record<number, string> {
   const said = answersSaid(text);
-  return Object.keys(said).length ? said : (loneAnswer(asks, text)?.picks ?? {});
+  return Object.keys(said).length ? said : (loneAnswer(asks, text, words)?.picks ?? {});
 }
+
+/** "A for 1, B for 2", and nothing else. */
+const LETTER_FIRST = /^\s*(?:please\s+)?(?:[a-z]\s+for\s+(?:\d+|one|two|three|four|five|six)\b[\s,.;&]*(?:and\s+)?){1,12}$/i;
+/** "No wait," before a second answer. */
+const SECOND_THOUGHT = /^[\s,.;–—-]*(?:(?:oh|no|wait|actually|sorry|i mean|scratch that)\b[\s,.;–—-]*)+/i;
+/** A question that asks for work, after the answers: they still count. */
+const ASKS_WORK = /^[\s,;]*(?:(?:and|also|then|but)\s+)*(?:can|could|will|would) you\b/i;
 
 /** The answers a message opens with and what it says after them. */
 function leadingAnswers(text: string): { picks: Record<number, string>; rest: string } {
   // "1 A, 2 B", and the ways dictation writes it: "1a 2b", "1: A and 2: B", "one a, two b".
   // Read one pair at a time, so a long message can't make it backtrack.
-  const pair = /\s*(?:[,;.]\s*)?(?:and\s+)?(?:number\s+|#)?(\d+|one|two|three|four|five|six)[ \t]*(?:[:.)][ \t]*|is\s+)?([a-z])(?![a-z]|\.[a-z])/iy;
+  const pair = /\s*(?:[,;.]\s*)?(?:(?:and|then)\s+)*(?:number\s+|#)?(\d+|one|two|three|four|five|six)[ \t]*(?:[:.),][ \t]*|is\s+)?([a-z])(?![a-z]|\.[a-z])/iy;
+  const swapped = LETTER_FIRST.test(text) ? text.replace(/([a-z])\s+for\s+(\d+|one|two|three|four|five|six)\b/gi, "$2 $1") : text;
+  if (swapped !== text) return leadingAnswers(swapped);
   const out: Record<number, string> = {};
   let at = OPENER.exec(text)?.[0].length ?? 0;
   let count = 0;
@@ -451,6 +468,12 @@ function leadingAnswers(text: string): { picks: Record<number, string>; rest: st
   // Two answers or more can run into whatever else you said; one alone needs
   // punctuation or the end after it, so "3D printing" isn't an answer.
   const rest = text.slice(at);
+  // "1 A, no wait, 1 B": the second is the answer.
+  const fix = count ? SECOND_THOUGHT.exec(rest) : null;
+  const then = fix ? leadingAnswers(rest.slice(fix[0].length)) : null;
+  if (then && Object.keys(then.picks).length) return { picks: { ...out, ...then.picks }, rest: then.rest };
+  // "1 A, is that safe?" asks; "1 A, or 1 B" hasn't chosen.
+  if (count && (/^\s*[,;]?\s*or\b/i.test(rest) || (/^[^.!?\n]*\?/.test(rest) && !ASKS_WORK.test(rest)))) return { picks: {}, rest: text };
   return count && (/^\s*($|[.;,!\n])/.test(rest) || (count >= 2 && /^\s/.test(rest)))
     ? { picks: out, rest: rest.replace(/^\s*[.;,!]?\s*/, "") }
     : { picks: {}, rest: text };
@@ -458,10 +481,11 @@ function leadingAnswers(text: string): { picks: Record<number, string>; rest: st
 
 /** The answers you're typing or dictating into the box ("2 a, 3 b"), as
  *  taps on the card they answer, with the rest of what you said. Only
- *  answers the card offers count; anything else leaves the text alone. */
-export function typedAnswers(card: Pick<Card, "asks"> | null, text: string): { picks: Record<number, string>; rest: string } {
+ *  answers the card offers count; anything else leaves the text alone.
+ *  `words`: "yes" answers its one Yes or No. */
+export function typedAnswers(card: Pick<Card, "asks"> | null, text: string, words = true): { picks: Record<number, string>; rest: string } {
   let got: { picks: Record<number, string>; rest: string } = card?.asks.length ? leadingAnswers(text) : { picks: {}, rest: text };
-  if (card && !Object.keys(got.picks).length) got = loneAnswer(card.asks, text) ?? got;
+  if (card && !Object.keys(got.picks).length) got = loneAnswer(card.asks, text, words) ?? got;
   const known = Object.entries(got.picks).every(([n, l]) => card!.asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l)));
   return Object.keys(got.picks).length && known ? got : { picks: {}, rest: text };
 }

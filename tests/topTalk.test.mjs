@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answersGiven, openDecisions, quoteOf } from '../src/nebula/openDecisions.ts';
-import { backLines, notLanded, openCount, openQuestion, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
+import { backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
 
 const S = 1_000_000;
 const NOW = (S + 100) * 1000;
@@ -97,7 +97,7 @@ test('answers as they are dictated close the decision, and words that only look 
   assert.deepEqual(Object.keys(both), ['1', '2']);
   for (const text of ['1 a. 2 a.', 'ok 1 A, 2 A', 'one a and two a', '1. A\n2. A']) assert.deepEqual(said(text), both, text);
   for (const text of ['1 A but only the EU', "1 a and tell me when it's done", '1. A', 'yes, 1 A']) assert.deepEqual(said(text), { 1: 'A' }, text);
-  for (const text of ['1 A sounds risky, why?', '2 B means it merges without me?', "1 A isn't clear to me", '1 A or B, what do you think', '1 A no wait 1 B', '1 A and B', '1 a day is fine', '3D printing', 'A new one', '1 Z but later']) assert.deepEqual(said(text), {}, text);
+  for (const text of ['1 A sounds risky, why?', '2 B means it merges without me?', "1 A isn't clear to me", '1 A or B, what do you think', '1 A and B', '1 a day is fine', '3D printing', 'A new one', '1 Z but later']) assert.deepEqual(said(text), {}, text);
   const single = 'Hi.\n\n**Needs you**\n1. Ship?  A Yes · B No';
   for (const text of ['A', 'a.', 'ok, a', 'option A', 'A, but tomorrow']) assert.deepEqual(said(text, single), { 1: 'A' }, text);
   for (const text of ['go with B', 'B sounds good', 'B. Thanks']) assert.deepEqual(said(text, single), { 1: 'B' }, text);
@@ -140,6 +140,21 @@ test('an answer after a question still closes the card, and can be changed', () 
 
 test('the newest open question is kept through other talk, less what you answered', () => {
   const e = log(['claude', ASK], ['you', '1 A'], ['claude', 'Ok.'], ['you', 'how is it going?'], ['claude', 'Fine.']).map((x) => ({ at: 0, ...x }));
-  const q = openQuestion(e, new Set(), 0);
+  const [q] = questionsIn(e, new Set(), 0);
   assert.deepEqual([q.text, q.open], [ASK, [2]]);
+});
+
+test('an answer with a question after it, or a second thought, is read as meant', () => {
+  const said = (text, ask = ASK) => answersGiven(log(['claude', ask], ['you', text]))[0] ?? {};
+  for (const text of ['1 A, is that safe?', '1 A, why?', '1 A, or 1 B?', '1 A, 2 B, what happens then?', '1 A or 1 B']) assert.deepEqual(said(text), {}, text);
+  assert.deepEqual(said('1 A, no wait, 1 B'), { 1: 'B' });
+  assert.deepEqual(said('1 A no wait 1 B'), { 1: 'B' });
+  for (const text of ['A for 1, B for 2', 'One, A. Two, B.', 'please do 1 A, 2 B', '1 A then 2 B', '1 A, 2 B, can you also fix the footer?', '1 A, 2 B. What next?']) assert.deepEqual(said(text), { 1: 'A', 2: 'B' }, text);
+  assert.deepEqual(said('both A'), { 1: 'A', 2: 'A' });
+  const yesNo = 'Ready.\n\n**Needs you**\n\n1. Merge it?  A Yes · B No, wait for David';
+  assert.deepEqual(said('yes, merge it', yesNo), { 1: 'A' });
+  assert.deepEqual(said('no', yesNo), { 1: 'B' });
+  for (const text of ['yes but first show me', 'yes, why not?', 'yesterday was fine']) assert.deepEqual(said(text, yesNo), {}, text);
+  // After something newer was said, a "yes" is to that.
+  assert.deepEqual(answersGiven(log(['claude', yesNo], ['claude', 'Shall I tidy the branch too?'], ['you', 'yes']))[0] ?? {}, {});
 });

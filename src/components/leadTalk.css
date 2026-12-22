@@ -255,7 +255,6 @@
 .is-settled .rd-needs {
   border-color: transparent;
   background: none;
-  opacity: 0.75;
 }
 .is-settled .rd-needs h4,
 .is-settled .rd-chip:is(.is-bad, .is-wait),
@@ -287,7 +286,7 @@
   color: color-mix(in srgb, var(--text) 66%, transparent);
 }
 .talk .rd-change {
-  align-self: flex-start;
+  justify-self: start;
   margin-top: 6px;
   font-size: 12px;
 }
@@ -295,4 +294,8 @@
   border-color: var(--line);
   background: none;
   color: var(--faint);
+}
+.talk .rd-pick.is-sent .rd-pick-detail {
+  color: var(--muted);
+  opacity: 1;
 }

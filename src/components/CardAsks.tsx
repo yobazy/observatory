@@ -50,6 +50,7 @@ export function AskRow({
   onPick,
   onConfirm,
   onChange,
+  was,
   bare = false,
   roving = true,
   from,
@@ -62,8 +63,10 @@ export function AskRow({
   pick: string;
   onPick: (n: number, letter: string) => void;
   onConfirm?: () => void;
-  /** Answered already: take it up again. */
+  /** Answered already: take it up again, or leave it as it was. */
   onChange?: () => void;
+  /** The answer that went, while it's being changed. */
+  was?: string;
   /** Its question is shown by the caller, which has the keys too (a lead's
    *  desk): only its options. */
   bare?: boolean;
@@ -211,9 +214,18 @@ export function AskRow({
           })}
         </div>
       )}
-      {!live && onChange && (
-        <button type="button" className="link-btn rd-change" onClick={onChange}>
-          Change
+      {onChange && (
+        <button
+          type="button"
+          className="link-btn rd-change"
+          onClick={(e) => {
+            const row = e.currentTarget.closest(".rd-q");
+            onChange();
+            // Its options are back: the keys are on them.
+            if (!live) requestAnimationFrame(() => row?.querySelector<HTMLElement>("[role=radio][tabindex='0'], [role=radio]:not([tabindex])")?.focus({ preventScroll: true }));
+          }}
+        >
+          {live ? `Keep ${was && was.length === 1 ? was : "my answer"}` : "Change"}
         </button>
       )}
       {a.options.length > 0 && (live || written || declined) && (
