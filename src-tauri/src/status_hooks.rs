@@ -49,12 +49,13 @@ fn build() -> &'static str {
 }
 
 /// The hook's command: inert outside nebula sessions; else the event goes to
-/// this binary in the background, with stdin handed over and its output
-/// sent nowhere, so Claude never waits on it.
+/// this binary in the background, all of that half's output sent nowhere, so
+/// Claude never waits on it. The input is read whole first: Claude Code stops writing it
+/// once the hook has exited, which cut an event over 64 KB short on a Mac.
 pub fn hook_command(exe: &str, dir: &str) -> String {
     let q = crate::scope_guard::quote;
     format!(
-        "[ -n \"$NEBULA_AGENT_ID\" ] || exit 0; exec 3<&0; {} {FLAG} --dir {} <&3 >/dev/null 2>&1 & exit 0",
+        "[ -n \"$NEBULA_AGENT_ID\" ] || exit 0; input=$(cat); {{ printf %s \"$input\" | {} {FLAG} --dir {}; }} >/dev/null 2>&1 & exit 0",
         q(exe),
         q(dir)
     )
@@ -261,13 +262,16 @@ pub fn append(dir: &Path, line: &str) -> std::io::Result<()> {
     f.write_all(format!("{line}\n").as_bytes())
 }
 
-/// Stdin, read for at most two seconds and 256 KB: a hook whose input
+/// The most of an event's input that's read; one cut short isn't JSON.
+const MAX_INPUT: u64 = 16 * 1024 * 1024;
+
+/// Stdin, read for at most two seconds and MAX_INPUT: a hook whose input
 /// never closes doesn't leave this process behind.
 fn read_stdin() -> Option<Value> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut buf = Vec::new();
-        let _ = std::io::stdin().take(256 * 1024).read_to_end(&mut buf);
+        let _ = std::io::stdin().take(MAX_INPUT).read_to_end(&mut buf);
         let _ = tx.send(buf);
     });
     let buf = rx.recv_timeout(std::time::Duration::from_secs(2)).ok()?;
@@ -413,12 +417,13 @@ mod tests {
         let c = hook_command("/Apps/Obs.app/obs", "/h/.config/observatory");
         assert!(c.starts_with("[ -n \"$NEBULA_AGENT_ID\" ] || exit 0;"));
         assert!(c.contains("'/Apps/Obs.app/obs' --status-hook --dir '/h/.config/observatory'"));
-        assert!(c.ends_with("<&3 >/dev/null 2>&1 & exit 0"));
+        assert!(c.ends_with(">/dev/null 2>&1 & exit 0"));
     }
 
     /// The command run the way Claude Code runs a hook: through `sh -c`,
     /// with the payload on stdin. A stand-in for the app copies its stdin
-    /// to a file, so this checks the background job still gets the input.
+    /// to a file, so this checks the background job still gets the input: all
+    /// of it, so the hook may not exit while there's more to come.
     #[cfg(unix)]
     #[test]
     fn the_background_job_gets_the_hooks_input_and_the_hook_returns_at_once() {
@@ -429,11 +434,20 @@ mod tests {
         let out = dir.join("got");
         std::fs::write(
             &fake,
-            format!("#!/bin/sh\nsleep 0.3\ncat > '{}'\n", out.display()),
+            format!(
+                "#!/bin/sh\nsleep 0.5\ncat > '{0}.part'\nmv '{0}.part' '{0}'\n",
+                out.display()
+            ),
         )
         .unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
         let cmd = hook_command(&fake.to_string_lossy(), &dir.to_string_lossy());
+        // More than a pipe holds, as a failed edit of a large file sends.
+        let input = format!(
+            "{{\"hook_event_name\":\"SessionEnd\",\"pad\":\"{}\"}}",
+            "x".repeat(300_000)
+        );
+        let (first, rest) = input.split_at(1000);
         let run = |agent: Option<&str>| {
             let mut c = Command::new("sh");
             c.arg("-c")
@@ -445,38 +459,42 @@ mod tests {
                 None => c.env_remove("NEBULA_AGENT_ID"),
             };
             let mut child = c.spawn().unwrap();
-            child
-                .stdin
-                .take()
-                .unwrap()
-                .write_all(b"{\"hook_event_name\":\"SessionEnd\"}")
-                .unwrap();
+            let mut stdin = child.stdin.take().unwrap();
+            if agent.is_some() {
+                stdin.write_all(first.as_bytes()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                assert!(
+                    child.try_wait().unwrap().is_none(),
+                    "it left before its input was all in"
+                );
+                stdin.write_all(rest.as_bytes()).unwrap();
+            } else if let Err(e) = stdin.write_all(first.as_bytes()) {
+                // It may be gone already: outside nebula it reads nothing.
+                assert_eq!(e.kind(), std::io::ErrorKind::BrokenPipe);
+            }
+            drop(stdin);
             let started = std::time::Instant::now();
             let status = child.wait_with_output().unwrap();
             (status, started.elapsed())
         };
         let (outside, _) = run(None);
         assert!(outside.status.success());
-        std::thread::sleep(std::time::Duration::from_millis(600));
+        std::thread::sleep(std::time::Duration::from_millis(800));
         assert!(!out.exists(), "nothing runs outside a nebula session");
         let (inside, took) = run(Some("agent-1"));
         assert!(inside.status.success());
         assert!(inside.stdout.is_empty());
-        // The hook doesn't wait for the job's 0.3 s.
+        // The hook doesn't wait for the job's 0.5 s.
         assert!(
-            took < std::time::Duration::from_millis(250),
+            took < std::time::Duration::from_millis(400),
             "took {took:?}"
         );
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-        while std::fs::read_to_string(&out).unwrap_or_default().is_empty()
-            && std::time::Instant::now() < deadline
-        {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !out.exists() && std::time::Instant::now() < deadline {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        assert_eq!(
-            std::fs::read_to_string(&out).unwrap(),
-            "{\"hook_event_name\":\"SessionEnd\"}"
-        );
+        let got = std::fs::read_to_string(&out).unwrap();
+        assert!(got == input, "got {} of {} bytes", got.len(), input.len());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
