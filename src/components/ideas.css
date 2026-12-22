@@ -178,8 +178,40 @@
 .ideas-sparks-more {
   font-size: 12.5px;
 }
+.ideas-sparks-open {
+  color: var(--faint);
+  font-size: 12.5px;
+}
 
-/* The wall: one section per project, its ideas as cards. */
+/* The wall: one section per project, its ideas as cards. A project with one
+   or two shares its row with the next. */
+.ideas-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  align-items: start;
+  gap: 28px 12px;
+}
+.ideas-groups:empty {
+  display: none;
+}
+.ideas-groups > .ideas-group {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.ideas-groups > .is-one {
+  grid-column: span 1;
+}
+.ideas-body {
+  container-type: inline-size;
+}
+@container (min-width: 540px) {
+  .ideas-groups > .is-two {
+    grid-column: span 2;
+  }
+  .is-two > .ideas-wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .ideas-group h2 {
   display: flex;
   align-items: center;
@@ -208,7 +240,7 @@
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 10px;
-  min-height: 120px;
+  min-height: 88px;
   padding: 12px 14px 12px;
   border-radius: var(--r-lg);
   background: var(--panel);
@@ -370,6 +402,19 @@
   .idea-card:not(:hover, :focus-within) .idea-due > span + input,
   .idea-card:not(:hover, :focus-within) .idea-actions {
     visibility: hidden;
+  }
+  /* They hang under the card, over what's below it, so a card at rest keeps
+     no empty line for them and none moves as they show. */
+  .idea-card > .idea-actions {
+    position: absolute;
+    inset: calc(100% - var(--r-lg)) 0 auto;
+    padding: 8px 14px 10px;
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+    background: inherit;
+    box-shadow: 0 6px 14px rgb(0 0 0 / 0.18);
+  }
+  .idea-card:is(:hover, :focus-within) {
+    z-index: 1;
   }
 }
 .idea-edit {

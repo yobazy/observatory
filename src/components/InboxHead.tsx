@@ -14,6 +14,8 @@ export type KeyHandler = (e: KeyboardEvent) => boolean;
 /** Each card's say in the keys, and whether it's the one they go to. */
 export interface Keys {
   focused: boolean;
+  /** Its thread moved on, and it's still here because you were typing in it. */
+  held: boolean;
   handler: MutableRefObject<KeyHandler | null>;
   /** Put off till later, or brought back. */
   later: boolean;
@@ -36,9 +38,9 @@ export function ItemHead({ agent, project, branch, keys, prompt = false }: { age
           {branch}
         </span>
       )}
-      {prompt && <span className="inbox-kind">in its terminal</span>}
-      {reason && <span className="inbox-kind">{reasonText(reason)}</span>}
-      {agent.status_changed_at > 0 && (
+      {prompt && !keys.held && <span className="inbox-kind">in its terminal</span>}
+      {reason && !keys.held && <span className="inbox-kind">{reasonText(reason)}</span>}
+      {!keys.held && agent.status_changed_at > 0 && (
         <span className="inbox-age" title={`Waiting since ${new Date(agent.status_changed_at).toLocaleString()}`}>
           waiting {relativeTime(agent.status_changed_at)}
         </span>

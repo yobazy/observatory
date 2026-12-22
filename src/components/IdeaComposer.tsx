@@ -30,6 +30,8 @@ export function IdeaComposer({
   const [deadline, setDeadline] = useKept("ideas.deadline", "");
   const [spark, setSpark] = useKept<Spark | null>("ideas.spark", null);
   const [round, setRound] = useState(0);
+  // With ideas on the page the questions wait behind one line.
+  const [asking, setAsking] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const offered = useMemo(() => sparks(ideas, projects, round, 3, focus), [ideas, projects, round, focus]);
   const hue = hueFor(project || null);
@@ -142,7 +144,14 @@ export function IdeaComposer({
           </button>
         </div>
       </form>
-      {offered.length > 0 && (
+      {offered.length > 0 && ideas.length > 0 && !asking && !spark && (
+        <div className="ideas-sparks">
+          <button type="button" className="link-btn ideas-sparks-open" onClick={() => setAsking(true)} title="Questions about your projects and ideas, to answer in the box above">
+            Stuck? Start from a question
+          </button>
+        </div>
+      )}
+      {offered.length > 0 && (!ideas.length || asking || spark) && (
         <div className="ideas-sparks" aria-label="Questions to start from">
           <span className="ideas-sparks-label">Stuck? Start from one</span>
           {offered.map((s) => (

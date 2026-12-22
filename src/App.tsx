@@ -188,16 +188,13 @@ export default function App() {
     setLaunchKey((k) => k + 1);
     setLaunch({ worktree: null, pickProject: true });
   }, [openDispatch]);
-  // Start an idea as a task: the new-task box, written in, in its project.
+  // Start an idea as a task: the new-task box, written in, in its project,
+  // over the page you're on until it starts.
   const startIdea = useCallback((idea: Idea) => {
-    setState({ view: "sessions" });
     setLaunchKey((k) => k + 1);
     setLaunch({ worktree: null, pickProject: true, idea });
   }, []);
-  const dispatchIdeas = (ideas: Idea[]) => {
-    setState({ view: "sessions" });
-    openDispatch(ideas.map((i) => i.text.replace(/\n+/g, " ")).join("\n"));
-  };
+  const dispatchIdeas = (ideas: Idea[]) => openDispatch(ideas.map((i) => i.text.replace(/\n+/g, " ")).join("\n"));
   const saveIdea = useCallback((text: string, projectId: string | null) => {
     const repo = projectId ? getState().projects[projectId]?.repo_path ?? null : null;
     void addIdea(text, repo, { kind: "capture" }).then((made) => {
@@ -572,7 +569,10 @@ export default function App() {
                 }
               : null
           }
-          onStarted={launch.idea ? (agent) => agent && void markStarted([launch.idea!.id], agent) : undefined}
+          onStarted={launch.idea ? (agent) => {
+            if (agent !== "dispatch") setState({ view: "sessions" });
+            if (agent) void markStarted([launch.idea!.id], agent);
+          } : undefined}
           onClose={() => setLaunch(null)}
         />
       )}

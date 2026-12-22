@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useKept } from "./useKept";
 import { parseTags } from "../nebula/folders";
 import { dueLabel, due, isOpen, PRIORITIES, PRIORITY_LABEL, type Idea, type Priority } from "../nebula/ideaList";
@@ -37,7 +37,8 @@ export function IdeaCard({
   score: Score | null;
   selected: boolean;
   onSelect: () => void;
-  onStart: () => void;
+  /** Start it, with the words it has now. */
+  onStart: (idea: Idea) => void;
   onDone: () => void;
   /** A parked thread's: a new task from its brief. */
   onFresh: () => void;
@@ -58,10 +59,31 @@ export function IdeaCard({
     setEdited({ text: idea.text, tags: (idea.tags ?? []).join(", ") });
     setOpening(true);
   };
-  const save = () => {
-    if (!edited) return;
-    // Not saved: what you wrote is still there to save again.
-    void updateIdea(idea.id, { text: edited.text.trim() || idea.text, tags: parseTags(edited.tags) }).then((ok) => ok && setEdited(null));
+  const words = useRef<HTMLButtonElement>(null);
+  // Done editing: the keys go to its words, where a press opens it again.
+  const shut = () => {
+    setEdited(null);
+    requestAnimationFrame(() => words.current?.focus());
+  };
+  /** The idea as saved; null when it couldn't be: what you wrote is still there to save again. */
+  const save = async (): Promise<Idea | null> => {
+    if (!edited) return idea;
+    const next = { text: edited.text.trim() || idea.text, tags: parseTags(edited.tags) };
+    return (await updateIdea(idea.id, next)) ? { ...idea, ...next } : null;
+  };
+  const saveAndShut = () => void save().then((ok) => ok && shut());
+  const start = () =>
+    void save().then((now) => {
+      if (!now) return;
+      setEdited(null);
+      onStart(now);
+    });
+  const editKeys = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && e.metaKey) saveAndShut();
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      shut();
+    }
   };
 
   return (
@@ -93,7 +115,7 @@ export function IdeaCard({
 
       {idea.question && <p className="idea-question">{idea.question}</p>}
       {edited ? (
-        <div className="idea-edit">
+        <div className="idea-edit" onKeyDown={editKeys}>
           <textarea
             value={edited.text}
             data-composer
@@ -101,20 +123,18 @@ export function IdeaCard({
             rows={Math.min(8, Math.max(3, edited.text.split("\n").length))}
             aria-label="Idea"
             autoFocus={opening}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && e.metaKey) save();
-              if (e.key === "Escape") {
-                e.stopPropagation();
-                setEdited(null);
-              }
+            // At the end of what's there, to write on.
+            onFocus={(e) => {
+              if (opening) e.target.setSelectionRange(e.target.value.length, e.target.value.length);
+              setOpening(false);
             }}
           />
           <input value={edited.tags} onChange={(e) => setEdited({ ...edited, tags: e.target.value })} placeholder="Tags: ui, docs" aria-label="Tags" spellCheck={false} />
           <div className="idea-edit-foot">
-            <button className="btn btn-sm btn-primary" onClick={save} title="Save the changes (⌘↵)">
+            <button className="btn btn-sm btn-primary" onClick={saveAndShut} title="Save the changes (⌘↵)">
               Save
             </button>
-            <button className="btn btn-sm" onClick={() => setEdited(null)}>
+            <button className="btn btn-sm" onClick={shut} title="Leave it as it was (Esc)">
               Cancel
             </button>
             <button className="link-btn idea-delete" onClick={onDelete}>
@@ -123,7 +143,7 @@ export function IdeaCard({
           </div>
         </div>
       ) : (
-        <button className="idea-text" onClick={edit} title="Edit it: its words and tags">
+        <button ref={words} className="idea-text" onClick={edit} title="Edit it: its words and tags">
           {idea.text}
         </button>
       )}
@@ -202,7 +222,7 @@ export function IdeaCard({
                 </button>
               </>
             ) : (
-              <button className="btn btn-sm btn-primary" onClick={onStart} title="Start it as a task: the new-task box opens with it written in">
+              <button className="btn btn-sm btn-primary" onClick={start} title="Start it as a task: the new-task box opens with it written in">
                 Start
               </button>
             )}

@@ -4,6 +4,7 @@ import { deliverPrompt } from "../nebula/actions";
 import { ChoiceText } from "./AskStrip";
 import { flash } from "../nebula/store";
 import type { Agent } from "../nebula/types";
+import { useKept } from "./useKept";
 
 const POLL_MS = 1_500;
 
@@ -30,7 +31,8 @@ export function QuickAnswer({
   // undefined while the first read is out; null when there's no live
   // terminal to read.
   const [screen, setScreen] = useState<string[] | null | undefined>(undefined);
-  const [reply, setReply] = useState("");
+  // Half written, it waits for you: the card can go, or change, under it.
+  const [reply, setReply] = useKept(`quick.reply.${agent.id}`, "");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -48,9 +50,10 @@ export function QuickAnswer({
       live = false;
       clearTimeout(t);
     };
-    // Re-reading on every agent update would restart the poll each time.
+    // Re-reading on every agent update would restart the poll each time; a
+    // new prompt (its status moved) is read at once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agent.id, agent.alive]);
+  }, [agent.id, agent.alive, agent.status_changed_at]);
 
   const pick = async (q: Question, c: Choice) => {
     setBusy(true);

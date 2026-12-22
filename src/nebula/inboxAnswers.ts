@@ -2,7 +2,7 @@
 // apart from the cards so it survives moving between them, and what each
 // would send. The queue beside the card reads it too.
 
-import { answerText, suggested, type Ask, type Card } from "./replycard.ts";
+import { answerText, suggested, typedAnswers, type Ask, type Card } from "./replycard.ts";
 import { seenOf, stalePicks, type Seen } from "./askVersions.ts";
 
 /** Your answer to one card so far. */
@@ -64,6 +64,23 @@ export function backLines(earlier: Earlier[], a: Answer): string[] {
  *  there's nothing to send. */
 export function outgoing(earlier: Earlier[], a: Answer): string {
   return [answerText(a.picks, a.draft), backLines(earlier, a).join("\n")].filter(Boolean).join("\n\n");
+}
+
+/** The latest reply's decisions a half-given answer says nothing about, by
+ *  number: some picked and these not. Words with no pick at all answer the
+ *  reply as a whole, and an answer to nothing leaves none out. */
+export function unanswered(card: Card | null, earlier: Earlier[], a: Answer): number[] {
+  if (!card || !outgoing(earlier, a)) return [];
+  const typed = typedAnswers(card, a.draft);
+  const picks: Record<number, string> = { ...typed.picks, ...Object.fromEntries(Object.entries(a.picks).filter(([, l]) => l.trim())) };
+  if (!Object.keys(picks).length && a.draft.trim()) return [];
+  return card.asks.filter((q) => q.options.length && !q.superseded && !picks[q.n]).map((q) => q.n);
+}
+
+/** "Decision 2 is unanswered", "Decisions 2 and 3 are unanswered". */
+export function unansweredLine(ns: number[]): string {
+  if (ns.length === 1) return `Decision ${ns[0]} is unanswered`;
+  return `Decisions ${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]} are unanswered`;
 }
 
 /** The card's own recommendation, as taps, when you haven't started on it:

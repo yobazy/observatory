@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OpenCard, stepIn, stepLabel } from '../src/nebula/decisionStep.ts';
+import { OpenCard, PAUSE_MS, SETTLE_MS, stepIn, stepLabel, TypingGuard, withHeld } from '../src/nebula/decisionStep.ts';
 
 const at = (keys, want, was = 0) => {
   const s = stepIn(keys, want, was);
@@ -58,4 +58,52 @@ test('the card on screen stays while others come in, untouched or after a send, 
   // Later lets it go.
   card.letGo();
   assert.equal(card.in(['h/d:p9', 'h/n:p9', 'h/b:1'], 2).key, 'h/n:p9');
+});
+
+test('a card you are typing in stays when its thread moves on, and its thread\'s next card takes the words', () => {
+  const card = (thread, n) => ({ thread, n });
+  const key = (c) => `${c.thread}:${c.n}`;
+  const same = (a, b) => a.thread === b.thread;
+  const [a, b, c] = [card('a', 1), card('b', 1), card('c', 1)];
+  const at = { card: b, at: 1 };
+  assert.deepEqual(withHeld([a, c], at, key, same), { list: [a, b, c], held: true });
+  // The list got shorter meanwhile: still there, at the end.
+  assert.deepEqual(withHeld([], at, key, same), { list: [b], held: true });
+  assert.deepEqual(withHeld([a, b, c], at, key, same), { list: [a, b, c], held: false });
+  assert.deepEqual(withHeld([a, c, card('b', 2)], at, key, same), { list: [a, c, card('b', 2)], held: false });
+  assert.deepEqual(withHeld([a, c], null, key, same), { list: [a, c], held: false });
+});
+
+test('keys that began in a text box never act on the card once the box is gone', () => {
+  const guard = new TypingGuard();
+  assert.equal(guard.takes(0), false);
+  // "look at…" typed on after the box went at 1000: every letter is typing.
+  guard.lost(1000);
+  for (const t of [1100, 1100 + PAUSE_MS - 1, 1100 + 2 * PAUSE_MS - 2]) assert.equal(guard.takes(t), true);
+  // After a pause a key is for the card again.
+  assert.equal(guard.takes(1100 + 3 * PAUSE_MS), false);
+  // So it is at once when you left the box yourself.
+  guard.lost(9000);
+  guard.left();
+  assert.equal(guard.takes(9001), false);
+});
+
+test('answer keys wait a moment after the card changes by itself, not after your own answer or j/k', () => {
+  const card = new OpenCard();
+  card.in(['a:1', 'b:1', 'c:1'], 3, 0);
+  assert.equal(card.settled(0), true);
+  // a went elsewhere: b slid in.
+  card.in(['b:1', 'c:1'], 2, 5000);
+  assert.equal(card.settled(5000 + SETTLE_MS - 1), false);
+  assert.equal(card.settled(5000 + SETTLE_MS), true);
+  // A new reply under the same thread is another card too.
+  card.in(['b:2', 'c:1'], 2, 8000);
+  assert.equal(card.settled(8100), false);
+  // Moving is your own doing, and so is answering.
+  card.goTo('c:1');
+  assert.equal(card.settled(8100), true);
+  card.in(['b:2', 'c:1'], 2, 8100);
+  card.answered('c:1');
+  card.in(['b:2'], 1, 9000);
+  assert.equal(card.settled(9000), true);
 });

@@ -63,10 +63,17 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
     return (p ? colorOf(p, state.prefs.projectColors) : null) ?? hueOf(p?.name ?? repo);
   };
   /** Marked done, with a way back: the card leaves the page at once. */
-  const finish = (ids: string[]) =>
+  const wall = useRef<HTMLDivElement>(null);
+  const finish = (ids: string[]) => {
+    // The keys go on from there: to the next card's words, else the page's title.
+    const all = [...(wall.current?.querySelectorAll<HTMLElement>(".idea-card") ?? [])];
+    const from = ids.length === 1 ? all.indexOf(document.activeElement?.closest<HTMLElement>(".idea-card") as HTMLElement) : -1;
+    const next = from < 0 ? null : (all[from + 1] ?? all[from - 1]);
     void setDone(ids, true).then((ok) => {
+      if (ok && from >= 0) requestAnimationFrame(() => (next?.querySelector<HTMLElement>(".idea-text, textarea") ?? title.current)?.focus());
       if (ok) flash(ids.length === 1 ? "Idea done" : `${ids.length} ideas done`, UNDO_MS, { label: "Undo", run: () => void setDone(ids, false) });
     });
+  };
   const toggle = (id: string) =>
     setSelected((s) => {
       const next = new Set(s);
@@ -145,7 +152,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
         </div>
       </header>
 
-      <div className="usage-body ideas-body">
+      <div className="usage-body ideas-body" ref={wall}>
         {show === "open" && (
           <IdeaComposer ideas={ideas} projects={projects} focus={focus === undefined ? undefined : focus === UNSORTED ? null : focus} hueFor={hueFor} onAdded={(i) => {
             // It shows, whatever the page was narrowed to.
@@ -154,12 +161,13 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
           }} />
         )}
 
+        <div className="ideas-groups">
         {groups.map((g) => {
           const hue = hueFor(g.project);
           return (
             <section
               key={g.project ?? UNSORTED}
-              className={`ideas-group${hue === null ? "" : " has-color"}`}
+              className={`ideas-group${hue === null ? "" : " has-color"}${g.ideas.length < 3 ? ` is-${g.ideas.length === 1 ? "one" : "two"}` : ""}`}
               style={hue === null ? undefined : ({ "--pc": hue } as React.CSSProperties)}
               aria-label={nameOf(g.project)}
             >
@@ -178,7 +186,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
                     score={scoreOf(i, state.prefs.projectReach, today)}
                     selected={selected.has(i.id)}
                     onSelect={() => toggle(i.id)}
-                    onStart={() => onStart(i)}
+                    onStart={onStart}
                     onDone={() => finish([i.id])}
                     onFresh={() => onStart({ ...i, text: freshStart(i).task })}
                     source={sourceLabel(i, (id) => state.agents[id]?.name)}
@@ -198,6 +206,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
             </section>
           );
         })}
+        </div>
         {!shown.length && (ideas.length > 0 || show === "done") && (
           <Empty
             icon="bulb"

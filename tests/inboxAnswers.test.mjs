@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readCard } from '../src/nebula/replycard.ts';
-import { NO_ANSWER, firstQuestion, outgoing, pickedWords, recommendedFor } from '../src/nebula/inboxAnswers.ts';
+import { NO_ANSWER, firstQuestion, outgoing, pickedWords, recommendedFor, unanswered, unansweredLine } from '../src/nebula/inboxAnswers.ts';
 
 const card = readCard(`**Retries back off now.**
 
@@ -38,4 +38,20 @@ test('the queue shows an answer in the options\' own words', () => {
 test('the queue line is the first question, in plain words', () => {
   assert.deepEqual(firstQuestion(card), { text: 'Commit and push this?', more: 1 });
   assert.equal(firstQuestion(null), null);
+});
+
+test('a half-given answer names the decisions it leaves out', () => {
+  const left = (a, earlier = []) => unanswered(card, earlier, { ...NO_ANSWER, ...a });
+  assert.deepEqual(left({ picks: { 1: 'B' } }), [2]);
+  assert.deepEqual(left({ draft: '2 a' }), [1]);
+  assert.deepEqual(left({ picks: { 1: 'B', 2: '' }, draft: 'thanks' }), [2]);
+  assert.deepEqual(left({ picks: { 1: 'B', 2: 'decline' } }), []);
+  // Nothing said yet, or said in words, leaves none out.
+  assert.deepEqual(left({}), []);
+  assert.deepEqual(left({ draft: 'hold both for now' }), []);
+  // An answer to an earlier reply alone leaves out all of the latest.
+  const earlier = [{ entry: 3, quote: 'Pick a colour', asks: [] }];
+  assert.deepEqual(left({ back: { 3: { 1: 'B' } } }, earlier), [1, 2]);
+  assert.equal(unansweredLine([2]), 'Decision 2 is unanswered');
+  assert.equal(unansweredLine([1, 2, 4]), 'Decisions 1, 2 and 4 are unanswered');
 });

@@ -13,6 +13,7 @@ import type { Waiting } from "../nebula/decisions";
 import { ListMotion } from "./ListMotion";
 import { Group } from "./Group";
 import { openThread } from "./InboxHead";
+import { useTerminalAsk } from "./terminalAsk";
 import "./inboxRail.css";
 
 export const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
@@ -28,6 +29,7 @@ export function InboxRail({
   open,
   putOff,
   focus,
+  held,
   answerOf,
   onPick,
   recommendable,
@@ -41,6 +43,8 @@ export function InboxRail({
   open: Waiting[];
   putOff: Waiting[];
   focus: string | null;
+  /** The one still here only because you're typing in it. */
+  held: string | null;
   answerOf: (w: Waiting) => Answer;
   onPick: (key: string) => void;
   recommendable: number;
@@ -56,7 +60,7 @@ export function InboxRail({
   const rows = (ws: readonly Waiting[], isLater: boolean) =>
     ws.map((w) => {
       const k = keyOf(w);
-      return <RailRow key={k} k={k} waiting={w} project={projectOf(w)} answer={answerOf(w)} on={k === focus} isLater={isLater} onPick={() => onPick(k)} />;
+      return <RailRow key={k} k={k} waiting={w} project={projectOf(w)} answer={answerOf(w)} on={k === focus} held={k === held} isLater={isLater} onPick={() => onPick(k)} />;
     });
   // The card with the keys shows, even past the first few.
   const at = (ws: Waiting[]) => ws.findIndex((w) => keyOf(w) === focus);
@@ -108,6 +112,7 @@ function RailRow({
   project,
   answer,
   on,
+  held,
   isLater,
   onPick,
 }: {
@@ -116,6 +121,7 @@ function RailRow({
   project: string;
   answer: Answer;
   on: boolean;
+  held: boolean;
   isLater: boolean;
   onPick: () => void;
 }) {
@@ -124,8 +130,10 @@ function RailRow({
   const said = prompt ? "" : pickedWords(card, dropStale(answer, staleIn(card, waiting.n, answer)));
   const asks = card?.asks.length ?? 0;
   const about = useMemo(() => (prompt ? promptLine(waiting.said, waiting.asked) : ""), [prompt, waiting.said, waiting.asked]);
+  // The command or file it asks about, once its screen is read.
+  const ask = useTerminalAsk(agent, prompt && !held);
   const line = prompt
-    ? about
+    ? (ask ?? about)
     : q
       ? q.text
       : waiting.earlier.length
@@ -150,8 +158,10 @@ function RailRow({
       {said && <span className="inbox-row-said" aria-label={`Your answer: ${said}`}>→ {said}</span>}
       <span className="inbox-row-meta">
         {project && <span>{project}</span>}
-        {prompt ? (
-          <span className="inbox-row-tag is-prompt">terminal</span>
+        {held ? (
+          <span className="inbox-row-tag">moved on</span>
+        ) : prompt ? (
+          line.endsWith("in its terminal") ? null : <span className="inbox-row-tag is-prompt">terminal</span>
         ) : said ? null : asks > 1 ? (
           <span className="inbox-row-tag">{asks} decisions</span>
         ) : null}

@@ -1,0 +1,319 @@
+// One card in Decisions (Inbox.tsx): a reply's decisions with their options
+// and a box to answer in, or a choice a thread stopped on in its terminal.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flash, useAppState } from "../nebula/store";
+import { enqueue } from "../nebula/queue";
+import { keepPutAway, type Waiting } from "../nebula/decisions";
+import { answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
+import { backLines, dropStale, outgoing, recommendedFor, staleIn, unanswered, unansweredLine, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { withPreselect } from "../nebula/confirmPick";
+import type { Agent } from "../nebula/types";
+import { CardReply, Md, Where, toHtml } from "./reader";
+import { Asked, EarlierDecisions } from "./InboxCard";
+import { QuickAnswer } from "./QuickAnswer";
+import { ItemHead, openThread, type Keys } from "./InboxHead";
+import { answered } from "./InboxMoving";
+import "./inboxItem.css";
+
+/** Keys a card takes for itself, so no option letter is picked by them alone. */
+const ACTION_KEYS = new Set(["J", "K", "R", "E", "O", "L"]);
+
+/** Its thread moved on while you were typing: the card stays for your words. */
+function HeldNote({ agent }: { agent: Agent }) {
+  const now = useAppState().agents[agent.id];
+  return (
+    <p className="inbox-held" role="status">
+      {!now || now.archived
+        ? "This thread has closed. Your words stay here until you move on."
+        : now.status === "running"
+          ? "Answered elsewhere, or it went on by itself: it's working again. Your words are kept, and you can still send them."
+          : "It isn't waiting on this any more. Your words are kept, and you can still send them."}
+    </p>
+  );
+}
+
+export function InboxItem({
+  keys,
+  onFocus,
+  waiting,
+  project,
+  branch,
+  root,
+  leaving,
+  answer,
+  onAnswer,
+  checkFresh,
+  onHeldBack,
+  claim,
+  release,
+  onSendAll,
+  onSent,
+  onGone,
+}: {
+  keys: Keys;
+  onFocus: () => void;
+  waiting: Waiting & { card: Card };
+  project: string;
+  branch: string;
+  /** Its checkout, for the paths its reply names. */
+  root: string;
+  leaving: boolean;
+  /** What you've picked and typed on it, kept by the list. */
+  answer: Answer;
+  onAnswer: (f: (a: Answer) => Answer) => void;
+  /** The decisions picked on a version that's no longer the thread's, read fresh. */
+  checkFresh: (a: Answer) => Promise<number[]>;
+  /** Those picks didn't go: drop them, and show the card as it is now. */
+  onHeldBack: (stale: number[]) => void;
+  /** Marks it on its way, false when it already is; `release` once it's gone or failed. */
+  claim: () => boolean;
+  release: () => void;
+  /** ⇧↵ in its reply box: every card's answer, this one's too. */
+  onSendAll: () => void;
+  /** Answered; `animate` when it should slide away rather than just go. */
+  onSent: (animate: boolean) => void;
+  /** Its slide away has ended. */
+  onGone: () => void;
+}) {
+  const { agent, card, asked } = waiting;
+  const { draft, back } = answer;
+  // Picks made on a version of a decision that isn't up now don't count,
+  // and their decisions are marked to pick again.
+  const stale = staleIn(card, waiting.n, answer);
+  const recommended = useMemo(() => suggested(card), [card]);
+  // With "Preselect the recommended option" on, the reply's pick is picked
+  // on each decision you haven't touched.
+  const preselect = useAppState().prefs.preselectRecommended === true;
+  const picks = withPreselect(stale.length ? dropStale(answer, stale).picks : answer.picks, recommended, preselect);
+  const changed = [...new Set([...answer.changed, ...stale])];
+  const [flashKey, setFlashKey] = useState(0);
+  const setDraft = (draft: string) => onAnswer((a) => ({ ...a, draft }));
+  const setPicks = (picks: Record<number, string>) => onAnswer((a) => withPicks(a, card, waiting.n, picks));
+  const setBack = (f: (b: Answer["back"]) => Answer["back"]) => onAnswer((a) => ({ ...a, back: f(a.back) }));
+  const [away, setAway] = useState<Set<number>>(new Set());
+  const earlier = waiting.earlier.filter((d) => !away.has(d.entry));
+  const typed = typedAnswers(card, draft);
+  const shown = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l)) };
+  const backSaid = backLines(earlier, answer);
+  // Answers to earlier replies keep a paragraph of their own, as in the Read view.
+  const text = outgoing(earlier, { ...answer, picks });
+  // Answering only earlier replies sends the thread off with its latest
+  // decisions unsaid, and it won't wait here for them again.
+  const latestLeft = backSaid.length > 0 && card.asks.some((a) => a.options.length) && !answerText(picks, draft);
+  const left = latestLeft ? [] : unanswered(card, earlier, { ...answer, picks });
+  const ghost = !draft && !answerText(picks, "") && !backSaid.length ? answerText(recommended, "") : "";
+  const self = useRef<HTMLElement>(null);
+  // Answered: the card fades where it stands, then leaves the list and the
+  // next moves up (ListMotion); you stay here for the next one.
+  const leave = () => onSent(!!self.current);
+  // Held back: the card flashes and says which changed.
+  const holdBack = (stale: number[]) => {
+    onHeldBack(stale);
+    setFlashKey((k) => k + 1);
+    const which = stale.length === 1 ? `Decision ${stale[0]}` : `Decisions ${stale.join(", ")}`;
+    flash(`${which} changed before your answer went. Here's the new version: pick again.`, 6000);
+  };
+  const send = async () => {
+    if (stale.length) return holdBack(stale);
+    if (!text || leaving || !claim()) return;
+    try {
+      const changedNow = await checkFresh(answer);
+      if (changedNow.length) return holdBack(changedNow);
+      const how = await enqueue(agent, text, { stay: true });
+      flash(how === "queued" ? `Queued for ${agent.name}` : `Sent to ${agent.name}`);
+      answered(waiting, how === "queued", { ...answer, picks });
+      leave();
+    } catch {
+      flash(`Couldn't send to ${agent.name}. Your answer is still here.`, 6000);
+    } finally {
+      release();
+    }
+  };
+  const pick = (n: number, letter: string) => {
+    const fromBox = Object.keys(typed.picks).length > 0;
+    const base = fromBox ? { ...typed.picks, ...picks } : picks;
+    onAnswer((a) => withPicks({ ...a, draft: fromBox ? typed.rest : a.draft }, card, waiting.n, { ...base, [n]: base[n] === letter ? "" : letter }));
+  };
+  // A number, then a letter, picks that option: "2" "b". With one question
+  // the letter alone does.
+  const [chord, setChord] = useState<number | null>(null);
+  useEffect(() => {
+    if (!keys.focused) setChord(null);
+  }, [keys.focused]);
+  const box = useRef<HTMLInputElement>(null);
+  if (keys.focused)
+    keys.handler.current = (e) => {
+      const k = e.key;
+      const asks = card.asks.filter((a) => a.options.length);
+      if (k === "Enter") {
+        // After a decision's number, Enter takes that decision's default;
+        // on a card not started yet, every default. Else it sends.
+        const ask = chord !== null ? asks.find((a) => a.n === chord) : undefined;
+        setChord(null);
+        if (ask) {
+          if (recommended[ask.n] && picks[ask.n] !== recommended[ask.n]) pick(ask.n, recommended[ask.n]);
+        } else if (!text && Object.keys(recommendedFor(card, { ...answer, picks })).length) setPicks(recommendedFor(card, { ...answer, picks }));
+        else void send();
+        return true;
+      }
+      if (/^[1-9]$/.test(k) && asks.some((a) => a.n === Number(k))) {
+        setChord(Number(k));
+        return true;
+      }
+      if (e.metaKey || !/^[a-z]$/i.test(k)) return false;
+      const alone = asks.length === 1 && !asks[0].options.some((o) => ACTION_KEYS.has(o.letter)) ? asks[0] : undefined;
+      const ask = chord !== null ? asks.find((a) => a.n === chord) : alone;
+      const chorded = chord !== null;
+      setChord(null);
+      if (ask?.options.some((o) => o.letter === k.toUpperCase())) {
+        pick(ask.n, k.toUpperCase());
+        return true;
+      }
+      // A letter after a number was meant for that decision, not an action.
+      if (chorded) return true;
+      if (k === "r" && Object.keys(recommended).length) setPicks(recommended);
+      else if (k === "e") box.current?.focus();
+      else if (k === "o") openThread(agent);
+      else if (k === "l") keys.onLater();
+      else return false;
+      return true;
+    };
+  return (
+    <article
+      ref={self}
+      data-key={`${waiting.agent.id}:${waiting.n}`}
+      className={`inbox-item${leaving ? " is-leaving" : ""}${keys.focused ? " is-focus" : ""}${keys.later ? " is-later" : ""}`}
+      inert={leaving}
+      onFocusCapture={onFocus}
+      onMouseDown={onFocus}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget && leaving) onGone();
+      }}
+    >
+      <ItemHead agent={agent} project={project} branch={branch} keys={keys} />
+      {keys.held && <HeldNote agent={agent} />}
+      {asked && <Asked text={asked} />}
+      <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
+        <CardReply card={card} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
+      </Where.Provider>
+      {earlier.length > 0 && (
+        <EarlierDecisions
+          agent={agent}
+          earlier={earlier}
+          open={!asksYou(card)}
+          answering={backSaid.length}
+          back={back}
+          setBack={setBack}
+          leaving={leaving}
+          leave={leave}
+          onPutAway={(entry) => {
+            keepPutAway(agent.id, entry);
+            setAway((x) => new Set(x).add(entry));
+            // That was all it waited on: nothing left to answer here.
+            if (earlier.length === 1 && !asksYou(card)) leave();
+            setBack(({ [entry]: _, ...rest }) => rest);
+          }}
+        />
+      )}
+      {latestLeft && (
+        <p className="inbox-hint" role="status">
+          This answers the earlier replies only. Its latest decisions above go unanswered.
+        </p>
+      )}
+      {keys.focused && chord !== null && (
+        <p className="inbox-hint inbox-chord" role="status">
+          Decision {chord}: now its letter
+        </p>
+      )}
+      <div className="inbox-compose">
+        {left.length > 0 && (
+          <p className="inbox-left" role="status">
+            {unansweredLine(left)}
+          </p>
+        )}
+        <input
+          ref={box}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={ghost ? `${ghost}    Tab to use it` : `Reply to ${agent.name}`}
+          aria-label={`Reply to ${agent.name}`}
+          onKeyDown={(e) => {
+            if (e.key === "Tab" && !e.shiftKey && ghost) {
+              e.preventDefault();
+              setPicks(recommended);
+            } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              if (e.shiftKey) onSendAll();
+              else void send();
+            }
+          }}
+        />
+        <button className="btn btn-primary" disabled={!text} onClick={() => void send()}>
+          Send
+        </button>
+      </div>
+    </article>
+  );
+}
+
+/** A thread stopped on a choice in its terminal (a permission, a question):
+ *  what it was doing, and the choice as buttons. Picking one answers the
+ *  terminal; the thread then works on and leaves the list. */
+export function PromptItem({
+  waiting,
+  project,
+  branch,
+  root,
+  keys,
+  onFocus,
+  onPicked,
+}: {
+  waiting: Waiting;
+  project: string;
+  branch: string;
+  root: string;
+  keys: Keys;
+  onFocus: () => void;
+  /** Its choice went to its terminal. */
+  onPicked: () => void;
+}) {
+  const { agent, asked, said } = waiting;
+  const card = useMemo(() => (said ? readCard(said) : null), [said]);
+  const self = useRef<HTMLElement>(null);
+  // A choice's number picks it, as in the terminal.
+  if (keys.focused)
+    keys.handler.current = (e) => {
+      if (/^[1-9]$/.test(e.key)) {
+        const choice = [...(self.current?.querySelectorAll<HTMLButtonElement>(".qa-choice") ?? [])].find((b) => b.querySelector("kbd")?.textContent === e.key);
+        choice?.click();
+        return !!choice;
+      }
+      if (e.key === "o") openThread(agent);
+      else if (e.key === "l") keys.onLater();
+      else return false;
+      return true;
+    };
+  return (
+    <article
+      ref={self}
+      data-key={`${agent.id}:p${agent.status_changed_at}`}
+      className={`inbox-item${keys.focused ? " is-focus" : ""}${keys.later ? " is-later" : ""}`}
+      onFocusCapture={onFocus}
+      onMouseDown={onFocus}
+    >
+      <ItemHead agent={agent} project={project} branch={branch} keys={keys} prompt />
+      {keys.held && <HeldNote agent={agent} />}
+      {asked && <Asked text={asked} />}
+      {said && card && (
+        <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
+          {isCard(card) && card.headline ? (
+            <p className="inbox-said" dangerouslySetInnerHTML={{ __html: toHtml(card.headline, true) }} />
+          ) : (
+            <Md className="inbox-said" text={said} />
+          )}
+        </Where.Provider>
+      )}
+      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => (onPicked(), answered(waiting))} every={4000} />
+    </article>
+  );
+}
