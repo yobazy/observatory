@@ -19,6 +19,7 @@ import { fitTables } from "../../nebula/tablecols";
 import { openFileAt } from "../../nebula/preview";
 import { openLink as openWebLink } from "../../nebula/browser";
 import { enlargeIn } from "./Enlarged";
+import { strangerHtml } from "./strangerHtml";
 import { textCache } from "../../nebula/textCache";
 
 // A line break in a reply is one on screen too, so lines written one under
@@ -201,8 +202,9 @@ function codeHeader(pre: HTMLElement, lang: string, body: string, acts: HTMLElem
   return box;
 }
 
-export const Md = memo(function Md({ text, className = "" }: { text: string; className?: string }) {
-  const html = useMemo(() => toHtml(text), [text]);
+/** `stranger`: written by someone else, so nothing in it loads by itself (strangerHtml.ts). */
+export const Md = memo(function Md({ text, className = "", stranger = false }: { text: string; className?: string; stranger?: boolean }) {
+  const html = useMemo(() => (stranger ? strangerHtml(text) : toHtml(text)), [text, stranger]);
   const el = useRef<HTMLDivElement>(null);
   const where = useContext(Where);
   // Read when Run is pressed: it changes long after a block's buttons are made.

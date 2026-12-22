@@ -10,6 +10,7 @@ import { checkKey, defaultPicks, threadKey, threadsSig, type FailedCheck, type P
 import { readLog, readThreads, replyOn, resolveOne, sendPicked, type LogRead } from "../nebula/prPanelLoad";
 import type { PullRequest } from "../nebula/prs";
 import type { Worktree } from "../nebula/types";
+import { Md, Where } from "./reader/Md";
 import { openLink } from "./Run";
 import "../prpanel.css";
 
@@ -135,6 +136,8 @@ function ThreadItem({ worktree, pr, thread, ticked, onTick }: { worktree: Worktr
   const [busy, setBusy] = useState<"reply" | "resolve" | null>(null);
   const now = Date.now();
   const first = thread.comments[0];
+  // Files are named in this checkout, "#75" is a PR beside this one, and nothing here can be run.
+  const where = useMemo(() => ({ from: "", root: worktree.path, prUrl: pr.url, turnEndedAt: null, run: false }), [worktree.path, pr.url]);
   const act = async (what: "reply" | "resolve") => {
     setBusy(what);
     try {
@@ -172,18 +175,20 @@ function ThreadItem({ worktree, pr, thread, ticked, onTick }: { worktree: Worktr
           ))}
         </pre>
       )}
-      <ol className="prp-comments">
-        {thread.comments.map((c, i) => (
-          <li key={i}>
-            <p className="prp-by">
-              <span className="prp-author">@{c.author}</span>
-              {c.bot && <span className="prp-tag is-bot">bot</span>}
-              <span className="prp-age">{age(c.at, now)}</span>
-            </p>
-            <Body text={c.body} />
-          </li>
-        ))}
-      </ol>
+      <Where.Provider value={where}>
+        <ol className="prp-comments">
+          {thread.comments.map((c, i) => (
+            <li key={i}>
+              <p className="prp-by">
+                <span className="prp-author">@{c.author}</span>
+                {c.bot && <span className="prp-tag is-bot">bot</span>}
+                <span className="prp-age">{age(c.at, now)}</span>
+              </p>
+              <Body text={c.body} />
+            </li>
+          ))}
+        </ol>
+      </Where.Provider>
       {replying ? (
         <form
           className="prp-reply"
@@ -237,14 +242,14 @@ function ThreadItem({ worktree, pr, thread, ticked, onTick }: { worktree: Worktr
   );
 }
 
-/** A comment's text as written; a long one (a review bot's report) folded
+/** A comment's Markdown, as the Read view shows a reply's; a long one (a review bot's report) folded
  *  to its start until you ask for the rest. */
 function Body({ text }: { text: string }) {
   const long = text.length > 480 || text.split("\n").length > 10;
   const [all, setAll] = useState(false);
   return (
     <>
-      <p className={`prp-body${long && !all ? " is-folded" : ""}`}>{text.trim() || "(no text)"}</p>
+      <Md text={text.trim() || "(no text)"} className={`prp-body${long && !all ? " is-folded" : ""}`} stranger />
       {long && (
         <button className="link-btn prp-more" onClick={() => setAll(!all)}>
           {all ? "Show less" : "Show all"}
