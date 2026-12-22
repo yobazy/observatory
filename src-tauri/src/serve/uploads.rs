@@ -2,7 +2,9 @@
 //! dropped on a phone) for a reply to carry: saved under this machine's temp
 //! folder, in the thread's own folder when the request names it, where a
 //! thread's agent may read them (scope_guard's TEMP_DIRS), and the path
-//! given back.
+//! given back. One that names an id (`&id=`) is told to the messages held
+//! here for it (held.rs). A file has its name only once it's whole: until
+//! then it's a `.part`, which goes when the upload is cut off.
 //! Also the web build's `/preview/…`, the files the Mac app's `preview://`
 //! serves.
 
@@ -10,14 +12,14 @@ use axum::body::{Body, HttpBody};
 use axum::extract::Request;
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tokio::io::AsyncWriteExt;
 
 /// The most one upload may be: a few minutes of phone video.
 const MAX_BYTES: u64 = 1 << 30;
 
-/// `POST /upload?name=<file name>[&thread=<agent id>]`, the file as the
-/// body: where it was saved, as `{"path": …}`.
+/// `POST /upload?name=<file name>[&thread=<agent id>][&id=<file id>]`, the
+/// file as the body: where it was saved, as `{"path": …}`.
 pub async fn upload(req: Request) -> Response {
     let query = req.uri().query().unwrap_or("").to_string();
     let name = param(&query, "name").unwrap_or_default();
@@ -35,13 +37,85 @@ pub async fn upload(req: Request) -> Response {
         Some(Some(folder)) => dir.join(folder),
         _ => dir,
     };
-    match save(&dir, &name, req.into_body()).await {
+    let began = std::time::Instant::now();
+    let saved = save(&dir, &name, req.into_body(), QUIET).await;
+    let landed = saved.and_then(|(path, size)| {
+        say_speed(&name, size, began.elapsed());
+        super::held::global()
+            .landed(param(&query, "id").as_deref(), path, super::held::now())
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))
+    });
+    match landed {
         Ok(path) => (
             [(header::CONTENT_TYPE, "application/json")],
             serde_json::json!({ "path": path }).to_string(),
         )
             .into_response(),
         Err((status, message)) => (status, message).into_response(),
+    }
+}
+
+/// How fast a file of any size came, for telling a slow link from a slow
+/// app. Its kind only: a file's name can say what's in it.
+fn say_speed(name: &str, size: u64, took: std::time::Duration) {
+    if size < 1_000_000 {
+        return;
+    }
+    let ext = name.rsplit_once('.').map_or("file", |(_, e)| e);
+    let ext: String = ext.chars().filter(char::is_ascii_alphanumeric).collect();
+    let secs = took.as_secs_f64().max(0.001);
+    let mb = size as f64 / 1e6;
+    println!(
+        "upload: {ext} {mb:.1} MB in {secs:.1} s, {:.1} Mbit/s",
+        mb * 8.0 / secs
+    );
+}
+
+const PART: &str = "part";
+/// A `.part` untouched for this long is from a server that was stopped.
+const PART_OLD: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// An upload that sends nothing for this long is over: a phone that lost its
+/// network doesn't say so, and would leave its `.part` open for good.
+const QUIET: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// A file on its way up, removed unless it's `kept`: also when the phone
+/// goes and the request is dropped halfway.
+struct Part {
+    path: PathBuf,
+    kept: bool,
+}
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        if !self.kept {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+/// Remove the half-sent files a stopped server left, once as it starts.
+pub async fn clear_parts() {
+    let root = Path::new("/tmp/observatory-uploads").to_path_buf();
+    let _ = tokio::task::spawn_blocking(move || clear_parts_in(&root, PART_OLD)).await;
+}
+
+fn clear_parts_in(dir: &Path, old: std::time::Duration) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let (path, Ok(meta)) = (e.path(), e.metadata()) else {
+            continue;
+        };
+        if meta.is_dir() {
+            clear_parts_in(&path, old);
+        } else if path.extension().is_some_and(|x| x == PART)
+            && meta
+                .modified()
+                .ok()
+                .and_then(|m| m.elapsed().ok())
+                .is_some_and(|age| age >= old)
+        {
+            let _ = std::fs::remove_file(path);
+        }
     }
 }
 
@@ -53,7 +127,14 @@ fn param(query: &str, key: &str) -> Option<String> {
         .map(|n| String::from_utf8_lossy(&crate::preview::percent_decode(n)).into_owned())
 }
 
-async fn save(dir: &Path, name: &str, mut body: Body) -> Result<String, (StatusCode, String)> {
+/// Save `body` as `name` in `dir`: its path and size. It's cut off once
+/// nothing has come for `quiet`.
+async fn save(
+    dir: &Path,
+    name: &str,
+    mut body: Body,
+    quiet: std::time::Duration,
+) -> Result<(String, u64), (StatusCode, String)> {
     let failed = |e: std::io::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     make_dir(dir).map_err(failed)?;
     let stamp = base36(
@@ -62,25 +143,35 @@ async fn save(dir: &Path, name: &str, mut body: Body) -> Result<String, (StatusC
             .map_or(0, |d| d.as_millis()),
     );
     let path = dir.join(format!("{stamp}-{}", safe_name(name)));
-    let mut file = tokio::fs::File::create(&path).await.map_err(failed)?;
+    let mut part = Part {
+        path: dir.join(format!("{stamp}-{}.{PART}", safe_name(name))),
+        kept: false,
+    };
+    let mut file = tokio::fs::File::create(&part.path).await.map_err(failed)?;
     let mut size = 0u64;
-    while let Some(frame) =
-        std::future::poll_fn(|cx| std::pin::Pin::new(&mut body).poll_frame(cx)).await
-    {
+    loop {
+        let next = std::future::poll_fn(|cx| std::pin::Pin::new(&mut body).poll_frame(cx));
+        // 504, which the phone takes as cut off and sends again.
+        let Some(frame) = tokio::time::timeout(quiet, next)
+            .await
+            .map_err(|_| (StatusCode::GATEWAY_TIMEOUT, "it stopped coming".to_string()))?
+        else {
+            break;
+        };
         let frame = frame.map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
         let Ok(data) = frame.into_data() else {
             continue;
         };
         size += data.len() as u64;
         if size > MAX_BYTES {
-            drop(file);
-            let _ = tokio::fs::remove_file(&path).await;
             return Err((StatusCode::PAYLOAD_TOO_LARGE, "it's over 1 GB".to_string()));
         }
         file.write_all(&data).await.map_err(failed)?;
     }
     file.flush().await.map_err(failed)?;
-    Ok(path.to_string_lossy().into_owned())
+    tokio::fs::rename(&part.path, &path).await.map_err(failed)?;
+    part.kept = true;
+    Ok((path.to_string_lossy().into_owned(), size))
 }
 
 /// A thread's own uploads folder, from its agent id: the id's letters,
@@ -169,7 +260,7 @@ pub async fn preview(req: Request, scope: &'static crate::preview::PreviewScope)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
+    use futures_util::StreamExt;
 
     #[test]
     fn a_name_stays_in_the_folder_and_needs_no_quoting() {
@@ -209,12 +300,59 @@ mod tests {
     #[tokio::test]
     async fn an_upload_is_saved_whole_under_its_name() {
         let dir = std::env::temp_dir().join(format!("obs-uploads-{}", std::process::id()));
-        let path = save(&dir, "clip.mov", Body::from(vec![7u8; 3000]))
+        let (path, size) = save(&dir, "clip.mov", Body::from(vec![7u8; 3000]), QUIET)
             .await
             .unwrap();
+        assert_eq!(size, 3000);
         assert!(path.ends_with("-clip.mov"));
         assert!(PathBuf::from(&path).starts_with(&dir));
         assert_eq!(std::fs::read(&path).unwrap(), vec![7u8; 3000]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_upload_cut_off_leaves_nothing() {
+        let dir = std::env::temp_dir().join(format!("obs-cut-{}", std::process::id()));
+        // The connection breaks after the first bytes.
+        let broken = futures_util::stream::iter([
+            Ok(vec![7u8; 3000]),
+            Err(std::io::Error::other("connection reset")),
+        ]);
+        let err = save(&dir, "clip.mov", Body::from_stream(broken), QUIET).await;
+        assert_eq!(err.unwrap_err().0, StatusCode::BAD_REQUEST);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+
+        // The phone goes: the request is dropped while it waits for more.
+        let quiet = futures_util::stream::iter([Ok::<_, std::io::Error>(vec![7u8; 3000])])
+            .chain(futures_util::stream::pending());
+        let up = save(&dir, "clip.mov", Body::from_stream(quiet), QUIET);
+        let gone = tokio::time::timeout(std::time::Duration::from_millis(100), up).await;
+        assert!(gone.is_err());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+
+        // The phone lost its network and the connection never said so.
+        let silent = futures_util::stream::iter([Ok::<_, std::io::Error>(vec![7u8; 3000])])
+            .chain(futures_util::stream::pending());
+        let soon = std::time::Duration::from_millis(50);
+        let err = save(&dir, "clip.mov", Body::from_stream(silent), soon).await;
+        assert_eq!(err.unwrap_err().0, StatusCode::GATEWAY_TIMEOUT);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_old_half_sent_files_are_cleared() {
+        let dir = std::env::temp_dir().join(format!("obs-parts-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("agent-1")).unwrap();
+        for f in ["agent-1/a.mov.part", "b.jpg.part", "agent-1/whole.mov"] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        clear_parts_in(&dir, PART_OLD);
+        assert!(dir.join("b.jpg.part").exists());
+        clear_parts_in(&dir, std::time::Duration::ZERO);
+        assert!(!dir.join("b.jpg.part").exists());
+        assert!(!dir.join("agent-1/a.mov.part").exists());
+        assert!(dir.join("agent-1/whole.mov").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

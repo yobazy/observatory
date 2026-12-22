@@ -2,6 +2,7 @@
 // permission prompt — read from the screen's plain lines (screen.ts gets
 // them). Kept apart from the reading so it can be tested on its own.
 import { CUT, DASHES, isTall, RULE } from "./tallPrompt.ts";
+import { openCodeAsk } from "./openCodeAsk.ts";
 
 export interface Choice {
   /** What to type to pick it, or its place in a row of choices. */
@@ -29,6 +30,9 @@ export interface Question {
    *  Claude Code's "Bash command" and the command, above "Do you want to
    *  proceed?". Blank rows between paragraphs stay as "". */
   detail?: string[];
+  /** What tells it from the next one worded the same, where that's known: a
+   *  choice made for one is never sent to another. */
+  about?: string;
   choices: Choice[];
 }
 
@@ -62,7 +66,7 @@ function upToText(lines: string[]): string[] {
  *  a run numbered 1, 2, 3… in the last rows counts, so a numbered list in
  *  the agent's prose above doesn't. */
 export function findQuestion(screen: string[]): Question | null {
-  return previewed(screen) ?? numbered(screen) ?? inRow(screen) ?? stacked(screen);
+  return openCodeAsk(screen) ?? previewed(screen) ?? numbered(screen) ?? inRow(screen) ?? stacked(screen);
 }
 
 function numbered(screen: string[]): Question | null {

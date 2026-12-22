@@ -1,6 +1,7 @@
 // The web build's uploader: the picked File as the request's body, its
 // progress from XMLHttpRequest (fetch has none for an upload).
 import { authHeaders, uploadUrl, uploadedPath } from "@/api/api";
+import { CutOff } from "@/lib/media";
 import type { Upload } from "./attachments";
 import { getApp, hostOf } from "./store";
 
@@ -11,7 +12,7 @@ export const upload: Upload = (hostId, file, thread, progress) => {
   const done = (async () => {
     const blob = await (await fetch(file.uri)).blob();
     return new Promise<string>((resolve, reject) => {
-      xhr.open("POST", uploadUrl(host, file.name, thread));
+      xhr.open("POST", uploadUrl(host, file.name, thread, file.fid));
       for (const [k, v] of Object.entries(authHeaders(host))) xhr.setRequestHeader(k, v);
       xhr.upload.onprogress = (e) => progress(e.loaded, e.lengthComputable ? e.total : blob.size);
       xhr.onload = () => {
@@ -21,7 +22,7 @@ export const upload: Upload = (hostId, file, thread, progress) => {
           reject(e);
         }
       };
-      xhr.onerror = () => reject(new Error("Couldn't reach the machine"));
+      xhr.onerror = () => reject(new CutOff("Couldn't reach the machine"));
       xhr.onabort = () => reject(new Error("Stopped"));
       xhr.send(blob);
     });
