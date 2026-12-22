@@ -20,13 +20,17 @@ interface Props {
   /** The top lead was asked, not the assistant. */
   lead: boolean;
   busy: boolean;
+  /** What you're typing picks on it. */
+  typed: Readonly<Record<number, string>> | null;
+  /** Something newer is up: its open decisions fold to a line. */
+  older: boolean;
   /** The picks ("1 A, 2 B"), and in words for the line over their answer. */
   onAnswer: (picks: string, about: string) => void;
   onOpen: () => void;
   onDrop: () => void;
 }
 
-export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) {
+export function PetTalk({ asked, lead, busy, typed, older, onAnswer, onOpen, onDrop }: Props) {
   const { agents, hubs, machineOf, queue, prefs } = useAppState();
   const agent = agents[asked.agentId];
   // Its thread is only here to see once its machine has been reached.
@@ -74,14 +78,21 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
     if (live.length === 1) return go({ [n]: letter });
     setPicks((p) => ({ ...p, [n]: p[n] === letter ? "" : letter }));
   };
+  const [shown, setShown] = useState(false);
+  const folded = older && !shown && live.length > 0;
   const picked = live.length ? answerText(picks, "") : "";
   const title = asked.about ?? asked.text;
   return (
-    <section className={`cpet-talk${asked.past ? " is-past" : ""}`} aria-label={asked.text === "Asks you" ? `${name} asks you` : `You asked ${name.toLowerCase()}: ${title}`}>
+    <section className={`cpet-talk${asked.past ? " is-past" : ""}${typed ? " is-answering" : ""}`} aria-label={asked.text === "Asks you" ? `${name} asks you` : `You asked ${name.toLowerCase()}: ${title}`}>
       <header>
         <LeadAvatar pet={lead ? petOf(prefs.topLead, null) : ASSISTANT_PET} size={18} />
         <b>{lead ? "Top lead" : "Assistant"}</b>
-        <p title={title}>{title}</p>
+        <p title={title}>{folded ? live.map((a) => a.text).join(" · ").replace(/\*\*|`/g, "") : title}</p>
+        {folded && (
+          <button type="button" className="link-btn" onClick={() => setShown(true)}>
+            Answer
+          </button>
+        )}
         {agent && !agent.archived && (
           <button
             type="button"
@@ -98,7 +109,7 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
           ×
         </button>
       </header>
-      {asked.answer ? <Md text={words} className="chat-md cpet-answer" /> : (
+      {folded ? null : asked.answer ? <Md text={words} className="chat-md cpet-answer" /> : (
         <p className="cpet-wait" role="status">
           {wait}{" "}
           {!away && !gone && (agent?.status === "terminated" || agent?.status === "disconnected") && (
@@ -108,18 +119,18 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
           )}
         </p>
       )}
-      {live.map((a) => (
+      {!folded && live.map((a) => (
         <div key={a.n} className="cpet-choices" role="group" aria-label={a.text}>
           <p>{choices.length > 1 ? `${a.n}. ` : ""}{a.text}</p>
           {a.options.map((o) => (
-            <button key={o.letter} type="button" className={`btn btn-sm${picks[a.n] === o.letter ? " is-on" : ""}`} aria-pressed={live.length > 1 ? picks[a.n] === o.letter : undefined} title={`Answer ${a.n} ${o.letter}`} disabled={busy || !!away || gone} onClick={() => pick(a.n, o.letter)}>
+            <button key={o.letter} type="button" className={`btn btn-sm${(typed?.[a.n] ?? picks[a.n]) === o.letter ? " is-on" : ""}`} aria-pressed={live.length > 1 || typed ? (typed?.[a.n] ?? picks[a.n]) === o.letter : undefined} title={`Answer ${a.n} ${o.letter}`} disabled={busy || !!away || gone} onClick={() => pick(a.n, o.letter)}>
               {o.letter} {o.label}
             </button>
           ))}
         </div>
       ))}
-      {live.length > 0 && (away || gone) && <p className="cpet-wait">{away ? (isConnecting(hubs[away]) ? `Connecting to ${away}…` : `${away} can't be reached, so these wait until it's back.`) : `${name} stopped, so these can't be answered here.`}</p>}
-      {picked && (
+      {!folded && live.length > 0 && (away || gone) && <p className="cpet-wait">{away ? (isConnecting(hubs[away]) ? `Connecting to ${away}…` : `${away} can't be reached, so these wait until it's back.`) : `${name} stopped, so these can't be answered here.`}</p>}
+      {picked && !folded && (
         <div className="cpet-choices">
           <button type="button" className="btn btn-sm btn-primary" disabled={busy || !!away || gone} onClick={() => go(picks)}>
             Send {picked}

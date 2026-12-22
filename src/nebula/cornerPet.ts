@@ -112,14 +112,16 @@ export type PetRoute =
   /** The assistant's machine can't be reached: nothing is sent. */
   | { to: "away"; machine: string }
   /** Nobody runs who could answer: nothing is sent. */
-  | { to: "nobody"; line: string; settings?: true }
+  | { to: "nobody"; line: string; settings?: true; quiet?: true }
   | { to: "do"; action: Action; line: string }
   /** Several things match, or it needs a second look: ⌘K opens on the words. */
   | { to: "palette"; line: string };
 
-const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|am|was|were|did|has|have (?:you|we|i|they|the|any)|can|could|should|would|do(?= (?:i|we|you|they|the|these|those|any|my|our)\b)|does|will|any|anything|tell me|show me|give me|remind me|let me know|i (?:need|want|would like) to know|i'd like to know|i wonder|check (?:what|which|who|when|where|why|how|if|whether)|status(?=\s*(?:$|[?.!]|of\b|on\b|(?:update|report)\s*[?.!]?$))|list|summari[sz]e|catch me up)\b/i;
+const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|am|was|were|did|has|have (?:you|we|i|they|the|any)|can|could|should|would|do(?= (?:i|we|you|they|the|these|those|any|my|our)\b)|does|will|any|anything|tell me|show (?:me|the (?:open|latest|failing|status|list)\b)|(?:i'd like|i want|i need) an? (?:summary|update|status)|(?:an? )?(?:summary|update) (?:of|on)|give me|remind me|let me know|i (?:need|want|would like) to know|i'd like to know|i wonder|check (?:what|which|who|when|where|why|how|if|whether)|status(?=\s*(?:$|[?.!]|of\b|on\b|(?:update|report)\s*[?.!]?$))|list|summari[sz]e|catch me up)\b/i;
 /** "Ask the assistant how it's going": to it, whatever the rest says. */
-const TO_ASSISTANT = /^(?:(?:hey\s+|please\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?assistant\b|(?:hey|hi|ok|okay)[\s,]+assistant\b|assistant(?=\s*[,:]|\s+(?:what|who|when|where|why|how|is|are|can|could|did|do|tell|show|check)\b))/i;
+const TO_ASSISTANT = /^(?:(?:hey\s+|please\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?assistant\b|(?:hey|hi|ok|okay)[\s,]+assistant\b|assistant(?=\s*[,:]|\s+(?:what|who|when|where|why|how|is|are|can|could|did|do|tell|show|check|please|fix|start|make|add|remind|open|run|find|give|merge|write|update|stop)\b))/i;
+/** Manners, or a change of mind: nothing to start, and nobody to wake for it. */
+const SMALL_TALK = /^(?:(?:thanks|thank you|thx|cheers|never\s?mind|cancel(?: that| it)?|forget it|stop|great|nice(?: one)?|cool|perfect|awesome|got it|good (?:job|work|morning|night)|hello|hi|hey)(?:\s+(?:so much|a lot|again|then|there))?[\s,.!]*)+$/i;
 /** "Restart the assistant": Settings does that. */
 const ITS_SETTINGS = /^(?:please\s+)?(?:restart|move|stop|turn\s+(?:on|off))\s+(?:the\s+|my\s+)?assistant\b/i;
 /** Only an answer: "1 A, 2 B", "one a", "yes". Never an idea or a task. */
@@ -158,6 +160,9 @@ function inProject(text: string, projects: QuickTargets["projects"], lead = fals
     if (first) return { id: p.id, name: p.name, text: first[1] };
     if (!lead && new RegExp(`\\s(?:in|on|to|for)\\s+(?:the\\s+)?${at}\\s*[.!?]?$|(?:^|\\s)${spoken(p.name)}['’]s\\s`, "i").test(text)) return { id: p.id, name: p.name, text };
   }
+  // "Storefront needs a dark mode"; "a storefront for my mum" is an idea.
+  if (!lead && !IDEA.test(text))
+    for (const p of byLength) if (new RegExp(`(?<![\\w-])(?<!\\b(?:an?|another|new|my|like)\\s+)${spoken(p.name)}(?![\\w-])`, "i").test(text)) return { id: p.id, name: p.name, text };
   return null;
 }
 
@@ -188,6 +193,7 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
     const to = ask(said) ?? nobody();
     return to.to === "assistant" ? { ...to, ...mark } : to;
   }
+  if (!talking && SMALL_TALK.test(said)) return { to: "nobody", line: "Say an idea, a task or a question", quiet: true };
   if (ITS_SETTINGS.test(rest)) return { to: "nobody", line: "That's in the assistant's settings", settings: true };
   if (TO_ASSISTANT.test(rest)) return ask(said) ?? nobody();
   if (TO_LEAD.test(rest)) return t.lead ? { to: "lead", text: said } : { to: "nobody", line: "The top lead isn't running" };

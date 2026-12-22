@@ -20,7 +20,7 @@ import { withoutActions } from "../nebula/leadActions";
 import { ASSISTANT_PET, petOf } from "../nebula/leadChat";
 import { boardNow, openThread } from "../nebula/miniBoardBridge";
 import type { BoardCard, Lane } from "../nebula/miniBoard";
-import { answeredBy, openIn, pickIn, picksFor, talkingWith, type Asked } from "../nebula/petAsks";
+import { answeredBy, openIn, pickedIn, pickedWords, pickIn, picksFor, talkingWith, wrongPick, type Asked } from "../nebula/petAsks";
 import { chatPreview } from "../nebula/projectChat";
 import { assistantAgent, quickTargets, TOP_LEAD, topLeadAgent, type QuickApp } from "../nebula/quickEntryBridge";
 import { readCard } from "../nebula/replycard";
@@ -209,6 +209,8 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
   const leadShown = !!leads && !own.some((a) => openIn(a).length) && !!answeredBy([leads], text);
   const shownAsks = leadShown ? [leads, ...own] : own;
   const answering = answeredBy(shownAsks, text);
+  const picked = useMemo(() => (answering ? pickedIn(answering, text) : {}), [answering?.at, answering?.given, text]);
+  const wrong = wrongPick(shownAsks, text);
   const asking = question && own.includes(question) ? "assistant" : leadShown ? "lead" : null;
   const from = answering?.agentId ?? talkingWith(asks);
   const talking = !from ? null : from === state.prefs.topLead?.agentId ? "lead" : "assistant";
@@ -221,12 +223,15 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
   const box = useRef<HTMLTextAreaElement>(null);
   const talks = useRef<HTMLDivElement>(null);
   useEffect(() => keep(PICKED_KEY, target || byHand ? JSON.stringify({ target, launch: byHand } satisfies ByHand) : ""), [target, byHand]);
-  // The newest one asked is the one in view.
+  // The newest one asked is the one in view, or the one you're answering.
   useEffect(() => {
     const el = talks.current;
-    const newest = el?.lastElementChild as HTMLElement | null | undefined;
-    if (el && newest) el.scrollTop = newest.offsetTop - el.offsetTop;
-  }, [shownAsks.length]);
+    const to = el?.querySelector<HTMLElement>(".is-answering") ?? (el?.lastElementChild as HTMLElement | null | undefined);
+    if (!el || !to) return;
+    const top = to.offsetTop - el.offsetTop;
+    // Its choices are at its end: those are what must show.
+    el.scrollTop = Math.max(top, to.classList.contains("is-answering") || to.querySelector(".cpet-choices") ? top + to.offsetHeight - el.clientHeight : top);
+  }, [shownAsks.length, shownAsks[shownAsks.length - 1]?.answer, answering?.at]);
   useExit(pop, "corner-pet", POP_EXIT);
   useTopEscape(onClose);
 
@@ -266,10 +271,10 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
   };
 
   // `on`: picks on an answer here, for the thread that gave it.
-  const send = async (picked?: { asked: Asked; picks: string; about: string }) => {
-    const on = picked ?? (answering && (route.to === "assistant" || route.to === "lead") ? { asked: answering, picks: pickIn(answering, text) ?? text.trim(), about: text.trim() } : undefined);
+  const send = async (chosen?: { asked: Asked; picks: string; about: string }) => {
+    const on = chosen ?? (answering && (route.to === "assistant" || route.to === "lead") ? { asked: answering, picks: pickIn(answering, text) ?? text.trim(), about: text.trim() } : undefined);
     const to = route;
-    if (busy || (!on && (to.to === "nothing" || to.to === "away" || to.to === "nobody"))) return;
+    if (busy || (!chosen && wrong) || (!on && (to.to === "nothing" || to.to === "away" || to.to === "nobody"))) return;
     setBusy(true);
     // Its place in the log is read before it's sent: a quick answer can be
     // there before the send comes back.
@@ -281,7 +286,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
     setBusy(false);
     if (r.ok) {
       if (asked) onAsk(asked, on);
-      if (!picked) type("");
+      if (!chosen) type("");
       setTarget(null);
       setByHand(null);
     }
@@ -343,8 +348,8 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
       )}
       {shownAsks.length > 0 && (
         <div className="cpet-talks" ref={talks}>
-          {shownAsks.map((a) => (
-            <PetTalk key={a.at} asked={a} lead={a.agentId === state.prefs.topLead?.agentId} busy={busy} onAnswer={(picks, about) => void send({ asked: a, picks, about })} onOpen={onClose} onDrop={() => (a === question ? (setHidden(nameOf(a)), keep(HIDDEN_KEY, nameOf(a))) : a === leads ? type("") : onDrop(a.at))} />
+          {shownAsks.map((a, i) => (
+            <PetTalk key={a.at} typed={a === answering ? picked : null} older={i < shownAsks.length - 1 && a !== answering} asked={a} lead={a.agentId === state.prefs.topLead?.agentId} busy={busy} onAnswer={(picks, about) => void send({ asked: a, picks, about })} onOpen={onClose} onDrop={() => (a === question ? (setHidden(nameOf(a)), keep(HIDDEN_KEY, nameOf(a))) : a === leads ? type("") : onDrop(a.at))} />
           ))}
         </div>
       )}
@@ -376,8 +381,8 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
         <div className="cpet-foot">
           <span className="cpet-line" id="cpet-line" role="status">
             {(route.to === "assistant" || route.to === "lead") && <LeadAvatar pet={route.to === "lead" || targets.assistant === TOP_LEAD ? petOf(state.prefs.topLead, null) : ASSISTANT_PET} size={16} />}
-            {busy ? (route.to === "assistant" || route.to === "lead" ? "Sending…" : "Starting…") : stopped ? "Stopped. Your question waits until it restarts" : petLine(answering && (route.to === "assistant" || route.to === "lead") ? { ...route, answers: true } : route, targets)}
-            {route.to === "assistant" && answers && !stopped ? ` · ${runsOn(answers.agent)}` : ""}
+            {busy ? (route.to === "assistant" || route.to === "lead" ? "Sending…" : "Starting…") : stopped ? "Stopped. Your question waits until it restarts" : wrong ? wrong : answering && (route.to === "assistant" || route.to === "lead") ? `Answers: ${pickedWords(answering, picked)}` : petLine(route, targets)}
+            {route.to === "assistant" && answers && !stopped && !answering && !wrong ? ` · ${runsOn(answers.agent)}` : ""}
           </span>
           {starts && (
             <span className="cpet-runs">
@@ -396,12 +401,12 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
               Restart
             </button>
           )}
-          {(route.to === "nobody" || route.to === "away") && (
+          {((route.to === "nobody" && !route.quiet) || route.to === "away") && (
             <button type="button" className="btn" onClick={() => (route.to === "away" ? retryHub(route.machine) : (onClose(), openSettings({ tab: "Assistant", row: "assistant-home" })))}>
               {route.to === "away" ? "Check again" : targets.starting || (route.to === "nobody" && route.settings) ? "Its settings" : "Turn it on"}
             </button>
           )}
-          <button type="submit" className="btn btn-primary" disabled={busy || route.to === "nothing" || route.to === "away" || route.to === "nobody"}>
+          <button type="submit" className="btn btn-primary" disabled={busy || !!wrong || route.to === "nothing" || route.to === "away" || route.to === "nobody"}>
             Send
           </button>
         </div>

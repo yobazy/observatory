@@ -62,6 +62,25 @@ export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string
   const fits = exact.length ? exact : options.filter((o) => o.label.startsWith(`${said} `));
   return fits.length === 1 ? `${asks[0].n} ${fits[0].letter}` : null;
 }
+/** The options `text` picks on `a`, by decision: lit as you type them. */
+export const pickedIn = (a: Asked, text: string): Record<number, string> => typedAnswers({ asks: openIn(a) }, pickIn(a, text) ?? "", false).picks;
+
+/** Those, in words: "Merge it? Yes". */
+export const pickedWords = (a: Asked, picks: Readonly<Record<number, string>>): string =>
+  openIn(a)
+    .flatMap((x) => x.options.filter((o) => o.letter === picks[x.n]).map((o) => `${x.text} ${o.label}`))
+    .join(" · ")
+    .replace(/\*\*|`/g, "");
+
+/** Why a bare "1 D" answers nothing up here, when that's all it is. */
+export function wrongPick(asks: readonly Asked[], text: string): string | null {
+  const m = /^\s*(\d{1,2})\s*([a-z])[\s.!]*$/i.exec(text);
+  const open = asks.flatMap(openIn);
+  if (!m || !open.length || answeredBy(asks, text)) return null;
+  const letters = open.filter((a) => a.n === Number(m[1])).pop()?.options.map((o) => o.letter);
+  return letters ? `${m[1]} has only ${letters.join(" and ")}` : `There's no ${m[1]} to answer`;
+}
+
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}'’ ]+/gu, " ").replace(/\s+/g, " ").trim();
 
 /** The answer here that `text` ("1 A") picks from: the newest whose open

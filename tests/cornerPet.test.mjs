@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isQuestion, petLine, petMood, petRoute, saidLaunch } from '../src/nebula/cornerPet.ts';
 import { paletteAsk } from '../src/nebula/paletteAsk.ts';
-import { answeredBy, answerTo, openIn, pickIn, picksFor, readAsks, talkingWith, withAsk } from '../src/nebula/petAsks.ts';
+import { answeredBy, answerTo, openIn, pickedIn, pickedWords, pickIn, picksFor, readAsks, talkingWith, withAsk, wrongPick } from '../src/nebula/petAsks.ts';
 
 const CODEX = [
   { slug: 'gpt-6.3-astra', efforts: ['low', 'medium', 'high', 'ultra'] },
@@ -229,4 +229,23 @@ test("an option's own words answer the one decision left, and a named project st
   const t = targets();
   for (const text of ['Add a dark mode to storefront', 'storefront: fix the login', 'please fix the footer on storefront', "fix storefront's footer"]) assert.equal(petRoute(text, t, null).id, 'b', text);
   assert.equal(petRoute('a storefront for my mum', t, null).to, 'idea');
+});
+
+test('small talk starts nothing, and a project named anywhere is where the task goes', () => {
+  const t = targets();
+  for (const text of ['Thanks', 'thank you so much!', 'Never mind', 'nevermind', 'Cancel that.']) assert.equal(petRoute(text, t, null).quiet, true, text);
+  assert.equal(petRoute('thanks', t, null, [], 'assistant').to, 'assistant');
+  for (const text of ['Storefront needs a dark mode', 'Merge the storefront PR', 'Check the storefront tests']) assert.equal(petRoute(text, t, null).id, 'b', text);
+  for (const text of ['Show the open PRs', "I'd like a summary of today", 'Update on storefront', 'Assistant fix the login']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
+  for (const text of ['stop motion video app', 'hey there app', 'a storefront for my mum', 'what if storefront could talk']) assert.equal(petRoute(text, t, null).to, 'idea', text);
+  for (const [text, who] of [["Can you ask the assistant what's failing", 'assistant'], ["hey assistant, what's failing", 'assistant'], ['ask the lead what to ship', 'lead']]) assert.equal(paletteAsk(text).who, who, text);
+});
+
+test('a typed answer says what it picks, and one nobody offered says why', () => {
+  const a = { agentId: 'x', text: 'q', at: 1, after: 0, answer: 'Ready.\n\n**Needs you**\n\n1. Merge **it**?  A Yes · B No' };
+  assert.deepEqual(pickedIn(a, 'yes'), { 1: 'A' });
+  assert.equal(pickedWords(a, { 1: 'A' }), 'Merge it? Yes');
+  assert.equal(wrongPick([a], '1 D'), '1 has only A and B');
+  assert.equal(wrongPick([a], '1 A'), null);
+  assert.equal(wrongPick([], '1 D'), null);
 });

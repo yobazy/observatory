@@ -21,6 +21,7 @@ interface Known {
   lost: string | null;
 }
 
+const LOST_KEY = "observatory.assistant.lost";
 const LEFT_KEY = "observatory.assistant.leftOn";
 const readLeft = (): string[] => {
   try {
@@ -30,13 +31,26 @@ const readLeft = (): string[] => {
     return [];
   }
 };
-let known: Known = { statuses: {}, left: readLeft(), lost: null };
+const readLost = (): string | null => {
+  try {
+    return localStorage.getItem(LOST_KEY) || null;
+  } catch {
+    return null;
+  }
+};
+let known: Known = { statuses: {}, left: readLeft(), lost: readLost() };
 const listeners = new Set<() => void>();
 function know(next: Partial<Known>) {
   known = { ...known, ...next };
   if (next.left)
     try {
       localStorage.setItem(LEFT_KEY, JSON.stringify(next.left));
+    } catch {
+      // Known while the app runs.
+    }
+  if (next.lost !== undefined)
+    try {
+      localStorage.setItem(LOST_KEY, next.lost ?? "");
     } catch {
       // Known while the app runs.
     }
