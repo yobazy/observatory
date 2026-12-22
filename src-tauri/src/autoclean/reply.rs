@@ -55,6 +55,10 @@ const ASKING: &[&str] = &[
     "still needs this worktree",
 ];
 
+/// Two of what `asks` answers, which `asks_you` goes by.
+const NEEDS: &str = "needs something from you";
+const CHOOSE: &str = "asked you to choose";
+
 /// All the words a line that only waits for a merge is made of.
 const MERGE_WORDS: &[&str] = &[
     "a",
@@ -362,10 +366,10 @@ fn asks(text: &str, merged: &[u64], last: bool) -> Option<&'static str> {
         said.push(raw);
     }
     if asked {
-        return Some("needs something from you");
+        return Some(NEEDS);
     }
     if lettered(&said) {
-        return Some("asked you to choose");
+        return Some(CHOOSE);
     }
     let asks = |raw: &&str| {
         let lower = raw.to_lowercase().replace('’', "'");
@@ -412,6 +416,21 @@ pub fn open_question(w: &Word, merged: &[u64]) -> Option<String> {
         .iter()
         .any(|(r, next)| lettered(&prose(r)) && !answers(next))
         .then(|| "asked you to choose earlier, and you haven't".into())
+}
+
+/// Whether the reply leaves you something to answer, as Decisions reads it
+/// (waiting.ts): lettered choices, or a "Needs you" with something in it on a
+/// reply that doesn't say it's safe to close. Narrower than `open_question`,
+/// which keeps a thread for anything unclear; this one calls you.
+pub fn asks_you(w: &Word) -> bool {
+    match asks(&w.reply, &[], false) {
+        Some(CHOOSE) => true,
+        Some(NEEDS) => {
+            let lines = prose(&w.reply);
+            lettered(&lines) || !lines.iter().any(|l| safe(l, &[]))
+        }
+        _ => false,
+    }
 }
 
 /// The verdict itself, "✅ Safe to close. The rest": its line starts with it,

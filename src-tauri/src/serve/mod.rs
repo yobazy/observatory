@@ -14,11 +14,11 @@
 //! stands in for a page's same origin, and can get Apple notifications
 //! (apns.rs) and updates to its code (updates.rs).
 
-mod answer;
+pub(crate) mod answer;
 mod apns;
 mod auth;
 mod before;
-mod brief;
+pub(crate) mod brief;
 pub(crate) mod clone;
 mod commands;
 mod devices;
@@ -32,7 +32,7 @@ mod options;
 mod pair_cli;
 mod pairing;
 mod pipelines;
-mod push;
+pub(crate) mod push;
 mod pusher;
 pub(crate) mod schedule;
 pub(crate) mod spawn;
@@ -170,6 +170,8 @@ async fn serve(opts: Options) -> Result<(), String> {
     if let Some(dir) = &opts.updates {
         println!("App updates from {}", dir.display());
     }
+    // What the other machines had, as last told, before anything asks (S97).
+    crate::assistant::others::load();
     if push.is_some() || apns.is_some() {
         tokio::spawn(push::watch(push::Targets {
             web: push.clone(),

@@ -7,10 +7,12 @@
 // only its own daemon.
 import { useEffect, useMemo, useRef } from "react";
 import type { Agent } from "@shared/nebula/types";
-import { contextMachines, findAssistant, type AssistantAt } from "@shared/nebula/assistant";
+import { askedOf, contextMachines, findAssistant, type AssistantAt } from "@shared/nebula/assistant";
 import { TOP_PET, type LeadEntry } from "@shared/nebula/leadChat";
 import { upNext, type Task } from "@shared/nebula/taskStates";
 import { localDay } from "@shared/nebula/ideaList";
+import { keepTelling, lostTouch, nothingTold } from "@shared/nebula/tellAssistant";
+import type { Decision } from "@shared/nebula/waiting";
 import { ideaMachinesOf } from "./taskView";
 import { useMachines } from "./fleet";
 import { conn, ready } from "./conns";
@@ -109,43 +111,34 @@ export function useHomeKnown(home: { hostId: string; name: string } | null, stat
   }, [home, statuses]);
 }
 
-/** How often its home hears what the other machines have. */
-const NOTE_EVERY_MS = 60_000;
-
-/** Tell the assistant's home what the other machines have, when it
- *  changes, at most once a minute, while the phone is open. */
-export function useNoteMachines(homeId: string | null, tasks: readonly Task[], now: number) {
+/** Tell the assistant's home what the other machines have, while the phone
+ *  is open: when it changes, after a reconnect and every ten minutes
+ *  (tellAssistant.ts). Only of the ones reached now: what's kept here of
+ *  another is as old as when it went. `decisions`: what waits on you, or null
+ *  until it's been read, when a thread that asks would be told as done. */
+export function useNoteMachines(homeId: string | null, tasks: readonly Task[], decisions: readonly Decision[] | null, now: number) {
   const machines = useMachines();
-  const last = useRef<{ key: string; at: number }>({ key: "", at: 0 });
-  const others = useMemo(
-    () => {
-      if (!homeId) return [];
-      const loaded = machines.filter((m) => m.world.loaded);
-      // S98: each one's best-scored idea, for the home's morning brief.
-      const day = localDay(new Date(now));
-      const topOf = (name: string) => {
-        const n = upNext(ideaMachinesOf(loaded.filter((m) => m.name === name)), day, 1)[0];
-        return n ? { text: n.idea.text, project: n.project?.name ?? null, score: n.score.score } : null;
-      };
-      return contextMachines(loaded, tasks, homeId, now).map((m) => ({ ...m, seenAt: 0, top: topOf(m.name) }));
-    },
-    [homeId, machines, tasks, now],
-  );
-  useEffect(() => {
-    if (!homeId || !others.length) return;
-    const key = JSON.stringify(others);
-    if (key === last.current.key) return;
-    const send = () => {
-      if (!ready(homeId)) return;
-      const t = Date.now();
-      last.current = { key, at: t };
-      void conn(homeId)
-        .invoke("assistant_note_machines", { machines: others.map((m) => ({ ...m, seenAt: t })) })
-        .catch(() => {});
+  const up = !!homeId && !!machines.find((m) => m.hostId === homeId)?.online;
+  const told = useRef(nothingTold());
+  const others = useMemo(() => {
+    if (!homeId || !decisions) return [];
+    const reached = machines.filter((m) => m.online);
+    // S98: each one's best-scored idea, for the home's morning brief.
+    const day = localDay(new Date(now));
+    const topOf = (name: string) => {
+      const n = upNext(ideaMachinesOf(reached.filter((m) => m.name === name)), day, 1)[0];
+      return n ? { text: n.idea.text, project: n.project?.name ?? null, score: n.score.score } : null;
     };
-    const wait = last.current.at + NOTE_EVERY_MS - Date.now();
-    if (wait <= 0) return send();
-    const t = setTimeout(send, wait);
-    return () => clearTimeout(t);
-  }, [homeId, others]);
+    const asks = new Map(decisions.map((d) => [d.key, askedOf(d.w)]));
+    return contextMachines(reached, tasks, homeId, now, asks).map((m) => ({ ...m, seenAt: 0, top: topOf(m.name) }));
+  }, [homeId, machines, tasks, decisions, now]);
+  // The same words are the same note, whatever made them again.
+  const key = JSON.stringify([homeId, others]);
+  const latest = useRef(others);
+  latest.current = others;
+  useEffect(() => {
+    if (!homeId || !up) return lostTouch(told.current);
+    if (!latest.current.length) return;
+    return keepTelling(told.current, key, (at) => conn(homeId).invoke("assistant_note_machines", { machines: latest.current.map((m) => ({ ...m, seenAt: at })) }));
+  }, [homeId, up, key]);
 }

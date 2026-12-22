@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useIsPhone } from "../web/phone";
 import { MenuSheet } from "../web/Sheet";
 import { useExit, type ExitSpec } from "./useExit";
-import { edge, headingInto, menuTop, recall, step, typedKey, type Typed } from "../nebula/menuKeys";
+import { edge, headingInto, menuTop, PICK_WAIT_MS, recall, step, subStart, subTop, typedKey, type Typed } from "../nebula/menuKeys";
 
 export interface MenuItem {
   label: string;
@@ -87,11 +87,12 @@ const SUB_OPEN_MS = 90;
 
 /** At the pointer, the way macOS menus behave: arrow keys move, Enter picks,
  *  Esc, a click elsewhere, a scroll or losing the window closes it. Kept
- *  inside the window near its edges, and grows from the click. The
+ *  inside the window near its edges (taller than the window, its items
+ *  scroll), and grows from the click. The
  *  highlighted item has the focus, and closing gives it back to what had it
  *  before (the ⋯ that opened it), unless what was picked moved it on.
  *  An item with `sub` opens those beside it: → or Enter goes in, ← or Esc
- *  comes back out. */
+ *  comes back out, one level at a time. Typing: typedKey in menuKeys.ts. */
 function PopoverMenu({
   items,
   x,
@@ -107,19 +108,20 @@ function PopoverMenu({
   // double right-click would land on whatever came up beneath it.
   const armed = useRef(true);
   const typed = useRef<Typed | null>(null);
+  // A shortcut's letter waiting to see whether it starts a word (typedKey).
+  const waiting = useRef<number | undefined>(undefined);
   // Where the pointer has just been, oldest first (recall in menuKeys.ts).
   const trail = useRef<{ x: number; y: number; t: number }[]>([]);
   // The item the pointer is crossing on its way into the open submenu, and
   // what resting on it does.
   const crossing = useRef<(() => void) | null>(null);
-  const [hover, setHover] = useState(() => {
-    const on = items.findIndex((i) => i.radio && i.checked && !i.disabled);
-    return on >= 0 ? on : edge(items, 1);
-  });
+  const [hover, setHover] = useState(() => subStart(items));
   // The submenu that's open (its item's index), and the item highlighted in
   // it: null while the keys are still in the list beside it.
   const [open, setOpen] = useState<number | null>(null);
   const [subHover, setSubHover] = useState<number | null>(null);
+  // How far the items are scrolled, for the submenu beside one of them.
+  const [scrollTop, setScrollTop] = useState(0);
   const grace = useRef<number | undefined>(undefined);
   useExit(menu, "menu", MENU_EXIT);
   // What had the focus: a menu opened from another menu's item gives it
@@ -135,6 +137,7 @@ function PopoverMenu({
     lastOpener = opener.current?.el ?? null;
     return () => {
       window.clearTimeout(grace.current);
+      window.clearTimeout(waiting.current);
       const now = document.activeElement;
       if (now && now !== document.body && !menu.current?.contains(now)) return;
       const { el, row } = opener.current ?? { el: null, row: null };
@@ -196,12 +199,13 @@ function PopoverMenu({
   const sub = open !== null ? (items[open]?.sub ?? null) : null;
   const inSub = sub !== null && subHover !== null;
 
-  /** Open item `i`'s submenu; `into` puts the highlight on its first item. */
+  /** Open item `i`'s submenu; `into` puts the highlight in it, on the
+   *  ticked choice or else its first item. */
   const openSub = (i: number, into: boolean) => {
     window.clearTimeout(grace.current);
     setHover(i);
     setOpen(i);
-    setSubHover(into ? edge(items[i].sub!, 1) : null);
+    setSubHover(into ? subStart(items[i].sub!) : null);
   };
   const closeSub = () => {
     window.clearTimeout(grace.current);
@@ -233,7 +237,7 @@ function PopoverMenu({
       tabIndex={-1}
       {...{ [attr]: i }}
       className={`menu-item${lit ? " is-hover" : ""}${item.destructive ? " is-destructive" : ""}${item.disabled ? " is-disabled" : ""}`}
-      onMouseEnter={on.enter}
+      onMouseEnter={(e) => (window.clearTimeout(waiting.current), on.enter(e))}
       onClick={on.click}
     >
       {/* Where any item can be ticked, every label starts after the tick's place. */}
@@ -256,7 +260,7 @@ function PopoverMenu({
   return createPortal(
     <div
       ref={menu}
-      className="menu"
+      className="menu menu-pop"
       role="menu"
       aria-label={label}
       tabIndex={-1}
@@ -281,11 +285,17 @@ function PopoverMenu({
         }
         trail.current = [...trail.current.filter((p) => t - p.t < 300), now];
       }}
+      // A click or a turn of the wheel is a change of mind about a letter
+      // still waiting to pick.
+      onMouseDown={() => window.clearTimeout(waiting.current)}
+      onWheel={() => window.clearTimeout(waiting.current)}
       onMouseLeave={() => {
         window.clearTimeout(grace.current);
         crossing.current = null;
       }}
       onKeyDown={(e) => {
+        // A modifier going down on its way to something isn't a key yet.
+        if (!["Shift", "Meta", "Control", "Alt"].includes(e.key)) window.clearTimeout(waiting.current);
         const list = inSub ? sub : items;
         const cur = inSub ? subHover : hover;
         const move = (i: number) => (inSub ? setSubHover(i) : (closeSub(), setHover(i)));
@@ -297,100 +307,108 @@ function PopoverMenu({
           if (inSub || !items[hover]?.sub) return;
           openSub(hover, true);
         } else if (e.key === "ArrowLeft") {
-          if (!inSub) return;
+          if (open === null) return;
           closeSub();
         } else if (e.key === "Enter" || e.key === " ") {
           armed.current = true;
           if (inSub) pick(sub[subHover], subEl(subHover));
           else if (items[hover]) pickAt(hover);
-        } else if (e.key === "Escape" && inSub) closeSub();
+        }
+        // One level at a time: a submenu open under the pointer, nothing lit
+        // in it yet, is a level too.
+        else if (e.key === "Escape" && open !== null) closeSub();
         else if (e.key === "Escape" || e.key === "Tab") onClose();
         else {
           if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return;
           // An item's own shortcut picks it from the open menu too; any
           // other letter goes to the item that starts with what's typed.
           const to = typedKey(list, cur, typed.current, e.key, e.timeStamp);
-          if ("pick" in to) {
+          const take = (i: number) => {
             armed.current = true;
-            if (inSub) pick(sub[to.pick], subEl(to.pick));
-            else pickAt(to.pick);
-          } else {
+            if (inSub) pick(sub[i], subEl(i));
+            else pickAt(i);
+          };
+          if ("pick" in to) take(to.pick);
+          else {
             typed.current = to.typed;
             move(to.hover);
+            if (to.wait) waiting.current = window.setTimeout(() => take(to.hover), PICK_WAIT_MS);
           }
         }
         e.preventDefault();
         e.stopPropagation();
       }}
     >
-      {items.map((item, i) => (
-        <div key={item.label} role="none" className={item.sub ? "menu-parent" : undefined}>
-          {item.separated && <div className="menu-rule" role="separator" />}
-          {row(item, i, i === hover, "data-item", {
-            enter: (e) => {
-              window.clearTimeout(grace.current);
-              crossing.current = null;
-              if (open === i) return (setHover(i), setSubHover(null));
-              const land = () => {
+      <div className="menu-scroll" role="none" onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
+        {items.map((item, i) => (
+          <div key={item.label} role="none">
+            {item.separated && <div className="menu-rule" role="separator" />}
+            {row(item, i, i === hover, "data-item", {
+              enter: (e) => {
+                window.clearTimeout(grace.current);
                 crossing.current = null;
-                setHover(i);
-                if (item.sub) openSub(i, false);
-                else closeSub();
-              };
-              if (open === null) {
-                setHover(i);
-                if (item.sub) grace.current = window.setTimeout(() => armed.current && openSub(i, false), SUB_OPEN_MS);
-              } else if (headingInto(recall(trail.current, e.timeStamp) ?? { x, y }, { x: e.clientX, y: e.clientY }, subSide())) {
-                // On its way into the open submenu across this item: that
-                // one stays, and stays lit, unless the pointer rests here.
-                crossing.current = land;
-                grace.current = window.setTimeout(land, SUB_GRACE_MS);
-              } else land();
-            },
-            click: () => (item.sub ? armed.current && openSub(i, false) : pickAt(i)),
-          }, ticked(items))}
-          {item.sub && open === i && (
-            <SubMenu label={item.label} onEnter={() => (window.clearTimeout(grace.current), (crossing.current = null), setHover(i))}>
-              {item.sub.map((child, j) => (
-                <div key={child.label} role="none">
-                  {child.separated && <div className="menu-rule" role="separator" />}
-                  {row(child, j, j === subHover, "data-sub", {
-                    enter: () => !child.disabled && setSubHover(j),
-                    click: () => pick(child, subEl(j)),
-                  }, ticked(item.sub!))}
-                </div>
-              ))}
-            </SubMenu>
-          )}
-        </div>
-      ))}
+                if (open === i) return (setHover(i), setSubHover(null));
+                const land = () => {
+                  crossing.current = null;
+                  setHover(i);
+                  if (item.sub) openSub(i, false);
+                  else closeSub();
+                };
+                if (open === null) {
+                  setHover(i);
+                  if (item.sub) grace.current = window.setTimeout(() => armed.current && openSub(i, false), SUB_OPEN_MS);
+                } else if (headingInto(recall(trail.current, e.timeStamp) ?? { x, y }, { x: e.clientX, y: e.clientY }, subSide())) {
+                  // On its way into the open submenu across this item: that
+                  // one stays, and stays lit, unless the pointer rests here.
+                  crossing.current = land;
+                  grace.current = window.setTimeout(land, SUB_GRACE_MS);
+                } else land();
+              },
+              click: () => (item.sub ? armed.current && openSub(i, false) : pickAt(i)),
+            }, ticked(items))}
+          </div>
+        ))}
+      </div>
+      {/* Beside the items, not among them: what scrolls them would crop it. */}
+      {sub && open !== null && (
+        <SubMenu key={open} label={items[open].label} of={open} scrollTop={scrollTop} onEnter={() => (window.clearTimeout(grace.current), (crossing.current = null), setHover(open))}>
+          {sub.map((child, j) => (
+            <div key={child.label} role="none">
+              {child.separated && <div className="menu-rule" role="separator" />}
+              {row(child, j, j === subHover, "data-sub", {
+                enter: () => !child.disabled && setSubHover(j),
+                click: () => pick(child, subEl(j)),
+              }, ticked(sub))}
+            </div>
+          ))}
+        </SubMenu>
+      )}
     </div>,
     document.body,
   );
 }
 
-/** A submenu: beside its item, on the other side or higher where the window
- *  ends. */
-function SubMenu({ label, onEnter, children }: { label: string; onEnter: () => void; children: ReactNode }) {
+/** A submenu: beside item `of` of the menu it's in, on the other side or
+ *  higher where the window ends; taller than the window, it scrolls. */
+function SubMenu({ label, of, scrollTop, onEnter, children }: { label: string; of: number; scrollTop: number; onEnter: () => void; children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: boolean; top: number } | null>(null);
   useExit(el, `menu-sub:${label}`, SUB_EXIT);
   useLayoutEffect(() => {
     const box = el.current;
-    // Its item, not whatever stands before it: a copy of this submenu on
-    // its way out (useExit) may.
-    const item = box?.parentElement?.querySelector(":scope > .menu-item");
-    const root = box?.parentElement?.parentElement;
+    const root = box?.parentElement;
+    const item = root?.querySelector(`:scope > .menu-scroll [data-item="${of}"]`);
     if (!box || !root || !(item instanceof HTMLElement)) return;
     // Laid-out sizes, as the menu's own place is worked out: it may still be
     // growing from the click. Level with its item, less the padding and border.
-    const top = item.offsetTop - 5;
-    const over = root.offsetTop + (box.parentElement?.offsetTop ?? 0) + top + box.offsetHeight - (window.innerHeight - 8);
+    // `scrollTop` says when the items moved; how far is read off them now.
+    let y = -(root.querySelector(":scope > .menu-scroll")?.scrollTop ?? 0);
+    for (let n: HTMLElement | null = item; n && n !== root; n = n.offsetParent as HTMLElement | null) y += n.offsetTop;
     setPlace({
       left: root.offsetLeft + root.offsetWidth + box.offsetWidth > window.innerWidth - 8 && root.offsetLeft - box.offsetWidth >= 8,
-      top: top - Math.max(0, over),
+      top: subTop(y, 5, box.offsetHeight, root.offsetTop + root.clientTop, window.innerHeight),
     });
-  }, []);
+  }, [of, scrollTop]);
   return (
     <div
       ref={el}
