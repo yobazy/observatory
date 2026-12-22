@@ -48,6 +48,8 @@ export CLAUDE_CONFIG_DIR="$ROOT/claude"
 export CODEX_HOME="$ROOT/codex"
 # The mail between threads that work together (team/).
 export OBSERVATORY_TEAM_DIR="$ROOT/team"
+# And the phone's messages waiting for their files (serve/held.rs).
+export OBSERVATORY_HELD_DIR="$ROOT/held"
 # The dev build listens here for scripts/drive (control.rs).
 export OBSERVATORY_CONTROL="$NEBULA_RUNTIME_DIR/control.sock"
 # Settings › Machines › This Mac (S74): the sandbox app's phone server keeps

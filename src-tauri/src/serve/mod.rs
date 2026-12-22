@@ -24,6 +24,8 @@ mod commands;
 mod devices;
 mod files;
 mod folders;
+pub(crate) mod held;
+mod held_watch;
 pub(crate) mod leads;
 pub mod machines;
 mod metrics;
@@ -202,6 +204,9 @@ async fn serve(opts: Options) -> Result<(), String> {
     tokio::spawn(crate::spawn_on::run_endpoint());
     // This machine's threads working together: their mail (team/).
     tokio::spawn(crate::team::watch::run(crate::health::lease::Role::Serve));
+    // The phone's messages waiting here for their photos and videos (held.rs).
+    tokio::spawn(uploads::clear_parts());
+    tokio::spawn(held_watch::run());
     // Its merged worktrees clean themselves up, with the laptop closed too
     // (S160, autoclean/).
     tokio::spawn(crate::autoclean::watch::run(

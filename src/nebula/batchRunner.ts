@@ -6,6 +6,9 @@
 import { useEffect } from "react";
 import { createAgent, defaultKind, followUp } from "./actions";
 import { readSettings, request } from "./client";
+import { settingsThere } from "./harnesses";
+import { invokeOn } from "./hubs";
+import { machineOf } from "./remote";
 import { allCards, cardFor, homeCard, saveCard } from "./cards";
 import { workBase } from "./startFrom";
 import { takenBranches } from "./fanout";
@@ -50,6 +53,14 @@ const READ_MS = 10_000;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const clip = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/** The settings a task in `worktree` starts with: an agent that's on only on
+ *  its machine takes that machine's model and effort, as in New task. */
+async function settingsFor(worktree: string, here: Record<string, unknown>) {
+  const machine = machineOf(getState(), worktree);
+  if (!machine) return here;
+  return settingsThere(here, await invokeOn<Record<string, unknown>>(machine, "read_settings").catch(() => null));
+}
+
 async function deps(batchId: string, taskId: string): Promise<LaunchDeps> {
   const settings = await readSettings().catch(() => ({}) as Record<string, unknown>);
   const base = settings.worktree_base_branch;
@@ -67,8 +78,8 @@ async function deps(batchId: string, taskId: string): Promise<LaunchDeps> {
     unarchive: async (id) => {
       await request("UnarchiveAgent", { id });
     },
-    createAgent: (worktree, prompt, kind, origin, launch) =>
-      createAgent({ worktree, kind: kind ?? defaultKind(settings), settings, prompt, select: false, origin, launch }),
+    createAgent: async (worktree, prompt, kind, origin, launch) =>
+      createAgent({ worktree, kind: kind ?? defaultKind(settings), settings: await settingsFor(worktree, settings), prompt, select: false, origin, launch }),
     createWorktree: async (project, branch) => {
       reserved.add(`${project}/${branch}`);
       // The project's base, else Settings', else origin's default (startFrom.ts).

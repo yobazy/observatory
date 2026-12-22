@@ -167,6 +167,9 @@ impl Machine for Here {
         let leads = roster["leads"].as_array().into_iter().flatten();
         out.extend(leads.filter_map(|l| Some(agent(l["id"].as_str()?, "lead"))));
         out.extend(crate::team::unread_for()?.iter().map(|a| agent(a, "mail")));
+        // A message from the phone is on its way to it (serve/held.rs).
+        let coming = crate::serve::held::waiting_for();
+        out.extend(coming.iter().map(|a| agent(a, "message")));
         let tasks = crate::schedules::schedules_list().tasks;
         out.extend(tasks.into_iter().filter_map(|t| {
             Some(Hold {
