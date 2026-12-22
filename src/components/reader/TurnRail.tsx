@@ -77,7 +77,7 @@ export function TurnRail({
     () =>
       (all ? turns : []).map((x) => {
         const at = preview(x.n).at;
-        const said = /^\[Image #\d+\]$/.test(x.prompt) ? "" : x.prompt;
+        const said = /^(\[Image #\d+\]\s*)+$/.test(x.prompt) ? "" : x.prompt;
         // The time after the words, so typing its first word still finds one.
         return { label: `${said || "A picture"}${at ? `  ·  ${messageTime(at)}` : ""}`, checked: x.n === active, radio: true, run: () => onPick(x.n) };
       }),
