@@ -84,6 +84,13 @@ describe("a working thread's live line, read off its terminal", () => {
     expect(readLive([...printed, ...foot])).toEqual({ busy: null, took: null, line: "PASS src/plot04.test.ts (5 tests)" });
   });
 
+  it("nor is a foot that says only how to interrupt, as with no mode on", () => {
+    const bare = [...foot.slice(0, 4), "  esc to interrupt"];
+    const printed = ["● Bash(npm test)", "  ⎿  PASS src/plot04.test.ts (5 tests)", ""];
+    expect(readLive([...printed, "✻ Testing… (3s)", "", ...bare])).toEqual({ busy: "Testing…", took: "3s", line: "PASS src/plot04.test.ts (5 tests)" });
+    expect(readLive([...printed, ...bare])).toEqual({ busy: null, took: null, line: "PASS src/plot04.test.ts (5 tests)" });
+  });
+
   it("a command that has printed nothing yet has no printed line", () => {
     expect(readLive(["● Read(src/router.ts)", "  ⎿  Read 40 lines", "", "● Bash(npm test)", "  ⎿  Running…", "", "✻ Testing… (3s)", "", ...foot])).toEqual({ busy: "Testing…", took: "3s", line: null });
   });

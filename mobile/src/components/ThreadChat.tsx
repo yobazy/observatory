@@ -152,13 +152,16 @@ export function ThreadChat({
       ListHeaderComponent={
         <GlideRow id="foot">
           <AutoContinueCard hostId={hostId} agentId={agent.id} />
-          {going ? null : (
-            <Fade on={opened.current} delay={ARRIVE.fade}>
-              <Text style={styles.state}>{statusWord(agent.status)}</Text>
-            </Fade>
-          )}
-          {/* The dots and what it's doing are one line, not two. */}
+          {/* The dots and what it's doing are one line, not two. The status
+              takes that line's place, so the pill fades out over it. */}
           <View style={styles.working}>
+            {going ? null : (
+              <View style={styles.rest}>
+                <Fade on={opened.current} delay={ARRIVE.fade}>
+                  <Text style={styles.state}>{statusWord(agent.status)}</Text>
+                </Fade>
+              </View>
+            )}
             {dots ? (
               <View style={styles.dots}>
                 <WaitingBubble onSize={(size) => (dotsSize.current = size)} />
@@ -215,5 +218,6 @@ const styles = StyleSheet.create({
   row: { gap: 10 },
   state: { color: C.faint, fontSize: 13, marginTop: 12, textAlign: "center" },
   working: { flexDirection: "row", alignItems: "flex-start", gap: 2 },
+  rest: { flex: 1 },
   dots: { paddingTop: 14 },
 });

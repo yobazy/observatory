@@ -30,8 +30,9 @@ const CHROME = [
   INPUT,
 ];
 /** Its mode line, at the very foot: while it works it can also say how to
- *  interrupt ("⏵⏵ bypass permissions on · esc to interrupt"). */
-const MODE = /⏵⏵|⏸|shift\+tab|\? for shortcuts/i;
+ *  interrupt ("⏵⏵ bypass permissions on · esc to interrupt"), or only that
+ *  when no mode is on: a spinner says what it's doing first. */
+const MODE = /⏵⏵|⏸|shift\+tab|\? for shortcuts|^(?:esc|ctrl\+c) to (?:interrupt|stop|cancel)\b/i;
 /** A command that has printed nothing yet. */
 const SILENT = /^Running…$/;
 /** The input box's top rule, with the thread's name written into it. Told
@@ -71,10 +72,9 @@ const tookOf = (inside: string | undefined) => inside?.split(/\s*[·•|]\s*/).f
 
 /** The spinner's words and time when row `r` is a working line. */
 function spinnerOf(r: string): { busy: string | null; took: string | null } | null {
-  if (MODE.test(r)) return null;
   const spin = SPINNER.exec(r);
   if (spin && (spin[1].endsWith("…") || INTERRUPT.test(r))) return { busy: tidy(spin[1]), took: tookOf(spin[2]) };
-  if (INTERRUPT.test(r)) return { busy: tidy(r.split("(")[0]) || null, took: tookOf(/\(([^)]*)\)/.exec(r)?.[1]) };
+  if (INTERRUPT.test(r) && !MODE.test(r)) return { busy: tidy(r.split("(")[0]) || null, took: tookOf(/\(([^)]*)\)/.exec(r)?.[1]) };
   return null;
 }
 
@@ -103,7 +103,7 @@ export function readLive(lines: string[]): LiveLine {
   for (let i = at - 1; i >= 0 && !line; i--) {
     const r = rows[i];
     if (SILENT.test(tidy(r))) break;
-    if (todo.has(i) || spinnerOf(r) || CHROME.some((re) => re.test(r))) continue;
+    if (todo.has(i) || spinnerOf(r) || MODE.test(r) || CHROME.some((re) => re.test(r))) continue;
     const said = tidy(r);
     if (said) line = said.length > LONG ? `${said.slice(0, LONG - 1)}…` : said;
   }

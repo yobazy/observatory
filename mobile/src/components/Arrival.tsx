@@ -237,8 +237,8 @@ export function pillWord(arrival: Arrival, doing: string): string {
  *  reply coming in doesn't jump. `beside`: the waiting bubble's to its left
  *  and its dots already say it works, so it's the words alone, no capsule. */
 export function ArrivalPill({ show, word, since, hue, printed, beside, onPress }: { show: boolean; word: string; since: number | null; hue: number | null; printed?: string | null; beside?: boolean; onPress?(): void }) {
-  const kept = useRef({ word, since, printed });
-  if (show) kept.current = { word, since, printed };
+  const kept = useRef({ word, since, printed, beside });
+  if (show) kept.current = { word, since, printed, beside };
   const o = useRef(new Animated.Value(show ? 1 : 0)).current;
   const [gone, setGone] = useState(!show);
   useEffect(() => {
@@ -254,22 +254,22 @@ export function ArrivalPill({ show, word, since, hue, printed, beside, onPress }
   const p = kept.current;
   const time = pillTime({ since: p.since }, now);
   return (
-    <View style={show ? styles.slot : styles.leavingSlot} pointerEvents={show ? "auto" : "none"}>
+    <View style={show ? styles.slot : [styles.leavingSlot, p.beside && styles.leavingBeside]} pointerEvents={show ? "auto" : "none"}>
       <Animated.View style={[styles.row, { opacity: o }]}>
         <Pressable
           onPress={onPress}
-          style={[styles.pill, beside && styles.besidePill]}
-          hitSlop={beside ? 8 : undefined}
+          style={[styles.pill, p.beside && styles.besidePill]}
+          hitSlop={p.beside ? 8 : undefined}
           accessibilityRole="button"
           accessibilityLabel={`${p.word}${time ? `, ${time}` : ""}. Open the terminal`}
           accessibilityLiveRegion="polite"
           testID="arrival-pill"
         >
-          {beside ? null : <Dot hue={hue} />}
-          <PillWords text={p.word} room={beside ? BESIDE_ROOM : PILL_ROOM} tail={time ? <Text style={styles.time}>· {time}</Text> : null} />
+          {p.beside ? null : <Dot hue={hue} />}
+          <PillWords text={p.word} room={p.beside ? BESIDE_ROOM : PILL_ROOM} tail={time ? <Text style={styles.time}>· {time}</Text> : null} />
         </Pressable>
         {p.printed ? (
-          <Text style={[styles.printed, beside && styles.besidePrinted]} numberOfLines={1}>
+          <Text style={[styles.printed, p.beside && styles.besidePrinted]} numberOfLines={1}>
             {p.printed}
           </Text>
         ) : null}
@@ -295,6 +295,8 @@ const styles = StyleSheet.create({
   slot: { flex: 1, paddingTop: 14 },
   // Leaving: no room of its own, it fades where it stood as the reply comes in.
   leavingSlot: { position: "absolute", top: 0, left: 0, right: 0, paddingTop: 14 },
+  // Where it stood, to the right of the dots it was beside.
+  leavingBeside: { left: 70 },
   row: { alignSelf: "flex-start", maxWidth: "100%", gap: 6 },
   pill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", height: 30, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: C.line, maxWidth: "100%" },
   besidePill: { height: 44, paddingHorizontal: 0, borderWidth: 0 },
