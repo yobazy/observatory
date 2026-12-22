@@ -303,7 +303,9 @@ impl Keeper {
                 }
                 self.going.seen = Some(at);
                 self.going.beat = b;
-                self.going.why = None;
+                // Alive, but it only says so while it has nebula's threads.
+                self.going.why = ((now - at).abs() >= store::FRESH_MS)
+                    .then(|| "it can't reach nebula there".into());
             }
         } else if !off && now >= self.next {
             match start(&self.dir, &self.key, &self.rules, &self.path) {

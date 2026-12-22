@@ -58,10 +58,7 @@ fn it_acts_only_while_its_rules_are_heard_from() {
     let state = |now| state_at(dir.path(), "k", "pc".into(), now).unwrap();
     let none = state(NOW);
     assert!(none.on && !none.running);
-    assert_eq!(
-        none.why.as_deref(),
-        Some("its server isn't running")
-    );
+    assert_eq!(none.why.as_deref(), Some("its server isn't running"));
     let going = Going {
         since: Some(NOW - 60_000),
         seen: Some(NOW),
@@ -83,6 +80,14 @@ fn it_acts_only_while_its_rules_are_heard_from() {
         (vec!["L".into()], Some(&4))
     );
     assert!(!state(NOW + store::FRESH_MS).running);
+    // Switched on again under a serve that's there: not "isn't running".
+    let on_again = Going {
+        seen: Some(NOW - 2 * store::FRESH_MS),
+        ..going.clone()
+    };
+    store::set_going(dir.path(), "k", &on_again);
+    assert_eq!(state(NOW).why.as_deref(), Some("it's just starting"));
+    store::set_going(dir.path(), "k", &going);
     // The clock was put back: what it said then is no word on now.
     assert!(!state(NOW - 3_600_000).running);
     // A serve that can't says why.

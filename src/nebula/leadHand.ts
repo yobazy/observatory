@@ -2,7 +2,7 @@
 // when it can, with every app closed too, else an open app. This is the pure
 // part: what the apps tell that serve (the project cards are theirs alone),
 // how it picks between what several of them say, and what the desk says of who
-// acts. leadHandRunner.ts wires it to the app, src/headless/ to the serve.
+// acts. leadHandNote.ts wires it to the app, src/headless/ to the serve.
 import type { ProjectCard } from "./cards.ts";
 import { levelOf } from "./leadLevel.ts";
 import type { DesktopPrefs } from "./theme.ts";

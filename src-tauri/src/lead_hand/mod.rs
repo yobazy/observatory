@@ -57,6 +57,8 @@ fn state_at(dir: &Path, key: &str, name: String, now: i64) -> Result<State, Stri
     let why = match g.why {
         Some(w) if fresh(g.at) => Some(w),
         _ if running => None,
+        // Its serve is there, just switched on.
+        _ if fresh(g.at) => Some("it's just starting".into()),
         _ => Some("its server isn't running".into()),
     };
     Ok(State {

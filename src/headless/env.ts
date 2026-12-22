@@ -1,5 +1,5 @@
 // What the lead rules find where a page would be, set before any of them is
-// loaded (leads.ts imports this first): a window nobody looks at, storage in
+// loaded (main.ts sees to that): a window nobody looks at, storage in
 // a file, and the line to the serve that started this (lead_hand/host.rs):
 // JSON text, a line each, as on its WebSocket: `{id, cmd, args}` out, answered
 // by `{id, ok}` or `{id, err}`, and `{event, payload}` in.

@@ -13,7 +13,7 @@ const headless = (f) => join(root, 'src/headless', f);
 
 export async function buildLeads() {
   const bundle = await rolldown({
-    input: headless('leads.ts'),
+    input: headless('main.ts'),
     platform: 'node',
     logLevel: 'warn',
     resolve: { alias: { react: headless('react.mjs'), 'real-react': join(root, 'node_modules/react/index.js') } },

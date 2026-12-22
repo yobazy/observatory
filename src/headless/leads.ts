@@ -3,7 +3,6 @@
 // is carried out with every app closed. Bundled into the binary by
 // scripts/build-leads.mjs. Only what a lead's work goes by runs here; the
 // rest of the app's brain (brain.ts) stays with the app.
-import "./env";
 import { useBatchRunner } from "../nebula/batchRunner";
 import { start } from "../nebula/client";
 import { useCodexSessionWatch } from "../nebula/codexSessionWatch";
