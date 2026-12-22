@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useIsPhone } from "../web/phone";
 import { MenuSheet } from "../web/Sheet";
 import { useExit, type ExitSpec } from "./useExit";
-import { edge, headingInto, menuTop, recall, step, subStart, subTop, TYPE_GAP_MS, typedKey, type Typed } from "../nebula/menuKeys";
+import { edge, headingInto, menuTop, PICK_WAIT_MS, recall, step, subStart, subTop, typedKey, type Typed } from "../nebula/menuKeys";
 
 export interface MenuItem {
   label: string;
@@ -332,7 +332,7 @@ function PopoverMenu({
           else {
             typed.current = to.typed;
             move(to.hover);
-            if (to.wait) waiting.current = window.setTimeout(() => take(to.hover), TYPE_GAP_MS);
+            if (to.wait) waiting.current = window.setTimeout(() => take(to.hover), PICK_WAIT_MS);
           }
         }
         e.preventDefault();
