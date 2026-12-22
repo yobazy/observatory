@@ -1,20 +1,32 @@
 // What a reply shows besides its words: its pictures and videos, and a card
 // for the link under the pointer.
 import { PreviewImage } from "../PreviewImage";
-import { useContext, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../../nebula/client";
 import { openInApp } from "../../nebula/openInApp";
 import { VOLUME_EVENT, fixInfiniteDuration, keepPlace, keepVolume, placeOf, resumeAt, volumeOf } from "../../nebula/mediaPlace";
 import { githubLine, previewFor, previewable, type LinkPreview } from "../../nebula/linkPreview";
-import { baseName, openPreview, previewUrl } from "../../nebula/preview";
+import { baseName, describe, openPreview, previewUrl } from "../../nebula/preview";
+import { resolve } from "../../nebula/termpaths";
 import { useShowable, type Showable } from "../ReaderAttach";
-import { useEnlarged } from "./Enlarged";
 import { Where } from "./Md";
 
-/** The images a reply names, shown in it; a click enlarges one where
- *  it is (Enlarged.tsx), for ← and → to step through the thread's.
- *  `small`: beside an option, or in Decisions' list. */
+/** Open `front` in the preview with the rest of `all` beside it, in order;
+ *  ones that can't be shown any more are left out, quietly. With the whole
+ *  thread's pictures (Where.gallery), ← and → step across every reply's.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/media/images/gallery/NativeChatImageGallery.tsx */
+export async function openGallery(all: string[], from: string, root: string, front: string) {
+  const abs = await resolve(all, root || null);
+  const there = await Promise.all(all.map((p, i) => describe(p.startsWith("/") ? p : (abs[i] ?? p), from).then((f) => f.path, () => null)));
+  const shown = [...new Set(there.filter((p): p is string => !!p))];
+  void openPreview(shown.includes(front) ? shown : [front], from, front);
+}
+
+/** The images a reply names, shown in it; a click opens every picture in
+ *  the thread in the preview, that one in front, for ← and → to step
+ *  through. `small`: beside an option, or in Decisions' list. */
 export function Pictures({
   paths,
   from,
@@ -26,27 +38,19 @@ export function Pictures({
   pair?: [string, string] | null;
   small?: boolean;
 }) {
-  const { root } = useContext(Where);
-  const { open: enlarge, big, at } = useEnlarged(from);
+  const { gallery = [], root } = useContext(Where);
   const ready = useShowable(paths, from, root || null);
   if (!ready.length) return null;
-  const thumb = (p: Showable) => ({
-    className: "rd-pic",
-    "data-file": p.file.path,
-    "aria-expanded": at === p.file.path,
-    onClick: (e: MouseEvent<HTMLElement>) => enlarge(p.file, ready.map((r) => r.path), e),
-    title: at === p.file.path ? "Shrink it" : `Enlarge ${p.path}`,
-  });
+  const open = (p: Showable) => void openGallery(gallery.includes(p.path) ? gallery : ready.map((r) => r.path), from, root, p.file.path);
   const src = ({ file }: Showable) => previewUrl(file.path, 0, false, file.machine);
   // Before and after side by side, at the same size, to compare.
   const two = pair?.map((p) => ready.find((r) => r.path === p));
   if (two?.every((p) => !!p))
     return (
       <div className="rd-pics is-pair">
-        {big}
         {two.map((p, i) => (
           <figure key={p!.path}>
-            <button {...thumb(p!)}>
+            <button className="rd-pic" onClick={() => open(p!)} title={`Open ${p!.path}`}>
               <PreviewImage src={src(p!)} alt={i ? "After" : "Before"} />
             </button>
             <figcaption>{i ? "After" : "Before"}</figcaption>
@@ -56,9 +60,8 @@ export function Pictures({
     );
   return (
     <div className={`rd-pics${small ? " is-small" : ""}`}>
-      {big}
       {ready.map((p) => (
-        <button key={p.path} {...thumb(p)}>
+        <button key={p.path} className="rd-pic" onClick={() => open(p)} title={`Open ${p.path}`}>
           <PreviewImage src={src(p)} alt={baseName(p.path)} />
         </button>
       ))}

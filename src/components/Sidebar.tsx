@@ -20,7 +20,6 @@ import { InboxFeed } from "./InboxFeed";
 import { createFolder, deleteFolder, moveFolder, moveProject, renameFolder, shiftFolder } from "../nebula/organize";
 import { allTags, cleanTag, matches, type ProjectFolder } from "../nebula/folders";
 import { sidebarList } from "../nebula/hiddenProjects";
-import { LastThreads } from "./LastThreads";
 import { SidebarFound } from "./SidebarFound";
 import { HiddenProjects } from "./HiddenProjects";
 import { MachineSwitch } from "../web/machines";
@@ -74,7 +73,6 @@ export function Sidebar({
   const [chip, setChip] = useListChip();
   useShowInList(() => (setQuery(""), setNeedsOnly(false), setChip(null)));
   const search = useRef<HTMLInputElement>(null);
-  const [inSearch, setInSearch] = useState(false);
   const projectMenu = useProjectMenu();
   const rowMenu = useRowMenu(onNewTask);
   // Dragging reorders the whole list, so not while it's filtered.
@@ -341,8 +339,6 @@ export function Sidebar({
             ref={search}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onFocus={() => setInSearch(true)}
-            onBlur={() => setInSearch(false)}
             // A click into it picks what's there, so typing starts a new
             // filter; a second click puts the caret where you point.
             onMouseDown={(e) => {
@@ -351,9 +347,7 @@ export function Sidebar({
               e.currentTarget.select();
             }}
             onKeyDown={(e) => {
-              const back = query ? null : document.querySelector<HTMLElement>(".last-threads .found-list button");
-              if (e.key === "Enter" && back) back.click();
-              else if (e.key === "Enter" && !shown[0]) {
+              if (e.key === "Enter" && !shown[0]) {
                 // No project: the first thread found under the list.
                 document.querySelector<HTMLElement>(".found-list button")?.click();
               } else if (e.key === "Enter") {
@@ -380,7 +374,6 @@ export function Sidebar({
             Needs you
           </button>
         </div>
-        {inSearch && !query && <LastThreads onOpened={() => search.current?.blur()} onMenu={rowMenu.openFor} />}
         <ListChips chip={chip} onChip={setChip} counts={{ pinned: chips.all.pinned.length, recent: 0, active: chips.activeThreads }} />
 
         {tags.length > 0 && (
