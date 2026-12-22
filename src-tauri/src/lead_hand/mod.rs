@@ -57,7 +57,7 @@ fn state_at(dir: &Path, key: &str, name: String, now: i64) -> Result<State, Stri
     let why = match g.why {
         Some(w) if fresh(g.at) => Some(w),
         _ if running => None,
-        _ => Some(format!("Observatory's server isn't running on {name}")),
+        _ => Some("its server isn't running".into()),
     };
     Ok(State {
         name,

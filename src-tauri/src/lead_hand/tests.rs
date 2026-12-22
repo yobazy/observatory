@@ -60,7 +60,7 @@ fn it_acts_only_while_its_rules_are_heard_from() {
     assert!(none.on && !none.running);
     assert_eq!(
         none.why.as_deref(),
-        Some("Observatory's server isn't running on pc")
+        Some("its server isn't running")
     );
     let going = Going {
         since: Some(NOW - 60_000),

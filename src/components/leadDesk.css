@@ -56,6 +56,16 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+/* Who carries out what it asks for. */
+.desk-hand {
+  margin: 4px 0 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.desk-hand.is-trouble {
+  color: var(--warn);
+}
 .desk .tone-run,
 .desk .tone-running {
   color: var(--st-running);
@@ -442,6 +452,10 @@ button.desk-log-row {
 .desk-log-at {
   color: var(--faint);
   font-variant-numeric: tabular-nums;
+}
+
+.desk-log-by {
+  color: var(--faint);
 }
 
 /* Words that answer a question by its name say so before they go. */

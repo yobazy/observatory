@@ -117,10 +117,21 @@ function set(machine: string, h: Hand) {
 /** Each machine's serve, by the machine's name ("" for this one). */
 export const useHands = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => hands);
 
+/** The preview's: a server on each of its other machines, none here. */
+function madeUp(s: State, machine: string): Hand {
+  const leads = Object.values(s.agents).flatMap((a) => (/^Lead /.test(a.name) && (s.machineOf[a.id] ?? HERE) === machine ? [a.id] : []));
+  const now = Date.now();
+  return machine
+    ? { name: machine, on: true, running: true, leads, since: now - 3_600_000, seen: now, why: null }
+    : { name: "This Mac", on: true, running: false, leads: [], since: null, seen: null, why: "its server isn't running" };
+}
+
 export async function readHands(): Promise<void> {
+  if (isPreview()) return machines(getState()).forEach((m) => set(m, hands[m] ?? madeUp(getState(), m)));
   await Promise.all(machines(getState()).map((m) => invokeOn<Hand>(m || null, "lead_hand_state").then((h) => set(m, h), () => {})));
 }
 export async function setHandOn(machine: string, on: boolean): Promise<void> {
+  if (isPreview()) return set(machine, { ...madeUp(getState(), machine), on });
   try {
     set(machine, await invokeOn<Hand>(machine || null, "lead_hand_set", { on }));
   } catch (e) {

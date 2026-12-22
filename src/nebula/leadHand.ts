@@ -123,12 +123,13 @@ const HELD_MS = 60_000;
 /** The desk's line on who carries out what the lead asks for. */
 export function handWords(f: HandFacts, now: number, time: (ms: number) => string): { text: string; trouble: boolean } {
   const { hand, holder } = f;
+  const away = f.machine !== f.here;
   if (!f.reach) return { text: `${f.machine} can't be reached${hand?.seen ? ` since ${time(hand.seen)}` : ""}, so this app can't act for the lead or see whether ${f.machine} does`, trouble: true };
   if (f.waits) return { text: "Its instructions wait: a message of yours hasn't reached it yet", trouble: true };
-  if (mayAct(hand, f.leadId)) return { text: `${f.machine} carries out this lead's instructions, with your Mac asleep too`, trouble: false };
+  if (mayAct(hand, f.leadId)) return { text: `${f.machine} carries out this lead's instructions, with ${away ? "your Mac asleep" : "this app closed"} too`, trouble: false };
   if (f.mine) {
-    const why = hand?.on && hand.why ? ` (${f.machine} can't: ${hand.why})` : "";
-    return { text: `${f.here} carries out this lead's instructions, only while Observatory is open here${why}`, trouble: false };
+    const why = away && hand?.on && hand.why ? ` (${f.machine} can't: ${hand.why})` : "";
+    return { text: `${f.here} carries out this lead's instructions, only while Observatory is open${away ? " here" : ""}${why}`, trouble: false };
   }
   if (holder && Math.abs(now - holder.at) < HELD_MS) return { text: "Another copy of Observatory carries out this lead's instructions", trouble: false };
   const last = Math.max(holder?.at ?? 0, hand?.seen ?? 0);

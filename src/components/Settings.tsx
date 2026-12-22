@@ -14,6 +14,7 @@ import { savePrefs } from "../nebula/theme";
 import { Shortcuts } from "./SettingsHotkeys";
 import { Updates } from "./SettingsUpdates";
 import { AutoClean } from "./SettingsAutoClean";
+import { LeadHands } from "./SettingsLeadHands";
 import { ThreadsSettings } from "./SettingsThreads";
 import { Appearance } from "./SettingsAppearance";
 import { LeadsSettings } from "./SettingsLeads";
@@ -148,6 +149,9 @@ export function SettingsView() {
     ) : t === "Machines" ? (
       <>
         <MachinesPane />
+        <Group title="Project leads">
+          <LeadHands />
+        </Group>
         <Group title="Over ssh">{rows(MACHINE_ROWS)}</Group>
       </>
     ) : t === "n8n" ? (
