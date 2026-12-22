@@ -36,7 +36,7 @@ export function launchFor(kind: AgentKind, settings: Settings, preset?: Picked |
   };
 }
 
-/** Whether anything was picked, which only a thread started now can take. */
+/** Whether anything was picked. */
 export function isPicked(p: Picked | null | undefined): boolean {
   return !!(p?.model || p?.effort);
 }

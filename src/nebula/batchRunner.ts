@@ -64,8 +64,8 @@ async function deps(batchId: string, taskId: string): Promise<LaunchDeps> {
     unarchive: async (id) => {
       await request("UnarchiveAgent", { id });
     },
-    createAgent: (worktree, prompt, kind, origin) =>
-      createAgent({ worktree, kind: kind ?? defaultKind(settings), settings, prompt, select: false, origin }),
+    createAgent: (worktree, prompt, kind, origin, launch) =>
+      createAgent({ worktree, kind: kind ?? defaultKind(settings), settings, prompt, select: false, origin, launch }),
     createWorktree: async (project, branch) => {
       reserved.add(`${project}/${branch}`);
       // The project's base, else Settings', else origin's default (startFrom.ts).

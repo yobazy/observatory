@@ -97,7 +97,7 @@ export interface StartWith {
 
 /** New task's start in `projectId` with its defaults: the agent's id, or
  *  null when it waits in Dispatch for room, as New task's Enter does then.
- *  With a model picked it starts now, since Dispatch can't keep one. */
+ *  With a model picked it starts now. */
 export async function startIn(projectId: string, text: string, how: StartWith = {}): Promise<{ agentId: string | null; note: string }> {
   const s = getState();
   const project = s.projects[projectId];
