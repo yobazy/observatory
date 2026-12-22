@@ -214,7 +214,7 @@ export function Reader({
   const turnPreview = (n: number) => previewOf(entries, n);
   // A finished turn's work folds behind "Worked for 2m 10s", unless it
   // changed files or opened a PR; a click opens or folds it either way.
-  const { live: lastLive, ...out } = useOutbox(entries, (agent.status === "running" && !atPrompt) || !!s.runs?.length);
+  const { live: lastLive, ...out } = useOutbox(thread, entries, (agent.status === "running" && !atPrompt) || !!s.runs?.length);
   const work = useMemo(() => turnWork(entries, lastLive), [entries, lastLive]);
   const [turnOpen, setTurnOpen] = useState<Record<number, boolean>>({});
   // Chat bubbles (S101, on unless off): your messages in the project's tint,
