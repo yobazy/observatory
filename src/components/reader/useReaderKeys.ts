@@ -1,8 +1,9 @@
 // The Read view's keys while you're in it: ⌘F finds in the thread; ⌘↑/⌘↓ go
 // from one of your messages to the one before or after, ⇧⌘↑/⇧⌘↓ to either
 // end; ⌘↵ sends and opens the next thread; ⌃C stops the turn, as in its
-// terminal. The reply box's own keys (↑ history, ⌥↵ steering, the Esc
-// ladder) are in Composer.tsx.
+// terminal. Typing, pasting or dictating with the focus anywhere else in the
+// thread goes to the reply box, as it would in a terminal. The reply box's
+// own keys (↑ history, ⌥↵ steering, the Esc ladder) are in Composer.tsx.
 import { useEffect, useRef, type RefObject } from "react";
 import { stopOnCtrlC } from "../../nebula/actions";
 import type { Agent } from "../../nebula/types";
@@ -12,6 +13,8 @@ export interface ReaderKeys {
   /** The Read view: keys count while focus is in it. */
   reader: RefObject<HTMLDivElement | null>;
   scroller: RefObject<HTMLDivElement | null>;
+  /** The reply box, when there is one to type in. */
+  box: RefObject<HTMLTextAreaElement | null>;
   /** Stops following the end: these keys go somewhere you asked for. */
   leaveEnd: () => void;
   /** A subagent's sheet is open: the thread is out of reach, keys and all. */
@@ -27,6 +30,23 @@ export interface ReaderKeys {
   goNext: () => void;
 }
 
+/** Where typing has somewhere of its own to go: a field, or an enlarged
+ *  picture, which has keys of its own. */
+const takesKeys = (el: Element | null) => !!el?.closest("textarea, input, select, [contenteditable], .rd-big");
+
+/** The reply box, if `at` is somewhere in the thread that typing should
+ *  reach it from. */
+function boxFrom(k: ReaderKeys, at: Element | null): HTMLTextAreaElement | null {
+  const box = k.box.current;
+  return box && !box.disabled && !k.sheetOpen && !!at && !!k.reader.current?.contains(at) && !takesKeys(at) ? box : null;
+}
+
+/** Into the box at its end, without the thread moving. */
+function enter(box: HTMLTextAreaElement) {
+  box.focus({ preventScroll: true });
+  box.setSelectionRange(box.value.length, box.value.length);
+}
+
 /** Listens once per thread; each key reads what's current. */
 export function useReaderKeys(keys: ReaderKeys) {
   const now = useRef(keys);
@@ -35,7 +55,15 @@ export function useReaderKeys(keys: ReaderKeys) {
     const onKey = (e: KeyboardEvent) => {
       const k = now.current;
       const inside = k.reader.current?.contains(document.activeElement);
-      if (!inside || k.sheetOpen || stopOnCtrlC(e, k.agent) || !e.metaKey || e.altKey || e.ctrlKey) return;
+      if (!inside || k.sheetOpen || stopOnCtrlC(e, k.agent)) return;
+      // A character typed in the thread: the box takes the focus before the
+      // key lands, so it lands there. Space scrolls, and presses a button.
+      if (!e.metaKey && !e.altKey && !e.ctrlKey && e.key.length === 1 && e.key !== " " && !e.isComposing && !e.defaultPrevented) {
+        const box = boxFrom(k, document.activeElement);
+        if (box) enter(box);
+        return;
+      }
+      if (!e.metaKey || e.altKey || e.ctrlKey) return;
       if (e.key === "f") {
         e.preventDefault();
         k.find();
@@ -73,7 +101,23 @@ export function useReaderKeys(keys: ReaderKeys) {
       } else if (up && k.folded) k.unfold();
       else if (!up) k.toBottom("auto");
     };
+    // A paste in the thread (⌘V, or a dictation app putting its words in)
+    // goes through the box's own paste first, which files a long one and
+    // drops hidden characters; what it leaves alone is typed in.
+    const onPaste = (e: ClipboardEvent) => {
+      const text = e.clipboardData?.getData("text/plain");
+      const box = text ? boxFrom(now.current, document.activeElement) : null;
+      if (!box || !text) return;
+      e.preventDefault();
+      enter(box);
+      const again = new ClipboardEvent("paste", { clipboardData: e.clipboardData, bubbles: true, cancelable: true });
+      if (box.dispatchEvent(again)) document.execCommand("insertText", false, text);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("paste", onPaste);
+    };
   }, []);
 }
