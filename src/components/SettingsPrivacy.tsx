@@ -33,7 +33,7 @@ function WorkflowMetrics() {
           <label className="setting-label" htmlFor="set-metrics">
             Note how I use Observatory
           </label>
-          <span className="setting-hint">For the Metrics view. Never what you type or read, file or project names; sent only to your own machine.</span>
+          <span className="setting-hint">For the Metrics view. Never what you type or read, nor file or project names.</span>
           <details className="setting-more">
             <summary>What it notes</summary>
             <p>
@@ -120,7 +120,7 @@ function UsageLog() {
             Keep a usage log
           </label>
           <span className="setting-hint">
-            What you click and open, shortcuts and errors, in a file on this Mac. Never what you type, and nothing is sent.
+            Clicks, views, shortcuts and errors, in a file on this Mac. Never what you type; nothing is sent.
           </span>
         </div>
         <Switch id="set-use-log" on={prefs.keepUseLog === true} onChange={(on) => void savePrefs({ ...prefs, keepUseLog: on })} />
@@ -143,10 +143,9 @@ function UsageLog() {
         <div className="setting-text">
           <span className="setting-label">Marked moments</span>
           <span className="setting-hint">
-            <kbd>⇧⌘M</kbd> saves the last minute of this log, what’s on screen and a picture of it to a folder,
-            and copies its path.{" "}
+            <kbd>⇧⌘M</kbd> saves the last minute of this log and a picture of the screen to a folder.{" "}
             <More>
-              Kept in memory until you press it, whether or not the log is on.
+              With what&apos;s on screen as text, and the folder&apos;s path copied. Kept in memory until you press it, whether or not the log is on.
             </More>
           </span>
         </div>
