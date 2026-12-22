@@ -18,8 +18,9 @@ below. With NEBULA_SANDBOX set, both use that folder's own sandbox.
   scripts/drive drag 400,300 520,360   press, move through the points, let go (window px)
   scripts/drive click Open --nth 1     the second of several that match
   scripts/drive click "Fix login" --hold shift   with keys held: shift, cmd, cmd+shift
-  scripts/drive menu "demo-api"        right-click it, for its menu (--nth too)
+  scripts/drive menu "demo-api"        right-click it, for its menu (--nth too); a branch's header by its name
   scripts/drive type "hello" --into Reply   fill a field or pick an option (else the focused one)
+  scripts/drive blur                   leave the focused field, so Settings saves what was typed
   scripts/drive key cmd+shift+m        press keys: esc, enter, cmd+k, ...
   scripts/drive wait "Done" [--timeout 30]  until the window shows that text
   scripts/drive replay MOMENT_DIR      put a marked moment back on screen
@@ -108,6 +109,7 @@ def parser():
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("state")
     sub.add_parser("text")
+    sub.add_parser("blur")
     sub.add_parser("shot").add_argument("out", nargs="?")
     sub.add_parser("view").add_argument("view")
     sub.add_parser("select").add_argument("thread")
@@ -149,7 +151,7 @@ def do(a, shots=None, counter=None):
                 name += ".png"
             out = shots / f"{counter[0]:02d}-{name}"
         return shot(out)
-    if a.cmd in ("state", "text"):
+    if a.cmd in ("state", "text", "blur"):
         return call({"cmd": a.cmd})
     if a.cmd == "view":
         return call({"cmd": "view", "view": a.view})
