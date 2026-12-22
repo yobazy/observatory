@@ -32,6 +32,14 @@ test('a skipped project gets ↓N with why, and Sync now and Stop syncing in its
   assert.deepEqual(syncActions(status(dirty)), { syncNow: true, stop: true, resume: false, moveCommits: false });
 });
 
+test('the mark stops at 99+, and the exact number is on hover', () => {
+  assert.equal(syncMark(status({ ...dirty, behind: 99 })).text, '↓99');
+  const far = status({ ...dirty, behind: 5884 });
+  assert.equal(syncMark(far).text, '↓99+');
+  assert.match(syncMark(far).title, /^main is 5884 commits behind origin: /);
+  assert.match(syncLine(far, NOW), /^main not synced, 5884 commits behind origin, last synced 2 h ago: /);
+});
+
 test('only a diverged main offers to move its commits, and a project that is off offers to resume', () => {
   const diverged = { ...dirty, code: 'diverged', behind: 3, ahead: 2, reason: 'main has 2 commits origin doesn\'t, and origin has 3 new commits.' };
   assert.equal(syncMark(status(diverged)).text, '↓3');

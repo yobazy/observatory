@@ -9,6 +9,7 @@ import { request } from "../nebula/client";
 import { isDetached } from "../nebula/branches";
 import { changedFiles, neverPushed, type GitState } from "../nebula/git";
 import { pushNote } from "../nebula/autopush";
+import { capped } from "../nebula/mainSync";
 import { usePushResult } from "../nebula/pushRunner";
 import { relativeTime } from "../nebula/status";
 import type { Worktree } from "../nebula/types";
@@ -167,7 +168,7 @@ export function GitLine({ git, worktree, compact, landed }: {
     parts.push(
       <Chip className="is-behind" said={`${commits(git.behind)} behind ${git.upstream}`}>
         <PushGlyph down />
-        {git.behind}
+        {capped(git.behind)}
       </Chip>,
     );
   if (parts.length === 0 && compact) return null;

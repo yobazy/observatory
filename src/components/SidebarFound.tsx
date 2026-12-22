@@ -3,11 +3,11 @@
 // answered, it offers to index your conversations here.
 import { useEffect, useMemo, useState } from "react";
 import { searchConvos, useIndexes } from "../nebula/convoIndex";
-import { hitDate, hitThread, type ConvoFound, type ConvoHit } from "../nebula/convoSearch";
+import { hitDate, hitThread, saidApart, type ConvoFound, type ConvoHit } from "../nebula/convoSearch";
 import { itemOf, itemsHolding, useItemFacts } from "../nebula/itemsNow";
 import { rank } from "../nebula/goTo";
 import { activeClick, threadRowKey } from "../nebula/organize";
-import { machineFilterOf, projectOfWorktree, threadAgents, useAppState, type State } from "../nebula/store";
+import { machineFilterOf, projectAgents, projectOfWorktree, threadAgents, useAppState, type State } from "../nebula/store";
 import { onMachine } from "../nebula/remote";
 import type { Agent } from "../nebula/types";
 import { IndexOffer } from "./ConvoIndex";
@@ -28,7 +28,7 @@ const SHOWN = 5;
  *  would be scanned instead. Names are found from two. */
 const SAID_MIN = 3;
 /** goTo.ts's tiers past here are scattered letters, which find too much. */
-const named = (s: State, q: string): Agent[] =>
+const byName = (s: State, q: string): Agent[] =>
   rank(
     q,
     threadAgents(s)
@@ -36,13 +36,24 @@ const named = (s: State, q: string): Agent[] =>
       .map((agent) => ({ agent, name: agent.name, kind: "thread" as const, needsYou: agent.status === "needs_feedback", isNew: agent.unseen, machine: null, recentAt: agent.status_changed_at })),
   ).map((r) => r.agent);
 
-export function SidebarFound({ query, onMenu }: { query: string; onMenu: OpenMenu }) {
-  const q = query.trim();
-  // A "#tag" is the project list's own.
-  return q.length < 2 || q.startsWith("#") ? null : <Found q={q} onMenu={onMenu} />;
+interface Props {
+  /** The matching projects open above, their threads listed under them. */
+  open: string[];
+  /** No project matches: said here, once no thread is found either. */
+  noProject: boolean;
+  onMenu: OpenMenu;
 }
 
-function Found({ q, onMenu }: { q: string; onMenu: OpenMenu }) {
+export function SidebarFound({ query, ...props }: Props & { query: string }) {
+  const q = query.trim();
+  // A "#tag" is the project list's own.
+  if (q.length >= 2 && !q.startsWith("#")) return <Found q={q} {...props} />;
+  return q && props.noProject ? <NoProject q={q} /> : null;
+}
+
+const NoProject = ({ q }: { q: string }) => <p className="found-none">No project matches “{q}”.</p>;
+
+function Found({ q, open, noProject, onMenu }: Props & { q: string }) {
   const state = useAppState();
   const indexes = useIndexes();
   // Which indexes can answer: one finishing searches again.
@@ -72,7 +83,7 @@ function Found({ q, onMenu }: { q: string; onMenu: OpenMenu }) {
   const here = (a: Agent) => onMachine(filter, state.machineOf[a.id] ?? null);
   useItemFacts();
   // One row per piece of work, found by its review's name too (S161).
-  const names = itemsHolding(state, useMemo(() => named(state, q).filter(here), [state.agents, state.worktrees, filter, q]));
+  const names = itemsHolding(state, useMemo(() => byName(state, q).filter(here), [state.agents, state.worktrees, filter, q]));
   // Each thread once, at its best match; the ones Observatory doesn't run are ⌘K's.
   const said = useMemo(() => {
     const seen = new Set<string>();
@@ -85,9 +96,16 @@ function Found({ q, onMenu }: { q: string; onMenu: OpenMenu }) {
     }
     return out;
   }, [found, state.agents, filter]);
+  // A thread with a row already isn't listed again as if it were another.
+  const named = new Set(names.flatMap(({ item }) => item.threads.map((t) => t.id)));
+  const above = new Set(open.flatMap((id) => projectAgents(state, id).map((a) => a.id)));
+  const rest = saidApart(said, named, above);
+  // Not while what was said is still being looked for.
+  const looked = !any || failed || found?.q === q;
 
   return (
     <div className="found">
+      {noProject && looked && !names.length && !said.length && <NoProject q={q} />}
       {names.length > 0 && (
         <Group id="sidebar.found.names" title="Threads" items={names} limit={SHOWN}>
           {(rows) => (
@@ -100,12 +118,12 @@ function Found({ q, onMenu }: { q: string; onMenu: OpenMenu }) {
           )}
         </Group>
       )}
-      {said.length > 0 && (
-        <Group id="sidebar.found.said" title="Said in threads" items={said} limit={SHOWN} hint="Threads where you or the agent said this, newest first. ⌘K, then ?, searches every conversation.">
+      {rest.length > 0 && (
+        <Group id="sidebar.found.said" title="Said in threads" items={rest} limit={SHOWN} hint="Threads where you or the agent said this, newest first, the ones listed above last. ⌘K, then ?, searches every conversation.">
           {(rows) => (
             <div className="found-list">
-              {rows.map(({ agent, hit }) => (
-                <SaidRow key={agent.id} agent={agent} hit={hit} onMenu={onMenu} />
+              {rows.map(({ agent, hit, shown }) => (
+                <SaidRow key={agent.id} agent={agent} hit={hit} inProject={shown} onMenu={onMenu} />
               ))}
             </div>
           )}
@@ -118,9 +136,9 @@ function Found({ q, onMenu }: { q: string; onMenu: OpenMenu }) {
   );
 }
 
-function SaidRow({ agent, hit, onMenu }: { agent: Agent; hit: ConvoHit; onMenu: OpenMenu }) {
+function SaidRow({ agent, hit, inProject, onMenu }: { agent: Agent; hit: ConvoHit; inProject: boolean; onMenu: OpenMenu }) {
   const state = useAppState();
-  const project = projectOfWorktree(state, agent.worktree_id);
+  const project = inProject ? undefined : projectOfWorktree(state, agent.worktree_id);
   const { lead } = itemOf(state, agent);
   return (
     <button className="side-row found-said" onClick={(e) => activeClick(e, agent) || openThread(agent, hit.matched, hit.at)} onContextMenu={(e) => onMenu(e, { Agent: agent })} onKeyDown={(e) => void threadRowKey(e, agent)}>
