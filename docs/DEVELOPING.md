@@ -112,11 +112,6 @@ scripts/sandbox.sh automations        # a throwaway launchd job for the Automati
 scripts/sandbox.sh automations-clean  # remove it
 ```
 
-Every checkout's sandbox shares one daemon and one control socket. To have your own while another is
-in use, set `NEBULA_SANDBOX` to a folder for each command, `scripts/drive` included:
-`NEBULA_SANDBOX=/data2/build/mine scripts/sandbox.sh start`. The apps still take turns, since they
-keep their prefs in one folder.
-
 `scripts/drive` works the sandbox app from a shell, so an agent can check a change without you
 clicking for it: `state`, `view`, `select`, `click`, `type`, `key`, `shot` and more (run it with
 `-h`). `scripts/drive replay <moment dir>` puts a marked moment's view and thread back on screen.
