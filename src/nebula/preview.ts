@@ -4,7 +4,7 @@
 // (Settings › Reading & previews). `nebula open <file>` from an agent opens
 // them too. The files reach the webview through `preview://` (preview.rs),
 // which serves only what was opened for preview.
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IS_WEB, isPreview, onFilesOpened } from "./client";
 import type { BrowserPage } from "./browser";
@@ -122,6 +122,25 @@ export async function readBytes(path: string, machine?: string): Promise<ArrayBu
 export async function modifiedAt(path: string, machine?: string): Promise<number> {
   const [at] = await invokeOn<number[]>(machine ?? null, "preview_modified", { paths: [path] }).catch(() => [-1]);
   return at ?? -1;
+}
+
+/** Counts up each time `file` is written, for previewUrl, so an agent
+ *  redoing it shows at once; and a way to count up now, to reload it. */
+export function useRev(file: PreviewFile | undefined): [number, () => void] {
+  const [rev, setRev] = useState(0);
+  const path = file?.path;
+  const machine = file?.machine;
+  useEffect(() => {
+    if (!path || isPreview()) return;
+    let last = -1;
+    const timer = setInterval(async () => {
+      const modified = await modifiedAt(path, machine);
+      if (last >= 0 && modified !== last) setRev((r) => r + 1);
+      last = modified;
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [path, machine]);
+  return [rev, useCallback(() => setRev((r) => r + 1), [])];
 }
 
 /** Open `paths` in the preview, `front` (or the first of them) in front.
