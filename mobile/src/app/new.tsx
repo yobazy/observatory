@@ -324,6 +324,7 @@ export default function NewTask() {
       if (!here.current)
         toast(`Didn't start in ${group.name}: ${errText(e)}`, 6_000, false, {
           label: "Edit",
+          keep: true,
           run: () => router.push({ pathname: "/new", params: { project: at.projectId, host: at.hostId } }),
         });
     } finally {

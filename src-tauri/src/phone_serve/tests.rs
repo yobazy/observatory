@@ -359,12 +359,11 @@ fn an_observatory_on_the_port_is_adopted_and_anything_else_is_not() {
         local::probe(port, "me@example.com"),
         Probe::OtherOwner { .. }
     ));
-    // Nothing listening.
-    let free = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    // Nothing listening: the port is kept, so no test beside this one gets it,
+    // but no one is let in.
+    let held = tokio::net::TcpSocket::new_v4().unwrap();
+    held.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let free = held.local_addr().unwrap().port();
     assert_eq!(local::probe(free, "me@example.com"), Probe::Free);
 }
 

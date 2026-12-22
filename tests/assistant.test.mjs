@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { assistantTasks, contextMachines, desktopAssistant, findAssistant, startedIn, systemRows, withSystemRows } from '../src/nebula/assistant.ts';
+import { askedOf, assistantTasks, contextMachines, desktopAssistant, findAssistant, startedIn, systemRows, withSystemRows } from '../src/nebula/assistant.ts';
 import { tasksAcross } from '../src/nebula/taskStates.ts';
+import { waitingFrom } from '../src/nebula/waiting.ts';
 import { agent, project, worktree } from './hubFixtures.mjs';
 
 const FOLDER = '/home/me/.local/share/observatory/assistant';
@@ -120,7 +121,8 @@ describe('the assistant on the phone', () => {
       { hostId: 'mac', name: 'mac', world: macW },
     ];
     const tasks = tasksAcross({ machines, decisions: [], now: 1000 });
-    assert.deepEqual(contextMachines(machines, tasks, 'pc', 5), [
+    const asks = new Map([['mac/x1', 'Ship today?'], ['mac/x2', 'Which one?']]);
+    assert.deepEqual(contextMachines(machines, tasks, 'pc', 5, asks), [
       {
         name: 'mac',
         seenAt: 5,
@@ -129,15 +131,34 @@ describe('the assistant on the phone', () => {
             name: 'garden',
             path: '/r/garden',
             threads: [
-              { name: 'Sync config', state: 'waiting', branch: null },
-              { name: 'Docs pass', state: 'working', branch: 'fix-login' },
-              { name: 'Release notes', state: 'ready', branch: null },
+              { name: 'Sync config', state: 'waiting', branch: null, since: 1000, asks: 'Ship today?' },
+              // Working again: what it asked is behind it.
+              { name: 'Docs pass', state: 'working', branch: 'fix-login', since: 1000 },
+              { name: 'Release notes', state: 'ready', branch: null, since: 1000 },
             ],
           },
           { name: 'tools', path: '/r/tools', threads: [] },
         ],
       },
     ]);
+  });
+});
+
+describe('what a thread asks, for the assistant', () => {
+  const reply = (text) => askedOf(waitingFrom(agent('a1', 'wg', { status: 'finished' }), [{ n: 1, kind: 'claude', text }]));
+
+  it("is its card's questions with their choices on one line, or its note", () => {
+    assert.equal(
+      reply('**Built**\n\n**Needs you**\n1. **Ship today?**  A today · B Monday\n2. Keep the old page?  A yes · B no\n\n🟠 Keep open: waiting on 1 and 2'),
+      'Ship today? A today · B Monday; Keep the old page? A yes · B no',
+    );
+    assert.equal(reply('**Built**\n\n**Needs you**\nTurn on `Remote Login`.\n\n🟠 Keep open: waiting on you'), 'Turn on Remote Login.');
+  });
+
+  it('is left out for a prompt in its terminal, whose card is an older one', () => {
+    const w = waitingFrom(agent('a1', 'wg', { status: 'needs_feedback' }), [{ n: 1, kind: 'claude', text: '**Needs you**\n1. Ship today?  A today · B Monday' }]);
+    assert.equal(w.card.asks.length, 1);
+    assert.equal(askedOf(w), '');
   });
 });
 
