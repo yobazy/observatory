@@ -4,7 +4,7 @@ import { cleanCode, parseAddress, parsePairLink, pasted } from "../src/hub/addre
 
 describe("addresses", () => {
   it("reads a host and port however it was typed", () => {
-    assert.deepEqual(parseAddress("pc.taila3582d.ts.net:7443"), { host: "pc.taila3582d.ts.net", port: 7443 });
+    assert.deepEqual(parseAddress("pc.tail1234.ts.net:7443"), { host: "pc.tail1234.ts.net", port: 7443 });
     assert.deepEqual(parseAddress("  https://PC.example.ts.net:8443/ws?x=1 "), { host: "pc.example.ts.net", port: 8443 });
     assert.deepEqual(parseAddress("wss://mac.example.ts.net"), { host: "mac.example.ts.net", port: 7443 });
   });

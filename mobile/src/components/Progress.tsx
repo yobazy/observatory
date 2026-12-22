@@ -1,6 +1,7 @@
 // A thread's Progress strip (S96), over its conversation, folded by default:
 // one row of where its work stands, its todo list done of all, the files
-// its branch has changed, its PR and checks, and its context meter (S85).
+// its branch has changed, its PR and checks. Its context meter (S85) is in
+// the header, so it's not said again here.
 // Unfolded, the todo list itself, the changes (they open), the PR (it
 // opens on GitHub) with its failed checks named, and the context in
 // tokens. Shown only when there's something to show. The PR is the thread
@@ -14,7 +15,7 @@ import type { Entry } from "@shared/nebula/transcript";
 import { latestTodos, todosDone, type Todo } from "@shared/nebula/readerTodos";
 import type { PullRequest } from "@shared/nebula/prFold";
 import { prWord } from "@shared/nebula/stages";
-import { contextDetail, contextLabel, contextLevel, leftPercent } from "@shared/nebula/sessionHealth";
+import { contextDetail, contextLabel } from "@shared/nebula/sessionHealth";
 import { loadChanges } from "@/nebula/changes";
 import { useThreadHealth } from "@/nebula/health";
 import { changesHref } from "@/nebula/routes";
@@ -52,8 +53,7 @@ export function Progress({ hostId, agent, worktree, entries, pr, up }: { hostId:
   const done = todos ? todosDone(todos) : null;
   const filesWord = files && files.count ? `${files.count}${files.more ? "+" : ""} ${files.count === 1 ? "file" : "files"}` : null;
   const prLine = pr ? `#${pr.number} ${prWord(pr)}` : null;
-  const ctx = context ? `${leftPercent(context)}% left` : null;
-  const parts = [done && `☑ ${done}`, filesWord, prLine, ctx].filter(Boolean) as string[];
+  const parts = [done && `☑ ${done}`, filesWord, prLine].filter(Boolean) as string[];
   if (!parts.length) return null;
 
   const toggle = () => {
@@ -67,12 +67,10 @@ export function Progress({ hostId, agent, worktree, entries, pr, up }: { hostId:
         <Text style={styles.label}>Progress</Text>
         <Text style={styles.summary} numberOfLines={1}>
           {done ? <Text style={{ color: todos!.every((t) => t.status === "completed") ? C.done : C.running }}>☑ {done}</Text> : null}
-          {done && (filesWord || prLine || ctx) ? <Text style={styles.dot}> · </Text> : null}
+          {done && (filesWord || prLine) ? <Text style={styles.dot}> · </Text> : null}
           {filesWord ? <Text>{filesWord}</Text> : null}
-          {filesWord && (prLine || ctx) ? <Text style={styles.dot}> · </Text> : null}
+          {filesWord && prLine ? <Text style={styles.dot}> · </Text> : null}
           {pr && prLine ? <Text style={{ color: prColor(pr) }}>{prLine}</Text> : null}
-          {prLine && ctx ? <Text style={styles.dot}> · </Text> : null}
-          {context && ctx ? <Text style={{ color: contextLevel(context) === "ok" ? C.muted : contextLevel(context) === "warn" ? C.amber : C.error }}>{ctx}</Text> : null}
         </Text>
         <Text style={styles.chev}>{open ? "▴" : "▾"}</Text>
       </Pressable>

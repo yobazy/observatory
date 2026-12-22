@@ -16,7 +16,7 @@ const pr = (over = {}) => ({
   author: { login: 'yobazy' },
   baseRefName: 'main',
   labels: [],
-  statusCheckRollup: [{ conclusion: 'SUCCESS' }],
+  statusCheckRollup: [{ name: 'what to run', conclusion: 'SUCCESS' }, { name: 'macos', conclusion: 'SKIPPED' }, { name: 'check', conclusion: 'SUCCESS' }],
   ...over,
 });
 const running = [{ status: 'IN_PROGRESS', conclusion: '' }];
@@ -29,6 +29,8 @@ test('a PR is in before its review, held or with checks still running', () => {
   assert.equal(reasonOut(pr({ statusCheckRollup: running }), ['src-tauri/src/git.rs']), 'waiting for its checks');
   assert.equal(reasonOut(pr({ statusCheckRollup: [] }), ['src-tauri/src/git.rs']), 'waiting for its checks');
   assert.equal(reasonOut(pr(), ['src-tauri/src/git.rs']), null);
+  // Between two jobs, before `check` is there: all green so far isn't passed.
+  assert.equal(reasonOut(pr({ statusCheckRollup: [{ name: 'what to run', conclusion: 'SUCCESS' }] }), ['src-tauri/src/git.rs']), 'waiting for its checks');
 });
 
 test("a draft, a stranger's, a failed one and one on another branch stay out", () => {
