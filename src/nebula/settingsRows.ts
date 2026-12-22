@@ -105,6 +105,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Sessions", "Worktrees", [
     { id: "code-editor", label: "Code editor", hint: "What a branch's </> button opens its checkout in.", keywords: ["vs code", "cursor", "zed", "ide"] },
+    { id: "autoclean", label: "Clean up merged worktrees on their own", hint: "Once a change has merged and its threads have been quiet for 30 minutes, the threads are archived and the worktree goes.", keywords: ["merged", "archive", "delete", "remove", "pc", "machine"] },
     { id: "cleanup", label: "Clean up old worktrees on their own", hint: "Removes a worktree and its branch once it's done with. You see the list and OK it before the first one goes.", keywords: ["delete", "remove"] },
     { id: "cleanup-merged", label: "When its PR merged", hint: "At the commit checked out, so nothing after the merge is lost.", parent: "cleanup" },
     { id: "cleanup-idle", label: "When nobody has touched it for", hint: "Days since a thread there last moved or its last commit.", parent: "cleanup", keywords: ["days", "idle"] },

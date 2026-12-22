@@ -109,6 +109,9 @@ export function lastReplyOf(key: string): string | null {
   return null;
 }
 
+/** Whether Decisions lists a thread now (by threadKey): it asks you something. */
+export const waitsOnYou = (key: string): boolean => snap.list.some((d) => d.key === key);
+
 export function useReadTick(): number {
   return useSyncExternalStore(
     (f) => (readSubs.add(f), () => void readSubs.delete(f)),

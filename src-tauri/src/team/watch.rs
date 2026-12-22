@@ -11,8 +11,6 @@ use crate::daemon::{self, DaemonState, Sink};
 use crate::health::lease::{daemon_key, Lease, Role};
 use crate::health::rules::Screen;
 use crate::health::screen;
-use base64::engine::general_purpose::STANDARD as B64;
-use base64::Engine;
 use nebula_core::{
     Agent, AgentId, ClientRequest, Entity, EntityId, Project, ServerEvent, SessionRef, Worktree,
 };
@@ -42,7 +40,7 @@ struct World {
     agents: HashMap<String, Agent>,
 }
 
-type Tails = Arc<Mutex<HashMap<u64, oneshot::Sender<Option<Vec<u8>>>>>>;
+type Tails = Arc<Mutex<HashMap<u64, oneshot::Sender<Option<screen::Tail>>>>>;
 
 struct Events {
     world: Arc<Mutex<World>>,
@@ -63,12 +61,8 @@ impl Sink for Events {
         }
         if let Some(t) = payload.get("OutputTail") {
             let id = t.get("req_id").and_then(Value::as_u64).unwrap_or(0);
-            let data = t
-                .pointer("/tail/data")
-                .and_then(Value::as_str)
-                .and_then(|d| B64.decode(d).ok());
             if let Some(tx) = self.tails.lock().ok().and_then(|mut m| m.remove(&id)) {
-                let _ = tx.send(data);
+                let _ = tx.send(screen::Tail::of(t));
             }
             return;
         }
@@ -161,7 +155,7 @@ impl Watcher {
         let req = ClientRequest::TailOutput {
             req_id,
             session: session(&p.id),
-            max_bytes: 16_000,
+            max_bytes: screen::TAIL_BYTES,
             after_seq: None,
         };
         let got = match self.ask(req).await {
@@ -172,8 +166,7 @@ impl Watcher {
             t.remove(&req_id);
         }
         match got.and_then(Result::ok).flatten() {
-            Some(bytes) if p.kind == "codex" => screen::codex_prompt_state(&bytes),
-            Some(bytes) => screen::prompt_state(&bytes),
+            Some(tail) => screen::prompt_now(&tail),
             None => Screen::Unknown,
         }
     }

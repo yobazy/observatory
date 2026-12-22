@@ -4,13 +4,13 @@
 // and Stop. Each is what the desktop already does; only the way in is new.
 // It also takes over the band's own "…" (Restart, Archive), which the phone
 // hides.
+import { archiveItem } from "../nebula/itemActions";
 import { useEffect, useState } from "react";
-import { flash, setState, useAppState } from "../nebula/store";
+import { flash, useAppState } from "../nebula/store";
 import { request } from "../nebula/client";
 import { stopTurn } from "../nebula/actions";
 import { openReview } from "../nebula/diff";
 import { usePaneMode, useStandIn } from "../nebula/pane";
-import { afterClosing } from "../nebula/recentThreads";
 import { quickDetail } from "../nebula/quickCommands";
 import { openQuickSettings, runQuick, useQuickFor } from "../nebula/quickRun";
 import type { Agent } from "../nebula/types";
@@ -136,8 +136,7 @@ function ThreadSheet({ agent, onClose }: { agent: Agent; onClose: () => void }) 
                 <SheetRow onPick={pick(() => void request("RestartAgent", { id: agent.id }))}>Restart</SheetRow>
                 <SheetRow
                   onPick={pick(() => {
-                    void request("ArchiveAgent", { id: agent.id });
-                    setState(afterClosing);
+                    void archiveItem(agent);
                   })}
                 >
                   Archive

@@ -2,31 +2,25 @@
 //! TailOutput). Faint text is left out either way: the input box's
 //! placeholder is drawn dim.
 //!
-//! The input box is read off the screen as the bytes leave it (`Canvas`):
-//! Claude Code redraws only what changed, so a draft arrives as a few
-//! letters written at a place, far from the `❯` they follow, and only where
-//! each write lands says what the box holds. The limit line is read the old
-//! way (`fragments`): the text in the order it was written, cut at every
-//! cursor move.
+//! The input box is read off the screen as the bytes leave it, drawn by a
+//! terminal emulator (`prompt_now`): the CLIs redraw only what changed, so a
+//! draft arrives as a few letters written at a place, far from the `❯` they
+//! follow. The limit line is read from the text in the order it was written,
+//! cut at every cursor move (`fragments`).
 
 use super::context::is_limit_text;
 use super::rules::Screen;
-use std::collections::BTreeMap;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use serde_json::Value;
 
 /// One thing the terminal was sent.
 enum Tok {
     Char(char),
     /// `ESC [`, its parameters and its last letter.
     Csi(String, char),
-    Cr,
-    Lf,
-    Back,
-    Tab,
-    /// `ESC 7` and `ESC 8`: the cursor kept and put back.
-    Keep,
-    Restore,
-    /// `ESC M`: up a line, scrolling at the top.
-    ScrollBack,
+    /// A carriage return or a line feed.
+    Line,
 }
 
 fn tokens(text: &str) -> Vec<Tok> {
@@ -58,15 +52,9 @@ fn tokens(text: &str) -> Vec<Tok> {
                     while chars.next_if(|p| ('\x20'..='\x2f').contains(p)).is_some() {}
                     chars.next();
                 }
-                Some('7') => out.push(Tok::Keep),
-                Some('8') => out.push(Tok::Restore),
-                Some('M') => out.push(Tok::ScrollBack),
                 _ => {}
             },
-            '\r' => out.push(Tok::Cr),
-            '\n' => out.push(Tok::Lf),
-            '\x08' => out.push(Tok::Back),
-            '\t' => out.push(Tok::Tab),
+            '\r' | '\n' => out.push(Tok::Line),
             c if c.is_control() => {}
             c => out.push(Tok::Char(c)),
         }
@@ -80,41 +68,78 @@ fn private(params: &str) -> bool {
     params.starts_with(['<', '=', '>', '?']) || params.contains(|c| ('\x20'..='\x2f').contains(&c))
 }
 
-/// Whether text is faint after `ESC [ params m`. A colour's own numbers
-/// aren't codes: the 2 in `38;2;r;g;b` (or `38:2::r:g:b`, or `38;5;2`)
-/// dims nothing.
-fn faint_after(params: &str, mut faint: bool) -> bool {
+/// The styles `ESC [ params m` sets, each with its own numbers: the 2 in a
+/// colour's `38;2;r;g;b` (or `38:2::r:g:b`, or `38;5;2`) isn't faint.
+fn styles(params: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut codes = params.split(';');
+    while let Some(code) = codes.next() {
+        let mut style = vec![code];
+        // With colons, a code carries its own numbers.
+        if matches!(code, "38" | "48" | "58") {
+            let kind = codes.next();
+            let more = match kind {
+                Some("2") => 3,
+                Some("5") => 1,
+                _ => 0,
+            };
+            style.extend(kind);
+            style.extend(codes.by_ref().take(more));
+        }
+        out.push(style.join(";"));
+    }
+    out
+}
+
+/// Whether text is faint after `ESC [ params m`.
+fn faint_after(params: &str, faint: bool) -> bool {
     if private(params) {
         return faint;
     }
-    let mut codes = params.split(';');
-    while let Some(code) = codes.next() {
-        // With colons, a code carries its own numbers.
-        let (head, alone) = match code.split_once(':') {
-            Some((head, _)) => (head, false),
-            None => (code, true),
-        };
-        let n = match head {
-            "" => Some(0),
-            h => h.parse::<u16>().ok(),
-        };
-        match n {
-            Some(2) => faint = true,
-            Some(0 | 22) => faint = false,
-            Some(38 | 48 | 58) if alone => match codes.next() {
-                Some("2") => drop(codes.nth(2)),
-                Some("5") => drop(codes.next()),
-                _ => {}
-            },
-            _ => {}
+    let codes = styles(params);
+    codes.iter().fold(faint, |was, code| {
+        let head = code.split([';', ':']).next().unwrap_or("");
+        match head.trim_start_matches('0') {
+            "2" => true,
+            "" | "22" => false,
+            _ => was,
+        }
+    })
+}
+
+/// The bytes without underline colours (`58;2;r;g;b`): the emulator doesn't
+/// know them and takes the 2 for faint, which would hide what's typed.
+fn without_underline_colours(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut rest = bytes;
+    while let Some(at) = rest.windows(2).position(|w| w == b"\x1b[") {
+        let (before, seq) = rest.split_at(at + 2);
+        out.extend_from_slice(before);
+        let end = seq.iter().position(|b| !(0x20..=0x3f).contains(b));
+        let end = end.unwrap_or(seq.len());
+        let params = std::str::from_utf8(&seq[..end]).unwrap_or("");
+        rest = &seq[end..];
+        if rest.first() != Some(&b'm') || !params.contains("58") {
+            out.extend_from_slice(&seq[..end]);
+            continue;
+        }
+        let mut kept = styles(params);
+        kept.retain(|s| !s.starts_with("58"));
+        if kept.is_empty() {
+            // Nothing left: `ESC [ m` would end the other styles.
+            out.truncate(out.len() - 2);
+            rest = &rest[1..];
+        } else {
+            out.extend_from_slice(kept.join(";").as_bytes());
         }
     }
-    faint
+    out.extend_from_slice(rest);
+    out
 }
 
 /// The bytes as fragments of plain text, faint text left out, in the order
 /// they were written: every cursor move or erase starts a new one.
-pub fn fragments(bytes: &[u8]) -> Vec<String> {
+fn fragments(bytes: &[u8]) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut faint = false;
@@ -132,200 +157,13 @@ pub fn fragments(bytes: &[u8]) -> Vec<String> {
             Tok::Csi(_, end) if "ABEFHJKfdG".contains(end) => cut(&mut cur, &mut out),
             // A move right stands for spaces.
             Tok::Csi(_, 'C') => cur.push(' '),
-            Tok::Cr | Tok::Lf => cut(&mut cur, &mut out),
+            Tok::Line => cut(&mut cur, &mut out),
             Tok::Char(c) if !faint => cur.push(c),
             _ => {}
         }
     }
     cut(&mut cur, &mut out);
     out
-}
-
-/// How many columns a character takes. Rough: Claude Code says where it is
-/// again after anything a terminal might size differently.
-fn width(c: char) -> usize {
-    match c as u32 {
-        0x300..=0x36f | 0x200b..=0x200f | 0x20d0..=0x20ff | 0xfe00..=0xfe0f => 0,
-        0x1100..=0x115f
-        | 0x2e80..=0xa4cf
-        | 0xac00..=0xd7a3
-        | 0xf900..=0xfaff
-        | 0xfe30..=0xfe4f
-        | 0xff00..=0xff60
-        | 0xffe0..=0xffe6
-        | 0x1f300..=0x1faff
-        | 0x20000..=0x3fffd => 2,
-        _ => 1,
-    }
-}
-
-/// A wide character's second column.
-const REST: char = '\0';
-
-/// The screen, drawn as the bytes say. It has no size: the read starts
-/// anywhere, so rows count from wherever the cursor was then, and a row
-/// stays until something erases or overwrites it, as scrolled-off rows do
-/// in a terminal's history.
-#[derive(Default)]
-struct Canvas {
-    /// Each row's cells: the character, and whether it's faint.
-    rows: BTreeMap<i64, Vec<(char, bool)>>,
-    row: i64,
-    col: usize,
-    kept: (i64, usize),
-    faint: bool,
-    /// The row that is the screen's first, once a row was named by number.
-    top: Option<i64>,
-    /// Lines were moved in a way this doesn't follow (a scroll region, lines
-    /// put in or taken out): what it drew can't be trusted.
-    lost: bool,
-    /// The main screen, while the other one (`?1049h`) is up.
-    main: Option<Box<Canvas>>,
-}
-
-fn first(params: &str) -> i64 {
-    let n = params.split([';', ':']).next().and_then(|n| n.parse().ok());
-    n.filter(|n| *n > 0).unwrap_or(1)
-}
-
-impl Canvas {
-    fn put(&mut self, c: char) {
-        let w = width(c);
-        if w == 0 {
-            return;
-        }
-        let line = self.rows.entry(self.row).or_default();
-        if line.len() < self.col + w {
-            line.resize(self.col + w, (' ', false));
-        }
-        line[self.col] = (c, self.faint);
-        if w == 2 {
-            line[self.col + 1] = (REST, self.faint);
-        }
-        self.col += w;
-    }
-
-    /// A row named by its number on the screen. Nothing drawn before the
-    /// first one can be placed against it, so that goes.
-    fn go_to_row(&mut self, n: i64) {
-        if self.top.is_none() {
-            self.rows.clear();
-            self.top = Some(0);
-        }
-        self.row = self.top.unwrap_or(0) + n - 1;
-    }
-
-    fn erase_line(&mut self, how: &str) {
-        match how {
-            "" | "0" => {
-                if let Some(line) = self.rows.get_mut(&self.row) {
-                    line.truncate(self.col);
-                }
-            }
-            "1" => {
-                if let Some(line) = self.rows.get_mut(&self.row) {
-                    for cell in line.iter_mut().take(self.col + 1) {
-                        *cell = (' ', false);
-                    }
-                }
-            }
-            "2" => drop(self.rows.remove(&self.row)),
-            _ => {}
-        }
-    }
-
-    fn csi(&mut self, params: &str, end: char) {
-        if end == 'm' {
-            self.faint = faint_after(params, self.faint);
-            return;
-        }
-        if private(params) {
-            // The other screen: a view over this one, which comes back.
-            let other = params
-                .strip_prefix('?')
-                .is_some_and(|p| p.split(';').any(|m| matches!(m, "47" | "1047" | "1049")));
-            if other && end == 'h' && self.main.is_none() {
-                let main = std::mem::take(self);
-                self.main = Some(Box::new(main));
-                self.top = Some(0);
-            } else if other && end == 'l' {
-                if let Some(main) = self.main.take() {
-                    *self = *main;
-                }
-            }
-            return;
-        }
-        let n = first(params);
-        match end {
-            'A' => self.row -= n,
-            'B' => self.row += n,
-            'C' => self.col += n as usize,
-            'D' => self.col = self.col.saturating_sub(n as usize),
-            'E' => (self.row, self.col) = (self.row + n, 0),
-            'F' => (self.row, self.col) = (self.row - n, 0),
-            'G' | '`' => self.col = n as usize - 1,
-            'd' => self.go_to_row(n),
-            'H' | 'f' => {
-                self.go_to_row(n);
-                let col = params.split(';').nth(1).unwrap_or("");
-                self.col = first(col) as usize - 1;
-            }
-            'K' => self.erase_line(params),
-            'J' => match params {
-                "" | "0" => {
-                    self.erase_line("0");
-                    self.rows.split_off(&(self.row + 1));
-                }
-                "1" => {
-                    self.rows = self.rows.split_off(&self.row);
-                    self.erase_line("1");
-                }
-                // The whole screen: a fresh start.
-                "2" => {
-                    self.rows.clear();
-                    self.top = None;
-                    self.lost = false;
-                }
-                _ => {}
-            },
-            's' => self.kept = (self.row, self.col),
-            'u' => (self.row, self.col) = self.kept,
-            'r' if !params.is_empty() => self.lost = true,
-            'L' | 'M' | 'S' | 'T' => self.lost = true,
-            _ => {}
-        }
-    }
-
-    fn draw(&mut self, tok: Tok) {
-        match tok {
-            Tok::Char(c) => self.put(c),
-            Tok::Csi(params, end) => self.csi(&params, end),
-            Tok::Cr => self.col = 0,
-            Tok::Lf => self.row += 1,
-            Tok::Back => self.col = self.col.saturating_sub(1),
-            Tok::Tab => self.col = (self.col / 8 + 1) * 8,
-            Tok::Keep => self.kept = (self.row, self.col),
-            Tok::Restore => (self.row, self.col) = self.kept,
-            Tok::ScrollBack => self.lost = true,
-        }
-    }
-}
-
-/// The screen's rows from the top, faint text left out. None when the bytes
-/// moved lines in a way that isn't followed here.
-pub fn rows(bytes: &[u8]) -> Option<Vec<String>> {
-    let mut canvas = Canvas::default();
-    for tok in tokens(&String::from_utf8_lossy(bytes)) {
-        canvas.draw(tok);
-    }
-    if canvas.lost {
-        return None;
-    }
-    let text = |line: &Vec<(char, bool)>| {
-        let shown = line.iter().filter(|(c, faint)| !faint && *c != REST);
-        shown.map(|(c, _)| *c).collect::<String>()
-    };
-    Some(canvas.rows.values().map(text).collect())
 }
 
 /// The input line's marks: Claude Code's `>` (in its box or not), Codex's
@@ -348,61 +186,104 @@ fn busy(line: &str) -> bool {
     l.contains("esc to interrupt") || l.contains("ctrl+c to stop")
 }
 
-/// What the input box holds, from the screen's lines read upwards (or
-/// what was written, newest first), and how far up the box was.
-fn box_of(lines: &[&String]) -> Option<(usize, Screen)> {
-    let (at, input) = lines
-        .iter()
-        .enumerate()
-        .find_map(|(i, l)| Some((i, input_of(l)?)))?;
+fn state_of(input: &str) -> Screen {
     let typed = input
         .trim_end()
         .trim_end_matches('│')
         .trim_matches(|c: char| c.is_whitespace());
-    let state = if typed.is_empty() {
+    if typed.is_empty() {
         Screen::Idle
     } else {
         Screen::Draft
-    };
-    Some((at, state))
-}
-
-/// Whether the terminal is at its input box with nothing typed in it. The
-/// lowest input line on the screen is the box: a menu's `❯ 1. Yes` and a
-/// prompt already sent (`❯ fix the footer`, further up) read as typed.
-/// Unknown whenever the bytes don't show the box itself being drawn, and
-/// while the screen says the thread is working, whatever its box holds.
-pub fn prompt_state(bytes: &[u8]) -> Screen {
-    let Some(rows) = rows(bytes) else {
-        return Screen::Unknown;
-    };
-    let shown: Vec<&String> = rows
-        .iter()
-        .rev()
-        .filter(|l| !l.trim().is_empty())
-        .take(40)
-        .collect();
-    match box_of(&shown) {
-        // Under the box, and the few rows over it where the spinner is.
-        Some((at, _)) if shown.iter().take(at + 4).any(|l| busy(l)) => Screen::Unknown,
-        Some((_, state)) => state,
-        None => Screen::Unknown,
     }
 }
 
-/// The same for Codex, which names every row by number, draws its `›` once
-/// and moves its history with a scroll region: most reads don't hold the
-/// box on a screen that can be followed. Then it's the last input line
-/// written, as it always was here, and that can't see a draft: Codex writes
-/// the letters at their place, without the `›`.
-pub fn codex_prompt_state(bytes: &[u8]) -> Screen {
-    match prompt_state(bytes) {
-        Screen::Unknown => {
-            let frags = fragments(bytes);
-            let last: Vec<&String> = frags.iter().rev().take(40).collect();
-            box_of(&last).map_or(Screen::Unknown, |(_, state)| state)
-        }
-        seen => seen,
+/// The end of a terminal's output and the size it was laid out for.
+#[derive(Clone, Debug, Default)]
+pub struct Tail {
+    pub cols: u16,
+    pub rows: u16,
+    pub data: Vec<u8>,
+}
+
+/// The most of it nebula gives.
+pub const TAIL_BYTES: u32 = 64 * 1024;
+
+impl Tail {
+    /// From the daemon's `OutputTail` event.
+    pub fn of(event: &Value) -> Option<Tail> {
+        let t = event.get("tail")?;
+        let size = |k: &str| t.get(k).and_then(Value::as_u64).map(|n| n as u16);
+        Some(Tail {
+            cols: size("cols")?,
+            rows: size("rows")?,
+            data: STANDARD.decode(t.get("data")?.as_str()?).ok()?,
+        })
+    }
+}
+
+/// Whether the terminal is at its input box with nothing typed in it, off the
+/// screen as it stands. Whoever types into a thread or archives it asks this
+/// first, so a doubt is never `Idle`. The lowest input line is the box: a
+/// menu's `❯ 1. Yes` reads as typed. Unknown when no box is on screen, and
+/// while the screen says the thread is working.
+pub fn prompt_now(tail: &Tail) -> Screen {
+    let (rows, cols) = (tail.rows, tail.cols);
+    // Too small to hold an input box, or for the emulator to draw on.
+    if rows < 3 || cols < 3 {
+        return Screen::Unknown;
+    }
+    let mut term = vt100::Parser::new(rows, cols, 0);
+    // One that draws from where the cursor is was at the bottom by now.
+    term.process(format!("\x1b[{rows};1H").as_bytes());
+    term.process(&without_underline_colours(&tail.data));
+    let lines: Vec<String> = (0..rows)
+        .map(|r| {
+            let cell = |c| term.screen().cell(r, c);
+            (0..cols)
+                .filter_map(cell)
+                .filter(|c| !c.is_wide_continuation())
+                .map(|c| match c.contents() {
+                    // Faint is the placeholder.
+                    t if t.is_empty() || c.dim() => " ",
+                    t => t,
+                })
+                .collect()
+        })
+        .collect();
+    let found = |(i, l): (usize, &String)| Some((i, state_of(input_of(l)?)));
+    let Some((at, state)) = lines.iter().enumerate().rev().find_map(found) else {
+        return Screen::Unknown;
+    };
+    let blank = |l: &&String| l.trim().is_empty();
+    // Working, by its own word under the box or in the few rows over it.
+    let near = lines[..at].iter().rev().filter(|l| !blank(l)).take(3);
+    if near.chain(&lines[at..]).any(|l| busy(l)) {
+        return Screen::Unknown;
+    }
+    // An empty box is one row. More of them are a draft whose first lines are
+    // empty, or one scrolled inside the box, words in sight or not.
+    let under = &lines[at + 1..];
+    let edge = |c: char| c.is_whitespace() || ('\u{2500}'..='\u{259f}').contains(&c);
+    let border = |l: &String| !l.starts_with(' ') && l.chars().all(edge) && l.contains(['─', '━']);
+    let shade = |r: usize| term.screen().cell(r as u16, 0).map(|c| c.bgcolor());
+    // A box whose rows may have been drawn before the read began is empty
+    // only with the cursor on its first one, too.
+    let elsewhere = usize::from(term.screen().cursor_position().0) != at;
+    let more = if shade(at) != Some(vt100::Color::Default) {
+        // Codex's box on a terminal that tells its colours: shaded, with no
+        // border, and one shaded row to spare under its text.
+        let rows = (at + 1..lines.len()).take_while(|r| shade(*r) == shade(at));
+        elsewhere || rows.count() != 1 || !blank(&&under[0])
+    } else if let Some(rows) = under.iter().position(border) {
+        rows > 0
+    } else {
+        // Its lower edge isn't on screen: anything further down may be its.
+        elsewhere || under.iter().any(|l| !blank(&l))
+    };
+    match state {
+        Screen::Idle if more => Screen::Draft,
+        s => s,
     }
 }
 

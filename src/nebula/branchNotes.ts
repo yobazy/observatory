@@ -33,3 +33,6 @@ export function withNote<P extends NotePrefs>(prefs: P, path: string, text: stri
 export function liveNotes(notes: Record<string, string> | undefined, paths: Set<string>): Record<string, string> | undefined {
   return notes && Object.fromEntries(Object.entries(notes).filter(([p]) => paths.has(p)));
 }
+
+/** The menu item that opens a branch's note, in every menu that has one. */
+export const noteLabel = (note: string | undefined) => (note ? "Edit branch note…" : "Branch note…");

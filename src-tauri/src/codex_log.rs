@@ -283,6 +283,26 @@ pub(crate) fn as_claude(raw: &str) -> Vec<String> {
                         vec![user(&at, Value::String(text))]
                     }
                 }
+                "ImageView" => {
+                    // Use the path once, without retaining the duplicate base64 response.
+                    let raw = str_of(item, "path");
+                    let path = if raw.starts_with('/') {
+                        std::path::PathBuf::from(raw)
+                    } else {
+                        let Some(path) = tauri::Url::parse(raw)
+                            .ok()
+                            .filter(|u| u.scheme() == "file" && u.host().is_none())
+                            .and_then(|url| url.to_file_path().ok())
+                        else {
+                            return vec![];
+                        };
+                        path
+                    };
+                    vec![assistant(
+                        &at,
+                        json!([{ "type": "image_view", "path": path }]),
+                    )]
+                }
                 "AgentMessage" => {
                     let text = texts();
                     if text.trim().is_empty() {
@@ -328,12 +348,25 @@ pub(crate) fn as_claude(raw: &str) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn event(item: Value) -> String {
+    pub(crate) fn event(item: Value) -> String {
         json!({ "timestamp": "2026-10-14T01:00:00Z", "type": "event_msg", "payload": { "type": "item_completed", "item": item } })
             .to_string()
+    }
+
+    #[test]
+    fn image_view_keeps_local_paths_only() {
+        let view = |path: &str| as_claude(&event(json!({"type":"ImageView", "path":path})));
+        let lines = view("file:///mnt/data/a%20b.png");
+        let line: Value = serde_json::from_str(&lines[0]).unwrap();
+        assert_eq!(
+            line["message"]["content"][0],
+            json!({"type":"image_view","path":"/mnt/data/a b.png"})
+        );
+        assert!(view("https://example.com/x.png").is_empty());
+        assert!(view("file://example.com/x.png").is_empty());
     }
 
     fn kinds(lines: &[String]) -> Vec<(String, String)> {

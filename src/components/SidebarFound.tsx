@@ -4,8 +4,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { searchConvos, useIndexes } from "../nebula/convoIndex";
 import { hitDate, hitThread, type ConvoFound, type ConvoHit } from "../nebula/convoSearch";
+import { itemOf, itemsHolding, useItemFacts } from "../nebula/itemsNow";
 import { rank } from "../nebula/goTo";
-import { activeClick } from "../nebula/organize";
+import { activeClick, threadRowKey } from "../nebula/organize";
 import { machineFilterOf, projectOfWorktree, threadAgents, useAppState, type State } from "../nebula/store";
 import { onMachine } from "../nebula/remote";
 import type { Agent } from "../nebula/types";
@@ -69,7 +70,9 @@ function Found({ q, onMenu }: { q: string; onMenu: OpenMenu }) {
 
   const filter = machineFilterOf(state);
   const here = (a: Agent) => onMachine(filter, state.machineOf[a.id] ?? null);
-  const names = useMemo(() => named(state, q).filter(here), [state.agents, state.worktrees, filter, q]);
+  useItemFacts();
+  // One row per piece of work, found by its review's name too (S161).
+  const names = itemsHolding(state, useMemo(() => named(state, q).filter(here), [state.agents, state.worktrees, filter, q]));
   // Each thread once, at its best match; the ones Observatory doesn't run are ⌘K's.
   const said = useMemo(() => {
     const seen = new Set<string>();
@@ -89,8 +92,9 @@ function Found({ q, onMenu }: { q: string; onMenu: OpenMenu }) {
         <Group id="sidebar.found.names" title="Threads" items={names} limit={SHOWN}>
           {(rows) => (
             <div className="found-list">
-              {rows.map((a) => (
-                <SideThreadRow key={a.id} agent={a} onOpen={() => (setState({ view: "sessions" }), selectAgent(a))} onMenu={onMenu} />
+              {rows.map(({ item, found: by }) => (
+                // Found only by a review's name, it opens that review.
+                <SideThreadRow key={item.key} agent={item.lead} item={item} onOpen={() => (setState({ view: "sessions" }), selectAgent(by.includes(item.lead) ? item.opens : by[0]))} onMenu={onMenu} />
               ))}
             </div>
           )}
@@ -117,10 +121,12 @@ function Found({ q, onMenu }: { q: string; onMenu: OpenMenu }) {
 function SaidRow({ agent, hit, onMenu }: { agent: Agent; hit: ConvoHit; onMenu: OpenMenu }) {
   const state = useAppState();
   const project = projectOfWorktree(state, agent.worktree_id);
+  const { lead } = itemOf(state, agent);
   return (
-    <button className="side-row found-said" onClick={(e) => activeClick(e, agent) || openThread(agent, hit.matched, hit.at)} onContextMenu={(e) => onMenu(e, { Agent: agent })}>
+    <button className="side-row found-said" onClick={(e) => activeClick(e, agent) || openThread(agent, hit.matched, hit.at)} onContextMenu={(e) => onMenu(e, { Agent: agent })} onKeyDown={(e) => void threadRowKey(e, agent)}>
       <span className="side-row-name">
-        <StatusDot look={statusLook(agent, statusReason(agent))} /> {agent.name}
+        <StatusDot look={statusLook(agent, statusReason(agent))} /> {lead.name}
+        {lead.id !== agent.id && <span className="found-review">, its review</span>}
         <MachineTag id={agent.id} />
       </span>
       <span className="side-row-age">{hitDate(hit.at)}</span>

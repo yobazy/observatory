@@ -27,3 +27,12 @@ test("an option's label drops the path its picture is drawn for, unless that's a
   assert.equal(withoutImages('Roomy: /tmp/b.png'), 'Roomy');
   assert.equal(withoutImages('`/tmp/a.png`'), '`/tmp/a.png`');
 });
+
+test('raw path names are literal and sandbox destinations decode exactly once', () => {
+  assert.deepEqual(imagesIn('/tmp/a%2Fb.png `/tmp/c%20d.png`'), ['/tmp/a%2Fb.png', '/tmp/c%20d.png']);
+  const href = 'sandbox:/mnt/data/a%20b%2520.png';
+  for (const text of [href, `\`${href}\``, `![photo](${href})`, `[photo](${href})`]) {
+    assert.deepEqual(imagesIn(text), ['/mnt/data/a b%20.png']);
+  }
+  assert.deepEqual(imagesIn('sandbox:/%ZZ.png sandbox://host/a.png'), []);
+});

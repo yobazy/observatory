@@ -3,6 +3,7 @@
 // a button there sends a photo or video from this device to the machine the
 // thread runs on, and its path goes in the reply the same way; a mic beside
 // it dictates (web/Dictation.tsx).
+import { PreviewImage } from "./PreviewImage";
 import { useEffect, useRef, useState } from "react";
 import { IS_WEB } from "../nebula/client";
 import { VIDEO, addToDraft, picturesIn } from "../nebula/drafts";
@@ -85,7 +86,7 @@ export function Attached({ draft, from, onRemove }: { draft: string; from: strin
                   // A frame from its start stands in for a thumbnail.
                   <video src={`${p.src}#t=0.1`} muted playsInline preload="metadata" aria-label={baseName(p.path)} />
                 ) : (
-                  <img src={p.src} alt={baseName(p.path)} />
+                  <PreviewImage src={p.src} alt={baseName(p.path)} />
                 )}
               </button>
               <button className="rd-attached-x" onClick={() => onRemove(p.token)} aria-label={`Take ${baseName(p.path)} out of the reply`}>

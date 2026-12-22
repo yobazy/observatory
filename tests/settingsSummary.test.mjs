@@ -18,7 +18,7 @@ test('Appearance says the theme, the light or dark it follows, and the terminal 
 test('Sessions says when idle sessions stop, whether safe threads close, and whether worktrees clean up', () => {
   assert.equal(
     summaryFor('Sessions', {}, fresh),
-    'Idle sessions stop after 5 minutes; safe threads close after a day; worktrees stay until you remove them.',
+    'Idle sessions stop after 5 minutes; safe threads close after a day; unmerged worktrees stay until you remove them.',
   );
   assert.equal(
     summaryFor('Sessions', { autoCloseSafe: false, cleanup: { on: true } }, at({ settings: { session_idle_timeout: 'off' } })),
@@ -26,23 +26,24 @@ test('Sessions says when idle sessions stop, whether safe threads close, and whe
   );
   assert.equal(
     summaryFor('Sessions', {}, at({ settings: { session_idle_timeout: '1h' } })),
-    'Idle sessions stop after an hour; safe threads close after a day; worktrees stay until you remove them.',
+    'Idle sessions stop after an hour; safe threads close after a day; unmerged worktrees stay until you remove them.',
   );
 });
 
 test('Reading & previews says how replies read and where previews open', () => {
-  assert.equal(summaryFor('Reading & previews', {}, fresh), 'Replies read as a chat in medium text; previews open over the terminal.');
+  assert.equal(summaryFor('Reading & previews', { previewPlacement: 'over' }, fresh), 'Replies read as a chat in medium text; previews open over the thread.');
+  assert.equal(summaryFor('Reading & previews', {}, fresh), 'Replies read as a chat in medium text; desktop images open beside the thread.');
   assert.equal(
     summaryFor('Reading & previews', { chatBubbles: false, readerText: 'large', previewPlacement: 'beside' }, fresh),
-    'Replies read as a transcript in large text; previews open beside the terminal.',
+    'Replies read as a transcript in large text; previews open beside the thread.',
   );
   assert.equal(
     summaryFor('Reading & previews', { readDetail: 'thinking' }, fresh),
-    'Replies read as a chat in medium text, with thinking open; previews open over the terminal.',
+    'Replies read as a chat in medium text, with thinking open; desktop images open beside the thread.',
   );
   assert.equal(
     summaryFor('Reading & previews', { chatBubbles: false, readerText: 'large', previewPlacement: 'beside', readDetail: 'verbose' }, fresh),
-    'Replies read as a transcript in large text, with every step open; previews open beside the terminal.',
+    'Replies read as a transcript in large text, with every step open; previews open beside the thread.',
   );
 });
 

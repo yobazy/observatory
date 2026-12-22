@@ -54,9 +54,13 @@ export async function renameThread(hostId: string, agent: Agent, name: string): 
 }
 
 /** Archive it, with Undo (UnarchiveAgent). */
-export async function archiveThread(hostId: string, agent: Agent): Promise<boolean> {
-  const ok = await optimistic(hostId, agent.id, { archived: true }, () => conn(hostId).request("ArchiveAgent", { id: agent.id }), `Couldn't archive ${agent.name}`);
-  if (ok) toast(`Archived ${agent.name}`, 4_000, true, { label: "Undo", run: () => void unarchiveThread(hostId, agent) });
+/** `whole`: every thread of the piece of work it stands for (S161), put away
+ *  together and brought back together. */
+export async function archiveThread(hostId: string, agent: Agent, whole: Agent[] = [agent]): Promise<boolean> {
+  const all = whole.some((t) => t.id === agent.id) ? whole : [agent];
+  const done = await Promise.all(all.map((t) => optimistic(hostId, t.id, { archived: true }, () => conn(hostId).request("ArchiveAgent", { id: t.id }), `Couldn't archive ${t.name}`)));
+  const ok = done.every(Boolean);
+  if (ok) toast(`Archived ${agent.name}${all.length > 1 ? " and its review" : ""}`, 4_000, true, { label: "Undo", run: () => all.forEach((t) => void unarchiveThread(hostId, t)) });
   return ok;
 }
 

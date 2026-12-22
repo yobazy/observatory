@@ -2,6 +2,7 @@
 // of what's true right now (the plans' limits, threads, the branch, dev
 // servers, keep awake, the daemon), each item opening a popover above it.
 // Right-click it to pick the items; Settings hides the whole bar.
+import { oneEach } from "../nebula/itemsNow";
 import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { reconnectNow } from "../nebula/client";
 import { budgetHold, budgets, topLine } from "../nebula/budgetHold";
@@ -116,7 +117,7 @@ function Slot({ id, open, onOpen, children }: { id: StatusItem; open: boolean; o
 
 function ThreadsItem({ state }: { state: State }) {
   const { close } = useContext(ItemContext);
-  const agents = threadAgents(state).filter((a) => !a.archived);
+  const agents = oneEach(state, threadAgents(state).filter((a) => !a.archived));
   const { working, waiting: threads } = threadCounts(agents);
   // Failing n8n pipelines need you too (S146).
   const pipes = usePipelineFailures();

@@ -13,7 +13,7 @@ export type TextDialogSpec = {
   note?: string;
   onSubmit: (v: string) => Promise<void>;
   /** A second thing to do with the text, beside the main one. */
-  alt?: { label: string; title?: string; onSubmit: (v: string) => Promise<void> };
+  alt?: { label: string; title?: string; onSubmit: (v: string) => Promise<void>; /** Works with the field empty too. */ free?: boolean };
 };
 
 /** onConfirm resolving `false` keeps the dialog: it has put up another. */
@@ -47,7 +47,7 @@ export function TextDialog({ d, onClose }: { d: TextDialogSpec; onClose: () => v
   }, []);
 
   const submit = async (alt = false) => {
-    if (!text.trim() || busy) return;
+    if ((!text.trim() && !(alt && d.alt?.free)) || busy) return;
     setBusy(true);
     try {
       await (alt && d.alt ? d.alt.onSubmit : d.onSubmit)(text.trim());
@@ -108,7 +108,7 @@ export function TextDialog({ d, onClose }: { d: TextDialogSpec; onClose: () => v
             Cancel
           </button>
           {d.alt && (
-            <button type="button" className="btn" onClick={() => void submit(true)} disabled={busy || !text.trim()} title={d.alt.title}>
+            <button type="button" className="btn" onClick={() => void submit(true)} disabled={busy || (!text.trim() && !d.alt.free)} title={d.alt.title}>
               {d.alt.label}
             </button>
           )}

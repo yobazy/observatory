@@ -1,6 +1,7 @@
 // The app's life outside its window: the menu bar icon (tray.rs) kept in
 // step with what's waiting, closing to the menu bar, and a system-wide
 // hotkey that brings up a new task from anywhere, and Quick entry's (S99).
+import { oneEach } from "./itemsNow";
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -18,11 +19,11 @@ export function quickCaptureKey(): string {
 
 function trayState() {
   const s = getState();
-  const waiting = waitingAgents(s).map((a) => ({
+  const waiting = oneEach(s, waitingAgents(s)).map((a) => ({
     id: a.id,
     label: `${a.name} · ${projectOfWorktree(s, a.worktree_id)?.name ?? ""}`,
   }));
-  const working = threadAgents(s).filter((a) => !a.archived && a.status === "running").length;
+  const working = oneEach(s, threadAgents(s).filter((a) => !a.archived)).filter((a) => a.status === "running").length;
   return { waiting, working };
 }
 

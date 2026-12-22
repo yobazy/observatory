@@ -2,6 +2,7 @@
 // prose or cards, and the work between them folded to a line each. Replies
 // go in from the box at the bottom. This file puts the parts together; each
 // part is a file of its own in this folder.
+import { archiveItem } from "../../nebula/itemActions";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flash, projectOfWorktree, sameFields, useStore, type State } from "../../nebula/store";
 import { actOf, doingLine, failedStep, heldAtPrompt, liveStep, type Entry } from "../../nebula/transcript";
@@ -11,7 +12,6 @@ import { dividers } from "../../nebula/chatTime";
 import { colorOf, hueOf } from "../../nebula/projectIcons";
 import { entryPlan, openTodos, replayPlans } from "../../nebula/readerTodos";
 import { subagentsRunning, turnStart } from "../../nebula/subagents";
-import { closeThread } from "../../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../../nebula/checkinRunner";
 import { useLanded } from "../../nebula/prwatch";
 import { answerText, pointerText, readCard, replyQuote, turnsOf } from "../../nebula/replycard";
@@ -117,7 +117,10 @@ export function Reader({
   // Every picture the thread shows, in order, for the preview to step
   // through; the same list while the same pictures, so replies don't redraw.
   const pictures = useMemo(
-    () => [...new Set(entries.flatMap((e) => (e.kind === "claude" ? readCard(e.text).images : e.kind === "you" ? picturesIn(e.text).map((p) => p.path) : [])))],
+    () => [...new Set(entries.flatMap((e) => {
+      const named = e.kind === "claude" ? readCard(e.text).images : e.kind === "you" ? picturesIn(e.text).map((p) => p.path) : [];
+      return e.images ? [...named, ...e.images] : named;
+    }))],
     [entries],
   );
   const gallery = useMemo(() => pictures, [pictures.join("\n")]);
@@ -235,7 +238,7 @@ export function Reader({
   const leaves = useTurnLeave(entries, lastLive, work, turnOpen, unread, opens);
   // (Opened again mid-fade, it just stays.)
   const going = useMemo(() => new Set([...leaves].filter((n) => folded.has(n))), [leaves, folded]);
-  const shown = useMemo(() => entries.filter((e) => (foldTo === null || e.n >= foldTo) && !earlier.hidden.has(e.n) && (!folded.has(e.n) || going.has(e.n))), [entries, foldTo, folded, going, earlier.hidden]);
+  const shown = useMemo(() => entries.filter((e) => (foldTo === null || e.n >= foldTo) && (e.images?.length || (!earlier.hidden.has(e.n) && (!folded.has(e.n) || going.has(e.n))))), [entries, foldTo, folded, going, earlier.hidden]);
   // The New line, over the first row shown from where it starts.
   const mark = useNewRows(t?.entries, unread, away, readerEl);
   const markAt = mark ? (shown.find((e) => e.n >= mark.n && !going.has(e.n))?.n ?? null) : null;
@@ -336,7 +339,7 @@ export function Reader({
   const actions = useActions({
     pick: dec.pick,
     confirm: () => void send(false),
-    close: () => closeThread(agent),
+    close: () => archiveItem(agent, "Closed"),
     toggleCheckIn: () => setCheckIn(agent.id, !checkIn.on),
     saveNote: (text: string) => void saveNote(agent, text),
     point: (e: Entry) => void point(e),
@@ -351,6 +354,7 @@ export function Reader({
   const rowOf = (e: Entry): RowProps => {
     const base = {
       entry: e,
+      imagesOnly: !!e.images?.length && (folded.has(e.n) || earlier.hidden.has(e.n)),
       agentId: agent.id,
       root: rootPath,
       fresh: fresh(e),

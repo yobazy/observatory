@@ -1,3 +1,6 @@
+import { archiveItem } from "../nebula/itemActions";
+import { itemsHolding, itemsIn, oneEach } from "../nebula/itemsNow";
+import { asOne } from "../nebula/workItems";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   flash,
@@ -25,7 +28,7 @@ import { currentEditor, openInEditor } from "./Editor";
 import { selectAgent } from "./Sidebar";
 import type { TextDialogSpec } from "./Dialogs";
 import { homeCard } from "../nebula/cards";
-import { afterClosing, recentThreads } from "../nebula/recentThreads";
+import { recentThreads } from "../nebula/recentThreads";
 import { cleanTag } from "../nebula/folders";
 import { openMiniBoard } from "../nebula/miniBoardBridge";
 import { toggleInspector } from "../nebula/inspectorStore";
@@ -90,11 +93,12 @@ function build(s: State, ctx: PaletteContext): Item[] {
     items.push({ id: `act:${id}`, group: "Actions", label, run, keys, detail, meta: "Command" });
 
   // The threads you had open before this one come first, so ⌘K ↩ goes back.
-  recentThreads(s)
+  const back = recentThreads(s);
+  itemsHolding(s, back)
     .slice(0, RECENT_SHOWN)
-    .forEach((a, i) => items.push({ ...taskItem(s, a), id: `recent:${a.id}`, group: "Recent", keys: i === 0 ? "⌘[" : undefined }));
+    .forEach(({ item, found }, i) => items.push({ ...taskItem(s, asOne(item)), id: `recent:${item.key}`, group: "Recent", keys: i === 0 ? "⌘[" : undefined, run: () => selectAgent(found[0]) }));
   // Then the threads waiting on you.
-  const waiting = waitingAgents(s);
+  const waiting = oneEach(s, waitingAgents(s));
   for (const a of waiting) items.push({ ...taskItem(s, a), id: `needs:${a.id}`, group: "Needs you" });
 
   if (s.selectedProject) act("new", "New task", ctx.newTask, "⌘N");
@@ -127,10 +131,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
     );
     act("active", isActive(s, agent) ? `Clear the active mark on ${agent.name}` : `Mark ${agent.name} active`, () => void toggleActive(agent), "⇧⌘A");
     act("restart", `Restart ${agent.name}`, () => void request("RestartAgent", { id: agent.id }).catch((e) => flash(errText(e))));
-    act("archive", `Archive ${agent.name}`, () => {
-      void request("ArchiveAgent", { id: agent.id }).catch((e) => flash(errText(e)));
-      setState(afterClosing);
-    });
+    act("archive", `Archive ${agent.name}`, () => void archiveItem(agent));
   }
 
   const wtId = currentWorktree(s);
@@ -226,7 +227,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
       },
     });
   }
-  for (const a of agents) items.push(taskItem(s, a));
+  for (const item of itemsIn(s, agents)) items.push(taskItem(s, asOne(item), item.reviewers.filter((r) => r !== item.lead).map((r) => r.name)));
   // What the threads made: found once you type.
   items.push(...madeItems(s));
 

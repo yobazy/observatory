@@ -5613,6 +5613,40 @@ td.task-last {
   margin: 4px 6px;
   background: var(--line);
 }
+/* Can't be picked now: dimmed, with why at its right (Menu.tsx). */
+.menu-item.is-disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.menu-item.is-disabled.is-hover {
+  background: none;
+  color: var(--muted);
+}
+/* An item with more behind it, and the menu that opens beside it. */
+.menu-parent {
+  position: relative;
+}
+.menu-sub {
+  position: absolute;
+  left: calc(100% - 2px);
+  z-index: 1;
+  transform-origin: 0 12px;
+}
+.menu-sub.is-left {
+  left: auto;
+  right: calc(100% - 2px);
+  transform-origin: 100% 12px;
+}
+.menu-more {
+  float: right;
+  margin: 5px 0 0 20px;
+  opacity: 0.75;
+}
+/* What a menu was opened on, while it's up (Menu.tsx's `anchor`). */
+[data-menu-open] {
+  outline: 1.5px solid color-mix(in srgb, var(--text) 38%, transparent);
+  outline-offset: -1.5px;
+}
 .btn-danger {
   background: var(--st-waiting);
   border-color: var(--st-waiting);
@@ -17584,4 +17618,16 @@ button.status-row:focus-visible {
   margin-left: 3px;
   align-self: center;
   line-height: 1;
+}
+.autoclean-machine + .autoclean-machine {
+  margin-top: 10px;
+}
+.autoclean-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.autoclean-machine .cleanup-list {
+  margin-top: 6px;
 }

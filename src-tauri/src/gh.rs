@@ -142,14 +142,17 @@ fn with_rebased_head(dir: &Path, mut pr: serde_json::Value) -> serde_json::Value
     pr
 }
 
-/// An open PR's review threads and merge settings (gh/review.rs), as
-/// `review`; a merged or closed one has nothing left to review or merge.
+/// An open PR's review threads, comments and merge settings (gh/review.rs),
+/// as `review`, and its place in the check runner's queue as `runnerLine`; a merged or closed one has nothing left to review or merge.
 fn with_review(dir: &Path, mut pr: serde_json::Value) -> serde_json::Value {
     if pr["state"].as_str() == Some("OPEN") {
         let url = pr["url"].as_str().unwrap_or_default().to_string();
         let number = pr["number"].as_u64().unwrap_or(0);
         if let Some(review) = review_state(dir, &url, number) {
             pr["review"] = review;
+        }
+        if let Some(place) = review::runner_line(dir, &pr) {
+            pr["runnerLine"] = place.into();
         }
     }
     pr

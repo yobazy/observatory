@@ -1,0 +1,275 @@
+//! checks.rs on real git repositories, in temporary folders of their own.
+
+use super::checks::{drop_branch, local};
+use crate::cleanup::Places;
+use crate::git::git;
+use std::path::{Path, PathBuf};
+
+struct Repo {
+    tmp: PathBuf,
+    home: PathBuf,
+    repo: PathBuf,
+    wt: PathBuf,
+}
+
+fn sh(dir: &Path, args: &[&str]) -> String {
+    let mut all = vec![
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "commit.gpgsign=false",
+    ];
+    all.extend(args);
+    git(dir, &all).unwrap().trim().to_string()
+}
+
+fn commit(dir: &Path, file: &str) -> String {
+    std::fs::write(dir.join(file), file).unwrap();
+    sh(dir, &["add", "."]);
+    sh(dir, &["commit", "-qm", file]);
+    sh(dir, &["rev-parse", "HEAD"])
+}
+
+impl Repo {
+    /// A repo on `main`, whose remote has it, and a worktree on `fix` with a commit.
+    fn new(name: &str) -> Repo {
+        let tmp = std::env::temp_dir().join(format!("obs-checks-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let home = tmp.join("home");
+        let repo = home.join("code/shop");
+        std::fs::create_dir_all(&repo).unwrap();
+        sh(&repo, &["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join(".gitignore"), ".env\nnotes/\n").unwrap();
+        commit(&repo, "first");
+        sh(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        sh(
+            &repo,
+            &[
+                "symbolic-ref",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/main",
+            ],
+        );
+        let r = Repo {
+            wt: home.join("code/shop-worktrees/fix"),
+            tmp,
+            home,
+            repo,
+        };
+        r.add(&r.wt, "fix");
+        commit(&r.wt, "cart");
+        r
+    }
+    /// No folder for temporary files but one of its own.
+    fn places(&self) -> Places {
+        Places {
+            home: self.home.clone(),
+            temporary: vec![self.tmp.join("temp")],
+        }
+    }
+    fn add(&self, at: &Path, branch: &str) {
+        sh(
+            &self.repo,
+            &["worktree", "add", "-q", "-b", branch, at.to_str().unwrap()],
+        );
+    }
+    fn why(&self, at: &Path) -> String {
+        local(at, &self.repo, &self.places(), None).unwrap_err()
+    }
+    fn tip(&self, branch: &str) -> Option<String> {
+        git(
+            &self.repo,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("refs/heads/{branch}"),
+            ],
+        )
+        .ok()
+    }
+}
+
+impl Drop for Repo {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.tmp);
+    }
+}
+
+#[test]
+fn a_clean_one_answers_its_commit_and_unsaved_work_keeps_it() {
+    let r = Repo::new("clean");
+    let head = sh(&r.wt, &["rev-parse", "HEAD"]);
+    assert_eq!(local(&r.wt, &r.repo, &r.places(), None), Ok(head.clone()));
+    std::fs::write(r.wt.join("new.txt"), "x").unwrap();
+    assert_eq!(r.why(&r.wt), "it has uncommitted changes");
+    commit(&r.wt, "new.txt");
+    assert_eq!(
+        local(&r.wt, &r.repo, &r.places(), Some(&head)).unwrap_err(),
+        "it has new commits since it was checked"
+    );
+}
+
+#[test]
+fn a_file_git_ignores_keeps_it_unless_the_main_checkout_has_the_same() {
+    let r = Repo::new("ignored");
+    std::fs::write(r.wt.join(".env"), "KEY=1").unwrap();
+    assert_eq!(r.why(&r.wt), "it has a file git ignores, .env");
+    std::fs::write(r.repo.join(".env"), "KEY=1").unwrap();
+    assert!(local(&r.wt, &r.repo, &r.places(), None).is_ok());
+    std::fs::write(r.wt.join(".env"), "KEY=2").unwrap();
+    assert_eq!(r.why(&r.wt), "it has a file git ignores, .env");
+}
+
+#[test]
+fn a_tauri_builds_schemas_dont_keep_it_and_a_phone_project_does() {
+    let r = Repo::new("gen");
+    std::fs::write(r.wt.join(".gitignore"), "src-tauri/gen/\n").unwrap();
+    std::fs::create_dir_all(r.wt.join("src-tauri")).unwrap();
+    commit(&r.wt, "src-tauri/build.rs");
+    let gen = r.wt.join("src-tauri/gen");
+    std::fs::create_dir_all(gen.join("schemas")).unwrap();
+    std::fs::write(gen.join("schemas/desktop.json"), "{}").unwrap();
+    assert!(local(&r.wt, &r.repo, &r.places(), None).is_ok());
+    std::fs::create_dir_all(gen.join("apple")).unwrap();
+    std::fs::write(gen.join("apple/App.swift"), "x").unwrap();
+    assert_eq!(r.why(&r.wt), "it has a file git ignores, src-tauri/gen/");
+}
+
+#[test]
+fn a_locked_one_and_commits_on_no_branch_stay() {
+    let r = Repo::new("detached");
+    sh(&r.repo, &["worktree", "lock", r.wt.to_str().unwrap()]);
+    assert_eq!(r.why(&r.wt), "git has it locked");
+    sh(&r.repo, &["worktree", "unlock", r.wt.to_str().unwrap()]);
+    sh(&r.wt, &["checkout", "-q", "--detach"]);
+    let lost = commit(&r.wt, "aside");
+    sh(&r.wt, &["checkout", "-q", "fix"]);
+    assert_eq!(r.why(&r.wt), "it has commits on no branch");
+    sh(&r.repo, &["branch", "kept", &lost]);
+    assert!(local(&r.wt, &r.repo, &r.places(), None).is_ok());
+}
+
+#[test]
+fn one_where_nothing_was_committed_stays() {
+    let r = Repo::new("unused");
+    let at = r.home.join("code/shop-worktrees/idea");
+    r.add(&at, "idea");
+    assert_eq!(r.why(&at), "nothing was committed in it");
+}
+
+#[test]
+fn the_main_checkout_and_worktrees_elsewhere_are_never_touched() {
+    let r = Repo::new("elsewhere");
+    assert_eq!(r.why(&r.repo), "it's the project's main checkout");
+    let away = r.tmp.join("overnight/wt");
+    r.add(&away, "night");
+    commit(&away, "night");
+    assert_eq!(r.why(&away), "it's outside the project's worktree folder");
+    // Nor through a link inside the folder.
+    let link = r.home.join("code/shop-worktrees/night");
+    std::os::unix::fs::symlink(&away, &link).unwrap();
+    assert_eq!(r.why(&link), "it's outside the project's worktree folder");
+}
+
+#[test]
+fn a_branch_goes_only_at_the_commit_that_landed() {
+    let r = Repo::new("branch");
+    let landed = sh(&r.wt, &["rev-parse", "HEAD"]);
+    let drop = |b: &str, at: &str| drop_branch(&r.repo, b, at);
+    assert_eq!(
+        drop("fix", &landed).unwrap_err(),
+        "it's checked out elsewhere"
+    );
+    commit(&r.wt, "more");
+    sh(&r.wt, &["checkout", "-q", "--detach"]);
+    assert_eq!(
+        drop("fix", &landed).unwrap_err(),
+        "it has commits that aren't in what merged"
+    );
+    assert!(r.tip("fix").is_some());
+    let tip = r.tip("fix").unwrap();
+    assert_eq!(drop("fix", tip.trim()), Ok(()));
+    assert_eq!(r.tip("fix"), None);
+    sh(&r.repo, &["checkout", "-q", "-b", "other"]);
+    let main = r.tip("main").unwrap();
+    assert_eq!(
+        drop("main", main.trim()).unwrap_err(),
+        "it's the default branch"
+    );
+}
+
+/// Every file there and git's record of it as if last touched an hour ago.
+fn rested(r: &Repo, at: &Path) {
+    let admin = sh(at, &["rev-parse", "--absolute-git-dir"]);
+    for dir in [at, Path::new(&admin)] {
+        let ok = std::process::Command::new("find")
+            .arg(dir)
+            .args(["-exec", "touch", "-h", "-t", "202601010000", "{}", "+"])
+            .status()
+            .unwrap();
+        assert!(ok.success(), "{}", r.tmp.display());
+    }
+}
+
+#[test]
+fn an_agents_worktree_and_a_scratch_one_may_go_once_nothing_happens_there() {
+    let r = Repo::new("scratch");
+    for (n, at) in [
+        r.repo.join(".claude/worktrees/agent-1"),
+        r.tmp.join("temp/s/12/scratchpad/wt"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        r.add(&at, &format!("b{n}"));
+        let head = commit(&at, "work");
+        assert_eq!(
+            r.why(&at),
+            "something changed in it less than 30 minutes ago"
+        );
+        rested(&r, &at);
+        assert_eq!(local(&at, &r.repo, &r.places(), None), Ok(head));
+        // A process that works in it, whoever's it is.
+        let mut job = std::process::Command::new("sleep")
+            .arg("30")
+            .current_dir(&at)
+            .spawn()
+            .unwrap();
+        let why = r.why(&at);
+        job.kill().unwrap();
+        job.wait().unwrap();
+        assert_eq!(why, "a process is working in it");
+        std::fs::write(at.join("new"), "x").unwrap();
+        assert_eq!(r.why(&at), "it has uncommitted changes");
+    }
+}
+
+#[test]
+fn a_folder_of_another_project_in_a_scratch_place_is_never_touched() {
+    let (r, other) = (Repo::new("ours"), Repo::new("theirs"));
+    let at = r.tmp.join("temp/wt");
+    other.add(&at, "theirs");
+    commit(&at, "work");
+    assert_eq!(
+        r.why(&at),
+        "git doesn't list it as one of the project's worktrees"
+    );
+}
+
+#[test]
+fn what_git_doesnt_look_at_or_wont_remove_keeps_it() {
+    let r = Repo::new("blind");
+    sh(&r.wt, &["update-index", "--skip-worktree", "cart"]);
+    std::fs::write(r.wt.join("cart"), "edited").unwrap();
+    assert_eq!(r.why(&r.wt), "git was told not to look at cart");
+    sh(&r.wt, &["update-index", "--no-skip-worktree", "cart"]);
+    sh(&r.wt, &["checkout", "-q", "cart"]);
+    let sub = format!("160000,{},lib", sh(&r.wt, &["rev-parse", "HEAD"]));
+    sh(&r.wt, &["update-index", "--add", "--cacheinfo", &sub]);
+    std::fs::create_dir_all(r.wt.join("lib")).unwrap();
+    sh(&r.wt, &["commit", "-qm", "lib"]);
+    assert_eq!(r.why(&r.wt), "it has a submodule, which git won't remove");
+}

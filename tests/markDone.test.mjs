@@ -90,3 +90,20 @@ test('an Undo that fails says so and leaves the selection alone', async () => {
   assert.equal(w.state.open, 'next');
   assert.equal(w.notices.at(-1).text, "Couldn't bring back a1: daemon gone");
 });
+
+test('Done on a piece of work takes its review along, and brings both back', async () => {
+  const w = world({ threads: { a1: idle('a1'), r1: idle('r1') }, open: 'r1' });
+  assert.equal(await markDone('a1', w.deps, ['r1']), true);
+  assert.deepEqual(w.calls, ['ArchiveAgent a1', 'ArchiveAgent r1']);
+  assert.equal(w.state.open, 'next');
+  w.notices.at(-1).action.run();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(w.calls.slice(2), ['UnarchiveAgent a1', 'UnarchiveAgent r1']);
+  assert.equal(w.state.open, 'r1');
+});
+
+test('with its review at work again, nothing is archived', async () => {
+  const w = world({ threads: { a1: idle('a1'), r1: { ...idle('r1'), agent: { ...idle('r1').agent, status: 'needs_feedback' } } } });
+  assert.equal(await markDone('a1', w.deps, ['r1']), false);
+  assert.deepEqual(w.calls, []);
+});

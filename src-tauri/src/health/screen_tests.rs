@@ -1,5 +1,5 @@
 use super::rules::{compaction_verdict, Due, IdleFacts, Screen, Verdict, MINUTE};
-use super::screen::{codex_prompt_state, limit_line, prompt_state};
+use super::screen::{limit_line, prompt_now, Tail, TAIL_BYTES};
 
 /// Claude Code 2.1.354's own bytes, from a terminal of 120 by 40 with
 /// nothing else in it: opened, a draft typed and taken back, `/mod` typed,
@@ -15,9 +15,18 @@ const COLOUR_256: &[u8] = include_bytes!("fixtures/claude-2.1.354-256.screen");
 /// out, `/mo` typed and rubbed out. Nothing was sent.
 const CODEX: &[u8] = include_bytes!("fixtures/codex-0.178.0.screen");
 
-/// What nebula hands over: the last 16,000 bytes.
-fn tail(bytes: &[u8]) -> &[u8] {
-    &bytes[bytes.len().saturating_sub(16_000)..]
+/// The same on a terminal that answers for its background, where Codex shades
+/// its box: two empty lines and words on the third, then all rubbed out.
+const SHADED: &[u8] = include_bytes!("fixtures/codex-shaded.raw");
+
+/// Read as nebula hands it over, at the size these were recorded at.
+fn read(bytes: &[u8]) -> Screen {
+    let from = bytes.len().saturating_sub(TAIL_BYTES as usize);
+    prompt_now(&Tail {
+        cols: 120,
+        rows: 40,
+        data: bytes[from..].to_vec(),
+    })
 }
 
 #[test]
@@ -40,7 +49,7 @@ fn a_colours_own_numbers_dont_dim_what_follows() {
         // `ESC ( B` picks a character set: its B isn't typed in the box.
         ("❯\u{a0}\x1b(B\x0f", Screen::Idle),
     ] {
-        assert_eq!(prompt_state(bytes.as_bytes()), want, "{bytes:?}");
+        assert_eq!(read(bytes.as_bytes()), want, "{bytes:?}");
     }
 }
 
@@ -62,67 +71,55 @@ fn faint_text_is_still_left_out_until_something_ends_it() {
         ("> \x1b[2mTry\x1b[1;0mtyped", Screen::Draft),
         ("> \x1b[2mTry\x1b[;1mtyped", Screen::Draft),
     ] {
-        assert_eq!(prompt_state(bytes.as_bytes()), want, "{bytes:?}");
+        assert_eq!(read(bytes.as_bytes()), want, "{bytes:?}");
     }
-}
-
-/// The three screens #472 took from a 2.1.353 thread for its mail.
-#[test]
-fn a_true_colour_before_the_input_box_doesnt_hide_it() {
-    let turn_over = "\x1b[38;2;168;168;168m✻\x1b[3GSautéed for 11s · done 5:00 AM\r\x1b[13B\x1b[39m\x1b[K\r\x1b[3B❯\u{a0}\r\x1b[38C\x1b[2B\x1b[K";
-    assert_eq!(prompt_state(turn_over.as_bytes()), Screen::Idle);
-    let fresh = "\x1b[38;2;136;136;136m────\r\x1b[1B\x1b[39m❯\u{a0}\x1b[2mTry \"how do I log an error?\"\r\x1b[1B\x1b[22m\x1b[38;2;136;136;136m────";
-    assert_eq!(prompt_state(fresh.as_bytes()), Screen::Idle);
-    let draft = "\x1b[38;2;168;168;168mRan 1 shell command\x1b[39m\r\x1b[3B❯\u{a0}fix the footer";
-    assert_eq!(prompt_state(draft.as_bytes()), Screen::Draft);
 }
 
 #[test]
 fn a_draft_written_apart_from_its_mark_is_still_a_draft() {
     // The box, then three letters put at its third column from below.
     let typed = "──\r\n❯\u{a0}\r\n──\r\n  ? for shortcuts\r\n\x1b[3G\x1b[3A\x1b[?25h\x1b[3B\x1b[3G\x1b[3Afix\x1b[K";
-    assert_eq!(prompt_state(typed.as_bytes()), Screen::Draft);
+    assert_eq!(read(typed.as_bytes()), Screen::Draft);
     // Taken back: the placeholder is drawn over it, faint.
     let cleared = format!("{typed}\x1b[3G\x1b[2mTry \"fix lint\"\x1b[m");
-    assert_eq!(prompt_state(cleared.as_bytes()), Screen::Idle);
+    assert_eq!(read(cleared.as_bytes()), Screen::Idle);
     // The letters alone, their box drawn before the read began: no box.
     assert_eq!(
-        prompt_state("\x1b[3B\x1b[3G\x1b[3Afix\x1b[K".as_bytes()),
+        read("\x1b[3B\x1b[3G\x1b[3Afix\x1b[K".as_bytes()),
         Screen::Unknown
     );
 }
 
 #[test]
-fn a_screen_that_isnt_followed_is_never_read_as_empty() {
+fn a_box_in_doubt_is_never_read_as_empty() {
     // Another screen over the box (a pager, a full-screen view).
-    let over = "❯\u{a0}\r\n\x1b[?1049h\x1b[HAll the output";
-    assert_eq!(prompt_state(over.as_bytes()), Screen::Unknown);
+    let over = "──\r\n❯\u{a0}\r\n──\x1b[?1049h\x1b[HAll the output";
+    assert_eq!(read(over.as_bytes()), Screen::Unknown);
+    assert_eq!(read(format!("{over}\x1b[?1049l").as_bytes()), Screen::Idle);
+    // Words moved under the box, or written there, may be its own.
     assert_eq!(
-        prompt_state(format!("{over}\x1b[?1049l").as_bytes()),
-        Screen::Idle
+        read("\x1b[5;1H❯\u{a0}\x1b[8;1H  and then".as_bytes()),
+        Screen::Draft
     );
-    // Lines moved by a scroll region, put in, or scrolled back.
-    for moved in ["\x1b[1;20r", "\x1b[2L", "\x1b[M", "\x1b[3S", "\x1bM"] {
-        let bytes = format!("{moved}❯\u{a0}");
-        assert_eq!(prompt_state(bytes.as_bytes()), Screen::Unknown, "{moved:?}");
-    }
-    // A row named by number: what was drawn before can't be placed.
+    // The cursor stands further down in it, its words drawn before the read.
+    assert_eq!(read("\x1b[5;1H❯\u{a0}\x1b[8;5H".as_bytes()), Screen::Draft);
+    // A line of dashes typed in the box isn't its border.
     assert_eq!(
-        prompt_state("❯\u{a0}\r\n\x1b[5;1Hdone".as_bytes()),
-        Screen::Unknown
+        read("\x1b[5;1H❯\u{a0}\x1b[6;1H  ───\x1b[7;1H  words\x1b[8;1H───".as_bytes()),
+        Screen::Draft
     );
     assert_eq!(
-        prompt_state("\x1b[2J\x1b[H──\x1b[2;1H❯\u{a0}\x1b[3;1H──\x1b[2;3Hfix".as_bytes()),
+        read("\x1b[2J\x1b[H──\x1b[2;1H❯\u{a0}\x1b[3;1H──\x1b[2;3Hfix".as_bytes()),
         Screen::Draft
     );
     // Working, by its own word, under an empty box and over one.
     let footer = "❯\u{a0}\r\n──\r\n  ⏵⏵ auto mode on · esc to interrupt";
-    assert_eq!(prompt_state(footer.as_bytes()), Screen::Unknown);
+    assert_eq!(read(footer.as_bytes()), Screen::Unknown);
     let spinner = "✻ Thinking… (esc to interrupt)\r\n╭──╮\r\n│ > │\r\n╰──╯";
-    assert_eq!(prompt_state(spinner.as_bytes()), Screen::Unknown);
+    assert_eq!(read(spinner.as_bytes()), Screen::Unknown);
     // The words further up, in what a thread wrote, don't count.
     let said = "Press esc to interrupt it.\r\n\r\none\r\ntwo\r\nthree\r\n❯\u{a0}";
-    assert_eq!(prompt_state(said.as_bytes()), Screen::Idle);
+    assert_eq!(read(said.as_bytes()), Screen::Idle);
 }
 
 /// Where the true-colour screen stood at each byte count.
@@ -147,7 +144,7 @@ const STAGES: [(usize, &str, Screen); 11] = [
 #[test]
 fn claude_codes_own_screen_reads_right_at_every_stage() {
     for (at, what, want) in STAGES {
-        assert_eq!(prompt_state(tail(&TRUE_COLOUR[..at])), want, "{what}");
+        assert_eq!(read(&TRUE_COLOUR[..at]), want, "{what}");
     }
     for (at, what, want) in [
         (841, "asked to trust the folder", Screen::Draft),
@@ -155,27 +152,34 @@ fn claude_codes_own_screen_reads_right_at_every_stage() {
         (3054, "\"half a thou\" typed", Screen::Draft),
         (3251, "taken back", Screen::Idle),
     ] {
-        assert_eq!(prompt_state(&COLOUR_256[..at]), want, "{what}");
+        assert_eq!(read(&COLOUR_256[..at]), want, "{what}");
     }
 }
 
-/// The read starts wherever the last 16,000 bytes do. Wherever that is, a
+/// The read starts wherever the last 64 KB do. Wherever that is, a
 /// box with something in it, or a menu, is never read as empty.
 #[test]
 fn a_draft_or_a_menu_never_reads_as_empty_wherever_the_read_starts() {
     let drafts = STAGES.iter().filter(|s| s.2 == Screen::Draft);
     let all = drafts
         .map(|s| (TRUE_COLOUR, s.0, s.1))
-        .chain([(COLOUR_256, 841, "trust"), (COLOUR_256, 3054, "draft")]);
-    for (bytes, at, what) in all {
-        for from in (0..at).step_by(5) {
-            assert_ne!(
-                prompt_state(&bytes[from..at]),
-                Screen::Idle,
-                "{what}, read from byte {from}"
-            );
+        .chain([(COLOUR_256, 841, "trust"), (COLOUR_256, 3054, "draft")])
+        .chain([(SHADED, 4276, "empty lines"), (SHADED, 4425, "third line")]);
+    // A thread each: a few thousand screens are drawn.
+    std::thread::scope(|s| {
+        for (bytes, at, what) in all {
+            s.spawn(move || {
+                let wrong = (0..at)
+                    .step_by(5)
+                    .filter(|from| read(&bytes[*from..at]) == Screen::Idle);
+                assert_eq!(
+                    wrong.collect::<Vec<usize>>(),
+                    [0; 0],
+                    "{what}, read from these"
+                );
+            });
         }
-    }
+    });
 }
 
 fn quiet_thread(screen: &[u8]) -> IdleFacts {
@@ -184,7 +188,7 @@ fn quiet_thread(screen: &[u8]) -> IdleFacts {
         auto_compact_on: true,
         alive: true,
         status: "finished".into(),
-        screen: Some(prompt_state(tail(screen))),
+        screen: Some(read(screen)),
         ..IdleFacts::default()
     }
 }
@@ -292,17 +296,36 @@ fn codexs_box_is_read_off_its_screen_while_the_read_holds_it() {
         (12385, "\"/mo\" typed, its menu over the box", Screen::Draft),
         (13550, "rubbed out", Screen::Idle),
     ] {
-        assert_eq!(codex_prompt_state(&CODEX[..at]), want, "{what}");
-        // Claude Code's reading says the same of it.
-        assert_eq!(prompt_state(&CODEX[..at]), want, "{what}");
+        assert_eq!(read(&CODEX[..at]), want, "{what}");
     }
     // The box drawn before the read began: its `›` isn't in the bytes, and
-    // nor is the draft's. Nothing to go on, as before.
-    let late = &CODEX[10511..10651];
-    assert_eq!(prompt_state(late), Screen::Unknown);
-    assert_eq!(codex_prompt_state(late), Screen::Unknown);
-    // History moved by a scroll region: the last `›` written, as before.
+    // nor is the draft's. Nothing to go on.
+    assert_eq!(read(&CODEX[10511..10651]), Screen::Unknown);
+    // History moved by a scroll region is followed.
     let scrolled = "\x1b[1;30r\x1b[30;1H\r\n\x1b[r\x1b[37;1H› \x1b[2mAsk Codex\x1b[0m";
-    assert_eq!(prompt_state(scrolled.as_bytes()), Screen::Unknown);
-    assert_eq!(codex_prompt_state(scrolled.as_bytes()), Screen::Idle);
+    assert_eq!(read(scrolled.as_bytes()), Screen::Idle);
+}
+
+/// The shaded box has no border, and the footer under it isn't faint.
+#[test]
+fn a_shaded_box_with_no_border_shows_a_draft_below_its_empty_lines() {
+    for (at, what, want) in [
+        (3673, "opened", Screen::Idle),
+        (3997, "one empty line", Screen::Draft),
+        (4276, "two empty lines", Screen::Draft),
+        (4425, "words on the third", Screen::Draft),
+        (5415, "the words rubbed out", Screen::Draft),
+        (5584, "a line rubbed out", Screen::Draft),
+        (5944, "all of it", Screen::Idle),
+    ] {
+        assert_eq!(read(&SHADED[..at]), want, "{what}");
+    }
+    // Five empty lines, `a`, ten more: on a short screen the `a` is out of
+    // sight and the box shows nothing but its `›`.
+    let scrolled = Tail {
+        cols: 120,
+        rows: 14,
+        data: include_bytes!("fixtures/codex-scrolled.raw").to_vec(),
+    };
+    assert_eq!(prompt_now(&scrolled), Screen::Draft);
 }

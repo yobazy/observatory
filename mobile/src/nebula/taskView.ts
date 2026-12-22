@@ -5,6 +5,7 @@
 // (the desktop's prefs, read per machine), and New task with an idea
 // written in. The grouping itself is shared (`@shared/nebula/taskStates`).
 // Free of React Native, so its tests run under Node.
+import { stageLine, type OfItem } from "@shared/nebula/hostItems";
 import { firstLine, type IdeaMachine, type NextIdea, type Task, type Why } from "@shared/nebula/taskStates";
 import { continueLine, type AutoContinue } from "@shared/nebula/sessionHealth";
 import type { Waiting } from "@shared/nebula/waiting";
@@ -77,7 +78,16 @@ const FALLBACK: Record<Why, string> = {
 /** One line of where a task is: the live line while it works; the question
  *  it asks; the usage limit's card; else its last reply's first line, else
  *  what you last asked. */
-export function taskLine(t: Task, p: LineParts): string {
+export function taskLine(t: Task & { item?: OfItem }, p: LineParts): string {
+  const line = ownLine(t, p);
+  const { item } = t;
+  if (!item) return line;
+  // What waits on you, or stopped, says so, and which thread it's from.
+  if (t.why === "decide" || t.why === "prompt" || t.why === "limit" || t.why === "ended") return item.fromReview ? `Its review: ${line}` : line;
+  return item.stage ? stageLine(item.stage) : line;
+}
+
+function ownLine(t: Task, p: LineParts): string {
   if (t.why === "working" && p.live) {
     const doing = [p.live.busy, p.live.took].filter(Boolean).join(" · ");
     if (doing && p.live.line) return `${doing} — ${p.live.line}`;
