@@ -131,8 +131,9 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
       const idx = k.cursorEntry ? k.entries.indexOf(k.cursorEntry) : -1;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        // Off any button, so ↵ starts the row rather than pressing it.
-        if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+        // Off any button, so ↵ starts the row rather than pressing it, and off a dot, which isn't the one selected now.
+        const at = document.activeElement;
+        if (at instanceof HTMLButtonElement || at instanceof SVGElement) at.blur();
         const next = e.key === "ArrowDown" ? Math.min(k.entries.length - 1, idx + 1) : Math.max(0, idx < 0 ? 0 : idx - 1);
         setCursor(k.entries[next].key);
         setKeyField(null);
