@@ -31,8 +31,11 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
         if (log.turnEndedAt === null && !last) continue;
         for (const a of waiting) {
           const answer = a.agentId === id ? withoutActions(answerTo(log.entries, a) ?? "").trim() : "";
-          if (!answer) continue;
-          setAsks((list) => list.map((x) => (x.at === a.at ? { ...x, answer, answeredAt: Date.now() } : x)).filter((x) => !x.past || x.agentId !== id));
+          if (!answer) {
+            if (last && a.agentId === id && log.turnEndedAt !== null && !a.missed) setAsks((list) => list.map((x) => (x.at === a.at ? { ...x, missed: true } : x)));
+            continue;
+          }
+          setAsks((list) => list.map((x) => (x.at === a.at ? { ...x, answer, answeredAt: Date.now(), missed: false } : x)).filter((x) => !x.past || x.agentId !== id));
           say.current({ ...a, answer });
         }
       }
@@ -48,7 +51,7 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
 
   return {
     asks,
-    ask: useCallback((a: Asked) => setAsks((list) => withAsk(list, a)), []),
+    ask: useCallback((a: Asked, on?: { asked: Asked; picks: string }) => setAsks((list) => withAsk(list, a, on)), []),
     drop: useCallback((at: number) => setAsks((list) => list.filter((a) => a.at !== at)), []),
     seeAll: useCallback(() => setAsks((list) => (list.some((a) => a.answer && !a.seen) ? list.map((a) => (a.answer ? { ...a, seen: true } : a)) : list)), []),
   };

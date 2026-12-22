@@ -11,6 +11,10 @@ import { armedLine, checkAnswer, confirmStep, parseIntent, type Choice, type Int
 import { modelAsker, modelSettings, warmUp, WAITING_LINE, type ModelDeps, type ModelRow } from "../nebula/intentModel";
 import { intentWorld } from "../nebula/intentWorld";
 import { runAction } from "../nebula/intentRun";
+import { sayToLead } from "../nebula/leadDeskActions";
+import { openLeadChat } from "../nebula/leadCalls";
+import { paletteAsk } from "../nebula/paletteAsk";
+import { assistantAgent, TOP_LEAD, topLeadAgent } from "../nebula/quickEntryBridge";
 import { flash, getState } from "../nebula/store";
 import { doDeps } from "./doActions";
 import type { PaletteContext } from "./Palette";
@@ -47,14 +51,29 @@ function useModelRow(q: string, parsed: Intent, world: World): ModelRow | null {
 
 const mutedRow = (label: string): Item => ({ id: "do:muted", group: "Do", label, meta: "Command", muted: true, hold: () => true, run: () => {} });
 
+/** "Ask the assistant what's failing", or "open assistant", as a row. */
+function askRow(q: string): Item | null {
+  const said = paletteAsk(q);
+  if (!said) return null;
+  const helper = assistantAgent();
+  const agent = said.who === "lead" ? topLeadAgent() : helper?.name === TOP_LEAD ? null : helper?.agent;
+  const name = said.who === "lead" ? "the top lead" : "the assistant";
+  if (!agent) return mutedRow(said.who === "lead" ? "The top lead isn't running" : "The assistant can't be reached, or is off");
+  const open = () => openLeadChat(agent.id);
+  if (!said.ask) return { id: "do:ask", group: "Do", label: `Open ${name}'s chat`, meta: "Command", run: open };
+  const words = said.ask;
+  return { id: "do:ask", group: "Do", label: `Ask ${name}: ${words}`, meta: "Command", run: () => (open(), void sayToLead(agent, words).catch((e: unknown) => flash(`Couldn't send it: ${e instanceof Error ? e.message : String(e)}`, 6000))) };
+}
+
 /** The Do rows for `query`, to head ⌘K's list, and Esc for an armed one
  *  (true when it took the key, so ⌘K stays open). */
 export function useDoRows(query: string, ctx: PaletteContext): { items: Item[]; escape: () => boolean } {
   // Built once per opening, as ⌘K's own list is.
   const world = useMemo(() => intentWorld(getState()), []);
   const q = query.trim();
-  const parsed = useMemo(() => (!q || q.startsWith("?") || q.startsWith("#") ? NONE : parseIntent(q, world)), [q, world]);
-  const model = useModelRow(q, parsed, world);
+  const asked = useMemo(() => askRow(q), [q]);
+  const parsed = useMemo(() => (!q || asked || q.startsWith("?") || q.startsWith("#") ? NONE : parseIntent(q, world)), [q, asked, world]);
+  const model = useModelRow(asked ? "" : q, parsed, world);
   // The model's guess stands in for what the parser couldn't read.
   const intent = useMemo((): Intent => {
     if (model?.kind !== "guess") return parsed;
@@ -81,6 +100,7 @@ export function useDoRows(query: string, ctx: PaletteContext): { items: Item[]; 
   }, [intent, q]);
 
   const items = useMemo((): Item[] => {
+    if (asked) return [asked];
     if (model?.kind === "waiting") return [mutedRow(WAITING_LINE)];
     if (model?.kind === "nothing" || model?.kind === "unreachable") return [mutedRow(model.line)];
     if (intent.kind === "none") return [];
@@ -109,7 +129,7 @@ export function useDoRows(query: string, ctx: PaletteContext): { items: Item[]; 
         },
       };
     });
-  }, [intent, model, meta, armed, checked, q, ctx]);
+  }, [asked, intent, model, meta, armed, checked, q, ctx]);
 
   const escape = () => {
     const step = confirmStep(armed !== null, "escape", true);

@@ -4,7 +4,7 @@
 // pure; CornerPet.tsx watches the threads.
 
 import { withoutActions } from "./leadActions.ts";
-import { replyQuote } from "./replycard.ts";
+import { readCard, replyQuote, typedAnswers } from "./replycard.ts";
 
 export interface Asked {
   agentId: string;
@@ -22,6 +22,10 @@ export interface Asked {
   about?: string;
   /** You've asked something since: kept in view until that's answered. */
   past?: boolean;
+  /** Its decisions answered so far, by number. */
+  given?: Record<number, string>;
+  /** Its turn ended with nothing found that answers it: the chat has it. */
+  missed?: boolean;
   /** The answer was on show in the box. */
   seen?: boolean;
 }
@@ -39,14 +43,26 @@ const TALK_MS = 10 * 60_000;
 /** Who you're talking with: the thread asked last, while it hasn't answered
  *  or only just has. */
 export const talkingWith = (asks: readonly Asked[], now = Date.now()): string | null =>
-  asks.filter((a) => !a.past && (!a.answer || now - (a.answeredAt ?? 0) < TALK_MS)).pop()?.agentId ?? null;
+  asks.filter((a) => !a.past && !a.missed && (!a.answer || now - (a.answeredAt ?? 0) < TALK_MS)).pop()?.agentId ?? null;
 
-/** The asks with a new one: the last answer stays in view, dimmed, until the
- *  new one lands, and one still waiting is never dropped for it. */
-export function withAsk(asks: readonly Asked[], a: Asked): Asked[] {
-  const kept = asks.filter((x) => !x.past && x.at !== a.at);
+/** The decisions of an answer still to be answered here. */
+export const openIn = (a: Pick<Asked, "answer" | "given" | "past">) => (a.answer && !a.past ? readCard(a.answer).asks.filter((x) => x.options.length && !a.given?.[x.n]) : []);
+
+/** The answer here that `text` ("1 A") picks from: the newest whose open
+ *  decisions offer it, not only the newest. */
+export const answeredBy = (asks: readonly Asked[], text: string): Asked | null =>
+  [...asks].reverse().find((a) => Object.keys(typedAnswers({ asks: openIn(a) }, text).picks).length) ?? null;
+
+/** The asks with a new one, which may be `picks` on the answer `on`: the last
+ *  answer stays in view, dimmed, until the new one lands. One still waiting,
+ *  or with a decision still open, is never dropped for it. */
+export function withAsk(asks: readonly Asked[], a: Asked, on?: { asked: Asked; picks: string }): Asked[] {
+  const all = on && !asks.some((x) => x.at === on.asked.at) ? [on.asked, ...asks] : asks;
+  const kept = all
+    .filter((x) => !x.past && x.at !== a.at)
+    .map((x) => (on && x.at === on.asked.at ? { ...x, given: { ...x.given, ...typedAnswers({ asks: openIn(x) }, on.picks).picks } } : x));
   const last = kept.filter((x) => x.answer).pop();
-  return [...kept.filter((x) => !x.answer || x === last).map((x) => (x.answer ? { ...x, past: true } : x)), a];
+  return [...kept.filter((x) => !x.answer || x === last || openIn(x).length).map((x) => (x.answer && !openIn(x).length ? { ...x, past: true } : x)), a];
 }
 
 /** Your picks on `asked`'s answer, as its thread should read them: plain while

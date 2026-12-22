@@ -6,12 +6,13 @@ import { ASSISTANT_NAME, assistantWhere } from "../nebula/assistantHere";
 import { sameHome, type Home } from "../nebula/assistantMove";
 import { assistantLine, STARTS_HERE } from "../nebula/assistantStatus";
 import { homeNow, moveTo, restartAssistant, useAssistantKnown, useAssistantWatch } from "../nebula/assistantSync";
+import { serveHere, servesHere } from "../nebula/serveHere";
 import { retryHub } from "../nebula/hubs";
 import { openLeadChat } from "../nebula/leadCalls";
 import { ASSISTANT_PET } from "../nebula/leadChat";
 import { machineList } from "../nebula/machines";
 import { isConnecting, notHere } from "../nebula/reach";
-import { openSettings, useAppState } from "../nebula/store";
+import { flash, openSettings, useAppState } from "../nebula/store";
 import { LeadAvatar } from "./LeadAvatar";
 import { Group, More, Setting } from "./SettingsKit";
 import "./settingsAssistant.css";
@@ -35,10 +36,22 @@ export function AssistantSettings() {
 
   const offline = (m: string) => m !== HERE && m !== OFF && !up.includes(m);
   const homeOf = (x: string): Home => (x === OFF ? "off" : x === HERE ? "here" : { machine: x });
-  const pick = async (to: string) => {
+  // Asked before its old home is told to stop: here it needs this Mac's server.
+  const [unserved, setUnserved] = useState(false);
+  const pick = async (to: string, serve = false) => {
     // The one it's on already, clicked, puts right prefs that say otherwise.
     if (busy || offline(to) || (to === on && sameHome(homeOf(to), homeNow()))) return;
     setBusy(to);
+    setUnserved(false);
+    if (to === HERE) {
+      try {
+        if (serve) await serveHere();
+        else if ((await servesHere()) === false) return setUnserved(true), setBusy(null);
+      } catch (e) {
+        flash(`Couldn't serve from this Mac, so it stays where it is: ${e instanceof Error ? e.message : String(e)}`, 8000);
+        return setBusy(null);
+      }
+    }
     await moveTo(homeOf(on), homeOf(to), (h) => (h === "off" ? "off" : h === "here" ? "on this Mac" : `on ${h.machine}`)).finally(() => setBusy(null));
   };
 
@@ -116,6 +129,17 @@ export function AssistantSettings() {
             </>
           )}
         </div>
+        {unserved && (
+          <p className="assistant-left" role="status">
+            This Mac's phone server is off, and the assistant runs in it.{" "}
+            <button type="button" className="link-btn" onClick={() => void pick(HERE, true)}>
+              Turn it on and move
+            </button>{" "}
+            <button type="button" className="link-btn" onClick={() => setUnserved(false)}>
+              Not now
+            </button>
+          </p>
+        )}
         {lost && (
           <p className="assistant-left" role="status">
             {lost} couldn't be told to go on with it, so none may be running. It's told once it's back.

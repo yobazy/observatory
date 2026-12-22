@@ -106,20 +106,24 @@ export type PetRoute =
   /** `text` is what the thread is told. */
   | { to: "idea"; text: string }
   | { to: "project"; id: string; name: string; text: string }
-  | { to: "assistant"; text: string }
+  | { to: "assistant"; text: string; answers?: true }
   /** The top lead, asked for by name. */
-  | { to: "lead"; text: string }
+  | { to: "lead"; text: string; answers?: true }
   /** The assistant's machine can't be reached: nothing is sent. */
   | { to: "away"; machine: string }
   /** Nobody runs who could answer: nothing is sent. */
-  | { to: "nobody"; line: string }
+  | { to: "nobody"; line: string; settings?: true }
   | { to: "do"; action: Action; line: string }
   /** Several things match, or it needs a second look: ⌘K opens on the words. */
   | { to: "palette"; line: string };
 
-const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|am|was|were|did|has|have you|can|could|should|would|do(?= (?:i|we|you|they|the|these|those|any|my|our)\b)|does|will|any|anything|tell me|show me|give me|remind me|list|summari[sz]e|catch me up)\b/i;
+const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|am|was|were|did|has|have (?:you|we|i|they|the|any)|can|could|should|would|do(?= (?:i|we|you|they|the|these|those|any|my|our)\b)|does|will|any|anything|tell me|show me|give me|remind me|let me know|i (?:need|want|would like) to know|i'd like to know|i wonder|check (?:what|which|who|when|where|why|how|if|whether)|status(?=\s*(?:$|[?.!]|of\b|on\b|(?:update|report)\s*[?.!]?$))|list|summari[sz]e|catch me up)\b/i;
 /** "Ask the assistant how it's going": to it, whatever the rest says. */
-const TO_ASSISTANT = /^(?:hey\s+|please\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?assistant\b/i;
+const TO_ASSISTANT = /^(?:(?:hey\s+|please\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?assistant\b|(?:hey|hi|ok|okay)[\s,]+assistant\b|assistant(?=\s*[,:]|\s+(?:what|who|when|where|why|how|is|are|can|could|did|do|tell|show|check)\b))/i;
+/** "Restart the assistant": Settings does that. */
+const ITS_SETTINGS = /^(?:please\s+)?(?:restart|move|stop|turn\s+(?:on|off))\s+(?:the\s+|my\s+)?assistant\b/i;
+/** Only an answer: "1 A, 2 B", "one a", "yes". Never an idea or a task. */
+const ANSWER = /^(?:(?:(?:number\s+)?(?:\d{1,2}|one|two|three|four|five|six)\s*[:.)]?\s*[a-z](?![\w'’])[\s,.;&]*(?:and\s+)?)+|(?:yes|yeah|yep|no|nope|ok|okay|sure|go ahead|do it|sounds good|both|neither)(?:[\s,]+(?:please|thanks|thank you|go ahead|do it))*[\s.!]*)$/i;
 /** "Ask the top lead what to do next". */
 const TO_LEAD = /^(?:hey\s+|please\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?(?:top\s+lead\b|all[\s-]projects\b|lead(?=\s+(?:to|what|how|if|why|about|that|when)\b|[\s.,:]*$))/i;
 /** Work asked for as a question: "can you fix the login in storefront". */
@@ -161,8 +165,9 @@ function inProject(text: string, projects: QuickTargets["projects"], lead = fals
  *  run, else a project it names, else a question to the assistant when one
  *  runs, else it's a new idea. `talking`: who you're talking with here, so
  *  what you say next is to them, unless it asks for a start: it names an
- *  agent, opens with a project ("in storefront, …"), or is "an idea". */
-export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null, codex: readonly CodexModel[] = [], talking: "assistant" | "lead" | null = null): PetRoute {
+ *  agent, opens with a project ("in storefront, …"), or is "an idea".
+ *  `asking`: who has a question open, for a bare "1 A" or "yes". */
+export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null, codex: readonly CodexModel[] = [], talking: "assistant" | "lead" | null = null, asking: "assistant" | "lead" | null = null): PetRoute {
   const ask = (words: string): PetRoute | null => (t.away ? { to: "away", machine: t.away } : t.assistant ? { to: "assistant", text: words } : null);
   const nobody = (): PetRoute => ({ to: "nobody", line: t.starting ? `The assistant isn't up yet. ${t.starting}` : "No assistant is on to answer" });
   const said = text.trim();
@@ -177,6 +182,13 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   // The model's words are kept in what's sent: only the routing skips them.
   const launch = saidLaunch(said, codex);
   const rest = launch?.rest || said;
+  if (ANSWER.test(said)) {
+    const mark = asking ? { answers: true as const } : {};
+    if ((talking ?? asking) === "lead" && t.lead) return { to: "lead", text: said, ...mark };
+    const to = ask(said) ?? nobody();
+    return to.to === "assistant" ? { ...to, ...mark } : to;
+  }
+  if (ITS_SETTINGS.test(rest)) return { to: "nobody", line: "That's in the assistant's settings", settings: true };
   if (TO_ASSISTANT.test(rest)) return ask(said) ?? nobody();
   if (TO_LEAD.test(rest)) return t.lead ? { to: "lead", text: said } : { to: "nobody", line: "The top lead isn't running" };
   if (t.world && !rest.includes("\n")) {
@@ -207,9 +219,9 @@ export function petLine(r: PetRoute, t: QuickTargets): string {
     case "project":
       return `Starts a task in ${r.name}`;
     case "assistant":
-      return `Asks ${t.assistant ?? "the assistant"}`;
+      return `${r.answers ? "Answers" : "Asks"} ${t.assistant ?? "the assistant"}`;
     case "lead":
-      return "Asks the top lead";
+      return r.answers ? "Answers the top lead" : "Asks the top lead";
     case "away":
       return t.connecting ? `Connecting to ${r.machine}…` : `${r.machine} can't be reached, so the assistant can't answer`;
     case "nobody":

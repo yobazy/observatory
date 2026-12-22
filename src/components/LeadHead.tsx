@@ -39,7 +39,7 @@ export function LeadHead({ lead, agent, status, stopped }: { lead: LeadEntry; ag
         <p className="chat-meta">
           {stopped && <b className="chat-stopped">Stopped · </b>}
           <LeadWhere lead={lead} />
-          {lead.model ? ` · ${lead.model}` : ""} · {dollars(cost)} today
+          {lead.model ? ` · ${lead.model}` : ""}{cost ? ` · ${dollars(cost)} today` : ""}
           {" · "}
           <button type="button" className="link-btn chat-raw" onClick={() => openLeadTerminal(agent.id)} title="The lead's raw session, as a thread's terminal">
             Open terminal

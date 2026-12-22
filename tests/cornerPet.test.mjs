@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isQuestion, petLine, petMood, petRoute, saidLaunch } from '../src/nebula/cornerPet.ts';
-import { answerTo, picksFor, readAsks, talkingWith, withAsk } from '../src/nebula/petAsks.ts';
+import { paletteAsk } from '../src/nebula/paletteAsk.ts';
+import { answeredBy, answerTo, openIn, picksFor, readAsks, talkingWith, withAsk } from '../src/nebula/petAsks.ts';
 
 const CODEX = [
   { slug: 'gpt-6.3-astra', efforts: ['low', 'medium', 'high', 'ultra'] },
@@ -185,4 +186,36 @@ test('asking again never drops a question still waiting', () => {
   for (const x of [a(1), a(2, 'two'), a(3), a(4, 'four'), a(5)]) list = withAsk(list, x);
   assert.deepEqual(list.map((x) => [x.at, !!x.past]), [[1, false], [3, false], [4, true], [5, false]]);
   assert.equal(talkingWith([a(9)], 10), 'x');
+});
+
+test('a bare answer goes to who asked, and a plain question is never a new idea', () => {
+  const t = targets({ lead: true });
+  for (const text of ['1 A', 'one a', '1 A, 2 B', 'yes', 'Yes please.', 'go ahead']) {
+    assert.deepEqual(petRoute(text, t, null, [], null, 'assistant'), { to: 'assistant', text, answers: true }, text);
+    assert.equal(petRoute(text, t, null, [], null, 'lead').to, 'lead', text);
+    assert.equal(petRoute(text, t, null).to, 'assistant', text);
+  }
+  for (const text of ["check what's waiting on me", "let me know what's failing", "I need to know what's failing", "hey assistant, what's failing", 'assistant, how is it going', 'have we shipped the login', 'status']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
+  assert.equal(petRoute('restart the assistant', t, null).settings, true);
+  for (const text of ['status page for the api', 'yes or no game', 'one a day vitamin tracker', 'assistant for my mum', 'check in app for gyms']) assert.equal(petRoute(text, t, null).to, 'idea', text);
+});
+
+test('picks go to the answer that offers them, and a decision left open stays', () => {
+  const two = '**Two things.**\n\n**Needs you**\n\n1. Which region?  A EU · B US\n2. Ship today?  A today · B Monday';
+  const a = (at, answer) => ({ agentId: 'x', text: `q${at}`, at, after: 0, answer, answeredAt: at });
+  const asks = [a(1, two), a(2, 'All quiet.')];
+  assert.equal(answeredBy(asks, '1 A').at, 1);
+  assert.equal(answeredBy(asks, '3 A'), null);
+  const after = withAsk(asks, a(3), { asked: asks[0], picks: '1 A' });
+  assert.deepEqual(openIn(after[0]).map((x) => x.n), [2]);
+  assert.deepEqual(after.map((x) => [x.at, !!x.past]), [[1, false], [2, true], [3, false]]);
+  assert.equal(answeredBy(after, '1 B'), null);
+  assert.equal(withAsk(after, a(4), { asked: after[0], picks: '2 B' }).some((x) => openIn(x).length), false);
+});
+
+test('the assistant and the top lead are known by name in the palette', () => {
+  assert.deepEqual(paletteAsk('open assistant'), { who: 'assistant', ask: null });
+  assert.deepEqual(paletteAsk("Ask the assistant what's failing"), { who: 'assistant', ask: "what's failing" });
+  assert.deepEqual(paletteAsk('tell the top lead to ship it'), { who: 'lead', ask: 'ship it' });
+  for (const text of ['open assistant settings', 'open storefront', 'ask']) assert.equal(paletteAsk(text), null, text);
 });

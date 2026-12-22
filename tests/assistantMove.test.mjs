@@ -103,3 +103,13 @@ test("a move that fails after the old home was told says so when that one can't 
   } };
   assert.equal((await moveAssistant(pc, mini, deps)).lost, 'pc');
 });
+
+test("an old home that's there but won't stop keeps it: the new one never starts beside it", async () => {
+  for (const to of [mini, 'here', 'off']) {
+    const w = world('pc');
+    const tell = w.deps.tell;
+    const deps = { ...w.deps, tell: (m, keeps) => (m === 'pc' && !keeps ? Promise.reject(new Error('disk full')) : tell(m, keeps)) };
+    assert.deepEqual(await moveAssistant(pc, to, deps), { ok: false, left: [], lost: null });
+    assert.deepEqual([w.most(), w.kept], [1, { pc: true, mini: false, here: false }]);
+  }
+});

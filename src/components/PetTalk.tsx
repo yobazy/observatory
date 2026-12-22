@@ -3,9 +3,10 @@
 // set as its chat sets one, with its choices to pick. One choice goes as you
 // click it; several go together.
 import { useMemo, useState } from "react";
+import { useLeadReply } from "../nebula/leadCalls";
 import { ASSISTANT_PET, petOf } from "../nebula/leadChat";
 import { openAssistant } from "../nebula/quickEntryBridge";
-import type { Asked } from "../nebula/petAsks";
+import { openIn, type Asked } from "../nebula/petAsks";
 import { withoutClose } from "../nebula/projectChat";
 import { answerText, readCard } from "../nebula/replycard";
 import { useAppState } from "../nebula/store";
@@ -34,7 +35,10 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
   const card = useMemo(() => (asked.answer ? readCard(asked.answer) : null), [asked.answer]);
   const choices = card?.asks.filter((a) => a.options.length) ?? [];
   // One you've asked past stays to read; its choices are in the chat.
-  const live = asked.past ? [] : choices;
+  // Nor does one settled there since.
+  const reply = useLeadReply(asked.agentId);
+  const settled = reply?.open === 0 && reply.at * 1000 > asked.at;
+  const live = settled ? [] : openIn(asked);
   const [picks, setPicks] = useState<Record<number, string>>({});
   // The decisions are drawn as buttons, so their list isn't said twice.
   const words = useMemo(() => {
@@ -56,7 +60,9 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
           ? `${name} is waiting on a choice in its chat.`
           : queue[asked.agentId]?.length
             ? `${name} is busy. It gets this when its turn ends.`
-            : `${name} is thinking…`;
+            : asked.missed && agent.status === "finished"
+              ? "Answered in its chat."
+              : `${name} is thinking…`;
   const go = (chosen: Record<number, string>) => {
     const said = choices.flatMap((a) => {
       const o = a.options.find((x) => x.letter === chosen[a.n]);
@@ -65,13 +71,13 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
     onAnswer(answerText(chosen, ""), said.join(" · ").replace(/\*\*|`/g, ""));
   };
   const pick = (n: number, letter: string) => {
-    if (choices.length === 1) return go({ [n]: letter });
+    if (live.length === 1) return go({ [n]: letter });
     setPicks((p) => ({ ...p, [n]: p[n] === letter ? "" : letter }));
   };
   const picked = live.length ? answerText(picks, "") : "";
   const title = asked.about ?? asked.text;
   return (
-    <section className={`cpet-talk${asked.past ? " is-past" : ""}`} aria-label={`You asked ${name.toLowerCase()}: ${title}`}>
+    <section className={`cpet-talk${asked.past ? " is-past" : ""}`} aria-label={asked.text === "Asks you" ? `${name} asks you` : `You asked ${name.toLowerCase()}: ${title}`}>
       <header>
         <LeadAvatar pet={lead ? petOf(prefs.topLead, null) : ASSISTANT_PET} size={18} />
         <b>{lead ? "Top lead" : "Assistant"}</b>
@@ -106,7 +112,7 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
         <div key={a.n} className="cpet-choices" role="group" aria-label={a.text}>
           <p>{a.text}</p>
           {a.options.map((o) => (
-            <button key={o.letter} type="button" className={`btn btn-sm${picks[a.n] === o.letter ? " is-on" : ""}`} aria-pressed={choices.length > 1 ? picks[a.n] === o.letter : undefined} title={`Answer ${a.n} ${o.letter}`} disabled={busy || !!away || gone} onClick={() => pick(a.n, o.letter)}>
+            <button key={o.letter} type="button" className={`btn btn-sm${picks[a.n] === o.letter ? " is-on" : ""}`} aria-pressed={live.length > 1 ? picks[a.n] === o.letter : undefined} title={`Answer ${a.n} ${o.letter}`} disabled={busy || !!away || gone} onClick={() => pick(a.n, o.letter)}>
               {o.letter} {o.label}
             </button>
           ))}

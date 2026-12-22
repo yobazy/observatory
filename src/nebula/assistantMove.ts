@@ -27,10 +27,11 @@ export interface Moved {
 }
 
 /** Move it from `from` to `to`. Everything it leaves is told first and the
- *  new home last, so two never run at once; a home that can't be told puts
- *  the old one back. One that didn't answer may have heard all the same. */
+ *  new home last, so two never run at once; a home that can't be told, or an
+ *  old one that's there but won't stop, puts the old one back. One that didn't answer may have heard all the same. */
 export async function moveAssistant(from: Home, to: Home, d: MoveDeps): Promise<Moved> {
-  const say = async (home: Home): Promise<{ missed: string[]; saved: boolean }> => {
+  const old = typeof from === "object" ? from.machine : null;
+  const say = async (home: Home, stopping = false): Promise<{ missed: string[]; saved: boolean; refused?: true }> => {
     const missed: string[] = [];
     let saved = true;
     const others = d.machines.filter((m) => !sameHome({ machine: m }, home));
@@ -42,17 +43,19 @@ export async function moveAssistant(from: Home, to: Home, d: MoveDeps): Promise<
     if (home !== "here") await here();
     // Not on to a new home while this machine still thinks it keeps it.
     if (!saved) return { missed, saved };
-    for (const m of others) await one(m);
+    for (const m of others) {
+      await one(m);
+      if (stopping && m === old && missed.includes(m) && d.up(m)) return { missed, saved, refused: true };
+    }
     if (typeof home === "object") await one(home.machine);
     if (home === "here") await here();
     return { missed, saved };
   };
   const target = typeof to === "object" ? to.machine : null;
-  const old = typeof from === "object" ? from.machine : null;
-  const there = await say(to);
-  if (there.saved && !(target && there.missed.includes(target))) return { ok: true, left: there.missed.filter((m) => m === old), lost: null };
+  const there = await say(to, true);
+  if (there.saved && !there.refused && !(target && there.missed.includes(target))) return { ok: true, left: there.missed.filter((m) => m === old), lost: null };
   const back = await say(from);
-  return { ok: false, left: [...new Set([...(target && there.missed.includes(target) && d.up(target) ? [target] : []), ...back.missed.filter((m) => m === target)])], lost: old && back.missed.includes(old) && !there.missed.includes(old) ? old : null };
+  return { ok: false, left: [...new Set([...(target && there.missed.includes(target) && d.up(target) ? [target] : []), ...back.missed.filter((m) => m === target)])], lost: old && back.missed.includes(old) && (there.refused || !there.missed.includes(old)) ? old : null };
 }
 
 /** Where the machines say it lives, when this Mac's prefs (`home`) have it
