@@ -288,8 +288,9 @@ export const Md = memo(function Md({ text, className = "" }: { text: string; cla
       const t = c.closest("pre, a") ? null : fileTarget(c.textContent ?? "");
       if (!t) continue;
       // A long path wraps between its folders, not inside a name, and keeps
-      // its file name whole; copying it still copies all of it.
-      breakPath(c);
+      // its file name whole; copying it still copies all of it. In a table
+      // a shorter one does too, so its column gives the others room.
+      breakPath(c, c.closest("td") ? 16 : 32);
       markTarget(c, t);
     }
     for (const a of root.querySelectorAll<HTMLAnchorElement>("a[href]")) {
