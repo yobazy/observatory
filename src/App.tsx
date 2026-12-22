@@ -567,7 +567,7 @@ export default function App() {
           initial={
             launch.idea
               ? {
-                  task: launch.idea.text, ideaId: launch.idea.id,
+                  task: launch.idea.text,
                   projectId: Object.values(getState().projects).find((p) => p.repo_path === launch.idea!.project)?.id ?? null,
                 }
               : null
