@@ -37,7 +37,8 @@ const PICKER: &str = include_str!("pick.js");
 pub struct Bounds {
     pub x: f64,
     pub y: f64,
-    pub w: f64,
+    #[serde(rename = "w")]
+    pub width: f64,
     pub h: f64,
 }
 
@@ -45,7 +46,7 @@ impl Bounds {
     pub(crate) fn rect(self) -> Rect {
         Rect {
             position: LogicalPosition::new(self.x, self.y).into(),
-            size: LogicalSize::new(self.w.max(1.0), self.h.max(1.0)).into(),
+            size: LogicalSize::new(self.width.max(1.0), self.h.max(1.0)).into(),
         }
     }
 }
