@@ -1,3 +1,4 @@
+import { itemsIn } from "../nebula/itemsNow";
 import { useEffect, useState } from "react";
 import { projectOfWorktree, setState, threadAgents, urgency, useAppState, type State } from "../nebula/store";
 import { statusLabel } from "../nebula/status";
@@ -15,8 +16,10 @@ export function gridAgents(s: State): Agent[] {
   const sel = s.selectedSession;
   const current = sel && "Agent" in sel ? s.agents[sel.Agent] : undefined;
   const inProject = (a: Agent) => s.worktrees[a.worktree_id]?.project_id === s.selectedProject;
-  const rest = threadAgents(s)
-    .filter((a) => !a.archived && a.id !== current?.id && inProject(a))
+  // One card per piece of work (S161): the thread in it that's at work.
+  const rest = itemsIn(s, threadAgents(s).filter((a) => !a.archived && inProject(a)))
+    .filter((i) => !i.threads.some((t) => t.id === current?.id))
+    .map((i) => i.speaks)
     .sort((a, b) => urgency(a) - urgency(b) || b.status_changed_at - a.status_changed_at);
   const first = current && !current.archived && inProject(current) ? [current] : [];
   return [...first, ...rest].slice(0, GRID_MAX);

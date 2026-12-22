@@ -4,6 +4,7 @@
 // a message you sent it is on its way, or didn't go. S85: a short bar once
 // its context is 80% used. Calm-down round 1: why it needs you is one
 // muted line in place of what it was last asked (its dot is the loud part).
+import { stageLine, type OfItem } from "@shared/nebula/hostItems";
 import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { relativeTime } from "@shared/nebula/age";
@@ -17,6 +18,7 @@ import { C, T } from "@/theme";
 export const ThreadRow = memo(function ThreadRow({
   row,
   why,
+  of,
   showProject,
   machine,
   mark,
@@ -30,6 +32,8 @@ export const ThreadRow = memo(function ThreadRow({
   mark?: ReactNode;
   row: Row;
   why?: string;
+  /** The piece of work it's of (S161): where that stands is its second line. */
+  of?: OfItem;
   showProject?: boolean;
   /** The machine's name, to mark the row with. */
   machine?: string;
@@ -37,6 +41,7 @@ export const ThreadRow = memo(function ThreadRow({
   onLongPress?(): void;
 }) {
   const { agent, project, worktree } = row;
+  const stage = of?.fromReview && agent.status === "needs_feedback" ? "Its review is waiting on you" : of?.stage ? stageLine(of.stage) : null;
   const sending = useSendMark(hostId, agent.id);
   const delivery = sending === "failed" ? "Not sent" : sending === "held" ? "Queued" : sending ? "Sending" : "";
   const last = why ? null : agent.recent_prompts[agent.recent_prompts.length - 1]?.text.replace(/\s+/g, " ").trim();
@@ -47,7 +52,7 @@ export const ThreadRow = memo(function ThreadRow({
       onLongPress={onLongPress}
       delayLongPress={350}
       accessibilityRole="button"
-      accessibilityLabel={`${agent.name}${machine ? ` on ${machine}` : ""}, ${statusWord(agent.status)}${delivery ? `, ${delivery}` : ""}${why ? `: ${why}` : ""}`}
+      accessibilityLabel={`${agent.name}${machine ? ` on ${machine}` : ""}, ${statusWord(agent.status)}${delivery ? `, ${delivery}` : ""}${stage ? `: ${stage}` : why ? `: ${why}` : ""}`}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
       <View style={styles.dot}>
@@ -81,7 +86,11 @@ export const ThreadRow = memo(function ThreadRow({
             {why}
           </Text>
         ) : null}
-        {where || last ? (
+        {stage ? (
+          <Text style={styles.why} numberOfLines={1}>
+            {stage}
+          </Text>
+        ) : where || last ? (
           <View style={styles.subRow}>
             {mark}
             <Text style={styles.sub} numberOfLines={1}>

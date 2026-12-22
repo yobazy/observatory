@@ -351,7 +351,7 @@ test('a PR the app saw merged stays merged when gh is out of reach, and is forgo
 
 const folder = (id, branch, path) => ({ [id]: { id, project_id: 'p', path, branch, is_main: false } });
 const clean = (head, over = {}) => ({ head, staged: 0, unstaged: 0, untracked: 0, conflicted: 0, ahead: 0, baseAhead: 4, lastCommit: null, ...over });
-const landed = (over = {}) => ({ head: HEAD, known: true, inMain: false, prs: [{ number: 436, state: 'MERGED', holds: true }], ...over });
+const landed = (over = {}) => ({ head: HEAD, refusal: null, ...over });
 const MOMENT = 'moment-2026-12-19t09-19-42-556z';
 
 /** The lead REMOVEs `name`, with what the app knows and what GitHub says. */
@@ -397,7 +397,7 @@ test("a worktree whose merged PR the app has forgotten, or never could know, is 
   // On no branch, by its folder's name; on a branch no PR has; in main already.
   assert.equal((await remove('428', { wt: folder('w1', 'detached @ dbcebee', '/scratch/land/428') })).removed.length, 1);
   assert.equal((await remove('check/430')).removed.length, 1);
-  assert.equal((await remove('old', { says: landed({ inMain: true, prs: [] }) })).removed.length, 1);
+  assert.equal((await remove('old', {})).removed.length, 1);
 });
 
 test("work GitHub doesn't show landed stays, with the true reason", async () => {
@@ -406,17 +406,17 @@ test("work GitHub doesn't show landed stays, with the true reason", async () => 
     assert.deepEqual(r.removed, []);
     return r.said[0].replace('[observatory] refused REMOVE fix: ', '');
   };
-  const prs = (...list) => ({ says: landed({ prs: list }) });
-  assert.equal(await no(prs({ number: 447, state: 'OPEN', holds: true })), 'its last commit (aaaaaaa) is in #447, which is still open');
-  assert.equal(await no(prs({ number: 9, state: 'CLOSED', holds: true })), 'its last commit (aaaaaaa) is in #9, which was closed without merging');
-  assert.equal(await no(prs({ number: 12, state: 'MERGED', holds: false })), "its last commit (aaaaaaa) isn't in what #12 merged");
-  assert.equal(await no(prs()), "its last commit (aaaaaaa) isn't in main or in a merged PR");
-  assert.equal(await no({ says: landed({ known: false, prs: [] }) }), "its last commit (aaaaaaa) isn't on GitHub, so nothing there has it");
+  // The reasons themselves are gh/landed.rs's.
+  const open = 'its last commit (aaaaaaa) is in #447, which is still open';
+  const says = landed({ refusal: open });
+  assert.equal(await no({ says }), open);
+  // A machine from before it decided.
+  assert.match(await no({ says: { head: HEAD, known: true, inMain: true, prs: [] } }), /runs an older Observatory/);
   assert.equal(await no({ says: new Error('gh took too long to answer') }), "couldn't check whether its work has merged: gh took too long to answer");
   assert.equal(await no({ git: clean(HEAD, { unstaged: 1 }) }), 'fix has uncommitted changes');
   // Its PR merged, then more was committed: the PR alone isn't enough.
   const after = { w1: { kind: 'found', at: Date.now(), pr: { number: 12, state: 'merged', headOid: PUSHED, checks: 'passing', failing: [] } } };
-  assert.equal(await no({ prs: after, ...prs({ number: 12, state: 'MERGED', holds: false }) }), "its last commit (aaaaaaa) isn't in what #12 merged");
+  assert.equal(await no({ prs: after, says }), open);
 });
 
 test('a thread at work there, before GitHub is asked or by the time it answers, or changes git finds at the last, keep it', async () => {
@@ -439,7 +439,7 @@ test('a thread at work there, before GitHub is asked or by the time it answers, 
 
 const task = (over = {}) => ({ leadId: 'L', projectId: 'p', batchId: 'b', taskId: 't', branch: 'fix', at: Date.now() - 900_000, told: true, reports: true, agentId: 'a1', ...over });
 const withTask = (rec) => new Map([['observatory.leadActions', JSON.stringify({ acted: { L: 0 }, actedAt: { L: 1 }, tasks: [rec] })]]);
-const worker = (over = {}) => ({ a1: { id: 'a1', name: 'Fix', worktree_id: 'w1', kind: 'claude', session_id: 's1', status: 'running', status_changed_at: 50, archived: false, alive: true, unseen: false, ...over } });
+const worker = (over = {}) => ({ a1: { id: 'a1', name: 'Fix', worktree_id: 'w1', kind: 'claude', session_id: 's1', status: 'running', status_changed_at: 50, archived: false, alive: true, unseen: false, recent_prompts: [], ...over } });
 const FIX = folder('w1', 'fix', '/r-wt/fix');
 
 test('a DONE line that lands in the log after the thread stopped reaches the lead, once, though it was archived meanwhile; and it is not lost', async () => {
@@ -607,6 +607,25 @@ test("on another machine the app removes no worktree on its own, though you and 
   const ask = { head: HEAD, merged: true, anyLocalFiles: false };
   assert.equal(await app.m.gitKeeps(w1, { ...ask, auto: true }), "it's on pc: only you or a lead removes worktrees there");
   assert.equal(await app.m.gitKeeps(w1, ask), null);
+});
+
+/** cleanup.rs's word on the folders it's given, as a machine from before it worked them out. */
+const inside = ({ path, roots }) => ({ keep: roots.some((r) => path.startsWith(`${r}/`)) ? null : "it's outside the project's worktree folder" });
+
+test("a worktree on pc is removed wherever the project's others are, on either machine", async () => {
+  // As on 2026-12-21: the project is on the Mac and pc, and one thread on pc had just made a worktree in /tmp.
+  const wt = (id, project_id, path, is_main = false) => ({ [id]: { id, project_id, path, branch: is_main ? 'main' : path.split('/').pop(), is_main } });
+  const app = await start({
+    worktrees: { ...wt('m1', 'mac', '/Users/me/code/nebula-desktop-worktrees/theirs'), ...wt('w0', 'p', '/r', true), ...wt('w1', 'p', '/r-worktrees/lead-loop'), ...wt('w2', 'p', '/tmp/obs-pixel-live'), ...wt('w3', 'p', '/r-worktrees/other') },
+    git: { w1: clean(HEAD) },
+    state: {
+      projects: { mac: { id: 'mac', name: 'shop', repo_path: '/Users/me/code/nebula-desktop' }, p: { id: 'p', name: 'shop', repo_path: '/r' } },
+      machineOf: { p: 'pc', L: 'pc', w0: 'pc', w1: 'pc', w2: 'pc', w3: 'pc' },
+    },
+    github: (cmd, args) => (cmd === 'cleanup_check' ? inside(args) : null),
+  });
+  const { w1 } = app.m.getState().worktrees;
+  assert.equal(await app.m.gitKeeps(w1, { head: HEAD, merged: true, anyLocalFiles: false }), null);
 });
 
 const CUT = { worktrees: FIX, git: { w1: clean(HEAD) }, agents: worker({ status: 'disconnected', status_changed_at: Date.now() - 60_000, alive: false }) };

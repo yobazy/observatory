@@ -127,7 +127,7 @@ const HAND: Record<string, Default> = {
   "read-detail": pref("readDetail", "normal"),
   "preselect-recommended": pref("preselectRecommended", false),
   "notes-folder": pref("notesFolder", ""),
-  "preview-placement": pref("previewPlacement", "over"),
+  "preview-placement": pref("previewPlacement", undefined),
   "preview-hover": pref("previewOnHover", true),
   "preview-shown-files": pref("previewShownFiles", true),
   "dev-servers": pref("devServersInApp", true),

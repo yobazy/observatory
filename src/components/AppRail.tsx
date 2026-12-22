@@ -4,6 +4,7 @@
 // click closes it. Settings sits at the bottom. On the phone it lies along the
 // bottom of the list instead, as a row that scrolls sideways.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/app-rail/app-rail-layout.ts
+import { oneEach } from "../nebula/itemsNow";
 import { setState, useAppState, waitingAgents } from "../nebula/store";
 import { useWaiting } from "../nebula/decisions";
 import { useLeadsAsking } from "./LeadAsksRow";
@@ -43,7 +44,7 @@ export function AppRail({
   const state = useAppState();
   const { page } = useSidebarPrefs();
   const view = state.view;
-  const waiting = waitingAgents(state).length;
+  const waiting = oneEach(state, waitingAgents(state)).length;
   const failing = usePipelineFailures().rows.length;
   const asking = useLeadsAsking().length;
   const decisions = useWaiting()?.length ?? 0;

@@ -11,7 +11,9 @@ import { flash, getState, subscribe } from "./store";
 import { loadPrefs } from "./theme";
 import { logUse } from "./uselog";
 import { readingOf, readTurn } from "./verdicts";
-import { candidates, closable, CLOSE_AFTER_MS, type Reading } from "./autoclose";
+import { asksNow } from "./decisions";
+import { groupsNow } from "./itemsNow";
+import { closable, toRead, CLOSE_AFTER_MS, type Reading } from "./autoclose";
 import type { Agent } from "./types";
 
 const HOUR = 60 * 60 * 1000;
@@ -68,8 +70,8 @@ async function sweep(after: number): Promise<boolean> {
   sweeping = true;
   try {
     const now = Date.now();
-    const o = { after, hasDraft, closedAt: loadClosed(), leads: leadIds(allCards(), s.prefs.topLead) };
-    for (const a of candidates(s, now, o)) await readTurn(a);
+    const o = { after, hasDraft, closedAt: loadClosed(), leads: leadIds(allCards(), s.prefs.topLead), groups: groupsNow(s), asks: asksNow };
+    for (const a of toRead(s, now, o)) await readTurn(a);
     // The prefs file as well as what's in memory: a pin either one has, or
     // the switch turned off in either, keeps the thread.
     const saved = await loadPrefs();

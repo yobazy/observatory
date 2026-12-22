@@ -177,9 +177,9 @@
   font-style: italic;
 }
 .st-line {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: flex;
+  gap: 5px;
+  min-width: 0;
   overflow: hidden;
   color: var(--muted);
   font-size: 11.5px;

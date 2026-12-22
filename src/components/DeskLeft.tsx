@@ -77,6 +77,7 @@ function Row({ row, lead, confirm }: { row: LeftRow; lead: Agent; confirm: (d: C
         <span className="desk-row-age">{row.at ? relativeTime(row.at) : ""}</span>
         <span className="desk-row-sub">
           {row.why}
+          {row.stays && `. Stays: ${row.stays}`}
           {machine && ` · ${machine}`}
         </span>
       </button>

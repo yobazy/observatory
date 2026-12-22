@@ -2,6 +2,7 @@
 // with the thread under it, however the list was filtered, folded or hidden.
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { isHidden } from "../nebula/hiddenProjects";
+import { itemOf } from "../nebula/itemsNow";
 import { T } from "../nebula/motion";
 import { toggleFolder } from "../nebula/organize";
 import { reducedMotion } from "../nebula/reducedMotion";
@@ -25,7 +26,10 @@ const useAsk = () => useSyncExternalStore(subscribe, () => ask);
 
 /** Show a project in the list, by the id it's listed under or its twin's. */
 export function showInList(project: string, agent?: string) {
-  set({ project: listedProject(getState(), project), agent });
+  // A review is listed as part of the work it's of (S161).
+  const s = getState();
+  const row = agent && s.agents[agent] ? itemOf(s, s.agents[agent]).lead.id : agent;
+  set({ project: listedProject(s, project), agent: row });
 }
 
 /** The app's half: brings the list back, on its Threads page. */

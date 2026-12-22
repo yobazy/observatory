@@ -5,6 +5,7 @@
 // hides while a thread is open and while the keyboard is up. Pull down on
 // Threads or Waiting to connect afresh. Only the web build at phone width
 // mounts this. Waiting lists the serve's failing n8n pipelines too (S148).
+import { oneEach } from "../nebula/itemsNow";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { setState, useAppState, waitingAgents } from "../nebula/store";
 import { refreshNow } from "../nebula/client";
@@ -40,7 +41,7 @@ export function PhoneTabs({ pane, onNewTask }: { pane: PhonePane; onNewTask: () 
     state.view === "usage" ? "usage" : state.view === "settings" ? "settings" : state.view === "sessions" ? list : null;
   const keyboard = useKeyboardUp();
   const shown = pane === "list" && tab !== null && !keyboard;
-  const waiting = useMemo(() => waitingAgents(state).sort((a, b) => b.status_changed_at - a.status_changed_at), [state]);
+  const waiting = useMemo(() => oneEach(state, waitingAgents(state)).sort((a, b) => b.status_changed_at - a.status_changed_at), [state]);
   const pipes = usePipelineFailures();
   const badge = waiting.length + pipes.rows.length;
 

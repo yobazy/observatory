@@ -4,6 +4,7 @@
 // Files); its actions; every live thread's plate; then splitting and the
 // inspector's toggle. Read, Terminal and Browser open in the focused card
 // (Canvas.tsx), or drag to a card's edge to put them beside it.
+import { archiveItem } from "../nebula/itemActions";
 import { useState } from "react";
 import { getState, flash, projectOfWorktree, setState, useAppState } from "../nebula/store";
 import { request } from "../nebula/client";
@@ -12,7 +13,7 @@ import { agentSpec, harnessLabel, relativeTime, statusLabel, usualHarness } from
 import { enqueue, isIdle } from "../nebula/queue";
 import { addIdea } from "../nebula/ideas";
 import { afterClosing } from "../nebula/recentThreads";
-import { closeThread, useVerdict } from "../nebula/verdicts";
+import { useVerdict } from "../nebula/verdicts";
 import { useLanded } from "../nebula/prwatch";
 import { openLeadChat, useIsLead } from "../nebula/leadCalls";
 import type { Agent, TerminalTab } from "../nebula/types";
@@ -93,8 +94,7 @@ export function ThreadBand({
   const restart = () => agent && void request("RestartAgent", { id: agent.id });
   const archive = () => {
     if (!agent) return;
-    void request("ArchiveAgent", { id: agent.id });
-    setState(afterClosing);
+    void archiveItem(agent);
   };
   // How much of the work its Read view shows, for this thread only (S137).
   const detail = agent && canRead ? readDetailOf(state.prefs, agent.id) : null;
@@ -226,7 +226,7 @@ export function ThreadBand({
             {verdict?.tone === "done" && (
               <button
                 className="btn btn-sm btn-primary"
-                onClick={() => closeThread(agent)}
+                onClick={() => void archiveItem(agent, "Closed")}
                 title={`Its last reply says “${verdict.text}”. Archives it; Undo brings it back.`}
               >
                 Close thread

@@ -1,7 +1,8 @@
-//! Whether the work in a checkout has landed (leadLanded.ts): the commit it's
+//! Whether the work in a checkout has landed: the commit it's
 //! at, held against the default branch and the pull requests that have it,
-//! on GitHub. For a lead's REMOVE when the app's own record doesn't say; it
-//! only reads.
+//! on GitHub. The one place that's decided, for a machine's clean up
+//! (autoclean/) and for a lead's REMOVE when the app's own record doesn't say;
+//! it only reads.
 
 use super::gh;
 use super::lead::project_repo;
@@ -19,18 +20,19 @@ const QUERY: &str =
     pullRequests(headRefName: $branch, first: 10, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ...pr } }
   }
 }
-fragment pr on PullRequest { number state headRefOid baseRepository { nameWithOwner } }";
+fragment pr on PullRequest { number state headRefOid baseRefName baseRepository { nameWithOwner } }";
 
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct Pr {
     number: u64,
     state: String,
     /// Its final head has the commit.
     holds: bool,
+    /// It's into the default branch, not stacked on another's.
+    into_main: bool,
 }
 
-#[derive(Serialize, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, PartialEq)]
 pub struct Landed {
     head: String,
     known: bool,
@@ -47,6 +49,7 @@ fn facts(
 ) -> Result<Landed, String> {
     let known = repo["object"]["oid"].as_str() == Some(head);
     let name = repo["nameWithOwner"].as_str().unwrap_or_default();
+    let main = repo["defaultBranchRef"]["name"].as_str();
     let mut prs: Vec<Pr> = Vec::new();
     for pr in [
         &repo["object"]["associatedPullRequests"],
@@ -67,10 +70,13 @@ fn facts(
             number,
             state: pr["state"].as_str().unwrap_or_default().into(),
             holds,
+            into_main: main.is_some() && pr["baseRefName"].as_str() == main,
         });
     }
-    let landed = prs.iter().any(|p| p.holds && p.state == "MERGED");
-    let in_main = match repo["defaultBranchRef"]["name"].as_str() {
+    let landed = prs
+        .iter()
+        .any(|p| p.holds && p.into_main && p.state == "MERGED");
+    let in_main = match main {
         Some(main) if known && !landed => has(main)?,
         _ => false,
     };
@@ -120,12 +126,75 @@ fn look(path: &Path) -> Result<Landed, String> {
     })
 }
 
-/// What GitHub says of the commit checked out at `path`.
+/// Why the commit isn't known to have landed, or the merged pull requests that have it: none when the
+/// default branch does without one. One merged into another branch hasn't
+/// landed yet: its work is still on its way.
+fn landed_in(f: &Landed, head: &str) -> Result<Vec<u64>, String> {
+    if f.head != head {
+        return Err("it has new commits since it was checked".into());
+    }
+    let commit = format!("its last commit ({})", &head[..head.len().min(7)]);
+    if !f.known {
+        return Err(format!("{commit} isn't on GitHub"));
+    }
+    let merged: Vec<u64> = f
+        .prs
+        .iter()
+        .filter(|p| p.holds && p.into_main && p.state == "MERGED")
+        .map(|p| p.number)
+        .collect();
+    if f.in_main || !merged.is_empty() {
+        return Ok(merged);
+    }
+    let held = f.prs.iter().find(|p| p.holds);
+    Err(match held {
+        Some(p) if p.state == "OPEN" => {
+            format!("{commit} is in #{}, which is still open", p.number)
+        }
+        Some(p) if p.state == "MERGED" => {
+            format!(
+                "{commit} is in #{}, which merged into a branch that isn't main",
+                p.number
+            )
+        }
+        Some(p) => format!(
+            "{commit} is in #{}, which was closed without merging",
+            p.number
+        ),
+        None => match f.prs.iter().find(|p| p.state == "MERGED") {
+            Some(p) => format!("{commit} isn't in what #{} merged", p.number),
+            None => format!("{commit} isn't in main or in a merged pull request"),
+        },
+    })
+}
+
+/// The merged pull requests that have `head`, the commit checked out at
+/// `path`, or why it isn't known to have landed (autoclean/).
+pub(crate) fn landed(path: &Path, head: &str) -> Result<Vec<u64>, String> {
+    let facts = look(path).map_err(|e| format!("GitHub couldn't be asked: {e}"))?;
+    landed_in(&facts, head)
+}
+
+/// What a lead's REMOVE hears.
+#[derive(Serialize, Debug)]
+pub struct Answer {
+    head: String,
+    /// Why its work isn't known to have landed; null when it has.
+    refusal: Option<String>,
+}
+
+/// Whether the commit checked out at `path` has landed, by GitHub.
 #[tauri::command]
-pub async fn gh_worktree_landed(path: PathBuf) -> Result<Landed, String> {
-    tauri::async_runtime::spawn_blocking(move || look(&path))
-        .await
-        .map_err(|e| e.to_string())?
+pub async fn gh_worktree_landed(path: PathBuf) -> Result<Answer, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let facts = look(&path)?;
+        Ok(Answer {
+            refusal: landed_in(&facts, &facts.head).err(),
+            head: facts.head,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -134,7 +203,7 @@ mod tests {
     use serde_json::json;
 
     fn pr(number: u64, state: &str, head: &str, repo: &str) -> serde_json::Value {
-        json!({"number": number, "state": state, "headRefOid": head, "baseRepository": {"nameWithOwner": repo}})
+        json!({"number": number, "state": state, "headRefOid": head, "baseRefName": "main", "baseRepository": {"nameWithOwner": repo}})
     }
 
     fn answer(object: serde_json::Value, by_name: Vec<serde_json::Value>) -> serde_json::Value {
@@ -155,6 +224,7 @@ mod tests {
                 number: 12,
                 state: "MERGED".into(),
                 holds,
+                into_main: true,
             }]
         };
         assert_eq!(
@@ -184,6 +254,54 @@ mod tests {
         let by_name = vec![pr(12, "MERGED", "c9", "acme/shop")];
         let got = facts(&answer(json!(null), by_name), "c1", |_| Ok(true)).unwrap();
         assert!(!got.known && !got.in_main && !got.prs[0].holds);
+    }
+
+    #[test]
+    fn only_a_commit_main_or_a_merged_pr_has_counts_as_landed() {
+        let facts = |known, in_main, prs: &[(u64, &str, bool)]| Landed {
+            head: "c123456789".into(),
+            known,
+            in_main,
+            prs: prs
+                .iter()
+                .map(|&(number, state, holds)| Pr {
+                    number,
+                    state: state.into(),
+                    holds,
+                    into_main: number != 14,
+                })
+                .collect(),
+        };
+        let ask = |f: Landed| landed_in(&f, "c123456789");
+        assert_eq!(
+            ask(facts(true, false, &[(12, "MERGED", true)])),
+            Ok(vec![12])
+        );
+        assert_eq!(ask(facts(true, true, &[])), Ok(vec![]));
+        let no = |f| ask(f).unwrap_err();
+        assert_eq!(
+            no(facts(false, true, &[(12, "MERGED", true)])),
+            "its last commit (c123456) isn't on GitHub"
+        );
+        assert_eq!(
+            no(facts(true, false, &[(12, "MERGED", false)])),
+            "its last commit (c123456) isn't in what #12 merged"
+        );
+        assert_eq!(
+            no(facts(true, false, &[(13, "OPEN", true)])),
+            "its last commit (c123456) is in #13, which is still open"
+        );
+        assert_eq!(
+            no(facts(true, false, &[(13, "CLOSED", true)])),
+            "its last commit (c123456) is in #13, which was closed without merging"
+        );
+        // Stacked on another branch: only main having it counts.
+        assert_eq!(
+            no(facts(true, false, &[(14, "MERGED", true)])),
+            "its last commit (c123456) is in #14, which merged into a branch that isn't main"
+        );
+        assert_eq!(ask(facts(true, true, &[(14, "MERGED", true)])), Ok(vec![]));
+        assert!(landed_in(&facts(true, true, &[]), "c2").is_err());
     }
 
     #[test]

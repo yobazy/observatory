@@ -43,6 +43,12 @@ Adapted in the Read view:
   `src/renderer/src/components/native-chat/markdown/code/NativeChatCodeBlock.tsx`,
   `src/renderer/src/components/native-chat/markdown/code/NativeChatHtmlPreview.tsx` and
   `src/renderer/src/lib/inert-html-frame-head.ts`.
+- `src-tauri/src/claude_models.rs`, `src/nebula/modelCatalog.ts` and
+  `src/components/reader/EffortSlider.tsx`: asking Claude Code for its models, folding the older
+  ones, and the effort slider, from
+  `src/shared/agent-session/options/model-catalog/claude-model-list-probe.ts`,
+  `src/shared/agent-session/options/model-catalog/legacy-agent-models.ts` and
+  `src/renderer/src/components/native-chat/session/options/controls/NativeChatEffortSlider.tsx`.
 - `TurnRail` in `src/components/Reader.tsx` and its styles: from
   `src/renderer/src/components/native-chat/viewport/rail/NativeChatMessageRail.tsx`.
 - `thoughtLine` in `src/nebula/transcript.ts` and `Thought` in `src/components/Reader.tsx`: from

@@ -8,13 +8,14 @@
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx
 import { memo, useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { dismissAway, useAwaySince } from "../nebula/away";
-import { request } from "../nebula/client";
-import { awayAgents, feedGroups, feedTime, inboxFeed, type FeedGroupKey, type FeedKind, type FeedRow } from "../nebula/inboxFeed";
+import { archiveItem } from "../nebula/itemActions";
+import { itemOf, reviewsIn, useItemFacts, type Item } from "../nebula/itemsNow";
+import { ItemLine, ReviewOpen, speaksUp } from "./StageLine";
+import { awayAgents, feedGroups, feedItems, feedTime, inboxFeed, type FeedGroupKey, type FeedKind } from "../nebula/inboxFeed";
 import { isAutoFollowUp, isFollowUp, followUpAgents, toggleFlag } from "../nebula/organize";
-import { afterClosing } from "../nebula/recentThreads";
 import { isReminder, onReminders, remindersVersion } from "../nebula/reminders";
 import { lastPrompt, relativeTime, statusLabel, statusLine } from "../nebula/status";
-import { flash, projectOfWorktree, setState, threadAgents, useAppState, waitingAgents } from "../nebula/store";
+import { projectOfWorktree, threadAgents, useAppState, waitingAgents } from "../nebula/store";
 import { turnMarks } from "../nebula/turnMarks";
 import type { Priority } from "../nebula/priority";
 import { sameSession, type Agent, type Project } from "../nebula/types";
@@ -31,12 +32,12 @@ import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { PipelineFailures } from "./PipelineFailureRow";
 import { LeadAsks, useLeadsAsking } from "./LeadAsksRow";
 
-/** The feed's rows, from the store: also the rail's count. */
-export function useInboxFeed(): FeedRow[] {
+/** The feed's rows, one per piece of work (S161). */
+function useInboxFeed() {
   const state = useAppState();
   const since = useAwaySince();
   return useMemo(
-    () => inboxFeed(waitingAgents(state), awayAgents(threadAgents(state), since), followUpAgents(state)),
+    () => feedItems(inboxFeed(waitingAgents(state), awayAgents(threadAgents(state), since), followUpAgents(state)), (a) => itemOf(state, a).key),
     [state, since],
   );
 }
@@ -86,10 +87,16 @@ type RowView = {
   /** Flagged by a reminder that came due (S120). */
   reminder: boolean;
   priority: Priority | undefined;
+  /** The piece of work it's a row for. */
+  item: Item;
+  /** Its second line, where the work stands or what in it needs you; null
+   *  for a thread on its own with neither to tell. */
+  staged: boolean;
 };
 
 export function InboxFeed() {
   const rows = useInboxFeed();
+  useItemFacts();
   // Failing n8n pipelines (S146), as their own group above the threads.
   const pipes = usePipelineFailures();
   // Leads with questions for you (S149), above everything.
@@ -123,13 +130,16 @@ export function InboxFeed() {
     return out;
   }, [state.worktrees]);
   const view = (agent: Agent): RowView => {
-    const wt = state.worktrees[agent.worktree_id];
+    const item = itemOf(state, agent);
+    const wt = state.worktrees[item.group.worktree] ?? state.worktrees[agent.worktree_id];
     const flagged = isFollowUp(state, agent.id);
     return {
       project: projectOfWorktree(state, agent.worktree_id),
       branch: wt && wt.branch !== mainBranch[wt.project_id] ? wt.branch : null,
       root: wt?.path ?? "",
-      selected: sameSession(state.selectedSession, { Agent: agent.id }),
+      selected: item.threads.some((t) => sameSession(state.selectedSession, { Agent: t.id })),
+      item,
+      staged: speaksUp(state, item),
       flagged,
       yourFlag: flagged && !isAutoFollowUp(state, agent.id),
       reminder: isReminder(agent.id, state.prefs.followUps?.[agent.id]),
@@ -173,6 +183,7 @@ export function InboxFeed() {
                 {g.rows.map((r) => (
                   <FeedItem
                     key={r.agent.id}
+                    rest={r.rest.length}
                     agent={r.agent}
                     kind={r.kind}
                     at={r.at}
@@ -208,8 +219,14 @@ const FeedItem = memo(function FeedItem({
   priority,
   answering,
   onAnswer,
+  item,
+  staged,
+  rest,
 }: RowView & {
+  /** The thread in it that waits, finished or is flagged. */
   agent: Agent;
+  /** How many more of its threads want something. */
+  rest: number;
   kind: FeedKind;
   at: number;
   group: FeedGroupKey;
@@ -223,27 +240,34 @@ const FeedItem = memo(function FeedItem({
   // The edge only where a row went wrong: in the waiting group its heading
   // and the plate's mark already say it waits on you.
   const edge = failed ? " has-edge is-failed" : "";
-  const archive = () => {
-    void request("ArchiveAgent", { id: agent.id })
-      .then(() => flash(`Archived ${agent.name}`, 6000, { label: "Undo", run: () => void request("UnarchiveAgent", { id: agent.id }) }))
-      .catch((e) => flash(e instanceof Error ? e.message : String(e)));
-    if (selected) setState(afterClosing);
-  };
+  const { lead } = item;
+  const review = reviewsIn(item, agent) && lead !== agent;
+  // Waiting, it opens what waits; else the work, at whatever in it asks.
+  const open = kind === "waiting" ? agent : item.opens;
   const when = new Date(at).toLocaleString();
+  /** What the thread itself has to say. */
+  const own = failed ? (
+    <span className="feed-text is-bad">
+      <ToneMark tone="bad" />
+      Stopped
+    </span>
+  ) : (
+    <DidMarks agent={agent} root={root} />
+  );
   return (
-    <li className={`feed-item is-${kind}${edge}${answering ? " is-answering" : ""}`}>
+    <li className={`feed-item has-review is-${kind}${edge}${answering ? " is-answering" : ""}`}>
       <button
         className={`feed-row${selected ? " is-selected" : ""}${agent.unseen ? " is-unseen" : ""}`}
-        data-agent={agent.id}
+        data-agent={lead.id}
         aria-current={selected ? "true" : undefined}
-        onClick={() => selectAgent(agent)}
+        onClick={() => selectAgent(open)}
       >
-        <AgentDot agent={agent} label={statusLabel(agent)} plate={<AgentIcon agent={agent} size={18} />} />
+        <AgentDot agent={agent} label={statusLabel(agent)} plate={<AgentIcon agent={lead} size={18} />} />
         <span className="feed-main">
           <span className="feed-top">
             <span className="feed-name">
               <PriorityMark priority={priority} />
-              {agent.name}
+              {lead.name}
             </span>
             {reminder && kind === "followup" ? (
               <span className="feed-kind is-reminder" title={`You asked to be reminded, ${new Date(at).toLocaleString()}`}>
@@ -265,43 +289,45 @@ const FeedItem = memo(function FeedItem({
           </span>
           {/* Waiting: the question alone, where it lives on hover. */}
           <span className="feed-sub" title={kind === "waiting" ? [project?.name, branch].filter(Boolean).join(" · ") : undefined}>
-            {kind !== "waiting" && <Where project={project} branch={branch} />}
+            {kind !== "waiting" && <Where project={project} branch={staged ? null : branch} />}
             {kind === "waiting" ? (
-              <span className="feed-text">{statusLine(agent) ?? lastPrompt(agent) ?? "Waiting on your reply"}</span>
+              <span className="feed-text">
+                {review && "Its review: "}
+                {statusLine(agent) ?? (review ? null : lastPrompt(agent)) ?? "Waiting on your reply"}
+                {rest > 0 && ` (and ${rest} more in it)`}
+              </span>
             ) : agent.archived ? (
               <span className="feed-text is-quiet">Archived</span>
-            ) : failed ? (
-              <span className="feed-text is-bad">
-                <ToneMark tone="bad" />
-                Stopped
-              </span>
+            ) : staged ? (
+              <ItemLine item={item} plain={own} />
             ) : (
-              <DidMarks agent={agent} root={root} />
+              own
             )}
           </span>
         </span>
         {kind === "waiting" && project && <span className="sr-only">, in {[project.name, branch].filter(Boolean).join(", ")}</span>}
         {agent.unseen && <span className="sr-only">, unread</span>}
       </button>
+      {kind !== "waiting" && <ReviewOpen item={item} />}
       <span className="feed-actions">
         {kind === "waiting" && (
           <button
             className={`feed-act${answering ? " is-on" : ""}`}
             onClick={() => onAnswer(agent.id)}
             aria-expanded={answering}
-            aria-label={`${answering ? "Hide" : "Answer"} ${agent.name} here`}
+            aria-label={`${answering ? "Hide" : "Answer"} ${lead.name} here`}
             title={answering ? "Hide" : "Answer without opening it"}
           >
             {answering ? "Hide" : "Answer"}
           </button>
         )}
         {flagged && kind !== "waiting" && (
-          <button className="feed-act is-icon" onClick={() => void toggleFlag(agent)} aria-label={`Clear the flag on ${agent.name}`} title="Done: clear the flag">
+          <button className="feed-act is-icon" onClick={() => void toggleFlag(agent)} aria-label={`Clear the flag on ${lead.name}`} title="Done: clear the flag">
             <CheckGlyph />
           </button>
         )}
         {kind !== "waiting" && !agent.archived && (
-          <button className="feed-act" onClick={archive} aria-label={`Archive ${agent.name}`} title="Archive it; Undo brings it back">
+          <button className="feed-act" onClick={() => void archiveItem(lead)} aria-label={`Archive ${lead.name}`} title="Archive it; Undo brings it back">
             Archive
           </button>
         )}

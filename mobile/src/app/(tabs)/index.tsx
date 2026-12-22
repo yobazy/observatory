@@ -8,6 +8,7 @@
 // what the other machines have, for its context file. The morning brief
 // (S98) is a card above the conversation on the day it's sent. S107: the
 // search button in its header is Go to (components/GoTo.tsx).
+import { useFoldTasks } from "@/nebula/items";
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
@@ -48,7 +49,8 @@ export default function Chat() {
     const t = setInterval(() => setNow(Date.now()), SUMMARY_MS);
     return () => clearInterval(t);
   }, [focused]);
-  const tasks = useMemo(() => tasksAcross({ machines: machines.filter((m) => m.world.loaded), decisions: [], hide: leadKeys(leads), now }), [machines, leads, now]);
+  const each = useMemo(() => tasksAcross({ machines: machines.filter((m) => m.world.loaded), decisions: [], hide: leadKeys(leads), now }), [machines, leads, now]);
+  const tasks = useFoldTasks(each, machines);
   useNoteMachines(home?.hostId ?? at?.hostId ?? null, tasks, now);
   useHomeKnown(home, statuses);
   // S98: the morning brief, at the top while it's today's.

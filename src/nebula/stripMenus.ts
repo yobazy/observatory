@@ -1,8 +1,8 @@
 // The menus the strip under the reply box opens (StripMenus.tsx): a thread's
 // permission mode and its model and effort, each choice with a line saying
 // what it does and a number key, and what picking one does to the thread.
-// The model menu is short: a row a model with a few words beside it, then
-// the efforts as one scale, weakest first.
+// The model menu lists the versions the CLI has, searchable, with the older
+// ones folded, then the efforts the thread's model takes as one scale.
 // Kept free of the app so its tests run under plain Node.
 //
 // What reaches a running thread, checked against Claude Code 2.1.347:
@@ -20,6 +20,7 @@
 //   menu lists the agents it can continue in: a new thread in the same
 //   checkout that's handed this one's conversation (continueThread.ts).
 import { LAUNCH } from "./launch.ts";
+import { currentModel, fallbackModels, matchesModel, type ModelOption } from "./modelCatalog.ts";
 import { KIND_LABEL, HARNESSES, settingsStem } from "./harnesses.ts";
 import { PERMISSION_CHOICES, PERMISSION_LINES } from "./settingsPages.ts";
 import type { PermissionLevel } from "./cards.ts";
@@ -52,6 +53,8 @@ export interface MenuRow<T extends string = string> {
   free?: boolean;
   /** It can't be picked right now; its line says why. */
   off?: boolean;
+  /** An older model, kept behind "More models". */
+  older?: boolean;
 }
 
 /** The mode menu: the project's three levels. A Claude thread follows a
@@ -69,14 +72,6 @@ export function modeRows(kind: AgentKind, level: PermissionLevel): MenuRow<Permi
   }));
 }
 
-/** Claude Code's `--model` and `/model` aliases, as its picker offers them. */
-export const CLAUDE_MODELS = [
-  { id: "opus", label: "Opus", line: "Complex and everyday work" },
-  { id: "fable", label: "Fable", line: "Hardest problems, costs the most" },
-  { id: "sonnet", label: "Sonnet", line: "Quicker and cheaper" },
-  { id: "haiku", label: "Haiku", line: "Fastest, for quick answers" },
-] as const;
-
 const EFFORT_LINES: Record<string, string> = {
   off: "No extra thinking.",
   minimal: "Barely thinks first. Fastest.",
@@ -85,6 +80,8 @@ const EFFORT_LINES: Record<string, string> = {
   high: "Thinks longer on the harder steps.",
   xhigh: "Deeper still, just under the most.",
   max: "The deepest and slowest.",
+  ultra: "The deepest, and hands parts to other agents.",
+  persistent: "Keeps working on long-running tasks.",
 };
 
 function effortLine(kind: AgentKind, level: string): string {
@@ -100,18 +97,13 @@ export function effortLabel(level: string): string {
 /** Said under the scale when the thread was started on no effort of its own. */
 export const OWN_EFFORT = "On the CLI's own default.";
 
-const FAMILY = /opus|sonnet|haiku|fable/i;
-
-/** The alias a model id belongs to: "claude-opus-5-5" and "opus[1m]" → "opus". */
-export function familyOf(model: string | null | undefined): string | null {
-  return FAMILY.exec(model ?? "")?.[0].toLowerCase() ?? null;
-}
-
 export interface ModelMenu {
   /** Picking a row sends the CLI's own command to this thread. */
   live: boolean;
   models: MenuRow[];
   efforts: MenuRow[];
+  /** Said where the scale would be, for a model with no effort levels. */
+  noEffort: string | null;
   footer: string[];
   /** Said when the footer is pointed at. */
   hint: string | null;
@@ -119,31 +111,42 @@ export interface ModelMenu {
 
 /** The model menu for a thread of `kind` on `model` (the log's `ran` when
  *  there is one) at `effort`, or null when there's nothing to pick: a CLI
- *  that takes neither, or one nebula doesn't launch with them. Number keys
- *  run on from the models into the efforts. */
-export function modelMenu(i: { kind: AgentKind; model: string | null; effort: string | null; ran?: string | null }): ModelMenu | null {
+ *  that takes neither, or one nebula doesn't launch with them. `offered` is
+ *  what the CLI says it has (modelCatalog.ts); the efforts are the ones the
+ *  thread's model takes. */
+export function modelMenu(i: { kind: AgentKind; model: string | null; effort: string | null; ran?: string | null; offered?: readonly ModelOption[] }): ModelMenu | null {
   const spec = LAUNCH[i.kind];
   const live = i.kind === "claude";
-  const settable = HARNESSES.includes(i.kind);
+  const settable = live || HARNESSES.includes(i.kind);
   const note = live ? null : `Applies to new ${KIND_LABEL[i.kind]} threads`;
-  const family = familyOf(i.ran) ?? familyOf(i.model);
-  const models: MenuRow[] = live
-    ? CLAUDE_MODELS.map((m, n) => ({ id: m.id, key: String(n + 1), label: m.label, line: m.line, current: m.id === family, note }))
-    : [];
+  const offered = settable ? (i.offered ?? fallbackModels(i.kind)) : [];
+  const on = currentModel(offered, i.ran, i.model);
+  const models: MenuRow[] = offered.map((m) => ({ id: m.id, key: "", label: m.name, line: m.line, current: m === on, note, ...(m.older ? { older: true } : {}) }));
+  // On the CLI's own default, its first model's levels: what it recommends.
+  const levels = (i.ran || i.model ? on : offered[0])?.efforts ?? spec.efforts;
   const efforts: MenuRow[] =
-    live || (settable && spec.nebula.effort)
-      ? spec.efforts.map((e, n) => ({
-          id: e,
-          key: String(models.length + n + 1),
-          label: effortLabel(e),
-          line: effortLine(i.kind, e),
-          current: e === i.effort,
-          note,
-        }))
+    settable && spec.nebula.effort
+      ? levels.map((e) => ({ id: e, key: "", label: effortLabel(e), line: effortLine(i.kind, e), current: e === i.effort, note }))
       : [];
   if (!models.length && !efforts.length) return null;
   // Said once under the menu, not on every row.
-  return { live, models, efforts, footer: live ? [REREAD, SAVED_DEFAULT] : note ? [note] : [], hint: live ? KEEP_DEFAULT : null };
+  return {
+    live,
+    models,
+    efforts,
+    noEffort: on && !levels.length ? `${on.name} has no effort levels.` : null,
+    footer: live ? [REREAD, SAVED_DEFAULT] : note ? [note] : [],
+    hint: live ? KEEP_DEFAULT : null,
+  };
+}
+
+/** A group's rows as listed: all that match `query`; else the latest and the
+ *  one in use, with the older ones under them once `open`. `more` is how many
+ *  older ones there are to fold. */
+export function listedRows<R extends MenuRow>(rows: readonly R[], query: string, open: boolean): { rows: R[]; older: R[]; more: number } {
+  if (query.trim()) return { rows: rows.filter((r) => matchesModel(r, query.trim())), older: [], more: 0 };
+  const older = rows.filter((r) => r.older && !r.current);
+  return { rows: rows.filter((r) => !r.older || r.current), older: open ? older : [], more: older.length };
 }
 
 /** The heading over the agents a thread can continue in. */
@@ -201,13 +204,54 @@ export interface Change {
   value: string;
 }
 
+/** A model id with nothing in it a terminal would act on. */
+const SAFE_ID = /^[a-z0-9][\w./:-]*(\[1m\])?$/i;
+
 /** What to type into a running thread of `kind` for `c`, or null when its
  *  CLI has no command for it here (then settingFor() is what changes).
- *  Only values from the menu: nothing else is typed into a terminal. */
+ *  Only an id or a level: nothing else is typed into a terminal. */
 export function switchCommand(kind: AgentKind, c: Change): string | null {
   if (kind !== "claude") return null;
-  if (c.what === "model") return CLAUDE_MODELS.some((m) => m.id === c.value) ? `/model ${c.value}` : null;
+  if (c.what === "model") return SAFE_ID.test(c.value) ? `/model ${c.value}` : null;
   return LAUNCH.claude.efforts.includes(c.value) ? `/effort ${c.value}` : null;
+}
+
+/** The switch a prompt is, for one of the menu's own on its way to a Claude
+ *  thread ("/model opus"); null for anything else. */
+export function changeIn(text: string): Change | null {
+  const m = /^\/(model|effort) (\S+)$/.exec(text);
+  const c: Change | null = m && { what: m[1] as Change["what"], value: m[2] };
+  return c && switchCommand("claude", c) === text ? c : null;
+}
+
+/** The switches waiting in a thread's queue for its turn to end, the last of
+ *  each: what it will be on. */
+export function waitingSwitch(queue: readonly { text: string }[]): { model?: string; effort?: string } {
+  const out: { model?: string; effort?: string } = {};
+  for (const q of queue) {
+    const c = changeIn(q.text);
+    if (c) out[c.what] = c.value;
+  }
+  return out;
+}
+
+/** The menu's footer while one waits: for the turn, or for the switch
+ *  before it to go through. */
+export const waitingWords = (working: boolean) => (working ? "Switches when this turn ends." : "Switching…");
+
+/** Claude Code's own "Switch model?" question, which it asks after `/model`
+ *  in a thread with a history: the choice that goes ahead, or null when
+ *  that isn't what's being asked. The menu has already said what it says. */
+export function goAhead<C extends { label: string }>(screen: readonly string[], q: { choices: C[] } | null): C | null {
+  const yes = q?.choices[0];
+  return yes && /^Yes, switch to /.test(yes.label) && screen.some((l) => l.includes("Switch model?")) ? yes : null;
+}
+
+/** Whether Claude Code has answered the `/model` just typed: its result comes
+ *  under that line. One from an earlier switch, higher up, doesn't count. */
+export function switchAnswered(screen: readonly string[], command: string): boolean {
+  const at = screen.map((l) => l.replace(/^[\s❯>]+/, "").trimEnd()).lastIndexOf(command);
+  return at >= 0 && screen.slice(at + 1).some((l) => /^\s*⎿/.test(l));
 }
 
 /** nebula's launch setting that `c` changes instead, for new threads of `kind`. */

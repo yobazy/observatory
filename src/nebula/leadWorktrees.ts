@@ -6,7 +6,7 @@ import type { AgentStatus } from "./types";
 
 /** What decide() knows of a worktree: whether it's the main checkout, the
  *  app's own record says the commit it's at is in main or was merged by its
- *  PR (when it doesn't, GitHub is asked: leadLanded.ts), it has no uncommitted changes (undefined: unknown), and a thread
+ *  PR (when it doesn't, GitHub is asked: gh/landed.rs), it has no uncommitted changes (undefined: unknown), and a thread
  *  is working in it. */
 export interface WorktreeFacts {
   main: boolean;

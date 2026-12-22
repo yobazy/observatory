@@ -101,8 +101,13 @@
   white-space: nowrap;
 }
 .tp-where {
+  display: flex;
+  gap: 10px;
   color: var(--faint);
   font-size: 12px;
+}
+.tp-where > span:first-child {
+  flex: none;
 }
 .tp-tags {
   display: inline-flex;

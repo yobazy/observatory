@@ -2,6 +2,8 @@
 // what the web phone's ThreadSheet.tsx offers where the hub supports it from
 // a phone (its terminal, its changes and files, its pull request, a link,
 // Restart, Archive, Stop), and its settings (S95).
+import { threadKey } from "@shared/nebula/projectThreads";
+import { waitsOnYou } from "./decisions";
 import { Linking } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
@@ -30,10 +32,31 @@ async function act(what: string, run: () => Promise<unknown>) {
   }
 }
 
+/** What archiving a whole row (S161) would cut short besides `agent`: a review
+ *  at work, or one that wants something of you. */
+function busyReview(hostId: string, agent: Agent, whole: Agent[] = []): string | null {
+  const rest = whole.filter((t) => t.id !== agent.id && !t.archived);
+  if (rest.some((t) => t.status === "needs_feedback" || (t.status === "terminated" && t.unseen) || waitsOnYou(threadKey(hostId, t.id)))) return "its review wants something of you";
+  return rest.some((t) => t.status === "running" || t.status === "fresh") ? "its review is still at work" : null;
+}
+
+/** Archive a thread, with the rest of its row when it stands for `whole`; one
+ *  whose review is busy stays, and says why, with Archive anyway. `going` runs
+ *  as it's archived. */
+export function archiveRow(hostId: string, agent: Agent, whole?: Agent[], going?: () => void) {
+  const go = () => {
+    going?.();
+    void archiveThread(hostId, agent, whole).then((ok) => ok && haptic.ok());
+  };
+  const busy = busyReview(hostId, agent, whole);
+  if (busy) toast(`${agent.name} stays: ${busy}`, 8_000, undefined, { label: "Archive anyway", run: go });
+  else go();
+}
+
 export function threadActions(
   hostId: string,
   agent: Agent,
-  opts: { here: "list" | "thread" | "terminal"; pr?: { number: number; url: string } | null; onQuick?: () => void; machine?: string | null },
+  opts: { here: "list" | "thread" | "terminal"; pr?: { number: number; url: string } | null; onQuick?: () => void; /** Every open thread of its piece of work (S161), when it stands for all of them: Archive takes them all. */ whole?: Agent[]; machine?: string | null },
 ): SheetAction[][] {
   const c = conn(hostId);
   const live = !agent.archived;
@@ -57,15 +80,16 @@ export function threadActions(
           // Back at the tap: on a slow link you may have gone elsewhere by
           // the time it's done. A refusal says so in a toast.
           onPress: () => {
-            if (opts.here !== "list" && router.canGoBack()) router.back();
-            void archiveThread(hostId, agent).then((ok) => ok && haptic.ok());
+            archiveRow(hostId, agent, opts.whole, () => opts.here !== "list" && router.canGoBack() && router.back());
           },
         },
       ]
     : [{ label: "Unarchive", onPress: () => void unarchiveThread(hostId, agent) }];
   // S95: rename it, its care, don't compact, don't auto-continue.
   manage.unshift({ label: "Settings", detail: "›", onPress: () => setTimeout(() => openThreadSettings(hostId, agent.id), 350) });
-  const stop: SheetAction[] =
-    live && agent.status === "running" ? [{ label: "Stop", destructive: true, onPress: () => void act(`Stopped ${agent.name}`, () => stopTurn(hostId, agent)) }] : [];
+  // Each of its threads at work, stopped by name: never the idle one for the other.
+  const stop: SheetAction[] = (opts.whole ?? [agent])
+    .filter((t) => !t.archived && t.status === "running")
+    .map((t, _, running) => ({ label: t.id === agent.id ? "Stop" : running.filter((x) => x.id !== agent.id).length > 1 ? `Stop review ${(opts.whole ?? []).filter((x) => x.id !== agent.id).indexOf(t) + 1}` : "Stop its review", destructive: true, onPress: () => void act(`Stopped ${t.name}`, () => stopTurn(hostId, t)) }));
   return [view, manage, stop];
 }

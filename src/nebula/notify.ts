@@ -1,3 +1,4 @@
+import { oneEach } from "./itemsNow";
 import {
   isPermissionGranted,
   requestPermission,
@@ -95,7 +96,7 @@ export async function notify(title: string, body: string) {
 }
 
 export function updateBadge() {
-  const count = waitingAgents(getState()).length;
+  const count = oneEach(getState(), waitingAgents(getState())).length;
   try {
     getCurrentWindow()
       .setBadgeCount(count > 0 ? count : undefined)

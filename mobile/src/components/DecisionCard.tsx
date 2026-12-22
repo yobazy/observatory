@@ -14,6 +14,8 @@
 // round 1: the head is the project's mark, the thread's name and how long,
 // the machine a small tag after the name; a prompt's card says what it was
 // doing, muted, then the prompt, with no "In its terminal" word.
+import { useWorkName } from "@/nebula/items";
+import { useMachines } from "@/nebula/fleet";
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -56,6 +58,8 @@ export const DecisionCard = memo(function DecisionCard({
   onAnswered(): void;
   onPutAway(): void;
 }) {
+  // A review asks for the work it's of (S161).
+  const work = useWorkName(useMachines())(d.hostId, d.agent);
   const still = useReduceMotion();
   // For VoiceOver's Send action: what the card would send now.
   const taps = useTaps(d.key);
@@ -147,7 +151,7 @@ export const DecisionCard = memo(function DecisionCard({
   );
 
   const { agent } = d;
-  const where = [agent.name, d.project?.name, machine ? `on ${machine}` : null].filter(Boolean).join(", ");
+  const where = [work.review ? `${work.name}, its review` : work.name, d.project?.name, machine ? `on ${machine}` : null].filter(Boolean).join(", ");
   const age = relativeTime(agent.status_changed_at, now);
   // VoiceOver can't swipe: the same two as actions on the card's head.
   const sendAct = swipeSend(d, taps?.n === d.w.n ? taps.picks : {});
@@ -186,7 +190,8 @@ export const DecisionCard = memo(function DecisionCard({
             <View style={styles.whereRow}>
               {mark}
               <Text style={styles.name} numberOfLines={1}>
-                {agent.name}
+                {work.name}
+                {work.review ? <Text style={styles.age}> · its review</Text> : null}
               </Text>
               {machine ? (
                 <Text style={styles.machine} numberOfLines={1}>

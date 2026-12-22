@@ -2,6 +2,7 @@
 // (`.top-band`, styles.css), level with the window's traffic lights. These
 // are the pieces more than one band uses: the live threads' plates at its
 // right end, and a "…" menu for the actions that don't fit beside them.
+import { oneEach } from "../nebula/itemsNow";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { POP_EXIT, useExit } from "./useExit";
@@ -25,7 +26,7 @@ const MORE = 36;
  *  hasn't room for all of them, "+N" opens the whole strip in a popover. */
 export function LivePlates({ current }: { current: string | undefined }) {
   const state = useAppState();
-  const live = liveThreads(threadAgents(state));
+  const live = liveThreads(oneEach(state, threadAgents(state).filter((a) => !a.archived)));
   const box = useRef<HTMLElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [width, setWidth] = useState(0);
