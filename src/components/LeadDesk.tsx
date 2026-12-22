@@ -13,17 +13,19 @@ import { sayToLead } from "../nebula/leadDeskActions";
 import { noteDesk, useDeskRecord, waitingOnYou } from "../nebula/leadDeskStore";
 import { lastExchange, talkFrom, unlogged } from "../nebula/deskSends";
 import { leadLog } from "../nebula/leadLog";
+import { sentLines } from "../nebula/leadLogGroups";
+import { digest } from "../nebula/leadDigest";
+import { worktreeName } from "../nebula/branches";
 import { openAsks } from "../nebula/leadOpenAsks";
 import { draftFor, keepDraft } from "../nebula/drafts";
 import { chatItems, deskTalk, leadActivity, readsScreen, runStarts } from "../nebula/projectChat";
 import { prWord } from "../nebula/stages";
-import { relativeTime } from "../nebula/status";
 import { flash, getState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
-import { ChatLine, openThread, SayAvatar } from "./ChatLines";
+import { ChatLine, SayAvatar } from "./ChatLines";
 import { ago, answerItem, DeskQuestions, useDeskItems, type DeskItem, type Said } from "./DeskQuestions";
+import { DeskLog } from "./DeskLog";
 import { cardAbout, DeskWork, openCard, useDeskWork } from "./DeskWork";
-import { Group } from "./Group";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
 import { toHtml, useTranscript, Where } from "./reader";
@@ -58,6 +60,10 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const chat = useMemo(() => chatItems(entries ?? [], { leadId: agent.id, name: (id) => state.agents[id]?.name }), [entries, agent.id, state.agents]);
   const { talk, notes } = useMemo(() => deskTalk(chat), [chat]);
   const log = useMemo(() => leadLog(entries ?? [], record.did, notes, record.desk, (id) => state.agents[id]?.name), [entries, record, notes, state.agents]);
+  const lines = useMemo(() => sentLines(entries ?? [], record.did), [entries, record.did]);
+  const main = useMemo(() => Object.values(state.worktrees).find((w) => w.project_id === wt?.project_id && w.is_main), [state.worktrees, wt?.project_id]);
+  // When you last wrote to it, for what has happened since.
+  const wrote = useMemo(() => talk.reduce<number | null>((at, it) => (it.kind === "me" ? it.at * 1000 : at), null), [talk]);
 
   // What you sent, shown at once, until the log has it.
   const [pending, setSent] = useState<{ text: string; after: number }[]>([]);
@@ -152,6 +158,8 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       </button>
     );
   };
+  // As many lines as it will be sent (leadDigest.ts).
+  const held = useMemo(() => digest(record.held).length, [record.held]);
   const now = record.desk.now;
   const asleep = !agent.alive && !working;
   // With everything answered, a line from before your last answer is about
@@ -228,33 +236,10 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           </div>
           <aside className="desk-side" aria-label="Work in this project">
             <DeskWork projectId={listed} work={work} lead={agent} />
-            {log.length > 0 && (
-              <Group id={`desk.${listed}.log`} title="What the lead did" items={log} limit={8} folded className="desk-lane desk-log">
-                {(rows) =>
-                  rows.map((r) => {
-                    const thread = r.thread && state.agents[r.thread] && !state.agents[r.thread].archived ? r.thread : null;
-                    const body = (
-                      <>
-                        <span className="desk-log-at">{relativeTime(r.at)}</span>
-                        <span>{r.text}</span>
-                      </>
-                    );
-                    return thread ? (
-                      <button key={r.key} type="button" className={`desk-log-row is-${r.kind}`} onClick={() => openThread(thread)} title="Open its thread">
-                        {body}
-                      </button>
-                    ) : (
-                      <div key={r.key} className={`desk-log-row is-${r.kind}`}>
-                        {body}
-                      </div>
-                    );
-                  })
-                }
-              </Group>
-            )}
-            {record.held.length > 0 && (
-              <p className="desk-held" title="Routine updates don't wake the lead. They go to it with the next thing it has to act on, or your next message.">
-                {record.held.length} routine {record.held.length === 1 ? "update" : "updates"} held for its next wake
+            <DeskLog id={listed} log={log} lines={lines} main={main && worktreeName(main)} since={wrote} />
+            {held > 0 && (
+              <p className="desk-held" title="Routine updates don't wake the lead. They go to it, a line per thread, with the next thing it has to act on, or your next message.">
+                {held} routine {held === 1 ? "update" : "updates"} held for its next wake
               </p>
             )}
           </aside>

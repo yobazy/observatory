@@ -16,6 +16,8 @@ export interface LogRow {
   kind: "did" | "woke" | "answer" | "note";
   /** The thread it's about, to open. */
   thread?: string;
+  /** The [observatory] line it was read from (leadLogGroups.ts groups by it). */
+  line?: string;
 }
 
 const ROUTINE = /^(?:finished|needs you|safe to close|PR opened|CI passed)\b/;
@@ -37,7 +39,7 @@ export function leadLog(
     const body = line.slice(LINE_PREFIX.length);
     if (ROUTINE.test(body) || line.startsWith(DESK_ON) || /^your (?:level|personality|instructions)/.test(body)) return;
     const thread = eventThread(line);
-    rows.push({ key, at, text: eventText(line, name), kind: ANSWER.test(body) ? "answer" : WOKE.test(body) ? "woke" : "did", ...(thread ? { thread } : {}) });
+    rows.push({ key, at, text: eventText(line, name), kind: ANSWER.test(body) ? "answer" : WOKE.test(body) ? "woke" : "did", ...(thread ? { thread } : {}), line });
   };
   const known = new Set(did.map((d) => d.line));
   did.forEach((d, i) => add(`d${d.at}.${i}`, d.at, d.line));
