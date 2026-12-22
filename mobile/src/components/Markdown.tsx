@@ -63,7 +63,7 @@ export function BlockView({ b, needs }: { b: Block; needs: boolean }) {
       return (
         <View style={[styles.item, { paddingLeft: 4 + b.depth * 16 }]}>
           <Text style={[styles.p, styles.marker]}>{b.checked === undefined ? b.marker : b.checked ? "☑" : "☐"}</Text>
-          <Text style={[styles.p, { flex: 1 }]} selectable>
+          <Text style={[styles.p, styles.itemText]} selectable>
             {needs ? <NeedsYouItem spans={b.spans} /> : <Spans spans={b.spans} />}
           </Text>
         </View>
@@ -117,9 +117,14 @@ const styles = StyleSheet.create({
   inlineCode: { fontFamily: MONO, fontSize: 14, color: C.accent, backgroundColor: C.raised },
   link: { color: C.running, textDecorationLine: "underline" },
   item: { flexDirection: "row", gap: 8 },
+  // Its own width first, then what the row leaves: with `flex: 1` it counts as
+  // no width at all, and a bubble sized to a list shrank to the bullets.
+  itemText: { flexGrow: 1, flexShrink: 1 },
   marker: { color: C.faint, minWidth: 14 },
   quote: { borderLeftWidth: 3, borderLeftColor: C.raised, paddingLeft: 10 },
-  code: { backgroundColor: C.term, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  // As tall as its lines: a ScrollView grows by default, and in a bubble sized
+  // to what's in it that made a table thousands of points tall.
+  code: { flexGrow: 0, flexShrink: 0, backgroundColor: C.term, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   codeText: { fontFamily: MONO, fontSize: 13, lineHeight: 19, color: C.text },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginVertical: 6 },
 });

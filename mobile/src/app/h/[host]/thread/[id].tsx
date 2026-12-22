@@ -23,6 +23,7 @@ import { useTranscript } from "@/nebula/useTranscript";
 import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { threadActions } from "@/nebula/threadActions";
 import { AskPanel } from "@/components/AskPanel";
+import { useHeaderOffset } from "@/lib/keyboard";
 import { Composer } from "@/components/Composer";
 import { StatusDot } from "@/components/StatusDot";
 import { OfflineBar } from "@/components/OfflineBar";
@@ -65,6 +66,7 @@ import { ThreadChat } from "@/components/ThreadChat";
 // Photos and videos into a reply: dropped on the thread, or picked with +.
 import { DropZone } from "@/components/DropZone";
 import { MediaHost, SentMedia } from "@/components/Attach";
+import { OutBubble } from "@/components/Outgoing";
 
 /** A lead's thread is its project's chat (S77), as on the desktop. */
 export default function ThreadScreen() {
@@ -94,6 +96,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const up = socket === "up";
   const many = useApp((s) => s.hosts.length > 1);
   const insets = useSafeAreaInsets();
+  const headerOffset = useHeaderOffset();
   const transcript = useTranscript(hostId, agent);
   // What its terminal asks while it's on screen (S78): answered here. Read
   // every 2 s while it works, for the live line too (round 1).
@@ -153,7 +156,9 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const hue = useProjectHue(hostId, wt?.project_id);
   const tint = mineTint(hue);
   // Round 1: what its terminal shows while it works, so there's no need to peek.
-  const live = useMemo(() => (agent?.status === "running" && screen ? readLive(screen) : null), [agent?.status, screen]);
+  // Not OpenCode's: it draws the whole screen, with no last line to tell.
+  const printed = agent?.status === "running" && agent.kind !== "open_code";
+  const live = useMemo(() => (printed && screen ? readLive(screen) : null), [printed, screen]);
   // Its printed line seen once per visit, however often the live line comes
   // and goes (it waits on you, works again, its transcript arrives).
   const liveSeen = useRef(false);
@@ -178,7 +183,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const where = [project?.name, wt && !wt.is_main ? wt.branch : null, many ? host?.name : null].filter(Boolean).join(" · ");
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
       <Stack.Screen
         options={{
           headerTitle: () => (
@@ -229,7 +234,14 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           <FileChips hostId={hostId} paths={files.all} thread={agent.id} />
         </View>
       ) : null}
-      {transcript === null ? (
+      {transcript === null && out.length ? (
+        // What it's been sent and hasn't logged: New task's words, its files still going up (S164).
+        <Pressable style={[styles.fill, styles.outAlone]} onPress={Keyboard.dismiss} accessible={false}>
+          {out.map((o) => (
+            <OutBubble key={o.id} item={o} tint={tint} />
+          ))}
+        </Pressable>
+      ) : transcript === null ? (
         // Nothing to scroll: a tap here puts the keyboard away.
         <Pressable style={styles.fill} onPress={Keyboard.dismiss} accessible={false}>
         <Empty
@@ -292,6 +304,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  outAlone: { justifyContent: "flex-end", gap: 12, padding: 14 },
   title: { alignItems: "center", maxWidth: 210 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 2 },
   dotAt: { alignItems: "center", justifyContent: "center" },

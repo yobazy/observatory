@@ -14,16 +14,18 @@
 //! stands in for a page's same origin, and can get Apple notifications
 //! (apns.rs) and updates to its code (updates.rs).
 
-mod answer;
+pub(crate) mod answer;
 mod apns;
 mod auth;
 mod before;
-mod brief;
+pub(crate) mod brief;
 pub(crate) mod clone;
 mod commands;
 mod devices;
 mod files;
 mod folders;
+pub(crate) mod held;
+mod held_watch;
 pub(crate) mod leads;
 pub mod machines;
 mod metrics;
@@ -32,7 +34,7 @@ mod options;
 mod pair_cli;
 mod pairing;
 mod pipelines;
-mod push;
+pub(crate) mod push;
 mod pusher;
 pub(crate) mod schedule;
 pub(crate) mod spawn;
@@ -170,6 +172,8 @@ async fn serve(opts: Options) -> Result<(), String> {
     if let Some(dir) = &opts.updates {
         println!("App updates from {}", dir.display());
     }
+    // What the other machines had, as last told, before anything asks (S97).
+    crate::assistant::others::load();
     if push.is_some() || apns.is_some() {
         tokio::spawn(push::watch(push::Targets {
             web: push.clone(),
@@ -199,6 +203,9 @@ async fn serve(opts: Options) -> Result<(), String> {
     tokio::spawn(crate::spawn_on::run_endpoint());
     // This machine's threads working together: their mail (team/).
     tokio::spawn(crate::team::watch::run(crate::health::lease::Role::Serve));
+    // The phone's messages waiting here for their photos and videos (held.rs).
+    tokio::spawn(uploads::clear_parts());
+    tokio::spawn(held_watch::run());
     // Its merged worktrees clean themselves up, with the laptop closed too
     // (S160, autoclean/).
     tokio::spawn(crate::autoclean::watch::run(

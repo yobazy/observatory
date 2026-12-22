@@ -21,12 +21,15 @@ export function YouBubble({
   dim,
   children,
   media,
+  attach,
 }: {
   text: string;
   tint?: string;
   dim?: boolean;
   children?: ReactNode;
   media?: MediaHostValue | null;
+  /** Those it's still sending up (attachments.ts). */
+  attach?: readonly string[];
 }) {
   const words = media ? wordsOf(text) : text;
   return (
@@ -38,7 +41,7 @@ export function YouBubble({
           </Text>
         </View>
       ) : null}
-      {media && words !== text ? <media.Media text={text} /> : null}
+      {media && (words !== text || attach?.length) ? <media.Media text={text} attach={attach} /> : null}
       {children}
     </View>
   );

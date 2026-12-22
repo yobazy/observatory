@@ -206,8 +206,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Made** in `⌘K` finds files threads produced, including pictures and mockups.
 - **Typed commands** in `⌘K` offer a **Do** row for words like "open the matrix" or "answer 2 A".
   Pick between matches when a name fits several threads. Archive asks for confirmation.
-  The model fallback is on by default. If parsing fails, it can send your words and project and thread names to
-  the configured endpoint. Set it up, test it or turn it off in Settings › Shortcuts.
+  A local model can read what the parser can't. It's off until you turn it on in Settings › Shortcuts and enter
+  the address of your own Ollama or another OpenAI-compatible server. Your words and your project and thread names
+  then go to that address only; nothing is sent while it's off or the address is empty.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
 - **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
@@ -254,7 +255,7 @@ search, ⌘K and the phone.
 
 ![The Read view: an agent's reply shown as a card with a headline, status chips, a Needs you list with lettered options as buttons, and a close verdict](screenshots/read.jpg)
 
-- **Read**, the first of a thread's tabs in the top band, shows a Claude Code or Codex thread as a
+- **Read**, the first of a thread's tabs in the top band, shows a Claude Code, Codex or OpenCode thread as a
   conversation, starting right under the band, with a reply box below it. A small line at the top
   says where it runs. It opens at what's new since you last looked, and earlier turns fold away.
   `⌘F` finds in the thread, and an outline down the side has one dot per turn. A long thread stays
@@ -676,7 +677,8 @@ that machine (S44):
   connected and has the project. Opened from a row's **+**, it starts on that checkout's machine,
   in that row's project. A machine that can't be reached can't be picked: a line under the run
   line gives its state (unreachable, asleep, server off) and a **Retry**, and when that's where
-  the project usually runs, the line says so.
+  the project usually runs, the line says so. The agents offered are this machine's, and any that
+  are on only on the machine picked (Settings › Agents there), with the model set there.
 - **pc's dev servers.** A pc thread's dev server, or pc's run command, shows as running when pc
   says its port is listening, and opens at pc's address on the tailnet (the host in Settings ›
   Machines, with the server's port), in the in-app browser or with ⌥ in your own. Links a pc
@@ -737,7 +739,8 @@ See [the server guide](SERVE.md) for scope rules and setup.
   and terminal prompts. Search across machines or jump to the next thread waiting.
   **Projects** groups checkouts by remote. Add projects, start tasks and open shells with extra terminal keys.
 - Read and stop turns, use saved quick commands and retry failed sends. Attach photos or
-  videos. Dictation needs Whisper configured on the machine running the thread.
+  videos to a reply, a chat or a new task, press Send and lock the phone: the thread's machine
+  sends the message once they've arrived. Dictation needs Whisper configured on the machine running the thread.
   Drafts survive a restart. Inspect changes, compare pictures with git and pin comments on
   previews. Change thread and project settings or set defaults across connected machines.
   Settings has plan limits and a switch for celebrations.

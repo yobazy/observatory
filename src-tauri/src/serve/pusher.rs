@@ -171,7 +171,7 @@ fn brief_parts(
     prefs: &Value,
     at: NaiveDateTime,
 ) -> (Vec<Item>, Option<schedule::Top>) {
-    let others = crate::assistant::others();
+    let others = crate::assistant::others::others();
     let mut waiting = threads.waiting_items();
     waiting.extend(super::brief::waiting_elsewhere(&others));
     let today = at.date().format("%Y-%m-%d").to_string();

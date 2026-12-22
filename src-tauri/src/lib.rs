@@ -41,6 +41,7 @@ mod n8n;
 mod nebula_setup;
 mod notes;
 mod open_in_app;
+mod opencode_log;
 mod pastes;
 mod permission_claude;
 mod permission_hooks;

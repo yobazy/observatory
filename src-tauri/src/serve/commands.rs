@@ -113,6 +113,10 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         }
         "send" => res(daemon::send_to(&s.daemon, arg(a, "request")?).await),
         "send_input" => res(daemon::input_to(&s.daemon, arg(a, "session")?, arg(a, "data")?).await),
+        // A message that waits here for its photos and videos (held.rs).
+        "hold_message" => res(super::held::hold(arg(a, "message")?)),
+        "held_messages" => ok(super::held::status(arg(a, "ids")?)),
+        "cancel_held_message" => res(super::held::cancel(arg(a, "id")?)),
         "start_daemon" => res(daemon::start_daemon().await),
         "stale_daemon" => ok(stale::stale_daemon()),
         "restart_daemon" => res(stale::restart_daemon(arg(a, "pid")?).await),
@@ -450,7 +454,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "assistant_status" => ok(crate::assistant::status()),
         "assistant_note_machines" => {
             let machines: Vec<crate::assistant::context::Machine> = arg(a, "machines")?;
-            let before = crate::assistant::note_machines(machines.clone());
+            let before = crate::assistant::others::note_machines(machines.clone());
             // What finished there since goes into the next check-in (S98).
             super::brief::noted(&before, &machines);
             ok(true)

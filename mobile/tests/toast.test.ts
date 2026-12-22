@@ -45,6 +45,26 @@ describe("toasts", () => {
     expect(m.shown()).toBe(null);
   });
 
+  it("a failed Start's Edit waits out a toast with an action, and one that isn't kept goes", async () => {
+    const m = await fresh();
+    const edit = (label = "Edit") => ({ label, run: () => {}, keep: true });
+    m.toast("Didn't start in garden", 6_000, false, edit());
+    m.toast("Started agent-3 in shop", 6_000, false, open);
+    expect(m.shown()).toBe("Started agent-3 in shop");
+    vi.advanceTimersByTime(10_100);
+    expect(m.shown()).toBe("Didn't start in garden");
+    // Two that failed: each has its turn, the last covered first.
+    m.toast("Didn't start in blog", 6_000, false, edit());
+    m.toast("Started agent-4 in shop", 6_000, false, open);
+    m.toast("Started agent-5 in shop", 6_000, false, open);
+    m.dismissToast();
+    expect(m.shown()).toBe("Didn't start in blog");
+    m.dismissToast();
+    expect(m.shown()).toBe("Didn't start in garden");
+    m.dismissToast();
+    expect(m.shown()).toBe(null);
+  });
+
   it("a plain toast replaces a plain one, and a tapped action puts its toast away", async () => {
     const m = await fresh();
     m.toast("Archived agent-2");

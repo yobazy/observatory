@@ -21,6 +21,7 @@ import { TerminalView, type TerminalHandle } from "@/terminal/TerminalView";
 import type { FromPage } from "@/terminal/page";
 import { TermKeys } from "@/components/TermKeys";
 import { OfflineBar } from "@/components/OfflineBar";
+import { useHeaderOffset } from "@/lib/keyboard";
 import { C } from "@/theme";
 import { Mic, useDictation } from "@/components/Mic";
 
@@ -38,6 +39,7 @@ export default function Terminal() {
   const [menu, setMenu] = useState(false);
   const up = socket === "up" && world.loaded && world.link.state === "connected";
   const insets = useSafeAreaInsets();
+  const headerOffset = useHeaderOffset();
   const term = useRef<TerminalHandle>(null);
   const size = useRef<{ cols: number; rows: number } | null>(null);
   const attachedRef = useRef(false);
@@ -133,7 +135,7 @@ export default function Terminal() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.term }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.term }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
       <Stack.Screen
         options={{
           title: name ?? "Terminal",

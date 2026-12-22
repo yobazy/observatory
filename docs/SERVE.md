@@ -276,7 +276,18 @@ The reply box has a + for photos and videos from the device. Each one goes up to
 (same-origin only, up to 1 GB), is saved under `/tmp/observatory-uploads/`, and its path goes in the
 reply, as a file dropped on the Mac app's Read view does. Pictures and videos in replies load from
 `/preview/<path>`, which serves only what the page opened for preview, as `preview://` does in the
-Mac app.
+Mac app. A file has its name only once it's whole: until then it's a `.part`, removed when the
+upload is cut off or sends nothing for ten minutes. The server's log says how fast each file over 1 MB came, by its kind.
+
+The iPhone app may send a message before its files are up. It hands the message over (`hold_message`,
+naming them by the `id` each goes up under), and this server types it into the thread once they're
+all here (`serve/held.rs`, `serve/held_watch.rs`): a thread at rest only at an empty input box, one
+that's working at once (its CLI queues it), a lead at the end of its turn, and never one that's
+asking you something. A thread asleep is woken for it. It's never typed twice: a message is
+written down as going in before a key goes, and a restart that catches one there says it failed. One
+whose files haven't come in a day, or whose thread has had something typed in its box for ten minutes,
+goes back to the phone as Not sent. They're kept 8 days in `~/.config/observatory/held/`
+(`OBSERVATORY_HELD_DIR` moves it), readable only by you.
 
 On a phone-width page the app opens on a home with a tab bar (S51): Threads (the list, with New
 task floating over it), Waiting (only the threads waiting on you, across projects, newest first,
@@ -495,14 +506,21 @@ just logged reads as an hour old); never set it otherwise.
 ## The assistant (S97)
 
 The phone's Chat tab texts one Claude thread, the assistant, which the serve on its home machine
-starts and keeps alive (`src-tauri/src/assistant/`). It lives in
+starts and keeps alive (`src-tauri/src/assistant/`); the Mac asks the same one. It lives in
 `$XDG_DATA_HOME/observatory/assistant` (else `~/.local/share/observatory/assistant`), which the serve
 adds to nebula as a project called Assistant. The serve writes that folder's `CLAUDE.md` and
-`.claude/settings.json` once and never again, so edit them freely; `context.md` beside them is the
-serve's, refreshed every 10 s with each machine's projects and threads by state (the other machines
-as a phone last told it). The thread is nebula's orchestrator row, so it starts tasks with
-`nebula orchestrator spawn`; the serve keeps it attached so nebula's idle reaper leaves it, and
-restarts it (resumed) if it ends, at most three times in ten minutes.
+`.claude/settings.json`, and brings them up to date only while they're still exactly as it wrote
+them, so edit them freely (a change reaches the thread when its session next starts). The thread is
+nebula's orchestrator row, so it starts tasks with `nebula orchestrator spawn`; the serve keeps it
+attached so nebula's idle reaper leaves it, and restarts it (resumed) if it ends, at most three times
+in ten minutes. A new one starts on Sonnet unless nebula's settings name a Claude model.
+
+`context.md` beside them is the serve's, checked every 10 s and kept under 20 KB: what's waiting on
+you on every machine, oldest first, what's ready for you, each machine's top idea, then each
+machine's projects. This machine's finished threads count as waiting when their last reply asks you
+something. The other machines are as the phone or the Mac last told it (on a change, after a
+reconnect and every ten minutes), kept in `assistant-machines.json` in the app's data folder so a
+restart doesn't lose them; one not heard from in two weeks is dropped.
 
 Whether a machine keeps it is `assistantOn` in its `desktop.json`, which the phone's Settings ›
 Assistant writes (on at the machine picked, off at the rest). Unset, a Linux machine keeps it and a

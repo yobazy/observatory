@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { afterKeys, forgetKeys, isReport, noteKeys, promptKeys, rubOut, unsentLine } from '../src/nebula/typed.ts';
+import { afterKeys, forgetKeys, isReport, noteKeys, promptKeys, rubOut, unsentLine, stopKeys } from '../src/nebula/typed.ts';
 
 test('keys typed build up the line, and Enter empties it', () => {
   assert.equal(afterKeys('', 'cool yeah'), 'cool yeah');
@@ -65,4 +65,9 @@ test('a prompt goes to Codex as a paste, so the Enter after it sends it', () => 
   assert.equal(promptKeys(undefined, 'ls'), 'ls');
   // What's on the line is told the same either way.
   assert.equal(afterKeys('', promptKeys('codex', 'ship it')), 'ship it');
+});
+
+test('stopping a turn is one Esc, and two for OpenCode, which asks again', () => {
+  assert.deepEqual(stopKeys('claude'), ['\x1b']);
+  assert.deepEqual(stopKeys('open_code'), ['\x1b', '\x1b']);
 });

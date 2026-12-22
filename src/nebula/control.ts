@@ -9,7 +9,7 @@ import { openPreview } from "./preview";
 import { openHere } from "./browser";
 import { snapshot } from "./moments";
 import { setPaneMode, standIn, type PaneMode } from "./pane";
-import { chord, labelOf, matching, pick } from "./drive";
+import { chord, labelOf, matching, matchingAny, pick } from "./drive";
 import type { Transcript } from "./transcript";
 
 type Req = Record<string, unknown> & { cmd?: string };
@@ -19,10 +19,28 @@ const VIEWS: State["view"][] = ["sessions", "usage", "activity", "ideas", "setti
 /** What can be clicked. */
 const CONTROLS = "button, a[href], [role=button], [role=tab], [role=radio], [role=menuitem], [role=option], [role=treeitem], summary, label, input[type=checkbox]";
 
+/** What only a right-click works: a branch's header over its threads. */
+const BRANCH_HEAD = ".band-head";
+
 const visible = (el: Element) => el.getClientRects().length > 0 && !el.closest("[aria-hidden=true], [hidden]");
 
 const labelFor = (el: Element) =>
   labelOf({ label: el.getAttribute("aria-label"), text: (el as HTMLElement).innerText ?? el.textContent, title: el.getAttribute("title") });
+
+/** What a right-click finds it by: a branch's header is its branch, not the
+ *  buttons beside that. */
+const menuLabel = (el: Element) => {
+  const branch = el.matches(BRANCH_HEAD) && el.querySelector(".band-branch-name");
+  return branch ? labelOf({ label: null, text: branch.textContent, title: null }) : labelFor(el);
+};
+
+/** What a field is called: its own label, hint and name, and the words of
+ *  the `<label>` (or whatever `aria-labelledby` names) beside it. */
+const namesOf = (el: Element) => [
+  ...["aria-label", "placeholder", "name"].map((a) => el.getAttribute(a)),
+  ...[...((el as HTMLInputElement).labels ?? [])].map((l) => l.textContent),
+  ...(el.getAttribute("aria-labelledby")?.split(/\s+/) ?? []).map((id) => document.getElementById(id)?.textContent),
+];
 
 const str = (req: Req, key: string): string => {
   const v = req[key];
@@ -121,12 +139,14 @@ async function run(req: Req): Promise<unknown> {
     }
     case "click":
     case "menu": {
-      const all = [...document.querySelectorAll(CONTROLS)].filter(visible);
-      const hits = matching(all, labelFor, str(req, "text"));
+      const menu = req.cmd === "menu";
+      const all = [...document.querySelectorAll(menu ? `${CONTROLS}, ${BRANCH_HEAD}` : CONTROLS)].filter(visible);
+      const label = menu ? menuLabel : labelFor;
+      const hits = matching(all, label, str(req, "text"));
       const nth = typeof req.nth === "number" ? req.nth : null;
       if (!hits.length) throw new Error(`nothing to click called "${req.text}"`);
       if (hits.length > 1 && nth === null) {
-        const list = hits.slice(0, 12).map((h, i) => `${i}: ${labelFor(h).slice(0, 60)}`).join("; ");
+        const list = hits.slice(0, 12).map((h, i) => `${i}: ${label(h).slice(0, 60)}`).join("; ");
         throw new Error(`${hits.length} controls match; pass nth. ${list}`);
       }
       const el = hits[nth ?? 0] as HTMLElement | undefined;
@@ -175,9 +195,7 @@ async function run(req: Req): Promise<unknown> {
       let el = document.activeElement as HTMLElement | null;
       if (typeof req.into === "string") {
         const fields = [...document.querySelectorAll("input, textarea, select")].filter(visible);
-        // Its label, hint or name: any of them names it.
-        const field = (f: Element) => ["aria-label", "placeholder", "name"].map((a) => f.getAttribute(a) ?? "").join(" | ");
-        const hits = matching(fields, field, req.into);
+        const hits = matchingAny(fields, namesOf, req.into);
         if (hits.length !== 1) throw new Error(hits.length ? `${hits.length} fields match "${req.into}"` : `no field called "${req.into}"`);
         el = hits[0] as HTMLElement;
         el.focus();
@@ -200,6 +218,20 @@ async function run(req: Req): Promise<unknown> {
       el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
       await frames();
       return text;
+    }
+    case "blur": {
+      // Leave the field, as a click elsewhere would: Settings' text fields
+      // save then. A window that isn't in front (xvfb) gets no focus events
+      // of its own, so the one React listens for is sent when none came.
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) throw new Error("nothing has the focus");
+      let left = false;
+      const seen = () => (left = true);
+      el.addEventListener("focusout", seen, { once: true });
+      el.blur();
+      if (!left) el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      await frames();
+      return namesOf(el).find((n) => n?.trim())?.trim() ?? el.tagName.toLowerCase();
     }
     case "key": {
       const c = chord(str(req, "keys"));
