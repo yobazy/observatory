@@ -42,10 +42,10 @@ function remember(root: string, rel: string) {
   }
 }
 
-/** Open `rel` (from `root`) in the preview, and remember it. */
-export async function openFile(root: string, rel: string, from?: string): Promise<void> {
+/** Open `rel` (from `root`) in the preview, a text file at `line` when given, and remember it. */
+export async function openFile(root: string, rel: string, from?: string, line?: number): Promise<void> {
   remember(root, rel);
-  await openPreview([`${root}/${rel}`], from ?? null);
+  await openPreview([`${root}/${rel}`], from ?? null, undefined, line);
 }
 
 export async function quickOpen(root: string, query: string): Promise<QuickMatch[]> {

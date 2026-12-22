@@ -51,8 +51,11 @@ export function reasonOut(pr, files, added = {}) {
     for (const [re, what] of RISKY) if (files.some((f) => re.test(f) && !TEST.test(f))) return `waits for review: ${what}`;
     for (const [f, lines] of Object.entries(added)) if (APP.test(f) && !TEST.test(f) && lines.some((l) => RISKY_LINE.test(l))) return "waits for review: deleting or stopping things";
   }
-  // pc can't build the Mac's Rust; GitHub's checks do.
-  const green = checks.length > 0 && checks.every((c) => ["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c));
+  // pc can't build the Mac's Rust; GitHub's checks do. `check` is the one that
+  // says every job this PR needed passed (ci.yml): it comes last, so the
+  // others being green without it means there may be more to run.
+  const gate = (pr.statusCheckRollup ?? []).some((c) => c.name === "check" && c.conclusion === "SUCCESS");
+  const green = gate && checks.every((c) => ["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c));
   if (files.some((f) => f.startsWith("src-tauri/")) && !green) return "waiting for its checks";
   return null;
 }

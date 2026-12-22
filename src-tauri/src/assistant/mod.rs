@@ -6,10 +6,12 @@
 //! if it's gone. A lease (health/lease.rs) keeps that to one process per
 //! daemon.
 //!
-//! The serve writes the folder's CLAUDE.md once (answer like a text, longer
-//! work into tasks) and never again, so an edit of yours stays. Beside it,
-//! `context.md` is the serve's to refresh (context.rs): the projects and
-//! threads on each machine, by where they stand. The assistant starts tasks
+//! The serve writes the folder's CLAUDE.md (answer like a text, longer work
+//! into tasks), and a newer one only over a text it wrote itself, so an edit
+//! of yours stays. Beside it, `context.md` is the serve's to refresh
+//! (context.rs): what waits on you first, then the projects and threads on
+//! each machine (this one's from its daemon and asking.rs, the others' from
+//! others.rs), by where they stand. The assistant starts tasks
 //! with nebula's own orchestrator commands, so it needs no app open: its
 //! thread is nebula's orchestrator row, which the daemon lets spawn.
 //!
@@ -17,11 +19,15 @@
 //! (desktop.json), which the phone's Settings writes; unset, a Linux machine
 //! (pc) runs it and a Mac doesn't.
 
+mod asking;
 pub mod context;
+pub mod others;
 pub mod plan;
 pub mod run;
 pub mod watch;
 
+#[cfg(test)]
+mod context_tests;
 #[cfg(test)]
 mod tests;
 
@@ -34,9 +40,13 @@ use std::sync::{Mutex, OnceLock};
 pub const LEASE: &str = "assistant";
 /// What its thread and project are called.
 pub const NAME: &str = "Assistant";
-/// The instructions the serve writes once.
+/// The instructions the serve writes.
 pub const CLAUDE_MD: &str = include_str!("CLAUDE.md");
-/// Its permissions, written once beside CLAUDE.md: the orchestrator
+/// Every CLAUDE.md released before this one: a folder that still has one,
+/// byte for byte, gets the new one. Changing CLAUDE.md? Keep the text it had
+/// in `shipped/` and add it here.
+const CLAUDE_MD_BEFORE: &[&str] = &[include_str!("shipped/CLAUDE-1.md")];
+/// Its permissions, written beside CLAUDE.md: the orchestrator
 /// commands it starts and reads tasks with, without a prompt each time.
 const SETTINGS: &str = r#"{
   "permissions": {
@@ -49,6 +59,8 @@ const SETTINGS: &str = r#"{
   }
 }
 "#;
+/// Every SETTINGS released before this one, as CLAUDE_MD_BEFORE: none yet.
+const SETTINGS_BEFORE: &[&str] = &[];
 
 /// The assistant's folder: `$XDG_DATA_HOME/observatory/assistant`, else
 /// `~/.local/share/…`, on a Mac too. The phone and Tasks (taskStates.ts)
@@ -94,20 +106,35 @@ pub struct Wrote {
     pub settings: bool,
 }
 
-/// The folder, its CLAUDE.md and its `.claude/settings.json`, each made
-/// only when it isn't there: what's there is the user's.
+/// Write `text` at `path` when nothing is there, or what's there is one of
+/// `before`, the texts we wrote ourselves; anything else is the user's, as a
+/// link to a file kept elsewhere is. True when written.
+fn keep(path: &Path, text: &str, before: &[&str]) -> Result<bool, String> {
+    if path.is_symlink() {
+        return Ok(false);
+    }
+    match std::fs::read(path) {
+        Ok(now) if !before.iter().any(|b| b.as_bytes() == now) => return Ok(false),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Ok(false),
+        _ => {}
+    }
+    // In one go: half a file would look like an edit from then on.
+    crate::permission_hooks::write_atomic(path, text)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(true)
+}
+
+/// The folder, its CLAUDE.md and its `.claude/settings.json`, each made when
+/// it isn't there and brought up to date while it's still as we wrote it.
 pub fn ensure_files(dir: &Path) -> Result<Wrote, String> {
     std::fs::create_dir_all(dir.join(".claude")).map_err(|e| e.to_string())?;
-    let once = |path: PathBuf, text: &str| -> Result<bool, String> {
-        if path.exists() {
-            return Ok(false);
-        }
-        std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(true)
-    };
     Ok(Wrote {
-        claude_md: once(dir.join("CLAUDE.md"), CLAUDE_MD)?,
-        settings: once(dir.join(".claude/settings.json"), SETTINGS)?,
+        claude_md: keep(&dir.join("CLAUDE.md"), CLAUDE_MD, CLAUDE_MD_BEFORE)?,
+        settings: keep(
+            &dir.join(".claude/settings.json"),
+            SETTINGS,
+            SETTINGS_BEFORE,
+        )?,
     })
 }
 
@@ -162,31 +189,4 @@ pub fn status() -> Status {
         s.folder = folder().map(|f| f.display().to_string());
     }
     s
-}
-
-fn others_cell() -> &'static Mutex<Vec<context::Machine>> {
-    static M: OnceLock<Mutex<Vec<context::Machine>>> = OnceLock::new();
-    M.get_or_init(|| Mutex::new(Vec::new()))
-}
-
-/// `assistant_note_machines`: the other machines as a phone sees them, for
-/// the context file, since this serve has no connection to them. Each is
-/// kept until a phone says it again, with when it was seen.
-/// Answers what it knew of them before, so what finished since can go
-/// into a check-in (S98).
-pub fn note_machines(machines: Vec<context::Machine>) -> Vec<context::Machine> {
-    let Ok(mut m) = others_cell().lock() else {
-        return Vec::new();
-    };
-    let before = m.clone();
-    for mut new in machines.into_iter().filter(|x| !x.here) {
-        new.projects.truncate(context::MAX_PROJECTS);
-        m.retain(|old| old.name != new.name);
-        m.push(new);
-    }
-    before
-}
-
-pub(crate) fn others() -> Vec<context::Machine> {
-    others_cell().lock().map(|m| m.clone()).unwrap_or_default()
 }
