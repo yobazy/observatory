@@ -36,7 +36,8 @@ export function followLater(run: Run, now = Date.now()) {
     if (!leadId || !getState().agents[leadId] || !projectLead(leadId)) continue;
     const { fresh, cut } = laterDue({ later: laterOf(leadId) }, now);
     for (const l of fresh) {
-      const mine = l.kind === "archive" ? isMine(leadId) : !IS_HAND && !IS_WEB;
+      // Between the lead's turns: in one, what it's been told since can't be read.
+      const mine = l.kind === "archive" ? isMine(leadId) : !IS_HAND && !IS_WEB && getState().agents[leadId].status !== "running";
       if (mine) once(l, () => (l.kind === "archive" ? archiveNow(l) : runMac(l, run)));
     }
     for (const l of cut) if (isMine(leadId)) once(l, () => tellCut(l));

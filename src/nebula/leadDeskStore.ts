@@ -110,7 +110,8 @@ export const nameHere = (f: typeof here) => void (here = f);
 /** What the lead did, or you answered, for the desk's log. */
 export const noteDid = (leadId: string, lines: readonly string[], at = Date.now()) => {
   const by = here();
-  if (lines.length) patch(leadId, { did: [...deskRecord(leadId).did, ...lines.map((line) => ({ at, line, ...(by ? { by } : {}) }))].slice(-KEEP_DID) });
+  // Each has its own time: the same thing done twice is two lines (leadShared.ts).
+  if (lines.length) patch(leadId, { did: [...deskRecord(leadId).did, ...lines.map((line, i) => ({ at: at + i, line, ...(by ? { by } : {}) }))].slice(-KEEP_DID) });
 };
 /** The log as every copy of the app has it between them. */
 export const adoptDid = (leadId: string, did: DeskDid[]) => {

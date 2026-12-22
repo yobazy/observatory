@@ -27,6 +27,7 @@ mod gh;
 mod git;
 mod health;
 mod icons;
+mod lead_hand;
 mod lead_record;
 mod limits;
 mod link_preview;
@@ -282,6 +283,9 @@ pub fn run() {
             traffic::traffic_read,
             team::team_read,
             traffic::traffic_write,
+            lead_hand::lead_hand_state,
+            lead_hand::lead_hand_set,
+            lead_hand::lead_hand_note,
             lead_record::lead_record_read,
             lead_record::lead_record_write,
             permission_hooks::permissions_sync,

@@ -10,6 +10,8 @@ export interface HandNow {
   refresh: () => Promise<void>;
   /** Words of yours for a lead wait in an app. */
   words: (leadId: string) => boolean;
+  /** The projects it acts in. Nothing is asked of git or GitHub about others. */
+  projects: () => ReadonlySet<string>;
   /** What the apps hold a thread for: "pinned", "flagged", "queued", "draft", "open". */
   holds: (agentId: string) => ReadonlySet<string>;
 }
@@ -17,3 +19,6 @@ export interface HandNow {
 let hand: HandNow | null = null;
 export const setHand = (h: HandNow) => void (hand = h);
 export const handNow = (): HandNow | null => hand;
+
+/** Whether this copy looks after what's in a project: an app does everywhere. */
+export const looksAfter = (projectId: string | undefined): boolean => !hand || (!!projectId && hand.projects().has(projectId));

@@ -12,7 +12,7 @@ import type { DesktopPrefs } from "./theme.ts";
 export type LeadNote = { projectId: string; at: number } & ({ card: ProjectCard; gone?: undefined } | { gone: string; card?: undefined });
 
 /** Your prefs that a lead's work goes by, wherever it runs. */
-export const HAND_PREFS = ["dailyBudget", "weeklyBudget", "dispatchCap", "cleanup", "taskBudget", "trustPreflight", "careDefault", "permissionsDefault", "topLead"] as const;
+export const HAND_PREFS = ["dailyBudget", "weeklyBudget", "dispatchCap", "cleanup", "taskBudget", "trustPreflight", "careDefault", "permissionsDefault", "topLead", "triageOn"] as const;
 
 export interface HandNote {
   client: string;

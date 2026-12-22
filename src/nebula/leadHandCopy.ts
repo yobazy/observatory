@@ -53,9 +53,6 @@ function apply() {
   if (later.length) updateLeadActs((x) => ({ levelAt: later.reduce((m, [id, at]) => ({ ...m, [id]: Math.max(m[id] ?? 0, at) }), x.levelAt) }));
 }
 
-/** The projects it acts in: only what's in them is looked up. */
-export const handProjects = () => new Set(Object.keys(allCards()));
-
 async function beat() {
   const s = getState();
   // One that can't reach nebula acts for nobody, so it doesn't say it does.
@@ -74,6 +71,7 @@ export async function startHand(): Promise<void> {
       return got?.name ?? "this machine";
     },
     refresh,
+    projects: () => new Set(Object.keys(allCards())),
     words: (leadId) => !got || wordsWaiting(got.notes, leadId, Date.now()),
     holds: (agentId) => new Set(got?.holds.filter((h) => h.agent === agentId).map((h) => h.why)),
   });

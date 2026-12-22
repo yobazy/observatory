@@ -38,7 +38,7 @@ type LogAt = (u64, Option<std::time::SystemTime>);
 type Words = HashMap<PathBuf, (LogAt, Result<Word, String>)>;
 
 /// What this machine's own prefs hold: a page it serves keeps its pins here.
-fn own_prefs(prefs: &Value) -> Vec<Hold> {
+pub(super) fn own_prefs(prefs: &Value) -> Vec<Hold> {
     let hold = |agent: &str, why: &str| Hold {
         agent: Some(agent.into()),
         why: why.into(),

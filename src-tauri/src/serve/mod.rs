@@ -42,6 +42,7 @@ mod uploads;
 mod webpush;
 
 pub use auth::owner_from_status;
+pub(crate) use commands::call;
 use options::{flag, options, Options, USAGE};
 pub use pair_cli::{run as run_pair_cli, serve_host, FLAG as PAIR_FLAG};
 
@@ -83,10 +84,10 @@ fn shared() -> &'static Shared {
 
 /// One web client: its daemon connection, and where its events go.
 pub struct Session {
-    daemon: DaemonState,
-    sink: Arc<dyn Sink>,
+    pub(crate) daemon: DaemonState,
+    pub(crate) sink: Arc<dyn Sink>,
     /// This machine's n8n (S148): the app's own, or a test's.
-    n8n: &'static crate::n8n::N8n,
+    pub(crate) n8n: &'static crate::n8n::N8n,
 }
 
 /// Events for one socket, queued for its writer.
@@ -206,6 +207,9 @@ async fn serve(opts: Options) -> Result<(), String> {
     tokio::spawn(crate::autoclean::watch::run(
         crate::health::lease::Role::Serve,
     ));
+    // Its project leads' instructions carried out, with the laptop closed too
+    // (S165, lead_hand/).
+    tokio::spawn(crate::lead_hand::run());
     // This machine's n8n, read for the phone and pushed when it fails (S148).
     tokio::spawn(crate::n8n::poll::run());
     let app = App {

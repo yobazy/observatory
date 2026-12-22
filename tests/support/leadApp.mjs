@@ -18,6 +18,12 @@ writeFileSync(
     ['leadCalls', 'useLeadCallRunner, noteReply'],
     ['store', 'getState, setState'],
     ['client', 'handle'],
+    ['batchRunner', 'useBatchRunner'],
+    ['batch', 'allBatches'],
+    ['leadHandNote', 'useHandNotes, tellHands'],
+    ['leadHandCopy', 'startHand'],
+    ['leadBook', 'handOf, isMine'],
+    ['leadSharedBook', 'laterOf, HOST'],
     ['landed', 'notePrefsIn'],
     ['deskWork', 'workOf'],
     ['deskRemove', 'removeLeft'],
@@ -35,7 +41,8 @@ writeFileSync(
 writeFileSync(join(dir, 'react.mjs'), `export * from ${JSON.stringify(pathToFileURL(resolve('node_modules/react/index.js')).href)};
 import React from ${JSON.stringify(resolve('node_modules/react/index.js'))};
 export default React;
-export const useEffect = (f) => void f();`);
+export const useEffect = (f) => void f();
+export const useSyncExternalStore = (_, read) => read();`);
 // Each copy of the app keeps the machine it was started on, unless a test
 // has put its own in place of the harness's since.
 writeFileSync(join(dir, 'tauri.mjs'), `const own = globalThis.leadAppInvoke;
@@ -85,7 +92,8 @@ export const settled = async () => {
 // only run when a test sets something, which the app looks at too.
 const { setTimeout: after, clearTimeout: stop } = globalThis;
 let waits = new Set();
-globalThis.setInterval = () => 0;
+let polls = null;
+globalThis.setInterval = (f) => (polls?.push(f), 0);
 globalThis.setTimeout = (f, ms, ...a) => {
   if (!(ms >= 1_000)) return after(f, ms, ...a);
   const w = { due: Date.now() + ms, run: () => f(...a), unref: () => w };
@@ -93,6 +101,23 @@ globalThis.setTimeout = (f, ms, ...a) => {
   return w;
 };
 globalThis.clearTimeout = (t) => (t && waits.delete(t)) || stop(t);
+
+/** The lead's machine's server as an app sees it (src-tauri/src/lead_hand/):
+ *  its switch, what the apps said, and whether its rules were heard from. */
+export function pcServe({ on = true, old = false } = {}) {
+  const s = { on, old, notes: new Map(), holds: [], beat: null };
+  s.answer = (cmd, args, app) => {
+    if (s.old) throw new Error(`${cmd} is not available on the web yet.`);
+    if (app.away) throw new Error(app.away);
+    if (cmd === 'lead_hand_note') return void s.notes.set(args.note.client, { ...structuredClone(args.note), at: Date.now() });
+    if (cmd === 'lead_hand_notes') return { on: s.on, name: 'pc', notes: structuredClone([...s.notes.values()]), holds: s.holds };
+    if (cmd === 'lead_hand_beat') return void (s.beat = { at: Date.now(), ...structuredClone(args.beat) });
+    if (cmd === 'lead_hand_set') s.on = args.on;
+    const running = !!s.beat && Math.abs(Date.now() - s.beat.at) < 30_000;
+    return { name: 'pc', on: s.on, running, leads: s.beat?.leads.map((l) => l.id) ?? [], levels: Object.fromEntries((s.beat?.leads ?? []).map((l) => [l.id, l.level])), since: null, seen: s.beat?.at ?? null, why: null };
+  };
+  return s;
+}
 
 const realNow = Date.now;
 let runs = 0;
@@ -103,8 +128,10 @@ export const HEAD = 'a'.repeat(40);
  *  commands; `turns` the logs of threads other than the lead's. `records` is
  *  the lead's machine's disk, as another run or copy left it; `beside`, a copy
  *  of the app that's open at the same time, whose lead and clock this one
- *  shares. */
-export async function start({ level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, leadId = 'L', beside = null } = {}) {
+ *  shares. `serve`, the lead's machine's server (`pcServe`): with it an app
+ *  tells it of its leads and asks whether it acts; `hand` starts the server's
+ *  own copy of the rules instead of an app. `dispatch` runs its Dispatch. */
+export async function start({ hand = false, dispatch = false, level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, leadId = 'L', beside = null, serve = beside?.serve ?? null } = {}) {
   const clock = beside?.clock ?? { ahead: 0 };
   if (!beside) waits = new Set();
   Date.now = () => realNow() + clock.ahead;
@@ -114,7 +141,7 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
   let m;
   const log = beside?.log ?? [{ n: 0, kind: 'you', text: 'You are the lead', at: 1 }];
   const sent = [];
-  const app = { storage, log, sent, gate: null, github, records, clock, dead: false, away: null, onRecord: null };
+  const app = { storage, log, sent, gate: null, github, records, clock, serve, every: [], dead: false, away: null, onRecord: null };
   globalThis.leadAppInvoke = async (cmd, args) => {
     if (app.dead) return new Promise(() => {});
     // The lead's machine's disk (lead_record.rs).
@@ -134,6 +161,9 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
     }
     if (cmd === 'thread_turn') return turns(cmd, args);
     if (cmd === 'read_settings') return {};
+    if (cmd === 'local_branches') return [];
+    if (cmd === 'read_desktop_prefs') return hand ? {} : (m?.getState().prefs ?? {});
+    if (cmd.startsWith('lead_hand_')) return serve?.answer(cmd, args, app) ?? null;
     sent.push([cmd, args]);
     if (app.refuse?.(cmd, args)) throw new Error('it did not go');
     // The daemon answers each request, as it does.
@@ -146,15 +176,26 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
     return null;
   };
   globalThis.leadAppInvoke.harness = true;
+  if (hand) globalThis.observatoryHand = true;
   m = await import(`${pathToFileURL(join(dir, 'app.mjs')).href}?run=${runs++}`);
+  delete globalThis.observatoryHand;
   const lead = { id: 'L', name: 'Lead shop', worktree_id: 'w0', kind: 'claude', session_id: 'lead', status: 'running', status_changed_at: 1, archived: false, alive: true, unseen: false };
   const main = { id: 'w0', project_id: 'p', path: '/r', branch: 'main', is_main: true };
   m.setState({ loaded: true, link: { state: 'connected' }, projects: { p: { id: 'p', name: 'shop', repo_path: '/r' } }, worktrees: { w0: main, ...worktrees }, agents: { L: lead, ...agents }, prs, git, ...state });
   m.notePrefsIn();
-  m.saveCard('p', { lead: { agentId: leadId, model: 'x', notes: '', level, startedAt: 1 } });
+  // A server's copy has its cards from what the apps told it.
+  polls = app.every;
+  if (hand) await m.startHand();
+  else m.saveCard('p', { lead: { agentId: leadId, model: 'x', notes: '', level, startedAt: 1 } });
+  if (serve && !hand) {
+    m.useHandNotes();
+    await m.tellHands();
+  }
+  if (dispatch) m.useBatchRunner();
   m.useLeadCallRunner();
   m.useLeadRunner();
   await settled();
+  polls = null;
   const put = (id, patch) => m.setState((s) => ({ agents: { ...s.agents, [id]: { ...s.agents[id], ...patch } } }));
   const time = beside?.time ?? { t: 100 };
   return Object.assign(app, {
@@ -177,6 +218,9 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
         await settled();
       }
       clock.ahead += Math.max(0, end - Date.now());
+      // What it does every few seconds, where a test has a server or Dispatch.
+      if (!app.dead && (serve || dispatch)) for (const f of app.every) f();
+      await settled();
       m.setState({});
       await settled();
     },
