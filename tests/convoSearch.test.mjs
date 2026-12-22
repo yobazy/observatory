@@ -11,6 +11,7 @@ import {
   nextScope,
   pendingJump,
   projectOfCwd,
+  saidApart,
   scopeArgs,
   sessionTitle,
   takeJump,
@@ -144,4 +145,13 @@ test("a machine's index says where it is in a line", () => {
   assert.equal(indexLine({ ...on, building: true }), 'Finding your conversations…');
   assert.equal(indexLine({ ...on, building: true, done: 40, total: 1200 }), 'Indexing 40 of 1,200 conversations…');
   assert.equal(indexLine({ ...on, building: true, error: 'disk full' }), 'Stopped: disk full');
+});
+
+test('a thread found by name is not listed again, and one with a row above comes last', () => {
+  const said = ['above', 'named', 'elsewhere', 'gone'].map((id) => ({ agent: { id }, hit: `said in ${id}` }));
+  assert.deepEqual(saidApart(said, new Set(['named']), new Set(['above', 'named'])), [
+    { agent: { id: 'elsewhere' }, hit: 'said in elsewhere', shown: false },
+    { agent: { id: 'gone' }, hit: 'said in gone', shown: false },
+    { agent: { id: 'above' }, hit: 'said in above', shown: true },
+  ]);
 });

@@ -29,7 +29,7 @@ impl Home {
         let text: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
         std::fs::write(dir.join(format!("{session}.jsonl")), text.join("\n") + "\n").unwrap();
     }
-    fn codex(&self, id: &str, lines: &[Value]) {
+    pub fn codex(&self, id: &str, lines: &[Value]) {
         let dir = self.0.join("codex/sessions/2026/11/02");
         std::fs::create_dir_all(&dir).unwrap();
         let text: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
@@ -358,4 +358,35 @@ fn time_a_search_over_this_machines_logs() {
             f.ms
         );
     }
+}
+
+#[test]
+fn codex_s_agents_md_message_is_neither_found_nor_the_first_prompt() {
+    let home = Home::new("agents-md");
+    let id = "0199aaaa-bbbb-7ccc-8ddd-eeeeffff0001";
+    let at = "2026-11-02T10:00:05Z";
+    let user = |text: &str| {
+        json!({ "timestamp": at, "type": "response_item", "payload": { "type": "message", "role": "user", "content": [
+            { "type": "input_text", "text": text } ] } })
+    };
+    home.codex(
+        id,
+        &[
+            json!({ "timestamp": at, "type": "session_meta", "payload": { "id": id, "cwd": "/work/kiln" } }),
+            user("# AGENTS.md instructions for /work/kiln\n\n<INSTRUCTIONS>\nKeep the kiln tidy.\n</INSTRUCTIONS>"),
+            user("Fire the kiln, then update AGENTS.md"),
+        ],
+    );
+    let found = home.search("kiln", &Scope::default());
+    assert_eq!(
+        said_lines(&found),
+        [(
+            "you".to_string(),
+            "Fire the [kiln], then update AGENTS.md".to_string()
+        )]
+    );
+    assert_eq!(
+        found.hits[0].first_prompt.as_deref(),
+        Some("Fire the kiln, then update AGENTS.md")
+    );
 }
