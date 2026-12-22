@@ -109,6 +109,11 @@ const MEANT = /^(?:\s*(?:\S+ ){0,2}[^\s:]*:(?:\s|$)|\s+\S+$|\s+#?\S+\s+(?:[-â€“â
 function unreadable(line: string): string | null {
   const form = FORMS.find(([k]) => line.startsWith(k) && MEANT.test(line.slice(k.length)) && !/^\w/.test(line.slice(k.length)))?.[1];
   if (form) return `write it as ${form}`;
+  // A list that opens with one of them and has something else further on,
+  // however long: meant as one, and none of it was carried out.
+  const m = line.match(SEVERAL);
+  const first = m?.[2].split(/,\s*/);
+  if (m && first!.length > 1 && readLine(`${m[1]} ${first![0]}: ${m[3]}`)) return `write it as ${FORMS.find(([k]) => k === m[1])![1]}, or with several between commas and nothing else`;
   const bare = line.replace(/^\d+[.)]\s+/, "").replace(/\*\*|__/g, "");
   return bare !== line && readLine(bare) ? "write it at the start of its line, with no number or bold" : null;
 }

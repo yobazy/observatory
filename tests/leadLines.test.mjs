@@ -251,3 +251,25 @@ test('whatever is put between ARCHIVE, MERGE or REMOVE and its colon, only what 
   // Words, not a list of ids: nothing is archived.
   assert.deepEqual(parseActions('ARCHIVE done and verified: clean').filter((g) => g.kind === 'archive'), []);
 });
+
+test('a list with something in it that the app can\'t read is refused, however long it is, and never dropped without a word', () => {
+  const form = { ARCHIVE: 'ARCHIVE <agent id>: <why>', MERGE: 'MERGE #<number>: <why>', REMOVE: 'REMOVE <branch or worktree path>: <why>' };
+  for (const line of [
+    'REMOVE feat-a, feat-b, feat-c, /data/wt/feat-d: merged',
+    'MERGE #12, #13, #14, 15: all green',
+    'ARCHIVE a1, a2, a3, a4.: merged',
+    'ARCHIVE a1, a2, a3 and a4: merged',
+    'REMOVE a, b, c, d..: merged',
+    'MERGE #7, #0: green',
+  ])
+  {
+    const got = parseActions(line);
+    assert.deepEqual(got.map((g) => [g.kind, g.line]), [['unread', line]], line);
+    // A short one is told the form; a longer one, that a list takes nothing else.
+    assert.ok([`write it as ${form[line.split(' ')[0]]}`, `write it as ${form[line.split(' ')[0]]}, or with several between commas and nothing else`].includes(got[0].why), got[0].why);
+  }
+  assert.equal(parseActions('MERGE #12, #13, #14, 15: all green')[0].why, 'write it as MERGE #<number>: <why>, or with several between commas and nothing else');
+  // Words that only start like one stay words: the lead isn't asked to explain a sentence.
+  for (const line of ['ARCHIVE the old ones, then the new ones: that is the plan', 'MERGE went fine this time, thanks to you: all good', 'REMOVE is refused, as before, for anything dirty: fine'])
+    assert.deepEqual(parseActions(line), [], line);
+});
