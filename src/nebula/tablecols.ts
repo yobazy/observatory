@@ -1,7 +1,8 @@
 // Tables in a reply or a doc. Each sits in its own scroller, so a wide one
 // scrolls sideways instead of squeezing its columns, and each column's right
 // edge drags to resize it. Double-clicking an edge lets the columns size
-// themselves again.
+// themselves again. A column of sentences keeps a floor, so a column that
+// can't wrap (paths, code) beside it doesn't squeeze it to a word a line.
 
 /** The narrowest a dragged column gets, in px. */
 export const MIN_COL = 40;
@@ -10,6 +11,22 @@ export const MIN_COL = 40;
  *  theirs, so the table grows or shrinks by what that column did. */
 export function resized(widths: number[], i: number, dx: number, min = MIN_COL): number[] {
   return widths.map((w, j) => (j === i ? Math.max(min, Math.round(w + dx)) : w));
+}
+
+/** The narrowest a column of sentences gets, in `ch` (a digit's width:
+ *  about sixteen letters a line). */
+export const READ_CH = 12;
+
+/** A sentence: long enough to wrap to lines, with the words to do it. A
+ *  name, a short phrase or one long word sizes itself. */
+const sentence = (t: string) => t.length > 24 && t.split(/\s+/).length > 3;
+
+/** Each column's floor in `ch`, from its body cells' text (`rows`, a row of
+ *  cells each; a cell that's all code reads as ""): READ_CH where one is a
+ *  sentence, else 0. */
+export function colFloors(rows: string[][]): number[] {
+  const cols = Math.max(0, ...rows.map((r) => r.length));
+  return Array.from({ length: cols }, (_, j) => (rows.some((r) => sentence((r[j] ?? "").trim())) ? READ_CH : 0));
 }
 
 /** Widths you dragged, by a table's header text, for as long as the app runs,
@@ -21,14 +38,23 @@ const keyOf = (heads: HTMLElement[]) => heads.map((h) => h.textContent?.trim() ?
 function setWidths(table: HTMLTableElement, heads: HTMLElement[], widths: number[]) {
   table.classList.add("is-sized");
   table.style.width = `${widths.reduce((a, b) => a + b, 0)}px`;
-  heads.forEach((h, i) => (h.style.width = `${widths[i]}px`));
+  // Dragged widths are yours, floors and all.
+  heads.forEach((h, i) => ((h.style.width = `${widths[i]}px`), (h.style.minWidth = "")));
 }
 
-function clearWidths(table: HTMLTableElement, heads: HTMLElement[]) {
+/** Back to sizing themselves, each over its floor. */
+function clearWidths(table: HTMLTableElement, heads: HTMLElement[], floors: number[]) {
   table.classList.remove("is-sized");
   table.style.width = "";
-  heads.forEach((h) => (h.style.width = ""));
+  heads.forEach((h, i) => ((h.style.width = ""), (h.style.minWidth = floors[i] ? `${floors[i]}ch` : "")));
 }
+
+/** A cell's text, or "" when it's all code: a command isn't a sentence. */
+const wordsIn = (cell: HTMLElement) => {
+  const text = cell.textContent ?? "";
+  const code = [...cell.querySelectorAll("code")].reduce((n, c) => n + (c.textContent?.length ?? 0), 0);
+  return code >= text.trim().length ? "" : text;
+};
 
 /** Make the tables under `root` scroll and resize; returns the undo. */
 export function fitTables(root: HTMLElement): () => void {
@@ -42,7 +68,9 @@ export function fitTables(root: HTMLElement): () => void {
     wrap.append(table);
     const key = keyOf(heads);
     const saved = kept.get(key);
+    const floors = colFloors([...table.rows].slice(1).map((r) => [...r.cells].map(wordsIn)));
     if (saved?.length === heads.length) setWidths(table, heads, saved);
+    else clearWidths(table, heads, floors);
 
     const grips = heads.map((th, i) => {
       const g = document.createElement("span");
@@ -51,7 +79,7 @@ export function fitTables(root: HTMLElement): () => void {
       g.onclick = (e) => e.stopPropagation();
       g.ondblclick = (e) => {
         e.stopPropagation();
-        clearWidths(table, heads);
+        clearWidths(table, heads, floors);
         kept.delete(key);
       };
       g.onpointerdown = (e) => {
@@ -82,6 +110,7 @@ export function fitTables(root: HTMLElement): () => void {
 
     undo.push(() => {
       grips.forEach((g) => g.remove());
+      heads.forEach((h) => (h.style.minWidth = ""));
       wrap.replaceWith(table);
     });
   }

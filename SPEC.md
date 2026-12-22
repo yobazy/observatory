@@ -1,5 +1,20 @@
 # Observatory: Dispatch
 
+### S164: Send photos and videos from the phone and put it away
+Type: feature · Risk: medium
+As a user, I want to send a message or start a task with photos and videos and lock my phone, so that a slow upload never holds me up.
+
+Notes:
+- The files are iOS background uploads, all at once. The message is handed to the thread's machine at the tap, and that machine types it in once they're there. An older server can't, so there the app does it when it's open.
+- + is in New task, a card's answer bar and the lead's and assistant's chats, as well as a thread's reply box.
+
+Acceptance criteria:
+- Given a reply sent with a video still going up, when the app is closed and the video arrives, then the thread gets the words and the video's path, once.
+- Given a new task started with files still going up, then its thread starts and gets the task once they've arrived.
+- Given an upload cut off, then nothing half-sent stays on the machine.
+
+Status: in review
+
 ## Problem
 I start the day with a messy to-do list that spans several projects and my own errands. Turning it into running agent sessions means a lot of manual launching, and there is no single place to see which tasks are moving and which are waiting on me. Dispatch takes the pasted list, routes each item to a project (or to Home, or to me), launches the agents after I review the plan, and tracks everything on one board.
 
