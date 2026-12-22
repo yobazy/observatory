@@ -210,3 +210,44 @@ test('a long list with no colon after it is plain words, and read as fast as any
   assert.deepEqual(parseActions(line), []);
   assert.ok(performance.now() - t < 200);
 });
+
+test('a thread, PR or branch named twice on one line is acted on once', () => {
+  assert.deepEqual(parseActions('MERGE #7, #7, #8: green\nARCHIVE a1,a1: merged'), [
+    { kind: 'merge', pr: 7, why: 'green' },
+    { kind: 'merge', pr: 8, why: 'green' },
+    { kind: 'archive', agentId: 'a1', why: 'merged' },
+  ]);
+});
+
+test('whatever is put between ARCHIVE, MERGE or REMOVE and its colon, only what the line names is acted on, each once', () => {
+  // A fixed seed, so a failure repeats.
+  let a = 20261222;
+  const r = () => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const pick = (xs) => xs[Math.floor(r() * xs.length)];
+  const WORDS = { ARCHIVE: ['a1', 'a-2', 'b_3', 'done', 'verified'], MERGE: ['#1', '#22', '#333'], REMOVE: ['fix', 'cart-badge', 'feat/x.y'] };
+  // None of these is an agent id, a PR's number or a branch.
+  const JUNK = ['and a2', 'a1 a2', '#x', '#0', '', ' ', 'see #4', '~/wt', '/abs/path', 'a;b', 'the lot', '`a1`', '**a1**', 'a1.', '#1!', `${'x'.repeat(50)} y`];
+  for (let i = 0; i < 2_000; i++) {
+    const verb = pick(['ARCHIVE', 'MERGE', 'REMOVE']);
+    const n = 1 + Math.floor(r() * 5);
+    const junk = r() < 0.4;
+    const items = Array.from({ length: n }, () => pick(WORDS[verb]));
+    if (junk) items.splice(Math.floor(r() * (n + 1)), 0, pick(JUNK));
+    const raw = items.join(pick([', ', ',', ',  ']));
+    const line = `${verb} ${raw}: merged, verified: clean`;
+    // A folder's path may hold commas and spaces: all of it is one worktree.
+    const path = verb === 'REMOVE' && /^~?\//.test(raw);
+    const got = parseActions(line);
+    const named = new Set(items);
+    const acted = got.filter((g) => g.kind !== 'unread').map((g) => (g.kind === 'archive' ? g.agentId : g.kind === 'merge' ? `#${g.pr}` : g.branch));
+    // Never something the line doesn't name, never one thing twice.
+    for (const t of acted) assert.ok(path ? t === raw.trimEnd() : named.has(t), `${line} acted on ${t}`);
+    assert.equal(new Set(acted).size, acted.length, `${line} acted twice on one`);
+    // A clean list is acted on whole; one with anything else in it not at all, unless it is one path.
+    if (!junk) assert.deepEqual(acted, [...named], line);
+    else if (!path) assert.deepEqual(acted, [], `${line} acted on part of a list`);
+    for (const g of got) if (g.kind !== 'unread') assert.equal(g.why, 'merged, verified: clean', line);
+  }
+  // Words, not a list of ids: nothing is archived.
+  assert.deepEqual(parseActions('ARCHIVE done and verified: clean').filter((g) => g.kind === 'archive'), []);
+});

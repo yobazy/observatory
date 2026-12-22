@@ -71,12 +71,15 @@ const SEVERAL = /^(ARCHIVE|MERGE|REMOVE) ([^:]+?): (\S.*)$/;
 const ONE = { ARCHIVE: /^[\w-]+$/, MERGE: /^#\d+$/, REMOVE: /^[^\s,~/][^\s,]*$/ };
 
 /** A line that names several threads, PRs or branches, as a line for each;
- *  any other line as itself. */
+ *  any other line as itself, and so is a list with anything in it that
+ *  isn't one of them: all of a line is carried out, or none of it. */
 function each(line: string): string[] {
   const m = line.match(SEVERAL);
   const items = m?.[2].split(/,\s*/) ?? [];
   if (!m || items.length < 2 || !items.every((x) => ONE[m[1] as keyof typeof ONE].test(x))) return [line];
-  return items.map((x) => `${m[1]} ${x}: ${m[3]}`);
+  // Named twice, done once.
+  const lines = [...new Set(items)].map((x) => `${m[1]} ${x}: ${m[3]}`);
+  return lines.every(readLine) ? lines : [line];
 }
 
 /** How each action is written. */
