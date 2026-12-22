@@ -6,9 +6,9 @@ import { notePrefsIn } from "./landed";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
-import { keysOf, prefsWrite } from "./prefsWrite";
+import { keysOf, prefsWrite, saveFailedNotice } from "./prefsWrite";
 import { loadSettings } from "./settings";
-import { getState, setState, subscribe } from "./store";
+import { flash, getState, setState, subscribe } from "./store";
 import { DEFAULT_LOOK, lookOf, paletteOf, type Palette } from "./palettes";
 import { followClock } from "./sky";
 import type { FolderPrefs } from "./folders";
@@ -288,6 +288,8 @@ export async function loadPrefs(): Promise<DesktopPrefs> {
 }
 
 let savedAt = 0;
+/** When a failed save was last said (prefsWrite.ts saveFailedNotice). */
+let failedAt = -Infinity;
 /** The file's prefs are in the store: before that, what's there says nothing
  *  about what the file holds. */
 let fileRead = false;
@@ -332,6 +334,12 @@ export async function savePrefs(prefs: DesktopPrefs): Promise<void> {
     keys.forEach((k) => unsaved.delete(k));
   } catch (e) {
     keys.forEach((k) => unsaved.add(k));
+    // Most callers don't wait for the write (a switch flips at once), so say it here.
+    const notice = saveFailedNotice(e, failedAt, Date.now());
+    if (notice) {
+      failedAt = Date.now();
+      flash(notice, 6000);
+    }
     throw e;
   }
 }
