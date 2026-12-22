@@ -9,6 +9,7 @@ import { answersGiven, openDecisions } from "../../nebula/openDecisions";
 import { revisions, seenOf, stalePicks, type Seen } from "../../nebula/askVersions";
 import { putAway, putAwayIn } from "../../nebula/putAway";
 import { withPreselect } from "../../nebula/confirmPick";
+import { keptPicks } from "../../nebula/keptPicks";
 import type { Entry } from "../../nebula/transcript";
 import type { Queued } from "../../nebula/queue";
 import type { Undecided } from "./OpenDecisions";
@@ -19,7 +20,7 @@ export interface Taps {
   seen: Record<number, Seen>;
 }
 export const NO_TAPS: Taps = { entry: -1, picks: {}, seen: {} };
-const taps = new Map<string, Taps>();
+const taps = keptPicks<Taps>("observatory.picks.latest", (t) => !Object.values(t.picks).some(Boolean));
 
 /** Answers sent while it works, shown as sent until your message lands. */
 export interface SentAnswers {
@@ -38,8 +39,7 @@ export function useDecisions(entries: Entry[], thread: string, draft: string, se
   const setTapped = (to: Taps | ((was: Taps) => Taps)) =>
     setTaps((was) => {
       const next = typeof to === "function" ? to(was) : to;
-      if (Object.keys(next.picks).length) taps.set(thread, next);
-      else taps.delete(thread);
+      taps.set(thread, next);
       return next;
     });
   // The latest reply, while you haven't spoken since.

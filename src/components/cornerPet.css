@@ -313,7 +313,10 @@
   margin-top: 8px;
 }
 .cpet-line {
-  flex: 1 0 100%;
+  display: inline-flex;
+  flex: 1 1 150px;
+  gap: 6px;
+  align-items: center;
   min-height: 18px;
   color: var(--text);
   font-size: 12.5px;
@@ -345,11 +348,23 @@
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
-/* An answer has the room: the threads keep a couple of lines over it. */
-.cpet-list.is-short {
-  flex: 0 1 auto;
-  max-height: 132px;
+.cpet-folded {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 12px/1.4 var(--ui);
+  text-align: left;
 }
-.cpet-talk.is-past {
-  opacity: 0.6;
+.cpet-folded span {
+  color: var(--text);
+}
+.cpet-folded:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.cpet-talk.is-past :is(b, p, li, .cpet-answer) {
+  color: color-mix(in srgb, var(--text) 68%, transparent);
 }

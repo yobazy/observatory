@@ -50,6 +50,7 @@ export function AskRow({
   onPick,
   onConfirm,
   bare = false,
+  roving = true,
   from,
 }: {
   ask: Card["asks"][number];
@@ -63,6 +64,9 @@ export function AskRow({
   /** Its question is shown by the caller, which has the keys too (a lead's
    *  desk): only its options. */
   bare?: boolean;
+  /** One Tab stop for its options, and the arrows between them. Not in
+   *  Decisions, where the arrows move between its cards. */
+  roving?: boolean;
   /** The thread that asks, whose disk its options' pictures are on; else
    *  the one the reply it's in is from. */
   from?: string;
@@ -83,11 +87,10 @@ export function AskRow({
   const choose = (letter: string) => {
     if (live && pick !== letter) onPick(a.n, letter);
   };
-  // The arrows pick among the options, as in any radio group. Not in
-  // Decisions, where they move between its cards.
+  // The arrows pick among the options, as in any radio group.
   const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
-    if (!step || !live || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey || e.currentTarget.closest(".inbox-pane")) return;
+    if (!step || !live || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey || !roving) return;
     const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")];
     const next = (all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length;
     e.preventDefault();
@@ -109,6 +112,8 @@ export function AskRow({
           e.preventDefault();
           e.stopPropagation();
           choose(keyed.letter);
+          // From another option, Enter would then pick that one.
+          if (document.activeElement?.matches("[role=radio]")) e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")[a.options.indexOf(keyed)]?.focus();
           return;
         }
         if (!takesEnter || e.key !== "Enter" || e.target !== e.currentTarget || e.nativeEvent.isComposing) return;
@@ -153,6 +158,7 @@ export function AskRow({
                 className={`rd-pick${on ? (sent ? " is-on is-sent" : " is-on") : ""}${live && def === o.letter ? " is-default" : ""}`}
                 disabled={!live}
                 aria-checked={on}
+                tabIndex={roving && !(on || (i === 0 && !a.options.some((x) => x.letter === pick))) ? -1 : undefined}
                 title={sent && on ? "You answered this" : live && def === o.letter ? "The reply's pick" : undefined}
                 onClick={(e) => {
                   if (e.detail < 2) pressed.current = o.letter;
@@ -282,6 +288,9 @@ function OtherAnswer({ value, live, sent, onSet }: { value: string; live: boolea
           if (text.trim() !== value) onSet(text.trim() || value);
         }}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          // The same press would land in the box that gets the focus next.
+          if (e.key === "Enter" || e.key === "Escape") (e.preventDefault(), e.stopPropagation());
           if (e.key === "Enter") e.currentTarget.blur();
           else if (e.key === "Escape") {
             setText(value);

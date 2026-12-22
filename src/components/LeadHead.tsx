@@ -20,7 +20,7 @@ import { openLeadSettings } from "./LeadDialog";
 import { LeadWhere } from "./LeadWhere";
 import { useBlink } from "./useBlink";
 
-export function LeadHead({ lead, agent, status }: { lead: LeadEntry; agent: Agent; status: AvatarStatus }) {
+export function LeadHead({ lead, agent, status, stopped }: { lead: LeadEntry; agent: Agent; status: AvatarStatus; stopped?: boolean }) {
   const { usage } = useAppState();
   const projectId = lead.projectId;
   const card = useCards()[projectId ?? ""]?.lead;
@@ -37,6 +37,7 @@ export function LeadHead({ lead, agent, status }: { lead: LeadEntry; agent: Agen
           <span className="sr-only">, {avatarStatusLabel(status).toLowerCase()}</span>
         </h1>
         <p className="chat-meta">
+          {stopped && <b className="chat-stopped">Stopped · </b>}
           <LeadWhere lead={lead} />
           {lead.model ? ` · ${lead.model}` : ""} · {dollars(cost)} today
           {" · "}

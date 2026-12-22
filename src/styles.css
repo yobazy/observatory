@@ -7068,7 +7068,7 @@ button.pr-chip:focus-visible {
 .rd-opt > span {
   min-width: 0;
 }
-.rd-opt:hover:not(:disabled) {
+.rd-opt:hover:not(:disabled, .is-on) {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }

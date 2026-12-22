@@ -158,6 +158,8 @@ export interface QuickTargets {
   /** The machine the assistant lives on, while it can't be reached: a
    *  question waits rather than going to someone else. */
   away?: string | null;
+  /** That machine is only being connected to: the app has just opened. */
+  connecting?: boolean;
   /** The top lead runs too, and can be asked by name (the pet). */
   lead?: boolean;
   /** The assistant is on but hasn't come up yet: what it takes. */
@@ -252,7 +254,7 @@ export function routeOf(target: Target, t: QuickTargets): Route {
     const p = t.projects.find((x) => x.id === target.id);
     return p ? { to: "project", id: p.id, line: `Starts a task in ${p.name}.`, fellBack: false } : { to: "nowhere", line: "That project is gone. Pick another." };
   }
-  if (t.away) return { to: "nowhere", line: `${t.away} can't be reached, so the assistant can't answer. Pick a project to start a task instead.` };
+  if (t.away) return { to: "nowhere", line: t.connecting ? `Connecting to ${t.away}…` : `${t.away} can't be reached, so the assistant can't answer. Pick a project to start a task instead.` };
   if (t.assistant) return { to: "assistant", line: `Sends to ${t.assistant}.` };
   // It's on: a question waits for it rather than start a task.
   if (t.starting) return { to: "nowhere", line: `The assistant isn't up yet. ${t.starting}. Or pick a project to start a task.` };

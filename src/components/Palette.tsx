@@ -1,4 +1,5 @@
-import { assistantNow } from "../nebula/assistantHere";
+import { isAssistant } from "../nebula/assistant";
+import { assistantNow, assistantWhere } from "../nebula/assistantHere";
 import { openLeadChat } from "../nebula/leadCalls";
 import { topLeadAgent } from "../nebula/quickEntryBridge";
 import { archiveItem } from "../nebula/itemActions";
@@ -111,6 +112,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("home-pick", homeCard() ? "Move Home to another folder…" : "Set Home folder…", ctx.pickHome);
   const top = topLeadAgent();
   const helper = assistantNow(s);
+  if (assistantWhere(s).state === "off") act("assistant-on", "Turn on the assistant", () => openSettings({ tab: "Assistant", row: "assistant-home" }));
   if (helper) act("assistant", "Assistant: open its chat", () => openLeadChat(helper.agent.id));
   if (top) act("top-lead", "All projects: open the top lead's chat", () => openLeadChat(top.id));
   if (waiting.length) act("waiting", "Next task waiting on you", () => selectAgent(waiting[0]), "⌘J", `${waiting.length} waiting`);
@@ -234,7 +236,9 @@ function build(s: State, ctx: PaletteContext): Item[] {
       },
     });
   }
-  for (const item of itemsIn(s, agents)) items.push(taskItem(s, asOne(item), item.reviewers.filter((r) => r !== item.lead).map((r) => r.name)));
+  // The assistant's folder holds its chat, or one left from when it was on; never tasks.
+  const tasks = agents.filter((a) => !isAssistant(s.projects[s.worktrees[a.worktree_id]?.project_id ?? ""]));
+  for (const item of itemsIn(s, tasks)) items.push(taskItem(s, asOne(item), item.reviewers.filter((r) => r !== item.lead).map((r) => r.name)));
   // What the threads made: found once you type.
   items.push(...madeItems(s));
 

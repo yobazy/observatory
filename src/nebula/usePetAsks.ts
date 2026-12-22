@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { withoutActions } from "./leadActions";
 import { readLog } from "./leadCalls";
-import { answerTo, keepAsks, loadAsks, type Asked } from "./petAsks";
+import { answerTo, keepAsks, loadAsks, withAsk, type Asked } from "./petAsks";
 import { useAppState } from "./store";
 
 export function usePetAsks(onAnswer: (asked: Asked) => void) {
@@ -20,13 +20,15 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
   useEffect(() => {
     if (!waiting.length) return;
     let live = true;
-    const read = async () => {
+    const read = async (last = false) => {
       for (const id of new Set(waiting.map((a) => a.agentId))) {
         const agent = agents[id];
         // Mid-turn, or stopped at a prompt on the way: what it said so far isn't the answer.
         if (!agent || agent.status === "running" || agent.status === "needs_feedback") continue;
         const log = await readLog(agent).catch(() => null);
         if (!log || !live) continue;
+        // Its turn isn't over in the log: a line on the way ("Let me read…") isn't the answer, unless nothing more comes.
+        if (log.turnEndedAt === null && !last) continue;
         for (const a of waiting) {
           const answer = a.agentId === id ? withoutActions(answerTo(log.entries, a) ?? "").trim() : "";
           if (!answer) continue;
@@ -36,7 +38,7 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
       }
     };
     void read();
-    const again = [4_000, 20_000, 90_000].map((ms) => setTimeout(() => void read(), ms));
+    const again = [4_000, 20_000, 90_000].map((ms) => setTimeout(() => void read(ms > 10_000), ms));
     return () => {
       live = false;
       again.forEach(clearTimeout);
@@ -46,7 +48,7 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
 
   return {
     asks,
-    ask: useCallback((a: Asked) => setAsks((list) => [...list.filter((x) => !x.past && x.at !== a.at).slice(-2).map((x) => (x.answer ? { ...x, past: true } : x)), a]), []),
+    ask: useCallback((a: Asked) => setAsks((list) => withAsk(list, a)), []),
     drop: useCallback((at: number) => setAsks((list) => list.filter((a) => a.at !== at)), []),
     seeAll: useCallback(() => setAsks((list) => (list.some((a) => a.answer && !a.seen) ? list.map((a) => (a.answer ? { ...a, seen: true } : a)) : list)), []),
   };

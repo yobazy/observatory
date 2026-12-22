@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openDecisions } from '../src/nebula/openDecisions.ts';
-import { backLines, notLanded, openCount, pickBack, replyIn, saidShort, talkOf } from '../src/nebula/topTalk.ts';
+import { answersGiven, openDecisions, quoteOf } from '../src/nebula/openDecisions.ts';
+import { backLines, notLanded, openCount, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
 
 const S = 1_000_000;
 const NOW = (S + 100) * 1000;
@@ -66,7 +66,7 @@ test('picks on earlier replies are one each, and go as lines that name the reply
   const lines = backLines(b, open);
   assert.equal(lines, 'About your reply that starts "Two things.": 1 B\nAbout your reply that starts "Two things.": 2: decline');
   assert.equal(backLines(pickBack(b, 1, 2, 'decline'), open), 'About your reply that starts "Two things.": 1 B');
-  assert.equal(saidShort(`only EU\n${lines}`), 'only EU\n1 B · on “Two things.”\n2: decline · on “Two things.”');
+  assert.equal(saidShort(`only EU\n${lines}`), 'only EU\n1 B, 2: decline · on “Two things.”');
 });
 
 test('two replies that start the same are answered one at a time, and a note after an answer keeps it', () => {
@@ -89,4 +89,40 @@ test("a routine update is still the latest thing it said", () => {
   const e = log(['you', START], ['claude', ASK], ['you', '[observatory] leads: none running'], ['claude', 'Storefront merged its PR.']);
   assert.equal(replyIn(e).text, 'Storefront merged its PR.');
   assert.equal(openCount(e, none, NOW), 2);
+});
+
+test('answers as they are dictated close the decision, and words that only look like one do not', () => {
+  const said = (text, card = ASK) => answersGiven(log(['claude', card], ['you', text]))[0] ?? {};
+  const both = said('1 A, 2 A');
+  assert.deepEqual(Object.keys(both), ['1', '2']);
+  for (const text of ['1 a. 2 a.', 'ok 1 A, 2 A', 'one a and two a', '1. A\n2. A']) assert.deepEqual(said(text), both, text);
+  for (const text of ['1 A but only the EU', "1 a and tell me when it's done", '1. A', 'yes, 1 A']) assert.deepEqual(said(text), { 1: 'A' }, text);
+  for (const text of ['1 a day is fine', '3D printing', 'A new one', '1 Z but later']) assert.deepEqual(said(text), {}, text);
+  const single = 'Hi.\n\n**Needs you**\n1. Ship?  A Yes · B No';
+  for (const text of ['A', 'a.', 'ok, a', 'option A', 'A, but tomorrow']) assert.deepEqual(said(text, single), { 1: 'A' }, text);
+  assert.deepEqual(said('A new branch please', single), {});
+  assert.deepEqual(said('a bit later', single), {});
+});
+
+test('an answer to a list the lead gave since stays off the older card', () => {
+  for (const offer of ['Which one?\n\nA) Monthly\nB) Yearly', 'Say (A) monthly or (B) yearly.', '1. Monthly or yearly: A monthly, B yearly']) {
+    const e = log(['claude', ASK], ['you', 'what about billing?'], ['claude', offer], ['you', '1 B']);
+    assert.equal(openDecisions(e, -1).length, 1, offer);
+    assert.equal(answersGiven(e)[0]?.[1], undefined, offer);
+  }
+  const done = log(['claude', ASK], ['claude', 'Also.\n\n**Needs you**\n1. Paste the key into Settings'], ['you', '1: done']);
+  assert.equal(answersGiven(done)[0]?.[1], undefined);
+});
+
+test('a queued answer names its card, reads short, and comes apart again to be changed', () => {
+  const e = log(['claude', ASK]);
+  const quote = quoteOf(e, 0);
+  const line = backLines({ 0: { 1: 'A', 2: 'decline' } }, [{ entry: 0, quote, asks: [{ n: 1 }, { n: 2 }] }]);
+  // Another card came first: it isn't answered by it.
+  const after = [...e, { n: 1, kind: 'claude', text: 'Morning.\n\n**Needs you**\n1. Ship?  A Yes · B No', at: S + 1 }, { n: 2, kind: 'you', text: line, at: S + 2 }];
+  assert.deepEqual(answersGiven(after), { 0: { 1: 'A', 2: 'decline' } });
+  assert.equal(saidShort(line), `1 A, 2: decline · on “${quote}”`);
+  assert.deepEqual(takeLines(`only EU\n${line}`, new Map([[quote, 0]])), { back: { 0: { 1: 'A', 2: 'decline' } }, rest: 'only EU' });
+  assert.equal(takeLines(line, new Map()).rest, line);
+  assert.equal(openCount(withSends(e, [line], NOW * 1), none, NOW), 0);
 });

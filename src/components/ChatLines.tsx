@@ -4,7 +4,6 @@
 // it names (ThreadChips.tsx).
 import { startedIn } from "../nebula/assistant";
 import { useRef } from "react";
-import { readCard } from "../nebula/replycard";
 import type { LeadEntry } from "../nebula/leadChat";
 import { splitAsks, taskStep, withoutClose, type ChatItem, type ChatTask } from "../nebula/projectChat";
 import { setState, useAppState } from "../nebula/store";
@@ -21,6 +20,10 @@ export type ReplyBits = {
   live: boolean;
   sent: boolean;
   picks: Record<number, string>;
+  /** Those of a live card you've answered already. */
+  answered?: Record<number, string>;
+  /** Nothing of it waits on you any more: answered, asked again or put away. */
+  settled?: boolean;
   onPick: (n: number, letter: string) => void;
   /** Enter on what's picked, or a double click: send it. */
   onConfirm?: () => void;
@@ -72,14 +75,13 @@ export function ChatLine({
         );
       case "pet": {
         const { body, asks } = splitAsks(item.text);
-        // Every decision of it answered: it doesn't need you any more.
-        const settled = !!reply?.sent && Object.keys(reply.picks).length > 0 && readCard(item.text).asks.every((a) => !a.options.length || reply.picks[a.n] || reply.marks?.[a.n] === "superseded");
+        const { settled, ...bits } = reply ?? {};
         return (
           <div className="chat-said" ref={said}>
             {body && (
               <div className={`chat-say is-pet${first ? "" : " is-more"}${settled ? " is-settled" : ""}`} data-n={item.n}>
                 <SayAvatar lead={lead} first={first} />
-                {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} prose="chat-bubble chat-md" {...reply} />}
+                {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} prose="chat-bubble chat-md" {...(bits as Omit<ReplyBits, "settled">)} />}
                 <SaidAt at={item.at} />
               </div>
             )}

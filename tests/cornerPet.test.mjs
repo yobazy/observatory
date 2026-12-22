@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isQuestion, petLine, petMood, petRoute, saidLaunch } from '../src/nebula/cornerPet.ts';
-import { answerTo, picksFor, readAsks, talkingWith } from '../src/nebula/petAsks.ts';
+import { answerTo, picksFor, readAsks, talkingWith, withAsk } from '../src/nebula/petAsks.ts';
 
 const CODEX = [
   { slug: 'gpt-6.3-astra', efforts: ['low', 'medium', 'high', 'ultra'] },
@@ -97,11 +97,11 @@ test("with the assistant's machine out of reach a question goes nowhere, not to 
   assert.deepEqual(petRoute('what failed last night?', t, { to: 'lead' }), { to: 'lead', text: 'what failed last night?' });
 });
 
-test('with its last answer on show, what you say next is to the assistant, but not a task or an idea', () => {
+test('with its last answer on show, what you say next is to the assistant, unless it asks for a start', () => {
   const t = targets({ assistant: 'Assistant' });
   assert.equal(petRoute('the second one', t, null, [], 'assistant').to, 'assistant');
-  assert.equal(petRoute('fix the cart in storefront', t, null, [], 'assistant').to, 'project');
-  assert.equal(petRoute('what if it did both', t, null, [], 'assistant').to, 'idea');
+  assert.equal(petRoute('fix the cart in storefront', t, null, [], 'assistant').to, 'assistant');
+  assert.equal(petRoute('what if it did both', t, null, [], 'assistant').to, 'assistant');
   // Naming an agent is asking for a thread; and the top lead's own answer is answered to it.
   assert.equal(petRoute('use codex to fix the login bug', t, null, CODEX, 'assistant').to, 'idea');
   assert.equal(petRoute('the second one', { ...t, lead: true }, null, [], 'lead').to, 'lead');
@@ -168,4 +168,21 @@ test('the pet shows what matters most across the threads', () => {
   assert.deepEqual(petMood({ needs: [], done: [1, 2], working: [1] }), { mood: 'ready', count: 2 });
   assert.deepEqual(petMood({ needs: [], done: [], working: [1] }), { mood: 'working', count: 1 });
   assert.deepEqual(petMood({ needs: [], done: [], working: [] }), { mood: 'idle', count: 0 });
+});
+
+test("what you say back to an answer goes to who gave it, not to a new thread", () => {
+  const t = { projects: [{ id: 'sf', name: 'storefront', key: 1 }], assistant: 'Assistant', lead: true, fallback: 'sf' };
+  for (const text of ['what about the other one?', 'the one in storefront', 'yes, do it in storefront', 'only the storefront ones', '1 A, 2 B']) assert.equal(petRoute(text, t, null, [], 'assistant').to, 'assistant', text);
+  for (const [text, to] of [['in storefront, fix the login', 'project'], ['@storefront fix the login', 'project'], ['an idea: a tide clock', 'idea']]) assert.equal(petRoute(text, t, null, [], 'assistant').to, to, text);
+  // Its machine is away: it waits, rather than start something.
+  assert.equal(petRoute('1 A', { ...t, assistant: null, away: 'pc' }, null, [], 'assistant').to, 'away');
+  for (const text of ['so what should I do next', "please tell me what's ready", "hey what's the status of the login fix"]) assert.equal(petRoute(text, t, null).to, 'assistant', text);
+});
+
+test('asking again never drops a question still waiting', () => {
+  const a = (at, answer) => ({ agentId: 'x', text: `q${at}`, at, after: 0, ...(answer ? { answer, answeredAt: at } : {}) });
+  let list = [];
+  for (const x of [a(1), a(2, 'two'), a(3), a(4, 'four'), a(5)]) list = withAsk(list, x);
+  assert.deepEqual(list.map((x) => [x.at, !!x.past]), [[1, false], [3, false], [4, true], [5, false]]);
+  assert.equal(talkingWith([a(9)], 10), 'x');
 });

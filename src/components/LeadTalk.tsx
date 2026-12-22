@@ -12,6 +12,7 @@ import { isOpening } from "../nebula/chatAside";
 import { commandOf } from "../nebula/command";
 import { useSends } from "../nebula/talkSends";
 import { draftFor, withoutToken } from "../nebula/drafts";
+import { keptPicks } from "../nebula/keptPicks";
 import { holdLines } from "../nebula/leadBook";
 import { chatThread, markLeadSeen, noteReply, openLeadTerminal } from "../nebula/leadCalls";
 import type { LeadEntry } from "../nebula/leadChat";
@@ -23,12 +24,12 @@ import { chatItems, leadActivity, liveReply, readsScreen, runStarts, splitAsks }
 import { putAwayIn } from "../nebula/putAway";
 import { unqueue, type Queued } from "../nebula/queue";
 import { reducedMotion } from "../nebula/reducedMotion";
-import { answerText } from "../nebula/replycard";
-import { answersGiven } from "../nebula/openDecisions";
+import { answerText, typedAnswers } from "../nebula/replycard";
+import { answersGiven, quoteOf } from "../nebula/openDecisions";
 import { readerAnswer } from "../nebula/resolvedDecisions";
 import { recordResolved } from "../nebula/resolvedStore";
 import { flash, getState, useAppState } from "../nebula/store";
-import { backLines, notLanded, openCount, pickBack, replyIn, saidShort, standingIn, talkOf, type Back, type OnItsWay } from "../nebula/topTalk";
+import { backLines, notLanded, openCount, pickBack, replyIn, saidShort, standingIn, takeLines, talkOf, withSends, type Back, type OnItsWay } from "../nebula/topTalk";
 import type { Agent } from "../nebula/types";
 import { ChatLine, dayLabels, SayAvatar, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
@@ -43,7 +44,7 @@ import "./leadTalk.css";
 /** Each thread's sends one after another, in the order you made them. */
 const lines = new Map<string, Promise<unknown>>();
 /** Picks on earlier replies you haven't sent, kept while you look elsewhere. */
-const backs = new Map<string, Back>();
+const backs = keptPicks<Back>("observatory.picks.earlier", (b) => !Object.values(b).some((x) => Object.keys(x).length));
 function inOrder<T>(thread: string, go: () => Promise<T>): Promise<T> {
   const next = (lines.get(thread) ?? Promise.resolve()).then(go, go);
   lines.set(thread, next);
@@ -88,12 +89,23 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const talk = useMemo(() => talkOf(entries ?? []), [entries]);
   const dec = useDecisions(talk, thread, d.draft, d.setDraft, queue, false, true);
 
+  // What you sent, shown at once, until the log has it.
+  const [pending, setPending] = useSends(thread, agent.status !== "running" && !line?.length);
+  const sent = useMemo(() => notLanded(pending, entries), [pending, entries]);
+  useEffect(() => {
+    if (sent.length < pending.length) setPending(() => sent);
+  }, [sent, pending.length, setPending]);
+  const going = sent.filter((m) => !queue.some((q) => q.text === m.text));
+  const mine = [...going, ...queue].map((m) => m.text);
+
   // Opening the chat (or a reply landing while it's open) is seeing it.
   const reply = useMemo(() => {
     const last = replyIn(entries ?? []);
-    return last && { n: last.n, text: last.text, at: last.at, open: openCount(entries!, putAwayIn(thread)) };
+    // What's on its way has answered what it answers.
+    return last && { n: last.n, text: last.text, at: last.at, open: openCount(withSends(entries!, mine), putAwayIn(thread)) };
     // `undecided` moves when you put one away.
-  }, [entries, thread, dec.undecided]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries, thread, dec.undecided, mine.join("\n\n")]);
   useEffect(() => {
     if (t) noteReply(agent.id, reply);
   }, [t, reply, agent.id]);
@@ -102,19 +114,11 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reply?.n, reply?.at, agent.id]);
 
-  // What you sent, shown at once, until the log has it.
-  const [pending, setPending] = useSends(thread, agent.status !== "running" && !line?.length);
-  const sent = useMemo(() => notLanded(pending, entries), [pending, entries]);
-  useEffect(() => {
-    if (sent.length < pending.length) setPending(() => sent);
-  }, [sent, pending.length, setPending]);
-  const going = sent.filter((m) => !queue.some((q) => q.text === m.text));
   // What's on its way answers too: marked on its card, and not open any more.
   const given = useMemo(() => {
-    const mine = [...going, ...queue].map((m, i) => ({ n: lastN + 1 + i, kind: "you", text: m.text }));
-    return mine.length ? answersGiven([...talk, ...mine]) : dec.answered;
+    return mine.length ? answersGiven([...talk, ...mine.map((text, i) => ({ n: lastN + 1 + i, kind: "you", text }))]) : dec.answered;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [talk, dec.answered, queue, sent, lastN]);
+  }, [talk, dec.answered, mine.join("\n\n"), lastN]);
   const earlier = useMemo(
     () =>
       standingIn(dec.undecided, talk, putAwayIn(thread))
@@ -128,6 +132,15 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   if (t && !known.current) known.current = new Set(items.map((it) => it.key));
   const fresh = (key: string) => !!known.current && !known.current.has(key);
 
+  // Picked on earlier replies, on their cards or in the strip over the box; they go with what you say.
+  const [back, setBackNow] = useState<Back>(() => backs.get(thread) ?? {});
+  const setBack = (next: Back) => (backs.set(thread, next), setBackNow(next));
+  const pickEarlier = (entry: number, n: number, letter: string) => {
+    stayPut();
+    setBack(pickBack(back, entry, n, letter));
+    if (!document.activeElement?.matches(":focus-visible")) box.current?.focus({ preventScroll: true });
+  };
+
   const prompted = agent.status === "needs_feedback";
   // A click goes back to the box, where Enter sends it; the arrow keys stay on the choices.
   const onPick = (n: number, letter: string) => {
@@ -135,10 +148,15 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     dec.pick(n, letter);
     if (!document.activeElement?.matches(":focus-visible")) box.current?.focus({ preventScroll: true });
   };
+  const answeredNow = given[dec.latest] ?? {};
   const replyOf = (n: number): ReplyBits => {
     const marks = dec.revs.get(n);
-    if (n !== dec.latest) return { live: false, sent: true, picks: given[n] ?? {}, onPick, marks };
-    return { live: !dec.showQueued, sent: dec.showQueued, picks: dec.showQueued ? dec.queued.picks : dec.shown, onPick, onConfirm: () => void send(), thread: dec.latestThread, marks };
+    const answered = given[n] ?? {};
+    const onConfirm = () => void send();
+    if (n === dec.latest) return { live: true, sent: false, picks: dec.shown, answered, onPick, onConfirm, thread: dec.latestThread, marks };
+    // One before it still waits on you: answered on its own card, or in the strip over the box.
+    if (earlier.some((o) => o.entry === n)) return { live: true, sent: false, picks: back[n] ?? {}, answered, onPick: (k, letter) => pickEarlier(n, k, letter), onConfirm, marks };
+    return { live: false, sent: true, picks: answered, onPick, marks, settled: true };
   };
   // A question it passed on in words, until you say something.
   const asking = useMemo(() => {
@@ -189,6 +207,16 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     seen.observe(el);
     return () => (seen.disconnect(), clearTimeout(t));
   }, []);
+  // How tall the foot is, for the notices to rise over it.
+  const foot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = foot.current;
+    const app = el?.closest<HTMLElement>(".app");
+    if (!el || !app) return;
+    const seen = new ResizeObserver(() => app.style.setProperty("--talk-foot", `${el.offsetHeight}px`));
+    seen.observe(el);
+    return () => (seen.disconnect(), void app.style.removeProperty("--talk-foot"));
+  }, []);
   const toLatest = () => {
     const el = log.current;
     if (!el) return;
@@ -199,16 +227,21 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const showReply = useCallback((n: number) => log.current?.querySelector(`[data-n="${n}"]`)?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }), []);
   useEffect(() => box.current?.focus({ preventScroll: true }), [agent.id]);
 
-  // Picked on earlier replies in the strip over the box; they go with what you say.
-  const [back, setBackNow] = useState<Back>(() => backs.get(thread) ?? {});
-  const setBack = (next: Back) => (backs.set(thread, next), setBackNow(next));
   const behindIt = backLines(back, earlier);
   const drafted = [d.draft.trim(), behindIt].filter(Boolean).join("\n");
   const said = withPastes(answerText(dec.picks, drafted), pastes.list);
+  // Its turn may end on another card before this gets there: what waits says which one it answers.
+  const waitsForIt = agent.status === "running" || agent.status === "terminated" || state.link.state !== "connected" || queue.length > 0;
+  const named = () => {
+    const quote = waitsForIt && Object.keys(dec.shown).length ? quoteOf(talk, dec.latest) : null;
+    if (!quote || !dec.latestCard) return said;
+    const its = backLines({ [dec.latest]: dec.shown }, [{ entry: dec.latest, quote, asks: dec.latestCard.asks }]);
+    return withPastes([typedAnswers(dec.latestCard, d.draft).rest.trim(), its, behindIt].filter(Boolean).join("\n"), pastes.list);
+  };
   const blocked = gate.blocked;
   const busy = useRef(false);
   const send = async (given?: string) => {
-    const words = (given ?? said).trim();
+    const words = (given ?? named()).trim();
     if (!words || blocked || busy.current) return;
     // Something to ask first leaves what you were writing where it was.
     if (given) {
@@ -265,7 +298,12 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     if (!assistant) void holdLines(agent.id, lines);
     box.current?.focus();
     if (!edit) return flash("Removed your queued message", 8000, { label: "Undo", run: () => void inOrder(agent.id, () => sayToLead(agent, q.text)).catch(() => d.setDraft([draftFor(agent.id), q.text].filter((x) => x.trim()).join("\n"))) });
-    d.setDraft(d.draft.trim() ? `${q.text}\n\n${d.draft}` : q.text);
+    // Its answers go back to being picks, on their cards.
+    const { back: picked, rest } = takeLines(q.text, new Map([...earlier, ...(dec.latest >= 0 ? [{ entry: dec.latest, quote: quoteOf(talk, dec.latest) ?? "" }] : []), ...dec.undecided].map((o) => [o.quote, o.entry])));
+    const { [dec.latest]: here, ...before } = picked;
+    if (here) dec.tap({ ...dec.picks, ...here });
+    if (Object.keys(before).length) setBack({ ...back, ...before });
+    d.setDraft([rest, d.draft].filter((x) => x.trim()).join("\n\n"));
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>, picking: boolean) => {
@@ -275,6 +313,10 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       e.stopPropagation();
       if (pastes.peek) pastes.closePeek();
       else (dec.setTapped(NO_TAPS), setBack({}), setAnsweringQ(null));
+    } else if (e.key === "ArrowUp" && !d.draft && !e.shiftKey && !e.metaKey && !e.altKey) {
+      // Up to the newest decision, whose arrows and letters pick.
+      const first = [...(log.current?.querySelectorAll<HTMLElement>(`[data-n="${dec.latest >= 0 ? dec.latest : earlier[earlier.length - 1]?.entry}"] .rd-pick:not(:disabled)`) ?? [])].find((x) => x.tabIndex === 0);
+      if (first) (e.preventDefault(), first.focus());
     } else if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
       e.preventDefault();
       if (!e.repeat) void send();
@@ -283,7 +325,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
 
   const days = dayLabels(items);
   const starts = useMemo(() => runStarts(items), [items]);
-  const unpicked = dec.showQueued ? 0 : (dec.latestCard?.asks.filter((a) => a.options.length && !(dec.shown as Record<number, string>)[a.n]).length ?? 0);
+  const unpicked = dec.latestCard?.asks.filter((a) => a.options.length && !(dec.shown as Record<number, string>)[a.n] && !answeredNow[a.n]).length ?? 0;
   // The live card, once later lines have pushed it up.
   const above = unpicked > 0 && !(lastItem?.kind === "pet" && lastItem.n === dec.latest);
   const waits = activity === "prompt" || unpicked > 0 || asking >= 0 || earlier.length > 0;
@@ -303,7 +345,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
 
   return (
     <section className="chat talk" style={tintVars(lead.pet)} aria-label={assistant ? "Chat with the assistant" : "Chat with every project's top lead"}>
-      <LeadHead lead={lead} agent={agent} status={status} />
+      <LeadHead lead={lead} agent={agent} status={status} stopped={stopped} />
       <div
         className="chat-log"
         ref={log}
@@ -367,13 +409,13 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           ))}
           <LeadPrompt lead={lead} agent={agent} ask={screenAsk} waits={activity === "prompt"} />
           {working && <Typing lead={lead} first={!lastIsPet} since={agent.status === "running" ? agent.status_changed_at : null} />}
-          {queue.map((q) => (
+          {queue.map((q, i) => (
             <div key={q.id} className="chat-say is-me is-queued">
               <div className="chat-bubble">
                 <SentBody text={saidShort(q.text)} from={agent.id} />
               </div>
               <p className="talk-queued" role="status">
-                {q.sending ? "Sending…" : sendsWhen}
+                {q.sending ? "Sending…" : i === queue.length - 1 ? (queue.length > 1 ? sendsWhen.replace("It sends", "They send").replace("It goes", "They go") : sendsWhen) : null}
                 {!q.sending && (
                   <>
                     <button type="button" className="link-btn" onClick={() => takeBack(q, true)}>
@@ -396,7 +438,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           </div>
         )}
       </div>
-      <div className="talk-foot">
+      <div className="talk-foot" ref={foot}>
         {gate.lost ? (
           <OfflineCard {...gate.lost} />
         ) : (
@@ -424,11 +466,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
             open={earlier}
             onShow={showReply}
             picked={(u) => back[u.entry] ?? {}}
-            onAnswer={(u, n, letter) => {
-              stayPut();
-              setBack(pickBack(back, u.entry, n, letter));
-              box.current?.focus({ preventScroll: true });
-            }}
+            onAnswer={(u, n, letter) => (pickEarlier(u.entry, n, letter), box.current?.focus({ preventScroll: true }))}
             onDismiss={(u) => {
               dec.dismiss(u);
               box.current?.focus({ preventScroll: true });
@@ -462,7 +500,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
             <StopButton agent={agent} />
           ) : (
             <button type="submit" className="btn chat-send" disabled={!said || !!blocked} title={blocked ?? "↵ sends, ⇧↵ starts a new line"}>
-              {agent.status === "running" || down ? "Queue" : "Send"}
+              {agent.status === "running" || down || stopped ? "Queue" : "Send"}
             </button>
           )}
         </form>

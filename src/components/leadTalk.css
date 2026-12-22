@@ -262,8 +262,20 @@
   display: none;
 }
 /* What it says goes over the foot, not over the box you're typing in. */
-body:has(.talk-foot) .notices {
-  bottom: 120px;
+.app:has(.talk-foot) .notices {
+  bottom: calc(var(--talk-foot, 80px) + 10px);
+}
+.app.has-status-bar:has(.talk-foot) .notices {
+  bottom: calc(var(--talk-foot, 80px) + 38px);
+}
+/* One width, so the box doesn't move as Stop and Send change places. */
+.talk .chat-compose > :is(.chat-send, .rd-stop) {
+  box-sizing: border-box;
+  min-width: 68px;
+}
+.chat-stopped {
+  color: var(--st-waiting);
+  font-weight: 500;
 }
 .chat-row .chat-row-sub {
   color: color-mix(in srgb, var(--text) 64%, transparent);

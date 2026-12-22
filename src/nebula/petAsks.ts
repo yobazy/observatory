@@ -8,6 +8,8 @@ import { replyQuote } from "./replycard.ts";
 
 export interface Asked {
   agentId: string;
+  /** The machine it runs on, by this app's name for it: until that's back its thread isn't here to see. */
+  machine?: string | null;
   text: string;
   /** When, in ms. */
   at: number;
@@ -34,9 +36,18 @@ const KNOWN_BY = 4_000;
 /** How long after an answer what you type is still to who gave it. */
 const TALK_MS = 10 * 60_000;
 
-/** Who you're talking with: the thread whose answer came last, just now. */
+/** Who you're talking with: the thread asked last, while it hasn't answered
+ *  or only just has. */
 export const talkingWith = (asks: readonly Asked[], now = Date.now()): string | null =>
-  asks.filter((a) => a.answer && !a.past && now - (a.answeredAt ?? 0) < TALK_MS).pop()?.agentId ?? null;
+  asks.filter((a) => !a.past && (!a.answer || now - (a.answeredAt ?? 0) < TALK_MS)).pop()?.agentId ?? null;
+
+/** The asks with a new one: the last answer stays in view, dimmed, until the
+ *  new one lands, and one still waiting is never dropped for it. */
+export function withAsk(asks: readonly Asked[], a: Asked): Asked[] {
+  const kept = asks.filter((x) => !x.past && x.at !== a.at);
+  const last = kept.filter((x) => x.answer).pop();
+  return [...kept.filter((x) => !x.answer || x === last).map((x) => (x.answer ? { ...x, past: true } : x)), a];
+}
 
 /** Your picks on `asked`'s answer, as its thread should read them: plain while
  *  that's the last thing said there, else naming the reply, so they can't

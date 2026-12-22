@@ -5,7 +5,7 @@
 import { checkedCommand, isVerdict } from "./leadChecks.ts";
 import { withoutActions } from "./leadActions.ts";
 import { isOpening, threadQuestion } from "./chatAside.ts";
-import { answerText, readCard, type Ask } from "./replycard.ts";
+import { answersSaid, answerText, readCard, type Ask } from "./replycard.ts";
 import { openDecisions } from "./openDecisions.ts";
 import { splitAsks } from "./projectChat.ts";
 import { splitHeld } from "./leadWake.ts";
@@ -91,8 +91,42 @@ export const backLines = (back: Back, open: readonly Open[]): string =>
     .flatMap((o) => o.asks.flatMap((a) => (back[o.entry]?.[a.n] ? [`About your reply that starts "${o.quote}": ${answerText({ [a.n]: back[o.entry][a.n] }, "")}`] : [])))
     .join("\n");
 
-/** A message of yours as the chat shows it: those lines said short. */
-export const saidShort = (text: string): string => text.replace(/^About your reply that starts "(.+)": ([^\n]+)$/gm, (_, quote: string, said: string) => `${said} · on “${quote}”`);
+const NAMED = /^About your reply that starts "(.+)": ([^\n]+)$/;
+
+/** A message of yours as the chat shows it: those lines said short, the ones
+ *  about one reply together. */
+export function saidShort(text: string): string {
+  const out: string[] = [];
+  let last = "";
+  for (const line of text.split("\n")) {
+    const m = NAMED.exec(line);
+    if (m && m[1] === last) out.push(out.pop()!.replace(` · on “${last}”`, `, ${m[2]} · on “${last}”`));
+    else out.push(m ? `${m[2]} · on “${m[1]}”` : line);
+    last = m?.[1] ?? "";
+  }
+  return out.join("\n");
+}
+
+/** A message of yours taken apart to change it: its answers to the replies
+ *  still up (`at`: each one's entry by its quote), and the rest. */
+export function takeLines(text: string, at: ReadonlyMap<string, number>): { back: Back; rest: string } {
+  const back: Record<number, Record<number, string>> = {};
+  const rest = text.split("\n").filter((line) => {
+    const m = NAMED.exec(line);
+    const n = m ? at.get(m[1]) : undefined;
+    const said = m && n !== undefined ? answersSaid(m[2]) : {};
+    if (n === undefined || !Object.keys(said).length) return true;
+    back[n] = { ...back[n], ...said };
+    return false;
+  });
+  return { back, rest: rest.join("\n").trim() };
+}
+
+/** The log with what you've sent that it doesn't have yet, so its decisions count as answered. */
+export function withSends<T extends Said>(entries: readonly T[], texts: readonly string[], now = Date.now()): (T | Said)[] {
+  const n = entries[entries.length - 1]?.n ?? 0;
+  return texts.length ? [...entries, ...texts.map((text, i) => ({ n: n + 1 + i, kind: "you", text, at: Math.floor(now / 1000) }))] : [...entries];
+}
 
 /** What you sent, until the log has it: your words, the last entry when they
  *  went, and when (ms). */

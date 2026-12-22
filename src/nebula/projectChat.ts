@@ -381,16 +381,22 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
   return out;
 }
 
+/** Marks a list's item while its lines are read. */
+const ITEM = "\u0001";
+
 /** The chat row's one line: the lead's latest reply, its action lines and
  *  Markdown marks taken off, at most `max` characters. */
 export function chatPreview(reply: string | null | undefined, max = 120): string {
   if (!reply) return "";
   const lines = splitAsks(withoutActions(reply)).body
     .split("\n")
-    .map(plainLine)
+    .map((l) => (/^\s*(?:[-*•]|\d+[.)])\s/.test(l) ? `${ITEM}${plainLine(l).replace(/^(?:[-*•]|\d+[.)])\s+/, "")}` : plainLine(l)))
     .filter((l) => l && !/^(```|~~~)/.test(l) && !NOTED.test(l));
   // "Three threads need you:" says nothing without the line under it.
-  const first = lines[0]?.endsWith(":") && lines[1] ? `${lines[0]} ${lines[1]}` : lines[0];
+  const more = lines[0]?.endsWith(":") && lines[1]?.startsWith(ITEM) ? lines.slice(1).findIndex((l) => !l.startsWith(ITEM)) : 0;
+  const listed = more < 0 ? lines.length - 1 : more;
+  const said = lines[0]?.endsWith(":") && lines[1] ? `${lines[0]} ${lines[1]}${listed > 1 ? `, and ${listed - 1} more` : ""}` : lines[0];
+  const first = said?.replaceAll(ITEM, "");
   if (!first) return "";
   return first.length <= max ? first : `${first.slice(0, max - 1).trimEnd()}…`;
 }

@@ -100,6 +100,7 @@ export function CardReply({
   live,
   sent,
   picks,
+  answered,
   onPick,
   onConfirm,
   onClose,
@@ -121,6 +122,8 @@ export function CardReply({
   /** The picks are what you answered with, not taps waiting to be sent. */
   sent: boolean;
   picks: Record<number, string>;
+  /** Decisions of a live card you've answered already: the rest stay open. */
+  answered?: Record<number, string>;
   onPick: (n: number, letter: string) => void;
   /** Sends the picks: Confirm, and a double-click or Enter on a picked option. */
   onConfirm?: () => void;
@@ -172,9 +175,10 @@ export function CardReply({
                 ask={a}
                 def={defaults[a.n]}
                 changed={!!changed?.includes(a.n)}
-                live={live}
-                sent={sent}
-                pick={picks[a.n] ?? ""}
+                live={live && !answered?.[a.n]}
+                sent={sent || !!answered?.[a.n]}
+                roving={!compact}
+                pick={answered?.[a.n] ?? picks[a.n] ?? ""}
                 onPick={onPick}
                 onConfirm={onConfirm}
                 from={from}
@@ -183,7 +187,7 @@ export function CardReply({
           )}
           {card.asksNote && <Md text={markReasons(card.asksNote)} />}
           {/* One Confirm for the card, off until something's picked. Decisions has its Send for it. */}
-          {onConfirm && live && !sent && !compact && card.asks.some((a) => !a.superseded && a.options.length > 0) && (
+          {onConfirm && live && !sent && !compact && card.asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]) && (
             <div className="rd-confirm-row">
               <button
                 className="btn btn-primary btn-sm rd-confirm"
@@ -282,6 +286,8 @@ export function Reply(props: {
   live: boolean;
   sent: boolean;
   picks: Record<number, string>;
+  /** Decisions of a live card you've answered already: the rest stay open. */
+  answered?: Record<number, string>;
   onPick: (n: number, letter: string) => void;
   onConfirm?: () => void;
   onClose?: () => void;

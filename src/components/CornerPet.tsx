@@ -12,20 +12,23 @@ import { answerThread, codexModels, petSend } from "../nebula/cornerPetSend";
 import { onPetMood } from "../nebula/delight";
 import { readSettings } from "../nebula/client";
 import { defaultKind, enabledKinds, KIND_LABEL } from "../nebula/harnesses";
+import { restartAssistant } from "../nebula/assistantSync";
 import { retryHub } from "../nebula/hubs";
 import { modelWord } from "../nebula/inspectorThread";
 import { readLog } from "../nebula/leadCalls";
-import { petOf } from "../nebula/leadChat";
+import { ASSISTANT_PET, petOf } from "../nebula/leadChat";
 import { boardNow, openThread } from "../nebula/miniBoardBridge";
 import type { BoardCard, Lane } from "../nebula/miniBoard";
 import { picksFor, talkingWith, type Asked } from "../nebula/petAsks";
 import { chatPreview } from "../nebula/projectChat";
 import { assistantAgent, quickTargets, TOP_LEAD, topLeadAgent, type QuickApp } from "../nebula/quickEntryBridge";
+import { onlyAnswers } from "../nebula/replycard";
 import { useReducedMotion } from "../nebula/reducedMotion";
 import type { Picked } from "../nebula/startModel";
 import { openSettings, useAppState } from "../nebula/store";
 import type { Agent, AgentKind } from "../nebula/types";
 import { usePetAsks } from "../nebula/usePetAsks";
+import { LeadAvatar } from "./LeadAvatar";
 import { paletteOf, PixelSprite } from "./Pet";
 import { PetTalk } from "./PetTalk";
 import { QuickAnswer } from "./QuickAnswer";
@@ -62,6 +65,8 @@ const keep = (key: string, value: string) => {
   }
 };
 
+/** Its lanes, in the line they fold to. */
+const FOLDED: Record<Lane, string> = { needs: "need you", done: "ready", working: "working" };
 const LANES: { id: Lane; label: string }[] = [
   { id: "needs", label: "Needs you" },
   { id: "done", label: "Ready" },
@@ -136,9 +141,12 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
   const board = useMemo(() => boardNow(), [state.agents, state.worktrees, state.projects]);
   const targets = useMemo(() => quickTargets(), [state.agents, state.worktrees, state.projects, state.prefs, state.hubs, state.selectedProject]);
   // Just after an answer, what you say next is to who gave it.
-  const from = talkingWith(asks);
-  const talking = !from ? null : from === topLeadAgent()?.id ? "lead" : targets.assistant ? "assistant" : null;
   const [text, setText] = useState(() => kept(DRAFT_KEY));
+  // "1 A, 2 B" answers what's up here, however long ago that came.
+  const last = asks.filter((a) => a.answer && !a.past).pop();
+  const answering = last && onlyAnswers(text) ? last : null;
+  const from = answering?.agentId ?? talkingWith(asks);
+  const talking = !from ? null : from === state.prefs.topLead?.agentId ? "lead" : "assistant";
   const [target, setTarget] = useState<PetTarget | null>(null);
   const [byHand, setByHand] = useState<(Picked & { kind: AgentKind }) | null>(null);
   const [settings, setSettings] = useState<Record<string, unknown>>({});
@@ -186,7 +194,8 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
   };
 
   // `on`: picks on an answer here, for the thread that gave it.
-  const send = async (on?: { asked: Asked; picks: string; about: string }) => {
+  const send = async (picked?: { asked: Asked; picks: string; about: string }) => {
+    const on = picked ?? (answering && (route.to === "assistant" || route.to === "lead") ? { asked: answering, picks: text.trim(), about: text.trim() } : undefined);
     const to = route;
     if (busy || (!on && (to.to === "nothing" || to.to === "away" || to.to === "nobody"))) return;
     setBusy(true);
@@ -195,12 +204,12 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
     const who = on ? (state.agents[on.asked.agentId] ?? null) : to.to === "assistant" ? answers?.agent : to.to === "lead" ? topLeadAgent() : null;
     const log = who ? await readLog(who).catch(() => null) : null;
     const words = on ? picksFor(log?.entries ?? [], on.asked, on.picks) : text.trim();
-    const asked = who ? { agentId: who.id, text: words, at: Date.now(), after: log?.entries[log.entries.length - 1]?.n ?? -1, ...(on ? { about: on.about } : {}) } : null;
+    const asked = who ? { agentId: who.id, machine: state.machineOf[who.id] ?? null, text: words, at: Date.now(), after: log?.entries[log.entries.length - 1]?.n ?? -1, ...(on ? { about: on.about } : {}) } : null;
     const r = on ? await answerThread(on.asked.agentId, words) : await petSend(to, words, launch as SaidLaunch | undefined, app);
     setBusy(false);
     if (r.ok) {
       if (asked) onAsk(asked);
-      if (!on) type("");
+      if (!picked) type("");
       setTarget(null);
       setByHand(null);
     }
@@ -225,6 +234,9 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
     ...(targets.lead && targets.assistant !== TOP_LEAD ? [{ label: "Top lead", to: { to: "lead" as const }, on: route.to === "lead" }] : []),
   ];
   const empty = LANES.every((l) => !board[l.id].length);
+  const [unfolded, setUnfolded] = useState(false);
+  const folded = asks.length > 0 && !empty && !unfolded;
+  const stopped = route.to === "assistant" && answers?.agent.status === "terminated" ? answers.agent : null;
   const open = (id: string) => {
     onClose();
     openThread(id);
@@ -232,7 +244,14 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
 
   return (
     <section className="cpet-pop" ref={pop} role="dialog" aria-label="Your pet">
-      <div className={`cpet-list${asks.length ? " is-short" : ""}`}>
+      {/* An answer has the room: the threads fold to a line. */}
+      {folded ? (
+        <button type="button" className="cpet-folded" onClick={() => setUnfolded(true)}>
+          <span>{LANES.flatMap((l) => (board[l.id].length ? [`${board[l.id].length} ${FOLDED[l.id]}`] : [])).join(" · ")}</span>
+          Show
+        </button>
+      ) : (
+      <div className="cpet-list">
         {empty && <p className="cpet-none">Nothing needs you, and nothing is running.</p>}
         {LANES.map((l) =>
           board[l.id].length ? (
@@ -242,13 +261,14 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
               </h3>
               <ul>
                 {board[l.id].map((c, i) => (
-                  <ThreadRow key={c.id} card={c} lane={l.id} agent={state.agents[c.id]} answerHere={!asks.length && l.id === "needs" && i < ANSWERED_HERE} onOpen={() => open(c.id)} />
+                  <ThreadRow key={c.id} card={c} lane={l.id} agent={state.agents[c.id]} answerHere={l.id === "needs" && i < ANSWERED_HERE} onOpen={() => open(c.id)} />
                 ))}
               </ul>
             </div>
           ) : null,
         )}
       </div>
+      )}
       {asks.length > 0 && (
         <div className="cpet-talks">
           {asks.map((a) => (
@@ -283,8 +303,9 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
         </div>
         <div className="cpet-foot">
           <span className="cpet-line" id="cpet-line" role="status">
-            {busy ? (route.to === "assistant" || route.to === "lead" ? "Sending…" : "Starting…") : petLine(route, targets)}
-            {route.to === "assistant" && answers ? ` · ${runsOn(answers.agent)}` : ""}
+            {(route.to === "assistant" || route.to === "lead") && <LeadAvatar pet={route.to === "lead" || targets.assistant === TOP_LEAD ? petOf(state.prefs.topLead, null) : ASSISTANT_PET} size={16} />}
+            {busy ? (route.to === "assistant" || route.to === "lead" ? "Sending…" : "Starting…") : stopped ? "Stopped. Your question waits until it restarts" : petLine(route, targets)}
+            {route.to === "assistant" && answers && !stopped ? ` · ${runsOn(answers.agent)}` : ""}
           </span>
           {starts && (
             <span className="cpet-runs">
@@ -297,6 +318,11 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
               </select>
               <StartModel kind={kind} settings={settings} picked={launch ?? {}} onPick={(p) => setByHand({ ...p, kind })} disabled={busy} />
             </span>
+          )}
+          {stopped && (
+            <button type="button" className="btn" onClick={() => void restartAssistant(stopped.id)}>
+              Restart
+            </button>
           )}
           {(route.to === "nobody" || route.to === "away") && (
             <button type="button" className="btn" onClick={() => (route.to === "away" ? retryHub(route.machine) : (onClose(), openSettings({ tab: "Assistant", row: "assistant-home" })))}>

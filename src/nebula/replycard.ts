@@ -404,13 +404,42 @@ export function answersSaid(text: string): Record<number, string> {
 
 const SPOKEN = ["one", "two", "three", "four", "five", "six"];
 
+/** "Ok, 1 A": said before the answers, and no part of them. */
+const OPENER = /^\s*(?:(?:ok|okay|yes|yeah|yep|sure|alright|so|um|uh)\b[,.!]?\s+){0,3}/i;
+
+/** What goes on after one answer: "1 A but only the EU". */
+const GOES_ON = "but|and|with|only|just|for|then|please|because|since|if|when|unless|except|though|as|so";
+
+/** One answer said on its own way, when the card offers it: with words
+ *  after it ("1 A but only the EU"), or, on a card that asks one thing, by
+ *  its letter ("A", "b, but tomorrow"). Not "1 a day", nor "A new one". */
+function loneAnswer(asks: readonly Ask[], text: string): { picks: Record<number, string>; rest: string } | null {
+  const said = text.slice(OPENER.exec(text)?.[0].length ?? 0);
+  const choices = asks.filter((a) => a.options.length);
+  const numbered = new RegExp(`^(\\d+|${SPOKEN.join("|")})[ \\t]*(?:[:.)][ \\t]*)?([A-Za-z])\\s+(?=(${GOES_ON})\\b|[-–—]|\\S)`, "i").exec(said);
+  const bare = numbered || choices.length !== 1 ? null : new RegExp(`^(?:option\\s+)?([A-Za-z])(?:\\s*[.!]?\\s*$|\\s*[,;:]\\s+|\\s+(?=(?:${GOES_ON})\\b|[-–—]\\s))`, "i").exec(said);
+  // A small "a" before any other word is the article.
+  if (numbered && !numbered[3] && !/^[-–—]/.test(said.slice(numbered[0].length)) && !(/[A-Z]/.test(numbered[2]) && /\d\s|[:.)]/.test(numbered[0]))) return null;
+  const m = numbered ?? bare;
+  if (!m) return null;
+  const n = numbered ? Number(m[1]) || SPOKEN.indexOf(m[1].toLowerCase()) + 1 : choices[0].n;
+  const letter = m[numbered ? 2 : 1].toUpperCase();
+  return choices.some((a) => a.n === n && a.options.some((o) => o.letter === letter)) ? { picks: { [n]: letter }, rest: said.slice(m[0].length).trim() } : null;
+}
+
+/** Every answer a message gives to a card's decisions. */
+export function answersTo(asks: readonly Ask[], text: string): Record<number, string> {
+  const said = answersSaid(text);
+  return Object.keys(said).length ? said : (loneAnswer(asks, text)?.picks ?? {});
+}
+
 /** The answers a message opens with and what it says after them. */
 function leadingAnswers(text: string): { picks: Record<number, string>; rest: string } {
   // "1 A, 2 B", and the ways dictation writes it: "1a 2b", "1: A and 2: B", "one a, two b".
   // Read one pair at a time, so a long message can't make it backtrack.
-  const pair = /\s*(?:[,;]\s*)?(?:and\s+)?(\d+|one|two|three|four|five|six)[ \t]*(?::[ \t]*)?([a-z])(?![a-z]|\.[a-z])/iy;
+  const pair = /\s*(?:[,;.]\s*)?(?:and\s+)?(\d+|one|two|three|four|five|six)[ \t]*(?:[:.)][ \t]*)?([a-z])(?![a-z]|\.[a-z])/iy;
   const out: Record<number, string> = {};
-  let at = 0;
+  let at = OPENER.exec(text)?.[0].length ?? 0;
   let count = 0;
   for (let m: RegExpExecArray | null; ((pair.lastIndex = at), (m = pair.exec(text))); at = pair.lastIndex, count++)
     out[Number(m[1]) || SPOKEN.indexOf(m[1].toLowerCase()) + 1] = m[2].toUpperCase();
@@ -426,7 +455,8 @@ function leadingAnswers(text: string): { picks: Record<number, string>; rest: st
  *  taps on the card they answer, with the rest of what you said. Only
  *  answers the card offers count; anything else leaves the text alone. */
 export function typedAnswers(card: Card | null, text: string): { picks: Record<number, string>; rest: string } {
-  const got = card?.asks.length ? leadingAnswers(text) : { picks: {}, rest: text };
+  let got: { picks: Record<number, string>; rest: string } = card?.asks.length ? leadingAnswers(text) : { picks: {}, rest: text };
+  if (card && !Object.keys(got.picks).length) got = loneAnswer(card.asks, text) ?? got;
   const known = Object.entries(got.picks).every(([n, l]) => card!.asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l)));
   return Object.keys(got.picks).length && known ? got : { picks: {}, rest: text };
 }

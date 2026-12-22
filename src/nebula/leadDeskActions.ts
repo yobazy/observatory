@@ -57,8 +57,11 @@ export async function askPlainly(agent: Agent, q: DeskQuestion) {
   }
 }
 
+/** "/model opus" or "! git status": the CLI takes the line as it is, so nothing goes along with it. */
+const COMMAND = /^(?:\/[\w:-]+(?:\s|$)|!)/;
+
 /** Your own words to a lead, with what was held for it. */
 export async function sayToLead(agent: Agent, words: string, turnEndedAt?: number | null): Promise<"sent" | "queued"> {
   const say = (held: string[]) => enqueue(getState().agents[agent.id] ?? agent, withHeld(words, held), { stay: true, turnEndedAt });
-  return hasRecord(agent.id) ? withHeldLines(agent.id, say) : say([]);
+  return hasRecord(agent.id) && !COMMAND.test(words) ? withHeldLines(agent.id, say) : say([]);
 }

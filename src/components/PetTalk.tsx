@@ -10,6 +10,7 @@ import { withoutClose } from "../nebula/projectChat";
 import { answerText, readCard } from "../nebula/replycard";
 import { useAppState } from "../nebula/store";
 import { restartAssistant } from "../nebula/assistantSync";
+import { isConnecting } from "../nebula/reach";
 import { LeadAvatar } from "./LeadAvatar";
 import { Md } from "./reader";
 
@@ -27,7 +28,8 @@ interface Props {
 export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) {
   const { agents, hubs, machineOf, queue, prefs } = useAppState();
   const agent = agents[asked.agentId];
-  const machine = machineOf[asked.agentId];
+  // Its thread is only here to see once its machine has been reached.
+  const machine = machineOf[asked.agentId] ?? asked.machine;
   const name = lead ? "The top lead" : "The assistant";
   const card = useMemo(() => (asked.answer ? readCard(asked.answer) : null), [asked.answer]);
   const choices = card?.asks.filter((a) => a.options.length) ?? [];
@@ -43,7 +45,9 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
   const away = machine && hubs[machine]?.state !== "connected" ? machine : null;
   const gone = !away && (!agent || agent.archived);
   const wait = away
-    ? `${away} can't be reached. The answer shows here when it's back.`
+    ? isConnecting(hubs[away])
+      ? `Connecting to ${away}…`
+      : `${away} can't be reached. The answer shows here when it's back.`
     : !agent || agent.archived
       ? `${name} stopped before it answered.`
       : agent.status === "terminated" || agent.status === "disconnected"
@@ -64,7 +68,7 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
     if (choices.length === 1) return go({ [n]: letter });
     setPicks((p) => ({ ...p, [n]: p[n] === letter ? "" : letter }));
   };
-  const picked = answerText(picks, "");
+  const picked = live.length ? answerText(picks, "") : "";
   const title = asked.about ?? asked.text;
   return (
     <section className={`cpet-talk${asked.past ? " is-past" : ""}`} aria-label={`You asked ${name.toLowerCase()}: ${title}`}>
@@ -108,7 +112,7 @@ export function PetTalk({ asked, lead, busy, onAnswer, onOpen, onDrop }: Props) 
           ))}
         </div>
       ))}
-      {live.length > 0 && (away || gone) && <p className="cpet-wait">{away ? `${away} can't be reached, so these wait until it's back.` : `${name} stopped, so these can't be answered here.`}</p>}
+      {live.length > 0 && (away || gone) && <p className="cpet-wait">{away ? (isConnecting(hubs[away]) ? `Connecting to ${away}…` : `${away} can't be reached, so these wait until it's back.`) : `${name} stopped, so these can't be answered here.`}</p>}
       {picked && (
         <div className="cpet-choices">
           <button type="button" className="btn btn-sm btn-primary" disabled={busy || !!away || gone} onClick={() => go(picks)}>

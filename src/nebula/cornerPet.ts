@@ -124,11 +124,15 @@ const TO_ASSISTANT = /^(?:hey\s+|please\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)
 const TO_LEAD = /^(?:hey\s+|please\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?(?:top\s+lead\b|all[\s-]projects\b|lead(?=\s+(?:to|what|how|if|why|about|that|when)\b|[\s.,:]*$))/i;
 /** Work asked for as a question: "can you fix the login in storefront". */
 const REQUEST = /^(?:can|could|would|will) you\b(?!\s+(?:please\s+)?(?:tell|say|show|explain|check|remind|list|summari[sz]e)\b)/i;
+/** What a sentence opens with before it gets to it: "so what should I do next". */
+const OPENER = /^(?:(?:hey|hi|so|ok|okay|and|um|uh|well|also|please)\b[\s,]*)+/i;
+/** Said while you're talking with someone, this is still a new idea. */
+const NEW_IDEA = /^(?:(?:an?|new|another)\s+)*idea\b/i;
 const IDEA = /^(what if|how about|what about|(an?\s+)?idea\b)/i;
 
 /** Words asking something, which the assistant answers; "what if…" is an idea. */
 export const isQuestion = (text: string) => {
-  const t = text.trim();
+  const t = text.trim().replace(OPENER, "");
   return !IDEA.test(t) && (QUESTION.test(t) || TO_ASSISTANT.test(t) || /\?["')\]]*$/.test(t));
 };
 
@@ -155,8 +159,9 @@ function inProject(text: string, projects: QuickTargets["projects"], lead = fals
 
 /** Where `text` goes. A target picked by hand wins; else a command ⌘K would
  *  run, else a project it names, else a question to the assistant when one
- *  runs, else it's a new idea. `talking`: who just answered here, so what
- *  you say next is to them, unless it names an agent to do it. */
+ *  runs, else it's a new idea. `talking`: who you're talking with here, so
+ *  what you say next is to them, unless it asks for a start: it names an
+ *  agent, opens with a project ("in storefront, …"), or is "an idea". */
 export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null, codex: readonly CodexModel[] = [], talking: "assistant" | "lead" | null = null): PetRoute {
   const ask = (words: string): PetRoute | null => (t.away ? { to: "away", machine: t.away } : t.assistant ? { to: "assistant", text: words } : null);
   const nobody = (): PetRoute => ({ to: "nobody", line: t.starting ? `The assistant isn't up yet. ${t.starting}` : "No assistant is on to answer" });
@@ -185,9 +190,10 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   }
   // "What's failing in storefront?" asks; "in storefront, why…" is for a thread there.
   const asks = !launch && isQuestion(rest) && !REQUEST.test(rest);
-  const named = inProject(rest, t.projects, asks);
+  const back = !!talking && !launch && !NEW_IDEA.test(rest);
+  const named = inProject(rest, t.projects, asks || back);
   if (named) return { to: "project", id: named.id, name: named.name, text: inProject(said, t.projects)?.text ?? said };
-  if (!isQuestion(rest) && (!talking || launch || IDEA.test(rest))) return { to: "idea", text: said };
+  if (!back && !isQuestion(rest)) return { to: "idea", text: said };
   return talking === "lead" && t.lead ? { to: "lead", text: said } : (ask(said) ?? nobody());
 }
 
@@ -205,7 +211,7 @@ export function petLine(r: PetRoute, t: QuickTargets): string {
     case "lead":
       return "Asks the top lead";
     case "away":
-      return `${r.machine} can't be reached, so the assistant can't answer`;
+      return t.connecting ? `Connecting to ${r.machine}…` : `${r.machine} can't be reached, so the assistant can't answer`;
     case "nobody":
     case "do":
       return r.line;

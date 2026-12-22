@@ -1,15 +1,16 @@
 // Settings › Assistant (S97): where it lives, or Off, and how it's doing
 // there. Each machine's prefs say whether its serve keeps the assistant, so
 // a pick turns it on in one and off in the others, as the phone's does.
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ASSISTANT_NAME, assistantWhere } from "../nebula/assistantHere";
-import type { Home } from "../nebula/assistantMove";
+import { sameHome, type Home } from "../nebula/assistantMove";
 import { assistantLine, STARTS_HERE } from "../nebula/assistantStatus";
-import { moveTo, restartAssistant, useAssistantKnown, useAssistantWatch } from "../nebula/assistantSync";
+import { homeNow, moveTo, restartAssistant, useAssistantKnown, useAssistantWatch } from "../nebula/assistantSync";
 import { retryHub } from "../nebula/hubs";
 import { openLeadChat } from "../nebula/leadCalls";
 import { ASSISTANT_PET } from "../nebula/leadChat";
 import { machineList } from "../nebula/machines";
+import { isConnecting, notHere } from "../nebula/reach";
 import { openSettings, useAppState } from "../nebula/store";
 import { LeadAvatar } from "./LeadAvatar";
 import { Group, More, Setting } from "./SettingsKit";
@@ -25,7 +26,7 @@ export function AssistantSettings() {
   const at = assistantWhere(s);
   const machines = machineList(prefs).map((p) => p.name);
   const up = machines.filter((m) => hubs[m]?.state === "connected");
-  const { statuses, left } = useAssistantKnown();
+  const { statuses, left, lost } = useAssistantKnown();
   const [busy, setBusy] = useState<string | null>(null);
   useAssistantWatch(5);
 
@@ -35,10 +36,20 @@ export function AssistantSettings() {
   const offline = (m: string) => m !== HERE && m !== OFF && !up.includes(m);
   const homeOf = (x: string): Home => (x === OFF ? "off" : x === HERE ? "here" : { machine: x });
   const pick = async (to: string) => {
-    if (busy || to === on || offline(to)) return;
+    // The one it's on already, clicked, puts right prefs that say otherwise.
+    if (busy || offline(to) || (to === on && sameHome(homeOf(to), homeNow()))) return;
     setBusy(to);
     await moveTo(homeOf(on), homeOf(to), (h) => (h === "off" ? "off" : h === "here" ? "on this Mac" : `on ${h.machine}`)).finally(() => setBusy(null));
   };
+
+  // Opened to choose where it lives ("Turn it on"): the choices have the focus, not the search.
+  const group = useRef<HTMLDivElement>(null);
+  const wanted = s.settingsRow?.id === "assistant-home" ? s.settingsRow.n : null;
+  useEffect(() => {
+    if (wanted === null) return;
+    const t = setTimeout(() => group.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus({ preventScroll: true }), 60);
+    return () => clearTimeout(t);
+  }, [wanted]);
 
   const away = at.state === "away" ? at.machine : offline(on) ? on : null;
   const line =
@@ -46,7 +57,7 @@ export function AssistantSettings() {
       ? { text: "Off. Questions go to the top lead, when it runs", tone: "wait" as const }
       : on === HERE && !at.agent
         ? { text: STARTS_HERE, tone: "wait" as const }
-        : assistantLine({ thread: at.state === "on" ? at.agent.status : null, away, status: statuses[on] });
+        : away && isConnecting(hubs[away]) ? { text: notHere(away, hubs[away]), tone: "wait" as const } : assistantLine({ thread: at.state === "on" ? at.agent.status : null, away, status: statuses[on] });
   const agent = at.agent;
   // The arrows move between the choices; Space or Enter picks, as a pick moves it at once.
   const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -74,7 +85,7 @@ export function AssistantSettings() {
           </span>
         </div>
         <div className="setting-inline">
-          <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="assistant-home-label" aria-busy={!!busy} onKeyDown={arrows}>
+          <div ref={group} className="segmented segmented-sm" role="radiogroup" aria-labelledby="assistant-home-label" aria-busy={!!busy} onKeyDown={arrows}>
             {[...machines, HERE, OFF].map((m) => (
               <button key={m} type="button" role="radio" aria-checked={on === m} tabIndex={on === m ? 0 : -1} className={on === m ? "is-on" : ""} disabled={offline(m) && on !== m} aria-disabled={!!busy || undefined} title={offline(m) ? `${m} can't be reached now` : undefined} onClick={() => void pick(m)}>
                 {m}
@@ -114,6 +125,11 @@ export function AssistantSettings() {
             </>
           )}
         </div>
+        {lost && (
+          <p className="assistant-left" role="status">
+            {lost} couldn't be told to go on with it, so none may be running. It's told once it's back.
+          </p>
+        )}
         {left.length > 0 && !left.includes(on) && (
           <p className="assistant-left" role="status">
             {left.join(" and ")} couldn't be told, so it may still run there. It's told once it's back.

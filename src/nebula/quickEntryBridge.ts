@@ -18,6 +18,7 @@ import { emitTo, listen } from "@tauri-apps/api/event";
 import { createAgent, defaultKind } from "./actions";
 import { ASSISTANT_NAME, assistantWhere } from "./assistantHere";
 import { STARTS_HERE } from "./assistantStatus";
+import { isConnecting } from "./reach";
 import { useAssistantWatch } from "./assistantSync";
 import { queueNewTask } from "./batch";
 import { waitFor } from "./launchRoom";
@@ -95,6 +96,7 @@ export function quickTargets(): QuickTargets {
     projects,
     assistant: assistantAgent()?.name ?? null,
     away: where.state === "away" ? where.machine : null,
+    connecting: where.state === "away" && isConnecting(s.hubs[where.machine]),
     lead: !!topLeadAgent(),
     starting: where.state !== "none" ? undefined : s.prefs.assistantOn ? STARTS_HERE : s.prefs.assistantHome ? "Try again in a moment" : undefined,
     fallback: fallbackProject({ selected: s.selectedProject, lastQuick, projects }),
@@ -244,6 +246,12 @@ export function useQuickEntryBridge<C>(app: QuickApp<C>) {
   const latest = useRef(app);
   latest.current = app;
   useAssistantWatch();
+  // The box shows who can be asked now, not when it was opened: pc may have come back since.
+  const { assistant, away, connecting, starting, lead } = quickTargets();
+  const who = [assistant, away, connecting, starting, lead].join("\n");
+  useEffect(() => {
+    if (!isPreview()) void emitTo("quick", "quick://targets", quickTargets()).catch(() => {});
+  }, [who]);
   useEffect(() => {
     if (isPreview()) return;
     const offs = [

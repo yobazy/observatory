@@ -22,6 +22,8 @@ export interface Moved {
   ok: boolean;
   /** Machines that may keep running one, as they couldn't be told not to. */
   left: string[];
+  /** The old home, when it couldn't be told it keeps it after all: none may be running. */
+  lost: string | null;
 }
 
 /** Move it from `from` to `to`. Everything it leaves is told first and the
@@ -48,18 +50,24 @@ export async function moveAssistant(from: Home, to: Home, d: MoveDeps): Promise<
   const target = typeof to === "object" ? to.machine : null;
   const old = typeof from === "object" ? from.machine : null;
   const there = await say(to);
-  if (there.saved && !(target && there.missed.includes(target))) return { ok: true, left: there.missed.filter((m) => m === old) };
+  if (there.saved && !(target && there.missed.includes(target))) return { ok: true, left: there.missed.filter((m) => m === old), lost: null };
   const back = await say(from);
-  return { ok: false, left: [...new Set([...(target && there.missed.includes(target) && d.up(target) ? [target] : []), ...back.missed.filter((m) => m === target)])] };
+  return { ok: false, left: [...new Set([...(target && there.missed.includes(target) && d.up(target) ? [target] : []), ...back.missed.filter((m) => m === target)])], lost: old && back.missed.includes(old) && !there.missed.includes(old) ? old : null };
 }
 
-/** Where the machines say it lives, when this Mac's prefs have it on one that
- *  says otherwise: moved, or turned off, from the phone while this Mac
- *  slept. Null when they agree, or its home can't say. */
-export function movedTo(home: string | null, statuses: Readonly<Record<string, AssistantStatus | null>>): Home | null {
-  const at = home ? statuses[home] : null;
+/** Where the machines say it lives, when this Mac's prefs (`home`) have it
+ *  elsewhere: moved, turned on or turned off from the phone while this Mac
+ *  slept. Null when they agree, or its home can't say. `left`: ones this Mac
+ *  turned off that haven't heard yet, so theirs isn't news. */
+export function movedTo(home: Home, statuses: Readonly<Record<string, AssistantStatus | null>>, left: readonly string[] = []): Home | null {
+  const on = Object.keys(statuses).filter((m) => statuses[m]?.on && !left.includes(m));
+  if (typeof home !== "object") {
+    // One that's on only as nobody said otherwise (a serve on Linux) doesn't take it from this Mac.
+    const taken = home === "off" ? on : on.filter((m) => statuses[m]?.home);
+    return taken.length === 1 ? { machine: taken[0] } : null;
+  }
+  const at = statuses[home.machine];
   if (!at || at.on) return null;
-  const on = Object.keys(statuses).filter((m) => statuses[m]?.on);
   // A home it names that this Mac knows none of by status isn't a "nowhere".
   return on.length === 1 ? { machine: on[0] } : on.length || at.home ? null : "off";
 }

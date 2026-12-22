@@ -17,6 +17,8 @@ interface Known {
   statuses: Statuses;
   /** Machines that may still run one, as they couldn't be told not to. */
   left: readonly string[];
+  /** Its home, when a move off it failed and it couldn't be told to go on. */
+  lost: string | null;
 }
 
 const LEFT_KEY = "observatory.assistant.leftOn";
@@ -28,7 +30,7 @@ const readLeft = (): string[] => {
     return [];
   }
 };
-let known: Known = { statuses: {}, left: readLeft() };
+let known: Known = { statuses: {}, left: readLeft(), lost: null };
 const listeners = new Set<() => void>();
 function know(next: Partial<Known>) {
   known = { ...known, ...next };
@@ -55,6 +57,12 @@ const named = (home: Home) => (home === "off" ? undefined : home === "here" ? he
 const save = (home: Home) => savePrefs({ ...getState().prefs, assistantOn: home === "here", assistantHome: named(home) });
 const tell = (m: string, keeps: boolean, home: Home) => invokeOn(m, "write_desktop_prefs", homeWrite(keeps, named(home) ?? null) as unknown as Record<string, unknown>);
 
+/** Its home as this Mac's prefs have it. */
+export function homeNow(): Home {
+  const { machine } = assistantWhere();
+  return getState().prefs.assistantOn ? "here" : machine ? { machine } : "off";
+}
+
 let moving = false;
 
 /** Ask every machine, and follow what they say. */
@@ -65,10 +73,16 @@ export async function refreshAssistant() {
   const statuses = Object.fromEntries(got);
   const { prefs } = getState();
   const home = prefs.assistantOn ? null : assistantWhere().machine;
+  const at = homeNow();
+  if (known.lost) {
+    const m = known.lost;
+    const told = !!statuses[m] && (statuses[m].on || (await tell(m, true, { machine: m }).then(() => true, () => false)));
+    return know({ statuses, lost: told || home !== m ? null : m });
+  }
   const again = stillOn(known.left, home, statuses);
   for (const m of again) await tell(m, false, prefs.assistantOn ? "here" : home ? { machine: home } : "off").catch(() => {});
   know({ statuses, left: known.left.filter((m) => !statuses[m] || again.includes(m)) });
-  const to = prefs.assistantOn ? null : movedTo(home, statuses);
+  const to = movedTo(at, statuses, known.left);
   if (to && !moving) await save(to).catch(() => {});
 }
 
@@ -78,8 +92,9 @@ export async function moveTo(from: Home, to: Home, label: (h: Home) => string) {
   moving = true;
   try {
     const r = await moveAssistant(from, to, { machines: machines(), up: isUp, tell, save });
-    know({ left: r.left });
-    if (!r.ok) flash(`Couldn't move it, so the assistant stays ${label(from)}.`, 6000);
+    know({ left: r.left, lost: r.lost });
+    if (r.lost) flash(`Couldn't move it, and ${r.lost} dropped out before it heard to go on. It's told again once it's back.`, 8000);
+    else if (!r.ok) flash(`Couldn't move it, so the assistant stays ${label(from)}.`, 6000);
     else if (!r.left.length) flash(to === "off" ? "The assistant is off" : `The assistant lives ${label(to)} now`);
   } finally {
     moving = false;
