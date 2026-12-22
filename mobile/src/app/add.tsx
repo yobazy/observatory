@@ -1,7 +1,7 @@
 // Add project (S68), as Orca's mobile Add project on Observatory's own
 // commands: which machine (the one it was opened for, else the last used,
 // else the first reached), then Open folder (browse its folders, add one), Clone from URL
-// (cloneRun.ts: into a folder, with git's progress and Cancel, then add it) or New project (a name and a
+// (`git_clone` into a folder, then add it) or New project (a name and a
 // folder, created with git init). A folder outside git asks before git init,
 // as the desktop does; one already a project opens it. After any of them the
 // project is marked on Projects. Projects' "Add to another machine…" opens
@@ -15,7 +15,6 @@ import { usedHost } from "@/nebula/boot";
 import { conn, errText } from "@/nebula/client";
 import { defaultHost } from "@/nebula/fleet";
 import { baseName, defaultParent, joinPath, nameProblem, planAdd, projectAt, type FolderInfo, type Listing } from "@/nebula/addProject";
-import { runClone, type Progress } from "@/nebula/cloneRun";
 import { folderName } from "@shared/nebula/folderBrowse";
 import { MachinePick } from "@/components/MachinePick";
 import { FolderBrowser } from "@/components/FolderBrowser";
@@ -55,8 +54,6 @@ export default function AddProject() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [ask, setAsk] = useState<Ask | null>(null);
-  /** The clone under way, once the machine says how far it is. */
-  const [cloning, setCloning] = useState<(Progress & { cancel(): void }) | null>(null);
 
   // The machine's home folder, once it's reached: where browsing starts and
   // what the default folder for a clone or a new project is read from.
@@ -136,10 +133,7 @@ export default function AddProject() {
   };
 
   const clone = async () => {
-    const job = runClone((cmd, args) => c.invoke(cmd, args), url, parent!, (p) => setCloning({ ...p, cancel: job.cancel }));
-    const path = await job.path.finally(() => setCloning(null));
-    if (!path) return;
-    setBusy("Adding…");
+    const path = await c.invoke<string>("git_clone", { url: url.trim(), parent });
     try {
       await addFolder(path);
     } catch (e) {
@@ -274,25 +268,12 @@ export default function AddProject() {
             </Pressable>
           </>
         )}
-        {cloning ? (
-          <View style={styles.progress} accessibilityRole="progressbar" accessibilityLabel={cloning.line} accessibilityValue={cloning.percent == null ? undefined : { min: 0, max: 100, now: cloning.percent }}>
-            <Text style={styles.progressLine}>{cloning.line}</Text>
-            <View style={styles.track}>
-              <View style={[styles.fill, { width: `${cloning.percent ?? 0}%` }]} />
-            </View>
-          </View>
-        ) : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {up && !daemon && home ? <Text style={styles.muted}>nebula isn't answering on {host?.name}, so nothing can be added yet.</Text> : null}
       </ScrollView>
       <View style={[styles.foot, { paddingBottom: insets.bottom + 12 }]}>
         {picking && (
           <Pressable onPress={() => setPicking(false)} style={[styles.go, styles.cancel]} accessibilityRole="button">
-            <Text style={[styles.goText, { color: C.text }]}>Cancel</Text>
-          </Pressable>
-        )}
-        {cloning && !picking && (
-          <Pressable onPress={cloning.cancel} style={({ pressed }) => [styles.go, styles.cancel, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Cancel the clone">
             <Text style={[styles.goText, { color: C.text }]}>Cancel</Text>
           </Pressable>
         )}
@@ -341,10 +322,6 @@ const styles = StyleSheet.create({
   parent: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
   path: { color: C.text, fontFamily: MONO, fontSize: 14, flex: 1 },
   change: { color: C.accent, fontSize: 15 },
-  progress: { gap: 8, paddingVertical: 4 },
-  progressLine: { color: C.text, fontSize: 15, fontVariant: ["tabular-nums"] },
-  track: { height: 6, borderRadius: 3, backgroundColor: C.raised, overflow: "hidden" },
-  fill: { height: 6, borderRadius: 3, backgroundColor: C.accent },
   error: { color: C.error, fontSize: 15, lineHeight: 20 },
   foot: { flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 10, backgroundColor: C.night, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   go: { flex: 1, backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: 50 },
