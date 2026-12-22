@@ -50,11 +50,17 @@ export function goToRow(root: HTMLElement, id: string, parent?: string): () => v
     // And the keyboard is on its control, so Space flips the switch you
     // searched for instead of Tab walking the whole list of sections first.
     // Not where there's no pointer to hover with: a phone would open its keyboard.
-    if (owner.defaultView?.matchMedia("(hover: hover)").matches) controlOf(row)?.focus({ preventScroll: true });
+    // A row with nothing to press leaves it with the search box, so typing still searches.
+    if (owner.defaultView?.matchMedia("(hover: hover)").matches)
+      (controlOf(row) ?? owner.querySelector<HTMLElement>(".settings-search"))?.focus({ preventScroll: true });
   };
   const observer = new MutationObserver(check);
   observer.observe(root, { childList: true, subtree: true });
-  const timeout = setTimeout(stopWatching, WAIT_MS);
+  const timeout = setTimeout(() => {
+    stopWatching();
+    // It never came: the keyboard goes where it starts when Settings opens.
+    if (owner.activeElement === owner.body) owner.querySelector<HTMLElement>(".settings-search")?.focus({ preventScroll: true });
+  }, WAIT_MS);
   owner.addEventListener("pointerdown", stopWatching, true);
   owner.addEventListener("keydown", stopWatching, true);
   check();

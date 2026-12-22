@@ -18,6 +18,8 @@ export const WHERE: Record<string, Where> = {
   prewarm_agents: "own",
   prewarm_sessions: "own",
   preset_text: "own",
+  // The app passes this machine's to the tasks it starts anywhere; a task another machine starts takes that machine's (serve/spawn.rs).
+  worktree_base_branch: "own",
   delete_empty_worktree: "own",
   // The policy removes worktrees on this machine only (cleanupRunner.ts gitKeeps).
   cleanup: "here",

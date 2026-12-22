@@ -21,6 +21,15 @@ const PAGE = "page:";
 const OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 const overlayOpen = () => [...document.querySelectorAll(OVERLAY)].some((el) => !el.closest("[inert]"));
 
+/** Whether Escape may take the focus off a row's field: nothing typed in it
+ *  would be saved by leaving. */
+function letsGo(t: EventTarget | null): boolean {
+  if (t instanceof HTMLSelectElement) return true;
+  if (!(t instanceof HTMLInputElement)) return false;
+  if (["range", "checkbox", "radio", "time", "color"].includes(t.type)) return true;
+  return t.value === t.defaultValue;
+}
+
 export function useSettingsFind({
   pane,
   body,
@@ -152,9 +161,11 @@ export function useSettingsFind({
       const t = e.target;
       const inField = t !== box.current && (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement);
       const step = escapeStep({ overlay: overlayOpen(), inField, ...state.current });
-      // A picker you were taken to (goToRow) lets go, so the next Escape closes Settings;
-      // a text field does the same for itself (SettingsKit.tsx TextSetting).
-      if (step === "ignore" && t instanceof HTMLSelectElement && !overlayOpen()) t.blur();
+      // A field you were taken to (goToRow) lets go, so the next Escape closes
+      // Settings: a picker or slider always, a box to type in while nothing's
+      // been typed (leaving it saves what was). A text row puts its own text
+      // back and lets go by itself (SettingsKit.tsx TextSetting).
+      if (step === "ignore" && inField && !overlayOpen() && document.activeElement === t && letsGo(t)) (t as HTMLElement).blur();
       if (step === "ignore") return;
       e.preventDefault();
       if (step === "close-list") setListOpen(false);

@@ -13,15 +13,35 @@ import type { Project } from "./types";
  *  alone can't say: with none, or one never brought in step, it shows this
  *  Mac's default, which is not that machine's. */
 const said = new Map<string, PermissionLevel>();
+/** The machines whose last read failed: out of reach, or a server too old to say. */
+const unread = new Set<string>();
 const watchers = new Set<() => void>();
 let saidVersion = 0;
+/** Writes so far, and the one that last set each project: a read begun
+ *  before a write mustn't put the older level back when it returns. */
+let writes = 0;
+const wroteAt = new Map<string, number>();
+
+function changed() {
+  saidVersion++;
+  watchers.forEach((w) => w());
+}
 
 function note(id: string, level: PermissionLevel) {
   if (said.get(id) === level) return;
   said.set(id, level);
-  saidVersion++;
-  watchers.forEach((w) => w());
+  changed();
 }
+
+function noteRead(machine: string, ok: boolean) {
+  if (unread.has(machine) === !ok) return;
+  if (ok) unread.delete(machine);
+  else unread.add(machine);
+  changed();
+}
+
+/** Whether the last try at reading `machine`'s levels failed. */
+export const readFailed = (machine: string): boolean => unread.has(machine);
 
 /** The level another machine holds for its project `id`, or undefined when
  *  it hasn't been read yet. */
@@ -48,6 +68,7 @@ export async function setLevel(project: Project, level: PermissionLevel | undefi
       flash(`Couldn't change permissions on ${machine}: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
+    wroteAt.set(project.id, ++writes);
     note(project.id, value);
   }
   patchCard(project.id, { permissions: level }, base);
@@ -97,6 +118,7 @@ export function resetCard(key: string, patch: Partial<ProjectCard>) {
 export async function readLevels(): Promise<void> {
   const s = getState();
   const machines = Object.keys(s.hubs).filter((m) => s.hubs[m].state === "connected");
+  const before = writes;
   await Promise.all(
     machines.map(async (machine) => {
       const projects = Object.values(s.projects).filter((p) => s.machineOf[p.id] === machine);
@@ -107,7 +129,10 @@ export async function readLevels(): Promise<void> {
           invokeOn<Record<string, unknown>>(machine, "read_desktop_prefs"),
         ]);
         const alive = (id: string) => getState().agents[id]?.archived === false;
+        noteRead(machine, true);
         for (const p of projects) {
+          // Set from here since this read began: what it has is the older level.
+          if ((wroteAt.get(p.id) ?? 0) > before) continue;
           note(p.id, levelThere(settings, prefs, p.repo_path));
           const card = cardFor(p.id);
           const step = leadDecidesStep(card, entryIn(settings, p.repo_path).lead_decides, alive);
@@ -123,6 +148,7 @@ export async function readLevels(): Promise<void> {
         }
       } catch {
         // Out of reach, or an older serve.
+        noteRead(machine, false);
       }
     }),
   );

@@ -73,9 +73,10 @@ export function machinesLine(own: string | null | undefined, copies: readonly { 
 
 /** The line under "On pc" on a project's page: whose level it is, or why
  *  there's none to show. `read`: the machine has said its level since the
- *  app started. */
-export function thereLine(machine: string, connected: boolean, read: boolean): string {
-  if (!connected) return read ? `${machine} isn't connected. This is its level when it last was.` : `${machine} isn't connected, so its level can't be read.`;
+ *  app started; "failed": it was asked and couldn't say. */
+export function thereLine(machine: string, connected: boolean, read: boolean | "failed"): string {
+  if (!connected) return read === true ? `${machine} isn't connected. This is its level when last connected.` : `${machine} isn't connected, so its level can't be read.`;
+  if (read === "failed") return `Couldn't read ${machine}'s level. Picking one sets it there.`;
   if (!read) return `Asking ${machine} for its level.`;
   return `Threads on ${machine} use this level, not the one above.`;
 }

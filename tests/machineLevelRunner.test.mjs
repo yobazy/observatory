@@ -20,7 +20,7 @@ registerHooks({
 });
 const kept = new Map();
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) };
-const { levelSaid, levelsVersion, readLevels, resetCard, setLeadDecides, setLevel, setLevelThere, watchLevels } = await import('../src/nebula/machineLevelRunner.ts');
+const { levelSaid, levelsVersion, readFailed, readLevels, resetCard, setLeadDecides, setLevel, setLevelThere, watchLevels } = await import('../src/nebula/machineLevelRunner.ts');
 const { cardFor, draftCard, saveCard, saveLead } = await import('../src/nebula/cards.ts');
 
 const repo = '/data/repos/shop';
@@ -173,10 +173,41 @@ test("a machine's level is unknown until it's read, then is what the machine sai
   stop();
 });
 
-test("a machine that can't be reached leaves its level unknown", async () => {
+test("a machine that can't be read leaves its level unknown and says the read failed, until one works", async () => {
   t.fails = true;
   await readLevels();
   assert.equal(levelSaid(t.id), undefined);
+  assert.equal(readFailed('pc'), true);
+  t.fails = false;
+  await readLevels();
+  assert.equal(readFailed('pc'), false);
+  assert.equal(levelSaid(t.id), 'ask');
+});
+
+test("a read begun before a pick doesn't put the older level back when it returns", async () => {
+  // pc holds Ask me. The read is held at its first answer while a pick is written.
+  let release;
+  const held = new Promise((r) => (release = r));
+  const answer = t.invoke;
+  t.invoke = async (machine, cmd, args) => {
+    if (cmd === 'read_settings') {
+      const was = await answer(machine, cmd, args);
+      await held;
+      return was;
+    }
+    return answer(machine, cmd, args);
+  };
+  const reading = readLevels();
+  assert.equal(await setLevelThere(t.state.projects[t.id], 'free'), true);
+  release();
+  await reading;
+  assert.equal(levelSaid(t.id), 'free');
+  assert.equal(cardFor(t.id).permissions, 'free');
+  assert.equal(t.there.permissions, 'free');
+  // The next read, begun after the pick, is believed again.
+  t.there.permissions = 'review';
+  await readLevels();
+  assert.equal(levelSaid(t.id), 'review');
 });
 
 test('a level written to a machine is its level from then on', async () => {

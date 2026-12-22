@@ -346,7 +346,12 @@ export async function savePrefs(prefs: DesktopPrefs): Promise<void> {
         run: () => {
           // A retry that fails says so too, however soon.
           failedAt = -Infinity;
-          void savePrefs(getState().prefs).catch(() => {});
+          // The file was read again meanwhile (reloadPrefs) and what's here is what it holds.
+          if (!unsaved.size) return flash("That change went back to what was saved. Make it again.", 6000);
+          void savePrefs(getState().prefs).then(
+            () => flash("Saved."),
+            () => {},
+          );
         },
       });
     }

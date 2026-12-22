@@ -14,7 +14,7 @@ import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
 import { flash, getState, openSettings, projectTwins, setState, sortedProjects, useAppState } from "../nebula/store";
 import { copiesOf, machinesLine, thereLine } from "../nebula/machineLevel";
-import { levelSaid, levelsVersion, readLevels, setLevelThere, watchLevels } from "../nebula/machineLevelRunner";
+import { levelSaid, levelsVersion, readFailed, readLevels, setLevelThere, watchLevels } from "../nebula/machineLevelRunner";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { savePrefs } from "../nebula/theme";
 import type { Project } from "../nebula/types";
@@ -131,6 +131,8 @@ function LevelThere({ project, machine, up }: { project: Project; machine: strin
   const [picked, setPicked] = useState<PermissionLevel | null>(null);
   const id = `proj-perms-${project.id}`;
   const pick = async (to: PermissionLevel) => {
+    // One at a time; the select stays as it is, so the keyboard stays on it.
+    if (picked) return;
     setPicked(to);
     const done = await setLevelThere(project, to);
     setPicked(null);
@@ -142,10 +144,14 @@ function LevelThere({ project, machine, up }: { project: Project; machine: strin
         <label className="setting-label" htmlFor={id}>
           On {machine}
         </label>
-        <span className="setting-hint">{thereLine(machine, up, level !== undefined)}</span>
+        <span className="setting-hint">{thereLine(machine, up, level !== undefined || (readFailed(machine) ? "failed" : false))}</span>
       </div>
-      <select id={id} className="setting-input" value={picked ?? level ?? ""} disabled={!up || !!picked || level === undefined} onChange={(e) => void pick(permissionOf(e.target.value) ?? "ask")}>
-        {level === undefined && !picked && <option value="">Not read yet</option>}
+      <select id={id} className="setting-input" value={picked ?? level ?? ""} disabled={!up} onChange={(e) => void pick(permissionOf(e.target.value) ?? "ask")}>
+        {level === undefined && !picked && (
+          <option value="" disabled>
+            Not read yet
+          </option>
+        )}
         {LEVELS.map((l) => (
           <option key={l} value={l}>
             {PERMISSION_LABELS[l]}
