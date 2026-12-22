@@ -8,7 +8,6 @@ import { useEffect, useRef } from "react";
 import { framePace, sandFill, scatter, settle, SETTLING_FPS, workMode, type Mode } from "../nebula/plate";
 import { getState, subscribe } from "../nebula/store";
 import { onReducedMotion, reducedMotion } from "../nebula/reducedMotion";
-import { useTurns } from "../nebula/turnCount";
 import type { Agent, AgentStatus } from "../nebula/types";
 
 export type PlateTone = AgentStatus | "sand";
@@ -452,29 +451,6 @@ export function Plate({ seed, work, tone, size, drift = false, round = true, fil
       aria-label={label}
       aria-hidden={label ? undefined : true}
     />
-  );
-}
-
-/** A thread's plate: its figure moved by its prompts (or `work`, when the
- *  caller counts its steps too), its sand as deep as the turns it has taken.
- *  While it works, a ring hums out from its rim (styles.css .plate-hum): a
- *  CSS animation the compositor runs, so it costs no drawing. */
-export function ThreadPlate({ agent, size, work, loose }: { agent: Agent; size: number; work?: number; loose?: boolean }) {
-  const turns = useTurns(agent);
-  const working = agent.status === "running";
-  return (
-    <span className={`plate-mount${size > 48 ? " is-big" : ""}`}>
-      <Plate
-        seed={agent.id}
-        work={work ?? agent.recent_prompts.length}
-        tone={plateTone(agent)}
-        size={size}
-        drift={working}
-        fill={turns}
-        loose={loose}
-      />
-      {working && !loose && <span className="plate-hum" aria-hidden />}
-    </span>
   );
 }
 
