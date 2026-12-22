@@ -3,8 +3,11 @@
 // box showed, saying how long it is, and opens in place to show its text;
 // pictures are shown as they were; a video is a frame of it, and opens in
 // the preview. A picture or video that isn't there any more is a chip with
-// its name, so the message still says it carried one.
-import { useEffect, useState, useSyncExternalStore } from "react";
+// its name, so the message still says it carried one. Words that run to
+// screens (a brief, a pasted log) show their first lines and open when asked
+// (messageFold.ts).
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { foldsMessage, messageOpen, onMessageOpen, setMessageOpen } from "../../nebula/messageFold";
 import { lineCount } from "../../nebula/pastes";
 import { sentParts } from "../../nebula/sentParts";
 import { loadPasteText, onPasteText, pasteText, type PasteText } from "../../nebula/pasteTexts";
@@ -12,6 +15,7 @@ import { useStore } from "../../nebula/store";
 import { baseName, openPreview, previewUrl } from "../../nebula/preview";
 import { useShown } from "../ReaderAttach";
 import { Pictures } from "./Media";
+import { Where } from "./Md";
 import { readPaste } from "./Pastes";
 import "./sent.css";
 
@@ -19,16 +23,55 @@ import "./sent.css";
 const READ_BYTES = 200_000;
 
 /** Your words and their attachments. `words` false: only the attachments,
- *  for a row that shows the words its own way (the queue). */
-export function SentBody({ text, from, words = true }: { text: string; from: string; words?: boolean }) {
+ *  for a row that shows the words its own way (the queue). `fold` is the
+ *  message's place in the thread: long words fold, and what you opened
+ *  stays open. */
+export function SentBody({ text, from, words = true, fold }: { text: string; from: string; words?: boolean; fold?: string | number }) {
   const parts = sentParts(text);
   return (
     <>
-      {words && parts.text}
+      {words && (fold !== undefined && foldsMessage(parts.text) ? <LongWords text={parts.text} n={fold} /> : parts.text)}
       <Pictures paths={parts.pictures} from={from} />
       {(parts.pastes.length > 0 || parts.videos.length > 0 || parts.pictures.length > 0) && (
         <SentFiles pastes={parts.pastes} videos={parts.videos} pictures={parts.pictures} from={from} />
       )}
+    </>
+  );
+}
+
+/** Long words: their first lines, fading out, over "Show full message".
+ *  Find opens the one its match is in (ReaderFind.tsx). Folding one again
+ *  from below its top brings that top back into view. Words that turn out
+ *  to fit, or nearly (a wide window), aren't folded after all: measured as
+ *  the row is first drawn, and kept through a resize.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/messages/rows/NativeChatUserMessageFold.tsx */
+function LongWords({ text, n }: { text: string; n: string | number }) {
+  const id = `${useContext(Where).thread ?? ""}:${n}`;
+  const open = useSyncExternalStore(onMessageOpen, () => messageOpen(id));
+  const [fits, setFits] = useState(false);
+  const el = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const clip = el.current;
+    // Under three lines hidden isn't worth a fold.
+    if (clip && !open && !fits && clip.scrollHeight - clip.clientHeight < 3 * parseFloat(getComputedStyle(clip).lineHeight)) setFits(true);
+  }, [text, open, fits]);
+  if (fits) return <>{text}</>;
+  const toggle = () => {
+    setMessageOpen(id, !open);
+    if (!open) return;
+    const row = el.current?.closest<HTMLElement>(".rd-you");
+    const view = row?.closest(".rd-scroll");
+    if (row && view && row.getBoundingClientRect().top < view.getBoundingClientRect().top) row.scrollIntoView({ block: "start" });
+  };
+  return (
+    <>
+      <div ref={el} className={`rd-long${open ? " is-open" : ""}`} data-fold={id}>
+        {text}
+      </div>
+      <button className="rd-long-more" aria-expanded={open} onClick={toggle}>
+        {open ? "Show less" : "Show full message"}
+      </button>
     </>
   );
 }

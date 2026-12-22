@@ -14,8 +14,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use crate::codex_log;
-use crate::thread_edits::{find_log, plain_id};
-use crate::usage::{logs_root, parse_time};
+use crate::opencode_log::Source;
+use crate::thread_edits::{log_for, plain_id};
+use crate::usage::parse_time;
 
 /// Steps kept per turn; a longer turn keeps its latest.
 const MAX_STEPS: usize = 300;
@@ -30,6 +31,8 @@ struct Reading {
     log: PathBuf,
     /// A Codex rollout, read through `codex_log`.
     codex: bool,
+    /// An OpenCode conversation, read through `opencode_log`.
+    opencode: Option<Source>,
     /// Bytes of the log already read (always up to a line break).
     offset: u64,
     turn: Option<Turn>,
@@ -387,6 +390,18 @@ impl Reading {
 
     /// Read what the log gained since the last call.
     fn catch_up(&mut self) {
+        if let Some(mut source) = self.opencode.take() {
+            // A database that can't be read now keeps what it said before.
+            if let Ok(Some(lines)) = source.changed(&self.log) {
+                *self = Reading {
+                    log: std::mem::take(&mut self.log),
+                    ..Reading::default()
+                };
+                lines.iter().for_each(|l| self.read_line(l));
+            }
+            self.opencode = Some(source);
+            return;
+        }
         let Ok(len) = std::fs::metadata(&self.log).map(|m| m.len()) else {
             return;
         };
@@ -435,7 +450,7 @@ impl Reading {
 }
 
 /// The latest turn of `session` (a Claude Code session id, or a Codex one
-/// when `kind` is "codex"), or none when it has no log on this machine or no
+/// when `kind` is "codex", OpenCode's when "open_code"), or none when it has no log on this machine or no
 /// prompt yet.
 pub async fn thread_turn(
     session: String,
@@ -449,21 +464,15 @@ pub async fn thread_turn(
         }
         let mut readings = readings.lock().map_err(|e| e.to_string())?;
         if !readings.contains_key(&session) {
-            let codex = kind.as_deref() == Some("codex");
-            let log = if codex {
-                codex_log::find_log(&session)
-            } else {
-                let root = logs_root().ok_or("no home folder to find Claude Code's logs in")?;
-                find_log(&root, &session)
-            };
-            let Some(log) = log else {
+            let Some(log) = log_for(&session, kind.as_deref())? else {
                 return Ok(None);
             };
             readings.insert(
                 session.clone(),
                 Reading {
                     log,
-                    codex,
+                    codex: kind.as_deref() == Some("codex"),
+                    opencode: (kind.as_deref() == Some("open_code")).then(|| Source::new(&session)),
                     ..Reading::default()
                 },
             );

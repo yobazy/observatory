@@ -207,7 +207,7 @@ export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promi
   }
   if (cmd === "clone_cancel") return reply(null, 0);
   // Its nebula settings, where a project's permissions level is kept.
-  if (cmd === "read_settings") return reply({ projects: structuredClone(settings) }, 0);
+  if (cmd === "read_settings") return reply({ codex_enabled: true, opencode_enabled: true, opencode_model: "ollama/qwen3:8b", projects: structuredClone(settings) }, 0);
   if (cmd === "read_desktop_prefs") return reply({}, 0);
   // The assistant (S97), which pc keeps until Settings moves it.
   if (cmd === "assistant_status") return reply({ on: assistantOn, kept: assistantOn, agentId: assistantOn ? "pc-assistant" : null, why: null, home: assistantOn ? "pc" : null }, 0);

@@ -9,7 +9,6 @@ import { splitAsks, taskStep, withoutClose, type ChatItem, type ChatTask } from 
 import { setState, useAppState } from "../nebula/store";
 import type { Entry } from "../nebula/transcript";
 import { saidShort } from "../nebula/topTalk";
-import { LongWords } from "./LongWords";
 import { LeadAvatar } from "./LeadAvatar";
 import { ThreadChips } from "./ThreadChips";
 import { Md, Reply, SentBody, useReveal } from "./reader";
@@ -78,9 +77,7 @@ export function ChatLine({
           <div className="chat-say is-me">
             <SaidAt at={item.at} />
             <div className="chat-bubble">
-              <LongWords>
-                <SentBody text={saidShort(item.text)} from={lead.agentId} />
-              </LongWords>
+              <SentBody text={saidShort(item.text)} from={lead.agentId} fold={`${lead.agentId}:${item.key}`} />
             </div>
           </div>
         );

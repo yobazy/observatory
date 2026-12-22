@@ -18,6 +18,9 @@ export interface Picked {
   size: number | null;
 }
 
+/** An upload that was cut off rather than refused: sent again on its own. */
+export class CutOff extends Error {}
+
 /** The most one file may be: the server refuses past this (serve/uploads.rs). */
 export const MAX_UPLOAD_BYTES = 1 << 30;
 
@@ -67,6 +70,17 @@ export function sizeWords(bytes: number | null): string {
   if (bytes === null) return "";
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
+/** "1.2 of 21 MB": how far an upload is, in its size's own unit. */
+export function sentWords(sent: number, total: number): string {
+  if (total <= 0) return "";
+  const at = Math.max(0, Math.min(sent, total));
+  const mb = total >= 1024 * 1024;
+  const unit = mb ? 1024 * 1024 : 1024;
+  const size = total / unit;
+  const digits = mb && size < 100 ? 1 : 0;
+  return `${(at / unit).toFixed(digits)} of ${mb && size >= 10 ? Math.round(size) : size.toFixed(digits)} ${mb ? "MB" : "KB"}`;
 }
 
 /** The pictures and videos `text` names, in order, each once. */

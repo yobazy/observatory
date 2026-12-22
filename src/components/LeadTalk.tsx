@@ -37,7 +37,6 @@ import { LeadHead, LeadPrompt } from "./LeadHead";
 import { NO_TAPS, OfflineCard, OpenDecisions, PasteChips, ReadError, ReplyBox, SentBody, useDecisions, useDraft, useNow, usePasteBox, useSendGate, useTranscriptRead, Where } from "./reader";
 import { Attached } from "./ReaderAttach";
 import { StopButton } from "./ReaderArrival";
-import { LongWords } from "./LongWords";
 import { useChanging } from "./useChanging";
 import { useInView } from "./useInView";
 import { useScreenAsk } from "./useScreenAsk";
@@ -469,9 +468,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           {going.map((m) => (
             <div key={m.at} className="chat-say is-me is-sending">
               <div className="chat-bubble">
-                <LongWords>
-                  <SentBody text={saidShort(m.text)} from={agent.id} />
-                </LongWords>
+                <SentBody text={saidShort(m.text)} from={agent.id} fold={`${agent.id}:${m.at}`} />
               </div>
             </div>
           ))}
@@ -480,9 +477,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           {queue.map((q, i) => (
             <div key={q.id} className="chat-say is-me is-queued">
               <div className="chat-bubble">
-                <LongWords>
-                  <SentBody text={saidShort(q.text)} from={agent.id} />
-                </LongWords>
+                <SentBody text={saidShort(q.text)} from={agent.id} fold={`${agent.id}:${q.id}`} />
               </div>
               <p className="talk-queued" role="status">
                 {q.sending ? "Sending…" : i === queue.length - 1 ? (queue.length > 1 ? sendsWhen.replace("It sends", "They send").replace("It goes", "They go") : sendsWhen) : null}

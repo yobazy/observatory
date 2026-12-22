@@ -27,9 +27,12 @@
 // (back to the box, unsent) or tried again.
 //
 // Photos and videos still going up when it's sent (attachments.ts) are the
-// message's: it says "uploading" and waits for them (for their machine, too,
-// when it's out of reach), then goes with their paths after its words. One
-// that fails to go up fails the message; Retry sends it up again.
+// message's. It's handed to its machine at once (held.ts), with whatever is
+// sent after it, and the machine types it in once they're there, though the
+// phone is locked by then: from the hand-over the phone never types it, only
+// asks how it stands. An older machine doesn't hold messages: there it waits
+// here for them, then goes with their paths after its words. One that fails
+// to go up fails the message; Retry sends it up again.
 import { useEffect, useSyncExternalStore } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { heldAtPrompt, type Entry } from "@shared/nebula/transcript";
@@ -39,7 +42,9 @@ import { conn } from "./conns";
 import { errText } from "./hostClient";
 import { getApp, liveOf, online, subscribe } from "./store";
 import { draftOf, putBack, setDraft } from "./drafts";
-import { attachmentsOf, claim, onAttachments, release, retryAttachments, unsentOf } from "./attachments";
+import { attachmentsOf, claim, freshId, notUp, onAttachments, release, retryAttachments, unsentOf } from "./attachments";
+import { askHolds, heldNow, hold, holdsMessages, takeBackHeld, type HeldView } from "./held";
+import { mediaIn, wordsOf } from "@/lib/media";
 import { shellQuote, withPath } from "@shared/nebula/drafts";
 import { sizeFor } from "./termSize";
 import { toast } from "./toast";
@@ -52,8 +57,9 @@ export type OutState = "held" | "sending" | "sent" | "failed";
 export type Policy = "now" | "turn";
 /** Where a sending message is: waiting its turn, its machine out of reach,
  *  its photos going up, its thread at a prompt that typing would answer, a
- *  card read again, the thread waking, its words going in, its Enter. */
-export type Step = "queued" | "offline" | "upload" | "prompt" | "check" | "wake" | "type" | "enter";
+ *  card read again, the thread waking, its words going in, its Enter; or
+ *  held on its machine with its files there, to go when its thread can take it. */
+export type Step = "queued" | "offline" | "upload" | "away" | "prompt" | "check" | "wake" | "type" | "enter";
 
 export interface OutItem {
   id: string;
@@ -90,6 +96,12 @@ export interface OutItem {
   via: string;
   /** Photos and videos it waits on to go up (attachments.ts); their paths join its text once they're there. */
   attach: string[];
+  /** Handed to its machine (held.ts), its id there: only the machine types it. */
+  parcel: string | null;
+  /** The machine has said it holds it. */
+  away: boolean;
+  /** The ids its files go up under, as handed over. */
+  fids: string[];
 }
 
 export interface SendOpts {
@@ -135,6 +147,8 @@ export const CHECK_MS = 20_000;
 export const KEY_MS = 15_000;
 /** Stuck this long, a message offers Cancel (before a key went) and Retry. */
 export const STUCK_MS = 10_000;
+/** How often a machine is asked about the messages it holds. */
+export const TEND_MS = 1_500;
 
 const lists = new Map<string, OutItem[]>();
 const hooks = new Map<string, Hooks[]>();
@@ -241,6 +255,9 @@ export function enqueue(hostId: string, agent: Pick<Agent, "id" | "status" | "ar
     sentAt: null,
     via: opts.via ?? (opts.policy === "turn" ? "lead" : "reader"),
     attach: opts.attach ?? [],
+    parcel: null,
+    away: false,
+    fids: [],
   };
   lists.set(key, [...listOf(key), it]);
   hooks.set(it.id, [{ check: opts.check, onSent: opts.onSent, onFail: opts.onFail, onEdit: opts.onEdit }]);
@@ -265,13 +282,21 @@ export function sendFromBox(hostId: string, agentId: string, deliver: Deliver, o
   const key = keyOf(hostId, agentId);
   const said = draftOf(key).trim();
   // Photos still going up are the message's too, and are a message on their own.
-  const attach = unsentOf(key).map((a) => a.id);
-  if (!said && !attach.length) return null;
+  if (!said && !unsentOf(key).length) return null;
   setDraft(key, "");
-  const it = deliver(said, attach.length ? { ...opts, attach } : opts);
-  claim(attach, it.id);
-  return it;
+  return carrying(deliver, key)(said, opts);
 }
+
+/** `deliver`, its message taking what's attached in `key`'s box and still going up. */
+export const carrying =
+  (deliver: Deliver, key: string): Deliver =>
+  (text, opts = {}) => {
+    const attach = unsentOf(key).map((a) => a.id);
+    if (!attach.length) return deliver(text, opts);
+    const it = deliver(text, { ...opts, attach });
+    claim(attach, it.id);
+    return it;
+  };
 
 /** Try a failed message again. Its words already in the terminal's input
  *  get only Enter. One still sending that's stuck before a key went starts
@@ -279,6 +304,10 @@ export function sendFromBox(hostId: string, agentId: string, deliver: Deliver, o
 export function retry(id: string) {
   const it = find(id);
   if (!it) return;
+  if (it.parcel) {
+    retryAttachments(it.attach);
+    return void tend(it.hostId, true);
+  }
   if (it.state === "sending" && canCancel(it)) {
     const key = keyOf(it.hostId, it.agentId);
     if (inflight.get(key)?.id === id) inflight.delete(key);
@@ -297,6 +326,7 @@ export const canCancel = (it: OutItem) => (it.state === "sending" || it.state ==
 export function cancel(id: string) {
   const it = find(id);
   if (!it || !canCancel(it)) return;
+  if (it.parcel) return void recall(it);
   const key = keyOf(it.hostId, it.agentId);
   if (inflight.get(key)?.id === id) inflight.delete(key);
   takeBack(it);
@@ -305,7 +335,7 @@ export function cancel(id: string) {
 
 /** Whether a message to `hostId` is on its way: the Decisions tab holds its
  *  own reads of that machine meanwhile, so the send isn't queued behind them. */
-export const sendingTo = (hostId: string) => [...lists.values()].some((l) => l.some((i) => i.hostId === hostId && i.state === "sending" && i.step !== "offline"));
+export const sendingTo = (hostId: string) => [...lists.values()].some((l) => l.some((i) => i.hostId === hostId && i.state === "sending" && i.step !== "offline" && !i.parcel));
 
 /** Take a failed (or held) message back into its thread's reply box, before
  *  anything typed there since; its picks, for a card, back on the card. */
@@ -337,17 +367,18 @@ export function noteTranscript(hostId: string, agentId: string, entries: Entry[]
   for (const it of listOf(key)) {
     if (it.after < floor) patch(it.id, { after: floor });
     const after = Math.max(it.after, floor);
-    const went = it.state === "sent" || it.typed || it.unsure !== null;
+    const went = it.state === "sent" || it.typed || it.unsure !== null || it.away;
     if (!went) continue;
     if (entries === null) {
       if (it.state === "sent" && now - (it.sentAt ?? now) > NO_LOG_GONE_MS) remove(it.id);
       continue;
     }
-    const copy = entries.find((e) => e.kind === "you" && e.n > after && sameWords(e.text, it.text));
+    const copy = entries.find((e) => e.kind === "you" && e.n > after && (sameWords(e.text, it.text) || (it.away && sameButFiles(e.text, it.text))));
     if (copy) {
       floor = copy.n;
       if (it.state !== "sent") hooksOf(it.id).forEach((h) => h.onSent?.());
       remove(it.id);
+      if (it.attach.length) release(it.attach);
     }
   }
 }
@@ -360,6 +391,9 @@ export function sameWords(a: string, b: string): boolean {
   // A long paste the CLI logged slightly otherwise: the same opening.
   return x.length >= 60 && y.length >= 60 && x.slice(0, 60) === y.slice(0, 60);
 }
+
+/** `copy` is `said` with its files' paths, which its machine put in. */
+const sameButFiles = (copy: string, said: string) => mediaIn(copy).length > 0 && sameWords(wordsOf(copy), wordsOf(said));
 
 /** One thread's messages, oldest first. */
 export const outboxOf = (hostId: string, agentId: string) => listOf(keyOf(hostId, agentId));
@@ -426,6 +460,7 @@ export function pump() {
     for (const it of listOf(key)) if (it.state === "sent" && now - (it.sentAt ?? now) > SENT_GONE_MS) remove(it.id);
     if (!inflight.has(key)) startNext(key);
   }
+  for (const hostId of new Set([...lists.values()].flat().filter(isHeld).map((i) => i.hostId))) void tend(hostId);
 }
 
 function startNext(key: string) {
@@ -435,14 +470,36 @@ function startNext(key: string) {
   const live = liveOf(getApp(), hostId);
   const a = live.world.agents[agentId];
   if (live.world.loaded && (!a || a.archived)) {
-    for (const it of items.filter(pending)) fail(it.id, "That thread isn't there any more.");
-    return;
+    // New task's may be for a thread not told of yet; one
+    // its machine holds is the machine's to say.
+    const lost = items.filter((i) => pending(i) && !i.parcel && (a || i.via !== "new"));
+    for (const it of lost) fail(it.id, "That thread isn't there any more.");
+    if (lost.length) return;
   }
+  // One its machine holds goes before the rest, so they're handed over too.
+  const ahead = items.some(isHeld);
   // Messages already going go first; held ones wait for the turn to end.
-  let next = items.find((i) => i.state === "sending");
+  let next = items.find((i) => i.state === "sending" && !i.parcel);
   if (!next) {
-    if (!a || !atRest(hostId, a)) return;
-    next = joinHeld(key);
+    const first = items.find((i) => i.state === "held");
+    if (!first) return;
+    if ((ahead || comingUp(first)) && holdsMessages(hostId) !== false) next = first;
+    else if (!a || !atRest(hostId, a)) return;
+    else next = joinHeld(key);
+  }
+  // One whose words are in the box already is this phone's to finish: handed
+  // over, they'd be typed again.
+  if (!next.typed && next.unsure === null && (ahead || comingUp(next))) {
+    const can = holdsMessages(hostId);
+    const up = online(getApp(), hostId);
+    if (can && up) return handOver(next);
+    if (can !== false) {
+      const step = up ? "upload" : "offline";
+      if (next.state === "sending" && next.step !== step) patch(next.id, { step });
+      if (up) askThen(hostId);
+      return;
+    }
+    if (ahead) return;
   }
   if (next.attach.length && !gathered(next)) return;
   if (!online(getApp(), hostId) || !a) {
@@ -463,13 +520,156 @@ function startNext(key: string) {
   });
 }
 
+const isHeld = (i: OutItem) => i.parcel !== null && pending(i);
+
+/** Its files are still on their way, none of them failed. New task's goes the
+ *  same way though they're up by now: its thread is still starting, and its
+ *  machine knows when it can be typed to. */
+const comingUp = (it: OutItem) => {
+  const got = attachmentsOf(it.attach);
+  return got.some((a) => a.state !== "done" || it.via === "new") && !got.some((a) => a.state === "failed");
+};
+
+const asking = new Set<string>();
+/** Find out whether `hostId` holds messages, then go on. */
+function askThen(hostId: string) {
+  if (asking.has(hostId)) return;
+  asking.add(hostId);
+  void within(KEY_MS, askHolds(hostId))
+    .catch(() => null)
+    .then((said) => {
+      asking.delete(hostId);
+      if (said !== null) pump();
+      else timing.timer(pump, TEND_MS);
+    });
+}
+
+/** Give `it` to its machine to send (held.ts), its card checked first. */
+function handOver(it: OutItem) {
+  const { id, hostId, agentId } = it;
+  const key = keyOf(hostId, agentId);
+  const token = nextToken++;
+  inflight.set(key, { id, token });
+  const mine = () => inflight.get(key)?.token === token && !!find(id);
+  void checked(id, mine)
+    .then((ok) => {
+      if (!ok || !mine()) return;
+      patch(id, { parcel: freshId("m"), away: false, fids: attachmentsOf(it.attach).map((a) => a.fid), state: "sending", step: "upload" });
+      void tend(hostId, true);
+    })
+    .catch((e) => mine() && fail(id, errText(e)))
+    .finally(() => {
+      if (inflight.get(key)?.token === token) inflight.delete(key);
+      pump();
+    });
+}
+
+/** Machines being asked about what they hold, and when each is asked next. */
+const tending = new Set<string>();
+const nextTend = new Map<string, () => void>();
+
+/** Hand `hostId` what it hasn't got yet and ask how the rest stands, again
+ *  every moment while it holds any. `soon`: now, not at the next moment. */
+async function tend(hostId: string, soon = false) {
+  const held = () => [...lists.values()].flat().filter((i) => i.hostId === hostId && isHeld(i));
+  if (soon) {
+    nextTend.get(hostId)?.();
+    nextTend.delete(hostId);
+  }
+  if (tending.has(hostId) || nextTend.has(hostId) || !online(getApp(), hostId) || !held().length) return;
+  tending.add(hostId);
+  try {
+    for (const it of held()) {
+      const failed = attachmentsOf(it.attach).find((a) => a.state === "failed");
+      if (failed) await letGo(it, () => fail(it.id, notUp(failed)));
+    }
+    for (const it of held().filter((i) => !i.away)) {
+      const ask = { id: it.parcel!, agent: it.agentId, text: it.text, files: it.fids, turn: it.policy === "turn" };
+      try {
+        heard(it.id, await within(KEY_MS, hold(hostId, ask)));
+      } catch (e) {
+        // Refused, not lost: it isn't there.
+        if (e instanceof TimedOut || !upNow(hostId)) throw e;
+        patch(it.id, NOT_HELD);
+        fail(it.id, errText(e));
+      }
+    }
+    const away = held().filter((i) => i.away);
+    if (away.length) {
+      const views = await within(KEY_MS, heldNow(hostId, away.map((i) => i.parcel!)));
+      for (const it of away) {
+        const v = views.find((x) => x.id === it.parcel);
+        if (v) heard(it.id, v);
+        // Not known there: handed over again, under the same id.
+        else patch(it.id, { away: false });
+      }
+    }
+  } catch {
+    // Cut short: asked again in a moment, or once it's reached.
+  } finally {
+    tending.delete(hostId);
+    if (held().length && online(getApp(), hostId))
+      nextTend.set(
+        hostId,
+        timing.timer(() => {
+          nextTend.delete(hostId);
+          void tend(hostId);
+        }, TEND_MS),
+      );
+  }
+}
+
+const NOT_HELD = { parcel: null, away: false, fids: [] as string[] };
+
+/** What its machine says of a message it holds. */
+function heard(id: string, v: HeldView) {
+  const it = find(id);
+  if (!it || it.parcel !== v.id) return;
+  // After a restart the phone has none of its files, only their paths here.
+  const said = it.attach.length ? {} : { text: v.text, draft: it.card === null ? v.text : it.draft };
+  if (v.state === "sent") {
+    patch(id, { ...NOT_HELD, text: v.text, attach: [] });
+    done(id);
+    release(it.attach);
+  } else if (v.state === "failed") {
+    patch(id, { ...NOT_HELD, ...said });
+    fail(id, v.error ?? "It wasn't sent.");
+  } else if (v.state === "cancelled") {
+    takeBack(patch(id, { ...NOT_HELD, ...said })!);
+  } else {
+    const step = v.state === "typing" ? "type" : v.missing ? "upload" : "away";
+    if (!it.away || it.step !== step) patch(id, { away: true, step });
+  }
+}
+
+/** Have its machine give it up, then `then`; one already going stays as it is. */
+async function letGo(it: OutItem, then: (v: HeldView) => void) {
+  const v = await within(KEY_MS, takeBackHeld(it.hostId, it.parcel!));
+  if (v.state !== "cancelled") return heard(it.id, v);
+  if (!find(it.id)) return;
+  patch(it.id, NOT_HELD);
+  then(v);
+}
+
+/** Cancel on one its machine holds: back in the box once the machine says so. */
+async function recall(it: OutItem) {
+  const name = machineName(it.hostId);
+  if (!online(getApp(), it.hostId)) return toast(`${name} has it already. Cancel it once ${name} is back.`);
+  try {
+    await letGo(it, (v) => takeBack({ ...it, draft: it.attach.length || it.card !== null || !v.text ? it.draft : v.text }));
+    pump();
+  } catch (e) {
+    toast(`Couldn't take it back: ${e instanceof TimedOut ? `${name} didn't answer` : errText(e)}`);
+  }
+}
+
 /** Whether a message's photos are all up: then their paths join its text
  *  (and what Edit puts back) and it may go. One that failed fails it. */
 function gathered(it: OutItem): boolean {
   const got = attachmentsOf(it.attach);
   const failed = got.find((a) => a.state === "failed");
   if (failed) {
-    fail(it.id, `${failed.name} didn't go up: ${failed.error ?? "it failed"}`);
+    fail(it.id, notUp(failed));
     return false;
   }
   if (got.some((a) => a.state !== "done")) {
@@ -493,7 +693,10 @@ function joinHeld(key: string): OutItem {
   const group = [held[0]];
   if (!hooksOf(held[0].id).some((h) => h.check)) for (const it of held.slice(1)) if (!hooksOf(it.id).some((h) => h.check)) group.push(it);
   const [first, ...rest] = group;
-  const joined = rest.length ? { text: group.map((i) => i.text).join("\n\n"), draft: group.map((i) => i.draft).join("\n\n"), label: null } : {};
+  // Another's files are this message's now.
+  const attach = group.flatMap((i) => i.attach);
+  if (rest.some((i) => i.attach.length)) queueMicrotask(() => claim(attach, first.id));
+  const joined = rest.length ? { attach, text: group.map((i) => i.text).join("\n\n"), draft: group.map((i) => i.draft).join("\n\n"), label: null } : {};
   hooks.set(first.id, group.flatMap((i) => hooksOf(i.id)));
   for (const it of rest) {
     hooks.delete(it.id);
@@ -521,6 +724,34 @@ function within<T>(ms: number, p: Promise<T>): Promise<T> {
 
 const machineName = (hostId: string) => getApp().hosts.find((h) => h.id === hostId)?.name ?? "Its machine";
 
+/** A message's checks before it goes (its card read again): false when it
+ *  mustn't, or can't be told now. `mine`: this try still counts. */
+async function checked(id: string, mine: () => boolean): Promise<boolean> {
+  const { hostId } = find(id)!;
+  const late = () => (fail(id, `${machineName(hostId)} didn't answer while checking the card.`), false);
+  for (const h of hooksOf(id)) {
+    if (!h.check) continue;
+    const left = CHECK_MS - find(id)!.checked;
+    if (left <= 0) return late();
+    patch(id, { step: "check" });
+    const began = timing.now();
+    try {
+      await within(left, h.check());
+    } catch (e) {
+      if (!mine()) return false;
+      if (!upNow(hostId)) {
+        // Cut short by the connection: checked again once it's back.
+        patch(id, { step: "offline", checked: find(id)!.checked + timing.now() - began });
+        return false;
+      }
+      if (e instanceof TimedOut) return late();
+      throw e;
+    }
+    if (!mine()) return false;
+  }
+  return true;
+}
+
 /** Type one message in and press Enter, waking its thread first. `token`
  *  is this try's: a Retry or Cancel meanwhile lets it go, and from then on
  *  it does nothing more. */
@@ -539,26 +770,8 @@ async function run(id: string, token: number) {
     if (!mine()) return;
     let it = find(id)!;
     if (!it.typed) {
-      for (const h of hooksOf(id)) {
-        if (!h.check) continue;
-        const left = CHECK_MS - find(id)!.checked;
-        if (left <= 0) return fail(id, `${name} didn't answer while checking the card.`);
-        patch(id, { step: "check" });
-        const began = timing.now();
-        try {
-          await within(left, h.check());
-        } catch (e) {
-          if (!mine()) return;
-          if (!upNow(hostId)) {
-            // Cut short by the connection: checked again once it's back.
-            patch(id, { step: "offline", checked: find(id)!.checked + timing.now() - began });
-            return;
-          }
-          if (e instanceof TimedOut) return fail(id, `${name} didn't answer while checking the card.`);
-          throw e;
-        }
-        if (!mine()) return;
-      }
+      // With nothing to check, its words go in the moment of the tap.
+      if (hooksOf(id).some((h) => h.check) && !(await checked(id, mine))) return;
       if (!liveAgent(hostId, agentId)?.alive) {
         patch(id, { step: "wake" });
         const woke = await wake(hostId, agentId, mine);
@@ -683,7 +896,7 @@ export function noteNewLog(hostId: string, agentId: string) {
 }
 
 /** What keep.ts writes of a message that hasn't gone. */
-export type KeptItem = Pick<OutItem, "hostId" | "agentId" | "text" | "draft" | "box" | "after" | "card" | "label" | "policy" | "typed" | "unsure" | "error" | "at" | "via"> & { files: number };
+export type KeptItem = Pick<OutItem, "hostId" | "agentId" | "text" | "draft" | "box" | "after" | "card" | "label" | "policy" | "typed" | "unsure" | "error" | "at" | "via"> & { files: number } & Partial<Pick<OutItem, "parcel" | "fids">>;
 
 const KEPT_FOR_MS = 7 * 24 * 3600_000;
 
@@ -694,27 +907,34 @@ export const unsentItems = (): KeptItem[] =>
   [...lists.values()]
     .flat()
     .filter((i) => i.state !== "sent")
-    .map(({ hostId, agentId, text, draft, box, after, card, label, policy, typed, unsure, error, at, via, attach, state, step }) => ({
-      ...{ hostId, agentId, text, draft, box, after, card, label, policy, typed, error: state === "failed" ? error : null, at, via, files: attach.length },
+    .map(({ hostId, agentId, text, draft, box, after, card, label, policy, typed, unsure, error, at, via, attach, state, step, parcel, fids }) => ({
+      ...{ hostId, agentId, text, draft, box, after, card, label, policy, typed, error: state === "failed" ? error : null, at, via, files: attach.length, parcel, fids },
       // Its keys were going in as it was written: whether they arrived isn't known.
-      unsure: unsure ?? (state === "sending" && step === "type" ? ("type" as const) : null),
+      unsure: unsure ?? (state === "sending" && step === "type" && !parcel ? ("type" as const) : null),
     }));
 
-/** Messages from before a restart, as "Not sent" with Retry and Edit. */
+/** Messages from before a restart, as "Not sent" with Retry and Edit; one
+ *  its machine holds goes on from there, whatever became of the app. */
 export function restoreUnsent(kept: KeptItem[]) {
   const now = timing.now();
-  for (const { files, unsure, error, ...k } of kept) {
-    if (!k.text.trim() || now - k.at > KEPT_FOR_MS) continue;
+  for (const { files, unsure, error, parcel = null, fids = [], ...k } of kept) {
+    if ((!k.text.trim() && !parcel) || now - k.at > KEPT_FOR_MS) continue;
     const key = keyOf(k.hostId, k.agentId);
+    const back = { ...k, id: `o${nextId++}`, since: now, checked: 0, sentAt: null, attach: [], away: false, parcel, fids };
+    if (parcel) {
+      lists.set(key, [...listOf(key), { ...back, state: "sending", step: "upload", unsure: null, error: null }]);
+      continue;
+    }
     const why =
       error ??
       (unsure || k.typed
         ? "The app closed as it went, so it may be in its terminal's input. Check, then Retry or Edit."
         : `The app closed before it went.${files ? " Attach its photos again." : ""}`);
-    lists.set(key, [...listOf(key), { ...k, id: `o${nextId++}`, state: "failed", step: null, unsure, error: why, since: now, checked: 0, sentAt: null, attach: [] }]);
+    lists.set(key, [...listOf(key), { ...back, state: "failed", step: null, unsure, error: why }]);
   }
   if (lists.size) watch();
   changed();
+  pump();
 }
 
 /** Forget everything (the tests). */
@@ -722,6 +942,9 @@ export function resetOutbox() {
   lists.clear();
   hooks.clear();
   inflight.clear();
+  asking.clear();
+  tending.clear();
+  nextTend.clear();
   ended.clear();
   typedAt.clear();
   changed();

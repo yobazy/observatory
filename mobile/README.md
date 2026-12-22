@@ -253,13 +253,24 @@ observatory project, on a `bug-…` worktree, with the comment, the picture's pa
 app's version and update, and the time as its brief (src/nebula/bugReport.ts). It goes to the last
 machine used when that one has the project and is reached, else the first that is.
 
-## Photos and videos in a reply
+## Photos and videos
 
-+ by a thread's reply box opens the photo library (several at once) or the camera; photos and
-videos dragged onto a thread from Photos or Files go in the same way. Each goes up to the thread's
-machine (`POST /upload`, into `/tmp/observatory-uploads/<thread>/`, where its agent may read it),
-with its progress on its thumbnail, and its path lands in the reply. Out of reach, it waits and
-goes when the machine is back; sent before it's up, the message waits for it (outbox.ts). Pictures
++ by a reply box (a thread's, a card's answer, a lead's or the assistant's chat) and in New task
+opens the photo library (several at once) or the camera; photos and videos dragged onto a thread
+from Photos or Files go in the same way. Each goes up to the thread's machine (`POST /upload`, into
+`/tmp/observatory-uploads/<thread>/`, where its agent may read it; New task's have no thread yet and
+go in the folder itself), with "1.2 of 21 MB" on its thumbnail, and its path lands in the reply. All
+of them go at once, as iOS background uploads, so they go on with the phone locked. One cut off is
+sent again on its own up to five times; out of reach, it waits for the machine.
+
+Sent before they're up, the message is handed to its machine (`hold_message`, `src/nebula/held.ts`
+and the server's `serve/held.rs`), which types it in once they're there. You can lock the phone or
+leave the app, but not swipe it away: iOS ends an app's uploads then. Anything sent to that thread
+after it goes the same way, in order. New task starts its thread with nothing said and hands the
+task over like that. A machine on an older Observatory can't hold messages, so there the app waits
+for the uploads and sends it itself, when it's next open.
+
+Pictures
 go up as JPEG (HEIC converted), videos as H.264 at most 1080p, nothing over 1 GB. The drop and the
 HEIC conversion are the app's own native module (`modules/observatory-media`), so they need a build
 from Xcode; an update over the air can't add them.

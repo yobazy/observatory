@@ -2,6 +2,7 @@
 // back as plain lines (screen.ts reads it from the daemon). Kept free of the
 // app, with the xterm passed in, so its tests run under Node.
 import type { Terminal } from "@xterm/xterm";
+import { markPicked } from "./openCodeAsk.ts";
 
 /** The smallest grid the output is played into. The PTY's real size isn't
  *  known here: another window, nebula's own TUI or a pane that has since
@@ -36,7 +37,7 @@ export async function replayScreen(
     const phys: { text: string; wrapped: boolean }[] = [];
     for (let i = 0; i < buf.length; i++) {
       const line = buf.getLine(i);
-      phys.push({ text: line?.translateToString(false) ?? "", wrapped: !!line?.isWrapped });
+      phys.push({ text: markPicked(line?.translateToString(false) ?? "", (col) => line?.getCell(col)), wrapped: !!line?.isWrapped });
     }
     while (phys.length && !phys[phys.length - 1].text.trim()) phys.pop();
     const lines: string[] = [];

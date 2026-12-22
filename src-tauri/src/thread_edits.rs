@@ -105,6 +105,19 @@ pub(crate) fn find_log(root: &Path, session: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// Where the conversation of a thread of `kind` is kept: Claude Code's log, a
+/// Codex rollout, or OpenCode's database, which holds them all.
+pub(crate) fn log_for(session: &str, kind: Option<&str>) -> Result<Option<PathBuf>, String> {
+    Ok(match kind {
+        Some("codex") => crate::codex_log::find_log(session),
+        Some("open_code") => crate::opencode_log::database(),
+        _ => {
+            let root = logs_root().ok_or("no home folder to find Claude Code's logs in")?;
+            find_log(&root, session)
+        }
+    })
+}
+
 /// Where a thread's own log is, for a prompt that points another agent at
 /// its whole history: Claude Code's `<session>.jsonl` under `claude_root`,
 /// or a Codex rollout. None for an id that isn't plain, or no log.
