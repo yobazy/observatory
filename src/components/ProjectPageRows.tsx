@@ -148,7 +148,7 @@ function OwnValues({ of }: { of: (card: ProjectCard) => string | null }) {
 }
 
 /** Settings › Projects › Defaults: what a project that sets nothing follows. */
-export function ProjectDefaults() {
+export function ProjectDefaults({ titled }: { /** Among other pages' rows (a search): say whose these are. */ titled?: boolean } = {}) {
   const app = useAppState();
   const cards = useCards();
   const { prefs } = app;
@@ -191,7 +191,7 @@ export function ProjectDefaults() {
     });
   };
   return (
-    <Group>
+    <Group title={titled ? "Defaults for every project" : undefined}>
       {confirm && <ConfirmDialog d={confirm} onClose={() => setConfirm(null)} />}
       <ProjectsFolderRow />
       <Setting id="permissions-default">
@@ -264,7 +264,7 @@ export function LeadRow({ project }: { project: Project }) {
         </span>
         <span className="setting-hint">
           {lead
-            ? "Hears of this project's tasks and answers their questions, up to its level."
+            ? "Answers this project's tasks, up to its level."
             : "One thread that hears of this project's tasks and answers their questions."}
         </span>
       </div>

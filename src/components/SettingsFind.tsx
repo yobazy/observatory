@@ -2,6 +2,7 @@
 // order, and taking Settings to one row (openSettings). Kept out of
 // Settings.tsx so that file doesn't grow.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { escapeStep, filterSettings, markWords, matches, rankSettings, searchWords } from "../nebula/settingsSearch";
 import { settingEntry, settingPlace, settingsEntries } from "../nebula/settingsIndex";
 import { SETTINGS_TABS, settingsTabOf, type SettingEntry, type SettingsTab } from "../nebula/settingsRows";
@@ -208,8 +209,9 @@ function SearchBox(p: {
   const { box, body, listed, open, active } = p;
   const list = useRef<HTMLUListElement>(null);
   const [at, setAt] = useState({ top: 0, left: 0, maxWidth: 380 });
-  // Under the box, over the tabs and the pane: the nav scrolls, so the list
-  // hangs off the body instead of being cropped inside it.
+  // Under the box, over the tabs and the pane: the nav scrolls and the box
+  // sticks to its top, so the list is the body's own child (a portal) and
+  // neither crops it nor scrolls sideways to show it.
   useLayoutEffect(() => {
     if (!open || !box.current || !body.current) return;
     const r = box.current.getBoundingClientRect();
@@ -217,8 +219,13 @@ function SearchBox(p: {
     // As wide as the box allows, and never past the window's edge.
     setAt({ top: r.bottom - b.top + 4, left: r.left - b.left, maxWidth: b.right - r.left - 8 });
   }, [open, box, body]);
+  // Kept in view by the list's own scroll: scrollIntoView would move the nav too.
   useEffect(() => {
-    list.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
+    const ul = list.current;
+    const on = ul?.querySelector<HTMLElement>(".is-active");
+    if (!ul || !on) return;
+    if (on.offsetTop < ul.scrollTop) ul.scrollTop = on.offsetTop - 4;
+    else if (on.offsetTop + on.offsetHeight > ul.scrollTop + ul.clientHeight) ul.scrollTop = on.offsetTop + on.offsetHeight - ul.clientHeight + 4;
   }, [active, open]);
   const optId = (e: SettingEntry) => `settings-hit-${e.id}`;
   return (
@@ -252,7 +259,7 @@ function SearchBox(p: {
           }
         }}
       />
-      {open && listed.length > 0 && (
+      {open && listed.length > 0 && body.current && createPortal(
         <ul ref={list} id="settings-hits" className="settings-hits" role="listbox" aria-label="Matching settings" style={at}>
           {listed.map((e, i) => (
             <li
@@ -271,7 +278,8 @@ function SearchBox(p: {
               {e.shortcut && e.keywords?.[0] && <kbd>{e.keywords[0]}</kbd>}
             </li>
           ))}
-        </ul>
+        </ul>,
+        body.current,
       )}
     </>
   );

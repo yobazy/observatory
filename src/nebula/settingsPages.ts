@@ -54,7 +54,7 @@ export const PERMISSION_CHOICES: { id: PermissionLevel; label: string }[] = [
 
 /** What each permissions level does, in words (both apps' pages). */
 export const PERMISSION_NOTES: Record<PermissionLevel, string> = {
-  ask: "Claude asks before commands and edits, as set in your Claude settings.",
+  ask: "It goes by your Claude settings: what they already allow runs without asking.",
   review:
     "When a Claude thread would ask you, Claude Opus 5.5 decides first: it allows reading, edits in the project, builds and tests, and notes written to Claude's memory, your Obsidian vault, Observatory's settings or the scratchpad. It passes you anything destructive, elsewhere outside the project, touching secrets or changing things online. When it's unsure, slow or fails, you're asked as usual. Each call costs about a cent and takes a few seconds.",
   free: "Claude threads start in bypass mode and never ask: commands, edits, MCP tools and skills run anywhere on the machine, with nothing refused, and the project's folders are trusted. That includes sudo, deleting folders outside the checkout, force-pushing main, and your keys and sign-ins.",
