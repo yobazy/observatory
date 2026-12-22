@@ -677,7 +677,8 @@ that machine (S44):
   connected and has the project. Opened from a row's **+**, it starts on that checkout's machine,
   in that row's project. A machine that can't be reached can't be picked: a line under the run
   line gives its state (unreachable, asleep, server off) and a **Retry**, and when that's where
-  the project usually runs, the line says so.
+  the project usually runs, the line says so. The agents offered are this machine's, and any that
+  are on only on the machine picked (Settings › Agents there), with the model set there.
 - **pc's dev servers.** A pc thread's dev server, or pc's run command, shows as running when pc
   says its port is listening, and opens at pc's address on the tailnet (the host in Settings ›
   Machines, with the server's port), in the in-app browser or with ⌥ in your own. Links a pc

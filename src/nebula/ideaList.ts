@@ -61,6 +61,17 @@ export function isOpen(i: Idea): boolean {
   return !i.doneAt && !i.startedAs;
 }
 
+/** Ideas sent to Dispatch whose task has its thread now. `as` is null for one
+ *  you've marked done or reopened since: it's let go rather than changed. An
+ *  idea not in the list (the prefs may still be loading) is left for later. */
+export function becameThreads<T extends { ideaId?: string; agentId?: string; state: string }>(tasks: T[], ideas: Idea[]): { task: T; idea: string; as: string | null }[] {
+  return tasks.flatMap((task) => {
+    if (!task.ideaId || !task.agentId || task.state !== "launched") return [];
+    const idea = ideas.find((i) => i.id === task.ideaId);
+    return idea ? [{ task, idea: idea.id, as: idea.startedAs === "dispatch" && !idea.doneAt ? task.agentId : null }] : [];
+  });
+}
+
 /** Whether an open idea's deadline has passed, is near, or neither. */
 export function due(i: Idea, today: string): "overdue" | "soon" | null {
   if (!i.deadline || !isOpen(i)) return null;
