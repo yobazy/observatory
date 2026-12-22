@@ -5,7 +5,7 @@
 // submenu each, and what puts it away last, with Delete apart at the very
 // end. Opening it isn't here: a click on the row does that in every list.
 // Grouping after Orca's worktree menu (a Copy submenu, destructive last).
-import { PRIORITIES, type Priority } from "./priority.ts";
+import { nextPriority, PRIORITIES, type Priority } from "./priority.ts";
 import { noteLabel } from "./branchNotes.ts";
 
 
@@ -126,10 +126,25 @@ function build(groups: Group[], run: (act: ThreadAct) => void): ThreadMenuItem[]
   return items;
 }
 
+/** What a key pressed on a thread's row does, wherever threads are listed
+ *  (threadRowKey in organize.ts does it): F flags it to come back to or
+ *  clears the flag, A marks it active or clears that, P steps its priority.
+ *  Only on the row itself (not a button inside it), lower case with nothing
+ *  held, and not while the key repeats. An archived thread keeps only F. */
+export function threadRowAct(e: { key: string; target: unknown; currentTarget: unknown; repeat: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean }, archived: boolean): "flag" | "active" | "priority" | null {
+  if (e.target !== e.currentTarget || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return null;
+  if (e.key === "f") return "flag";
+  if (archived) return null;
+  return e.key === "a" ? "active" : e.key === "p" ? "priority" : null;
+}
+
 /** The menu for one thread. `run` is called with the act of the item picked. */
 export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): ThreadMenuItem[] {
   const co = f.checkout;
-  // A and F are the row's own keys (threadRowKey in organize.ts).
+  // A, F and P are the row's own keys (threadRowAct), shown beside what
+  // each does: P beside the priority it would step to.
+  const step = nextPriority(f.priority ?? undefined) ?? "none";
+  const priority = (id: Priority | "none", label: string): Entry => ({ act: `priority:${id}`, label, checked: (f.priority ?? "none") === id, radio: true, keys: id === step ? "P" : undefined });
   const flag: Entry = { act: "flag", label: f.flagged ? "Clear flag" : "Flag for follow-up", keys: "F" };
   const del: Entry = { act: "delete", label: "Delete…", destructive: true };
   const note: Entry | null = co && { act: "note", label: noteLabel(co.note) };
@@ -173,8 +188,8 @@ export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): 
       ],
       // Its priority, picked here: the one in force is ticked.
       [
-        { act: "priority:none", label: "No priority", checked: !f.priority, radio: true },
-        ...PRIORITIES.map((p): Entry => ({ act: `priority:${p.id}`, label: `${p.label} priority`, checked: f.priority === p.id, radio: true })),
+        priority("none", "No priority"),
+        ...PRIORITIES.map((p) => priority(p.id, `${p.label} priority`)),
       ],
     ],
   };

@@ -495,14 +495,21 @@ just logged reads as an hour old); never set it otherwise.
 ## The assistant (S97)
 
 The phone's Chat tab texts one Claude thread, the assistant, which the serve on its home machine
-starts and keeps alive (`src-tauri/src/assistant/`). It lives in
+starts and keeps alive (`src-tauri/src/assistant/`); the Mac asks the same one. It lives in
 `$XDG_DATA_HOME/observatory/assistant` (else `~/.local/share/observatory/assistant`), which the serve
 adds to nebula as a project called Assistant. The serve writes that folder's `CLAUDE.md` and
-`.claude/settings.json` once and never again, so edit them freely; `context.md` beside them is the
-serve's, refreshed every 10 s with each machine's projects and threads by state (the other machines
-as a phone last told it). The thread is nebula's orchestrator row, so it starts tasks with
-`nebula orchestrator spawn`; the serve keeps it attached so nebula's idle reaper leaves it, and
-restarts it (resumed) if it ends, at most three times in ten minutes.
+`.claude/settings.json`, and brings them up to date only while they're still exactly as it wrote
+them, so edit them freely (a change reaches the thread when its session next starts). The thread is
+nebula's orchestrator row, so it starts tasks with `nebula orchestrator spawn`; the serve keeps it
+attached so nebula's idle reaper leaves it, and restarts it (resumed) if it ends, at most three times
+in ten minutes. A new one starts on Sonnet unless nebula's settings name a Claude model.
+
+`context.md` beside them is the serve's, checked every 10 s and kept under 20 KB: what's waiting on
+you on every machine, oldest first, what's ready for you, each machine's top idea, then each
+machine's projects. This machine's finished threads count as waiting when their last reply asks you
+something. The other machines are as the phone or the Mac last told it (on a change, after a
+reconnect and every ten minutes), kept in `assistant-machines.json` in the app's data folder so a
+restart doesn't lose them; one not heard from in two weeks is dropped.
 
 Whether a machine keeps it is `assistantOn` in its `desktop.json`, which the phone's Settings ›
 Assistant writes (on at the machine picked, off at the rest). Unset, a Linux machine keeps it and a

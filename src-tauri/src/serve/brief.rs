@@ -248,6 +248,8 @@ mod tests {
                         name: (*n).into(),
                         state: *s,
                         branch: None,
+                        since: None,
+                        asks: None,
                     })
                     .collect(),
             }],
