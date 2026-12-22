@@ -6,12 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import { SHORTCUTS, shortcutId } from "../nebula/settingsRows";
 import { QUICK_CAPTURE_CHOICES, QUICK_CAPTURE_DEFAULT } from "../nebula/quickCapture";
 import { hotkeyFromKeys, hotkeyLabel, QUICK_ENTRY_DEFAULT } from "../nebula/quickEntry";
+import { recordingHotkey } from "../nebula/desktop";
 import { useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { DoCommands } from "./SettingsDo";
 import { Group, Setting, Switch } from "./SettingsKit";
 
-/** Press the hotkey to set it. While recording it hears every key press in
+/** Press the hotkey to set it. The ones in use are let go meanwhile, so
+ *  pressing one records it rather than doing what it does. While recording it hears every key press in
  *  the window, not just the button's: WebKit on the Mac doesn't focus a
  *  button that's clicked. */
 function HotkeyRecorder({ value, onChange }: { value: string; onChange: (hotkey: string) => void }) {
@@ -37,7 +39,9 @@ function HotkeyRecorder({ value, onChange }: { value: string; onChange: (hotkey:
     };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("blur", stop);
+    recordingHotkey(true);
     return () => {
+      recordingHotkey(false);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("blur", stop);
     };

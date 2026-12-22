@@ -60,6 +60,13 @@ test('turning Quick entry off unregisters it and registers nothing', () => {
   assert.deepEqual(hotkeyPlan(after, wantedHotkeys({ quickCapture: 'off', quickEntry: 'off' })), { unregister: ['Control+Alt+N'], register: [] });
 });
 
+test('while Settings records a hotkey none is registered, and they come back after', () => {
+  const p = { quickCapture: 'Control+Alt+N', quickEntry: 'Control+Alt+Space' };
+  const before = wantedHotkeys(p);
+  assert.deepEqual(hotkeyPlan(before, wantedHotkeys({ ...p, recording: true })), { unregister: ['Control+Alt+Space', 'Control+Alt+N'], register: [] });
+  assert.deepEqual(hotkeyPlan([], wantedHotkeys({ ...p, recording: false })), { unregister: [], register: before });
+});
+
 test('when both hotkeys are the same keys Quick entry has them, and a move between them re-registers the key', () => {
   const clash = wantedHotkeys({ quickCapture: 'Control+Alt+Space', quickEntry: 'control+option+space' });
   assert.deepEqual(clash, [{ key: 'control+option+space', action: 'entry' }]);
