@@ -29,6 +29,8 @@ export type ReplyBits = {
   onChange?: (n: number) => void;
   /** You put its decisions away: take them out again. */
   onBack?: () => void;
+  /** It still waits on you: stop asking. */
+  onAway?: () => void;
   /** Nothing of it waits on you any more: answered, asked again or put away. */
   settled?: boolean;
   onPick: (n: number, letter: string) => void;
@@ -84,19 +86,19 @@ export function ChatLine({
         );
       case "pet": {
         const { body, asks } = splitAsks(item.text);
-        const { settled, onBack, ...bits } = reply ?? {};
+        const { settled, onBack, onAway, ...bits } = reply ?? {};
         return (
           <div className="chat-said" ref={said}>
             {body && (
               <div className={`chat-say is-pet${first ? "" : " is-more"}${settled ? " is-settled" : Object.keys(reply?.answered ?? {}).length ? " is-part" : ""}`} data-n={item.n}>
                 <SayAvatar lead={lead} first={first} />
-                {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} prose="chat-bubble chat-md" {...(bits as Omit<ReplyBits, "settled" | "onBack">)} />}
+                {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} prose="chat-bubble chat-md" {...(bits as Omit<ReplyBits, "settled" | "onBack" | "onAway">)} />}
                 <SaidAt at={item.at} />
               </div>
             )}
-            {onBack && (
-              <button type="button" className="link-btn chat-back" onClick={onBack}>
-                You put this away. Answer after all
+            {(onBack ?? onAway) && (
+              <button type="button" className={`link-btn chat-back${onBack ? "" : " is-quiet"}`} onClick={onBack ?? onAway}>
+                {onBack ? "You put this away. Answer after all" : "Put away"}
               </button>
             )}
             {!(lead.assistant && startedIn(item.text).length) && <ThreadChips leadId={lead.agentId} projectId={lead.projectId} n={item.n} text={item.text} entries={entries} />}

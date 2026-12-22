@@ -12,12 +12,15 @@ export function OpenDecisions({
   onShow,
   onAnswer,
   onDismiss,
+  onConfirm,
   picked,
 }: {
   open: Undecided[];
   onShow: (n: number) => void;
   onAnswer: (d: Undecided, n: number, letter: string) => void;
   onDismiss: (d: Undecided) => void;
+  /** A double click on an option sends it. */
+  onConfirm?: () => void;
   /** What the box answers one with so far. */
   picked?: (d: Undecided) => Record<number, string>;
 }) {
@@ -36,8 +39,8 @@ export function OpenDecisions({
             <button className="link-btn rd-quote" onClick={() => onShow(d.entry)} title="Show this reply">
               “{d.quote}”
             </button>
-            <button className="link-btn" onClick={() => onDismiss(d)} aria-label="Put these away" title="Put these away">
-              ×
+            <button className="link-btn" onClick={() => onDismiss(d)} aria-label="Put these away" title="Stop asking. They stay on their card">
+              Put away
             </button>
           </div>
           {d.asks.map((a) => (
@@ -45,7 +48,7 @@ export function OpenDecisions({
               <AskText n={a.n} text={a.text} />
               <span className="rd-opts">
                 {a.options.map((o) => (
-                  <button key={o.letter} className={`rd-opt${picked?.(d)[a.n] === o.letter ? " is-on" : ""}`} aria-pressed={picked && picked(d)[a.n] === o.letter} onClick={() => onAnswer(d, a.n, o.letter)}>
+                  <button key={o.letter} className={`rd-opt${picked?.(d)[a.n] === o.letter ? " is-on" : ""}`} aria-pressed={picked && picked(d)[a.n] === o.letter} onClick={(e) => (e.detail < 2 || !onConfirm) && onAnswer(d, a.n, o.letter)} onDoubleClick={() => picked?.(d)[a.n] === o.letter && onConfirm?.()}>
                     <b>{o.letter}</b> <OptionText option={o} />
                   </button>
                 ))}

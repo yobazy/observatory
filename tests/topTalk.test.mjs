@@ -189,3 +189,20 @@ test('"2 B" to a card with no 2 answers the one before it that has', () => {
   assert.deepEqual(answersGiven(log(['claude', one], ['you', 'how long?'], ['claude', 'An hour. Want a reminder?'], ['you', 'yes, ship it']))[0] ?? {}, {});
   assert.deepEqual(answersGiven(log(['claude', one], ['you', 'how long?'], ['claude', 'An hour.'], ['you', 'yes please']))[0] ?? {}, {});
 });
+
+test("answers in a decision's own words close it, and hesitating doesn't", () => {
+  const said = (text, ask = ASK2) => answersGiven(log(['claude', ask], ['you', text]))[0] ?? {};
+  const ASK2 = 'Two.\n\n**Needs you**\n1. Resend the invoices?  A Resend tonight · B Wait for Monday\n2. How far may it go?  A Open a PR · B Merge when green';
+  for (const text of ['Resend tonight, and open a PR', 'resend tonight. open PR', "let's resend tonight and open a PR"]) assert.deepEqual(said(text), { 1: 'A', 2: 'A' }, text);
+  assert.deepEqual(said('merge when green'), { 2: 'B' });
+  for (const text of ['resend tonight or Monday', 'open a PR for the footer', 'tonight', 'go ahead with both', 'resend tonight, wait for Monday']) assert.deepEqual(said(text), {}, text);
+  const yn = (n) => `Hi.\n\n**Needs you**\n${Array.from({ length: n }, (_, i) => `${i + 1}. Merge #${i + 1}?  A Yes · B No`).join('\n')}`;
+  for (const text of ['go ahead', 'do it', 'sure', 'yes, merge it']) assert.deepEqual(said(text, yn(1)), { 1: 'A' }, text);
+  for (const text of ['ok', 'go ahead and tell me more', 'sure, but the footer is wrong']) assert.deepEqual(said(text, yn(1)), {}, text);
+  for (const text of ['go ahead with both', 'yes to both']) assert.deepEqual(said(text, yn(2)), { 1: 'A', 2: 'A' }, text);
+  assert.deepEqual(said('go ahead', yn(2)), {});
+  assert.deepEqual(said('1 A by Friday'), { 1: 'A' });
+  for (const text of ['1 A, let me think about it', '1 A, 2 B explain', '1 A, but first show me', '1 A, 2 B. Never mind']) assert.deepEqual(said(text), {}, text);
+  assert.deepEqual(said('1 A, 2 B. Actually, make 2 A'), { 1: 'A', 2: 'A' });
+  assert.deepEqual(said('1 A, 2 A. 2 B sounds risky'), { 1: 'A', 2: 'A' });
+});

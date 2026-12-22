@@ -338,3 +338,10 @@
     padding-block: 10px 12px;
   }
 }
+.chat-back.is-quiet {
+  color: var(--muted);
+}
+/* Answered: the question and your answer, until you press Change. */
+.talk .rd-picks:not(.is-pictured):has(> .rd-pick.is-on.is-sent) > .rd-pick:not(.is-on) {
+  display: none;
+}

@@ -217,7 +217,7 @@ export function AskRow({
       )}
       {a.options.length > 0 && (live || written || declined) && (
         <span className="rd-opts">
-          {(live || written) && <OtherAnswer value={written} live={live} sent={sent} onSet={(v) => onPick(a.n, v)} />}
+          {(live || written) && <OtherAnswer value={written} was={was && was.length > 1 && was !== DECLINE ? was : undefined} live={live} sent={sent} onSet={(v) => onPick(a.n, v)} />}
           {(live || declined) && (
             <button
               className={`rd-opt rd-decline${declined ? (sent ? " is-on is-sent" : " is-on") : ""}`}
@@ -292,7 +292,7 @@ export function SupersededAsk({ ask: a, said }: { ask: Card["asks"][number]; sai
 }
 
 /** "Other…" after a decision's options: an answer of your own, written in. */
-function OtherAnswer({ value, live, sent, onSet }: { value: string; live: boolean; sent: boolean; onSet: (v: string) => void }) {
+function OtherAnswer({ value, was = "", live, sent, onSet }: { value: string; /** What you wrote, while it's being changed. */ was?: string; live: boolean; sent: boolean; onSet: (v: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(value);
   if (editing)
@@ -326,7 +326,7 @@ function OtherAnswer({ value, live, sent, onSet }: { value: string; live: boolea
       disabled={!live}
       aria-pressed={!!value}
       onClick={() => {
-        setText(value);
+        setText(value || was);
         setEditing(true);
       }}
     >

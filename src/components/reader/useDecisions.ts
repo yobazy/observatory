@@ -63,7 +63,7 @@ export function useDecisions(entries: Entry[], thread: string, draft: string, se
   // What the latest card recommends, offered in the empty box like the
   // terminal's ghost text: Tab taps those answers, Enter sends them.
   const recommended = useMemo(() => (latestCard ? suggested(latestCard) : {}), [latestCard]);
-  const picks = useMemo(() => {
+  const taken = useMemo(() => {
     const kept = stale.length ? Object.fromEntries(Object.entries(tapped.picks).filter(([n]) => !stale.includes(Number(n)))) : tapped.picks;
     // A pick taken back on an earlier reply doesn't keep this one's unpicked.
     const own = tapped.entry === latest ? kept : Object.fromEntries(Object.entries(kept).filter(([, l]) => l));
@@ -90,6 +90,8 @@ export function useDecisions(entries: Entry[], thread: string, draft: string, se
   const latestThread = useMemo(() => (latest >= 0 ? { n: latest, entries: all.current } : undefined), [latest, latestEntry]);
   // Answers typed or dictated into the box ("2 a, 3 b") light up as taps.
   const typed = typedAnswers(latestCard, draft);
+  // Said after a tap on the same decision, as a tap takes what was typed before it: the words win.
+  const picks = Object.keys(typed.picks).length ? Object.fromEntries(Object.entries(taken).filter(([n]) => !typed.picks[Number(n)])) : taken;
   const shown = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l)) };
   const showQueued = queued.entry === latest && stillGoing && !answerText(shown, "");
   const pick = (n: number, letter: string) => {
