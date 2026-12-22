@@ -11,6 +11,7 @@ import type { Agent, Project, Worktree } from "./types";
 import type { ChatItem, ChatTask } from "./projectChat";
 import { startedState } from "./leadActions.ts";
 import type { Task } from "./taskStates";
+import type { Waiting } from "./waiting";
 
 /** The folder's end: any machine's assistant lives in one. */
 const FOLDER = /\/observatory\/assistant\/?$/;
@@ -188,10 +189,32 @@ export function withSystemRows(items: readonly ChatItem[], rows: readonly ChatIt
 
 export type ContextState = "waiting" | "ready" | "working" | "stopped" | "done";
 
+export interface ContextThread {
+  name: string;
+  state: ContextState;
+  branch: string | null;
+  /** When it got there, ms. */
+  since: number;
+  /** What a waiting one asks, when its reply says. */
+  asks?: string;
+}
+
 export interface ContextMachine {
   name: string;
   seenAt: number;
-  projects: { name: string; path: string; threads: { name: string; state: ContextState; branch: string | null }[] }[];
+  projects: { name: string; path: string; threads: ContextThread[] }[];
+}
+
+/** The most sent of what a thread asks: the file shows its start. */
+const ASKS_MAX = 300;
+
+/** What a decision asks, on one line: its card's questions with their
+ *  choices, else its Needs you note; "" when only its terminal says. */
+export function askedOf(w: Pick<Waiting, "card" | "prompt">): string {
+  if (w.prompt || !w.card) return "";
+  const asks = w.card.asks.filter((a) => !a.superseded).map((a) => [a.text, a.options.map((o) => `${o.letter} ${o.label}`).join(" · ")].filter(Boolean).join(" "));
+  const line = (asks.length ? asks.join("; ") : w.card.asksNote).replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
+  return line.length > ASKS_MAX ? `${line.slice(0, ASKS_MAX - 1)}…` : line;
 }
 
 /** A task's state in the context file's words: waiting on you is what
@@ -204,8 +227,15 @@ export function contextState(t: Pick<Task, "state" | "why">): ContextState | nul
 }
 
 /** Each machine but the assistant's own, its projects and their tasks by
- *  state, for `assistant_note_machines`. */
-export function contextMachines(machines: { hostId: string; name: string; world: AssistantWorld }[], tasks: readonly Task[], home: string, now: number): ContextMachine[] {
+ *  state, for `assistant_note_machines`. `asks`: what each decision asks
+ *  (askedOf()), by threadKey. */
+export function contextMachines(
+  machines: { hostId: string; name: string; world: AssistantWorld }[],
+  tasks: readonly Task[],
+  home: string,
+  now: number,
+  asks: ReadonlyMap<string, string> = new Map(),
+): ContextMachine[] {
   return machines
     .filter((m) => m.hostId !== home)
     .map((m) => ({
@@ -221,7 +251,9 @@ export function contextMachines(machines: { hostId: string; name: string; world:
             .filter((t) => t.hostId === m.hostId && t.project?.id === p.id)
             .flatMap((t) => {
               const state = contextState(t);
-              return state ? [{ name: t.agent.name, state, branch: t.worktree && !t.worktree.is_main ? t.worktree.branch : null }] : [];
+              if (!state) return [];
+              const ask = state === "waiting" ? asks.get(t.key) : undefined;
+              return [{ name: t.agent.name, state, branch: t.worktree && !t.worktree.is_main ? t.worktree.branch : null, since: t.since, ...(ask ? { asks: ask } : {}) }];
             }),
         })),
     }));

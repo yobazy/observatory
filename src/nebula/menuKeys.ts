@@ -33,6 +33,11 @@ export interface Typed {
 /** Letters typed this close together spell one word. */
 export const TYPE_GAP_MS = 700;
 
+/** How long a shortcut letter that other items start with waits for a second
+ *  letter before it picks: shorter than a word's gap, so a lone A feels
+ *  prompt. A slower "ag" marks active instead, which A undoes. */
+export const PICK_WAIT_MS = 400;
+
 /** `key` typed at `now` with `hover` highlighted: where the highlight goes.
  *  Letters in quick succession spell the start of a label; one letter again
  *  and again steps through the items that start with it. No match leaves
@@ -83,24 +88,51 @@ export function recall<P extends { t: number }>(trail: P[], now: number, age = 9
   return found;
 }
 
-/** The item a bare `key` picks at once: the one that shows it as its
- *  shortcut (a row's own A and F). Those letters are taken; every other
- *  goes to typeAhead. -1 when no item has it. */
-export function keyPick(items: (KeyItem & { keys?: string })[], key: string): number {
-  return items.findIndex((it) => !it.disabled && !!it.keys && it.keys.toLowerCase() === key.toLowerCase());
+/** The item a bare `key` stands for: the one that shows it as its shortcut
+ *  (a row's own A and F). -1 when no item has it, or the one that has it
+ *  can't be picked or deletes something: typing alone never does that. */
+export function keyPick(items: (KeyItem & { keys?: string; destructive?: boolean })[], key: string): number {
+  return items.findIndex((it) => !it.disabled && !it.destructive && !!it.keys && it.keys.toLowerCase() === key.toLowerCase());
 }
 
-/** A letter typed into an open menu: an item's own letter picks it at once
- *  (`pick`), unless a word is being spelled, when every letter belongs to
- *  the word ("la" is Label, not L then Mark active's A). */
+/** A letter typed into an open menu.
+ *  - Inside a word (the last letter came within TYPE_GAP_MS) it's a letter
+ *    of the word: "la" is Label, not L then Mark active's A.
+ *  - On its own, and an item's shortcut: when no other item starts with it,
+ *    that item is picked at once (`pick`). When others do (A is Mark active,
+ *    and Agent and Archive start with it), the highlight goes to the
+ *    shortcut's item and `wait` says to pick it once PICK_WAIT_MS passes with
+ *    nothing more typed: "ag" goes on to Agent, the letter again steps
+ *    through the items that start with it, and neither picks anything.
+ *  - Any other letter moves the highlight (typeAhead) and picks nothing. */
 export function typedKey(
-  items: (KeyItem & { keys?: string })[],
+  items: (KeyItem & { keys?: string; destructive?: boolean })[],
   hover: number,
   typed: Typed | null,
   key: string,
   now: number,
-): { pick: number } | { hover: number; typed: Typed } {
+): { pick: number } | { hover: number; typed: Typed; wait?: true } {
   const spelling = !!typed && now - typed.at <= TYPE_GAP_MS;
   const pick = spelling ? -1 : keyPick(items, key);
-  return pick >= 0 ? { pick } : typeAhead(items, hover, typed, key, now);
+  if (pick < 0) return typeAhead(items, hover, typed, key, now);
+  const k = key.toLowerCase();
+  const others = items.some((it, i) => i !== pick && !it.disabled && it.label.toLowerCase().startsWith(k));
+  return others ? { hover: pick, typed: { text: k, at: now }, wait: true } : { pick };
+}
+
+/** The item a submenu opened from the keyboard starts on: the ticked one of
+ *  a set of choices, else the first that can be picked. */
+export function subStart(items: (KeyItem & { checked?: boolean; radio?: boolean })[]): number {
+  const on = items.findIndex((it) => it.radio && it.checked && !it.disabled);
+  return on >= 0 ? on : edge(items, 1);
+}
+
+/** Where a submenu `h` tall goes, as its top from its menu's: level with its
+ *  item (`item` from the menu's top, `rim` the submenu's own padding and
+ *  border above its first row), moved up where the window (`win` tall, the
+ *  menu `menu` from its top) ends, and never above the window's margin. */
+export function subTop(item: number, rim: number, h: number, menu: number, win: number, margin = 8): number {
+  const top = item - rim;
+  const over = menu + top + h - (win - margin);
+  return Math.max(margin - menu, top - Math.max(0, over));
 }

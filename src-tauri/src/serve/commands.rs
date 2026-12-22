@@ -450,7 +450,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "assistant_status" => ok(crate::assistant::status()),
         "assistant_note_machines" => {
             let machines: Vec<crate::assistant::context::Machine> = arg(a, "machines")?;
-            let before = crate::assistant::note_machines(machines.clone());
+            let before = crate::assistant::others::note_machines(machines.clone());
             // What finished there since goes into the next check-in (S98).
             super::brief::noted(&before, &machines);
             ok(true)
