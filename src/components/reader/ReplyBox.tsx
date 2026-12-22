@@ -2,7 +2,7 @@
 // commands and skills, `@` for files (↑ ↓ move, ↵ or Tab choose, Esc shuts
 // one until the text changes). The Read view's reply box and a queued
 // message open to edit are both one.
-import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
 import { choose, tokenAt, type Pick } from "../../nebula/pickers";
 import { PickerMenu, usePicks } from "./Pickers";
 
@@ -19,11 +19,37 @@ export function ReplyBox(p: {
   label?: string;
   /** The Read view's own box, which other parts of the app look for. */
   composer?: boolean;
+  suggestion?: boolean;
   /** Keys the pickers didn't take; `picking` while one is open. */
   onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>, picking: boolean) => void;
   onPaste?: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
 }) {
   const { text, box } = p;
+  // WebKit can size an empty field to one row even when its suggestion
+  // wraps. Measure it as text without touching the draft or its selection.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || text || !p.composer || !p.suggestion) return;
+    let width = 0;
+    const measure = () => {
+      if (width === el.offsetWidth) return;
+      width = el.offsetWidth;
+      const probe = el.cloneNode(false) as HTMLTextAreaElement;
+      probe.removeAttribute("data-composer");
+      probe.style.cssText = `position:absolute;visibility:hidden;width:${width}px;height:0;min-height:0;overflow:hidden`;
+      probe.value = p.placeholder;
+      el.after(probe);
+      el.style.height = `${probe.scrollHeight + probe.offsetHeight - probe.clientHeight}px`;
+      probe.remove();
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      el.style.height = "";
+    };
+  }, [box, text, p.placeholder, p.composer, p.suggestion]);
   const [pickAt, setPickAt] = useState(0);
   const [pickShut, setPickShut] = useState<string | null>(null);
   const token = useMemo(() => (pickShut === text ? null : tokenAt(text, p.caret)), [text, p.caret, pickShut]);
