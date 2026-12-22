@@ -5,10 +5,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { isRunning, type ServeStatus } from "./phoneServe";
 
+/** The preview's, on once it's been turned on. */
+let shown = false;
+
 /** Null when it can't say. */
 export const servesHere = (): Promise<boolean | null> =>
   isPreview()
-    ? Promise.resolve(false)
+    ? Promise.resolve(shown)
     : invoke<ServeStatus>("phone_serve_status").then(
         (s) => s.on || isRunning(s),
         () => null,
@@ -16,7 +19,7 @@ export const servesHere = (): Promise<boolean | null> =>
 
 /** Turn it on, as its own switch does. */
 export async function serveHere(): Promise<void> {
-  if (isPreview()) return;
+  if (isPreview()) return void (shown = true);
   const s = await invoke<ServeStatus>("phone_serve_set", { on: true });
   if (!s.on && !isRunning(s)) throw new Error("its server didn't start");
 }

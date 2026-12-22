@@ -39,7 +39,7 @@ import { enqueue } from "./queue";
 import { defaultMachine, rememberMachine, runOnChoices } from "./runOn";
 import { workBase } from "./startFrom";
 import { isPicked, type Picked } from "./startModel";
-import { flash, getState, sortedProjects, subscribe } from "./store";
+import { flash, getState, openSettings, sortedProjects, subscribe } from "./store";
 import { intentWorld } from "./intentWorld";
 import { runAction, type DoDeps } from "./intentRun";
 import type { Action } from "./intent";
@@ -216,9 +216,16 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
     return { id: send.id, ok: true, note: "Opened ⌘K in Observatory, to pick which" };
   }
   if (send.do) return quickDo(send, send.do, app);
-  const route = routeOf(send.target, quickTargets(), send.text);
+  const route = routeOf(send.target, quickTargets(), send.exact ? "" : send.text);
   try {
     if (route.to === "nowhere") throw new Error(route.line);
+    if (route.to === "open") {
+      const who = route.what === "lead" ? topLeadAgent() : assistantAgent()?.agent;
+      if (route.what === "settings") openSettings({ tab: "Assistant", row: "assistant-home" });
+      else if (who) openAssistant(who.id);
+      showMain();
+      return { id: send.id, ok: true, note: route.line.replace(/^Opens/, "Opened") };
+    }
     if (route.to === "lead") {
       const lead = topLeadAgent();
       if (!lead) throw new Error("The top lead isn't running.");

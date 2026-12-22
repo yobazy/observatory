@@ -93,7 +93,7 @@ export function PetTalk({ asked, lead, busy, typed, older, onAnswer, onOpen, onD
             Answer
           </button>
         )}
-        {agent && !agent.archived && (
+        {!folded && agent && !agent.archived && (
           <button
             type="button"
             className="link-btn"

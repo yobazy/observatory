@@ -311,6 +311,8 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
     ...(targets.lead && targets.assistant !== TOP_LEAD ? [{ label: "Top lead", to: { to: "lead" as const }, on: route.to === "lead" }] : []),
   ];
   const empty = LANES.every((l) => !board[l.id].length);
+  // As the pet's badge counts: a question here is one that needs you.
+  const count = (id: Lane) => board[id].length + (id === "needs" && own.some((a) => openIn(a).length > 0) ? 1 : 0);
   const [unfolded, setUnfolded] = useState(false);
   const folded = shownAsks.length > 0 && !empty && !unfolded;
   const stopped = route.to === "assistant" && answers?.agent.status === "terminated" ? answers.agent : null;
@@ -324,7 +326,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
       {/* An answer has the room: the threads fold to a line. */}
       {folded ? (
         <button type="button" className="cpet-folded" onClick={() => setUnfolded(true)}>
-          <span>{LANES.flatMap((l) => (board[l.id].length ? [`${board[l.id].length} ${FOLDED[l.id]}`] : [])).join(" · ")}</span>
+          <span>{LANES.flatMap((l) => (count(l.id) ? [`${count(l.id)} ${FOLDED[l.id]}`] : [])).join(" · ")}</span>
           Show
         </button>
       ) : (
@@ -365,7 +367,7 @@ function PetBox<C>({ app, asks, onAsk, onDrop, onClose, onSaid }: { app: QuickAp
           rows={2}
           value={text}
           readOnly={busy}
-          placeholder={talking ? "Say something back, or pick where it goes" : "An idea, a task, or a question"}
+          placeholder={asking || own.some((a) => openIn(a).length) ? "Answer, or ask about it" : talking ? "Say something back, or pick where it goes" : "An idea, a task, or a question"}
           aria-label="Tell your pet"
           aria-describedby="cpet-line"
           onChange={(e) => type(e.target.value)}

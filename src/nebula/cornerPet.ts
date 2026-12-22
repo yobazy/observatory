@@ -5,7 +5,7 @@
 // or an idea that's in no project yet). Both are shown under the box before
 // anything is sent, so a wrong guess is seen and not acted on.
 import { parseIntent, type Action } from "./intent.ts";
-import { opensChat, TO_LEAD } from "./paletteAsk.ts";
+import { helperSaid, NO_THANKS } from "./paletteAsk.ts";
 import type { QuickTargets } from "./quickEntry.ts";
 import type { AgentKind } from "./types";
 
@@ -121,14 +121,8 @@ export type PetRoute =
   | { to: "palette"; line: string };
 
 const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|am|was|were|did|has|have (?:you|we|i|they|the|any)|can|could|should|would|do(?= (?:i|we|you|they|the|these|those|any|my|our)\b)|does|will|any|anything|tell me|update me|brief me|fill me in|go over|find out (?:what|which|who|when|where|why|how|if|whether)|show (?:me|the (?:open|latest|failing|status|list)\b)|(?:i'd like|i want|i need) (?:an?|the) (?:summary|update|status|list)|(?:an? )?(?:summary|update) (?:of|on)|give me|remind me|let me know|i (?:need|want|would like) to know|i'd like to know|i wonder|check (?:what|which|who|when|where|why|how|if|whether)|status(?=\s*(?:$|[?.!]|of\b|on\b|(?:update|report)\s*[?.!]?$))|list|summari[sz]e|catch me up)\b/i;
-/** "Ask the assistant how it's going": to it, whatever the rest says. */
-const TO_ASSISTANT = /^(?:(?:hey\s+|please\s+)?(?:ask|tell|text)\s+(?:the\s+|my\s+)?assistant\b|(?:hey|hi|ok|okay)[\s,]+assistant\b|assistant(?=\s*[,:]|\s+(?:what|who|when|where|why|how|is|are|can|could|did|do|tell|show|check|please|fix|start|make|add|remind|open|run|find|give|merge|write|update|stop)\b))/i;
 /** Manners, or a change of mind: nothing to start, and nobody to wake for it. */
 const SMALL_TALK = /^(?:(?:thanks|thank you|thx|cheers|never\s?mind|cancel(?: that| it)?|forget it|stop|great|nice(?: one)?|cool|perfect|awesome|got it|good (?:job|work|morning|night)|hello|hi|hey)(?:\s+(?:so much|a lot|again|then|there))?[\s,.!]*)+$/i;
-/** "Restart the assistant": Settings does that. */
-const ITS_SETTINGS = /^(?:please\s+)?(?:(?:restart|move|stop|turn\s+(?:on|off))\s+(?:the\s+|my\s+)?assistant\b|turn\s+(?:the\s+|my\s+)?assistant\s+(?:on|off)\b|(?:the\s+|my\s+)?assistant\s+is\s*(?:n't|not)?\s*(?:stuck|down|off|broken|dead|hung|frozen|working|answering|responding)\b(?!\?))/i;
-/** Only thanks: not worth waking anyone for, even mid-talk. */
-const THANKS = /^(?:(?:ok(?:ay)?|great|cool|perfect)[\s,.!]+)?(?:(?:thanks|thank you|thx|cheers)(?:\s+(?:so much|a lot|again))?[\s,.!]*)+$/i;
 /** "Yes, use Opus", to a question that's open. */
 const YES_NO = /^(?:yes|yeah|yep|no|nope)\b/i;
 /** Only an answer: "1 A, 2 B", "one a", "yes". Never an idea or a task. */
@@ -136,7 +130,9 @@ const ANSWER = /^(?:(?:(?:number\s+)?(?:\d{1,2}|one|two|three|four|five|six)\s*[
 /** Work asked for as a question: "can you fix the login in storefront". */
 const REQUEST = /^(?:can|could|would|will) you\b(?!\s+(?:please\s+)?(?:tell|say|show|explain|check|remind|list|summari[sz]e)\b)/i;
 /** What a sentence opens with before it gets to it: "so what should I do next". */
-const OPENER = /^(?:(?:good\s+(?:morning|afternoon|evening)|hey|hi|so|ok|okay|and|um|uh|well|also|please)\b[\s,]*)+/i;
+const OPENER = /^(?:(?:good\s+(?:morning|afternoon|evening)|hey|hi|so|ok|okay|and|um|uh|well|also|please|wait|hmm|sorry|actually)\b[\s,]*)+/i;
+/** Said back to a question that's open, however long ago it asked. */
+const REPLY = /^(?:(?:wait|hmm|well|ok|okay|so|sorry|actually|no|um|uh)[\s,]+)*(?:explain|elaborate|say more|i (?:don'?t|do not) (?:know|mind|care|understand|get)|(?:i'?m )?not sure|you (?:choose|decide|pick)|your (?:call|pick|choice)|up to you|skip(?: it| that| this)?\s*[.!]?$|whichever|whatever|either|neither|both|none of|the (?:first|second|third|last|other|former|latter)(?: one| option)?\s*[.!]?$|later\s*[.!]?$|not (?:now|yet)|hold (?:on|off)|leave it|it depends|depends)\b/i;
 /** Said while you're talking with someone, this is still a new idea. */
 const NEW_IDEA = /^(?:(?:an?|new|another)\s+)*idea\b/i;
 const IDEA = /^(what if|how about|what about|(an?\s+)?idea\b)/i;
@@ -144,7 +140,7 @@ const IDEA = /^(what if|how about|what about|(an?\s+)?idea\b)/i;
 /** Words asking something, which the assistant answers; "what if…" is an idea. */
 export const isQuestion = (text: string) => {
   const t = text.trim().replace(OPENER, "");
-  return !IDEA.test(t) && (QUESTION.test(t) || TO_ASSISTANT.test(t) || /\?["')\]]*$/.test(t));
+  return !IDEA.test(t) && (QUESTION.test(t) || helperSaid(t)?.kind === "ask" || /\?["')\]]*$/.test(t));
 };
 
 /** A project's name as it may be typed or dictated: "link-app", "link app". */
@@ -193,7 +189,8 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   // The model's words are kept in what's sent: only the routing skips them.
   const launch = saidLaunch(said, codex);
   const rest = launch?.rest || said;
-  if (THANKS.test(said)) return { to: "nobody", line: "Just thanks, so nothing is sent", quiet: true };
+  const helper = helperSaid(rest);
+  if (helper?.kind === "thanks" || helperSaid(said)?.kind === "thanks") return { to: "nobody", line: NO_THANKS, quiet: true };
   if (answering || ANSWER.test(said) || (asking && YES_NO.test(said))) {
     const mark = asking ? { answers: true as const } : {};
     if ((talking ?? asking) === "lead" && t.lead) return { to: "lead", text: said, ...mark };
@@ -201,11 +198,9 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
     return to.to === "assistant" ? { ...to, ...mark } : to;
   }
   if (!talking && SMALL_TALK.test(said)) return { to: "nobody", line: "Say an idea, a task or a question", quiet: true };
-  const chat = opensChat(rest);
-  if (chat && (chat === "lead" ? t.lead : t.assistant)) return { to: "open", who: chat };
-  if (ITS_SETTINGS.test(rest)) return { to: "nobody", line: "That's in the assistant's settings", settings: true };
-  if (TO_ASSISTANT.test(rest)) return ask(said) ?? nobody();
-  if (TO_LEAD.test(rest)) return t.lead ? { to: "lead", text: said } : { to: "nobody", line: "The top lead isn't running" };
+  if (helper?.kind === "open" && (helper.who === "lead" ? t.lead : t.assistant)) return { to: "open", who: helper.who };
+  if (helper?.kind === "settings") return { to: "nobody", line: "That's in the assistant's settings", settings: true };
+  if (helper?.kind === "ask") return helper.who === "assistant" ? (ask(said) ?? nobody()) : t.lead ? { to: "lead", text: said } : { to: "nobody", line: "The top lead isn't running" };
   if (t.world && !rest.includes("\n")) {
     // "Will you start a task in storefront to…" is the command it asks for.
     const intent = parseIntent(rest.replace(/^(?:please|(?:can|could|would|will) you(?: please)?)\s+/i, ""), t.world);
@@ -217,11 +212,12 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   }
   // "What's failing in storefront?" asks; "in storefront, why…" is for a thread there.
   const asks = !launch && isQuestion(rest) && !REQUEST.test(rest);
-  const back = !!talking && !launch && !NEW_IDEA.test(rest);
+  const to = talking ?? (asking && REPLY.test(rest) ? asking : null);
+  const back = !!to && !launch && !NEW_IDEA.test(rest);
   const named = inProject(rest, t.projects, asks || back);
   if (named) return { to: "project", id: named.id, name: named.name, text: inProject(said, t.projects)?.text ?? said };
   if (!back && !isQuestion(rest)) return { to: "idea", text: said };
-  return talking === "lead" && t.lead ? { to: "lead", text: said } : (ask(said) ?? nobody());
+  return to === "lead" && t.lead ? { to: "lead", text: said } : (ask(said) ?? nobody());
 }
 
 /** Where it goes, in the line under the box. */

@@ -122,3 +122,10 @@ test('a move the app quit during is finished only once nothing runs it', () => {
   assert.equal(unfinished({ from: pc, to: 'here' }, { pc: s(false) }), true);
   assert.equal(unfinished({ from: pc, to: 'off' }, { pc: s(false) }), false);
 });
+
+test('the old home is told to go on even when this machine cannot save that', async () => {
+  const w = world('pc');
+  const deps = { ...w.deps, save: async () => { throw new Error('disk full'); } };
+  assert.equal((await moveAssistant(pc, 'here', deps)).ok, false);
+  assert.equal(w.kept.pc, true);
+});

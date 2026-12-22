@@ -144,13 +144,13 @@ export function QuickEntry() {
   };
 
   // `cmd` is a command to run instead, or ⌘K to open on the text.
-  const send = (text: string, open: boolean, cmd: { do?: Action; palette?: boolean } = {}) => {
+  const send = (text: string, open: boolean, cmd: { do?: Action; palette?: boolean; exact?: boolean } = {}) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const payload: QuickSend = { id, text, target, open, ...cmd };
     pending.current = { id, text };
     setStatus(null);
     if (!TAURI) {
-      const said = cmd.do || cmd.palette ? `Did: ${text}` : route.line.replace(/^Sends/, "Sent").replace(/^Starts/, "Started");
+      const said = cmd.do || cmd.palette ? `Did: ${text}` : route.line.replace(/^Sends/, "Sent").replace(/^Starts/, "Started").replace(/^Opens/, "Opened");
       setStatus({ ok: true, note: `${said} (preview)` });
       setDraft({ text: "", target });
       return;
@@ -170,7 +170,7 @@ export function QuickEntry() {
     else if (a.do === "run") send(a.text, a.open, { do: a.action });
     else if (a.do === "palette") send(a.text, false, { palette: true });
     else if (a.route.to === "nowhere") setStatus({ ok: false, note: a.route.line });
-    else send(a.text, a.open);
+    else send(a.text, a.open, { exact: a.exact });
   };
 
   const command = targets ? doLine(d, t) : null;

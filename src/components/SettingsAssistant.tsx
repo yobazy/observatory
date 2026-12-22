@@ -1,7 +1,7 @@
 // Settings › Assistant (S97): where it lives, or Off, and how it's doing
 // there. Each machine's prefs say whether its serve keeps the assistant, so
 // a pick turns it on in one and off in the others, as the phone's does.
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ASSISTANT_NAME, assistantWhere } from "../nebula/assistantHere";
 import { sameHome, type Home } from "../nebula/assistantMove";
 import { assistantLine, STARTS_HERE } from "../nebula/assistantStatus";
@@ -59,12 +59,24 @@ export function AssistantSettings() {
     if (serve) requestAnimationFrame(() => group.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus());
   };
 
+  // Whether this Mac's server is up, while it's to run here and hasn't come.
+  const waits = on === HERE && !at.agent;
+  const [served, setServed] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!waits) return;
+    let live = true;
+    const look = () => void servesHere().then((x) => live && setServed(x));
+    look();
+    const t = setInterval(look, 5000);
+    return () => ((live = false), clearInterval(t));
+  }, [waits, busy]);
+
   const away = at.state === "away" ? at.machine : offline(on) ? on : null;
   const line =
     on === OFF
       ? { text: "Off. Questions go to the top lead, when it runs", tone: "wait" as const }
       : on === HERE && !at.agent
-        ? { text: STARTS_HERE, tone: "wait" as const }
+        ? { text: served === false ? STARTS_HERE : "Starting on this Mac. If it doesn't come up, look at its server in Machines", tone: "wait" as const }
         : away && isConnecting(hubs[away]) ? { text: notHere(away, hubs[away]), tone: "wait" as const } : assistantLine({ thread: at.state === "on" ? at.agent.status : null, away, status: statuses[on] });
   const agent = at.agent;
   // The arrows move between the choices; Space or Enter picks, as a pick moves it at once.
@@ -136,12 +148,14 @@ export function AssistantSettings() {
         {unserved && (
           <div className="assistant-ask" role="status" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setUnserved(false), group.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus())}>
             <span>This Mac's server is off. It runs the assistant, and lets your phone reach this Mac.</span>
+            <div>
             <button type="button" autoFocus className="btn btn-sm btn-primary" onClick={() => void pick(HERE, true)}>
               Turn it on and move
             </button>
             <button type="button" className="btn btn-sm" onClick={() => setUnserved(false)}>
               Not now
             </button>
+            </div>
           </div>
         )}
         {lost && (

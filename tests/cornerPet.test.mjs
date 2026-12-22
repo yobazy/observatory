@@ -268,3 +268,15 @@ test('a half-wrong answer, or a yes with two to answer, is held', () => {
   assert.equal(wrongPick([a], 'yes'), 'Which one? Say 1 A or 2 A');
   for (const text of ['1 A, 2 B', 'what about 2 C']) assert.equal(wrongPick([a], text), null, text);
 });
+
+test('what you say back to its open question goes to it, and an idea still is one', () => {
+  const t = targets({ lead: true });
+  for (const text of ['explain that', 'wait, what does that mean', "I don't know, you choose", 'skip it', 'the second one', 'not sure']) assert.equal(petRoute(text, t, null, [], null, 'assistant').to, 'assistant', text);
+  for (const text of ['a dark mode for my site', 'another idea: skip the intro', 'the first page should load faster']) assert.equal(petRoute(text, t, null, [], null, 'assistant').to, 'idea', text);
+  for (const text of ['ask the lead for an update', 'ask the lead which PRs are open', "tell the lead I'm away tomorrow"]) assert.equal(petRoute(text, t, null).to, 'lead', text);
+  assert.equal(petRoute("message the assistant what's up", t, null).to, 'assistant');
+  assert.equal(petRoute('ask lead gen people what they need', t, null).to, 'idea');
+  const a = { agentId: 'x', text: 'q', at: 1, after: 0, answer: 'Two.\n\n**Needs you**\n\n1. Ship?  A Tonight · B Monday\n2. Tell David?  A Yes · B No' };
+  assert.equal(pickIn(a, 'tonight'), '1 A');
+  assert.equal(pickedWords(a, { 1: 'decline' }), 'Ship? Declined');
+});

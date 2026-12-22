@@ -4,7 +4,7 @@
 // pure; CornerPet.tsx watches the threads.
 
 import { withoutActions } from "./leadActions.ts";
-import { onlyAnswers, readCard, replyQuote, typedAnswers } from "./replycard.ts";
+import { DECLINE, onlyAnswers, readCard, replyQuote, typedAnswers } from "./replycard.ts";
 
 export interface Asked {
   agentId: string;
@@ -51,16 +51,16 @@ export const talkingWith = (asks: readonly Asked[], now = Date.now()): string | 
 export const openIn = (a: Pick<Asked, "answer" | "given" | "past">) => (a.answer && !a.past ? readCard(a.answer).asks.filter((x) => x.options.length && !a.given?.[x.n]) : []);
 
 /** What `text` picks on `a`'s open decisions, as its thread is told: "1 A" as
- *  you said it, or an option's own words ("yes") when one decision is left. */
+ *  you said it, or an option's own words ("yes") when only one decision has them. */
 export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string): string | null {
   const asks = openIn(a);
   if (Object.keys(typedAnswers({ asks }, text, false).picks).length) return text.trim();
   const said = plain(text).replace(/ (?:please|thanks|thank you)$/, "");
-  if (asks.length !== 1 || !said) return null;
-  const options = asks[0].options.map((o) => ({ letter: o.letter, label: plain(o.label) }));
+  if (!said) return null;
+  const options = asks.flatMap((a) => a.options.map((o) => ({ n: a.n, letter: o.letter, label: plain(o.label) })));
   const exact = options.filter((o) => o.label === said);
   const fits = exact.length ? exact : options.filter((o) => o.label.startsWith(`${said} `));
-  return fits.length === 1 ? `${asks[0].n} ${fits[0].letter}` : null;
+  return fits.length === 1 ? `${fits[0].n} ${fits[0].letter}` : null;
 }
 /** The options `text` picks on `a`, by decision: lit as you type them. */
 export const pickedIn = (a: Asked, text: string): Record<number, string> => typedAnswers({ asks: openIn(a) }, pickIn(a, text) ?? "", false).picks;
@@ -68,7 +68,7 @@ export const pickedIn = (a: Asked, text: string): Record<number, string> => type
 /** Those, in words: "Merge it? Yes". */
 export const pickedWords = (a: Asked, picks: Readonly<Record<number, string>>): string =>
   openIn(a)
-    .flatMap((x) => x.options.filter((o) => o.letter === picks[x.n]).map((o) => `${x.text} ${o.label}`))
+    .flatMap((x) => (picks[x.n] === DECLINE ? [`${x.text} Declined`] : x.options.filter((o) => o.letter === picks[x.n]).map((o) => `${x.text} ${o.label}`)))
     .join(" · ")
     .replace(/\*\*|`/g, "");
 

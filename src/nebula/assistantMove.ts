@@ -42,7 +42,7 @@ export async function moveAssistant(from: Home, to: Home, d: MoveDeps): Promise<
     };
     if (home !== "here") await here();
     // Not on to a new home while this machine still thinks it keeps it.
-    if (!saved) return { missed, saved };
+    if (!saved && stopping) return { missed, saved };
     for (const m of others) {
       await one(m);
       if (stopping && m === old && missed.includes(m) && d.up(m)) return { missed, saved, refused: true };

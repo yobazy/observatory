@@ -104,7 +104,7 @@ export async function petSend<C>(route: PetRoute, said: string, launch: SaidLaun
       case "do":
         return await quick({ do: route.action });
       case "assistant":
-        return await quick({});
+        return await quick({ exact: true });
       case "away":
         return { ok: false, note: `${route.machine} can't be reached, so the assistant can't answer. Try again when it's back.` };
       case "lead": {
