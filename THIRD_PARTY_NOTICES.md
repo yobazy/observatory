@@ -74,6 +74,15 @@ Adapted in the Read view:
   `src/renderer/src/components/native-chat/subagents/NativeChatSubagentSheetHeader.tsx`,
   `src/renderer/src/components/native-chat/subagents/native-chat-subagent-sheet-tab.ts` and
   `src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header.ts`.
+- `src/nebula/messageFold.ts` and `LongWords` in `src/components/reader/SentBody.tsx`: a long
+  message of yours shown by its first lines, decided from its text, dropped when it fits, and
+  opened by Find, from `src/shared/native-chat/transcript/folding/native-chat-user-message-fold.ts`
+  and `src/renderer/src/components/native-chat/messages/rows/NativeChatUserMessageFold.tsx`.
+- `src/nebula/railTicks.ts` and the list of every message in `src/components/reader/TurnRail.tsx`:
+  a long thread's rail drawn as the ticks that fit, spread from first to last, with all its
+  messages listed beside it (the sampling and the idea of the list, from
+  `src/renderer/src/components/native-chat/viewport/rail/native-chat-message-rail-items.ts` and
+  `NativeChatRailSearch.tsx`; the list here is the app's own menu).
 
 
 Adapted elsewhere:

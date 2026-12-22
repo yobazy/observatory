@@ -470,9 +470,9 @@ function startNext(key: string) {
   const live = liveOf(getApp(), hostId);
   const a = live.world.agents[agentId];
   if (live.world.loaded && (!a || a.archived)) {
-    // One with files may be New task's, for a thread not told of yet; one
+    // New task's may be for a thread not told of yet; one
     // its machine holds is the machine's to say.
-    const lost = items.filter((i) => pending(i) && !i.parcel && (a || !i.attach.length));
+    const lost = items.filter((i) => pending(i) && !i.parcel && (a || i.via !== "new"));
     for (const it of lost) fail(it.id, "That thread isn't there any more.");
     if (lost.length) return;
   }
@@ -487,7 +487,9 @@ function startNext(key: string) {
     else if (!a || !atRest(hostId, a)) return;
     else next = joinHeld(key);
   }
-  if (ahead || comingUp(next)) {
+  // One whose words are in the box already is this phone's to finish: handed
+  // over, they'd be typed again.
+  if (!next.typed && next.unsure === null && (ahead || comingUp(next))) {
     const can = holdsMessages(hostId);
     const up = online(getApp(), hostId);
     if (can && up) return handOver(next);
