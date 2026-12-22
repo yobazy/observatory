@@ -5561,6 +5561,10 @@ td.task-last {
   outline: none;
   /* From the click: Menu.tsx puts the transform-origin there. */
   animation: pop var(--t-ui) var(--ease-snappy);
+  /* A long one (a project's worktrees) scrolls inside the window. */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 /* A menu on its way out stays under a dialog or page it opened. */
 .menu[data-ghost] {
@@ -5581,9 +5585,21 @@ td.task-last {
   display: inline-block;
   width: 16px;
 }
+.menu-hint {
+  display: block;
+  max-width: 300px;
+  padding-left: 16px;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: normal;
+}
 .menu-item.is-hover {
   background: var(--accent);
   color: var(--accent-ink);
+}
+.menu-item.is-hover .menu-hint {
+  color: inherit;
+  opacity: 0.85;
 }
 .menu-item.is-destructive {
   color: var(--st-waiting);
@@ -5596,6 +5612,40 @@ td.task-last {
   height: 1px;
   margin: 4px 6px;
   background: var(--line);
+}
+/* Can't be picked now: dimmed, with why at its right (Menu.tsx). */
+.menu-item.is-disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.menu-item.is-disabled.is-hover {
+  background: none;
+  color: var(--muted);
+}
+/* An item with more behind it, and the menu that opens beside it. */
+.menu-parent {
+  position: relative;
+}
+.menu-sub {
+  position: absolute;
+  left: calc(100% - 2px);
+  z-index: 1;
+  transform-origin: 0 12px;
+}
+.menu-sub.is-left {
+  left: auto;
+  right: calc(100% - 2px);
+  transform-origin: 100% 12px;
+}
+.menu-more {
+  float: right;
+  margin: 5px 0 0 20px;
+  opacity: 0.75;
+}
+/* What a menu was opened on, while it's up (Menu.tsx's `anchor`). */
+[data-menu-open] {
+  outline: 1.5px solid color-mix(in srgb, var(--text) 38%, transparent);
+  outline-offset: -1.5px;
 }
 .btn-danger {
   background: var(--st-waiting);
@@ -11568,161 +11618,6 @@ button.board-main:hover .board-title {
 .idea-dialog .dialog-foot .link-btn {
   margin-right: auto;
 }
-.ideas-new {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-width: 920px;
-}
-.ideas-new > input:first-child {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-.ideas-group {
-  max-width: 920px;
-}
-.ideas-group h2 {
-  margin: 0 0 6px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-.ideas-count {
-  margin-left: 4px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
-.ideas-group ul {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.idea {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--r-md);
-}
-.idea:hover,
-.idea.is-selected {
-  background: var(--panel);
-}
-.idea > input[type="checkbox"] {
-  margin-top: 3px;
-}
-.idea-main {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 4px;
-}
-.idea-text {
-  all: unset;
-  cursor: text;
-  color: var(--text);
-  line-height: 1.4;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.idea-text:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--r-sm);
-}
-.idea.is-done .idea-text {
-  color: var(--muted);
-}
-.idea-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  color: var(--faint);
-  font-size: 11.5px;
-}
-.idea-meta select,
-.idea-due input {
-  padding: 0 2px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-}
-.idea-meta select:hover,
-.idea-due:hover {
-  color: var(--text);
-}
-.idea-prio.is-high {
-  color: var(--st-waiting);
-}
-.idea-prio.is-medium {
-  color: var(--accent);
-}
-.idea-due {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.idea-due input {
-  cursor: pointer;
-}
-.idea-due.is-overdue {
-  color: var(--st-waiting);
-}
-.idea-due.is-soon {
-  color: var(--accent);
-}
-.idea-tag {
-  color: var(--muted);
-}
-.idea-add-due {
-  color: var(--faint);
-  font-size: 11.5px;
-}
-/* What an idea hasn't been given (a priority, a deadline) and the project
-   picker, which its group's name already says, wait for the pointer or the
-   keyboard: a row reads as its words, its score and its age. */
-.idea-meta > :is(.idea-prio:not(.is-high, .is-medium, .is-low), .idea-add-due, .idea-project) {
-  order: 1;
-}
-@media (hover: hover) {
-  .idea:not(:hover, :focus-within, .is-selected) :is(.idea-prio:not(.is-high, .is-medium, .is-low), .idea-add-due, .idea-project) {
-    visibility: hidden;
-  }
-}
-.idea-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  opacity: 0;
-}
-.idea:hover .idea-actions,
-.idea:focus-within .idea-actions,
-.idea.is-done .idea-actions {
-  opacity: 1;
-}
-.idea-edit {
-  display: grid;
-  gap: 6px;
-}
-.idea-edit textarea {
-  width: 100%;
-  resize: vertical;
-}
-.idea-edit-foot {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.idea-delete {
-  margin-left: auto;
-  color: var(--st-waiting);
-}
 .ideas-bar {
   display: flex;
   align-items: center;
@@ -17687,7 +17582,7 @@ button.status-row:focus-visible {
   user-select: text;
 }
 
-/* New task's More options (TaskMore.tsx) and Agent's Make default (AgentField.tsx). */
+/* New task's More options (TaskMore.tsx). */
 .task-more > .link-btn {
   font-size: 12.5px;
 }
@@ -17699,12 +17594,6 @@ button.status-row:focus-visible {
 }
 .task-more .field-check {
   margin-top: 0;
-}
-.field-aside {
-  grid-column: 2;
-  justify-self: start;
-  margin-top: -6px;
-  font-size: 12px;
 }
 
 /* Where a lead runs (LeadWhere.tsx), when its project has leads on more
@@ -17729,4 +17618,16 @@ button.status-row:focus-visible {
   margin-left: 3px;
   align-self: center;
   line-height: 1;
+}
+.autoclean-machine + .autoclean-machine {
+  margin-top: 10px;
+}
+.autoclean-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.autoclean-machine .cleanup-list {
+  margin-top: 6px;
 }

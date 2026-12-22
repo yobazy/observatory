@@ -1,0 +1,177 @@
+// New task's run line (LaunchDialog.tsx): where and how the task will run,
+// as one sentence under the task box, "On pc in the main checkout with
+// Claude, Opus · high, care Standard". Each part is a button that opens its
+// choices, so the box above keeps the room and nothing about the start is
+// out of sight.
+import { useRef, useState, type ReactNode } from "react";
+import { defaultKind } from "../../nebula/actions";
+import type { CareDefault, CareLevel } from "../../nebula/care";
+import { careRows, careWords, FAN_OUT, NEW_WORKTREE, whereRows, whereWords } from "../../nebula/runLine";
+import type { RunOnChoice } from "../../nebula/runOn";
+import { writeSetting } from "../../nebula/settings";
+import { KIND_LABEL, settingsStem } from "../../nebula/status";
+import { flash } from "../../nebula/store";
+import type { AgentKind, AgentPreset, Worktree } from "../../nebula/types";
+import { ContextMenu, type MenuItem } from "../Menu";
+import { retryMachine, useMachineWord } from "../RunOnField";
+import "./launch.css";
+
+type Settings = Record<string, unknown>;
+
+const WHERE_HINT: Record<string, string> = {
+  [NEW_WORKTREE]: "A copy on a branch of its own, so it can't trip over other work",
+  [FAN_OUT]: "The same task tried more than once, to keep the best",
+};
+
+/** One part of the line: its words, and the menu they open. */
+function Part({ name, words, items, changed, disabled, note }: { name: string; words: string; items: MenuItem[]; changed?: boolean; disabled?: boolean; note?: string }) {
+  const [at, setAt] = useState<DOMRect | null>(null);
+  // A press on the button while its menu is open closes it (the menu sees
+  // the press first): the click that follows mustn't open it again.
+  const closed = useRef(0);
+  const shut = useRef(false);
+  return (
+    <>
+      <button
+        type="button"
+        className={`run-part${changed ? " is-changed" : ""}`}
+        onMouseDown={() => (shut.current = performance.now() - closed.current < 80)}
+        data-part={name.toLowerCase()}
+        aria-haspopup="menu"
+        aria-expanded={!!at}
+        aria-label={`${name}: ${words}`}
+        title={note}
+        disabled={disabled}
+        onClick={(e) => {
+          if (!shut.current) setAt(e.currentTarget.getBoundingClientRect());
+          shut.current = false;
+        }}
+      >
+        <span className="run-part-words">{words}</span>
+        <span className="run-part-caret" aria-hidden>
+          ▾
+        </span>
+      </button>
+      {at && (
+        <ContextMenu
+          // Each part is one choice of several.
+          items={items.map((i) => (i.checked === undefined ? i : { ...i, radio: true }))}
+          x={at.left}
+          y={at.bottom + 4}
+          label={name}
+          onClose={() => {
+            closed.current = performance.now();
+            setAt(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+export function RunLine(p: {
+  /** More than one: the machine is said, and can be picked. */
+  choices: RunOnChoice[];
+  machine: string | null;
+  onMachine: (machine: string | null) => void;
+  /** The project on the machine picked; none there, no checkout to pick. */
+  runProject: string | null;
+  worktrees: Worktree[];
+  where: string;
+  onWhere: (where: string) => void;
+  enabled: AgentKind[];
+  kind: AgentKind;
+  /** Picked here, rather than what the box opened on. */
+  kindPicked: boolean;
+  onKind: (k: AgentKind) => void;
+  presets: AgentPreset[];
+  preset: string;
+  onPreset: (name: string) => void;
+  settings: Settings;
+  onSettings: (s: Settings) => void;
+  care: CareLevel | null;
+  onCare: (c: CareLevel | null) => void;
+  inherited: { level: CareDefault; from: string };
+  /** The model and effort button (StartModel.tsx). */
+  model: ReactNode;
+  busy: boolean;
+}) {
+  const word = useMachineWord();
+  const fanning = p.where === FAN_OUT;
+  const chosen = p.choices.find((c) => c.machine === p.machine);
+
+  // A machine out of reach can't be picked: it's offered a retry instead.
+  const machines: MenuItem[] = [
+    ...p.choices
+      .filter((c) => c.ready)
+      .map((c) => ({ label: c.label, hint: word(c) ?? undefined, checked: c.machine === p.machine, run: () => p.onMachine(c.machine) })),
+    ...p.choices
+      .filter((c) => !c.ready && c.machine)
+      .map((c, i) => ({ label: `Try ${c.label} again`, hint: word(c) ?? undefined, separated: i === 0, run: () => retryMachine(c.machine!) })),
+  ];
+
+  const wheres: MenuItem[] = whereRows(p.worktrees).map((r) => ({
+    label: r.label,
+    hint: WHERE_HINT[r.id] ?? (p.worktrees.find((w) => w.id === r.id)?.is_main ? "Your own copy of the project, as it is now" : undefined),
+    separated: r.separated,
+    checked: r.id === p.where,
+    run: () => p.onWhere(r.id),
+  }));
+
+  const isDefault = defaultKind(p.settings) === p.kind;
+  async function makeDefault() {
+    try {
+      await writeSetting("quick_prompt_kind", settingsStem(p.kind));
+      p.onSettings({ ...p.settings, quick_prompt_kind: settingsStem(p.kind) });
+      flash(`New tasks start with ${KIND_LABEL[p.kind]} now`);
+    } catch (e) {
+      flash(`Couldn't make ${KIND_LABEL[p.kind]} the default: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  const agents: MenuItem[] = [
+    ...p.enabled.map((k) => ({
+      label: KIND_LABEL[k],
+      checked: !p.preset && k === p.kind,
+      run: () => (p.onPreset(""), p.onKind(k)),
+    })),
+    ...p.presets.map((x, i) => ({ label: `Preset: ${x.name}`, separated: i === 0, checked: x.name === p.preset, run: () => p.onPreset(x.name) })),
+    ...(!p.preset && !isDefault ? [{ label: `Make ${KIND_LABEL[p.kind]} the default`, separated: true, run: () => void makeDefault() }] : []),
+  ];
+
+  const cares: MenuItem[] = careRows(p.inherited).map((c) => ({ label: c.label, hint: c.note, checked: c.id === p.care, run: () => p.onCare(c.id) }));
+
+  return (
+    <div className="task-run" role="group" aria-label="Where and how it runs">
+      {/* A word stays with its part when the line wraps. */}
+      {p.choices.length > 1 && (
+        <span className="task-run-pair">
+          <span className="task-run-word">On</span>
+          <Part name="Machine" words={chosen?.label ?? "This Mac"} items={machines} changed={!!chosen && (!chosen.ready || !chosen.projectId)} disabled={p.busy} />
+        </span>
+      )}
+      {p.runProject && (
+        <span className="task-run-pair">
+          <span className="task-run-word">{p.choices.length > 1 ? "in" : "In"}</span>
+          <Part name="Checkout" words={whereWords(p.where, p.worktrees)} items={wheres} disabled={p.busy} note="The checkout it works in: one that's there, or a new worktree on a branch of its own" />
+        </span>
+      )}
+      {!fanning && (
+        <>
+          <span className="task-run-pair">
+            <span className="task-run-word">with</span>
+            {p.enabled.length > 1 || p.presets.length > 0 ? (
+              <Part name="Agent" words={p.preset || KIND_LABEL[p.kind]} items={agents} changed={!!p.preset || p.kindPicked} disabled={p.busy} />
+            ) : (
+              <span className="task-run-fixed">{KIND_LABEL[p.kind]}</span>
+            )}
+          </span>
+          {p.model}
+          <span className="task-run-pair">
+            <span className="task-run-word">care</span>
+            <Part name="Care" words={careWords(p.care, p.inherited)} items={cares} changed={!!p.care} disabled={p.busy} note="How much checking the thread gets before it counts as done" />
+          </span>
+        </>
+      )}
+    </div>
+  );
+}

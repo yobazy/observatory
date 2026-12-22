@@ -38,12 +38,12 @@ export function wakes(e: Pick<LeadEvent, "kind" | "threadId">, m: Minding): bool
  *  refused, and your answer to what it asked. */
 export const reportWakes = (r: Report) => r.kind === "refused" || r.kind === "answered";
 
-/** One event per PR: every thread on its branch raises the same one. */
+/** One event per PR and commit: every thread on its branch raises the same one. */
 export function oncePerPr(events: LeadEvent[]): LeadEvent[] {
   const seen = new Set<string>();
   return events.filter((e) => {
     if (e.pr === undefined) return true;
-    const key = `${e.leadId}|${e.kind}|${e.pr}`;
+    const key = `${e.leadId}|${e.kind}|${e.pr}|${e.mark ?? ""}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

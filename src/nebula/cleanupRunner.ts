@@ -9,7 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { cleanUp } from "./prs";
 import { flash, getState } from "./store";
-import { evaluate, runsAlone, worktreeRoot, type Verdict } from "./cleanupPolicy.ts";
+import { evaluate, runsAlone, type Verdict } from "./cleanupPolicy.ts";
 import type { Worktree } from "./types";
 
 const EVERY_MS = 10 * 60_000;
@@ -20,10 +20,10 @@ const policyNow = () => ({ ...(getState().prefs.cleanup ?? {}), on: true });
 
 /** cleanup.rs's last word on removing one worktree: why it must stay, or
  *  null. Read from git right then: the folder is a linked worktree of its
- *  repo inside the project's worktree folder, HEAD is still `head`, nothing
+ *  repo (for `auto`, in one of the project's worktree folders), HEAD is still `head`, nothing
  *  uncommitted but the app's own files, and nothing unpushed unless `merged`.
- *  Also used by autoclean (prs.ts) for worktrees whose PR merged. `auto`: the
- *  app would remove it on its own, which it does on this Mac only. */
+ *  `auto`: the cleanup policy would remove it on its own, which it does on
+ *  this Mac only. */
 export async function gitKeeps(
   wt: Worktree,
   o: { head: string | null | undefined; merged: boolean; anyLocalFiles: boolean; auto?: boolean },
@@ -38,12 +38,13 @@ export async function gitKeeps(
   }
   const project = s.projects[wt.project_id];
   if (!s.worktrees[wt.id] || !project) return "it's gone";
-  const linked = Object.values(s.worktrees).filter((w) => w.project_id === wt.project_id && !w.is_main);
-  const root = worktreeRoot(linked.map((w) => w.path));
   const check = await invoke<{ keep: string | null }>("cleanup_check", {
     path: wt.path,
     repo: project.repo_path,
-    roots: root ? [root] : [],
+    auto: o.auto === true,
+    // Its machine works out the project's folders; one from before that did
+    // is told the folder this one is in.
+    roots: [wt.path.replace(/\/+$/, "").replace(/\/[^/]*$/, "")],
     anyLocalFiles: o.anyLocalFiles,
     head: o.head ?? null,
     merged: o.merged,

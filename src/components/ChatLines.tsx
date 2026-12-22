@@ -1,12 +1,14 @@
 // The lines of a lead's chat (ProjectChat.tsx, and what you two said on a
 // desk, LeadDesk.tsx): your bubble, the lead's reply in its colour beside its
-// face, and a small line for an event.
+// face, and a small line for an event. Under a reply, a chip for each thread
+// it names (ThreadChips.tsx).
 import { useRef } from "react";
 import type { LeadEntry } from "../nebula/leadChat";
 import { splitAsks, type ChatItem } from "../nebula/projectChat";
 import { setState, useAppState } from "../nebula/store";
 import type { Entry } from "../nebula/transcript";
 import { LeadAvatar } from "./LeadAvatar";
+import { ThreadChips } from "./ThreadChips";
 import { Md, Reply, useReveal } from "./reader";
 
 /** What a lead's reply needs to answer its decisions: whether it still takes
@@ -34,6 +36,7 @@ export function ChatLine({
   fresh,
   reply,
   onAnswer,
+  entries,
 }: {
   item: ChatItem;
   lead: LeadEntry;
@@ -44,6 +47,8 @@ export function ChatLine({
   reply?: ReplyBits;
   /** Its questions for you are still open: answering one focuses the box. */
   onAnswer?: (question: string) => void;
+  /** The lead's thread, for the commands behind a reply (the threads it names). */
+  entries?: readonly Entry[];
 }) {
   const said = useRef<HTMLDivElement>(null);
   useReveal(said, fresh && item.kind === "pet");
@@ -65,6 +70,7 @@ export function ChatLine({
                 {reply && <Reply text={body} from={lead.agentId} prose="chat-bubble chat-md" {...reply} />}
               </div>
             )}
+            <ThreadChips leadId={lead.agentId} projectId={lead.projectId} n={item.n} text={item.text} entries={entries} />
             {asks.map((q, i) => (
               <div key={i} className={`chat-say is-pet${!body && !i && first ? "" : " is-more"}`}>
                 <SayAvatar lead={lead} first={!body && !i && first} />

@@ -6,6 +6,7 @@ import { chosenEditor, useEditors } from "./Editor";
 import { Group, Setting, Switch } from "./SettingsKit";
 
 const PLACEMENTS = [
+  { id: undefined, label: "Auto" },
   { id: "over", label: "Over the terminal" },
   { id: "beside", label: "Beside it" },
 ] as const;
@@ -19,7 +20,7 @@ const LINK_PLACES = [
  *  opens them. */
 export function Previews() {
   const { prefs } = useAppState();
-  const placement = prefs.previewPlacement ?? "over";
+  const placement = prefs.previewPlacement;
   return (
     <Group title="Previews">
       <Setting id="preview-placement">
@@ -28,13 +29,13 @@ export function Previews() {
             Open previews
           </span>
           <span className="setting-hint">
-            Clicking a path in a terminal opens the file: an HTML mockup, a Markdown doc, an image.
+            Auto opens desktop images beside the thread and other previews over it.
           </span>
         </div>
         <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="preview-place-label">
           {PLACEMENTS.map((p) => (
             <button
-              key={p.id}
+              key={p.id ?? "auto"}
               role="radio"
               aria-checked={placement === p.id}
               className={placement === p.id ? "is-on" : ""}

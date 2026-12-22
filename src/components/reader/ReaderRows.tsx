@@ -4,6 +4,7 @@
 // divider, what it thought first, the files its turn changed). A row is
 // drawn again only when what it shows changed: a poll that adds to the last
 // run of steps redraws that run, not the six hundred entries above it.
+import { mailLine } from "../../nebula/team";
 import { createContext, memo, useContext, useMemo, useRef } from "react";
 import type { Entry } from "../../nebula/transcript";
 import type { EntryPlan } from "../../nebula/readerTodos";
@@ -12,12 +13,12 @@ import type { Subagent } from "../../nebula/subagents";
 import type { TCompaction } from "../../nebula/contextGauge";
 import type { ReadOpens } from "../../nebula/readDetail";
 import { fullTime } from "../../nebula/readerTurns";
-import { picturesIn } from "../../nebula/drafts";
 import { Stamp, TimeDivider, WorkedFor } from "../ReaderTime";
 import { Seen as SeenNote } from "../ReaderArrival";
 import { Compacted } from "../HealthParts";
-import { Md } from "./Md";
 import { Pictures } from "./Media";
+import { Md } from "./Md";
+import { SentBody } from "./SentBody";
 import { Reply, Revealed, type CheckInView, type Ship } from "./Cards";
 import { Steps, Thought } from "./Steps";
 import { TurnFiles } from "./Diffs";
@@ -71,6 +72,7 @@ export function useActions<T extends { [k: string]: (...args: never[]) => unknow
 }
 
 export interface RowProps {
+  imagesOnly?: boolean;
   entry: Entry;
   agentId: string;
   root: string;
@@ -151,6 +153,10 @@ const NO_PICKS: Record<number, string> = {};
 /** One entry and what goes around it. */
 export const EntryRow = memo(function EntryRow(p: RowProps) {
   const e = p.entry;
+  const images = e.images?.length ? (
+    <div className="rd-reply"><Pictures paths={e.images} from={p.agentId} /></div>
+  ) : null;
+  if (p.imagesOnly) return images;
   return (
     <>
       {p.mark && (
@@ -183,6 +189,7 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
       ) : (
         <p className={`rd-note${p.fresh ? " is-new" : ""}`}>{p.plain ? "Stopped" : "Stopped by you"}</p>
       )}
+      {images}
       {p.files && <TurnFiles files={p.files} root={p.root} />}
       {p.prs && <OpenedPrs urls={p.prs} />}
       {p.answered && <AnsweredLines list={p.answered} />}
@@ -194,11 +201,21 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
  *  marks, Seen, and the line its turn's work folds behind. */
 function YouRow({ entry: e, agentId, fresh, bubbles, glide, seen, seenSince, worked }: RowProps) {
   const act = useContext(Actions);
+  // Typed by Observatory, not by you (team.ts).
+  const told = mailLine(e.text);
+  if (told)
+    return (
+      <>
+        <p data-n={e.n} className={`rd-note${fresh ? " is-new" : ""}`}>
+          {told}
+        </p>
+        {worked && <WorkedFor line={worked.line} open={worked.open} onToggle={(open) => act.toggleTurn(e.n, open)} />}
+      </>
+    );
   return (
     <>
       <div data-n={e.n} data-glide={glide} className={`rd-you${fresh && !glide ? " is-new" : ""}`} title={bubbles ? fullTime(e.at) : undefined}>
-        {e.text}
-        <Pictures paths={picturesIn(e.text).map((p) => p.path)} from={agentId} />
+        <SentBody text={e.text} from={agentId} />
         <MessageTools entry={e} agentId={agentId} mine onReply={() => act.quote(e)} onSaveNote={() => act.saveNote(e.text)} />
       </div>
       {!bubbles && <Stamp at={e.at} className="rd-time rd-you-time" />}

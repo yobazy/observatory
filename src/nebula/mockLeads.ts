@@ -65,7 +65,7 @@ export const LEADS: Record<string, { project: string | null; said: string[]; cha
     project: null,
     chat: [
       { you: "[observatory] leads: Lead storefront (/Users/dev/storefront), Lead marketing-site (/Users/dev/marketing-site), Lead billing-api (/Users/dev/billing-api)", ago: 60 * 9 },
-      { said: "Morning. Three leads are running, six tasks are open, and two things are waiting on you. storefront has a question about failed cart syncs.", ago: 60 * 9 - 1 },
+      { said: "Morning. Three leads are running, six tasks are open, and two things are waiting on you. Sequential Cart Sync in storefront has a question about failed cart syncs.", ago: 60 * 9 - 1 },
       { you: "Spend tonight on billing-api: the weekly invoice job should retry in smaller batches.", ago: 50 },
       { said: "Passed to the billing-api lead. It will start a thread for it and ask you before anything merges.\n\nPASS billing-api: Make the weekly invoice job retry in batches of 50 when it hits a rate limit.", ago: 50 },
       { you: "[observatory] passed to Lead billing-api", ago: 49 },

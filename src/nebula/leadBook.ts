@@ -1,0 +1,351 @@
+// leadRecord.ts wired to the app: this copy's hold on each lead, the turns it
+// claims, and the lines held for a lead's next wake. The record is on the
+// lead's own machine, so for a lead on pc every call here goes there.
+import { invoke } from "@tauri-apps/api/core";
+import { allCards } from "./cards";
+import { isPreview } from "./client";
+import { LINE_PREFIX } from "./lead";
+import { adoptAsks, leadActs } from "./leadActions";
+import { rulesOwed, rulesTold, showHeld } from "./leadDeskStore";
+import { type Mine, addAsks, addHeld, answerDone, answerOnce, BEAT_MS, change, claim, keepOn, LEASE_MS, newRecord, sentHeld, settle, take, takeHeld, tellOnce, tidy, turnId, type Asked, type Doing, type LeadRecord, type RecordIo } from "./leadRecord";
+import type { Acted, ToAct } from "./leadTurns";
+import { MAX_HELD } from "./leadWake";
+import { getState } from "./store";
+
+/** This run of this copy: opened again, it's another. */
+const ME = crypto.randomUUID();
+
+/** The browser preview has no disk: a record there lasts as long as the page. */
+const made = new Map<string, { rev: number; record: unknown }>();
+const io: RecordIo = {
+  read: async (lead) => {
+    if (isPreview()) return { rev: 0, record: null, ...made.get(lead), now: Date.now() };
+    // Until a lead is listed there's no telling which machine it's on.
+    if (!getState().agents[lead]) throw new Error("that lead isn't listed");
+    return invoke("lead_record_read", { lead });
+  },
+  write: async (lead, rev, record) => {
+    if (isPreview()) return !!made.set(lead, { rev: rev + 1, record });
+    if (!getState().agents[lead]) throw new Error("that lead isn't listed");
+    return invoke("lead_record_write", { lead, rev, record });
+  },
+};
+
+/** Leads started here in this run: they've said nothing before. */
+const started = new Set<string>();
+export const noteStarted = (leadId: string) => void started.add(leadId);
+
+const seen = new Map<string, LeadRecord>();
+/** A lead's record as last seen here. */
+export const recordOf = (leadId: string): LeadRecord | undefined => seen.get(leadId);
+
+/** Until when (this Mac's clock) no other copy can have taken the lead over. */
+const mineUntil = new Map<string, number>();
+export const isMine = (leadId: string) => (mineUntil.get(leadId) ?? 0) > Date.now();
+
+async function update(leadId: string, f: (r: LeadRecord, now: number) => LeadRecord | null): Promise<boolean> {
+  const asked = Date.now();
+  const { acted, actedAt } = leadActs();
+  const mark: Acted | undefined = acted[leadId] === undefined ? undefined : { n: acted[leadId], at: actedAt[leadId] };
+  let at = 0;
+  const { record, changed } = await change(io, leadId, (now) => newRecord(now, started.has(leadId), mark), (r, now) => f(r, (at = now)));
+  if (changed) started.delete(leadId);
+  seen.set(leadId, record);
+  // From before it was asked, and a little less than the others wait.
+  if (record.holder?.copy !== ME) mineUntil.delete(leadId);
+  else if (changed && record.holder.at === at) mineUntil.set(leadId, asked + LEASE_MS - 5_000);
+  showHeld(leadId, record.held);
+  adoptAsks(leadId, record.asks, record.answered);
+  return changed;
+}
+
+/** Held lines sent from here and asks answered here, for a record that hasn't
+ *  heard how they went. */
+const mine = new Map<string, ReturnType<Mine>>();
+
+const settled = (r: LeadRecord, now: number) => tidy(r, ME, now, (id) => mine.get(id) ?? "not done");
+
+const nextBeat = new Map<string, number>();
+/** Leads whose machine runs an Observatory without records. */
+const old = new Set<string>();
+
+/** Say this copy is here for a lead, or take it over once nobody else is.
+ *  `then` runs when it became this copy's; `tooOld` once, when its machine
+ *  can't keep a record: nothing is done for that lead until it can;
+ *  `othersHave` each time another copy is seen to have it. */
+export function keepLead(leadId: string, then: () => void, tooOld: () => void, othersHave: (leadId: string) => void) {
+  if ((nextBeat.get(leadId) ?? 0) > Date.now()) return;
+  nextBeat.set(leadId, Date.now() + BEAT_MS);
+  const was = isMine(leadId);
+  const beat = (r: LeadRecord, now: number) => {
+    // What this copy left unfinished is settled whoever has the lead.
+    const next = settled(take(r, ME, now) ?? r, now);
+    return next === r ? null : next;
+  };
+  for (const m of moves) if (leadOf(m.project) === leadId) void move(m);
+  void update(leadId, beat).then(
+    () => {
+      old.delete(leadId);
+      if (waiting.has(leadId)) void flush(leadId);
+      if (!isMine(leadId)) othersHave(leadId);
+      if (!was && isMine(leadId)) then();
+    },
+    (e) => {
+      // Out of reach, or being updated: asked again at the next beat.
+      if (!/not available on the web yet/.test(e instanceof Error ? e.message : String(e)) || old.has(leadId)) return;
+      old.add(leadId);
+      tooOld();
+    },
+  );
+}
+
+/** Claim what `of` finds to carry out in the record as it is now, before any
+ *  of it runs. Null when there's nothing, or it isn't this copy's to do. */
+export async function claimTurn<T extends ToAct>(leadId: string, of: (r: LeadRecord) => T | null, names: (t: T) => string[]): Promise<T | null> {
+  let got: T | null = null;
+  const went = await update(leadId, (r, now) => {
+    got = of(r);
+    return got && claim(r, ME, now, got, names(got));
+  });
+  return went ? got : null;
+}
+
+/** Whether this copy still has the turn it claimed; read afresh each time.
+ *  False too when that can't be told. */
+export const stillMine = (leadId: string, turn: Acted): Promise<boolean> =>
+  update(leadId, (r, now) => keepOn(r, ME, now, turnId(turn))).catch(() => false);
+
+/** Claims carried out here, or whose lead was told they were cut short,
+ *  though the record may not have heard. */
+const ended = new Set<string>();
+const claimKey = (leadId: string, d: Doing) => `${leadId}|${d.copy}|${d.id}`;
+
+export const noteEnded = (leadId: string, d: Doing) => void ended.add(claimKey(leadId, d));
+
+/** A claimed turn is done with. */
+export function endTurn(leadId: string, turn: Acted): Promise<boolean> {
+  const d = { copy: ME, id: turnId(turn), names: [] };
+  noteEnded(leadId, d);
+  return clearClaim(leadId, d);
+}
+export const clearClaim = (leadId: string, d: Doing): Promise<boolean> => update(leadId, (r) => settle(r, d)).catch(() => false);
+
+/** Whether a claim ended here, and only the record is behind. */
+export const endedHere = (leadId: string, d: Doing) => ended.has(claimKey(leadId, d));
+
+/** The events in `news` to tell now, by key, each noted before it goes; null
+ *  when another copy has the lead. */
+export async function claimEvents(leadId: string, news: readonly { key: string; ago: number }[]): Promise<Set<string> | null> {
+  let fresh: Set<string> | null = null;
+  await update(leadId, (r, now) => {
+    const t = tellOnce(r, ME, now, news);
+    fresh = t && t.fresh;
+    return t && t.record;
+  });
+  return fresh;
+}
+/** Those didn't go after all: another copy may tell them. */
+export const unclaimEvents = (leadId: string, keys: ReadonlySet<string>) =>
+  update(leadId, (r) => ({ ...r, told: r.told.filter((t) => t.copy !== ME || !keys.has(t.key)) })).catch(() => false);
+
+/** What a reply asked you, for the other copies to show too. */
+export const shareAsks = (leadId: string, o: Asked) => update(leadId, (r) => addAsks(r, o)).catch(() => false);
+
+/** Answer an ask, unless it has been in some copy: `go` does it. When it
+ *  can't be noted first, nothing is done and it can be answered again. */
+export async function answerShared<T>(leadId: string, key: string, go: () => Promise<T>): Promise<T | null> {
+  if (mine.get(key) === "under way" || mine.get(key) === "done") return null;
+  mine.set(key, "under way");
+  let went = false;
+  try {
+    went = await update(leadId, (r, now) => answerOnce(r, ME, now, key));
+    return went ? await go() : null;
+  } finally {
+    mine.set(key, went ? "done" : "not done");
+    if (went) await update(leadId, (r) => answerDone(r, key)).catch(() => {});
+  }
+}
+
+// ---- lines held for its next wake (S150) ----
+
+/** Held here, on their way to the record: kept over a restart, for a machine
+ *  that's out of reach. A batch that got there after all isn't added twice. */
+const WAITING = "observatory.heldWaiting";
+type Batch = { id: string; lines: string[] };
+const waiting = new Map<string, Batch[]>(loadWaiting());
+const flushing = new Map<string, Promise<unknown>>();
+
+function loadWaiting(): [string, Batch[]][] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(WAITING) ?? "{}");
+    return Object.entries(raw && typeof raw === "object" ? raw : {}).flatMap(([id, x]) => (Array.isArray(x) ? [[id, x.filter((h) => typeof h?.id === "string" && Array.isArray(h.lines))]] : []));
+  } catch {
+    return [];
+  }
+}
+function setWaiting(leadId: string, batches: Batch[]) {
+  if (batches.length) waiting.set(leadId, batches.slice(-MAX_HELD));
+  else waiting.delete(leadId);
+  try {
+    localStorage.setItem(WAITING, JSON.stringify(Object.fromEntries(waiting)));
+  } catch {
+    // Without storage they last until the app quits.
+  }
+}
+
+function flush(leadId: string): Promise<unknown> {
+  const next = (flushing.get(leadId) ?? Promise.resolve()).then(async () => {
+    const all = waiting.get(leadId);
+    if (!all?.length) return;
+    // A record that can't be reached gets them at a later beat.
+    const went = await update(leadId, (r) => all.reduce((x, h) => addHeld(x, h.id, h.lines), r)).catch(() => false);
+    if (went) setWaiting(leadId, (waiting.get(leadId) ?? []).filter((h) => !all.includes(h)));
+  });
+  flushing.set(leadId, next);
+  return next;
+}
+
+/** Lines a lead needn't be woken for: they go with the next thing it's sent. */
+export function holdLines(leadId: string, lines: readonly string[]): Promise<unknown> {
+  if (!lines.length) return Promise.resolve();
+  setWaiting(leadId, [...(waiting.get(leadId) ?? []), { id: crypto.randomUUID(), lines: [...lines] }]);
+  return flush(leadId);
+}
+
+/** How long a message waits for the lines held for it. */
+const TAKE_MS = 2_000;
+
+/** The held lines of one message went with it, or didn't. A record that
+ *  can't be told now is at a later beat. */
+function endSend(leadId: string, id: string, went: boolean) {
+  mine.set(id, went ? "done" : "not done");
+  return update(leadId, (r) => sentHeld(r, id, went)).catch(() => false);
+}
+
+/** What's held for a lead, marked in the record as on its way under `id` so
+ *  that no other copy sends it too. Nothing when its machine doesn't answer
+ *  in time; what turns out to be taken then is put back. */
+async function takeFor(leadId: string, id: string): Promise<string[]> {
+  mine.set(id, "under way");
+  let late = false;
+  let lines: string[] = [];
+  const taken = flush(leadId)
+    .then(() =>
+      update(leadId, (r, now) => {
+        lines = r.held;
+        return takeHeld(r, ME, now, id);
+      }),
+    )
+    .then(
+      () => {
+        if (late) void endSend(leadId, id, false);
+        return lines;
+      },
+      () => (mine.set(id, "not done"), []),
+    );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const enough = new Promise<string[]>((r) => {
+    timer = setTimeout(() => ((late = true), r([])), TAKE_MS);
+  });
+  return Promise.race([taken, enough]).finally(() => clearTimeout(timer));
+}
+
+/** Send a lead something with what goes ahead of it: the desk's rules when it
+ *  hasn't had them, and the held lines. `go` resolves false when nothing
+ *  went; then, and when it fails, the lines stay held. */
+export async function withHeldLines<T>(leadId: string, go: (first: string[]) => Promise<T>): Promise<T> {
+  const id = crypto.randomUUID();
+  const held = await takeFor(leadId, id);
+  const rules = rulesOwed(leadId);
+  try {
+    const how = await go([...rules, ...held]);
+    if (held.length) await endSend(leadId, id, how !== false);
+    if (how !== false && rules.length) rulesTold(leadId);
+    return how;
+  } catch (e) {
+    if (held.length) await endSend(leadId, id, false);
+    throw e;
+  }
+}
+
+/** What was held for a lead that was restarted, on its way to the project's
+ *  lead by then, which may have been restarted again: tried until it's there,
+ *  over a restart of the app too. */
+interface Move {
+  id: string;
+  from: string;
+  project: string;
+  at: number;
+}
+const leadOf = (project: string) => allCards()[project]?.lead?.agentId;
+const MOVES = "observatory.heldMoves";
+/** After this long the lead before can't be read any more, and the new one is told. */
+const MOVE_MS = 60 * 60_000;
+let moves: Move[] = loadMoves();
+const moving = new Set<string>();
+
+function loadMoves(): Move[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MOVES) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((m) => [m?.id, m?.from, m?.project].every((x) => typeof x === "string") && typeof m.at === "number") : [];
+  } catch {
+    return [];
+  }
+}
+function setMoves(next: Move[]) {
+  moves = next;
+  try {
+    localStorage.setItem(MOVES, JSON.stringify(moves));
+  } catch {
+    // Without storage they last until the app quits.
+  }
+}
+
+/** Marked as on its way in the old record, kept here for the new one under the
+ *  move's id, then off the old one: tried again from any point, it adds once. */
+async function move(m: Move) {
+  const { id, from, project, at } = m;
+  if (moving.has(id)) return;
+  moving.add(id);
+  mine.set(id, "under way");
+  try {
+    const late = waiting.get(from) ?? [];
+    let lines: string[] = [];
+    // A message to it still on its way, or an answer being acted on: what
+    // comes of that is held for it after this, so there's another move to make.
+    let more = false;
+    await update(from, (r, now) => {
+      // Marked by this move before the app quit: still whole, so not in doubt.
+      const own = r.sending.find((s) => s.id === id);
+      const rest = own ? { ...r, sending: r.sending.filter((s) => s !== own) } : r;
+      const all = late.reduce((x, h) => addHeld(x, h.id, h.lines), settled(rest, now));
+      more = all.sending.length > 0 || all.answering.length > 0 || (!!own && all.held.length > 0);
+      const out = own ? { ...all, sending: [...all.sending, own] } : takeHeld(all, ME, now, id);
+      lines = out?.sending.find((s) => s.id === id)?.lines ?? [];
+      return out ?? (all === r ? null : all);
+    });
+    const to = leadOf(project);
+    // None for now: they wait for the next one.
+    if (!to || to === from) return;
+    if (late.length) setWaiting(from, (waiting.get(from) ?? []).filter((h) => !late.includes(h)));
+    if (lines.length) setWaiting(to, [...(waiting.get(to) ?? []).filter((h) => h.id !== id), { id, lines }]);
+    setMoves([...moves.filter((x) => x.id !== id), ...(more ? [{ ...m, id: crypto.randomUUID() }] : [])]);
+    void flush(to);
+    if (lines.length) await endSend(from, id, true);
+  } catch {
+    const to = leadOf(project);
+    if (!to || Date.now() - at < MOVE_MS) return;
+    setMoves(moves.filter((x) => x.id !== id));
+    void holdLines(to, [`${LINE_PREFIX}Observatory couldn't read the updates held for the lead before you, so some may be missing: look at your threads and PRs as they are now`]);
+  } finally {
+    moving.delete(id);
+  }
+}
+
+/** A project's restarted lead gets what was held for the one before it. */
+export function handOverHeld(from: string | undefined, project: string) {
+  if (!from) return;
+  const m = { id: crypto.randomUUID(), from, project, at: Date.now() };
+  setMoves([...moves, m]);
+  void move(m);
+}

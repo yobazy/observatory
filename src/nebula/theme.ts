@@ -107,7 +107,7 @@ export interface DesktopPrefs
   /** Projects in the order dragged into, by repo path (`organize.ts`);
    *  any not listed follow in the daemon's order. */
   projectOrder?: string[];
-  /** Where a preview opens: over the terminal (unset) or beside it. */
+  /** Where a preview opens: unset puts desktop pictures beside the thread and other files over it. */
   previewPlacement?: "over" | "beside";
   /** The Read view's text size; medium when unset. */
   readerText?: "small" | "large";
@@ -179,7 +179,7 @@ export interface DesktopPrefs
   tagCommand?: string;
   /** The command tagging had when it was switched off, for switching it back on. */
   tagCommandKept?: string;
-  /** Next-prompt suggestions in the Read view; off unless true. */
+  /** Next-prompt suggestions in the Read view; on unless false (2026-12-21, as Orca has them). */
   suggestNext?: boolean;
   /** The agent CLI that suggests them; unset is a cheap model, "off" is off
    *  (nextprompts.ts). */
@@ -243,6 +243,10 @@ export interface DesktopPrefs
    *  app creates (launch.ts, trust.rs); off unless true, since it writes to
    *  the CLI's own config (Claude Code's ~/.claude.json). */
   trustPreflight?: boolean;
+  /** Threads start other agents and trade mail with them (`observatory
+   *  team`, src-tauri/src/team/); off unless true, since it types into idle
+   *  threads and puts a skill in the CLIs' own folders. */
+  agentTeams?: boolean;
   /** Observatory's extra Claude Code hooks for status (status_hooks.rs):
    *  failed turns, failed tool calls, MCP questions, session ends; on unless
    *  turned off. */

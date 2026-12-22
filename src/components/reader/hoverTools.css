@@ -19,6 +19,8 @@
   top: -13px;
   right: auto;
   left: 8px;
+  /* Its own width, not what's left of a short bubble, so it stays a pill. */
+  width: max-content;
 }
 .rd-reply:hover > .rd-hover,
 .rd-you:hover > .rd-hover,

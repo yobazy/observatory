@@ -1,6 +1,7 @@
 // What a "Do:" row (S142) runs: the app's own functions, as intentRun.ts
 // takes them. The same as ⌘K's rows run, Quick entry's start, the queue,
 // Done on a thread's dot and Archive.
+import { busyIn, moveOn, wholeOf } from "../nebula/itemActions";
 import { request } from "../nebula/client";
 import { askingNow } from "../nebula/decisions";
 import type { PageGo } from "../nebula/intent";
@@ -8,7 +9,6 @@ import type { DoDeps } from "../nebula/intentRun";
 import { markDone } from "../nebula/markDone";
 import { enqueue } from "../nebula/queue";
 import { openWhenThere, startIn } from "../nebula/quickEntryBridge";
-import { afterClosing } from "../nebula/recentThreads";
 import type { Card } from "../nebula/replycard";
 import { recordResolved } from "../nebula/resolvedStore";
 import { openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
@@ -52,11 +52,15 @@ export function doDeps(showMap: () => void, say: typeof flash = flash): DoDeps<C
     startTask: startIn,
     thread: agentOf,
     send: (id, text) => enqueue(need(id), text, { stay: true }),
-    markDone: (id) => markDone(id, say === flash ? doneDeps : { ...doneDeps, flash: say }),
+    markDone: (id) => markDone(id, say === flash ? doneDeps : { ...doneDeps, flash: say }, restOf(id)),
     archive: async (id) => {
-      const wasOpen = doneDeps.openId() === id;
-      await request("ArchiveAgent", { id });
-      if (wasOpen) setState(afterClosing);
+      const a = agentOf(id);
+      const busy = a && busyIn(a);
+      if (busy) throw new Error(`${a.name} stays: ${busy}`);
+      const all = [id, ...restOf(id)];
+      const open = doneDeps.openId();
+      for (const each of all) await request("ArchiveAgent", { id: each });
+      if (open && all.includes(open)) moveOn();
     },
     asking: async (id) => {
       const got = await askingNow(need(id));
@@ -68,3 +72,9 @@ export function doDeps(showMap: () => void, say: typeof flash = flash): DoDeps<C
     },
   };
 }
+
+/** The other threads of the piece of work whose row `id` is (S161). */
+const restOf = (id: string): string[] => {
+  const a = getState().agents[id];
+  return a ? wholeOf(a).filter((t) => t.id !== id).map((t) => t.id) : [];
+};

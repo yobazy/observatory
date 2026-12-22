@@ -1,3 +1,5 @@
+import { useItemReviews } from "../nebula/itemsNow";
+import { StageBar } from "./StageLine";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -109,6 +111,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
   const agent = session && "Agent" in session ? state.agents[session.Agent] : undefined;
   const tab = session && "Terminal" in session ? state.terminals[session.Terminal] : undefined;
   const exists = !!(agent || tab);
+  useItemReviews();
 
   // The xterm's element, made once and moved into whichever card shows the
   // terminal (XtermSlot), so the cards can change around it.
@@ -448,6 +451,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
         onSplit={narrow ? undefined : (edge) => void splitAt(null, edge)}
       />
 
+      {agent && !phone && <StageBar agent={agent} />}
       {agent && <ContinueStrip key={agent.id} agent={agent} />}
       {asking && !reading && <AskStrip question={asking} onPick={answer} />}
       {agent && <QueueStrip agent={agent} queued={state.queue[agent.id]} />}

@@ -4,6 +4,7 @@
 // pushed, and which merge button the PR line shows. Kept free of the app so
 // its tests run under plain Node.
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
+import { latestVerdict, type PrVerdict } from "./prVerdict.ts";
 
 export interface ReviewComment {
   author: string;
@@ -35,6 +36,14 @@ export interface PrReviewState {
   queued: boolean;
   /** GitHub's id for the PR, to take it out of the queue. */
   nodeId: string;
+  /** What the last review said of it, from its comments (prVerdict.ts); null
+   *  for none, unset when GitHub couldn't be asked. */
+  verdict?: PrVerdict | null;
+  /** Its checks wait for a runner: how many runs are up to and including its
+   *  own in the queue, 0 when that isn't known. Unset once they run. */
+  runnerLine?: number;
+  /** Its last commit, ms; unset when GitHub couldn't be asked. */
+  committedAt?: number;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -66,6 +75,7 @@ export function foldReview(pr: Record<string, unknown>): PrReviewState {
         }))
         .filter((t) => t.id)
     : null;
+  const committed = Date.parse(str(obj(nodes(p.commits)[0]?.commit).committedDate));
   return {
     threads,
     autoMerge: !!pr.autoMergeRequest && typeof pr.autoMergeRequest === "object",
@@ -73,6 +83,9 @@ export function foldReview(pr: Record<string, unknown>): PrReviewState {
     mergeQueue: p.isMergeQueueEnabled === true,
     queued: p.isInMergeQueue === true,
     nodeId: str(p.id),
+    ...(p.comments ? { verdict: latestVerdict(nodes(p.comments)) } : {}),
+    ...(Number.isFinite(committed) ? { committedAt: committed } : {}),
+    ...(typeof pr.runnerLine === "number" ? { runnerLine: pr.runnerLine } : {}),
   };
 }
 

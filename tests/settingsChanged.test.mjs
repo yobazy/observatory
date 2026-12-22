@@ -112,8 +112,11 @@ test("a project's commands are changed for the project shown, and reset clears t
 
 test("a row folded under a switch counts while that switch is on, whether you turned it on or it came that way", () => {
   const prefs = { suggestCommand: 'codex exec', parkDays: 30, reviewCommand: 'codex review' };
-  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs }))], ['review-command']);
-  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { ...prefs, parkOn: true } }))].sort(), ['park-days', 'park-on', 'review-command']);
+  // Suggestions are on until you turn them off (2026-12-21), so their command counts.
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs }))].sort(), ['review-command', 'suggest-command']);
+  // Turned off, the switch counts and the command under it doesn't.
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { ...prefs, suggestNext: false } }))].sort(), ['review-command', 'suggest-on']);
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { ...prefs, parkOn: true } }))].sort(), ['park-days', 'park-on', 'review-command', 'suggest-command']);
   // ⌘K's model is on until you turn it off.
   const model = { intentModel: { model: 'qwen3:32b' } };
   assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: model }))], ['do-model-name']);
@@ -140,6 +143,8 @@ test('each section counts its own changed rows', () => {
 test('every hand-written row that holds a value has a default; the rest are actions and lists', () => {
   const without = HAND_ROWS.filter((e) => resetFor(D, e.id, ctx()) === null).map((e) => e.id);
   assert.deepEqual(without, [
+    // Merged worktrees cleaning up (S160): kept by each machine (autoclean/store.rs).
+    'autoclean',
     'cleanup-list',
     'launch-table',
     'agent-cli-check-now',

@@ -81,6 +81,9 @@ export function attach(hostId: string, agentId: string, files: Picked[]): Attach
   return added;
 }
 
+/** The threads on a machine with something attached and not sent. */
+export const attachedTo = (hostId: string) => [...new Set(items.filter((a) => a.hostId === hostId && a.owner === null).map((a) => a.agentId))];
+
 /** What waits in the reply box of `hostId/agentId`, not yet taken by a message. */
 export const unsentOf = (key: string) => items.filter((a) => draftKey(a.hostId, a.agentId) === key && a.owner === null);
 

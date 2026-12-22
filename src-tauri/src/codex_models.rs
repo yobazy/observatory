@@ -1,5 +1,6 @@
-//! The models Codex offers on this machine, so "with Codex Astra" can be
-//! started as the model it means (cornerPet.ts). Codex keeps the list in
+//! The models Codex offers on this machine, for the model menu
+//! (modelCatalog.ts) and so "with Codex Astra" can be started as the model it
+//! means (cornerPet.ts). Codex keeps the list in
 //! `~/.codex/models_cache.json`, newest first; it's read and never written.
 
 use serde::Serialize;
@@ -8,6 +9,9 @@ use serde_json::Value;
 #[derive(Debug, PartialEq, Serialize)]
 pub struct CodexModel {
     pub slug: String,
+    /// As Codex's picker names it: "GPT-6.3-Astra".
+    pub name: Option<String>,
+    pub line: Option<String>,
     /// The reasoning levels it takes, lowest first.
     pub efforts: Vec<String>,
 }
@@ -22,7 +26,10 @@ fn parse(text: &str) -> Vec<CodexModel> {
         .filter(|m| m["visibility"].as_str().unwrap_or("list") == "list")
         .filter_map(|m| {
             let levels = m["supported_reasoning_levels"].as_array();
+            let text = |key: &str| m[key].as_str().map(String::from);
             Some(CodexModel {
+                name: text("display_name"),
+                line: text("description"),
                 slug: m["slug"].as_str()?.to_string(),
                 efforts: levels
                     .into_iter()
@@ -52,7 +59,7 @@ mod tests {
     #[test]
     fn lists_the_models_codex_shows_in_its_order_and_skips_what_it_cant_read() {
         let text = r#"{"fetched_at":"x","models":[
-            {"slug":"gpt-6.3-astra","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"}]},
+            {"slug":"gpt-6.3-astra","display_name":"GPT-6.3-Astra","description":"Most capable.","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"}]},
             {"slug":"codex-auto-review","visibility":"hide","supported_reasoning_levels":[]},
             {"display_name":"no slug"},
             {"slug":"gpt-6-sol"}]}"#;
@@ -61,10 +68,14 @@ mod tests {
             vec![
                 CodexModel {
                     slug: "gpt-6.3-astra".into(),
+                    name: Some("GPT-6.3-Astra".into()),
+                    line: Some("Most capable.".into()),
                     efforts: vec!["low".into(), "medium".into()]
                 },
                 CodexModel {
                     slug: "gpt-6-sol".into(),
+                    name: None,
+                    line: None,
                     efforts: vec![]
                 },
             ]

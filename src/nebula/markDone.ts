@@ -37,8 +37,9 @@ export const UNDO_MS = 6000;
 
 /** Mark `id` done: archive it and offer Undo. Resolves true when it was
  *  archived. Undo unarchives it and, if it was the one open and you haven't
- *  opened another since, opens it again. */
-export async function markDone(id: string, deps: DoneDeps): Promise<boolean> {
+ *  opened another since, opens it again. `also` are the rest of its piece of
+ *  work (its reviews, S161): all go together, or none when one isn't at rest. */
+export async function markDone(id: string, deps: DoneDeps, also: string[] = []): Promise<boolean> {
   const got = deps.now(id);
   if (!got) return false;
   const { agent, extras } = got;
@@ -46,9 +47,18 @@ export async function markDone(id: string, deps: DoneDeps): Promise<boolean> {
     deps.flash(`${agent.name} isn't at rest any more, so it stays open`);
     return false;
   }
-  const wasOpen = deps.openId() === id;
+  for (const other of also) {
+    const o = deps.now(other);
+    if (o && !o.agent.archived && dotAction(o.agent, o.extras) !== "done") {
+      deps.flash(`${o.agent.name} isn't at rest any more, so ${agent.name} stays open`);
+      return false;
+    }
+  }
+  const all = [id, ...also];
+  const openId = deps.openId();
+  const wasOpen = openId !== null && all.includes(openId);
   try {
-    await deps.request("ArchiveAgent", { id });
+    for (const each of all) await deps.request("ArchiveAgent", { id: each });
   } catch (e) {
     deps.flash(`Couldn't archive ${agent.name}: ${errText(e)}`);
     return false;
@@ -58,12 +68,12 @@ export async function markDone(id: string, deps: DoneDeps): Promise<boolean> {
   const movedTo = deps.openId();
   const undo = async () => {
     try {
-      await deps.request("UnarchiveAgent", { id });
+      for (const each of all) await deps.request("UnarchiveAgent", { id: each });
     } catch (e) {
       deps.flash(`Couldn't bring back ${agent.name}: ${errText(e)}`);
       return;
     }
-    if (wasOpen && deps.openId() === movedTo) deps.open(id);
+    if (wasOpen && deps.openId() === movedTo) deps.open(openId);
     deps.flash(`${agent.name} is back`);
   };
   deps.flash(`Marked ${agent.name} done`, UNDO_MS, { label: "Undo", run: () => void undo() });

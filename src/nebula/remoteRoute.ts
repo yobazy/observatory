@@ -97,14 +97,24 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
     byId(args.thread);
     return out;
   }
+  // What was carried out for a lead is kept where the lead runs (leadBook.ts).
+  if (cmd === "lead_record_read" || cmd === "lead_record_write") {
+    byId(args.lead);
+    return out;
+  }
   // A moment marked here, copied to the machine its task starts on
   // (moments.ts `sendMoment`): it goes where the project is.
+  // A thread's team is kept where the thread runs (team/).
+  if (cmd === "team_read") {
+    byId(args.agent);
+    return out;
+  }
   if (cmd === "receive_moment") {
     byId(args.project);
     return out;
   }
   // The last check before a worktree is removed (cleanup.rs): it's asked
-  // where the worktree is. `roots`, the folder the worktrees are in, is
+  // where the worktree is. `roots`, the folder it's in, is
   // inside no checkout, which would keep the check on this Mac.
   if (cmd === "cleanup_check") {
     byPath(args.path);

@@ -101,8 +101,8 @@ export interface LeadEvent {
   leadId: string;
   /** The PR a `CI failed`, `CI passed` or `PR merged` event is about. */
   pr?: number;
-  /** A `CI failed` event's failing checks. */
-  failing?: string[];
+  failing?: string[]; // a `CI failed` event's failing checks
+  mark?: string; at?: number; // tells it from the next of its kind, and when it was noticed (leadTell.ts)
 }
 
 /** What changed between two polls, as events for the leads that hear of

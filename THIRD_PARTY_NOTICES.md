@@ -43,6 +43,12 @@ Adapted in the Read view:
   `src/renderer/src/components/native-chat/markdown/code/NativeChatCodeBlock.tsx`,
   `src/renderer/src/components/native-chat/markdown/code/NativeChatHtmlPreview.tsx` and
   `src/renderer/src/lib/inert-html-frame-head.ts`.
+- `src-tauri/src/claude_models.rs`, `src/nebula/modelCatalog.ts` and
+  `src/components/reader/EffortSlider.tsx`: asking Claude Code for its models, folding the older
+  ones, and the effort slider, from
+  `src/shared/agent-session/options/model-catalog/claude-model-list-probe.ts`,
+  `src/shared/agent-session/options/model-catalog/legacy-agent-models.ts` and
+  `src/renderer/src/components/native-chat/session/options/controls/NativeChatEffortSlider.tsx`.
 - `TurnRail` in `src/components/Reader.tsx` and its styles: from
   `src/renderer/src/components/native-chat/viewport/rail/NativeChatMessageRail.tsx`.
 - `thoughtLine` in `src/nebula/transcript.ts` and `Thought` in `src/components/Reader.tsx`: from
@@ -72,6 +78,13 @@ Adapted in the Read view:
 
 Adapted elsewhere:
 
+- `src-tauri/src/team/` and `src/components/reader/TeamRoster.tsx`: agents on one machine starting
+  each other and passing messages, a message never typed into a thread but pointed to once it's
+  idle, a worker that exits without reporting told on to its coordinator, the skill that teaches
+  it, and the roster of workers (the design of `src/main/runtime/orchestration/`,
+  `src/cli/skills/guides/orchestration.md` and
+  `src/renderer/src/components/native-chat/tools/tasks/dock/WorkerDockRoster.tsx`; no task graph,
+  schema or decision gates were taken).
 - `src/components/reader/ContextGauge.tsx` and `src/nebula/contextGauge.ts`: the reply box's
   context ring, its label and hover card, opening and closing on a delay, not taking focus
   (`src/renderer/src/components/native-chat/usage/NativeChatContextUsageRing.tsx`,

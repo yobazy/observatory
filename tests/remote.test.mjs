@@ -132,10 +132,20 @@ test("a long paste for pc's thread is saved and read back on pc, where its agent
   assert.equal(routeOf('paste_read', { thread: 'a1', path: '/Users/me/Library/Application Support/app/pastes/a1/paste-1.txt', max: 0 }, i), null);
 });
 
+test("what was carried out for pc's lead is kept on pc, and for this Mac's lead here", () => {
+  const i = routeIndex(both());
+  assert.deepEqual(routeOf('lead_record_read', { lead: 'a9' }, i), { machine: 'pc' });
+  assert.deepEqual(routeOf('lead_record_write', { lead: 'a9', rev: 1, record: { held: [] } }, i), { machine: 'pc' });
+  assert.equal(routeOf('lead_record_read', { lead: 'a1' }, i), null);
+});
+
 test("a moment sent to pc for a task is saved on pc, where its project is", () => {
   const i = routeIndex(both());
   assert.deepEqual(routeOf('receive_moment', { project: 'p9', name: 'm', files: {} }, i), { machine: 'pc' });
   assert.equal(routeOf('receive_moment', { project: 'p1', name: 'm', files: {} }, i), null);
+  // A thread's team is read where the thread runs.
+  assert.deepEqual(routeOf('team_read', { agent: 'a9' }, i), { machine: 'pc' });
+  assert.equal(routeOf('team_read', { agent: 'a1' }, i), null);
   // Reading it out of this Mac's moments is never sent anywhere.
   assert.equal(routeOf('moment_bundle', { dir: '/Users/me/Library/Application Support/app/moments/m' }, i), null);
 });

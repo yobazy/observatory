@@ -33,6 +33,7 @@ import { haptic } from "@/lib/haptics";
 import { tweenMs } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
 import { useTween } from "@/components/Motion";
+import { ReadNotice } from "@/components/ReadNotice";
 import { C, LEVEL_COLOR, R } from "@/theme";
 
 export default function Usage() {
@@ -72,9 +73,7 @@ export default function Usage() {
         </View>
       ))}
       {waiting.map((h) => (
-        <Text key={h.id} style={styles.note}>
-          {byHost[h.id]?.error ? `Couldn't read ${h.name}'s: ${byHost[h.id]!.error}` : `Reading ${h.name}'s…`}
-        </Text>
+        <ReadNotice key={h.id} subject={`usage on ${h.name}`} error={byHost[h.id]?.error} />
       ))}
       {read > 0 && <Text style={styles.foot}>Read {now - read < 60_000 ? "just now" : `${resetDuration(now - read)} ago`}. Pull to read again.</Text>}
     </ScrollView>

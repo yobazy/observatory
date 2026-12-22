@@ -19,6 +19,8 @@ import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
 import { Sheet, type SheetAction } from "./Sheet";
 import { Pop, Press } from "./Motion";
+import { native, useReduceMotion } from "@/lib/motion";
+import { SPRING } from "@/lib/joy";
 import { haptic } from "@/lib/haptics";
 import { useUpdateReady } from "@/lib/updater";
 import { useKeyboardUp } from "@/lib/keyboard";
@@ -112,15 +114,29 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
   );
 }
 
+/** The add button settles on the same spring as its tab. A reversal
+ *  starts at the current value, and Reduce Motion finishes it immediately. */
+function useVisibility(visible: boolean, grow = false) {
+  const still = useReduceMotion();
+  const value = useRef(new Animated.Value(visible ? 1 : 0)).current;
+  useEffect(() => {
+    const toValue = visible ? 1 : 0;
+    if (still) return value.setValue(toValue);
+    const motion = grow && visible
+      ? Animated.spring(value, { ...SPRING.ui, toValue, overshootClamping: true, useNativeDriver: native })
+      : Animated.timing(value, { toValue, duration: visible ? 150 : 120, useNativeDriver: native });
+    motion.start();
+    return () => motion.stop();
+  }, [value, visible, grow, still]);
+  return value;
+}
+
 /** A tab's count, fading in and out rather than popping. */
 function Badge({ count }: { count: number }) {
   const shown = count > 0;
   const [last, setLast] = useState(count);
   if (shown && count !== last) setLast(count);
-  const fade = useRef(new Animated.Value(shown ? 1 : 0)).current;
-  useEffect(() => {
-    Animated.timing(fade, { toValue: shown ? 1 : 0, duration: shown ? 150 : 120, useNativeDriver: Platform.OS !== "web" }).start();
-  }, [fade, shown]);
+  const fade = useVisibility(shown);
   if (!shown && !last) return null;
   return (
     <Animated.View style={[styles.badgeAt, styles.badge, { opacity: fade }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -134,10 +150,7 @@ function Badge({ count }: { count: number }) {
 /** The tab's creating action, bottom right above the bar; it fades and grows
  *  in when a tab has one and fades out when it hasn't. */
 function Fab({ visible, label, bottom, onPress }: { visible: boolean; label: string; bottom: number; onPress(): void }) {
-  const shown = useRef(new Animated.Value(visible ? 1 : 0)).current;
-  useEffect(() => {
-    Animated.timing(shown, { toValue: visible ? 1 : 0, duration: visible ? 220 : 140, useNativeDriver: Platform.OS !== "web" }).start();
-  }, [shown, visible]);
+  const shown = useVisibility(visible, true);
   const scale = shown.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
   return (
     <Animated.View style={[styles.fabAt, { bottom, opacity: shown, transform: [{ scale }] }]} pointerEvents={visible ? "box-none" : "none"}>

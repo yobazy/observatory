@@ -8,17 +8,19 @@ import { needsForce } from "../nebula/actions";
 import { ANSI } from "../nebula/pathtext";
 import { NoRunCommand, runTerminal, startRun, stopRun } from "../nebula/runs";
 import { flash, flashSetting, getState, setState } from "../nebula/store";
+import { archiveItem, busyIn, wholeOf, wholeOfAll } from "../nebula/itemActions";
 import type { Agent, AgentKind, TerminalTab, Worktree } from "../nebula/types";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { openLink, RunSetupDialog } from "./Run";
-import { selectAgent } from "./selectAgent";
 import { openReview } from "../nebula/diff";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { isActive, isFollowUp, isPinned, moveTask, setTaskPriority, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
-import { priorityLabel } from "../nebula/priority";
+import { nothingToReview, threadMenuItems, type ThreadAct, type ThreadFacts } from "../nebula/threadMenu";
+import { writeClipboard } from "../nebula/clipboard";
+import { priorityLabel, type Priority } from "../nebula/priority";
 import { careDefaultLabel, careLabel, careOf } from "../nebula/care";
 import { threadCare } from "../nebula/threadCare";
-import { PriorityDialog, TaskColorDialog, ThreadTagsDialog } from "./Organize";
+import { TaskColorDialog, ThreadTagsDialog } from "./Organize";
 import { CareDialog } from "./Care";
 import { moveThread } from "../nebula/moveThread";
 import { continueReason } from "../nebula/continueThread";
@@ -36,7 +38,6 @@ type Dialog =
   | { kind: "run-setup"; worktree: Worktree }
   | { kind: "task-color"; agent: Agent }
   | { kind: "thread-tags"; agents: Agent[] }
-  | { kind: "priority"; agent: Agent }
   | { kind: "care"; agent: Agent }
   | ({ kind: "continue" } & ContinueAsk)
   | { kind: "note"; worktree: Worktree };
@@ -55,13 +56,20 @@ async function attempt(what: Promise<unknown>) {
 const tasks = (n: number) => `${n} ${n === 1 ? "task" : "tasks"}`;
 
 /** Archive (or unarchive) several tasks at once, saying how many failed. */
-export async function setArchived(agents: Agent[], archived: boolean) {
+export async function setArchived(picked: Agent[], archived: boolean) {
+  // A row stands for all of its piece of work.
+  // One whose review is busy stays, unless you picked that review too.
+  const ids = new Set(picked.map((a) => a.id));
+  const stays = archived ? picked.filter((a) => busyIn(a) && !wholeOf(a).every((t) => ids.has(t.id))) : [];
+  const going = picked.filter((a) => !stays.includes(a));
+  if (!going.length && stays.length) return flash(`${tasks(stays.length)} ${stays.length === 1 ? "stays" : "stay"}: a review there is busy`);
+  const agents = wholeOfAll(going);
   const results = await Promise.allSettled(
     agents.map((a) => request(archived ? "ArchiveAgent" : "UnarchiveAgent", { id: a.id })),
   );
   const failed = results.filter((r) => r.status === "rejected");
   if (failed.length) flash(`Couldn't ${archived ? "archive" : "unarchive"} ${tasks(failed.length)}: ${errText((failed[0] as PromiseRejectedResult).reason)}`);
-  else flash(`${archived ? "Archived" : "Unarchived"} ${tasks(agents.length)}`);
+  else flash(`${archived ? "Archived" : "Unarchived"} ${tasks(going.length)}${stays.length ? `. ${stays[0].name}${stays.length > 1 ? ` and ${stays.length - 1} more stay` : " stays"}: a review there is busy` : ""}`);
 }
 
 /** Rename (auto): have Claude title the task from its prompts and the end
@@ -103,41 +111,120 @@ async function openWorktree(wt: Worktree) {
   }
 }
 
-/** The right-click menus for task and terminal rows: the TUI's items, in
- *  the TUI's order (nebula-tui menu_items_for_session_in / _for_terminal). */
+/** The right-click menus for thread, terminal and branch rows. A thread's
+ *  items and their order are threadMenu.ts's. */
 export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) {
-  const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string } | null>(null);
+  const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string; anchor?: Element } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = useCallback(() => setMenu(null), []);
 
+  /** A thread's menu: threadMenu.ts says which items and where, this says
+   *  what each does. */
   const agentItems = (a: Agent): MenuItem[] => {
     const s = getState();
     const wt = s.worktrees[a.worktree_id];
-    // Listed outside its project or on another page (the filter's threads, the
-    // Threads page), it goes to both.
-    const open = () => (setState({ view: "sessions" }), selectAgent(a));
-    const rename: MenuItem = {
-      label: "Rename",
-      run: () =>
+    const pins = (s.prefs.pinnedTasks?.[a.worktree_id] ?? []).filter((id) => s.agents[id] && !s.agents[id].archived);
+    const row = wholeOf(a);
+    const marked = (is: (t: Agent) => boolean) => row.find(is) ?? a;
+    const care = careOf(s.prefs, a.id);
+    const running = !!wt && !!runTerminal(s, wt.id)?.alive;
+    const clean = !!wt && nothingToReview(s.git[wt.id], wt.is_main);
+    const facts: ThreadFacts = {
+      archived: a.archived,
+      cloud: !!a.cloud_session_id,
+      active: row.some((t) => isActive(s, t)),
+      flagged: row.some((t) => isFollowUp(s, t.id)),
+      pinned: row.some((t) => isPinned(s, t)),
+      otherPins: pins.length > 1 || (pins.length === 1 && !row.some((t) => t.id === pins[0])),
+      checkout: wt
+        ? { branch: wt.branch, main: wt.is_main, machine: s.machineOf[wt.id] ?? null, running, note: noteOf(s.prefs, wt.path), clean }
+        : null,
+      web: IS_WEB,
+      hasIssue: !!a.issue_url,
+      priority: (s.prefs.taskPriorities?.[a.id] as Priority | undefined) ?? null,
+      care: care ? careLabel(care) : `Default (${careDefaultLabel(threadCare(s, a.id).level)})`,
+    };
+    const copy = (what: string, text: string) =>
+      void writeClipboard(text).then(
+        () => flash(`Copied ${what}`),
+        (e) => flash(`Couldn't copy: ${errText(e)}`),
+      );
+    const prioritize = (p: Priority | null) =>
+      void setTaskPriority(a.id, p).then(
+        () => flash(p ? `${a.name}: ${priorityLabel(p)} priority` : `${a.name}: no priority`),
+        (e) => flash(`Couldn't save the priority: ${errText(e)}`),
+      );
+    const acts: Record<ThreadAct, () => void> = {
+      prompt: () =>
         setDialog({
           kind: "text",
-          title: "Rename task",
+          title: `Send ${a.name} a prompt`,
+          label: "Prompt",
+          initial: "",
+          multiline: true,
+          submit: "Send",
+          note: isIdle(a) ? undefined : `${a.name} is mid-turn: this waits in its queue and is sent when the turn ends.`,
+          onSubmit: async (text) => {
+            if ((await enqueue(a, text)) === "queued") flash(`Queued for ${a.name}`);
+          },
+        }),
+      review: () => wt && openReview(wt.id),
+      browser: () => void openLink(`https://claude.ai/code/${a.cloud_session_id}`),
+      cloudSend: () =>
+        setDialog({
+          kind: "text",
+          title: `Message ${a.name}`,
+          label: "Message",
+          initial: "",
+          multiline: true,
+          submit: "Send",
+          onSubmit: (message) => request("SendCloudMessage", { id: a.id, message }).then(() => {}),
+        }),
+      // Arranging it: the desktop app's own marks, kept in its prefs.
+      // A mark on one of its reviews shows on its row, and clears from here.
+      active: () => void attempt(toggleActive(marked((t) => isActive(s, t)))),
+      flag: () => void attempt(toggleFlag(marked((t) => isFollowUp(s, t.id)))),
+      pin: () => void attempt(facts.pinned ? unpinTask(marked((t) => isPinned(s, t))) : moveTask(a, 0)),
+      unpinAll: () => void attempt(unpinAll(a.worktree_id)),
+      rename: () =>
+        setDialog({
+          kind: "text",
+          title: "Rename thread",
           label: "Name",
           initial: a.name,
           submit: "Rename",
           onSubmit: (name) => request("RenameAgent", { id: a.id, name }).then(() => {}),
+          // Naming takes a model a moment: the dialog goes at once, and the
+          // notice line says what it was named.
+          alt: { label: "Name it for me", title: "A name from what it was asked and what it last said", free: true, onSubmit: async () => void attempt(autoRename(a)) },
         }),
-    };
-    const autoName: MenuItem = { label: "Rename (auto)", run: () => void attempt(autoRename(a)) };
-    const duplicate: MenuItem = {
-      label: "Duplicate",
-      run: () => onDuplicate(a.worktree_id, { task: a.recent_prompts[0]?.text ?? "", kind: a.kind }),
-    };
-    const del: MenuItem = {
-      label: "Delete",
-      destructive: true,
-      separated: true,
+      duplicate: () => onDuplicate(a.worktree_id, { task: a.recent_prompts[0]?.text ?? "", kind: a.kind }),
+      move: () => void attempt(moveThread(a)),
+      color: () => setDialog({ kind: "task-color", agent: a }),
+      tags: () => setDialog({ kind: "thread-tags", agents: [a] }),
+      "priority:none": () => prioritize(null),
+      "priority:urgent": () => prioritize("urgent"),
+      "priority:high": () => prioritize("high"),
+      "priority:low": () => prioritize("low"),
+      care: () => setDialog({ kind: "care", agent: a }),
+      restart: () => void attempt(request("RestartAgent", { id: a.id })),
+      continue: () => setDialog({ kind: "continue", agent: a, ...(continueReason(s, loadStuck(), a) ?? { why: "asked" }) }),
       run: () =>
+        wt &&
+        void (running
+          ? attempt(stopRun(wt.id))
+          : startRun(wt.id).catch((e) => (e instanceof NoRunCommand ? setDialog({ kind: "run-setup", worktree: wt }) : flash(errText(e))))),
+      openWorktree: () => wt && void attempt(openWorktree(wt)),
+      note: () => wt && setDialog({ kind: "note", worktree: wt }),
+      issue: () => void openLink(a.issue_url!),
+      deleteWorktree: () => wt && confirmDeleteWorktree(wt, false),
+      copyName: () => copy("its name", a.name),
+      copyBranch: () => wt && copy("the branch name", wt.branch),
+      copyPath: () => wt && copy("the worktree path", wt.path),
+      copyLink: () => void copyThreadLink(a),
+      archive: () => void attempt(archiveItem(a)),
+      unarchive: () => void attempt(Promise.all(wholeOf(a).map((t) => request("UnarchiveAgent", { id: t.id })))),
+      delete: () =>
         setDialog({
           kind: "confirm",
           title: `Delete ${a.name}?`,
@@ -146,137 +233,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
           onConfirm: () => request("DeleteAgent", { id: a.id }).then(() => {}),
         }),
     };
-    // Arranging it: the desktop app's own marks, kept in its prefs.
-    const level = priorityLabel(s.prefs.taskPriorities?.[a.id]);
-    const priority: MenuItem = {
-      label: level ? `Priority: ${level}…` : "Priority…",
-      run: () => setDialog({ kind: "priority", agent: a }),
-    };
-    const followUp: MenuItem = {
-      label: isFollowUp(s, a.id) ? "Clear flag" : "Flag for follow-up",
-      keys: "F",
-      separated: true,
-      run: () => void attempt(toggleFlag(a)),
-    };
-    const pins = (s.prefs.pinnedTasks?.[a.worktree_id] ?? []).filter((id) => s.agents[id] && !s.agents[id].archived);
-    const arrange: MenuItem[] = [
-      {
-        label: isActive(s, a) ? "Clear active mark" : "Mark active",
-        keys: "⇧⌘A",
-        separated: true,
-        run: () => void attempt(toggleActive(a)),
-      },
-      { ...followUp, separated: false },
-      isPinned(s, a)
-        ? { label: "Unpin", run: () => void attempt(unpinTask(a)) }
-        : { label: "Pin to top", run: () => void attempt(moveTask(a, 0)) },
-      ...(pins.length > 1 || (pins.length === 1 && pins[0] !== a.id)
-        ? [{ label: `Unpin all on ${wt?.branch ?? "this branch"}`, run: () => void attempt(unpinAll(a.worktree_id)) }]
-        : []),
-      { label: "Color…", run: () => setDialog({ kind: "task-color", agent: a }) },
-      { label: "Tags…", run: () => setDialog({ kind: "thread-tags", agents: [a] }) },
-      ...(wt ? [{ label: noteLabel(noteOf(s.prefs, wt.path)), run: () => setDialog({ kind: "note", worktree: wt }) }] : []),
-      priority,
-      { label: `Care: ${careOf(s.prefs, a.id) ? careLabel(careOf(s.prefs, a.id)) : `Default (${careDefaultLabel(threadCare(s, a.id).level)})`}…`, run: () => setDialog({ kind: "care", agent: a }) },
-    ];
-    const issue: MenuItem[] = a.issue_url ? [{ label: "Open issue", run: () => void openLink(a.issue_url!) }] : [];
-
-    if (a.archived) {
-      return [
-        { label: "Unarchive", run: () => void attempt(request("UnarchiveAgent", { id: a.id })) },
-        duplicate,
-        followUp,
-        { label: "Tags…", run: () => setDialog({ kind: "thread-tags", agents: [a] }) },
-        ...issue,
-        del,
-      ];
-    }
-    if (a.cloud_session_id) {
-      return [
-        { label: "Open in browser", run: () => void openLink(`https://claude.ai/code/${a.cloud_session_id}`) },
-        {
-          label: "Send to cloud session",
-          run: () =>
-            setDialog({
-              kind: "text",
-              title: `Message ${a.name}`,
-              label: "Message",
-              initial: "",
-              multiline: true,
-              submit: "Send",
-              onSubmit: (message) => request("SendCloudMessage", { id: a.id, message }).then(() => {}),
-            }),
-        },
-        duplicate,
-        rename,
-        autoName,
-        ...arrange,
-        { label: "Archive", separated: true, run: () => void attempt(request("ArchiveAgent", { id: a.id })) },
-        del,
-      ];
-    }
-
-    const items: MenuItem[] = [
-      { label: "Open", run: open },
-      {
-        label: "Follow-up prompt",
-        run: () =>
-          setDialog({
-            kind: "text",
-            title: `Follow up with ${a.name}`,
-            label: "Prompt",
-            initial: "",
-            multiline: true,
-            submit: "Send",
-            note: isIdle(a) ? undefined : `${a.name} is mid-turn: this waits in its queue and is sent when the turn ends.`,
-            onSubmit: async (text) => {
-              if ((await enqueue(a, text)) === "queued") flash(`Queued for ${a.name}`);
-            },
-          }),
-      },
-      { label: "Restart", run: () => void attempt(request("RestartAgent", { id: a.id })) },
-      duplicate,
-      { label: "Move to project…", run: () => void attempt(moveThread(a)) },
-      {
-        label: "Continue with…",
-        run: () => setDialog({ kind: "continue", agent: a, ...(continueReason(s, loadStuck(), a) ?? { why: "asked" }) }),
-      },
-      rename,
-      autoName,
-      ...(IS_WEB ? [{ label: "Copy link", run: () => void copyThreadLink(a) }] : []),
-      ...arrange,
-      { label: "Archive", separated: true, run: () => void attempt(request("ArchiveAgent", { id: a.id })) },
-    ];
-    if (wt) items.splice(2, 0, { label: "Review changes", run: () => openReview(wt.id) });
-    if (wt) {
-      const running = runTerminal(s, wt.id)?.alive;
-      items.push(
-        {
-          label: running ? "Stop run" : "Run",
-          separated: true,
-          run: () =>
-            void (running
-              ? attempt(stopRun(wt.id))
-              : startRun(wt.id).catch((e) =>
-                  e instanceof NoRunCommand ? setDialog({ kind: "run-setup", worktree: wt }) : flash(errText(e)),
-                )),
-        },
-        // Finder and the Open command are this Mac's: not for a checkout on pc (S44).
-        ...(IS_WEB || s.machineOf[wt.id] ? [] : [{ label: "Open", run: () => void attempt(openWorktree(wt)) }]),
-        ...issue,
-      );
-      if (!wt.is_main) {
-        items.push({
-          label: "Delete worktree",
-          destructive: true,
-          run: () => confirmDeleteWorktree(wt, false),
-        });
-      }
-    }
-    items.push(del);
-    // The checkout's Open and the session's Open would read alike: name the
-    // checkout's for what it opens.
-    return items.map((it, i) => (it.label === "Open" && i > 0 ? { ...it, label: "Open worktree" } : it));
+    return threadMenuItems(facts, (act) => acts[act]());
   };
 
   /** What outlives the checkout: its branch, or for one on no branch,
@@ -315,7 +272,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
   const terminalItems = (t: TerminalTab): MenuItem[] => [
     { label: "Open", run: () => setState({ selectedSession: { Terminal: t.id } }) },
     {
-      label: "Rename",
+      label: "Rename…",
       run: () =>
         setDialog({
           kind: "text",
@@ -358,7 +315,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     ];
     if (!wt.is_main)
       items.push({
-        label: "Delete worktree",
+        label: "Delete worktree…",
         destructive: true,
         separated: true,
         run: () => confirmDeleteWorktree(wt, false),
@@ -372,21 +329,22 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
      *  buttons its head has no room for. */
     target: { Agent: Agent } | { Terminal: TerminalTab } | { Worktree: Worktree; extra?: MenuItem[] },
   ) => {
-    const { x, y } = at(e);
-    if ("Agent" in target) setMenu({ items: agentItems(target.Agent), x, y, label: `${target.Agent.name} actions` });
+    const where = at(e);
+    // A thread's row is ringed while its menu is up: among many alike, it
+    // says which one Archive would take.
+    if ("Agent" in target) setMenu({ items: agentItems(target.Agent), ...where, anchor: e.currentTarget, label: `${target.Agent.name} actions` });
     else if ("Worktree" in target)
       setMenu({
         items: [...(target.extra ?? []), ...worktreeItems(target.Worktree).map((it, i) => (i === 0 && target.extra?.length ? { ...it, separated: true } : it))],
-        x,
-        y,
+        ...where,
         label: `${target.Worktree.branch} actions`,
       });
-    else setMenu({ items: terminalItems(target.Terminal), x, y, label: `${target.Terminal.name} actions` });
+    else setMenu({ items: terminalItems(target.Terminal), ...where, label: `${target.Terminal.name} actions` });
   };
 
   /** The menu for several picked tasks: what can be done to all of them. */
   const openForMany = (e: React.MouseEvent, agents: Agent[], clear: () => void) => {
-    const { x, y } = at(e);
+    const where = at(e);
     const live = agents.filter((a) => !a.archived);
     const gone = agents.filter((a) => a.archived);
     const items: MenuItem[] = [];
@@ -394,7 +352,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     if (gone.length) items.push({ label: `Unarchive ${tasks(gone.length)}`, run: () => void setArchived(gone, false).then(clear) });
     items.push({ label: `Tags on ${tasks(agents.length)}…`, run: () => setDialog({ kind: "thread-tags", agents }) });
     items.push({ label: "Clear selection", separated: true, run: clear });
-    setMenu({ items, x, y, label: `${tasks(agents.length)} selected` });
+    setMenu({ items, ...where, label: `${tasks(agents.length)} selected` });
   };
 
   const element = (
@@ -404,14 +362,6 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       {dialog?.kind === "confirm" && <ConfirmDialog d={dialog} onClose={() => setDialog(null)} />}
       {dialog?.kind === "task-color" && <TaskColorDialog agent={dialog.agent} onClose={() => setDialog(null)} />}
       {dialog?.kind === "thread-tags" && <ThreadTagsDialog agents={dialog.agents} onClose={() => setDialog(null)} />}
-      {dialog?.kind === "priority" && (
-        <PriorityDialog
-          name={dialog.agent.name}
-          value={getState().prefs.taskPriorities?.[dialog.agent.id]}
-          onPick={(p) => setTaskPriority(dialog.agent.id, p)}
-          onClose={() => setDialog(null)}
-        />
-      )}
       {dialog?.kind === "care" && <CareDialog agent={dialog.agent} onClose={() => setDialog(null)} />}
       {dialog?.kind === "continue" && <ContinueDialog {...dialog} onClose={() => setDialog(null)} />}
       {dialog?.kind === "note" && <NoteDialog worktree={dialog.worktree} onClose={() => setDialog(null)} />}

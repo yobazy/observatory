@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const { parseActions, replyToAct, reportLine, runActions, runPasses, withoutActions } = await import('../src/nebula/leadActions.ts');
 const { worktreeFacts } = await import('../src/nebula/leadWorktrees.ts');
+const { markOf } = await import('../src/nebula/leadTurns.ts');
 const { turnReplies } = await import('../src/nebula/leadChat.ts');
 
 const wt = (id, branch, path, over = {}) => ({ id, project_id: 'p1', path, branch, is_main: false, ...over });
@@ -123,7 +124,7 @@ test('every message of a turn is acted on, each once, and with nothing acted on 
     { n: 4, kind: 'steps', text: '', at: 22 },
     { n: 5, kind: 'claude', text: 'Merging it now.', at: 23 },
   ]);
-  assert.deepEqual(toAct(said, { n: 1, at: 10 }), { n: 5, at: 23, texts: ['MERGE #12: green', 'Merging it now.'], overtaken: [] });
+  assert.deepEqual(toAct(said, { n: 1, at: 10 }), { n: 5, at: 23, upTo: { n: 5, at: 23, settled: said.map(markOf), last: markOf(said[2]), from: 10 }, texts: ['MERGE #12: green', 'Merging it now.'], overtaken: [] });
   // The first message was acted on before the last one landed.
   assert.deepEqual(toAct(said, { n: 3, at: 21 }).texts, ['Merging it now.']);
   assert.equal(toAct(said, { n: 5, at: 23 }), null);
@@ -150,6 +151,26 @@ test('a turn read for the thread as it was before, at work or archived is not ac
   assert.equal(of({ status: 'running' }, 7), null);
   assert.equal(of({ status: 'needs_feedback' }, 7), null);
   assert.equal(of({ archived: true }, 7), null);
+});
+
+test("a reply that may be the one acted on, under another number, isn't acted on again, and one of a log that can't be placed is refused", () => {
+  const act = (said, acted, session, since) => replyToAct({ status: 'finished', archived: false, status_changed_at: 7 }, { said, of: 7, status: 'finished', session }, acted, 0, since);
+  const says = (n, at) => [{ n, text: 'MERGE #12: green', at }];
+  const unsure = [{ text: 'MERGE #12: green', by: 'unsure' }];
+  const was = { n: 3, at: 50, session: 'a' };
+  // Another session has it over from the first, under any number.
+  assert.equal(act(says(9, 50), was, 'b'), null);
+  assert.equal(act(says(9, 49), was, 'b'), null);
+  assert.deepEqual(act(says(1, 51), was, 'b').texts, ['MERGE #12: green']);
+  // Same session: the same second, or a clock set back.
+  assert.deepEqual(act(says(4, 50), was, 'a').overtaken, unsure);
+  assert.deepEqual(act(says(4, 20), was, 'a').overtaken, unsure);
+  assert.equal(act(says(2, 20), was, 'a'), null);
+  // No times to go by, in another session.
+  assert.deepEqual(act(says(1, 0), { n: 3, session: 'a' }, 'b').overtaken, unsure);
+  // Said before the record began, and after.
+  assert.deepEqual(act(says(4, 60), was, 'a', 60).overtaken, unsure);
+  assert.deepEqual(act(says(4, 61), was, 'a', 60).texts, ['MERGE #12: green']);
 });
 
 test("the chat leaves out an action line with a path", () => {

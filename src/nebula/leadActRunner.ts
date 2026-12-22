@@ -29,8 +29,9 @@ import {
   type LeadTask,
   type Report,
 } from "./leadActions";
-import { holdLines, noteDid } from "./leadDeskStore";
-import { landedRefusal, type LandedFacts } from "./leadLanded";
+import { clearClaim, endedHere, holdLines, noteEnded, shareAsks, stillMine } from "./leadBook";
+import { noteDid } from "./leadDeskStore";
+import type { Doing } from "./leadRecord";
 import { levelOf } from "./leadLevel";
 import { askableForLead, mergeForLead } from "./leadMergeRunner";
 import { archiveChecks, archiveForLead, fileReport, observatoryLead, threadsFor } from "./leadReportRunner";
@@ -54,8 +55,7 @@ export function tellReports(leadId: string, reports: Report[], quiet = false) {
   const lines = reports.map(reportLine);
   noteDid(leadId, lines);
   if (!quiet && reports.some(reportWakes)) return tell(leadId, lines);
-  holdLines(leadId, lines);
-  return Promise.resolve();
+  return holdLines(leadId, lines);
 }
 
 /** The lines something overtook, refused with what. */
@@ -91,17 +91,20 @@ function worktreeAt(projectId: string, where: string) {
   return wt;
 }
 
+const OLDER = "the project's machine runs an older Observatory that can't check GitHub for its work; tell the user to update it there";
+
 /** Ask GitHub whether a worktree's work has landed; the commit it was asked
  *  about, or throws with why not. */
 async function landed(projectId: string, where: string): Promise<string> {
   const wt = worktreeAt(projectId, where);
   if (isPreview()) throw new Error("its PR hasn't merged");
-  const facts = await invoke<LandedFacts>("gh_worktree_landed", { path: wt.path }).catch((e) => {
-    throw new Error(/not available on the web yet/.test(errText(e)) ? "the project's machine runs an older Observatory that can't check GitHub for its work; tell the user to update it there" : `couldn't check whether its work has merged: ${errText(e)}`);
+  const got = await invoke<{ head: string; refusal?: string | null }>("gh_worktree_landed", { path: wt.path }).catch((e) => {
+    throw new Error(/not available on the web yet/.test(errText(e)) ? OLDER : `couldn't check whether its work has merged: ${errText(e)}`);
   });
-  const why = landedRefusal(facts);
-  if (why) throw new Error(why);
-  return facts.head;
+  // The machine decides (gh/landed.rs), as it does for its own clean up; one from before it did only gave the facts.
+  if (got.refusal === undefined) throw new Error(OLDER);
+  if (got.refusal) throw new Error(got.refusal);
+  return got.head;
 }
 
 /** Remove a worktree whose work landed at `head` (asked of GitHub; unset:
@@ -127,25 +130,29 @@ async function remove(projectId: string, where: string, head: string | undefined
   updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.agentId && s.agents[t.agentId]?.worktree_id === wt.id ? { ...t, closed: true } : t)) }));
 }
 
-const setDoing = (leadId: string, names: string[] | null) =>
-  updateLeadActs((x) => {
-    const { [leadId]: _was, ...doing } = x.doing;
-    return { doing: names ? { ...doing, [leadId]: names } : doing };
-  });
-
-let cutShort: [string, string[]][] | null = null;
-/** After launch: a lead whose lines were being carried out as the app quit
- *  hears that nobody saw how they went, once it's listed (one on another
- *  machine comes in later). */
-export function tellCutShort() {
-  cutShort ??= Object.entries(leadActs().doing);
-  for (const [leadId, names] of cutShort) {
-    const lead = getState().agents[leadId];
-    if (!lead) continue;
-    cutShort = cutShort.filter(([id]) => id !== leadId);
-    setDoing(leadId, null);
-    if (lead.archived) continue;
-    void tell(leadId, [`${LINE_PREFIX}Observatory restarted while carrying out ${names.join(", ")}: check which of them went through before you write any again`]);
+const cutting = new Set<string>();
+/** When a lead that couldn't be told is tried again. */
+const cutAgain = new Map<string, number>();
+/** A lead whose lines were being carried out by a copy of the app that's
+ *  gone hears that nobody saw how they went. None of them is run again, and
+ *  nothing else is carried out until it has been told. True once that's
+ *  settled. */
+export async function tellCutShort(leadId: string, d: Doing): Promise<boolean> {
+  if (cutting.has(leadId) || (cutAgain.get(leadId) ?? 0) > Date.now()) return false;
+  cutting.add(leadId);
+  try {
+    if (!endedHere(leadId, d)) {
+      const said = `${LINE_PREFIX}Observatory restarted while carrying out ${d.names.join(", ")}: it can't tell which of them went through, so it won't run them again. Check, and write again any that still hold`;
+      if (!(await tell(leadId, [said]))) {
+        cutAgain.set(leadId, Date.now() + 60_000);
+        return false;
+      }
+      noteDid(leadId, [said]);
+      noteEnded(leadId, d);
+    }
+    return await clearClaim(leadId, d);
+  } finally {
+    cutting.delete(leadId);
   }
 }
 
@@ -156,7 +163,8 @@ const misread = new Set<string>();
  *  turn was read: it was stopped since, or written to. Its log is read each
  *  time: its status can lag what it was told, and a Codex one's time doesn't
  *  move with it. */
-async function overtakenNow(leadId: string, { n, at }: ToAct): Promise<string | null> {
+async function overtakenNow(leadId: string, turn: ToAct): Promise<string | null> {
+  const { n, at } = turn;
   const lead = getState().agents[leadId];
   if (!lead || lead.archived) return "this lead was stopped";
   if (wordsQueued(leadId)) return OVERTAKEN.words;
@@ -170,7 +178,10 @@ async function overtakenNow(leadId: string, { n, at }: ToAct): Promise<string | 
     // Its session started over since: what it was told is gone with it.
     if (!reply) break;
     const { since } = reply;
-    return since === "words" || since === "stopped" ? OVERTAKEN[since] : null;
+    if (since === "words" || since === "stopped") return OVERTAKEN[since];
+    // Last, right before it's done: reading the log can take long enough for
+    // another copy to have taken over.
+    return (await stillMine(leadId, turn)) ? null : OVERTAKEN.taken;
   }
   return "Observatory couldn't read what you were told since; write it again if it still holds";
 }
@@ -178,7 +189,11 @@ async function overtakenNow(leadId: string, { n, at }: ToAct): Promise<string | 
 /** Words of yours wait in the lead's queue. */
 export const wordsQueued = (leadId: string) => !!getState().queue[leadId]?.some((q) => splitHeld(q.text).words.trim());
 
-/** Carry out the action lines in a lead's turn. */
+/** The actions in a turn, by name, for its claim: what's said of them if this
+ *  copy goes while carrying them out. */
+export const claimNames = (t: ToAct): string[] => [...t.overtaken.map((o) => o.text), ...t.texts].flatMap(parseActions).map(actionName);
+
+/** Carry out the action lines in a lead's turn, claimed first (leadBook.ts). */
 export async function act(leadId: string, projectId: string, turn: ToAct) {
   const { n, at, texts, overtaken } = turn;
   const actions = texts.flatMap(parseActions);
@@ -188,7 +203,6 @@ export async function act(leadId: string, projectId: string, turn: ToAct) {
     if (late.length) await tellReports(leadId, late);
     return;
   }
-  setDoing(leadId, [...late.flatMap((r) => (r.kind === "refused" ? [r.action] : [])), ...actions].filter((a) => a.kind !== "unread").map(actionName));
   try {
     // ARCHIVE goes by each thread's reply as it is now (leadReport.ts).
     const checked = await archiveChecks(projectId, actions);
@@ -247,6 +261,7 @@ export async function act(leadId: string, projectId: string, turn: ToAct) {
     });
     const outcome = { n, at, lines: done.lines, asks: done.asks };
     updateLeadActs((x) => ({ outcomes: { ...x.outcomes, [leadId]: outcome }, history: [...x.history, { ...outcome, leadId }] }));
+    if (done.asks.length) await shareAsks(leadId, outcome);
     const reports = [...late, ...done.reports];
     // Its second turn in a row of nothing but lines that can't be read isn't
     // woken for: it and the app would go on answering each other.
@@ -258,7 +273,5 @@ export async function act(leadId: string, projectId: string, turn: ToAct) {
   } catch (e) {
     await tell(leadId, [`${LINE_PREFIX}couldn't carry out your last action lines: ${errText(e)}. Check what went through before you write them again.`]);
     throw e;
-  } finally {
-    setDoing(leadId, null);
   }
 }

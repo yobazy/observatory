@@ -263,3 +263,41 @@ fn git_must_list_it_as_a_linked_worktree_with_a_true_link() {
     assert!(c.keep.is_some(), "{c:?}");
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+/// As on pc on 2026-12-21: one worktree in the project's folder, one a thread
+/// made in a folder for temporary files, and one somewhere else.
+#[test]
+fn where_the_others_are_doesnt_move_the_projects_folder() {
+    let (tmp, home, repo, wt) = fixture("folders");
+    let places = Places {
+        home: home.clone(),
+        temporary: vec![tmp.join("temp")],
+    };
+    let (scratch, away) = (tmp.join("temp/obs-pixel-live"), tmp.join("overnight/wt"));
+    for (branch, at) in [("scratch", &scratch), ("away", &away)] {
+        let at = at.to_str().unwrap();
+        sh_git(&repo, &["worktree", "add", "-q", "-b", branch, at]);
+    }
+    let keep = |at: &Path, auto| {
+        let roots = places.for_removal(at, &repo, auto);
+        check(at, &repo, &home, &roots, false, &MERGED).keep
+    };
+    for at in [&wt, &scratch] {
+        assert_eq!((keep(at, true), keep(at, false)), (None, None));
+    }
+    // Only when it's asked for by name.
+    let outside = "it's outside the project's worktree folder";
+    assert_eq!(keep(&away, true).as_deref(), Some(outside));
+    assert_eq!(keep(&away, false), None);
+    // Nor from an overnight run's folder among the temporary ones.
+    let dated = tmp.join("temp/overnight-2026-10-31/wt");
+    let at = dated.to_str().unwrap();
+    sh_git(&repo, &["worktree", "add", "-q", "-b", "dated", at]);
+    assert_eq!(keep(&dated, true).as_deref(), Some(outside));
+    assert!(places.root(&dated, &repo).is_none());
+    // Nor is a folder that isn't a worktree one because its parent is given.
+    std::fs::create_dir_all(tmp.join("photos")).unwrap();
+    assert!(keep(&tmp.join("photos"), false).is_some());
+    assert!(keep(&repo, false).is_some() && keep(&home, false).is_some());
+    let _ = std::fs::remove_dir_all(&tmp);
+}

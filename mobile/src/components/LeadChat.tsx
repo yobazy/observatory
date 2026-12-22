@@ -9,7 +9,8 @@
 // in the top bar, is its raw session. S82: its face breathes while it works.
 // S97: the assistant's chat too (the Chat tab, `bare` there: its own header
 // row in place of the top bar's), with the tasks its replies name under
-// them and a compact row when one finishes or needs you.
+// them and a compact row when one finishes or needs you. Under a reply, a
+// chip for each other thread it names, which opens it.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useFocusEffect } from "expo-router";
@@ -18,6 +19,8 @@ import type { Agent } from "@shared/nebula/types";
 import { lastReply, type LeadEntry } from "@shared/nebula/leadChat";
 import { chatItems, leadActivity, runStarts, splitAsks, type ChatItem } from "@shared/nebula/projectChat";
 import { assistantTasks, systemRows, withSystemRows } from "@shared/nebula/assistant";
+import { replyThreads, type ThreadMention } from "@shared/nebula/threadMentions";
+import { useMachines } from "@/nebula/fleet";
 import { liveOf, useApp } from "@/nebula/store";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
@@ -37,6 +40,7 @@ import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { mix } from "@/lib/colors";
 import { AskPanel } from "./AskPanel";
+import { ThreadChips } from "./ThreadChips";
 import { AskRow, EventLine, Mine, Question, Said, TaskCard, tintOf, Typing } from "./ChatParts";
 import { LeadFace, useBlink, type FaceStatus } from "./LeadFace";
 import { Mic, useDictation } from "./Mic";
@@ -114,6 +118,20 @@ export function LeadChat({
         : chatItems(entries ?? [], { leadId: agent.id, ...feed, name: (id) => agents[id]?.name }),
     [assistant, entries, feed, started, agent.id, agents],
   );
+  // The threads each reply names, on any machine, but not those whose task
+  // card is already under it.
+  const machines = useMachines();
+  const named = useMemo(() => {
+    const carded = new Map<number, string[]>();
+    for (const it of items) if (it.kind === "task" && it.task.n !== undefined && it.task.agentId) carded.set(it.task.n, [...(carded.get(it.task.n) ?? []), it.task.agentId]);
+    const out = new Map<number, ThreadMention[]>();
+    for (const it of items) {
+      if (it.kind !== "pet") continue;
+      const found = replyThreads(entries ?? [], it.n, machines, { here: hostId, skip: [agent.id], projectId: lead.projectId, shown: carded.get(it.n) });
+      if (found.length) out.set(it.n, found);
+    }
+    return out;
+  }, [items, entries, machines, hostId, agent.id, lead.projectId]);
   const reply = useMemo(() => lastReply(entries), [entries]);
   const cards = useThreadCards(hostId, agent.id, entries, eventLines); // S80
   const toLead = useMemo(() => leadDeliver(hostId, agent), [hostId, agent]);
@@ -222,6 +240,7 @@ export function LeadChat({
         case "pet": {
           const { body, asks } = splitAsks(it.text);
           const live = it.n === latest && !sent.length;
+          const threads = named.get(it.n);
           return [
             ...(body
               ? [
@@ -236,6 +255,7 @@ export function LeadChat({
                   },
                 ]
               : []),
+            ...(threads ? [{ key: `${it.key}.threads`, view: () => <ThreadChips threads={threads} /> }] : []),
             ...asks.map((q, i) => ({
               key: `${it.key}.q${i}`,
               view: () => (
@@ -258,7 +278,7 @@ export function LeadChat({
         }
       }
     }
-  }, [items, sent, queued, failed, working, lead, agents, latest, agent, cards, toLead, mineColor]);
+  }, [items, sent, queued, failed, working, lead, agents, latest, agent, cards, toLead, mineColor, named]);
 
   const tint = tintOf(lead);
   const asking = !!ask;

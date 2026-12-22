@@ -19,6 +19,7 @@ import { flash } from "../../nebula/store";
 import type { Agent } from "../../nebula/types";
 import { useReorder } from "../useReorder";
 import { ReplyBox } from "./ReplyBox";
+import { SentBody, sentWords } from "./SentBody";
 
 export type CardHow = ReturnType<typeof cardSend>;
 
@@ -114,7 +115,8 @@ export function QueueList(p: {
                   <QueuedEditor agent={agent} q={q} root={p.root} onAway={p.onEditAway} />
                 ) : (
                   <>
-                    <QueuedText text={q.text} />
+                    {sentWords(q.text) && <QueuedText text={sentWords(q.text)} />}
+                    <SentBody text={q.text} from={agent.id} words={false} />
                     <span className="rd-queued-bar">
                       <span>{status}</span>
                       {canGo && (

@@ -142,6 +142,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "create_project" => {
             res(crate::project_add::create_project(arg(a, "parent")?, arg(a, "name")?).await)
         }
+        "claude_models" => ok(crate::claude_models::claude_models().await),
         "codex_models" => ok(crate::codex_models::codex_models()),
         "scan_repos" => res(crate::project_add::scan_repos(arg(a, "path")?).await),
         // Where a checkout was cloned from, for grouping a project's machines.
@@ -319,6 +320,15 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "read_desktop_prefs" => ok(settings::read_desktop_prefs()),
         // Which threads are leads, for the phone's project chats (leads.rs).
         "lead_roster" => ok(super::leads::lead_roster()),
+        // What was carried out for a lead that runs here, for the app on
+        // another machine (lead_record.rs).
+        "lead_record_read" => res(crate::lead_record::lead_record_read(arg(a, "lead")?).await),
+        "lead_record_write" => res(crate::lead_record::lead_record_write(
+            arg(a, "lead")?,
+            arg(a, "rev")?,
+            arg(a, "record")?,
+        )
+        .await),
         "write_desktop_prefs" => res(settings::write_desktop_prefs(
             arg(a, "prefs")?,
             arg(a, "removed")?,
@@ -360,7 +370,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "cleanup_check" => ok(cleanup::cleanup_check(
             arg(a, "path")?,
             arg(a, "repo")?,
-            arg(a, "roots")?,
+            arg(a, "auto")?,
             arg(a, "anyLocalFiles")?,
             arg(a, "head")?,
             arg(a, "merged")?,
@@ -447,6 +457,10 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         }
         // The morning brief (S98), for the phone's card.
         "read_brief" => ok(super::brief::read_brief()),
+        // Merged worktrees cleaning themselves up (S160, autoclean/).
+        "autoclean_state" => res(crate::autoclean::autoclean_state()),
+        "autoclean_set" => res(crate::autoclean::autoclean_set(arg(a, "on")?)),
+        "autoclean_note" => res(crate::autoclean::autoclean_note(arg(a, "note")?)),
         // Scheduled tasks (S93, schedules/).
         "schedules_list" => ok(crate::schedules::schedules_list()),
         "schedules_save" => res(crate::schedules::schedules_save(arg(a, "task")?)),
@@ -467,6 +481,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         }
         "status_hook_events" => ok(status_hooks::status_hook_events(arg(a, "offset")?).await),
         "spawn_log_tail" => res(spawns::spawn_log_tail(arg(a, "lines")?).await),
+        "team_read" => res(crate::team::team_read(arg(a, "agent")?).await),
         "traffic_read" => ok(traffic::traffic_read(arg(a, "limit")?)),
         "local_ports_open" => ok(serving::local_ports_open(arg(a, "ports")?).await),
         // Another machine's app asking about a dev server here (runs.ts).

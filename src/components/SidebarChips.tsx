@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { threadAgents, threadListedUnder, useAppState } from "../nebula/store";
 import { lastPrompt, relativeTime } from "../nebula/status";
+import { itemsHolding, useItemFacts, type Item } from "../nebula/itemsNow";
 import type { Agent, Project } from "../nebula/types";
 import { useVisits } from "../nebula/recent";
 import { useSidebarPrefs } from "../nebula/sidebarLayout";
@@ -61,8 +62,8 @@ export function useChipProjects(projects: Project[], chip: ListChip | null) {
   const visits = useVisits();
   return useMemo(() => {
     const active: Record<string, number> = {};
-    for (const a of activeAgents(state)) {
-      const id = threadListedUnder(state, a);
+    for (const { item } of itemsHolding(state, activeAgents(state))) {
+      const id = threadListedUnder(state, item.lead);
       if (id) active[id] = (active[id] ?? 0) + 1;
     }
     const inputs = { pinned, visits, active, current: state.selectedProject ? state.projects[state.selectedProject] : undefined };
@@ -121,11 +122,11 @@ export const CHIP_EMPTY: Record<ListChip, string> = {
 
 /** A thread marked active; under its own project (`inProject`) it leaves the
  *  project's name out. */
-function ThreadRow({ agent, inProject, onMenu }: { agent: Agent; inProject?: boolean; onMenu: OpenMenu }) {
+function ThreadRow({ agent, item, inProject, onMenu }: { agent: Agent; item: Item; inProject?: boolean; onMenu: OpenMenu }) {
   const marked = useAppState().prefs.activeThreads?.[agent.id];
   return (
     <li>
-      <SideThreadRow agent={agent} inProject={inProject} onMenu={onMenu} text={lastPrompt(agent)} ageTitle={marked ? `Marked active ${relativeTime(marked)}` : undefined} />
+      <SideThreadRow agent={item.lead} item={item} inProject={inProject} onMenu={onMenu} text={lastPrompt(item.lead)} ageTitle={marked ? `Marked active ${relativeTime(marked)}` : undefined} />
     </li>
   );
 }
@@ -133,12 +134,13 @@ function ThreadRow({ agent, inProject, onMenu }: { agent: Agent; inProject?: boo
 /** Under a project while Active is on: its threads marked active. */
 export function ActiveThreads({ projectId, onMenu }: { projectId: string; onMenu: OpenMenu }) {
   const state = useAppState();
-  const mine = activeAgents(state).filter((a) => threadListedUnder(state, a) === projectId);
+  useItemFacts();
+  const mine = itemsHolding(state, activeAgents(state).filter((a) => threadListedUnder(state, a) === projectId));
   if (!mine.length) return null;
   return (
     <ul className="active-threads" aria-label="Active threads">
-      {mine.map((a) => (
-        <ThreadRow key={a.id} agent={a} inProject onMenu={onMenu} />
+      {mine.map(({ item, found }) => (
+        <ThreadRow key={item.key} agent={found[0]} item={item} inProject onMenu={onMenu} />
       ))}
     </ul>
   );

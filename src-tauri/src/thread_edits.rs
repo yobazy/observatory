@@ -141,6 +141,31 @@ fn logs_of(main: &Path, session: &str) -> Vec<PathBuf> {
     logs
 }
 
+/// Whether the session's logs, its subagents' too, have `path` in them; one
+/// whose log can't be found or read may.
+pub(crate) fn log_names(session: &str, kind: &str, path: &str) -> bool {
+    use std::io::{BufRead, BufReader};
+    let Some(main) = thread_log_path(session.into(), Some(kind.into())) else {
+        return true;
+    };
+    logs_of(Path::new(&main), session).iter().any(|log| {
+        let Ok(file) = std::fs::File::open(log) else {
+            return true;
+        };
+        let mut from = BufReader::new(file);
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            match from.read_until(b'\n', &mut line) {
+                Ok(0) => return false,
+                Ok(_) if String::from_utf8_lossy(&line).contains(path) => return true,
+                Ok(_) => {}
+                Err(_) => return true,
+            }
+        }
+    })
+}
+
 /// Read what `path` gained since the last call into `files`.
 fn read_new(path: &Path, offsets: &mut HashMap<PathBuf, u64>, files: &mut HashMap<String, i64>) {
     let Ok(len) = std::fs::metadata(path).map(|m| m.len()) else {

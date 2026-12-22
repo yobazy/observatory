@@ -128,3 +128,19 @@ test("the lead is asked to remove what it may, and to say so when it can't", () 
   assert.equal(ask({}), "Look at what's left in the worktree review-12 (/shop-worktrees/review-12): on no branch, 3 commits not in main. Has its work landed? If it has, remove it. If not, tell me what's in it and what you'd do.");
   assert.match(ask({ mayRemove: false, machine: 'pc' }), /\(\/shop-worktrees\/review-12 on pc\).*If it has, say so, and I'll remove it\./);
 });
+
+test('a merged worktree its machine keeps says why, and one with work left in it only what is in it', () => {
+  const rows = (g) =>
+    leftRows({
+      worktrees: [{ id: 'w1', branch: 'cart-sync', path: '/shop-worktrees/cart-sync', is_main: false }],
+      threads: [],
+      git: { w1: g },
+      prs: { w1: pr('merged') },
+      shown: new Set(),
+      reachable: () => true,
+      kept: () => 'it has a file git ignores, .env',
+      now: NOW,
+    });
+  assert.equal(rows(git({ baseAhead: 1 }))[0].stays, 'it has a file git ignores, .env');
+  assert.equal(rows(git({ baseAhead: 1, unstaged: 1 }))[0].stays, undefined);
+});

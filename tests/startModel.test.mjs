@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isPicked, launchFor, startMenu, startWords } from '../src/nebula/startModel.ts';
+import { codexOptions } from '../src/nebula/modelCatalog.ts';
+import { isPicked, launchFor, pickModel, startMenu, startWords } from '../src/nebula/startModel.ts';
 
 const settings = { claude_model: 'claude-opus-5-5', claude_effort: 'high', codex_effort: 'default' };
 
@@ -30,18 +31,8 @@ test('the choice next to Start says what it starts on, as the strip says it', ()
 test('its menu ticks what it would start on, has no running-thread notes, and says it’s for this thread only', () => {
   const menu = startMenu('claude', { model: 'claude-opus-5-5', effort: 'high' });
   assert.deepEqual(
-    [...menu.models, ...menu.efforts].map((r) => [r.key, r.label, r.current]),
-    [
-      ['1', 'Opus', true],
-      ['2', 'Fable', false],
-      ['3', 'Sonnet', false],
-      ['4', 'Haiku', false],
-      ['5', 'Low', false],
-      ['6', 'Medium', false],
-      ['7', 'High', true],
-      ['8', 'XHigh', false],
-      ['9', 'Max', false],
-    ],
+    [...menu.models, ...menu.efforts].filter((r) => r.current).map((r) => r.label),
+    ['Opus', 'High'],
   );
   assert.equal(menu.sub, 'For this thread only. New threads still start on Settings › Agents.');
   const codex = startMenu('codex', { model: null, effort: 'low' });
@@ -57,4 +48,22 @@ test('its menu ticks what it would start on, has no running-thread notes, and sa
     ],
   );
   assert.equal(startMenu('muse', { model: null, effort: null }), null);
+});
+
+test('an alias is said as the version it runs once the CLI has said which', () => {
+  const offered = [{ id: 'opus', resolved: 'claude-opus-5-6', name: 'Opus 5.6', line: '', efforts: [], older: false }];
+  assert.equal(startWords({ model: 'opus', effort: 'max' }, offered), 'Opus 5.6 · max');
+  assert.equal(startWords({ model: 'claude-opus-5-5', effort: null }, offered), 'Opus 5.5');
+});
+
+test('picking a model keeps the effort, or takes the nearest one under it the model has', () => {
+  const [astra, luna] = codexOptions([
+    { slug: 'gpt-6.3-astra', efforts: ['low', 'high', 'max', 'ultra'] },
+    { slug: 'gpt-6-luna', efforts: ['low', 'high', 'max'] },
+  ]);
+  const at = (effort) => ({ model: 'gpt-6.3-astra', effort });
+  assert.deepEqual(pickModel(astra, at('ultra'), { effort: 'ultra' }), { model: 'gpt-6.3-astra', effort: 'ultra' });
+  assert.deepEqual(pickModel(luna, at('ultra'), { effort: 'ultra' }), { model: 'gpt-6-luna', effort: 'max' });
+  assert.deepEqual(pickModel(luna, at('minimal'), {}), { model: 'gpt-6-luna', effort: 'low' }, 'from Settings, and under them all');
+  assert.deepEqual(pickModel(luna, at(null), {}), { model: 'gpt-6-luna' });
 });

@@ -3,6 +3,7 @@
 import { writeClipboard } from "../nebula/clipboard";
 import { useState } from "react";
 import { savePrefs } from "../nebula/theme";
+import { setAgentTeams } from "../nebula/teamLoad";
 import { flash, useAppState } from "../nebula/store";
 import { syncStatusHooks } from "../nebula/statusHooksRunner";
 import { previewCleanup } from "../nebula/cleanupRunner";
@@ -275,6 +276,25 @@ export function StartingAgents() {
           on={prefs.trustPreflight === true}
           onChange={(on) => void savePrefs({ ...prefs, trustPreflight: on || undefined })}
         />
+      </Setting>
+      <Setting id="agent-teams">
+        <div className="setting-text">
+          <label className="setting-label" htmlFor="set-agent-teams">
+            Let threads work with other agents
+          </label>
+          <span className="setting-hint">
+            A thread can start a teammate on any agent and trade messages with it.{" "}
+            <More>
+              The switch is set here and on every connected machine. Ask a thread to bring in Codex for a review, say: it runs <code>observatory team start</code>, and the two pass
+              questions, answers and results as mail. A thread is told it has mail with one typed line, only when it&apos;s idle at
+              an empty prompt. Teammates report to the thread that started them, not to you, and show over its reply box. A thread
+              has four at work at most and a whole team eight, two threads send each other 30 messages an hour, and each keeps to
+              its project. It puts an <code>observatory-team</code> skill in Claude Code&apos;s and Codex&apos;s skill folders, and
+              keeps the mail in <code>~/.config/observatory/team</code> for 30 days. Off takes the skill away.
+            </More>
+          </span>
+        </div>
+        <Switch id="set-agent-teams" on={prefs.agentTeams === true} onChange={(on) => void setAgentTeams(on)} />
       </Setting>
       <Setting id="launch-table" stack>
         <div className="setting-text">

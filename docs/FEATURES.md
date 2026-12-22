@@ -155,10 +155,15 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **New shell** in the branch menu opens a terminal in that checkout. Rename a shell from
   its menu. For a linked Claude cloud session, the thread menu can open it in the browser
   or send it a message.
-- **Right-click a task** for the TUI's menu: follow-up prompt, restart, duplicate, rename,
-  archive, run or stop the dev server, open the worktree, delete. Observatory adds pin to top,
-  priority, tags, a color (a swatch before its name), **Move to project…**, which starts a
-  new thread in another project with a brief of this one, and **Continue with…** (below).
+- **Right-click a thread**, in any list of them, for its menu, in the order you'd use it: send
+  it a prompt or review its changes; mark it active (`A`), flag it (`F`) or pin it; rename,
+  duplicate or **Move to project…**, which starts a new thread in another project with a brief
+  of this one; then four submenus: **Label** (color, tags, priority), **Agent** (restart,
+  **Continue in another agent…** (below), how carefully it's checked), **Branch** (run or stop
+  the dev server, open the worktree, the branch note, delete the worktree) and **Copy** (name,
+  branch, path); then Archive, and Delete last. Its row is ringed while the menu is up. In the
+  open menu the arrows move (→ into a submenu, ← back out) and typing goes to the item that
+  starts with what you type.
 - **Continue with…**: when a thread stops at a usage limit or is flagged stuck, a line under its
   band offers to hand it to an agent from another CLI (another session of the same CLI shares
   its usage limit, so it isn't offered, and a CLI with a thread at its limit right now is greyed
@@ -169,12 +174,19 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   threads then link to each other: "Continued in …" on the old one, "Continued from …" on the new.
 - **Hide either column** with `⌘B` (the list; the rail stays, and its Threads or Inbox brings the
   list back) and `⌥⌘B` (tasks), or drag them to resize.
-- **New task** (`⌘N`): on an existing branch or a new worktree (the branch name is suggested from
-  the task), with your choice of agent and preset. Pick several agents to try the same task on
-  separate worktrees, then compare the attempts side by side and keep the best.
-  Leave the prompt empty to start idle. Drop files into the task. The box keeps an unfinished draft. Pick a model and effort for
-  this launch where supported, or set the default agent. **More options** lets you name the
-  thread, leave a branch note, skip setup or keep the dialog open for another task.
+- **New task** (`⌘N`): a box for the task, and one line under it that says where and how it will
+  run ("On pc in the main checkout with Claude, Opus · high, care Standard"). Each part of the line
+  opens its choices: the machine, the checkout (the main one, a worktree that's there, a new
+  worktree, or several to try the same task and compare), the agent or a preset (with **Make
+  default**), the model and effort for this launch where supported, and the care level. It opens
+  on the agent and the kind of checkout picked for the project's last task, until the default
+  for either changes in Settings. A new worktree's branch is
+  named from the task's telling words, past any branch already there, or for the time when the
+  task is empty; type over it to name it yourself. `⌘↵` starts from anywhere in the box, the foot
+  says which step a start is on, and a notice says where it went when that's a new worktree or
+  another machine. Leave the task empty to start idle. Drop files into the task. The box keeps an
+  unfinished draft. **More options** lets you name the thread, leave a branch note, skip setup or
+  keep the dialog open for another task.
 - **Start from a GitHub issue or PR**: in New task, paste its link, type `#123`, or `#` and a few
   words (`#` alone lists the latest), and the project's matching open issues and pull requests show
   under the box (`↑` `↓` and `↵` pick, `esc` closes the list). Picking one fills the task with its
@@ -218,6 +230,26 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   project at the new place, carrying its icon, color, settings and Claude Code history with it.
   Right-click a project to **Remove from list**; nothing on disk is touched.
 
+### One row per piece of work
+
+A thread and the threads that review it are one row, titled by the thread that does the work. Under
+the name is where the work stands: Building, In review, Fixing, Checks, Merged or Cleared, with a
+few words such as "review found 1 problem, fixing" or "waiting for the check runner, 3rd in line".
+It's the same in the sidebar, Active and Recent, the Inbox, a lead's desk, Stages, the Threads page,
+search, ⌘K and the phone.
+
+- **Nothing is merged underneath.** They're still separate threads. Point at a row and click
+  **Review** to open the review, or use Builder and Review under an open thread's header.
+- **If either one needs you, the row does.** It says "from its review" when that's who is asking,
+  and a click opens the thread that asked.
+- **Counts are of work, not threads.** "2 working" is two pieces of work.
+- **Archive, Close and Done take the whole row**, with one Undo. If a
+  review in it is still at work or wants you, the row stays and says so, with **Archive anyway**. A
+  review you opened by itself is archived by itself.
+- **A second thread working on the same branch keeps its own row.**
+- The stage comes from the threads, the pull request, its checks and the review's verdict on GitHub.
+  When the app can't tell, it leaves the stage out.
+
 ## Reading a thread
 
 ![The Read view: an agent's reply shown as a card with a headline, status chips, a Needs you list with lettered options as buttons, and a close verdict](screenshots/read.jpg)
@@ -244,6 +276,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   an hour, this evening, tomorrow morning or next week. Cancel it from the thread.
 - **Under the reply box**, change the project's permission level on the machine running it.
   Run free needs a new start for bypass mode. Pick a model and effort where available.
+  The model menu lists the versions Claude Code or Codex has on that machine: type to find one
+  ("opus 5.5"), or open **More models** for the older ones. Effort is a slider with the levels that
+  model takes. The menu stays open, so you can set both.
   Claude Code gets the command when idle and can remember it for later sessions. For CLIs
   without a live switch, the choice changes launch settings for new threads. The model menu also
   lists your other agents: pick one and a new thread carries on there (**Continue with…**, above).
@@ -397,9 +432,26 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   it once they pass ("will merge when checks pass", with **Cancel**). It never merges early: where
   the base branch doesn't require those checks, GitHub has nothing to wait for and the app says so.
   A repo with auto-merge turned off says so instead, and a base branch with a merge queue gets
-  **Add to merge queue**. Once a PR has merged the commit checked out, nothing is uncommitted, and
-  every thread there has stopped for a minute, the worktree, its threads and its branch go on
-  their own (a pinned thread keeps them).
+  **Add to merge queue**.
+- **Merged worktrees clean themselves up, on every machine.** Once GitHub says the commit checked
+  out is in a merged PR or in main, and every thread there has been finished for 30 minutes, the
+  threads are archived, the worktree is removed and its branch goes. Each machine does its own on a
+  timer: pc's `observatory serve` needs no Mac, no open window and no lead, and only one copy of
+  Observatory cleans a machine at a time. Worktrees made elsewhere for the project count too, in its
+  `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`), once nothing has
+  changed there for 30 minutes, no process is in them and every thread that names them is done too.
+  Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
+  when anything is uncommitted, unpushed or newer than what merged; when git ignores a file there
+  that the main checkout doesn't have; when a thread is pinned, flagged, at work, open in front of
+  you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
+  queued message, a reminder or a note there; when a thread left a job running in the background; and
+  when a last reply asks something, or doesn't say it's done ("Safe to close", a clean `DONE` report,
+  a reviewer's `VERDICT: PASS`, or only waiting for its own PR to merge). A PR merged into another
+  branch than main hasn't landed yet. In doubt, it stays. It never uses force, and never touches the main
+  checkout or a branch with commits that didn't merge.
+  A lead's desk, a merged card and **Settings › Sessions** say why one stays; Settings also lists
+  what went, and has a switch for each machine, on to begin with. A machine new to this waits up to a
+  day, once, to hear from the desktop app which threads you've pinned. The conversations stay on disk.
 - **Each project's main branch keeps up with origin on its own.** 30 s after the app or `observatory
   serve` starts, then every 15 minutes, on window focus (at most every 5 minutes a project), right
   after a PR the app watches merges, and before New task makes a worktree (waited on for 10 s at
@@ -475,14 +527,16 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   Careful always gets the reviewer's check before it counts as done, even with the check off, and
   is asked to keep its PRs draft until the check passes. Quick skips the check. Default takes the
   project's care, else the default for every project (both in Settings › Projects); Standard there
-  checks when Check before done is on. New task and the thread's menu say what Default gives
-  ("Default (Careful)"). Quick or Careful shows on the thread's row and in its top band, dashed when
+  checks when Check before done is on. New task's run line says the care a thread will get, and
+  the thread's menu says what Default gives ("Default (Careful)"). Quick or Careful shows on the thread's row and in its top band, dashed when
   it comes from a default.
 - **Thread tags**: chips above a project's list show one tag's threads. **Tag untagged** asks an
   agent CLI (`claude -p --model haiku` by default) to tag the rest from the project's own tags.
 - **Ideas**: `⌘I` writes an idea down without leaving what you're doing, filed under a project or
-  Unsorted, with a priority and a deadline if you want. `⇧⌘I` shows them all, ready to start as a
-  task.
+  Unsorted, with a priority and a deadline if you want. `⇧⌘I` shows them all as a wall of cards in
+  their projects' colors, under a big box to write in. Stuck? Questions under the box, about your
+  projects and open ideas, give you somewhere to start; pick one and your answer goes under its
+  project.
 - **Matrix** (`⇧⌘R`): what to do next, across projects. Score an idea by Reach (who it helps, set
   once per project), Impact, Confidence and Effort (your own time, not the agent's), and it lands
   on a value-against-effort chart split into Quick wins, Big bets, Fill-ins and Time sinks, beside
@@ -520,12 +574,33 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   the task. Configure the command with read-only access.
 - Optional project leads can start tasks and receive their reports, within the level you set.
   A top lead can coordinate across projects.
+- **Threads can work with other agents.** Off until you turn on **Let threads work with other
+  agents** in Settings › Agents. Then ask any thread to bring in another agent ("get Codex to review
+  this"): it starts a teammate on Claude Code, Codex, Cursor, Pi or OpenCode as a thread of its own,
+  in its checkout or a worktree, and the two pass questions, answers and results as mail
+  (`observatory team`, in [the server guide](SERVE.md#threads-working-together-observatory-team)).
+  A teammate reports to the thread that started it, not to you: its questions for you come through
+  that thread, or through its lead's desk where the starter is a lead. A thread is told it has
+  mail by one typed line, only while it's idle at an empty prompt, and a teammate that stops
+  before saying it's done is told on to its starter. Over the starter's reply box, **Working with
+  2 agents · 1 working · 1 done** opens to a row each: its agent, how it stands, the last thing
+  said, **Open**, and **Stop** while its turn runs. A thread has at most four teammates at work
+  and a team eight, a teammate's teammate starts none, two threads trade 30 messages an hour, and
+  every one keeps to its project like any task. Teammates aren't folded under their starter in
+  the sidebar yet.
 - **A lead's MERGE goes by GitHub, not the app's copy.** At Merge and release, a lead can merge any
   open PR of the project's own repo, with or without a worktree on its branch. GitHub is asked at that moment: the PR must come from a branch in the
   repo (not a fork), merge cleanly and have every check passed on its latest commit, and only
   that commit is merged. A PR labelled `hold` still merges, and the lead is told it was held. Drafts, and branches that merge through a queue, are left to you.
 - **Every action line gets an answer.** One the app can't read, one inside a code block that never
   closes, or one that a message from you or a change of level overtook is refused with the reason.
+- **Each action line runs once, whichever copy of the app is open.** What was carried out for a lead
+  is kept beside it on its own machine (`leads-…/` in the installed app's config folder), shared by
+  the installed app, Observatory Dev and Live. One copy acts for a lead at a time; when it goes,
+  another takes over within a minute. A turn is noted before anything in it runs, so when a copy dies
+  partway the lead hears which lines were in doubt, and none is run again. Held updates and your Yes
+  on an ASK go once too. A lead on another machine needs that machine's Observatory up to date: until
+  then its action lines wait.
 - **REMOVE** takes a worktree's name or its full path. When the app doesn't know that the work
   there merged, it asks GitHub: the commit checked out must be in main or in a merged PR's final
   head, with nothing uncommitted and no thread at work there.
@@ -533,7 +608,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   mid-work, with what it left behind and **Pick it up**; its lead is woken once for each. **Left
   over** is every worktree nobody is in, with why: files not committed, commits main doesn't have,
   on no branch, or its PR merged. Beside each is what to do: **Start a thread** on it, **Ask the
-  lead**, or **Remove…**, which asks first and is offered only when nothing would be lost. A
+  lead**, or **Remove…**, which asks first and is offered only when nothing would be lost. A merged
+  one that its machine keeps says why. A
   machine out of reach isn't a stall.
 - **A lead hears "lost" only for a thread that vanished**, not one that was archived or cleaned up
   after its PR merged, and "finished" for a Codex thread only once its log says the turn ended.
@@ -593,14 +669,14 @@ that machine (S44):
   reason if reached another way.
 - If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
   since 14:02" with **Retry**; the reply box waits for the machine. It reconnects on its own too.
-- **Run on** in New task (`⌘N`) picks **This Mac** or **pc** before the worktree, and the worktrees
-  listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
+- New task (`⌘N`) says the machine first in its run line ("On pc"): it picks **This Mac** or
+  **pc** before the checkout, and the worktrees listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
   Dispatch's queue are all made on the machine picked. The default is where the project's last
   task ran, else **Settings › Machines › New tasks run on**, which starts as pc whenever pc is
   connected and has the project. Opened from a row's **+**, it starts on that checkout's machine,
-  in that row's project. A machine that can't be reached shows greyed with its state
-  (unreachable, asleep, server off) and a **Retry**; when that's where the project usually runs,
-  the line says so.
+  in that row's project. A machine that can't be reached can't be picked: a line under the run
+  line gives its state (unreachable, asleep, server off) and a **Retry**, and when that's where
+  the project usually runs, the line says so.
 - **pc's dev servers.** A pc thread's dev server, or pc's run command, shows as running when pc
   says its port is listening, and opens at pc's address on the tailnet (the host in Settings ›
   Machines, with the server's port), in the in-app browser or with ⌥ in your own. Links a pc
@@ -823,7 +899,8 @@ refused when added and again when used. **Suggest** offers the main checkout's i
 and its `node_modules` as one-click adds.
 
 **Agents** shows which launch options reach each CLI. The standard picker offers enabled
-CLIs from Claude Code, Codex, Cursor, Pi, Muse and OpenCode. Set defaults, trust new worktrees
+CLIs from Claude Code, Codex, Cursor, Pi, Muse and OpenCode. Set defaults, trust new worktrees,
+let threads work with other agents (off by default; the switch is set on connected machines too),
 or install Claude Code status hooks for more precise wait detection. Session settings include
 idle timeouts and prewarming. **Remember the last
 agent**, under Terminal app, carries a session's agent and model to the next one there.
