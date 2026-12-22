@@ -149,10 +149,20 @@ describe("sending", () => {
 
   it("a retry after a failed start reuses the picture already sent", async () => {
     const { asked, deps } = machine();
-    await sendBugReport({ comment: "x", shot: "file:///tmp/shot.jpg", meta }, to, deps, "/tmp/observatory-uploads/sent.jpg");
+    await sendBugReport({ comment: "x", shot: "file:///tmp/shot.jpg", meta }, to, deps, { imagePath: "/tmp/observatory-uploads/sent.jpg" });
     expect(asked.some((a) => Array.isArray(a) && a[0] === "upload")).toBe(false);
     const agent = asked.find((a) => Array.isArray(a) && a[0] === "CreateAgent") as [string, Record<string, unknown>];
     expect(agent[1].starting_prompt).toContain("Screenshot: /tmp/observatory-uploads/sent.jpg");
+  });
+
+  it("a retry starts in the worktree the failed one made, while it's there", async () => {
+    const { asked, deps } = machine();
+    await sendBugReport({ comment: "x", shot: null, meta }, to, deps, { worktree: "w-old" });
+    expect(asked.some((a) => Array.isArray(a) && a[0] === "CreateWorktree")).toBe(false);
+    expect(asked.find((a) => Array.isArray(a) && a[0] === "CreateAgent")).toMatchObject(["CreateAgent", { worktree: "w-old" }]);
+    const gone = machine();
+    await sendBugReport({ comment: "x", shot: null, meta }, to, gone.deps, { worktree: "w-gone" });
+    expect(gone.asked.some((a) => Array.isArray(a) && a[0] === "CreateWorktree")).toBe(true);
   });
 
   it("says which step failed when the thread doesn't start", async () => {

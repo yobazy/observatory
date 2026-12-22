@@ -104,6 +104,12 @@ export interface Filed {
   name: string;
 }
 
+/** What a try that failed had already made on the machine. */
+export interface Leftover {
+  imagePath?: string;
+  worktree?: string;
+}
+
 /** Thrown when the picture didn't go up: nothing was started. */
 export class ShotError extends Error {}
 
@@ -113,9 +119,9 @@ const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export const shotName = (at: Date) => `bug-${at.getFullYear()}${two(at.getMonth() + 1)}${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}.jpg`;
 
 /** Send `report` to `to`: the picture up, then a new thread with the brief.
- *  `uploaded` is the picture's path from a try that went no further. */
-export async function sendBugReport(report: BugReport, to: Location, deps: BugDeps, uploaded: string | null = null): Promise<Filed & { imagePath: string | null }> {
-  let imagePath = uploaded;
+ *  `left` is what a try that failed got done there: used, not made again. */
+export async function sendBugReport(report: BugReport, to: Location, deps: BugDeps, left: Leftover = {}): Promise<Filed & { imagePath: string | null }> {
+  let imagePath = left.imagePath ?? null;
   if (report.shot && !imagePath) {
     try {
       await deps.whenReady(to.hostId);
@@ -125,16 +131,17 @@ export async function sendBugReport(report: BugReport, to: Location, deps: BugDe
     }
   }
   const prompt = bugBrief({ comment: report.comment, meta: report.meta, imagePath });
+  const kept = deps.worktrees().find((w) => w.id === left.worktree)?.id;
   const started: Started = await startTask(
     {
       hostId: to.hostId,
       hostName: to.hostName,
       settings: null,
-      branches: null,
+      branches: kept ? [] : null,
       repo: to.path,
       what: (settings, local) => ({
         project: to.projectId,
-        where: { branch: freeBranch(bugBranch(report.comment), deps.worktrees(), to.projectId, local), base: baseFor(settings, null) },
+        where: kept ? { worktree: kept } : { branch: freeBranch(bugBranch(report.comment), deps.worktrees(), to.projectId, local), base: baseFor(settings, null) },
         run: { kind: kindsOffered(settings)[0] },
         prompt,
       }),

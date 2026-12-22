@@ -12,11 +12,12 @@ import * as ScreenCapture from "expo-screen-capture";
 import * as Updates from "expo-updates";
 import * as Application from "expo-application";
 import { captureScreen } from "react-native-view-shot";
-import { bugTarget, closeBugReport, openBugReport, sendBugReport, ShotError, useBugDraft, type BugMeta } from "@/nebula/bugReport";
+import { bugTarget, closeBugReport, openBugReport, sendBugReport, ShotError, useBugDraft, type BugMeta, type Leftover } from "@/nebula/bugReport";
 import { conn, errText, whenReady } from "@/nebula/client";
 import { getApp, liveOf } from "@/nebula/store";
 import { useProjectGroups } from "@/nebula/fleet";
 import { threadHref } from "@/nebula/routes";
+import { StartError } from "@/nebula/startTask";
 import { toast } from "@/nebula/toast";
 import { uploadFile } from "@/nebula/uploader";
 import { newWorktree } from "@/nebula/worktrees";
@@ -92,15 +93,15 @@ function BugSheet() {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // The picture's path from a try that went no further, so a retry doesn't send it twice.
-  const uploaded = useRef<{ hostId: string; path: string } | null>(null);
+  // What a try that failed left on the machine, so a retry doesn't make it twice.
+  const left = useRef<{ hostId: string } & Leftover>({ hostId: "" });
   // Each report starts empty; the last one's words stay while it slides away.
   const opened = draft?.meta.at.getTime();
   useEffect(() => {
     if (!opened) return;
     setComment("");
     setError("");
-    uploaded.current = null;
+    left.current = { hostId: "" };
   }, [opened]);
 
   const send = async () => {
@@ -108,6 +109,7 @@ function BugSheet() {
     setBusy(true);
     setError("");
     haptic.press();
+    if (left.current.hostId !== to.hostId) left.current = { hostId: to.hostId };
     try {
       const filed = await sendBugReport(
         { comment, shot: draft.shot, meta: draft.meta },
@@ -123,18 +125,19 @@ function BugSheet() {
               .map((a) => a.name),
           upload: async (hostId, uri, name) => {
             const path = await uploadFile(hostId, uri, name);
-            uploaded.current = { hostId, path };
+            left.current.imagePath = path;
             return path;
           },
           worktrees: () => Object.values(liveOf(getApp(), to.hostId).world.worktrees),
         },
-        uploaded.current?.hostId === to.hostId ? uploaded.current.path : null,
+        left.current,
       );
       haptic.ok();
       closeBugReport();
       toast(`Filed ${filed.name} in ${to.name} on ${to.hostName}`, 6_000, true, { label: "Open", run: () => router.push(threadHref(filed.hostId, filed.thread)) });
     } catch (e) {
       haptic.warn();
+      if (e instanceof StartError && e.worktree) left.current.worktree = e.worktree;
       setError(e instanceof ShotError ? e.message : errText(e));
     } finally {
       setBusy(false);
@@ -143,7 +146,7 @@ function BugSheet() {
 
   const where = to ? `A new thread in ${to.name} on ${to.hostName}` : "No machine with the observatory project is reached.";
   return (
-    <Sheet open={!!draft} title="Report a bug" onClose={() => !busy && closeBugReport()}>
+    <Sheet open={!!draft} title="Report a bug" above held={busy} onClose={() => !busy && closeBugReport()}>
       {draft?.shot ? <Image source={{ uri: draft.shot }} style={styles.shot} resizeMode="contain" accessibilityLabel="The screenshot" /> : null}
       <TextInput
         style={styles.box}
