@@ -8,6 +8,7 @@ import { Terminal } from "@xterm/headless";
 import type { Agent, SessionRef } from "@shared/nebula/types";
 import { promptKeys, stopKeys } from "@shared/nebula/typed";
 import { findQuestion, type Choice, type Question } from "@shared/nebula/question";
+import { SCROLLBACK, screenStart } from "@shared/nebula/tallPrompt";
 import { markPicked } from "@shared/nebula/openCodeAsk";
 import { conn } from "./client";
 import { getApp, liveOf } from "./store";
@@ -31,7 +32,7 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = 48_000
   const guess = guessSize(tail.data);
   const cols = tail.cols || guess.cols || noted.cols;
   const rows = tail.rows || guess.rows || noted.rows;
-  const term = new Terminal({ cols, rows, scrollback: 200, allowProposedApi: true });
+  const term = new Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true });
   try {
     await new Promise<void>((r) => term.write(tail.data, r));
     const buf = term.buffer.active;
@@ -41,7 +42,7 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = 48_000
       lines.push(markPicked(line?.translateToString(true) ?? "", (col) => line?.getCell(col)));
     }
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-    return lines.slice(-rows);
+    return lines.slice(screenStart(lines, rows));
   } finally {
     term.dispose();
   }
