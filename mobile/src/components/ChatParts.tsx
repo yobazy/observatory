@@ -6,7 +6,7 @@
 // Merged while you watch gets a burst of sparks and a buzz, once. S105: the
 // bubbles are Bubble.tsx's, yours in the project's tint, the lead's in its
 // pet's (the user kept that on 2026-12-14).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useContext } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { inkOn, petTint, solidTint, type LeadEntry } from "@shared/nebula/leadChat";
@@ -20,6 +20,7 @@ import { haptic } from "@/lib/haptics";
 import { justMerged } from "@/lib/joy";
 import { celebrate } from "@/lib/motion";
 import { Burst } from "./Motion";
+import { MediaHost } from "./mediaHost";
 import { ReplyBubble, YouBubble } from "./Bubble";
 import { C, MONO, R, T } from "@/theme";
 
@@ -31,9 +32,10 @@ export const tintOf = (lead: LeadEntry) => petTint(lead.pet);
 /** Something you said: on the right, in the project's tint (S105; the
  *  plain colour in a chat with no project). `note` under it says it hasn't
  *  gone yet; `footer`, a message on its way, where it is (S84). */
-export function Mine({ text, note, footer, dim, tint }: { text: string; note?: string; footer?: React.ReactNode; dim?: boolean; tint?: string }) {
+export function Mine({ text, note, footer, dim, tint, attach }: { text: string; note?: string; footer?: React.ReactNode; dim?: boolean; tint?: string; attach?: readonly string[] }) {
+  const media = useContext(MediaHost);
   return (
-    <YouBubble text={text} tint={tint} dim={!!note || dim}>
+    <YouBubble text={text} media={media} attach={attach} tint={tint} dim={!!note || dim}>
       {note ? <Text style={styles.note}>{note}</Text> : null}
       {footer}
     </YouBubble>
