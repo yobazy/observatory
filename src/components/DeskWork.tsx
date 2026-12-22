@@ -15,7 +15,7 @@ import { selectAgent } from "./selectAgent";
 import { Group } from "./Group";
 import { ItemLine, ReviewOpen, speaksUp } from "./StageLine";
 import { AgentDot } from "./StatusDot";
-import { ThreadPlate } from "./Plate";
+import { AgentIcon } from "./AgentIcon";
 
 const LANES: { id: Lane; label: string }[] = [
   { id: "needs", label: "Waiting on you" },
@@ -67,7 +67,7 @@ export function DeskWork({ projectId, work, lead }: { projectId: string; work: W
                 return (
                 <div key={r.key} className="has-review">
                 <button type="button" className="desk-row" onClick={() => (r.agent ? selectAgent(r.agent) : r.card && openCard(r.card, agents))} title={`Open ${r.title}`}>
-                  {r.agent ? <AgentDot agent={r.agent} plate={<ThreadPlate agent={r.agent} size={20} />} /> : <span className="desk-row-gap" aria-hidden />}
+                  {r.agent ? <AgentDot agent={r.agent} plate={<AgentIcon agent={r.agent} size={20} />} /> : <span className="desk-row-gap" aria-hidden />}
                   <span className="desk-row-name">{r.title}</span>
                   <span className="desk-row-age">{r.at ? relativeTime(r.at) : ""}</span>
                   <span className="desk-row-sub">

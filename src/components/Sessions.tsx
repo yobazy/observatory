@@ -30,7 +30,7 @@ import { reorderKey, useReorder } from "./useReorder";
 import { useItems } from "../nebula/itemsNow";
 import { AgentRow, PicksContext, type OpenMenu, type Picks } from "./SessionRow";
 import { LooseRows } from "./LooseSand";
-import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, DeleteWorktreeButton, ContactSheet, ListMotion } from "./SessionsParts";
+import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ShellGlyph, DeleteWorktreeButton, ContactSheet, ListMotion } from "./SessionsParts";
 import { BranchNoteLine } from "./BranchNote";
 import { GitLine } from "./GitLine";
 import { ShipButton } from "./ShipButton";
@@ -223,10 +223,9 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
       aria-label={`${project.name} sessions`}
     >
       {!compact && <header className="sessions-head top-band" data-tauri-drag-region>
-        <ProjectPlate projectId={project.id} seed={project.repo_path} />
+        <ProjectIcon project={project} size={20} />
         <div className="sessions-title" data-tauri-drag-region>
           <h1 title={project.name}>
-            <ProjectIcon project={project} size={18} onlyPicked />
             <span className="sessions-name">{project.name}</span>
           </h1>
           <p className="sessions-path" title={project.repo_path}>{project.repo_path.replace(/^\/Users\/[^/]+/, "~")}</p>

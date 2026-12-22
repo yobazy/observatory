@@ -18,7 +18,7 @@ import { flash, getState, setState, sortedProjects, useAppState, type State } fr
 import { relativeTime, statusLine } from "../nebula/status";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { useOverlayKeys } from "./Overlay";
-import { ThreadPlate } from "./Plate";
+import { AgentIcon } from "./AgentIcon";
 import { ProjectIcon } from "./ProjectIcon";
 import { RailButton } from "./RailButton";
 import { AgentDot } from "./StatusDot";
@@ -215,7 +215,7 @@ function Card({ card, state, now, verdict, onCleanUp }: { card: StageCard; state
         <span className="st-branch">{card.branch}</span>
         {agent ? (
           <span className="st-thread">
-            <AgentDot agent={agent} plate={<ThreadPlate agent={agent} size={18} />} />
+            <AgentDot agent={agent} plate={<AgentIcon agent={agent} size={18} />} />
             <span className="st-thread-name">{agent.name}</span>
             {card.threads > 1 && <span className="st-more">+{card.threads - 1}</span>}
           </span>

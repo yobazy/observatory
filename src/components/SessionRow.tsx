@@ -27,7 +27,7 @@ import { warmth } from "../nebula/warmth";
 import { AgentServerMark } from "./Run";
 import { RowMeter } from "./HealthParts";
 import { FlagGlyph, PinGlyph, PriorityMark, ThreadMarks, useTaskColorStyle } from "./Organize";
-import { ThreadPlate } from "./Plate";
+import { AgentIcon } from "./AgentIcon";
 import { AgentDot } from "./StatusDot";
 import { StateWord } from "./StateWord";
 import { MachineTag } from "./MachineTag";
@@ -100,9 +100,9 @@ export function AgentRow({
         aria-current={selected ? "true" : undefined}
         aria-keyshortcuts={agent.archived ? "F" : "F A P Alt+ArrowUp Alt+ArrowDown"}
       >
-        {/* The plate stays the thread's face; its status is a mark on the
-            plate's edge, and a word on the second line. */}
-        <AgentDot agent={of} plate={<ThreadPlate agent={agent} size={18} />} label={of === agent ? statusLabel(agent) : `Its review: ${statusLabel(of)}`} />
+        {/* The icon identifies the builder. The active stage supplies the
+            status mark and the word on the second line. */}
+        <AgentDot agent={of} plate={<AgentIcon agent={agent} size={18} />} label={of === agent ? statusLabel(agent) : `Its review: ${statusLabel(of)}`} />
         <span className="row-main">
           <span className="row-top">
             <span className="row-name">
