@@ -4,7 +4,8 @@
 // `localStorage["mock.scene"]="story"`; the recorder starts the question with
 // a "story:ask" event, so it isn't asked before the recording is ready.
 // "story-decisions" has two finished threads ask something too, for the
-// Decisions page's picture.
+// Decisions page's picture. In "story-film" those two are still working, and
+// "story:ask" with a thread's id as its detail has that one stop.
 // Nothing here runs in the app.
 import { getState, setState } from "./store";
 import type { Agent, AgentStatus, Project, SessionRef, Worktree } from "./types";
@@ -21,6 +22,9 @@ const t0 = Date.now();
 
 const scene = (): string | null => (typeof localStorage === "undefined" ? null : localStorage.getItem("mock.scene"));
 export const storyOn = (): boolean => scene()?.startsWith("story") ?? false;
+const filming = scene() === "story-film";
+/** The film's threads that have stopped with a question. */
+const stopped = new Set<string>();
 
 /** When each part shows, in ms after your answer. Quicker than the Read
  *  view's 2.5s poll, which shows a few at a time: nobody wants to watch it. */
@@ -123,8 +127,8 @@ const THREADS: Agent[] = [
   thread("a1", "s0", "Search Synonyms", "running", 2, "why does search ignore synonyms like tee and t-shirt?"),
   thread(THREAD, TREE, "Cart Sync Retries", "running", 6, "cart sync drops items when the API times out. make it retry, and open a PR"),
   thread("a4", "s2", "Invoice Webhooks", "running", 4, "handle invoice.paid webhooks idempotently", { kind: "codex", model: "gpt-5.5" }),
-  thread("a7", "s3", "Lighthouse Fixes", "finished", 60 * 5, "get lighthouse perf above 95"),
-  thread("menu", "s4", "Orders Command Menu", "finished", 60 * 3, "add a cmd+k menu for orders"),
+  thread("a7", "s3", "Lighthouse Fixes", filming ? "running" : "finished", filming ? 11 : 60 * 5, "get lighthouse perf above 95"),
+  thread("menu", "s4", "Orders Command Menu", filming ? "running" : "finished", filming ? 8 : 60 * 3, "add a cmd+k menu for orders"),
 ];
 
 const DIFF = `- await this.send(update);
@@ -188,7 +192,8 @@ function other(id: string): Transcript | null {
       entry(2, "steps", "", [step("Edit", `${root}/src/webhooks/seen.ts`), step("Bash", "npm test -- webhooks", null)]),
     ],
   };
-  const done = (scene() === "story-decisions" && ASKS[id]) || "Done, and the tests pass.";
+  if (filming && ASKS[id] && !stopped.has(id)) said[id] = [entry(1, "steps", "", [step("Bash", "npm test", null)])];
+  const done = ((scene() === "story-decisions" || filming) && ASKS[id]) || "Done, and the tests pass.";
   return { entries: [entry(0, "you", asked), ...(said[id] ?? [entry(1, "claude", done)])], dropped: 0 };
 }
 
@@ -272,8 +277,10 @@ export function withStory<S extends Send>(handlers: Pty, send: S): S {
   }));
   const session: SessionRef = { Agent: THREAD };
   const draw = () => handlers.get(`a:${THREAD}`)?.({ session, replay: true, seq: 0, data: "" }, new TextEncoder().encode(`\x1b[2J\x1b[H${screen()}`));
+  const move = (id: string, status: AgentStatus) =>
+    setState((s) => ({ agents: { ...s.agents, [id]: { ...s.agents[id], status, unseen: status === "finished", status_changed_at: Date.now() } } }));
   const become = (status: AgentStatus) => {
-    setState((s) => ({ agents: { ...s.agents, [THREAD]: { ...s.agents[THREAD], status, status_changed_at: Date.now() } } }));
+    move(THREAD, status);
     draw();
   };
   const look = async () => {
@@ -281,7 +288,12 @@ export function withStory<S extends Send>(handlers: Pty, send: S): S {
     if (getState().prs[TREE]?.kind !== "found" || since() < AT.checks + 1_000) void refreshPrs([TREE]);
     void refreshGit([TREE]);
   };
-  window.addEventListener("story:ask", () => {
+  window.addEventListener("story:ask", (e) => {
+    const id = (e as CustomEvent<string | null>).detail;
+    if (id) {
+      stopped.add(id);
+      return move(id, "finished");
+    }
     asked = true;
     become("needs_feedback");
   });
@@ -303,6 +315,11 @@ export function withStory<S extends Send>(handlers: Pty, send: S): S {
           void look();
         }, AT.done);
       }
+      return null;
+    }
+    const to = (body?.session as { Agent?: string } | undefined)?.Agent;
+    if (filming && variant === "SendInput" && to && stopped.has(to)) {
+      if (String(body!.data).includes("\r")) move(to, "running");
       return null;
     }
     return send(variant, body);

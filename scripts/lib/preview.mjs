@@ -26,11 +26,12 @@ function lateMorning() {
   return ahead === 0 ? "Etc/GMT" : `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
 }
 
-/** Build the app and serve it. `open` gives a page on it, closing the one
+/** Build the app and serve it (or the last build, with REUSE_BUILD). `open` gives a page on it, closing the one
  *  before, with `storage` in its localStorage before it loads, once it has
- *  settled. */
+ *  settled. With `film`, the same time and the same luck every
+ *  time, and a clock that can be stopped (scripts/demo/frames.mjs). */
 export async function startPreview() {
-  run("npx", ["vite", "build", "--logLevel", "warn"]);
+  if (!process.env.REUSE_BUILD) run("npx", ["vite", "build", "--logLevel", "warn"]);
   const port = await freePort();
   const url = `http://localhost:${port}/`;
   const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--port", String(port), "--strictPort"], {
@@ -46,7 +47,7 @@ export async function startPreview() {
   // The plates are WebGL: on Linux, ask for the graphics card.
   const gpu = process.platform === "linux" ? ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=vulkan", "--enable-features=Vulkan"] : [];
   let browser = null;
-  async function open({ storage = {}, settle = 6000, ...options } = {}) {
+  async function open({ storage = {}, settle = 6000, film = null, ...options } = {}) {
     // A browser each time: a second window in one browser stops drawing, and
     // a click waits on it forever.
     await browser?.close();
@@ -58,6 +59,13 @@ export async function startPreview() {
     await page.addInitScript((kept) => {
       for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v);
     }, storage);
+    if (film) {
+      await page.clock.install({ time: film });
+      await page.addInitScript(() => {
+        let n = 7;
+        Math.random = () => ((n = (n * 48271) % 2147483647) - 1) / 2147483646;
+      });
+    }
     await page.goto(url);
     // The telescope splash, then the sand plates settling.
     await page.waitForTimeout(settle);
