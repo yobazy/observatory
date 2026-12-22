@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const { laneOf, projectBoard, boardBounds, MAX_CARDS } = await import('../src/nebula/miniBoard.ts');
-const { formatCountdown, resetsIn, parseReset, resetRows, nextTick } = await import('../src/nebula/resets.ts');
+const { formatCountdown, resetsIn, parseReset, resetRows, nearFirst, nextTick } = await import('../src/nebula/resets.ts');
 
 const t = (id, over = {}) => ({
   id, name: `T${id}`, project: 'shop', status: 'running', status_changed_at: 1000, unseen: false, archived: false, line: null, ...over,
@@ -121,4 +121,10 @@ test('the countdown ticks when its shown minute, or hour past a day, changes', (
   assert.equal(nextTick([NOW + 2 * M], NOW), 1_000);
   assert.equal(nextTick([NOW + 2 * 24 * H + 30 * M], NOW), 30 * M + 1);
   assert.equal(nextTick([], NOW), 60_000);
+});
+
+test('the Limits card puts what is nearly used up first, and leaves the rest as they come', () => {
+  const r = (label, usedPercent) => ({ label, at: 1, ...(usedPercent === undefined ? {} : { usedPercent }) });
+  const rows = [r('a', 79), r('b', 80), r('thread'), r('c', 97), r('d', 10)];
+  assert.deepEqual(nearFirst(rows).map((x) => x.label), ['c', 'b', 'a', 'thread', 'd']);
 });

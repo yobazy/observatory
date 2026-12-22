@@ -16,6 +16,8 @@ import { PipelineRow } from "./PipelineRow";
 import "./pipelines.css";
 
 const H24 = clock24();
+/** How long Refresh waits for a read before it can be pressed again. */
+const READ_MS = 20_000;
 
 /** Now, moved on every few seconds, for "checked 30 s ago". */
 function useNow(every = 5_000) {
@@ -46,10 +48,16 @@ export function PipelinesView() {
   // The reads in between don't move a row under the pointer.
   const [order, setOrder] = useState<string[] | null>(null);
   const [resortFrom, setResortFrom] = useState<typeof snap>(null);
-  if (snap?.readAt != null && (!order || (resortFrom && snap !== resortFrom))) {
-    setOrder(failingFirst(workflows));
-    setResortFrom(null);
-  }
+  const read = resortFrom !== null && snap !== resortFrom;
+  if (snap?.readAt != null && (!order || read)) setOrder(failingFirst(workflows));
+  if (read) setResortFrom(null);
+  // Until the read it asked for is in; not for ever, should none come.
+  const reading = resortFrom !== null;
+  useEffect(() => {
+    if (!reading) return;
+    const t = setTimeout(() => setResortFrom(null), READ_MS);
+    return () => clearTimeout(t);
+  }, [reading]);
   const rows = inOrder(workflows, order ?? []);
   const toggle = (id: string) =>
     setOpen((o) => {
@@ -91,11 +99,11 @@ export function PipelinesView() {
               <button className="btn btn-sm" onClick={() => openOutside(inst.baseUrl)} title={`Open ${hostOf(inst.baseUrl)} in the browser`}>
                 Open n8n
               </button>
-              <button className="btn btn-sm" onClick={() => {
+              <button className="btn btn-sm" disabled={reading} aria-busy={reading} onClick={() => {
                   setResortFrom(snap);
                   void refreshN8n(inst.id);
                 }} title="Read the workflows again now">
-                Refresh
+                {reading ? "Reading…" : "Refresh"}
               </button>
             </>
           )}

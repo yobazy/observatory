@@ -9,7 +9,10 @@ import { setState, useAppState } from "../nebula/store";
 import { metricsHub, metricsOn, metricsSummary } from "../nebula/metricsDesktop";
 import { durationText, type MetricsSummary } from "../nebula/metricsSchema";
 import { nameOf } from "../nebula/metricsWords";
+import { changes, type Changes } from "../nebula/metricsChange";
 import { Empty } from "./Marks";
+import { useKept } from "./useKept";
+import "./metrics.css";
 
 const RANGES = [
   { days: 7, label: "7 days" },
@@ -27,17 +30,20 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function MetricsView() {
   const { prefs } = useAppState();
-  const [days, setDays] = useState<number>(7);
-  const [app, setApp] = useState("");
-  const [machine, setMachine] = useState("");
+  // Kept while the app runs: coming back finds the filters you picked.
+  const [days, setDays] = useKept<number>("metrics.days", 7);
+  const [app, setApp] = useKept("metrics.app", "");
+  const [machine, setMachine] = useKept("metrics.machine", "");
   // The last count that came back, with what it was asked for: another range
   // or filter's numbers never pass for the ones picked.
   const [got, setGot] = useState<{ asked: string; summary: MetricsSummary } | null>(null);
+  // This period and the one before together, for the tiles' change.
+  const [both, setBoth] = useState<{ asked: string; summary: MetricsSummary } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const [reading, setReading] = useState(true);
   // Every machine seen while this is open: a count for one names only that one.
-  const [machines, setMachines] = useState<string[]>([]);
+  const [machines, setMachines] = useState<string[]>(machine ? [machine] : []);
   const title = useRef<HTMLHeadingElement>(null);
   useOverlayKeys(title);
   const hub = metricsHub(prefs);
@@ -52,6 +58,11 @@ export function MetricsView() {
         setReading(false);
         setGot({ asked, summary });
         setMachines((m) => [...new Set([...m, ...summary.apps.flatMap((a) => a.machine ?? [])])]);
+        // After, so the page never waits for it; without it the tiles say less.
+        metricsSummary(days * 2, { app: app || null, machine: machine || null }).then(
+          (summary) => current && setBoth({ asked, summary }),
+          () => {},
+        );
       },
       (e) => {
         if (!current) return;
@@ -66,6 +77,9 @@ export function MetricsView() {
   const counting = got !== null && got.asked !== asked;
   // The numbers before stay, dimmed, while the ones asked for are counted; not once that fails.
   const summary = got && !(counting && error) ? got.summary : null;
+  const change = got && both?.asked === got.asked ? changes(got.summary, both.summary) : null;
+  const again = () => setRound((n) => n + 1);
+  const check = hub ? `Check that ${hub.name} is on and connected, then try again.` : "Try again; if it keeps failing, reopen Observatory.";
 
   return (
     <section className="usage metrics" aria-labelledby="metrics-title">
@@ -103,7 +117,7 @@ export function MetricsView() {
               </button>
             ))}
           </div>
-          <button className="btn btn-sm" disabled={reading} aria-busy={reading} onClick={() => setRound((n) => n + 1)}>
+          <button className="btn btn-sm" disabled={reading} aria-busy={reading} onClick={again}>
             {reading ? "Counting…" : "Refresh"}
           </button>
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
@@ -112,33 +126,38 @@ export function MetricsView() {
         </div>
       </header>
       {!summary ? (
-        <p className="usage-empty">{error ? `Couldn't read the metrics: ${error}` : "Counting…"}</p>
+        error ? (
+          <Empty icon="gauge" line={`Couldn't read the metrics: ${error.replace(/\.$/, "")}. ${check}`} action={{ label: "Try again", run: again }} />
+        ) : (
+          <p className="usage-empty">Counting…</p>
+        )
       ) : (
         <div className={`usage-body${counting ? " is-counting" : ""}`} aria-busy={counting}>
           {error && (
             <p className="usage-empty" role="alert">
-              Couldn&apos;t refresh: {error}. Showing the last count.
+              Couldn&apos;t refresh: {error.replace(/\.$/, "")}. Showing the last count. {check}
             </p>
           )}
           {!metricsOn(prefs) && <p className="usage-note">Off on this machine (Settings › Privacy), so nothing new is counted here.</p>}
           {summary.hubError && (
             <p className="usage-empty" role="alert">
-              Couldn&apos;t reach {hub?.name ?? "pc"} ({summary.hubError}): showing this machine&apos;s own.
+              Couldn&apos;t reach {hub?.name ?? "pc"} ({summary.hubError}): showing this machine&apos;s own. Refresh tries it again.
             </p>
           )}
-          {summary.events === 0 ? <Empty icon="gauge" line={`Nothing noted in these ${days} days yet. Tasks and answers get counted as you work.`} action={days === 7 ? { label: "Show 30 days", run: () => setDays(30) } : undefined} /> : <Body s={summary} />}
+          {summary.events === 0 ? <Empty icon="gauge" line={`Nothing noted in these ${days} days yet. Tasks and answers get counted as you work.`} action={days === 7 ? { label: "Show 30 days", run: () => setDays(30) } : undefined} /> : <Body s={summary} change={change} />}
         </div>
       )}
     </section>
   );
 }
 
-function Body({ s }: { s: MetricsSummary }) {
+function Body({ s, change }: { s: MetricsSummary; change: Changes | null }) {
   const [newTask, needsYou] = ["new_task", "needs_you"].map((n) => s.funnels.find((f) => f.name === n)?.steps ?? []);
   // What else you open and may not finish, without steps of its own.
   const others = s.abandoned.filter((a) => a.path !== "new_task" && a.path !== "needs_you");
   // Time to answer has its tile.
   const slowest = s.slowest.filter((t) => t.name !== "needs_you.answered");
+  const wrong = s.errors.length + s.failedSteps.length + s.retries.length;
   const fallbacks = s.fallbacks.reduce((n, f) => n + f.count, 0);
   return (
     <>
@@ -149,6 +168,7 @@ function Body({ s }: { s: MetricsSummary }) {
           <span className="tile-note">
             {s.answer.count ? `half of ${s.answer.count} were quicker; 9 in 10 within ${durationText(s.answer.p90Ms)}` : "nothing answered yet"}
           </span>
+          <Change text={change?.answer} />
           {s.answer.byVia.length > 1 && <span className="tile-note">{s.answer.byVia.map((v) => `${durationText(v.medianMs)} in the ${v.via}`).join(", ")}</span>}
         </div>
         <div className="tile">
@@ -157,11 +177,13 @@ function Body({ s }: { s: MetricsSummary }) {
           <span className="tile-note">
             {newTask[1]?.count ?? 0} of the {newTask[0]?.count ?? 0} times you opened New task
           </span>
+          <Change text={change?.started} />
         </div>
         <div className="tile" title={s.fallbacks.map((f) => `${f.app}, from the ${nameOf(f.from).toLowerCase()}: ${f.count}`).join("\n")}>
           <span className="tile-label">Went to the terminal instead</span>
           <span className="tile-value">{fallbacks}</span>
           <span className="tile-note">{s.fallbacks.reduce((n, f) => n + f.waiting, 0)} while it waited on you</span>
+          <Change text={change?.terminal} />
         </div>
       </div>
 
@@ -187,31 +209,37 @@ function Body({ s }: { s: MetricsSummary }) {
         </Card>
       </div>
 
-      <div className="usage-grid">
+      {wrong > 0 && (
         <Card id="m-errors" title="Errors and failed steps">
-          <Table nums={1} head={["App", "Error", "Count"]} rows={s.errors.map((e) => [e.app, nameOf(e.kind ?? e.name), e.count])} />
-          <Table nums={1} head={["App", "Action", "Failed at", "Count"]} rows={s.failedSteps.map((f) => [f.app, nameOf(f.name), nameOf(f.step), f.count])} />
+          {s.errors.length > 0 && <Table nums={1} head={["App", "Error", "Count"]} rows={s.errors.map((e) => [e.app, nameOf(e.kind ?? e.name), e.count])} />}
+          {s.failedSteps.length > 0 && <Table nums={1} head={["App", "Action", "Failed at", "Count"]} rows={s.failedSteps.map((f) => [f.app, nameOf(f.name), nameOf(f.step), f.count])} />}
           {s.retries.length > 0 && (
             <p className="usage-note">Tried again within 5 minutes: {s.retries.map((r) => `${r.app} ${nameOf(r.name)} ${r.count}`).join(" · ")}</p>
           )}
         </Card>
-        <Card id="m-reconnects" title="Reconnects">
-          {s.reconnects.count ? (
-            <p className="usage-note">
-              {s.reconnects.count} {s.reconnects.count === 1 ? "reconnect" : "reconnects"}, {durationText(s.reconnects.offlineMs)} offline in all (median {durationText(s.reconnects.medianMs)}):{" "}
-              {s.reconnects.byMachine.map((m) => `${m.machine} ${m.count}`).join(" · ")}
-            </p>
-          ) : (
-            <p className="usage-empty">None.</p>
-          )}
-        </Card>
-      </div>
+      )}
 
       <Card id="m-screens" title="Screens" note="opens and time on each">
         <Table nums={3} head={["App", "Screen", "Opens", "Median", "Total"]} rows={s.screens.map((x) => [x.app, nameOf(x.name), x.opens, durationText(x.medianMs), durationText(x.totalMs)])} />
       </Card>
+      {/* What takes a line gets a line, not a card. */}
+      <p className="metrics-rest">
+        {[
+          s.reconnects.count
+            ? `${s.reconnects.count} ${s.reconnects.count === 1 ? "reconnect" : "reconnects"}, ${durationText(s.reconnects.offlineMs)} offline in all: ${s.reconnects.byMachine.map((m) => `${m.machine} ${m.count}`).join(", ")}`
+            : "No reconnects",
+          !wrong && "no errors or failed steps",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
     </>
   );
+}
+
+/** Against the period before; nothing while there's none to compare. */
+function Change({ text }: { text: string | null | undefined }) {
+  return text ? <span className="tile-note metrics-change">{text}</span> : null;
 }
 
 function Card({ id, title, note, children }: { id: string; title: string; note?: string; children: React.ReactNode }) {

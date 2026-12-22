@@ -110,6 +110,9 @@ export function parseReset(text: string, now: number): number | null {
   return null;
 }
 
+/** A limit this full is one to watch. */
+export const NEAR_PERCENT = 80;
+
 export interface ResetRow {
   /** What's limited: "Codex, 5-hour window", "Fix login (Claude)". */
   label: string;
@@ -165,6 +168,13 @@ export function resetRows(
   }
   return rows.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || 0);
 }
+
+/** The Limits card's order: what's nearly used up first, fullest first, then
+ *  the rest as they come. */
+export const nearFirst = (rows: ResetRow[]): ResetRow[] => {
+  const near = (r: ResetRow) => (r.usedPercent ?? 0) >= NEAR_PERCENT;
+  return [...rows.filter(near).sort((a, b) => b.usedPercent! - a.usedPercent!), ...rows.filter((r) => !near(r))];
+};
 
 /** When the next countdown changes: at the next whole minute (or hour,
  *  while more than a day is left) of the soonest reset. */

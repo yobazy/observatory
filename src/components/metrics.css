@@ -1,0 +1,10 @@
+/* The Metrics page (MetricsView.tsx); the rest is the Usage page's. */
+.metrics-change {
+  color: var(--muted);
+}
+/* The counts that take one line, under the cards. */
+.metrics-rest {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12.5px;
+}

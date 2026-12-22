@@ -227,6 +227,15 @@
   font-size: 11.5px;
   line-height: 1.45;
 }
+/* Read once and then known: it comes back with the pointer or the keys. */
+@media (hover: hover) {
+  .mx-left:not(:hover, :focus-within) > .mx-legend {
+    opacity: 0;
+  }
+  .mx-legend {
+    transition: opacity var(--t-micro) var(--ease-smooth);
+  }
+}
 .mx-key {
   display: inline-flex;
   align-items: center;

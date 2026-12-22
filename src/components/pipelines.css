@@ -141,8 +141,10 @@
   font-size: 12px;
   font-weight: 600;
 }
+/* All well is the quiet case: its green is in the dots. */
 .pipe-latest.is-ok .pipe-status {
-  color: var(--st-done);
+  color: var(--muted);
+  font-weight: 500;
 }
 .pipe-latest.is-bad .pipe-status {
   color: var(--st-error);

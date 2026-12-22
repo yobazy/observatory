@@ -41,7 +41,9 @@ export function PipelineRow({
   // Why it's failing, said without opening it.
   const failing = failureOf(w);
   const failedRun = failing && w.executions.find((e) => e.id === failing.latestId);
-  const failure = failedRun ? failureLine(failedRun) : null;
+  const line = failedRun ? failureLine(failedRun) : null;
+  // A newer run is under way: whose failure this is, said.
+  const failure = line && failedRun !== latest ? `Last finished run ${line[0].toLowerCase()}${line.slice(1)}` : line;
   const late = acts.late.filter((p) => p.workflowId === w.id);
   return (
     <li className={`pipe-row${open ? " is-open" : ""}`}>

@@ -300,3 +300,25 @@ test('a batch is kept the moment it is made and sent, so a launch after sends no
   await next.flush();
   assert.deepEqual(again, []);
 });
+
+test('the Metrics tiles compare with the period before only when there is one', async () => {
+  const { changes } = await import('../src/nebula/metricsChange.ts');
+  const day = (n) => ({ day: '2026-12-01', desktop: n, web: 0, phone: 0 });
+  const s = (days, daily, opened, started, terminal, medianMs, count) => ({
+    days, source: 'hub', daily, answer: { count, medianMs },
+    funnels: [{ name: 'new_task', steps: [{ name: 'opened', count: opened }, { name: 'started', count: started }] }],
+    fallbacks: [{ count: terminal }],
+  });
+  const week = Array(7).fill(day(5));
+  const now = s(7, week, 10, 8, 4, 60_000, 20);
+  // The week before: 20 opened and 10 started, 9 times to the terminal.
+  assert.deepEqual(changes(now, s(14, [...week, ...week], 30, 18, 13, 120_000, 50)), {
+    answer: 'quicker than over 14 days: 2m',
+    started: 'up from 50% in the 7 days before',
+    terminal: '5 fewer than the 7 days before',
+  });
+  const none = { answer: null, started: null, terminal: null };
+  // Counting had only just begun, or the two were counted in different places.
+  assert.deepEqual(changes(now, s(14, [...Array(5).fill(day(0)), day(3), day(3), ...week], 30, 18, 13, 120_000, 50)), none);
+  assert.deepEqual(changes(now, { ...s(14, [...week, ...week], 30, 18, 13, 120_000, 50), source: 'local' }), none);
+});

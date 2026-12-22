@@ -7,7 +7,8 @@ import { useAppState } from "../nebula/store";
 import { useLimits } from "../nebula/limitsLoad";
 import { harnessLabel } from "../nebula/status";
 import { rateLimitHits } from "../nebula/statusHooksRunner";
-import { nextTick, resetRows, resetsIn } from "../nebula/resets";
+import { NEAR_PERCENT, nearFirst, nextTick, resetRows, resetsIn } from "../nebula/resets";
+import "./limits.css";
 
 export function Limits() {
   const { usage, limits, agents } = useAppState();
@@ -25,7 +26,7 @@ export function Limits() {
       if (!a || (hook && a.status_changed_at > at)) return [];
       return [{ label: `${a.name} (${harnessLabel(a)})`, text, at }];
     });
-    return resetRows(usage?.rateLimits, hits, now, plans);
+    return nearFirst(resetRows(usage?.rateLimits, hits, now, plans));
   }, [usage, limits, agents, now, plans]);
   // Tick when the soonest countdown's shown minute (or hour) changes.
   useEffect(() => {
@@ -43,8 +44,13 @@ export function Limits() {
         {rows.map((r) => (
           <li key={`${r.label}:${r.at}`} title={r.at === null ? undefined : new Date(r.at).toLocaleString()}>
             <span className="limit-name">{r.label}</span>
-            {r.usedPercent !== undefined && <span className={`limit-used${r.usedPercent >= 80 ? " is-near" : ""}`}>{r.usedPercent}% used</span>}
+            {r.usedPercent !== undefined && <span className={`limit-used${r.usedPercent >= NEAR_PERCENT ? " is-near" : ""}`}>{r.usedPercent}% used</span>}
             <span className="limit-when">{r.at === null ? "" : resetsIn(r.at, now)}</span>
+            {r.usedPercent !== undefined && (
+              <span className={`limit-bar${r.usedPercent >= NEAR_PERCENT ? " is-near" : ""}`} aria-hidden>
+                <span style={{ transform: `scaleX(${Math.min(1, r.usedPercent / 100)})` }} />
+              </span>
+            )}
           </li>
         ))}
       </ul>

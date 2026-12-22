@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState } from "react";
+import { useKept } from "./useKept";
+import { machineList } from "../nebula/machines";
 import { useOverlayKeys } from "./Overlay";
 import { Limits } from "./Limits";
 import { refreshLimits } from "../nebula/limitsLoad";
@@ -41,9 +43,10 @@ function share(n: number, of: number): string {
 
 export function UsageView() {
   const state = useAppState();
-  const [days, setDays] = useState<number>(7);
-  const [project, setProject] = useState<string | null>(null);
-  const [source, setSource] = useState<AgentKind | null>(null);
+  // Kept while the app runs: coming back finds the range and filter you picked.
+  const [days, setDays] = useKept<number>("usage.days", 7);
+  const [project, setProject] = useKept<string | null>("usage.project", null);
+  const [source, setSource] = useKept<AgentKind | null>("usage.source", null);
   const [reading, setReading] = useState(false);
   const report = state.usage;
   const title = useRef<HTMLHeadingElement>(null);
@@ -57,6 +60,8 @@ export function UsageView() {
   );
   const selectedSource = report?.sources.find((s) => s.source === source);
   const unavailable = selectedSource && selectedSource.status !== "available" && !summary?.range.tokens;
+  // Only this machine's history is read: the others' use is missing here.
+  const elsewhere = machineList(state.prefs).map((m) => m.name).join(" and ");
   const filtered = project ? summary?.projects.find((p) => p.key === project)?.label : null;
 
   return (
@@ -131,6 +136,7 @@ export function UsageView() {
                   : "no local history was found."}
             </p>
           ) : <Tiles summary={summary} days={days} filtered={filtered ?? null} />}
+          {elsewhere && <p className="usage-elsewhere">What agents use on {elsewhere} isn&apos;t counted here.</p>}
           {summary.range.unpricedTokens > 0 && (
             <p className="usage-note">
               {compact(summary.range.unpricedTokens)} tokens have no known price.

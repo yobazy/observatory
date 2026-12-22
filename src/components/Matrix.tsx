@@ -16,6 +16,7 @@ import { MatrixChart, type Point } from "./MatrixChart";
 import { DoNext, type Row } from "./MatrixList";
 import { InMotion, LandedList, motionFieldsOf, motionWords, openThread, setMotionScore } from "./MatrixMotion";
 import { MatrixProjects } from "./MatrixProjects";
+import { useKept } from "./useKept";
 import { useOverlayKeys } from "./Overlay";
 import { RailButton } from "./RailButton";
 import { Breakdown, fieldsOf } from "./RiceFields";
@@ -32,9 +33,10 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
   const ideas = useMemo(() => state.prefs.ideas ?? [], [state.prefs.ideas]);
   const projectReach = state.prefs.projectReach;
   const projects = useMemo(() => sortedProjects(state), [state]);
-  const [tab, setTab] = useState<"ideas" | "projects">("ideas");
-  const [focus, setFocus] = useState<string | undefined>(undefined);
-  const [cursor, setCursor] = useState<string | null>(null);
+  // Kept while the app runs: coming back finds the page as you left it.
+  const [tab, setTab] = useKept<"ideas" | "projects">("matrix.tab", "ideas");
+  const [focus, setFocus] = useKept<string | undefined>("matrix.focus", undefined);
+  const [cursor, setCursor] = useKept<string | null>("matrix.cursor", null);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [keyField, setKeyField] = useState<Field | null>(null);
   const [showAllMoving, setShowAllMoving] = useState(false);
