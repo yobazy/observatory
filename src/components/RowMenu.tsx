@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, request, tailOutput } from "../nebula/client";
 import { IS_WEB } from "../web/platform";
+import { withoutAddedLine } from "../nebula/addedLines";
 import { copyThreadLink } from "../web/threadLink";
 import { enqueue, isIdle } from "../nebula/queue";
 import { needsForce } from "../nebula/actions";
@@ -198,7 +199,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
           // notice line says what it was named.
           alt: { label: "Name it for me", title: "A name from what it was asked and what it last said", free: true, onSubmit: async () => void attempt(autoRename(a)) },
         }),
-      duplicate: () => onDuplicate(a.worktree_id, { task: a.recent_prompts[0]?.text ?? "", kind: a.kind }),
+      duplicate: () => onDuplicate(a.worktree_id, { task: withoutAddedLine(a.recent_prompts[0]?.text ?? ""), kind: a.kind }),
       move: () => void attempt(moveThread(a)),
       color: () => setDialog({ kind: "task-color", agent: a }),
       tags: () => setDialog({ kind: "thread-tags", agents: [a] }),
