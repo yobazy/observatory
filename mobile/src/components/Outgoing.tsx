@@ -54,15 +54,20 @@ export function StuckActs({ item }: { item: OutItem }) {
           cancel(item.id);
         }}
       />
-      <Text style={styles.dot}>·</Text>
-      <Act
-        label="Retry"
-        hint="Retry sending it"
-        onPress={() => {
-          haptic.press();
-          retry(item.id);
-        }}
-      />
+      {/* One its machine holds needs no second try from here. */}
+      {item.parcel ? null : (
+        <>
+          <Text style={styles.dot}>·</Text>
+          <Act
+            label="Retry"
+            hint="Retry sending it"
+            onPress={() => {
+              haptic.press();
+              retry(item.id);
+            }}
+          />
+        </>
+      )}
     </View>
   );
 }

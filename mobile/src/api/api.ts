@@ -8,7 +8,7 @@
 //   POST /push/apns {deviceToken, sandbox?} → {apns}       (next round; also
 //                                    DELETE /push/apns, POST /push/apns/test)
 //   POST /transcribe (the recording as the body)  → {text}
-//   POST /upload?name=…&thread=… (the file as the body)   → {path}
+//   POST /upload?name=…&thread=…&id=… (the file as the body)   → {path}
 //   GET  /preview/…                                          a file's bytes
 //   wss://<address>/ws             the app's commands and events (socket.ts)
 //
@@ -20,6 +20,7 @@ import { httpBase, socketUrl } from "./address";
 import type { Host } from "./hosts";
 import { REVOKED_REASON } from "./socket";
 import { track } from "@/metrics/track";
+import { CutOff } from "@/lib/media";
 
 /** What `GET /hello` says about a machine. */
 export interface Hello {
@@ -72,9 +73,10 @@ export function previewUrl(host: Host, path: string, q: { rev?: number; pick?: b
 
 /** Where a photo or video for `thread`'s reply goes up (serve/uploads.rs):
  *  saved in that thread's own folder on the machine, or in the uploads
- *  folder itself without one (a bug report's screenshot, bugReport.ts). */
-export const uploadUrl = (host: Host, name: string, thread: string | null) =>
-  `${base(host)}/upload?name=${encodeURIComponent(name)}${thread ? `&thread=${encodeURIComponent(thread)}` : ""}`;
+ *  folder itself without one (a bug report's screenshot, bugReport.ts).
+ *  `id` is what a message held on the machine knows it by (held.ts). */
+export const uploadUrl = (host: Host, name: string, thread: string | null, id?: string) =>
+  `${base(host)}/upload?name=${encodeURIComponent(name)}${thread ? `&thread=${encodeURIComponent(thread)}` : ""}${id ? `&id=${encodeURIComponent(id)}` : ""}`;
 
 /** The path in the machine's answer to an upload, or why there's none. */
 export function uploadedPath(status: number, body: string): string {
@@ -87,7 +89,9 @@ export function uploadedPath(status: number, body: string): string {
     } catch {
       // Plain text.
     }
-    throw new Error(said.trim() || `the upload failed (${status})`);
+    const why = said.trim() || `the upload failed (${status})`;
+    // Tailscale's answer while the machine's server restarts.
+    throw status >= 502 && status <= 504 ? new CutOff(why) : new Error(why);
   }
   try {
     const path = (JSON.parse(body) as { path?: unknown }).path;

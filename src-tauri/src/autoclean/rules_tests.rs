@@ -84,6 +84,10 @@ fn what_an_app_holds_keeps_the_worktree() {
         ("open", "Review it is open in front of you"),
         ("lead", "Review it is a lead"),
         ("mail", "Review it has mail from another thread"),
+        (
+            "message",
+            "Review it has a message from your phone on its way",
+        ),
         ("something new", "the app is holding Review it"),
     ] {
         assert_eq!(
