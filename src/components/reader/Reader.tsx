@@ -386,6 +386,7 @@ export function Reader({
       return {
         ...base,
         stepsLive: lastLive && e.n === lastN,
+        stepSaid: lastLive && e.n === lastN && doing !== null,
         plan: entryPlan(e, plans),
         subsRunning,
         thisTurn: e.n > turnFrom,

@@ -152,12 +152,15 @@ export const Steps = memo(function Steps({
   thisTurn,
   open = false,
   outputs = false,
+  said = false,
   onOpenAgent,
 }: {
   entry: Entry;
   root: string;
   fresh: boolean;
   live: boolean;
+  /** The working line under the thread names its step under way. */
+  said?: boolean;
   /** What it shows of the plan (entryPlan). */
   plan: EntryPlan | null;
   /** Where the thread is, for how its subagents are going: whether its
@@ -193,7 +196,9 @@ export const Steps = memo(function Steps({
       ))}
     </div>
   );
-  if (!others.length) return rows || null;
+  // Its one call still under way is what the working line is saying: the
+  // run gets its row when there's more to it than that.
+  if (!others.length || (said && others.length === 1 && others[0].ok === null)) return rows || null;
   return (
     <>
       <details
