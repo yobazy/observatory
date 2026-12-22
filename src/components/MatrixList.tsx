@@ -45,6 +45,8 @@ export function DoNext({
   ...shared
 }: Shared & { rows: Row[]; unscored: Row[]; focus: string | undefined; before?: ReactNode; after?: ReactNode }) {
   const suggesting = useSuggesting();
+  // How much is moving on a project already: on its first idea, not all of them.
+  const firsts = new Set([...rows, ...unscored].filter((r, n, all) => all.findIndex((o) => o.idea.project === r.idea.project) === n));
   const suggested = rows.filter((r) => r.score?.suggested).map((r) => r.idea.id);
   return (
     <div className="mx-lists">
@@ -66,7 +68,7 @@ export function DoNext({
         {rows.length ? (
           <ol className="mx-rows">
             {rows.map((r) => (
-              <MatrixRow key={r.idea.id} row={r} {...shared} />
+              <MatrixRow key={r.idea.id} row={r} first={firsts.has(r)} {...shared} />
             ))}
           </ol>
         ) : (
@@ -98,7 +100,7 @@ export function DoNext({
           </header>
           <ul className="mx-rows">
             {unscored.map((r) => (
-              <MatrixRow key={r.idea.id} row={r} {...shared} />
+              <MatrixRow key={r.idea.id} row={r} first={firsts.has(r)} {...shared} />
             ))}
           </ul>
         </section>
@@ -108,14 +110,14 @@ export function DoNext({
   );
 }
 
-function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectReach, today, projectOf, onStart, wipOf }: Shared & { row: Row }) {
+function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectReach, today, projectOf, onStart, wipOf, first }: Shared & { row: Row; /** Its project's first here. */ first: boolean }) {
   const { idea, score, quadrant, rank } = row;
   const on = cursor === idea.id;
   const li = useRef<HTMLLIElement>(null);
   const { values, soft } = fieldsOf(idea, projectReach);
   const project = projectOf(idea.project);
   const when = due(idea, today);
-  const wip = wipOf(idea.project);
+  const wip = first || on ? wipOf(idea.project) : null;
   useEffect(() => {
     if (on) li.current?.scrollIntoView({ block: "nearest" });
   }, [on]);

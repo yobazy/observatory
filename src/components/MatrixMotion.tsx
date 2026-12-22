@@ -4,12 +4,12 @@
 // thread's state with the app's marks; clicking its words opens the thread,
 // and its four fields score it, Effort being what's left of your time (kept
 // as `left`; a started idea shows its estimate dashed until then). What
-// needs you and what's scored show; the rest folds under one line.
+// needs you and what's scored show, the first few; the rest folds under one line.
 // Landed, at the foot, holds started ideas whose thread was archived or
 // whose PR merged, to mark done.
 import { useEffect, useRef } from "react";
 import { setDone, acceptScores, acceptThreadScores, setMotionIdeaScore, setThreadScore } from "../nebula/ideas";
-import { foldedLine, MOTION_LABEL, type Landed, type MotionItem, type MotionPr } from "../nebula/riceMotion";
+import { foldedLine, MOTION_LABEL, needsYouNow, type Landed, type MotionItem, type MotionPr } from "../nebula/riceMotion";
 import { suggestScores, useSuggesting } from "../nebula/riceRunner";
 import { FIELD_LABEL, FIELDS, QUADRANT_HINT, QUADRANT_LABEL, type Field, type Quadrant } from "../nebula/rice";
 import { listedProject, setState, getState } from "../nebula/store";
@@ -79,6 +79,7 @@ export function InMotion({
   showAll,
   onShowAll,
   focus,
+  suggestsBelow,
   ...shared
 }: Shared & {
   /** What needs you and what's scored. */
@@ -89,13 +90,15 @@ export function InMotion({
   onShowAll: (on: boolean) => void;
   /** The project shown, for Suggest scores. */
   focus: string | undefined;
+  /** Unscored has the same button, for both. */
+  suggestsBelow: boolean;
 }) {
   const suggesting = useSuggesting();
   if (!items.length && !folded.length) return null;
   const all = [...items, ...folded];
   const suggested = all.filter((m) => m.score?.suggested);
   const unscored = all.filter((m) => !m.score).length;
-  const needs = items.filter((m) => m.motion !== "working" && m.motion !== "idle").length;
+  const needs = all.filter((m) => needsYouNow(m.motion)).length;
   return (
     <section className="mx-list is-motion" aria-labelledby="mx-motion">
       <header className="mx-list-head">
@@ -103,7 +106,7 @@ export function InMotion({
           In motion <span className="ideas-count">{all.length}</span>
         </h2>
         <span className="mx-list-note" title={`What needs you first, then by score. ${REMAINING_WHY}.`}>
-          {needs ? `${needs} need${needs === 1 ? "s" : ""} you · ` : ""}value for the effort left
+          {needs > 0 && `${needs} need${needs === 1 ? "s" : ""} you`}
         </span>
         {suggested.length > 0 && (
           <button
@@ -117,7 +120,7 @@ export function InMotion({
             Accept all ({suggested.length})
           </button>
         )}
-        {unscored > 0 && (
+        {unscored > 0 && !suggestsBelow && (
           <button
             className="btn btn-sm"
             disabled={suggesting}
@@ -138,7 +141,7 @@ export function InMotion({
           className="link-btn mx-fold"
           onClick={() => onShowAll(!showAll)}
           aria-expanded={showAll}
-          title={showAll ? "Fold the unscored ones that don't need you" : "Unscored threads that don't need you now: working, or quiet"}
+          title={showAll ? "Fold the unscored ones past the first few" : "The unscored ones: more that need you, working, or quiet"}
         >
           {showAll ? "Show less" : foldedLine(folded)}
         </button>
@@ -180,10 +183,8 @@ function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectO
             <span className={`mx-proj-dot${project.hue === null ? " is-unsorted" : ""}`} aria-hidden />
             {project.name}
           </span>
-          {m.idea ? (
-            m.thread.name !== m.idea.text && <span className="mx-motion-from" title="The thread this idea was started as">as {m.thread.name}</span>
-          ) : (
-            <span className="mx-motion-from" title="A thread that didn't come from an idea; its score is kept with the thread">thread</span>
+          {m.idea && m.thread.name !== m.idea.text && (
+            <span className="mx-motion-from" title="The thread this idea was started as">as {m.thread.name}</span>
           )}
           {quadrant && (
             <span className={`mx-quad-tag q-${quadrant}`} title={QUADRANT_HINT[quadrant]}>
@@ -191,7 +192,7 @@ function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectO
             </span>
           )}
           {m.score?.suggested && <span className="mx-suggested">suggested</span>}
-          {!on && <RiceSummary values={values} soft={soft} />}
+          {!on && m.fields && <RiceSummary values={values} soft={soft} />}
         </div>
         {on && (
           <div className="mx-fields">

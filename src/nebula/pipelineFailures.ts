@@ -42,7 +42,7 @@ export function timeOf(e: N8nExecution): number {
 }
 
 /** A workflow's row, or null while its latest finished run succeeded. */
-function failureOf(w: N8nWorkflow): PipelineFailure | null {
+export function failureOf(w: N8nWorkflow): PipelineFailure | null {
   const runs = w.executions.filter(settled);
   const latest = runs[0];
   if (!latest || !failed(latest.status)) return null;

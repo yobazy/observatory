@@ -63,19 +63,22 @@ export function InboxRail({
   return (
     <nav className="inbox-rail" ref={rail} aria-label="Waiting threads">
       <ListMotion attr="key" />
-      {open.length + putOff.length > 0 && (
+      {(recommendable > 0 || ready > 0 || sendingAll) && (
         <div className="inbox-rail-actions">
-          <button
-            className="btn btn-sm"
-            disabled={!recommendable}
-            onClick={onPickRecommended}
-            title="On every card you haven't started, pick what its reply recommends (⇧R). Nothing is sent until you send it"
-          >
-            Pick recommended{recommendable ? ` · ${recommendable}` : ""}
-          </button>
-          <button className="btn btn-sm btn-primary" disabled={!ready || sendingAll} onClick={onSendAll} title="Send every card's answer at once (⇧↵)">
-            {sendingAll ? "Sending…" : ready > 1 ? `Send ${ready}` : "Send all"}
-          </button>
+          {recommendable > 0 && (
+            <button
+              className="btn btn-sm"
+              onClick={onPickRecommended}
+              title="On every card you haven't started, pick what its reply recommends (⇧R). Nothing is sent until you send it"
+            >
+              Pick recommended · {recommendable}
+            </button>
+          )}
+          {(ready > 0 || sendingAll) && (
+            <button className="btn btn-sm btn-primary" disabled={sendingAll} onClick={onSendAll} title="Send every card's answer at once (⇧↵)">
+              {sendingAll ? "Sending…" : `Send ${ready} ${ready === 1 ? "answer" : "answers"}`}
+            </button>
+          )}
         </div>
       )}
       {open.length > 0 && (

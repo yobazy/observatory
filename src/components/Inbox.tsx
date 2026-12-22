@@ -5,7 +5,6 @@ import { enqueue } from "../nebula/queue";
 import { askingNow, keepPutAway, recheck, useWaiting, type Waiting } from "../nebula/decisions";
 import { answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
 import { stalePicks } from "../nebula/askVersions";
-import { relativeTime } from "../nebula/status";
 import { useOverlayKeys } from "./Overlay";
 import { CardReply, Md, Where, toHtml } from "./reader";
 import { Asked, EarlierDecisions } from "./InboxCard";
@@ -15,21 +14,15 @@ import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
 import { withPreselect } from "../nebula/confirmPick";
-import { stepIn } from "../nebula/decisionStep";
+import { stepIn, waitingLine } from "../nebula/decisionStep";
 import { ItemHead, openThread, type KeyHandler, type Keys } from "./InboxHead";
-import { InboxRail, keyOf, recordResolved } from "./InboxRail";
+import { InboxRail, keyOf } from "./InboxRail";
+import { answered, Moving } from "./InboxMoving";
 export { ForkGlyph } from "./InboxKeys";
 
 /** Cards put off with Later, until their thread moves on; kept while the
  *  app runs, so closing Decisions doesn't bring them back. */
 const later = new Set<string>();
-/** Threads answered from here, newest first, for the Moving strip. */
-let moving: { id: string; at: number; queued: boolean }[] = [];
-const MOVING_MS = 30 * 60_000;
-function answered(w: Waiting, queued = false, answer: Answer | null = null) {
-  moving = [{ id: w.agent.id, at: Date.now(), queued }, ...moving.filter((m) => m.id !== w.agent.id)].slice(0, 12);
-  recordResolved(w, answer);
-}
 /** Keys a card takes for itself, so no option letter is picked by them alone. */
 const ACTION_KEYS = new Set(["J", "K", "R", "E", "O", "L"]);
 
@@ -83,7 +76,7 @@ export function InboxView() {
   // Later cards come last, and can have the keys too.
   const live = [...list, ...putOff].filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)));
   // Where it stands in the list's order, for "3 of 9 ‹ ›" and j/k.
-  const step = stepIn(live.map(keyOf), focusKey, lastAt.current);
+  const step = stepIn(live.map(keyOf), focusKey, lastAt.current, live.filter((w) => !later.has(keyOf(w))).length);
   const focus = step.key;
   if (focus !== null && focus === focusKey) lastAt.current = step.at;
   const handler = useRef<KeyHandler | null>(null);
@@ -236,7 +229,7 @@ export function InboxView() {
             {found === null
               ? "Reading your threads…"
               : shown.length
-                ? `${shown.length === 1 ? "1 thread" : `${shown.length} threads`} with open questions${putOff.length ? `, ${putOff.length} of them later` : ""}`
+                ? waitingLine(shown.length, shown.filter((w) => w.prompt).length, putOff.length)
                 : "No thread is waiting on you."}
           </p>
         </div>
@@ -589,57 +582,6 @@ function PromptItem({
       )}
       <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(waiting)} every={4000} />
     </article>
-  );
-}
-
-/** Threads answered from here in the last half hour, and how each is
- *  getting on: working, asking again, or done. A click opens it. */
-function Moving({ waiting }: { waiting: Waiting[] | null }) {
-  const { agents } = useAppState();
-  const [, bump] = useState(0);
-  const now = Date.now();
-  const recent = moving.filter((m) => now - m.at < MOVING_MS && agents[m.id] && !agents[m.id].archived);
-  if (!recent.length) return null;
-  return (
-    <div className="inbox-moving" role="group" aria-label="Answered from here">
-      <span className="inbox-moving-label">Moving</span>
-      {recent.map((m) => {
-        const a = agents[m.id];
-        // Until its status moves, it's still on the answer you just gave.
-        const moved = a.status_changed_at > m.at;
-        const asks = moved && waiting?.some((w) => w.agent.id === a.id);
-        const [what, tone] = !moved
-          ? [m.queued ? "queued" : "sent", "run"]
-          : a.status === "running"
-            ? ["working", "run"]
-            : asks
-              ? [a.status === "needs_feedback" ? "on a prompt" : "asks again", "wait"]
-              : a.status === "finished"
-                ? ["done", "done"]
-                : ["stopped", "idle"];
-        return (
-          <button
-            key={m.id}
-            className={`inbox-moving-item is-${tone}`}
-            onClick={() => openThread(a)}
-            title={`Answered ${relativeTime(m.at) === "now" ? "just now" : `${relativeTime(m.at)} ago`}. Open ${a.name}`}
-          >
-            <span className="inbox-moving-dot" aria-hidden />
-            {a.name} <span className="inbox-moving-what">{what}</span>
-          </button>
-        );
-      })}
-      <button
-        className="link-btn"
-        onClick={() => {
-          moving = [];
-          bump((n) => n + 1);
-        }}
-        aria-label="Clear the Moving list"
-      >
-        Clear
-      </button>
-    </div>
   );
 }
 

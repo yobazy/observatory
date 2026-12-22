@@ -3,7 +3,8 @@ import { due, filterIdeas, groupIdeas, isOpen, localDay, sortIdeas, type Idea, t
 import { deleteIdeas, openIdeas, setDone, setIdeasFocus, useIdeasFocus } from "../nebula/ideas";
 import { byScore, scoreOf } from "../nebula/rice";
 import { colorOf, hueOf } from "../nebula/projectIcons";
-import { setState, sortedProjects, useAppState } from "../nebula/store";
+import { flash, setState, sortedProjects, useAppState } from "../nebula/store";
+import { UNDO_MS } from "../nebula/markDone";
 import { freshStart } from "../nebula/park";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { useOverlayKeys } from "./Overlay";
@@ -50,7 +51,9 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
   const open = ideas.filter(isOpen);
   const late = open.filter((i) => due(i, today) === "overdue").length;
   const soon = open.filter((i) => due(i, today) === "soon").length;
-  const picked = ideas.filter((i) => selected.has(i.id));
+  // Only what's on the page: the bar never acts on one filtered out of sight.
+  const picked = shown.filter((i) => selected.has(i.id));
+  const pickedIds = picked.map((i) => i.id);
   const nameOf = (repo: string | null) => (repo === null ? "Unsorted" : (byRepo.get(repo)?.name ?? repo.split("/").pop() ?? repo));
   // Every project gets a hue on the wall: its picked color, else a steady
   // one from its name. Unsorted stays grey.
@@ -59,6 +62,11 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
     const p = byRepo.get(repo);
     return (p ? colorOf(p, state.prefs.projectColors) : null) ?? hueOf(p?.name ?? repo);
   };
+  /** Marked done, with a way back: the card leaves the page at once. */
+  const finish = (ids: string[]) =>
+    void setDone(ids, true).then((ok) => {
+      if (ok) flash(ids.length === 1 ? "Idea done" : `${ids.length} ideas done`, UNDO_MS, { label: "Undo", run: () => void setDone(ids, false) });
+    });
   const toggle = (id: string) =>
     setSelected((s) => {
       const next = new Set(s);
@@ -126,7 +134,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
                   onClick={() => setShow(s)}
                   title={s === "open" ? "Ideas still to start" : "Ideas you've marked done or started as tasks"}
                 >
-                  {s === "open" ? "To start" : "Done"}
+                  {s === "open" ? "To start" : "Finished"}
                 </button>
               ))}
             </div>
@@ -139,7 +147,11 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
 
       <div className="usage-body ideas-body">
         {show === "open" && (
-          <IdeaComposer ideas={ideas} projects={projects} focus={focus === undefined ? undefined : focus === UNSORTED ? null : focus} hueFor={hueFor} />
+          <IdeaComposer ideas={ideas} projects={projects} focus={focus === undefined ? undefined : focus === UNSORTED ? null : focus} hueFor={hueFor} onAdded={(i) => {
+            // It shows, whatever the page was narrowed to.
+            setQuery("");
+            if (focus !== undefined && focus !== (i.project ?? UNSORTED)) setIdeasFocus(undefined);
+          }} />
         )}
 
         {groups.map((g) => {
@@ -167,6 +179,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
                     selected={selected.has(i.id)}
                     onSelect={() => toggle(i.id)}
                     onStart={() => onStart(i)}
+                    onDone={() => finish([i.id])}
                     onFresh={() => onStart({ ...i, text: freshStart(i).task })}
                     source={sourceLabel(i, (id) => state.agents[id]?.name)}
                     startedName={i.startedAs && i.startedAs !== "dispatch" ? state.agents[i.startedAs]?.name : undefined}
@@ -188,8 +201,16 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
         {!shown.length && (ideas.length > 0 || show === "done") && (
           <Empty
             icon="bulb"
-            line={query || focus ? "No idea matches. Try other words, or another project." : show === "done" ? "Nothing done yet. Ideas you start or mark done move here." : "Every idea is done. Write a new one above and it shows here."}
-            action={query ? { label: "Clear search", run: () => setQuery("") } : show === "done" ? { label: "Show open ideas", run: () => setShow("open") } : undefined}
+            line={
+              query
+                ? "No idea matches. Try other words, or another project."
+                : show === "done"
+                  ? "Nothing finished yet. Ideas you start or mark done move here."
+                  : focus
+                    ? `No ideas to start in ${nameOf(focus === UNSORTED ? null : focus)}. Write one above and it shows here.`
+                    : "Every idea is done. Write a new one above and it shows here."
+            }
+            action={query ? { label: "Clear search", run: () => setQuery("") } : show === "done" ? { label: "Show ideas to start", run: () => setShow("open") } : focus ? { label: "Every project", run: () => setIdeasFocus(undefined) } : undefined}
           />
         )}
       </div>
@@ -210,7 +231,8 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
           <button
             className="btn btn-sm"
             onClick={() => {
-              void setDone([...selected], show === "open");
+              if (show === "open") finish(pickedIds);
+              else void setDone(pickedIds, false);
               setSelected(new Set());
             }}
             title={show === "open" ? "Mark them done without starting them" : "Back to the ideas to start"}
@@ -226,7 +248,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
                 message: "They go for good.",
                 confirm: "Delete",
                 onConfirm: async () => {
-                  await deleteIdeas([...selected]);
+                  await deleteIdeas(pickedIds);
                   setSelected(new Set());
                 },
               })

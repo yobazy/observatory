@@ -8,6 +8,7 @@ import type { N8nExecution, N8nWorkflow } from "../nebula/n8nTypes";
 import { editorUrl, failureLine, runLength, runLine, startWords, statusWord, toneOf, workflowUrl } from "../nebula/n8n";
 import { openOutside } from "../nebula/links";
 import { pendingRetry, pendingRun, shownOn, type PendingRun } from "../nebula/pendingRuns";
+import { failureOf } from "../nebula/pipelineFailures";
 import { forgetLate, retryRun, runNow, switchOn, usePipelineActions } from "../nebula/pipelineActions";
 
 const stop = (f: () => void) => (e: MouseEvent) => {
@@ -37,6 +38,10 @@ export function PipelineRow({
   const on = shownOn(w, thrown, now);
   const running = acts.asking.includes(`run:${w.id}`) || !!pendingRun(acts.pending, w.id);
   const blocked = acts.blocked[w.id];
+  // Why it's failing, said without opening it.
+  const failing = failureOf(w);
+  const failedRun = failing && w.executions.find((e) => e.id === failing.latestId);
+  const failure = failedRun ? failureLine(failedRun) : null;
   const late = acts.late.filter((p) => p.workflowId === w.id);
   return (
     <li className={`pipe-row${open ? " is-open" : ""}`}>
@@ -84,6 +89,11 @@ export function PipelineRow({
           {running ? "Running…" : "Run now"}
         </button>
       </div>
+      {!open && failure && (
+        <p className="pipe-note is-bad" title={failure}>
+          {failure}
+        </p>
+      )}
       {blocked && <p className="pipe-note">{blocked}</p>}
       {late.map((p) => (
         <LateNote key={`${p.kind}:${p.of ?? p.at}`} p={p} base={base} />

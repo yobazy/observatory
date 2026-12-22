@@ -312,7 +312,7 @@ export function summarize(
 export function money(n: number): string {
   if (n >= 100) return `$${Math.round(n).toLocaleString()}`;
   if (n >= 1) return `$${n.toFixed(2)}`;
-  if (n > 0) return `$${n.toFixed(2) === "0.00" ? "<0.01" : n.toFixed(2)}`;
+  if (n > 0) return n < 0.005 ? "<$0.01" : `$${n.toFixed(2)}`;
   return "$0";
 }
 

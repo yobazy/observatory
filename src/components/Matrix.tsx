@@ -58,7 +58,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
     () => motionNow({ agents, worktrees, projects: allProjects, prs, machineOf, prefs: { ideas, threadRice, projectReach, followUps, topLead } }, today),
     [agents, worktrees, allProjects, prs, machineOf, ideas, threadRice, projectReach, followUps, topLead, today],
   );
-  const fold = foldMotion(motion.items.filter((m) => inFocusRepo(m.project)));
+  const fold = foldMotion(motion.items.filter((m) => inFocusRepo(m.project)), 3);
   // What the list shows: rings and the cursor go over these.
   const moving = showAllMoving ? [...fold.shown, ...fold.folded] : fold.shown;
   const landed = motion.landed.filter((l) => inFocusRepo(l.idea.project));
@@ -162,7 +162,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onStart]);
 
-  const picked = ideas.filter((i) => ticked.has(i.id) && isOpen(i));
+  const picked = shown.filter((i) => ticked.has(i.id) && isOpen(i));
   const focusName = focus === undefined ? null : focus === UNSORTED ? "Unsorted" : projectOf(focus).name;
 
   return (
@@ -318,6 +318,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
                 showAll={showAllMoving}
                 onShowAll={setShowAllMoving}
                 focus={focus}
+                suggestsBelow={unscored.length > 0}
                 cursor={cursorEntry?.key ?? null}
                 onCursor={(key) => {
                   setCursor(key);

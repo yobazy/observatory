@@ -3770,6 +3770,18 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   flex-direction: column;
   gap: 16px;
 }
+/* A narrow window: the controls go under the title rather than over it. */
+@media (max-width: 1040px) {
+  :is(.usage, .matrix, .pipelines) > .usage-head {
+    height: auto;
+    padding-block: 5px;
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .usage-head > div:first-child {
+    min-width: min-content;
+  }
+}
 .usage-empty {
   color: var(--faint);
   padding: 24px;
@@ -4845,6 +4857,10 @@ td.task-last {
 .limit-used {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+.limit-used.is-near {
+  color: var(--st-waiting);
+  font-weight: 600;
 }
 .limit-when {
   font-variant-numeric: tabular-nums;
@@ -9715,7 +9731,7 @@ button.attempt-status:hover span:nth-child(2) {
   font-variant-numeric: tabular-nums;
 }
 .budget-bar.is-near .pbar-fill {
-  background: var(--st-running);
+  background: var(--amber);
 }
 .budget-bar.is-over .pbar-fill {
   background: var(--st-waiting);
@@ -9790,6 +9806,11 @@ button.attempt-status:hover span:nth-child(2) {
   background: var(--raised);
   text-align: left;
   color: var(--text);
+}
+.usage-quiet {
+  margin: 10px 0 0;
+  color: var(--faint);
+  font-size: 12px;
 }
 .usage-source:hover { border-color: var(--muted); }
 .usage-source.is-selected { border-color: var(--accent); }
@@ -11613,6 +11634,13 @@ button.board-main:hover .board-title {
 }
 .ideas-search {
   width: 180px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
 }
 /* ⌘I's quick idea (IdeaDialog.tsx) */
 .idea-dialog-row {
@@ -12992,6 +13020,9 @@ button.board-main:hover .board-title {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
+}
+/* On the parts, not the line: the pane's 80ch is measured in its own size. */
+.inbox-moving > :is(button, .inbox-moving-item) {
   font-size: 12.5px;
 }
 .inbox-moving-label {
@@ -13010,7 +13041,7 @@ button.board-main:hover .board-title {
   border-radius: 999px;
   background: var(--panel);
   color: var(--text);
-  font: inherit;
+  font-family: inherit;
   cursor: default;
 }
 .inbox-moving-what {
@@ -17505,6 +17536,13 @@ button.status-row:focus-visible {
 }
 
 /* The Metrics view (MetricsView.tsx), on the Usage view's cards and bars. */
+.metrics .usage-body {
+  transition: opacity var(--t-micro) var(--ease-smooth);
+}
+/* Another range's numbers, until the ones asked for are in. */
+.metrics .usage-body.is-counting {
+  opacity: 0.5;
+}
 .metrics-funnel + .metrics-funnel {
   margin-top: 14px;
 }
@@ -17518,6 +17556,9 @@ button.status-row:focus-visible {
 .metrics .task-table + .usage-empty,
 .metrics .usage-empty + .task-table {
   margin-top: 14px;
+}
+.metrics .task-table + .usage-note {
+  margin: 10px 0 0;
 }
 .metrics .usage-card .usage-empty {
   padding: 8px 0;

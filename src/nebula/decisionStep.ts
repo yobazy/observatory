@@ -16,10 +16,12 @@ export interface Step {
 
 /** The open card: `want`, the one you moved to, while it's in the list.
  *  Once it's gone (sent, put off), the one that took its place at `was`,
- *  or the last when it was the last. */
-export function stepIn(keys: readonly string[], want: string | null, was: number): Step {
+ *  or the last when it was the last. The first `open` cards aren't put off:
+ *  one of those takes its place while there is one, since a card put off
+ *  with Later only comes up again when you go to it. */
+export function stepIn(keys: readonly string[], want: string | null, was: number, open = keys.length): Step {
   const found = want === null ? -1 : keys.indexOf(want);
-  const at = found >= 0 ? found : keys.length ? Math.min(Math.max(was, 0), keys.length - 1) : -1;
+  const at = found >= 0 ? found : keys.length ? Math.min(Math.max(was, 0), (open || keys.length) - 1) : -1;
   return {
     key: at >= 0 ? keys[at] : null,
     at,
@@ -31,3 +33,7 @@ export function stepIn(keys: readonly string[], want: string | null, was: number
 
 /** "3 of 9". */
 export const stepLabel = (s: Step) => `${s.at + 1} of ${s.of}`;
+
+/** The header's count: "11 waiting on you · 3 in their terminal · 1 for later". */
+export const waitingLine = (all: number, terminal: number, later: number) =>
+  [`${all} waiting on you`, terminal && `${terminal} in ${terminal === 1 ? "its" : "their"} terminal`, later && `${later} for later`].filter(Boolean).join(" · ");

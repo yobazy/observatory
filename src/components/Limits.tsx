@@ -40,7 +40,7 @@ export function Limits() {
         {rows.map((r) => (
           <li key={`${r.label}:${r.at}`} title={new Date(r.at).toLocaleString()}>
             <span className="limit-name">{r.label}</span>
-            {r.usedPercent !== undefined && <span className="limit-used">{r.usedPercent}% used</span>}
+            {r.usedPercent !== undefined && <span className={`limit-used${r.usedPercent >= 80 ? " is-near" : ""}`}>{r.usedPercent}% used</span>}
             <span className="limit-when">{resetsIn(r.at, now)}</span>
           </li>
         ))}

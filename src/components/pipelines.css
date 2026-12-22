@@ -9,6 +9,9 @@
 .pipe-health.is-bad {
   color: var(--st-error);
 }
+.pipelines .usage-body {
+  container-type: inline-size;
+}
 .pipe-list {
   /* The rows' columns: chevron and name, On/Off, the runs' dots, the latest
      run, Run now. */
@@ -19,6 +22,12 @@
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--line);
+}
+/* A narrow page keeps every column, Run now too. */
+@container (max-width: 660px) {
+  .pipe-list {
+    --pipe-cols: minmax(0, 1fr) 34px 60px minmax(0, 1fr) auto;
+  }
 }
 .pipe-row {
   border-bottom: 1px solid var(--line);
@@ -69,6 +78,13 @@
   padding: 0 12px 8px 25px;
   color: var(--muted);
   font-size: 12px;
+}
+/* Why it's failing: a line, all of it on hover or in its runs. */
+.pipe-note.is-bad {
+  overflow: hidden;
+  color: var(--st-error);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .pipe-link {
   padding: 0;

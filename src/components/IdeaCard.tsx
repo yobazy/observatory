@@ -21,6 +21,7 @@ export function IdeaCard({
   selected,
   onSelect,
   onStart,
+  onDone,
   onFresh,
   onDelete,
   source,
@@ -36,6 +37,7 @@ export function IdeaCard({
   selected: boolean;
   onSelect: () => void;
   onStart: () => void;
+  onDone: () => void;
   /** A parked thread's: a new task from its brief. */
   onFresh: () => void;
   onDelete: () => void;
@@ -48,6 +50,12 @@ export function IdeaCard({
   const [tags, setTags] = useState((idea.tags ?? []).join(", "));
   const when = due(idea, today);
   const open = isOpen(idea);
+  // From the idea as it is now, not from an edit you cancelled.
+  const edit = () => {
+    setText(idea.text);
+    setTags((idea.tags ?? []).join(", "));
+    setEditing(true);
+  };
   const save = () => {
     void updateIdea(idea.id, { text: text.trim() || idea.text, tags: parseTags(tags) });
     setEditing(false);
@@ -93,7 +101,6 @@ export function IdeaCard({
               if (e.key === "Enter" && e.metaKey) save();
               if (e.key === "Escape") {
                 e.stopPropagation();
-                setText(idea.text);
                 setEditing(false);
               }
             }}
@@ -112,7 +119,7 @@ export function IdeaCard({
           </div>
         </div>
       ) : (
-        <button className="idea-text" onClick={() => setEditing(true)} title="Edit it: its words and tags">
+        <button className="idea-text" onClick={edit} title="Edit it: its words and tags">
           {idea.text}
         </button>
       )}
@@ -120,6 +127,7 @@ export function IdeaCard({
       <div className="idea-meta">
         {idea.deadline || dating ? (
           <label className={`idea-due${when ? ` is-${when}` : ""}`} title="When it should be done by. Clear the date to have none.">
+            {idea.deadline && open && <span>{dueLabel(idea.deadline, today)}</span>}
             <input
               type="date"
               value={idea.deadline ?? ""}
@@ -128,7 +136,6 @@ export function IdeaCard({
               onBlur={() => setDating(false)}
               aria-label="Deadline"
             />
-            {idea.deadline && open && <span>{dueLabel(idea.deadline, today)}</span>}
           </label>
         ) : null}
         {(idea.tags ?? []).map((t) => (
@@ -195,8 +202,8 @@ export function IdeaCard({
                 Start
               </button>
             )}
-            <button className="btn btn-sm" onClick={() => void setDone([idea.id], true)} title="Done, without starting it">
-              ✓ Done
+            <button className="icon-btn" onClick={onDone} aria-label="Mark done" title="Done, without starting it">
+              ✓
             </button>
           </>
         ) : (

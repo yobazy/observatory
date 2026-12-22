@@ -32,6 +32,14 @@ test('the steps follow the order the list shows, not the order the cards came in
   assert.deepEqual(at(['b', 'c', 'a'], 'a', 0), { label: '3 of 3', key: 'a', prev: 'c', next: null });
 });
 
+test('sending the last open card goes to another open one, not to one put off with Later', () => {
+  // a and b are open, z is put off; c went from after b.
+  assert.equal(stepIn(['a', 'b', 'z'], 'c', 2, 2).key, 'b');
+  // Going to the one put off still opens it, and so does having nothing else.
+  assert.equal(stepIn(['a', 'b', 'z'], 'z', 1, 2).key, 'z');
+  assert.equal(stepIn(['z'], 'c', 2, 0).key, 'z');
+});
+
 test('an empty list has no open card and nowhere to step', () => {
   assert.deepEqual(stepIn([], 'a', 3), { key: null, at: -1, of: 0, prev: null, next: null });
 });

@@ -343,9 +343,13 @@
 .idea-actions-gap {
   flex: 1;
 }
+/* A parked thread's two ways back, Resume and Start fresh, take a second line. */
+.idea-actions:has(.btn + .btn) {
+  flex-wrap: wrap;
+}
 .idea-project {
-  min-width: 5em;
-  max-width: 9em;
+  flex: 0 1 7em;
+  min-width: 0;
   padding: 0 2px;
   border: 0;
   background: none;
@@ -358,10 +362,12 @@
 }
 /* What a card hasn't been given yet, the project picker its section already
    says, and its buttons wait for the pointer or the keyboard: at rest a card
-   reads as its words, its color and its marks. */
+   reads as its words, its color and its marks. A deadline's date too: "2 days
+   late" says it. */
 @media (hover: hover) {
   .idea-card:not(:hover, :focus-within, .is-selected) .idea-prio:not(.is-high, .is-medium, .is-low),
   .ideas-wall:not(.is-picking) .idea-card:not(:hover, :focus-within) .idea-card-top > input[type="checkbox"],
+  .idea-card:not(:hover, :focus-within) .idea-due > span + input,
   .idea-card:not(:hover, :focus-within) .idea-actions {
     visibility: hidden;
   }

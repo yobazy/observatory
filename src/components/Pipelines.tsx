@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { openSettings, setState, useAppState } from "../nebula/store";
 import { firstInstance, refreshN8n, useN8n, useN8nWatch } from "../nebula/n8nLoad";
 import { healthLine, hostOf } from "../nebula/n8n";
+import { failureOf } from "../nebula/pipelineFailures";
 import { openOutside } from "../nebula/links";
 import { clock24 } from "../nebula/quietStrip";
 import { Empty } from "./Marks";
@@ -38,7 +39,10 @@ export function PipelinesView() {
   const snap = inst ? (n8n.snapshots[inst.id] ?? null) : null;
   const [open, setOpen] = useState<Set<string>>(new Set());
   const workflows = snap?.workflows ?? [];
-  const failing = workflows.filter((w) => ["error", "crashed"].includes(w.executions[0]?.status ?? "")).length;
+  // Failing as the Inbox counts it: the last finished run failed, even while a
+  // new one is under way. Those first, since they're what wants you.
+  const bad = workflows.filter((w) => failureOf(w));
+  const rows = [...bad, ...workflows.filter((w) => !bad.includes(w))];
   const toggle = (id: string) =>
     setOpen((o) => {
       const n = new Set(o);
@@ -57,13 +61,11 @@ export function PipelinesView() {
           <p className="usage-sub">
             {inst ? (
               <>
-                <span className="pipe-host">{hostOf(inst.baseUrl)}</span>
-                {" · "}
+                {bad.length > 0 && <span className="pipe-health is-bad">{bad.length} failing · </span>}
+                {snap?.readAt != null && `${workflows.length} ${workflows.length === 1 ? "workflow" : "workflows"} · `}
                 <span className={`pipe-health ${tone}`} role="status">
                   {healthLine(snap, now, H24)}
                 </span>
-                {snap?.readAt != null ? ` · ${workflows.length} ${workflows.length === 1 ? "workflow" : "workflows"}` : ""}
-                {failing ? ` · ${failing} failing` : ""}
               </>
             ) : (
               "n8n's workflows and their runs"
@@ -109,7 +111,7 @@ export function PipelinesView() {
         )}
         {workflows.length > 0 && snap && (
           <ul className="pipe-list" aria-label="Workflows">
-            {workflows.map((w) => (
+            {rows.map((w) => (
               <PipelineRow key={w.id} base={snap.baseUrl} w={w} open={open.has(w.id)} onToggle={() => toggle(w.id)} now={now} h24={H24} />
             ))}
           </ul>

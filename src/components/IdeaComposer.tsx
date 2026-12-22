@@ -1,40 +1,50 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PRIORITIES, PRIORITY_LABEL, type Idea, type Priority } from "../nebula/ideaList";
 import { addIdea } from "../nebula/ideas";
 import { sparks, type Spark } from "../nebula/ideaSparks";
+import { useKept } from "./useKept";
 
 type ProjectLite = { id: string; name: string; repo_path: string };
 
 /** The big box at the top of Ideas for writing one down, with a few
  *  questions under it to start from: pick one and it sits over the box,
  *  and what you write goes under its project. Return saves; ⇧Return is a
- *  new line. */
+ *  new line. What's half written waits while you look at something else. */
 export function IdeaComposer({
   ideas,
   projects,
   focus,
   hueFor,
+  onAdded,
 }: {
   ideas: Idea[];
   projects: ProjectLite[];
   /** The project in view: a repo path, null for Unsorted, undefined for all. */
   focus: string | null | undefined;
   hueFor: (repo: string | null) => number | null;
+  onAdded: (idea: Idea) => void;
 }) {
-  const [text, setText] = useState("");
-  const [project, setProject] = useState<string>(focus ?? "");
-  const [priority, setPriority] = useState<Priority | "">("");
-  const [deadline, setDeadline] = useState("");
+  const [text, setText] = useKept("ideas.text", "");
+  const [project, setProject] = useKept<string>("ideas.project", focus ?? "");
+  const [priority, setPriority] = useKept<Priority | "">("ideas.priority", "");
+  const [deadline, setDeadline] = useKept("ideas.deadline", "");
   const [spark, setSpark] = useState<Spark | null>(null);
   const [round, setRound] = useState(0);
   const box = useRef<HTMLTextAreaElement>(null);
   const offered = useMemo(() => sparks(ideas, projects, round, 3, focus), [ideas, projects, round, focus]);
   const hue = hueFor(project || null);
 
+  // Looking at one project's ideas, a new one is for it, unless one is half written.
+  useEffect(() => {
+    if (focus !== undefined && !text.trim()) setProject(focus ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
+
   const add = async () => {
     if (!text.trim()) return;
     const made = await addIdea(text, project || null, { kind: "ideas" }, { priority: priority || null, deadline: deadline || null });
     if (!made) return;
+    onAdded(made);
     setText("");
     setDeadline("");
     setPriority("");

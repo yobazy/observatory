@@ -246,11 +246,11 @@
   border: 1.5px dashed var(--muted);
   background: color-mix(in srgb, var(--muted) 28%, var(--night));
 }
-/* A row's four scores wait for the pointer; its score chip says the sum.
-   Hidden in place, so the row doesn't move when they show. */
+/* A row's score chip says the sum of its four fields, and its hover how;
+   clicking the row shows them. A phone has no hover, so they show there. */
 @media (hover: hover) {
-  .mx-row:not(:hover, :focus-within, .is-cursor) .rice-sum {
-    visibility: hidden;
+  .mx-row .rice-sum {
+    display: none;
   }
 }
 
