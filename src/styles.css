@@ -9828,6 +9828,7 @@ button.attempt-status:hover span:nth-child(2) {
   flex-direction: row;
 }
 .column-terminal.has-preview-beside > .pane,
+.column-terminal.has-preview-beside > .chat,
 .column-terminal.has-preview-beside > .grid-view {
   flex: 1 1 50%;
   min-width: 0;
@@ -13999,6 +14000,8 @@ button.care-mark.is-inherited {
 
 .chat {
   display: grid;
+  /* No wider than its pane, however long a line in it is. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   flex: 1;
   min-width: 0;
