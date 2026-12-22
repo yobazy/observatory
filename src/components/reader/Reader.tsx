@@ -418,7 +418,7 @@ export function Reader({
       <Actions.Provider value={actions}>
         <div
           ref={readerEl}
-          className={`reader${prefs.readerText ? ` is-text-${prefs.readerText}` : ""}${prefs.readerWidth === "wide" ? " is-wide" : ""}${bubbles ? " is-bubbles" : ""}`}
+          className={`reader${prefs.readerText ? ` is-text-${prefs.readerText}` : ""}${prefs.readerWidth === "wide" ? " is-wide" : ""}${bubbles ? " is-bubbles" : ""}${finding ? " is-finding" : ""}`}
           style={bubbles ? ({ "--rd-hue": hue, ...arrivalMotion(still) } as CSSProperties) : undefined}
         >
           {/* Out of reach under a subagent's sheet, still in view. */}

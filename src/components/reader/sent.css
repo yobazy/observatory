@@ -73,3 +73,44 @@
   text-align: left;
   user-select: text;
 }
+/* Long words of yours (LongWords): their first nine lines, the last fading
+   out, over a quiet line that opens them. Find shows all of every message,
+   so a match is never under the fade. Nothing animates: the rows under it
+   glide to their places as they do for any change (useGlide). */
+.rd-long {
+  max-height: 13.5em;
+  max-height: 9lh;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 2.5lh), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 2.5lh), transparent);
+}
+.rd-long.is-open,
+.reader.is-finding .rd-long {
+  max-height: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.rd-long-more {
+  display: block;
+  margin: 6px 0 0 -6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: color-mix(in srgb, var(--text) 62%, transparent);
+  font: 500 12.5px/1.5 var(--ui);
+  white-space: normal;
+  user-select: none;
+  cursor: pointer;
+  transition: color var(--t-micro) var(--ease-smooth);
+}
+.rd-long-more:hover,
+.rd-long-more:focus-visible {
+  color: var(--text);
+}
+.rd-long-more:active {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.reader.is-finding .rd-long-more {
+  display: none;
+}
