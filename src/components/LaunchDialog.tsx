@@ -178,21 +178,23 @@ export function LaunchDialog({
     taskBox.current?.focus();
   }, [initialWorktree]);
 
-  // Again once the machine's own agents are read: the last task may have used one.
   // The project now, which quick capture's picker may have changed meanwhile.
   useEffect(() => {
     if (loaded) openOn(now.current, runSettings);
-  }, [loaded, there]);
+  }, [loaded]);
+  // Once the machine's own agents are read, the agent alone, which may be one
+  // of them; where it starts stays as it is by now.
+  useEffect(() => void (loaded && openOn(now.current, runSettings, true)), [there]);
 
   /** Start where the project's last task did (taskDefaults.ts): its agent,
    *  and a new worktree or not. A duplicate keeps its agent, and a task
    *  opened from a checkout stays in it. */
-  function openOn(p: typeof project, s: Settings) {
+  function openOn(p: typeof project, s: Settings, kindOnly = false) {
     const last = p ? lastUsed(repoKey(p.repo_path)) : null;
     const opens = seed?.kind ?? openingKind(last, enabledKinds(s), defaultKind(s));
     // What's been picked in the box already stays picked.
     if (!hand.current.kind) (setKind(opens), whereRaw !== FAN_OUT && setKinds([opens]));
-    if (!initialWorktree && !hand.current.where) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
+    if (!kindOnly && !initialWorktree && !hand.current.where) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
   }
 
   /** Started: the project's next task opens on what was picked for this one. */
