@@ -192,7 +192,7 @@
 /* What you asked and what came back, over the box. */
 .cpet-talks {
   flex: none;
-  max-height: 240px;
+  max-height: 300px;
   overflow-y: auto;
   border-top: 1px solid var(--line);
 }
@@ -221,10 +221,16 @@
   flex: none;
   font-size: 12px;
 }
-.cpet-answer {
+.cpet-talk .cpet-answer,
+.cpet-talk .cpet-answer .md {
   margin-top: 4px;
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.5;
+}
+.cpet-choices p {
+  flex: 1 0 100%;
+  margin: 0;
+  font-weight: 600;
 }
 .cpet-wait {
   margin: 4px 0 0;

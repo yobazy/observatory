@@ -15,6 +15,12 @@ export function PetTalk({ asked, name, onAnswer, onOpen, onDrop }: { asked: Aske
   const machine = machineOf[asked.agentId];
   const card = useMemo(() => (asked.answer ? readCard(asked.answer) : null), [asked.answer]);
   const choices = card?.asks.filter((a) => a.options.length) ?? [];
+  // The decisions are drawn as buttons, so their list isn't said twice.
+  const words = useMemo(() => {
+    const text = withoutClose(asked.answer ?? "");
+    return choices.length ? text.split(/^\s*(?:#+\s*)?\**Needs you\**:?\s*$/im)[0].trim() || text : text;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked.answer, choices.length]);
   const held = machine && hubs[machine]?.state !== "connected" ? `${machine} can't be reached. The answer shows here when it's back.` : null;
   const wait = !agent || agent.archived
     ? `${name} stopped before it answered.`
@@ -36,10 +42,10 @@ export function PetTalk({ asked, name, onAnswer, onOpen, onDrop }: { asked: Aske
           ×
         </button>
       </header>
-      {asked.answer ? <Md text={withoutClose(asked.answer)} className="chat-md cpet-answer" /> : <p className="cpet-wait" role="status">{wait}</p>}
+      {asked.answer ? <Md text={words} className="chat-md cpet-answer" /> : <p className="cpet-wait" role="status">{wait}</p>}
       {choices.map((a) => (
         <div key={a.n} className="cpet-choices" role="group" aria-label={a.text}>
-          {choices.length > 1 && <span>{a.n}.</span>}
+          <p>{a.text}</p>
           {a.options.map((o) => (
             <button key={o.letter} type="button" className="btn btn-sm" title={`Answer ${a.n} ${o.letter}`} onClick={() => onAnswer(`${a.n} ${o.letter}`)}>
               {o.letter} {o.label}
