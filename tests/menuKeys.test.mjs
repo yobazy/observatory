@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { edge, headingInto, keyPick, menuTop, recall, step, typeAhead, typedKey } from '../src/nebula/menuKeys.ts';
+import { edge, headingInto, keyPick, menuTop, PICK_WAIT_MS, recall, step, subStart, subTop, TYPE_GAP_MS, typeAhead, typedKey } from '../src/nebula/menuKeys.ts';
 
 const items = [
   { label: 'Open' },
@@ -95,11 +95,81 @@ test("a row's own letter picks its item at once, unless the item can't be picked
   assert.equal(keyPick(list, 'r'), -1);
 });
 
-test("a letter on its own picks the item that shows it, but inside a word it's just a letter", () => {
-  const list = [{ label: 'Mark active', keys: 'A' }, { label: 'Flag for follow-up', keys: 'F' }, { label: 'Label' }, { label: 'Agent' }, { label: 'Archive' }];
-  assert.deepEqual(typedKey(list, 0, null, 'a', 1000), { pick: 0 });
-  const l = typedKey(list, 0, null, 'l', 1000);
-  assert.deepEqual(l, { hover: 2, typed: { text: 'l', at: 1000 } });
-  assert.deepEqual(typedKey(list, l.hover, l.typed, 'a', 1300), { hover: 2, typed: { text: 'la', at: 1300 } }, '"la" stays on Label and marks nothing');
-  assert.deepEqual(typedKey(list, l.hover, l.typed, 'a', 1000 + 701), { pick: 0 }, 'after a pause it is a letter on its own again');
+// A thread's menu, as far as typing goes: A and F are shortcuts, and Agent
+// and Archive start with one of them.
+const thread = [
+  { label: 'Send a prompt…' },
+  { label: 'Mark active', keys: 'A' },
+  { label: 'Flag for follow-up', keys: 'F' },
+  { label: 'Label' },
+  { label: 'Agent' },
+  { label: 'Archive' },
+  { label: 'Delete…', destructive: true },
+];
+
+test("a shortcut's letter picks its item at once when nothing else starts with it", () => {
+  assert.deepEqual(typedKey(thread, 0, null, 'f', 1000), { pick: 2 });
+  assert.deepEqual(typedKey(thread, 0, null, 'F', 1000), { pick: 2 });
+});
+
+test('a shortcut that other items start with lights its item and waits for the pause: the pick is the caller\'s, after it', () => {
+  assert.deepEqual(typedKey(thread, 0, null, 'a', 1000), { hover: 1, typed: { text: 'a', at: 1000 }, wait: true });
+});
+
+test('typed on within the pause, the shortcut letter was the start of a word: "ag" is Agent, "ar" is Archive, and nothing is picked', () => {
+  const a = typedKey(thread, 0, null, 'a', 1000);
+  assert.deepEqual(typedKey(thread, a.hover, a.typed, 'g', 1300), { hover: 4, typed: { text: 'ag', at: 1300 } });
+  assert.deepEqual(typedKey(thread, a.hover, a.typed, 'r', 1300), { hover: 5, typed: { text: 'ar', at: 1300 } });
+});
+
+test('the shortcut letter again steps through the items that start with it, picking none', () => {
+  let t = typedKey(thread, 0, null, 'a', 1000);
+  t = typedKey(thread, t.hover, t.typed, 'a', 1200);
+  assert.deepEqual(t, { hover: 4, typed: { text: 'aa', at: 1200 } }, 'Agent');
+  t = typedKey(thread, t.hover, t.typed, 'a', 1400);
+  assert.deepEqual(t, { hover: 5, typed: { text: 'aaa', at: 1400 } }, 'Archive');
+  t = typedKey(thread, t.hover, t.typed, 'a', 1600);
+  assert.deepEqual(t, { hover: 4, typed: { text: 'aaaa', at: 1600 } }, 'round to Agent, not to the shortcut');
+});
+
+test("inside a word a shortcut's letter is just a letter, and after a pause it is a shortcut again", () => {
+  const l = typedKey(thread, 0, null, 'l', 1000);
+  assert.deepEqual(l, { hover: 3, typed: { text: 'l', at: 1000 } });
+  assert.deepEqual(typedKey(thread, l.hover, l.typed, 'a', 1300), { hover: 3, typed: { text: 'la', at: 1300 } }, '"la" stays on Label and marks nothing');
+  assert.deepEqual(typedKey(thread, l.hover, l.typed, 'f', 1300), { hover: 3, typed: { text: 'lf', at: 1300 } }, 'F inside a word flags nothing');
+  assert.deepEqual(typedKey(thread, l.hover, l.typed, 'a', 1000 + 701), { hover: 1, typed: { text: 'a', at: 1701 }, wait: true });
+});
+
+test('typing never picks an item that deletes: its letter only moves the highlight to it, even shown as its shortcut', () => {
+  assert.deepEqual(typedKey(thread, 0, null, 'd', 1000), { hover: 6, typed: { text: 'd', at: 1000 } });
+  const keyed = [{ label: 'Open' }, { label: 'Delete…', destructive: true, keys: 'D' }, { label: 'Remove worktree', destructive: true, keys: 'X' }];
+  assert.equal(keyPick(keyed, 'd'), -1);
+  assert.deepEqual(typedKey(keyed, 0, null, 'd', 1000), { hover: 1, typed: { text: 'd', at: 1000 } });
+  assert.deepEqual(typedKey(keyed, 0, null, 'x', 1000), { hover: 0, typed: { text: 'x', at: 1000 } }, 'no label starts with x: nothing moves, nothing is picked');
+});
+
+test('a shortcut whose item cannot be picked is a plain letter', () => {
+  const list = [{ label: 'Mark active', keys: 'A', disabled: 'archived' }, { label: 'Agent' }];
+  assert.deepEqual(typedKey(list, 0, null, 'a', 1000), { hover: 1, typed: { text: 'a', at: 1000 } });
+});
+
+test('a submenu opened from the keyboard starts on the ticked choice, else on the first item that can be picked', () => {
+  const label = [{ label: 'Color…' }, { label: 'Tags…' }, { label: 'No priority', checked: false, radio: true }, { label: 'High priority', checked: true, radio: true }];
+  assert.equal(subStart(label), 3);
+  assert.equal(subStart([{ label: 'Restart', disabled: 'busy' }, { label: 'Continue…' }]), 1);
+  assert.equal(subStart([{ label: 'Wrap lines', checked: true }, { label: 'Other' }]), 0, 'a ticked checkbox is not a choice of several');
+  assert.equal(subStart([{ label: 'A' }, { label: 'B', checked: true, radio: true, disabled: 'no' }]), 0);
+});
+
+test('a submenu sits level with its item, moves up where the window ends, and never starts above the window', () => {
+  assert.equal(subTop(200, 5, 150, 100, 800), 195, 'room below: level with the item, less its own rim');
+  assert.equal(subTop(300, 5, 250, 300, 800), 242, 'its bottom at the window margin: 300 + 242 + 250 = 792');
+  assert.equal(subTop(300, 5, 784, 8, 800), 0, 'as tall as the window allows: from the margin, where the menu starts');
+  assert.equal(subTop(10, 5, 784, 200, 800), -192, 'with the menu lower down, up to the margin and no further');
+  assert.equal(subTop(-300, 5, 150, 8, 800), 0, 'its item scrolled away above the menu: at the margin, not off the window');
+});
+
+test("a shortcut letter that other items start with waits 400 ms for a second letter, less than the gap that still spells a word", () => {
+  assert.equal(PICK_WAIT_MS, 400);
+  assert.ok(PICK_WAIT_MS < TYPE_GAP_MS);
 });
