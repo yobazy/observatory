@@ -2649,6 +2649,9 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   flex-wrap: wrap;
 }
 .moment-head {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
   display: flex;
   align-items: center;
   gap: 12px;
