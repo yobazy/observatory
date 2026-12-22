@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { readCard, type turnsOf } from "../../nebula/replycard";
 import { withoutAdded } from "../../nebula/addedLines";
 import { plainPreview } from "../../nebula/readerTurns";
+import { railTicks } from "../../nebula/railTicks";
 import type { Entry } from "../../nebula/transcript";
 
 /** What the rail's card says of the turn at prompt `n`: its prompt and its
@@ -24,7 +25,9 @@ export function previewOf(entries: Entry[], n: number) {
 /** The thread's turns as ticks down the side: the one you're reading is
  *  lit, each is colored by how its last reply ended, and hovering or
  *  focusing one shows its prompt (two lines) and reply (three) in a card
- *  beside it. A click goes to it.
+ *  beside it. A click goes to it. A thread with more turns than fit shows
+ *  some of them, spread from first to last (railTicks.ts); ⌘↑ and ⌘↓ reach
+ *  the ones between.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/viewport/rail/NativeChatMessageRail.tsx */
 export function TurnRail({
@@ -53,10 +56,11 @@ export function TurnRail({
   };
   useEffect(() => () => window.clearTimeout(leaving.current), []);
   const said = card ? preview(card.n) : null;
+  const ticks = railTicks(turns.length, active === null ? null : turns.findIndex((x) => x.n === active));
   return (
     <>
       <nav ref={rail} className={`rd-rail${card ? " is-open" : ""}`} aria-label="Your messages" onPointerLeave={hide}>
-        {turns.map((x, i) => (
+        {ticks.map((i) => ({ x: turns[i], i })).map(({ x, i }) => (
           <button
             key={x.n}
             className={`rd-rail-tick${x.tone ? ` is-${x.tone}` : ""}${x.n === (card?.n ?? active) ? " is-lit" : ""}`}
