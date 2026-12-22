@@ -42,6 +42,11 @@ function eventOf(line: string): EventLine | null {
   return { kind, ...(m[2] ? { pr: Number(m[2]) } : {}), about: m[3], branch: m[4], agent: m[5], need: m[6] ?? "" };
 }
 
+/** What a thread's line says after its thread, so that it can't be read as
+ *  a turn said together with a PR ("…: and finished: …", which only this
+ *  file writes): a summary that happens to open that way gets a capital. */
+export const ownWords = (need: string) => need.replace(/\s+/g, " ").trim().replace(/^and (?=(?:finished|needs you|safe to close)(?::|$))/, "And ");
+
 const write = (kind: string, pr: number | undefined, about: string, need: string) =>
   `${PREFIX}${kind}${pr === undefined ? "" : ` #${pr}`}: ${about}${need ? `: ${need}` : ""}`;
 
