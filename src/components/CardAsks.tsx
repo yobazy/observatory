@@ -49,6 +49,7 @@ export function AskRow({
   pick,
   onPick,
   onConfirm,
+  onChange,
   bare = false,
   roving = true,
   from,
@@ -61,6 +62,8 @@ export function AskRow({
   pick: string;
   onPick: (n: number, letter: string) => void;
   onConfirm?: () => void;
+  /** Answered already: take it up again. */
+  onChange?: () => void;
   /** Its question is shown by the caller, which has the keys too (a lead's
    *  desk): only its options. */
   bare?: boolean;
@@ -207,6 +210,11 @@ export function AskRow({
             );
           })}
         </div>
+      )}
+      {!live && onChange && (
+        <button type="button" className="link-btn rd-change" onClick={onChange}>
+          Change
+        </button>
       )}
       {a.options.length > 0 && (live || written || declined) && (
         <span className="rd-opts">

@@ -22,6 +22,8 @@ export type ReplyBits = {
   picks: Record<number, string>;
   /** Those of a live card you've answered already. */
   answered?: Record<number, string>;
+  /** Take an answer that went up again. */
+  onChange?: (n: number) => void;
   /** Nothing of it waits on you any more: answered, asked again or put away. */
   settled?: boolean;
   onPick: (n: number, letter: string) => void;

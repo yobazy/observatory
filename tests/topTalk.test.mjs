@@ -97,15 +97,17 @@ test('answers as they are dictated close the decision, and words that only look 
   assert.deepEqual(Object.keys(both), ['1', '2']);
   for (const text of ['1 a. 2 a.', 'ok 1 A, 2 A', 'one a and two a', '1. A\n2. A']) assert.deepEqual(said(text), both, text);
   for (const text of ['1 A but only the EU', "1 a and tell me when it's done", '1. A', 'yes, 1 A']) assert.deepEqual(said(text), { 1: 'A' }, text);
-  for (const text of ['1 a day is fine', '3D printing', 'A new one', '1 Z but later']) assert.deepEqual(said(text), {}, text);
+  for (const text of ['1 A sounds risky, why?', '2 B means it merges without me?', "1 A isn't clear to me", '1 A or B, what do you think', '1 A no wait 1 B', '1 A and B', '1 a day is fine', '3D printing', 'A new one', '1 Z but later']) assert.deepEqual(said(text), {}, text);
   const single = 'Hi.\n\n**Needs you**\n1. Ship?  A Yes · B No';
   for (const text of ['A', 'a.', 'ok, a', 'option A', 'A, but tomorrow']) assert.deepEqual(said(text, single), { 1: 'A' }, text);
-  assert.deepEqual(said('A new branch please', single), {});
+  for (const text of ['go with B', 'B sounds good', 'B. Thanks']) assert.deepEqual(said(text, single), { 1: 'B' }, text);
+  for (const text of ['A and B', "A, B, what's the difference?", 'B - what does that cost?', 'A new branch please', 'I think so', "A isn't clear"]) assert.deepEqual(said(text, single), {}, text);
+  for (const text of ['1 is A, 2 is A', 'go with 1 A and 2 A', 'number one A, number two A', "Let's do 1 A, 2 A", 'A for both']) assert.deepEqual(said(text), both, text);
   assert.deepEqual(said('a bit later', single), {});
 });
 
 test('an answer to a list the lead gave since stays off the older card', () => {
-  for (const offer of ['Which one?\n\nA) Monthly\nB) Yearly', 'Say (A) monthly or (B) yearly.', '1. Monthly or yearly: A monthly, B yearly']) {
+  for (const offer of ['1. Which one?\n\nA) Monthly\nB) Yearly', '1. Say (A) monthly or (B) yearly.', '1. Monthly or yearly: A monthly, B yearly']) {
     const e = log(['claude', ASK], ['you', 'what about billing?'], ['claude', offer], ['you', '1 B']);
     assert.equal(openDecisions(e, -1).length, 1, offer);
     assert.equal(answersGiven(e)[0]?.[1], undefined, offer);
@@ -125,4 +127,13 @@ test('a queued answer names its card, reads short, and comes apart again to be c
   assert.deepEqual(takeLines(`only EU\n${line}`, new Map([[quote, 0]])), { back: { 0: { 1: 'A', 2: 'decline' } }, rest: 'only EU' });
   assert.equal(takeLines(line, new Map()).rest, line);
   assert.equal(openCount(withSends(e, [line], NOW * 1), none, NOW), 0);
+});
+
+test('an answer after a question still closes the card, and can be changed', () => {
+  for (const between of ['It works in steps:\n1. Build it\n2. Ship it', 'A) is quicker, B) is safer.']) {
+    const e = log(['claude', ASK], ['you', 'how?'], ['claude', between], ['you', '1 A, 2 B']);
+    assert.deepEqual(openDecisions(e, -1), [], between);
+  }
+  const e = log(['claude', ASK], ['you', 'how?'], ['claude', 'Like so.'], ['you', '1 A but only the EU'], ['claude', 'Ok.'], ['you', 'actually 1 B']);
+  assert.equal(answersGiven(e)[0][1], 'B');
 });

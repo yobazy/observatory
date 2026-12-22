@@ -33,6 +33,10 @@ export function quoteOf(entries: Lines, n: number): string | null {
 const LETTERED = /(?:^|[\s(*])\(?A[).:]?\**\s+\S[\s\S]*?(?:^|[\s(*·|/,])\(?B[).:]?\**\s+\S|^\s*(?:[-*]\s+)?\(?a[).]\s/m;
 const NUMBERED = /^\s*(?:\*\*)?\d+[.)]\s/m;
 
+/** Whether `said`, answers to a card further up, could be meant for what this
+ *  reply offers: "1 B" for its own numbered letters, "B" for any letters. */
+export const offersOwn = (text: string, said: string) => LETTERED.test(text) && (NUMBERED.test(text) || !/\b(?:\d|one|two|three|four|five|six)\b/i.test(said));
+
 /** What you answered each reply's decisions with, by its entry. A message
  *  after some other one answers too, when the card has what it picks and no
  *  reply since your last one lists something newer to answer; "About your
@@ -43,19 +47,15 @@ export function answersGiven(entries: Lines): Record<number, Record<number, stri
   const asked = new Map<number, Ask[]>();
   let card: { n: number; asks: Ask[]; heard: boolean } | null = null;
   // What's been listed since you last spoke, after the card.
-  let lettered = false;
-  let numbered = false;
+  let since = "";
   for (const e of entries) {
     if (e.kind === "claude") {
       const { asks } = readCard(e.text);
       asked.set(e.n, asks);
       if (asks.length && (asks.some((a) => a.options.length) || !card)) {
         card = { n: e.n, asks, heard: false };
-        lettered = numbered = false;
-      } else {
-        lettered ||= LETTERED.test(e.text);
-        numbered ||= NUMBERED.test(e.text);
-      }
+        since = "";
+      } else since += `\n${e.text}`;
     } else if (e.kind === "you") {
       for (const m of e.text.matchAll(ABOUT)) {
         const n = quoted.get(m[1]);
@@ -65,14 +65,14 @@ export function answersGiven(entries: Lines): Record<number, Record<number, stri
       const own = e.text.replace(ABOUT, "").trim();
       const { asks, heard } = card;
       // A message pointing at a reply says which first, then the answers.
-      const said = answersTo(heard ? [] : asks, own);
+      const said = answersTo(asks, own);
       const got = Object.keys(said).length ? said : answersSaid(own.split(/\n\s*\n/).slice(1).join("\n\n"));
       const offers = (n: string, l: string) => asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l));
-      const its = Object.entries(got).filter(([n, l]) => (offers(n, l) ? !lettered && !(heard && numbered) : !heard && !lettered && !numbered));
+      const its = Object.entries(got).filter(([n, l]) => (offers(n, l) ? !offersOwn(since, own) : !heard && !LETTERED.test(since) && !NUMBERED.test(since)));
       // Late, it's an answer only when all of it fits.
       if (its.length && (!heard || its.length === Object.keys(got).length)) out[card.n] = { ...out[card.n], ...Object.fromEntries(its) };
       card.heard = true;
-      lettered = numbered = false;
+      since = "";
     }
   }
   return out;

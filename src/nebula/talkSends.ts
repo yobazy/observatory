@@ -18,6 +18,9 @@ export function setSends(thread: string, next: (was: readonly OnItsWay[]) => rea
   listeners.forEach((l) => l());
 }
 
+/** What's on its way to a thread now. */
+export const sendsNow = (thread: string): readonly OnItsWay[] => all.get(thread) ?? NONE;
+
 const watch = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 
 /** `resting`: its thread is at its prompt with nothing queued, so what it
