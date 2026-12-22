@@ -29,7 +29,7 @@ export function Previews() {
             Open previews
           </span>
           <span className="setting-hint">
-            Auto opens desktop images beside the thread and other previews over it.
+            Auto opens desktop images beside the thread and other previews over it. A picture in a reply enlarges where it is.
           </span>
         </div>
         <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="preview-place-label">
