@@ -11,6 +11,8 @@ import { windowText } from "./momentText.ts";
 import { MOMENTS_LANE } from "./newTask.ts";
 import { clip, recentEvents, type UseEvent } from "./uselog.ts";
 import { shownMode } from "./pane.ts";
+import type { Picked } from "./startModel.ts";
+import type { AgentKind } from "./types";
 import type { Transcript } from "./transcript.ts";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 import { boxOf, type Shape } from "./markup.ts";
@@ -285,11 +287,15 @@ export interface MomentRun {
   projectId: string;
 }
 
+/** The agent picked for a moment's task, and its model and effort. Unset,
+ *  Settings' as the task starts. */
+export type MomentAgent = Picked & { kind: AgentKind };
+
 /** Queue a task on the moment just saved, in `projectId`'s main checkout
  *  (or on `run`'s machine, with the moment copied there), without leaving
  *  what you're looking at. It goes through Dispatch's line like any other
  *  task, so marking a lot doesn't start them all at once (MOMENTS_CAP). */
-export async function taskMoment(projectId: string, note: string, marks?: MomentMarks, run?: MomentRun) {
+export async function taskMoment(projectId: string, note: string, marks?: MomentMarks, run?: MomentRun, on?: MomentAgent) {
   const m = mark;
   if (m.kind !== "saved") return;
   setMark({ kind: "idle" });
@@ -316,7 +322,8 @@ export async function taskMoment(projectId: string, note: string, marks?: Moment
     const { allCards } = await import("./cards.ts");
     const { kickBatches } = await import("./batchRunner.ts");
     const text = momentPrompt(dir, note, drew(marks), machine, !m.noScreenshot);
-    queueNewTask({ text, projectId: runId, worktreeId: main.id, lane: MOMENTS_LANE }, allCards());
+    const { kind, ...launch } = on ?? {};
+    queueNewTask({ text, projectId: runId, worktreeId: main.id, lane: MOMENTS_LANE, ...(kind && { kind, launch }) }, allCards());
     // Its own "Started" notice follows as soon as a slot is free.
     flash(`Queued for ${project.name}${where}: it starts when there's room`, 3000);
     kickBatches();
