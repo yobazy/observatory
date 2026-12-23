@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setAssistantHome } from "@/nebula/assistant";
+import { setApp, setLive } from "@/nebula/store";
 import { homeLine, homeOf } from "@/nebula/assistantHome";
 
 const status = (over = {}) => ({ on: false, kept: false, agentId: null, why: null, home: null, ...over });
@@ -12,6 +14,11 @@ describe("where the assistant lives, in Settings", () => {
     // pc is here and says it's off: what the Mac remembers is old.
     expect(homeOf([pc, mac], { 1: status(), 2: status({ home: "pc" }) }, () => true)).toBeNull();
     expect(homeOf([pc, mac], { 1: undefined, 2: status() }, (id) => id === "2")).toBeNull();
+    // Back, and not asked yet: still its home. Too old a server to say: not.
+    expect(homeOf([pc, mac], { 1: undefined, 2: status({ home: "pc" }) }, () => true)).toBe(pc);
+    expect(homeOf([pc, mac], { 1: null, 2: status({ home: "pc" }) }, () => true)).toBeNull();
+    // Moved to the Mac while pc was away: what pc last said is old.
+    expect(homeOf([pc, mac], { 1: status({ on: true }), 2: status({ on: true }) }, (id) => id === "2")).toBe(mac);
   });
 
   it("says how it's doing, never that it's answering when it isn't", () => {
@@ -22,5 +29,35 @@ describe("where the assistant lives, in Settings", () => {
     expect(line("finished", false)).toEqual({ text: "pc can't be reached, so it can't answer", bad: true });
     expect(line(null)).toEqual({ text: "Starting", bad: false });
     expect(line(null, true, "Claude isn't signed in")).toEqual({ text: "Claude isn't signed in", bad: true });
+  });
+});
+
+const net = vi.hoisted(() => ({ up: [] as string[], told: [] as string[] }));
+// Its hooks' half, which needs React Native.
+vi.mock("@/nebula/taskView", () => ({}));
+vi.mock("@/nebula/fleet", () => ({}));
+vi.mock("@/nebula/conns", () => ({
+  ready: (id: string) => net.up.includes(id),
+  conn: (id: string) => ({
+    invoke: async (cmd: string, args: { prefs: { assistantOn: boolean } }) => {
+      if (cmd === "write_desktop_prefs") net.told.push(`${id} ${args.prefs.assistantOn}`);
+      return cmd === "assistant_status" ? status({ on: net.told.includes(`${id} true`) }) : null;
+    },
+  }),
+}));
+
+describe("moving the assistant off a machine that's been away since launch", () => {
+  beforeEach(() => {
+    net.up = ["2"];
+    net.told = [];
+    setApp({ hosts: [pc, mac] as never, live: {} });
+    setLive("2", { prefs: { assistant: status({ home: "pc" }) } as never });
+  });
+
+  it("says it may still run there, turned off or moved", async () => {
+    expect(await setAssistantHome(null)).toEqual({ ok: true, say: "pc can't be reached and may still run it, or take it back" });
+    expect(net.told).toEqual(["2 false"]);
+    setLive("2", { prefs: { assistant: status({ home: "pc" }) } as never });
+    expect(await setAssistantHome("2")).toEqual({ ok: true, say: "pc can't be reached and may still run it, or take it back" });
   });
 });

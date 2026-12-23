@@ -18,6 +18,7 @@ import { ideaMachinesOf } from "./taskView";
 import { useMachines } from "./fleet";
 import { conn, ready } from "./conns";
 import { getApp, setLive, useApp } from "./store";
+import { homeOf } from "./assistantHome";
 import { homeWrite, readAssistantStatus, type AssistantStatus } from "./assistantStatus";
 
 export { readAssistantStatus, type AssistantStatus };
@@ -83,7 +84,8 @@ export async function setAssistantHome(hostId: string | null): Promise<{ ok: boo
   const status = (id: string) => getApp().live[id]?.prefs.assistant;
   const to = hosts.find((h) => h.id === hostId);
   if (to && !ready(to.id)) return { ok: false, say: `${to.name} can't be reached, so nothing changed` };
-  const from = hosts.find((h) => status(h.id)?.on);
+  // One that's away can still run it: it's then said to.
+  const from = homeOf(hosts, Object.fromEntries(hosts.map((h) => [h.id, status(h.id)])), ready);
   const home = (name: string | undefined): Home => (name ? { machine: name } : "off");
   const moved = await moveAssistant(home(from?.name), home(to?.name), {
     // An older serve knows nothing of it.
