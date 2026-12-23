@@ -426,3 +426,13 @@ test('an answer can be corrected after you ask something else, on its own card',
   list = withAsk(list, { agentId: 'x', text: 'anything failing?', at: now - 20_000, after: 5 });
   for (const text of ['actually 1 B', 'actually 2 A']) assert.equal(answeredBy(reopened(list, text, null).filter((a) => !a.tucked), text)?.text, 'q2', text);
 });
+
+test('an errand or a note is the assistant\'s to keep; something to make is still an idea', () => {
+  const t = { ...targets(), assistant: 'Assistant' };
+  for (const text of ['I should call mum tonight', 'The invoices should go out Friday', 'make a plan for tomorrow', 'a reminder to renew the domain', 'I need to email the storefront client tomorrow', 'make a list of what is left', 'so I should book the dentist'])
+    assert.equal(petRoute(text, t, null).to, 'assistant', text);
+  for (const text of ['I should build a recipe finder', 'I could make a site for my mum', 'a reminder app', 'a list view with folders', 'the cart should keep its items', 'an app that shows tomorrow', 'what if invoices could go out on Friday', 'idea: a plan for tomorrow'])
+    assert.equal(petRoute(text, t, null).to, 'idea', text);
+  // Nobody on to keep it: an idea, as before.
+  assert.equal(petRoute('I should call mum tonight', { ...t, assistant: null }, null).to, 'idea');
+});

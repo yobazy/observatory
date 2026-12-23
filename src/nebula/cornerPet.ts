@@ -142,6 +142,11 @@ const NEW_IDEA = /^(?:(?:an?|new|another)\s+)*idea\b/i;
 const MINDS = /^(?:(?:go ahead and\s+)?(?:merge|approve|close|archive|delete|restart)\s|(?:don['’]?t|do not|never)\s|(?:make a |take a )?note\b|remember\b|(?:ask|tell|message)\s+(?:the\s+)?.{1,40}?\blead\b)/i;
 /** Something new to make, by how it's said: "a …", "build me a …", "the cart should …". */
 const IDEA_SHAPED = /^(?:(?:an?|another|new|some)\s|(?:my\s+)?ideas?\b|(?:i have|i've got|here'?s) (?:an|another) idea\b|(?:build|make|create|design|prototype|sketch|mock up|add)\s+(?:me\s+)?(?:an?|another|new|some|the ability)\s|what if|(?:how|what) about (?:an?|another|some|making|building|adding)\b)|(?<!\b(?:the|this|that|my|our|your|phone|mac|web)\s)\b(?:app|game|tracker|widget)\b|^[^?]*\b(?:should|could)\b[^?]*$/i;
+/** Something for you to do or keep, not to make: "I should call mum tonight", "a reminder to …", "the invoices should go out Friday". */
+const ERRAND = /^i (?:should|could|must|need to|have to|ought to)\s+(?!(?:build|make|create|design|prototype|sketch|start)\b)|^(?:(?:make|write|create|set|add|give)\s+(?:me\s+)?)?(?:an?|my|another|new)\s+(?:reminder|note|to-?do(?: list)?|shopping list|list|plan|agenda)(?:\s+(?:for|of|to|that|about)\b|\s*[.!]?$)|\b(?:should|could)\b.*\s(?:today|tonight|tomorrow|(?:this|next) (?:morning|afternoon|evening|week|weekend|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\s*[.!]?$/i;
+/** Something to make, whatever day it's for. */
+const TO_MAKE = /\b(?:app|game|tracker|widget|website|site|page|tool)\b/i;
+const errand = (text: string) => ERRAND.test(text) && !TO_MAKE.test(text) && !IDEA.test(text);
 const IDEA = /^(what if|(?:how|what) about (?=(?:an?|another|some|making|building|adding)\b)|(an?\s+)?idea\b)/i;
 
 /** Something to do about work there already is: "merge the login fix". */
@@ -228,10 +233,10 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   const back = !!to && (!launch || (!!asking && (!launch.rest.trim() || short))) && !NEW_IDEA.test(rest);
   const helps = (t.assistant || t.away) && !launch;
   const plain = rest.replace(OPENER, "");
-  const named = inProject(rest, t.projects, asks || back || (!!helps && MINDS.test(plain)));
+  const named = inProject(rest, t.projects, asks || back || (!!helps && (MINDS.test(plain) || errand(plain))));
   if (named) return { to: "project", id: named.id, name: named.name, text: inProject(said, t.projects)?.text ?? said };
   // With an assistant on, only what's worded as something new to make starts a thread of its own.
-  if (!back && !isQuestion(rest) && (!helps || (IDEA_SHAPED.test(plain) && !COMMAND.test(plain)))) return { to: "idea", text: said };
+  if (!back && !isQuestion(rest) && (!helps || (IDEA_SHAPED.test(plain) && !COMMAND.test(plain) && !errand(plain)))) return { to: "idea", text: said };
   return to === "lead" && t.lead ? { to: "lead", text: said } : (ask(said) ?? nobody());
 }
 
