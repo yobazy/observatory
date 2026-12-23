@@ -115,12 +115,14 @@ export function hasChanges(g: Pick<GitStatus, "head" | "staged" | "unstaged" | "
 }
 
 /** A new round of the task: you sent the thread a prompt of your own since
- *  its last review, so its fails count from zero again. */
+ *  its last review, so its fails count from zero again. nebula lists a prompt
+ *  on one line, so the follow-up is known by its words, not its line breaks. */
 export function freshRound(rec: ReviewRecord | undefined, prompts: PromptEntry[]): boolean {
   if (!rec) return true;
   const last = latestPrompt(prompts);
-  return !!last && ms(last.submitted_at) > rec.at && last.text.trim() !== (rec.sent ?? "").trim();
+  return !!last && ms(last.submitted_at) > rec.at && oneLine(last.text) !== oneLine(rec.sent ?? "");
 }
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** A timestamp in ms, whether it came in seconds or ms. */
 const ms = (t: number) => (t < 1e12 ? t * 1000 : t);

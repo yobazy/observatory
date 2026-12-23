@@ -189,6 +189,9 @@ test('S10: a fail sends the builder one follow-up listing the failures (queued w
   // The builder's fix, then a second fail at its new state.
   const fixedKey = reviewKey(git({ unstaged: 3, insertions: 12 }));
   assert.equal(freshRound(first, [{ text: first.sent, submitted_at: NOW + 1000 }]), false, 'our follow-up is not a new round');
+  // As nebula lists it: on one line.
+  assert.equal(first.sent.includes('\n'), true);
+  assert.equal(freshRound(first, [{ text: first.sent.replace(/\s+/g, ' '), submitted_at: NOW + 1000 }]), false, 'nor is it with its line breaks gone');
   assert.equal(needsReview({ changed: true, label: 'review', checks: ['npm test'], key: fixedKey, rec: first, fresh: false }), true);
   const w2 = world({ reply: JSON.stringify({ pass: false, failures: ['still broken'] }) });
   const second = await reviewPass(w2.deps({ prev: first, fails: failsSoFar(first, false), key: fixedKey }));
