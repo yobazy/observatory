@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 
 const { digest, digestText, overtaken, ownWords, unfold } = await import('../src/nebula/leadDigest.ts');
 const { eventLine } = await import('../src/nebula/lead.ts');
+const { parseActions } = await import('../src/nebula/leadLines.ts');
 const { hold, splitHeld, withHeld, DROPPED, MAX_HELD } = await import('../src/nebula/leadWake.ts');
 
 const P = '[observatory] ';
@@ -227,6 +228,12 @@ test("a PR's line whose own words open like a turn said with it isn't read as th
   const reasoned = `${P}refused ARCHIVE a1, a2: merged, a3: gone: write it as ARCHIVE <agent id>: <why>, or with several between commas and nothing else`;
   assert.deepEqual(unfold(reasoned), [reasoned]);
   assert.deepEqual(digest([unread, reasoned, unread]), [unread, reasoned, unread]);
+  // As leadLines.ts refuses one for a colon in its reason: the very words it says.
+  const [colon] = parseActions('ARCHIVE a1, a2: merged, a3: gone');
+  const refused = `${P}refused ${colon.line}: ${colon.why}`;
+  assert.equal(refused, `${P}refused ARCHIVE a1, a2: merged, a3: gone: give a list one reason with no colon in it, or write a line for each`);
+  assert.deepEqual(unfold(refused), [refused]);
+  assert.deepEqual(splitHeld(refused).lines, [refused]);
   assert.equal(ownWords('and then some'), 'and then some');
   assert.equal(ownWords('and finished'), 'And finished');
 });

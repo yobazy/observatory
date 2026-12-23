@@ -97,7 +97,7 @@ export function unfold(line: string): string[] {
   for (const d of DID) {
     const m = b.match(d.many);
     // The app's own refusal of a list it couldn't read names the list, and is one line.
-    if (m && !/(?:^|: )write it /.test(m[2] ?? "")) return m[1].split(", ").map((item) => `${PREFIX}${d.write([item], m[2] ?? "")}`);
+    if (m && !/(?:^|: )(?:write it |give a list )/.test(m[2] ?? "")) return m[1].split(", ").map((item) => `${PREFIX}${d.write([item], m[2] ?? "")}`);
   }
   const e = eventOf(line);
   const also = e && !isState(e) ? e.need.match(/^and (finished|needs you|safe to close)(?:: (.*))?$/) : null;
