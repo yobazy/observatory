@@ -4,7 +4,7 @@
 // follows them too.
 import { setSyncMode, setSyncOn, useSyncOf, useSyncOn } from "../nebula/mainSyncRunner";
 import type { SyncMode } from "../nebula/mainSync";
-import { More, Setting, Switch } from "./SettingsKit";
+import { More, Setting, Switch, Where } from "./SettingsKit";
 
 export function MainSyncDefault() {
   const on = useSyncOn();
@@ -12,7 +12,8 @@ export function MainSyncDefault() {
     <Setting id="main-sync-default">
       <div className="setting-text">
         <label className="setting-label" htmlFor="set-main-sync">
-          Keep main up to date
+          Keep main up to date{" "}
+          <Where />
         </label>
         <span className="setting-hint">
           Fast-forwards each project's main branch from origin, only when that's safe.{" "}

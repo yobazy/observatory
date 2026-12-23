@@ -41,3 +41,42 @@ export function leadDecidesStep(
 export function levelToWrite(pick: PermissionLevel | undefined, global: unknown): PermissionLevel {
   return pick ?? projectPermissions(null, global).level;
 }
+
+/** The copies other machines have of this Mac's project `id` (store.ts
+ *  projectTwins: their project to this Mac's), by machine name. The list
+ *  shows them as one project, but each machine applies its own level to its
+ *  copy, so the project's page shows theirs under this Mac's. */
+export function copiesOf<P extends { id: string }>(
+  id: string,
+  twins: ReadonlyMap<string, string>,
+  projects: Record<string, P>,
+  machineOf: Record<string, string>,
+): { project: P; machine: string }[] {
+  const out: { project: P; machine: string }[] = [];
+  for (const [theirs, mine] of twins) {
+    const project = projects[theirs];
+    const machine = machineOf[theirs];
+    if (mine === id && project && machine) out.push({ project, machine });
+  }
+  return out.sort((a, b) => a.machine.localeCompare(b.machine));
+}
+
+/** Which machines a project is on, said beside its folder at the top of its
+ *  page: "On pc" for one that's only there, "Also on pc" for one this Mac
+ *  has too; null for this Mac's alone. */
+export function machinesLine(own: string | null | undefined, copies: readonly { machine: string }[]): string | null {
+  if (own) return `On ${own}`;
+  const names = [...new Set(copies.map((c) => c.machine))];
+  if (!names.length) return null;
+  return `Also on ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}`;
+}
+
+/** The line under "On pc" on a project's page: whose level it is, or why
+ *  there's none to show. `read`: the machine has said its level since the
+ *  app started; "failed": it was asked and couldn't say. */
+export function thereLine(machine: string, connected: boolean, read: boolean | "failed"): string {
+  if (!connected) return read === true ? `${machine} isn't connected. This is its level when last connected.` : `${machine} isn't connected, so its level can't be read.`;
+  if (read === "failed") return `Couldn't read ${machine}'s level. Picking one sets it there.`;
+  if (!read) return `Asking ${machine} for its level.`;
+  return `Threads on ${machine} use this level, not the one above.`;
+}

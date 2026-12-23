@@ -5,7 +5,6 @@ import { enqueue } from "../nebula/queue";
 import { askingNow, keepPutAway, recheck, useWaiting, type Waiting } from "../nebula/decisions";
 import { answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
 import { stalePicks } from "../nebula/askVersions";
-import { relativeTime } from "../nebula/status";
 import { useOverlayKeys } from "./Overlay";
 import { CardReply, Md, Where, toHtml } from "./reader";
 import { Asked, EarlierDecisions } from "./InboxCard";
@@ -15,25 +14,19 @@ import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
 import { withPreselect } from "../nebula/confirmPick";
-import { stepIn } from "../nebula/decisionStep";
+import { OpenCard, strayKey } from "../nebula/decisionStep";
+import { modalOpen } from "../nebula/reducedMotion";
 import { ItemHead, openThread, type KeyHandler, type Keys } from "./InboxHead";
-import { InboxRail, keyOf, recordResolved } from "./InboxRail";
+import { InboxRail, keyOf } from "./InboxRail";
+import { answered, Moving } from "./InboxMoving";
+import { editable, useTyping } from "./useTyping";
 export { ForkGlyph } from "./InboxKeys";
 
 /** Cards put off with Later, until their thread moves on; kept while the
  *  app runs, so closing Decisions doesn't bring them back. */
 const later = new Set<string>();
-/** Threads answered from here, newest first, for the Moving strip. */
-let moving: { id: string; at: number; queued: boolean }[] = [];
-const MOVING_MS = 30 * 60_000;
-function answered(w: Waiting, queued = false, answer: Answer | null = null) {
-  moving = [{ id: w.agent.id, at: Date.now(), queued }, ...moving.filter((m) => m.id !== w.agent.id)].slice(0, 12);
-  recordResolved(w, answer);
-}
 /** Keys a card takes for itself, so no option letter is picked by them alone. */
 const ACTION_KEYS = new Set(["J", "K", "R", "E", "O", "L"]);
-
-const editable = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
 
 /** Decisions (⌥⌘J): every thread whose latest reply asks you to decide
  *  something, to answer one after another without opening each. The queue
@@ -76,23 +69,26 @@ export function InboxView() {
   const answerOf = (w: Waiting) => answers[w.agent.id] ?? NO_ANSWER;
   const setAnswer = (k: string, f: (a: Answer) => Answer) => setAnswers((s) => ({ ...s, [k]: f(s[k] ?? NO_ANSWER) }));
   const forget = (w: Waiting) => setAnswers(({ [w.agent.id]: _, ...rest }) => rest);
-  // The card keys go to: the one you moved to, or whichever took the place
-  // of one that just left.
-  const [focusKey, setFocusKey] = useState<string | null>(null);
-  const lastAt = useRef(0);
+  // The card keys go to: the one on screen, till it leaves or you move on.
+  const [opened] = useState(() => new OpenCard());
+  const goTo = (k: string, waitFrom?: number) => {
+    if (k === focus) return;
+    opened.goTo(k, waitFrom);
+    bump((n) => n + 1);
+  };
   // Later cards come last, and can have the keys too.
   const live = [...list, ...putOff].filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)));
   // Where it stands in the list's order, for "3 of 9 ‹ ›" and j/k.
-  const step = stepIn(live.map(keyOf), focusKey, lastAt.current);
+  const step = opened.in(live.map(keyOf));
   const focus = step.key;
-  if (focus !== null && focus === focusKey) lastAt.current = step.at;
+  const typing = useTyping();
   const handler = useRef<KeyHandler | null>(null);
   // The focused card sets it again as it renders below.
   handler.current = null;
   const rail = useRef<HTMLElement>(null);
   const pane = useRef<HTMLDivElement>(null);
-  const moveTo = (k: string) => {
-    setFocusKey(k);
+  const moveTo = (k: string, waitFrom?: number) => {
+    goTo(k, waitFrom);
     requestAnimationFrame(() => rail.current?.querySelector(`[data-key="${CSS.escape(k)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
   // A new card starts at its top.
@@ -191,6 +187,10 @@ export function InboxView() {
         return;
       }
       if (e.ctrlKey || e.altKey || (e.metaKey && e.key !== "Enter") || e.isComposing) return;
+      // A dialog over the page has the keys.
+      if (e.key === "Escape" || e.key === "Tab" || modalOpen()) return;
+      // Still typing, into a box that has just gone: not a key for the card.
+      if (typing.takes()) return e.preventDefault();
       // A focused control takes Enter and Space itself, but an option you
       // just clicked keeps focus, and Enter there means send.
       const control = e.target instanceof Element ? e.target.closest("button, a, summary, [role=button]") : null;
@@ -202,7 +202,9 @@ export function InboxView() {
         void sendAll();
       } else if (e.key === "R" && e.shiftKey) {
         if (recommendable.length) pickRecommended();
-      } else if (!handler.current?.(e)) return;
+      } else if (e.repeat || (/^([1-9a-z]|Enter)$/i.test(e.key) && opened.takes())) {
+        // Held down, or the card has only just come up: meant for the one before.
+      } else if (!handler.current?.(e)) return void (strayKey(e.key) && typing.stray());
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
@@ -213,13 +215,14 @@ export function InboxView() {
     handler,
     later: later.has(keyOf(w)),
     step: keyOf(w) === focus ? step : null,
-    onStep: moveTo,
+    // Its button goes with its card, so a second Enter would land on the page.
+    onStep: (k) => moveTo(k, Date.now()),
     onLater: () => {
       if (later.has(keyOf(w))) later.delete(keyOf(w));
       else {
         later.add(keyOf(w));
         // Put off: on to the card that takes its place, not after it.
-        if (keyOf(w) === focus) setFocusKey(null);
+        if (keyOf(w) === focus) opened.letGo();
       }
       bump((n) => n + 1);
     },
@@ -256,7 +259,7 @@ export function InboxView() {
             putOff={putOff.filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)))}
             focus={focus}
             answerOf={answerOf}
-            onPick={moveTo}
+            onPick={(k) => moveTo(k)}
             recommendable={recommendable.length}
             onPickRecommended={pickRecommended}
             ready={ready.length}
@@ -275,12 +278,12 @@ export function InboxView() {
             const branch = wt?.branch ?? "";
             const keys = keysFor(w);
             return w.prompt ? (
-              <PromptItem key={k} waiting={w} project={project} branch={branch} root={wt?.path ?? ""} keys={keys} onFocus={() => setFocusKey(k)} />
+              <PromptItem key={k} waiting={w} project={project} branch={branch} root={wt?.path ?? ""} keys={keys} onFocus={() => goTo(k)} onAsk={(ask) => (opened.asks(ask), typing.check())} />
             ) : (
               <InboxItem
                 key={k}
                 keys={keys}
-                onFocus={() => setFocusKey(k)}
+                onFocus={() => goTo(k)}
                 waiting={w as Waiting & { card: Card }}
                 project={project}
                 branch={branch}
@@ -544,6 +547,7 @@ function PromptItem({
   root,
   keys,
   onFocus,
+  onAsk,
 }: {
   waiting: Waiting;
   project: string;
@@ -551,6 +555,8 @@ function PromptItem({
   root: string;
   keys: Keys;
   onFocus: () => void;
+  /** What its terminal asks, when that changes ("" for no menu). */
+  onAsk: (ask: string) => void;
 }) {
   const { agent, asked, said } = waiting;
   const card = useMemo(() => (said ? readCard(said) : null), [said]);
@@ -587,59 +593,8 @@ function PromptItem({
           )}
         </Where.Provider>
       )}
-      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(waiting)} every={4000} />
+      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} />
     </article>
-  );
-}
-
-/** Threads answered from here in the last half hour, and how each is
- *  getting on: working, asking again, or done. A click opens it. */
-function Moving({ waiting }: { waiting: Waiting[] | null }) {
-  const { agents } = useAppState();
-  const [, bump] = useState(0);
-  const now = Date.now();
-  const recent = moving.filter((m) => now - m.at < MOVING_MS && agents[m.id] && !agents[m.id].archived);
-  if (!recent.length) return null;
-  return (
-    <div className="inbox-moving" role="group" aria-label="Answered from here">
-      <span className="inbox-moving-label">Moving</span>
-      {recent.map((m) => {
-        const a = agents[m.id];
-        // Until its status moves, it's still on the answer you just gave.
-        const moved = a.status_changed_at > m.at;
-        const asks = moved && waiting?.some((w) => w.agent.id === a.id);
-        const [what, tone] = !moved
-          ? [m.queued ? "queued" : "sent", "run"]
-          : a.status === "running"
-            ? ["working", "run"]
-            : asks
-              ? [a.status === "needs_feedback" ? "on a prompt" : "asks again", "wait"]
-              : a.status === "finished"
-                ? ["done", "done"]
-                : ["stopped", "idle"];
-        return (
-          <button
-            key={m.id}
-            className={`inbox-moving-item is-${tone}`}
-            onClick={() => openThread(a)}
-            title={`Answered ${relativeTime(m.at) === "now" ? "just now" : `${relativeTime(m.at)} ago`}. Open ${a.name}`}
-          >
-            <span className="inbox-moving-dot" aria-hidden />
-            {a.name} <span className="inbox-moving-what">{what}</span>
-          </button>
-        );
-      })}
-      <button
-        className="link-btn"
-        onClick={() => {
-          moving = [];
-          bump((n) => n + 1);
-        }}
-        aria-label="Clear the Moving list"
-      >
-        Clear
-      </button>
-    </div>
   );
 }
 

@@ -23,6 +23,7 @@ import { useReducedMotion } from "../nebula/reducedMotion";
 import type { Picked } from "../nebula/startModel";
 import { useAppState } from "../nebula/store";
 import type { Agent, AgentKind } from "../nebula/types";
+import { AgentIcon } from "./AgentIcon";
 import { paletteOf, PixelSprite } from "./Pet";
 import { QuickAnswer } from "./QuickAnswer";
 import { StartModel } from "./StartModel";
@@ -265,13 +266,19 @@ function PetBox<C>({ app, onClose, onSaid }: { app: QuickApp<C>; onClose: () => 
           </span>
           {starts && (
             <span className="cpet-runs">
-              <select aria-label="Agent" value={kind} onChange={(e) => setByHand({ kind: e.target.value as AgentKind })} disabled={busy}>
-                {kinds.map((k) => (
-                  <option key={k} value={k}>
-                    {KIND_LABEL[k]}
-                  </option>
-                ))}
-              </select>
+              <span className="cpet-agent">
+                <AgentIcon agent={{ kind, custom_harness: null }} size={14} />
+                <select aria-label="Agent" value={kind} onChange={(e) => setByHand({ kind: e.target.value as AgentKind })} disabled={busy}>
+                  {kinds.map((k) => (
+                    <option key={k} value={k}>
+                      {KIND_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+                <span className="start-model-caret" aria-hidden>
+                  ▾
+                </span>
+              </span>
               <StartModel kind={kind} settings={settings} picked={launch ?? {}} onPick={(p) => setByHand({ ...p, kind })} disabled={busy} />
             </span>
           )}

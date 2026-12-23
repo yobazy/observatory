@@ -4296,7 +4296,7 @@ td.task-last {
   position: absolute;
   z-index: 20;
   box-sizing: border-box;
-  width: 380px;
+  min-width: 212px;
   max-height: min(420px, 60vh);
   overflow-y: auto;
   margin: 0;
@@ -4327,19 +4327,16 @@ td.task-last {
   background: var(--shade-cursor);
   box-shadow: var(--ring-cursor);
 }
+/* A long name wraps: the list is no wider than the box it hangs from. */
 .settings-hit-label {
-  overflow: hidden;
   color: var(--text);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .settings-hit-place {
   grid-column: 1;
-  overflow: hidden;
   color: var(--faint);
   font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .settings-hit kbd {
   grid-column: 2;
@@ -4491,6 +4488,21 @@ td.task-last {
   grid-template-columns: 1fr;
   gap: 10px;
 }
+/* Under a project's Permissions: the level each other machine holds for its
+   copy (ProjectPageRows.tsx PermissionsThere), a line apiece, set in. */
+.setting > .perm-there {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+.perm-there-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 32px;
+}
 /* A row changed from its default: a dot by its label, and ↺ once you're on
    it (settingsChanged.ts), in the card's own margin so every control keeps
    the same right edge. */
@@ -4524,7 +4536,8 @@ td.task-last {
   transition: opacity var(--dur-panel) var(--ease-panel);
 }
 .setting:hover > .setting-reset,
-.setting:focus-within > .setting-reset {
+.setting:focus-within > .setting-reset,
+.settings-pane.is-changed-only .setting-reset {
   opacity: 1;
 }
 .setting-reset:hover {
@@ -4598,6 +4611,9 @@ td.task-last {
   .settings-card .setting > :is(.btn, .budget-input) {
     justify-self: start;
   }
+  .perm-there-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
   /* Wider than a phone: the launch table scrolls inside its row. */
   .settings-card .launch-table {
     display: block;
@@ -4618,6 +4634,15 @@ td.task-last {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
+}
+/* Where a row applies, when that isn't every machine (SettingsKit.tsx Where):
+   a few faint words after its name, quieter than the hint under it. */
+.setting-where {
+  margin-left: 6px;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 400;
+  white-space: nowrap;
 }
 /* A row's hint says what it does in a line; what else there is to know waits
    behind More (SettingsKit.tsx), and shows while searching, so a match in it
@@ -5059,6 +5084,18 @@ td.task-last {
 }
 .setting-cell.is-changed > .setting-input {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+/* A switch has no border to tint: the row's own dot, before it. */
+.setting-cell.is-changed:has(> .switch)::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -13px;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 /* An agent switched off shows it by its dimmed name; its ↺ is beside the
    switch, as a row's is. */
@@ -8881,6 +8918,11 @@ button.rd-sub:focus-visible .rd-sub-open {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--mono);
+}
+/* Which machines it's on, after its folder, in the page's own type. */
+.project-page-machines {
+  font-family: var(--ui);
+  color: var(--muted);
 }
 .project-page-home,
 .settings-project-home {
