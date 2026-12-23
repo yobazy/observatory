@@ -239,6 +239,10 @@ Mac is signed for development, so its notes go through APNs' sandbox; the app te
 which when it registers. After the first pairing the home offers to turn them on; later, Settings ›
 Notifications: a switch per machine, and Test.
 
+The icon's number is the Decisions tab's badge: `push/icon.ts` sets it while the app is open, and tells
+each machine that pushes what the others have; closed, the machine's serve sets it (docs/SERVE.md, "The
+number on the icon"). What's put away is kept with each thread's machine too (`nebula/awaySync.ts`).
+
 The mic shows when the machine was started with `--whisper` (docs/SERVE.md). It records m4a and
 sends it to `/transcribe`; the words land in the reply box, unsent.
 

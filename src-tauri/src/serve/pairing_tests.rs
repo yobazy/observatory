@@ -21,6 +21,7 @@ fn app(name: &str) -> App {
         push: None,
         devices: Arc::new(Devices::open(&dir)),
         apns: None,
+        icon: Arc::new(crate::serve::icon::Icon::open(&std::env::temp_dir())),
         updates: None,
         metrics: Arc::new(std::env::temp_dir().join("obs-pairing-metrics")),
         n8n: crate::n8n::global(),

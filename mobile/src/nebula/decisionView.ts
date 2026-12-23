@@ -5,8 +5,11 @@
 // rules' (waiting.ts); this only arranges them. Pure, so its tests run
 // under Node.
 import { ENDS_MARKED, MARKED, suggested, type Card } from "@shared/nebula/replycard";
-import type { Decision } from "@shared/nebula/waiting";
+import { triage, type Decision } from "@shared/nebula/waiting";
 import { liveAsks, picksLine, type Picks } from "./replyCards";
+
+// Waiting now and Older are shared with the server, which counts the icon.
+export { OLDER_MS, triage } from "@shared/nebula/waiting";
 
 /** An option as its chip says it: short, without the reply's "(recommended …)". */
 export interface ChipText {
@@ -107,23 +110,10 @@ export function recommendedOf(card: Card): { picks: Picks; complete: boolean } {
   return { picks, complete };
 }
 
-/** A card waiting longer than this is under Older; a prompt never is. */
-export const OLDER_MS = 3 * 3600_000;
 /** "Put away everything older than a day". */
 export const DAY_MS = 24 * 3600_000;
 
 const waitedMs = (d: Decision, now: number) => now - d.agent.status_changed_at;
-
-/** Waiting now (every prompt, and cards asked in the last few hours) and
- *  Older, each in the list's own order, as of `now` (the tab's cut). A card
- *  `kept` stays in Waiting now: one that was there at the last cut with
- *  your hand on it (nextStay). */
-export function triage(list: readonly Decision[], now: number, kept: (d: Decision) => boolean = () => false): { fresh: Decision[]; older: Decision[] } {
-  const fresh: Decision[] = [];
-  const older: Decision[] = [];
-  for (const d of list) (!d.w.prompt && waitedMs(d, now) > OLDER_MS && !kept(d) ? older : fresh).push(d);
-  return { fresh, older };
-}
 
 /** Which cards stay in Waiting now at the next cut though they've waited
  *  longer (Decisions round 3): those in it at the last cut (`cut`, with

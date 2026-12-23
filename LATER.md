@@ -53,7 +53,9 @@
 - S74: a port setting in the pane (today `OBSERVATORY_SERVE_PORT` in the app's environment) for when 7420 is taken by something else.
 - S84: keep the outbox's unsent and failed messages across a restart of the app (AsyncStorage), so a message waiting on an unreachable machine survives iOS ending the app; today it lasts while the app runs.
 - S84: when the words were in flight as the connection dropped, read the terminal's screen on reconnect to tell whether they're sitting in its input, instead of asking you (Not sent · Retry · Edit).
-- S83: the iPhone's app badge (`badgeCount`, push.ts) still counts threads on a prompt only; make it the Decisions tab's open count (cards too, less what's put away) so the two agree.
+- S83, the icon's number with two machines and the app closed: each serve adds what the phone last told it of the others, so an answer on the Mac to a Mac thread leaves pc's number one too high until the app opens (or the Mac's own serve pushes). The serves could tell each other their counts.
+- S83: the Mac's Decisions doesn't leave out what was put away on the phone, though the thread's machine now has the list (`decisions_away`); the phone does leave out what the Mac put away.
+- S83: the Mac keeps what you put away in the reader (`putAway.ts`, by thread and session) and in Decisions (`decisions.ts`, a list) under one storage key, `observatory.decisions.putAway`, in two shapes: each forgets the other's when it writes. Give one of them a key of its own.
 - Round 1 (phone): show a working thread's live line on Home's Working rows too, so a glance at Home says what each agent is doing; it needs a screen or transcript read per row, so batch or slow it.
 - Round 1 (phone): New task's Start bar over the keyboard (InputAccessoryView) and the full-height modal are unchecked on an iPhone; look at both, and at the form with the largest text size.
 - Round 2 (phone): New task's freeze once you type (project, machine, place) is unchecked against a slow origin or a machine coming in late; the sandbox's come in too fast to see it move.
