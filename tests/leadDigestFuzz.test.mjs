@@ -221,6 +221,12 @@ test("a PR's line whose own words open like a turn said with it isn't read as th
   // The thread is waiting on you, and stays so: nothing says it's safe to close.
   const waits = `${P}needs you: Price Tags on price-tags (agent a2): Which currency?`;
   assert.deepEqual(digest(digest([waits, opened])).flatMap(unfold), [waits, opened]);
+  // The app's refusal of a list it couldn't read is one line, not a refusal for each.
+  const unread = `${P}refused ARCHIVE a1, a2: write it as ARCHIVE <agent id>: <why>, or with several between commas and nothing else`;
+  assert.deepEqual(unfold(unread), [unread]);
+  const reasoned = `${P}refused ARCHIVE a1, a2: merged, a3: gone: write it as ARCHIVE <agent id>: <why>, or with several between commas and nothing else`;
+  assert.deepEqual(unfold(reasoned), [reasoned]);
+  assert.deepEqual(digest([unread, reasoned, unread]), [unread, reasoned, unread]);
   assert.equal(ownWords('and then some'), 'and then some');
   assert.equal(ownWords('and finished'), 'And finished');
 });

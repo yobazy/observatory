@@ -15,7 +15,7 @@
 import type { Acted, ToAct } from "./leadTurns.ts";
 import { LINE_PREFIX } from "./lead.ts";
 import type { Outcome } from "./leadActions.ts";
-import { hold } from "./leadWake.ts";
+import { DROPPED, hold } from "./leadWake.ts";
 
 export interface LeadRecord {
   /** The copy of the app acting for the lead, and when it last said so (ms,
@@ -189,8 +189,10 @@ const named = (line: string) => line.match(/\(agent [\w-]+\)|#\d+\b/g) ?? [];
 function wakingAt({ wake: _, waking: __, ...r }: LeadRecord, wake: number | undefined, waking: readonly string[] = []): LeadRecord {
   if (wake === undefined) return r;
   const news = r.held.filter((l) => !OWN.test(l)).flatMap(named);
-  const still = waking.filter((w) => r.held.includes(w) || named(w).some((n) => news.includes(n)));
-  return still.length ? { ...r, wake, waking: still.slice(-KEEP_ASKS) } : r;
+  // More came than is kept, and the oldest went: the news may be among
+  // them, so the lead still hears, of that at least.
+  const still = r.held.includes(DROPPED) ? waking : waking.filter((w) => r.held.includes(w) || named(w).some((n) => news.includes(n)));
+  return still.length ? { ...r, wake, waking: still.slice(-KEEP_TOLD) } : r;
 }
 
 /** A batch of lines held, once however often it's tried. One that wakes the

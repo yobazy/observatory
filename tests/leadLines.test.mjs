@@ -315,6 +315,7 @@ test('a list written any wrong way is refused, never dropped without a word; a s
     assert.equal(withoutActions(`Tidying.\n${line}`), `Tidying.\n${line}`);
   }
   assert.equal(withoutActions('Tidying.\n- ARCHIVE a1, a2: merged\nMERGE #1,#2: green'), 'Tidying.');
+  assert.equal(withoutActions('Tidying.\nMERGE #7, #07: green\nARCHIVE a1, a1: merged'), 'Tidying.');
   // A sentence about a worktree, not a list of them.
   for (const line of ['REMOVE done, worktree gone', 'REMOVE failed, branch unmerged']) assert.deepEqual(parseActions(line), [], line);
   assert.deepEqual(parseActions('MERGE #1, #2: ok. #3: ok').map((g) => g.kind), ['unread']);

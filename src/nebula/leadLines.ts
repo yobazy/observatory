@@ -198,7 +198,7 @@ export function withoutActions(text: string): string {
   for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
     const line = raw.replace(LEAD_IN, "");
     // And a list that's carried out; one that isn't stays in the lead's words.
-    if (at(raw) === "out" && (ACTION_LINE.test(line) || each(line.trimEnd()).length > 1)) continue;
+    if (at(raw) === "out" && (ACTION_LINE.test(line) || each(line.trimEnd())[0] !== line.trimEnd())) continue;
     out.push(raw);
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();

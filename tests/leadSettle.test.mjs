@@ -230,6 +230,10 @@ test("the wait is kept with the held lines: the first good news sets it, what's 
   // Only the good news of a batch counts, not the routine lines held with it.
   const mixed = addHeld(newRecord(1_000, true), 'f1', [`${P}finished: Other on other (agent a2)`, `${P}safe to close: Fix on fix (agent a1)`], 121_000, [`${P}safe to close: Fix on fix (agent a1)`]);
   assert.equal(addHeld(mixed, 'f2', [`${P}archived a1`]).wake, undefined);
+  // More lines than are kept push the good news out: the lead is still woken, and told some were dropped.
+  const full = addHeld(safe, 'g1', Array.from({ length: 40 }, (_, i) => `${P}archived t${i}`));
+  assert.deepEqual([full.held.length, full.held[0].includes('the oldest were dropped'), full.held.some((l) => l.includes('safe to close')), full.wake], [40, true, false, 121_000]);
+  assert.equal(wakeDue(full, 121_000), true);
   // A wait left behind with nothing held (an older copy took the lines) doesn't wake it for routine lines.
   assert.equal(addHeld({ ...went, wake: 5 }, 'b7', [A]).wake, undefined);
   assert.equal(wakeDue({ held: [], wake: 5 }, 10), false);
