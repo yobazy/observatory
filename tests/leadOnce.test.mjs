@@ -52,11 +52,14 @@ test('a copy of the app opened hours after another one acted carries none of it 
   await dev.later(3 * HOUR);
   const live = await reopen(dev, { github: gh });
   await live.later(GONE);
-  assert.deepEqual([gh.asked, live.did(), live.m.leadActs().tasks, live.m.leadActs().nudges], [[12], [], [], []]);
+  // What the first did is this one's to show and to count, once each; the task
+  // it never got to start is this one's now.
+  const { tasks, nudges } = live.m.leadActs();
+  assert.deepEqual([gh.asked, live.did(), tasks.map((t) => [t.branch, t.moves]), nudges.length], [[12], dev.did(), [['fix-cart', 1]], 1]);
   live.works();
   live.says('MERGE #13: green');
   await live.rests();
-  assert.deepEqual([gh.asked, live.did()], [[12, 13], ['[observatory] merged #13']]);
+  assert.deepEqual([gh.asked, live.did().slice(2)], [[12, 13], ['[observatory] merged #13']]);
 });
 
 test('with two copies open, only one acts on a turn, even when both ask at the same moment', async () => {
@@ -68,7 +71,7 @@ test('with two copies open, only one acts on a turn, even when both ask at the s
   await one.later(5 * GONE);
   two.m.setState({});
   await settled();
-  assert.deepEqual([gh.asked, one.did(), two.did()], [[12], ['[observatory] merged #12'], []]);
+  assert.deepEqual([gh.asked, one.did(), two.did()], [[12], ['[observatory] merged #12'], ['[observatory] merged #12']]);
 
   // Neither holds the lead yet, and each has read the record before the other writes.
   const race = github(12);
@@ -470,8 +473,7 @@ test("a copy that freezes as it looks at what the lead was told since does nothi
   await next.later(1_000);
   await until(() => next.did().length > 0);
   free();
-  await until(() => app.did().length > 0);
-  assert.match(app.did()[0], /refused NUDGE a1: Observatory lost hold/);
+  await until(() => /refused NUDGE a1: Observatory lost hold/.test(app.did().join()));
   assert.equal(count(typed(app, next).filter((t) => !t.includes('[observatory]')), 'add the test'), 0);
 });
 
@@ -589,23 +591,4 @@ test('a move cut short by the app quitting carries the lines themselves when it 
   await next.later(GONE);
   assert.match(next.records.get('N').record.held.join(), /^\[observatory\] needs you: Fix on fix[^,]*$/);
   assert.deepEqual(next.records.get('L').record.sending, []);
-});
-
-test('cancelling a queued START frees its slot with the row still present and tells the lead once', async () => {
-  const app = await start();
-  const { m } = app;
-  const batch = m.queueNewTask({ projectId: 'p', text: 'Fix cart', branch: 'fix-cart', report: true }, {});
-  const rec = { projectId: 'p', leadId: 'L', branch: 'fix-cart', batchId: batch.id, taskId: batch.tasks[0].id, at: Date.now(), reports: true };
-  m.updateLeadActs(() => ({ tasks: [rec] }));
-  const occupied = () => m.startedTasks('p').filter((t) => t.busy).length;
-  assert.equal(occupied(), 1);
-  assert.equal(m.cancelPendingTask(rec.batchId, rec.taskId), true);
-  assert.equal(occupied(), 0);
-  assert.equal(m.startedTasks('p')[0].label, 'cancelled');
-
-  await app.later(1000);
-  await app.later(10000);
-  assert.equal(m.leadActs().tasks[0].told, true);
-  assert.equal(app.did().filter((line) => /fix-cart.*cancelled/.test(line)).length, 1);
-  assert.equal(app.toLead().match(/cancelled on the Dispatch board/g)?.length, 1);
 });

@@ -25,10 +25,9 @@ export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPr
  *    second tick, or a restart, doesn't launch it again.
  *  - launched: it has a session (`agentId`).
  *  - listed: a `you` task with nothing to book it; it stays on the list.
- *  - cancelled: withdrawn from the queue before launch.
  *  - blocked: can't start until something changes (`note` says what).
  *  - failed: the launch was refused or cut short (`note`); not retried. */
-export type TaskState = "pending" | "launching" | "launched" | "listed" | "cancelled" | "blocked" | "failed";
+export type TaskState = "pending" | "launching" | "launched" | "listed" | "blocked" | "failed";
 
 export interface BatchTask extends Omit<PlanTask, "needsChoice"> {
   /** The source items' detail lines, as they were when dispatched. */
@@ -488,13 +487,6 @@ export function retryTask(batchId: string, taskId: string): boolean {
   return true;
 }
 
-/** Recheck the stored state in case the runner already claimed this row. */
-export function cancelPendingTask(batchId: string, taskId: string): boolean {
-  if (findTask(batchId, taskId)?.state !== "pending") return false;
-  updateTask(batchId, taskId, { state: "cancelled" });
-  return true;
-}
-
 /** "Start anyway" on a task a budget holds, or its machine (`what`): it
  *  launches on the next pass, within the other, while the rest stay held.
  *  Returns whether it will. */
@@ -584,6 +576,11 @@ export function newTaskBatch(task: NewTask, cards: Cards, id = `b${Date.now().to
   };
   return { id, at: Date.now(), tasks: [t] };
 }
+
+/** A batch made elsewhere, in this Dispatch's line. */
+export const addBatch = (b: Batch) => write([...allBatches().filter((x) => x.id !== b.id), b]);
+/** One that's another copy's to start now, or couldn't be noted. */
+export const dropBatch = (id: string) => write(allBatches().filter((b) => b.id !== id));
 
 /** Queue a New task in Dispatch's line; the runner starts it when there's room. */
 export function queueNewTask(task: NewTask, cards: Cards): Batch {

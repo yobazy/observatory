@@ -6,7 +6,7 @@ globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v)
 
 const { GB, diskFolder, gb, healthParts, heavyLine, memoryFloor, shortage, threadLimit } = await import('../src/nebula/machineLoad.ts');
 const { launchPlan, waitingWords } = await import('../src/nebula/launchOrder.ts');
-const { cancelPendingTask, loadBatches, updateTask, newTaskBatch, startAnyway, queueNewTask, allBatches } = await import('../src/nebula/batch.ts');
+const { newTaskBatch, startAnyway, queueNewTask, allBatches } = await import('../src/nebula/batch.ts');
 
 const NOW = 10_000_000;
 const mem = (total, available, swap_total = 0, swap_free = 0) => ({ total: total * GB, available: available * GB, swap_total: swap_total * GB, swap_free: swap_free * GB });
@@ -154,18 +154,4 @@ test('the count of waiting tasks gives the reason only when they share one', () 
   assert.equal(waitingWords(2, w('memory is low on pc', 'disk is low on pc')), '2 waiting');
   // One of them is held by a budget, which isn't in the list.
   assert.equal(waitingWords(2, w('memory is low on pc')), '2 waiting');
-});
-
-test('cancelling a queued task survives reload and cannot withdraw a launch already in progress', () => {
-  const batch = queueNewTask({ text: 'withdraw', projectId: 'shop' }, {});
-  const id = batch.tasks[0].id;
-  assert.equal(cancelPendingTask(batch.id, id), true);
-  const saved = loadBatches().find((b) => b.id === batch.id);
-  assert.equal(saved.tasks[0].state, 'cancelled');
-  assert.deepEqual(plan(saved.tasks, {}, { pc: load(mem(31, 24)) }).launch, []);
-  assert.equal(startAnyway(batch.id, id, 'load'), false);
-
-  const other = queueNewTask({ text: 'already claimed', projectId: 'shop' }, {});
-  updateTask(other.id, other.tasks[0].id, { state: 'launching' });
-  assert.equal(cancelPendingTask(other.id, other.tasks[0].id), false);
 });

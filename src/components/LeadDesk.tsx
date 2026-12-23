@@ -12,6 +12,7 @@ import { answerWords, closedQuestions, spokenAnswer } from "../nebula/leadDesk";
 import { sayToLead } from "../nebula/leadDeskActions";
 import { noteDesk, useDeskRecord, waitingOnYou } from "../nebula/leadDeskStore";
 import { lastExchange, talkFrom, unlogged } from "../nebula/deskSends";
+import { useHandLine } from "../nebula/leadHandLine";
 import { leadLog } from "../nebula/leadLog";
 import { openAsks } from "../nebula/leadOpenAsks";
 import { draftFor, keepDraft } from "../nebula/drafts";
@@ -54,6 +55,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const asks = useMemo(() => (lead.acts ? openAsks(agent.id, lead.projectId, state, acts) : []), [lead.acts, lead.projectId, agent.id, state, acts]);
   const items = useDeskItems(open, asks);
   const work = useDeskWork(listed);
+  const hand = useHandLine(agent, lead.acts);
 
   const chat = useMemo(() => chatItems(entries ?? [], { leadId: agent.id, name: (id) => state.agents[id]?.name }), [entries, agent.id, state.agents]);
   const { talk, notes } = useMemo(() => deskTalk(chat), [chat]);
@@ -182,6 +184,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                   </span>
                 ))}
               </p>
+              {hand && <p className={`desk-hand${hand.trouble ? " is-trouble" : ""}`}>{hand.text}</p>}
             </header>
             <LeadPrompt lead={lead} agent={agent} ask={screenAsk} waits={activity === "prompt"} />
             {!t && !screenAsk && <p className="desk-reading">Reading what the lead has said…</p>}
@@ -236,7 +239,10 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                     const body = (
                       <>
                         <span className="desk-log-at">{relativeTime(r.at)}</span>
-                        <span>{r.text}</span>
+                        <span>
+                          {r.text}
+                          {r.by && <span className="desk-log-by"> · {r.by}</span>}
+                        </span>
                       </>
                     );
                     return thread ? (
