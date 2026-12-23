@@ -5,7 +5,7 @@
 import { LINE_PREFIX } from "./lead.ts";
 import { closedQuestions, type Desk, type DeskEntry } from "./leadDesk.ts";
 import { DESK_ON } from "./leadDeskRules.ts";
-import { splitHeld } from "./leadWake.ts";
+import { DROPPED, splitHeld } from "./leadWake.ts";
 import { chatPreview, eventText, eventThread, type ChatItem } from "./projectChat.ts";
 
 export interface LogRow {
@@ -16,6 +16,8 @@ export interface LogRow {
   kind: "did" | "woke" | "answer" | "note";
   /** The thread it's about, to open. */
   thread?: string;
+  /** The [observatory] line it was read from (leadLogGroups.ts groups by it). */
+  line?: string;
   /** The machine that did it. */
   by?: string;
 }
@@ -37,10 +39,10 @@ export function leadLog(
   const rows: LogRow[] = [];
   const add = (key: string, at: number, line: string, by?: string) => {
     const body = line.slice(LINE_PREFIX.length);
-    if (ROUTINE.test(body) || line.startsWith(DESK_ON) || /^your (?:level|personality|instructions)/.test(body)) return;
+    if (ROUTINE.test(body) || line.startsWith(DESK_ON) || body.startsWith("how your lines arrive changed") || line === DROPPED || /^your (?:level|personality|instructions)/.test(body)) return;
     const thread = eventThread(line);
     const kind = ANSWER.test(body) ? "answer" : WOKE.test(body) ? "woke" : "did";
-    rows.push({ key, at, text: eventText(line, name), kind, ...(thread ? { thread } : {}), ...(by && kind === "did" ? { by } : {}) });
+    rows.push({ key, at, text: eventText(line, name), kind, ...(thread ? { thread } : {}), ...(by && kind === "did" ? { by } : {}), line });
   };
   const known = new Set(did.map((d) => d.line));
   did.forEach((d, i) => add(`d${d.at}.${i}`, d.at, d.line, d.by));

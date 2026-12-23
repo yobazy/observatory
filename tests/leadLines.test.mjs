@@ -176,3 +176,194 @@ test("a reply that may be the one acted on, under another number, isn't acted on
 test("the chat leaves out an action line with a path", () => {
   assert.equal(withoutActions('Done.\nREMOVE /r-worktrees/my folder: merged'), 'Done.');
 });
+
+test('ARCHIVE, MERGE and REMOVE take several at once when the reason is one, and each is carried out as its own line', () => {
+  assert.deepEqual(parseActions('ARCHIVE a1, a2,a-3: merged\nMERGE #1, #2: green\nREMOVE fix, cart-badge: merged, clean'), [
+    { kind: 'archive', agentId: 'a1', why: 'merged' },
+    { kind: 'archive', agentId: 'a2', why: 'merged' },
+    { kind: 'archive', agentId: 'a-3', why: 'merged' },
+    { kind: 'merge', pr: 1, why: 'green' },
+    { kind: 'merge', pr: 2, why: 'green' },
+    { kind: 'remove', branch: 'fix', why: 'merged, clean' },
+    { kind: 'remove', branch: 'cart-badge', why: 'merged, clean' },
+  ]);
+  // The chat leaves the line out of the lead's words, as it does one for one.
+  assert.equal(withoutActions('Tidying.\nARCHIVE a1, a2: merged\nMERGE #1, #2: green\nREMOVE fix, cart-badge: merged\nDone.'), 'Tidying.\nDone.');
+});
+
+test("a list that isn't one is read as before: a path with a comma, a why with one, and a list with something else in it", () => {
+  assert.deepEqual(parseActions('REMOVE /r wt/a, b: gone\nARCHIVE a1: fine, and done: yes'), [
+    { kind: 'remove', branch: '/r wt/a, b', why: 'gone' },
+    { kind: 'archive', agentId: 'a1', why: 'fine, and done: yes' },
+  ]);
+  assert.deepEqual(parseActions('ARCHIVE a1, b c: merged\nMERGE #1, 2: green\nNUDGE a1, a2: go on'), [
+    { kind: 'unread', line: 'ARCHIVE a1, b c: merged', why: 'write it as ARCHIVE <agent id>: <why>' },
+    { kind: 'unread', line: 'MERGE #1, 2: green', why: 'write it as MERGE #<number>: <why>' },
+    { kind: 'unread', line: 'NUDGE a1, a2: go on', why: 'write it as NUDGE <agent id>: <message>' },
+  ]);
+});
+
+test('a long list with no colon after it is refused whole, and read as fast as any line', () => {
+  const line = `ARCHIVE ${Array.from({ length: 400 }, (_, i) => `a${i}`).join(',')} all merged`;
+  const t = performance.now();
+  assert.equal(withoutActions(`Tidying.\n${line}`), `Tidying.\n${line}`);
+  assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: 'write it as ARCHIVE <agent id>: <why>, or with several between commas and nothing else' }]);
+  assert.ok(performance.now() - t < 200);
+});
+
+test('a thread, PR or branch named twice on one line is acted on once', () => {
+  assert.deepEqual(parseActions('MERGE #7, #7, #8: green\nARCHIVE a1,a1: merged'), [
+    { kind: 'merge', pr: 7, why: 'green' },
+    { kind: 'merge', pr: 8, why: 'green' },
+    { kind: 'archive', agentId: 'a1', why: 'merged' },
+  ]);
+});
+
+test('whatever is put between ARCHIVE, MERGE or REMOVE and its colon, only what the line names is acted on, each once', () => {
+  // A fixed seed, so a failure repeats.
+  let a = 20261222;
+  const r = () => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const pick = (xs) => xs[Math.floor(r() * xs.length)];
+  const WORDS = { ARCHIVE: ['a1', 'a-2', 'b_3', 'done', 'verified'], MERGE: ['#1', '#22', '#333'], REMOVE: ['fix', 'cart-badge', 'feat/x.y'] };
+  // None of these is an agent id, a PR's number or a branch.
+  const JUNK = ['and a2', 'a1 a2', '#x', '#0', '', ' ', 'see #4', '~/wt', '/abs/path', 'a;b', 'the lot', '`a1`', '**a1**', 'a1.', '#1!', `${'x'.repeat(50)} y`];
+  for (let i = 0; i < 2_000; i++) {
+    const verb = pick(['ARCHIVE', 'MERGE', 'REMOVE']);
+    const n = 1 + Math.floor(r() * 5);
+    const junk = r() < 0.4;
+    const items = Array.from({ length: n }, () => pick(WORDS[verb]));
+    if (junk) items.splice(Math.floor(r() * (n + 1)), 0, pick(JUNK));
+    const raw = items.join(pick([', ', ',', ',  ']));
+    const line = `${verb} ${raw}: merged and verified, clean`;
+    // A folder's path may hold commas and spaces: all of it is one worktree.
+    const path = verb === 'REMOVE' && /^~?\//.test(raw);
+    const got = parseActions(line);
+    const named = new Set(items);
+    const acted = got.filter((g) => g.kind !== 'unread').map((g) => (g.kind === 'archive' ? g.agentId : g.kind === 'merge' ? `#${g.pr}` : g.branch));
+    // Never something the line doesn't name, never one thing twice.
+    for (const t of acted) assert.ok(path ? t === raw.trimEnd() : named.has(t), `${line} acted on ${t}`);
+    assert.equal(new Set(acted).size, acted.length, `${line} acted twice on one`);
+    // A clean list is acted on whole; one with anything else in it not at all, unless it is one path.
+    if (!junk) assert.deepEqual(acted, [...named], line);
+    else if (!path) assert.deepEqual(acted, [], `${line} acted on part of a list`);
+    for (const g of got) if (g.kind !== 'unread') assert.equal(g.why, 'merged and verified, clean', line);
+  }
+  // Words, not a list of ids: nothing is archived.
+  assert.deepEqual(parseActions('ARCHIVE done and verified: clean').filter((g) => g.kind === 'archive'), []);
+});
+
+test('a list with something in it that the app can\'t read is refused, however long it is, and never dropped without a word', () => {
+  const form = { ARCHIVE: 'ARCHIVE <agent id>: <why>', MERGE: 'MERGE #<number>: <why>', REMOVE: 'REMOVE <branch or worktree path>: <why>' };
+  for (const line of [
+    'REMOVE feat-a, feat-b, feat-c, /data/wt/feat-d: merged',
+    'MERGE #12, #13, #14, 15: all green',
+    'ARCHIVE a1, a2, a3, a4.: merged',
+    'ARCHIVE a1, a2, a3 and a4: merged',
+    'REMOVE a, b, c, d..: merged',
+    'MERGE #7, #0: green',
+  ])
+  {
+    const got = parseActions(line);
+    assert.deepEqual(got.map((g) => [g.kind, g.line]), [['unread', line]], line);
+    // A short one is told the form; a longer one, that a list takes nothing else.
+    assert.ok([`write it as ${form[line.split(' ')[0]]}`, `write it as ${form[line.split(' ')[0]]}, or with several between commas and nothing else`].includes(got[0].why), got[0].why);
+  }
+  assert.equal(parseActions('MERGE #12, #13, #14, 15: all green')[0].why, 'write it as MERGE #<number>: <why>, or with several between commas and nothing else');
+  // Words that only start like one stay words: the lead isn't asked to explain a sentence.
+  for (const line of ['ARCHIVE the old ones, then the new ones: that is the plan', 'MERGE went fine this time, thanks to you: all good', 'REMOVE is refused, as before, for anything dirty: fine'])
+    assert.deepEqual(parseActions(line), [], line);
+});
+
+test('a list written any wrong way is refused, never dropped without a word; a sentence that only starts like one stays words', () => {
+  const list = (verb) => `write it as ${{ ARCHIVE: 'ARCHIVE <agent id>: <why>', MERGE: 'MERGE #<number>: <why>', REMOVE: 'REMOVE <branch or worktree path>: <why>' }[verb]}, or with several between commas and nothing else`;
+  for (const line of [
+    'MERGE 12, 13, 14, 15: all green',
+    'ARCHIVE `a1`, `a2`, `a3`, `a4`: merged',
+    'REMOVE feat..a, b, c, d: merged',
+    'ARCHIVE a1, a2:merged',
+    'ARCHIVE a1, a2',
+    'MERGE #7, #8, #9, #10',
+    'ARCHIVE a1, a2 — merged',
+    'ARCHIVE a1, a2 (merged)',
+    'ARCHIVE a1, a2, a3 and a4: merged',
+    'ARCHIVE a1, a2 and a3: merged',
+    'MERGE #1, #2 and #3: all green',
+    'MERGE #1, #2, #3 all green',
+    'MERGE #1 , #2 , #3: x',
+    'MERGE PR #1, PR #2: green',
+    'REMOVE feat-a, feat-b and feat-c: merged',
+    'ARCHIVE "a1", "a2", "a3", "a4": merged',
+    'ARCHIVE [a1], [a2], [a3], [a4]: merged',
+    'MERGE PR#12, PR#13, PR#14, PR#15: green',
+    'MERGE PRs #12, #13, #14: all green',
+    'ARCHIVE threads a1, a2, a3: merged',
+    'REMOVE worktrees feat-a, feat-b, feat-c: merged',
+    // Numbered or bold, and wrong besides.
+    '1. MERGE 1, 2: ok',
+    '1. ARCHIVE a1, a2',
+    '**ARCHIVE a1, a2**',
+  ])
+    assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: list(line.replace(/^[\d.* ]+/, '').split(' ')[0]) }], line);
+  // A colon in a list's reason could set off more of the list, in any wrapping: none of it is carried out, and the lead hears why.
+  for (const line of [
+    'MERGE #1, #2: ok, #3: ok', 'ARCHIVE a1, a2: merged, a3: merged', 'MERGE #1, #2, #3: ok, #4: ok', 'REMOVE feat-a, feat-b: merged, feat-c: stale', 'MERGE #1, #2: ok; #3: ok', 'MERGE #1, #2: ok and #3: ok',
+    'MERGE #1, #2: green, and #3: green', 'MERGE #1, #2: ok — #3: ok', 'ARCHIVE a1, a2: ok (a3: gone)', 'MERGE #1, #2: ok #3: ok', 'MERGE #1, #2: ok,#3: ok', 'MERGE #1,#2: green,#3: green', 'MERGE #1, #2: ok.#3: ok',
+    'MERGE #1, #2: ok, (#3): ok', 'MERGE #1, #2: ok, `#3`: ok', 'MERGE #1, #2: ok, “#3”: ok', 'MERGE #1, #2: ok, __#3__: ok', 'MERGE #1, #2: ok,\t#3:\tok', 'MERGE #1, #2: ok, #3:', 'MERGE #1, #2: #3: ok',
+    'REMOVE feat-a, feat-b: merged, ~/w/feat-c: x', 'MERGE #1, #2: green: all checks passed',
+  ]) {
+    assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: 'give a list one reason with no colon in it, or write a line for each' }], line);
+  }
+  // Refused, and still in the lead's words.
+  for (const line of ['MERGE #1, #2: ok, #3: ok', 'ARCHIVE a1, a2: merged, “a3”: gone']) assert.equal(withoutActions(`Tidying.\n${line}`), `Tidying.\n${line}`);
+  // A colon inside a word of the reason sets nothing off.
+  assert.equal(parseActions('MERGE #1, #2: green at 12:30, see https://ci.example/run/7').length, 2);
+  for (const line of ['1. ARCHIVE a1, a2: merged', '**ARCHIVE a1, a2: merged**', '2) MERGE #7, #8: green'])
+    assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: 'write it at the start of its line, with no number or bold' }], line);
+  // The chat leaves out what's carried out; a list that is neither carried out nor refused stays in the lead's words.
+  for (const line of ['MERGE feat-a, feat-b, feat-c, feat-d: all green', 'ARCHIVE feat/a, feat/b, feat/c, feat/d: merged', 'MERGE PR#3,  a1:all green']) {
+    assert.deepEqual(parseActions(line), [], line);
+    assert.equal(withoutActions(`Tidying.\n${line}`), `Tidying.\n${line}`);
+  }
+  assert.equal(withoutActions('Tidying.\n- ARCHIVE a1, a2: merged\nMERGE #1,#2: green'), 'Tidying.');
+  assert.equal(withoutActions('Tidying.\nMERGE #7, #07: green\nARCHIVE a1, a1: merged'), 'Tidying.');
+  // A sentence about a worktree, not a list of them.
+  for (const line of ['REMOVE done, worktree gone', 'REMOVE failed, branch unmerged']) assert.deepEqual(parseActions(line), [], line);
+  // In a code block that never closes, a list is refused as one line is.
+  assert.deepEqual(parseActions('```\nARCHIVE a1, a2: merged'), [{ kind: 'unread', line: 'ARCHIVE a1, a2: merged', why: 'write it outside a code block (one above it never closes)' }]);
+  for (const line of [
+    'MERGE #12, then archive its threads once it lands: that is the order',
+    'REMOVE main, of course, is never allowed: it is the main checkout',
+    'ARCHIVE the old ones, then the new ones: that is the plan',
+    'MERGE is what I would do next, once the checks are green',
+    'ARCHIVE nothing yet, the user is still reading them all',
+    'MERGE conflict, re-running the checks now',
+    'ARCHIVE later, follow-up is still open',
+    'ARCHIVE a1, agent-2 is still running',
+    'MERGE blocked, CI-red on #12',
+    'MERGE failed, retrying.',
+    'MERGE done, archiving.',
+    'REMOVE skipped, dirty.',
+    'ARCHIVE done, verified.',
+    'MERGE both, now',
+    'REMOVE failed, the worktree is dirty, retrying',
+    'REMOVE failed and retried',
+    'ARCHIVE can wait, a1 and a2 are still being read',
+  ])
+    assert.deepEqual(parseActions(line), [], line);
+  // #7 and #07 are one PR.
+  assert.deepEqual(parseActions('MERGE #01, #1: green'), [{ kind: 'merge', pr: 1, why: 'green' }]);
+  // And as fast as any line, with no colon to end on.
+  const t = performance.now();
+  assert.equal(parseActions(`MERGE ${'12, '.repeat(20_000)}and so on for a long while`).length, 1);
+  assert.deepEqual(parseActions(`ARCHIVE ${'a,'.repeat(20_000)} b c`), []);
+  assert.equal(parseActions(`REMOVE x ${'and '.repeat(20_000)}`).length <= 1, true);
+  assert.deepEqual(parseActions(`MERGE x${' '.repeat(40_000)}y, z`), []);
+  assert.equal(parseActions(`MERGE #1, #2: ${'a'.repeat(200_000)}`).length, 2);
+  assert.equal(parseActions(`MERGE #1, #2: ok ${'a: '.repeat(50_000)}`).length, 1);
+  assert.equal(parseActions(`MERGE #1, #2: ok ${')'.repeat(100_000)}x: y`).length, 1);
+  assert.equal(withoutActions(`MERGE #1, #2: ${'a:'.repeat(100_000)}b`), '');
+  assert.ok(performance.now() - t < 500);
+  // Numbers too long to count aren't taken for one another: refused.
+  assert.deepEqual(parseActions('MERGE #9007199254740993, #9007199254740992: ok').map((g) => g.kind), ['unread']);
+  assert.deepEqual(parseActions('MERGE #9007199254740993: ok').map((g) => g.kind), ['unread']);
+});
