@@ -22,6 +22,13 @@ import { StartModel } from "./StartModel";
 import { usePresence } from "./usePresence";
 import { useRunOn } from "./RunOnField";
 
+function fitCard(el: HTMLElement, x: number, y: number) {
+  return {
+    left: Math.max(0, Math.min(x, innerWidth - el.offsetWidth)),
+    top: Math.max(0, Math.min(y, innerHeight - el.offsetHeight)),
+  };
+}
+
 type Saved = Extract<MarkState, { kind: "saved" }>;
 
 /** After ⇧⌘M (moments.ts): a card in the corner, with the app still yours to
@@ -39,7 +46,7 @@ export function MomentCard() {
   const [shot, setShot] = useState<HTMLImageElement | null>(null);
   const [boxes, setBoxes] = useState<MomentBox[]>([]);
   const [drawing, setDrawing] = useState(false);
-  const [top, setTop] = useState(false);
+  const [pinnedTop, setTop] = useState(false);
   // The agent and model for this one's task; Settings' until picked.
   const [agent, setAgent] = useState<MomentAgent | null>(null);
   const [settings, setSettings] = useState<Record<string, unknown>>({});
@@ -47,6 +54,23 @@ export function MomentCard() {
   const kinds = [...new Set([...enabledKinds(settings), kind])];
   const field = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLFormElement>(null);
+  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+  const grip = useRef<{ id: number; x: number; y: number } | null>(null);
+  const open = mark.kind === "saved";
+  const moved = position !== null;
+  const top = position ? position.top < innerHeight / 2 : pinnedTop;
+  useEffect(() => {
+    const el = card.current;
+    if (!el || !moved || !open) return;
+    const fit = () => setPosition((p) => p && fitCard(el, p.left, p.top));
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    window.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [moved, open]);
   const cameFrom = useRef<HTMLElement | null>(null);
   // Where the task runs, as New task picks it (RunOnField.tsx): where the
   // project's last task ran, else Settings' "New tasks run on".
@@ -59,7 +83,6 @@ export function MomentCard() {
   };
 
   // The saved moment stays on screen while it leaves.
-  const open = mark.kind === "saved";
   const last = useRef<Saved | null>(null);
   if (open) last.current = mark;
   const shown = last.current;
@@ -72,6 +95,7 @@ export function MomentCard() {
       setShot(null);
       setBoxes([]);
       setTop(false);
+      setPosition(null);
       setDrawing(false);
       setProject(momentProject(getState()) ?? "");
       runOn.pick(undefined);
@@ -165,6 +189,7 @@ export function MomentCard() {
       {shot && picture.mounted && <MomentMarks img={shot} boxes={boxes} onBoxes={setBoxes} state={picture.state} />}
       <form
         ref={card}
+        style={position ? { ...position, bottom: "auto", right: "auto", margin: 0 } : undefined}
         className={`notice moment-float moment-card${drawing ? (top ? " is-top" : "") : " is-corner"}`}
         data-state={presence}
         inert={!open || undefined}
@@ -182,7 +207,24 @@ export function MomentCard() {
           }
         }}
       >
-        <div className="moment-head">
+        <div
+          className="moment-head"
+          title="Drag to move this card"
+          onPointerDown={(e) => {
+            if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest("button")) return;
+            e.preventDefault();
+            const el = card.current!;
+            grip.current = { id: e.pointerId, x: e.clientX - el.offsetLeft, y: e.clientY - el.offsetTop };
+            if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const g = grip.current;
+            if (!g || g.id !== e.pointerId) return;
+            setPosition(fitCard(card.current!, e.clientX - g.x, e.clientY - g.y));
+          }}
+          onPointerUp={() => (grip.current = null)}
+          onLostPointerCapture={() => (grip.current = null)}
+        >
           {shot && !drawing && (
             <button type="button" className="moment-thumb" onClick={() => setDrawing(true)} aria-label="Box what you mean on the picture" title="Box what you mean on the picture">
               <img src={shot.src} alt="" draggable={false} />
@@ -213,7 +255,7 @@ export function MomentCard() {
               ))}
             </select>
           )}
-          <StartModel kind={kind} settings={settings} picked={agent ?? {}} onPick={(p) => setAgent({ ...p, kind })} machine={runOn.machine} card={drawing && top ? "down" : "up"} />
+          <StartModel kind={kind} settings={settings} picked={agent ?? {}} onPick={(p) => setAgent({ ...p, kind })} machine={runOn.machine} card={top && (drawing || moved) ? "down" : "up"} />
         </div>
         <div className="moment-actions">
           <select
@@ -259,7 +301,10 @@ export function MomentCard() {
             <button
               type="button"
               className="icon-btn"
-              onClick={() => setTop((t) => !t)}
+              onClick={() => {
+                setPosition(null);
+                setTop(!top);
+              }}
               aria-label={top ? "Move this card to the bottom" : "Move this card to the top"}
               title={top ? "Move this card to the bottom, to box what’s under it" : "Move this card to the top, to box what’s under it"}
             >
