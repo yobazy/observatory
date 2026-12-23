@@ -15,7 +15,7 @@ import { changesToSend, takeParts, type MainShows } from "./mainShows";
 import { OWN_THREAD, WINDOW_LABEL } from "./ownThread";
 import { adoptQueueChange, noteTyped, onQueueChange, onThreadTyped, windowClosed, type QueueChange } from "./queue";
 import { isInterruptKey } from "./programStatus";
-import { flash, getState, setState, subscribe, type State } from "./store";
+import { flash, getState, listedProject, setState, subscribe, type State } from "./store";
 import { inputTaps, onAnyInput } from "./taps";
 import { openTab } from "./threadTabsStore";
 import { sessionKey, type Agent, type SessionRef } from "./types";
@@ -138,8 +138,10 @@ function stayOnThread() {
   const s = getState();
   const { view, review, compare, settingsTab, settingsRow, settingsProject, selectedProject, selectedSession: sel } = s;
   const away = sel && !("Agent" in sel && sel.Agent === OWN_THREAD) ? sel : null;
-  // "The project you're in" is its thread's.
-  const project = s.worktrees[s.agents[OWN_THREAD!]?.worktree_id]?.project_id ?? selectedProject;
+  // "The project you're in" is its thread's, as listed: setState turns another
+  // machine's into this Mac's twin of it, so any other id would never settle.
+  const own = s.worktrees[s.agents[OWN_THREAD!]?.worktree_id]?.project_id;
+  const project = own ? listedProject(s, own) : selectedProject;
   const picked = settled && project === settled && selectedProject !== project ? selectedProject : null;
   settled = project;
   if (view === "sessions" && !away && selectedProject === project) return;

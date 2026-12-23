@@ -2,7 +2,7 @@
 // the second one, so a single thread looks as it always did. Its row is the
 // window's title bar then, level with the traffic lights, and the thread's
 // own band goes under it.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { OWN_THREAD } from "../nebula/ownThread";
 import { useAppState } from "../nebula/store";
 import { closeOtherTabs, closeTab, openTab, refOf, useThreadTabs } from "../nebula/threadTabsStore";
@@ -19,8 +19,12 @@ export function ThreadTabs() {
   const tabs = useThreadTabs();
   const phone = useIsPhone();
   const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null);
-  if (OWN_THREAD || phone || tabs.length < 2) return null;
   const open = state.selectedSession && sessionKey(state.selectedSession);
+  // Into view when it's opened, not each time something changes: the strip
+  // may be scrolled to look at the others.
+  const onTab = useRef<HTMLDivElement>(null);
+  useEffect(() => onTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" }), [open, tabs.length]);
+  if (OWN_THREAD || phone || tabs.length < 2) return null;
   const agentOf = (key: string) => {
     const ref = refOf(key);
     return "Agent" in ref ? state.agents[ref.Agent] : undefined;
@@ -48,7 +52,7 @@ export function ThreadTabs() {
                 e.preventDefault();
                 setMenu({ key, x: e.clientX, y: e.clientY });
               }}
-              ref={on ? (el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
+              ref={on ? onTab : undefined}
             >
               <button
                 role="tab"

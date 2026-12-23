@@ -140,3 +140,25 @@ test('what App shows for others to open goes through mainOnly', () => {
   ])
     assert.match(readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8'), what);
 });
+
+test("a pc thread's window settles on the project it's listed under, whichever machine's list is in first", () => {
+  const mac = { id: 'mac1', name: 'shop', repo_path: '/Users/me/shop' };
+  const pc = { id: 'pc1', name: 'shop', repo_path: '/home/me/shop' };
+  const other = { id: 'mac2', name: 'web', repo_path: '/Users/me/web' };
+  const its = { agents: { T1: agent() }, worktrees: { W1: { id: 'W1', project_id: 'pc1' } }, machineOf: { pc1: 'pc', W1: 'pc', T1: 'pc' } };
+  const { getState, setState } = thread.store;
+  const shown = [];
+  w.listeners.push({ event: 'threads://show', fn: ({ payload }) => shown.push(payload) });
+  // The pc's list, then the Mac's.
+  setState({ ...its, projects: { pc1: pc }, selectedProject: null });
+  assert.equal(getState().selectedProject, 'pc1');
+  setState({ projects: { pc1: pc, mac1: mac, mac2: other } });
+  assert.equal(getState().selectedProject, 'mac1');
+  // The Mac's, whose first project was picked, then the pc's.
+  setState({ agents: {}, worktrees: {}, machineOf: {}, projects: { mac2: other, mac1: mac }, selectedProject: 'mac2' });
+  setState({ ...its, projects: { mac2: other, mac1: mac, pc1: pc } });
+  assert.equal(getState().selectedProject, 'mac1');
+  setState({ minute: 1 });
+  assert.equal(getState().selectedProject, 'mac1');
+  assert.deepEqual(shown, []);
+});

@@ -21,7 +21,7 @@ const STUBS = {
     export const adoptQueueChange = () => {}, noteTyped = () => {}, onQueueChange = () => () => {}, onThreadTyped = () => () => {};`,
   './threadTabsStore': `${G} export const openTab = (key) => void w.opened.push(key);`,
 };
-const side = (who) => `${G} const me = w.sides.${who}; export const flash = () => {}; export const getState = () => me.state;
+const side = (who) => `${G} const me = w.sides.${who}; export const flash = () => {}; export const listedProject = (_s, id) => id; export const getState = () => me.state;
   export const setState = (p) => { me.state = { ...me.state, ...(typeof p === 'function' ? p(me.state) : p) }; [...me.subs].forEach((l) => l()); };
   export const subscribe = (l) => (me.subs.add(l), () => me.subs.delete(l));`;
 const js = (code) => ({ url: `data:text/javascript,${encodeURIComponent(code)}`, shortCircuit: true });
