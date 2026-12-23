@@ -196,10 +196,10 @@ export function digest(lines: readonly string[]): string[] {
     const was = g.last.get(d.item);
     g.last.set(d.item, i);
     if (was !== undefined) {
-      // Said again with nothing of a thread's in between: once is enough.
+      // Said again with nothing of a thread's, or of yours, in between: once is enough.
       // Done again after a turn (nudged, it finished, nudged): that stays
       // where it was done.
-      if (!events.slice(was + 1, i).some((e, j) => e && out[was + 1 + j] !== null)) out[i] = null;
+      if (!kept.slice(was + 1, i).some((l, j) => events[was + 1 + j] || body(l) === null)) out[i] = null;
       return;
     }
     g.items.push(d.item);

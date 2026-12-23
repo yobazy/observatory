@@ -68,8 +68,6 @@ function readLine(line: string): LeadAction | null {
 
 // One line for several, when the reason is one: "ARCHIVE a1, a2: merged".
 const SEVERAL = /^(ARCHIVE|MERGE|REMOVE) ([^:]+?): (\S.*)$/;
-/** Single words between commas after the keyword, then a colon, a dash or nothing. */
-const LISTED = /^(ARCHIVE|MERGE|REMOVE) ([^\s,:]+(?:,\s*[^\s,:]+)+)\s*(?::|[-–—]|$)/;
 const ONE = { ARCHIVE: /^[\w-]+$/, MERGE: /^#\d+$/, REMOVE: /^[^\s,~/][^\s,]*$/ };
 
 /** A line that names several threads, PRs or branches, as a line for each;
@@ -79,9 +77,38 @@ function each(line: string): string[] {
   const m = line.match(SEVERAL);
   const items = m?.[2].split(/,\s*/) ?? [];
   if (!m || items.length < 2 || !items.every((x) => ONE[m[1] as keyof typeof ONE].test(x))) return [line];
-  // Named twice, done once.
-  const lines = [...new Set(items)].map((x) => `${m[1]} ${x}: ${m[3]}`);
+  // More of the list after the reason ("MERGE #1, #2: ok, #3: ok"): not one
+  // list. (Not for REMOVE: any word of a reason could be a branch.)
+  if (m[1] !== "REMOVE" && m[3].split(/,\s*/).some((x, i) => i > 0 && /^\S+: /.test(x) && TARGET[m[1] as keyof typeof TARGET](x.slice(0, x.indexOf(":"))))) return [line];
+  // Named twice, done once: #7 and #07 are one PR.
+  const once = new Map(items.map((x) => [m[1] === "MERGE" ? `#${Number(x.slice(1))}` : x, x]));
+  const lines = [...once.values()].map((x) => `${m[1]} ${x}: ${m[3]}`);
   return lines.every(readLine) ? lines : [line];
+}
+
+/** What can only be a thread's id or a PR's number, written any way: words
+ *  like "done" or "later" aren't. A branch can be any word. */
+const TARGET = {
+  ARCHIVE: (x: string) => /^[\w-]+$/.test(x) && /\d/.test(x),
+  MERGE: (x: string) => /^#?\d+$/.test(x),
+  REMOVE: (x: string) => validBranch(x),
+};
+/** Where a list ends: at its reason, however that was set off. */
+const LIST_END = /:|\s[-–—]\s|\s\(/;
+
+/** Whether a line that wasn't read was meant as a list for ARCHIVE, MERGE or
+ *  REMOVE: after the keyword, pieces between commas (or "and") of which the
+ *  first is one word and two at least are a thread, a PR or a branch, with
+ *  or without backticks, bold or "PR". A sentence that only starts with the
+ *  keyword has one such piece at most. */
+function meantList(line: string): keyof typeof TARGET | null {
+  const verb = (["ARCHIVE", "MERGE", "REMOVE"] as const).find((k) => line.startsWith(`${k} `));
+  if (!verb) return null;
+  const rest = line.slice(verb.length + 1);
+  const end = rest.search(LIST_END);
+  const pieces = (end < 0 ? rest : rest.slice(0, end)).split(/\s*,\s*|\s+and\s+|\s*&\s*/).map((x) => x.replace(/`|\*\*|__/g, "").replace(/^PR\s+/i, "").trim());
+  if (pieces.length < 2 || /\s/.test(pieces[0]) || !pieces[0]) return null;
+  return pieces.filter((x) => TARGET[verb](x)).length >= 2 ? verb : null;
 }
 
 /** How each action is written. */
@@ -111,16 +138,15 @@ const MEANT = /^(?:\s*(?:\S+ ){0,2}[^\s:]*:(?:\s|$)|\s+\S+$|\s+#?\S+\s+(?:[-–�
 function unreadable(line: string): string | null {
   const form = FORMS.find(([k]) => line.startsWith(k) && MEANT.test(line.slice(k.length)) && !/^\w/.test(line.slice(k.length)))?.[1];
   if (form) return `write it as ${form}`;
-  // A list that wasn't read, however long: single words between commas up
-  // to a colon, a dash or the line's end ("MERGE 12, 13, 14: green"), or one
-  // that opens with two of them and has something else further on. Meant as
-  // an action, and none of it was carried out.
-  const list = line.match(LISTED) ?? line.match(SEVERAL);
-  const items = list?.[2].split(/,\s*/) ?? [];
-  if (list && items.length > 1 && (list[3] === undefined || items.slice(0, 2).every((x) => readLine(`${list[1]} ${x}: ${list[3]}`))))
-    return `write it as ${FORMS.find(([k]) => k === list[1])![1]}, or with several between commas and nothing else`;
+  const several = (v: string) => `write it as ${FORMS.find(([k]) => k === v)![1]}, or with several between commas and nothing else`;
+  // A list that wasn't read: meant as an action, and none of it was carried out.
+  const list = meantList(line);
+  if (list) return several(list);
   const bare = line.replace(/^\d+[.)]\s+/, "").replace(/\*\*|__/g, "");
-  return bare !== line && each(bare).every(readLine) ? "write it at the start of its line, with no number or bold" : null;
+  if (bare === line) return null;
+  if (each(bare).every(readLine)) return "write it at the start of its line, with no number or bold";
+  const inside = meantList(bare);
+  return inside ? several(inside) : null;
 }
 
 /** Every action line in a reply, in order: anywhere in it, outside code
@@ -150,7 +176,7 @@ export function parseActions(text: string): LeadAction[] {
     }
   }
   for (const line of fenced ?? [])
-    if (readLine(line)) out.push({ kind: "unread", line, why: "write it outside a code block (one above it never closes)" });
+    if (each(line).every(readLine)) out.push({ kind: "unread", line, why: "write it outside a code block (one above it never closes)" });
   return out;
 }
 
