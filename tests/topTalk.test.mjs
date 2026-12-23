@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answersGiven, openDecisions, quoteOf } from '../src/nebula/openDecisions.ts';
-import { inYourWords, backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
+import { readCard } from '../src/nebula/replycard.ts';
+import { inYourWords, sayHint, backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
 
 const S = 1_000_000;
 const NOW = (S + 100) * 1000;
@@ -247,4 +248,24 @@ test('an answer that says more goes with your words whole, reads as you said it,
   assert.deepEqual(answersGiven(log(['claude', ASK.replace(/^[^\n]*/, 'Two things.')], ['you', line]))[0], { 1: 'A' });
   assert.deepEqual(takeLines(line, new Map([['Two things.', 0]])), { back: { 0: { 1: 'A' } }, rest: "1 A, 2 B won't work" });
   assert.equal(inYourWords('x', 'two\nlines'), null);
+});
+
+test('a spoken correction replaces the answer before it, and the ways people say several are read', () => {
+  const said = (text, ask = ASK) => answersGiven(log(['claude', ask], ['you', text]))[0] ?? {};
+  for (const text of ['1 A, actually B', '1 A, no B', '1 A... no, B', '1 A, I mean B', '1 A, make that B', '1 A, scratch that, B']) assert.deepEqual(said(text), { 1: 'B' }, text);
+  assert.deepEqual(said('1 A, 2 A, actually B'), { 1: 'A', 2: 'B' });
+  for (const text of ["I'd say 1 A and 2 B", 'first one A, second one B', 'first A, second B', 'A on 1, B on 2', '1 A 2 B go', "1 A, 2 B let's go", '1 A 2 B all good', '1 A, 2 B my friend']) assert.deepEqual(said(text), { 1: 'A', 2: 'B' }, text);
+  assert.deepEqual(said('change 1 to B'), { 1: 'B' });
+  const yn = (n) => `Hi.\n\n**Needs you**\n${Array.from({ length: n }, (_, i) => `${i + 1}. Merge #${i + 1} now?  A Yes · B No, hold it`).join('\n')}`;
+  for (const text of ['yes to 1, no to 2', '1 yes 2 no', '1 yes, 2 no']) assert.deepEqual(said(text, yn(2)), { 1: 'A', 2: 'B' }, text);
+  for (const text of ['no, merge it now', 'no merge it']) assert.deepEqual(said(text, yn(1)), {}, text);
+  for (const text of ['no', "no, don't merge it", 'no, hold it']) assert.deepEqual(said(text, yn(1)), { 1: 'B' }, text);
+  assert.deepEqual(said('sounds good', yn(1)), { 1: 'A' });
+  assert.deepEqual(said('first a quick question'), {});
+});
+
+test('the box says how to answer the decision still open', () => {
+  const asks = readCard(ASK).asks;
+  assert.equal(sayHint(asks.slice(1)), 'Say 2 A, or ask anything');
+  assert.equal(sayHint(asks), 'Say 1 A, 2 B, or ask anything');
 });

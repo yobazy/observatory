@@ -13,7 +13,7 @@ const FILLER = new Set(["please", "thanks", "thank", "you", "go", "ahead", "do",
 const core = (text: string) => wordsOf(text).filter((w) => !FILLER.has(w)).join(" ");
 const YES = /^\W*yes\b/i;
 const NO = /^\W*no\b/i;
-const AGREES = /^\s*(?:yes|yeah|yep|sure|go ahead|go for it|do it|please do)\b/i;
+const AGREES = /^\s*(?:yes|yeah|yep|sure|go ahead|go for it|do it|please do|sounds good|looks good)\b/i;
 const REFUSES = /^\s*(?:no|nope|don['’]?t|do not)\b/i;
 const DONT = /\b(?:don['’]?t|do not|not|never)\b/i;
 const PAUSE = /^\s*(?:(?:oh|no|please|just|ok|okay|actually)\s+)*(?:wait|stop|hold(?: on| off)?|hang on|cancel|not yet|never ?mind)(?: a (?:sec|second|minute|moment|bit))?[\s.!]*$/i;
@@ -30,7 +30,12 @@ function yesNo(a: Ask) {
   return yes.length === 1 && no.length === 1 ? { yes: yes[0], no: no[0] } : null;
 }
 
-export function answerInWords(choices: readonly Ask[], text: string, words: Words): Record<number, string> | null {
+export function answerInWords(choices: readonly Ask[], raw: string, words: Words): Record<number, string> | null {
+  // "No, don't merge it" is one no; "yes to 1, no to 2" and "1 yes 2 no" are "1 yes, 2 no".
+  const text = raw
+    .replace(/^\s*(?:no|nope)[\s,.]+(?=(?:don['’]?t|do not)\b)/i, "")
+    .replace(/\b(yes|yeah|yep|no|nope)\s+(?:to|for|on)\s+(\d)\b/gi, "$2 $1")
+    .replace(/(\b\d\s+(?:yes|yeah|yep|no|nope))\s+(?=\d\s+(?:yes|yeah|yep|no|nope)\b)/gi, "$1, ");
   if (!words || !choices.length || text.includes("?") || text.length > 200) return null;
   // "Yeah, no" and "no, do it" say both; "wait" may only mean hold on.
   const agree = AGREES.test(text);
@@ -43,8 +48,8 @@ export function answerInWords(choices: readonly Ask[], text: string, words: Word
     const all = BOTH.test(text);
     const asks = choices.map((a) => ({ a, yn: yesNo(a) }));
     if ((all ? choices.length > 1 : choices.length === 1) && asks.every((x) => x.yn)) {
-      const said = wordsOf(all ? text.replace(BOTH, " ") : text).filter((w) => !["yeah", "yep", "sure", "nope", "for", "don't", "don’t", "dont", ...(dont ? ["not"] : [])].includes(w));
-      const own = new Set(asks.flatMap(({ a, yn }) => wordsOf(`${a.text} ${(agree || dont ? yn!.yes : yn!.no).label} ${(agree || dont ? yn!.yes : yn!.no).detail ?? ""}`)));
+      const said = wordsOf(all ? text.replace(BOTH, " ") : text).filter((w) => !["yeah", "yep", "sure", "nope", "for", "sounds", "looks", "good", "don't", "don’t", "dont", ...(dont ? ["not"] : [])].includes(w));
+      const own = new Set(asks.flatMap(({ a, yn }) => wordsOf(`${agree || dont ? a.text : ""} ${(agree || dont ? yn!.yes : yn!.no).label} ${(agree || dont ? yn!.yes : yn!.no).detail ?? ""}`)));
       const refused = new Set(dont ? asks.flatMap(({ yn }) => wordsOf(yn!.no.label).filter((w) => !own.has(w))) : []);
       const its = said.filter((w) => !FILLER.has(w));
       if (its.every((w) => own.has(w) && !refused.has(w)) ) return Object.fromEntries(asks.map(({ a, yn }) => [a.n, (agree ? yn!.yes : yn!.no).letter]));

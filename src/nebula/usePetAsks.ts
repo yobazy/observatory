@@ -54,7 +54,7 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
   const now = useMemo(() => settle(asks, latestReply), [asks, calls]);
   return {
     asks: now,
-    ask: useCallback((a: Asked, on?: { asked: Asked; picks: string }) => setAsks((list) => withAsk(list, a, on)), []),
+    ask: useCallback((a: Asked, on?: { asked: Asked; picks: string }) => setAsks((list) => withAsk(settle(list, latestReply), a, on)), []),
     drop: useCallback((at: number) => setAsks((list) => list.filter((a) => a.at !== at)), []),
     seeAll: useCallback(() => setAsks((list) => (list.some((a) => a.answer && !a.seen) ? list.map((a) => (a.answer ? { ...a, seen: true } : a)) : list)), []),
   };

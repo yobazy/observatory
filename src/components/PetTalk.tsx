@@ -117,7 +117,7 @@ export function PetTalk({ asked, lead, busy, typed, older, onAnswer, onChange, o
           )}
         </p>
       )}
-      {!folded && answeredHere(asked).map((a) => (
+      {!folded && !asked.retired && answeredHere(asked).map((a) => (
         <p key={a.n} className="cpet-given">
           {choices.length > 1 ? `${a.n}. ` : ""}You answered “{a.text}”{" "}
           <button type="button" className="link-btn" disabled={busy || !!away || gone} onClick={() => onChange(a.n)}>
@@ -135,6 +135,7 @@ export function PetTalk({ asked, lead, busy, typed, older, onAnswer, onChange, o
           ))}
         </div>
       ))}
+      {asked.retired && <p className="cpet-wait">{name} was turned off or moved since. Ask it again.</p>}
       {!folded && live.length > 0 && (away || gone) && <p className="cpet-wait">{away ? (isConnecting(hubs[away]) ? `Connecting to ${away}…` : `${away} can't be reached, so these wait until it's back.`) : `${name} stopped, so these can't be answered here.`}</p>}
       {picked && !folded && (
         <div className="cpet-choices">

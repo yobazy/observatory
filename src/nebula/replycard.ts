@@ -410,10 +410,10 @@ export function answersSaid(text: string): Record<number, string> {
 const SPOKEN = ["one", "two", "three", "four", "five", "six"];
 
 /** "Ok, 1 A", "let's go with 1 A", "actually, 1 B": said before the answers, and no part of them. */
-const OPENER = /^\s*(?:(?:(?:please|ok|okay|yes|yeah|yep|no|sure|alright|so|um|uh|actually|sorry|wait|great|good|perfect|cool|thanks|thank you|i think|definitely|my answers?(?: is| are)?|i want|make(?: that| it)?|(?:let'?s |i'?d |i would |i'?ll |i )?(?:go with|go for|do|pick|take|choose))\b[,.!]?\s+)){0,5}/i;
+const OPENER = /^\s*(?:(?:(?:please|ok|okay|yes|yeah|yep|no|sure|alright|so|um|uh|actually|sorry|wait|great|good|perfect|cool|thanks|thank you|i think|definitely|my answers?(?: is| are)?|(?:i'?d|i would|i'?ll|let'?s) say|change|i want|make(?: that| it)?|(?:let'?s |i'?d |i would |i'?ll |i )?(?:go with|go for|do|pick|take|choose))\b[,.!]?\s+)){0,5}/i;
 
 /** What goes on after one answer, and doesn't question it: "1 A but only the EU". */
-const GOES_ON = /^(?:$|[.!]\s*|[,;]\s+(?!or\b)|(?:[-–—]|but|and|with|only|just|for|then|please|because|since|if|when|unless|except|instead|thanks|sounds good|looks good|is fine|works|by|before|after|until|today|tonight|tomorrow|first|again|now|too(?=\s*(?:$|[.,;!]))|as well|go ahead|go for it|do it|both|on both|right away|asap|immediately|soon|next|using|via|also|plus|so|to|in|on|at|from|once|while|like|i think|i guess|as)(?![\w'’]))/i;
+const GOES_ON = /^(?:$|[.!]\s*|[,;]\s+(?!or\b)|(?:[-–—]|but|and|with|only|just|for|then|please|because|since|if|when|unless|except|instead|thanks|sounds good|looks good|is fine|works|by|before|after|until|today|tonight|tomorrow|first|again|now|too(?=\s*(?:$|[.,;!]))|as well|go ahead|go for it|do it|both|on both|right away|asap|immediately|soon|next|using|via|also|plus|so|to|in|on|at|from|once|while|like|i think|i guess|as|my friend|man|mate|let'?s go|go|all good|nice|obviously|right|cool|great|perfect|done|that'?s (?:it|all))(?![\w'’]))/i;
 
 /** One answer said on its own way, when the card offers it: with words
  *  after it ("1 A but only the EU"), or, on a card that asks one thing, by
@@ -451,9 +451,9 @@ export function answersTo(asks: readonly Ask[], text: string, words: Words = fal
 }
 
 /** "A for 1, B for 2", and nothing else. */
-const LETTER_FIRST = /^\s*(?:please\s+)?(?:(?:option\s+)?[a-z]\s+for\s+(?:\d+|one|two|three|four|five|six)\b[\s,.;&]*(?:and\s+)?){1,12}$/i;
+const LETTER_FIRST = /^\s*(?:please\s+)?(?:(?:option\s+)?[a-z]\s+(?:for|on)\s+(?:\d+|one|two|three|four|five|six)\b[\s,.;&]*(?:and\s+)?){1,12}$/i;
 /** "No wait," before a second answer. */
-const SECOND_THOUGHT = /^[\s,.;–—-]*(?:(?:oh|no|wait|actually|sorry|i meant?|rather|scratch that)\b[\s,.;–—-]*)+/i;
+const SECOND_THOUGHT = /^[\s,.;–—-]*(?:(?:oh|no|wait|actually|sorry|i meant?|rather|make (?:that|it)|scratch that)\b[\s,.;–—-]*)+/i;
 /** A question that asks for work, after the answers: they still count. */
 const ASKS_WORK = /^[\s,;]*(?:(?:and|also|then|but)\s+)*(?:can|could|will|would) you\b/i;
 
@@ -465,12 +465,19 @@ const DESCRIBES = /^\s*(?:both\s+)?(is|are|isn'?t|aren'?t|sounds?|seems?|looks?|
 const FINE = /^\s*(?:both\s+)?(?:is|are|sounds?|seems?|looks?|feels?)\s+(?:both\s+)?(?:fine|good|great|ok|okay|perfect|best|right|better|the (?:one|way))\b/i;
 const TAKES_BACK = /^\s*[,;–—-]?\s*(?:(?:actually|no|oh|hmm|wait|but|can you|could you|please)[\s,]+)*(?:let me (?!know\b)|i have (?:some )?doubts|i'?m worried|explain\b|tell me (?:the difference|more|why|what|how)\b|(?:first )?show me\b|(?:never ?mind|forget (?:it|that)|leave (?:it|that|them)|scratch that|cancel(?: that| it)?|no(?: way)?|nope|never|stop|wait|(?:please )?don['’]?t|hang on|hold off|hold on|not yet|on second thoughts?)(?=\s*(?:[.,!;]|$))|(?:i'?m )?not (?:so |too |really )?(?:sure|convinced)|i (?:don'?t|do not) (?:like|want|think)|i take (?:it|that) back)/i;
 
+const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth"];
+/** "First one A, second one B" and "change 1 to B", as "1 A, 2 B" and "1 B". */
+const said = (text: string) =>
+  text
+    .replace(/\b(?:the\s+)?(first|second|third|fourth|fifth|sixth)(?:\s+one)?,?\s+([a-z])(?=\s*(?:$|[.,;]|and\b|(?:the\s+)?(?:first|second|third|fourth|fifth|sixth)\b))/gi, (_, n: string, l: string) => `${ORDINALS.indexOf(n.toLowerCase()) + 1} ${l}`)
+    .replace(/^(\s*(?:(?:please|ok|okay|actually)[\s,]+)*change\s+(?:number\s+)?(?:\d+|one|two|three|four|five|six))\s+to\s+(?=[a-z]\b)/i, "$1 ");
+
 /** The answers a message opens with and what it says after them. */
 function leadingAnswers(text: string): { picks: Record<number, string>; rest: string } {
   // "1 A, 2 B", and the ways dictation writes it: "1a 2b", "1: A and 2: B", "one a, two b".
   // Read one pair at a time, so a long message can't make it backtrack.
   const pair = /\s*(?:[,;.&/+]\s*)?(?:(?:and|then|also|for)\s+)*(?:number\s+|#)?(\d+|one|two|three|four|five|six)[ \t]*(?:[:.),][ \t]*|is\s+)?(?:option\s+)?(decline|[a-z])(?![a-z]|\.[a-z])/iy;
-  const swapped = LETTER_FIRST.test(text) ? text.replace(/(?:option\s+)?\b([a-z])\s+for\s+(\d+|one|two|three|four|five|six)\b/gi, "$2 $1") : text;
+  const swapped = LETTER_FIRST.test(text) ? text.replace(/(?:option\s+)?\b([a-z])\s+(?:for|on)\s+(\d+|one|two|three|four|five|six)\b/gi, "$2 $1") : said(text);
   if (swapped !== text) return leadingAnswers(swapped);
   const out: Record<number, string> = {};
   let at = OPENER.exec(text)?.[0].length ?? 0;
@@ -500,6 +507,10 @@ function leadingAnswers(text: string): { picks: Record<number, string>; rest: st
   const fix = count ? SECOND_THOUGHT.exec(rest) : null;
   const then = fix ? leadingAnswers(rest.slice(fix[0].length)) : null;
   if (then && Object.keys(then.picks).length) return { picks: { ...out, ...then.picks }, rest: then.rest };
+  // "1 A, actually B": the letter alone is for the last one.
+  const letter = fix ? /^(?:option\s+)?([a-z])(?![\w'’])/i.exec(rest.slice(fix[0].length)) : null;
+  const after = letter ? rest.slice(fix![0].length + letter[0].length) : "";
+  if (letter && /^\s*(?:$|[.,;!\n]|please\b|thanks\b|instead\b|for\b)/i.test(after)) return { picks: { ...out, [last]: letter[1].toUpperCase() }, rest: after.replace(/^\s*[.;,!]?\s*/, "") };
   const only = apart as { picks: Record<number, string>; at: number } | null;
   const others = only ? { picks: only.picks, rest: text.slice(only.at).replace(/^\s*[.;,]?\s*/, "") } : { picks: {}, rest: text };
   // Only words that can follow an answer leave it one: "2 B won't work" is about 2.

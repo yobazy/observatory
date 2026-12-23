@@ -311,9 +311,12 @@
 @media (max-height: 760px) {
   .talk .rd-pick-text {
     display: flex;
-    flex-wrap: wrap;
     column-gap: 10px;
     align-items: baseline;
+  }
+  .talk .rd-pick-label {
+    flex: 0 0 auto;
+    max-width: 55%;
   }
   .talk .rd-needs .rd-pick {
     padding-block: 6px;
@@ -345,4 +348,21 @@
 }
 .talk .link-btn:not(:hover) {
   color: color-mix(in srgb, var(--text) 68%, transparent);
+}
+/* And short: your answer on a line, its Change at the end of it. */
+.talk .rd-q:has(.rd-pick.is-sent) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.talk .rd-q:has(.rd-pick.is-sent) > :not(.rd-picks, .rd-change) {
+  grid-column: 1 / -1;
+}
+.talk .rd-q:has(.rd-pick.is-sent) > .rd-change {
+  margin: 0 4px;
+}
+.talk .rd-pick.is-on.is-sent {
+  padding-block: 6px;
+}
+.talk .rd-pick.is-on.is-sent .rd-pick-detail {
+  display: none;
 }

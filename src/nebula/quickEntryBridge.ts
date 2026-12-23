@@ -234,7 +234,7 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
         openAssistant(lead.id);
         showMain();
       }
-      return { id: send.id, ok: true, note: how === "queued" ? "The top lead is busy; it gets this when its turn ends." : "Sent to the top lead." };
+      return { id: send.id, ok: true, note: how === "queued" ? waitsFor("The top lead", lead) : "Sent to the top lead." };
     }
     if (route.to === "assistant") {
       const to = assistantAgent();
@@ -244,7 +244,7 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
         openAssistant(to.agent.id);
         void invoke("show_main_window").catch(() => {});
       }
-      return { id: send.id, ok: true, note: how === "queued" ? `${to.name} is busy; it gets this when its turn ends.` : `Sent to ${to.name}.` };
+      return { id: send.id, ok: true, note: how === "queued" ? waitsFor(to.name, to.agent) : `Sent to ${to.name}.` };
     }
     const started = await startIn(route.id, send.text);
     try {
@@ -288,4 +288,12 @@ export function useQuickEntryBridge<C>(app: QuickApp<C>) {
       .catch(() => {});
     return () => offs.forEach((p) => void p.then((off) => off()));
   }, []);
+}
+
+/** Why what you sent waits, and until when. */
+export function waitsFor(name: string, agent: Pick<Agent, "id" | "status">): string {
+  const status = getState().agents[agent.id]?.status ?? agent.status;
+  if (status === "terminated" || status === "disconnected") return `${name} has stopped; it gets this once it's restarted.`;
+  if (status === "needs_feedback") return `${name} is waiting on a choice in its chat; it gets this after.`;
+  return `${name} is busy; it gets this when its turn ends.`;
 }

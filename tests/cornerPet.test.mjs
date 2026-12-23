@@ -325,3 +325,15 @@ test('a word about work there already is goes to the assistant', () => {
   for (const text of ['merge the login fix', 'approve the login fix', 'keep going', 'make a note that the client prefers blue', 'add to my list: buy milk', 'add milk to my list', 'review the open PRs']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
   for (const text of ['merge two PDFs in the browser', 'a review site for cafes']) assert.equal(petRoute(text, t, null).to, 'idea', text);
 });
+
+test("the pet sends your note with the pick, and yes is to the newest question", () => {
+  const ask = (answer, at) => ({ agentId: 'x', text: 'q', at, after: 0, answer: `Hi.\n\n**Needs you**\n\n${answer}` });
+  const who = ask('1. Who should get it?  A You · B You and David', 1);
+  const both = '1. Publish?  A Yes · B No';
+  assert.equal(pickIn(who, '1 B but check with David first'), '1 B, but check with David first');
+  assert.deepEqual(pickedIn(who, '1 B but check with David first'), { 1: 'B' });
+  assert.equal(pickIn(who, 'A but squash it first'), '1 A, but squash it first');
+  assert.equal(answeredBy([ask(both, 1), ask(both, 2)], 'yes').at, 2);
+  const t = targets({ lead: true });
+  for (const text of ['Go ahead and merge 523', 'Okay, merge them both', "See what's failing", 'Check PR 523', 'Explain the last PR', 'Recap', 'Continue', "Don't merge 523 yet"]) assert.equal(petRoute(text, t, null).to, 'assistant', text);
+});

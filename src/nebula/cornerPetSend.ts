@@ -9,7 +9,7 @@ import { joinPath } from "./addSource";
 import { isPreview } from "./client";
 import { IDEA_NOTE, type CodexModel, type PetRoute, type SaidLaunch } from "./cornerPet";
 import { sayToLead } from "./leadDeskActions";
-import { assistantAgent, openAssistant, quickSend, startIn, topLeadAgent, type QuickApp } from "./quickEntryBridge";
+import { assistantAgent, openAssistant, quickSend, startIn, topLeadAgent, waitsFor, type QuickApp } from "./quickEntryBridge";
 import { ASSISTANT } from "./quickEntry";
 import { getState, subscribe } from "./store";
 
@@ -111,7 +111,7 @@ export async function petSend<C>(route: PetRoute, said: string, launch: SaidLaun
         const lead = topLeadAgent();
         if (!lead) return { ok: false, note: "The top lead isn't running. Start it in Settings › Leads." };
         const how = await sayToLead(lead, route.text);
-        return { ok: true, note: how === "queued" ? "The top lead is busy; it gets this when its turn ends." : "Sent to the top lead." };
+        return { ok: true, note: how === "queued" ? waitsFor("The top lead", lead) : "Sent to the top lead." };
       }
       case "project":
         return { ok: true, ...(await startIn(route.id, route.text, { launch })) };

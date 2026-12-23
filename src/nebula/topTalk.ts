@@ -113,6 +113,11 @@ export const backLines = (back: Back, open: readonly Open[]): string =>
 
 const NAMED = /^About your reply that starts "(.+)": ([^\n]+)$/;
 
+/** How to answer what's open, by its own numbers: "1 A" said to one that's
+ *  answered would change it. */
+export const sayHint = (open: readonly Ask[]): string =>
+  `Say ${open.slice(0, 2).map((a, i) => `${a.n} ${(a.options[i] ?? a.options[0])?.letter ?? "A"}`).join(", ")}, or ask anything`;
+
 /** `lines`, answers read out of what you typed, with your words whole on the last: the lead can tell what they were about. */
 export const inYourWords = (lines: string, words: string) => (/\n/.test(words) || words.length > 400 ? null : `${lines}. I said “${words}”`);
 const SAID = /^.+?\. I said “(.+)”$/;

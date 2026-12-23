@@ -29,6 +29,8 @@ export interface Asked {
   to?: string;
   /** Its turn ended with nothing found that answers it: the chat has it. */
   missed?: boolean;
+  /** Whoever gave it isn't the assistant any more, and it still asked something. */
+  retired?: boolean;
   /** The answer was on show in the box. */
   seen?: boolean;
 }
@@ -55,9 +57,9 @@ export const openIn = (a: Pick<Asked, "answer" | "given" | "past">) => (a.answer
  *  you said it, or an option's own words ("yes") when only one decision has them. */
 export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string, words: Words = true): string | null {
   const asks = openIn(a);
-  const picks = typedAnswers({ asks }, text, words).picks;
+  const { picks, rest } = typedAnswers({ asks }, text, words);
   // Said by letter it goes as you said it; in words, as its letters, as the thread may have said more since.
-  if (Object.keys(picks).length) return Object.keys(answersIn(text)).length ? text.trim() : answerText(picks, "") || text.trim();
+  if (Object.keys(picks).length) return Object.keys(answersIn(text)).length ? text.trim() : [answerText(picks, "") || text.trim(), rest.trim()].filter(Boolean).join(", ");
   const said = plain(text).replace(/ (?:please|thanks|thank you)$/, "");
   if (!said) return null;
   const options = asks.flatMap((a) => a.options.map((o) => ({ n: a.n, letter: o.letter, label: plain(o.label) })));
@@ -65,6 +67,9 @@ export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string
   const fits = exact.length ? exact : options.filter((o) => o.label.startsWith(`${said} `));
   return fits.length === 1 ? `${fits[0].n} ${fits[0].letter}` : null;
 }
+/** What `text` says to `a` besides its picks. */
+export const noteIn = (a: Pick<Asked, "answer" | "given" | "past">, text: string): string => typedAnswers({ asks: openIn(a) }, text).rest.trim();
+
 /** The options `text` picks on `a`, by decision: lit as you type them. */
 export const pickedIn = (a: Asked, text: string): Record<number, string> => typedAnswers({ asks: openIn(a) }, pickIn(a, text) ?? "", false).picks;
 

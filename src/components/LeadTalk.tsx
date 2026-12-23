@@ -29,7 +29,7 @@ import { answersGiven, offersOwn, quoteOf } from "../nebula/openDecisions";
 import { readerAnswer } from "../nebula/resolvedDecisions";
 import { recordResolved } from "../nebula/resolvedStore";
 import { flash, getState, useAppState } from "../nebula/store";
-import { backLines, inYourWords, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, standingIn, takeLines, talkOf, withSends, type Back, type OnItsWay } from "../nebula/topTalk";
+import { backLines, inYourWords, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, sayHint, standingIn, takeLines, talkOf, withSends, type Back, type OnItsWay } from "../nebula/topTalk";
 import type { Agent } from "../nebula/types";
 import { ChatLine, dayLabels, SayAvatar, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
@@ -384,7 +384,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const unseen = earlier.filter((o) => !cardShown.has(o.entry));
   const days = dayLabels(items);
   const starts = useMemo(() => runStarts(items), [items]);
-  const unpicked = dec.latestCard?.asks.filter((a) => a.options.length && !(dec.shown as Record<number, string>)[a.n] && !answeredNow[a.n]).length ?? 0;
+  const toPick = own.filter((a) => !(dec.shown as Record<number, string>)[a.n] && !answeredNow[a.n]);
+  const unpicked = toPick.length;
   // The live card, once later lines have pushed it up.
   const above = unpicked > 0 && !(lastItem?.kind === "pet" && lastItem.n === dec.latest);
   const waits = activity === "prompt" || unpicked > 0 || asking >= 0 || earlier.length > 0;
@@ -403,7 +404,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
         : redoing
           ? redoing
         : waitingOn > 0
-          ? waitingOn === 1 ? "Say 1 A, or ask anything" : "Say 1 A, 2 B, or ask anything"
+          ? sayHint(unpicked ? toPick : (earlier[earlier.length - 1]?.asks ?? []))
         : assistant
           ? "Ask what's waiting, or hand it something to start"
           : "Ask about any project, or hand one some work";
@@ -415,7 +416,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       <LeadHead lead={lead} agent={agent} status={status} stopped={stopped} />
       <div
         className="chat-log"
-        ref={log}
+        ref={log} onKeyDown={(e) => e.key === "Escape" && changing.list.length > 0 && (e.preventDefault(), e.stopPropagation(), changing.clear(), box.current?.focus())}
         role="log"
         aria-label="Conversation"
         tabIndex={-1}
