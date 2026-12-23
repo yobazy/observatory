@@ -4,6 +4,8 @@
 // has more questions than fit at once.
 type Said = { you: string; ago: number } | { said: string; ago: number };
 
+const LEADS_NOW = "[observatory] leads: Lead billing-api (/Users/dev/billing-api), Lead marketing-site (/Users/dev/marketing-site), Lead storefront (/Users/dev/storefront)";
+
 /** Each mock lead's project and its chat, after its starting prompt. */
 export const LEADS: Record<string, { project: string | null; said: string[]; chat?: Said[] }> = {
   lead0: {
@@ -61,6 +63,18 @@ export const LEADS: Record<string, { project: string | null; said: string[]; cha
     project: null,
     said: ["NOW: The nightly search rebuild is running; I'll check it finished before morning.\n\nQUESTION Search rebuild: Should the nightly rebuild email you when it fails? | why: It's your inbox. | A Yes (my pick): one email, only on a failure | B No: it shows in the Inbox here"],
   },
+  // The assistant on pc (S97), as you text it from the phone or the pet.
+  "pc-assistant": {
+    project: null,
+    chat: [
+      { you: "what's waiting on me?", ago: 60 * 26 },
+      { said: "GPU Thumbnails in render-farm needs a yes to use the GPU queue. Nothing else is stuck.", ago: 60 * 26 },
+      { you: "make the nightly reindex email me if it fails", ago: 60 * 3 },
+      { said: "Started nightly-reindex in storefront.", ago: 60 * 3 },
+      { you: "how's that one going?", ago: 19 },
+    ],
+    said: ["It's rebuilding the index now, 60% through. The email part is written and tested.\n\n**Needs you**\n1. Who should get it?  A You · B You and David"],
+  },
   leadtop: {
     project: null,
     chat: [
@@ -69,8 +83,19 @@ export const LEADS: Record<string, { project: string | null; said: string[]; cha
       { you: "Spend tonight on billing-api: the weekly invoice job should retry in smaller batches.", ago: 50 },
       { said: "Passed to the billing-api lead. It will start a thread for it and ask you before anything merges.\n\nPASS billing-api: Make the weekly invoice job retry in batches of 50 when it hits a rate limit.", ago: 50 },
       { you: "[observatory] passed to Lead billing-api", ago: 49 },
+      // Told the same leads again, as each reconnect to pc used to (its
+      // replies say nothing new), then one that did stop.
+      ...[44, 38, 33, 27].flatMap((ago) => [
+        { you: LEADS_NOW, ago },
+        { said: "The lead list hasn't changed, so there's nothing to update.\n\n🟠 Keep open: this is the Lead session, and decisions 1 and 2 are open.", ago },
+      ]),
+      { you: LEADS_NOW.replace("Lead marketing-site (/Users/dev/marketing-site), ", ""), ago: 21 },
+      { said: "The marketing-site lead has stopped, and I've updated my notes. Two leads are still running: billing-api and storefront.\n\nUntil it's back, I'll answer its questions from the project's own files, and I can't pass work to it.\n\n🟠 Keep open: this is the Lead session, and decisions 1 and 2 are open.", ago: 21 },
+      { you: "What should run tonight while I sleep?", ago: 16 },
     ],
-    said: [],
+    said: [
+      "**Three jobs can run overnight without you.**\n\n✅ Nothing is blocked · 🟠 two choices are yours\n\n**Needs you**\n1. Let billing-api resend the 212 unsent invoices?  A Resend tonight — customers get them by morning · B Wait — they go with next week's\n2. How far may storefront go on cart sync?  A Open a PR — you merge it · B Merge when green — it ships while you sleep\n\n**Details**\n- storefront: the two-tab test, then the end-to-end suite\n- billing-api: smaller invoice batches, with a dry run first\n- marketing-site: hero images as AVIF\n\n🟠 Keep open: decisions 1 and 2 are waiting on you.",
+    ],
   },
 };
 
@@ -91,3 +116,10 @@ export function leadSays(you: string, n: number): string {
   if (you.trimStart().startsWith("[observatory]")) return "Noted.";
   return LEAD_ANSWERS[n % LEAD_ANSWERS.length];
 }
+
+/** What the assistant answers, in turn. */
+export const ASSISTANT_ANSWERS = [
+  "Three threads need you:\n\n- **Sequential Cart Sync** in storefront: may it edit sync.ts?\n- **GPU Thumbnails** in render-farm: may it use the GPU queue?\n- **Hero Section Redesign** in marketing-site: a permission prompt\n\n**Needs you**\n1. Say yes to the cart edit?  A Yes · B Open it first",
+  "Done. Sequential Cart Sync is carrying on, and I'll say when its tests pass.",
+  "Nothing failed overnight. Two PRs merged in storefront.",
+];

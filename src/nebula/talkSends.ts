@@ -1,0 +1,37 @@
+// What you sent a lead or the assistant from its chat that its log doesn't
+// have yet, by thread and session: kept out of the chat, so a look at the
+// terminal or another thread doesn't lose sight of it. One the log never
+// gets (a command, or two messages it wrote as one) goes once the thread has
+// rested a while. The picks you haven't sent are kept the same way.
+import { useCallback, useEffect, useSyncExternalStore } from "react";
+import type { OnItsWay } from "./topTalk.ts";
+
+const NONE: readonly OnItsWay[] = [];
+const REST_MS = 30_000;
+const all = new Map<string, readonly OnItsWay[]>();
+const listeners = new Set<() => void>();
+
+export function setSends(thread: string, next: (was: readonly OnItsWay[]) => readonly OnItsWay[]) {
+  const now = next(all.get(thread) ?? NONE);
+  if (now.length) all.set(thread, now);
+  else all.delete(thread);
+  listeners.forEach((l) => l());
+}
+
+/** What's on its way to a thread now. */
+export const sendsNow = (thread: string): readonly OnItsWay[] => all.get(thread) ?? NONE;
+
+const watch = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+
+/** `resting`: its thread is at its prompt with nothing queued, so what it
+ *  hasn't logged by now isn't coming. */
+export function useSends(thread: string, resting: boolean): [readonly OnItsWay[], (next: (was: readonly OnItsWay[]) => readonly OnItsWay[]) => void] {
+  const sends = useSyncExternalStore(watch, () => all.get(thread) ?? NONE);
+  const set = useCallback((next: (was: readonly OnItsWay[]) => readonly OnItsWay[]) => setSends(thread, next), [thread]);
+  useEffect(() => {
+    if (!resting || !sends.length) return;
+    const t = setTimeout(() => set((s) => s.filter((m) => Date.now() - m.at < REST_MS)), REST_MS);
+    return () => clearTimeout(t);
+  }, [resting, sends, set]);
+  return [sends, set];
+}
