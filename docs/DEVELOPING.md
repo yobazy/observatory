@@ -31,7 +31,9 @@ It's an app of its own (`src-tauri/tauri.dev.conf.json`): its own name, bundle i
 warm-tinted icon, so macOS keeps its window state, storage and notifications apart from the
 released app's. It's built with the `dev-channel` feature, which puts it on the dev side of
 `app_dirs::DEV` with `npm run tauri dev`: its own prefs, moments, hooks and guard folder. It never
-updates itself from releases. It talks to your real daemon.
+updates itself from releases. It talks to your real daemon. Where its window was left is in the
+`window.json` beside those prefs (`window_place.rs`); Live's is `window-live.json`, and a sandbox's is
+in its own folder.
 
 To make it your main app, quit both and run `scripts/dev-app.sh import`. It copies the released
 app's `app_dirs` (prefs, moments, paired phones) from `~/Library/Application Support/

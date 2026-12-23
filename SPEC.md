@@ -2498,3 +2498,29 @@ Acceptance criteria:
 - Given the switch off, then the serve finishes what it has begun, leaves the rest, and an open app carries on (unit tests, sandbox).
 
 Status: in review
+
+## The window opens where you left it (S168)
+
+Chosen 2026-12-23, from LATER.md, where it was noted under S115: the window's size and place came back only after an update's relaunch.
+
+### S168: Every launch opens the main window where it was left
+Type: feature · Risk: low · Blocked by: none
+As a user, I want Observatory's window to open at the size and place I left it, so that I don't arrange it again after every start.
+
+Notes:
+- One path for both kinds of launch, `src-tauri/src/window_place.rs`: `opening()` takes an update's checkpoint (`relaunch.rs`) when there's a fresh one, else the saved place. The place is a small file beside desktop.json, written half a second after the last move or resize, on closing the window and on quit, and only when it changed.
+- An ordinary launch always shows the window, in front. Only an update's relaunch keeps it hidden, minimised or behind another app.
+- The title bar has to be in reach: at least 40 px across and half its height, clear of the menu bar and the Dock. Otherwise the app puts the window where a first launch would, no bigger than that display. Displays are compared in logical pixels, each by its own scale.
+- Full size and full screen keep the size and place from before them, so leaving either goes back there.
+- No jump: the window is made in its place. macOS can only grow a window to full size after it's made, so that one is made hidden and shown once it has grown.
+- Observatory and Observatory Dev have a folder each. Live is a debug build in Dev's folder, so its file has its own name; each sandbox's is in the sandbox (`OBSERVATORY_WINDOW_FILE`).
+- The pet, Quick entry and the mini board are left as they are.
+
+Acceptance criteria:
+- Given a saved place, then it reads back and the window opens there; given no file, a damaged one or impossible numbers, then the app's own size and place (unit tests).
+- Given a display that's gone, a title bar out of reach, or a display at another scale, then the window opens in reach (unit tests).
+- Given a window left minimised or closed to the menu bar, then an ordinary launch shows it in front, and an update's relaunch leaves it as it was (unit tests, sandbox).
+- Given the app killed after a move, or closed within half a second of one, then the next launch opens where it was (sandbox).
+- Given a Mac: full size opens without a visible jump, full screen opens on its display and goes back to its old size, and two displays of different scales (by hand; not checked yet).
+
+Status: in review
