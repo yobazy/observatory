@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { movedTo, moveAssistant, stillOn, strays, unfinished } from '../src/nebula/assistantMove.ts';
+import { movedTo, moveAssistant, stillOn, strays, tellOff, unfinished } from '../src/nebula/assistantMove.ts';
 import { assistantLine } from '../src/nebula/assistantStatus.ts';
 
 const pc = { machine: 'pc' };
@@ -136,4 +136,22 @@ test('one running only because nobody told it otherwise is told, and a phone\'s 
   assert.deepEqual(strays('pc', { pc: s(true, 'pc'), mini: s(true, 'mini') }), []);
   assert.deepEqual(strays('pc', { pc: s(false, 'pc'), mini: s(true, null) }), []);
   assert.deepEqual(strays(null, { mini: s(true, null) }), []);
+});
+
+test('a move that begins while machines are being told is not undone by the rest of what was read before it', async () => {
+  const told = [];
+  let moved = false;
+  const tell = async (m) => {
+    told.push(m);
+    if (m === 'pc') moved = true;
+  };
+  assert.equal(await tellOff(['pc', 'mini'], tell, () => !moved), false);
+  assert.deepEqual(told, ['pc']);
+  // One that can't be told doesn't keep the others from hearing.
+  const heard = [];
+  assert.equal(await tellOff(['pc', 'mini'], async (m) => {
+    if (m === 'pc') throw new Error('gone');
+    heard.push(m);
+  }, () => true), true);
+  assert.deepEqual(heard, ['mini']);
 });

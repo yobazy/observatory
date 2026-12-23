@@ -4,7 +4,7 @@
 // move is told when it's back. Settings › Assistant reads the same answers.
 import { useEffect, useSyncExternalStore } from "react";
 import { assistantWhere } from "./assistantHere";
-import { movedTo, moveAssistant, stillOn, strays, unfinished, type Home } from "./assistantMove";
+import { movedTo, moveAssistant, stillOn, strays, tellOff, unfinished, type Home } from "./assistantMove";
 import { homeWrite, readAssistantStatus, type AssistantStatus } from "./assistantStatus";
 import { isPreview, request } from "./client";
 import { invokeOn } from "./hubs";
@@ -104,7 +104,8 @@ export async function refreshAssistant() {
   const before = moves;
   const up = machines().filter(isUp);
   const got = await Promise.all(up.map(async (m) => [m, readAssistantStatus(await invokeOn(m, "assistant_status").catch(() => null))] as const));
-  if (moving || moves !== before) return;
+  const current = () => !moving && moves === before;
+  if (!current()) return;
   const statuses = Object.fromEntries(got);
   const { prefs } = getState();
   const home = prefs.assistantOn ? null : assistantWhere().machine;
@@ -121,13 +122,16 @@ export async function refreshAssistant() {
   if (known.lost) {
     const m = known.lost;
     const told = !!statuses[m] && (statuses[m].on || (await tell(m, true, { machine: m }).then(() => true, () => false)));
+    if (!current()) return;
+    if (told) statuses[m] = { ...statuses[m]!, on: true, home: m };
     return know({ statuses, lost: told || home !== m ? null : m });
   }
   const again = stillOn(known.left, home, statuses);
-  for (const m of new Set([...again, ...strays(prefs.assistantOn ? "here" : home, statuses)])) await tell(m, false, prefs.assistantOn ? "here" : home ? { machine: home } : "off").catch(() => {});
+  const off = [...new Set([...again, ...strays(prefs.assistantOn ? "here" : home, statuses)])];
+  if (!(await tellOff(off, (m) => tell(m, false, prefs.assistantOn ? "here" : home ? { machine: home } : "off"), current))) return;
   know({ statuses, left: known.left.filter((m) => !statuses[m] || again.includes(m)) });
   const to = movedTo(at, statuses, known.left);
-  if (to && !moving && moves === before) await save(to).catch(() => {});
+  if (to) await save(to).catch(() => {});
 }
 
 /** Move it, and say how that went. */
@@ -148,6 +152,27 @@ export async function moveTo(from: Home, to: Home, label: (h: Home) => string) {
     keepMove(null);
   }
   await refreshAssistant();
+}
+
+/** Take back turning it off while `machine` was away: it never heard, or is
+ *  told to go on once it's back. */
+export async function keepOn(machine: string) {
+  if (moving) return;
+  const at = ++moves;
+  try {
+    await save({ machine });
+    // What it last said of itself was from before.
+    const { [machine]: _, ...statuses } = known.statuses;
+    know({ statuses, left: known.left.filter((m) => m !== machine), lost: machine });
+    flash(`The assistant stays on ${machine}`);
+    // The others were told it's off.
+    const others = machines().filter((m) => m !== machine && isUp(m));
+    void tellOff(others, (m) => tell(m, false, { machine }), () => !moving && moves === at).then(refreshAssistant);
+  } catch (e) {
+    // Off again in memory too, as it is on disk.
+    await save("off").catch(() => {});
+    flash(`Couldn't save that, so it's still off: ${e instanceof Error ? e.message : String(e)}`, 6000);
+  }
 }
 
 export const restartAssistant = (id: string, name = "the assistant") =>
