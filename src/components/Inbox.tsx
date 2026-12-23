@@ -24,9 +24,9 @@ export { ForkGlyph } from "./InboxKeys";
 const later = new Set<string>();
 /** The open card, kept too: coming back is to the card you left. */
 const opened = new OpenCard();
-/** Drafts and reply boxes are one a thread and a kind, so a thread's newer
- *  card goes on in the same box. */
-const sameBox = (a: Waiting, b: Waiting) => a.agent.id === b.agent.id && a.prompt === b.prompt;
+/** A thread's newer reply goes on in the same box. Not its terminal's next
+ *  question: words typed for one could answer the other. */
+const sameBox = (a: Waiting, b: Waiting) => a.agent.id === b.agent.id && !a.prompt && !b.prompt;
 
 /** Decisions (⌥⌘J): every thread whose latest reply asks you to decide
  *  something, to answer one after another without opening each. The queue
@@ -57,15 +57,13 @@ export function InboxView() {
   const [leaving, setLeaving] = useState<{ w: Waiting; at: number }[]>([]);
   const gone = (w: Waiting) => sent.has(keyOf(w)) || leaving.some((l) => keyOf(l.w) === keyOf(w));
   const shown = (found ?? []).filter((w) => !gone(w));
-  // The card you're typing in stays when its thread moves on without you,
-  // marked, until you move on too.
+  // The reply card you're typing in stays when its thread moves on without
+  // you, marked, until you move on too. A terminal's goes, box and all.
   const was = useRef<{ card: Waiting; at: number } | null>(null);
   const isHeld = useRef(false);
   // One whose answer found its thread gone on: it stays the same way.
   const hold = useRef<string | null>(null);
-  // One you replied to is meant to go, caret or not.
-  const replied = useRef<string | null>(null);
-  const heldIn = was.current && !gone(was.current.card) && replied.current !== keyOf(was.current.card) && (isHeld.current || hold.current === keyOf(was.current.card) || typingIn() === keyOf(was.current.card)) ? was.current : null;
+  const heldIn = was.current && !was.current.card.prompt && !gone(was.current.card) && (isHeld.current || hold.current === keyOf(was.current.card) || typingIn() === keyOf(was.current.card)) ? was.current : null;
   const kept = withHeld(shown, found && heldIn, keyOf, sameBox);
   isHeld.current = kept.held;
   const heldKey = kept.held && heldIn ? keyOf(heldIn.card) : null;
@@ -317,10 +315,10 @@ export function InboxView() {
             const branch = wt?.branch ?? "";
             const keys = keysFor(w);
             // By thread, not by reply, so its next card keeps the caret; not
-            // while the one before is still on its way out.
-            const box = leaving.some((l) => sameBox(l.w, w) && keyOf(l.w) !== k) ? k : `${w.prompt ? "p" : "n"}:${w.agent.id}`;
+            // while the one before is still on its way out, nor a terminal's.
+            const box = w.prompt || leaving.some((l) => sameBox(l.w, w) && keyOf(l.w) !== k) ? k : `n:${w.agent.id}`;
             return w.prompt ? (
-              <PromptItem key={box} waiting={w} project={project} branch={branch} root={wt?.path ?? ""} keys={keys} onFocus={() => goTo(k)} onAsk={(ask) => (opened.asks(ask), typing.check())} onReply={(going) => (replied.current = going ? k : null)} />
+              <PromptItem key={box} waiting={w} project={project} branch={branch} root={wt?.path ?? ""} keys={keys} onFocus={() => goTo(k)} onAsk={(ask) => (opened.asks(ask), typing.check())} />
             ) : (
               <InboxItem
                 key={box}

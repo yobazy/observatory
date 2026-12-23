@@ -6411,11 +6411,6 @@ button.pr-chip:focus-visible {
   overflow: hidden;
   user-select: text;
 }
-.qa-old {
-  margin: 0;
-  color: var(--amber);
-  font-size: 12px;
-}
 .qa-reply {
   display: flex;
   gap: 5px;

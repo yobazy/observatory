@@ -21,7 +21,8 @@ import "./inboxItem.css";
 const ACTION_KEYS = new Set(["J", "K", "R", "E", "O", "L"]);
 
 /** Its thread moved on while you were typing: the card stays for your words. */
-function HeldNote({ agent, kept }: { agent: Agent; /** What becomes of your answer. */ kept: string }) {
+function HeldNote({ agent }: { agent: Agent }) {
+  const kept = "What you picked and wrote is kept, and goes with its question if you send it.";
   const now = useAppState().agents[agent.id];
   return (
     <p className="inbox-held" role="status">
@@ -220,7 +221,7 @@ export function InboxItem({
       }}
     >
       <ItemHead agent={agent} project={project} branch={branch} keys={keys} />
-      {keys.held && <HeldNote agent={agent} kept="What you picked and wrote is kept, and goes with its question if you send it." />}
+      {keys.held && <HeldNote agent={agent} />}
       {asked && <Asked text={asked} />}
       <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
         <CardReply card={plain} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
@@ -302,7 +303,6 @@ export function PromptItem({
   keys,
   onFocus,
   onAsk,
-  onReply,
 }: {
   waiting: Waiting;
   project: string;
@@ -312,8 +312,6 @@ export function PromptItem({
   onFocus: () => void;
   /** What its terminal asks, when that changes ("" for no menu). */
   onAsk: (ask: string) => void;
-  /** A typed reply is on its way; false when it couldn't go. */
-  onReply: (going: boolean) => void;
 }) {
   const { agent, asked, said } = waiting;
   const card = useMemo(() => (said ? readCard(said) : null), [said]);
@@ -341,7 +339,6 @@ export function PromptItem({
       onMouseDown={onFocus}
     >
       <ItemHead agent={agent} project={project} branch={branch} keys={keys} prompt />
-      {keys.held && <HeldNote agent={agent} kept="Your words are kept, and you can still send them." />}
       {asked && <Asked text={asked} />}
       {said && card && (
         <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
@@ -352,7 +349,7 @@ export function PromptItem({
           )}
         </Where.Provider>
       )}
-      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(waiting)} onAsk={onAsk} onReply={onReply} every={4000} />
+      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} />
     </article>
   );
 }
