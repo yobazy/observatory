@@ -60,6 +60,7 @@ mod reader_extras;
 mod relaunch;
 mod relocate;
 mod review;
+mod review_record;
 mod router;
 mod run_free_launch;
 mod schedules;
@@ -352,6 +353,9 @@ pub fn run() {
             review::review_state,
             review::run_checks,
             review::review_task,
+            review_record::review_record_read,
+            review_record::review_record_write,
+            review_record::review_records,
             git::git_status,
             git::git_diff,
             git::delete_branch,

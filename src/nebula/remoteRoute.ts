@@ -107,7 +107,8 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
   // A moment marked here, copied to the machine its task starts on
   // (moments.ts `sendMoment`): it goes where the project is.
   // A thread's team is kept where the thread runs (team/).
-  if (cmd === "team_read") {
+  // And its check before done, with the record every copy shares (reviewBook.ts).
+  if (cmd === "team_read" || cmd === "review_record_read" || cmd === "review_record_write") {
     byId(args.agent);
     return out;
   }

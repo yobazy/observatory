@@ -13,11 +13,12 @@ import { test } from 'node:test';
 import { buildLeads } from '../scripts/build-leads.mjs';
 
 const L = 'lead1';
-const agent = { id: L, worktree_id: 'w', name: 'Lead p', kind: 'claude', status: 'finished', archived: false, archived_at: 0, alive: true, unseen: false, session_id: 's1', claude_session_id: 's1', status_changed_at: 1000, model: null, effort: null };
+const agent = { id: L, worktree_id: 'w', name: 'Lead p', kind: 'claude', status: 'finished', archived: false, archived_at: 0, alive: true, unseen: false, session_id: 's1', claude_session_id: 's1', status_changed_at: 1000, model: null, effort: null, recent_prompts: [] };
 const card = { description: '', skills: [], skillNotes: {}, taskKinds: [], policy: 'isolated', concurrency: 3, isHome: false, homeFolder: null, schedulingInstruction: '', pushAfterTurn: false, lead: { agentId: L, model: 'x', notes: '', level: 3, startedAt: 1 } };
 
-/** The bundle, running against a serve that says its rules are acting for L. */
-async function rules(t) {
+/** The bundle, running against a serve that says its rules are acting for L.
+ *  `more`: what else the apps told it and nebula lists, and more answers. */
+async function rules(t, more = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'lead-bundle-'));
   writeFileSync(join(dir, 'rules.mjs'), await buildLeads());
   const child = spawn(process.execPath, [join(dir, 'rules.mjs'), join(dir, 'rules.storage')], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -39,12 +40,12 @@ async function rules(t) {
   const said = [{ at: 900, kind: 'you', n: 0, steps: [], text: 'hi' }, { at: 1000, kind: 'claude', n: 1, steps: [], text: 'Ready.' }];
   const answers = {
     read_desktop_prefs: () => ({}),
-    lead_hand_notes: () => ({ on: true, name: 'pc', holds: [], notes: [{ client: 'mac', at: Date.now(), leads: [{ projectId: 'p', at: 1, card }], prefs: {}, prefsAt: 1, levelAt: { [L]: 1 } }] }),
+    lead_hand_notes: () => ({ on: more.on?.() ?? true, name: 'pc', holds: [], notes: [{ client: 'mac', at: Date.now(), leads: [{ projectId: 'p', at: 1, card: { ...card, ...more.card } }], prefs: more.prefs ?? {}, prefsAt: 1, levelAt: { [L]: 1 } }] }),
     lead_hand_state: () => ({ name: 'pc', on: true, running: true, leads: [L], levels: { [L]: 3 }, since: 1, seen: Date.now(), why: null }),
     lead_hand_beat: () => null,
     connect: () => {
       put({ event: 'nebula://link', payload: { state: 'connected', daemon_pid: 1 } });
-      event({ Snapshot: { projects: [{ id: 'p', name: 'p', repo_path: '/tmp/none', sort_order: 0 }], worktrees: [{ id: 'w', project_id: 'p', path: '/tmp/none', branch: 'main', is_main: true, sort_order: 0 }], agents: [agent], terminals: [] } });
+      event({ Snapshot: { projects: [{ id: 'p', name: 'p', repo_path: '/tmp/none', sort_order: 0 }], worktrees: [{ id: 'w', project_id: 'p', path: '/tmp/none', branch: 'main', is_main: true, sort_order: 0 }, ...(more.worktrees ?? [])], agents: [agent, ...(more.agents ?? [])], terminals: [] } });
       return 1;
     },
     thread_turn: () => turn,
@@ -65,6 +66,7 @@ async function rules(t) {
       if (request[kind].req_id) event({ Error: { req_id: request[kind].req_id, message: 'stand-in' } });
       return null;
     },
+    ...more.answers,
   };
   createInterface({ input: child.stdout }).on('line', (line) => {
     if (over) return;
@@ -82,7 +84,7 @@ async function rules(t) {
     event({ StatusChanged: { agent: L, status: 'running', changed_at: at * 1000, unseen: false } });
     event({ StatusChanged: { agent: L, status: 'finished', changed_at: (at + 1) * 1000, unseen: true } });
   };
-  return { seen, until, says, records };
+  return { seen, until, says, records, event };
 }
 
 test("the bundled rules act for a lead, and don't step aside for themselves once their serve says it's acting", async (t) => {
@@ -106,4 +108,52 @@ test("the bundled rules wake a lead for good news once its wait is over, with no
   await r.until('the lead was never woken', () => r.seen.typed.some((x) => x.includes('CI passed #12')));
   await r.until('what was held stayed held', () => r.records.get(L).record.held.length === 0 && r.records.get(L).record.wake === undefined);
   assert.equal(r.seen.typed.filter((x) => x.includes('CI passed #12')).length, 1);
+});
+
+test("the bundled rules check a finished thread in a lead's project themselves, once, by what the apps told them, and not while switched off", async (t) => {
+  const B = 'b1';
+  const builder = { ...agent, id: B, worktree_id: 'wb', name: 'Fix', session_id: 's2', claude_session_id: 's2', status: 'running', recent_prompts: [{ text: 'Fix the cart total', submitted_at: Math.floor(Date.now() / 1000) }] };
+  const git = { branch: 'fix', head: 'h1', upstream: null, upstreamGone: false, ahead: 0, behind: 0, staged: 0, unstaged: 1, untracked: 0, conflicted: 0, insertions: 1, deletions: 0, baseAhead: 0, lastCommit: null };
+  const disk = new Map();
+  const ran = [];
+  let on = true;
+  const mine = (a) => disk.get(a.agent)?.record?.doing?.copy === a.claim;
+  const r = await rules(t, {
+    on: () => on,
+    prefs: { reviewOn: true, reviewCommand: 'stand-in review' },
+    card: { checks: ['npm test'] },
+    worktrees: [{ id: 'wb', project_id: 'p', path: '/tmp/none-fix', branch: 'fix', is_main: false, sort_order: 1 }],
+    agents: [builder],
+    answers: {
+      git_status: ({ path }) => (path === '/tmp/none-fix' ? git : null),
+      git_diff: () => ({ files: [], truncated: false }),
+      review_state: ({ agent: a }) => `h1|fix|01|${a}`,
+      review_record_read: ({ agent: a }) => ({ now: Date.now(), ...(disk.get(a) ?? { rev: 0, record: null }) }),
+      review_record_write: ({ agent: a, rev, record }) => (disk.get(a)?.rev ?? 0) === rev && !!disk.set(a, { rev: rev + 1, record }),
+      review_records: () => ({ now: Date.now(), records: [] }),
+      run_checks: (a) => (ran.push(['run_checks', a.agent, a.checks, a.on, mine(a)]), a.checks.map((command) => ({ command, code: 0, output: 'ok' }))),
+      review_task: (a) => (ran.push(['review_task', a.agent, a.command, a.on, mine(a)]), '{"pass":true,"failures":[]}'),
+    },
+  });
+  await r.until('it never took the lead', () => r.records.get(L)?.record.holder);
+  const ends = (at) => {
+    r.event({ StatusChanged: { agent: B, status: 'running', changed_at: at - 1000, unseen: false } });
+    r.event({ StatusChanged: { agent: B, status: 'finished', changed_at: at, unseen: true } });
+  };
+  // Switched off: the turn's end is seen, and nothing is started for it.
+  on = false;
+  await new Promise((f) => setTimeout(f, 3_000));
+  ends(Date.now());
+  await new Promise((f) => setTimeout(f, 33_000));
+  assert.deepEqual([ran, disk.size], [[], 0]);
+  on = true;
+  await new Promise((f) => setTimeout(f, 3_000));
+  ends(Date.now());
+  await r.until('the thread was never checked', () => disk.get(B)?.record.settled, 60_000);
+  assert.deepEqual(ran, [
+    ['run_checks', B, ['npm test'], true, true],
+    ['review_task', B, 'stand-in review', true, true],
+  ]);
+  const { rec, doing } = disk.get(B).record;
+  assert.deepEqual([rec.state, doing, r.seen.err], ['passed', undefined, '']);
 });

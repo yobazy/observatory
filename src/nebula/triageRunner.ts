@@ -9,7 +9,7 @@ import { isPreview, runTriage } from "./client";
 import { getState, projectOfWorktree, subscribe, type State } from "./store";
 import { stepsLine, type Transcript } from "./transcript";
 import { summarize, type Turn } from "./turnsummary";
-import { loadReviews, withReviews } from "./review";
+import { shownReviews, withReviews } from "./review";
 import {
   ackState,
   keepStuck,
@@ -173,7 +173,7 @@ export function queueOf(
   s: Pick<State, "agents" | "limits" | "git">,
   records = loadTriage(),
   acks = loadAcks(),
-  reviews = loadReviews(),
+  reviews = shownReviews(),
   stuck: StuckEntries = loadStuck(),
 ): { rows: QueueRow[]; stale: QueueRow[] } {
   const why = (id: string) => stuckNeed(stuck, id);
