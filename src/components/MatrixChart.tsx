@@ -30,14 +30,16 @@ export interface Point {
 }
 
 const W = 520;
-const H = 400;
+const FULL = 400;
+/** With next to nothing on it, a shorter chart. */
+const SMALL = { height: 250, below: 4 };
 const PAD = { left: 40, right: 10, top: 10, bottom: 34 };
 const E = { min: 0.25 / 1.6, max: 4 * 1.6 };
 const V = { min: 0.1, max: 40 };
 const VALUE_TICKS = [0.25, 1, 5, 25];
 
 const x = (effort: number) => PAD.left + (Math.log(effort / E.min) / Math.log(E.max / E.min)) * (W - PAD.left - PAD.right);
-const y = (value: number) => H - PAD.bottom - (Math.log(Math.min(V.max, Math.max(V.min, value)) / V.min) / Math.log(V.max / V.min)) * (H - PAD.top - PAD.bottom);
+const y = (value: number, H: number) => H - PAD.bottom - (Math.log(Math.min(V.max, Math.max(V.min, value)) / V.min) / Math.log(V.max / V.min)) * (H - PAD.top - PAD.bottom);
 
 /** A dot's width and a little air. */
 const GAP = 22;
@@ -46,8 +48,8 @@ const LABELS: Record<Quadrant, string> = { quick: "Quick wins", bet: "Big bets",
 
 /** Where each dot goes: dots in one effort column that would overlap stand
  *  side by side across it, so each can be seen and hovered. */
-function placed(points: Point[]): (Point & { cx: number; cy: number })[] {
-  const dots = points.map((p) => ({ ...p, cx: x(p.effort), cy: y(p.value) }));
+function placed(points: Point[], H: number): (Point & { cx: number; cy: number })[] {
+  const dots = points.map((p) => ({ ...p, cx: x(p.effort), cy: y(p.value, H) }));
   const columns = new Map<number, typeof dots>();
   for (const d of dots) columns.set(d.effort, [...(columns.get(d.effort) ?? []), d]);
   for (const column of columns.values()) {
@@ -104,14 +106,15 @@ export function MatrixChart({
   const [hover, setHover] = useState<string | null>(null);
   const chart = useRef<SVGSVGElement>(null);
   const sx = x(split.effort);
-  const sy = y(split.value);
+  const H = points.length < SMALL.below ? SMALL.height : FULL;
+  const sy = y(split.value, H);
   const x0 = PAD.left;
   const x1 = W - PAD.right;
   const y0 = PAD.top;
   const y1 = H - PAD.bottom;
   // The counts are ideas to start; rings are already moving.
   const count = (q: Quadrant) => points.filter((p) => p.quadrant === q && !p.ring).length;
-  const dots = placed(points);
+  const dots = placed(points, H);
   useDotGlide(chart, dots.map((d) => `${d.id}@${d.cx},${d.cy}`).join(" "));
   const tip = dots.find((d) => d.id === hover);
   const quads: { q: Quadrant; rx: number; ry: number; w: number; h: number; tx: number; ty: number; anchor: "start" | "end" }[] = [
@@ -120,7 +123,7 @@ export function MatrixChart({
     { q: "fill", rx: x0, ry: sy, w: sx - x0, h: y1 - sy, tx: x0 + 10, ty: y1 - 10, anchor: "start" },
     { q: "sink", rx: sx, ry: sy, w: x1 - sx, h: y1 - sy, tx: x1 - 10, ty: y1 - 10, anchor: "end" },
   ];
-  const splitWhy = split.median ? "the median of what's scored" : "value 5 and effort 1, until six are scored";
+  const splitWhy = split.median ? "the median of what's scored" : `value ${split.value} and an hour or two, until six are scored`;
 
   return (
     <div className="mx-chart" onMouseLeave={() => setHover(null)}>
@@ -141,7 +144,7 @@ export function MatrixChart({
         <line className="mx-split" x1={sx} x2={sx} y1={y0} y2={y1} />
         <line className="mx-split" x1={x0} x2={x1} y1={sy} y2={sy} />
         {VALUE_TICKS.map((v) => (
-          <text key={v} className="mx-tick" x={x0 - 6} y={y(v) + 3.5} textAnchor="end">
+          <text key={v} className="mx-tick" x={x0 - 6} y={y(v, H) + 3.5} textAnchor="end">
             {v === 0.25 ? "¼" : v}
           </text>
         ))}
@@ -154,7 +157,7 @@ export function MatrixChart({
           your time →
         </text>
         <text className="mx-axis" transform={`translate(11 ${y0}) rotate(-90)`} textAnchor="end">
-          value: reach × impact × confidence →
+          {H === FULL ? "value: reach × impact × confidence →" : "value →"}
         </text>
         {/* Rings first, so a numbered dot over one stays on top. */}
         {[...dots].sort((a, b) => Number(!!b.ring) - Number(!!a.ring)).map((d) => (

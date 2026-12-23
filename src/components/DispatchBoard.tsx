@@ -14,15 +14,13 @@ import { relativeTime, statusLabel, statusReason } from "../nebula/status";
 import { boardLook } from "../nebula/statusShape";
 import { StatusDot } from "./StatusDot";
 import { flash, setState, useAppState, type State } from "../nebula/store";
-import { kickBatches } from "../nebula/batchRunner";
+import { kickBatches, putBackOnBoard, takeOffBoard } from "../nebula/batchRunner";
 import { useHolds } from "../nebula/budget";
 import { holdOn, holdSummary, type Holds } from "../nebula/budgetHold";
 import { BoardWait } from "./BoardWait";
 import {
   checkOffTask,
-  dismissBatch,
   retryTask,
-  undismissBatch,
   updateTask,
   useBatches,
   type Batch,
@@ -191,12 +189,12 @@ export function DispatchBoard({ onOpenList }: { onOpenList: () => void }) {
   );
   const clearDone = () => {
     const ids = [...clearable];
-    ids.forEach(dismissBatch);
+    takeOffBoard(ids);
     const n = rows.filter((r) => ids.includes(r.batchId)).length;
     flash(`Cleared ${plural(n, "done task")}`, 6000, {
       label: "Undo",
       run: () => {
-        ids.forEach(undismissBatch);
+        putBackOnBoard(ids);
         focusLater(() => document.getElementById("board-title"));
       },
     });
@@ -278,11 +276,11 @@ export function DispatchBoard({ onOpenList }: { onOpenList: () => void }) {
 function Batches({ batches, rows, urgent }: { batches: Batch[]; rows: Row[]; urgent: (r: Row) => boolean }) {
   if (!batches.length) return null;
   const dismiss = (b: Batch, hid: string) => {
-    dismissBatch(b.id);
+    takeOffBoard([b.id]);
     flash(`Dismissed a batch of ${b.tasks.length}${hid ? `: ${hid}` : ""}`, 6000, {
       label: "Undo",
       run: () => {
-        undismissBatch(b.id);
+        putBackOnBoard([b.id]);
         focusLater(() => document.getElementById("board-title"));
       },
     });

@@ -7,6 +7,9 @@ import { TypingGuard } from "../nebula/decisionStep";
 export const editable = (t: EventTarget | null): t is HTMLElement =>
   t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLElement && t.isContentEditable);
 
+/** The key of the card whose box has the caret, null with none. */
+export const typingIn = (): string | null => (editable(document.activeElement) ? (document.activeElement.closest<HTMLElement>(".inbox-item")?.dataset.key ?? null) : null);
+
 export interface Typing {
   /** Whether a key that came to the page was meant for a box that's gone. */
   takes: () => boolean;

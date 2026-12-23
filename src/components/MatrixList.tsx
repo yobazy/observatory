@@ -1,12 +1,12 @@
 // The Matrix's lists (S86): Do next, the scored open ideas by score, and
-// under it the unscored ones with Suggest scores; In motion goes above and
-// Landed below (MatrixMotion.tsx, S112). The row with the cursor
+// under it what's in motion, the unscored ones with Suggest scores, and
+// Landed (MatrixMotion.tsx, S112). The row with the cursor
 // (↑/↓, or a dot clicked) opens to its four fields as chip pickers; the
 // others show them in one short line.
 import { setState } from "../nebula/store";
 import { useEffect, useRef, type ReactNode } from "react";
 import { due, dueLabel, type Idea } from "../nebula/ideaList";
-import { acceptScores, setDone, setScore } from "../nebula/ideas";
+import { acceptScores, setScore } from "../nebula/ideas";
 import { FIELD_LABEL, FIELDS, QUADRANT_HINT, QUADRANT_LABEL, type Field, type Quadrant, type Score } from "../nebula/rice";
 import { suggestScores, useSuggesting } from "../nebula/riceRunner";
 import { FieldChips, fieldsOf, RiceSummary, ScoreChip } from "./RiceFields";
@@ -32,6 +32,7 @@ interface Shared {
   /** A project's name and hue (null: Unsorted, no color). */
   projectOf: (repo: string | null) => { name: string; hue: number | null };
   onStart: (idea: Idea) => void;
+  onDone: (ids: string[]) => void;
   /** "3 already moving on plantwise", when its project has that many in motion (S112). */
   wipOf: (repo: string | null) => string | null;
 }
@@ -40,15 +41,16 @@ export function DoNext({
   rows,
   unscored,
   focus,
-  before,
+  moving,
   after,
   ...shared
-}: Shared & { rows: Row[]; unscored: Row[]; focus: string | undefined; before?: ReactNode; after?: ReactNode }) {
+}: Shared & { rows: Row[]; unscored: Row[]; focus: string | undefined; moving?: ReactNode; after?: ReactNode }) {
   const suggesting = useSuggesting();
+  // How much is moving on a project already: on its first idea, not all of them.
+  const firsts = new Set([...rows, ...unscored].filter((r, n, all) => all.findIndex((o) => o.idea.project === r.idea.project) === n));
   const suggested = rows.filter((r) => r.score?.suggested).map((r) => r.idea.id);
   return (
     <div className="mx-lists">
-      {before}
       <section className="mx-list" aria-labelledby="mx-next">
         <header className="mx-list-head">
           <h2 id="mx-next">Do next</h2>
@@ -66,7 +68,7 @@ export function DoNext({
         {rows.length ? (
           <ol className="mx-rows">
             {rows.map((r) => (
-              <MatrixRow key={r.idea.id} row={r} {...shared} />
+              <MatrixRow key={r.idea.id} row={r} first={firsts.has(r)} {...shared} />
             ))}
           </ol>
         ) : (
@@ -78,6 +80,7 @@ export function DoNext({
           />
         )}
       </section>
+      {moving}
       {unscored.length > 0 && (
         <section className="mx-list is-unscored" aria-labelledby="mx-unscored">
           <header className="mx-list-head">
@@ -98,7 +101,7 @@ export function DoNext({
           </header>
           <ul className="mx-rows">
             {unscored.map((r) => (
-              <MatrixRow key={r.idea.id} row={r} {...shared} />
+              <MatrixRow key={r.idea.id} row={r} first={firsts.has(r)} {...shared} />
             ))}
           </ul>
         </section>
@@ -108,14 +111,14 @@ export function DoNext({
   );
 }
 
-function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectReach, today, projectOf, onStart, wipOf }: Shared & { row: Row }) {
+function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectReach, today, projectOf, onStart, onDone, wipOf, first }: Shared & { row: Row; /** Its project's first here. */ first: boolean }) {
   const { idea, score, quadrant, rank } = row;
   const on = cursor === idea.id;
   const li = useRef<HTMLLIElement>(null);
   const { values, soft } = fieldsOf(idea, projectReach);
   const project = projectOf(idea.project);
   const when = due(idea, today);
-  const wip = wipOf(idea.project);
+  const wip = first || on ? wipOf(idea.project) : null;
   useEffect(() => {
     if (on) li.current?.scrollIntoView({ block: "nearest" });
   }, [on]);
@@ -189,7 +192,7 @@ function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectRea
           <button className="btn btn-sm" onClick={() => onStart(idea)} title="Start it as a task: the new-task box opens with it written in (↵)">
             Start
           </button>
-          <button className="icon-btn" onClick={() => void setDone([idea.id], true)} aria-label="Mark done" title="Done, without starting it">
+          <button className="icon-btn" onClick={() => onDone([idea.id])} aria-label="Mark done" title="Done, without starting it">
             ✓
           </button>
         </div>
