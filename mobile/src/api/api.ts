@@ -7,6 +7,7 @@
 //   GET  /hello                    → {name, version, protocol, features, …}
 //   POST /push/apns {deviceToken, sandbox?} → {apns}       (next round; also
 //                                    DELETE /push/apns, POST /push/apns/test)
+//   POST /push/apns/badge {shown, elsewhere}  the icon's number (push/icon.ts)
 //   POST /transcribe (the recording as the body)  → {text}
 //   POST /upload?name=…&thread=…&id=… (the file as the body)   → {path}
 //   GET  /preview/…                                          a file's bytes
@@ -199,6 +200,16 @@ export async function registerApns(host: Host, deviceToken: string, sandbox: boo
 /** Stop Apple notifications to this phone (removing the machine). */
 export async function unregisterApns(host: Host): Promise<void> {
   await call(`${base(host)}/push/apns`, { method: "DELETE", headers: authHeaders(host) }, "Notifications");
+}
+
+/** What the app's icon shows and what waits on the other machines, for the
+ *  number the machine puts on it while the app is closed (push/icon.ts). */
+export async function tellIcon(host: Host, says: { shown: number; elsewhere: number[] }): Promise<void> {
+  await call(
+    `${base(host)}/push/apns/badge`,
+    { method: "POST", headers: { ...authHeaders(host), "Content-Type": "application/json" }, body: JSON.stringify(says) },
+    "The icon's number",
+  );
 }
 
 /** Ask the machine to buzz this phone now. */

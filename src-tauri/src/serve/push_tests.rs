@@ -304,6 +304,7 @@ async fn subscribing_takes_the_owner_on_this_servers_own_page() {
             "route-devices",
         ))),
         apns: None,
+        icon: Arc::new(super::super::icon::Icon::open(&temp_dir("route-icon"))),
         updates: None,
         metrics: Arc::new(std::env::temp_dir().join("obs-push-metrics")),
         n8n: crate::n8n::global(),
@@ -330,6 +331,20 @@ async fn subscribing_takes_the_owner_on_this_servers_own_page() {
     assert_eq!(store.list().len(), 1);
 }
 
+/// Lets the daemon below go on: agent-1 is answered.
+static AGAIN: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// A stand-in for the icon's rule: ten, and the threads on a prompt.
+const TEN_AND: &str = r#"
+import { createInterface } from 'node:readline';
+const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+const world = JSON.parse((await lines.next()).value);
+console.log('{"read":[],"last":12}');
+await lines.next();
+console.log(JSON.stringify({ n: 10 + world.agents.filter((a) => a.status === 'needs_feedback').length, until: null }));
+process.stdin.destroy();
+"#;
+
 /// A nebula daemon on a socket in `dir` that greets one client, sends the
 /// snapshot, then agent-1 going to waiting, then agent-3 (archived) too.
 async fn fake_daemon(dir: &Path) {
@@ -355,6 +370,9 @@ async fn fake_daemon(dir: &Path) {
         ] {
             write_frame(&mut stream, &event).await.unwrap();
         }
+        AGAIN.notified().await;
+        let going = status("a1", AgentStatus::Running);
+        write_frame(&mut stream, &going).await.unwrap();
         // Stay connected, as the daemon does.
         tokio::time::sleep(std::time::Duration::from_secs(30)).await;
     });
@@ -381,7 +399,11 @@ async fn the_server_watches_the_daemon_and_pushes_with_no_page_open() {
         .unwrap();
     let targets = Targets {
         web: Some(store),
-        apns: Some((Arc::new(apns), devices)),
+        apns: Some(Phones {
+            apns: Arc::new(apns),
+            devices,
+            icon: Arc::new(super::super::icon::Icon::open(&dir)),
+        }),
         here: "pc".into(),
     };
     // At ten on a Monday morning, outside the quiet hours, on the
@@ -399,6 +421,13 @@ async fn the_server_watches_the_daemon_and_pushes_with_no_page_open() {
         lease: None,
         tick: std::time::Duration::from_millis(50),
         n8n: None,
+        icon: Some(super::super::icon::count::Counter::with(
+            &dir,
+            &crate::serve::shared().transcript,
+            TEN_AND,
+            std::env::var("PATH").ok(),
+        )),
+        settle: std::time::Duration::from_millis(20),
     };
     let watcher = tokio::spawn(super::super::pusher::run(targets, ctx));
     type Got = Arc<Mutex<std::sync::mpsc::Receiver<(String, Vec<u8>)>>>;
@@ -411,28 +440,72 @@ async fn the_server_watches_the_daemon_and_pushes_with_no_page_open() {
                 .recv_timeout(std::time::Duration::from_secs(10))
         })
     };
+    // The next one with words, or (`quiet`) the next with only the number `n`.
+    let wait_apple = |quiet: Option<u64>| {
+        let wait = &wait;
+        let rx = &apns_rx;
+        async move {
+            loop {
+                let (head, body) = wait(rx).await.unwrap().unwrap();
+                let said: Value = serde_json::from_slice(&body).unwrap();
+                let words = said["aps"].get("alert").is_some();
+                if words && quiet.is_none() || !words && said["aps"]["badge"].as_u64() == quiet {
+                    return (head, said);
+                }
+            }
+        }
+    };
     let (_, body) = wait(&rx).await.unwrap().unwrap();
-    let (head, apple) = wait(&apns_rx).await.unwrap().unwrap();
+    let (head, apple) = wait_apple(None).await;
     // agent-2 finished at ten: held for the noon check-in, which opens Tasks.
     HOUR.store(12, std::sync::atomic::Ordering::SeqCst);
     let (_, web_check_in) = wait(&rx).await.unwrap().unwrap();
-    let (_, check_in) = wait(&apns_rx).await.unwrap().unwrap();
+    let (_, check_in) = wait_apple(None).await;
+    // agent-1 is answered: the icon drops, and nothing buzzes.
+    AGAIN.notify_one();
+    let (_, dropped) = wait_apple(Some(10)).await;
     watcher.abort();
+    assert_eq!(dropped, json!({ "aps": { "badge": 10 }, "machine": "pc" }));
     assert!(!web_check_in.is_empty());
     let said: Value = serde_json::from_slice(&decrypt(private, &public, &auth, &body)).unwrap();
     // The archived thread's change came first and sent nothing.
     assert_eq!(said["title"], "demo-api · agent-1");
     assert!(head.starts_with(&format!("POST /3/device/{} ", "cd".repeat(32))));
-    let apple: Value = serde_json::from_slice(&apple).unwrap();
+    assert_eq!(apple["aps"]["badge"], 11);
+    // The web app's badge is the prompts, as its page counts.
+    assert_eq!(said["waiting"], 1);
     assert_eq!(apple["aps"]["alert"]["title"], "demo-api · agent-1");
     assert_eq!(apple["aps"]["category"], "THREAD_NEEDS_YOU");
     assert_eq!(apple["aps"]["thread-id"], "p1");
     assert_eq!(apple["thread"], "a1");
-    let check_in: Value = serde_json::from_slice(&check_in).unwrap();
     assert_eq!(
         check_in["aps"]["alert"],
         json!({ "title": "1 finished: demo-api", "body": "agent-2" })
     );
     assert_eq!(check_in["open"], "tasks");
     assert_eq!(check_in.get("thread"), None);
+}
+
+#[test]
+fn a_removed_projects_threads_go_from_the_icon_with_it() {
+    let mut t = threads();
+    let ids = |t: &Threads| {
+        let agents = t.world()["agents"].clone();
+        let all = agents.as_array().unwrap().iter();
+        all.map(|a| a["id"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    // Not the archived one.
+    assert_eq!(ids(&t), ["a1", "a2"]);
+    t.apply(status("a1", AgentStatus::NeedsFeedback));
+    // A prompt is put away by when it came up.
+    assert_eq!(t.world()["agents"][0]["status_changed_at"], 1);
+    t.apply(ServerEvent::EntityRemoved {
+        id: EntityId::Worktree(WorktreeId("w2".into())),
+    });
+    assert_eq!(ids(&t), ["a1"]);
+    t.apply(ServerEvent::EntityRemoved {
+        id: EntityId::Project(ProjectId("p1".into())),
+    });
+    assert!(ids(&t).is_empty());
 }

@@ -328,6 +328,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "read_desktop_prefs" => ok(settings::read_desktop_prefs()),
         // Which threads are leads, for the phone's project chats (leads.rs).
         "lead_roster" => ok(super::leads::lead_roster()),
+        // Decisions put away on the threads here (decisions_away.rs).
+        "decisions_away" => ok(crate::decisions_away::list()),
+        "decisions_put_away" => res(crate::decisions_away::decisions_put_away(
+            None,
+            arg(a, "keys")?,
+            arg(a, "back")?,
+        )),
         // What was carried out for a lead that runs here, for the app on
         // another machine (lead_record.rs).
         // Who acts for the leads here, with every app closed too (lead_hand/).

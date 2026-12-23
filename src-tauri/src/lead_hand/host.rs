@@ -62,7 +62,7 @@ impl Drop for Running {
 }
 
 /// `node` on your PATH, if it's new enough; else why the rules can't run.
-fn node(path: &str) -> Result<PathBuf, String> {
+pub(crate) fn node(path: &str) -> Result<PathBuf, String> {
     let found = std::env::split_paths(path)
         .map(|d| d.join("node"))
         .find(|p| p.is_file())

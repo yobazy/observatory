@@ -10,7 +10,8 @@
 //! stdin, never on its command line. Without `--apns-key` this is all off.
 
 use super::devices::{Device, Devices};
-use super::push::{Note, Sent};
+use super::icon::Icon;
+use super::push::{Note, Phones, Sent};
 use axum::extract::Request;
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -162,13 +163,12 @@ impl Apns {
         }
     }
 
-    /// Push `note` to one device token, for the machine called `here`.
+    /// Push to one device token.
     pub fn send_one(
         &self,
         device_token: &str,
         sandbox: Option<bool>,
-        note: &Note,
-        here: &str,
+        push: &Push,
         now: u64,
     ) -> Sent {
         let Some(device_token) = device_token_ok(device_token) else {
@@ -179,7 +179,7 @@ impl Apns {
             Err(e) => return Sent::Failed(e),
         };
         let host = self.host_for(sandbox);
-        let config = self.curl_config(host, &device_token, &jwt, note, here, now);
+        let config = self.curl_config(host, &device_token, &jwt, push, now);
         let (code, body) = match run_curl(&config) {
             Ok(out) => out,
             Err(e) => return Sent::Failed(e),
@@ -192,15 +192,7 @@ impl Apns {
     }
 
     /// curl's config for one push, read from its stdin.
-    fn curl_config(
-        &self,
-        host: &str,
-        device: &str,
-        jwt: &str,
-        note: &Note,
-        here: &str,
-        now: u64,
-    ) -> String {
+    fn curl_config(&self, host: &str, device: &str, jwt: &str, push: &Push, now: u64) -> String {
         let mut lines = vec![
             format!("url = {}", quote(&format!("{host}/3/device/{device}"))),
             "http2".into(),
@@ -215,13 +207,13 @@ impl Apns {
             format!("authorization: bearer {jwt}"),
             format!("apns-topic: {}", self.topic),
             "apns-push-type: alert".into(),
-            "apns-priority: 10".into(),
+            format!("apns-priority: {}", push.priority),
             format!("apns-expiration: {}", now + 86_400),
             "content-type: application/json".into(),
         ];
-        // A later note about the same thread replaces one still on screen.
-        if let Some(thread) = &note.thread {
-            let id: String = thread
+        // A later one with the same id replaces one still on screen or on its way.
+        if let Some(collapse) = &push.collapse {
+            let id: String = collapse
                 .chars()
                 .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
                 .take(64)
@@ -229,10 +221,7 @@ impl Apns {
             headers.push(format!("apns-collapse-id: {id}"));
         }
         lines.extend(headers.iter().map(|h| format!("header = {}", quote(h))));
-        lines.push(format!(
-            "data-binary = {}",
-            quote(&payload(note, here).to_string())
-        ));
+        lines.push(format!("data-binary = {}", quote(&push.body.to_string())));
         lines.join("\n") + "\n"
     }
 }
@@ -253,10 +242,38 @@ pub fn device_token_ok(token: &str) -> Option<String> {
         .then_some(token)
 }
 
+/// One push, ready to go.
+pub struct Push {
+    pub body: Value,
+    /// Its `apns-collapse-id`.
+    collapse: Option<String>,
+    priority: u8,
+}
+
+impl Push {
+    pub fn note(note: &Note, here: &str, badge: Option<usize>) -> Push {
+        Push {
+            body: payload(note, here, badge),
+            collapse: note.thread.clone(),
+            priority: 10,
+        }
+    }
+
+    /// Only the number on the icon: no words and no sound, so iOS shows
+    /// nothing else.
+    pub fn number(n: usize, here: &str) -> Push {
+        Push {
+            body: json!({ "aps": { "badge": n }, "machine": here }),
+            collapse: Some("icon".into()),
+            priority: 5,
+        }
+    }
+}
+
 /// What the app gets: the banner, grouped by project, the "waiting on you"
-/// category for its buttons, the badge, and the thread (or the tab) a tap
-/// opens.
-pub fn payload(note: &Note, here: &str) -> Value {
+/// category for its buttons, the number for the icon (icon/; left as it is
+/// without one), and the thread (or the tab) a tap opens.
+fn payload(note: &Note, here: &str, badge: Option<usize>) -> Value {
     let mut alert = json!({ "title": note.title });
     if !note.body.is_empty() {
         alert["body"] = json!(note.body);
@@ -264,9 +281,11 @@ pub fn payload(note: &Note, here: &str) -> Value {
     let mut aps = json!({
         "alert": alert,
         "sound": "default",
-        "badge": note.waiting,
         "thread-id": note.project.as_deref().unwrap_or("observatory"),
     });
+    if let Some(n) = badge {
+        aps["badge"] = json!(n);
+    }
     if note.needs_you {
         aps["category"] = json!(NEEDS_YOU);
     }
@@ -325,24 +344,34 @@ fn run_curl(config: &str) -> Result<(String, String), String> {
 
 /// Send `note` to every paired device with an APNs token, dropping the
 /// tokens Apple says are gone.
-pub async fn send_all(apns: Arc<Apns>, devices: Arc<Devices>, note: Note, here: String) {
+pub async fn send_all(to: Phones, note: Note, here: String) {
+    let Phones {
+        apns,
+        devices,
+        icon,
+    } = to;
     for device in devices.list() {
         let Some(token) = device.apns.clone() else {
             continue;
         };
-        let (a, n, h, t) = (apns.clone(), note.clone(), here.clone(), token.clone());
+        let now = chrono::Utc::now().timestamp_millis();
+        let n = icon.number(&device.id, note.waiting, now);
+        let push = Push::note(&note, &here, Some(n));
+        let (a, t) = (apns.clone(), token.clone());
         let (now, sandbox) = (super::pairing::now(), device.apns_sandbox);
-        let sent = tokio::task::spawn_blocking(move || a.send_one(&t, sandbox, &n, &h, now))
+        let sent = tokio::task::spawn_blocking(move || a.send_one(&t, sandbox, &push, now))
             .await
             .unwrap_or_else(|e| Sent::Failed(e.to_string()));
         match sent {
-            Sent::Delivered => {}
+            Sent::Delivered => icon.sent(&device.id, n),
             Sent::Gone => {
                 let _ = devices.drop_apns(&token);
             }
             Sent::Failed(e) => eprintln!("observatory serve: APNs to {}: {e}", device.name),
         }
     }
+    // The number may have moved while this was on its way.
+    icon.settle(apns, devices, here).await;
 }
 
 fn reply(status: StatusCode, body: Value) -> Response {
@@ -356,10 +385,12 @@ fn reply(status: StatusCode, body: Value) -> Response {
 
 /// `POST /push/apns` `{deviceToken, sandbox?}` keeps the device's APNs token (even while APNs
 /// is off here, so it works once it's on), `DELETE /push/apns` forgets it, and
-/// `POST /push/apns/test` buzzes it. Only for a paired device.
+/// `POST /push/apns/test` buzzes it. `POST /push/apns/badge` `{shown,
+/// elsewhere}` says what its icon shows and what the other machines have
+/// (icon/). Only for a paired device.
 pub async fn route(
     req: Request,
-    devices: Arc<Devices>,
+    (devices, icon): (Arc<Devices>, Arc<Icon>),
     device: Device,
     apns: Option<Arc<Apns>>,
     here: String,
@@ -392,6 +423,23 @@ pub async fn route(
             Ok(_) => reply(StatusCode::OK, json!(true)),
             Err(e) => reply(StatusCode::INTERNAL_SERVER_ERROR, json!(e)),
         },
+        (Method::POST, "/push/apns/badge") => {
+            #[derive(serde::Deserialize)]
+            struct Says {
+                shown: usize,
+                elsewhere: Vec<i64>,
+            }
+            let bytes = axum::body::to_bytes(req.into_body(), 64 << 10)
+                .await
+                .unwrap_or_default();
+            match serde_json::from_slice::<Says>(&bytes) {
+                Ok(s) => {
+                    icon.heard(&device.id, s.shown, s.elsewhere);
+                    reply(StatusCode::OK, json!(true))
+                }
+                Err(e) => reply(StatusCode::BAD_REQUEST, json!(e.to_string())),
+            }
+        }
         (Method::POST, "/push/apns/test") => {
             let Some(apns) = apns else {
                 return reply(
@@ -416,10 +464,11 @@ pub async fn route(
             };
             let now = super::pairing::now();
             let (t, sandbox) = (token.clone(), device.apns_sandbox);
-            let sent =
-                tokio::task::spawn_blocking(move || apns.send_one(&t, sandbox, &note, &here, now))
-                    .await
-                    .unwrap_or_else(|e| Sent::Failed(e.to_string()));
+            // It isn't about anything that waits: the icon stays as it is.
+            let push = Push::note(&note, &here, None);
+            let sent = tokio::task::spawn_blocking(move || apns.send_one(&t, sandbox, &push, now))
+                .await
+                .unwrap_or_else(|e| Sent::Failed(e.to_string()));
             match sent {
                 Sent::Delivered => reply(StatusCode::OK, json!(true)),
                 Sent::Gone => {

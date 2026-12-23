@@ -33,6 +33,7 @@ import { machinesOf, type HostMachine } from "./fleet";
 import { findLeads } from "./leads";
 import { conn } from "./client";
 import { PutAway } from "./putAway";
+import { keepAwayIn, tellAway } from "./awaySync";
 import { track } from "@/metrics/track";
 import { sendingTo } from "./outbox";
 import { inLanes, ThreadReads } from "./decisionReads";
@@ -161,6 +162,19 @@ function readMachine(hostId: string, rows: HostThread[]): Promise<boolean> {
 /** Since the app last came back: the machines whose threads a scan begun
  *  after that, with the machine online, has been through. */
 const settled = new Set<string>();
+const settledSubs = new Set<() => void>();
+/** Since then too: the machines that were tried and didn't answer. */
+const missed = new Set<string>();
+const wasTrying = new Set<string>();
+function noteMissed(live: AppState["live"]) {
+  for (const [id, l] of Object.entries(live)) {
+    // Not the sockets closed as the app goes away.
+    if (active && l.socket === "down" && wasTrying.has(id)) missed.add(id);
+    if (l.socket === "up") missed.delete(id);
+    if (l.socket === "connecting") wasTrying.add(id);
+    else wasTrying.delete(id);
+  }
+}
 let backGen = 0;
 
 async function scan() {
@@ -192,6 +206,7 @@ async function scan() {
     publish(firstDone);
     const hosts = [...by.keys()];
     if (gen === backGen) for (const h of on) if (!hosts.includes(h) || done[hosts.indexOf(h)]) settled.add(h);
+    settledSubs.forEach((f) => f());
   } finally {
     scanning = false;
     if (again) {
@@ -325,9 +340,11 @@ RNAppState.addEventListener("change", (st) => {
     pauseAll();
     for (const p of pausedOnes()) if (p.keep && !turnAway.has(p.id)) turnAway.set(p.id, turnOf(p.keep.key));
     settled.clear();
+    missed.clear();
     backGen++;
   } else if (st === "active" && pausedOnes().length) {
     settled.clear();
+    missed.clear();
     backGen++;
     settleHeld();
   }
@@ -383,6 +400,7 @@ function start() {
   if (started) return;
   started = true;
   void away.load();
+  keepAwayIn(away);
   kept = AsyncStorage.getItem(FOUND_KEY).then(
     (raw) => {
       for (const [k, f] of unpackFound(raw)) if (!found.has(k)) found.set(k, f);
@@ -396,6 +414,7 @@ function start() {
     const { live } = getApp();
     if (live === lastLive) return;
     lastLive = live;
+    noteMissed(live);
     schedule();
   };
   subscribe(changed);
@@ -418,6 +437,29 @@ function listen(l: () => void) {
 /** Every open decision across the machines, as the tab shows it. */
 export function useDecisions(): Decisions {
   return useSyncExternalStore(listen, () => snap, () => snap);
+}
+
+/** Waiting now, outside a component, for the app's icon (push/icon.ts); null
+ *  while a paired machine is still being reached or read, when a number
+ *  would be too low. */
+export function waitingNow(): Decision[] | null {
+  const s = getApp();
+  // A machine that can't be reached isn't waited for: the tab leaves it out.
+  const known = (id: string) => settled.has(id) || missed.has(id) || s.live[id]?.socket === "revoked";
+  if (!s.booted || !s.hosts.every((h) => known(h.id))) return null;
+  return triage(snap.list, cutAt, (d) => stay.has(d.id)).fresh;
+}
+
+/** Hear each change that could move it. */
+export function onWaitingNow(f: () => void): () => void {
+  const offs = [listen(f), subscribe(f)];
+  cutSubs.add(f);
+  settledSubs.add(f);
+  return () => {
+    offs.forEach((off) => off());
+    cutSubs.delete(f);
+    settledSubs.delete(f);
+  };
 }
 
 /** How many wait now (every prompt, and cards from the last few hours):
@@ -453,7 +495,9 @@ export function answered(d: Decision) {
 export function putAway(d: Decision) {
   // An answer held with Undo doesn't go once its card is put away.
   undoLater(d.id);
-  void away.add(putAwayKeys(d.key, d.w));
+  const keys = putAwayKeys(d.key, d.w);
+  void away.add(keys);
+  tellAway(keys);
   track("action", "decision.put_away", { kind: d.w.prompt ? "prompt" : "card" }, d.hostId);
 }
 
@@ -462,10 +506,11 @@ export function putAwayAll(ds: readonly Decision[]): string[] {
   for (const d of ds) undoLater(d.id);
   const keys = ds.flatMap((d) => putAwayKeys(d.key, d.w));
   void away.add(keys);
+  tellAway(keys);
   return keys;
 }
 
 /** Undo a put-away: they're listed again. */
 export function bringBack(keys: readonly string[]) {
-  void away.remove(keys);
+  void away.remove(keys).then(() => tellAway(keys));
 }

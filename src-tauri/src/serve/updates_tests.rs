@@ -118,6 +118,7 @@ fn app(name: &str, updates: Option<PathBuf>) -> App {
         push: None,
         devices: Arc::new(Devices::open(&temp(&format!("{name}-devices")))),
         apns: None,
+        icon: Arc::new(crate::serve::icon::Icon::open(&std::env::temp_dir())),
         updates: updates.map(Arc::new),
         metrics: Arc::new(temp(&format!("{name}-metrics"))),
         n8n: crate::n8n::global(),

@@ -153,7 +153,8 @@ pub struct Note {
     pub title: String,
     pub body: String,
     pub thread: Option<String>,
-    /// Threads waiting on you, for the app's badge.
+    /// Threads stopped on a prompt, for the web app's badge. The iPhone
+    /// app's icon has its own count (icon/).
     pub waiting: usize,
     /// The thread's project id, which groups Apple notifications (apns.rs).
     /// Web Push's payload stays as it was.
@@ -176,6 +177,8 @@ pub struct Threads {
     agents: HashMap<String, Agent>,
     /// The daemon's snapshot is in.
     loaded: bool,
+    /// Something changed since `take_moved` last asked.
+    moved: bool,
 }
 
 impl Threads {
@@ -219,6 +222,25 @@ impl Threads {
         self.loaded
     }
 
+    /// Whether anything the icon's count goes by changed since last asked.
+    pub fn take_moved(&mut self) -> bool {
+        std::mem::take(&mut self.moved)
+    }
+
+    /// The threads that aren't archived and where they are, as iconCount.ts
+    /// reads them, in one order so two alike are equal.
+    pub fn world(&self) -> Value {
+        fn rows<'a, T: Serialize + 'a>(all: impl Iterator<Item = (&'a String, &'a T)>) -> Value {
+            let sorted: std::collections::BTreeMap<_, _> = all.collect();
+            json!(sorted.into_values().collect::<Vec<_>>())
+        }
+        json!({
+            "projects": rows(self.projects.iter()),
+            "worktrees": rows(self.worktrees.iter()),
+            "agents": rows(self.agents.iter().filter(|(_, a)| !a.archived)),
+        })
+    }
+
     /// The thread `id` as it stands now.
     pub fn agent(&self, id: &str) -> Option<&Agent> {
         self.agents.get(id)
@@ -239,9 +261,11 @@ impl Threads {
                 self.worktrees = worktrees.into_iter().map(|w| (w.id.0.clone(), w)).collect();
                 self.agents = agents.into_iter().map(|a| (a.id.0.clone(), a)).collect();
                 self.loaded = true;
+                self.moved = true;
                 None
             }
             ServerEvent::EntityUpserted { entity } => {
+                self.moved = true;
                 match entity {
                     Entity::Project(p) => drop(self.projects.insert(p.id.0.clone(), p)),
                     Entity::Worktree(w) => drop(self.worktrees.insert(w.id.0.clone(), w)),
@@ -251,16 +275,34 @@ impl Threads {
                 None
             }
             ServerEvent::EntityRemoved { id } => {
+                self.moved = true;
                 match id {
-                    EntityId::Project(p) => drop(self.projects.remove(&p.0)),
-                    EntityId::Worktree(w) => drop(self.worktrees.remove(&w.0)),
+                    // What's in it goes with it, as in the apps (world.ts).
+                    EntityId::Project(p) => {
+                        self.projects.remove(&p.0);
+                        self.worktrees.retain(|_, w| w.project_id != p);
+                        let left = &self.worktrees;
+                        self.agents
+                            .retain(|_, a| left.contains_key(a.worktree_id.as_str()));
+                    }
+                    EntityId::Worktree(w) => {
+                        self.worktrees.remove(&w.0);
+                        self.agents.retain(|_, a| a.worktree_id != w);
+                    }
                     EntityId::Agent(a) => drop(self.agents.remove(&a.0)),
                     _ => {}
                 }
                 None
             }
-            ServerEvent::StatusChanged { agent, status, .. } => {
+            ServerEvent::StatusChanged {
+                agent,
+                status,
+                changed_at,
+                ..
+            } => {
                 let a = self.agents.get_mut(&agent.0)?;
+                a.status_changed_at = changed_at;
+                self.moved = true;
                 let from = std::mem::replace(&mut a.status, status);
                 if from == status || a.archived {
                     return None;
@@ -417,12 +459,20 @@ impl Sink for Events {
     }
 }
 
+/// The paired phones, and what's needed to reach them.
+#[derive(Clone)]
+pub struct Phones {
+    pub apns: Arc<super::apns::Apns>,
+    pub devices: Arc<super::devices::Devices>,
+    pub icon: Arc<super::icon::Icon>,
+}
+
 /// Where a note goes: Web Push's subscriptions, and paired devices with an
 /// APNs token (apns.rs) when APNs is set up.
 #[derive(Clone)]
 pub struct Targets {
     pub web: Option<Arc<Store>>,
-    pub apns: Option<(Arc<super::apns::Apns>, Arc<super::devices::Devices>)>,
+    pub apns: Option<Phones>,
     /// This machine's name, which an Apple notification carries.
     pub here: String,
 }
@@ -432,9 +482,20 @@ impl Targets {
         if let Some(store) = &self.web {
             tokio::spawn(send_all(store.clone(), note.clone()));
         }
-        if let Some((apns, devices)) = &self.apns {
-            let (a, d) = (apns.clone(), devices.clone());
-            tokio::spawn(super::apns::send_all(a, d, note, self.here.clone()));
+        if let Some(to) = &self.apns {
+            tokio::spawn(super::apns::send_all(to.clone(), note, self.here.clone()));
+        }
+    }
+
+    /// Give each phone's icon its number, where it shows another.
+    pub(super) fn settle(&self) {
+        if let Some(Phones {
+            apns,
+            devices,
+            icon,
+        }) = self.apns.clone()
+        {
+            tokio::spawn(icon.settle(apns, devices, self.here.clone()));
         }
     }
 }
