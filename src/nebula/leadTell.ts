@@ -206,8 +206,16 @@ function wakeForHeld(leadId: string) {
     });
   }).then(() => gone() || lookAgain(leadId, recordOf(leadId), machineNow(leadId), wakeForHeld));
 }
-// Each time a lead's record is read, here or for anything else.
-onRecord((leadId, record) => watchWake(leadId, record, machineNow(leadId), wakeForHeld));
+let wakesWatched = false;
+/** Start waking leads for what's held once its wait is over: each time a
+ *  lead's record is read, here or for anything else. Part of the lead runner
+ *  (leadRunner.ts), so a serve's copy of the rules (src/headless/leads.ts)
+ *  does it as an app does. */
+export function watchHeldWakes() {
+  if (wakesWatched) return;
+  wakesWatched = true;
+  onRecord((leadId, record) => watchWake(leadId, record, machineNow(leadId), wakeForHeld));
+}
 
 /** Send lines to a lead, batched with its other [observatory] lines and,
  *  for a project's lead, whatever was held for its next wake (S150). True
