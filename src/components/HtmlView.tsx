@@ -1,12 +1,14 @@
 // A mockup (an HTML file) in the preview. In the app it's a webview of its
 // own laid over the pane (mockup.rs), so the frames a mockup embeds, a map
 // or a video, load there and not in the app's window. The web build and the
-// browser preview have no second webview and use a sandboxed frame, as does
+// browser preview have no second webview and use a sandboxed frame, as do a
+// thread's own window (the webview is the main one's) and
 // a mockup on another machine (remotePage.ts). Either way, in comment mode the page comes with pick.js, which reports what's
 // clicked and draws the pins sent to it.
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, IS_WEB } from "../nebula/client";
+import { OWN_THREAD } from "../nebula/ownThread";
 import { flash, useAppState } from "../nebula/store";
 import { baseName, DEMO_HTML, previewUrl, type PreviewFile } from "../nebula/preview";
 import { clipRect, pickTarget, sanitizePick } from "../nebula/pickPayload";
@@ -25,7 +27,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function HtmlView(props: Props) {
   if (props.file.machine && !isPreview()) return <RemoteView {...props} machine={props.file.machine} />;
-  return IS_WEB || isPreview() ? <FramedView {...props} /> : <MockupView {...props} />;
+  return IS_WEB || OWN_THREAD || isPreview() ? <FramedView {...props} /> : <MockupView {...props} />;
 }
 
 /** The folder another machine's page is in, at that machine's address. */

@@ -1,7 +1,7 @@
 // Sends the check-ins checkin.ts decides on: a minute's sweep over finished
 // threads whose last reply says something is still running, asking each for
-// a status card once its half hour is up. What you chose per thread, and
-// how many were sent, wait in localStorage across launches.
+// a status card once its half hour is up (what you chose per thread is in
+// checkinStore.ts).
 import { useEffect, useSyncExternalStore } from "react";
 import { followUp } from "./actions";
 import { allCards } from "./cards";
@@ -11,41 +11,10 @@ import { isIdle } from "./queue";
 import { getState, subscribe } from "./store";
 import { logUse } from "./uselog";
 import { readingOf, readTurn } from "./verdicts";
-import { CHECK_IN_EVERY_MS, CHECK_IN_PROMPT, nextCheckIn, prune, STALE_MS, watching, type CheckIn, type CheckIns } from "./checkin";
+import { CHECK_IN_EVERY_MS, CHECK_IN_PROMPT, nextCheckIn, prune, STALE_MS, watching } from "./checkin";
+import { checkIns, putCheckIn, watchCheckIns, writeCheckIns } from "./checkinStore";
 import type { Chip } from "./replycard";
 import type { Agent } from "./types";
-
-const KEY = "observatory.checkins";
-const listeners = new Set<() => void>();
-let version = 0;
-let all: CheckIns = load();
-
-function load(): CheckIns {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return raw && typeof raw === "object" ? raw : {};
-  } catch {
-    return {};
-  }
-}
-
-function write(next: CheckIns) {
-  all = next;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    // Without storage, choices last until the app quits.
-  }
-  version++;
-  listeners.forEach((l) => l());
-}
-
-function put(id: string, c: CheckIn | null) {
-  const next = { ...all };
-  if (c && Object.keys(c).length) next[id] = c;
-  else delete next[id];
-  write(next);
-}
 
 /** A dev build can be told a shorter wait, to try it in the sandbox:
  *  `VITE_CHECK_IN_MS=60000 scripts/sandbox.sh app`. */
@@ -56,21 +25,14 @@ function every(): number {
 
 /** Turn a thread's check-ins on or off. On starts the half hour again. */
 export function setCheckIn(id: string, on: boolean) {
-  put(id, on ? { on: true, sent: Date.now() } : { on: false });
+  putCheckIn(id, on ? { on: true, sent: Date.now() } : { on: false });
   logUse("checkin.toggle", { on });
 }
 
 /** For the Read view: whether the thread is checked in on, and when the
  *  next one goes (null when none will). */
 export function useCheckIn(agent: Agent, verdict: Chip | null | undefined, last: number | null | undefined) {
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => version,
-  );
-  const c = all[agent.id];
+  const c = useSyncExternalStore(watchCheckIns, checkIns)[agent.id];
   return { on: watching(verdict, c), next: nextCheckIn(verdict, c, last, Date.now(), every()) };
 }
 
@@ -89,7 +51,7 @@ async function sweep() {
         !a.archived &&
         a.status === "finished" &&
         !leads.has(a.id) &&
-        (all[a.id]?.on === true || now - a.status_changed_at < STALE_MS + gap),
+        (checkIns()[a.id]?.on === true || now - a.status_changed_at < STALE_MS + gap),
     );
     for (const a of tried) {
       await readTurn(a);
@@ -97,18 +59,18 @@ async function sweep() {
       const fresh = getState().agents[a.id];
       const r = fresh ? readingOf(fresh) : undefined;
       if (!fresh || !r) continue;
-      const c = all[a.id];
+      const c = checkIns()[a.id];
       // A reply that stopped saying "running" ends the run of check-ins;
       // the next one that says it starts a fresh count.
       if (!watching(r.verdict, c)) {
-        if (c?.count) put(a.id, c.on === undefined ? null : { on: c.on });
+        if (c?.count) putCheckIn(a.id, c.on === undefined ? null : { on: c.on });
         continue;
       }
       const next = nextCheckIn(r.verdict, c, r.last, now2, gap);
       if (next == null || now2 < next) continue;
       // Not over something you're writing or have queued for it.
       if (!isIdle(fresh) || draftFor(a.id) || getState().queue[a.id]?.length) continue;
-      put(a.id, { ...c, sent: now2, count: (c?.count ?? 0) + 1 });
+      putCheckIn(a.id, { ...c, sent: now2, count: (c?.count ?? 0) + 1 });
       logUse("checkin.sent", { count: (c?.count ?? 0) + 1 });
       try {
         await followUp(fresh, CHECK_IN_PROMPT, { select: false, background: true });
@@ -116,8 +78,8 @@ async function sweep() {
         // Tried again in half an hour.
       }
     }
-    const kept = prune(all, (id) => !!getState().agents[id]);
-    if (Object.keys(kept).length !== Object.keys(all).length) write(kept);
+    const kept = prune(checkIns(), (id) => !!getState().agents[id]);
+    if (Object.keys(kept).length !== Object.keys(checkIns()).length) writeCheckIns(kept);
   } finally {
     sweeping = false;
   }
