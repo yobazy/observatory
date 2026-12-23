@@ -83,6 +83,13 @@ export function QuickAnswer({
     // would hand those letters to the page.
     setReply("");
     try {
+      // A menu may have come up since its screen was last read, and Return
+      // would pick its highlighted row unseen.
+      const now = await readScreen(agent, undefined, { unwrap: compact }).catch(() => null);
+      if (now && (findQuestion(now) || looksLikePicker(now))) {
+        setScreen(now);
+        throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
+      }
       await deliverPrompt(agent, text);
       flash(`Replied to ${agent.name}`);
     } catch (e) {
