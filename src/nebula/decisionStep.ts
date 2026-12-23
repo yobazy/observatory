@@ -112,6 +112,10 @@ export class OpenCard {
 /** A pause in typing this long, and the next key is meant for the page. */
 export const PAUSE_MS = 1_500;
 
+/** Whether a key the open card had no use for is someone typing, with no box
+ *  to type in: a character that isn't one of the page's own keys. */
+export const strayKey = (key: string): boolean => [...key].length === 1 && !/[1-9jkloer]/.test(key);
+
 /** Keeps words typed in a text box from acting as keys once the box goes
  *  from under them: its card left, or its thread put up something else. */
 export class TypingGuard {
