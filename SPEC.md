@@ -2386,6 +2386,7 @@ Notes:
 - What's typed in a terminal is read off the screen the CLI drew (`vt100`), since the CLIs draw only the letters that changed.
 - The last reply is read for a question. There are more ways to ask than can be listed, so it also has to say it's done: safe to close, a clean DONE report, a reviewer's pass, or only waiting for its own merge. It stays with any question mark, lettered choices, "Needs you" with something in it, an orange or red dot, a blocked report. 
 - Never force: git is asked without it, and a branch goes only while its tip is the commit that landed.
+- Ignored files a project can make again don't keep a worktree: those common tools make, and those its `.rebuildable` on the default branch names. A `.env` in a named folder, or a process using one, still does (2026-12-23).
 - nebula drops a worktree's threads from its list with the worktree. Their conversations stay on disk, and the log names each thread and its session.
 
 Acceptance criteria:

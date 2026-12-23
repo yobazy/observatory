@@ -238,14 +238,14 @@ mod system {
             .collect())
     }
 
-    /// Whether a process of this user's has anything inside `dir` open, runs
-    /// from it, or works in it.
-    pub fn in_use(dir: &Path) -> Result<bool, String> {
-        Ok(pids().into_iter().any(|pid| {
+    /// A process of this user's that has anything inside `dir` open, runs from
+    /// it, or works in it.
+    pub fn user_of(dir: &Path) -> Result<Option<u32>, String> {
+        Ok(pids().into_iter().find(|pid| {
             ["cwd", "exe"]
                 .iter()
                 .filter_map(|l| fs::read_link(format!("/proc/{pid}/{l}")).ok())
-                .chain(fds(pid))
+                .chain(fds(*pid))
                 .any(|p| p.starts_with(dir))
         }))
     }
@@ -393,17 +393,23 @@ mod system {
             .collect())
     }
 
-    pub fn in_use(dir: &Path) -> Result<bool, String> {
+    pub fn user_of(dir: &Path) -> Result<Option<u32>, String> {
         // Every open file of this user's, the programs they run included.
         let names = lsof(&["-n", "-P", "-F", "pn"])?;
         if names.is_empty() {
             return Err("lsof listed nothing".into());
         }
+        let inside = |n: &String| Path::new(n).starts_with(dir);
         Ok(names
-            .values()
-            .flatten()
-            .any(|n| Path::new(n).starts_with(dir)))
+            .iter()
+            .find(|(_, open)| open.iter().any(inside))
+            .map(|(pid, _)| *pid))
     }
+}
+
+/// Whether any process does.
+pub fn in_use(dir: &Path) -> Result<bool, String> {
+    Ok(user_of(dir)?.is_some())
 }
 
 /// The environment in what KERN_PROCARGS2 gives: how many arguments (an
@@ -436,7 +442,7 @@ fn procargs_parts(buf: &[u8]) -> Option<(&[u8], &[u8])> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-pub use system::{agent_of, all, args_of, children, in_use, started, started_ms};
+pub use system::{agent_of, all, args_of, children, started, started_ms, user_of};
 #[cfg(all(test, target_os = "linux"))]
 pub use system::{parse_listeners, parse_stat};
 
@@ -447,7 +453,7 @@ mod elsewhere {
     pub fn all() -> Result<Vec<Proc>, String> {
         Err(NO.into())
     }
-    pub fn in_use(_: &Path) -> Result<bool, String> {
+    pub fn user_of(_: &Path) -> Result<Option<u32>, String> {
         Err(NO.into())
     }
     pub fn started(_: u32) -> Option<String> {
@@ -467,4 +473,4 @@ mod elsewhere {
     }
 }
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub use elsewhere::{agent_of, all, args_of, children, in_use, started, started_ms};
+pub use elsewhere::{agent_of, all, args_of, children, started, started_ms, user_of};

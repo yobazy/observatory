@@ -61,6 +61,20 @@ pub(super) fn own_prefs(prefs: &Value) -> Vec<Hold> {
     pins.chain(flags).collect()
 }
 
+/// The leads here: those the desktop app lists for the project guard, and,
+/// on a machine without one, those with a record (lead_record.rs).
+fn leads() -> Vec<String> {
+    let roster = crate::serve::leads::lead_roster();
+    let listed = roster["leads"].as_array().into_iter().flatten();
+    let mut out: Vec<String> = listed
+        .filter_map(|l| Some(l["id"].as_str()?.to_string()))
+        .chain(crate::lead_record::led_here())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// This machine, as run.rs acts on it.
 struct Here {
     state: DaemonState,
@@ -163,9 +177,7 @@ impl Machine for Here {
             why: why.into(),
             ..Hold::default()
         };
-        let roster = crate::serve::leads::lead_roster();
-        let leads = roster["leads"].as_array().into_iter().flatten();
-        out.extend(leads.filter_map(|l| Some(agent(l["id"].as_str()?, "lead"))));
+        out.extend(leads().iter().map(|id| agent(id, "lead")));
         out.extend(crate::team::unread_for()?.iter().map(|a| agent(a, "mail")));
         // A message from the phone is on its way to it (serve/held.rs).
         let coming = crate::serve::held::waiting_for();
@@ -210,15 +222,10 @@ impl Machine for Here {
     }
 
     /// By name or by its folder's, as a path may be put together in a shell.
-    /// A lead writes of worktrees it doesn't work in.
+    /// A lead writes of worktrees it doesn't work in, and is hardly ever done:
+    /// only an agent it started, still writing its own log, counts.
     async fn named_by(&self, tree: &Tree) -> Result<Vec<(Tree, Thread)>, String> {
-        let roster = crate::serve::leads::lead_roster();
-        let leads: Vec<&str> = roster["leads"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|l| l["id"].as_str())
-            .collect();
+        let leads = off(leads).await?;
         let name = Path::new(&tree.path).file_name().unwrap_or_default();
         let name = name.to_string_lossy().into_owned();
         let mut out = Vec::new();
@@ -227,7 +234,18 @@ impl Machine for Here {
                 continue;
             }
             let open = home.open().filter(|t| t.status != "fresh");
-            for t in open.filter(|t| !leads.contains(&t.id.as_str())) {
+            for t in open {
+                if leads.contains(&t.id) {
+                    let session = self.session(&home, t).await;
+                    let (kind, name) = (t.kind.clone(), name.clone());
+                    let read = crate::thread_edits::subagent_names;
+                    let within = Duration::from_millis(REST_MS as u64);
+                    let ask = move || session.is_none_or(|s| read(&s, &kind, &name, within));
+                    if off(ask).await? {
+                        out.push((home.clone(), t.clone()));
+                    }
+                    continue;
+                }
                 // Its log says no more once it has rested.
                 let what = (t.id.clone(), t.changed_at, name.clone());
                 let rested = t.status == "finished" && now() - t.changed_at >= REST_MS;

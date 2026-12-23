@@ -1,0 +1,10 @@
+# What git ignores here and a script makes again, so a merged worktree that has it can still go
+# (docs/DEVELOPING.md, "What a finished worktree leaves"). Exact paths; a folder ends in "/".
+# Don't keep notes or anything else you'd miss in these.
+
+# scripts/sandbox.sh
+.sandbox/
+# scripts/build-leads.mjs
+dist-leads/
+# mobile/scripts/build-xterm-bundle.mjs
+mobile/src/terminal/xterm.generated.ts
