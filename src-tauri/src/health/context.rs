@@ -10,6 +10,8 @@
 
 use serde::Serialize;
 use serde_json::Value;
+
+use crate::codex_log::is_nested;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
@@ -317,6 +319,19 @@ impl Scan {
                 self.last_at = self.last_at.max(at);
                 self.last_prompt_at = self.last_prompt_at.max(at);
                 self.stop = None;
+            }
+            // Each turn's start and end. One that a limit ended says so, in
+            // Codex's whole message (0.178 and 0.180, both recorded).
+            ("event_msg", "task_started" | "task_complete") if is_nested(p) => {}
+            ("event_msg", "task_started") => self.stop = None,
+            ("event_msg", "task_complete") => {
+                let said = |k: &str| p.pointer(k).and_then(Value::as_str);
+                if said("/error/codex_error_info") == Some("usage_limit_exceeded") {
+                    self.stop = said("/error/message").map(|text| Stop {
+                        at,
+                        text: text.to_string(),
+                    });
+                }
             }
             ("event_msg", "error") => {
                 let text = p.get("message").and_then(Value::as_str).unwrap_or("");

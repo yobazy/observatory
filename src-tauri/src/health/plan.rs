@@ -11,6 +11,8 @@ use crate::limits::full::{Says, COUNTED_BY, LONGEST};
 
 /// A `/compact` that Claude Code never logged is let go after this long.
 const PENDING_FOR: i64 = 10 * MINUTE;
+/// How long after its reset a Codex stop can still be first seen and continued.
+const FOUND_LATE: i64 = 24 * 60 * MINUTE;
 
 /// A thread as the daemon says it.
 #[derive(Clone, Debug, Default)]
@@ -44,17 +46,6 @@ pub type PlanSays<'a> = &'a dyn Fn(&Stop) -> Says;
 /// Whether reading the plan again could still say when `c`'s limit resets.
 pub fn look_again(c: &Continue, now: i64) -> bool {
     c.state == "unknown" && (c.empty_at.is_none() || now - c.stop_at <= COUNTED_BY)
-}
-
-/// When a Codex limit line first seen now, with no time in it, was written:
-/// about when the thread last did anything, so an old line still on screen
-/// after a restart isn't taken for a new stop. Now, when nothing says.
-pub fn first_seen(last_active: i64, now: i64) -> i64 {
-    if last_active > 0 {
-        last_active.min(now)
-    } else {
-        now
-    }
 }
 
 /// A switch turned off (or back on) for a continue still to come.
@@ -155,18 +146,6 @@ pub fn compacted(store: &mut Store, agent: &str, scan: &Scan, now: i64) {
     }
 }
 
-/// A sleeping Codex thread's stop: the one this process saw on its screen,
-/// else the one the file has for it, so a serve that restarted (pc's does
-/// after each merge) still continues a thread that went to sleep at a limit.
-pub fn asleep_codex_stop(seen: Option<&Stop>, prev: Option<&Continue>) -> Option<Stop> {
-    seen.cloned().or_else(|| {
-        prev.map(|c| Stop {
-            at: c.stop_at,
-            text: c.text.clone(),
-        })
-    })
-}
-
 /// The thread's auto-continue record for its stop (none when it isn't
 /// stopped at a limit), and whether to send "Continue…" now. The time in the
 /// stop's line wins; without one it's the plan's reset, kept once known, as
@@ -206,6 +185,11 @@ pub fn continuation(
     // Every window that could have stopped it has reset since, and which it
     // was can't be known any more.
     if reset_at.is_none() && now - stop.at > LONGEST {
+        return (None, false);
+    }
+    // Codex's log says every stop it ever had, so one first seen this long
+    // after its reset is an old thread, not one that waited.
+    if t.kind == "codex" && prev.is_none() && reset_at.is_some_and(|r| now - r > FOUND_LATE) {
         return (None, false);
     }
     let (reset_at, at) = reset_at.map_or((0, 0), |r| (r, rules::continue_at(r)));

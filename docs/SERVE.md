@@ -489,7 +489,7 @@ observatory metrics --days 30
   nothing typed in it, not waiting on you, nothing sent or logged for 5 minutes, and Claude Code's own
   auto-compact on. A thread nebula put to sleep is left alone. Once per cache; the Read view marks it.
 - **Auto-continue** (on unless Settings turns it off; per thread, the card's Don't): a thread whose
-  last word was a usage limit (Claude's log, Codex's screen) is sent
+  last word was a usage limit (both CLIs' logs say so) is sent
   "Continue where you left off. Retry with the same models you were using, including for subagents."
   a minute after the reset, once, waking it if nebula put it to sleep; not if you wrote to it since
   or it moved on. The reset is the one its message says. With none there, it's the plan's

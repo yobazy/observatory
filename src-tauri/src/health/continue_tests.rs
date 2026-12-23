@@ -16,7 +16,7 @@ pub(super) fn ny(zone: Option<&str>, _at: i64) -> Option<i64> {
 }
 
 /// A plan that isn't known.
-fn none(_: &Stop) -> Says {
+pub(super) fn none(_: &Stop) -> Says {
     Says::Unknown
 }
 
@@ -165,18 +165,7 @@ fn a_sleeping_codex_thread_is_still_continued_after_the_serve_restarts() {
     let rec = rec.unwrap();
     assert_eq!(rec.state, "scheduled");
     store.continues.insert("c1".into(), rec.clone());
-    // A new process: nothing seen on its screen, the thread asleep.
-    let back = plan::asleep_codex_stop(None, store.continues.get("c1"));
-    assert_eq!(back.as_ref(), Some(&stop));
-    let (rec, send) = plan::continuation(&store, &t, back.as_ref(), TEN, rec.at, &ny, &none);
+    // A new process, the thread asleep: its log still says the stop.
+    let (rec, send) = plan::continuation(&store, &t, Some(&stop), TEN, rec.at, &ny, &none);
     assert_eq!((rec.unwrap().state.as_str(), send), ("sent", true));
-    // What this process saw comes first.
-    let seen = Stop {
-        at: TEN,
-        text: "try again in 1 hour".into(),
-    };
-    assert_eq!(
-        plan::asleep_codex_stop(Some(&seen), store.continues.get("c1")),
-        Some(seen)
-    );
 }

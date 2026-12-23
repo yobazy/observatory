@@ -1,10 +1,9 @@
 // Auto-continue for a limit line with no reset time: scheduled from the
 // plan's own full window, or shown as not known and never sent.
 use super::context::{Scan, Stop};
-use super::continue_tests::ny;
+use super::continue_tests::{none, ny};
 use super::plan;
 use super::rules::MINUTE;
-use super::screen::limit_line;
 use super::store::{self, Continue, Store, ThreadOpts};
 use super::tests::{thread, TEN, TEN_10S};
 use crate::limits::full::{on_fable, says, Says};
@@ -228,38 +227,97 @@ fn a_long_log_isnt_whole_until_its_end_is_read() {
     std::fs::remove_file(&path).unwrap();
 }
 
-#[test]
-fn only_codexs_own_words_are_a_stop_without_a_time() {
-    // Codex draws its `•` and `›` faint, and a reply's later lines indented.
-    let faint = |mark: &str| format!("\x1b[2m{mark} \x1b[22m");
-    let screen = |l: &str| format!("{}Ran it\r\n\r\n{l}\r\n\r\n", faint("•"));
-    let read = |l: &str| limit_line(screen(l).as_bytes(), |_| false);
-    for line in [
-        "You've hit your usage limit. Upgrade to Pro.",
-        "You’ve hit your usage limit for gpt-6.",
-        "Quota exceeded. Check your plan and billing details.",
-    ] {
-        assert_eq!(read(&format!("■ {line}")).as_deref(), Some(line));
-    }
-    for talk in [
-        faint("•") + "Usage limit reached is shown when the plan is full.",
-        faint("›") + "You've hit your usage limit: change those words",
-        "  Usage limit reached is what the card says now.".into(),
-        "■ I couldn't find the usage limit reached card.".into(),
-    ] {
-        assert_eq!(read(&talk), None, "{talk}");
-    }
-    // A mention under the real line doesn't hide it.
-    let both = "■ You've hit your usage limit.\r\n\r\nfix the rate limit card";
-    assert_eq!(read(both).as_deref(), Some("You've hit your usage limit."));
+/// A Codex log line at `at`, as 0.178 and 0.180 write them, cut to what's read.
+fn codex_event(at: &str, payload: serde_json::Value) -> String {
+    serde_json::json!({"timestamp": at, "type": "event_msg", "payload": payload}).to_string()
+}
+
+fn codex_scan(lines: &[String]) -> Scan {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static N: AtomicU32 = AtomicU32::new(0);
+    let n = N.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!("obs-codex-{}-{n}.jsonl", std::process::id()));
+    std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+    let mut scan = Scan::new(path.clone(), true);
+    scan.catch_up();
+    std::fs::remove_file(&path).unwrap();
+    scan
 }
 
 #[test]
-fn an_old_codex_line_still_on_screen_is_as_old_as_the_threads_last_work() {
-    assert_eq!(plan::first_seen(TEN, TEN + 48 * HOUR), TEN);
-    assert_eq!(plan::first_seen(0, TEN), TEN);
-    // Never in the future, whatever a log says.
-    assert_eq!(plan::first_seen(TEN + HOUR, TEN), TEN);
+fn a_codex_stop_is_the_turn_its_log_says_a_limit_ended() {
+    use serde_json::json;
+    let said = "You’ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again later.";
+    let start = |id: &str, root: &str| {
+        codex_event(
+            "2026-12-13T10:00:00.000Z",
+            json!({"type": "task_started", "turn_id": id, "root_turn_id": root}),
+        )
+    };
+    let end = |id: &str, root: &str, last: Option<&str>, error: serde_json::Value| {
+        codex_event(
+            "2026-12-13T10:00:10.000Z",
+            json!({"type": "task_complete", "turn_id": id, "root_turn_id": root,
+                "last_agent_message": last, "error": error}),
+        )
+    };
+    let limit = json!({"message": said, "codex_error_info": "usage_limit_exceeded"});
+    let stopped = vec![start("t1", "t1"), end("t1", "t1", None, limit.clone())];
+    let stop = Stop {
+        at: TEN_10S,
+        text: said.into(),
+    };
+    assert_eq!(codex_scan(&stopped).stop, Some(stop.clone()));
+    // What's typed after it, and settings changed, start no turn.
+    let mut idle = stopped.clone();
+    idle.push(codex_event(
+        "2026-12-13T10:05:00.000Z",
+        json!({"type": "thread_settings_applied"}),
+    ));
+    assert_eq!(codex_scan(&idle).stop, Some(stop));
+    // Another turn, going or done: over, whatever the screen still shows.
+    let mut on = stopped.clone();
+    on.push(start("t2", "t2"));
+    assert_eq!(codex_scan(&on).stop, None);
+    on.push(end(
+        "t2",
+        "t2",
+        Some("Usage limit reached is shown."),
+        json!(null),
+    ));
+    assert_eq!(codex_scan(&on).stop, None);
+    // A turn some other error ended, and a subagent's, aren't its limit.
+    let other = json!({"message": "rate limit in config", "codex_error_info": "other"});
+    assert_eq!(
+        codex_scan(&[start("t1", "t1"), end("t1", "t1", None, other)]).stop,
+        None
+    );
+    assert_eq!(
+        codex_scan(&[start("t1", "t1"), end("s1", "t1", None, limit)]).stop,
+        None
+    );
+}
+
+#[test]
+fn an_old_codex_stop_first_seen_a_day_past_its_reset_isnt_continued() {
+    let t = thread("c1", "codex");
+    let stop = Stop {
+        at: TEN_10S,
+        text: "You’ve hit your usage limit. Upgrade to Pro or try again at 12:00 PM.".into(),
+    };
+    let see =
+        |store: &Store, now: i64| plan::continuation(store, &t, Some(&stop), TEN, now, &ny, &none);
+    let none_yet = Store::default();
+    let (rec, _) = see(&none_yet, TEN_10S);
+    let rec = rec.unwrap();
+    assert_eq!(rec.state, "scheduled");
+    // Found within the day: a serve that was down overnight.
+    assert!(see(&none_yet, rec.at + 20 * HOUR).1);
+    assert_eq!(see(&none_yet, rec.at + 25 * HOUR), (None, false));
+    // One that was waiting all along still goes.
+    let mut waited = Store::default();
+    waited.continues.insert("c1".into(), rec.clone());
+    assert!(see(&waited, rec.at + 25 * HOUR).1);
 }
 
 #[test]
@@ -315,8 +373,7 @@ fn a_restart_past_the_reset_still_continues_once_from_the_file() {
     let back = store::read(&path);
     let (rec, send) = at(&back, NOON + 3 * HOUR, None, "opus");
     assert_eq!((state(&rec), send), (("sent", NOON, NOON + MINUTE), true));
-    // One that wasn't known stays so, and stays the same stop (a Codex
-    // thread's is the time its line was first seen).
+    // One that wasn't known stays so.
     let (rec, _) = at(&Store::default(), TEN_10S, None, "opus");
     store::change(&path, |s| {
         s.continues.insert("a1".into(), rec.unwrap());
@@ -324,10 +381,6 @@ fn a_restart_past_the_reset_still_continues_once_from_the_file() {
     .unwrap();
     let back = store::read(&path);
     std::fs::remove_dir_all(&dir).unwrap();
-    assert_eq!(
-        plan::asleep_codex_stop(None, back.continues.get("a1")),
-        Some(vague())
-    );
     let (rec, send) = at(&back, NOON + 3 * HOUR, None, "opus");
     assert_eq!((state(&rec), send), (("unknown", 0, 0), false));
 }

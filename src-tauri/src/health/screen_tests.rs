@@ -1,5 +1,5 @@
 use super::rules::{compaction_verdict, Due, IdleFacts, Screen, Verdict, MINUTE};
-use super::screen::{limit_line, prompt_now, Tail, TAIL_BYTES};
+use super::screen::{prompt_now, Tail, TAIL_BYTES};
 
 /// Claude Code 2.1.354's own bytes, from a terminal of 120 by 40 with
 /// nothing else in it: opened, a draft typed and taken back, `/mod` typed,
@@ -289,19 +289,6 @@ fn compact_is_typed_only_into_an_empty_box_of_a_thread_at_rest() {
         change(&mut facts);
         assert_eq!(compaction_verdict(due, &facts, now), want, "{what}");
     }
-}
-
-/// Built by hand: no Codex screen at a limit was to be had.
-#[test]
-fn codexs_limit_line_is_read_past_a_true_colour() {
-    let stopped = "\x1b[38;2;120;120;120m• Ran cargo test\x1b[39m\r\n\x1b[1m■ You've hit your usage limit. Upgrade to Pro, or try again in 2 hours.\x1b[0m\r\n\r\n› \x1b[2mAsk Codex\x1b[0m\r\n";
-    assert_eq!(
-        limit_line(stopped.as_bytes(), |_| true).as_deref(),
-        Some("You've hit your usage limit. Upgrade to Pro, or try again in 2 hours.")
-    );
-    // Working again, in grey: seen now, so it isn't continued.
-    let retrying = "\x1b[1m■ You've hit your usage limit. Try again in 2 hours.\x1b[22m\r\n\x1b[38;2;120;120;120m• Working (12s • esc to interrupt)\x1b[39m\r\n› ";
-    assert_eq!(limit_line(retrying.as_bytes(), |_| true), None);
 }
 
 #[test]

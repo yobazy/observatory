@@ -38,10 +38,10 @@ export function limitStop(logged: TLimit | null | undefined, shown: { text: stri
 /** The machine's auto-continue for this stop (health/), while it hasn't
  *  gone: one from an older stop isn't this one's. A stop read off the screen
  *  (`onScreen`) is timed from when this app first saw it, so there the same
- *  line is enough. */
+ *  line is enough: its first row, as the screen wraps it. */
 export function autoFor(stop: LimitStop, auto: AutoContinue | null | undefined, onScreen = false): AutoContinue | null {
   if (!auto || auto.state === "sent") return null;
-  if (onScreen && auto.text === stop.text) return auto;
+  if (onScreen && auto.text.startsWith(stop.text)) return auto;
   return Math.abs(auto.stopAt - stop.at) < 10 * 60_000 ? auto : null;
 }
 

@@ -126,8 +126,6 @@ struct Watcher {
     scans: HashMap<String, Scan>,
     /// When a thread's log was last looked for and not found.
     missing: HashMap<String, i64>,
-    /// Codex threads' limit lines, from their screens.
-    codex_stops: HashMap<String, Stop>,
     /// When each provider's plan was last looked at.
     looked: HashMap<String, i64>,
 }
@@ -304,17 +302,8 @@ impl Watcher {
                 }
             }
             // Auto-continue after a usage limit.
-            let (stop, log_prompt_at) = if t.kind == "codex" {
-                // Its screen couldn't be read: its record stays as it is.
-                let Ok(stop) = self.codex_stop(t, &store, now).await else {
-                    changed |= store != before;
-                    continue;
-                };
-                (stop, self.scans[&t.id].last_prompt_at)
-            } else {
-                let s = &self.scans[&t.id];
-                (s.stop.clone(), s.last_prompt_at)
-            };
+            let s = &self.scans[&t.id];
+            let (stop, log_prompt_at) = (s.stop.clone(), s.last_prompt_at);
             // For a line with no time: the plan's, on this machine's login.
             let used = self.scans[&t.id].usage.as_ref();
             let model = used.and_then(|u| u.model.as_deref()).or(setting);
@@ -380,43 +369,6 @@ impl Watcher {
             g.say(&t.id, &store);
         }
     }
-
-    /// A Codex thread's limit line, read off its screen: Codex logs none.
-    /// An error when the screen couldn't be read.
-    async fn codex_stop(
-        &mut self,
-        t: &Thread,
-        store: &super::store::Store,
-        now: i64,
-    ) -> Result<Option<Stop>, ()> {
-        if !t.alive {
-            return Ok(plan::asleep_codex_stop(
-                self.codex_stops.get(&t.id),
-                store.continues.get(&t.id),
-            ));
-        }
-        let shown = self.tail(&t.id, 6_000).await.ok_or(())?;
-        let timed = |l: &str| rules::parse_reset(l, now, &rules::system_offset).is_some();
-        let line = screen::limit_line(&shown.data, timed);
-        let Some(text) = line else {
-            self.codex_stops.remove(&t.id);
-            return Ok(None);
-        };
-        // Seen before (here, or by the process that held the lease): since then.
-        let at = match (self.codex_stops.get(&t.id), store.continues.get(&t.id)) {
-            (Some(s), _) if s.text == text => s.at,
-            (_, Some(c)) if c.text == text => c.stop_at,
-            _ if timed(&text) => now,
-            _ => {
-                let logged = self.scans.get(&t.id);
-                let last = logged.map_or(0, |s| s.last_at.max(s.last_prompt_at));
-                plan::first_seen(last.max(t.last_prompt_at), now)
-            }
-        };
-        let stop = Stop { at, text };
-        self.codex_stops.insert(t.id.clone(), stop.clone());
-        Ok(Some(stop))
-    }
 }
 
 /// Watch for as long as the process runs, reconnecting when the daemon goes.
@@ -441,7 +393,6 @@ pub async fn run(role: Role) {
                 req: AtomicU64::new(1 << 40),
                 scans: HashMap::new(),
                 missing: HashMap::new(),
-                codex_stops: HashMap::new(),
                 looked: HashMap::new(),
             };
             // A moment for the Snapshot, then every tick.
