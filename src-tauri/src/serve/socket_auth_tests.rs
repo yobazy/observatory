@@ -24,6 +24,7 @@ fn app(name: &str) -> App {
         push: None,
         devices: Arc::new(devices::Devices::open(&dir)),
         apns: None,
+        icon: Arc::new(crate::serve::icon::Icon::open(&std::env::temp_dir())),
         updates: None,
         metrics: Arc::new(std::env::temp_dir().join("obs-sockauth-metrics")),
         n8n: crate::n8n::global(),

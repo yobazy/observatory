@@ -79,13 +79,6 @@ export function machineWith<H extends { id: string; machine?: string | null; nam
   return hosts.some((h) => !live[h.id]?.world.loaded) ? "wait" : null;
 }
 
-/** The app's badge: what needs you, summed across the machines. */
-export function badgeCount(live: Record<string, Known | undefined>): number {
-  let n = 0;
-  for (const l of Object.values(live)) if (l?.world.loaded) for (const a of Object.values(l.world.agents)) if (!a.archived && a.status === "needs_feedback") n++;
-  return n;
-}
-
 /** What a response asks for: open the thread, or send the typed reply. */
 export type Intent = { kind: "open"; target: Target } | { kind: "reply"; target: Target; text: string };
 

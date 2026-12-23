@@ -24,6 +24,7 @@ fn app(name: &str) -> (App, PathBuf) {
         push: None,
         devices: Arc::new(Devices::open(&dir.join("devices"))),
         apns: None,
+        icon: Arc::new(crate::serve::icon::Icon::open(&std::env::temp_dir())),
         updates: None,
         metrics: Arc::new(dir.join("metrics")),
         n8n: crate::n8n::global(),

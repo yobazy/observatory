@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { badgeCount, hostFor, intentOf, machineWith, screenOf, targetOf } from "@/push/route";
+import { hostFor, intentOf, machineWith, screenOf, targetOf } from "@/push/route";
 import { agent } from "./fixtures";
 
 // The body apns.rs sends for a thread waiting on you.
@@ -54,15 +54,6 @@ describe("a notification's tap", () => {
     expect(machineWith([pc, mac], { 1: world("agent-1"), 2: world("agent-1") }, "agent-1", null)).toBeNull();
     expect(machineWith([pc, mac], { 1: world("agent-1") }, "agent-7", null)).toBe("wait");
     expect(machineWith([pc, mac], { 1: world("agent-1"), 2: world() }, "agent-7", null)).toBeNull();
-  });
-
-  it("the badge is what needs you on every machine", () => {
-    const w = (loaded: boolean, ...statuses: ("needs_feedback" | "running")[]) => ({
-      world: { loaded, agents: Object.fromEntries(statuses.map((status, i) => [`agent-${i}`, agent(`agent-${i}`, "w", { status })])) },
-    });
-    const archived = { world: { loaded: true, agents: { a: agent("a", "w", { status: "needs_feedback", archived: true }) } } };
-    expect(badgeCount({ pc: w(true, "needs_feedback", "running"), mac: w(true, "needs_feedback", "needs_feedback"), air: archived })).toBe(3);
-    expect(badgeCount({ pc: w(true, "needs_feedback"), mac: w(false, "needs_feedback") })).toBe(1);
   });
 
   it("a reply typed in the notification is sent; an empty one just opens", () => {

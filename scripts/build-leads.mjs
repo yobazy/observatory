@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Bundles the lead rules for `observatory serve` (src/headless/leads.ts) into
-// one file, dist-leads/leads.mjs, which src-tauri/build.rs puts in the binary.
+// Bundles what `observatory serve` runs of the app's own rules into a file
+// each, which src-tauri/build.rs puts in the binary: the lead rules
+// (src/headless/leads.ts, dist-leads/leads.mjs) and the count on the iPhone
+// app's icon (src/headless/icon.ts, dist-leads/icon.mjs).
 // The same sources as the app's, with Tauri and React's hooks swapped for
 // src/headless/'s. Part of `npm run build`.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -11,9 +13,9 @@ import { rolldown } from 'rolldown';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const headless = (f) => join(root, 'src/headless', f);
 
-export async function buildLeads() {
+async function build(entry) {
   const bundle = await rolldown({
-    input: headless('main.ts'),
+    input: headless(entry),
     platform: 'node',
     logLevel: 'warn',
     resolve: { alias: { react: headless('react.mjs'), 'real-react': join(root, 'node_modules/react/index.js') } },
@@ -25,9 +27,14 @@ export async function buildLeads() {
   return output[0].code;
 }
 
+export const buildLeads = () => build('main.ts');
+export const buildIcon = () => build('icon.ts');
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const code = await buildLeads();
   mkdirSync(join(root, 'dist-leads'), { recursive: true });
-  writeFileSync(join(root, 'dist-leads/leads.mjs'), code);
-  console.log(`dist-leads/leads.mjs  ${(code.length / 1024).toFixed(0)} kB`);
+  for (const [name, make] of [['leads.mjs', buildLeads], ['icon.mjs', buildIcon]]) {
+    const code = await make();
+    writeFileSync(join(root, 'dist-leads', name), code);
+    console.log(`dist-leads/${name}  ${(code.length / 1024).toFixed(0)} kB`);
+  }
 }
