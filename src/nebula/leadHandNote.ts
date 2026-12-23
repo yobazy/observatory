@@ -10,7 +10,7 @@ import { isPreview } from "./client";
 import { invokeOn } from "./hubs";
 import { wordsQueued } from "./leadActRunner";
 import { leadActs } from "./leadActions";
-import { HAND_PREFS, noteLeads, stamp, times, type Hand, type HandNote, type Stamps } from "./leadHand";
+import { HAND_PREFS, noteLeads, stamp, times, untimed, type Hand, type HandNote, type Stamps } from "./leadHand";
 import { flash, getState, subscribe, type State } from "./store";
 import type { DesktopPrefs } from "./theme";
 
@@ -26,7 +26,7 @@ const machines = (s: State) => seen(s).filter((m) => m === HERE || s.hubs[m].sta
 
 /** What was told of each machine's leads last, and when each changed: kept, so
  *  a change made while it was out of reach has its own time. */
-type Known = Record<string, { leads: Parameters<typeof noteLeads>[1]; prefs?: Stamps }>;
+type Known = Record<string, { leads: Parameters<typeof noteLeads>[1]; prefs?: Stamps; checks?: true }>;
 const KEY = "observatory.leadHandNote";
 function known(): Known {
   try {
@@ -47,9 +47,12 @@ function noteFor(s: State, machine: string, prefs: DesktopPrefs, now: number): O
   const was = all[machine] ?? { leads: {} };
   const cards = Object.fromEntries(Object.entries(allCards()).filter(([id]) => s.projects[id] && (s.machineOf[id] ?? HERE) === machine));
   const { leads, known: next } = noteLeads(cards, was.leads, now, leadActs().levels, !all[machine]);
-  const mine = Object.fromEntries(HAND_PREFS.flatMap((k) => (prefs[k] === undefined ? [] : [[k, prefs[k]]]))) as Partial<DesktopPrefs>;
-  const kept = stamp(mine, was.prefs, now);
-  localStorage.setItem(KEY, JSON.stringify({ ...all, [machine]: { leads: next, prefs: kept } }));
+  // The check before done and its reviewer are said either way: off, or the usual reviewer, isn't "ask the machine's own file".
+  const mine = { ...Object.fromEntries(HAND_PREFS.flatMap((k) => (prefs[k] === undefined ? [] : [[k, prefs[k]]]))), reviewOn: prefs.reviewOn === true, reviewCommand: prefs.reviewCommand ?? "" } as Partial<DesktopPrefs>;
+  // An app from before the check's prefs were told has no times for them.
+  const before = was.prefs && !was.checks ? untimed(was.prefs, mine, ["reviewOn", "reviewCommand", "careLevels"]) : was.prefs;
+  const kept = stamp(mine, before, now);
+  localStorage.setItem(KEY, JSON.stringify({ ...all, [machine]: { leads: next, prefs: kept, checks: true } }));
   const ids = leads.flatMap((l) => (l.card?.lead ? [l.card.lead.agentId] : []));
   const { levelAt } = leadActs();
   return {

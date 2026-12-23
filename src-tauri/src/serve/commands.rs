@@ -4,7 +4,7 @@
 //!
 //! Commands that need the Mac app's window answer that they aren't on the
 //! web. The ones that run the app's brain on their own (syncing hooks into
-//! checkouts, the router, reviews) wait for S43, which moves the brain here.
+//! checkouts, the router) wait for S43, which moves the brain here.
 
 use super::Session;
 use crate::{
@@ -74,7 +74,7 @@ pub fn not_here(cmd: &str) -> Value {
     }
 }
 
-fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Value> {
+pub(super) fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Value> {
     serde_json::from_value(args.get(name).cloned().unwrap_or(Value::Null))
         .map_err(|e| Value::String(format!("Bad argument {name}: {e}")))
 }
@@ -83,7 +83,7 @@ fn ok<T: Serialize>(value: T) -> Reply {
     serde_json::to_value(value).map_err(|e| Value::String(e.to_string()))
 }
 
-fn res<T: Serialize, E: Serialize>(result: Result<T, E>) -> Reply {
+pub(super) fn res<T: Serialize, E: Serialize>(result: Result<T, E>) -> Reply {
     match result {
         Ok(v) => ok(v),
         Err(e) => Err(serde_json::to_value(e).unwrap_or(Value::Null)),
@@ -93,6 +93,10 @@ fn res<T: Serialize, E: Serialize>(result: Result<T, E>) -> Reply {
 pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
     // This machine's n8n, for the phone (S148, n8n.rs).
     if let Some(reply) = super::n8n::call(cmd, a, s.n8n).await {
+        return reply;
+    }
+    // The check before done, for the threads that run here (review.rs).
+    if let Some(reply) = super::review::call(cmd, a).await {
         return reply;
     }
     let shared = super::shared();

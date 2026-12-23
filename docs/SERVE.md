@@ -344,7 +344,7 @@ and the commands answer "… is not available on the web."
 
 Not yet (later stories):
 
-- The app's brain (check-ins, auto close, leads, the triage and tagging passes, reviews, push after
+- The app's brain (check-ins, auto close, leads, the triage and tagging passes, push after
   a turn, dispatch's queue) doesn't run in the web app; the Mac app keeps running it against its
   own daemon. S43 moves it onto the hub.
 - Queues, tags, active marks, decisions and lead cards are kept per device. S42 moves them onto the
@@ -528,6 +528,44 @@ answering, waiting longer each time up to a limit.
   another machine wait for an app.
 
 A build without `npm run build` first has no rules in it, and says so.
+
+### The check before done, where the thread runs
+
+Check before done (docs/FEATURES.md) runs a thread's checks and its read-only reviewer on the machine
+the thread runs on, in its checkout there: an app asks that machine's serve (`review_state`,
+`run_checks`, `review_task`), and with every app closed the serve's own rules do it for the threads in
+its leads' projects.
+
+- **Once per finished turn.** Each thread has a record on its machine (`reviews-<daemon>/<thread>.json`).
+  A copy claims the thread there before it checks, and says every 15 s that it's still at it; while a
+  check or the reviewer runs, the serve running it says so too, so an app that asked and then slept
+  isn't taken for gone. A copy quiet for a minute has stopped, and another that saw the turn end takes
+  the thread. A turn that ended before a settled claim was taken is never checked again. The serve
+  refuses `run_checks` and `review_task` for a copy that doesn't hold the claim, so an app from before
+  this runs nothing there. A check whose record can't be read or written isn't run, and the app's
+  row says so ("Couldn't check: its record on the thread's machine …").
+- **By your settings.** An app says whether Check before done is on and which Review command you set
+  (of several apps, the one that changed it last; before any did, on if one has it on);
+  the project's checks, its switch and its care level come from its card. The serve by itself goes by
+  what the apps last told it. Check before done is on for it only once an app has said so: its own
+  machine's settings file, or an app from before this that says nothing of it, doesn't turn it on.
+  It checks only in projects it has a card for: its leads', and one
+  whose lead is gone while tasks still wait to start. It starts nothing while its switch in
+  Settings › Machines is off (a check under way is finished first).
+- **An open app goes first.** The serve's own rules wait 20 s longer after a turn ends (80 s where
+  the app triages first), since an app knows more: it drafts checks for a card that has none, and its
+  triage pass tells a turn that ended on a question. A turn an app found waiting on you is settled
+  for every copy. An app busy with another thread's check for longer than that
+  wait is overtaken, and with no app open a turn that ended on a question is checked.
+- **What the serve runs by itself** are the checks on the card as an app saved them. An app may have
+  drafted those from the repo's `CLAUDE.md` or `package.json` when the project was added, so read a
+  card's checks before leaving its project to a lead. The serve drafts none itself: nothing it reads
+  in a thread's checkout becomes a command, and a card without checks is left to an app. It still
+  checks a thread that a draft or a queued message of yours waits for in an app, but types no
+  follow-up into it: the row says the failures couldn't be sent.
+- **One at a time in a checkout.** A machine runs one check or reviewer in a checkout at a time, for
+  whichever threads and copies ask.
+- **What it found** is in the record, and every copy that can reach the machine shows it.
 
 ## The assistant (S97)
 

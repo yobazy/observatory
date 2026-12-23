@@ -182,3 +182,10 @@
 - The assistant starts work only on its own machine; let it start a task on the Mac too. And decide whether the Mac's top lead still earns its place.
 - The pet on the iPhone, where the assistant has no face yet.
 - Keep a picked model on a task waiting in Dispatch.
+
+## Check before done where the thread runs
+
+- Tell a machine's server of every project's card there, not only its leads': with every app closed it checks only threads in a lead's project today.
+- Let the server run the triage pass (`triage_threads` isn't one of its commands), so a turn that ended on a question isn't checked with no app open.
+- Show a thread's check on the phone and the web page: they run no runners, and its record is on the thread's machine for them to read.
+- Remove a thread's review record (`reviews-<daemon>/`) once nebula no longer lists the thread.

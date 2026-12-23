@@ -226,8 +226,7 @@ export function DispatchSettings() {
         <Setting id="review-on">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-review-on">
-              Check before done{" "}
-              <Where />
+              Check before done
             </label>
             <span className="setting-hint">
               When a turn ends with changes, its checks run, then a read-only reviewer.{" "}

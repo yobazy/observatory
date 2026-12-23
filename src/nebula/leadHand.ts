@@ -14,7 +14,7 @@ import type { DesktopPrefs } from "./theme.ts";
 export type LeadNote = { projectId: string; at: number; ats?: Record<string, number> } & ({ card: ProjectCard; gone?: undefined } | { gone: string; card?: undefined; limits?: Partial<ProjectCard> });
 
 /** Your prefs that a lead's work goes by, wherever it runs. */
-export const HAND_PREFS = ["dailyBudget", "weeklyBudget", "dispatchCap", "cleanup", "taskBudget", "trustPreflight", "careDefault", "permissionsDefault", "topLead", "triageOn"] as const;
+export const HAND_PREFS = ["dailyBudget", "weeklyBudget", "dispatchCap", "cleanup", "taskBudget", "trustPreflight", "careDefault", "permissionsDefault", "topLead", "triageOn", "reviewOn", "reviewCommand", "careLevels"] as const;
 
 export interface HandNote {
   client: string;
@@ -62,6 +62,13 @@ export function stamp(o: Record<string, unknown>, was: Stamps | undefined, now: 
   }
   return out;
 }
+/** Stamps from before `keys` were told at all: each as it is now, with no
+ *  time, so being told for the first time isn't taken for a change just made. */
+export function untimed(was: Stamps, o: Record<string, unknown>, keys: readonly string[]): Stamps {
+  const out = { ...was };
+  for (const k of keys) if (!out[k]) out[k] = { json: o[k] === undefined ? "" : JSON.stringify(o[k]), at: 0 };
+  return out;
+}
 export const times = (s: Stamps): Record<string, number> => Object.fromEntries(Object.entries(s).map(([k, x]) => [k, x.at]));
 
 /** How far a value lets a lead go, for those that limit it: of two with no
@@ -69,6 +76,8 @@ export const times = (s: Stamps): Record<string, number> => Object.fromEntries(O
 function reach(field: string, v: unknown): number | null {
   if (field === "lead.level") return levelOf({ level: v });
   if (field === "leadDecides") return v ? 1 : 0;
+  // Not limits: a check that some app of yours has on is on, and a reviewer you set is the one to run.
+  if (field === "reviewOn" || field === "reviewCommand") return v ? 0 : 1;
   if (["lead.maxTasks", "concurrency", "dailyBudget", "weeklyBudget", "taskBudget", "dispatchCap"].includes(field)) return typeof v === "number" && v > 0 ? v : Infinity;
   return null;
 }
@@ -167,10 +176,14 @@ export function limitsFrom(notes: readonly HandNote[], projectId: string): Proje
   return card as ProjectCard;
 }
 
-/** Your prefs, each as the app that changed it last has it. */
+/** Your prefs, each as the app that changed it last has it. Threads' care
+ *  levels are each app's own marks, so they're put together: a thread
+ *  marked in two has the level of the app that marked one last. */
 export function prefsFrom(notes: readonly HandNote[]): Partial<DesktopPrefs> {
   const said = notes.filter((n) => n.prefs).sort((a, b) => b.at - a.at);
-  return together(said.map((n): Said => ({ o: n.prefs as Record<string, unknown>, at: (k) => n.prefsAt?.[k] ?? -1 })));
+  const prefs: Partial<DesktopPrefs> = together(said.map((n): Said => ({ o: n.prefs as Record<string, unknown>, at: (k) => n.prefsAt?.[k] ?? -1 })));
+  const marks = said.filter((n) => n.prefs!.careLevels).sort((a, b) => (a.prefsAt?.careLevels ?? -1) - (b.prefsAt?.careLevels ?? -1) || a.at - b.at);
+  return marks.length ? { ...prefs, careLevels: Object.assign({}, ...marks.map((n) => n.prefs!.careLevels)) } : prefs;
 }
 
 /** How long words waiting in an app that's no longer heard from still hold its lead. */
