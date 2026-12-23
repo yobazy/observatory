@@ -96,6 +96,7 @@ export function MomentCard() {
       setBoxes([]);
       setTop(false);
       setPosition(null);
+      grip.current = null;
       setDrawing(false);
       setProject(momentProject(getState()) ?? "");
       runOn.pick(undefined);
