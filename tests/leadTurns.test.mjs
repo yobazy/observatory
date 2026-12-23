@@ -198,3 +198,19 @@ test('replies without a time go by number, and the record keeps a bounded number
   assert.equal(new Set([...long.ran, ...long.refused]).size, 3_000);
   assert.equal(long.record().acted.settled.length, 1_000);
 });
+
+test('the clock went back and the session numbered its replies afresh: a reply in the second of one settled is still acted on, whatever came before', () => {
+  // Every way for three settled replies and three after them to share two
+  // seconds, the later ones numbered from anywhere.
+  for (const before of timings(3, [100, 101]))
+    for (const after of timings(3, [100, 101]))
+      for (const from of [0, 1, 7]) {
+        const l = lead(newRecord(0, true));
+        const old = before.map((at, i) => reply(i, at, `old${i}`));
+        l.looks(old);
+        const fresh = after.map((at, i) => reply(from + i, at, `new${i}`));
+        l.looks(fresh, 'b');
+        const all = [...l.ran, ...l.refused].sort();
+        assert.deepEqual(all, ['new0', 'new1', 'new2', 'old0', 'old1', 'old2'], JSON.stringify({ before, after, from }));
+      }
+});

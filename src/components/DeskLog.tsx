@@ -22,7 +22,10 @@ export function DeskLog({ id, log, lines, main, since }: { id: string; log: LogR
     const body = (
       <>
         <span className="desk-log-at">{relativeTime(r.at)}</span>
-        <span>{r.text}</span>
+        <span>
+          {r.text}
+          {r.by && <span className="desk-log-by"> · {r.by}</span>}
+        </span>
       </>
     );
     const cls = `desk-log-row is-${r.kind}${inside ? " is-step" : ""}`;

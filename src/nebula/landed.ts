@@ -2,7 +2,7 @@
 // `loaded` is this Mac's own list alone: until another machine's lands (it's
 // asleep, or still connecting), its threads are only not here yet, and what's
 // kept for them (queued prompts, reminders, layouts, the open thread) stays.
-import { IS_WEB } from "../web/platform.ts";
+import { IS_HAND, IS_WEB } from "../web/platform.ts";
 import { machineList } from "./machines.ts";
 import type { State } from "./store";
 
@@ -20,7 +20,7 @@ export function projectLanded(s: Pick<State, "loaded" | "prefs" | "hubs" | "proj
 
 export function allLanded(s: Pick<State, "loaded" | "prefs" | "hubs">): boolean {
   if (!s.loaded) return false;
-  // A web page is one machine's own.
-  if (IS_WEB) return true;
+  // A web page is one machine's own, and so is a serve's copy.
+  if (IS_WEB || IS_HAND) return true;
   return prefsIn && Object.values(s.hubs).every((h) => h.loaded) && machineList(s.prefs).every((m) => m.name in s.hubs);
 }

@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, onAgentStatus } from "./client";
 import { getState, projectWorktrees, setState, subscribe } from "./store";
+import { looksAfter } from "./leadHandNow";
 import type { Worktree } from "./types";
 
 export interface GitStatus {
@@ -100,7 +101,7 @@ export async function fetchStatus(wt: Worktree): Promise<GitState> {
 export async function refreshGit(ids: string[]) {
   const s = getState();
   const todo = ids.filter((id) => {
-    if (!s.worktrees[id]) return false;
+    if (!s.worktrees[id] || !looksAfter(s.worktrees[id].project_id)) return false;
     if (inFlight.has(id)) {
       again.add(id);
       return false;
