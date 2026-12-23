@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setAssistantHome } from "@/nebula/assistant";
 import { setApp, setLive } from "@/nebula/store";
-import { homeLine, homeOf } from "@/nebula/assistantHome";
+import { homeLine, homeOf, saysOn } from "@/nebula/assistantHome";
 
 const status = (over = {}) => ({ on: false, kept: false, agentId: null, why: null, home: null, ...over });
 const pc = { id: "1", name: "pc" };
@@ -59,5 +59,25 @@ describe("moving the assistant off a machine that's been away since launch", () 
     expect(net.told).toEqual(["2 false"]);
     setLive("2", { prefs: { assistant: status({ home: "pc" }) } as never });
     expect(await setAssistantHome("2")).toEqual({ ok: true, say: "pc can't be reached and may still run it, or take it back" });
+  });
+
+  it("goes on saying so when it's moved, then turned off, with pc gone since", async () => {
+    const say = "pc can't be reached and may still run it, or take it back";
+    setLive("1", { prefs: { assistant: status({ on: true }) } as never });
+    expect(await setAssistantHome("2")).toEqual({ ok: true, say });
+    // The Mac runs it now: its row and its chat, not what pc last said.
+    const now = { 1: status({ on: true }), 2: status({ on: true }) };
+    expect(saysOn([pc, mac], now, (id) => id === "2")).toBe(mac);
+    expect(await setAssistantHome(null)).toEqual({ ok: true, say });
+    // A server that never answered, but is where the Mac says it lives.
+    setLive("1", { prefs: { assistant: null } as never });
+    setLive("2", { prefs: { assistant: status({ home: "pc" }) } as never });
+    expect(await setAssistantHome(null)).toEqual({ ok: true, say });
+  });
+
+  it("with both there, says plainly where it lives", async () => {
+    net.up = ["1", "2"];
+    setLive("1", { prefs: { assistant: status({ on: true }) } as never });
+    expect(await setAssistantHome("2")).toEqual({ ok: true, say: "The assistant lives on MacBook now" });
   });
 });

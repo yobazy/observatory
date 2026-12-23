@@ -18,7 +18,7 @@ import { ideaMachinesOf } from "./taskView";
 import { useMachines } from "./fleet";
 import { conn, ready } from "./conns";
 import { getApp, setLive, useApp } from "./store";
-import { homeOf } from "./assistantHome";
+import { homeOf, saysOn } from "./assistantHome";
 import { homeWrite, readAssistantStatus, type AssistantStatus } from "./assistantStatus";
 
 export { readAssistantStatus, type AssistantStatus };
@@ -67,7 +67,7 @@ export function useAssistant(): AssistantView {
   const key = useApp((s) => JSON.stringify(Object.fromEntries(hosts.map((h) => [h.id, s.live[h.id]?.prefs.assistant]))));
   const stable = useMemo(() => JSON.parse(key) as Record<string, AssistantStatus | null | undefined>, [key]);
   return useMemo(() => {
-    const h = hosts.find((x) => stable[x.id]?.on);
+    const h = saysOn(hosts, stable, (id) => !!machines.find((m) => m.hostId === id)?.online);
     // Turned off everywhere that knows of it: no chat, whatever thread is left.
     const off = !h && hosts.some((x) => stable[x.id]);
     const at = off ? null : findAssistant(machines.filter((m) => !h || m.hostId === h.id).map((m) => ({ hostId: m.hostId, world: m.world, on: !!stable[m.hostId]?.on })));
@@ -86,10 +86,12 @@ export async function setAssistantHome(hostId: string | null): Promise<{ ok: boo
   if (to && !ready(to.id)) return { ok: false, say: `${to.name} can't be reached, so nothing changed` };
   // One that's away can still run it: it's then said to.
   const from = homeOf(hosts, Object.fromEntries(hosts.map((h) => [h.id, status(h.id)])), ready);
+  // So can one a move before this couldn't tell.
+  const away = hosts.filter((h) => h !== to && !ready(h.id) && (h === from || status(h.id)?.on)).map((h) => h.name);
   const home = (name: string | undefined): Home => (name ? { machine: name } : "off");
   const moved = await moveAssistant(home(from?.name), home(to?.name), {
     // An older serve knows nothing of it.
-    machines: hosts.filter((h) => status(h.id) !== null).map((h) => h.name),
+    machines: hosts.filter((h) => h === from || status(h.id) !== null).map((h) => h.name),
     up: (name) => ready(at(name).id),
     tell: async (name, keeps, lives) => {
       await conn(at(name).id).invoke("write_desktop_prefs", homeWrite(keeps, typeof lives === "object" ? lives.machine : null));
@@ -99,7 +101,8 @@ export async function setAssistantHome(hostId: string | null): Promise<{ ok: boo
   });
   if (moved.lost) return { ok: false, say: `Couldn't move it, and ${moved.lost} dropped out. Pick where it lives again` };
   if (!moved.ok) return { ok: false, say: `Couldn't move it, so it stays ${from ? `on ${from.name}` : "off"}` };
-  if (moved.left.length) return { ok: true, say: `${moved.left.join(" and ")} can't be reached and may still run it, or take it back` };
+  const left = [...new Set([...moved.left, ...away])];
+  if (left.length) return { ok: true, say: `${left.join(" and ")} can't be reached and may still run it, or take it back` };
   return { ok: true, say: to ? `The assistant lives on ${to.name} now` : "The assistant is off" };
 }
 

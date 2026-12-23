@@ -6,11 +6,15 @@ import type { AgentStatus } from "@shared/nebula/types";
 
 type Statuses = Record<string, AssistantStatus | null | undefined>;
 
+/** The machine that says it runs it. One that's away and said so before may
+ *  have been told otherwise since, so one that's up comes first. */
+export const saysOn = <H extends { id: string }>(hosts: readonly H[], statuses: Statuses, up: (hostId: string) => boolean): H | undefined =>
+  hosts.find((h) => up(h.id) && statuses[h.id]?.on) ?? hosts.find((h) => statuses[h.id]?.on);
+
 /** The machine it lives on. One that's away can't say so itself: the others
  *  know its name, else it would read as Off. */
 export function homeOf<H extends { id: string; name: string }>(hosts: readonly H[], statuses: Statuses, up: (hostId: string) => boolean): H | null {
-  // One that's away and said so before may have been told otherwise since.
-  const says = hosts.find((h) => up(h.id) && statuses[h.id]?.on) ?? hosts.find((h) => statuses[h.id]?.on);
+  const says = saysOn(hosts, statuses, up);
   if (says) return says;
   const names = hosts.flatMap((h) => (up(h.id) && statuses[h.id]?.home ? [statuses[h.id]!.home!.toLowerCase()] : []));
   // Not heard from yet: null is a server too old to know of it.
