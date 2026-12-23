@@ -1,4 +1,5 @@
-/* The head of a card in Decisions (InboxHead.tsx), in two lines at any width:
+/* The head of a card in Decisions (InboxHead.tsx), in two lines, or more where
+   the card is too narrow for a name you can read:
    the thread's name with what you can do, then where it is and how long it
    has waited, each cut short before it wraps. */
 .inbox-item > .inbox-head {
@@ -6,7 +7,7 @@
   flex-wrap: wrap;
 }
 .inbox-head > .inbox-name {
-  flex: 1 1 0;
+  flex: 1 1 18ch;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -20,8 +21,9 @@
 .inbox-where {
   display: flex;
   flex: 1 0 100%;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 0 10px;
   min-width: 0;
 }
 .inbox-where > * {

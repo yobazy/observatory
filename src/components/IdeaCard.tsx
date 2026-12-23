@@ -76,7 +76,12 @@ export function IdeaCard({
     void save().then((now) => {
       if (!now) return;
       setEdited(null);
-      onStart(now);
+      // From its words, so closing the box unstarted comes back to them: the
+      // buttons are hidden by then.
+      requestAnimationFrame(() => {
+        words.current?.focus();
+        onStart(now);
+      });
     });
   const editKeys = (e: KeyboardEvent) => {
     if (e.key === "Enter" && e.metaKey) saveAndShut();
