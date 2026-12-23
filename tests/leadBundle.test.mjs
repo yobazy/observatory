@@ -4,6 +4,7 @@
 // bundling changes (scripts/build-leads.mjs, src/headless/).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,7 +21,15 @@ async function rules(t) {
   const dir = mkdtempSync(join(tmpdir(), 'lead-bundle-'));
   writeFileSync(join(dir, 'rules.mjs'), await buildLeads());
   const child = spawn(process.execPath, [join(dir, 'rules.mjs'), join(dir, 'rules.storage')], { stdio: ['pipe', 'pipe', 'pipe'] });
-  t.after(() => (child.kill(), rmSync(dir, { recursive: true, force: true })));
+  // What it asked last may still be on its way here: no answer goes to one that's gone.
+  let over = false;
+  t.after(async () => {
+    over = true;
+    const gone = once(child, 'close');
+    child.kill();
+    await gone;
+    rmSync(dir, { recursive: true, force: true });
+  });
   const seen = { cmds: [], requests: [], err: '' };
   child.stderr.on('data', (d) => (seen.err += d));
   const put = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
@@ -57,6 +66,7 @@ async function rules(t) {
     },
   };
   createInterface({ input: child.stdout }).on('line', (line) => {
+    if (over) return;
     const { id, cmd, args } = JSON.parse(line);
     seen.cmds.push(cmd);
     put(answers[cmd] ? { id, ok: answers[cmd](args) } : { id, err: `${cmd} is not available on the web yet.` });
