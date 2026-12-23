@@ -109,46 +109,6 @@ export function ScoreChip({ score, quadrant, big }: { score: Score; quadrant?: Q
   );
 }
 
-/** The score worked out, one factor to a box: Reach × Impact × Confidence
- *  ÷ Effort × the deadline's push = the score, each step's words on hover.
- *  Dashed boxes aren't yours yet. */
-export function Breakdown({ score, soft }: { score: Score; soft: Partial<Record<Field, string>> }) {
-  const box = (key: string, label: string, chip: string, words: string, dashed?: string) => (
-    <span key={key} className={`rice-factor${dashed ? " is-soft" : ""}`} title={dashed ? `${words} (${dashed})` : words}>
-      <span className="rice-factor-label">{label}</span>
-      <b>{chip}</b>
-    </span>
-  );
-  const step = (f: Field, v: number) => stepOf(f, v) ?? { chip: String(v), words: "" };
-  const parts = (["reach", "impact", "confidence", "effort"] as const).map((f) => {
-    const s = step(f, score[f]);
-    const left = f === "effort" && score.remaining;
-    return box(f, left ? "Effort left" : FIELD_LABEL[f], s.chip, left ? `${s.words}. ${REMAINING_WHY}` : `${s.words}. ${FIELD_ASKS[f]}`, soft[f]);
-  });
-  return (
-    <div className="rice-breakdown" aria-label={breakdown(score)}>
-      {parts[0]}
-      <i>×</i>
-      {parts[1]}
-      <i>×</i>
-      {parts[2]}
-      <i>÷</i>
-      {parts[3]}
-      {score.time.why && (
-        <>
-          <i>×</i>
-          {box("time", score.time.why === "overdue" ? "Overdue" : "Due soon", String(score.time.factor), score.time.why === "overdue" ? "past its deadline" : "deadline near")}
-        </>
-      )}
-      <i>=</i>
-      <span className="rice-factor is-total" title={`Value ${round1(score.value)} (reach × impact × confidence) for ${stepOf("effort", score.effort)?.words ?? score.effort} of your time${score.remaining ? " still to give" : ""}`}>
-        <span className="rice-factor-label">Score</span>
-        <b>{round1(score.score)}</b>
-      </span>
-    </div>
-  );
-}
-
 /** The four fields as a row of small selects, for the ⌘I dialog: each
  *  optional, Reach left to the project's unless picked. */
 export function RiceSelects({ value, onChange }: { value: Rice; onChange: (next: Rice) => void }) {

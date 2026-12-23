@@ -153,7 +153,7 @@ export function MatrixProjects({
                 )}
                 {live.length ? (
                   live.map((l) => (
-                    <span key={l.tone} className={`mx-live-chip is-${l.tone}`}>
+                    <span key={l.text} className={`mx-live-chip is-${l.tone}`}>
                       {l.text}
                     </span>
                   ))

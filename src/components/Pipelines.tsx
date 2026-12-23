@@ -6,15 +6,20 @@ import { useEffect, useRef, useState } from "react";
 import { openSettings, setState, useAppState } from "../nebula/store";
 import { firstInstance, refreshN8n, useN8n, useN8nWatch } from "../nebula/n8nLoad";
 import { healthLine, hostOf } from "../nebula/n8n";
+import { failingFirst, failureOf, inOrder } from "../nebula/pipelineFailures";
 import { openOutside } from "../nebula/links";
 import { clock24 } from "../nebula/quietStrip";
 import { Empty } from "./Marks";
+import { useKept } from "./useKept";
 import { useOverlayKeys } from "./Overlay";
 import { RailButton } from "./RailButton";
 import { PipelineRow } from "./PipelineRow";
+import { RefreshButton } from "./RefreshButton";
 import "./pipelines.css";
 
 const H24 = clock24();
+/** How long Refresh waits for a read before it can be pressed again. */
+const READ_MS = 20_000;
 
 /** Now, moved on every few seconds, for "checked 30 s ago". */
 function useNow(every = 5_000) {
@@ -36,9 +41,28 @@ export function PipelinesView() {
   const now = useNow();
   const inst = firstInstance(n8n);
   const snap = inst ? (n8n.snapshots[inst.id] ?? null) : null;
-  const [open, setOpen] = useState<Set<string>>(new Set());
+  // Kept while the app runs: coming back finds them open.
+  const [open, setOpen] = useKept<Set<string>>("pipelines.open", new Set());
   const workflows = snap?.workflows ?? [];
-  const failing = workflows.filter((w) => ["error", "crashed"].includes(w.executions[0]?.status ?? "")).length;
+  // Failing as the Inbox counts it: the last finished run failed, even while a
+  // new one is under way.
+  const bad = workflows.filter((w) => failureOf(w));
+  // Those first, since they're what wants you: as it opens, and on Refresh.
+  // The reads in between don't move a row under the pointer.
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [resortFrom, setResortFrom] = useState<typeof snap>(null);
+  const read = resortFrom !== null && snap !== resortFrom;
+  if (snap?.readAt != null && (!order || read)) setOrder(failingFirst(workflows));
+  if (read) setResortFrom(null);
+  // Until the read it asked for is in; not for ever, should none come.
+  const reading = resortFrom !== null;
+  useEffect(() => {
+    if (!reading) return;
+    const t = setTimeout(() => setResortFrom(null), READ_MS);
+    return () => clearTimeout(t);
+  }, [reading]);
+  const refused = snap?.health === "bad_key" ? `${hostOf(snap.baseUrl)} refused the key, so nothing can be run or switched until you replace it.` : null;
+  const rows = inOrder(workflows, order ?? []);
   const toggle = (id: string) =>
     setOpen((o) => {
       const n = new Set(o);
@@ -57,13 +81,11 @@ export function PipelinesView() {
           <p className="usage-sub">
             {inst ? (
               <>
-                <span className="pipe-host">{hostOf(inst.baseUrl)}</span>
-                {" · "}
+                {bad.length > 0 && <span className="pipe-health is-bad">{bad.length} failing · </span>}
+                {snap?.readAt != null && `${workflows.length} ${workflows.length === 1 ? "workflow" : "workflows"} · `}
                 <span className={`pipe-health ${tone}`} role="status">
                   {healthLine(snap, now, H24)}
                 </span>
-                {snap?.readAt != null ? ` · ${workflows.length} ${workflows.length === 1 ? "workflow" : "workflows"}` : ""}
-                {failing ? ` · ${failing} failing` : ""}
               </>
             ) : (
               "n8n's workflows and their runs"
@@ -81,9 +103,15 @@ export function PipelinesView() {
               <button className="btn btn-sm" onClick={() => openOutside(inst.baseUrl)} title={`Open ${hostOf(inst.baseUrl)} in the browser`}>
                 Open n8n
               </button>
-              <button className="btn btn-sm" onClick={() => void refreshN8n(inst.id)} title="Read the workflows again now">
-                Refresh
-              </button>
+              <RefreshButton
+                busy={reading}
+                says="Reading…"
+                onClick={() => {
+                  setResortFrom(snap);
+                  void refreshN8n(inst.id);
+                }}
+                title="Read the workflows again now"
+              />
             </>
           )}
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
@@ -107,10 +135,15 @@ export function PipelinesView() {
         {snap?.readAt != null && !workflows.length && (
           <Empty icon="pipeline" line="No workflows in n8n yet. Make one in its editor." action={{ label: "Open n8n", run: () => openOutside(snap.baseUrl) }} />
         )}
+        {workflows.length > 0 && refused && (
+          <p className="pipe-refused" role="alert">
+            {refused} What&apos;s here is from the last read.
+          </p>
+        )}
         {workflows.length > 0 && snap && (
           <ul className="pipe-list" aria-label="Workflows">
-            {workflows.map((w) => (
-              <PipelineRow key={w.id} base={snap.baseUrl} w={w} open={open.has(w.id)} onToggle={() => toggle(w.id)} now={now} h24={H24} />
+            {rows.map((w) => (
+              <PipelineRow key={w.id} base={snap.baseUrl} w={w} open={open.has(w.id)} onToggle={() => toggle(w.id)} now={now} h24={H24} refused={refused} />
             ))}
           </ul>
         )}

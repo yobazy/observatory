@@ -189,3 +189,7 @@
 - Let the server run the triage pass (`triage_threads` isn't one of its commands), so a turn that ended on a question isn't checked with no app open.
 - Show a thread's check on the phone and the web page: they run no runners, and its record is on the thread's machine for them to read.
 - Remove a thread's review record (`reviews-<daemon>/`) once nebula no longer lists the thread.
+
+## Words kept for a terminal's question
+
+- Keep what you've half typed to a thread waiting at its terminal when its card goes or you look elsewhere, as reply cards do. #517 tried it and took it out after four reviews: a thread's status, its terminal's drawing and our reads of the screen come in any order, so words written for one question could answer the next with one Enter. It needs something that says which question is on the screen (an id from nebula with each stop and with the output it was drawn in), not times. The tries and the scripts that broke them are in #517's reviews.
