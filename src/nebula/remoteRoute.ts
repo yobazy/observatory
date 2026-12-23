@@ -98,8 +98,10 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
     return out;
   }
   // What was carried out for a lead is kept where the lead runs (leadBook.ts).
-  if (cmd === "lead_record_read" || cmd === "lead_record_write") {
-    byId(args.lead);
+  // Its limits are kept beside it (leadSharedBook.ts), and that machine's serve
+  // acts for it (leadHand.ts).
+  if (cmd === "lead_record_read" || cmd === "lead_record_write" || cmd === "lead_hand_state") {
+    byId(typeof args.lead === "string" ? args.lead.replace(/-acts$/, "") : args.lead);
     return out;
   }
   // A moment marked here, copied to the machine its task starts on

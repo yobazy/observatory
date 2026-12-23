@@ -503,6 +503,32 @@ switches, each thread's opt-outs and what was done are in `session-health-<daemo
 `desktop.json`. In the sandbox, `OBSERVATORY_HEALTH_SKEW_S` runs idle compaction's clock ahead (a reply
 just logged reads as an hour old); never set it otherwise.
 
+## Acting for project leads (S165)
+
+A project lead's action lines (START, NUDGE, REPLY, ARCHIVE, REMOVE, MERGE) are carried out by the
+serve on the lead's own machine, and its events typed to it, with no app open
+(`src-tauri/src/lead_hand/`). The rules are the desktop app's: `npm run build` bundles them
+(`src/headless/`, `scripts/build-leads.mjs`) into `dist-leads/leads.mjs`, which the Rust build puts in
+the binary. The serve writes them to `leads-<daemon>/rules.mjs` in the installed app's config folder,
+runs them with `node` from your login PATH (Node.js 20 or later), and answers what they ask over
+standard input and output. They end with the serve, and are started again if they end or stop
+answering, waiting longer each time up to a limit.
+
+- **Who acts** is the holder in the lead's record (`leads-<daemon>/<lead>.json`): one copy at a time,
+  let go within 45 s of its last sign of life. Apps ask `lead_hand_state` and leave the lead alone
+  while the serve says it acts for it. `<lead>-acts.json` beside it has what the limits count.
+- **What it goes by**: the desktop apps tell it their leads' project cards and the prefs a lead's work
+  goes by (`lead_hand_note`), kept in `leadhand-<daemon>.json` with the switch. It acts for no lead
+  it hasn't been told of, so open the desktop app once after the first update.
+- **Two serves on one daemon**: the holder of `leadhand-<daemon>.lock` runs the rules.
+- **When it can't** (`leadhand-<daemon>.going` says why: no Node.js, a build without the rules, no
+  nebula) an open app acts instead, and the desk says when nothing does.
+- **It counts what's on its machine.** A daily budget or a limit on threads across machines is held to
+  by this machine's own spending and threads. The top lead, a RELEASE, and a REPORT to a lead on
+  another machine wait for an app.
+
+A build without `npm run build` first has no rules in it, and says so.
+
 ## The assistant (S97)
 
 The phone's Chat tab texts one Claude thread, the assistant, which the serve on its home machine

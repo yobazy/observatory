@@ -7,7 +7,7 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
-import { IS_WEB } from "../web/platform";
+import { IS_HAND, IS_WEB } from "../web/platform";
 import { flash, getState, useAppState } from "./store";
 import { noteReport, touch } from "./programStatusWatch";
 import { failStep, hookTurn, isExit, KEEP_FAILS, parseHookEvent, reportOf, type FailStep } from "./statusHooks.ts";
@@ -85,7 +85,7 @@ export function useStatusHooks() {
   useEffect(() => {
     // Writing hooks into checkouts is the brain's (brain.ts): the web build
     // only reads what they report.
-    if (isPreview() || IS_WEB || !ready) return;
+    if (isPreview() || IS_WEB || IS_HAND || !ready) return;
     const key = `${on}|${Object.values(worktrees)
       .map((w) => w.path)
       .sort()

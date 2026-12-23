@@ -11,6 +11,7 @@ import { useTaggingRunner } from "./nebula/taggingRunner";
 import { useTriageRunner } from "./nebula/triageRunner";
 import { useStuckWatch } from "./nebula/stuckRunner";
 import { useLeadRunner } from "./nebula/leadRunner";
+import { useHandNotes } from "./nebula/leadHandNote";
 import { useLeadCallRunner } from "./nebula/leadCalls";
 import { useThreadIndexRunner } from "./nebula/threadIndexRunner";
 import { useLineageRunner } from "./nebula/lineageRunner";
@@ -39,6 +40,7 @@ export function useBrain() {
   useStuckWatch();
   useLeadRunner();
   useLeadCallRunner();
+  useHandNotes();
   useThreadIndexRunner();
   useLineageRunner();
   useParkRunner();

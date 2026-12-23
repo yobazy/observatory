@@ -15,6 +15,7 @@ import { takenBranches } from "./fanout";
 import { newWorktree } from "./worktrees";
 import { enqueue, isIdle } from "./queue";
 import { askLineNow } from "./leadRunner";
+import { mayLaunch } from "./leadStarts";
 import { becameThreads } from "./ideaList";
 import { markStarted } from "./ideas";
 import { loadPrefs, type DesktopPrefs } from "./theme";
@@ -131,6 +132,10 @@ async function launch(batchId: string, t: BatchTask) {
   inflight.add(t.id);
   let outcome: Outcome;
   try {
+    // One a lead asked for may be another copy's to start by now.
+    const mine = await mayLaunch(t, batchId).catch(() => null);
+    if (mine === false) return;
+    if (mine === null) return updateTask(batchId, t.id, { state: "pending", launchingAt: undefined });
     outcome = await launchTask(t, await deps(batchId, t.id));
   } catch (e) {
     outcome = { state: "failed", note: errText(e) };
