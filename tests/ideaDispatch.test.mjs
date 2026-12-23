@@ -25,7 +25,7 @@ const kept = new Map();
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) };
 
 const { dispatchItems, parseList, pasteList, reloadItems } = await import('../src/nebula/dispatch.ts');
-const { alreadyStarted, fromIdeas, ideaLines, inOwnProjects, notListed } = await import('../src/nebula/ideaDispatch.ts');
+const { addLines, alreadyStarted, fromIdeas, ideaLines, inOwnProjects, notListed } = await import('../src/nebula/ideaDispatch.ts');
 const { becameThreads } = await import('../src/nebula/ideaList.ts');
 const { allBatches, cancelPendingTask, dismissBatch, dispatchPlan, makeBatch, routableItems, undismissBatch } = await import('../src/nebula/batch.ts');
 const { addIdea } = await import('../src/nebula/ideas.ts');
@@ -86,6 +86,8 @@ test("an idea whose task failed is back to start once its batch is dismissed, an
   // On the board it can still be retried, so its idea is still out.
   assert.deepEqual(at([failed], 'dispatch'), []);
   assert.deepEqual(at([{ ...failed, dismissed: true }], 'dispatch'), ['open']);
+  assert.deepEqual(at([{ ideaIds: ['i1'], state: 'blocked', dismissed: true }], 'dispatch'), ['open']);
+  assert.deepEqual(at([{ ideaIds: ['i1'], state: 'blocked' }], 'dispatch'), []);
   // Not while another task has it.
   assert.deepEqual(at([{ ...failed, dismissed: true }, { ideaIds: ['i1'], state: 'pending' }], 'dispatch'), [null]);
   // Said once: sent again since, it's that task's to say.
@@ -94,6 +96,16 @@ test("an idea whose task failed is back to start once its batch is dismissed, an
   // Undo puts the batch back, or Retry sends it: out again, unless it became a thread.
   assert.deepEqual(at([{ ...back, dismissed: false }], null), ['dispatch']);
   assert.deepEqual(at([{ ...back, dismissed: false, state: 'pending' }], 'a9'), [null]);
+});
+
+test("a second list typed in the same box isn't taken for the ideas already added", () => {
+  localStorage.removeItem('observatory.dispatch');
+  reloadItems();
+  const sent = [ideas[1]];
+  assert.equal(addLines('  ', sent), null);
+  const left = addLines(ideaLines(sent), sent);
+  addLines('Buy milk', left);
+  assert.deepEqual(dispatchItems().map((i) => [i.text, i.ideaId]), [['Write the release notes', 'i2'], ['Buy milk', undefined]]);
 });
 
 test('a cancelled idea sent again is on the list once, also after its old batch is cleared', () => {

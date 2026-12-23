@@ -1,7 +1,7 @@
 // Ideas sent through Dispatch: which line of its list is which idea, whose
 // project it goes in, and which ideas its tasks start (batchRunner.ts says
 // which thread each became).
-import { parseList, type DispatchItem, type ParsedItem } from "./dispatch.ts";
+import { parseList, pasteList, type DispatchItem, type ParsedItem } from "./dispatch.ts";
 import { isOpen, type Idea } from "./ideaList.ts";
 import { retarget, type PlanTask, type RouteContext } from "./router.ts";
 
@@ -28,6 +28,11 @@ export function fromIdeas(items: ParsedItem[], ideas: Idea[]): FromIdea[] {
 /** The ideas not yet waiting on the list (`items`): sent, then the dialog
  *  closed, one is still there and isn't added twice. */
 export const notListed = (ideas: Idea[], items: DispatchItem[]) => ideas.filter((i) => !items.some((x) => x.ideaId === i.id));
+
+/** Add the box's text to the list, its lines matched to the ideas sent with
+ *  it. Returns the ideas for the next Add to match: none once they've been
+ *  added, or whatever is typed next would be taken for one of them. */
+export const addLines = (text: string, sent: Idea[]): Idea[] | null => (pasteList(text, (items) => fromIdeas(items, sent)) ? [] : null);
 
 /** Items whose idea has been started or done some other way since. */
 export function alreadyStarted(items: DispatchItem[], ideas: Idea[]): Set<string> {

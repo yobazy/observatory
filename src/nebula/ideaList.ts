@@ -68,12 +68,12 @@ export function isOpen(i: Idea): boolean {
 export interface StartsIdeas {
   ideaId?: string;
   ideaIds?: string[];
-  /** It failed and left the board, so its ideas are back to start. */
+  /** It never started and left the board, so its ideas are back to start. */
   ideasBack?: boolean;
 }
 
 /** Ideas sent to Dispatch whose task has its thread now, or is over without
- *  one: cancelled, or failed and its batch taken off the board (`as` is
+ *  one: cancelled, or failed or blocked and its batch taken off the board (`as` is
  *  "open": back to start). A failure can come back with Undo or Retry, and
  *  its ideas with it ("dispatch"). `as` is null for one you've marked done or
  *  reopened since: it's let go rather than changed. An idea not in the list
@@ -83,7 +83,7 @@ export function becameThreads<T extends StartsIdeas & { agentId?: string; state:
   ideas: Idea[],
 ): { task: T; idea: string; as: string | null }[] {
   const has = (t: T, id: string) => t.ideaId === id || !!t.ideaIds?.includes(id);
-  const over = (t: T) => t.state === "cancelled" || (t.state === "failed" && !!t.dismissed);
+  const over = (t: T) => t.state === "cancelled" || (!!t.dismissed && (t.state === "failed" || t.state === "blocked"));
   return tasks.flatMap((task) => {
     const mine = ideas.filter((i) => has(task, i.id));
     if (task.ideasBack) return over(task) ? [] : mine.map((i) => ({ task, idea: i.id, as: isOpen(i) ? "dispatch" : null }));

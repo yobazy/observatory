@@ -40,12 +40,17 @@ export function QuickAnswer({
 }) {
   // undefined while the first read is out; null when there's no live
   // terminal to read.
-  const [screen, setScreen] = useState<string[] | null | undefined>(undefined);
+  const [read, setRead] = useState<{ lines: string[] | null; at: number } | undefined>(undefined);
+  const screen = read?.lines;
   // Half written, it waits for you: the card can go, or change, under it.
   const [reply, setReply] = useKept<KeptReply>(`quick.reply.${agent.id}`, NO_REPLY);
   // Which question is up, from the thread itself: a card held for your words
   // still has the thread as it was.
   const asking = (useAppState().agents[agent.id] ?? agent).status_changed_at;
+  const askingNow = () => (getState().agents[agent.id] ?? agent).status_changed_at;
+  // The one on show: behind `asking` until its screen has been read again,
+  // and words begun meanwhile were begun for what you could see.
+  const shown = read?.at ?? asking;
   const old = replyStale(reply, asking);
   const told = useRef(UNTOLD);
   const [busy, setBusy] = useState(false);
@@ -54,13 +59,14 @@ export function QuickAnswer({
     let live = true;
     let t: ReturnType<typeof setTimeout>;
     // Each read waits for the last: a slow daemon mustn't pile them up.
-    const read = async () => {
+    const look = async () => {
+      const at = askingNow();
       const lines = document.hidden ? undefined : await readScreen(agent, undefined, { unwrap: compact }).catch(() => null);
       if (!live) return;
-      if (lines !== undefined) setScreen(lines);
-      t = setTimeout(read, every);
+      if (lines !== undefined) setRead({ lines, at });
+      t = setTimeout(look, every);
     };
-    void read();
+    void look();
     return () => {
       live = false;
       clearTimeout(t);
@@ -68,7 +74,7 @@ export function QuickAnswer({
     // Re-reading on every agent update would restart the poll each time; a
     // new prompt (its status moved) is read at once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agent.id, agent.alive, agent.status_changed_at]);
+  }, [agent.id, agent.alive, asking]);
 
   const pick = async (q: Question, c: Choice) => {
     setBusy(true);
@@ -91,8 +97,9 @@ export function QuickAnswer({
     if (busy) return;
     const does = onEnter(reply, asking, told.current, Date.now());
     if (does === "ask") {
-      told.current = { at: Date.now(), on: asking };
-      flash("You wrote this for an earlier question. Send again to answer this one with it.", 6000);
+      // Said of the question on show: one still to be drawn is asked about too.
+      told.current = { at: Date.now(), on: shown };
+      flash(shown === asking ? "You wrote this for an earlier question. Send again to answer this one with it." : `${agent.name} is asking something else now. Read it, then send again.`, 6000);
     }
     if (does !== "send") return;
     const text = reply.text.trim();
@@ -105,16 +112,20 @@ export function QuickAnswer({
     try {
       // A menu may have come up since its screen was last read, and Return
       // would pick its highlighted row unseen.
-      const now = await readScreen(agent, undefined, { unwrap: compact }).catch(() => null);
+      const reads = () => readScreen(agent, undefined, { unwrap: compact }).catch(() => null);
+      const now = await reads();
       if (now && (findQuestion(now) || looksLikePicker(now))) {
-        setScreen(now);
+        setRead({ lines: now, at: asking });
         mine = { text, on: null };
         throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
       }
-      const askingNow = getState().agents[agent.id]?.status_changed_at ?? asking;
-      if (askingNow !== asking) {
-        if (now) setScreen(now);
-        told.current = { at: Date.now(), on: askingNow };
+      if (askingNow() !== asking) {
+        const at = askingNow();
+        const lines = await reads();
+        if (lines) {
+          setRead({ lines, at });
+          told.current = { at: Date.now(), on: at };
+        }
         throw new Error(`${agent.name} moved on before your reply went. Read what it says now, then send again.`);
       }
       onReply?.(true);
@@ -273,7 +284,7 @@ export function QuickAnswer({
       >
         <input
           value={reply.text}
-          onChange={(e) => setReply((r) => typedOn(r, e.target.value, asking))}
+          onChange={(e) => setReply((r) => typedOn(r, e.target.value, shown))}
           placeholder="Reply…"
           aria-label={`Reply to ${agent.name}`}
           spellCheck={false}

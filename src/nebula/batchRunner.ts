@@ -173,8 +173,8 @@ function summarize(now: number) {
 function linkIdeas() {
   const tasks = allBatches().flatMap((b) => b.tasks.filter((t) => t.ideaId || t.ideaIds?.length).map((t) => ({ ...t, batchId: b.id, dismissed: b.dismissed })));
   for (const { task, idea, as } of becameThreads(tasks, getState().prefs.ideas ?? [])) {
-    // A failed one keeps its ideas, for when it's retried after all.
-    updateTask(task.batchId, task.id, task.ideasBack || task.state === "failed" ? { ideasBack: !task.ideasBack } : { ideaId: undefined, ideaIds: undefined });
+    // One that failed or was blocked keeps its ideas, for when it's retried after all.
+    updateTask(task.batchId, task.id, task.ideasBack || (task.state !== "cancelled" && task.state !== "launched") ? { ideasBack: !task.ideasBack } : { ideaId: undefined, ideaIds: undefined });
     if (as) void (as === "open" ? setDone([idea], false) : markStarted([idea], as));
   }
 }
@@ -196,7 +196,7 @@ function tick() {
         const patch = reconcile(t, s.agents, claimed, now);
         if (patch?.agentId) claimed.add(patch.agentId);
         if (patch) updateTask(b.id, t.id, patch);
-      } else if (shouldRetry(t, sig, now)) {
+      } else if (shouldRetry(t, sig, now, b.dismissed)) {
         updateTask(b.id, t.id, { state: "pending", note: undefined });
       }
     }

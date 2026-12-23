@@ -19,6 +19,14 @@ test("words written for one question don't answer the next with one Enter", () =
   assert.equal(onEnter(typed, 3_000, told, 12_000), 'ask');
 });
 
+test("words begun before the new question was drawn are the old one's, and being told so before it's drawn doesn't count", () => {
+  // The thread asks again at NEXT; the screen on show is still FIRST's.
+  const begun = typedOn(NO_REPLY, 'Yes, do that', FIRST);
+  assert.equal(onEnter(begun, NEXT, UNTOLD, 10_000), 'ask');
+  assert.equal(onEnter(begun, NEXT, { at: 10_000, on: FIRST }, 12_000), 'ask');
+  assert.equal(onEnter(begun, NEXT, { at: 12_000, on: NEXT }, 14_000), 'send');
+});
+
 test('old words stay old when added to, until the box is emptied', () => {
   const more = typedOn(typed, 'Yes, do that now', NEXT);
   assert.equal(replyStale(more, NEXT), true);

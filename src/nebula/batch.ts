@@ -199,9 +199,10 @@ export function homeSignature(cards: Cards): string {
 export const BLOCKED_RETRY_MS = 5 * 60_000;
 
 /** Whether a blocked task should go back to pending: Home has changed since,
- *  or it's been a while. */
-export function shouldRetry(t: BatchTask, sig: string, now = Date.now()): boolean {
-  if (t.state !== "blocked") return false;
+ *  or it's been a while. Not once its batch is off the board, where its
+ *  items are free to go out again. */
+export function shouldRetry(t: BatchTask, sig: string, now = Date.now(), dismissed = false): boolean {
+  if (t.state !== "blocked" || dismissed) return false;
   return t.blockedOnHome !== sig || now - (t.blockedAt ?? 0) > BLOCKED_RETRY_MS;
 }
 

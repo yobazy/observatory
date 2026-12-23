@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   clearChecked,
   parseList,
-  pasteList,
   removeItem,
   toggleItem,
   useDispatchItems,
@@ -10,7 +9,7 @@ import {
 } from "../nebula/dispatch";
 import { isDispatched, routableItems, useBatches } from "../nebula/batch";
 import { batchSummary, dispatchedLine } from "../nebula/board";
-import { alreadyStarted, fromIdeas, ideaLines, notListed } from "../nebula/ideaDispatch";
+import { addLines, alreadyStarted, ideaLines, notListed } from "../nebula/ideaDispatch";
 import type { Idea } from "../nebula/ideaList";
 import { useWaits } from "../nebula/launchRoom";
 import { setState, useAppState } from "../nebula/store";
@@ -54,7 +53,7 @@ function DispatchedSummary({ onBoard }: { onBoard: () => void }) {
 export function DispatchDialog({ initialText = "", ideas, onClose }: { initialText?: string; /** Ideas sent here: a line each, marked started once they're dispatched. */ ideas?: Idea[]; onClose: () => void }) {
   const items = useDispatchItems();
   const batches = useBatches();
-  const [sent] = useState(() => notListed(ideas ?? [], routableItems(items, batches)));
+  const [sent, setSent] = useState(() => notListed(ideas ?? [], routableItems(items, batches)));
   const [text, setText] = useState(() => initialText || ideaLines(sent));
   const pending = useMemo(() => parseList(text).length, [text]);
   const done = items.filter((i) => i.checked).length;
@@ -84,7 +83,10 @@ export function DispatchDialog({ initialText = "", ideas, onClose }: { initialTe
   }, [onClose]);
 
   function add() {
-    if (pasteList(text, (items) => fromIdeas(items, sent))) setText("");
+    const left = addLines(text, sent);
+    if (!left) return;
+    setSent(left);
+    setText("");
   }
 
   if (routing) {
