@@ -10,7 +10,7 @@ import { finishIdeas, setScore, useIdeas } from "../nebula/ideas";
 import { colorOf, hueOf } from "../nebula/projectIcons";
 import { foldMotion, motionByProject, wipNote, type MotionItem } from "../nebula/riceMotion";
 import { motionNow } from "../nebula/riceMotionState";
-import { breakdown, quadrant, rank, SCALES, split, type Field } from "../nebula/rice";
+import { breakdown, quadrant, rank, stepByKey, split, type Field } from "../nebula/rice";
 import { setState, sortedProjects, useAppState } from "../nebula/store";
 import { MatrixChart, type Point } from "./MatrixChart";
 import { DoNext, type Row } from "./MatrixList";
@@ -151,10 +151,12 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
       } else if (KEYS[e.key.toLowerCase()] && !e.shiftKey) {
         e.preventDefault();
         setKeyField(KEYS[e.key.toLowerCase()]);
-      } else if (k.keyField && /^[1-5]$/.test(e.key)) {
+      } else if (k.keyField && /^[0-9]$/.test(e.key)) {
         e.preventDefault();
-        const step = SCALES[k.keyField][Number(e.key) - 1];
-        if (step) void (m ? setMotionScore(m, k.keyField, step.value) : setScore(row.idea.id, k.keyField, step.value));
+        const step = stepByKey(k.keyField, e.key);
+        // No chip has that number: still waiting for one that does.
+        if (!step) return;
+        void (m ? setMotionScore(m, k.keyField, step.value) : setScore(row.idea.id, k.keyField, step.value));
         setKeyField(null);
       }
     };
@@ -244,9 +246,6 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
       ) : (
         <div className="usage-body mx-body">
           <div className="mx-left">
-            {!rows.length && unscored.length > 0 && (
-              <p>Choose an unscored idea and set impact, confidence and effort to place it on the matrix.</p>
-            )}
             <MatrixChart points={[...points, ...rings]} split={at} selected={cursorEntry?.key ?? null} onSelect={(id) => (setCursor(id), setKeyField(null))} />
             <p
               className="mx-legend"

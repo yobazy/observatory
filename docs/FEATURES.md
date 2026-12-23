@@ -551,7 +551,7 @@ search, ⌘K and the phone.
   on a value-against-effort chart split into Quick wins, Big bets, Fill-ins and Time sinks, beside
   **Do next**, ranked by score, sooner when a deadline is near (a ring round its dot: amber
   when due soon, coral when overdue). Pick a row (or ↑/↓) to change its
-  scores in place (R, I, C or E, then a digit), see its score worked out under the chart, and
+  scores in place (R, I, C or E, then a chip's number), see its score worked out under the chart, and
   start it or send several to Dispatch. Hover a field for what it measures (Confidence: how sure
   you are it pays off as hoped). **Suggest scores** asks your agent CLI to score the rest,
   dashed until you accept them. The Projects tab ranks the projects by their best three ideas,
