@@ -16,6 +16,7 @@ export const SETTINGS_TABS = [
   "Reading & previews",
   "Agents",
   "Dispatch & automations",
+  "Assistant",
   "Leads",
   "Quick commands",
   "Machines",
@@ -30,7 +31,7 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
  *  projects, however many there are. */
 export const SETTINGS_NAV: { title: string; tabs: SettingsTab[] }[] = [
   { title: "App", tabs: ["Appearance", "Notifications", "Shortcuts", "Privacy", "Updates"] },
-  { title: "Work", tabs: ["Sessions", "Reading & previews", "Agents", "Dispatch & automations", "Leads", "Quick commands"] },
+  { title: "Work", tabs: ["Sessions", "Reading & previews", "Agents", "Dispatch & automations", "Assistant", "Leads", "Quick commands"] },
   { title: "Connections", tabs: ["Machines", "n8n"] },
   { title: "Advanced", tabs: ["Terminal app"] },
   { title: "Projects", tabs: ["Projects"] },
@@ -175,6 +176,9 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Quick commands", "Commands", [
     { id: "quick-commands", label: "Quick commands", hint: "Prompts and terminal text you send to the thread you're on, from the palette or the Quick button.", keywords: ["snippets", "saved prompts", "macros", "shell"] },
   ]),
+  ...rows("Assistant", "Assistant", [
+    { id: "assistant-home", label: "Where the assistant lives", hint: "Answers quick questions about every project, from the pet, Quick entry and the phone.", keywords: ["machine", "off", "restart", "pet", "question"] },
+  ]),
   ...rows("Leads", "Project leads", [
     { id: "project-leads", label: "Project leads", hint: "One thread per project that hears of its tasks and answers their questions.", keywords: ["level", "personality", "instructions", "pet"] },
   ]),
@@ -317,6 +321,7 @@ export const HAND_ROWS: SettingEntry[] = [
 export const SHORTCUTS: [string, string][] = [
   ["⌘K", "Command palette: jump to anything, run any action"],
   ["⌃⌥Space", "Quick entry, from any app: text the assistant or start a task (set it above)"],
+  ["⇧⌘P", "Your pet: ask the assistant, start a task or an idea"],
   ["⌘N", "New task in the selected project"],
   ["⌘O", "Add a project"],
   ["⌘P", "Open a file in the selected project, by name"],

@@ -1,0 +1,47 @@
+/* Settings › Assistant: how it's doing, under where it lives. */
+.assistant-now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.assistant-now-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.assistant-now-text > span {
+  color: var(--muted);
+}
+.assistant-now-text > .is-ok {
+  color: var(--st-done);
+}
+.assistant-now-text > .is-bad {
+  color: var(--st-waiting);
+}
+.assistant-left {
+  margin: 8px 0 0;
+  color: var(--st-waiting);
+  font-size: 12.5px;
+}
+.assistant-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.assistant-ask > div {
+  display: flex;
+  gap: 8px;
+}
+.assistant-ask span {
+  margin-right: auto;
+}
+[aria-labelledby="assistant-home-label"] .is-on {
+  box-shadow: inset 0 0 0 1px var(--muted);
+  font-weight: 600;
+}
