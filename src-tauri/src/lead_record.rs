@@ -58,7 +58,7 @@ fn kept(path: &Path) -> Result<Kept, String> {
 
 /// Written whole and renamed into place; there once this returns, even if the
 /// machine goes down next.
-fn put(path: &Path, text: &[u8]) -> std::io::Result<()> {
+pub(crate) fn put(path: &Path, text: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("json.tmp");
     let mut out = std::fs::File::create(&tmp)?;
     out.write_all(text)?;

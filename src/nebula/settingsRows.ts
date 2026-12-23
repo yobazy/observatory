@@ -251,6 +251,12 @@ export const HAND_ROWS: SettingEntry[] = [
       keywords: ["pair", "code", "token", "link", "pc", "remote"],
     },
     {
+      id: "lead-hands",
+      label: "Act for project leads with this app closed",
+      hint: "A machine's server starts tasks, nudges, merges and archives for the project leads on it while your Mac sleeps.",
+      keywords: ["lead", "overnight", "asleep", "pc", "server", "merge", "unattended"],
+    },
+    {
       id: "new-tasks-run-on",
       label: "New tasks run on",
       hint: "Where a project's first task starts, This Mac or another machine. After that, where its last one ran.",
