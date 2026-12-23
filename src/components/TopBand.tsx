@@ -2,6 +2,7 @@
 // (`.top-band`, styles.css), level with the window's traffic lights. These
 // are the pieces more than one band uses: the live threads' plates at its
 // right end, and a "…" menu for the actions that don't fit beside them.
+import { OWN_THREAD } from "../nebula/ownThread";
 import { oneEach } from "../nebula/itemsNow";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -31,7 +32,8 @@ export function LivePlates({ current }: { current: string | undefined }) {
   const more = useRef<HTMLButtonElement>(null);
   const [width, setWidth] = useState(0);
   const [open, setOpen] = useState(false);
-  const any = live.length > 0;
+  // A thread's own window is for that one.
+  const any = !OWN_THREAD && live.length > 0;
   // Its width comes from the band (flex-basis below), never from how many
   // plates it holds, so measuring it doesn't loop.
   useLayoutEffect(() => {

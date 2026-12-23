@@ -13,6 +13,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isPreview } from "./client";
 import { refreshGit } from "./git";
+import { OWN_THREAD } from "./ownThread";
 import { flash, getState, projectWorktrees, subscribe, useAppState, type State } from "./store";
 import { SYNC_EVENT, withSync, type SyncMode, type SyncStatus, type SyncView } from "./mainSync.ts";
 import type { Project } from "./types";
@@ -101,8 +102,10 @@ async function onFocus() {
 }
 
 /** A PR merged: its project's main has something new. `path` is any
- *  checkout of it. */
+ *  checkout of it. The main window sees it merge too, so a thread's own
+ *  doesn't ask again. */
 export function syncAfterMerge(path: string) {
+  if (OWN_THREAD) return;
   const s = getState();
   const wt = Object.values(s.worktrees).find((w) => w.path === path);
   const project = wt ? s.projects[wt.project_id] : Object.values(s.projects).find((p) => p.repo_path === path);

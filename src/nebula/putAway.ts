@@ -1,11 +1,15 @@
 // Earlier decisions you put away (OpenDecisions.tsx), by thread and session:
 // a session numbers its replies from 0 again. Kept over a restart, so a
 // lead's row in the sidebar doesn't count them again.
+import { onOtherWindow } from "./ownStorage.ts";
+
 const KEY = "observatory.decisions.putAway";
 const MOST_THREADS = 60;
 
 type All = Record<string, number[]>;
 let all: All | null = null;
+// Put away in another window (a thread's own): read it again.
+onOtherWindow(KEY, () => (all = null));
 const load = (): All => {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");

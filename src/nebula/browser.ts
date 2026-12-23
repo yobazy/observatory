@@ -8,6 +8,7 @@ import { isPreview } from "./client";
 import { IS_WEB } from "../web/platform";
 import type { PreviewFile, PreviewState } from "./preview";
 import { enqueue } from "./queue";
+import { OWN_THREAD } from "./ownThread";
 import { whereOpened } from "./runs";
 import { flash, getState, setState, subscribe } from "./store";
 import type { Agent } from "./types";
@@ -92,6 +93,8 @@ export const openDevServer = (url: string, from?: string | null, other = false):
  *  else the empty tab it was picked in (`into`, its path), else a new one. */
 export function openHere(url: string, from?: string | null, into?: string): void {
   if (IS_WEB) return flash("The in-app browser needs the Mac app.");
+  // Its webviews are the main window's: a thread's own window has none.
+  if (OWN_THREAD) return void openExternal(url);
   const tabs = openTabs();
   const at = tabTo(
     tabs.map((t) => t.page.url || t.page.target),
@@ -122,6 +125,7 @@ const sent = (page: BrowserPage, url: string): BrowserPage => ({
 /** A new tab in front, on `url`, or empty with its address bar ready. */
 export function newTab(url = "", from?: string | null): void {
   if (IS_WEB) return flash("The in-app browser needs the Mac app.");
+  if (OWN_THREAD) return url ? void openExternal(url) : flash("The in-app browser is in the main window.");
   const open = openTabs();
   if (open.length >= MAX_TABS) return flash(`${MAX_TABS} browser tabs are open. Close one first.`);
   watchTabs();

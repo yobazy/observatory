@@ -13,6 +13,8 @@ import { flash, getState, setState } from "./store";
 import { addToShelf, noteOpened } from "./shelf";
 import { noteMadePaths } from "./madeStore";
 import { openInApp } from "./openInApp";
+import { OWN_THREAD } from "./ownThread";
+import { showsFilesOf } from "./windowsOpen";
 
 export type PreviewKind = "html" | "markdown" | "image" | "video" | "pdf" | "csv" | "text" | "web";
 
@@ -209,7 +211,8 @@ export function usePreviewEvents() {
     () =>
       onFilesOpened((paths, agent) => {
         addToShelf(agent, [...paths].reverse(), true);
-        if (getState().prefs.previewShownFiles === false) return;
+        const { prefs, selectedSession: sel } = getState();
+        if (prefs.previewShownFiles === false || !showsFilesOf(agent, OWN_THREAD, sel && "Agent" in sel ? sel.Agent : null)) return;
         void openPreview(paths, agent);
       }),
     [],

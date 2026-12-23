@@ -4,6 +4,10 @@ import { isPreview, request, tailOutput } from "../nebula/client";
 import { IS_WEB } from "../web/platform";
 import { withoutAddedLine } from "../nebula/addedLines";
 import { copyThreadLink } from "../web/threadLink";
+import { useIsPhone } from "../web/phone";
+import { OWN_THREAD } from "../nebula/ownThread";
+import { openInNewTab, opensAt } from "../nebula/threadTabsStore";
+import { HAS_WINDOWS, openThreadWindow } from "../nebula/threadWindows";
 import { enqueue, isIdle } from "../nebula/queue";
 import { needsForce } from "../nebula/actions";
 import { ANSI } from "../nebula/pathtext";
@@ -118,6 +122,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
   const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string; anchor?: Element } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = useCallback(() => setMenu(null), []);
+  const phone = useIsPhone();
 
   /** A thread's menu: threadMenu.ts says which items and where, this says
    *  what each does. */
@@ -141,6 +146,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
         ? { branch: wt.branch, main: wt.is_main, machine: s.machineOf[wt.id] ?? null, running, note: noteOf(s.prefs, wt.path), clean }
         : null,
       web: IS_WEB,
+      apart: { tab: !phone && !OWN_THREAD, window: HAS_WINDOWS && !phone },
       hasIssue: !!a.issue_url,
       priority: (s.prefs.taskPriorities?.[a.id] as Priority | undefined) ?? null,
       care: care ? careLabel(care) : `Default (${careDefaultLabel(threadCare(s, a.id).level)})`,
@@ -156,6 +162,8 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
         (e) => flash(`Couldn't save the priority: ${errText(e)}`),
       );
     const acts: Record<ThreadAct, () => void> = {
+      tab: () => openInNewTab(opensAt(a)),
+      window: () => void openThreadWindow(opensAt(a)),
       prompt: () =>
         setDialog({
           kind: "text",
