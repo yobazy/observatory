@@ -17,7 +17,7 @@ test('the card says when the limit resets, or that it has', () => {
   assert.equal(limitTitle(AT_3PM, NOON), 'Limit reached. Resets at 3:00 PM');
   assert.equal(limitTitle(new Date(2026, 11, 15, 15, 0).getTime(), NOON), 'Limit reached. Resets Tue 3:00 PM');
   assert.equal(limitTitle(null, NOON), 'Limit reached.', 'a line that says no time');
-  assert.equal(limitTitle(null, NOON, true), 'Limit reached. Reset time not known yet.', 'the machine is looking');
+  assert.equal(limitTitle(null, NOON, true), 'Limit reached. Reset time not known.', "the machine doesn't know either");
   assert.equal(limitTitle(AT_3PM, AT_3PM + 1), 'The limit has reset.');
 });
 

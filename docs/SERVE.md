@@ -497,7 +497,8 @@ observatory metrics --days 30
   machine's login, if one of them had begun when the thread stopped, with Fable's week only for a
   thread on Fable. It comes from the cache `plan_limits` fills, behind its 5-minute gap and backoff,
   read only while a thread waits on it. Until it's known the thread's record says `unknown`, nothing
-  is sent, and after a week, when whatever stopped it has reset, the record goes.
+  is sent, and it's read again, unless it was read after the stop with nothing full and 15 minutes
+  have gone: a window that fills later isn't what stopped the thread. And after a week, when whatever stopped it has reset, the record goes.
 
 Only one process acts on a machine's threads: the holder of a lock in the config folder
 (`session-health-<daemon>.lock`, one per nebula socket). A serve always takes it when it can; the Mac

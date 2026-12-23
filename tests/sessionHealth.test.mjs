@@ -67,7 +67,7 @@ test('the auto-continue card says when, that it went, or that it is off', () => 
   assert.equal(continueLine({ ...c, state: 'skipped', why: 'off for this thread' }, NOON), "Won't auto-continue");
   assert.equal(continueLine({ ...c, state: 'skipped', why: 'off' }, NOON), 'Auto-continue is off in Settings');
   const unknown = { ...c, resetAt: 0, at: 0, state: 'unknown' };
-  assert.equal(continueLine(unknown, NOON), 'Reset time not known yet');
+  assert.equal(continueLine(unknown, NOON), 'Reset time not known');
   assert.equal(canStop(unknown), true, 'it still continues once the time is known');
   assert.equal(continueLine(null, NOON), null);
   assert.equal(canStop(c), true);

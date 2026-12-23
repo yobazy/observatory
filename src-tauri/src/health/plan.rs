@@ -7,7 +7,7 @@
 use super::context::{Scan, Stop};
 use super::rules::{self, ContinueFacts, IdleFacts, Screen, Verdict, ZoneOffset, MINUTE};
 use super::store::{Compaction, Continue, Pending, Store};
-use crate::limits::full::LONGEST;
+use crate::limits::full::{Says, LONGEST};
 
 /// A `/compact` that Claude Code never logged is let go after this long.
 const PENDING_FOR: i64 = 10 * MINUTE;
@@ -38,9 +38,28 @@ fn waiting(reset_at: i64) -> &'static str {
     }
 }
 
-/// When the plan's full window resets, for a stop whose line has no time
-/// (limits/full.rs), or None while that isn't known.
-pub type PlanReset<'a> = &'a dyn Fn(&Stop) -> Option<i64>;
+/// What the plan says of a stop whose line has no time (limits/full.rs).
+pub type PlanSays<'a> = &'a dyn Fn(&Stop) -> Says;
+
+/// A provider can take a few minutes to count what stopped a thread: past
+/// this, a plan read with nothing full has said its last on that stop.
+const COUNTED_BY: i64 = 15 * MINUTE;
+
+/// Whether reading the plan again could still say when `c`'s limit resets.
+pub fn look_again(c: &Continue, now: i64) -> bool {
+    c.state == "unknown" && (c.empty_at.is_none() || now - c.stop_at <= COUNTED_BY)
+}
+
+/// When a Codex limit line first seen now, with no time in it, was written:
+/// about when the thread last did anything, so an old line still on screen
+/// after a restart isn't taken for a new stop. Now, when nothing says.
+pub fn first_seen(last_active: i64, now: i64) -> i64 {
+    if last_active > 0 {
+        last_active.min(now)
+    } else {
+        now
+    }
+}
 
 /// A switch turned off (or back on) for a continue still to come.
 pub fn switch(c: &mut Continue, on: bool, why: &str) {
@@ -164,7 +183,7 @@ pub fn continuation(
     log_prompt_at: i64,
     now: i64,
     offset: ZoneOffset,
-    plan: PlanReset,
+    plan: PlanSays,
 ) -> (Option<Continue>, bool) {
     let prev = store.continues.get(&t.id);
     let Some(stop) = stop else {
@@ -173,12 +192,21 @@ pub fn continuation(
     if let Some(p) = prev.filter(|p| p.stop_at == stop.at && p.state == "sent") {
         return (Some(p.clone()), false);
     }
-    let reset_at = rules::parse_reset(&stop.text, stop.at, offset)
-        .or_else(|| plan(stop))
-        .or_else(|| {
-            prev.filter(|p| p.stop_at == stop.at && p.reset_at > 0)
-                .map(|p| p.reset_at)
-        });
+    let prev = prev.filter(|p| p.stop_at == stop.at);
+    let known = prev.map(|p| p.reset_at).filter(|r| *r > 0);
+    let mut empty_at = prev.and_then(|p| p.empty_at);
+    let reset_at = rules::parse_reset(&stop.text, stop.at, offset).or_else(|| match plan(stop) {
+        Says::Resets { read, at }
+            if known.is_some() || empty_at.is_none() || read - stop.at <= COUNTED_BY =>
+        {
+            Some(at)
+        }
+        Says::NotFull { read } if known.is_none() && read >= stop.at => {
+            empty_at.get_or_insert(read);
+            None
+        }
+        _ => known,
+    });
     // Every window that could have stopped it has reset since, and which it
     // was can't be known any more.
     if reset_at.is_none() && now - stop.at > LONGEST {
@@ -202,6 +230,7 @@ pub fn continuation(
         state: state.into(),
         why: why.map(String::from),
         sent_at,
+        empty_at,
     };
     let due = if reset_at > 0 { at } else { i64::MAX };
     match rules::continue_verdict(&facts, due, now) {

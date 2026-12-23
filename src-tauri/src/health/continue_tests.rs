@@ -4,6 +4,7 @@ use super::plan;
 use super::rules::{parse_reset, MINUTE};
 use super::store::{self, Store};
 use super::tests::{thread, TEN, TEN_10S};
+use crate::limits::full::Says;
 
 /// New York is five hours behind in December; no zone reads as UTC here.
 pub(super) fn ny(zone: Option<&str>, _at: i64) -> Option<i64> {
@@ -15,8 +16,8 @@ pub(super) fn ny(zone: Option<&str>, _at: i64) -> Option<i64> {
 }
 
 /// A plan that isn't known.
-fn none(_: &Stop) -> Option<i64> {
-    None
+fn none(_: &Stop) -> Says {
+    Says::Unknown
 }
 
 #[test]

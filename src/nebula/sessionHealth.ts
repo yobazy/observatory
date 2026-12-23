@@ -43,7 +43,7 @@ export interface AutoContinue {
   /** When it's continued (a minute after the reset); 0 as above. */
   at: number;
   /** "unknown": neither the line nor the plan says when it resets, so nothing
-   *  is scheduled yet; the machine looks at the plan again. */
+   *  is scheduled; the machine looks at the plan again while that could tell. */
   state: "scheduled" | "unknown" | "sent" | "skipped";
   /** Why it's skipped: "off" (Settings) or "off for this thread". */
   why?: string;
@@ -131,7 +131,7 @@ export function continueLine(c: AutoContinue | null | undefined, now: number = D
     case "scheduled":
       return c.at <= now ? "Continuing now…" : `Auto-continue at ${clockTime(c.at, now)}`;
     case "unknown":
-      return "Reset time not known yet";
+      return "Reset time not known";
     case "sent":
       return `Continued at ${clockTime(c.sentAt ?? c.at, now)}`;
     case "skipped":

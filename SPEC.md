@@ -2501,14 +2501,14 @@ Notes: the user decided 2026-12-23 to use the real reset time rather than keep r
 - A time in the message still wins. Without one, the machine the thread runs on takes it from the plan: the latest reset of the windows that are full (a percent that shows as 100%) for that provider, with Fable's own week only for a thread on Fable (the message names it, or its last request ran on it).
 - A full window counts only if one of them had begun when the thread stopped, so an old stop isn't continued by a limit some other thread hit days later. A full window that doesn't say when it resets makes the whole time unknown.
 - Read through the limits cache (S73) that the bottom bar uses, one per process, with its 5-minute gap and backoff, and only while a thread is waiting on it. The watcher doesn't wait for the read.
-- Not known (unreadable, or nothing full): the record's state is `unknown`, nothing is sent, and it looks again when the cache allows, for a week at most. A time once known is kept in the machine's file, since the plan reads empty again once it comes, and moves later if a longer window fills meanwhile.
+- Not known (unreadable, or nothing full): the record's state is `unknown`, nothing is sent, and it looks again when the cache allows, for a week at most. Once the plan has been read after the stop with nothing full, only a reading within 15 minutes of the stop can still name a window (providers count late): one that fills later isn't what stopped the thread. A time once known is kept in the machine's file, since the plan reads empty again once it comes, and moves later if a reading made for something else (the bar's) shows a longer window full meanwhile.
 - Every S85 rule holds: once per stop, both switches, nothing if you wrote since, kept over a restart.
 - The Mac hears other machines' session health over their connections, so a pc thread's card says the same there as on the phone, and Don't goes to pc. This also gives pc threads their context meter on the Mac.
 
 Acceptance criteria:
-- Given a full session, a full week, both, a full Fable week on and off Fable, a plan that can't be read, one with nothing full, a reset that passes, and a restart, then the time, the state and whether it's sent are as above (Rust tests on stand-in limits, `health/plan_reset_tests.rs`).
+- Given a full session, a full week, both, a full Fable week on and off Fable, a plan that can't be read, one with nothing full, a week that fills long after the stop, a reset that passes, and a restart, then the time, the state and whether it's sent are as above (Rust tests on stand-in limits, `health/plan_reset_tests.rs`).
 - Given a time in the message, then the plan isn't asked (Rust test).
-- Given the record, then both apps show its time as they do one from the message, or say it isn't known yet, with Don't (unit tests, screenshots in the pull request).
+- Given the record, then both apps show its time as they do one from the message, or say it isn't known, with Don't (unit tests, screenshots in the pull request).
 - Given only pc's server running in a sandbox with a stand-in usage endpoint, then the thread is scheduled and continued once, and the endpoint isn't asked more often than the cache allows.
 
 Status: in review

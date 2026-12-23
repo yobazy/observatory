@@ -316,9 +316,10 @@ impl Watcher {
             // For a line with no time: the plan's, on this machine's login.
             let used = self.scans[&t.id].usage.as_ref();
             let model = used.and_then(|u| u.model.as_deref()).or(setting);
-            let plan_reset = |stop: &Stop| {
-                let plan = limits::known(&t.kind, limits::shared())?;
-                full::reset_for(&plan, stop.at, full::on_fable(&stop.text, model))
+            let plan_says = |stop: &Stop| {
+                limits::known(&t.kind, limits::shared()).map_or(full::Says::Unknown, |plan| {
+                    full::says(&plan, stop.at, full::on_fable(&stop.text, model))
+                })
             };
             let (record, send) = plan::continuation(
                 &store,
@@ -327,9 +328,9 @@ impl Watcher {
                 log_prompt_at,
                 now,
                 &rules::system_offset,
-                &plan_reset,
+                &plan_says,
             );
-            if record.as_ref().is_some_and(|r| r.state == "unknown") {
+            if record.as_ref().is_some_and(|r| plan::look_again(r, now)) {
                 self.look(&t.kind, now);
             }
             let record = match (send, record) {
@@ -403,7 +404,12 @@ impl Watcher {
         let at = match (self.codex_stops.get(&t.id), store.continues.get(&t.id)) {
             (Some(s), _) if s.text == text => s.at,
             (_, Some(c)) if c.text == text => c.stop_at,
-            _ => now,
+            _ if rules::parse_reset(&text, now, &rules::system_offset).is_some() => now,
+            _ => {
+                let logged = self.scans.get(&t.id);
+                let last = logged.map_or(0, |s| s.last_at.max(s.last_prompt_at));
+                plan::first_seen(last.max(t.last_prompt_at), now)
+            }
         };
         let stop = Stop { at, text };
         self.codex_stops.insert(t.id.clone(), stop.clone());

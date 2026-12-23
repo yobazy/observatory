@@ -62,6 +62,10 @@ pub struct Continue {
     pub why: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent_at: Option<i64>,
+    /// When the plan was first read after the stop with nothing full: a
+    /// window that fills later isn't what stopped the thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty_at: Option<i64>,
 }
 
 fn yes() -> bool {

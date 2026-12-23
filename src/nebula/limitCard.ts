@@ -63,10 +63,10 @@ export function when(ms: number, now: number): string {
 }
 
 /** The card's line: "Limit reached. Resets at 3:00 PM", "Limit reached.
- *  Resets Mon 3:00 PM", "Limit reached." when nobody knows (saying so while
- *  the machine is `looking`), and "The limit has reset." once it has. */
-export function limitTitle(resetAt: number | null, now: number, looking = false): string {
-  if (resetAt === null) return looking ? "Limit reached. Reset time not known yet." : "Limit reached.";
+ *  Resets Mon 3:00 PM", "Limit reached." when nobody knows (saying so when
+ *  the machine doesn't either), and "The limit has reset." once it has. */
+export function limitTitle(resetAt: number | null, now: number, unknown = false): string {
+  if (resetAt === null) return unknown ? "Limit reached. Reset time not known." : "Limit reached.";
   return resetAt <= now ? "The limit has reset." : `Limit reached. Resets ${when(resetAt, now)}`;
 }
 

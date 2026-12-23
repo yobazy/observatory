@@ -144,7 +144,7 @@ function LimitCard({ agent, stop, onScreen, queue, turnEndedAt }: { agent: Agent
             </button>
           </>
         ) : canStop(auto) ? (
-          <button className="link-btn" onClick={() => void setThreadHealth(agent.id, { noContinue: true })} title="It continues by itself once the plan says when the limit resets. Leave it stopped instead">
+          <button className="link-btn" onClick={() => void setThreadHealth(agent.id, { noContinue: true })} title="Leave this thread stopped even if the plan says when the limit resets">
             Don't
           </button>
         ) : canResume(auto) ? (
