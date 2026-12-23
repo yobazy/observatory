@@ -67,10 +67,15 @@ export function matches(text: string, words: string[]): boolean {
 
 const HIDE = "data-search-hidden";
 
-/** Text under `el` as you'd read it: without the word on a hint's More. */
+/** What search doesn't read in a row: the word on a hint's More, and a live
+ *  reading that isn't about the setting ("Memory 6 GB free" under a
+ *  machine's name, which "run free" would find). */
+const UNREAD = ".setting-more-btn, [data-search-skip]";
+
+/** Text under `el` as you'd read it. */
 function textOf(el: Element): string {
   let out = el.textContent ?? "";
-  for (const b of el.querySelectorAll(".setting-more-btn")) out = out.replace(b.textContent ?? "", "");
+  for (const b of el.querySelectorAll(UNREAD)) out = out.replace(b.textContent ?? "", "");
   return out;
 }
 
@@ -116,7 +121,7 @@ export function markWords(root: HTMLElement, words: string[]) {
   for (const spot of spots) {
     const walk = document.createTreeWalker(spot, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      if (n.parentElement?.classList.contains("setting-more-btn")) continue;
+      if (n.parentElement?.closest(UNREAD)) continue;
       const text = (n.textContent ?? "").toLowerCase();
       for (const w of words) {
         for (let at = text.indexOf(w); at >= 0; at = text.indexOf(w, at + w.length)) {

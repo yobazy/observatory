@@ -19,6 +19,7 @@ import { fitTables } from "../../nebula/tablecols";
 import { openFileAt } from "../../nebula/preview";
 import { openLink as openWebLink } from "../../nebula/browser";
 import { enlargeIn } from "./Enlarged";
+import { strangerHtml } from "./strangerHtml";
 import { textCache } from "../../nebula/textCache";
 
 // A line break in a reply is one on screen too, so lines written one under
@@ -42,6 +43,8 @@ export const toHtml = (md: string, inline = false) => (inline ? inlineHtml : blo
  *  from, its checkout, and any PR of its project, for the repo's address. */
 export const Where = createContext<{
   from: string;
+  /** The thread and its conversation: what's kept per message goes by it. */
+  thread?: string;
   root: string;
   prUrl: string | null;
   turnEndedAt: number | null;
@@ -136,7 +139,7 @@ async function runIn(agentId: string, command: string, turnEndedAt: number | nul
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/markdown/code/NativeChatCodeBlock.tsx,
  *  src/renderer/src/components/native-chat/markdown/code/NativeChatHtmlPreview.tsx */
-function codeHeader(pre: HTMLElement, lang: string, body: string, acts: HTMLElement): HTMLElement {
+function codeHeader(pre: HTMLElement, lang: string, body: string, acts: HTMLElement, stranger: boolean): HTMLElement {
   const box = document.createElement("div");
   box.className = "rd-codeblock";
   const head = document.createElement("div");
@@ -151,7 +154,8 @@ function codeHeader(pre: HTMLElement, lang: string, body: string, acts: HTMLElem
     };
     return b;
   };
-  if (isHtmlBlock(lang)) {
+  // No Preview of a stranger's HTML: a link in it would open its page in there.
+  if (isHtmlBlock(lang) && !stranger) {
     let frame: HTMLIFrameElement | null = null;
     const views = document.createElement("span");
     views.className = "rd-code-views";
@@ -201,8 +205,9 @@ function codeHeader(pre: HTMLElement, lang: string, body: string, acts: HTMLElem
   return box;
 }
 
-export const Md = memo(function Md({ text, className = "" }: { text: string; className?: string }) {
-  const html = useMemo(() => toHtml(text), [text]);
+/** `stranger`: written by someone else, so nothing in it loads by itself (strangerHtml.ts). */
+export const Md = memo(function Md({ text, className = "", stranger = false }: { text: string; className?: string; stranger?: boolean }) {
+  const html = useMemo(() => (stranger ? strangerHtml(text) : toHtml(text)), [text, stranger]);
   const el = useRef<HTMLDivElement>(null);
   const where = useContext(Where);
   // Read when Run is pressed: it changes long after a block's buttons are made.
@@ -262,7 +267,7 @@ export const Md = memo(function Md({ text, className = "" }: { text: string; cla
         continue;
       }
       pre.classList.remove("is-command");
-      const box = codeHeader(pre, lang, body, acts);
+      const box = codeHeader(pre, lang, body, acts, stranger);
       wrapped.push({ box, pre });
     }
     return () => {
@@ -274,7 +279,7 @@ export const Md = memo(function Md({ text, className = "" }: { text: string; cla
       el.current?.querySelectorAll("pre.is-command, pre.is-wrapped").forEach((p) => p.classList.remove("is-command", "is-wrapped"));
       el.current?.querySelectorAll("pre[hidden]").forEach((p) => p.removeAttribute("hidden"));
     };
-  }, [html, where.from, where.run]);
+  }, [html, where.from, where.run, stranger]);
   // A table scrolls sideways when it's wide, and its columns drag to resize.
   useEffect(() => (el.current ? fitTables(el.current) : undefined), [html]);
   // A code span or a link that names a file on disk opens it, at the line
@@ -288,8 +293,9 @@ export const Md = memo(function Md({ text, className = "" }: { text: string; cla
       const t = c.closest("pre, a") ? null : fileTarget(c.textContent ?? "");
       if (!t) continue;
       // A long path wraps between its folders, not inside a name, and keeps
-      // its file name whole; copying it still copies all of it.
-      breakPath(c);
+      // its file name whole; copying it still copies all of it. In a table
+      // a shorter one does too, so its column gives the others room.
+      breakPath(c, c.closest("td") ? 16 : 32);
       markTarget(c, t);
     }
     for (const a of root.querySelectorAll<HTMLAnchorElement>("a[href]")) {

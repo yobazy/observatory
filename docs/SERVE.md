@@ -276,7 +276,18 @@ The reply box has a + for photos and videos from the device. Each one goes up to
 (same-origin only, up to 1 GB), is saved under `/tmp/observatory-uploads/`, and its path goes in the
 reply, as a file dropped on the Mac app's Read view does. Pictures and videos in replies load from
 `/preview/<path>`, which serves only what the page opened for preview, as `preview://` does in the
-Mac app.
+Mac app. A file has its name only once it's whole: until then it's a `.part`, removed when the
+upload is cut off or sends nothing for ten minutes. The server's log says how fast each file over 1 MB came, by its kind.
+
+The iPhone app may send a message before its files are up. It hands the message over (`hold_message`,
+naming them by the `id` each goes up under), and this server types it into the thread once they're
+all here (`serve/held.rs`, `serve/held_watch.rs`): a thread at rest only at an empty input box, one
+that's working at once (its CLI queues it), a lead at the end of its turn, and never one that's
+asking you something. A thread asleep is woken for it. It's never typed twice: a message is
+written down as going in before a key goes, and a restart that catches one there says it failed. One
+whose files haven't come in a day, or whose thread has had something typed in its box for ten minutes,
+goes back to the phone as Not sent. They're kept 8 days in `~/.config/observatory/held/`
+(`OBSERVATORY_HELD_DIR` moves it), readable only by you.
 
 On a phone-width page the app opens on a home with a tab bar (S51): Threads (the list, with New
 task floating over it), Waiting (only the threads waiting on you, across projects, newest first,
@@ -333,7 +344,7 @@ and the commands answer "… is not available on the web."
 
 Not yet (later stories):
 
-- The app's brain (check-ins, auto close, leads, the triage and tagging passes, reviews, push after
+- The app's brain (check-ins, auto close, leads, the triage and tagging passes, push after
   a turn, dispatch's queue) doesn't run in the web app; the Mac app keeps running it against its
   own daemon. S43 moves it onto the hub.
 - Queues, tags, active marks, decisions and lead cards are kept per device. S42 moves them onto the
@@ -377,7 +388,7 @@ A paired app registers its APNs device token with `POST /push/apns` and
 `{"deviceToken": "<hex>", "sandbox": true}` (`sandbox` for a development build; left out,
 `--apns-sandbox` decides). `DELETE /push/apns` forgets it; `POST /push/apns/test` buzzes it. Each
 note the Web Push rules send (waiting on you, finished, stopped with an error) goes to those
-devices too: title and body, the waiting count as the badge, grouped by project (`thread-id`), the
+devices too: title and body, the icon's number as the badge (below), grouped by project (`thread-id`), the
 category `THREAD_NEEDS_YOU` on "waiting on you" for the app's buttons, and `thread`, `link`
 (`/?thread=<id>`) and `machine` beside `aps`. A token Apple says is gone (410, or 400
 BadDeviceToken) is dropped; the device stays paired.
@@ -402,6 +413,30 @@ observatory serve --apns-key ~/.config/observatory/AuthKey_ABC123DEFG.p8 \
 It says "Apple notifications on, for <topic>" when it starts. The server signs an ES256 token
 with the key and reuses it for 50 minutes. The pushes go out over HTTP/2 through `curl` (macOS's
 and Ubuntu's both have it), with the token handed over on curl's stdin, not its command line.
+
+### The number on the icon
+
+It's what the app's Decisions tab counts, and the serve keeps it right with the app closed
+(`src-tauri/src/serve/icon/`). The rule is the phone's own (`src/nebula/iconCount.ts`), bundled by
+`npm run build` into `dist-leads/icon.mjs`, carried in the binary, written to `icon-rule.mjs` beside
+`desktop.json` and run with `node` from your login PATH (Node.js 20 or later) for each count, which
+takes about a tenth of a second. It runs only when a thread, a reply it goes by or what's put away has
+changed, or a card is due to go under Older.
+
+- **Sent** with each note, and on its own when it changes without one: a push with only `aps.badge`,
+  at priority 5, which iOS shows with no banner and no sound, in the quiet hours too. With the app
+  open the icon is the app's, and nothing is sent on its own.
+- **Put away**: `decisions_put_away {keys, back}` and `decisions_away`, kept for each thread's machine
+  in `decisions-away-<daemon>.json` in the installed app's config folder, whichever app did it. Sockets
+  hear a change as `observatory://decisions-away`.
+- **Several machines**: a serve knows its own threads. The app tells each, as it changes, what its icon
+  shows and what the others have (`POST /push/apns/badge {shown, elsewhere}`, kept in
+  `icon-phones.json`), which is added until the app next opens. What's answered on another machine
+  meanwhile isn't known here.
+- **Without Node.js or a build with the rule** it counts prompts only, says so in the log, and changes
+  only with a note.
+
+Web Push's `waiting` is still the threads on a prompt, as the web app's own badge.
 
 ## The iPhone app's updates (S72)
 
@@ -491,6 +526,70 @@ The OS lets go of the lock when its process ends, so the other takes over on its
 switches, each thread's opt-outs and what was done are in `session-health-<daemon>.json` beside
 `desktop.json`. In the sandbox, `OBSERVATORY_HEALTH_SKEW_S` runs idle compaction's clock ahead (a reply
 just logged reads as an hour old); never set it otherwise.
+
+## Acting for project leads (S165)
+
+A project lead's action lines (START, NUDGE, REPLY, ARCHIVE, REMOVE, MERGE) are carried out by the
+serve on the lead's own machine, and its events typed to it, with no app open
+(`src-tauri/src/lead_hand/`). The rules are the desktop app's: `npm run build` bundles them
+(`src/headless/`, `scripts/build-leads.mjs`) into `dist-leads/leads.mjs`, which the Rust build puts in
+the binary. The serve writes them to `leads-<daemon>/rules.mjs` in the installed app's config folder,
+runs them with `node` from your login PATH (Node.js 20 or later), and answers what they ask over
+standard input and output. They end with the serve, and are started again if they end or stop
+answering, waiting longer each time up to a limit.
+
+- **Who acts** is the holder in the lead's record (`leads-<daemon>/<lead>.json`): one copy at a time,
+  let go within 45 s of its last sign of life. Apps ask `lead_hand_state` and leave the lead alone
+  while the serve says it acts for it. `<lead>-acts.json` beside it has what the limits count.
+- **What it goes by**: the desktop apps tell it their leads' project cards and the prefs a lead's work
+  goes by (`lead_hand_note`), kept in `leadhand-<daemon>.json` with the switch. It acts for no lead
+  it hasn't been told of, so open the desktop app once after the first update.
+- **Two serves on one daemon**: the holder of `leadhand-<daemon>.lock` runs the rules.
+- **When it can't** (`leadhand-<daemon>.going` says why: no Node.js, a build without the rules, no
+  nebula) an open app acts instead, and the desk says when nothing does.
+- **It counts what's on its machine.** A daily budget or a limit on threads across machines is held to
+  by this machine's own spending and threads. The top lead, a RELEASE, and a REPORT to a lead on
+  another machine wait for an app.
+
+A build without `npm run build` first has no rules in it, and says so.
+
+### The check before done, where the thread runs
+
+Check before done (docs/FEATURES.md) runs a thread's checks and its read-only reviewer on the machine
+the thread runs on, in its checkout there: an app asks that machine's serve (`review_state`,
+`run_checks`, `review_task`), and with every app closed the serve's own rules do it for the threads in
+its leads' projects.
+
+- **Once per finished turn.** Each thread has a record on its machine (`reviews-<daemon>/<thread>.json`).
+  A copy claims the thread there before it checks, and says every 15 s that it's still at it; while a
+  check or the reviewer runs, the serve running it says so too, so an app that asked and then slept
+  isn't taken for gone. A copy quiet for a minute has stopped, and another that saw the turn end takes
+  the thread. A turn that ended before a settled claim was taken is never checked again. The serve
+  refuses `run_checks` and `review_task` for a copy that doesn't hold the claim, so an app from before
+  this runs nothing there. A check whose record can't be read or written isn't run, and the app's
+  row says so ("Couldn't check: its record on the thread's machine …").
+- **By your settings.** An app says whether Check before done is on and which Review command you set
+  (of several apps, the one that changed it last; before any did, on if one has it on);
+  the project's checks, its switch and its care level come from its card. The serve by itself goes by
+  what the apps last told it. Check before done is on for it only once an app has said so: its own
+  machine's settings file, or an app from before this that says nothing of it, doesn't turn it on.
+  It checks only in projects it has a card for: its leads', and one
+  whose lead is gone while tasks still wait to start. It starts nothing while its switch in
+  Settings › Machines is off (a check under way is finished first).
+- **An open app goes first.** The serve's own rules wait 20 s longer after a turn ends (80 s where
+  the app triages first), since an app knows more: it drafts checks for a card that has none, and its
+  triage pass tells a turn that ended on a question. A turn an app found waiting on you is settled
+  for every copy. An app busy with another thread's check for longer than that
+  wait is overtaken, and with no app open a turn that ended on a question is checked.
+- **What the serve runs by itself** are the checks on the card as an app saved them. An app may have
+  drafted those from the repo's `CLAUDE.md` or `package.json` when the project was added, so read a
+  card's checks before leaving its project to a lead. The serve drafts none itself: nothing it reads
+  in a thread's checkout becomes a command, and a card without checks is left to an app. It still
+  checks a thread that a draft or a queued message of yours waits for in an app, but types no
+  follow-up into it: the row says the failures couldn't be sent.
+- **One at a time in a checkout.** A machine runs one check or reviewer in a checkout at a time, for
+  whichever threads and copies ask.
+- **What it found** is in the record, and every copy that can reach the machine shows it.
 
 ## The assistant (S97)
 

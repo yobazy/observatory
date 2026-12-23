@@ -44,7 +44,7 @@ export function FieldChips({
       <span className="rice-field-name" title={FIELD_ASKS[field]}>
         {FIELD_LABEL[field]}
       </span>
-      {SCALES[field].map((s, n) => {
+      {SCALES[field].map((s) => {
         const on = s.value === value;
         const tip = `${FIELD_LABEL[field]} ${s.chip}: ${s.words}. ${FIELD_ASKS[field]}${on && soft ? ` (${softWhy ?? "suggested"}; click to keep it)` : on ? " (click to clear)" : ""}`;
         return (
@@ -54,10 +54,15 @@ export function FieldChips({
             role="radio"
             aria-checked={on}
             className={`rice-chip${on ? " is-on" : ""}${on && soft ? " is-soft" : ""}`}
-            title={keyHint ? `${tip} · ${n + 1}` : tip}
+            title={tip}
             onClick={() => onPick(on && !soft ? undefined : s.value)}
           >
             {s.chip}
+            {keyHint && s.key !== s.chip && (
+              <kbd className="rice-key" aria-hidden>
+                {s.key}
+              </kbd>
+            )}
           </button>
         );
       })}
@@ -106,46 +111,6 @@ export function ScoreChip({ score, quadrant, big }: { score: Score; quadrant?: Q
     >
       {round1(score.score)}
     </span>
-  );
-}
-
-/** The score worked out, one factor to a box: Reach × Impact × Confidence
- *  ÷ Effort × the deadline's push = the score, each step's words on hover.
- *  Dashed boxes aren't yours yet. */
-export function Breakdown({ score, soft }: { score: Score; soft: Partial<Record<Field, string>> }) {
-  const box = (key: string, label: string, chip: string, words: string, dashed?: string) => (
-    <span key={key} className={`rice-factor${dashed ? " is-soft" : ""}`} title={dashed ? `${words} (${dashed})` : words}>
-      <span className="rice-factor-label">{label}</span>
-      <b>{chip}</b>
-    </span>
-  );
-  const step = (f: Field, v: number) => stepOf(f, v) ?? { chip: String(v), words: "" };
-  const parts = (["reach", "impact", "confidence", "effort"] as const).map((f) => {
-    const s = step(f, score[f]);
-    const left = f === "effort" && score.remaining;
-    return box(f, left ? "Effort left" : FIELD_LABEL[f], s.chip, left ? `${s.words}. ${REMAINING_WHY}` : `${s.words}. ${FIELD_ASKS[f]}`, soft[f]);
-  });
-  return (
-    <div className="rice-breakdown" aria-label={breakdown(score)}>
-      {parts[0]}
-      <i>×</i>
-      {parts[1]}
-      <i>×</i>
-      {parts[2]}
-      <i>÷</i>
-      {parts[3]}
-      {score.time.why && (
-        <>
-          <i>×</i>
-          {box("time", score.time.why === "overdue" ? "Overdue" : "Due soon", String(score.time.factor), score.time.why === "overdue" ? "past its deadline" : "deadline near")}
-        </>
-      )}
-      <i>=</i>
-      <span className="rice-factor is-total" title={`Value ${round1(score.value)} (reach × impact × confidence) for ${stepOf("effort", score.effort)?.words ?? score.effort} of your time${score.remaining ? " still to give" : ""}`}>
-        <span className="rice-factor-label">Score</span>
-        <b>{round1(score.score)}</b>
-      </span>
-    </div>
   );
 }
 

@@ -6,12 +6,18 @@
 import { useEffect } from "react";
 import { createAgent, defaultKind, followUp } from "./actions";
 import { readSettings, request } from "./client";
+import { settingsThere } from "./harnesses";
+import { invokeOn } from "./hubs";
+import { machineOf } from "./remote";
 import { allCards, cardFor, homeCard, saveCard } from "./cards";
 import { workBase } from "./startFrom";
 import { takenBranches } from "./fanout";
 import { newWorktree } from "./worktrees";
 import { enqueue, isIdle } from "./queue";
 import { askLineNow } from "./leadRunner";
+import { cancellingStart, mayLaunch } from "./leadStarts";
+import { becameThreads } from "./ideaList";
+import { markStarted, setDone } from "./ideas";
 import { loadPrefs, type DesktopPrefs } from "./theme";
 import { flash, getState, subscribe } from "./store";
 import { decideSummary } from "./board";
@@ -19,6 +25,8 @@ import { notify } from "./notify";
 import { play } from "./delight";
 import {
   allBatches,
+  dismissBatch,
+  undismissBatch,
   batchCounts,
   homeSignature,
   launchTask,
@@ -47,6 +55,14 @@ const READ_MS = 10_000;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const clip = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/** The settings a task in `worktree` starts with: an agent that's on only on
+ *  its machine takes that machine's model and effort, as in New task. */
+async function settingsFor(worktree: string, here: Record<string, unknown>) {
+  const machine = machineOf(getState(), worktree);
+  if (!machine) return here;
+  return settingsThere(here, await invokeOn<Record<string, unknown>>(machine, "read_settings").catch(() => null));
+}
+
 async function deps(batchId: string, taskId: string): Promise<LaunchDeps> {
   const settings = await readSettings().catch(() => ({}) as Record<string, unknown>);
   const base = settings.worktree_base_branch;
@@ -64,8 +80,8 @@ async function deps(batchId: string, taskId: string): Promise<LaunchDeps> {
     unarchive: async (id) => {
       await request("UnarchiveAgent", { id });
     },
-    createAgent: (worktree, prompt, kind, origin, launch) =>
-      createAgent({ worktree, kind: kind ?? defaultKind(settings), settings, prompt, select: false, origin, launch }),
+    createAgent: async (worktree, prompt, kind, origin, launch) =>
+      createAgent({ worktree, kind: kind ?? defaultKind(settings), settings: await settingsFor(worktree, settings), prompt, select: false, origin, launch }),
     createWorktree: async (project, branch) => {
       reserved.add(`${project}/${branch}`);
       // The project's base, else Settings', else origin's default (startFrom.ts).
@@ -112,12 +128,17 @@ function settle(batchId: string, t: BatchTask, outcome: Outcome) {
 }
 
 async function launch(batchId: string, t: BatchTask) {
+  if (cancellingStart(t.id)) return;
   // Saved before anything goes out: the next tick, or the next launch of
   // the app, sees it taken.
   updateTask(batchId, t.id, { state: "launching", launchingAt: Date.now(), note: undefined });
   inflight.add(t.id);
   let outcome: Outcome;
   try {
+    // One a lead asked for may be another copy's to start by now.
+    const mine = await mayLaunch(t, batchId).catch(() => null);
+    if (mine === false) return;
+    if (mine === null) return updateTask(batchId, t.id, { state: "pending", launchingAt: undefined });
     outcome = await launchTask(t, await deps(batchId, t.id));
   } catch (e) {
     outcome = { state: "failed", note: errText(e) };
@@ -147,9 +168,20 @@ function summarize(now: number) {
   }
 }
 
+/** Ideas sent to Dispatch say which thread they became. Read off the board each
+ *  pass, so a launch found again after a quit counts too. */
+function linkIdeas() {
+  const tasks = allBatches().flatMap((b) => b.tasks.filter((t) => t.ideaId || t.ideaIds?.length).map((t) => ({ ...t, batchId: b.id, dismissed: b.dismissed })));
+  for (const { task, idea, as } of becameThreads(tasks, getState().prefs.ideas ?? [])) {
+    // One that failed or was blocked keeps its ideas, for when it's retried after all.
+    updateTask(task.batchId, task.id, task.ideasBack || (task.state !== "cancelled" && task.state !== "launched") ? { ideasBack: !task.ideasBack } : { ideaId: undefined, ideaIds: undefined });
+    if (as) void (as === "open" ? setDone([idea], false) : markStarted([idea], as));
+  }
+}
+
 /** One pass: settle launches cut short, retry what Home blocked, start
- *  what the caps and budgets have room for, and report batches that have
- *  settled. */
+ *  what the caps and budgets have room for, link ideas to their threads, and
+ *  report batches that have settled. */
 function tick() {
   const s = getState();
   if (!s.loaded || s.link.state !== "connected" || !prefsLoaded) return;
@@ -164,7 +196,7 @@ function tick() {
         const patch = reconcile(t, s.agents, claimed, now);
         if (patch?.agentId) claimed.add(patch.agentId);
         if (patch) updateTask(b.id, t.id, patch);
-      } else if (shouldRetry(t, sig, now)) {
+      } else if (shouldRetry(t, sig, now, b.dismissed)) {
         updateTask(b.id, t.id, { state: "pending", note: undefined });
       }
     }
@@ -181,6 +213,7 @@ function tick() {
     const next = launchPick(all.map((x) => x.t), s.agents, limits, holds(s, cards), now);
     for (const t of next) void launch(pending.find((x) => x.t === t)!.batchId, t);
   }
+  linkIdeas();
   summarize(now);
 }
 
@@ -222,4 +255,16 @@ export function useBatchRunner() {
 /** Start launching right away, e.g. just after Dispatch was pressed. */
 export function kickBatches() {
   setTimeout(tick, 0);
+}
+
+/** Take batches off the board, their unstarted ideas back to start at once
+ *  rather than at the next sweep; and Undo. */
+export function takeOffBoard(ids: string[]) {
+  ids.forEach(dismissBatch);
+  kickBatches();
+}
+
+export function putBackOnBoard(ids: string[]) {
+  ids.forEach(undismissBatch);
+  kickBatches();
 }

@@ -1,0 +1,391 @@
+/* The top lead's and the assistant's chat (LeadTalk.tsx), over the .chat
+   rules it shares with a project lead's desk. One column, so a line stays
+   short enough to read in a wide window. */
+.talk {
+  --talk-side: max(22px, calc((100% - 860px) / 2));
+}
+.talk .chat-log {
+  position: relative;
+  padding-inline: var(--talk-side);
+}
+.talk .chat-say.is-pet {
+  max-width: min(88%, 720px);
+}
+.talk .chat-say.is-me {
+  max-width: min(76%, 600px);
+}
+.talk .chat-say:has(> .rd-card) {
+  max-width: 100%;
+}
+.talk .chat-event {
+  max-width: min(80%, 620px);
+}
+
+/* Its prompt starts where its replies do. */
+.talk .chat-prompt {
+  align-self: flex-start;
+  margin-left: 40px;
+}
+
+/* When something was said: beside it, while the pointer is on it. */
+.chat-at {
+  flex: none;
+  align-self: center;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity var(--t-micro) var(--ease-smooth);
+}
+.chat-say:hover > .chat-at {
+  opacity: 1;
+}
+
+/* Another thread's question, with what it was told folded in. */
+.chat-asked {
+  align-self: center;
+  max-width: min(80%, 620px);
+}
+.chat-asked > summary {
+  max-width: none;
+  overflow: hidden;
+  cursor: pointer;
+  list-style: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-asked > summary::-webkit-details-marker {
+  display: none;
+}
+.chat-asked > summary::after {
+  content: " ›";
+}
+.chat-asked[open] > summary {
+  white-space: normal;
+}
+.chat-asked[open] > summary::after {
+  content: "";
+}
+.chat-asked > summary:hover {
+  color: var(--text);
+}
+.chat-asked > .chat-md {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* A task the assistant started. */
+.chat-thread.is-still {
+  cursor: default;
+}
+.chat-task-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-running);
+}
+.chat-task-dot.is-done {
+  background: var(--st-done);
+}
+.chat-task-dot.is-bad {
+  background: var(--st-error);
+}
+.chat-task-dot.is-quiet {
+  background: var(--faint);
+}
+
+/* What you sent that waits its turn. */
+.talk .chat-say.is-queued {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.talk .is-queued .chat-bubble {
+  border: 1px dashed color-mix(in oklab, var(--text) 26%, transparent);
+  background: none;
+}
+.talk-queued {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.talk-queued .link-btn {
+  font-size: inherit;
+}
+.talk-typing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.talk-start {
+  max-width: 440px;
+  text-align: center;
+}
+.talk-starters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.talk-latest-at {
+  position: sticky;
+  bottom: -10px;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  justify-content: center;
+  height: 0;
+}
+
+/* The foot: what still waits on you, then the box. */
+.talk-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px var(--talk-side) 16px;
+}
+.talk-foot > .rd-open,
+.talk-foot > .rd-offline {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+.talk-above {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--st-waiting) 9%, var(--term));
+  color: var(--st-waiting);
+  font: 600 12.5px var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.talk-above span {
+  color: var(--muted);
+  font-weight: 500;
+}
+.talk-above:hover span {
+  color: var(--text);
+}
+.talk .chat-compose {
+  position: relative;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  padding: 0;
+  border-top: 0;
+}
+.talk .chat-compose textarea {
+  flex: 1 1 280px;
+  min-width: 0;
+  min-height: 42px;
+  max-height: 200px;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+  color: var(--text);
+  font: 14px/1.45 var(--ui);
+  resize: none;
+  field-sizing: content;
+  transition: border-color var(--t-micro) var(--ease-smooth);
+}
+.talk .chat-compose textarea:focus {
+  outline: none;
+  border-color: color-mix(in oklab, var(--t) 60%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--t) 14%, transparent);
+}
+.talk .chat-compose .rd-picker {
+  right: 0;
+  left: 0;
+}
+.talk .chat-send,
+.talk .rd-stop {
+  position: static;
+  height: 42px;
+  border-radius: 14px;
+  transform: none;
+}
+.talk .rd-stop {
+  width: 42px;
+}
+.talk .chat-send:disabled {
+  background: var(--raised);
+  color: var(--faint);
+}
+.talk-carries {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 720px) {
+  .talk {
+    --talk-side: 14px;
+  }
+}
+.talk-down {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  color: var(--st-waiting);
+  font-size: 12.5px;
+}
+.talk .rd-open .rd-opt.is-on {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+}
+.talk .rd-open .rd-opt.is-on :is(b, span) {
+  color: inherit;
+}
+.talk-down:has(.btn) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+/* Every decision answered: it's part of the talk again, and asks for nothing. */
+.is-settled .rd-needs {
+  border-color: transparent;
+  background: none;
+}
+.is-settled .rd-needs h4,
+.is-settled .rd-chip.is-wait.is-asks,
+/* "Two choices are yours", once one is made. */
+.is-part .rd-chip.is-wait.is-asks {
+  display: none;
+}
+/* What the app says goes under the head: at the foot it covers the box, or the newest reply. */
+.app:has(.talk-foot) .notices {
+  top: 48px;
+  bottom: auto;
+}
+/* One width, so the box doesn't move as Stop and Send change places. */
+.talk .chat-compose > :is(.chat-send, .rd-stop) {
+  box-sizing: border-box;
+  min-width: 68px;
+}
+.chat-stopped {
+  color: var(--st-waiting);
+  font-weight: 500;
+}
+.chat-row .chat-row-sub {
+  color: color-mix(in srgb, var(--text) 64%, transparent);
+}
+/* Stopped, or its machine can't be reached: asleep, and it says so in red. */
+.chat-row.is-down:not(:hover, .is-on) {
+  background: transparent;
+}
+.chat-row.is-down .avatar {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.chat-row.is-down .chat-row-name {
+  color: var(--muted);
+}
+.chat-row.is-down .chat-row-sub {
+  color: var(--st-waiting);
+}
+.talk .rd-opt.rd-decline:not(.is-on),
+.talk .rd-pick-key {
+  color: color-mix(in srgb, var(--text) 66%, transparent);
+}
+.talk .rd-change {
+  justify-self: start;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.talk .rd-pick.is-sent .rd-pick-detail {
+  color: var(--muted);
+  opacity: 1;
+}
+.rd-was {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.chat-back {
+  align-self: flex-start;
+  margin: 6px 0 0 40px;
+  font-size: 12px;
+}
+/* Ink enough for small words by day. */
+:root[data-mode="light"] .talk .rd-needs h4 {
+  color: color-mix(in srgb, var(--st-waiting) 82%, var(--text));
+}
+/* A low window: what an option does follows its name, so the question stays in view. */
+@media (max-height: 760px) {
+  .talk .rd-open[open] {
+    max-height: 27vh;
+  }
+  .talk .rd-pick-text {
+    display: flex;
+    column-gap: 10px;
+    align-items: baseline;
+  }
+  .talk .rd-pick-label {
+    flex: 0 0 auto;
+    max-width: 55%;
+  }
+  .talk .rd-needs .rd-pick {
+    padding-block: 6px;
+  }
+  .talk .rd-needs {
+    gap: 10px;
+    padding-block: 10px 12px;
+  }
+}
+.chat-back.is-quiet {
+  color: var(--muted);
+}
+/* Answered: the question and your answer, until you press Change. */
+.talk .rd-picks:not(.is-pictured):has(> .rd-pick.is-on.is-sent) > .rd-pick:not(.is-on) {
+  display: none;
+}
+/* Answered is quiet: the lead's colour is for what waits on you. */
+.talk .rd-pick.is-on.is-sent {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.talk .rd-pick.is-on.is-sent .rd-pick-mark {
+  --accent: var(--muted);
+  border-color: var(--muted);
+}
+/* Send is right below, and sends the picks. */
+.talk .rd-confirm-row {
+  display: none;
+}
+.talk .link-btn:not(:hover) {
+  color: color-mix(in srgb, var(--text) 68%, transparent);
+}
+/* And short: your answer on a line, its Change at the end of it. */
+.talk .rd-q:has(.rd-pick.is-sent) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.talk .rd-q:has(.rd-pick.is-sent) > :not(.rd-picks, .rd-change) {
+  grid-column: 1 / -1;
+}
+.talk .rd-q:has(.rd-pick.is-sent) > .rd-change {
+  margin: 0 4px;
+}
+.talk .rd-pick.is-on.is-sent {
+  padding-block: 6px;
+}
+.talk .rd-pick.is-on.is-sent .rd-pick-detail {
+  display: none;
+}

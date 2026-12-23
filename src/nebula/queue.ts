@@ -383,7 +383,8 @@ async function sendNext(agentId: string) {
   write(agentId, rest);
   try {
     await type(now, item.text, false);
-    flash(`Sent the queued prompt to ${now.name}`);
+    // Its chat shows it go.
+    if (!getState().selectedSession || (getState().selectedSession as { Agent?: string }).Agent !== agentId || getState().view !== "sessions") flash(`Sent the queued prompt to ${now.name}`);
   } catch (e) {
     sentAt.delete(item.id);
     write(agentId, [item, ...(getState().queue[agentId] ?? [])]);

@@ -15,6 +15,7 @@ import { LeadAvatar } from "./LeadAvatar";
 import { LevelPicker, ModelPicker, PetPicker } from "./LeadCard";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { ContextMenu } from "./Menu";
+import { isAssistant } from "../nebula/assistant";
 import { Group, More, Setting } from "./SettingsKit";
 
 /** Every project's lead, one row each: its face, whether it runs, its
@@ -23,7 +24,9 @@ import { Group, More, Setting } from "./SettingsKit";
 function ProjectLeadsList() {
   const cards = useCards();
   const { projects, agents, machineOf } = useAppState();
-  const all = Object.values(projects).sort((a, b) => a.name.localeCompare(b.name));
+  const all = Object.values(projects)
+    .filter((p) => !isAssistant(p))
+    .sort((a, b) => a.name.localeCompare(b.name));
   const rows = all.flatMap((p) => {
     const lead = cards[p.id]?.lead;
     return lead ? [{ id: p.id, name: p.name, lead }] : [];
@@ -131,7 +134,7 @@ export function LeadsSettings() {
     if (!folder.trim()) return flash("Pick the folder the top lead runs in.");
     setBusy(true);
     startTopLead({ path: folder.trim(), model, notes: notes.trim() || TOP_NOTES })
-      .then(() => flash(`Started the top lead as ${TOP_LEAD_NAME}`))
+      .then(() => flash("Started the top lead"))
       .catch((e) => flash(`Couldn't start the top lead: ${errText(e)}`, 6000))
       .finally(() => setBusy(false));
   };
@@ -219,7 +222,7 @@ export function LeadsSettings() {
                 className="link-btn"
                 onClick={() => openLeadChat(agent.id)}
               >
-                Open its desk
+                Open its chat
               </button>
             )}
             <button
@@ -263,8 +266,10 @@ export function LeadsSettings() {
           <div className="setting-text">
             <span className="setting-label">Answers</span>
             <span className="setting-hint">
-              {counts ? `${countsText(counts)}.` : "Couldn't read the answers log."} Every lead writes one line per answer to{" "}
-              <code>answers.log</code> beside its notes.
+              {counts ? `${countsText(counts)}.` : "Couldn't read the answers log."}{" "}
+              <More>
+                Every lead writes one line per answer to <code>answers.log</code> beside its notes.
+              </More>
             </span>
           </div>
           <button
@@ -278,8 +283,10 @@ export function LeadsSettings() {
           <div className="setting-text">
             <span className="setting-label">Ask a lead first</span>
             <span className="setting-hint">
-              Dispatch's tasks and Start task get this line when a lead is running. For threads you start yourself, put it in a
-              project's <code>CLAUDE.md</code>, with the project's name.
+              Dispatch&apos;s tasks and Start task get this line when a lead is running.{" "}
+              <More>
+                For threads you start yourself, put it in a project&apos;s <code>CLAUDE.md</code>, with the project&apos;s name.
+              </More>
             </span>
           </div>
           <pre className="handoff-text">{ASK_LINE_TEMPLATE}</pre>

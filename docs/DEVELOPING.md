@@ -31,7 +31,9 @@ It's an app of its own (`src-tauri/tauri.dev.conf.json`): its own name, bundle i
 warm-tinted icon, so macOS keeps its window state, storage and notifications apart from the
 released app's. It's built with the `dev-channel` feature, which puts it on the dev side of
 `app_dirs::DEV` with `npm run tauri dev`: its own prefs, moments, hooks and guard folder. It never
-updates itself from releases. It talks to your real daemon.
+updates itself from releases. It talks to your real daemon. Where its window was left is in the
+`window.json` beside those prefs (`window_place.rs`); Live's is `window-live.json`, and a sandbox's is
+in its own folder.
 
 To make it your main app, quit both and run `scripts/dev-app.sh import`. It copies the released
 app's `app_dirs` (prefs, moments, paired phones) from `~/Library/Application Support/
@@ -76,7 +78,7 @@ releases are cut from main. Left out, with the reason in the branch's commit mes
 - One that failed its checks, or its review, until something new is pushed.
 - One that touches what threads may do, deleting or stopping things, or who is let in (`RISKY`), until
   it's merged. The label `live-ok` lets it in.
-- One with changes under `src-tauri/`, until its checks pass: pc can't build the Mac's Rust.
+- One with changes under `src-tauri/`, until `check` passes: pc can't build the Mac's Rust.
 - One that clashes with another, or breaks the build or the tests.
 - One labelled `not-live`.
 
@@ -111,6 +113,11 @@ scripts/sandbox.sh stop
 scripts/sandbox.sh automations        # a throwaway launchd job for the Automations view
 scripts/sandbox.sh automations-clean  # remove it
 ```
+
+Every checkout's sandbox shares one daemon and one control socket. To have your own while another is
+in use, set `NEBULA_SANDBOX` to a folder for each command, `scripts/drive` included:
+`NEBULA_SANDBOX=/data2/build/mine scripts/sandbox.sh start`. The apps still take turns, since they
+keep their prefs in one folder.
 
 `scripts/drive` works the sandbox app from a shell, so an agent can check a change without you
 clicking for it: `state`, `view`, `select`, `click`, `type`, `key`, `shot` and more (run it with
@@ -222,7 +229,8 @@ appleid.apple.com.
 It writes `Observatory.dmg` at the repo root, the asset name the README's download link points at.
 Bump the version first, in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `package.json` and both
 lockfiles: `node scripts/lib/versions.mjs` prints all five and fails while they disagree. `--publish`
-also wants the commit on main with its CI run passed.
+also wants the commit on main with its CI run passed: main's runs always include the full macOS
+one, which a PR may have gone without ([testing.md](testing.md#what-ci-runs)).
 
 Each release page leads with a download button, `docs/release/cover.jpg`, and
 `docs/release/whats-new.md`, which is rewritten for every release (the script won't build while

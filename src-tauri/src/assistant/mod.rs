@@ -11,7 +11,8 @@
 //! of yours stays. Beside it, `context.md` is the serve's to refresh
 //! (context.rs): what waits on you first, then the projects and threads on
 //! each machine (this one's from its daemon and asking.rs, the others' from
-//! others.rs), by where they stand. The assistant starts tasks
+//! others.rs), by where they stand. `notes.md` is the assistant's own, for
+//! what you ask it to remember: the serve never touches it. The assistant starts tasks
 //! with nebula's own orchestrator commands, so it needs no app open: its
 //! thread is nebula's orchestrator row, which the daemon lets spawn.
 //!
@@ -45,22 +46,28 @@ pub const CLAUDE_MD: &str = include_str!("CLAUDE.md");
 /// Every CLAUDE.md released before this one: a folder that still has one,
 /// byte for byte, gets the new one. Changing CLAUDE.md? Keep the text it had
 /// in `shipped/` and add it here.
-const CLAUDE_MD_BEFORE: &[&str] = &[include_str!("shipped/CLAUDE-1.md")];
+const CLAUDE_MD_BEFORE: &[&str] = &[
+    include_str!("shipped/CLAUDE-1.md"),
+    include_str!("shipped/CLAUDE-2.md"),
+];
 /// Its permissions, written beside CLAUDE.md: the orchestrator
-/// commands it starts and reads tasks with, without a prompt each time.
+/// commands it starts and reads tasks with, and its own notes, without a
+/// prompt each time.
 const SETTINGS: &str = r#"{
   "permissions": {
     "allow": [
       "Bash(nebula orchestrator spawn:*)",
       "Bash(nebula orchestrator list:*)",
       "Bash(nebula orchestrator read:*)",
-      "Read(./context.md)"
+      "Read(./context.md)",
+      "Read(./notes.md)",
+      "Edit(./notes.md)"
     ]
   }
 }
 "#;
-/// Every SETTINGS released before this one, as CLAUDE_MD_BEFORE: none yet.
-const SETTINGS_BEFORE: &[&str] = &[];
+/// Every SETTINGS released before this one, as CLAUDE_MD_BEFORE.
+const SETTINGS_BEFORE: &[&str] = &[include_str!("shipped/settings-1.json")];
 
 /// The assistant's folder: `$XDG_DATA_HOME/observatory/assistant`, else
 /// `~/.local/share/…`, on a Mac too. The phone and Tasks (taskStates.ts)

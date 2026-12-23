@@ -6,8 +6,9 @@ import { notePrefsIn } from "./landed";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
+import { keysOf, prefsWrite, saveFailedNotice } from "./prefsWrite";
 import { loadSettings } from "./settings";
-import { getState, setState, subscribe } from "./store";
+import { flash, getState, setState, subscribe } from "./store";
 import { DEFAULT_LOOK, lookOf, paletteOf, type Palette } from "./palettes";
 import { followClock } from "./sky";
 import type { FolderPrefs } from "./folders";
@@ -287,23 +288,40 @@ export async function loadPrefs(): Promise<DesktopPrefs> {
 }
 
 let savedAt = 0;
+/** When a failed save was last said (prefsWrite.ts saveFailedNotice). */
+let failedAt = -Infinity;
+/** A change that failed to save was dropped when the file was read again. */
+let putBack = false;
+/** The file's prefs are in the store: before that, what's there says nothing
+ *  about what the file holds. */
+let fileRead = false;
+/** Keys whose write failed: the store has them and the file doesn't. */
+const unsaved = new Set<string>();
+
+/** Put what the file holds in the store. */
+function takePrefs(prefs: DesktopPrefs) {
+  fileRead = true;
+  // What didn't reach the file goes back to what the file holds.
+  if (unsaved.size) putBack = true;
+  unsaved.clear();
+  setState({ prefs });
+}
 
 /** Read the prefs again when the window comes to the front: the phone may
  *  have changed some on this machine meanwhile (S95). Not just after a save
  *  here, whose write may not have landed yet. */
 function reloadPrefs() {
   if (isPreview() || Date.now() - savedAt < 3_000) return;
-  void loadPrefs().then((prefs) => Date.now() - savedAt >= 3_000 && setState({ prefs }));
+  void loadPrefs().then((prefs) => Date.now() - savedAt >= 3_000 && takePrefs(prefs));
 }
 
-/** Save the prefs. desktop.json keeps any key not sent (one this build
- *  doesn't know, or that hadn't loaded yet); a key cleared here, set to
- *  undefined or left out where the last prefs had it, is named so it goes. */
+/** Save the prefs: the keys that changed since the last ones (prefsWrite.ts).
+ *  desktop.json keeps any key not sent (one this build doesn't know, or that
+ *  the phone or another copy of the app changed since); a key cleared here,
+ *  set to undefined or left out where the last prefs had it, is named so it goes. */
 export async function savePrefs(prefs: DesktopPrefs): Promise<void> {
   savedAt = Date.now();
-  const last = getState().prefs as Record<string, unknown>;
-  const next = prefs as Record<string, unknown>;
-  const removed = Object.keys({ ...last, ...next }).filter((k) => next[k] === undefined);
+  const write = prefsWrite(fileRead ? (getState().prefs as Record<string, unknown>) : null, prefs as Record<string, unknown>, unsaved);
   setState({ prefs });
   if (isPreview()) {
     try {
@@ -313,7 +331,38 @@ export async function savePrefs(prefs: DesktopPrefs): Promise<void> {
     }
     return;
   }
-  await invoke("write_desktop_prefs", { prefs, removed });
+  const keys = keysOf(write);
+  if (!keys.length) return;
+  try {
+    await invoke("write_desktop_prefs", { ...write });
+    keys.forEach((k) => unsaved.delete(k));
+  } catch (e) {
+    keys.forEach((k) => unsaved.add(k));
+    putBack = false;
+    // Settings' rows don't wait for the write (a switch flips at once), so say it
+    // here, while Settings is what you're looking at: the app saves prefs of its
+    // own too, and those say what they need to themselves.
+    const notice = getState().view === "settings" ? saveFailedNotice(e, failedAt, Date.now()) : null;
+    if (notice) {
+      failedAt = Date.now();
+      // Again with what's here now: the keys that didn't land go with it.
+      flash(notice, 8000, {
+        label: "Retry",
+        run: () => {
+          // A retry that fails says so too, however soon.
+          failedAt = -Infinity;
+          // Nothing left to send: a later save took it along, or the file was
+          // read again meanwhile (reloadPrefs) and the change went with that.
+          if (!unsaved.size) return flash(putBack ? "That change went back to what was saved. Make it again." : "Saved.", putBack ? 6000 : undefined);
+          void savePrefs(getState().prefs).then(
+            () => flash("Saved."),
+            () => {},
+          );
+        },
+      });
+    }
+    throw e;
+  }
 }
 
 const media = () => window.matchMedia("(prefers-color-scheme: light)");
@@ -387,7 +436,7 @@ export function themeName(t: unknown): string {
  *  them, the shared theme, and the OS appearance. */
 export function useTheme() {
   useEffect(() => {
-    void loadPrefs().then((prefs) => (notePrefsIn(), setState({ prefs })));
+    void loadPrefs().then((prefs) => (notePrefsIn(), takePrefs(prefs)));
     void loadTheme();
     const onFocus = () => {
       void loadTheme();

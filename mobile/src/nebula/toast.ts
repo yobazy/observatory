@@ -4,12 +4,16 @@
 // One may carry an action ("Started agent-3 · Open"), tapped on the toast.
 // Round 3: one with an action stays at least ACTION_MS (three times that
 // with a screen reader on), and a plain one that comes over it doesn't drop
-// it: it comes back after, for the time it had left.
+// it: it comes back after, for the time it had left. One whose action is the
+// only way back to something (`keep`, a failed Start's Edit) comes back after
+// another with an action too.
 import { useSyncExternalStore } from "react";
 
 export interface ToastAction {
   label: string;
   run(): void;
+  /** Losing it loses something: it waits out whatever comes over it. */
+  keep?: boolean;
 }
 
 interface Shown {
@@ -27,8 +31,8 @@ const READER_TIMES = 3;
 const BACK_MS = 4_000;
 
 let current: Shown | null = null;
-/** An action toast a plain one came over, and the time it had left. */
-let held: { t: Shown; left: number } | null = null;
+/** Action toasts others came over, the last covered last, and the time each had left. */
+let held: { t: Shown; left: number }[] = [];
 let endsAt = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let n = 0;
@@ -74,8 +78,7 @@ function show(t: Shown | null, ms = 0) {
   if (t) {
     endsAt = Date.now() + ms;
     timer = setTimeout(() => {
-      const back = held;
-      held = null;
+      const back = held.pop();
       show(back?.t ?? null, back?.left);
     }, ms);
   }
@@ -87,12 +90,10 @@ export const sent = (what: string) => toast(`✓ ${what}`, 1_400, true);
 
 export function toast(text: string, ms = 2_400, ok?: boolean, action?: ToastAction) {
   const t: Shown = { text, id: ++n, ok, action };
-  if (action) {
-    held = null;
-    return show(t, Math.max(ms, ACTION_MS) * (reader ? READER_TIMES : 1));
-  }
-  if (current?.action) held = { t: current, left: Math.max(endsAt - Date.now(), BACK_MS) };
-  show(t, ms);
+  if (current?.action) held.push({ t: current, left: Math.max(endsAt - Date.now(), BACK_MS) });
+  if (!action) return show(t, ms);
+  held = held.filter((h) => h.t.action?.keep);
+  show(t, Math.max(ms, ACTION_MS) * (reader ? READER_TIMES : 1));
 }
 
 /** What VoiceOver says for a toast, with its action named: "Didn't start
@@ -102,8 +103,7 @@ export const spoken = (t: { text: string; action?: ToastAction }) => (t.action ?
 /** Put the toast away now (its action was tapped). */
 export function dismissToast() {
   if (!current) return;
-  const back = held;
-  held = null;
+  const back = held.pop();
   show(back?.t ?? null, back?.left);
 }
 

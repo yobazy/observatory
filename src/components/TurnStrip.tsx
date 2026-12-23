@@ -61,10 +61,10 @@ export function setTurnLineHidden(next: boolean) {
   hiddenListeners.forEach((l) => l());
 }
 
-/** Whether the thread keeps a log this app reads: Claude Code's, or Codex's
- *  (both in turns.rs). */
+/** Whether the thread keeps a log this app reads: Claude Code's, Codex's or
+ *  OpenCode's (all in turns.rs). */
 export function hasLog(agent: Agent): boolean {
-  return (agent.kind === "claude" || agent.kind === "codex") && !!agent.session_id;
+  return (agent.kind === "claude" || agent.kind === "codex" || agent.kind === "open_code") && !!agent.session_id;
 }
 
 /** The thread's latest turn, read again as it moves. */
@@ -99,7 +99,7 @@ export function useTurn(agent: Agent): Turn | null {
   return turn;
 }
 
-const harness = (agent: Agent) => (agent.kind === "codex" ? "Codex" : "Claude");
+const harness = (agent: Agent) => (agent.kind === "codex" ? "Codex" : agent.kind === "open_code" ? "OpenCode" : "Claude");
 
 function Mark({ ok }: { ok: boolean | null }) {
   return (

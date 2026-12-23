@@ -1,6 +1,8 @@
 // A question with numbered choices at the bottom of an agent's screen — a
 // permission prompt — read from the screen's plain lines (screen.ts gets
 // them). Kept apart from the reading so it can be tested on its own.
+import { CUT, DASHES, isTall, RULE } from "./tallPrompt.ts";
+import { openCodeAsk } from "./openCodeAsk.ts";
 
 export interface Choice {
   /** What to type to pick it, or its place in a row of choices. */
@@ -28,14 +30,25 @@ export interface Question {
    *  Claude Code's "Bash command" and the command, above "Do you want to
    *  proceed?". Blank rows between paragraphs stay as "". */
   detail?: string[];
+  /** What tells it from the next one worded the same, where that's known: a
+   *  choice made for one is never sent to another. */
+  about?: string;
   choices: Choice[];
+}
+
+/** What a question says, to tell when another has taken its place. */
+export const askKey = (q: Question): string => JSON.stringify([q.prompt, q.about ?? "", q.detail ?? [], q.choices.map((c) => c.label)]);
+
+/** `choice` of `q` as the screen has it now, or null once it asks something
+ *  else: the same words over another command are another question. */
+export function stillThere(now: Question | null, q: Question, choice: Choice): Choice | null {
+  if (!now || now.prompt !== q.prompt || now.about !== q.about || now.detail?.join("\n") !== q.detail?.join("\n")) return null;
+  return now.choices.find((c) => c.key === choice.key && c.label === choice.label) ?? null;
 }
 
 /** Box-drawing edges and the marks a picker puts before its current row. */
 const EDGE = /^[\s│┃|╭╰╮╯─]+|[\s│┃|╭╰╮╯─]+$/g;
 const CHOICE = /^([❯›>▶●]\s*)?(\d{1,2})[.)]\s+(.+)$/;
-/** The rule or box top a permission panel starts under. */
-const RULE = /^\s*[╭─━]{3}[─━╮]*\s*$/;
 /** The last row of a question an agent put to you, under a rule of its own. */
 const CHAT = "Chat about this";
 /** That row when its choices have previews: no number, and only ↓ reaches it. */
@@ -63,7 +76,7 @@ function upToText(lines: string[]): string[] {
  *  a run numbered 1, 2, 3… in the last rows counts, so a numbered list in
  *  the agent's prose above doesn't. */
 export function findQuestion(screen: string[]): Question | null {
-  return previewed(screen) ?? numbered(screen) ?? inRow(screen) ?? stacked(screen);
+  return openCodeAsk(screen) ?? previewed(screen) ?? numbered(screen) ?? inRow(screen) ?? stacked(screen);
 }
 
 function numbered(screen: string[]): Question | null {
@@ -409,24 +422,38 @@ function stacked(screen: string[]): Question | null {
 
 /** The panel rows above the prompt, up to the rule or box top the panel
  *  starts under. Without one close by, the rows above are the agent's
- *  prose, not part of the question, so there's no detail. */
+ *  prose, not part of the question, so there's no detail. Unless the prompt
+ *  is drawn as a panel too tall for the screen: then they're what's left of
+ *  it, and it says so. */
 function panelAbove(lines: string[], rows: string[], from: number, asked = false): string[] | undefined {
   const out: string[] = [];
-  for (let j = from; j >= 0 && from - j < 40; j--) {
+  let k = from;
+  while (k >= 0 && !rows[k].trim() && !DASHES.test(lines[k])) k--;
+  const framed = (k >= 0 && DASHES.test(lines[k])) || isTall(upToText(lines));
+  for (let j = from; j >= 0 && (framed || from - j < 40); j--) {
     // In a short terminal the rule above an agent's question scrolls off
     // first, and its tabs are the top of the panel.
     const tabs = asked && TABS.test(rows[j].trim());
     if (tabs) out.unshift(rows[j].trim());
     if (tabs || RULE.test(lines[j])) {
-      while (out.length && !out[0]) out.shift();
-      while (out.length && !out[out.length - 1]) out.pop();
-      // One blank row between paragraphs is enough.
-      const kept = out.filter((t, n) => t || out[n - 1]).map((t) => (TABS.test(t) ? t.replace(/^←\s*|\s*→$/g, "") : t));
+      const kept = tidy(out).map((t) => (TABS.test(t) ? t.replace(/^←\s*|\s*→$/g, "") : t));
       return kept.length ? kept : undefined;
     }
-    out.unshift(rows[j].trim());
+    out.unshift(DASHES.test(lines[j]) ? "" : (GUTTER.exec(lines[j])?.[1] ?? rows[j].trim()));
   }
-  return undefined;
+  return framed && out.some(Boolean) ? [CUT, ...tidy(out)] : undefined;
+}
+
+/** A script's row behind the bar Claude Code draws down its left, with its
+ *  indents. A box's row has a bar at both ends. */
+const GUTTER = /^\s*│ ?(.*[^\s│])\s*$/;
+
+/** Rows without the blank ones round them: one between paragraphs is enough. */
+function tidy(rows: string[]): string[] {
+  const kept = rows.filter((t, n) => t || rows[n - 1]);
+  while (kept.length && !kept[0]) kept.shift();
+  while (kept.length && !kept[kept.length - 1]) kept.pop();
+  return kept;
 }
 
 /** Whether the screen's bottom rows hold a picker this module couldn't

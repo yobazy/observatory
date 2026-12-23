@@ -6,8 +6,10 @@
 import "./navigatorShim";
 import { Terminal } from "@xterm/headless";
 import type { Agent, SessionRef } from "@shared/nebula/types";
-import { promptKeys } from "@shared/nebula/typed";
+import { promptKeys, stopKeys } from "@shared/nebula/typed";
 import { findQuestion, type Choice, type Question } from "@shared/nebula/question";
+import { SCROLLBACK, screenStart } from "@shared/nebula/tallPrompt";
+import { markPicked } from "@shared/nebula/openCodeAsk";
 import { conn } from "./client";
 import { getApp, liveOf } from "./store";
 import { guessSize, listed } from "./terminalAsk";
@@ -30,14 +32,17 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = 48_000
   const guess = guessSize(tail.data);
   const cols = tail.cols || guess.cols || noted.cols;
   const rows = tail.rows || guess.rows || noted.rows;
-  const term = new Terminal({ cols, rows, scrollback: 200, allowProposedApi: true });
+  const term = new Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true });
   try {
     await new Promise<void>((r) => term.write(tail.data, r));
     const buf = term.buffer.active;
     const lines: string[] = [];
-    for (let i = 0; i < buf.length; i++) lines.push(buf.getLine(i)?.translateToString(true) ?? "");
+    for (let i = 0; i < buf.length; i++) {
+      const line = buf.getLine(i);
+      lines.push(markPicked(line?.translateToString(true) ?? "", (col) => line?.getCell(col)));
+    }
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-    return lines.slice(-rows);
+    return lines.slice(screenStart(lines, rows));
   } finally {
     term.dispose();
   }
@@ -53,7 +58,7 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = 48_000
 export async function answer(hostId: string, agent: Agent, q: Question, choice: Choice): Promise<void> {
   const lines = await readScreen(hostId, agent);
   const now = lines && questionOf(lines);
-  const at = now && now.prompt === q.prompt ? now.choices.findIndex((c) => c.key === choice.key && c.label === choice.label) : -1;
+  const at = now && now.prompt === q.prompt && now.about === q.about ? now.choices.findIndex((c) => c.key === choice.key && c.label === choice.label) : -1;
   if (!now || at < 0) throw new Error(`${agent.name} isn't asking that any more`);
   const same = now.choices[at];
   const moves = same.keys?.slice(0, -1) ?? [];
@@ -65,7 +70,7 @@ export async function answer(hostId: string, agent: Agent, q: Question, choice: 
     await new Promise((r) => setTimeout(r, LANDED_EVERY_MS));
     const again = await readScreen(hostId, agent);
     const q2 = again && questionOf(again);
-    const on = q2 && q2.prompt === now.prompt ? q2.choices[at] : undefined;
+    const on = q2 && q2.prompt === now.prompt && q2.about === now.about ? q2.choices[at] : undefined;
     if (on?.selected && on.label === same.label) return conn(hostId).sendInput(ref, same.keys![same.keys!.length - 1]);
   }
   throw new Error(`"${same.label}" wasn't ticked. Try again.`);
@@ -80,12 +85,12 @@ const LANDED_EVERY_MS = 120;
 
 /** Its key, or its arrow keys then Enter one at a time, so the CLI reads
  *  each as its own press. */
-export async function sendChoice(hostId: string, ref: SessionRef, choice: Choice): Promise<void> {
-  const c = conn(hostId);
-  if (!choice.keys) return c.sendInput(ref, choice.key);
-  for (const [n, k] of choice.keys.entries()) {
+export const sendChoice = (hostId: string, ref: SessionRef, choice: Choice): Promise<void> => pressKeys(hostId, ref, choice.keys ?? [choice.key]);
+
+async function pressKeys(hostId: string, ref: SessionRef, keys: string[]): Promise<void> {
+  for (const [n, k] of keys.entries()) {
     if (n) await new Promise((r) => setTimeout(r, 60));
-    await c.sendInput(ref, k);
+    await conn(hostId).sendInput(ref, k);
   }
 }
 
@@ -131,5 +136,5 @@ async function replyNow(hostId: string, agent: Agent, text: string) {
   }
 }
 
-/** Stop the turn under way: Esc, which Claude Code and Codex read as stop. */
-export const stopTurn = (hostId: string, agent: Agent) => conn(hostId).sendInput({ Agent: agent.id }, "\x1b");
+/** Stop the turn under way: Esc, as its CLI takes it (stopKeys). */
+export const stopTurn = (hostId: string, agent: Agent) => pressKeys(hostId, { Agent: agent.id }, stopKeys(agent.kind));

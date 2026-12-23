@@ -414,6 +414,25 @@ fn the_sync_writes_the_launcher_and_its_settings_points_nebula_at_it_then_takes_
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Runs a script the test has just written. A process another test starts at
+/// that moment holds the file open for writing until its own exec, and until
+/// then this one is refused with "Text file busy": tried again for 5 s.
+#[cfg(unix)]
+fn output_once_free(cmd: &mut std::process::Command) -> std::process::Output {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        match cmd.output() {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && std::time::Instant::now() < until =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            out => return out.unwrap(),
+        }
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn the_launcher_needs_observatorys_printed_yes_in_time_and_falls_back_otherwise() {
@@ -435,12 +454,12 @@ fn the_launcher_needs_observatorys_printed_yes_in_time_and_falls_back_otherwise(
             &script(exe, &d.join("permissions.json"), &settings, 1, "claude"),
         )
         .unwrap();
-        let out = std::process::Command::new(&launcher)
-            .args(["--resume", "sid", "--", "it's fixed"])
-            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-            .env_remove("OBSERVATORY_RUN_FREE_ROOT")
-            .output()
-            .unwrap();
+        let out = output_once_free(
+            std::process::Command::new(&launcher)
+                .args(["--resume", "sid", "--", "it's fixed"])
+                .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+                .env_remove("OBSERVATORY_RUN_FREE_ROOT"),
+        );
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     };
     let stub = |name: &str, body: &str| {

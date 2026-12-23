@@ -12,7 +12,7 @@ import {
   type Coat,
   type Px,
 } from "../vendor/pixel-pets/frames.ts";
-import { DESK, DESK_W, deskStep, doingNow, PROP_AT, type Desk } from "./workCat";
+import { DESK, DESK_W, deskStep, PROP_AT, type Desk } from "./workCat";
 import type { Act } from "../nebula/transcript";
 import { useReducedMotion } from "../nebula/reducedMotion";
 
@@ -109,7 +109,6 @@ const Prop = memo(function Prop({ rows }: { rows: string[] }) {
 const BUBBLE_TEXT: Record<string, string> = {
   heart: "♥",
   "!": "!",
-  z: "z",
   note: "♪",
   star: "✦",
   sweat: "💧",
@@ -118,22 +117,19 @@ const BUBBLE_TEXT: Record<string, string> = {
 /** The cat on the Read view's working line, acting out the step under
  *  way: typing at a laptop while it edits, over a book while it reads,
  *  pacing while a command runs, at the telescope while it searches the
- *  web. A failed command gets a sweat, and one thing going on for two
- *  minutes a nap. `what` is the working line's words, so a new step, even
- *  of the same kind, wakes it. */
-export const WorkCat = memo(function WorkCat({ act, what, failed }: { act: Act | null; what: string; failed: number }) {
+ *  web. A failed command gets a sweat. */
+export const WorkCat = memo(function WorkCat({ act, failed }: { act: Act | null; failed: number }) {
   const reduced = useReducedMotion();
-  const [desk, setDesk] = useState<Desk>(() => deskStep(DESK, doingNow(act, 0)));
-  const now = useRef({ act, what, at: Date.now() });
-  if (now.current.act !== act || now.current.what !== what) now.current = { act, what, at: Date.now() };
+  const doing = act ?? "think";
+  const [desk, setDesk] = useState<Desk>(() => deskStep(DESK, doing));
 
   useEffect(() => {
     if (reduced) return;
     const t = setInterval(() => {
-      if (!document.hidden) setDesk((d) => deskStep(d, doingNow(now.current.act, Date.now() - now.current.at)));
+      if (!document.hidden) setDesk((d) => deskStep(d, doing));
     }, TICK_MS);
     return () => clearInterval(t);
-  }, [reduced]);
+  }, [reduced, doing]);
 
   // A step that just failed, not the ones failed before the line showed.
   const seen = useRef(failed);
@@ -142,7 +138,6 @@ export const WorkCat = memo(function WorkCat({ act, what, failed }: { act: Act |
     seen.current = failed;
   }, [failed]);
 
-  const doing = doingNow(act, 0);
   const shown = reduced ? deskStep(DESK, doing) : desk;
   const facingLeft = shown.dir === -1;
   return (

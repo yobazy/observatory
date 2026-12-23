@@ -34,7 +34,7 @@ export function Sounds() {
             Sounds
           </label>
           <span className="setting-hint">
-            A soft chime when a turn ends or a task starts waiting on you, unless you're looking at it.
+            A soft chime when a turn ends or a task starts waiting on you. <More>Never for the thread you&apos;re looking at.</More>
           </span>
         </div>
         <div className="setting-inline">
@@ -125,7 +125,9 @@ export function QuietHours() {
           <span className="setting-label" id="quiet-days-label">
             On these nights
           </span>
-          <span className="setting-hint">The day each quiet stretch starts: Friday's runs into Saturday morning.</span>
+          <span className="setting-hint">
+            The day each quiet stretch starts. <More>Friday&apos;s runs into Saturday morning.</More>
+          </span>
         </div>
         <div className="chips" role="group" aria-labelledby="quiet-days-label">
           {[1, 2, 3, 4, 5, 6, 0].map((d) => (
@@ -156,7 +158,9 @@ export function PhonePushes() {
       <Setting id="phone-pushes">
         <div className="setting-text">
           <span className="setting-label">Pushed at once</span>
-          <span className="setting-hint">Outside quiet hours. Each push says the project and thread, then the answer or the question.</span>
+          <span className="setting-hint">
+            Sent outside quiet hours. <More>Each push says the project and thread, then the answer or the question.</More>
+          </span>
         </div>
         <span className="git-muted">{nowWords(p)}</span>
       </Setting>

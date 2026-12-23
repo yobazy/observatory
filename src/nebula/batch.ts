@@ -16,6 +16,8 @@ import type { Picked } from "./startModel";
 import type { Agent, AgentKind } from "./types";
 import type { NewTask } from "./newTask.ts";
 import { occupies } from "./launchOrder.ts";
+import { ideasOf } from "./ideaDispatch.ts";
+import type { StartsIdeas } from "./ideaList.ts";
 import { buildStartingPrompt } from "./startingPrompt.ts";
 export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPrompt.ts";
 
@@ -25,11 +27,12 @@ export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPr
  *    second tick, or a restart, doesn't launch it again.
  *  - launched: it has a session (`agentId`).
  *  - listed: a `you` task with nothing to book it; it stays on the list.
+ *  - cancelled: withdrawn from the queue before launch.
  *  - blocked: can't start until something changes (`note` says what).
  *  - failed: the launch was refused or cut short (`note`); not retried. */
-export type TaskState = "pending" | "launching" | "launched" | "listed" | "blocked" | "failed";
+export type TaskState = "pending" | "launching" | "launched" | "listed" | "cancelled" | "blocked" | "failed";
 
-export interface BatchTask extends Omit<PlanTask, "needsChoice"> {
+export interface BatchTask extends Omit<PlanTask, "needsChoice">, StartsIdeas {
   /** The source items' detail lines, as they were when dispatched. */
   context: string[];
   state: TaskState;
@@ -102,7 +105,7 @@ export const LAUNCH_TIMEOUT_MS = 90_000;
  *  with nothing to book them, which stay on the list. */
 export function makeBatch(
   routed: RoutedPlan,
-  items: { id: string; context: string[] }[],
+  items: { id: string; context: string[]; ideaId?: string }[],
   cards: Cards,
   id = `b${Date.now().toString(36)}`,
 ): Batch {
@@ -121,6 +124,7 @@ export function makeBatch(
       // Plan ids are only unique within the plan.
       id: `${id}-${t.id}`,
       context: t.sourceItemIds.flatMap((i) => contextOf.get(i) ?? []),
+      ...(scheduled && ideasOf(t, items).length ? { ideaIds: ideasOf(t, items) } : {}),
       state: scheduled ? "pending" : "listed",
       lane,
     };
@@ -195,9 +199,10 @@ export function homeSignature(cards: Cards): string {
 export const BLOCKED_RETRY_MS = 5 * 60_000;
 
 /** Whether a blocked task should go back to pending: Home has changed since,
- *  or it's been a while. */
-export function shouldRetry(t: BatchTask, sig: string, now = Date.now()): boolean {
-  if (t.state !== "blocked") return false;
+ *  or it's been a while. Not once its batch is off the board, where its
+ *  items are free to go out again. */
+export function shouldRetry(t: BatchTask, sig: string, now = Date.now(), dismissed = false): boolean {
+  if (t.state !== "blocked" || dismissed) return false;
   return t.blockedOnHome !== sig || now - (t.blockedAt ?? 0) > BLOCKED_RETRY_MS;
 }
 
@@ -485,6 +490,13 @@ export function retryTask(batchId: string, taskId: string): boolean {
   return true;
 }
 
+/** Recheck the stored state in case the runner already claimed this row. */
+export function cancelPendingTask(batchId: string, taskId: string): boolean {
+  if (findTask(batchId, taskId)?.state !== "pending") return false;
+  updateTask(batchId, taskId, { state: "cancelled" });
+  return true;
+}
+
 /** "Start anyway" on a task a budget holds, or its machine (`what`): it
  *  launches on the next pass, within the other, while the rest stay held.
  *  Returns whether it will. */
@@ -536,7 +548,7 @@ export function routableItems<T extends Pick<DispatchItem, "checked" | "batchId"
 /** Turn the plan handed off by the review (router.ts's `handOffPlan`) into a
  *  batch, which the runner then launches, and mark its items as dispatched.
  *  The items stay unchecked: they're done when the user says so. */
-export function dispatchPlan(routed: RoutedPlan, items: { id: string; context: string[] }[], cards: Cards): Batch {
+export function dispatchPlan(routed: RoutedPlan, items: { id: string; context: string[]; ideaId?: string }[], cards: Cards): Batch {
   const batch = makeBatch(routed, items, cards);
   write([...allBatches(), batch]);
   linkItems([...new Set(batch.tasks.flatMap((t) => t.sourceItemIds))], batch.id);
@@ -544,9 +556,8 @@ export function dispatchPlan(routed: RoutedPlan, items: { id: string; context: s
   return batch;
 }
 
-/** A task from the New task box as a batch of one, waiting for room on its machine. The
- *  runner launches it when there's room, the same as a dispatched task; it
- *  has no list items behind it. Its prompt is what was typed, as is. */
+/** A task from the New task box as a batch of one, launched when its machine has
+ *  room, as a dispatched one is. Its prompt is what was typed, as is. */
 // A counter, not just the clock: a lead's reply can queue several tasks in
 // the same millisecond, and their ids must still differ.
 let batchSeq = 0;
@@ -565,6 +576,7 @@ export function newTaskBatch(task: NewTask, cards: Cards, id = `b${Date.now().to
     ...(task.launch ? { launch: task.launch } : {}),
     ...(task.report ? { report: true } : {}),
     ...(task.origin ? { origin: task.origin } : {}),
+    ...(task.ideaId ? { ideaId: task.ideaId } : {}),
     confidence: 1,
     planCheckpoint: false,
     context: [],
@@ -573,6 +585,11 @@ export function newTaskBatch(task: NewTask, cards: Cards, id = `b${Date.now().to
   };
   return { id, at: Date.now(), tasks: [t] };
 }
+
+/** A batch made elsewhere, in this Dispatch's line. */
+export const addBatch = (b: Batch) => write([...allBatches().filter((x) => x.id !== b.id), b]);
+/** One that's another copy's to start now, or couldn't be noted. */
+export const dropBatch = (id: string) => write(allBatches().filter((b) => b.id !== id));
 
 /** Queue a New task in Dispatch's line; the runner starts it when there's room. */
 export function queueNewTask(task: NewTask, cards: Cards): Batch {

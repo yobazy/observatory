@@ -12,7 +12,9 @@ import { typedAnswers, type Card } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
 import { draftKey, draftOf, useDraft } from "@/nebula/drafts";
 import { clearTaps, sendPicks, setTaps, tapsOf, useTaps } from "@/nebula/cardPicks";
-import { sendFromBox, type Deliver } from "@/nebula/outbox";
+import { carrying, sendFromBox, type Deliver } from "@/nebula/outbox";
+import { unsentOf, useAttachments } from "@/nebula/attachments";
+import { AttachButton, Attached } from "./Attach";
 import { picksLine, type Skip } from "@/nebula/replyCards";
 import { dropLater, undoLater } from "@/nebula/laterSend";
 import { sent } from "@/nebula/toast";
@@ -54,7 +56,9 @@ export function AnswerBar({
   const picks = taps?.n === at.n ? taps.picks : {};
   const line = picksLine(picks);
   const dictation = useDictation(hostId) && !agent.archived;
-  const canSend = !agent.archived && (!!line || !!note.trim());
+  // Photos and videos go with the answer, or are one.
+  useAttachments();
+  const canSend = !agent.archived && (!!line || !!note.trim() || unsentOf(key).length > 0);
   // On the keyboard the home indicator's room isn't there.
   const keyboard = useKeyboardUp();
 
@@ -70,7 +74,7 @@ export function AnswerBar({
     if (said) {
       const text = draftOf(key);
       setNote("");
-      sendPicks(hostId, agent, at, picked, text, deliver, skip, () => {
+      sendPicks(hostId, agent, at, picked, text, carrying(deliver, key), skip, () => {
         haptic.ok();
         sent(`${went} ${said}`);
       });
@@ -91,6 +95,7 @@ export function AnswerBar({
 
   return (
     <View style={[styles.bar, { paddingBottom: (keyboard ? 0 : bottom) + 8 }]}>
+      {agent.archived ? null : <Attached hostId={hostId} agentId={agent.id} draft={note} flush />}
       {line ? (
         <>
           <ScrollView style={{ maxHeight: 96 }} nestedScrollEnabled>
@@ -123,6 +128,7 @@ export function AnswerBar({
         </>
       ) : null}
       <View style={styles.row}>
+        {agent.archived ? null : <AttachButton hostId={hostId} agentId={agent.id} />}
         <TextInput
           value={note}
           onChangeText={setNote}

@@ -27,8 +27,10 @@
   .mx-body {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* What to do next comes first; the chart is a scroll away. */
   .mx-left {
     position: static;
+    order: 1;
     max-width: 560px;
   }
 }
@@ -106,6 +108,9 @@
   font-weight: 700;
   pointer-events: none;
 }
+:root[data-mode="light"] .mx-dot.is-unsorted:not(.is-suggested) text {
+  fill: var(--night);
+}
 .mx-dot.is-suggested circle {
   fill: color-mix(in srgb, var(--pc-ink) 28%, var(--night));
   stroke: var(--pc-ink);
@@ -120,6 +125,16 @@
 }
 .mx-dot.is-hover circle {
   stroke: var(--text);
+}
+/* Reached with Tab: the ring goes on the dot itself, since an outline would
+   box in the due ring and its number. */
+.mx-dot:focus {
+  outline: none;
+}
+.mx-dot:focus-visible circle:not(.mx-due-ring) {
+  stroke: var(--accent);
+  stroke-width: 3.5;
+  stroke-dasharray: none;
 }
 .mx-dot.is-selected circle {
   stroke: var(--text);
@@ -246,78 +261,12 @@
   border: 1.5px dashed var(--muted);
   background: color-mix(in srgb, var(--muted) 28%, var(--night));
 }
-/* A row's four scores wait for the pointer; its score chip says the sum.
-   Hidden in place, so the row doesn't move when they show. */
+/* A row's score chip says the sum of its four fields, and its hover how;
+   clicking the row shows them. A phone has no hover, so they show there. */
 @media (hover: hover) {
-  .mx-row:not(:hover, :focus-within, .is-cursor) .rice-sum {
-    visibility: hidden;
+  .mx-row .rice-sum {
+    display: none;
   }
-}
-
-/* The selected idea (else the top one) worked out, under the chart. */
-.mx-focus {
-  display: grid;
-  gap: 6px;
-  margin-top: 14px;
-  padding: 12px 14px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-}
-.mx-focus-head {
-  color: var(--faint);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-.mx-focus-text {
-  font-weight: 600;
-  line-height: 1.35;
-}
-.mx-focus-none {
-  color: var(--faint);
-  font-size: 12px;
-}
-.rice-breakdown {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin-top: 2px;
-}
-.rice-breakdown > i {
-  color: var(--faint);
-  font-style: normal;
-  font-size: 13px;
-}
-.rice-factor {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  min-width: 46px;
-  padding: 4px 7px 5px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--night);
-}
-.rice-factor.is-soft {
-  border-style: dashed;
-  border-color: var(--faint);
-}
-.rice-factor b {
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.25;
-}
-.rice-factor-label {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-.rice-factor.is-total {
-  border-color: color-mix(in srgb, var(--st-done) 50%, var(--line));
-  background: color-mix(in srgb, var(--st-done) 12%, var(--night));
 }
 
 /* ---- Do next and Unscored ---- */
@@ -365,6 +314,7 @@
   list-style: none;
 }
 .mx-row {
+  position: relative;
   display: grid;
   grid-template-columns: auto 22px minmax(0, 1fr) auto;
   align-items: start;
@@ -532,6 +482,14 @@
   line-height: 18px;
   cursor: pointer;
 }
+/* The digit that picks a chip which doesn't say it itself, while its field waits. */
+.rice-key {
+  margin-left: 4px;
+  color: var(--accent);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+}
 .rice-chip:hover {
   border-color: var(--muted);
   color: var(--text);
@@ -559,6 +517,16 @@
   opacity: 0;
   transition: opacity var(--dur-quick) var(--ease-quick);
 }
+/* Out of the row's way until it's the one picked, so its title has the room;
+   on a hover they lie over the title's end. */
+.mx-row:not(.is-cursor) .mx-row-actions {
+  position: absolute;
+  top: 6px;
+  right: 62px;
+  padding-left: 10px;
+  border-radius: var(--r-sm);
+  background: linear-gradient(var(--shade-hover), var(--shade-hover)), var(--night);
+}
 .mx-row:hover .mx-row-actions,
 .mx-row:focus-within .mx-row-actions,
 .mx-row.is-cursor .mx-row-actions {
@@ -582,6 +550,10 @@
   line-height: 18px;
   cursor: default;
 }
+/* By day the tint takes more of the ink's weight, to read at this size. */
+:root[data-mode="light"] .rice-score {
+  color: color-mix(in srgb, var(--tone) 50%, var(--text));
+}
 .rice-score.q-quick { --tone: var(--st-done); }
 .rice-score.q-bet { --tone: var(--st-running); }
 .rice-score.q-sink { --tone: var(--st-error); }
@@ -602,6 +574,7 @@
 
 .mx-projects {
   max-width: 1120px;
+  container-type: inline-size;
 }
 .mx-proj-head,
 .mx-proj-row {
@@ -722,6 +695,21 @@
 .mx-live-none {
   color: var(--faint);
   font-size: 11.5px;
+}
+
+/* Too narrow for six columns: what's live goes under its project. */
+@container (max-width: 860px) {
+  .mx-proj-head,
+  .mx-proj-row {
+    grid-template-columns: 22px minmax(90px, 1fr) 132px 40px minmax(80px, 0.6fr);
+    gap: 8px 12px;
+  }
+  .mx-proj-head span:last-child {
+    display: none;
+  }
+  .mx-live {
+    grid-column: 2 / -1;
+  }
 }
 
 /* The ⌘I dialog's optional score row (IdeaDialog.tsx). */

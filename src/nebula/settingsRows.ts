@@ -16,6 +16,7 @@ export const SETTINGS_TABS = [
   "Reading & previews",
   "Agents",
   "Dispatch & automations",
+  "Assistant",
   "Leads",
   "Quick commands",
   "Machines",
@@ -30,7 +31,7 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
  *  projects, however many there are. */
 export const SETTINGS_NAV: { title: string; tabs: SettingsTab[] }[] = [
   { title: "App", tabs: ["Appearance", "Notifications", "Shortcuts", "Privacy", "Updates"] },
-  { title: "Work", tabs: ["Sessions", "Reading & previews", "Agents", "Dispatch & automations", "Leads", "Quick commands"] },
+  { title: "Work", tabs: ["Sessions", "Reading & previews", "Agents", "Dispatch & automations", "Assistant", "Leads", "Quick commands"] },
   { title: "Connections", tabs: ["Machines", "n8n"] },
   { title: "Advanced", tabs: ["Terminal app"] },
   { title: "Projects", tabs: ["Projects"] },
@@ -96,7 +97,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Appearance", "Terminal text", [
     { id: "terminal-size", label: "Size", hint: "⌘+ and ⌘− change it from anywhere; ⌘0 puts it back.", keywords: ["font size", "text size", "zoom"] },
-    { id: "terminal-line-spacing", label: "Line spacing", keywords: ["line height"] },
+    { id: "terminal-line-spacing", label: "Line spacing", hint: "Tight fits more lines on screen; Relaxed is easier to read.", keywords: ["line height"] },
     { id: "terminal-font", label: "Font", hint: "Shown in your size and spacing. Picking one changes the terminal now.", keywords: ["typeface", "monospace"] },
   ]),
   ...rows("Sessions", "Threads", [
@@ -105,7 +106,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Sessions", "Worktrees", [
     { id: "code-editor", label: "Code editor", hint: "What a branch's </> button opens its checkout in.", keywords: ["vs code", "cursor", "zed", "ide"] },
-    { id: "autoclean", label: "Clean up merged worktrees on their own", hint: "Once a change has merged and its threads have been quiet for 30 minutes, the threads are archived and the worktree goes.", keywords: ["merged", "archive", "delete", "remove", "pc", "machine"] },
+    { id: "autoclean", label: "Clean up merged worktrees on their own", hint: "Half an hour after a change merges and its threads go quiet, its threads are archived and its worktree goes.", keywords: ["merged", "archive", "delete", "remove", "pc", "machine"] },
     { id: "cleanup", label: "Clean up old worktrees on their own", hint: "Removes a worktree and its branch once it's done with. You see the list and OK it before the first one goes.", keywords: ["delete", "remove"] },
     { id: "cleanup-merged", label: "When its PR merged", hint: "At the commit checked out, so nothing after the merge is lost.", parent: "cleanup" },
     { id: "cleanup-idle", label: "When nobody has touched it for", hint: "Days since a thread there last moved or its last commit.", parent: "cleanup", keywords: ["days", "idle"] },
@@ -175,6 +176,9 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Quick commands", "Commands", [
     { id: "quick-commands", label: "Quick commands", hint: "Prompts and terminal text you send to the thread you're on, from the palette or the Quick button.", keywords: ["snippets", "saved prompts", "macros", "shell"] },
   ]),
+  ...rows("Assistant", "Assistant", [
+    { id: "assistant-home", label: "Where the assistant lives", hint: "Answers quick questions about every project, from the pet, Quick entry and the phone.", keywords: ["machine", "off", "restart", "pet", "question"] },
+  ]),
   ...rows("Leads", "Project leads", [
     { id: "project-leads", label: "Project leads", hint: "One thread per project that hears of its tasks and answers their questions.", keywords: ["level", "personality", "instructions", "pet"] },
   ]),
@@ -200,7 +204,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "project-scripts", label: "Worktree scripts", hint: "Setup runs in each new worktree, archive before one is removed.", keywords: ["npm install", "orca.yaml", "setup", "archive"] },
   ]),
   ...rows("Projects", "Permissions and checks", [
-    { id: "project-permissions", label: "Permissions", hint: "How its threads get their tool calls approved: ask me, reviewer approves, or run free.", keywords: ["run free", "reviewer approves", "ask me", "lead decides", "delete"] },
+    { id: "project-permissions", label: "Permissions", hint: "How its threads get their tool calls approved: ask me, reviewer approves, or run free.", keywords: ["run free", "reviewer approves", "ask me", "lead decides", "delete", "machine", "copy"] },
     { id: "project-care", label: "Care", hint: "The care its threads get when they don't pick one.", keywords: ["quick", "standard", "careful"] },
     { id: "project-scope", label: "Keep threads to this project", hint: "Threads ask before they edit elsewhere or reach outside the project.", keywords: ["scope"] },
     { id: "project-checks", label: "Checks", hint: "Check finished work before it shows as done, with these commands.", keywords: ["review", "tests"] },
@@ -251,6 +255,12 @@ export const HAND_ROWS: SettingEntry[] = [
       keywords: ["pair", "code", "token", "link", "pc", "remote"],
     },
     {
+      id: "lead-hands",
+      label: "Act for project leads with this app closed",
+      hint: "A machine's server starts tasks, nudges, merges and archives for the project leads on it while your Mac sleeps.",
+      keywords: ["lead", "overnight", "asleep", "pc", "server", "merge", "unattended"],
+    },
+    {
       id: "new-tasks-run-on",
       label: "New tasks run on",
       hint: "Where a project's first task starts, This Mac or another machine. After that, where its last one ran.",
@@ -298,10 +308,10 @@ export const HAND_ROWS: SettingEntry[] = [
     {
       id: "do-model",
       label: "Read commands with a local model",
-      hint: "When the palette finds no command in what you typed, the model on pc reads it and offers its guess as a Do row.",
+      hint: "When the palette finds no command in what you typed, a local model you set up reads it and offers its guess as a Do row.",
       keywords: ["ollama", "qwen", "pc", "voice", "dictation", "palette", "command k", "ai", "llm"],
     },
-    { id: "do-endpoint", label: "Endpoint", hint: "Where Ollama listens: pc on your tailnet, or any OpenAI-compatible server.", parent: "do-model", keywords: ["ollama", "url", "pc"] },
+    { id: "do-endpoint", label: "Endpoint", hint: "The address and port Ollama listens on, or any OpenAI-compatible server. Nothing is sent until you enter it.", parent: "do-model", keywords: ["ollama", "url", "pc"] },
     { id: "do-model-name", label: "Model", hint: "One that calls tools. Its answers are marked Guessed with its name.", parent: "do-model", keywords: ["qwen", "ollama"] },
     { id: "do-test", label: "Test the model", hint: "Asks it “open the matrix” and says what came back and how long it took.", parent: "do-model", keywords: ["ollama", "try"] },
   ]),
@@ -311,6 +321,7 @@ export const HAND_ROWS: SettingEntry[] = [
 export const SHORTCUTS: [string, string][] = [
   ["⌘K", "Command palette: jump to anything, run any action"],
   ["⌃⌥Space", "Quick entry, from any app: text the assistant or start a task (set it above)"],
+  ["⇧⌘P", "Your pet: ask the assistant, start a task or an idea"],
   ["⌘N", "New task in the selected project"],
   ["⌘O", "Add a project"],
   ["⌘P", "Open a file in the selected project, by name"],
@@ -345,3 +356,11 @@ export const SHORTCUT_ROWS: SettingEntry[] = SHORTCUTS.map(([keys, what]) => ({
   keywords: [keys],
   shortcut: true,
 }));
+
+/** A project's own row in a list of matches, placed under the project it
+ *  opens at instead of "Projects"; null for any other row, the defaults for
+ *  every project among them, and when no project is known. */
+export function projectRowPlace(e: Pick<SettingEntry, "id" | "tab" | "group">, project?: string): string | null {
+  if (!project || e.tab !== "Projects" || !e.id.startsWith("project-") || PROJECT_DEFAULT_ROWS.includes(e.id)) return null;
+  return e.group ? `${project} › ${e.group}` : project;
+}

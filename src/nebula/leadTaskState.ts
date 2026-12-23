@@ -2,7 +2,7 @@
 // Kept free of the app so its tests run under plain Node.
 import type { AgentStatus } from "./types";
 
-export type StartedState = "queued" | "running" | "finished" | `PR #${number}` | "merged" | "closed" | "failed";
+export type StartedState = "cancelled" | "queued" | "running" | "finished" | `PR #${number}` | "merged" | "closed" | "failed";
 
 /** How long a just-launched thread may be missing from the store (its
  *  entity can land after the launch) and still count as running. */
@@ -19,6 +19,7 @@ export function startedState(
   o: { loaded?: boolean; now?: number } = {},
 ): { label: StartedState; busy: boolean } {
   if (!task || task.state === "failed") return { label: "failed", busy: false };
+  if (task.state === "cancelled") return { label: "cancelled", busy: false };
   if (task.state !== "launched") return { label: "queued", busy: true };
   const working = !!agent && !agent.archived && ["fresh", "running", "needs_feedback", "disconnected"].includes(agent.status);
   if (pr?.state === "merged") return { label: "merged", busy: false };

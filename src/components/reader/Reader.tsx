@@ -4,7 +4,7 @@
 // part is a file of its own in this folder.
 import { archiveItem } from "../../nebula/itemActions";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { flash, projectOfWorktree, sameFields, useStore, type State } from "../../nebula/store";
+import { flash, sameFields, useStore } from "../../nebula/store";
 import { actOf, doingLine, failedStep, heldAtPrompt, liveStep, type Entry } from "../../nebula/transcript";
 import { turnWork, workedLine } from "../../nebula/readerTurns";
 import { readDetailOf, readOpens, workShown } from "../../nebula/readDetail";
@@ -14,7 +14,8 @@ import { entryPlan, openTodos, replayPlans } from "../../nebula/readerTodos";
 import { subagentsRunning, turnStart } from "../../nebula/subagents";
 import { setCheckIn, useCheckIn } from "../../nebula/checkinRunner";
 import { useLanded } from "../../nebula/prwatch";
-import { answerText, pointerText, readCard, replyQuote, turnsOf } from "../../nebula/replycard";
+import { answerText, pointerText, readCard, replyQuote } from "../../nebula/replycard";
+import { turnsOf } from "../../nebula/replyPassage";
 import { withoutAdded } from "../../nebula/addedLines";
 import { messageQuote, quotedText } from "../../nebula/messageQuote";
 import { readAt, readPlan } from "../../nebula/readmark";
@@ -67,28 +68,10 @@ import { useReaderKeys } from "./useReaderKeys";
 import { NO_TAPS, useDecisions } from "./useDecisions";
 import { openedBySendNext, useOutbox, useSend } from "./useSend";
 import { ReadError, ReaderWhere } from "./ReadState";
+import { readerState } from "./readerState";
 import { OfflineCard, useSendGate } from "./OfflineCard";
 
 const NO_ENTRIES: Entry[] = [];
-
-/** The parts of the app's state the Read view draws from, so it redraws
- *  when they change and not on every change anywhere else. */
-function readerState(s: State, agent: Agent) {
-  const wt = s.worktrees[agent.worktree_id];
-  const pr = Object.values(s.worktrees)
-    .filter((w) => w.project_id === wt?.project_id)
-    .map((w) => s.prs[w.id])
-    .find((p) => p?.kind === "found");
-  return {
-    wt,
-    home: projectOfWorktree(s, agent.worktree_id),
-    prUrl: pr?.kind === "found" ? pr.pr.url : null,
-    queue: s.queue[agent.id],
-    runs: s.shellRuns[agent.id],
-    git: s.git[agent.worktree_id],
-    prefs: s.prefs,
-  };
-}
 
 export function Reader({
   agent,
@@ -126,9 +109,9 @@ export function Reader({
     [entries],
   );
   const gallery = useMemo(() => pictures, [pictures.join("\n")]);
-  const where = useMemo(() => ({ from: agent.id, root, prUrl: s.prUrl, turnEndedAt, gallery }), [agent.id, root, s.prUrl, turnEndedAt, gallery]);
-  const bubbles = prefs.chatBubbles !== false;
   const thread = `${agent.id}:${agent.session_id}`;
+  const where = useMemo(() => ({ from: agent.id, thread, root, prUrl: s.prUrl, turnEndedAt, gallery }), [agent.id, thread, root, s.prUrl, turnEndedAt, gallery]);
+  const bubbles = prefs.chatBubbles !== false;
   // Where you were reading it last time, if not at the end.
   const [place] = useState(() => readingAt(thread));
   const away = useAway();
@@ -323,6 +306,7 @@ export function Reader({
     agent,
     reader: readerEl,
     scroller,
+    box,
     leaveEnd: scroll.leaveEnd,
     sheetOpen: sheets.shown !== null,
     folded: foldTo !== null,
@@ -403,6 +387,7 @@ export function Reader({
       return {
         ...base,
         stepsLive: lastLive && e.n === lastN,
+        stepSaid: lastLive && e.n === lastN && doing !== null,
         plan: entryPlan(e, plans),
         subsRunning,
         thisTurn: e.n > turnFrom,

@@ -32,9 +32,9 @@ struct Kept {
 /// that says how long ago a copy of the app was last there.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Shown {
-    rev: u64,
-    now: u64,
-    record: Value,
+    pub(crate) rev: u64,
+    pub(crate) now: u64,
+    pub(crate) record: Value,
 }
 
 fn file(dir: &Path, lead: &str) -> Result<PathBuf, String> {
@@ -58,7 +58,7 @@ fn kept(path: &Path) -> Result<Kept, String> {
 
 /// Written whole and renamed into place; there once this returns, even if the
 /// machine goes down next.
-fn put(path: &Path, text: &[u8]) -> std::io::Result<()> {
+pub(crate) fn put(path: &Path, text: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("json.tmp");
     let mut out = std::fs::File::create(&tmp)?;
     out.write_all(text)?;
@@ -118,13 +118,13 @@ fn dir() -> Result<PathBuf, String> {
     Ok(crate::app_dirs::installed_config_dir()?.join(format!("leads-{key}")))
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
 }
 
-async fn off_main<T: Send + 'static>(
+pub(crate) async fn off_main<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f)

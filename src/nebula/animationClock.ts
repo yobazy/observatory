@@ -13,7 +13,6 @@
 /** The @keyframes that loop to say a status (styles.css). */
 export const STATUS_LOOPS: ReadonlySet<string> = new Set([
   "breathe",
-  "beckon",
   "status-spin",
   "pip-breathe",
   "warm-breathe",

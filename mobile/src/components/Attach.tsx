@@ -16,7 +16,7 @@ import { previewHref } from "@/nebula/routes";
 import { getApp, hostOf, online, useApp } from "@/nebula/store";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
-import { mediaIn, percent, type MediaKind } from "@/lib/media";
+import { mediaIn, percent, sentWords, type MediaKind } from "@/lib/media";
 import { pickMedia } from "@/lib/pick";
 import { withoutToken } from "@shared/nebula/drafts";
 import { Sheet } from "./Sheet";
@@ -38,7 +38,7 @@ export function addPicked(hostId: string, agentId: string, files: { uri: string;
 }
 
 /** + by the reply box: the photo library or the camera. */
-export function AttachButton({ hostId, agentId, size = 40 }: { hostId: string; agentId: string; size?: number }) {
+export function AttachButton({ hostId, agentId, size = 40, title = "Attach to your reply", disabled }: { hostId: string; agentId: string; size?: number; title?: string; disabled?: boolean }) {
   const [menu, setMenu] = useState(false);
   const pick = async (from: "library" | "camera") => {
     try {
@@ -52,6 +52,7 @@ export function AttachButton({ hostId, agentId, size = 40 }: { hostId: string; a
   return (
     <>
       <Pressable
+        disabled={disabled}
         onPress={() => {
           haptic.tap();
           // The web's file picker has the camera in it already.
@@ -68,7 +69,7 @@ export function AttachButton({ hostId, agentId, size = 40 }: { hostId: string; a
       </Pressable>
       <Sheet
         open={menu}
-        title="Attach to your reply"
+        title={title}
         groups={[
           [
             { label: "Photo library", note: "Photos and videos, several at once", onPress: () => setTimeout(() => void pick("library"), 350) },
@@ -110,7 +111,7 @@ function Face({ kind, source, name }: { kind: MediaKind; source: { uri: string; 
 /** One on its way up: its progress over it, waiting for its machine, or failed (tap to try again). */
 function Going({ a, machine, removable }: { a: Attachment; machine: string; removable: boolean }) {
   const label =
-    a.state === "failed" ? "Failed · tap to retry" : a.state === "waiting" ? `Waiting for ${machine}` : a.state === "done" ? "Up" : `Uploading ${percent(a.sent, a.total)}`;
+    a.state === "failed" ? "Failed · tap to retry" : a.state === "waiting" ? `Waiting for ${machine}` : a.state === "done" ? "Up" : `Uploading ${sentWords(a.sent, a.total) || percent(a.sent, a.total)}`;
   return (
     <View style={styles.cell}>
       <Pressable
@@ -122,10 +123,11 @@ function Going({ a, machine, removable }: { a: Attachment; machine: string; remo
         accessibilityRole={a.state === "failed" ? "button" : "image"}
         accessibilityLabel={`${a.name}: ${a.state === "failed" ? `didn't go up, ${a.error ?? ""}. Tap to try again.` : label}`}
       >
-        <Face kind={a.kind} source={{ uri: a.uri }} name={a.name} />
+        {/* A video's own tile says ▶ and its name where the size goes. */}
+        {a.kind === "video" ? <View style={styles.face} /> : <Face kind={a.kind} source={{ uri: a.uri }} name={a.name} />}
         <View style={[styles.veil, a.state === "failed" && styles.veilFailed]}>
-          <Text style={styles.veilText} numberOfLines={2}>
-            {a.state === "failed" ? "!" : a.state === "waiting" ? "…" : a.state === "done" ? "✓" : percent(a.sent, a.total)}
+          <Text style={[styles.veilText, a.state === "uploading" && a.total > 0 && styles.veilSize]} numberOfLines={2}>
+            {a.state === "failed" ? "!" : a.state === "waiting" ? "…" : a.state === "done" ? "✓" : sentWords(a.sent, a.total) || percent(a.sent, a.total)}
           </Text>
         </View>
         {a.state === "uploading" ? (
@@ -156,8 +158,8 @@ function Remove({ name, onPress }: { name: string; onPress(): void }) {
   );
 }
 
-/** Over the reply box: what's going up for it, then the pictures and videos its text names. */
-export function Attached({ hostId, agentId, draft }: { hostId: string; agentId: string; draft: string }) {
+/** Over the reply box, or under New task's words (`flush`: in line with them): what's going up for it, then the pictures and videos its text names. */
+export function Attached({ hostId, agentId, draft, flush, locked }: { hostId: string; agentId: string; draft: string; flush?: boolean; locked?: boolean }) {
   const key = draftKey(hostId, agentId);
   const all = useAttachments();
   const going = all.filter((a) => a.hostId === hostId && a.agentId === agentId && a.owner === null);
@@ -165,7 +167,7 @@ export function Attached({ hostId, agentId, draft }: { hostId: string; agentId: 
   const named = mediaIn(draft);
   if (!going.length && !named.length) return null;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} style={styles.strip} accessibilityLabel="Attached photos and videos">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, flush && { paddingHorizontal: 0, paddingTop: 2 }]} style={styles.strip} accessibilityLabel="Attached photos and videos">
       {named.map((m) => (
         <View key={m.path} style={styles.cell}>
           <Pressable onPress={() => router.push(previewHref(hostId, m.path, agentId))} accessibilityRole="imagebutton" accessibilityLabel={`Open ${baseName(m.path)}`}>
@@ -175,7 +177,7 @@ export function Attached({ hostId, agentId, draft }: { hostId: string; agentId: 
         </View>
       ))}
       {going.map((a) => (
-        <Going key={a.id} a={a} machine={machine} removable />
+        <Going key={a.id} a={a} machine={machine} removable={!locked} />
       ))}
     </ScrollView>
   );
@@ -218,6 +220,7 @@ const styles = StyleSheet.create({
   veil: { ...StyleSheet.absoluteFill, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" },
   veilFailed: { backgroundColor: "rgba(160,20,30,0.55)" },
   veilText: { color: "#fff", fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"], textAlign: "center" },
+  veilSize: { fontSize: 11, lineHeight: 14, paddingHorizontal: 6 },
   track: { position: "absolute", left: 6, right: 6, bottom: 6, height: 3, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.3)", overflow: "hidden" },
   bar: { height: 3, backgroundColor: "#fff" },
   x: { position: "absolute", top: -7, right: -7, width: 22, height: 22, borderRadius: 11, backgroundColor: C.raised, borderWidth: StyleSheet.hairlineWidth, borderColor: C.muted, alignItems: "center", justifyContent: "center" },

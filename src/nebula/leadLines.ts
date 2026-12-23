@@ -49,21 +49,75 @@ export function validBranch(b: string): boolean {
 
 const isPath = (s: string) => /^~?\//.test(s);
 
+/** A PR's number: one that can be counted, so two aren't taken for one. */
+const pr = (digits: string) => Number(digits) > 0 && Number.isSafeInteger(Number(digits));
+
 /** A whole, well-formed action line, or null. */
 function readLine(line: string): LeadAction | null {
   let m: RegExpMatchArray | null;
   if ((m = line.match(START))) return validBranch(m[1]) ? { kind: "start", branch: m[1], brief: m[2].trim() } : null;
   if ((m = line.match(NUDGE))) return { kind: "nudge", agentId: m[1], message: m[2].trim() };
   if ((m = line.match(REPLY))) return { kind: "reply", agentId: m[1], answer: m[2].trim() };
-  if ((m = line.match(ASK_MERGE))) return Number(m[1]) > 0 ? { kind: "ask", what: "merge", pr: Number(m[1]), why: m[2].trim() } : null;
+  if ((m = line.match(ASK_MERGE))) return pr(m[1]) ? { kind: "ask", what: "merge", pr: Number(m[1]), why: m[2].trim() } : null;
   if ((m = line.match(ASK_ARCHIVE))) return { kind: "ask", what: "archive", agentId: m[1], why: m[2].trim() };
   if ((m = line.match(PASS))) return { kind: "pass", project: m[1].trim(), brief: m[2].trim() };
   if ((m = line.match(ARCHIVE))) return { kind: "archive", agentId: m[1], why: m[2].trim() };
   if ((m = line.match(REMOVE))) return validBranch(m[1]) || isPath(m[1]) ? { kind: "remove", branch: m[1], why: m[2].trim() } : null;
-  if ((m = line.match(MERGE))) return Number(m[1]) > 0 ? { kind: "merge", pr: Number(m[1]), why: m[2].trim() } : null;
+  if ((m = line.match(MERGE))) return pr(m[1]) ? { kind: "merge", pr: Number(m[1]), why: m[2].trim() } : null;
   if ((m = line.match(RELEASE))) return validBranch(m[1]) ? { kind: "release", branch: m[1], brief: m[2].trim() } : null;
   if ((m = line.match(REPORT))) return { kind: "report", text: m[1].trim() };
   return null;
+}
+
+/** A colon that could set off something more: before a space of any kind, or at the end. */
+const COLON = /:(?:\s|$)/;
+// One line for several, when the reason is one: "ARCHIVE a1, a2: merged".
+const SEVERAL = /^(ARCHIVE|MERGE|REMOVE) ([^:]+?): (\S.*)$/;
+const ONE = { ARCHIVE: /^[\w-]+$/, MERGE: /^#\d+$/, REMOVE: /^[^\s,~/][^\s,]*$/ };
+
+/** A line that names several threads, PRs or branches, as a line for each;
+ *  any other line as itself, and so is a list with anything in it that
+ *  isn't one of them: all of a line is carried out, or none of it. */
+function each(line: string): string[] {
+  const m = line.match(SEVERAL);
+  const items = m?.[2].split(/,\s*/) ?? [];
+  if (!m || items.length < 2 || !items.every((x) => ONE[m[1] as keyof typeof ONE].test(x))) return [line];
+  // One reason for all of them, with no colon in it: after another colon
+  // could come more of the list ("MERGE #1, #2: ok, #3: ok"), in any
+  // wrapping, and a list is carried out whole or not at all.
+  if (COLON.test(m[3])) return [line];
+  // Named twice, done once: #7 and #07 are one PR.
+  const once = new Map(items.map((x) => [x.replace(/^#0+(?=\d)/, "#"), x]));
+  const lines = [...once.values()].map((x) => `${m[1]} ${x}: ${m[3]}`);
+  return lines.every(readLine) ? lines : [line];
+}
+
+/** What can only be a thread's id or a PR's number, written any way: words
+ *  like "done" or "later" aren't. A branch can be any word. */
+const TARGET = {
+  ARCHIVE: (x: string) => /^[\w-]+$/.test(x) && /\d/.test(x),
+  MERGE: (x: string) => /^#?\d+$/.test(x),
+  REMOVE: (x: string) => validBranch(x),
+};
+/** Where a list ends: at its reason, however that was set off. */
+const LIST_END = /:|\s[-–—]\s|\s\(/;
+
+/** Whether a line that wasn't read was meant as a list for ARCHIVE, MERGE or
+ *  REMOVE: after the keyword, pieces between commas (the last may be "x and
+ *  y") of which the first is one word, the second is a thread, a PR or a
+ *  branch, and so is the first or the third; with or without quotes,
+ *  backticks, bold, or a word like "PRs" before them. A sentence that only
+ *  starts with the keyword rarely has two such pieces side by side. */
+function meantList(line: string): keyof typeof TARGET | null {
+  const verb = (["ARCHIVE", "MERGE", "REMOVE"] as const).find((k) => line.startsWith(`${k} `));
+  if (!verb) return null;
+  const rest = line.slice(verb.length + 1).replace(/\s+/g, " ");
+  const end = rest.search(LIST_END);
+  const commas = (end < 0 ? rest : rest.slice(0, end)).split(",");
+  if (commas.length < 2) return null;
+  const pieces = [...commas.slice(0, -1), ...commas[commas.length - 1].split(/ and | ?& ?/)].map((x, i) => x.replace(/[`"'“”‘’<>[\]]|\*\*|__/g, "").trim().replace(i ? /^PR ?(?=#?\d)/i : /^(?:PRs? ?(?=#?\d)|(?:PRs|threads|agents|worktrees|branches) (?=\S))/i, ""));
+  const is = (i: number) => pieces[i] !== undefined && TARGET[verb](pieces[i]);
+  return pieces[0] && !pieces[0].includes(" ") && is(1) && (is(0) || is(2)) ? verb : null;
 }
 
 /** How each action is written. */
@@ -91,10 +145,21 @@ const MEANT = /^(?:\s*(?:\S+ ){0,2}[^\s:]*:(?:\s|$)|\s+\S+$|\s+#?\S+\s+(?:[-–�
 /** How a line meant as an action should have been written, or null for
  *  plain words. */
 function unreadable(line: string): string | null {
+  // A list in every other way, but for a colon in its reason.
+  const m = line.match(SEVERAL);
+  const clean = m && `${m[1]} ${m[2]}: x`;
+  if (m && clean && COLON.test(m[3]) && each(clean)[0] !== clean) return "give a list one reason with no colon in it, or write a line for each";
   const form = FORMS.find(([k]) => line.startsWith(k) && MEANT.test(line.slice(k.length)) && !/^\w/.test(line.slice(k.length)))?.[1];
   if (form) return `write it as ${form}`;
+  const several = (v: string) => `write it as ${FORMS.find(([k]) => k === v)![1]}, or with several between commas and nothing else`;
+  // A list that wasn't read: meant as an action, and none of it was carried out.
+  const list = meantList(line);
+  if (list) return several(list);
   const bare = line.replace(/^\d+[.)]\s+/, "").replace(/\*\*|__/g, "");
-  return bare !== line && readLine(bare) ? "write it at the start of its line, with no number or bold" : null;
+  if (bare === line) return null;
+  if (each(bare).every(readLine)) return "write it at the start of its line, with no number or bold";
+  const inside = meantList(bare);
+  return inside ? several(inside) : null;
 }
 
 /** Every action line in a reply, in order: anywhere in it, outside code
@@ -116,13 +181,15 @@ export function parseActions(text: string): LeadAction[] {
       fenced.push(line);
       continue;
     }
-    const a = readLine(line);
-    const why = a ? null : unreadable(line);
-    if (a) out.push(a);
-    else if (why) out.push({ kind: "unread", line, why });
+    for (const one of each(line)) {
+      const a = readLine(one);
+      const why = a ? null : unreadable(one);
+      if (a) out.push(a);
+      else if (why) out.push({ kind: "unread", line: one, why });
+    }
   }
   for (const line of fenced ?? [])
-    if (readLine(line)) out.push({ kind: "unread", line, why: "write it outside a code block (one above it never closes)" });
+    if (each(line).every(readLine)) out.push({ kind: "unread", line, why: "write it outside a code block (one above it never closes)" });
   return out;
 }
 
@@ -137,7 +204,9 @@ export function withoutActions(text: string): string {
   const out: string[] = [];
   const at = fences();
   for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
-    if (at(raw) === "out" && ACTION_LINE.test(raw.replace(LEAD_IN, ""))) continue;
+    const line = raw.replace(LEAD_IN, "");
+    // And a list that's carried out; one that isn't stays in the lead's words.
+    if (at(raw) === "out" && (ACTION_LINE.test(line) || each(line.trimEnd())[0] !== line.trimEnd())) continue;
     out.push(raw);
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();

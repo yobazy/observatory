@@ -16,7 +16,10 @@ import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { createAgent, defaultKind } from "./actions";
-import { ASSISTANT_NAME, assistantNow } from "./assistantHere";
+import { ASSISTANT_NAME, assistantWhere } from "./assistantHere";
+import { STARTS_HERE } from "./assistantStatus";
+import { isConnecting } from "./reach";
+import { useAssistantWatch } from "./assistantSync";
 import { queueNewTask } from "./batch";
 import { waitFor } from "./launchRoom";
 import { readLoad } from "./machineLoadWatch";
@@ -26,17 +29,18 @@ import { allCards, cardFor } from "./cards";
 import { isPreview, readSettings } from "./client";
 import { takenBranches } from "./fanout";
 import { sidebarList } from "./hiddenProjects";
-import { TOP_LEAD_NAME } from "./lead";
 import { withAskLine } from "./leadAsk";
-import { openLeadChat } from "./leadCalls";
+import { openLeadChat, readLog } from "./leadCalls";
+import { sayToLead } from "./leadDeskActions";
 import { askLineNow } from "./leadRunner";
 import { machineList } from "./machines";
 import { trackStart } from "./metricsDesktop";
+import { petListens, tellPet } from "./petHeard";
 import { enqueue } from "./queue";
 import { defaultMachine, rememberMachine, runOnChoices } from "./runOn";
 import { workBase } from "./startFrom";
 import { isPicked, type Picked } from "./startModel";
-import { flash, getState, sortedProjects, subscribe } from "./store";
+import { flash, getState, openSettings, sortedProjects, subscribe } from "./store";
 import { intentWorld } from "./intentWorld";
 import { runAction, type DoDeps } from "./intentRun";
 import type { Action } from "./intent";
@@ -49,19 +53,29 @@ import { fallbackProject, LAST_KEY, quickNote, resolveDo, routeOf, type QuickRes
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const clip = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-/** Who a question goes to: the assistant (S158), or the top lead while the
- *  assistant can't be reached. */
-export function assistantAgent(): { agent: Agent; name: string } | null {
+/** The top lead, as you ask for it by name. */
+export const TOP_LEAD = "the top lead";
+
+/** The top lead's thread, while it runs. */
+export function topLeadAgent(): Agent | null {
   const s = getState();
-  const assistant = assistantNow(s);
-  if (assistant) return { agent: assistant.agent, name: ASSISTANT_NAME };
-  const id = s.prefs.topLead?.agentId;
-  const a = id ? s.agents[id] : undefined;
-  return a && !a.archived ? { agent: a, name: TOP_LEAD_NAME } : null;
+  const a = s.agents[s.prefs.topLead?.agentId ?? ""];
+  return a && !a.archived ? a : null;
 }
 
-/** Show who answers: the top lead's chat, or the assistant's thread. */
-export const openAssistant = (agentId: string) => (getState().prefs.topLead?.agentId === agentId ? openLeadChat(agentId) : openThread(agentId));
+/** Who a question goes to: the assistant (S158), or the top lead when there's
+ *  no assistant. Null while its machine can't be reached: a question to it
+ *  isn't handed to someone else without a word. */
+export function assistantAgent(): { agent: Agent; name: string } | null {
+  const s = getState();
+  const at = assistantWhere(s);
+  if (at.state === "on") return { agent: at.agent, name: ASSISTANT_NAME };
+  const a = at.state === "away" ? null : topLeadAgent();
+  return a && { agent: a, name: TOP_LEAD };
+}
+
+/** Show the chat of who answers. */
+export const openAssistant = openLeadChat;
 
 /** What the box shows: the projects (⌘ numbers as the sidebar has them),
  *  the assistant, and the last project used for when there's none. */
@@ -73,6 +87,7 @@ export function quickTargets(): QuickTargets {
     const i = keyed.indexOf(p);
     return { id: p.id, name: p.name, key: i < 0 ? null : i + 1 };
   });
+  const where = assistantWhere(s);
   let lastQuick: string | null = null;
   try {
     lastQuick = localStorage.getItem(LAST_KEY);
@@ -82,6 +97,10 @@ export function quickTargets(): QuickTargets {
   return {
     projects,
     assistant: assistantAgent()?.name ?? null,
+    away: where.state === "away" ? where.machine : null,
+    connecting: where.state === "away" && isConnecting(s.hubs[where.machine]),
+    lead: !!topLeadAgent(),
+    starting: where.state !== "none" ? undefined : s.prefs.assistantOn ? STARTS_HERE : s.prefs.assistantHome ? "Try again in a moment" : undefined,
     fallback: fallbackProject({ selected: s.selectedProject, lastQuick, projects }),
     world: intentWorld(s),
   };
@@ -190,6 +209,25 @@ async function quickDo<C>(send: QuickSend, sent: Action, app: QuickApp<C>): Prom
   return { id: send.id, ok: r.ok, note: quickNote(action, { ok: r.ok, note: r.note ?? heard.last }, world) };
 }
 
+/** The reads of what went before, which the next send waits for. */
+let before: Promise<unknown> = Promise.resolve();
+
+/** Have the pet bring back the answer to what the box sent `agent`, once it's
+ *  gone. Its place in the log is read before it goes, for a quick answer; a
+ *  slow read isn't waited on, and it's found by its time then. The pet's own
+ *  sends (no id) it keeps itself. Two close together go in the order you
+ *  sent them, however long each read takes. */
+async function asking(send: QuickSend, agent: Agent): Promise<() => void> {
+  if (!send.id || !petListens()) return () => {};
+  const at = Date.now();
+  const read = Promise.race([readLog(agent).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
+  const turn = before.then(() => read);
+  before = turn;
+  const log = await turn;
+  const asked = { agentId: agent.id, machine: getState().machineOf[agent.id] ?? null, text: send.text.trim(), at, after: log?.entries[log.entries.length - 1]?.n ?? -1 };
+  return () => tellPet(asked);
+}
+
 /** Do what the box sent, and say how it went. */
 export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<QuickResult> {
   if (send.palette) {
@@ -198,20 +236,41 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
     return { id: send.id, ok: true, note: "Opened ⌘K in Observatory, to pick which" };
   }
   if (send.do) return quickDo(send, send.do, app);
-  const route = routeOf(send.target, quickTargets());
+  const route = routeOf(send.target, quickTargets(), send.exact ? "" : send.text);
   try {
     if (route.to === "nowhere") throw new Error(route.line);
+    if (route.to === "open") {
+      const who = route.what === "lead" ? topLeadAgent() : assistantAgent()?.agent;
+      if (route.what === "settings") openSettings({ tab: "Assistant", row: "assistant-home" });
+      else if (who) openAssistant(who.id);
+      showMain();
+      return { id: send.id, ok: true, note: route.line.replace(/^Opens/, "Opened") };
+    }
+    if (route.to === "lead") {
+      const lead = topLeadAgent();
+      if (!lead) throw new Error("The top lead isn't running.");
+      const heard = await asking(send, lead);
+      const how = await sayToLead(lead, send.text);
+      heard();
+      if (send.open) {
+        openAssistant(lead.id);
+        showMain();
+      }
+      return { id: send.id, ok: true, note: how === "queued" ? waitsFor("The top lead", lead) : "Sent to the top lead." };
+    }
     if (route.to === "assistant") {
       const to = assistantAgent();
       if (!to) throw new Error("The assistant stopped. Send it again to start a task instead.");
+      const heard = await asking(send, to.agent);
       const how = await enqueue(to.agent, send.text, { stay: true });
+      heard();
       if (send.open) {
         openAssistant(to.agent.id);
         void invoke("show_main_window").catch(() => {});
       }
-      return { id: send.id, ok: true, note: how === "queued" ? `${to.name} is busy; it gets this when its turn ends.` : `Sent to ${to.name}.` };
+      return { id: send.id, ok: true, note: how === "queued" ? waitsFor(to.name, to.agent) : `Sent to ${to.name}.` };
     }
-    const started = await startIn(route.id, send.text);
+    const started = await startIn(route.id, route.text ?? send.text);
     try {
       localStorage.setItem(LAST_KEY, route.id);
     } catch {
@@ -228,6 +287,13 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
 export function useQuickEntryBridge<C>(app: QuickApp<C>) {
   const latest = useRef(app);
   latest.current = app;
+  useAssistantWatch();
+  // The box shows who can be asked now, not when it was opened: pc may have come back since.
+  const { assistant, away, connecting, starting, lead } = quickTargets();
+  const who = [assistant, away, connecting, starting, lead].join("\n");
+  useEffect(() => {
+    if (!isPreview()) void emitTo("quick", "quick://targets", quickTargets()).catch(() => {});
+  }, [who]);
   useEffect(() => {
     if (isPreview()) return;
     const offs = [
@@ -246,4 +312,12 @@ export function useQuickEntryBridge<C>(app: QuickApp<C>) {
       .catch(() => {});
     return () => offs.forEach((p) => void p.then((off) => off()));
   }, []);
+}
+
+/** Why what you sent waits, and until when. */
+export function waitsFor(name: string, agent: Pick<Agent, "id" | "status">): string {
+  const status = getState().agents[agent.id]?.status ?? agent.status;
+  if (status === "terminated" || status === "disconnected") return `${name} has stopped; it gets this once it's restarted.`;
+  if (status === "needs_feedback") return `${name} is waiting on a choice in its chat; it gets this after.`;
+  return `${name} is busy; it gets this when its turn ends.`;
 }

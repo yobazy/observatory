@@ -158,7 +158,7 @@ const outItem = (state: OutItem["state"]): OutItem => ({
   checked: 0,
   sentAt: state === "sent" ? Date.now() : null,
   via: "reader",
-  attach: [],
+  attach: [], parcel: null, away: false, fids: [],
 });
 
 interface State {

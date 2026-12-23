@@ -70,6 +70,7 @@ fn held(why: &str, name: &str) -> String {
         "open" => format!("{name} is open in front of you"),
         "lead" => format!("{name} is a lead"),
         "mail" => format!("{name} has mail from another thread"),
+        "message" => format!("{name} has a message from your phone on its way"),
         "note" => "you left a note on it".into(),
         "schedule" => "a scheduled task works in it".into(),
         _ => format!("the app is holding {name}"),

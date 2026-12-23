@@ -22,7 +22,6 @@ const {
   removeTopLeadWith,
   roster,
   rosterLine,
-  tellRoster,
   topLeadPrompt,
   withAskLine,
   ANSWERS_LOG,
@@ -165,23 +164,10 @@ function stubQueue(busy) {
   };
 }
 
-test('Given a project lead starts or stops, the top lead gets one [observatory] leads: line listing every running lead by name and path, through enqueue()', async () => {
+test('the roster line lists every running lead by name and path, in name order', () => {
   const where = { pa: { name: 'shop', path: '/code/shop' }, pb: { name: 'api', path: '/code/api' } };
-  const one = roster({ pa: 'l1' }, where);
-  const two = roster({ pa: 'l1', pb: 'l2' }, where);
-  assert.deepEqual(two, [
-    { name: 'Lead api', path: '/code/api' },
-    { name: 'Lead shop', path: '/code/shop' },
-  ]);
-  const stub = stubQueue(() => false);
-  assert.equal(await tellRoster(null, one, stub.q), null, 'the first look is the baseline');
-  assert.equal(await tellRoster(one, one, stub.q), null, 'nothing changed');
-  assert.equal(await tellRoster(one, two, stub.q), 'sent');
-  assert.deepEqual(stub.sent, ['[observatory] leads: Lead api (/code/api), Lead shop (/code/shop)']);
-  assert.equal(await tellRoster(two, [], stub.q), 'sent');
-  assert.equal(stub.sent[1], '[observatory] leads: none running');
-  assert.equal(stub.sent.length, 2);
-  assert.equal(rosterLine(one), '[observatory] leads: Lead shop (/code/shop)');
+  assert.equal(rosterLine(roster({ pa: 'l1', pb: 'l2' }, where)), '[observatory] leads: Lead api (/code/api), Lead shop (/code/shop)');
+  assert.equal(rosterLine([]), '[observatory] leads: none running');
 });
 
 // ---- the prompts ----

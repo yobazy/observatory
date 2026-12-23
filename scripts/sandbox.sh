@@ -12,13 +12,33 @@
 #   scripts/sandbox.sh shop    # add a small shop project with a dev server (port 5199)
 #   scripts/sandbox.sh automations        # install a throwaway launchd job
 #   scripts/sandbox.sh automations-clean  # remove it
+#
+# Every checkout's sandbox shares one socket, so there's one at a time. Set
+# NEBULA_SANDBOX to a folder for one of your own, with its own daemon, data
+# and sockets, and for scripts/drive too, which then finds that one.
 set -euo pipefail
+
+# Unix socket paths are capped near 104 bytes on macOS, so the sockets live
+# in a short directory of their own. It's never taken from the environment,
+# where NEBULA_RUNTIME_DIR could be your real daemon's.
+RUNTIME=/tmp/observatory-sandbox
+SERVE_PORT=7489
+HTTPS_PORT=7989
+if [ -n "${NEBULA_SANDBOX:-}" ]; then
+  mkdir -p "$NEBULA_SANDBOX"
+  NEBULA_SANDBOX=$(cd "$NEBULA_SANDBOX" && pwd -P)
+  export NEBULA_SANDBOX
+  own=$(printf %s "$NEBULA_SANDBOX" | cksum | cut -d' ' -f1)
+  RUNTIME="$RUNTIME-$own"
+  SERVE_PORT=$((11000 + own % 5000))
+  HTTPS_PORT=$((16000 + own % 5000))
+  # Where scripts/drive looks for it.
+  echo "$RUNTIME" >"$NEBULA_SANDBOX/runtime-dir"
+fi
 cd "$(dirname "$0")/.."
 
 ROOT="${NEBULA_SANDBOX:-$PWD/.sandbox}"
-# Unix socket paths are capped near 104 bytes on macOS, so the socket lives
-# in a short directory of its own.
-export NEBULA_RUNTIME_DIR=/tmp/observatory-sandbox
+export NEBULA_RUNTIME_DIR="$RUNTIME"
 export NEBULA_DATA_DIR="$ROOT/data"
 export NEBULA_AGENT_CMD="$PWD/scripts/fake-agent.sh"
 # Where the fake agent logs its turns and the app reads them (turns.rs,
@@ -28,12 +48,16 @@ export CLAUDE_CONFIG_DIR="$ROOT/claude"
 export CODEX_HOME="$ROOT/codex"
 # The mail between threads that work together (team/).
 export OBSERVATORY_TEAM_DIR="$ROOT/team"
+# And the phone's messages waiting for their files (serve/held.rs).
+export OBSERVATORY_HELD_DIR="$ROOT/held"
+# And where its window was left (window_place.rs).
+export OBSERVATORY_WINDOW_FILE="$ROOT/window.json"
 # The dev build listens here for scripts/drive (control.rs).
 export OBSERVATORY_CONTROL="$NEBULA_RUNTIME_DIR/control.sock"
 # Settings › Machines › This Mac (S74): the sandbox app's phone server keeps
 # off the real one's ports, and so off its LaunchAgent or systemd unit too.
-export OBSERVATORY_SERVE_PORT="${OBSERVATORY_SERVE_PORT:-7489}"
-export OBSERVATORY_HTTPS_PORT="${OBSERVATORY_HTTPS_PORT:-7989}"
+export OBSERVATORY_SERVE_PORT="${OBSERVATORY_SERVE_PORT:-$SERVE_PORT}"
+export OBSERVATORY_HTTPS_PORT="${OBSERVATORY_HTTPS_PORT:-$HTTPS_PORT}"
 
 # Builds and the sandbox app take turns on a machine (S153), where this has
 # Observatory's `heavy` on its PATH, as its threads do. The text is looked for
@@ -127,8 +151,9 @@ automations_clean() {
 # itself then builds only this crate, and can stay up for hours.
 prebuild() { (cd src-tauri && heavy -- cargo build -q --no-default-features); }
 
-# Run in the app's turn, with the command to start it: there's one sandbox
-# socket on a machine, so one app, whichever checkout it's from.
+# Run in the app's turn, with the command to start it: every sandbox app keeps
+# its prefs in one folder, so there's one app at a time on a machine,
+# whichever checkout or sandbox it's from.
 run_app() {
   if scripts/drive state >/dev/null 2>&1; then
     echo "another checkout's sandbox app is up; scripts/sandbox.sh down there stops it" >&2

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { due, filterIdeas, groupIdeas, isOpen, localDay, sortIdeas, type Idea, type SortBy } from "../nebula/ideaList";
-import { deleteIdeas, openIdeas, setDone, setIdeasFocus, useIdeasFocus } from "../nebula/ideas";
+import { deleteIdeas, finishIdeas, openIdeas, setDone, setIdeasFocus, useIdeas, useIdeasFocus } from "../nebula/ideas";
 import { byScore, scoreOf } from "../nebula/rice";
 import { colorOf, hueOf } from "../nebula/projectIcons";
 import { setState, sortedProjects, useAppState } from "../nebula/store";
@@ -31,7 +31,7 @@ function sourceLabel(i: Idea, agentName: (id: string) => string | undefined): st
  *  or send several to Dispatch. */
 export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => void; onDispatch: (ideas: Idea[]) => void }) {
   const state = useAppState();
-  const ideas = state.prefs.ideas ?? [];
+  const ideas = useIdeas();
   const projects = useMemo(() => sortedProjects(state), [state]);
   const byRepo = useMemo(() => new Map(projects.map((p) => [p.repo_path, p])), [projects]);
   const focus = useIdeasFocus();
@@ -50,7 +50,9 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
   const open = ideas.filter(isOpen);
   const late = open.filter((i) => due(i, today) === "overdue").length;
   const soon = open.filter((i) => due(i, today) === "soon").length;
-  const picked = ideas.filter((i) => selected.has(i.id));
+  // Only what's on the page: the bar never acts on one filtered out of sight.
+  const picked = shown.filter((i) => selected.has(i.id));
+  const pickedIds = picked.map((i) => i.id);
   const nameOf = (repo: string | null) => (repo === null ? "Unsorted" : (byRepo.get(repo)?.name ?? repo.split("/").pop() ?? repo));
   // Every project gets a hue on the wall: its picked color, else a steady
   // one from its name. Unsorted stays grey.
@@ -58,6 +60,16 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
     if (repo === null) return null;
     const p = byRepo.get(repo);
     return (p ? colorOf(p, state.prefs.projectColors) : null) ?? hueOf(p?.name ?? repo);
+  };
+  const wall = useRef<HTMLDivElement>(null);
+  const finish = (ids: string[]) => {
+    // The keys go on from there: to the next card's words, else the page's title.
+    const all = [...(wall.current?.querySelectorAll<HTMLElement>(".idea-card") ?? [])];
+    const from = ids.length === 1 ? all.indexOf(document.activeElement?.closest<HTMLElement>(".idea-card") as HTMLElement) : -1;
+    const next = from < 0 ? null : (all[from + 1] ?? all[from - 1]);
+    void finishIdeas(ids).then((ok) => {
+      if (ok && from >= 0) requestAnimationFrame(() => (next?.querySelector<HTMLElement>(".idea-text, textarea") ?? title.current)?.focus());
+    });
   };
   const toggle = (id: string) =>
     setSelected((s) => {
@@ -126,7 +138,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
                   onClick={() => setShow(s)}
                   title={s === "open" ? "Ideas still to start" : "Ideas you've marked done or started as tasks"}
                 >
-                  {s === "open" ? "To start" : "Done"}
+                  {s === "open" ? "To start" : "Finished"}
                 </button>
               ))}
             </div>
@@ -137,17 +149,22 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
         </div>
       </header>
 
-      <div className="usage-body ideas-body">
+      <div className="usage-body ideas-body" ref={wall}>
         {show === "open" && (
-          <IdeaComposer ideas={ideas} projects={projects} focus={focus === undefined ? undefined : focus === UNSORTED ? null : focus} hueFor={hueFor} />
+          <IdeaComposer ideas={ideas} projects={projects} focus={focus === undefined ? undefined : focus === UNSORTED ? null : focus} hueFor={hueFor} onAdded={(i) => {
+            // It shows, whatever the page was narrowed to.
+            setQuery("");
+            if (focus !== undefined && focus !== (i.project ?? UNSORTED)) setIdeasFocus(undefined);
+          }} />
         )}
 
+        <div className="ideas-groups">
         {groups.map((g) => {
           const hue = hueFor(g.project);
           return (
             <section
               key={g.project ?? UNSORTED}
-              className={`ideas-group${hue === null ? "" : " has-color"}`}
+              className={`ideas-group${hue === null ? "" : " has-color"}${g.ideas.length < 3 ? ` is-${g.ideas.length === 1 ? "one" : "two"}` : ""}`}
               style={hue === null ? undefined : ({ "--pc": hue } as React.CSSProperties)}
               aria-label={nameOf(g.project)}
             >
@@ -166,7 +183,8 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
                     score={scoreOf(i, state.prefs.projectReach, today)}
                     selected={selected.has(i.id)}
                     onSelect={() => toggle(i.id)}
-                    onStart={() => onStart(i)}
+                    onStart={onStart}
+                    onDone={() => finish([i.id])}
                     onFresh={() => onStart({ ...i, text: freshStart(i).task })}
                     source={sourceLabel(i, (id) => state.agents[id]?.name)}
                     startedName={i.startedAs && i.startedAs !== "dispatch" ? state.agents[i.startedAs]?.name : undefined}
@@ -185,11 +203,20 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
             </section>
           );
         })}
+        </div>
         {!shown.length && (ideas.length > 0 || show === "done") && (
           <Empty
             icon="bulb"
-            line={query || focus ? "No idea matches. Try other words, or another project." : show === "done" ? "Nothing done yet. Ideas you start or mark done move here." : "Every idea is done. Write a new one above and it shows here."}
-            action={query ? { label: "Clear search", run: () => setQuery("") } : show === "done" ? { label: "Show open ideas", run: () => setShow("open") } : undefined}
+            line={
+              query
+                ? "No idea matches. Try other words, or another project."
+                : show === "done"
+                  ? "Nothing finished yet. Ideas you start or mark done move here."
+                  : focus
+                    ? `No ideas to start in ${nameOf(focus === UNSORTED ? null : focus)}. Write one above and it shows here.`
+                    : "Every idea is done. Write a new one above and it shows here."
+            }
+            action={query ? { label: "Clear search", run: () => setQuery("") } : show === "done" ? { label: "Show ideas to start", run: () => setShow("open") } : focus ? { label: "Every project", run: () => setIdeasFocus(undefined) } : undefined}
           />
         )}
       </div>
@@ -199,10 +226,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
           <span>{picked.length} selected</span>
           <button
             className="btn btn-sm btn-primary"
-            onClick={() => {
-              onDispatch(picked);
-              setSelected(new Set());
-            }}
+            onClick={() => onDispatch(picked)}
             title="Send them to Dispatch as a list: it suggests a project for each and starts the agents a few at a time"
           >
             Dispatch them
@@ -210,7 +234,8 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
           <button
             className="btn btn-sm"
             onClick={() => {
-              void setDone([...selected], show === "open");
+              if (show === "open") finish(pickedIds);
+              else void setDone(pickedIds, false);
               setSelected(new Set());
             }}
             title={show === "open" ? "Mark them done without starting them" : "Back to the ideas to start"}
@@ -226,7 +251,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
                 message: "They go for good.",
                 confirm: "Delete",
                 onConfirm: async () => {
-                  await deleteIdeas([...selected]);
+                  await deleteIdeas(pickedIds);
                   setSelected(new Set());
                 },
               })
@@ -307,7 +332,7 @@ function BulbGlyph() {
 
 /** A project's "Ideas (N)" in its task list, when it has any. */
 export function ProjectIdeas({ repo }: { repo: string }) {
-  const n = (useAppState().prefs.ideas ?? []).filter((i) => isOpen(i) && i.project === repo).length;
+  const n = useIdeas().filter((i) => isOpen(i) && i.project === repo).length;
   if (!n) return null;
   return (
     <button className="link-btn sessions-ideas" onClick={() => openIdeas(repo)} title="This project's ideas, written down to start later">

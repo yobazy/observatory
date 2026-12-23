@@ -241,7 +241,8 @@ export function summarize(
   const tasks = new Map<string, TaskRow>();
   const range = zero();
   const todayT = zero();
-  const dailyDays = 14;
+  // The range's own days; a week for today, which alone is no chart.
+  const dailyDays = opts.days > 1 ? opts.days : 7;
   const dailyFrom = daysBefore(now, dailyDays - 1);
   const daily = new Map<number, { cost: number; tokens: number; unpricedTokens: number }>();
 
@@ -249,7 +250,10 @@ export function summarize(
   for (const b of buckets) {
     const cost = costOf(b, b.model);
     const day = startOfDay(b.hour);
-    if (day >= dailyFrom) {
+    const { wt, project } = place(b.cwd, sessionKey(b.source, b.session));
+    const pKey = project ? project.id : `cwd:${b.cwd}`;
+    const left = !!opts.project && pKey !== opts.project;
+    if (day >= dailyFrom && !left) {
       const d = daily.get(day) ?? { cost: 0, tokens: 0, unpricedTokens: 0 };
       d.cost += cost ?? 0;
       if (cost === null) d.unpricedTokens += totalTokens(b);
@@ -257,9 +261,6 @@ export function summarize(
       daily.set(day, d);
     }
     if (b.hour + 3600 <= since) continue;
-
-    const { wt, project } = place(b.cwd, sessionKey(b.source, b.session));
-    const pKey = project ? project.id : `cwd:${b.cwd}`;
 
     // The project list always shows every project, so a filter picked from
     // it can be switched straight to another one.
@@ -269,7 +270,7 @@ export function summarize(
       projects.set(pKey, p);
     }
     addTo(p, b, cost);
-    if (opts.project && pKey !== opts.project) continue;
+    if (left) continue;
 
     addTo(range, b, cost);
     if (b.hour >= today) addTo(todayT, b, cost);
@@ -294,6 +295,13 @@ export function summarize(
     if (!t.models.includes(b.model)) t.models.push(b.model);
   }
 
+  // The one picked stays in the list with nothing in this range, so it's
+  // named and can be let go.
+  if (opts.project && !projects.has(opts.project)) {
+    const project = s.projects[opts.project] ?? null;
+    projects.set(opts.project, { ...zero(), key: opts.project, label: project?.name ?? basename(opts.project.replace(/^cwd:/, "")), project });
+  }
+
   return {
     block: currentBlock(buckets, now),
     today: todayT,
@@ -312,7 +320,7 @@ export function summarize(
 export function money(n: number): string {
   if (n >= 100) return `$${Math.round(n).toLocaleString()}`;
   if (n >= 1) return `$${n.toFixed(2)}`;
-  if (n > 0) return `$${n.toFixed(2) === "0.00" ? "<0.01" : n.toFixed(2)}`;
+  if (n > 0) return n < 0.005 ? "<$0.01" : `$${n.toFixed(2)}`;
   return "$0";
 }
 

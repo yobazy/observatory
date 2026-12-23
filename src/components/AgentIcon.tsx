@@ -13,7 +13,7 @@ const marks: Record<AgentKind, string | null> = {
 };
 
 /** A stable harness mark. AgentDot supplies the current status separately. */
-export function AgentIcon({ agent, size }: { agent: Agent; size: number }) {
+export function AgentIcon({ agent, size }: { agent: Pick<Agent, "kind" | "custom_harness">; size: number }) {
   const mark = marks[agent.kind];
   const label = agent.kind === "custom" ? agent.custom_harness || "Custom" : KIND_LABEL[agent.kind];
   const mask = mark ? `url("${mark}") center / contain no-repeat` : undefined;

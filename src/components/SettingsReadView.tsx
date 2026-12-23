@@ -1,6 +1,6 @@
 // Settings › Reading & previews › Read view: how a thread reads in the Read
 // view (Reader.tsx). Moved out of Settings.tsx to keep it under the size ratchet.
-import { Group, Setting, Switch } from "./SettingsKit";
+import { Group, More, Setting, Switch } from "./SettingsKit";
 import { getState, useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { pickFolder } from "../nebula/client";
@@ -71,7 +71,7 @@ export function ReadView() {
             Chat bubbles
           </label>
           <span className="setting-hint">
-            Your messages in the project's colour and replies in soft bubbles, with the time only where time has passed.
+            Your messages in the project&apos;s colour and replies in soft bubbles. <More>The time shows only where time has passed.</More>
           </span>
         </div>
         <Switch
@@ -86,7 +86,9 @@ export function ReadView() {
           <label className="setting-label" htmlFor="set-preselect-recommended">
             Preselect the recommended option
           </label>
-          <span className="setting-hint">A decision starts with the reply's own pick picked, so Confirm sends it at once. Off, Confirm waits for you to pick.</span>
+          <span className="setting-hint">
+            A decision starts with the reply&apos;s own pick picked, so Confirm sends it at once. <More>Off, Confirm waits for you to pick.</More>
+          </span>
         </div>
         <Switch
           id="set-preselect-recommended"

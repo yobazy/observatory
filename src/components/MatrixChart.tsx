@@ -2,12 +2,13 @@
 // impact × confidence) up and your effort across, both on log scales,
 // split into Quick wins, Big bets, Fill-ins and Time sinks. A dot is in
 // its project's color and carries its place in Do next; hover for its words
-// and breakdown, click to select it in the list. Work in motion (S112) is a
+// and breakdown, click to select it in the list, or Tab to it: that selects it too, so ↵
+// and the list's other keys (Matrix.tsx) work on it. Work in motion (S112) is a
 // hollow ring in its project's color: value for the effort left. One due
 // soon or overdue wears a thin outer ring in the deadline's color.
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
-import { QUADRANT_HINT, QUADRANT_LABEL, SCALES, type Quadrant } from "../nebula/rice";
+import { QUADRANT_HINT, QUADRANT_LABEL, effortLine, SCALES, type Quadrant } from "../nebula/rice";
 
 export interface Point {
   id: string;
@@ -29,30 +30,36 @@ export interface Point {
 }
 
 const W = 520;
-const H = 400;
+const FULL = 400;
+/** With next to nothing on it, a shorter chart. */
+const SMALL = { height: 250, below: 4 };
 const PAD = { left: 40, right: 10, top: 10, bottom: 34 };
 const E = { min: 0.25 / 1.6, max: 4 * 1.6 };
 const V = { min: 0.1, max: 40 };
 const VALUE_TICKS = [0.25, 1, 5, 25];
 
 const x = (effort: number) => PAD.left + (Math.log(effort / E.min) / Math.log(E.max / E.min)) * (W - PAD.left - PAD.right);
-const y = (value: number) => H - PAD.bottom - (Math.log(Math.min(V.max, Math.max(V.min, value)) / V.min) / Math.log(V.max / V.min)) * (H - PAD.top - PAD.bottom);
+const y = (value: number, H: number) => H - PAD.bottom - (Math.log(Math.min(V.max, Math.max(V.min, value)) / V.min) / Math.log(V.max / V.min)) * (H - PAD.top - PAD.bottom);
 
 /** A dot's width and a little air. */
 const GAP = 22;
 
 const LABELS: Record<Quadrant, string> = { quick: "Quick wins", bet: "Big bets", fill: "Fill-ins", sink: "Time sinks" };
 
+/** How far across its effort column a run of dots may stand: short of the
+ *  line between two columns, so none is drawn in another's quadrant. */
+const ACROSS = x(Math.SQRT2) - x(1 / Math.SQRT2) - GAP;
+
 /** Where each dot goes: dots in one effort column that would overlap stand
- *  side by side across it, so each can be seen and hovered. */
-function placed(points: Point[]): (Point & { cx: number; cy: number })[] {
-  const dots = points.map((p) => ({ ...p, cx: x(p.effort), cy: y(p.value) }));
+ *  side by side across it, closer the more there are, so each can be seen and hovered. */
+function placed(points: Point[], H: number): (Point & { cx: number; cy: number })[] {
+  const dots = points.map((p) => ({ ...p, cx: x(p.effort), cy: y(p.value, H) }));
   const columns = new Map<number, typeof dots>();
   for (const d of dots) columns.set(d.effort, [...(columns.get(d.effort) ?? []), d]);
   for (const column of columns.values()) {
     column.sort((a, b) => a.cy - b.cy);
     let run: typeof dots = [];
-    const spread = () => run.forEach((d, i) => (d.cx += (i - (run.length - 1) / 2) * GAP));
+    const spread = () => run.forEach((d, i) => (d.cx += (i - (run.length - 1) / 2) * Math.min(GAP, ACROSS / Math.max(1, run.length - 1))));
     for (const d of column) {
       if (run.length && d.cy - run[run.length - 1].cy >= GAP) {
         spread();
@@ -102,15 +109,16 @@ export function MatrixChart({
 }) {
   const [hover, setHover] = useState<string | null>(null);
   const chart = useRef<SVGSVGElement>(null);
-  const sx = x(split.effort);
-  const sy = y(split.value);
+  const sx = x(effortLine(split.effort));
+  const H = points.length < SMALL.below ? SMALL.height : FULL;
+  const sy = y(split.value, H);
   const x0 = PAD.left;
   const x1 = W - PAD.right;
   const y0 = PAD.top;
   const y1 = H - PAD.bottom;
   // The counts are ideas to start; rings are already moving.
   const count = (q: Quadrant) => points.filter((p) => p.quadrant === q && !p.ring).length;
-  const dots = placed(points);
+  const dots = placed(points, H);
   useDotGlide(chart, dots.map((d) => `${d.id}@${d.cx},${d.cy}`).join(" "));
   const tip = dots.find((d) => d.id === hover);
   const quads: { q: Quadrant; rx: number; ry: number; w: number; h: number; tx: number; ty: number; anchor: "start" | "end" }[] = [
@@ -119,11 +127,11 @@ export function MatrixChart({
     { q: "fill", rx: x0, ry: sy, w: sx - x0, h: y1 - sy, tx: x0 + 10, ty: y1 - 10, anchor: "start" },
     { q: "sink", rx: sx, ry: sy, w: x1 - sx, h: y1 - sy, tx: x1 - 10, ty: y1 - 10, anchor: "end" },
   ];
-  const splitWhy = split.median ? "the median of what's scored" : "value 5 and effort 1, until six are scored";
+  const splitWhy = split.median ? "the median of what's scored" : `value ${split.value} and an hour or two, until six are scored`;
 
   return (
     <div className="mx-chart" onMouseLeave={() => setHover(null)}>
-      <svg ref={chart} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`The matrix: ${points.length} scored ideas, value against effort`}>
+      <svg ref={chart} viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`The matrix: ${points.length} scored ideas, value against effort`}>
         {quads.map((r) => (
           <g key={r.q} className={`mx-quad q-${r.q}`}>
             <rect x={r.rx} y={r.ry} width={Math.max(0, r.w)} height={Math.max(0, r.h)}>
@@ -140,7 +148,7 @@ export function MatrixChart({
         <line className="mx-split" x1={sx} x2={sx} y1={y0} y2={y1} />
         <line className="mx-split" x1={x0} x2={x1} y1={sy} y2={sy} />
         {VALUE_TICKS.map((v) => (
-          <text key={v} className="mx-tick" x={x0 - 6} y={y(v) + 3.5} textAnchor="end">
+          <text key={v} className="mx-tick" x={x0 - 6} y={y(v, H) + 3.5} textAnchor="end">
             {v === 0.25 ? "¼" : v}
           </text>
         ))}
@@ -153,7 +161,7 @@ export function MatrixChart({
           your time →
         </text>
         <text className="mx-axis" transform={`translate(11 ${y0}) rotate(-90)`} textAnchor="end">
-          value: reach × impact × confidence →
+          {H === FULL ? "value: reach × impact × confidence →" : "value →"}
         </text>
         {/* Rings first, so a numbered dot over one stays on top. */}
         {[...dots].sort((a, b) => Number(!!b.ring) - Number(!!a.ring)).map((d) => (
@@ -164,7 +172,14 @@ export function MatrixChart({
             style={{ transform: `translate(${d.cx}px, ${d.cy}px)`, ...(d.hue === null ? {} : ({ "--pc": d.hue } as React.CSSProperties)) }}
             onMouseEnter={() => setHover(d.id)}
             onClick={() => onSelect(d.id)}
+            onFocus={() => {
+              setHover(d.id);
+              onSelect(d.id);
+            }}
+            onBlur={() => setHover((h) => (h === d.id ? null : h))}
             role="button"
+            tabIndex={0}
+            aria-pressed={d.id === selected}
             aria-label={d.ring ? `In motion: ${d.text}: ${d.breakdown}` : `${d.rank}. ${d.text}: ${d.breakdown}`}
           >
             {d.due && <circle className={`mx-due-ring is-${d.due === "overdue" ? "overdue" : "soon"}`} r={(d.ring ? 7.5 : d.rank <= 9 ? 10 : 7) + 4} />}

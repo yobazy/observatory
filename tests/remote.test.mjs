@@ -146,6 +146,9 @@ test("a moment sent to pc for a task is saved on pc, where its project is", () =
   // A thread's team is read where the thread runs.
   assert.deepEqual(routeOf('team_read', { agent: 'a9' }, i), { machine: 'pc' });
   assert.equal(routeOf('team_read', { agent: 'a1' }, i), null);
+  // What's put away of it is kept there too, for the phone's Decisions and icon.
+  assert.deepEqual(routeOf('decisions_put_away', { agent: 'a9', keys: ['a9:4'] }, i), { machine: 'pc' });
+  assert.equal(routeOf('decisions_put_away', { agent: 'a1', keys: ['a1:4'] }, i), null);
   // Reading it out of this Mac's moments is never sent anywhere.
   assert.equal(routeOf('moment_bundle', { dir: '/Users/me/Library/Application Support/app/moments/m' }, i), null);
 });
@@ -189,4 +192,17 @@ test('with no other machine, nothing is looked at', () => {
   const i = routeIndex(placeSnapshot(empty, null, macSnap));
   assert.equal(i.ids.size, 0);
   assert.equal(routeOf('send_input', { session: { Agent: 'a9' } }, i), null);
+});
+
+test("a pc thread's check before done is asked of pc: its checkout's state, its checks, its reviewer and its record", () => {
+  const i = routeIndex(both());
+  const path = '/home/me/code/shop';
+  assert.deepEqual(routeOf('review_state', { path, agent: 'a9' }, i), { machine: 'pc' });
+  assert.deepEqual(routeOf('run_checks', { path, checks: ['npm test'], agent: 'a9', careful: false, on: true, claim: 'c' }, i), { machine: 'pc' });
+  assert.deepEqual(routeOf('review_task', { path, prompt: 'p', agent: 'a9', careful: false, on: true, command: null, claim: 'c' }, i), { machine: 'pc' });
+  assert.deepEqual(routeOf('review_record_read', { agent: 'a9' }, i), { machine: 'pc' });
+  assert.deepEqual(routeOf('review_record_write', { agent: 'a9', rev: 0, record: {} }, i), { machine: 'pc' });
+  // This Mac's own stay here.
+  assert.equal(routeOf('review_state', { path: '/Users/me/code/shop', agent: 'a1' }, i), null);
+  assert.equal(routeOf('review_record_write', { agent: 'a1', rev: 0, record: {} }, i), null);
 });

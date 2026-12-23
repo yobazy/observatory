@@ -1,9 +1,9 @@
-// Settings › Shortcuts › ⌘K commands (S143): whether ⌘K asks the local
-// model on pc what you meant when its parser finds no command, where that
-// model is, and a Test that asks it "open the matrix" and says what came
+// Settings › Shortcuts › ⌘K commands (S143): whether ⌘K asks a local
+// model what you meant when its parser finds no command (off until you say),
+// where that model is, and a Test that asks it "open the matrix" and says what came
 // back and how long it took. Kept in desktop prefs as `intentModel`.
 import { useState } from "react";
-import { askModel, MODEL_DEFAULT, modelSettings, type ModelAnswer, type ModelSettings } from "../nebula/intentModel";
+import { askModel, MODEL_DEFAULT, modelSettings, ready, type ModelAnswer, type ModelSettings } from "../nebula/intentModel";
 import { intentWorld } from "../nebula/intentWorld";
 import { getState, useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
@@ -41,8 +41,8 @@ export function DoCommands() {
             Read commands with a local model
           </label>
           <span className="setting-hint" id="set-do-model-hint">
-            When ⌘K finds no command in what you typed, the model below reads it and offers its guess as a Do row.{" "}
-            <More>Your project and thread names go only to this endpoint, and nothing goes when this is off.</More>
+            When ⌘K finds no command in what you typed, a model reads it and offers a guess.{" "}
+            <More>The guess shows as a Do row. What you typed goes only to the endpoint you enter, with your project and thread names. Nothing is sent when this is off.</More>
           </span>
         </div>
         <Switch id="set-do-model" on={settings.on} describedBy="set-do-model-hint" onChange={(on) => save({ on })} />
@@ -54,12 +54,16 @@ export function DoCommands() {
               <label className="setting-label" htmlFor="set-do-endpoint">
                 Endpoint
               </label>
-              <span className="setting-hint">Where Ollama listens: pc on your tailnet, or any OpenAI-compatible server.</span>
+              <span className="setting-hint" id="set-do-endpoint-hint">
+                {ready(settings) ? "" : "Needed: nothing is sent until you enter it. "}
+                The address and port Ollama listens on, or any OpenAI-compatible server.
+              </span>
             </div>
             <TextSetting
               id="set-do-endpoint"
               value={prefs.intentModel?.endpoint ?? ""}
-              placeholder={MODEL_DEFAULT.endpoint}
+              placeholder="Enter an address"
+              describedBy="set-do-endpoint-hint"
               onCommit={(endpoint) => save({ endpoint: endpoint || undefined })}
             />
           </Setting>
@@ -86,7 +90,7 @@ export function DoCommands() {
               </span>
             </div>
             <span className="do-test">
-              <button type="button" className="btn btn-sm" disabled={test?.busy} onClick={() => void runTest()}>
+              <button type="button" className="btn btn-sm" disabled={test?.busy || !ready(settings)} onClick={() => void runTest()}>
                 {test?.busy ? "Asking…" : "Test"}
               </button>
               {test?.answer && (

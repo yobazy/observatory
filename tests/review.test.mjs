@@ -189,6 +189,15 @@ test('S10: a fail sends the builder one follow-up listing the failures (queued w
   // The builder's fix, then a second fail at its new state.
   const fixedKey = reviewKey(git({ unstaged: 3, insertions: 12 }));
   assert.equal(freshRound(first, [{ text: first.sent, submitted_at: NOW + 1000 }]), false, 'our follow-up is not a new round');
+  // As nebula lists it: on one line, and a long one cut at 200 characters.
+  assert.equal(first.sent.includes('\n'), true);
+  assert.equal(freshRound(first, [{ text: first.sent.replace(/\s+/g, ' '), submitted_at: NOW + 1000 }]), false, 'nor is it with its line breaks gone');
+  const long = { ...first, sent: `A read-only review of your changes found a problem:\n- ${'the total is wrong in the cart header '.repeat(6)}\n\nFix them.` };
+  const listed = `${long.sent.replace(/\s+/g, ' ').slice(0, 199)}…`;
+  assert.equal(listed.length, 200);
+  assert.equal(freshRound(long, [{ text: listed, submitted_at: NOW + 1000 }]), false, 'nor cut short');
+  assert.equal(freshRound(long, [{ text: 'A read-only review of your changes found nothing, go on…', submitted_at: NOW + 1000 }]), true, 'words of your own that only start alike are yours');
+  assert.equal(freshRound(long, [{ text: 'A read…', submitted_at: NOW + 1000 }]), true);
   assert.equal(needsReview({ changed: true, label: 'review', checks: ['npm test'], key: fixedKey, rec: first, fresh: false }), true);
   const w2 = world({ reply: JSON.stringify({ pass: false, failures: ['still broken'] }) });
   const second = await reviewPass(w2.deps({ prev: first, fails: failsSoFar(first, false), key: fixedKey }));
@@ -321,4 +330,13 @@ test('the queue reads a review as current from the polled counts, which carry no
   assert.equal(reviewedLabel('review', '', { changed: true, rec, key: reviewKey(shape) }).label, 'checked');
   // A record saved before keys had content still matches by its shape.
   assert.equal(keysMatch('abc|0|1|0|0|1|1', reviewKey(shape, 'content A')), true);
+});
+
+test("a failure quoted with colour codes is kept without them, and the follow-up it's sent in is still known for the app's own", async () => {
+  const { parseVerdict, fixPrompt, listedAs } = await import('../src/nebula/review.ts');
+  const v = parseVerdict('{"pass":false,"failures":["\\u001b[31mFAIL\\u001b[0m cart total\\u0007"]}');
+  assert.deepEqual(v.failures, ['[31mFAIL [0m cart total']);
+  // As nebula lists a prompt: each control character a space, on one line.
+  const sent = `${fixPrompt(['a\u001b[31mb'])}`;
+  assert.equal(listedAs(sent.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\n/g, ' '), sent), true);
 });
