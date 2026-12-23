@@ -241,13 +241,15 @@ fn read(path: &Path) -> Option<Place> {
     serde_json::from_value(serde_json::Value::Object(o)).ok()
 }
 
-fn write(path: &Path, place: &Place) {
+/// Whether it was written.
+fn write(path: &Path, place: &Place) -> bool {
     let saved = serde_json::to_value(place)
         .map_err(|e| e.to_string())
         .and_then(|v| settings::write_json(path, &v).map_err(|e| e.to_string()));
-    if let Err(e) = saved {
+    if let Err(e) = &saved {
         eprintln!("window place: {e}");
     }
+    saved.is_ok()
 }
 
 /// The window's place as it is now, full size and all.
@@ -292,6 +294,8 @@ pub struct Keeper {
 /// A window made full screen has no smaller size of its own to go back to.
 struct Full {
     back: Place,
+    /// In the middle of the display, not at `back`'s place.
+    middle: bool,
     /// Seen full screen: some systems get there a moment after it opens.
     seen: bool,
 }
@@ -318,9 +322,12 @@ pub fn at_launch(app: &AppHandle) -> Option<Opening> {
     let keeper = app.state::<Keeper>();
     *keeper.last.lock().unwrap() = saved;
     if let Some(o) = open.as_ref().filter(|o| o.place.fullscreen) {
-        if reachable(&o.place, &screens) {
+        // Its display gone, it goes back to its size, in the middle.
+        let middle = o.at.is_none();
+        if middle || reachable(&o.place, &screens) {
             *keeper.full.lock().unwrap() = Some(Full {
                 back: o.place.clone(),
+                middle,
                 seen: false,
             });
         }
@@ -438,10 +445,10 @@ pub fn save(app: &AppHandle) {
     if last.as_ref() == Some(&place) {
         return;
     }
-    if let Some(path) = path(app) {
-        write(&path, &place);
+    // One that didn't land is tried again, on quit if not before.
+    if path(app).is_some_and(|p| write(&p, &place)) {
+        *last = Some(place);
     }
-    *last = Some(place);
 }
 
 /// The first time a window opened full screen leaves it, it goes back to the
@@ -456,15 +463,24 @@ fn left_full_screen(window: &Window, keeper: &Keeper) {
     if !f.seen {
         return;
     }
-    let Some(Full { back, .. }) = full.take() else {
+    let Some(Full { back, middle, .. }) = full.take() else {
         return;
     };
     drop(full);
     let _ = window.set_size(LogicalSize::new(back.width, back.height));
-    let _ = window.set_position(LogicalPosition::new(back.x, back.y));
-    if back.maximized {
-        let _ = window.maximize();
+    if !middle {
+        let _ = window.set_position(LogicalPosition::new(back.x, back.y));
     }
+    // Queued behind the size, which decides whether there's anything to grow.
+    let window = window.clone();
+    after_queued(move || {
+        if middle {
+            let _ = window.center();
+        }
+        if back.maximized {
+            let _ = window.maximize();
+        }
+    });
 }
 
 #[cfg(test)]

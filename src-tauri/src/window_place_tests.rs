@@ -55,7 +55,9 @@ fn a_saved_window_opens_where_it_was() {
         maximized: true,
         ..at(120.0, 64.5)
     };
-    write(&path, &place);
+    assert!(write(&path, &place));
+    // A folder in the way: said, so it's tried again.
+    assert!(!write(path.parent().unwrap(), &place));
     let open = opening(None, read(&path), &[laptop()]).unwrap();
     assert_eq!(open.at, Some((120.0, 64.5)));
     assert_eq!(open.place, place);
