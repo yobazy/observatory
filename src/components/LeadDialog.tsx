@@ -8,6 +8,7 @@ import { levelFlash, setLeadLevel, setLeadMaxTasks, setLeadModel, startProjectLe
 import { startedTasks } from "../nebula/leadActRunner";
 import { DEFAULT_LEVEL, LEVELS, levelOf, type LeadLevel } from "../nebula/leadLevel";
 import { DEFAULT_MAX_TASKS, useLeadActs } from "../nebula/leadActions";
+import { mainOnly } from "../nebula/mainOnly";
 import { sessionKey } from "../nebula/usageData";
 import { flash, setState, useAppState } from "../nebula/store";
 import { petOf, type LeadPet } from "../nebula/leadChat";
@@ -42,10 +43,10 @@ const close = (away = false) => {
 };
 
 /** Open a project's lead settings. */
-export function openLeadSettings(projectId: string) {
+export const openLeadSettings = mainOnly("lead settings", (projectId: string) => {
   if (!openId) returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   setOpen(projectId);
-}
+});
 
 /** The lead settings dialog, when one is open. Mounted once, in App. */
 export function LeadDialogHost() {

@@ -34,6 +34,7 @@ import type { Agent } from "../nebula/types";
 import { ChatLine, dayLabels, SayAvatar, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
+import { ThreadTabs } from "./ThreadTabs";
 import { NO_TAPS, OfflineCard, OpenDecisions, PasteChips, ReadError, ReplyBox, SentBody, useDecisions, useDraft, useNow, usePasteBox, useSendGate, useTranscriptRead, Where } from "./reader";
 import { Attached } from "./ReaderAttach";
 import { StopButton } from "./ReaderArrival";
@@ -412,6 +413,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
 
   return (
     <section className="chat talk" style={tintVars(lead.pet)} aria-label={assistant ? "Chat with the assistant" : "Chat with every project's top lead"}>
+      <ThreadTabs />
       <LeadHead lead={lead} agent={agent} status={status} stopped={stopped} />
       <div
         className="chat-log"

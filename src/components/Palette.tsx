@@ -365,10 +365,11 @@ export function Palette({ ctx, onClose, initial = "" }: { ctx: PaletteContext; o
   }, [hover]);
 
   // ⌘↩ (or ⌘-click): a thread in its own window, a file in its own app.
-  const pick = (item: Item | undefined, apart = false) => {
+  // ⌥↩ (or ⌥-click): a thread in a tab of its own.
+  const pick = (item: Item | undefined, e: { metaKey: boolean; ctrlKey: boolean; altKey: boolean }) => {
     if (!item || item.hold?.()) return;
     onClose();
-    (apart && item.openNew ? item.openNew : item.run)();
+    ((e.metaKey || e.ctrlKey ? item.openNew : e.altKey ? item.openTab : undefined) ?? item.run)();
   };
 
   let lastGroup = "";
@@ -397,7 +398,7 @@ export function Palette({ ctx, onClose, initial = "" }: { ctx: PaletteContext; o
             if (e.key === "Tab" && convo === null) setQuery(`?${query}`);
             else if (e.key === "ArrowDown") setHover((h) => Math.max(0, Math.min(h + 1, shown.length - 1)));
             else if (e.key === "ArrowUp") setHover((h) => Math.max(h - 1, 0));
-            else if (e.key === "Enter") pick(shown[hover]?.item, e.metaKey || e.ctrlKey);
+            else if (e.key === "Enter") pick(shown[hover]?.item, e);
             else if (e.key === "Escape") void (doRows.escape() || onClose());
             else return;
             e.preventDefault();
@@ -418,7 +419,7 @@ export function Palette({ ctx, onClose, initial = "" }: { ctx: PaletteContext; o
                   aria-selected={i === hover}
                   className={`palette-item${i === hover ? " is-hover" : ""}${item.group === "Do" ? " is-do" : ""}${item.muted ? " is-muted" : ""}`}
                   onMouseMove={() => setHover(i)}
-                  onClick={(e) => pick(item, e.metaKey || e.ctrlKey)}
+                  onClick={(e) => pick(item, e)}
                 >
                   {item.look ? <StatusDot look={item.look} /> : <span className="palette-dot" aria-hidden />}
                   <span className="palette-label">
@@ -443,7 +444,12 @@ export function Palette({ ctx, onClose, initial = "" }: { ctx: PaletteContext; o
           </span>
           {convo === null && (
             <span>
-              <kbd>⌘↵</kbd> Open in new window
+              <kbd>⌘↵</kbd> New window
+            </span>
+          )}
+          {convo === null && (
+            <span>
+              <kbd>⌥↵</kbd> New tab
             </span>
           )}
           <span>
