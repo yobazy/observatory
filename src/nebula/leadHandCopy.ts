@@ -7,7 +7,7 @@ import { allBatches } from "./batch";
 import { allCards, reloadCards, type ProjectCard } from "./cards";
 import { leadActs, updateLeadActs } from "./leadActions";
 import { isMine, letGo } from "./leadBook";
-import { leadsFrom, prefsFrom, wordsWaiting, type HandNote } from "./leadHand";
+import { leadsFrom, limitsFrom, prefsFrom, wordsWaiting, type HandNote } from "./leadHand";
 import { setHand } from "./leadHandNow";
 import { laterUnderWay } from "./leadLater";
 import { levelOf } from "./leadLevel";
@@ -58,7 +58,7 @@ function apply() {
   const leads = got.on ? leadsFrom(got.notes, s.agents) : {};
   const cards = Object.fromEntries(Object.entries(leads).flatMap(([id, l]) => (s.projects[id] && l.card.lead!.agentId !== prefs.topLead?.agentId ? [[id, atLevel(l.card, l.levelAt)]] : [])));
   // A lead that's gone, or left to the apps: its project's limits still hold for what waits to start.
-  for (const t of waiting()) if (t.projectId && !cards[t.projectId] && allCards()[t.projectId]) cards[t.projectId] = { ...allCards()[t.projectId], lead: undefined };
+  for (const { projectId: id } of waiting()) if (id && !cards[id]) cards[id] = { ...(limitsFrom(got.notes, id) ?? allCards()[id]), lead: undefined };
   const json = JSON.stringify({ cards });
   if (localStorage.getItem("observatory.cards") !== json) {
     const before = Object.values(allCards()).flatMap((c) => (c.lead ? [c.lead.agentId] : []));

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canTakeOver, claimLater, claimLaunch, EMPTY_SHARED, laterDone, laterDue, merge, parseShared, QUEUED_MS, takeOver, taskAt } from '../src/nebula/leadShared.ts';
-import { handWords, leadsFrom, mayAct, noteLeads, prefsFrom, wordsWaiting } from '../src/nebula/leadHand.ts';
+import { handWords, leadsFrom, limitsFrom, mayAct, noteLeads, prefsFrom, wordsWaiting } from '../src/nebula/leadHand.ts';
 
 const NOW = 1_800_000_000_000;
 const task = (over = {}) => ({ leadId: 'L', projectId: 'p', batchId: 'b', taskId: 't', branch: 'fix', at: NOW, mod: NOW, host: 'mac', ...over });
@@ -106,7 +106,12 @@ test('what an app sends keeps the time each lead last changed, and says one is g
   const lower = noteLeads({ p: card(2) }, same.known, NOW + 2);
   assert.equal(lower.leads[0].at, NOW + 2);
   const gone = noteLeads({ p: { description: '' } }, lower.known, NOW + 3);
-  assert.deepEqual(gone.leads, [{ projectId: 'p', at: NOW + 3, gone: 'L' }]);
+  const { ats, ...said } = gone.leads[0];
+  assert.deepEqual(said, { projectId: 'p', at: NOW + 3, gone: 'L', limits: { description: '' } });
+  // Its limits still count for what it left waiting.
+  const held = noteLeads({ p: { description: '', dailyBudget: 2 } }, gone.known, NOW + 5);
+  assert.deepEqual([held.leads[0].at, held.leads[0].ats.dailyBudget], [NOW + 3, NOW + 5]);
+  assert.equal(limitsFrom([{ client: 'a', at: 1, leads: lower.leads }, { client: 'b', at: 1, leads: held.leads }], 'p').dailyBudget, 2);
   assert.deepEqual(noteLeads({ p: { description: '' } }, gone.known, NOW + 9).leads, gone.leads);
 });
 

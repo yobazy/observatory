@@ -64,7 +64,7 @@
   line-height: 1.5;
 }
 .desk-hand.is-trouble {
-  color: var(--warn);
+  color: var(--amber);
 }
 .desk .tone-run,
 .desk .tone-running {

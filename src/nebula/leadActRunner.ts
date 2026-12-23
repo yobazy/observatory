@@ -34,7 +34,7 @@ import {
   type LeadTask,
   type Report,
 } from "./leadActions";
-import { clearClaim, endedHere, holdLines, noteEnded, shareAsks, stillMine } from "./leadBook";
+import { clearClaim, endedHere, holdLines, noteEnded, shareAsks, stillMine, isMine } from "./leadBook";
 import { noteDid } from "./leadDeskStore";
 import type { Doing } from "./leadRecord";
 import { levelOf } from "./leadLevel";
@@ -236,10 +236,16 @@ export async function act(leadId: string, projectId: string, turn: ToAct) {
   }
 }
 
+const levelMoved = (leadId: string, at: number) => ((leadActs().levelAt[leadId] ?? 0) >= at ? OVERTAKEN.level : null);
+/** Why a held ARCHIVE isn't to go ahead any more: its lead's level was changed
+ *  since, or you've said something to it. */
+export const mayStill = async (l: Extract<Later, { kind: "archive" }>) => levelMoved(l.leadId, l.at) ?? (await overtakenNow(l.leadId, l, async () => isMine(l.leadId)));
+
 /** A line a serve left for the Mac, carried out here: by its level and limits
  *  as they are now, and not once you've said something to the lead since. */
 export async function actLeft(leadId: string, l: Extract<Later, { kind: "mac" }>, still: () => Promise<boolean>): Promise<Report[]> {
-  if ((leadActs().levelAt[leadId] ?? 0) >= l.at) return [{ kind: "refused", action: l.action, reason: OVERTAKEN.level }];
+  const reason = levelMoved(leadId, l.at);
+  if (reason) return [{ kind: "refused", action: l.action, reason }];
   return (await carryOut(leadId, l.projectId, l, [l.action], still)).reports;
 }
 
@@ -311,7 +317,7 @@ async function carryOut(leadId: string, projectId: string, turn: Pick<ToAct, "n"
     },
     reply: (agentId, answer) => sendReply(leadId, agentId, answer),
     name: (agentId) => getState().agents[agentId]?.name ?? agentId,
-    archive: (agentId) => archiveForLead(leadId, projectId, agentId),
+    archive: (agentId) => archiveForLead(leadId, projectId, agentId, turn),
     landed: (where) => landed(projectId, where),
     remove: (where, head) => remove(projectId, where, head, () => may({ kind: "remove", branch: where, why: "" })),
     merge: (number) => mergeForLead(projectId, number, () => may({ kind: "merge", pr: number, why: "" })),

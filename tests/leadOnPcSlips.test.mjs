@@ -283,3 +283,87 @@ test('a serve that never learns what was spent starts nothing under a budget, an
   assert.equal(n.made.length, 0);
   assert.equal(count(typed(pc) + pc.record().held.join('\n'), "can't add up what's been spent"), 1);
 });
+
+// The lead's thread started over, as Restart and a change of model do it.
+const L2 = { id: 'L2', name: 'Lead shop', worktree_id: 'w0', kind: 'claude', session_id: 'lead2', status: 'finished', status_changed_at: 500, archived: false, alive: true, unseen: false };
+const restart = (c) => {
+  c.put('L', { archived: true });
+  c.m.setState((s) => ({ agents: { ...s.agents, L2 } }));
+  c.m.saveCard('p', { lead: { ...c.m.allCards().p.lead, agentId: 'L2', after: ['L'] } });
+};
+const rested = () => ({ a1: { id: 'a1', name: 'Fix', worktree_id: 'w1', kind: 'claude', session_id: 's1', status: 'finished', status_changed_at: Date.now(), archived: false, alive: true, unseen: false } });
+const safe = (cmd) => (cmd === 'thread_turn' ? { said: '✅ Safe to close', saidEnd: '✅ Safe to close' } : [{ n: 1, kind: 'claude', text: '✅ Safe to close', at: 1 }]);
+const toL2 = (c) => c.m.deskRecord('L2').did.map((d) => d.line).join('\n');
+
+test('a release left for the Mac by a lead that was restarted is told to the one there now, once', async () => {
+  const n = nebula();
+  const mac = await copy(n, { serve: pcServe() });
+  const pc = await copy(n, { beside: mac, hand: true, storage: new Map() });
+  mac.dies();
+  await pc.later(GONE);
+  pc.says('RELEASE v1-2: the cart works');
+  await pc.rests();
+  await passes(pc);
+  const app = await copy(n, { beside: pc, storage: mac.storage });
+  restart(app);
+  pc.put('L', { archived: true });
+  pc.m.setState((s) => ({ agents: { ...s.agents, L2 } }));
+  await settled();
+  await app.m.tellHands();
+  for (let i = 0; i < 8; i++) {
+    await app.later(5_000);
+    await pc.later(5_000);
+  }
+  assert.equal(n.made.length, 0);
+  assert.equal(count(toL2(pc), 'you asked for RELEASE v1-2, which was still waiting. It wasn\'t done'), 1);
+  assert.equal(pc.records.get('L-acts').record.later.every((l) => l.by.done), true);
+});
+
+test('a START that waits outlives its lead being restarted: it starts once, and the new one hears', async () => {
+  const n = nebula();
+  const mac = await copy(n, { serve: pcServe(), state: { prefs: { dailyBudget: 1000 } } });
+  const pc = await copy(n, { beside: mac, hand: true, storage: new Map() });
+  await pc.later(GONE);
+  pc.says('START cart: build the cart');
+  await pc.rests();
+  await passes(pc);
+  assert.equal(n.made.length, 0);
+  restart(mac);
+  pc.put('L', { archived: true });
+  pc.m.setState((s) => ({ agents: { ...s.agents, L2 } }));
+  await settled();
+  await mac.m.tellHands();
+  await passes(pc, 4);
+  pc.m.setState({ usage: { generatedAt: 0, since: 0, buckets: [] } });
+  for (let i = 0; i < 10; i++) {
+    await pc.later(5_000);
+    await mac.later(5_000);
+  }
+  assert.equal(n.made.length, 1);
+  assert.equal(count(toL2(pc), 'started cart'), 1);
+});
+
+for (const [what, stop, said] of [
+  ['nothing said since', () => {}, null],
+  ['you told the lead to keep it', (pc) => (pc.told('keep that thread'), pc.works(), pc.says('OK, keeping it.')), /didn't ARCHIVE a1/],
+  ['the level lowered since', (pc) => pc.m.setLeadLevel('p', pc.m.allCards().p.lead, 1), /didn't ARCHIVE a1/],
+])
+  test(`an ARCHIVE held for its rest, ${what}`, async () => {
+    const n = nebula();
+    const over = { worktrees: FIX, agents: rested(), turns: safe };
+    const mac = await copy(n, { serve: pcServe(), ...over });
+    const pc = await copy(n, { beside: mac, hand: true, storage: new Map(), ...over });
+    mac.dies();
+    await pc.later(GONE);
+    // By this copy's clock, which starts over with it.
+    pc.put('a1', { status_changed_at: Date.now() });
+    pc.says('ARCHIVE a1: done');
+    await pc.rests();
+    await passes(pc);
+    pc.time.t = Math.floor(Date.now() / 1000) + 5;
+    stop(pc);
+    await pc.rests();
+    for (let i = 0; i < 9; i++) await pc.later(5 * 60_000);
+    assert.equal(pc.asked('ArchiveAgent').length, said ? 0 : 1);
+    if (said) assert.match(pc.did().join('\n'), said);
+  });

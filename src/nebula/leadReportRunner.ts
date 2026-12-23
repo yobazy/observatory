@@ -49,31 +49,34 @@ function archiveFacts(projectId: string, a: Agent, now: number): ArchiveFacts {
 /** A lead's ARCHIVE of a thread that said ✅ Safe to close: closed now, or
  *  (thrown, for the lead to hear) held while you may still want it, and
  *  closed after its rest if nothing has happened in it since. */
-export async function archiveForLead(leadId: string, projectId: string, agentId: string) {
+export async function archiveForLead(leadId: string, projectId: string, agentId: string, { n, at }: { n: number; at: number }) {
   const a = getState().agents[agentId];
   if (!a) throw new Error("that thread is gone");
   const hold = archiveHold(archiveFacts(projectId, a, Date.now()));
   if (!hold) return closeThread(a);
-  if (hold.retry !== null) await archiveLater({ leadId, projectId, agentId, restedSince: a.status_changed_at }, hold.retry);
+  if (hold.retry !== null) await archiveLater({ leadId, projectId, agentId, n, at, restedSince: a.status_changed_at }, hold.retry);
   throw new Error(archiveHoldLine(hold));
 }
 
 type Waiting = Extract<Later, { kind: "archive" }>;
-const archiveLater = (w: Pick<Waiting, "leadId" | "projectId" | "agentId" | "restedSince">, wait: number) =>
-  addLater(w.leadId, { ...w, id: `${w.agentId}|${w.restedSince}|${Date.now()}`, kind: "archive", n: 0, at: 0, noted: Date.now(), due: Date.now() + wait });
+const archiveLater = (w: Pick<Waiting, "leadId" | "projectId" | "agentId" | "restedSince" | "n" | "at">, wait: number) =>
+  addLater(w.leadId, { ...w, by: undefined, id: `${w.agentId}|${w.restedSince}|${Date.now()}`, kind: "archive", noted: Date.now(), due: Date.now() + wait });
 
 /** A held ARCHIVE whose time has come: closed, or held again while you may
- *  still want it. */
-export async function archiveNow(l: Waiting) {
+ *  still want it. What stopped it, when that was a word of yours (`may`). */
+export async function archiveNow(l: Waiting, may: (l: Waiting) => Promise<string | null>): Promise<string | null> {
   await handNow()?.refresh();
   const a = getState().agents[l.agentId];
   // Worked again, closed or gone since: no longer the thread that was asked about.
   if (a && !a.archived && a.status_changed_at === l.restedSince) {
+    const stopped = await may(l);
+    if (stopped) return stopped;
     const hold = archiveHold(archiveFacts(l.projectId, a, Date.now()));
     if (!hold) await closeThread(a);
     else if (hold.retry !== null) await archiveLater(l, hold.retry);
   }
   await syncActs(l.leadId, (s) => laterDone(s, l.id, Date.now()));
+  return null;
 }
 
 /** Every thread as decide() sees it: its project, and whether it said ✅

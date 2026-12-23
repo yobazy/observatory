@@ -111,6 +111,9 @@ export interface CardLead {
    *  in its prompt after the app's rules (lead.ts voiceSection()). */
   personality?: string;
   instructions?: string;
+  /** The threads it was before it was restarted, last one last: what still
+   *  waited in them is told to this one (leadLater.ts). */
+  after?: string[];
 }
 
 /** A file a card is drafted from, its path relative to the project root. */
@@ -357,6 +360,7 @@ function leadOf(x: unknown): CardLead | null {
     ...(typeof l.maxTasks === "number" && Number.isFinite(l.maxTasks) && l.maxTasks >= 1 ? { maxTasks: Math.floor(l.maxTasks) } : {}),
     ...(typeof l.personality === "string" && l.personality.trim() ? { personality: l.personality } : {}),
     ...(typeof l.instructions === "string" && l.instructions.trim() ? { instructions: l.instructions } : {}),
+    ...(Array.isArray(l.after) && l.after.length ? { after: l.after.filter((x): x is string => typeof x === "string").slice(-5) } : {}),
   };
 }
 

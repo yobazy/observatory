@@ -25,7 +25,11 @@ export async function leaveForMac(leadId: string, projectId: string, turn: { n: 
 
 /** Carries out a line left for the Mac, by the rules it'd go by if just
  *  written (leadActRunner.ts). */
-type Run = (leadId: string, l: Extract<Later, { kind: "mac" }>, still: () => Promise<boolean>) => Promise<Report[]>;
+interface Run {
+  mac: (leadId: string, l: Extract<Later, { kind: "mac" }>, still: () => Promise<boolean>) => Promise<Report[]>;
+  /** Why a held ARCHIVE is off, or null. */
+  may: (l: Extract<Later, { kind: "archive" }>) => Promise<string | null>;
+}
 
 const under = new Set<string>();
 export const laterUnderWay = () => under.size;
@@ -34,12 +38,13 @@ export const laterUnderWay = () => under.size;
 export function followLater(run: Run, now = Date.now()) {
   for (const card of Object.values(allCards())) {
     const leadId = card.lead?.agentId;
-    if (!leadId || !getState().agents[leadId] || !projectLead(leadId)) continue;
+    if (!leadId || !getState().agents[leadId] || getState().agents[leadId].archived || !projectLead(leadId)) continue;
+    if (isMine(leadId)) for (const from of card.lead?.after ?? []) fromBefore(from, leadId, now);
     const { fresh, cut } = laterDue({ later: laterOf(leadId) }, now);
     for (const l of fresh) {
       // Between the lead's turns: in one, what it's been told since can't be read.
-      const mine = l.kind === "archive" ? isMine(leadId) : !IS_HAND && !IS_WEB && getState().agents[leadId].status !== "running";
-      if (mine) once(l, () => (l.kind === "archive" ? archiveNow(l) : runMac(l, run)));
+      const mine = getState().agents[leadId].status !== "running" && (l.kind === "archive" ? isMine(leadId) : !IS_HAND && !IS_WEB);
+      if (mine) once(l, () => (l.kind === "archive" ? runArchive(l, run) : runMac(l, run.mac)));
     }
     for (const l of cut) if (isMine(leadId)) once(l, () => tellCut(l));
   }
@@ -53,7 +58,39 @@ function once(l: Later, go: () => Promise<unknown>) {
     .finally(() => under.delete(l.id));
 }
 
-async function runMac(l: Extract<Later, { kind: "mac" }>, run: Run) {
+const asked = (l: Later) => (l.kind === "archive" ? `ARCHIVE ${l.agentId}` : actionName(l.action));
+const settled = new Set<string>();
+/** What a lead had waiting when it was restarted: the one there now hears of
+ *  each, and it's done with. It wasn't its own to ask for, so it isn't run. */
+function fromBefore(from: string, leadId: string, now: number) {
+  if (settled.has(from) || !getState().agents[from]?.archived) return;
+  settled.add(from);
+  void (async () => {
+    await syncActs(from);
+    let open = false;
+    for (const l of laterOf(from).filter((x) => !x.by?.done)) {
+      const cut = !!l.by && laterDue({ later: [l] }, now).cut.length > 0;
+      // Someone is at it: looked at again.
+      if (l.by && !cut) open = true;
+      else if (cut || (await syncActs(from, (s) => claimLater(s, l.id, HOST, Date.now())))) {
+        const said = `${LINE_PREFIX}before you were restarted you asked for ${asked(l)}, which was still waiting. ${cut ? "Observatory quit while carrying it out, and can't tell whether it went through: check" : "It wasn't done"}, and write it again if it still holds`;
+        await endFor(from, leadId, l.id, [said]);
+        noteDid(leadId, [said]);
+      }
+    }
+    if (open) settled.delete(from);
+  })().catch(() => settled.delete(from));
+}
+
+async function runArchive(l: Extract<Later, { kind: "archive" }>, run: Run) {
+  const stopped = await archiveNow(l, run.may);
+  if (!stopped) return;
+  const said = `${LINE_PREFIX}didn't ARCHIVE ${l.agentId} once it had rested: ${stopped}`;
+  await end(l.leadId, l.id, [said]);
+  noteDid(l.leadId, [said]);
+}
+
+async function runMac(l: Extract<Later, { kind: "mac" }>, run: Run["mac"]) {
   const { leadId, id } = l;
   if (!(await syncActs(leadId, (s) => claimLater(s, id, HOST, Date.now())))) return;
   // Still this copy's: nobody can have said meanwhile that it's in doubt.
@@ -65,9 +102,10 @@ async function runMac(l: Extract<Later, { kind: "mac" }>, run: Run) {
 }
 
 /** Tell the lead, then settle it: stopped in between, it's told in doubt. */
-async function end(leadId: string, id: string, lines: string[]) {
+const end = (leadId: string, id: string, lines: string[]) => endFor(leadId, leadId, id, lines);
+async function endFor(from: string, leadId: string, id: string, lines: string[]) {
   if (lines.length && !(await tellNews(leadId, id, lines))) throw new Error("the lead couldn't be told");
-  await syncActs(leadId, (s) => laterDone(s, id, Date.now()));
+  await syncActs(from, (s) => laterDone(s, id, Date.now()));
 }
 
 async function tellCut(l: Later) {

@@ -62,15 +62,15 @@ export function followStarts() {
   const s = getState();
   for (const rec of leadActs().tasks) {
     if (rec.told) continue;
-    const lead = s.agents[rec.leadId];
-    // Nobody to tell any more.
-    if (lead?.archived) {
-      patchTask(rec.taskId, { told: true });
-      continue;
-    }
+    // One restarted since: what it asked for goes on, and the one there now hears of it.
+    const now = s.agents[rec.leadId]?.archived ? allCards()[rec.projectId]?.lead?.agentId : rec.leadId;
+    const teller = now && !s.agents[now]?.archived ? now : null;
     if (rec.host === HOST) noteOwn(rec);
     else if (batchTask(rec)) dropBatch(rec.batchId);
-    if (isMine(rec.leadId)) once(rec.taskId, () => tellStart(leadActs().tasks.find((t) => t.taskId === rec.taskId) ?? rec));
+    const as = leadActs().tasks.find((t) => t.taskId === rec.taskId) ?? rec;
+    if (teller && isMine(teller)) once(rec.taskId, () => tellStart(as, teller));
+    // Nobody to tell any more.
+    else if (!teller && (as.agentId || as.failed !== undefined)) patchTask(rec.taskId, { told: true });
   }
 }
 
@@ -90,15 +90,17 @@ function noteOwn(rec: LeadTask) {
   void syncActs(rec.leadId).catch(() => {});
 }
 
-async function tellStart(rec: LeadTask) {
+/** `teller`: who hears of it. What's claimed is claimed by the lead that asked,
+ *  so every copy asks in the one place. */
+async function tellStart(rec: LeadTask, teller: string) {
   const { taskId, leadId } = rec;
   const say = async (r: Report | string, p: Partial<LeadTask>) => {
     const line = typeof r === "string" ? r : reportLine(r);
     // Its START is news to act on only when it didn't work: a thread that's
     // up is on the desk, and goes with the next thing the lead is sent.
-    if (!(await tellNews(leadId, `${taskId}|start`, [line], typeof r !== "string" && r.kind === "started"))) return;
+    if (!(await tellNews(teller, `${taskId}|start`, [line], typeof r !== "string" && r.kind === "started"))) return;
     patchTask(taskId, { ...p, told: true, brief: undefined });
-    noteDid(leadId, [line]);
+    noteDid(teller, [line]);
     await syncActs(leadId);
   };
   const refused = (reason: string): Report => ({ kind: "refused", action: { kind: "start", branch: rec.branch, brief: "" }, reason });

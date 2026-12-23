@@ -63,7 +63,7 @@ import {
   type PassTarget,
 } from "./leadActions";
 import { watchLeadCalls } from "./leadCalls";
-import { act, actLeft, claimNames, refuseOvertaken, tellCutShort, wordsQueued } from "./leadActRunner";
+import { act, actLeft, claimNames, mayStill, refuseOvertaken, tellCutShort, wordsQueued } from "./leadActRunner";
 import { answerShared, claimTurn, endTurn, handOverHeld, isMine, keepLead, noteStarted, recordOf, stillMine, yields } from "./leadBook";
 import type { LeadRecord } from "./leadRecord";
 import { appsOwn, inTurn, leadQueue, markOf, missedEvents, missEvents, newsFor, newsLeft, othersTold, projectLead, send, tell, tellNews } from "./leadTell";
@@ -153,6 +153,7 @@ export async function startProjectLead(
     ...(before?.maxTasks ? { maxTasks: before.maxTasks } : {}),
     ...(before?.personality ? { personality: before.personality } : {}),
     ...(before?.instructions ? { instructions: before.instructions } : {}),
+    ...(before ? { after: [...(before.after ?? []), before.agentId].slice(-5) } : {}),
   };
   const lead = await startLead(
     {
@@ -498,7 +499,7 @@ export function useLeadRunner() {
       actOnTurns(tick);
       followStarts();
       followReports(tellNews);
-      followLater(actLeft);
+      followLater({ mac: actLeft, may: mayStill });
       // Told by the copy that holds the lead, not by each that's open.
       // A serve sees only its own machine: an app tells its leads of a
       // thread cut off on another.

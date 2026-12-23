@@ -9,8 +9,9 @@ import type { DesktopPrefs } from "./theme.ts";
 
 /** A lead's project as an app has it: its card, or that its lead was taken
  *  off, and when that last changed there (ms; 0: not since it was first
- *  seen). `ats`: the same for each of the card's fields. */
-export type LeadNote = { projectId: string; at: number; ats?: Record<string, number> } & ({ card: ProjectCard; gone?: undefined } | { gone: string; card?: undefined });
+ *  seen). `ats`: the same for each of the card's fields. `limits`: the card
+ *  that's left, which still limits what the lead started. */
+export type LeadNote = { projectId: string; at: number; ats?: Record<string, number> } & ({ card: ProjectCard; gone?: undefined } | { gone: string; card?: undefined; limits?: Partial<ProjectCard> });
 
 /** Your prefs that a lead's work goes by, wherever it runs. */
 export const HAND_PREFS = ["dailyBudget", "weeklyBudget", "dispatchCap", "cleanup", "taskBudget", "trustPreflight", "careDefault", "permissionsDefault", "topLead", "triageOn"] as const;
@@ -90,8 +91,9 @@ function together(all: readonly Said[]): Record<string, unknown> {
 }
 
 /** A card with its lead's fields beside its own. */
-function flat({ lead, ...card }: ProjectCard): Record<string, unknown> {
-  const { acts: _old, ...l } = lead!;
+function flat({ lead, ...card }: Partial<ProjectCard>): Record<string, unknown> {
+  if (!lead) return card;
+  const { acts: _old, ...l } = lead;
   return { ...card, ...Object.fromEntries(Object.entries({ ...l, level: levelOf(lead) }).map(([k, v]) => [`lead.${k}`, v])) };
 }
 function whole(o: Record<string, unknown>): ProjectCard {
@@ -119,8 +121,10 @@ export function noteLeads(cards: Record<string, ProjectCard>, known: Known, now:
       leads.push({ projectId, at, ats, card });
     } else if (was) {
       const gone = was.gone ?? (JSON.parse(was.fields["lead.agentId"]?.json || '""') as string);
-      next[projectId] = { fields: was.fields, at: was.gone === undefined ? now : was.at, gone };
-      leads.push({ projectId, at: next[projectId].at, gone });
+      const own = was.gone === undefined ? Object.fromEntries(Object.entries(was.fields).filter(([k]) => !k.startsWith("lead."))) : was.fields;
+      const fields = stamp(flat(card ?? {}), own, now);
+      next[projectId] = { fields, at: was.gone === undefined ? now : was.at, gone };
+      leads.push({ projectId, at: next[projectId].at, gone, ats: times(fields), ...(card ? { limits: card } : {}) });
     }
   }
   return { leads, known: next };
@@ -153,6 +157,14 @@ export function leadsFrom(notes: readonly HandNote[], agents: Record<string, { a
       return [[p, { card: whole(together(said)), at: n.at, levelAt: Math.max(...said.map((x) => x.at("lead.level"))) }]];
     }),
   );
+}
+
+/** What limits a project whether or not it has a lead now. */
+export function limitsFrom(notes: readonly HandNote[], projectId: string): ProjectCard | null {
+  const all = notes.flatMap((x) => x.leads).filter((n) => n.projectId === projectId);
+  if (!all.length) return null;
+  const { lead: _none, ...card } = whole(together(all.map((n): Said => ({ o: flat(n.card ?? n.limits ?? {}), at: (k) => (n.ats ? (n.ats[k] ?? -1) : n.at) }))));
+  return card as ProjectCard;
 }
 
 /** Your prefs, each as the app that changed it last has it. */
