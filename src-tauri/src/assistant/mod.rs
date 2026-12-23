@@ -61,8 +61,7 @@ const SETTINGS: &str = r#"{
       "Bash(nebula orchestrator read:*)",
       "Read(./context.md)",
       "Read(./notes.md)",
-      "Edit(./notes.md)",
-      "Write(./notes.md)"
+      "Edit(./notes.md)"
     ]
   }
 }
