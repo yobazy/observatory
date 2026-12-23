@@ -69,6 +69,8 @@ pub fn link(host: &str, code: &str) -> String {
 struct Open {
     key: u64,
     device: String,
+    /// When it last said something (unix seconds).
+    heard: u64,
     kick: Arc<Notify>,
 }
 
@@ -85,7 +87,32 @@ impl Drop for Held {
         if let Ok(mut open) = SOCKETS.lock() {
             open.retain(|o| o.key != self.key);
         }
+        // Its icon is this machine's to keep right now.
+        super::icon::MOVED.notify_one();
     }
+}
+
+impl Held {
+    pub fn heard(&self) {
+        if let Ok(mut open) = SOCKETS.lock() {
+            if let Some(o) = open.iter_mut().find(|o| o.key == self.key) {
+                o.heard = now();
+            }
+        }
+    }
+}
+
+/// The app pings every 20 seconds: quiet for longer than this, its socket is
+/// only a connection that died without saying so.
+const QUIET: u64 = 45;
+
+/// Whether `device` has the app open: it closes its sockets as it goes away.
+pub fn in_front(device: &str) -> bool {
+    let now = now();
+    SOCKETS.lock().is_ok_and(|open| {
+        open.iter()
+            .any(|o| o.device == device && now.saturating_sub(o.heard) < QUIET)
+    })
 }
 
 /// Note a socket opened with `device`'s token; `kick` fires when it's revoked.
@@ -97,6 +124,7 @@ pub fn hold_socket(device: &str) -> Held {
         open.push(Open {
             key,
             device: device.to_string(),
+            heard: now(),
             kick: kick.clone(),
         });
     }

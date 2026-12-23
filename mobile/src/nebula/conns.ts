@@ -13,6 +13,7 @@ import type { Prefs } from "./home";
 import type { Idea } from "@shared/nebula/ideaList";
 import { readRoster, readTopLead } from "./leads";
 import { loadHealth, wireHealth } from "./health";
+import { syncAway, wireAway } from "./awaySync";
 import { readAssistantStatus } from "./assistantStatus";
 
 export interface ConnDeps {
@@ -74,8 +75,11 @@ export function createConns(deps: ConnDeps): Conns {
       const c = clientOf(host.id);
       // Session health (S85): its threads' context, compactions, auto-continue.
       const offHealth = wireHealth(host.id, s, (cmd, args) => c.invoke(cmd, args));
+      // What's put away on its threads, here and there.
+      const offAway = wireAway(host.id, s);
       const offWire = c.wire(s, () => {
         void loadHealth(host.id);
+        void syncAway(host.id);
         // Each fresh world: its desktop's prefs again (they may have changed).
         void Promise.all([
           c.invoke<Record<string, unknown>>("read_desktop_prefs").catch(() => null),
@@ -102,6 +106,7 @@ export function createConns(deps: ConnDeps): Conns {
         offWire();
         offUp();
         offHealth();
+        offAway();
       };
     },
   });

@@ -136,3 +136,32 @@ export function decisionsAcross(
     })
     .sort((a, b) => byWaiting(a.agent, b.agent) || (at.get(a.hostId) ?? 0) - (at.get(b.hostId) ?? 0) || a.key.localeCompare(b.key));
 }
+
+// ---- Waiting now (the tab's badge, Home's count and the app's icon) -------
+
+/** A card waiting longer than this is under Older; a prompt never is. */
+export const OLDER_MS = 3 * 3600_000;
+
+/** Messages of a thread that say what it waits on: the reply, what set it
+ *  off, and the turns just before. */
+export const READ_LAST = 12;
+
+const isOlder = (prompt: boolean, asked: number, now: number) => !prompt && now - asked > OLDER_MS;
+
+/** Whether the thread's reply is worth reading for Waiting now: a prompt
+ *  counts unread, and a card this old is under Older whatever it says. */
+export const readForNow = (a: Agent, now: number) => a.status !== "needs_feedback" && !isOlder(false, a.status_changed_at, now);
+
+/** When a decision leaves Waiting now by itself; 0 for a prompt, which never does. */
+export const leavesAt = (d: Pick<Decision, "w" | "agent">) => (d.w.prompt ? 0 : d.agent.status_changed_at + OLDER_MS + 1);
+
+/** Waiting now (every prompt, and cards asked in the last few hours) and
+ *  Older, each in the list's own order, as of `now` (the tab's cut). A card
+ *  `kept` stays in Waiting now: one that was there at the last cut with
+ *  your hand on it (the phone's nextStay). */
+export function triage(list: readonly Decision[], now: number, kept: (d: Decision) => boolean = () => false): { fresh: Decision[]; older: Decision[] } {
+  const fresh: Decision[] = [];
+  const older: Decision[] = [];
+  for (const d of list) (isOlder(d.w.prompt, d.agent.status_changed_at, now) && !kept(d) ? older : fresh).push(d);
+  return { fresh, older };
+}

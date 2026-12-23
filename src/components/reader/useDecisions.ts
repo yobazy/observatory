@@ -8,6 +8,7 @@ import { answerText, readCard, suggested, typedAnswers } from "../../nebula/repl
 import { answersGiven, openDecisions } from "../../nebula/openDecisions";
 import { revisions, seenOf, stalePicks, type Seen } from "../../nebula/askVersions";
 import { putAway, putAwayIn } from "../../nebula/putAway";
+import { tellAway } from "../../nebula/tellAway";
 import { withPreselect } from "../../nebula/confirmPick";
 import { keptPicks } from "../../nebula/keptPicks";
 import type { Entry } from "../../nebula/transcript";
@@ -105,7 +106,7 @@ export function useDecisions(entries: Entry[], thread: string, draft: string, se
   // session, so what you put away is kept per session.
   const [dismissed, setDismissed] = useState<ReadonlySet<number>>(() => putAwayIn(thread));
   const undecided = useMemo(() => openDecisions(entries, latest, chat).filter((d) => !dismissed.has(d.entry)), [entries, latest, dismissed, chat]);
-  const dismiss = (d: Pick<Undecided, "entry">, back = false) => (putAway(thread, d.entry, back), setDismissed(putAwayIn(thread)));
+  const dismiss = (d: Pick<Undecided, "entry">, back = false) => (putAway(thread, d.entry, back), tellAway(thread.slice(0, thread.lastIndexOf(":")), d.entry, back), setDismissed(putAwayIn(thread)));
   // Decisions a later reply asks again, and the newest asking of each.
   const revs = useMemo(() => revisions(entries), [entries]);
   return {

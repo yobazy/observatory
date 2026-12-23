@@ -2,20 +2,22 @@
 // the first pairing, never at launch. The device token goes to each machine
 // (`POST /push/apns`); a THREAD_NEEDS_YOU note offers Open and Reply (typed
 // in the notification); a tap opens its thread on the machine that sent it.
-// The app's badge is what needs you, summed across the machines.
+// The number on the app's icon is the Decisions tab's (icon.ts).
 import { AppState, Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import * as Application from "expo-application";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { registerApns, unregisterApns } from "@/api/api";
+import { registerApns, tellIcon, unregisterApns } from "@/api/api";
 import { updateHost, type Host } from "@/api/hosts";
 import { getApp, liveOf, setApp, subscribe } from "@/nebula/store";
 import { threadHref } from "@/nebula/routes";
 import { draftKey, putBack } from "@/nebula/drafts";
 import { enqueue } from "@/nebula/outbox";
 import { toast } from "@/nebula/toast";
-import { NEEDS_YOU_CATEGORY, OPEN_ACTION, REPLY_ACTION, badgeCount, hostFor, intentOf, screenOf, targetOf, type Intent } from "./route";
+import { onWaitingNow, waitingNow } from "@/nebula/decisions";
+import { IconNumber } from "./icon";
+import { NEEDS_YOU_CATEGORY, OPEN_ACTION, REPLY_ACTION, hostFor, intentOf, screenOf, targetOf, type Intent } from "./route";
 
 const ASKED = "observatory.pushAsked";
 let started = false;
@@ -26,12 +28,13 @@ export function startPush() {
   if (started || Platform.OS !== "ios") return;
   started = true;
   Notifications.setNotificationHandler({
-    // In front: a banner for another thread, nothing for the one on screen.
+    // In front: a banner for another thread, nothing for the one on screen,
+    // and the icon is this app's to set.
     handleNotification: async (n) => {
       const t = targetOf(n.request.content.data, payloadOf(n));
       const from = t && hostFor(getApp().hosts, t.machine);
       const open = !!t && !!from && currentThread() === `${from.id}/${t.thread}`;
-      return { shouldShowBanner: !open, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: true };
+      return { shouldShowBanner: !open, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
     },
   });
   void Notifications.setNotificationCategoryAsync(NEEDS_YOU_CATEGORY, [
@@ -116,16 +119,21 @@ function waitForThread(hostId: string, id: string, ms = 15_000) {
   });
 }
 
-/** The badge says how many threads need you, on every machine. */
+/** The icon says what the Decisions tab's badge does. */
 function keepBadge() {
-  let last = -1;
-  subscribe(() => {
-    const n = badgeCount(getApp().live);
-    if (n === last) return;
-    last = n;
-    void Notifications.setBadgeCountAsync(n).catch(() => {});
+  const icon = new IconNumber({
+    waiting: waitingNow,
+    hosts: () => getApp().hosts.filter((h) => h.push && h.token).map((h) => h.id),
+    show: (n) => Notifications.setBadgeCountAsync(n),
+    tell: async (id, says) => {
+      const host = getApp().hosts.find((h) => h.id === id);
+      if (host) await tellIcon(host, says);
+    },
   });
-  AppState.addEventListener("change", (st) => st === "active" && (last = -1));
+  onWaitingNow(() => icon.look());
+  icon.look();
+  // "inactive", the app switcher passing over it, is still in front.
+  AppState.addEventListener("change", (st) => (st === "active" || st === "background") && icon.setFront(st === "active"));
 }
 
 /** Whether to offer notifications now: on iOS, never asked before, and a
