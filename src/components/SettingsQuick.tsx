@@ -57,10 +57,9 @@ export function QuickCommandsSettings() {
         <div className="setting-text">
           <span className="setting-label">Quick commands</span>
           <span className="setting-hint">
-            Prompts and terminal text you send to the thread you're on, from ⌘K (“Quick: …”) or the Quick button above
-            its terminal and beside the Read view's reply box.{" "}
+            Prompts and terminal text you send to the thread you&apos;re on, from ⌘K or its Quick button.{" "}
             <More>
-              A prompt sent mid-turn waits for the turn to end. Start one
+              In ⌘K they start “Quick: …”; the button is above the terminal and beside the Read view&apos;s reply box. A prompt sent mid-turn waits for the turn to end. Start one
               with ! to run it as a shell command in a Claude Code thread.
             </More>
           </span>

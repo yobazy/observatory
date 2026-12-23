@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findQuestion, looksLikePicker } from '../src/nebula/question.ts';
+import { askKey, findQuestion, looksLikePicker, stillThere } from '../src/nebula/question.ts';
 
 const claudeEdit = [
   '⏺ Update(src/cart/sync.ts)',
@@ -480,4 +480,13 @@ test('the project guard\'s ask names the project being left, however it wraps', 
   assert.equal(leavingProject({ prompt: 'Do you want to proceed?', detail }), 'shop');
   assert.equal(leavingProject({ prompt: 'Do you want to proceed?', detail: ['Bash command', 'ls'] }), null);
   assert.equal(leavingProject({ prompt: 'Observatory: Leaving my app: x is outside my app.' }), 'my app');
+});
+
+test('a Yes is not sent once the same words ask about another command', () => {
+  const bash = (cmd) => findQuestion(['─'.repeat(40), ' Bash command', '', `   ${cmd}`, '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No, and tell Claude what to do differently (esc)']);
+  const q = bash('npm test');
+  assert.equal(stillThere(bash('npm test'), q, q.choices[0])?.key, '1');
+  assert.equal(stillThere(bash('rm -rf dist'), q, q.choices[0]), null);
+  assert.equal(stillThere(null, q, q.choices[0]), null);
+  assert.notEqual(askKey(bash('rm -rf dist')), askKey(q));
 });

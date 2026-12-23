@@ -5,7 +5,7 @@
 // and words; what it starts on is startModel.ts's.
 import { useRef, useState } from "react";
 import { useModels } from "../nebula/models";
-import { launchFor, isPicked, pickModel, startMenu, startWords, type Picked } from "../nebula/startModel";
+import { launchFor, isPicked, menuBelow, pickModel, startMenu, startWords, type Picked } from "../nebula/startModel";
 import type { AgentKind } from "../nebula/types";
 import { StripMenu, type Group } from "./reader/StripMenus";
 import "./startModel.css";
@@ -19,7 +19,8 @@ export function StartModel(p: {
   /** The machine it starts on; here when left out. */
   machine?: string | null;
   disabled?: boolean;
-  /** On a marked moment's card: which way its menu has room to open. */
+  /** On a marked moment's card: which way its menu opens. Left out, it's
+   *  whichever way has room. */
   card?: "up" | "down";
 }) {
   const [at, setAt] = useState<DOMRect | null>(null);
@@ -66,7 +67,7 @@ export function StartModel(p: {
       )}
       {at && (
         <StripMenu
-          below={p.card !== "up"}
+          below={p.card ? p.card === "down" : menuBelow(at, window.innerHeight)}
           over={!!p.card}
           at={at}
           title="Start this thread on"
