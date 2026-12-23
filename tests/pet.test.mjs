@@ -30,7 +30,7 @@ test("the telescope points right, its eyepiece at the cat's eye", () => {
 });
 
 test('the working line\'s cat acts out the step under way', async () => {
-  const { DESK, NAP_AFTER, PACE, deskStep, doingNow } = await import('../src/components/workCat.ts');
+  const { DESK, PACE, deskStep } = await import('../src/components/workCat.ts');
   const run = (doing, ticks) => {
     let d = DESK;
     const frames = new Set();
@@ -49,16 +49,9 @@ test('the working line\'s cat acts out the step under way', async () => {
   assert.ok(paced.x > 0 || paced.dir === -1);
   assert.equal(deskStep(paced, 'edit').x, 0);
   // Every frame it uses is one the sprite can draw.
-  for (const doing of ['edit', 'read', 'run', 'web', 'wait', 'other', 'think', 'nap']) {
+  for (const doing of ['edit', 'read', 'run', 'web', 'wait', 'other', 'think']) {
     for (const f of run(doing, 50).frames) assert.ok(FRAMES[f], `${doing}: ${f}`);
   }
-  // One thing for two minutes and it naps, with a z; a new step wakes it.
-  assert.equal(doingNow('run', NAP_AFTER), 'nap');
-  assert.equal(doingNow(null, 1000), 'think');
-  const napping = run('nap', 3).d;
-  assert.equal(napping.frame, 'sleep');
-  assert.equal(napping.bubble, 'z');
-  assert.equal(deskStep(napping, 'edit').bubble, null);
   // A sweat outlasts its ticks, then clears.
   let d = { ...DESK, bubble: 'sweat', bubbleLeft: 2 };
   for (let i = 0; i < 3; i++) d = deskStep(d, 'run');

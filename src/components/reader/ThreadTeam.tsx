@@ -96,7 +96,7 @@ export function ThreadTeam({ entries, running, turnFrom, open, name, busy, needs
     <div className="thread-team">
       <div className={needs ? "team-main team-needs" : "team-main"} title={needs ? "Needs you" : busy ? what || "Working" : "Ready"}>
         {(busy || needs) && <span className="team-mark">{needs ? "!" : "•••"}</span>}
-        {busy ? <WorkCat act={act} what={what} failed={failed} /> :
+        {busy ? <WorkCat act={act} failed={failed} /> :
           <span className="team-idle"><PixelSprite rows={FRAMES.cat.sit} colors={paletteOf(COAT)} width={42} /><PixelSprite rows={FRAMES.cat.blink} colors={paletteOf(COAT)} width={42} /></span>}
         <span className="team-name">{name}</span>
       </div>
