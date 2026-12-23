@@ -234,7 +234,7 @@ test('whatever is put between ARCHIVE, MERGE or REMOVE and its colon, only what 
     const items = Array.from({ length: n }, () => pick(WORDS[verb]));
     if (junk) items.splice(Math.floor(r() * (n + 1)), 0, pick(JUNK));
     const raw = items.join(pick([', ', ',', ',  ']));
-    const line = `${verb} ${raw}: merged, verified: clean`;
+    const line = `${verb} ${raw}: merged and verified, clean`;
     // A folder's path may hold commas and spaces: all of it is one worktree.
     const path = verb === 'REMOVE' && /^~?\//.test(raw);
     const got = parseActions(line);
@@ -246,7 +246,7 @@ test('whatever is put between ARCHIVE, MERGE or REMOVE and its colon, only what 
     // A clean list is acted on whole; one with anything else in it not at all, unless it is one path.
     if (!junk) assert.deepEqual(acted, [...named], line);
     else if (!path) assert.deepEqual(acted, [], `${line} acted on part of a list`);
-    for (const g of got) if (g.kind !== 'unread') assert.equal(g.why, 'merged, verified: clean', line);
+    for (const g of got) if (g.kind !== 'unread') assert.equal(g.why, 'merged and verified, clean', line);
   }
   // Words, not a list of ids: nothing is archived.
   assert.deepEqual(parseActions('ARCHIVE done and verified: clean').filter((g) => g.kind === 'archive'), []);
@@ -292,6 +292,12 @@ test('a list written any wrong way is refused, never dropped without a word; a s
     'MERGE #1 , #2 , #3: x',
     'MERGE PR #1, PR #2: green',
     'REMOVE feat-a, feat-b and feat-c: merged',
+    'ARCHIVE "a1", "a2", "a3", "a4": merged',
+    'ARCHIVE [a1], [a2], [a3], [a4]: merged',
+    'MERGE PR#12, PR#13, PR#14, PR#15: green',
+    'MERGE PRs #12, #13, #14: all green',
+    'ARCHIVE threads a1, a2, a3: merged',
+    'REMOVE worktrees feat-a, feat-b, feat-c: merged',
     // Numbered or bold, and wrong besides.
     '1. MERGE 1, 2: ok',
     '1. ARCHIVE a1, a2',
@@ -299,7 +305,7 @@ test('a list written any wrong way is refused, never dropped without a word; a s
   ])
     assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: list(line.replace(/^[\d.* ]+/, '').split(' ')[0]) }], line);
   // More of the list after the reason: none of it is carried out, and the lead hears.
-  for (const line of ['MERGE #1, #2: ok, #3: ok', 'ARCHIVE a1, a2: merged, a3: merged', 'MERGE #1, #2, #3: ok, #4: ok'])
+  for (const line of ['MERGE #1, #2: ok, #3: ok', 'ARCHIVE a1, a2: merged, a3: merged', 'MERGE #1, #2, #3: ok, #4: ok', 'REMOVE feat-a, feat-b: merged, feat-c: stale', 'MERGE #1, #2: ok; #3: ok', 'MERGE #1, #2: ok and #3: ok'])
     assert.deepEqual(parseActions(line).map((g) => [g.kind, g.line, g.why.startsWith('write it as ')]), [['unread', line, true]], line);
   for (const line of ['1. ARCHIVE a1, a2: merged', '**ARCHIVE a1, a2: merged**', '2) MERGE #7, #8: green'])
     assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: 'write it at the start of its line, with no number or bold' }], line);
@@ -320,6 +326,9 @@ test('a list written any wrong way is refused, never dropped without a word; a s
     'REMOVE skipped, dirty.',
     'ARCHIVE done, verified.',
     'MERGE both, now',
+    'REMOVE failed, the worktree is dirty, retrying',
+    'REMOVE failed and retried',
+    'ARCHIVE can wait, a1 and a2 are still being read',
   ])
     assert.deepEqual(parseActions(line), [], line);
   // #7 and #07 are one PR.
@@ -329,5 +338,8 @@ test('a list written any wrong way is refused, never dropped without a word; a s
   assert.equal(parseActions(`MERGE ${'12, '.repeat(20_000)}and so on for a long while`).length, 1);
   assert.deepEqual(parseActions(`ARCHIVE ${'a,'.repeat(20_000)} b c`), []);
   assert.equal(parseActions(`REMOVE x ${'and '.repeat(20_000)}`).length <= 1, true);
+  assert.deepEqual(parseActions(`MERGE x${' '.repeat(40_000)}y, z`), []);
   assert.ok(performance.now() - t < 500);
+  // Numbers too long to count are still told apart.
+  assert.equal(parseActions('MERGE #9007199254740993, #9007199254740992: ok').length, 2);
 });

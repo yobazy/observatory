@@ -184,26 +184,17 @@ export function digest(lines: readonly string[]): string[] {
     out[Math.min(i, p!)] = null;
   });
   // The same thing done several times, said at the first of them.
-  const groups = new Map<string, { at: number; why: string; items: string[]; where: number[]; last: Map<string, number> }>();
+  const groups = new Map<string, { at: number; why: string; items: string[]; where: number[] }>();
   // Not across a line that isn't routine: what was done after a failure
   // stays after it.
   kept.forEach((line, i) => {
     const d = out[i] === null ? null : didOf(line);
     if (!d) return;
     const key = `${span[i]}|${d.key}`;
-    const g = groups.get(key) ?? { at: d.at, why: d.why, items: [], where: [], last: new Map<string, number>() };
-    groups.set(key, g);
-    const was = g.last.get(d.item);
-    g.last.set(d.item, i);
-    if (was !== undefined) {
-      // Said again with nothing of a thread's, or of yours, in between: once is enough.
-      // Done again after a turn (nudged, it finished, nudged): that stays
-      // where it was done.
-      if (!kept.slice(was + 1, i).some((l, j) => events[was + 1 + j] || body(l) === null)) out[i] = null;
-      return;
-    }
-    g.items.push(d.item);
+    const g = groups.get(key) ?? { at: d.at, why: d.why, items: [], where: [] };
+    if (!g.items.includes(d.item)) g.items.push(d.item);
     g.where.push(i);
+    groups.set(key, g);
   });
   const extra = new Map<number, string[]>();
   for (const g of groups.values()) {

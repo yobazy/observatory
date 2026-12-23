@@ -77,11 +77,10 @@ function each(line: string): string[] {
   const m = line.match(SEVERAL);
   const items = m?.[2].split(/,\s*/) ?? [];
   if (!m || items.length < 2 || !items.every((x) => ONE[m[1] as keyof typeof ONE].test(x))) return [line];
-  // More of the list after the reason ("MERGE #1, #2: ok, #3: ok"): not one
-  // list. (Not for REMOVE: any word of a reason could be a branch.)
-  if (m[1] !== "REMOVE" && m[3].split(/,\s*/).some((x, i) => i > 0 && /^\S+: /.test(x) && TARGET[m[1] as keyof typeof TARGET](x.slice(0, x.indexOf(":"))))) return [line];
+  // More of the list after the reason ("MERGE #1, #2: ok, #3: ok"): not one list.
+  if (m[3].split(/[,;] ?| and /).some((x, i) => i > 0 && /^\S+: /.test(x) && TARGET[m[1] as keyof typeof TARGET](x.slice(0, x.indexOf(":"))))) return [line];
   // Named twice, done once: #7 and #07 are one PR.
-  const once = new Map(items.map((x) => [m[1] === "MERGE" ? `#${Number(x.slice(1))}` : x, x]));
+  const once = new Map(items.map((x) => [x.replace(/^#0+(?=\d)/, "#"), x]));
   const lines = [...once.values()].map((x) => `${m[1]} ${x}: ${m[3]}`);
   return lines.every(readLine) ? lines : [line];
 }
@@ -97,18 +96,21 @@ const TARGET = {
 const LIST_END = /:|\s[-–—]\s|\s\(/;
 
 /** Whether a line that wasn't read was meant as a list for ARCHIVE, MERGE or
- *  REMOVE: after the keyword, pieces between commas (or "and") of which the
- *  first is one word and two at least are a thread, a PR or a branch, with
- *  or without backticks, bold or "PR". A sentence that only starts with the
- *  keyword has one such piece at most. */
+ *  REMOVE: after the keyword, pieces between commas (the last may be "x and
+ *  y") of which the first is one word, the second is a thread, a PR or a
+ *  branch, and so is the first or the third; with or without quotes,
+ *  backticks, bold, or a word like "PRs" before them. A sentence that only
+ *  starts with the keyword rarely has two such pieces side by side. */
 function meantList(line: string): keyof typeof TARGET | null {
   const verb = (["ARCHIVE", "MERGE", "REMOVE"] as const).find((k) => line.startsWith(`${k} `));
   if (!verb) return null;
-  const rest = line.slice(verb.length + 1);
+  const rest = line.slice(verb.length + 1).replace(/\s+/g, " ");
   const end = rest.search(LIST_END);
-  const pieces = (end < 0 ? rest : rest.slice(0, end)).split(/\s*,\s*|\s+and\s+|\s*&\s*/).map((x) => x.replace(/`|\*\*|__/g, "").replace(/^PR\s+/i, "").trim());
-  if (pieces.length < 2 || /\s/.test(pieces[0]) || !pieces[0]) return null;
-  return pieces.filter((x) => TARGET[verb](x)).length >= 2 ? verb : null;
+  const commas = (end < 0 ? rest : rest.slice(0, end)).split(",");
+  if (commas.length < 2) return null;
+  const pieces = [...commas.slice(0, -1), ...commas[commas.length - 1].split(/ and | ?& ?/)].map((x) => x.replace(/[`"'“”‘’<>[\]]|\*\*|__/g, "").trim().replace(/^(?:PRs?|threads?|agents?|worktrees?|branch(?:es)?) ?(?=\S)/i, ""));
+  const is = (i: number) => pieces[i] !== undefined && TARGET[verb](pieces[i]);
+  return pieces[0] && !pieces[0].includes(" ") && is(1) && (is(0) || is(2)) ? verb : null;
 }
 
 /** How each action is written. */

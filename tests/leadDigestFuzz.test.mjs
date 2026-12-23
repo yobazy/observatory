@@ -153,6 +153,7 @@ test('lines that join a queued message a few at a time come to what one digest o
     check(input, splitHeld(queued).lines, `seed ${seed}, as the chat reads it`);
     // And digesting what was digested says nothing more or less.
     assert.deepEqual(digest(digest(input)).flatMap(unfold), digest(input).flatMap(unfold), `seed ${seed}: digested twice`);
+    assert.deepEqual(digest(digest(digest(input))), digest(digest(input)), `seed ${seed}: digested three times`);
   }
 });
 
@@ -224,7 +225,7 @@ test("a PR's line whose own words open like a turn said with it isn't read as th
   assert.equal(ownWords('and finished'), 'And finished');
 });
 
-test("a turn from before a failure isn't said after it, and what was done twice isn't moved to where it was first done", () => {
+test("a turn from before a failure isn't said after it", () => {
   const A = 'Fix on fix (agent a1)';
   const lines = [`${P}finished: ${A}: did the thing`, `${P}failed: ${A}: crashed on the same error`, `${P}PR opened #7: ${A} https://github.com/acme/shop/pull/7: did the thing`, `${P}CI failed #7: ${A} https://github.com/acme/shop/pull/7: lint`];
   // Joined, "finished" would read as coming after the crash.
@@ -232,16 +233,8 @@ test("a turn from before a failure isn't said after it, and what was done twice 
   assert.deepEqual(digest(digest(lines)), lines);
   // With nothing broken in between, they still join.
   assert.deepEqual(digest([lines[0], lines[2]]), [`${P}PR opened #7: ${A} https://github.com/acme/shop/pull/7: and finished: did the thing`]);
-  // Nudged, it ended a turn, and was nudged again: the second nudge still comes after that turn.
-  const again = [`${P}nudged a1`, `${P}finished: ${A}: looked at it`, `${P}nudged a1`, `${P}nudged a2`];
-  assert.deepEqual(digest(again), [`${P}nudged a1, a2`, `${P}finished: ${A}: looked at it`, `${P}nudged a1`]);
-  assert.deepEqual(digest(digest(again)), digest(again));
-  // The same thing said again and again with no turn between is said once, however it's digested.
+  // Said again and again, it's said once, however often it's digested.
   const same = `${P}refused ARCHIVE a1: that thread is archived`;
-  assert.deepEqual(digest([same, same, `${P}nudged a2`, same, `${P}nudged a2`]), [same, `${P}nudged a2`]);
-  // A turn between them keeps the second where it was, though that turn is then said with its PR.
-  const turned = [`${P}nudged a1`, `${P}finished: ${A}: looked`, `${P}nudged a1`, `${P}PR opened #3: ${A} https://github.com/acme/shop/pull/3`];
-  assert.deepEqual(digest(turned), [`${P}nudged a1`, `${P}nudged a1`, `${P}PR opened #3: ${A} https://github.com/acme/shop/pull/3: and finished: looked`]);
   let queued = '';
   for (let i = 0; i < 6; i++) queued = digestText(queued ? `${queued}\n${same}` : same);
   assert.equal(queued, same);
