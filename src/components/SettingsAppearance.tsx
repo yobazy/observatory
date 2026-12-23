@@ -4,7 +4,7 @@ import type { Settings } from "../nebula/settings";
 import { useAppState } from "../nebula/store";
 import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
 import { savePrefs } from "../nebula/theme";
-import { Group, Setting, Switch } from "./SettingsKit";
+import { Group, More, Setting, Switch } from "./SettingsKit";
 import { SidebarLayoutSetting } from "./SettingsMore";
 import { ColorTheme, ModeSetting, ThemeSetting } from "./SettingsTheme";
 
@@ -58,6 +58,7 @@ function TerminalType() {
           <span className="setting-label" id="term-line-label">
             Line spacing
           </span>
+          <span className="setting-hint">Tight fits more lines on screen; Relaxed is easier to read.</span>
         </div>
         <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="term-line-label">
           {LINE_HEIGHTS.map((l) => (
@@ -120,7 +121,10 @@ export function Appearance({ settings, save }: { settings: Settings; save: (k: s
             <label className="setting-label" htmlFor="set-pet">
               Pet
             </label>
-            <span className="setting-hint">Your pet in the window's corner: say what you want and it starts the thread. Drag it to the other side. In the Read view, a cat and its workers show who’s working above the reply box.</span>
+            <span className="setting-hint">
+              Your pet in the window&apos;s corner: say what you want and it starts the thread.{" "}
+              <More>Drag it to the other side. In the Read view, a cat and its workers show who’s working above the reply box.</More>
+            </span>
           </div>
           <Switch id="set-pet" on={prefs.pet !== false} onChange={(on) => void savePrefs({ ...prefs, pet: on })} />
         </Setting>
@@ -129,7 +133,10 @@ export function Appearance({ settings, save }: { settings: Settings; save: (k: s
             <label className="setting-label" htmlFor="set-status-bar">
               Status bar
             </label>
-            <span className="setting-hint">A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon. Right-click it to pick what it shows.</span>
+            <span className="setting-hint">
+              A line along the bottom of the window. Right-click it to pick what it shows.{" "}
+              <More>Usage, threads, the branch, dev servers, keep awake and the daemon.</More>
+            </span>
           </div>
           <Switch id="set-status-bar" on={prefs.statusBar !== false} onChange={(on) => void savePrefs({ ...prefs, statusBar: on })} />
         </Setting>

@@ -266,8 +266,10 @@ export function LeadsSettings() {
           <div className="setting-text">
             <span className="setting-label">Answers</span>
             <span className="setting-hint">
-              {counts ? `${countsText(counts)}.` : "Couldn't read the answers log."} Every lead writes one line per answer to{" "}
-              <code>answers.log</code> beside its notes.
+              {counts ? `${countsText(counts)}.` : "Couldn't read the answers log."}{" "}
+              <More>
+                Every lead writes one line per answer to <code>answers.log</code> beside its notes.
+              </More>
             </span>
           </div>
           <button
@@ -281,8 +283,10 @@ export function LeadsSettings() {
           <div className="setting-text">
             <span className="setting-label">Ask a lead first</span>
             <span className="setting-hint">
-              Dispatch's tasks and Start task get this line when a lead is running. For threads you start yourself, put it in a
-              project's <code>CLAUDE.md</code>, with the project's name.
+              Dispatch&apos;s tasks and Start task get this line when a lead is running.{" "}
+              <More>
+                For threads you start yourself, put it in a project&apos;s <code>CLAUDE.md</code>, with the project&apos;s name.
+              </More>
             </span>
           </div>
           <pre className="handoff-text">{ASK_LINE_TEMPLATE}</pre>

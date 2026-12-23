@@ -332,19 +332,54 @@
   color: var(--text);
   font-size: 12.5px;
 }
+/* The agent, with its mark, and its model: one selector in two halves. */
 .cpet-runs {
   display: inline-flex;
   align-items: center;
   min-width: 0;
+  height: 28px;
+  padding: 1px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  color: var(--muted);
 }
-.cpet-runs select {
+.cpet-agent {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-sm);
+}
+/* The select fills its half, so a click on the mark or the caret opens it. */
+.cpet-agent .agent-icon,
+.cpet-agent .start-model-caret {
+  position: absolute;
+  pointer-events: none;
+}
+.cpet-agent .agent-icon {
+  left: 7px;
+}
+.cpet-agent .start-model-caret {
+  right: 7px;
+}
+.cpet-agent select {
+  appearance: none;
   height: 24px;
-  padding: 0 4px;
+  padding: 0 20px 0 27px;
   border: 0;
   border-radius: var(--r-sm);
   background: none;
-  color: var(--muted);
+  color: inherit;
   font: 12px/1 var(--ui);
+  cursor: pointer;
+}
+.cpet-agent:hover select:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.cpet-runs .start-model {
+  margin-left: 1px;
+  padding-left: 1px;
+  border-left: 1px solid var(--line);
 }
 .cpet-foot .btn {
   margin-left: auto;

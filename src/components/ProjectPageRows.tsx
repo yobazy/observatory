@@ -5,14 +5,16 @@
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // components/settings/repository/worktrees/RepositoryWorktreeDefaultsSection.tsx
 // and components/settings/page/setting-ownership.ts
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CARE_DEFAULTS, careDefaultLabel, careDefaultOf, type CareDefault } from "../nebula/care";
 import { PERMISSION_LABELS, allCards, homeCard, isFolderKey, permissionOf, projectCare, projectPermissions, saveCard, useCards, type PermissionLevel, type ProjectCard } from "../nebula/cards";
 import { ownStricter, switchedToDefault } from "../nebula/permissions";
 import { leadState } from "../nebula/lead";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
-import { flash, getState, openSettings, setState, sortedProjects, useAppState } from "../nebula/store";
+import { flash, getState, openSettings, projectTwins, setState, sortedProjects, useAppState } from "../nebula/store";
+import { copiesOf, machinesLine, thereLine } from "../nebula/machineLevel";
+import { levelSaid, levelsVersion, readFailed, readLevels, setLevelThere, watchLevels } from "../nebula/machineLevelRunner";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { savePrefs } from "../nebula/theme";
 import type { Project } from "../nebula/types";
@@ -20,7 +22,7 @@ import { LevelPicker } from "./LeadCard";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { PermissionLog } from "./PermissionLog";
 import { LeadDecides } from "./LeadDecides";
-import { Group, More, Setting } from "./SettingsKit";
+import { Group, More, Setting, Where } from "./SettingsKit";
 import { MainSyncDefault } from "./SyncSettings";
 import { ProjectsFolderRow } from "./ProjectsFolderSetting";
 import { PERMISSION_CHOICES, PERMISSION_LINES, PERMISSION_NOTES } from "../nebula/settingsPages";
@@ -85,9 +87,78 @@ export function PermissionsRow({ card, folder, saved, project, onPick }: { card:
         choices={LEVELS.map((id) => ({ id, label: PERMISSION_LABELS[id] }))}
         onPick={onPick}
       />
+      {project && <PermissionsThere project={project} />}
       {level === "review" && project && <LeadDecides card={card} project={project} />}
       {level === "review" && (saved || from === "global") && <PermissionLog root={folder} machine={(project && machineOf[project.id]) ?? null} />}
     </Setting>
+  );
+}
+
+/** Beside a project's folder at the top of its page: the machines it's on,
+ *  when that isn't this Mac alone. */
+export function ProjectMachines({ project }: { project: Project }) {
+  const app = useAppState();
+  const line = machinesLine(app.machineOf[project.id], copiesOf(project.id, projectTwins(app), app.projects, app.machineOf));
+  return line ? <span className="project-page-machines"> · {line}</span> : null;
+}
+
+/** Under a project's Permissions: the level each other machine holds for its
+ *  copy of the project (machineLevel.ts). The list shows the copies as one
+ *  project, and a level picked above is this Mac's alone, so "it runs free"
+ *  here says nothing of pc's threads until this says so too. */
+function PermissionsThere({ project }: { project: Project }) {
+  const app = useAppState();
+  const copies = copiesOf(project.id, projectTwins(app), app.projects, app.machineOf);
+  // Ask again on opening the page: a machine that connected since has its say.
+  const connected = copies.filter((c) => app.hubs[c.machine]?.state === "connected").length;
+  useEffect(() => void (connected && readLevels()), [connected]);
+  if (!copies.length) return null;
+  return (
+    <div className="perm-there">
+      {copies.map(({ project: p, machine }) => (
+        <LevelThere key={p.id} project={p} machine={machine} up={app.hubs[machine]?.state === "connected"} />
+      ))}
+    </div>
+  );
+}
+
+/** One machine's level for its copy: what that machine last said, never a
+ *  guess from this Mac's card or default. */
+function LevelThere({ project, machine, up }: { project: Project; machine: string; up: boolean }) {
+  useSyncExternalStore(watchLevels, levelsVersion);
+  const level = levelSaid(project.id);
+  // The pick shows while it's on its way, then what the machine holds.
+  const [picked, setPicked] = useState<PermissionLevel | null>(null);
+  const id = `proj-perms-${project.id}`;
+  const pick = async (to: PermissionLevel) => {
+    // One at a time; the select stays as it is, so the keyboard stays on it.
+    if (picked) return;
+    setPicked(to);
+    const done = await setLevelThere(project, to);
+    setPicked(null);
+    if (done) flash(`${project.name} on ${machine}: ${PERMISSION_LABELS[to]}`);
+  };
+  return (
+    <div className="perm-there-row">
+      <div className="setting-text">
+        <label className="setting-label" htmlFor={id}>
+          On {machine}
+        </label>
+        <span className="setting-hint">{thereLine(machine, up, level !== undefined || (readFailed(machine) ? "failed" : false))}</span>
+      </div>
+      <select id={id} className="setting-input" value={picked ?? level ?? ""} disabled={!up} onChange={(e) => void pick(permissionOf(e.target.value) ?? "ask")}>
+        {level === undefined && !picked && (
+          <option value="" disabled>
+            Not read yet
+          </option>
+        )}
+        {LEVELS.map((l) => (
+          <option key={l} value={l}>
+            {PERMISSION_LABELS[l]}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
 
@@ -148,7 +219,7 @@ function OwnValues({ of }: { of: (card: ProjectCard) => string | null }) {
 }
 
 /** Settings › Projects › Defaults: what a project that sets nothing follows. */
-export function ProjectDefaults() {
+export function ProjectDefaults({ titled }: { /** Among other pages' rows (a search): say whose these are. */ titled?: boolean } = {}) {
   const app = useAppState();
   const cards = useCards();
   const { prefs } = app;
@@ -191,13 +262,14 @@ export function ProjectDefaults() {
     });
   };
   return (
-    <Group>
+    <Group title={titled ? "Defaults for every project" : undefined}>
       {confirm && <ConfirmDialog d={confirm} onClose={() => setConfirm(null)} />}
       <ProjectsFolderRow />
       <Setting id="permissions-default">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-perms-default">
-            Permissions
+            Permissions{" "}
+            <Where />
           </label>
           <span className="setting-hint">
             {PERMISSION_LINES[perms]} <More>{PERMISSION_NOTES[perms]}</More>
@@ -264,7 +336,7 @@ export function LeadRow({ project }: { project: Project }) {
         </span>
         <span className="setting-hint">
           {lead
-            ? "Hears of this project's tasks and answers their questions, up to its level."
+            ? "Answers its tasks' questions, up to its level."
             : "One thread that hears of this project's tasks and answers their questions."}
         </span>
       </div>

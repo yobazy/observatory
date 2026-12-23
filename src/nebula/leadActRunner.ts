@@ -3,7 +3,7 @@
 // the app. From leadRunner.ts's tick.
 import { invoke } from "@tauri-apps/api/core";
 import { worktreeName } from "./branches";
-import { allBatches, queueNewTask } from "./batch";
+import { addBatch, allBatches, dropBatch, newTaskBatch } from "./batch";
 import { holdOn, holds, holdText } from "./budgetHold";
 import { allCards } from "./cards";
 import { holdsPrWork } from "./autoclean";
@@ -12,6 +12,11 @@ import { gitKeeps } from "./cleanupRunner";
 import { isPreview } from "./client";
 import { waitsNow } from "./launchRoom";
 import { LINE_PREFIX, leadName } from "./lead";
+import { handNow } from "./leadHandNow";
+import { leaveForMac } from "./leadLater";
+import { HOST, patchTask, syncActs } from "./leadSharedBook";
+import { nudgeAt, taskAt, type Later } from "./leadShared";
+import { IS_HAND } from "../web/platform";
 import {
   actionName,
   decide,
@@ -29,7 +34,7 @@ import {
   type LeadTask,
   type Report,
 } from "./leadActions";
-import { clearClaim, endedHere, holdLines, noteEnded, shareAsks, stillMine } from "./leadBook";
+import { clearClaim, endedHere, holdLines, noteEnded, shareAsks, stillMine, isMine } from "./leadBook";
 import { noteDid } from "./leadDeskStore";
 import type { Doing } from "./leadRecord";
 import { levelOf } from "./leadLevel";
@@ -66,7 +71,8 @@ export const refuseOvertaken = (late: ToAct["overtaken"]): Report[] =>
 export function startedTasks(projectId: string, s: Pick<State, "agents" | "worktrees" | "prs" | "loaded"> = getState()) {
   const batches = allBatches();
   return tasksOf(projectId).map((rec) => {
-    const task = batches.find((b) => b.id === rec.batchId)?.tasks.find((t) => t.id === rec.taskId);
+    // One in another copy's Dispatch is where that copy last said.
+    const task = batches.find((b) => b.id === rec.batchId)?.tasks.find((t) => t.id === rec.taskId) ?? (rec.host && rec.host !== HOST ? taskAt(rec, Date.now()) : undefined);
     const agentId = rec.agentId ?? task?.agentId;
     const agent = agentId ? s.agents[agentId] : undefined;
     const p = agent ? s.prs[agent.worktree_id] : undefined;
@@ -163,8 +169,14 @@ const misread = new Set<string>();
  *  turn was read: it was stopped since, or written to. Its log is read each
  *  time: its status can lag what it was told, and a Codex one's time doesn't
  *  move with it. */
-async function overtakenNow(leadId: string, turn: ToAct): Promise<string | null> {
+async function overtakenNow(leadId: string, turn: Pick<ToAct, "n" | "at">, still: () => Promise<boolean>): Promise<string | null> {
   const { n, at } = turn;
+  const hand = handNow();
+  if (hand) {
+    const heard = await hand.refresh().then(() => true, () => false);
+    if (!heard) return "Observatory couldn't read what your apps say since; write it again if it still holds";
+    if (!Object.values(allCards()).some((c) => c.lead?.agentId === leadId)) return `${hand.name} stopped acting for you partway; write it again if it still holds`;
+  }
   const lead = getState().agents[leadId];
   if (!lead || lead.archived) return "this lead was stopped";
   if (wordsQueued(leadId)) return OVERTAKEN.words;
@@ -181,13 +193,13 @@ async function overtakenNow(leadId: string, turn: ToAct): Promise<string | null>
     if (since === "words" || since === "stopped") return OVERTAKEN[since];
     // Last, right before it's done: reading the log can take long enough for
     // another copy to have taken over.
-    return (await stillMine(leadId, turn)) ? null : OVERTAKEN.taken;
+    return (await still()) ? null : OVERTAKEN.taken;
   }
   return "Observatory couldn't read what you were told since; write it again if it still holds";
 }
 
-/** Words of yours wait in the lead's queue. */
-export const wordsQueued = (leadId: string) => !!getState().queue[leadId]?.some((q) => splitHeld(q.text).words.trim());
+/** Words of yours wait in the lead's queue, here or in an app. */
+export const wordsQueued = (leadId: string) => !!handNow()?.words(leadId) || !!getState().queue[leadId]?.some((q) => splitHeld(q.text).words.trim());
 
 /** The actions in a turn, by name, for its claim: what's said of them if this
  *  copy goes while carrying them out. */
@@ -204,61 +216,7 @@ export async function act(leadId: string, projectId: string, turn: ToAct) {
     return;
   }
   try {
-    // ARCHIVE goes by each thread's reply as it is now (leadReport.ts).
-    const checked = await archiveChecks(projectId, actions);
-    // So a START's line says whether it waits, not that nobody has looked.
-    if (actions.some((a) => a.kind === "start" || a.kind === "release")) await readLoad(getState().machineOf[projectId] ?? null, 10_000).catch(() => {});
-    const context = (): DecideContext => {
-      const s = getState();
-      // Read for each action: its level may be lowered, or the lead
-      // replaced, while the one before it is carried out.
-      const card = allCards()[projectId]?.lead;
-      const waiting = tasksOf(projectId).filter((t) => !t.told).map((t) => t.branch);
-      const here = Object.values(s.worktrees).filter((w) => w.project_id === projectId);
-      return {
-        level: card?.agentId === leadId ? levelOf(card) : 1,
-        top: false,
-        leadId,
-        projectId,
-        running: startedTasks(projectId, s).filter((t) => t.busy).length,
-        maxTasks: card?.maxTasks ?? DEFAULT_MAX_TASKS,
-        hold: actions.some((a) => a.kind === "start") ? holdNow(projectId) : null,
-        branches: new Set([...here.map((w) => worktreeName(w)), ...waiting]),
-        threads: threadsFor(s, checked),
-        nudges: (id) => nudgesWithin(leadActs().nudges, id),
-        asked: (id) => openAsk(leadId, id),
-        worktrees: worktreeFacts(s, projectId),
-        reportTo: observatoryLead(),
-      };
-    };
-    const may = async (a: LeadAction) => {
-      const stopped = await overtakenNow(leadId, turn);
-      const d = decide(a, context());
-      return stopped ?? (d.ok ? null : d.reason);
-    };
-    const done = await runActions(actions, {
-      context,
-      still: () => overtakenNow(leadId, turn),
-      start: (branch, brief) => {
-        const batch = queueNewTask({ text: brief, projectId, branch, report: true, origin: byLead(leadId) }, allCards());
-        const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, reports: true, replyAt: at };
-        updateLeadActs((x) => ({ tasks: [...x.tasks, rec] }));
-        void import("./batchRunner").then((m) => m.kickBatches());
-        return { why: waitsNow().get(rec.taskId)?.why ?? null };
-      },
-      nudge: async (agentId, message) => {
-        await enqueue(getState().agents[agentId], message, { stay: true });
-        updateLeadActs((x) => ({ nudges: [...x.nudges, { leadId, agentId, at: Date.now() }] }));
-      },
-      reply: (agentId, answer) => sendReply(leadId, agentId, answer),
-      name: (agentId) => getState().agents[agentId]?.name ?? agentId,
-      archive: (agentId) => archiveForLead(projectId, agentId),
-      landed: (where) => landed(projectId, where),
-      remove: (where, head) => remove(projectId, where, head, () => may({ kind: "remove", branch: where, why: "" })),
-      merge: (number) => mergeForLead(projectId, number, () => may({ kind: "merge", pr: number, why: "" })),
-      askable: (number) => askableForLead(projectId, number),
-      report: (text) => fileReport(projectId, leadId, text, tell),
-    });
+    const done = await carryOut(leadId, projectId, turn, actions, () => stillMine(leadId, turn));
     const outcome = { n, at, lines: done.lines, asks: done.asks };
     updateLeadActs((x) => ({ outcomes: { ...x.outcomes, [leadId]: outcome }, history: [...x.history, { ...outcome, leadId }] }));
     if (done.asks.length) await shareAsks(leadId, outcome);
@@ -270,8 +228,100 @@ export async function act(leadId: string, projectId: string, turn: ToAct) {
     if (unread) misread.add(leadId);
     else misread.delete(leadId);
     await tellReports(leadId, reports, again);
+    // The next to hold the lead counts what was done here.
+    await syncActs(leadId).catch(() => {});
   } catch (e) {
     await tell(leadId, [`${LINE_PREFIX}couldn't carry out your last action lines: ${errText(e)}. Check what went through before you write them again.`]);
     throw e;
   }
+}
+
+const levelMoved = (leadId: string, at: number) => ((leadActs().levelAt[leadId] ?? 0) >= at ? OVERTAKEN.level : null);
+/** Why a held ARCHIVE isn't to go ahead any more: its lead's level was changed
+ *  since, or you've said something to it. */
+export const mayStill = async (l: Extract<Later, { kind: "archive" }>) => levelMoved(l.leadId, l.at) ?? (await overtakenNow(l.leadId, l, async () => isMine(l.leadId)));
+
+/** A line a serve left for the Mac, carried out here: by its level and limits
+ *  as they are now, and not once you've said something to the lead since. */
+export async function actLeft(leadId: string, l: Extract<Later, { kind: "mac" }>, still: () => Promise<boolean>): Promise<Report[]> {
+  const reason = levelMoved(leadId, l.at);
+  if (reason) return [{ kind: "refused", action: l.action, reason }];
+  return (await carryOut(leadId, l.projectId, l, [l.action], still)).reports;
+}
+
+const NOT_NOTED = "it couldn't be noted on your machine first, so it wasn't done; write it again";
+
+/** Decide each action and carry it out. `still` says whether this copy may
+ *  go on, asked last before each. */
+async function carryOut(leadId: string, projectId: string, turn: Pick<ToAct, "n" | "at">, actions: LeadAction[], still: () => Promise<boolean>) {
+  const { n, at } = turn;
+  // ARCHIVE goes by each thread's reply as it is now (leadReport.ts).
+  const checked = await archiveChecks(projectId, actions);
+  // So a START's line says whether it waits, not that nobody has looked.
+  if (actions.some((a) => a.kind === "start" || a.kind === "release")) await readLoad(getState().machineOf[projectId] ?? null, 10_000).catch(() => {});
+  const context = (): DecideContext => {
+    const s = getState();
+    // Read for each action: its level may be lowered, or the lead
+    // replaced, while the one before it is carried out.
+    const card = allCards()[projectId]?.lead;
+    const waiting = tasksOf(projectId).filter((t) => !t.told).map((t) => t.branch);
+    const here = Object.values(s.worktrees).filter((w) => w.project_id === projectId);
+    return {
+      level: card?.agentId === leadId ? levelOf(card) : 1,
+      top: false,
+      leadId,
+      projectId,
+      running: startedTasks(projectId, s).filter((t) => t.busy).length,
+      maxTasks: card?.maxTasks ?? DEFAULT_MAX_TASKS,
+      hold: actions.some((a) => a.kind === "start") ? holdNow(projectId) : null,
+      branches: new Set([...here.map((w) => worktreeName(w)), ...waiting]),
+      threads: threadsFor(s, checked),
+      nudges: (id) => nudgesWithin(leadActs().nudges, id),
+      asked: (id) => openAsk(leadId, id),
+      worktrees: worktreeFacts(s, projectId),
+      // A serve sees only its own machine's leads: an app sends the rest on.
+      reportTo: observatoryLead() ?? (IS_HAND ? { agentId: "", running: true } : null),
+    };
+  };
+  const may = async (a: LeadAction) => {
+    const stopped = await overtakenNow(leadId, turn, still);
+    const d = decide(a, context());
+    return stopped ?? (d.ok ? null : d.reason);
+  };
+  return await runActions(actions, {
+    context,
+    still: () => overtakenNow(leadId, turn, still),
+    leave: async (a) => (IS_HAND && (a.kind === "release" || (a.kind === "report" && !observatoryLead()?.running)) ? leaveForMac(leadId, projectId, turn, a) : null),
+    start: async (branch, brief) => {
+      const batch = newTaskBatch({ text: brief, projectId, branch, report: true, origin: byLead(leadId) }, allCards());
+      const taskId = batch.tasks[0].id;
+      const mac = actions.some((a) => a.kind === "release" && a.branch === branch);
+      const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId, branch, at: Date.now(), n, reports: true, replyAt: at, host: HOST, brief, ...(mac ? { mac } : {}) };
+      updateLeadActs((x) => ({ tasks: [...x.tasks, rec] }));
+      addBatch(batch);
+      // Counted by every copy before it can start (batchRunner.ts asks too).
+      const noted = await syncActs(leadId).catch(() => false);
+      if (!noted && !leadActs().tasks.some((t) => t.taskId === taskId && t.launching)) {
+        dropBatch(batch.id);
+        patchTask(taskId, { told: true, failed: NOT_NOTED });
+        throw new Error(NOT_NOTED);
+      }
+      void import("./batchRunner").then((m) => m.kickBatches());
+      return { why: waitsNow().get(rec.taskId)?.why ?? null };
+    },
+    nudge: async (agentId, message) => {
+      // Counted first, by every copy: one that couldn't be isn't sent.
+      updateLeadActs((x) => ({ nudges: [...x.nudges, { leadId, agentId, at: nudgeAt(x.nudges, agentId, Date.now()) }] }));
+      if (!(await syncActs(leadId).catch(() => false))) throw new Error(NOT_NOTED);
+      await enqueue(getState().agents[agentId], message, { stay: true });
+    },
+    reply: (agentId, answer) => sendReply(leadId, agentId, answer),
+    name: (agentId) => getState().agents[agentId]?.name ?? agentId,
+    archive: (agentId) => archiveForLead(leadId, projectId, agentId, turn),
+    landed: (where) => landed(projectId, where),
+    remove: (where, head) => remove(projectId, where, head, () => may({ kind: "remove", branch: where, why: "" })),
+    merge: (number) => mergeForLead(projectId, number, () => may({ kind: "merge", pr: number, why: "" })),
+    askable: (number) => askableForLead(projectId, number),
+    report: (text) => fileReport(projectId, leadId, text, tell),
+  });
 }

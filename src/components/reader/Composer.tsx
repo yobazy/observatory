@@ -235,6 +235,7 @@ export function Composer(p: {
             text={draft}
             caret={d.caret}
             composer
+            suggestion={!!p.ghost && !blocked}
             onType={d.type}
             onCaret={d.setCaret}
             onPaste={pastes.onPaste}

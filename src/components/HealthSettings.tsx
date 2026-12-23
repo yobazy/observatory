@@ -2,7 +2,7 @@
 // switches, both on unless turned off, kept by the machine itself (src-tauri
 // health/store.rs) so the phone and the desktop show the same.
 import { setHealthSettings, useHealthSettings } from "../nebula/healthLoad";
-import { Group, More, Setting, Switch } from "./SettingsKit";
+import { Group, More, Setting, Switch, Where } from "./SettingsKit";
 
 const RUNNER = {
   serve: "This machine's Observatory server does it, with this app closed too.",
@@ -17,7 +17,8 @@ export function SessionHealth() {
       <Setting id="idle-compaction">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-idle-compaction">
-            Compact idle Claude threads
+            Compact idle Claude threads{" "}
+            <Where />
           </label>
           <span className="setting-hint">
             Sends <code>/compact</code> to a long idle thread before its prompt cache runs out, so its next turn costs less.{" "}
@@ -33,7 +34,8 @@ export function SessionHealth() {
       <Setting id="auto-continue">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-auto-continue">
-            Continue after a usage limit
+            Continue after a usage limit{" "}
+            <Where />
           </label>
           <span className="setting-hint">
             A thread stopped at a usage limit is told to continue a minute after it resets.{" "}

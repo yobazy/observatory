@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULTS_PAGE, PROJECT_DEFAULT_ROWS, SETTINGS_TABS, type SettingsTab } from "../nebula/settingsRows";
-import { settingsEntries } from "../nebula/settingsIndex";
+import { settingEntry, settingsEntries } from "../nebula/settingsIndex";
 import { changedCounts, changedRows, resetFor, settingDefaults, type ChangeCtx } from "../nebula/settingsChanged";
 import { useSettingsFind } from "./SettingsFind";
 import { SettingsNav } from "./SettingsNav";
 import { SettingsPage } from "./SettingsSummary";
-import { ChangedRows, Group, Rows } from "./SettingsKit";
+import { ChangedRows, Group, Machines, Rows } from "./SettingsKit";
+import { useMachines } from "../web/machineWatch";
 import { flash, getState, setState, useAppState } from "../nebula/store";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { AutomationsSettings, DispatchSettings } from "./SettingsDispatch";
@@ -14,6 +15,7 @@ import { savePrefs } from "../nebula/theme";
 import { Shortcuts } from "./SettingsHotkeys";
 import { Updates } from "./SettingsUpdates";
 import { AutoClean } from "./SettingsAutoClean";
+import { LeadHands } from "./SettingsLeadHands";
 import { ThreadsSettings } from "./SettingsThreads";
 import { Appearance } from "./SettingsAppearance";
 import { AssistantSettings } from "./SettingsAssistant";
@@ -67,9 +69,14 @@ export function SettingsView() {
   const counts = useMemo(() => changedCounts(settingsEntries(), changed), [changed]);
   const defaultsChanged = PROJECT_DEFAULT_ROWS.filter((id) => changed.has(id)).length;
 
+  // Who else there is, for the rows that cover this machine alone (settingsWhere.ts).
+  const machines = useMachines();
+  const peers = (machines?.peers ?? []).map((p) => p.name).join("\n");
+  const where = useMemo(() => ({ here: machines?.here ?? "This Mac", others: peers ? peers.split("\n") : [] }), [machines?.here, peers]);
+
   const pane = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const find = useSettingsFind({ pane, body, ready: !!settings, changed, projects: projectList });
+  const find = useSettingsFind({ pane, body, ready: !!settings, changed, projects: projectList, projectName: target?.name });
   const { tab, query, filtering, found, scope, openTab, showAll } = find;
 
   const save = async (key: string, v: unknown) => {
@@ -80,7 +87,8 @@ export function SettingsView() {
       // Taken out, it reads as what's under it, which may not be the default.
       if (v === null) setSettings(await loadSettings());
     } catch (e) {
-      flash(`Couldn't save ${key}: ${e instanceof Error ? e.message : String(e)}`);
+      // By the row's name, not nebula's key for it.
+      flash(`Couldn't save ${settingEntry(key)?.label ?? key}: ${e instanceof Error ? e.message : String(e)}`);
       setSettings(await loadSettings());
     }
   };
@@ -151,6 +159,9 @@ export function SettingsView() {
     ) : t === "Machines" ? (
       <>
         <MachinesPane />
+        <Group title="Project leads">
+          <LeadHands />
+        </Group>
         <Group title="Over ssh">{rows(MACHINE_ROWS)}</Group>
       </>
     ) : t === "n8n" ? (
@@ -191,6 +202,7 @@ export function SettingsView() {
           </button>
         </div>
       </header>
+      <Machines.Provider value={where}>
       <ChangedRows.Provider value={rowsCtx}>
         <div className="settings-body" ref={body}>
           <SettingsNav
@@ -216,7 +228,7 @@ export function SettingsView() {
             projectList={projectList}
             page={pageKey ?? DEFAULTS_PAGE}
           />
-          <div className={`settings-pane${filtering ? " is-filtering" : ""}${find.searching ? " is-searching" : ""}${load.fresh ? " is-loaded" : ""}`} ref={pane} aria-busy={load.phase !== "content" || undefined}>
+          <div className={`settings-pane${filtering ? " is-filtering" : ""}${find.searching ? " is-searching" : ""}${find.changedOnly ? " is-changed-only" : ""}${load.fresh ? " is-loaded" : ""}`} ref={pane} aria-busy={load.phase !== "content" || undefined}>
             {!settings || load.phase !== "content" ? (
               <Pending phase={load.phase} rows={8} />
             ) : filtering ? (
@@ -251,6 +263,7 @@ export function SettingsView() {
           </div>
         </div>
       </ChangedRows.Provider>
+      </Machines.Provider>
     </section>
   );
 }

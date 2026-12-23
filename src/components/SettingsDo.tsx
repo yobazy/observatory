@@ -41,8 +41,8 @@ export function DoCommands() {
             Read commands with a local model
           </label>
           <span className="setting-hint" id="set-do-model-hint">
-            When ⌘K finds no command in what you typed, the model below reads it and offers its guess as a Do row.{" "}
-            <More>What you typed goes only to the endpoint you enter, with your project and thread names. Nothing is sent when this is off.</More>
+            When ⌘K finds no command in what you typed, a model reads it and offers a guess.{" "}
+            <More>The guess shows as a Do row. What you typed goes only to the endpoint you enter, with your project and thread names. Nothing is sent when this is off.</More>
           </span>
         </div>
         <Switch id="set-do-model" on={settings.on} describedBy="set-do-model-hint" onChange={(on) => save({ on })} />

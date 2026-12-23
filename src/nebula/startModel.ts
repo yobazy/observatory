@@ -68,3 +68,13 @@ export function startMenu(kind: AgentKind, l: Launch, offered?: readonly ModelOp
   const mine = (r: MenuRow): MenuRow => ({ ...r, note: null });
   return { models: menu.models.map(mine), efforts: menu.efforts.map(mine), noEffort: menu.noEffort, sub: THIS_THREAD };
 }
+
+/** Room enough under the button for the menu to be of use there. */
+const MENU_ROOM = 320;
+
+/** Whether the menu opens under its button: when it has the room, or more of
+ *  it than over the button. Near the window's bottom edge it opens upward. */
+export function menuBelow(at: { top: number; bottom: number }, windowHeight: number): boolean {
+  const under = windowHeight - at.bottom;
+  return under >= MENU_ROOM || under >= at.top;
+}

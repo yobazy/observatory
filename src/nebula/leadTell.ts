@@ -5,10 +5,12 @@
 import { allCards, type CardLead } from "./cards";
 import { deliver, type LeadEvent, type LeadQueue } from "./lead";
 import { leadActs, tasksOf } from "./leadActions";
-import { claimEvents, holdLines, isMine, unclaimEvents, withHeldLines } from "./leadBook";
+import { claimEvents, holdLines, holdOnce, isMine, unclaimEvents, withHeldLines, yields } from "./leadBook";
 import { lineFor } from "./leadEventLine";
 import { reallyFinished } from "./leadFinishedRunner";
+import { handNow } from "./leadHandNow";
 import { LEASE_MS } from "./leadRecord";
+import { keepUntold, untoldFrom } from "./leadSnapshot";
 import { oncePerPr, wakes, type Minding } from "./leadWake";
 import { editQueued, enqueue } from "./queue";
 import { flash, getState, type State } from "./store";
@@ -22,8 +24,15 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** One send at a time per lead, so a line can't race the one before it. */
 const chains = new Map<string, Promise<unknown>>();
+let telling = 0;
+/** Sends on their way to a lead. */
+export const tellingNow = () => telling;
 export function inTurn(leadId: string, job: () => Promise<unknown>) {
-  const next = (chains.get(leadId) ?? Promise.resolve()).then(job).catch((e) => flash(`Couldn't tell the lead: ${errText(e)}`));
+  telling++;
+  const next = (chains.get(leadId) ?? Promise.resolve())
+    .then(job)
+    .catch((e) => flash(`Couldn't tell the lead: ${errText(e)}`))
+    .finally(() => telling--);
   chains.set(leadId, next);
   return next;
 }
@@ -58,22 +67,59 @@ const keyOf = (e: LeadEvent) => `${e.kind}|${e.pr !== undefined ? `#${e.pr}` : e
 const missed = new Map<string, LeadEvent[]>();
 const lookedAt = new Map<string, number>();
 const MOST_MISSED = 100;
+/** When this run first had each: one from before it started is as new to it. */
+const hadAt = new Map<string, number>();
 export function missEvents(leadId: string, events: readonly LeadEvent[]) {
   const all = new Map([...(missed.get(leadId) ?? []), ...events].map((e) => [keyOf(e), e]));
+  for (const k of all.keys()) if (!hadAt.has(k)) hadAt.set(k, Date.now());
   missed.set(leadId, [...all.values()].slice(-MOST_MISSED));
 }
 /** Another copy is there and has the lead: it told what's not from just now. */
 export function othersTold(leadId: string) {
-  const left = (missed.get(leadId) ?? []).filter((e) => Date.now() - (e.at ?? 0) < 2 * LEASE_MS);
+  const all = missed.get(leadId) ?? [];
+  const left = all.filter((e) => Date.now() - (hadAt.get(keyOf(e)) ?? 0) < 2 * LEASE_MS);
   if (left.length) missed.set(leadId, left);
   else missed.delete(leadId);
+  settledNews(leadId, all.filter((e) => !left.includes(e)));
 }
+
+/** What a lead is still to hear, until its record has it: kept over a serve's restarts. */
+const untold = new Map<string, Map<string, LeadEvent>>();
+const keep = () => keepUntold([...untold].map(([id, all]) => [id, [...all.values()].slice(-MOST_MISSED)]));
+export function newsFor(leadId: string, events: readonly LeadEvent[]) {
+  const all = untold.get(leadId) ?? new Map<string, LeadEvent>();
+  for (const e of events) all.set(keyOf(e), e);
+  untold.set(leadId, all);
+  keep();
+}
+function settledNews(leadId: string, events: readonly LeadEvent[]) {
+  const all = untold.get(leadId);
+  const had = all?.size;
+  for (const e of events) {
+    all?.delete(keyOf(e));
+    hadAt.delete(keyOf(e));
+  }
+  if (all?.size !== had) keep();
+}
+/** What the run before this one hadn't told. */
+export function newsLeft() {
+  for (const [leadId, events] of untoldFrom()) {
+    if (!events.length) continue;
+    newsFor(leadId, events);
+    missEvents(leadId, events);
+  }
+}
+
+/** Only an app sees these: reviews are its own, and so may a stuck flag be. It
+ *  tells them itself though a serve has the lead; its record keeps them to once. */
+export const appsOwn = (leadId: string, e: LeadEvent) => e.kind === "failed" && yields(leadId);
 export function missedEvents(): [string, LeadEvent[]][] {
   const out: [string, LeadEvent[]][] = [];
-  for (const [leadId, events] of missed) {
-    if (!isMine(leadId) || Date.now() - (lookedAt.get(leadId) ?? 0) < 5_000) continue;
+  for (const [leadId, all] of missed) {
+    const events = isMine(leadId) ? all : all.filter((e) => appsOwn(leadId, e));
+    if (!events.length || Date.now() - (lookedAt.get(leadId) ?? 0) < 5_000) continue;
     lookedAt.set(leadId, Date.now());
-    missed.delete(leadId);
+    missed.set(leadId, all.filter((e) => !events.includes(e)));
     out.push([leadId, events]);
   }
   return out;
@@ -81,7 +127,12 @@ export function missedEvents(): [string, LeadEvent[]][] {
 
 /** Tell a lead of events. False when it was stopped meanwhile, or another
  *  copy of the app has it, so nothing went. */
-export async function send(leadId: string, all: LeadEvent[]) {
+export async function send(leadId: string, all: LeadEvent[], elsewhere = false): Promise<boolean> {
+  const went = await sendNow(leadId, all, elsewhere);
+  if (went || !running(leadId)) settledNews(leadId, all);
+  return went;
+}
+async function sendNow(leadId: string, all: LeadEvent[], elsewhere: boolean): Promise<boolean> {
   const started = tasksOf(getState().worktrees[getState().agents[leadId]?.worktree_id ?? ""]?.project_id ?? "");
   const since = Date.now() - MINDED_MS;
   const minding: Minding = {
@@ -97,7 +148,7 @@ export async function send(leadId: string, all: LeadEvent[]) {
   if (!items.length) return true;
   // A stall is tried again by stallNews.ts; the rest here, once it can be noted.
   const again = events.filter((e) => e.kind !== "stalled");
-  const fresh = await claimEvents(leadId, items).catch((e) => {
+  const fresh = await claimEvents(leadId, items, elsewhere).catch((e) => {
     missEvents(leadId, again);
     if (again.length < events.length) throw e;
     return null;
@@ -120,6 +171,8 @@ export async function send(leadId: string, all: LeadEvent[]) {
     });
   } catch (e) {
     await unclaimEvents(leadId, new Set(going.map((i) => i.key)));
+    // Nobody sees a serve's word that it didn't go: it tries again.
+    if (handNow()) missEvents(leadId, again);
     throw e;
   }
 }
@@ -145,6 +198,35 @@ export function tell(leadId: string, lines: string[]): Promise<unknown> {
 
 /** A lead this app runs, a project's or the top one: lines are held for it. */
 export const hasRecord = (leadId: string) => !!projectLead(leadId) || getState().prefs.topLead?.agentId === leadId;
+
+/** The lead there now, of one that was restarted. */
+export function heirOf(leadId: string): string | null {
+  const now = Object.values(allCards()).find((c) => c.lead?.after?.includes(leadId))?.lead?.agentId;
+  return now && getState().agents[now] && !getState().agents[now].archived ? now : null;
+}
+
+/** Tell a lead something that's told once, by whichever copy is there: held
+ *  in its record under `key` first, then sent. True once it has it (or is
+ *  gone). A copy that stops in between leaves it held, and the next, trying
+ *  the same, sends it. `quiet`: it needn't be woken for it. */
+export async function tellNews(leadId: string, key: string, lines: string[], quiet = false): Promise<boolean> {
+  const lead = getState().agents[leadId];
+  const heir = lead?.archived ? heirOf(leadId) : null;
+  if (heir) return tellNews(heir, key, lines, quiet);
+  if (!lead || lead.archived) return true;
+  // A serve that's been switched off: it's for whoever has the lead next.
+  if (!projectLead(leadId)) return !handNow();
+  await holdOnce(leadId, key, lines);
+  if (quiet) return true;
+  const went = await inTurn(leadId, () =>
+    withHeldLines(leadId, async (first, unread) => {
+      if (unread || !running(leadId)) return false;
+      if (first.length) await deliver(first, leadQueue(leadId, lead));
+      return true;
+    }),
+  );
+  return went === true || !running(leadId);
+}
 
 /** The project a lead runs for, and its card's lead, or null for the top
  *  lead and anything else. */

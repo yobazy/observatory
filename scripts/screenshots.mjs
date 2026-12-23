@@ -38,7 +38,8 @@ async function stills() {
     await page.evaluate(() => document.activeElement?.blur());
     await page.mouse.move(VIEW.width - 2, VIEW.height / 2);
     await page.waitForTimeout(900);
-    const clip = pane && { x: SIDE, y: 0, width: VIEW.width - SIDE, height: VIEW.height - FOOT };
+    const { width, height } = page.viewportSize();
+    const clip = pane && { x: SIDE, y: 0, width: width - SIDE, height: height - FOOT };
     await page.screenshot({ path: png, ...(clip ? { clip } : {}) });
     run("ffmpeg", ["-y", "-loglevel", "error", "-i", png, "-q:v", "4", join(root, dir, `${name}.jpg`)]);
     console.log(`  ${dir}/${name}.jpg`);
@@ -50,9 +51,12 @@ async function stills() {
     await still(main, "sessions");
     await main.getByText("Sync Retry Backoff", { exact: true }).first().click();
     await button(main, "Read").first().click();
+    // Wide enough that the thread's name and its buttons fit on one line.
+    await main.setViewportSize({ width: 1560, height: 940 });
     // The reply's end: its Needs you box and verdict.
     await main.getByText("Needs you", { exact: true }).last().scrollIntoViewIfNeeded();
     await still(main, "read", { pane: true });
+    await main.setViewportSize(VIEW);
     await main.getByText("Sequential Cart Sync", { exact: true }).first().click();
     await main.keyboard.press("Alt+Meta+i");
     await main.locator("button,[role=tab]").filter({ hasText: /^\s*PR\s*$/ }).first().click();

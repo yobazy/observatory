@@ -142,11 +142,19 @@ export const keepOn = (r: LeadRecord, me: string, now: number, id: string): Lead
 /** The record with that claim settled. */
 export const settle = (r: LeadRecord, d: Doing): LeadRecord | null => (r.doing?.copy === d.copy && r.doing.id === d.id ? { ...r, doing: null } : null);
 
+/** The record as a copy leaves it to a serve that acts instead: let go of,
+ *  once nothing this copy claimed is under way. */
+export function yieldTo(r: LeadRecord, me: string, now: number): LeadRecord {
+  if (r.doing?.copy === me) return take(r, me, now) ?? r;
+  return r.holder?.copy === me ? { ...r, holder: null } : r;
+}
+
 /** The events in `news` that no other copy has told, noted as told by `me`
- *  before they go. This copy's own may repeat, and so may another's from
+ *  before they go. `holding` unset: by a copy that sees what the one holding
+ *  the lead can't. This copy's own may repeat, and so may another's from
  *  well before (`ago`, ms since it was noticed): the same news again. */
-export function tellOnce(r: LeadRecord, me: string, now: number, news: readonly { key: string; ago: number }[]): { record: LeadRecord; fresh: Set<string> } | null {
-  const mine = take(r, me, now);
+export function tellOnce(r: LeadRecord, me: string, now: number, news: readonly { key: string; ago: number }[], holding = true): { record: LeadRecord; fresh: Set<string> } | null {
+  const mine = holding ? take(r, me, now) : r;
   if (!mine) return null;
   const known = (e: { key: string; ago: number }) => r.told.some((t) => t.copy !== me && t.key === e.key && t.at >= now - e.ago - SAME_NEWS_MS);
   const fresh = new Set(news.filter((e) => !known(e)).map((e) => e.key));
