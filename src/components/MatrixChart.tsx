@@ -8,7 +8,7 @@
 // soon or overdue wears a thin outer ring in the deadline's color.
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
-import { QUADRANT_HINT, QUADRANT_LABEL, SCALES, type Quadrant } from "../nebula/rice";
+import { QUADRANT_HINT, QUADRANT_LABEL, effortLine, SCALES, type Quadrant } from "../nebula/rice";
 
 export interface Point {
   id: string;
@@ -46,8 +46,12 @@ const GAP = 22;
 
 const LABELS: Record<Quadrant, string> = { quick: "Quick wins", bet: "Big bets", fill: "Fill-ins", sink: "Time sinks" };
 
+/** How far across its effort column a run of dots may stand: short of the
+ *  line between two columns, so none is drawn in another's quadrant. */
+const ACROSS = x(Math.SQRT2) - x(1 / Math.SQRT2) - GAP;
+
 /** Where each dot goes: dots in one effort column that would overlap stand
- *  side by side across it, so each can be seen and hovered. */
+ *  side by side across it, closer the more there are, so each can be seen and hovered. */
 function placed(points: Point[], H: number): (Point & { cx: number; cy: number })[] {
   const dots = points.map((p) => ({ ...p, cx: x(p.effort), cy: y(p.value, H) }));
   const columns = new Map<number, typeof dots>();
@@ -55,7 +59,7 @@ function placed(points: Point[], H: number): (Point & { cx: number; cy: number }
   for (const column of columns.values()) {
     column.sort((a, b) => a.cy - b.cy);
     let run: typeof dots = [];
-    const spread = () => run.forEach((d, i) => (d.cx += (i - (run.length - 1) / 2) * GAP));
+    const spread = () => run.forEach((d, i) => (d.cx += (i - (run.length - 1) / 2) * Math.min(GAP, ACROSS / Math.max(1, run.length - 1))));
     for (const d of column) {
       if (run.length && d.cy - run[run.length - 1].cy >= GAP) {
         spread();
@@ -105,7 +109,7 @@ export function MatrixChart({
 }) {
   const [hover, setHover] = useState<string | null>(null);
   const chart = useRef<SVGSVGElement>(null);
-  const sx = x(split.effort);
+  const sx = x(effortLine(split.effort));
   const H = points.length < SMALL.below ? SMALL.height : FULL;
   const sy = y(split.value, H);
   const x0 = PAD.left;

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { patched } from '../src/nebula/ideaList.ts';
 import {
   accepted,
+  effortLine,
+  SCALES,
+  stepByKey,
   backlogValue,
   breakdown,
   byScore,
@@ -210,4 +213,18 @@ test('only open unscored ideas are sent, each by id with its project and deadlin
 test('every field says what it measures, Confidence that it pays off', () => {
   for (const f of FIELDS) assert.ok(FIELD_ASKS[f], f);
   assert.match(FIELD_ASKS.confidence, /pays off/);
+});
+
+test("a digit picks the chip that says it, and each chip in a field has one of its own", () => {
+  assert.equal(stepByKey('impact', '3').chip, '3');
+  assert.equal(stepByKey('impact', '1').chip, '1');
+  assert.equal(stepByKey('reach', '5').chip, '5');
+  assert.equal(stepByKey('confidence', '8').chip, '80%');
+  assert.equal(stepByKey('reach', '3'), undefined);
+  for (const steps of Object.values(SCALES)) assert.equal(new Set(steps.map((s) => s.key)).size, steps.length);
+});
+
+test('the effort line is drawn past the steps on its left, never through one', () => {
+  for (const at of [0.25, 0.5, 0.75, 1, 1.5, 2, 2.125, 4])
+    for (const { value } of SCALES.effort) assert.equal(value < effortLine(at), value <= at, `${value} at ${at}`);
 });
