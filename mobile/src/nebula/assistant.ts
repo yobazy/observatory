@@ -11,7 +11,6 @@ import { askedOf, contextMachines, findAssistant, type AssistantAt } from "@shar
 import { TOP_PET, type LeadEntry } from "@shared/nebula/leadChat";
 import { upNext, type Task } from "@shared/nebula/taskStates";
 import { localDay } from "@shared/nebula/ideaList";
-import { moveAssistant, type Home } from "@shared/nebula/assistantMove";
 import { keepTelling, lostTouch, nothingTold } from "@shared/nebula/tellAssistant";
 import type { Decision } from "@shared/nebula/waiting";
 import { ideaMachinesOf } from "./taskView";
@@ -74,31 +73,23 @@ export function useAssistant(): AssistantView {
   }, [machines, hosts, stable]);
 }
 
-/** Move it to `hostId` (null: off everywhere) as the Mac does: the old home
- *  stops first, and goes on if the new one can't be told. Nobody is told
- *  anything when the new one is out of reach. Answers what to say of it. */
-export async function setAssistantHome(hostId: string | null): Promise<{ ok: boolean; say: string }> {
-  const { hosts } = getApp();
-  const at = (name: string) => hosts.find((h) => h.name === name)!;
-  const status = (id: string) => getApp().live[id]?.prefs.assistant;
-  const to = hosts.find((h) => h.id === hostId);
-  if (to && !ready(to.id)) return { ok: false, say: `${to.name} can't be reached, so nothing changed` };
-  const from = hosts.find((h) => status(h.id)?.on);
-  const home = (name: string | undefined): Home => (name ? { machine: name } : "off");
-  const moved = await moveAssistant(home(from?.name), home(to?.name), {
-    // An older serve knows nothing of it.
-    machines: hosts.filter((h) => status(h.id) !== null).map((h) => h.name),
-    up: (name) => ready(at(name).id),
-    tell: async (name, keeps, lives) => {
-      await conn(at(name).id).invoke("write_desktop_prefs", homeWrite(keeps, typeof lives === "object" ? lives.machine : null));
-      await loadAssistant(at(name).id);
-    },
-    save: async () => {},
-  });
-  if (moved.lost) return { ok: false, say: `Couldn't move it, and ${moved.lost} dropped out. Pick where it lives again` };
-  if (!moved.ok) return { ok: false, say: `Couldn't move it, so it stays ${from ? `on ${from.name}` : "off"}` };
-  if (moved.left.length) return { ok: true, say: `${moved.left.join(" and ")} can't be reached and may still run it, or take it back` };
-  return { ok: true, say: to ? `The assistant lives on ${to.name} now` : "The assistant is off" };
+/** Turn it on at `hostId` and off at every other machine that answers
+ *  (null: off everywhere). Answers the machines that refused. */
+export async function setAssistantHome(hostId: string | null): Promise<string[]> {
+  const failed: string[] = [];
+  const home = getApp().hosts.find((h) => h.id === hostId)?.name ?? null;
+  await Promise.all(
+    getApp().hosts.map(async (h) => {
+      if (!ready(h.id) || getApp().live[h.id]?.prefs.assistant === null) return;
+      try {
+        await conn(h.id).invoke("write_desktop_prefs", homeWrite(h.id === hostId, home));
+        await loadAssistant(h.id);
+      } catch {
+        failed.push(h.name);
+      }
+    }),
+  );
+  return failed;
 }
 
 /** Tell each other machine where the assistant lives when its prefs don't

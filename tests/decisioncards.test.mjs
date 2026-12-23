@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DECLINE, answerText, answersSaid, askedBefore, readCard, suggested } from '../src/nebula/replycard.ts';
-import { openDecisions, pendingCard } from '../src/nebula/openDecisions.ts';
+import { DECLINE, answerText, answersSaid, askedBefore, openDecisions, pendingCard, readCard, suggested } from '../src/nebula/replycard.ts';
 import { askHash, revisions, seenOf, stalePicks, withRevisions } from '../src/nebula/askVersions.ts';
 import { NO_ANSWER, dropStale, outgoing, staleIn, withPicks } from '../src/nebula/inboxAnswers.ts';
 

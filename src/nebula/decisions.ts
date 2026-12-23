@@ -7,8 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { stoodIn } from "./pane";
 import { getState, subscribe, threadAgents } from "./store";
-import { type Card } from "./replycard";
-import { pendingCard } from "./openDecisions";
+import { pendingCard, type Card } from "./replycard";
 import type { Transcript } from "./transcript";
 import type { Agent } from "./types";
 // What waits on you, which threads can take an answer, their order and what

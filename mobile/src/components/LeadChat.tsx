@@ -17,7 +17,7 @@ import { router, Stack, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Agent } from "@shared/nebula/types";
 import { lastReply, type LeadEntry } from "@shared/nebula/leadChat";
-import { chatItems, chatPreview, leadActivity, runStarts, splitAsks, type ChatItem } from "@shared/nebula/projectChat";
+import { chatItems, leadActivity, runStarts, splitAsks, type ChatItem } from "@shared/nebula/projectChat";
 import { assistantTasks, systemRows, withSystemRows } from "@shared/nebula/assistant";
 import { replyThreads, type ThreadMention } from "@shared/nebula/threadMentions";
 import { useMachines } from "@/nebula/fleet";
@@ -219,7 +219,7 @@ export function LeadChat({
         case "me":
           return [{ key: it.key, view: () => <Mine text={it.text} tint={mineColor} /> }];
         case "event":
-          return [{ key: it.key, view: () => <EventLine hostId={hostId} text={it.answer ? `${it.text}\n${chatPreview(it.answer.text, 200)}` : it.text} thread={it.thread && agents[it.thread] && !agents[it.thread].archived ? it.thread : undefined} /> }];
+          return [{ key: it.key, view: () => <EventLine hostId={hostId} text={it.text} thread={it.thread && agents[it.thread] && !agents[it.thread].archived ? it.thread : undefined} /> }];
         case "task":
           return [{ key: it.key, view: () => <TaskCard hostId={hostId} task={it.task} /> }];
         case "ask":

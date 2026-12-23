@@ -25,7 +25,6 @@ import {
   type QuickSend,
   type QuickTargets,
   type Target,
-  ASSISTANT,
 } from "../nebula/quickEntry";
 import { PAGES, type Action } from "../nebula/intent";
 import { SETTINGS_TABS } from "../nebula/settingsRows";
@@ -42,7 +41,7 @@ const MOCK: QuickTargets = {
     { id: "2", name: "docs-site", key: 2 },
     { id: "3", name: "dashboard", key: 3 },
   ],
-  assistant: "Assistant",
+  assistant: "Lead",
   fallback: "1",
   world: {
     projects: [
@@ -118,8 +117,7 @@ export function QuickEntry() {
         if (!e.payload.ok) return;
         setDraftRaw((d) => {
           if (d.text.trim() !== sent.text) return d;
-          // The next is to the assistant again: a project is for one task.
-          const next = { text: "", target: ASSISTANT };
+          const next = { text: "", target: d.target };
           try {
             localStorage.setItem(DRAFT_KEY, JSON.stringify(next));
           } catch {
@@ -136,7 +134,7 @@ export function QuickEntry() {
   const t: QuickTargets = targets ?? { projects: [], assistant: null, fallback: null };
   const target = targets ? liveTarget(draft.target, targets) : draft.target;
   const d = { ...draft, target };
-  const route = routeOf(target, t, draft.text);
+  const route = routeOf(target, t);
   const query = atQuery(draft.text);
   const picks = query !== null ? matchProjects(query, t.projects).slice(0, 6) : t.projects.filter((p) => p.key !== null);
 
@@ -146,13 +144,13 @@ export function QuickEntry() {
   };
 
   // `cmd` is a command to run instead, or ⌘K to open on the text.
-  const send = (text: string, open: boolean, cmd: { do?: Action; palette?: boolean; exact?: boolean } = {}) => {
+  const send = (text: string, open: boolean, cmd: { do?: Action; palette?: boolean } = {}) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const payload: QuickSend = { id, text, target, open, ...cmd };
     pending.current = { id, text };
     setStatus(null);
     if (!TAURI) {
-      const said = cmd.do || cmd.palette ? `Did: ${text}` : route.line.replace(/^Sends/, "Sent").replace(/^Starts/, "Started").replace(/^Opens/, "Opened");
+      const said = cmd.do || cmd.palette ? `Did: ${text}` : route.line.replace(/^Sends/, "Sent").replace(/^Starts/, "Started");
       setStatus({ ok: true, note: `${said} (preview)` });
       setDraft({ text: "", target });
       return;
@@ -172,7 +170,7 @@ export function QuickEntry() {
     else if (a.do === "run") send(a.text, a.open, { do: a.action });
     else if (a.do === "palette") send(a.text, false, { palette: true });
     else if (a.route.to === "nowhere") setStatus({ ok: false, note: a.route.line });
-    else send(a.text, a.open, { exact: a.exact });
+    else send(a.text, a.open);
   };
 
   const command = targets ? doLine(d, t) : null;
@@ -182,7 +180,7 @@ export function QuickEntry() {
       ? { ok: true, note: `Tab picks ${picks[0].name}.` }
       : command
         ? { ok: true, note: command }
-        : targets && !(route.to === "assistant" && route.line === `Sends to ${t.assistant}.`)
+        : targets
           ? { ok: route.to !== "nowhere", note: route.line }
           : null);
 
@@ -206,7 +204,7 @@ export function QuickEntry() {
         className="qe-box"
         rows={2}
         value={draft.text}
-        placeholder={target.kind === "assistant" ? `Text ${t.assistant === "Assistant" || !t.assistant ? "the assistant" : t.assistant}, or @project to start a task` : "What should the task do?"}
+        placeholder={target.kind === "assistant" ? `Text ${t.assistant ?? "the assistant"}, or @project to start a task` : "What should the task do?"}
         aria-label="Message"
         spellCheck
         onChange={(e) => {

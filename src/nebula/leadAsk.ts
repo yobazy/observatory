@@ -7,7 +7,7 @@
 // rules a lead's prompt gets, the top lead's prompt and its roster line, and
 // counting the answers log. leadRunner.ts wires it to the app. Kept free of
 // the app so its tests run under plain Node.
-import { LEADS_DIR, leadName, leadState, LINE_PREFIX, TOP_LEAD_NAME, TOP_LEAD_OPENING, type Leads } from "./lead.ts";
+import { deliver, LEADS_DIR, leadName, leadState, LINE_PREFIX, TOP_LEAD_NAME, TOP_LEAD_OPENING, type LeadQueue, type Leads } from "./lead.ts";
 import type { CardLead, Cards } from "./cards";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 import { STAY_QUICK } from "./leadLevel.ts";
@@ -128,13 +128,14 @@ export function rosterLine(r: RosterEntry[]): string {
   return `${LINE_PREFIX}leads: ${r.length ? rosterList(r) : "none running"}`;
 }
 
-/** The list `heard` with the leads `now` adds. While a machine hasn't come in
- *  its leads aren't there to see, so none is said to have gone. */
-export function rosterWith(heard: string, now: RosterEntry[]): string {
-  const old = heard.split(`${LINE_PREFIX}leads: `)[1] ?? "";
-  const had = old === "none running" ? [] : old.split(/(?<=\)), /).filter(Boolean);
-  const fresh = now.map((r) => rosterList([r])).filter((r) => !had.includes(r));
-  return fresh.length ? `${LINE_PREFIX}leads: ${[...had, ...fresh].sort((a, b) => a.localeCompare(b)).join(", ")}` : heard;
+const sameRoster = (a: RosterEntry[], b: RosterEntry[]) => rosterList(a) === rosterList(b);
+
+/** Tell the top lead the leads changed, through its queue (deliver(), so a
+ *  busy top lead gets it when its turn ends). Nothing when they didn't, or
+ *  on the first look (`before` null: its prompt already listed them). */
+export async function tellRoster(before: RosterEntry[] | null, after: RosterEntry[], q: LeadQueue) {
+  if (!before || sameRoster(before, after)) return null;
+  return deliver([rosterLine(after)], q);
 }
 
 export interface TopLeadInput {
@@ -161,9 +162,9 @@ export function topLeadPrompt(p: TopLeadInput): string {
     `Your notes live in ${p.notes}. Create the file (and its folder) if it isn't there, and read it now. Keep in it what you learn about each project and every decision I made that you hear of. Keep it short enough to reread.`,
     `Projects with a lead, by the name you ask them by and their path:
 ${leads}
-When a lead starts or stops, a line listing them all comes with my next message:
+When a lead starts or stops, Observatory sends one line listing them all:
 ${LINE_PREFIX}leads: <name> (<path>), …
-Take it as the new list. It needs no reply of its own, and neither does a line saying work was passed on: answer my message.`,
+Take it as the new list.`,
     `Every project:
 ${projects}`,
     `Answer from your notes, the projects' CLAUDE.md and README files, the memory folder (~/.claude/projects/*/memory) and ${vault}. A question about one project that has a lead goes to that lead: run \`nebula ask "Lead <project>" "<question>" --timeout ${PASS_TIMEOUT}\` and reply with its answer and its source. If it answers ${ASK_USER}, reply with that line as it is.`,

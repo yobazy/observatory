@@ -5,9 +5,7 @@
 // what you put away are here; reading each thread's transcript is the app's.
 // Pure, so its tests run under Node.
 import type { Agent } from "./types";
-import { asksYou, type Card } from "./replycard.ts";
-import { pendingCard, type Pending } from "./openDecisions.ts";
-import { promptContext } from "./replyPassage.ts";
+import { asksYou, pendingCard, promptContext, type Card, type Pending } from "./replycard.ts";
 import { rowOf, threadKey, type HostThread, type ThreadMachine } from "./projectThreads.ts";
 
 /** A thread waiting on you: its latest reply's decisions, or a choice its

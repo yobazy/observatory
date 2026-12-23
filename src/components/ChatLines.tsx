@@ -2,17 +2,14 @@
 // desk, LeadDesk.tsx): your bubble, the lead's reply in its colour beside its
 // face, and a small line for an event. Under a reply, a chip for each thread
 // it names (ThreadChips.tsx).
-import { startedIn } from "../nebula/assistant";
 import { useRef } from "react";
 import type { LeadEntry } from "../nebula/leadChat";
-import { splitAsks, taskStep, withoutClose, type ChatItem, type ChatTask } from "../nebula/projectChat";
+import { splitAsks, type ChatItem } from "../nebula/projectChat";
 import { setState, useAppState } from "../nebula/store";
 import type { Entry } from "../nebula/transcript";
-import { saidShort } from "../nebula/topTalk";
 import { LeadAvatar } from "./LeadAvatar";
 import { ThreadChips } from "./ThreadChips";
-import { Md, Reply, SentBody, useReveal } from "./reader";
-import "./leadTalk.css";
+import { Md, Reply, useReveal } from "./reader";
 
 /** What a lead's reply needs to answer its decisions: whether it still takes
  *  taps, what's picked, and for the latest, its thread and landed PRs. */
@@ -20,24 +17,9 @@ export type ReplyBits = {
   live: boolean;
   sent: boolean;
   picks: Record<number, string>;
-  /** Those of a live card you've answered already. */
-  answered?: Record<number, string>;
-  /** Every answer that went, the ones being changed too. */
-  given?: Record<number, string>;
-  /** Take an answer that went up again, or leave it as it was. */
-  onChange?: (n: number) => void;
-  /** You put its decisions away: take them out again. */
-  onBack?: () => void;
-  /** It still waits on you: stop asking. */
-  onAway?: () => void;
-  /** Nothing of it waits on you any more: answered, asked again or put away. */
-  settled?: boolean;
   onPick: (n: number, letter: string) => void;
-  /** Enter on what's picked, or a double click: send it. */
-  onConfirm?: () => void;
   landed?: string | null;
   thread?: { n: number; entries: Entry[] };
-  marks?: Record<number, "revised" | "superseded">;
 };
 
 /** The lead's face beside the first reply of a run; the space it takes
@@ -48,7 +30,6 @@ export function SayAvatar({ lead, first }: { lead: LeadEntry; first: boolean }) 
 
 export function ChatLine({
   item,
-  under,
   lead,
   day,
   first,
@@ -58,8 +39,6 @@ export function ChatLine({
   entries,
 }: {
   item: ChatItem;
-  /** How the reply just above starts: an answer to it needn't name it. */
-  under?: string | null;
   lead: LeadEntry;
   day: string | undefined;
   first: boolean;
@@ -78,30 +57,20 @@ export function ChatLine({
       case "me":
         return (
           <div className="chat-say is-me">
-            <SaidAt at={item.at} />
-            <div className="chat-bubble">
-              <SentBody text={under ? saidShort(item.text).replaceAll(` · on “${under}”`, "") : saidShort(item.text)} from={lead.agentId} fold={`${lead.agentId}:${item.key}`} />
-            </div>
+            <div className="chat-bubble">{item.text}</div>
           </div>
         );
       case "pet": {
         const { body, asks } = splitAsks(item.text);
-        const { settled, onBack, onAway, ...bits } = reply ?? {};
         return (
           <div className="chat-said" ref={said}>
             {body && (
-              <div className={`chat-say is-pet${first ? "" : " is-more"}${settled ? " is-settled" : Object.keys(reply?.answered ?? {}).length ? " is-part" : ""}`} data-n={item.n}>
+              <div className={`chat-say is-pet${first ? "" : " is-more"}`}>
                 <SayAvatar lead={lead} first={first} />
-                {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} prose="chat-bubble chat-md" {...(bits as Omit<ReplyBits, "settled" | "onBack" | "onAway">)} />}
-                <SaidAt at={item.at} />
+                {reply && <Reply text={body} from={lead.agentId} prose="chat-bubble chat-md" {...reply} />}
               </div>
             )}
-            {(onBack ?? onAway) && (
-              <button type="button" className={`link-btn chat-back${onBack ? "" : " is-quiet"}`} onClick={onBack ?? onAway}>
-                {onBack ? <>You put this away. <u>Answer after all</u></> : "Put away"}
-              </button>
-            )}
-            {!(lead.assistant && startedIn(item.text).length) && <ThreadChips leadId={lead.agentId} projectId={lead.projectId} n={item.n} text={item.text} entries={entries} />}
+            <ThreadChips leadId={lead.agentId} projectId={lead.projectId} n={item.n} text={item.text} entries={entries} />
             {asks.map((q, i) => (
               <div key={i} className={`chat-say is-pet${!body && !i && first ? "" : " is-more"}`}>
                 <SayAvatar lead={lead} first={!body && !i && first} />
@@ -120,9 +89,8 @@ export function ChatLine({
         );
       }
       case "event":
-        return item.answer ? <AskedLine text={item.text} answer={item.answer.text} /> : <EventLine text={item.text} thread={item.thread} />;
+        return <EventLine text={item.text} thread={item.thread} />;
       case "task":
-        return <TaskLine task={item.task} />;
       case "ask":
         // A project's lead has these on its desk (LeadDesk.tsx).
         return null;
@@ -133,45 +101,6 @@ export function ChatLine({
       {day && <div className="chat-day">{day}</div>}
       {line}
     </>
-  );
-}
-
-/** When it was said, beside it while the pointer is there. */
-const SaidAt = ({ at }: { at: number }) =>
-  at ? <time className="chat-at">{new Date(at * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</time> : null;
-
-/** Another thread's question, with what it was told folded in. */
-function AskedLine({ text, answer }: { text: string; answer: string }) {
-  return (
-    <details className="chat-asked">
-      <summary className="chat-event" title="Show what it was told">
-        <span>{text}</span>
-      </summary>
-      <Md text={answer} className="chat-md" />
-    </details>
-  );
-}
-
-/** A task the assistant started, and how it's getting on. */
-function TaskLine({ task }: { task: ChatTask }) {
-  const { text, tone } = taskStep(task);
-  const words = (
-    <>
-      <span className={`chat-task-dot is-${tone}`} aria-hidden />
-      <span className="chat-thread-title">{task.branch}</span>
-      <span className="chat-thread-where">{text}</span>
-    </>
-  );
-  return (
-    <div className="chat-threads">
-      {task.agentId ? (
-        <button type="button" className="chat-thread" onClick={() => openThread(task.agentId!)} title="Open the task">
-          {words}
-        </button>
-      ) : (
-        <span className="chat-thread is-still">{words}</span>
-      )}
-    </div>
   );
 }
 

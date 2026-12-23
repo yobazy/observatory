@@ -9,15 +9,12 @@
 import { reducedMotion } from "./reducedMotion.ts";
 
 const WAIT_MS = 5000;
-/** How long what opened Settings takes to go and hand the focus back. */
-const FOCUS_MS = 250;
 /** How long the tint stays; the CSS fades it over its last part. */
 export const TINT_MS = 3000;
 const TINT = "is-target";
 
-/** A row's control, the picked one of a set of radios, else its first: not a button in its text, nor its ↺. */
+/** A row's first control: not a button in its text, nor its ↺. */
 export const controlOf = (row: HTMLElement) =>
-  row.querySelector<HTMLElement>("[role=radio][aria-checked=true]") ??
   [...row.querySelectorAll<HTMLElement>("input, select, textarea, button")].find((c) => !c.closest(".setting-text") && !c.classList.contains("setting-reset"));
 
 const rowIn = (root: HTMLElement, id: string) => root.querySelector<HTMLElement>(`[data-setting="${CSS.escape(id)}"]`);
@@ -28,7 +25,6 @@ const rowIn = (root: HTMLElement, id: string) => root.querySelector<HTMLElement>
 export function goToRow(root: HTMLElement, id: string, parent?: string): () => void {
   let done = false;
   let tintTimer: ReturnType<typeof setTimeout> | null = null;
-  let focusTimer: ReturnType<typeof setTimeout> | undefined;
   let shown: HTMLElement | null = null;
   const owner = root.ownerDocument;
   // Not where there's no pointer to hover with: a phone would open its keyboard.
@@ -55,12 +51,9 @@ export function goToRow(root: HTMLElement, id: string, parent?: string): () => v
     row.classList.add(TINT);
     tintTimer = setTimeout(() => row.classList.remove(TINT), TINT_MS);
     // And the keyboard is on its control, so Space flips the switch you
-    // searched for instead of Tab walking the whole list of sections first:
-    // once what opened it (⌘K) has gone and handed the focus back. A row with
-    // nothing to press leaves it with the search box, so typing still searches.
-    focusTimer = setTimeout(() => {
-      if (pointer()) (controlOf(row) ?? searchBox())?.focus({ preventScroll: true });
-    }, FOCUS_MS);
+    // searched for instead of Tab walking the whole list of sections first.
+    // A row with nothing to press leaves it with the search box, so typing still searches.
+    if (pointer()) (controlOf(row) ?? searchBox())?.focus({ preventScroll: true });
   };
   const observer = new MutationObserver(check);
   observer.observe(root, { childList: true, subtree: true });
@@ -73,7 +66,6 @@ export function goToRow(root: HTMLElement, id: string, parent?: string): () => v
   owner.addEventListener("keydown", stopWatching, true);
   check();
   return () => {
-    clearTimeout(focusTimer);
     stopWatching();
     if (tintTimer) clearTimeout(tintTimer);
     shown?.classList.remove(TINT);

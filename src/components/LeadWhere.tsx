@@ -36,7 +36,6 @@ export function ProjectLeadPets({ projectId }: { projectId: string }) {
  *  as links to their chats. */
 export function LeadWhere({ lead }: { lead: LeadEntry }) {
   const leads = useLeads();
-  if (lead.assistant) return <b>{lead.where ? `Lives on ${lead.where}` : "Lives here"}</b>;
   if (lead.projectId === null) return <b>Top lead</b>;
   const others = lead.listedAs ? leadsUnder(leads, lead.listedAs).filter((l) => l.agentId !== lead.agentId) : [];
   return (

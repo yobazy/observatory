@@ -154,8 +154,6 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'auto-continue',
     'handoff',
     'quick-commands',
-    // Where the assistant lives is said to every machine, so it's moved, not reset.
-    'assistant-home',
     'project-leads',
     'top-lead',
     'lead-answers',

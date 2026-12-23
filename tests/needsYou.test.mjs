@@ -12,7 +12,7 @@ globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: 
 const { checkWait } = await import('../src/nebula/waitCheck.ts');
 const { held, unseenWaits, waitSeen } = await import('../src/nebula/holds.ts');
 const { leadEvents } = await import('../src/nebula/lead.ts');
-const { pendingCard } = await import('../src/nebula/openDecisions.ts');
+const { pendingCard } = await import('../src/nebula/replycard.ts');
 
 const T = 1_000_000;
 const RULE = '─'.repeat(60);

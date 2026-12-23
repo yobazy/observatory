@@ -47,38 +47,6 @@ test("Given a lead's transcript, then its starting prompt is hidden, my messages
   assert.ok(!items.some((i) => i.kind === 'pet' && /^(START|NUDGE|ASK|PASS) /m.test(i.text.replace(/```[\s\S]*```/, ''))));
 });
 
-test("the same list of leads again shows nothing, nor what the lead said back to it; a change is one line in plain words", () => {
-  const both = '[observatory] leads: Lead api (/u/api), Lead shop (/u/shop)';
-  const ask = 'Which first?\n\n**Needs you**\n1. Ship?  A Today · B Monday';
-  const items = chatItems(
-    entries(
-      ['you', 'You are the top lead (\nProjects with a lead:\n- Lead api: /u/api\n- Lead shop: /u/shop\nWhen a lead starts'],
-      ['you', both],
-      ['claude', 'No change, nothing to update.'],
-      ['you', both],
-      ['claude', ask],
-      ['you', 'What is left?'],
-      ['you', both],
-      ['claude', 'Two PRs are left.'],
-      ['you', '[observatory] leads: Lead shop (/u/shop), Lead web (/u/web)'],
-      ['claude', 'I took api off my list.'],
-    ),
-    { leadId: 'top' },
-  );
-  assert.deepEqual(items.map((i) => i.text), [ask, 'What is left?', 'Two PRs are left.', "web's lead started; api's lead stopped", 'I took api off my list.']);
-});
-
-test("another thread's question is a line with the answer in it, not your words, and an answer you're still owed stays in view", () => {
-  const ask = (q) => `\n<pasted_content id="x">\n[question from session "Fix login"]\n${q}\n\nAnswer concisely; your reply is returned to the asking session.\n</pasted_content id="x">\n`;
-  const items = chatItems(entries(['you', 'start'], ['you', ask('Which port?')], ['claude', 'Port 5391.'], ['you', 'How is it going?'], ['you', ask('Which branch?')], ['claude', 'Fine, and use main.']), { leadId: 'top' });
-  assert.deepEqual(items.map((i) => [i.kind, i.text, i.answer?.text]), [
-    ['event', 'Fix login asked: Which port?', 'Port 5391.'],
-    ['me', 'How is it going?', undefined],
-    ['event', 'Fix login asked: Which branch?', undefined],
-    ['pet', 'Fine, and use main.', undefined],
-  ]);
-});
-
 test('Given each kind of [observatory] line, then eventText() says it in plain words', () => {
   const names = (id) => ({ a1: 'Fix login' })[id];
   const said = (line) => eventText(line, names);

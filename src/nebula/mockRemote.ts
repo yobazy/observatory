@@ -18,15 +18,12 @@ const projects: Project[] = [
   // The demo's storefront, cloned on pc too: one project in the list.
   { id: "pc-p0", name: "storefront", repo_path: `${HOME}/storefront`, sort_order: 0 },
   { id: "pc-p1", name: "render-farm", repo_path: `${HOME}/render-farm`, sort_order: 1 },
-  // The assistant's own folder (S97): pc keeps it.
-  { id: "pc-as", name: "assistant", repo_path: "/home/dev/.local/share/observatory/assistant", sort_order: 2 },
 ];
 
 const worktrees: Worktree[] = [
   { id: "pc-w0", project_id: "pc-p0", path: `${HOME}/storefront-worktrees/nightly-reindex`, branch: "nightly-reindex", is_main: false, sort_order: 1 },
   { id: "pc-w1", project_id: "pc-p1", path: `${HOME}/render-farm`, branch: "main", is_main: true, sort_order: 0 },
   { id: "pc-wm0", project_id: "pc-p0", path: `${HOME}/storefront`, branch: "main", is_main: true, sort_order: 0 },
-  { id: "pc-was", project_id: "pc-as", path: "/home/dev/.local/share/observatory/assistant", branch: "main", is_main: true, sort_order: 0 },
 ];
 
 function agent(id: string, worktree_id: string, name: string, status: AgentStatus, ago: number, prompt: string, extra: Partial<Agent> = {}): Agent {
@@ -62,7 +59,6 @@ const agents: Agent[] = [
   agent("pc-a3", "pc-w1", "Frame Cache", "finished", 40, "cache rendered frames between runs", { unseen: true }),
   // pc's own storefront lead, beside this Mac's: both show under the project.
   agent("pc-lead", "pc-wm0", "Lead storefront", "finished", 12, "[observatory] finished: Nightly Search Reindex on nightly-reindex", { model: "sonnet" }),
-  agent("pc-assistant", "pc-was", "Assistant", "finished", 18, "what's waiting on me?", { model: "sonnet", role: "orchestrator" }),
 ];
 
 /** The render farm's run command, running: the mock's TailOutput prints
@@ -162,7 +158,6 @@ const cloning: Record<string, { at: number; path: string }> = {};
 const settings: Record<string, Record<string, string>> = {};
 
 /** The made-up machine's answer to an app command (hubs.ts invokeOn). */
-let assistantOn = true;
 export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
   const how = new URLSearchParams(location.search).get("folders");
   const reply = (v: unknown, ms = how === "slow" ? 2500 : 450) => new Promise<T>((r) => setTimeout(() => r(v as T), ms));
@@ -209,12 +204,6 @@ export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promi
   // Its nebula settings, where a project's permissions level is kept.
   if (cmd === "read_settings") return reply({ codex_enabled: true, opencode_enabled: true, opencode_model: "ollama/qwen3:8b", projects: structuredClone(settings) }, 0);
   if (cmd === "read_desktop_prefs") return reply({}, 0);
-  // The assistant (S97), which pc keeps until Settings moves it.
-  if (cmd === "assistant_status") return reply({ on: assistantOn, kept: assistantOn, agentId: assistantOn ? "pc-assistant" : null, why: null, home: assistantOn ? "pc" : null }, 0);
-  if (cmd === "write_desktop_prefs") {
-    assistantOn = (args.prefs as { assistantOn?: boolean }).assistantOn ?? assistantOn;
-    return reply(null, 300);
-  }
   if (cmd === "write_project_setting") {
     if (new URLSearchParams(location.search).get("level") === "fail") return fail("connection lost");
     const { repo, field, value } = args as Record<string, string>;

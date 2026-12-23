@@ -1,6 +1,5 @@
 // Decisions left open on earlier replies, over the reply box.
-import { DECLINE } from "../../nebula/replycard";
-import { type openDecisions } from "../../nebula/openDecisions";
+import { DECLINE, type openDecisions } from "../../nebula/replycard";
 import { AskText, OptionText } from "../CardAsks";
 
 export type Undecided = ReturnType<typeof openDecisions>[number];
@@ -12,17 +11,11 @@ export function OpenDecisions({
   onShow,
   onAnswer,
   onDismiss,
-  onConfirm,
-  picked,
 }: {
   open: Undecided[];
   onShow: (n: number) => void;
   onAnswer: (d: Undecided, n: number, letter: string) => void;
   onDismiss: (d: Undecided) => void;
-  /** A double click on an option sends it. */
-  onConfirm?: () => void;
-  /** What the box answers one with so far. */
-  picked?: (d: Undecided) => Record<number, string>;
 }) {
   const count = open.reduce((k, d) => k + d.asks.length, 0);
   return (
@@ -39,8 +32,8 @@ export function OpenDecisions({
             <button className="link-btn rd-quote" onClick={() => onShow(d.entry)} title="Show this reply">
               “{d.quote}”
             </button>
-            <button className="link-btn" onClick={() => onDismiss(d)} title="Stop asking. They stay on their card">
-              Put away
+            <button className="link-btn" onClick={() => onDismiss(d)} aria-label="Put these away" title="Put these away">
+              ×
             </button>
           </div>
           {d.asks.map((a) => (
@@ -48,11 +41,11 @@ export function OpenDecisions({
               <AskText n={a.n} text={a.text} />
               <span className="rd-opts">
                 {a.options.map((o) => (
-                  <button key={o.letter} className={`rd-opt${picked?.(d)[a.n] === o.letter ? " is-on" : ""}`} aria-pressed={picked && picked(d)[a.n] === o.letter} onClick={(e) => (e.detail < 2 || !onConfirm) && onAnswer(d, a.n, o.letter)} onDoubleClick={() => picked?.(d)[a.n] === o.letter && onConfirm?.()}>
+                  <button key={o.letter} className="rd-opt" onClick={() => onAnswer(d, a.n, o.letter)}>
                     <b>{o.letter}</b> <OptionText option={o} />
                   </button>
                 ))}
-                <button className={`rd-opt rd-decline${picked?.(d)[a.n] === DECLINE ? " is-on" : ""}`} aria-pressed={picked && picked(d)[a.n] === DECLINE} onClick={() => onAnswer(d, a.n, DECLINE)} title={`Answer "${a.n}: ${DECLINE}": none of these`}>
+                <button className="rd-opt rd-decline" onClick={() => onAnswer(d, a.n, DECLINE)} title={`Answer "${a.n}: ${DECLINE}": none of these`}>
                   Decline
                 </button>
               </span>

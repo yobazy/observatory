@@ -223,8 +223,8 @@ export function watchHeldWakes() {
   onRecord((leadId, record) => watchWake(leadId, record, machineNow(leadId), wakeForHeld));
 }
 
-/** Send lines to a lead, batched with its other [observatory] lines and
- *  whatever was held for its next wake (S150). True
+/** Send lines to a lead, batched with its other [observatory] lines and,
+ *  for a project's lead, whatever was held for its next wake (S150). True
  *  once they've gone or wait in its queue; a failure is flashed. */
 export function tell(leadId: string, lines: string[]): Promise<unknown> {
   if (!lines.length) return Promise.resolve(true);
@@ -236,12 +236,9 @@ export function tell(leadId: string, lines: string[]): Promise<unknown> {
       await deliver([...first, ...lines], leadQueue(leadId, lead));
       return true;
     };
-    return hasRecord(leadId) ? withHeldLines(leadId, go) : go([]);
+    return projectLead(leadId) ? withHeldLines(leadId, go) : go([]);
   });
 }
-
-/** A lead this app runs, a project's or the top one: lines are held for it. */
-export const hasRecord = (leadId: string) => !!projectLead(leadId) || getState().prefs.topLead?.agentId === leadId;
 
 /** The lead there now, of one that was restarted. */
 export function heirOf(leadId: string): string | null {

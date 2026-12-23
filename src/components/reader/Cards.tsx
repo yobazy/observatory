@@ -89,9 +89,6 @@ function CheckInButton({ view }: { view: CheckInView }) {
   );
 }
 
-/** A chip that says it waits on you ("Two choices are yours"), not how something is going. */
-const ASKS_CHIP = /\b(?:you|yours?|decisions?|choices?|questions?|picks?|answers?|approv\w+)\b/i;
-
 /** A reply written as a card: headline, status, pictures, decisions to tap,
  *  and details folded away. Decisions only take taps on the latest reply. */
 export function CardReply({
@@ -103,9 +100,6 @@ export function CardReply({
   live,
   sent,
   picks,
-  answered,
-  given,
-  onChange,
   onPick,
   onConfirm,
   onClose,
@@ -127,12 +121,6 @@ export function CardReply({
   /** The picks are what you answered with, not taps waiting to be sent. */
   sent: boolean;
   picks: Record<number, string>;
-  /** Decisions of a live card you've answered already: the rest stay open. */
-  answered?: Record<number, string>;
-  /** Every answer that went, the ones being changed too. */
-  given?: Record<number, string>;
-  /** Take an answer that went up again, or leave it as it was. */
-  onChange?: (n: number) => void;
   onPick: (n: number, letter: string) => void;
   /** Sends the picks: Confirm, and a double-click or Enter on a picked option. */
   onConfirm?: () => void;
@@ -160,7 +148,7 @@ export function CardReply({
       {card.chips.length > 0 && (
         <div className="rd-chips">
           {card.chips.map((c, i) => (
-            <span key={i} className={`rd-chip is-${c.tone}${ASKS_CHIP.test(c.text) ? " is-asks" : ""}`}>
+            <span key={i} className={`rd-chip is-${c.tone}`}>
               {c.text}
             </span>
           ))}
@@ -184,13 +172,10 @@ export function CardReply({
                 ask={a}
                 def={defaults[a.n]}
                 changed={!!changed?.includes(a.n)}
-                live={live && !answered?.[a.n]}
-                sent={sent || !!answered?.[a.n]}
-                roving={!compact}
-                pick={answered?.[a.n] ?? picks[a.n] ?? ""}
+                live={live}
+                sent={sent}
+                pick={picks[a.n] ?? ""}
                 onPick={onPick}
-                was={given?.[a.n]}
-                onChange={onChange && (given?.[a.n] ?? answered?.[a.n] ?? (sent && picks[a.n])) ? () => onChange(a.n) : undefined}
                 onConfirm={onConfirm}
                 from={from}
               />
@@ -198,7 +183,7 @@ export function CardReply({
           )}
           {card.asksNote && <Md text={markReasons(card.asksNote)} />}
           {/* One Confirm for the card, off until something's picked. Decisions has its Send for it. */}
-          {onConfirm && live && !sent && !compact && card.asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]) && (
+          {onConfirm && live && !sent && !compact && card.asks.some((a) => !a.superseded && a.options.length > 0) && (
             <div className="rd-confirm-row">
               <button
                 className="btn btn-primary btn-sm rd-confirm"
@@ -297,12 +282,6 @@ export function Reply(props: {
   live: boolean;
   sent: boolean;
   picks: Record<number, string>;
-  /** Decisions of a live card you've answered already: the rest stay open. */
-  answered?: Record<number, string>;
-  /** Every answer that went, the ones being changed too. */
-  given?: Record<number, string>;
-  /** Take an answer that went up again, or leave it as it was. */
-  onChange?: (n: number) => void;
   onPick: (n: number, letter: string) => void;
   onConfirm?: () => void;
   onClose?: () => void;

@@ -8,18 +8,13 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { allCards, useCards } from "./cards";
 import { isPreview, send } from "./client";
-import { ASSISTANT_PET, callState, foundLeadsCached, lastReply, leadsOf, turnReplies, markSeenInChat, QUIET, seenCovers, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
+import { callState, foundLeadsCached, lastReply, leadsOf, turnReplies, markSeenInChat, QUIET, seenCovers, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
 import { leadActs, useLeadActs } from "./leadActions";
 import { deskRecord, noteDesk, useDeskRecords, waitingOnYou } from "./leadDeskStore";
 import { dropTurn, noteTurn, turnOf } from "./leadTurns";
 import { splitHeld } from "./leadWake";
 import { isVerdict } from "./leadChecks";
 import { askedByThread } from "./leadDesk";
-import { isAssistant } from "./assistant";
-import { ASSISTANT_NAME, assistantWhere } from "./assistantHere";
-import { putAwayIn } from "./putAway";
-import { sendsNow } from "./talkSends";
-import { notLanded, openCount, questionsIn, replyIn, withSends } from "./topTalk";
 import { openAsks } from "./leadOpenAsks";
 import { leadTerminalKept } from "./projectChat";
 import { getState, listedProject, setState, subscribe, useAppState, type State } from "./store";
@@ -50,7 +45,7 @@ export function noteReply(agentId: string, reply: LeadReply | null) {
   // it last said to you stays its latest.
   if (reply && isVerdict(reply.text)) return;
   const was = replies[agentId];
-  if (was === reply || (was && reply && was.n === reply.n && was.text === reply.text && (reply.toYou === undefined || was.toYou === reply.toYou) && was.open === reply.open && JSON.stringify(was.questions) === JSON.stringify(reply.questions))) return;
+  if (was === reply || (was && reply && was.n === reply.n && was.text === reply.text && (reply.toYou === undefined || was.toYou === reply.toYou))) return;
   replies = { ...replies, [agentId]: reply };
   notify();
 }
@@ -63,9 +58,6 @@ export const latestReply = (agentId: string): LeadReply | null | undefined => re
 export function useLeadReply(agentId: string): LeadReply | null {
   return useSyncExternalStore(watch, () => replies[agentId] ?? null);
 }
-
-/** Moves on every change here, for what reads several replies. */
-export const useReplyChanges = () => useSyncExternalStore(watch, () => version);
 
 /** Called on every change here: a reply read, a chat or terminal opened. */
 export const watchLeadCalls = watch;
@@ -80,7 +72,7 @@ export function openLeadChat(agentId: string) {
   const s = getState();
   const own = s.worktrees[s.agents[agentId]?.worktree_id ?? ""]?.project_id;
   const projectId = own && listedProject(s, own);
-  const top = s.prefs.topLead?.agentId === agentId || isAssistant(s.projects[own ?? ""]);
+  const top = s.prefs.topLead?.agentId === agentId;
   setState({ view: "sessions", selectedSession: { Agent: agentId }, ...(!top && projectId ? { selectedProject: projectId } : {}) });
 }
 
@@ -107,18 +99,16 @@ export function openLeadTerminal(agentId: string) {
  *  lead and its terminal wasn't asked for. */
 export function useChatLead(): LeadEntry | null {
   const leads = useLeads();
-  const assistant = useAssistantLead();
   const sel = useAppState().selectedSession;
   const raw = useSyncExternalStore(watch, () => terminal);
   const id = sel && "Agent" in sel ? sel.Agent : null;
   if (!id || id === raw) return null;
-  return assistant?.agentId === id ? assistant : (leads.find((l) => l.agentId === id) ?? null);
+  return leads.find((l) => l.agentId === id) ?? null;
 }
 
 /** Whether `agentId` is a running lead, so its terminal offers its chat. */
 export function useIsLead(agentId: string | undefined): boolean {
-  const assistant = useAssistantLead();
-  return [...useLeads(), assistant].some((l) => !!l && l.agentId === agentId);
+  return useLeads().some((l) => l.agentId === agentId);
 }
 
 /** You've seen `agentId`'s reply: its call stops, and nebula hears it's
@@ -144,21 +134,11 @@ async function readReply(a: Agent, current: () => boolean): Promise<LeadReply | 
   // Its action lines go by a read of the thread as it was then (leadTurns.ts).
   if (t && current()) noteTurn(a.id, { said: turnReplies(t.entries), of: a.status_changed_at, status: a.status, session: a.session_id });
   // A project's lead has a desk (S149); the top lead's is a chat.
-  const s = getState();
-  const assistant = isAssistant(s.projects[s.worktrees[a.worktree_id]?.project_id ?? ""]);
-  const chat = assistant || s.prefs.topLead?.agentId === a.id;
-  if (!chat) noteDesk(a.id, t?.entries);
-  // A chat's is what it last said to you, not to another thread that asked.
-  const said = chat && t ? replyIn(t.entries) : null;
-  const answered = chat && t ? withSends(t.entries, [...notLanded(sendsNow(chatThread(a)), t.entries), ...(s.queue[a.id] ?? [])].map((q) => q.text)) : [];
-  const away = putAwayIn(chatThread(a));
-  const reply = chat ? said && { n: said.n, text: said.text, at: said.at, open: openCount(answered, away), questions: questionsIn(answered, away) } : lastReply(t?.entries);
+  if (getState().prefs.topLead?.agentId !== a.id) noteDesk(a.id, t?.entries);
+  const reply = lastReply(t?.entries);
   const before = reply && [...(t?.entries ?? [])].reverse().find((e) => e.kind === "you" && e.n < reply.n);
   return reply && { ...reply, toYou: !!before && before.n > 0 && !!splitHeld(before.text).words.trim() && !askedByThread(before.text) };
 }
-
-/** A thread and its session, whose replies are numbered on their own. */
-export const chatThread = (a: Pick<Agent, "id" | "session_id">) => `${a.id}:${a.session_id}`;
 
 /** Where each lead runs and the project it's listed under (S44). */
 const placesOf = (s: Pick<State, "agents" | "worktrees" | "projects" | "machineOf" | "repoOf">): LeadPlaces => ({
@@ -209,20 +189,6 @@ export function useLeads(): LeadEntry[] {
   );
 }
 
-/** The assistant as its chat and its row draw it; null when there's none, or
- *  it's the top lead's own thread. */
-export function assistantLead(s: State = getState()): LeadEntry | null {
-  const at = assistantWhere(s);
-  if (!at.agent) return null;
-  return { agentId: at.agent.id, projectId: null, title: ASSISTANT_NAME, name: ASSISTANT_NAME, model: at.agent.model ?? "", pet: ASSISTANT_PET, acts: false, level: null, machine: at.machine, listedAs: null, where: at.machine, assistant: true };
-}
-export function useAssistantLead(): LeadEntry | null {
-  const s = useAppState();
-  const { agents, worktrees, projects, machineOf, hubs, prefs } = s;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => assistantLead(s), [agents, worktrees, projects, machineOf, hubs, prefs]);
-}
-
 /** Whether each running lead is calling you, by its thread's id. */
 export function useLeadCalls(leads: LeadEntry[]): Record<string, Call> {
   const v = useSyncExternalStore(watch, () => version);
@@ -267,8 +233,7 @@ export function useLeadCallRunner() {
     const tick = () => {
       const s = getState();
       if (!s.loaded) return;
-      const assistant = assistantLead(s);
-      for (const l of [...leadsIn(s), ...(assistant ? [assistant] : [])]) {
+      for (const l of leadsIn(s)) {
         const a = s.agents[l.agentId];
         if (!readable(a)) continue;
         const stamp = `${a.status}|${a.status_changed_at}`;

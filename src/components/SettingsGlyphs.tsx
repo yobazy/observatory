@@ -29,8 +29,6 @@ const PATHS: Record<SettingsTab | "Defaults", ReactNode> = {
   Agents: <path d="M8 1.75c.4 3.2 1.6 4.4 4.75 4.75C9.6 6.9 8.4 8.1 8 11.25 7.6 8.1 6.4 6.9 3.25 6.5 6.4 6.15 7.6 4.95 8 1.75zM12.25 10.5v3.25M10.6 12.1h3.3" {...stroke} />,
   // A bolt.
   "Quick commands": <path d="M9 1.75 3.5 9h4l-.5 5.25L12.5 7h-4z" {...stroke} />,
-  // A speech bubble.
-  Assistant: <path d="M3.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5v5.5a1.5 1.5 0 0 1-1.5 1.5H7.5l-3 2.5v-2.5H3.25a1.5 1.5 0 0 1-1.5-1.5v-5.5a1.5 1.5 0 0 1 1.5-1.5z" {...stroke} />,
   // A star: the project's lead.
   Leads: <path d="m8 2 1.8 3.7 4 .55-2.9 2.8.7 4L8 11.15 4.4 13.05l.7-4-2.9-2.8 4-.55z" {...stroke} />,
   // A folder.

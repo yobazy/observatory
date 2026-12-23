@@ -11,4 +11,5 @@ src/components/DispatchBoard.tsx	684
 src/components/Inbox.tsx	621
 src/components/MapView.tsx	783
 src/nebula/mock.ts	1029
+src/nebula/replycard.ts	615
 src/nebula/router.ts	622

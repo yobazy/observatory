@@ -1,7 +1,7 @@
 // Reply on a message's hover toolbar (S120): the message quoted in the reply
 // box, as a text selection's "Reply about this" already does. Free of the
 // app, so its tests run under plain Node.
-import { passageText } from "./replyPassage.ts";
+import { passageText } from "./replycard.ts";
 
 /** What Reply quotes: the message's first `max` characters, read as they
  *  show, without Markdown's ** __ and ` marks. */

@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answeredList, answeringOf, readerAnswer, readResolved, resolvedOf, resolvedSince, withResolved } from '../src/nebula/resolvedDecisions.ts';
 import { NO_ANSWER } from '../src/nebula/inboxAnswers.ts';
-import { readCard } from '../src/nebula/replycard.ts';
-import { openDecisions } from '../src/nebula/openDecisions.ts';
+import { openDecisions, readCard } from '../src/nebula/replycard.ts';
 
 const H = 60 * 60_000;
 const NOW = Date.UTC(2026, 11, 15, 12);

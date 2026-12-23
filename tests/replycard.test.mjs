@@ -325,7 +325,7 @@ const otherReply = `**Next.**
 🟠 Keep open: waiting on you`;
 
 test('decisions an earlier reply asked and you never answered stay open', async () => {
-  const { openDecisions } = await import('../src/nebula/openDecisions.ts');
+  const { openDecisions } = await import('../src/nebula/replycard.ts');
   const entries = [
     { n: 0, kind: 'you', text: 'go' },
     { n: 1, kind: 'claude', text: reply },
@@ -342,7 +342,7 @@ test('decisions an earlier reply asked and you never answered stay open', async 
 });
 
 test('answering an earlier decision from the tray closes it', async () => {
-  const { openDecisions } = await import('../src/nebula/openDecisions.ts');
+  const { openDecisions } = await import('../src/nebula/replycard.ts');
   const quote = 'Yes. The Read view already exists, so cards are a small step.';
   const entries = [
     { n: 1, kind: 'claude', text: reply },
@@ -355,8 +355,7 @@ test('answering an earlier decision from the tray closes it', async () => {
 });
 
 test('catching up puts away the decisions before it', async () => {
-  const { CATCH_UP } = await import('../src/nebula/replycard.ts');
-const { openDecisions } = await import('../src/nebula/openDecisions.ts');
+  const { openDecisions, CATCH_UP } = await import('../src/nebula/replycard.ts');
   const entries = [
     { n: 1, kind: 'claude', text: reply },
     { n: 2, kind: 'you', text: 'carry on' },
@@ -372,7 +371,7 @@ const { openDecisions } = await import('../src/nebula/openDecisions.ts');
 });
 
 test('a passage you select is quoted ahead of what you say about it', async () => {
-  const { passageText } = await import('../src/nebula/replyPassage.ts');
+  const { passageText } = await import('../src/nebula/replycard.ts');
   assert.equal(passageText(' two\nlines ', 'why?'), 'About this part of your reply:\n> two\n> lines\n\nwhy?');
   assert.equal(passageText('abcdef', 'x', 4), 'About this part of your reply:\n> abc…\n\nx');
 });
@@ -384,7 +383,7 @@ test('an answer written in for "Other…" goes on its own line', () => {
 });
 
 test('each turn in the outline takes the tone its last reply ended on', async () => {
-  const { turnsOf } = await import('../src/nebula/replyPassage.ts');
+  const { turnsOf } = await import('../src/nebula/replycard.ts');
   const entries = [
     { n: 0, kind: 'you', text: '**fix** the build' },
     { n: 1, kind: 'claude', text: 'Looking.' },
@@ -417,7 +416,7 @@ test('a reply saved as a note is named after its headline and says where it came
 });
 
 test('a thread waits on you when its latest reply asks and you have not answered', async () => {
-  const { pendingCard } = await import('../src/nebula/openDecisions.ts');
+  const { pendingCard } = await import('../src/nebula/replycard.ts');
   const asked = [
     { n: 0, kind: 'you', text: 'go' },
     { n: 1, kind: 'claude', text: reply },
@@ -431,7 +430,7 @@ test('a thread waits on you when its latest reply asks and you have not answered
 });
 
 test('Decisions also lists a Needs you without options, and decisions left open while the thread stays open', async () => {
-  const { pendingCard } = await import('../src/nebula/openDecisions.ts');
+  const { pendingCard } = await import('../src/nebula/replycard.ts');
   const note = '**Built it.**\n\n**Needs you**\nRun `npm run dev` and look at the header.';
   assert.equal(pendingCard([{ n: 0, kind: 'you', text: 'go' }, { n: 1, kind: 'claude', text: note }])?.card.asksNote.includes('npm run dev'), true);
   const earlier = [
@@ -446,7 +445,7 @@ test('Decisions also lists a Needs you without options, and decisions left open 
 });
 
 test('Decisions skips a Needs you that says nothing, earlier asks on a safe-to-close card, and answer-only messages as what you asked', async () => {
-  const { pendingCard } = await import('../src/nebula/openDecisions.ts');
+  const { pendingCard } = await import('../src/nebula/replycard.ts');
   const { emptyNote } = await import('../src/nebula/replycard.ts');
   assert.equal(emptyNote('Nothing yet, but confirm the API key'), false);
   for (const note of ['Nothing.', '- None', 'n/a']) {
@@ -464,7 +463,7 @@ test('Decisions skips a Needs you that says nothing, earlier asks on a safe-to-c
 });
 
 test('Decisions skips a reply that only says to wait while its work runs elsewhere (moment 2026-11-13)', async () => {
-  const { pendingCard } = await import('../src/nebula/openDecisions.ts');
+  const { pendingCard } = await import('../src/nebula/replycard.ts');
   const go = { n: 0, kind: 'you', text: '1 A' };
   // The start command it asked you to paste: still waiting on you.
   const start = [
@@ -506,8 +505,7 @@ test('Decisions skips a reply that only says to wait while its work runs elsewhe
 });
 
 test('answers written in, or given in the tray alongside taps, count as answered', async () => {
-  const { answersSaid } = await import('../src/nebula/replycard.ts');
-const { openDecisions } = await import('../src/nebula/openDecisions.ts');
+  const { openDecisions, answersSaid } = await import('../src/nebula/replycard.ts');
   assert.deepEqual(answersSaid('1 A\n2: keep it for a week'), { 1: 'A', 2: 'keep it for a week' });
   const quote = 'Yes. The Read view already exists, so cards are a small step.';
   const entries = [
@@ -625,7 +623,7 @@ test('a question under a lead-in line or bold heading is still a decision', () =
 });
 
 test('a terminal prompt is shown with what you asked and what the thread said this turn', async () => {
-  const { promptContext } = await import('../src/nebula/replyPassage.ts');
+  const { promptContext } = await import('../src/nebula/replycard.ts');
   const entries = [
     { n: 0, kind: 'you', text: 'fix the header' },
     { n: 1, kind: 'claude', text: 'Header fixed.' },
@@ -640,7 +638,7 @@ test('a terminal prompt is shown with what you asked and what the thread said th
 });
 
 test('a decision asked again shows the why only its first asking gave', async () => {
-  const { pendingCard } = await import('../src/nebula/openDecisions.ts');
+  const { pendingCard } = await import('../src/nebula/replycard.ts');
   const { withBefore } = await import('../src/nebula/askVersions.ts');
   const first = `**Resumed**
 
