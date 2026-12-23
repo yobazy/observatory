@@ -33,6 +33,8 @@ export interface Asked {
   retired?: boolean;
   /** Answered, and replied to since: out of sight, but "actually, 1 B" still means it. */
   tucked?: boolean;
+  /** Its thread has said something newer: a bare "yes" is to that. */
+  later?: boolean;
   /** Its answer is being given anew. */
   redo?: boolean;
   /** The answer was on show in the box. */
@@ -64,7 +66,7 @@ export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string
   const { picks, rest } = typedAnswers({ asks }, text, words);
   // Said by letter it goes as you said it; in words, as its letters, as the thread may have said more since.
   if (Object.keys(picks).length) return Object.keys(answersIn(text)).length ? text.trim() : [answerText(picks, "") || text.trim(), rest.trim()].filter(Boolean).join(", ");
-  if (text.includes("?")) return null;
+  if (words !== true || text.includes("?")) return null;
   const said = plain(text).replace(/ (?:please|thanks|thank you)$/, "");
   if (!said) return null;
   const options = asks.flatMap((a) => a.options.map((o) => ({ n: a.n, letter: o.letter, label: plain(o.label) })));
@@ -93,7 +95,8 @@ export function wrongPick(asks: readonly Asked[], text: string): string | null {
   const open = asks.flatMap(openIn);
   if (!open.length || answeredBy(asks, text)) return null;
   if (/^\s*(?:yes|yeah|yep|no|nope)[\s.!]*$/i.test(text)) {
-    const own = [...asks].reverse().map(openIn).find((x) => x.length) ?? [];
+    const newest = [...asks].reverse().find((a) => openIn(a).length);
+    const own = newest && !movedOn(asks, newest) ? openIn(newest) : [];
     return own.length > 1 ? `Which one? Say ${own.map((a) => `${a.n} ${a.options[0].letter}`).join(" or ")}` : null;
   }
   if (!onlyAnswers(text)) return null;
@@ -107,10 +110,18 @@ export function wrongPick(asks: readonly Asked[], text: string): string | null {
 
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}'’ ]+/gu, " ").replace(/\s+/g, " ").trim();
 
+/** `a`, marked once its thread's latest reply is another, newer one. */
+const later = (a: Asked, reply: { at: number; text?: string } | null | undefined): Asked =>
+  !a.later && a.answer && reply?.text && reply.at * 1000 > (a.answeredAt ?? a.at) && withoutActions(reply.text).trim() !== a.answer ? { ...a, later: true } : a;
+
+/** Whether its thread has said more since, here or in its chat, or is about to. */
+const movedOn = (asks: readonly Asked[], a: Asked) => !!a.later || asks.some((x) => x !== a && x.agentId === a.agentId && !x.missed && (x.answeredAt ?? x.at) > (a.answeredAt ?? a.at));
+
 /** The asks as their threads have them now: a decision answered in the chat,
  *  or from the phone, isn't up here any more. */
-export function settle(asks: readonly Asked[], reply: (agentId: string) => { at: number; questions?: readonly { text: string; open: readonly number[] }[] } | null | undefined): Asked[] {
-  return asks.map((a) => {
+export function settle(asks: readonly Asked[], reply: (agentId: string) => { at: number; text?: string; questions?: readonly { text: string; open: readonly number[] }[] } | null | undefined): Asked[] {
+  return asks.map((was) => {
+    const a = later(was, reply(was.agentId));
     const open = openIn(a);
     const now = open.length ? reply(a.agentId) : null;
     if (!now || now.at * 1000 <= a.at) return a;
@@ -154,10 +165,11 @@ export function reopened(asks: readonly Asked[], text: string, again: { at: numb
 }
 
 /** The answer here that `text` ("1 A") picks from: the newest whose open
- *  decisions offer it, not only the newest. */
+ *  decisions offer it, not only the newest. A bare "yes" is for the last
+ *  thing its thread said, which only a card that asks can take. */
 export const answeredBy = (asks: readonly Asked[], text: string): Asked | null => {
   const open = [...asks].reverse().filter((a) => openIn(a).length).sort((a, b) => Number(!!b.redo) - Number(!!a.redo));
-  return open.find((a, i) => pickIn(a, text, i ? "own" : true)) ?? null;
+  return open.find((a, i) => pickIn(a, text, i || (!a.redo && movedOn(asks, a)) ? "own" : true)) ?? null;
 };
 
 /** The asks with a new one, which may be `picks` on the answer `on`: the last

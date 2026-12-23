@@ -8,12 +8,12 @@ import type { Ask } from "./replycard.ts";
 export type Words = boolean | "own";
 
 const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) ?? [];
-const FILLER = new Set(["please", "thanks", "thank", "you", "go", "ahead", "do", "it", "that", "the", "a", "an", "to", "yes", "no", "lets", "let's", "let’s", "ok", "okay", "then", "with", "just"]);
+const FILLER = new Set(["please", "thanks", "thank", "you", "go", "ahead", "do", "it", "that", "the", "a", "an", "to", "yes", "no", "lets", "let's", "let’s", "ok", "okay", "then", "with", "just", "them", "this", "those"]);
 /** A label's words as said: "Open a PR" is "open PR" too. */
 const core = (text: string) => wordsOf(text).filter((w) => !FILLER.has(w)).join(" ");
 const YES = /^\W*yes\b/i;
 const NO = /^\W*no\b/i;
-const AGREES = /^\s*(?:yes|yeah|yep|sure|go ahead|go for it|do it|please do|sounds good|looks good)\b/i;
+const AGREES = /^\s*(?:yes|yeah|yep|sure|go ahead|go for it|do it|please do|sounds good|looks good|definitely|absolutely|of course)\b/i;
 const REFUSES = /^\s*(?:no|nope|don['’]?t|do not)\b/i;
 const DONT = /\b(?:don['’]?t|do not|not|never)\b/i;
 const PAUSE = /^\s*(?:(?:oh|no|please|just|ok|okay|actually)\s+)*(?:wait|stop|hold(?: on| off)?|hang on|cancel|not yet|never ?mind)(?: a (?:sec|second|minute|moment|bit))?[\s.!]*$/i;
@@ -65,16 +65,45 @@ function yesNo(a: Ask) {
   return yes.length === 1 && no.length === 1 ? { yes: yes[0], no: no[0] } : null;
 }
 
+/** "Merge it", to "Merge #538?": what it asks to do, told to it, and in no other option. */
+function ordered(a: Ask, text: string): boolean {
+  const yn = yesNo(a);
+  const its = wordsOf(text).filter((w) => !FILLER.has(w));
+  if (!yn || !its.length || its[0] !== asksTo(a) || DONT.test(yn.yes.label) || REFUSES.test(text)) return false;
+  const others = new Set(a.options.filter((o) => o !== yn.yes).flatMap((o) => wordsOf(o.label)));
+  const asked = new Set(wordsOf(a.text.split(/[,;]?\s+or\s+/i)[0]));
+  return its.every((w) => asked.has(w) && !others.has(w));
+}
+
+/** "Yes, today", with a yes or no and a day to answer: one for each. Null when
+ *  its first word has no one place to go, undefined when it isn't that. */
+function twoParts(choices: readonly Ask[], text: string): Record<number, string> | null | undefined {
+  const m = /^\s*(?:(yes|yeah|yep|sure|no|nope)[\s,.]+(?:and\s+)?|([a-z])\s*,\s*(?:and\s+)?)(\S[\s\S]*)$/i.exec(text);
+  if (!m) return undefined;
+  const yesNos = choices.filter(yesNo);
+  if (m[1] && !yesNos.length) return undefined;
+  const rest = answerInWords(m[1] ? choices.filter((a) => !yesNos.includes(a)) : choices, m[3], true);
+  if (!rest) return undefined;
+  const open = (m[1] ? yesNos : choices).filter((a) => !rest[a.n]);
+  if (m[2] && choices.length === 1) return rest[choices[0].n] === m[2].toUpperCase() ? rest : null;
+  if (open.length !== 1) return null;
+  const letter = m[1] ? (/^n/i.test(m[1]) ? yesNo(open[0])!.no : yesNo(open[0])!.yes).letter : m[2].toUpperCase();
+  return open[0].options.some((o) => o.letter === letter) ? { ...rest, [open[0].n]: letter } : null;
+}
+
 export function answerInWords(choices: readonly Ask[], raw: string, words: Words): Record<number, string> | null {
   // "No, don't merge it" is one no; "yes to 1, no to 2" and "1 yes 2 no" are "1 yes, 2 no".
   const text = raw
+    .replace(/^\s*(?:(?:ok|okay|uh|um|well|so|alright)[\s,.]+)+(?=\S)/i, "")
     .replace(/^\s*i think\s+(?=(?:yes|yeah|no)\b)/i, "")
+    .replace(/^\s*(?:(?:yes|yeah|yep|sure)[\s,.]+)?go ahead and\s+/i, "yes, ")
+    .replace(/[\s,]+please[\s.!]*$/i, "")
     .replace(/^\s*(?:no|nope)[\s,.]+(?=(?:don['’]?t|do not)\b)/i, "")
     .replace(/\b(yes|yeah|yep|no|nope)\s+(?:to|for|on)\s+(\d)\b/gi, "$2 $1")
     .replace(/(\b\d\s+(?:yes|yeah|yep|no|nope))\s+(?=\d\s+(?:yes|yeah|yep|no|nope)\b)/gi, "$1, ");
   if (!words || !choices.length || text.includes("?") || text.length > 200) return null;
   // "Yeah, no" and "no, do it" say both; "wait" may only mean hold on.
-  const agree = AGREES.test(text);
+  const agree = AGREES.test(text) || (words === true && choices.length === 1 && ordered(choices[0], text));
   if ((agree && /\b(?:no|nope)\b/i.test(text)) || (REFUSES.test(text) && /\b(?:yes|yeah|yep|sure|go ahead|go for it|do it)\b/i.test(text))) return null;
   if (text.split(/[.,;\n]+|\s+and\s+/i).some((x) => PAUSE.test(x))) return null;
   // "Don't send them" says no to sending, never yes to a "No, send them".
@@ -84,7 +113,7 @@ export function answerInWords(choices: readonly Ask[], raw: string, words: Words
     const all = BOTH.test(text);
     const asks = choices.map((a) => ({ a, yn: yesNo(a) }));
     if ((all ? choices.length > 1 : choices.length === 1) && asks.every((x) => x.yn)) {
-      const said = wordsOf(all ? text.replace(BOTH, " ") : text).filter((w) => !["yeah", "yep", "sure", "nope", "for", "sounds", "looks", "good", "don't", "don’t", "dont", ...(dont ? ["not"] : [])].includes(w));
+      const said = wordsOf(all ? text.replace(BOTH, " ") : text).filter((w) => !["yeah", "yep", "sure", "nope", "for", "sounds", "looks", "good", "definitely", "absolutely", "of", "course", "don't", "don’t", "dont", ...(dont ? ["not"] : [])].includes(w));
       const own = new Set(asks.flatMap(({ yn }) => wordsOf(`${(agree || dont ? yn!.yes : yn!.no).label} ${(agree || dont ? yn!.yes : yn!.no).detail ?? ""}`)));
       const refused = new Set(dont ? asks.flatMap(({ yn }) => wordsOf(yn!.no.label).filter((w) => !own.has(w))) : []);
       const its = said.filter((w) => !FILLER.has(w));
@@ -101,6 +130,8 @@ export function answerInWords(choices: readonly Ask[], raw: string, words: Words
     }
   }
   if (dont) return null;
+  const both = words === true ? twoParts(choices, text) : undefined;
+  if (both !== undefined) return both;
   const labels = choices.flatMap((a) => a.options.map((o) => ({ n: a.n, letter: o.letter, core: core(o.label), all: wordsOf(o.label).join(" ") })));
   // "Go with you and David": what opens it and thanks aside, the label word for word.
   const bare = (part: string) => wordsOf(part.replace(LEADS_IN, "").replace(/[\s,]*\b(?:please|thanks|thank you)[\s.!]*$/i, "")).join(" ");

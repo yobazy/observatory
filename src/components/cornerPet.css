@@ -203,6 +203,9 @@
   border-top: 1px solid var(--line);
 }
 .cpet-talk header {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
   display: flex;
   gap: 10px;
   align-items: center;

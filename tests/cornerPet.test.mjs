@@ -360,3 +360,24 @@ test('a plain yes has no note, a question is no answer, and a model named in an 
   assert.equal(petRoute('use opus', t, null, [], null, 'assistant').to, 'assistant');
   for (const text of ['update', 'publish the phone update', 'rebase the open PRs', 'clean up the merged worktrees', 'quick question, did the phone update go out', "ping me when it's done", 'help']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
 });
+
+test('a bare yes is for the last thing its thread said, not an older question', () => {
+  const now = Date.now();
+  const old = { agentId: 'a', text: "what's waiting?", at: now - 300_000, after: 1, answeredAt: now - 290_000, answer: 'One thing.\n\n**Needs you**\n1. Merge #538?  A Yes · B No' };
+  const since = { agentId: 'a', text: 'how is the phone update?', at: now - 60_000, after: 3, answeredAt: now - 50_000, answer: 'It is built. Shall I publish it?' };
+  for (const text of ['yes', 'yes please', 'no', 'go ahead', 'sure', 'do it']) {
+    assert.equal(answeredBy([old, since], text), null, text);
+    assert.equal(answeredBy(settle([old], () => ({ at: now / 1000, text: since.answer, questions: [{ text: old.answer, open: [1] }] })), text), null, text);
+    assert.ok(answeredBy([old], text), text);
+  }
+  assert.equal(answeredBy([old, since], '1 A').at, old.at);
+  assert.equal(wrongPick([old, since], 'yes'), null);
+});
+
+test('what tells it to do something is for the assistant, and an agent can be named before its project', () => {
+  const t = targets({ lead: true });
+  for (const text of ["please merge everything that's ready", "let's merge everything that's green", 'delete the merged branches', 'find the thread about pricing', 'run the tests', 'rebuild the pc serve']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
+  for (const text of ['build a tracker for runs', 'an app that finds the best run']) assert.equal(petRoute(text, t, null).to, 'idea', text);
+  assert.equal(saidLaunch('start codex on parlance')?.launch.kind, 'codex');
+  assert.equal(saidLaunch("on Claude's homepage"), null);
+});

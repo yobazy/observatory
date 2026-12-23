@@ -286,7 +286,7 @@ test('a yes or no is never read as its opposite', () => {
   const hold = 'Hold the deploy until Monday?  A Yes · B No';
   const skip = "Skip the emails?  A Yes, don't send them · B No, send them";
   for (const [q, text] of [[keep, 'yes, keep it'], [keep, 'yes keep the branch'], [keep, 'no, delete it'], [keep, "don't keep it"], [hold, "don't deploy"], [hold, 'yes, deploy'], [skip, "don't send them"], [skip, 'yes, send them'], [hold, 'yes but wait until Monday'], [keep, 'yes, only the emails, not this'], [keep, 'yes, for now keep it']]) assert.equal(heardAs(q, text), null, `${q} <- ${text}`);
-  for (const [q, text, l] of [[keep, 'yes, delete it', 'A'], [keep, 'no, keep it', 'B'], [keep, "don't delete it", 'B'], [hold, 'yes, hold it', 'A'], [hold, "don't hold it", 'B'], [skip, 'yes, skip them', 'A'], ['Can I merge the PR?  A Yes · B No', 'yes, merge the PR', 'A'], ['Can I merge the PR?  A Yes · B No', "no, don't merge it", 'B']]) assert.equal(heardAs(q, text), text === 'yes, skip them' ? null : l, `${q} <- ${text}`);
+  for (const [q, text, l] of [[keep, 'yes, delete it', 'A'], [keep, 'no, keep it', 'B'], [keep, "don't delete it", 'B'], [hold, 'yes, hold it', 'A'], [hold, "don't hold it", 'B'], [skip, 'yes, skip them', 'A'], ['Can I merge the PR?  A Yes · B No', 'yes, merge the PR', 'A'], ['Can I merge the PR?  A Yes · B No', "no, don't merge it", 'B']]) assert.equal(heardAs(q, text), l, `${q} <- ${text}`);
 });
 
 test('the clear ways people say an answer are read', () => {
@@ -311,4 +311,21 @@ test('answers to two cards at once go to each', () => {
   assert.deepEqual(acrossCards(talk, '1 A, 2 B'), { own: '1 A', rest: '2 B' });
   assert.equal(acrossCards(talk, '1 A'), null);
   assert.equal(acrossCards(talk, '1 A, and tell David about 2'), null);
+});
+
+test('agreeing the way people say it is an answer', () => {
+  const q = 'Merge #538?  A Yes · B No';
+  for (const text of ['go ahead and merge it', 'yeah go ahead and merge it', 'ok merge it', 'merge it please', 'okay yes', 'okay go ahead', 'definitely', 'merge it']) assert.equal(heardAs(q, text), 'A', text);
+  assert.equal(heardAs('Merge #538?  A Yes · B No · C Merge it Monday', 'merge it'), null);
+  assert.equal(heardAs("Send them?  A Yes, but don't tell David · B No", 'send them'), null);
+  for (const text of ['merge it tomorrow or not', 'ok', 'merge the other one']) assert.equal(heardAs(q, text), null, text);
+});
+
+test('both halves of "yes, today" count, or neither does', () => {
+  const two = ['claude', 'Hi.\n\n**Needs you**\n1. Merge?  A Yes · B No\n2. Ship when?  A Today · B Monday'];
+  const said = (text) => answersGiven(log(two, ['you', text]))[0] ?? {};
+  assert.deepEqual(said('yes, today'), { 1: 'A', 2: 'A' });
+  assert.deepEqual(said('no, monday'), { 1: 'B', 2: 'B' });
+  assert.deepEqual(said('A, today'), { 1: 'A', 2: 'A' });
+  assert.deepEqual(said('today'), { 2: 'A' });
 });

@@ -38,7 +38,7 @@ export function useQuestion(agentId: string | undefined, asks: readonly Asked[])
       if (asks.some((a) => a.agentId === agentId && (a.answer === answer || a.to === answer))) continue;
       const at = asked.at * 1000;
       const given = Object.fromEntries(readCard(answer).asks.flatMap((a) => (asked.open.includes(a.n) ? [] : [[a.n, "-"]])));
-      const q: Asked = { agentId, text: "Asks you", at, after: -1, answer, answeredAt: at, seen: true, given };
+      const q: Asked = { agentId, text: "Asks you", at, after: -1, answer, answeredAt: at, seen: true, given, ...(reply && reply.at > asked.at ? { later: true } : {}) };
       if (openIn(q).length) return q;
     }
     return null;
