@@ -11,7 +11,7 @@ import { leadActs, reportLine, updateLeadActs, type LeadTask, type Report } from
 import { isMine } from "./leadBook";
 import { noteDid } from "./leadDeskStore";
 import { handNow } from "./leadHandNow";
-import { canTakeOver, claimLaunch, QUEUED_MS, STARTING_MS, takeOver } from "./leadShared";
+import { CANCELLED_START, canTakeOver, claimLaunch, QUEUED_MS, STARTING_MS, takeOver } from "./leadShared";
 import { HOST, patchTask, syncActs } from "./leadSharedBook";
 import { tellNews } from "./leadTell";
 import { byLead } from "./lineage";
@@ -81,8 +81,8 @@ function noteOwn(rec: LeadTask) {
   const task = batchTask(rec);
   const p: Partial<LeadTask> | null = !task
     ? { failed: "it was taken off the Dispatch board" }
-    : task.state === "failed"
-      ? { failed: task.note ?? "its launch failed" }
+    : task.state === "failed" || task.state === "cancelled"
+      ? { failed: task.state === "cancelled" ? CANCELLED_START : task.note ?? "its launch failed" }
       : task.state === "launched" && task.agentId
         ? { agentId: task.agentId }
         : null;

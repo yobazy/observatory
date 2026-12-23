@@ -20,7 +20,7 @@ writeFileSync(
     ['store', 'getState, setState'],
     ['client', 'handle'],
     ['batchRunner', 'useBatchRunner'],
-    ['batch', 'allBatches, updateTask'],
+    ['batch', 'allBatches, updateTask, queueNewTask, cancelPendingTask'],
     ['leadHandNote', 'useHandNotes, tellHands'],
     ['leadHandCopy', 'startHand'],
     ['leadBook', 'handOf, isMine'],
@@ -31,7 +31,8 @@ writeFileSync(
     ['prs', 'refreshPrs'],
     ['cleanupRunner', 'gitKeeps'],
     ['cards', 'saveCard, allCards'],
-    ['leadActions', 'leadActs'],
+    ['leadActions', 'leadActs, updateLeadActs'],
+    ['leadActRunner', 'startedTasks'],
     ['leadDeskStore', 'deskRecord'],
     ['leadDeskActions', 'sayToLead'],
   ]

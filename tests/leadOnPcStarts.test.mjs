@@ -78,11 +78,13 @@ test('the server starts a task, hears how it finished, and tells the lead, with 
   assert.equal(n.made.length, 1);
 });
 
+const fullDispatch = () => ({ state: { prefs: { dispatchCap: 1 } }, agents: { a1: { id: 'a1', name: 'Fix', worktree_id: 'w1', kind: 'claude', session_id: 's1', status: 'running', status_changed_at: 50, archived: false, alive: true, unseen: false } }, worktrees: { w1: { id: 'w1', project_id: 'p', path: '/r-wt/fix', branch: 'fix', is_main: false } } });
+
 test('a task waiting in an app that is closed is started by the server, once, and the app opened again leaves it be', async () => {
   const n = nebula();
   const serve = pcServe({ on: false });
   // Its cap is full, so the task waits in the app's Dispatch.
-  const full = { state: { prefs: { dispatchCap: 1 } }, agents: { a1: { id: 'a1', name: 'Fix', worktree_id: 'w1', kind: 'claude', session_id: 's1', status: 'running', status_changed_at: 50, archived: false, alive: true, unseen: false } }, worktrees: { w1: { id: 'w1', project_id: 'p', path: '/r-wt/fix', branch: 'fix', is_main: false } } };
+  const full = fullDispatch();
   const mac = await copy(n, { serve, ...full });
   mac.says('START fix-cart: Fix the cart.');
   await mac.rests();
@@ -220,4 +222,29 @@ test('a RELEASE left for the Mac is refused there once you have said something t
   await passes(pc, 2);
   assert.equal(n.made.length, 0);
   assert.match(back.did().join() + pc.did().join(), /refused RELEASE v1-2/);
+});
+
+test('the server releases a cancelled START and tells the lead once across a restart', async () => {
+  const n = nebula();
+  const mac = await copy(n, { serve: pcServe(), ...fullDispatch() });
+  const pc = await copy(n, { beside: mac, hand: true, storage: new Map(), ...fullDispatch() });
+  mac.dies();
+  await pc.later(GONE);
+  pc.says('START fix-cart: Fix the cart.');
+  await pc.rests();
+  await passes(pc, 2);
+  const [rec] = pc.m.leadActs().tasks;
+  assert.equal(pc.m.startedTasks('p')[0].busy, true);
+  assert.equal(pc.m.cancelPendingTask(rec.batchId, rec.taskId), true);
+  pc.put('a1', { status: 'finished' });
+  await passes(pc);
+  assert.equal(pc.m.startedTasks('p')[0].busy, false);
+  assert.equal(pc.m.leadActs().tasks[0].told, true);
+  assert.equal(count(typed(pc), 'cancelled on the Dispatch board'), 1);
+  const next = await again(n, pc);
+  pc.dies();
+  await next.later(2 * GONE);
+  await passes(next);
+  assert.equal(count(typed(pc, next), 'cancelled on the Dispatch board'), 1);
+  assert.equal(n.made.length, 0);
 });
