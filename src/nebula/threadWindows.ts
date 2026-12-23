@@ -10,7 +10,8 @@ import { IS_WEB, isPreview } from "./client";
 import { OWN_THREAD, WINDOW_LABEL } from "./ownThread";
 import { adoptQueueChange, noteTyped, onQueueChange, onThreadTyped, windowClosed, type QueueChange } from "./queue";
 import { flash, getState, setState, subscribe, type State } from "./store";
-import type { Agent } from "./types";
+import { openTab } from "./threadTabsStore";
+import { sessionKey, type Agent, type SessionRef } from "./types";
 import { heardWindow, windowGone, type ThreadWindowState } from "./windowsOpen";
 
 /** Whether this app can open a thread in a window of its own. */
@@ -23,6 +24,26 @@ export async function openThreadWindow(agent: Agent) {
     return;
   }
   await invoke("open_thread_window", { thread: agent.id, name: agent.name }).catch((e) => flash(`Its window didn't open: ${e}`, 6000));
+}
+
+/** How long the main window waits to hear of a thread or terminal that was
+ *  just started from a thread's window. */
+const KNOWN_WITHIN_MS = 5_000;
+
+const isHere = (ref: SessionRef) => ("Agent" in ref ? ref.Agent in getState().agents : ref.Terminal in getState().terminals);
+
+/** Open what was picked in a thread's window, once this one knows of it. */
+function openHere(ref: SessionRef) {
+  void invoke("show_main_window").catch(() => {});
+  const go = () => (setState({ view: "sessions" }), openTab(sessionKey(ref)));
+  if (isHere(ref)) return go();
+  const off = subscribe(() => {
+    if (!isHere(ref)) return;
+    stop();
+    go();
+  });
+  const t = setTimeout(() => off(), KNOWN_WITHIN_MS);
+  const stop = () => (off(), clearTimeout(t));
 }
 
 /** The main window's side. Mount once, in the main window. */
@@ -51,6 +72,7 @@ export function useThreadWindows() {
         setState(payload);
         void invoke("show_main_window").catch(() => {});
       }),
+      listen<SessionRef>("threads://open", ({ payload }) => openHere(payload)),
       listen<string>("threads://gone", ({ payload }) => {
         windowGone(payload);
         windowClosed(payload);
@@ -68,27 +90,41 @@ export function useThreadWindows() {
   }, []);
 }
 
+const toMain = (event: string, payload: unknown) => void (isPreview() || emitTo("main", event, payload).catch(() => {}));
+
+/** A thread's window has no list to come back by, so it stays on its thread:
+ *  a page asked for there, or another thread or a terminal picked, opens in
+ *  the main window. */
+function stayOnThread() {
+  const s = getState();
+  const { view, review, compare, settingsTab, settingsRow, settingsProject, selectedSession: sel } = s;
+  const away = sel && !("Agent" in sel && sel.Agent === OWN_THREAD) ? sel : null;
+  if (view === "sessions" && !away) return;
+  setState({ view: "sessions", ...(away ? { selectedSession: { Agent: OWN_THREAD! } } : {}) });
+  if (view !== "sessions") toMain("threads://show", { view, review, compare, settingsTab, settingsRow, settingsProject });
+  else if (away) toMain("threads://open", away);
+}
+
 /** A thread window's side. Mount once, there. */
 export function useMainWindow() {
+  useEffect(() => (OWN_THREAD ? subscribe(stayOnThread) : undefined), []);
   useEffect(() => {
     if (isPreview() || !OWN_THREAD) return;
-    const main = (event: string, payload: unknown) => void emitTo("main", event, payload).catch(() => {});
     let said = "";
     const here = (hello = false) => {
-      const sel = getState().selectedSession;
-      const at: ThreadWindowState = { label: WINDOW_LABEL, thread: sel && "Agent" in sel ? sel.Agent : null, focused: document.hasFocus() };
+      const at: ThreadWindowState = { label: WINDOW_LABEL, thread: OWN_THREAD, focused: document.hasFocus() };
       const key = JSON.stringify(at);
       if (key === said && !hello) return;
       said = key;
-      main("threads://here", { ...at, hello });
+      toMain("threads://here", { ...at, hello });
     };
-    const offQueue = onQueueChange((change) => main("threads://queued", change));
+    const offQueue = onQueueChange((change) => toMain("threads://queued", change));
     const typedAt = new Map<string, number>();
     const offTyped = onThreadTyped((agent) => {
       // Every key would be a message; the queue waits ten seconds after one.
       if (Date.now() - (typedAt.get(agent) ?? 0) < 1_000) return;
       typedAt.set(agent, Date.now());
-      main("threads://typed", agent);
+      toMain("threads://typed", agent);
     });
     const offs = [
       listen<ReturnType<typeof getState>["queue"]>("threads://queue", ({ payload }) => setState({ queue: payload })),
@@ -96,19 +132,11 @@ export function useMainWindow() {
     ];
     void Promise.all(offs).then(() => here(true));
     const look = () => here();
-    const offStore = subscribe(() => {
-      const s = getState();
-      if (s.view === "sessions") return look();
-      const { view, review, compare, settingsTab, settingsRow, settingsProject } = s;
-      setState({ view: "sessions" });
-      main("threads://show", { view, review, compare, settingsTab, settingsRow, settingsProject });
-    });
     window.addEventListener("focus", look);
     window.addEventListener("blur", look);
     return () => {
       offQueue();
       offTyped();
-      offStore();
       window.removeEventListener("focus", look);
       window.removeEventListener("blur", look);
       offs.forEach((p) => void p.then((off) => off()));

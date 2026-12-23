@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { daemonEvent, ownThreadIn } from '../src/nebula/ownThread.ts';
 import { keptApart, SHARED } from '../src/nebula/ownStorage.ts';
 import { closedEditors, mergeQueue } from '../src/nebula/queueMerge.ts';
-import { heardWindow, inWindow, windowFocused, windowGone } from '../src/nebula/windowsOpen.ts';
+import { heardWindow, inWindow, showsFilesOf, windowFocused, windowGone } from '../src/nebula/windowsOpen.ts';
 
 const q = (id, text = id, more = {}) => ({ id, text, ...more });
 
@@ -83,4 +83,17 @@ test("a window that's gone leaves none of its messages open to edit", () => {
   const queue = { a: [q('1', '1', { editing: 'thread-1' }), q('2')], b: [q('3', '3', { editing: 'main' })] };
   assert.deepEqual(closedEditors(queue, 'thread-1'), { a: [q('1'), q('2')], b: queue.b });
   assert.equal(closedEditors(queue, 'thread-9'), null);
+});
+
+test('files a thread shows open in its own window, not in every one', () => {
+  // In a thread's window: its own only.
+  assert.equal(showsFilesOf('a', 'a', 'a'), true);
+  assert.equal(showsFilesOf('b', 'a', 'a'), false);
+  // In the main window: all but a thread's in a window, unless it's open here.
+  heardWindow({ label: 'thread-a', thread: 'a', focused: false });
+  assert.equal(showsFilesOf('b', null, null), true);
+  assert.equal(showsFilesOf('a', null, 'b'), false);
+  assert.equal(showsFilesOf('a', null, 'a'), true);
+  windowGone('thread-a');
+  assert.equal(showsFilesOf('a', null, 'b'), true);
 });

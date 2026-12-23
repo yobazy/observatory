@@ -19,3 +19,9 @@ export const windowGone = (label: string) => void open.delete(label);
 export const inWindow = (agent: string) => [...open.values()].some((w) => w.thread === agent);
 /** Whether you're in a thread window: on `agent`, when one is given. */
 export const windowFocused = (agent?: string) => [...open.values()].some((w) => w.focused && (!agent || w.thread === agent));
+
+/** Whether files `agent` shows (`nebula open`) open in this window: every
+ *  window hears of them. A thread's own window (`own`) opens its thread's;
+ *  the main one the rest, and that thread's too while it's `open` there. */
+export const showsFilesOf = (agent: string, own: string | null, open: string | null) =>
+  own ? agent === own : agent === open || !inWindow(agent);

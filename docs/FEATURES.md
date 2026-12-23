@@ -110,8 +110,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **A window of its own**: **Open in new window** in a thread's menu or its tab's, or `⌘↵` in `⌘K`,
   puts a thread in a second window with its conversation, terminal, files and inspector, on another
   display if you like. Prompts you queue there wait in the same queue. A page that isn't the thread's
-  (a review, Settings) opens in the main window, and links go to your browser. The window closes when
-  its thread is archived, or when the main one closes for good. It doesn't reopen with the app.
+  (a review, Settings, another thread, a server's terminal) opens in the main window, and links go to
+  your browser. The window closes when its thread is archived, or when the main one closes for good.
+  It doesn't reopen with the app.
 - **Cards side by side**: the pane under the top band holds up to four cards, each showing **Read**,
   **Terminal**, **Browser**, **Preview** or **Files** for the open thread, or another thread's
   terminal or conversation. `⌘D` splits the focused card to the right and `⇧⌘D` downward (also in

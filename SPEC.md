@@ -2552,7 +2552,8 @@ Notes:
 - `thread_window.rs` makes the window; its page is `ThreadWindow.tsx`, the thread's pane without the lists. None of the app's own work runs there (the queue's sends, notifications, leads, clean-up), or everything would happen twice.
 - Each window has its own connection to nebula (`daemon.rs` `Links`), dropped when it closes. Its events carry its label in their name, since a page hears events sent to any window.
 - The main window holds the queue. A thread's window sends over what changed, not its copy, and `mergeQueue` puts that on what's there now, so one already sent never goes again. The main window sends the queue back.
-- Windows share localStorage, and most stores write a record whole. So a thread's window keeps its writes to itself, except the records made for more than one window: drafts, how far you've read, marks and answered decisions (`ownStorage.ts`).
+- Windows share localStorage, and most stores write a record whole. So a thread's window keeps its writes to itself, except the records made for more than one window (`SHARED` in `ownStorage.ts`): what you're writing, and what you've read, marked, answered or set a reminder on.
+- A thread's window stays on its thread, having no list to come back by: another thread or a terminal picked there opens in the main window. Files a thread shows (`nebula open`) open in its own window, not in every one.
 - A thread in its window counts as on screen, so a turn ending there doesn't notify you while you're in it.
 - ⌘↵ in ⌘K used to open the served web page (S121), so it needed this Mac's server on; it opens this window now, for any machine's thread.
 - The in-app browser's webviews are the main window's: links from a thread's window go to your browser.
