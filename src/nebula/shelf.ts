@@ -8,7 +8,7 @@ import { allLanded } from "./landed";
 import { useEffect } from "react";
 import type { Terminal } from "@xterm/xterm";
 import { getState, setState, subscribe } from "./store";
-import { findPaths, logicalLine, WORTH, type Row } from "./pathtext";
+import { findPaths, logicalLine, rowIn, WORTH, type Row } from "./pathtext";
 import { resolve } from "./termpaths";
 import { cleared, noteOpen, pin, pinnedFirst, shelve, type ShelfItem } from "./shelfList";
 
@@ -119,7 +119,7 @@ export function useShelf() {
 
 /** Row `i` as text, for scanning: positions don't matter here, only words. */
 function textRow(t: Terminal, i: number): Row | undefined {
-  const line = t.buffer.active.getLine(i);
+  const line = rowIn(t.buffer.active, i);
   return line ? { cells: [...line.translateToString(false)], wrapped: line.isWrapped } : undefined;
 }
 
