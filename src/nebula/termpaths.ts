@@ -10,7 +10,7 @@ import { openLink } from "./browser";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { hideCard, hoverPath, leavePath, openPreview } from "./preview";
-import { findPaths, findUrls, logicalLine, WORTH, type Row } from "./pathtext";
+import { findPaths, findUrls, logicalLine, rowIn, WORTH, type Row } from "./pathtext";
 import { batched } from "./fileLinks";
 
 // ---- existence, cached ----
@@ -63,7 +63,7 @@ export async function resolve(candidates: string[], cwd: string | null, fresh = 
 
 /** Row `i` of the buffer as cells, for `logicalLine`. */
 function rowOf(t: Terminal, i: number): Row | undefined {
-  const line = t.buffer.active.getLine(i);
+  const line = rowIn(t.buffer.active, i);
   if (!line) return undefined;
   const cells: string[] = [];
   for (let x = 0; x < line.length; x++) {
