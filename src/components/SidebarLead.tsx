@@ -7,7 +7,7 @@ import { openLeadChat, useAssistantLead, useLeadCalls, useLeads } from "../nebul
 import { ASSISTANT_PET, leadsUnder, petLabel, petOf, QUIET, type Call, type LeadEntry } from "../nebula/leadChat";
 import { ASSISTANT_NAME, assistantWhere } from "../nebula/assistantHere";
 import { STARTS_HERE_SHORT } from "../nebula/assistantStatus";
-import { notHere } from "../nebula/reach";
+import { isConnecting, notHere } from "../nebula/reach";
 import { LeadAvatar, tintVars } from "./LeadAvatar";
 import { ChatRow } from "./ProjectChat";
 
@@ -62,7 +62,7 @@ export function TopLeadRow() {
       {top ? (
         <ChatRow lead={top} />
       ) : loaded && prefs.topLead ? (
-        <button type="button" className="chat-row is-top" style={tintVars(petOf(prefs.topLead, null))} onClick={() => openSettings({ tab: "Leads", row: "top-lead" })}>
+        <button type="button" className="chat-row is-top is-down" style={tintVars(petOf(prefs.topLead, null))} onClick={() => openSettings({ tab: "Leads", row: "top-lead" })}>
           <LeadAvatar pet={petOf(prefs.topLead, null)} size={32} />
           <span className="chat-row-txt">
             <span className="chat-row-name">All projects</span>
@@ -83,7 +83,7 @@ function AssistantAway() {
   const { assistantOn, assistantHome } = state.prefs;
   if (at.state !== "away" && !(at.state === "none" && (assistantOn || assistantHome))) return null;
   return (
-    <button type="button" className="chat-row is-top" style={tintVars(ASSISTANT_PET)} onClick={() => openSettings({ tab: "Assistant", row: "assistant-home" })}>
+    <button type="button" className={`chat-row is-top${at.state === "away" && !isConnecting(state.hubs[at.machine]) ? " is-down" : ""}`} style={tintVars(ASSISTANT_PET)} onClick={() => openSettings({ tab: "Assistant", row: "assistant-home" })}>
       <LeadAvatar pet={ASSISTANT_PET} size={32} />
       <span className="chat-row-txt">
         <span className="chat-row-name">{ASSISTANT_NAME}</span>
