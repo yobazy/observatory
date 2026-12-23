@@ -29,6 +29,7 @@ const NEXT_QUESTION = /^\s*,?\s*(?:(?:and|also)\s+(?:also\s+)?(?:what|how|when|w
 
 /** An option talked about, not picked ("2 B sounds risky"), and one taken back ("1 A, never mind"). */
 const DESCRIBES = /^\s*(?:both\s+)?(is|are|isn'?t|aren'?t|sounds?|seems?|looks?|feels?|means|would|might|could|worries|scares)\b(?!\s+(?:both\s+)?(?:fine|good|great|ok|okay|perfect|best|right|better|the (?:one|way))\b)/i;
+const DOUBTS = /^\s*(?:both\s+)?(?:won['’]?t|can['’]?t|cannot|doesn['’]?t|don['’]?t|isn['’]?t|needs?|has|hasn['’]?t|breaks|costs?|takes|not|never|if|unless|which|what|why|worries|scares|too\s+\w+|no way|please don['’]?t)\b/i;
 const FINE = /^\s*(?:both\s+)?(?:is|are|sounds?|seems?|looks?|feels?)\s+(?:both\s+)?(?:fine|good|great|ok|okay|perfect|best|right|better|the (?:one|way))\b/i;
 export const TAKES_BACK = /^\s*[,;–—-]?\s*(?:(?:actually|no|oh|hmm|wait|but|can you|could you|please)[\s,]+)*(?:let me (?!know\b)|i have (?:some )?doubts|i'?m worried|explain\b|tell me (?:the difference|more|why|what|how)\b|(?:first )?show me\b|(?:never ?mind|forget (?:it|that)|leave (?:it|that|them)|scratch that|cancel(?: that| it)?|no(?: way)?|nope|never|stop|wait|(?:please )?don['’]?t|hang on|hold off|hold on|not yet|on second thoughts?)(?=\s*(?:[.,!;]|$))|(?:i'?m )?not (?:so |too |really )?(?:sure|convinced)|i (?:don'?t|do not) (?:like|want|think)|i take (?:it|that) back)/i;
 
@@ -83,7 +84,7 @@ function read(text: string): { picks: Record<number, string>; rest: string } {
   const next = (from: number) => ((pair.lastIndex = from), pair.exec(text));
   for (;;) {
     // "…, no, make that 2 B": what opens an answer can come between two.
-    const gap = count ? at + /^[\s,;.]*/.exec(text.slice(at))![0].length : at;
+    const gap = count ? at + /^(?:\s+(?:tonight|today|tomorrow|now|first|please)\b)?[\s,;.]*/.exec(text.slice(at))![0].length : at;
     const m = next(at) ?? (count ? next(gap + OPENER.exec(text.slice(gap))![0].length) : null);
     if (!m) break;
     // "2 a bit later": a word, not the letter.
@@ -109,7 +110,8 @@ function read(text: string): { picks: Record<number, string>; rest: string } {
   const only = apart as { picks: Record<number, string>; at: number } | null;
   const others = only ? { picks: only.picks, rest: text.slice(only.at).replace(/^\s*[.;,]?\s*/, "") } : { picks: {}, rest: text };
   // Only words that can follow an answer leave it one: "2 B won't work" is about 2.
-  const goesOn = NEXT_YES.test(rest) || /^\s*(?:$|[.,;!)\n])/.test(rest) || GOES_ON.test(rest.trimStart()) || FINE.test(rest) || SECOND_THOUGHT.test(rest) || ASKS_WORK.test(rest) || NEXT_QUESTION.test(rest) || TAKES_BACK.test(rest) || /^\s*or\b/i.test(rest);
+  // After two or more it's an order as often: only doubts are about the last.
+  const goesOn = (count > 1 && !DOUBTS.test(rest)) || NEXT_YES.test(rest) || /^\s*(?:$|[.,;!)\n])/.test(rest) || GOES_ON.test(rest.trimStart()) || FINE.test(rest) || SECOND_THOUGHT.test(rest) || ASKS_WORK.test(rest) || NEXT_QUESTION.test(rest) || TAKES_BACK.test(rest) || /^\s*or\b/i.test(rest);
   const about = count ? (DESCRIBES.exec(rest) ?? (goesOn ? null : [rest, ""])) : null;
   if (about) {
     // "1 A, 2 B sounds risky" is about 2; "…are both risky" about them all.

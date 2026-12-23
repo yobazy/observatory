@@ -77,7 +77,7 @@ export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string
 /** What `text` says to `a` besides its picks. */
 export const noteIn = (a: Pick<Asked, "answer" | "given" | "past">, text: string): string => {
   const got = typedAnswers({ asks: openIn(a) }, text);
-  return Object.keys(got.picks).length ? got.rest.trim() : "";
+  return Object.keys(got.picks).length ? got.rest.replace(/^[\s,]*(?:please|thanks|thank you|cheers)[\s.!]*$/i, "").trim() : "";
 };
 
 /** The options `text` picks on `a`, by decision: lit as you type them. */

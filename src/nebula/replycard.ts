@@ -207,6 +207,22 @@ function splitAsks(line: string): string[] {
   return [...out, rest];
 }
 
+/** A short reply's own choices, asked without a heading as the assistant is
+ *  told to ("1. Ship today?  A today · B Monday"), taken out of `lines`. */
+function bareAsks(lines: string[]): string[] {
+  const said = lines.filter((l) => l.trim());
+  if (said.length > 8 || said.some((l) => /^\s*(?:```|~~~|>)/.test(l))) return [];
+  const asks = (l: string) => {
+    const m = ITEM.exec(l);
+    return !!m && /\?\s+(?:\*\*|__)?\(?A\b/.test(m[3]) && readAsk(0, m[3]).options.length > 1;
+  };
+  const from = lines.findIndex(asks);
+  if (from < 0) return [];
+  let to = from;
+  while (to + 1 < lines.length && (!lines[to + 1].trim() || asks(lines[to + 1]))) to++;
+  return [SECTION_START, ...lines.splice(from, to - from + 1)];
+}
+
 /** `text` read as a card, once per text (textCache): the Read view asks on
  *  every render and poll. What it returns is shared, so leave it as it is. */
 export const readCard = textCache(parseCard);
@@ -237,6 +253,7 @@ function parseCard(text: string): Card {
     } else into.push(line);
   }
 
+  if (!sections.needs.length && !sections.details.length) sections.needs.push(...bareAsks(lead));
   const paras = paragraphs(lead.join("\n"));
   let headline: string | null = null;
   let chips: Chip[] = [];
@@ -456,7 +473,11 @@ export const offersPick = (a: Ask, l: string) => a.options.some((o) => o.letter 
 export function typedAnswers(card: Pick<Card, "asks"> | null, text: string, words: Words = true): { picks: Record<number, string>; rest: string } {
   let got: { picks: Record<number, string>; rest: string } = card?.asks.length ? leadingAnswers(text) : { picks: {}, rest: text };
   if (card && !Object.keys(got.picks).length) got = loneAnswer(card.asks, text, words) ?? got;
-  const known = Object.entries(got.picks).every(([n, l]) => card!.asks.some((a) => a.n === Number(n) && offersPick(a, l)));
+  const offered = ([n, l]: [string, string]) => card!.asks.some((a) => a.n === Number(n) && offersPick(a, l));
+  const all = Object.entries(got.picks);
+  const known = all.every(offered);
+  // "1 A 2 B 3 C", with no 3: the others are answers all the same, as they are once it's sent.
+  if (!known && all.some(offered) && all.every((x) => offered(x) || !card!.asks.some((a) => a.n === Number(x[0]))) && onlyAnswers(text)) return { picks: Object.fromEntries(all.filter(offered)), rest: all.filter((x) => !offered(x)).map(([n, l]) => `${n} ${l}`).join(", ") };
   return Object.keys(got.picks).length && known ? withMore(card!.asks, got) : { picks: {}, rest: text };
 }
 

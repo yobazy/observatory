@@ -222,6 +222,8 @@
 }
 .cpet-talk header .link-btn {
   flex: none;
+  min-width: 24px;
+  min-height: 24px;
   font-size: 12px;
 }
 .cpet-talk .cpet-answer,

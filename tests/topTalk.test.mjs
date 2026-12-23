@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answersGiven, openDecisions, quoteOf } from '../src/nebula/openDecisions.ts';
-import { readCard } from '../src/nebula/replycard.ts';
+import { readCard, typedAnswers } from '../src/nebula/replycard.ts';
 import { yourPicks, acrossCards, inYourWords, sayHint, backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
 
 const S = 1_000_000;
@@ -372,4 +372,10 @@ test('an order is no answer A, and "oh no" changes nothing', () => {
   const then = (text) => answersGiven(log(oneAsk('Merge it now?  A Yes · B No'), ['you', 'yes'], ['claude', 'Merged.'], ['you', text]))[0];
   assert.deepEqual(then('oh no'), { 1: 'A' });
   assert.deepEqual(then('wait, no'), { 1: 'B' });
+});
+
+test('what runs on after two answers keeps both, unless it doubts the last', () => {
+  for (const text of ['1 A 2 B run the tests first', '1 A 2 B tell David', '1 A tonight, 2 B tomorrow']) assert.deepEqual(heardTwo(text), { 1: 'A', 2: 'B' }, text);
+  assert.deepEqual(heardTwo('1 A 2 B sounds risky'), { 1: 'A' });
+  assert.deepEqual(typedAnswers({ asks: readCard(twoAsks[1]).asks }, '1 A 2 B 3 C').picks, { 1: 'A', 2: 'B' });
 });

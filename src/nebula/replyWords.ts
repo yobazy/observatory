@@ -70,7 +70,7 @@ export function turnedRound(a: Ask, text: string): string | null {
   const past = text.replace(/^\W*(?:(?:oh|sorry|wait|actually|hmm|no|scratch that)[\s,.]+)+(?=\S)/i, "");
   // "Oh no" is dismay, not a correction.
   const m = /\b(?:wait|actually|sorry|scratch that)\b/i.test(lead) && past !== text && /^(yes|yeah|yep|no|nope)[\s.!]*$/i.exec(past);
-  const yn = m && yesNo(a);
+  const yn = m && yesNo(a, /^n/i.test(m[1]) ? "no" : "yes");
   if (yn) return (/^n/i.test(m[1]) ? yn.no : yn.yes).letter;
   // "Actually B"; "no, keep them": another option's own words, never a bare yes or no, which may be about what was said since.
   const letter = lead && /^(?:option\s+)?([a-z])[\s.!]*$/i.exec(text.slice(lead.length))?.[1].toUpperCase();
@@ -79,11 +79,12 @@ export function turnedRound(a: Ask, text: string): string | null {
   return (answerInWords([a], text, true) ?? answerInWords([a], text.slice(lead.length), true))?.[a.n] ?? null;
 }
 
-/** The one yes and the one no a decision offers. */
-function yesNo(a: Ask) {
+const NONE = { letter: "", label: "", detail: "" };
+/** The one yes a decision offers, and its one no: there may be none ("A Yes · B Wait") unless you `need` it. */
+function yesNo(a: Ask, need: "yes" | "no" = "yes") {
   const yes = a.options.filter((o) => YES.test(o.label));
   const no = a.options.filter((o) => NO.test(o.label));
-  return yes.length === 1 && no.length === 1 ? { yes: yes[0], no: no[0] } : null;
+  return yes.length === 1 && no.length < 2 && (no.length || need === "yes") ? { yes: yes[0], no: no[0] ?? NONE } : null;
 }
 
 /** "Merge it", to "Merge #538?": what it asks to do, told to it, and in no other option. */
@@ -101,7 +102,7 @@ function ordered(a: Ask, text: string): boolean {
 function twoParts(choices: readonly Ask[], text: string): Record<number, string> | null | undefined {
   const m = /^\s*(?:(yes|yeah|yep|sure|no|nope)[\s,.]+(?:and\s+)?|([a-z])\s*,\s*(?:and\s+)?)(\S[\s\S]*)$/i.exec(text);
   if (!m) return undefined;
-  const yesNos = choices.filter(yesNo);
+  const yesNos = choices.filter((a) => yesNo(a, m[1] && /^n/i.test(m[1]) ? "no" : "yes"));
   if (m[1] && !yesNos.length) return undefined;
   const rest = answerInWords(m[1] ? choices.filter((a) => !yesNos.includes(a)) : choices, m[3], true);
   if (!rest) return undefined;
@@ -133,7 +134,7 @@ export function answerInWords(choices: readonly Ask[], raw: string, words: Words
   if (words === true && choices.length === 1 && ordered(choices[0], text)) return { [choices[0].n]: yesNo(choices[0])!.yes.letter };
   if (words === true && (agree || REFUSES.test(text))) {
     const all = BOTH.test(text);
-    const asks = choices.map((a) => ({ a, yn: yesNo(a) }));
+    const asks = choices.map((a) => ({ a, yn: yesNo(a, agree ? "yes" : "no") }));
     if ((all ? choices.length > 1 : choices.length === 1) && asks.every((x) => x.yn)) {
       const said = wordsOf(all ? text.replace(BOTH, " ") : text).filter((w) => !["yeah", "yep", "sure", "nope", "for", "sounds", "looks", "good", "definitely", "absolutely", "of", "course", "don't", "don’t", "dont", ...(dont ? ["not"] : [])].includes(w));
       const own = new Set(asks.flatMap(({ yn }) => wordsOf(`${(agree || dont ? yn!.yes : yn!.no).label} ${(agree || dont ? yn!.yes : yn!.no).detail ?? ""}`)));
@@ -172,7 +173,7 @@ export function answerInWords(choices: readonly Ask[], raw: string, words: Words
     const of = n ? choices.find((a) => a.n === n) : undefined;
     // A bare "no", with two to answer, is for neither.
     if (!of) return fits(text, labels.filter((x) => x.core || choices.length === 1));
-    const agrees = yesNo(of);
+    const agrees = of && yesNo(of, /^\W*n/i.test(text.slice(m![0].length)) ? "no" : "yes");
     const said = text.slice(m![0].length);
     const its = fits(said, labels.filter((x) => x.n === n));
     return its.length || !agrees || !/^\W*(?:yes|yeah|yep|no|nope)\W*$/i.test(said) ? its : labels.filter((x) => x.n === n && x.letter === (/^\W*n/i.test(said) ? agrees.no : agrees.yes).letter);

@@ -13,7 +13,7 @@ import { intentWorld } from "../nebula/intentWorld";
 import { runAction } from "../nebula/intentRun";
 import { sayToLead } from "../nebula/leadDeskActions";
 import { openLeadChat } from "../nebula/leadCalls";
-import { isQuestion } from "../nebula/cornerPet";
+import { isOrder, isQuestion } from "../nebula/cornerPet";
 import { helperSaid, paletteAsk } from "../nebula/paletteAsk";
 import { assistantAgent, TOP_LEAD, topLeadAgent } from "../nebula/quickEntryBridge";
 import { assistantWhere } from "../nebula/assistantHere";
@@ -115,8 +115,8 @@ export function useDoRows(query: string, ctx: PaletteContext): { items: Item[]; 
     if (asked) return [asked];
     if (model?.kind === "waiting") return [mutedRow(WAITING_LINE)];
     if (model?.kind === "nothing" || model?.kind === "unreachable") return [mutedRow(model.line)];
-    // A question no command answers is the assistant's.
-    const ask = (intent.kind === "none" || intent.kind === "missing") && q.split(/\s+/).length > 2 && isQuestion(q) ? askRow(`ask the assistant ${q}`) : null;
+    // A question or an order no command answers is the assistant's.
+    const ask = (intent.kind === "none" || intent.kind === "missing") && q.split(/\s+/).length > 2 && (isQuestion(q) || isOrder(q)) ? askRow(`ask the assistant ${q}`) : null;
     if (ask) return [ask];
     if (intent.kind === "none") return [];
     if (intent.kind === "missing") return [mutedRow(intent.line)];

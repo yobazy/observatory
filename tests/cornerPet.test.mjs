@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isQuestion, petLine, petMood, petRoute, saidLaunch } from '../src/nebula/cornerPet.ts';
@@ -197,7 +198,7 @@ test('a bare answer goes to who asked, and a plain question is never a new idea'
   }
   for (const text of ["check what's waiting on me", "let me know what's failing", "I need to know what's failing", "hey assistant, what's failing", 'assistant, how is it going', 'have we shipped the login', 'status']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
   assert.equal(petRoute('restart the assistant', t, null).settings, true);
-  for (const text of ['status page for the api', 'yes or no game', 'one a day vitamin tracker', 'assistant for my mum', 'check in app for gyms']) assert.equal(petRoute(text, t, null).to, 'idea', text);
+  for (const text of ['yes or no game', 'one a day vitamin tracker', 'check in app for gyms', 'a status page for the api']) assert.equal(petRoute(text, t, null).to, 'idea', text);
 });
 
 test('picks go to the answer that offers them, and a decision left open stays', () => {
@@ -275,7 +276,7 @@ test('what you say back to its open question goes to it, and an idea still is on
   for (const text of ['a dark mode for my site', 'another idea: skip the intro', 'the first page should load faster']) assert.equal(petRoute(text, t, null, [], null, 'assistant').to, 'idea', text);
   for (const text of ['ask the lead for an update', 'ask the lead which PRs are open', "tell the lead I'm away tomorrow"]) assert.equal(petRoute(text, t, null).to, 'lead', text);
   assert.equal(petRoute("message the assistant what's up", t, null).to, 'assistant');
-  assert.equal(petRoute('ask lead gen people what they need', t, null).to, 'idea');
+  assert.equal(petRoute('ask lead gen people what they need', t, null).to, 'assistant');
   const a = { agentId: 'x', text: 'q', at: 1, after: 0, answer: 'Two.\n\n**Needs you**\n\n1. Ship?  A Tonight · B Monday\n2. Tell David?  A Yes · B No' };
   assert.equal(pickIn(a, 'tonight'), '1 A');
   assert.equal(pickedWords(a, { 1: 'decline' }), 'Ship? Declined');
@@ -293,9 +294,9 @@ test('the pet reads an answer in words as the chat does, and few words with its 
   const t = targets({ lead: true });
   assert.equal(petRoute('maybe David only', t, null, [], null, 'assistant').to, 'assistant');
   assert.equal(petRoute('a recipe app', t, null, [], null, 'assistant').to, 'idea');
-  assert.equal(petRoute('maybe David only', t, null).to, 'idea');
+  assert.equal(petRoute('maybe David only', t, null).to, 'assistant');
   for (const text of ['Stop fix-login', 'Status update please', "Morning, what's on today", "I'm wondering whether we should merge", 'Remember that I prefer short replies']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
-  assert.equal(petRoute('stop motion video of a cat', t, null).to, 'idea');
+  assert.equal(petRoute('a stop motion video of a cat', t, null).to, 'idea');
 });
 
 test('a question answered in the chat is gone from the pet, and an answer given there can be changed', () => {
@@ -323,7 +324,7 @@ test('a question answered in the chat is gone from the pet, and an answer given 
 test('a word about work there already is goes to the assistant', () => {
   const t = targets({ lead: true });
   for (const text of ['merge the login fix', 'approve the login fix', 'keep going', 'make a note that the client prefers blue', 'add to my list: buy milk', 'add milk to my list', 'review the open PRs']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
-  for (const text of ['merge two PDFs in the browser', 'a review site for cafes']) assert.equal(petRoute(text, t, null).to, 'idea', text);
+  for (const text of ['a way to merge two PDFs in the browser', 'a review site for cafes']) assert.equal(petRoute(text, t, null).to, 'idea', text);
 });
 
 test("the pet sends your note with the pick, and yes is to the newest question", () => {
@@ -380,4 +381,28 @@ test('what tells it to do something is for the assistant, and an agent can be na
   for (const text of ['build a tracker for runs', 'an app that finds the best run']) assert.equal(petRoute(text, t, null).to, 'idea', text);
   assert.equal(saidLaunch('start codex on parlance')?.launch.kind, 'codex');
   assert.equal(saidLaunch("on Claude's homepage"), null);
+});
+
+test('with an assistant on, everyday requests are its, and new things to make are ideas', () => {
+  const t = targets({ lead: true });
+  for (const text of ['Walk me through what happened today', 'clean up merged branches', 'hold off on merging', 'help me decide what to do next', 'let me see the open PRs', 'plan my day', "thanks, what's next", 'restart the phone app']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
+  for (const text of ['build me a recipe finder', 'an app that finds runs', 'what if threads had moods', 'the cart should keep its items', 'idea: a map of everything']) assert.equal(petRoute(text, t, null).to, 'idea', text);
+  assert.equal(petRoute('dark mode everywhere', { ...t, assistant: null }, null).to, 'idea');
+});
+
+test('the choice its own rules tell it to ask with is one you can answer', () => {
+  const rules = readFileSync(new URL('../src-tauri/src/assistant/CLAUDE.md', import.meta.url), 'utf8');
+  const line = /\("(1\. [^"]+)"\)/.exec(rules)[1];
+  const a = { agentId: 'x', text: 'q', at: 1, after: 0, answer: `0.28 is ready.\n\n${line}` };
+  assert.equal(openIn(a).length, 1);
+  assert.equal(pickIn(a, 'today'), '1 A');
+  // A list that only explains, or a long reply, asks nothing.
+  assert.equal(openIn({ ...a, answer: 'Done:\n1. Ship A today\n2. Name B' }).length, 0);
+  assert.equal(noteIn(a, 'B please'), '');
+});
+
+test('one yes among other options takes plain agreement', () => {
+  const a = { agentId: 'x', text: 'q', at: 1, after: 0, answer: 'Hi.\n\n**Needs you**\n1. Make the cart edit?  A Yes · B Open it first' };
+  for (const text of ['yes', 'go ahead', 'do it']) assert.equal(pickIn(a, text), '1 A', text);
+  assert.equal(pickIn(a, 'no'), null);
 });

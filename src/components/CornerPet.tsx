@@ -343,7 +343,7 @@ function PetBox<C>({ app, asks, question, onHide, onAsk, onDrop, onClose, onSaid
         />
         <div className="cpet-chips" role="group" aria-label="Where it goes">
           {chips.map((c) => (
-            <button key={c.label} type="button" className="cpet-chip" aria-pressed={c.on && route.to !== "nothing"} onClick={() => setTarget(c.to)}>
+            <button key={c.label} type="button" className="cpet-chip" aria-pressed={route.to === "nothing" ? !!target && sameTarget(target, c.to) : c.on} onClick={() => (setTarget(target && sameTarget(target, c.to) ? null : c.to), box.current?.focus())}>
               {c.label}
             </button>
           ))}
@@ -397,6 +397,8 @@ const MOOD_WORDS: Record<PetMoodNow, (n: number) => string> = {
   working: (n) => `${n} ${n === 1 ? "thread is" : "threads are"} working`,
   idle: () => "Nothing needs you",
 };
+
+const sameTarget = (a: PetTarget, b: PetTarget) => a.to === b.to && (a.to !== "project" || b.to !== "project" || a.id === b.id);
 
 export function CornerPet<C>({ app }: { app: QuickApp<C> }) {
   const state = useAppState();

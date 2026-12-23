@@ -45,7 +45,10 @@ export function PetTalk({ asked, lead, busy, typed, older, onAnswer, onChange, o
   // The decisions are drawn as buttons, so their list isn't said twice.
   const words = useMemo(() => {
     const text = withoutClose(asked.answer ?? "");
-    return choices.length ? text.split(/^\s*(?:#+\s*)?\**Needs you\**:?\s*$/im)[0].trim() || text : text;
+    if (!choices.length) return text;
+    // Or asked with no heading, a line each (replycard.ts bareAsks).
+    const isAsk = (l: string) => /^\s*(?:\*\*|__)?\d+[.)]\s/.test(l) && choices.some((c) => l.includes(c.text.replace(/\*\*/g, "").slice(0, 40)));
+    return text.split(/^\s*(?:#+\s*)?\**Needs you\**:?\s*$/im)[0].split("\n").filter((l) => !isAsk(l)).join("\n").trim();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked.answer, choices.length]);
   const away = machine && hubs[machine]?.state !== "connected" ? machine : null;
@@ -60,7 +63,7 @@ export function PetTalk({ asked, lead, busy, typed, older, onAnswer, onChange, o
         ? `${name} ${agent.status === "terminated" ? "isn't running now" : "was cut off before it finished"}.`
         : agent.status === "needs_feedback"
           ? `${name} is waiting on a choice in its chat.`
-          : queue[asked.agentId]?.length
+          : queue[asked.agentId]?.some((q) => q.text.includes(asked.text.slice(0, 200)))
             ? `${name} is busy. It gets this when its turn ends.`
             : asked.missed && agent.status === "finished"
               ? "Answered in its chat."
@@ -107,7 +110,7 @@ export function PetTalk({ asked, lead, busy, typed, older, onAnswer, onChange, o
           ×
         </button>
       </header>
-      {folded ? null : asked.answer ? <Md text={words} className="chat-md cpet-answer" /> : (
+      {folded ? null : asked.answer ? words && <Md text={words} className="chat-md cpet-answer" /> : (
         <p className="cpet-wait" role="status">
           {wait}{" "}
           {!away && !gone && (agent?.status === "terminated" || agent?.status === "disconnected") && (
