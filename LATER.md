@@ -189,3 +189,7 @@
 - Let the server run the triage pass (`triage_threads` isn't one of its commands), so a turn that ended on a question isn't checked with no app open.
 - Show a thread's check on the phone and the web page: they run no runners, and its record is on the thread's machine for them to read.
 - Remove a thread's review record (`reviews-<daemon>/`) once nebula no longer lists the thread.
+
+## Moving the assistant (S97)
+
+- A move made on the phone while its old machine is off can be undone when that machine is back: it still says the assistant lives on itself, and nothing says which was set last. Write the time with each home (`assistantHome`), have `assistant_status` answer it, and let the newest win everywhere.

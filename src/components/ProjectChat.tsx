@@ -3,7 +3,7 @@ import { chatThread, openLeadChat, useChatLead, useLeadCalls, useLeadReply } fro
 import { QUIET, type LeadEntry } from "../nebula/leadChat";
 import { asksLine, chatPreview } from "../nebula/projectChat";
 import { useAppState } from "../nebula/store";
-import { notHere } from "../nebula/reach";
+import { isConnecting, notHere } from "../nebula/reach";
 import { LeadAvatar, tintVars } from "./LeadAvatar";
 import { LeadDesk } from "./LeadDesk";
 import { LeadTalk } from "./LeadTalk";
@@ -33,7 +33,7 @@ export function ChatRow({ lead }: { lead: LeadEntry }) {
   return (
     <button
       type="button"
-      className={`chat-row${top ? " is-top" : ""}${(call.calling && !call.seen) || prompt ? " is-calling" : ""}${on ? " is-on" : ""}`}
+      className={`chat-row${top ? " is-top" : ""}${(call.calling && !call.seen) || prompt ? " is-calling" : ""}${stopped || (away && !isConnecting(link && { state: link })) ? " is-down" : ""}${on ? " is-on" : ""}`}
       style={tintStyle(lead)}
       onClick={() => openLeadChat(lead.agentId)}
       aria-current={on ? "page" : undefined}

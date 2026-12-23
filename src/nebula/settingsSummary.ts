@@ -229,7 +229,7 @@ export function summaryFor(tab: SettingsTab, prefs: DesktopPrefs, state: Summary
     case "Quick commands":
       return quick(prefs);
     case "Assistant":
-      return prefs.assistantOn ? "Runs on this Mac, and answers while it's awake." : prefs.assistantHome ? `Runs on ${prefs.assistantHome}.` : prefs.assistantOn === false ? "Off." : "Pick where it lives.";
+      return prefs.assistantOn ? "Runs on this Mac, and answers while it's awake." : prefs.assistantHome ? `Lives on ${prefs.assistantHome}.` : prefs.assistantOn === false ? "Not set to run anywhere." : "Pick where it lives.";
     case "Leads":
       return leads(prefs, state);
     case "Projects":
