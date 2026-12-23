@@ -132,8 +132,11 @@ export function InboxView() {
     // Not one with a pick made, or words written, for a version of its card that's gone.
     if (w.prompt || staleIn(w.card, w.n, answerOf(w)).length || draftStale(w.card, w.n, answerOf(w)) || !outgoing(w.earlier, answerOf(w))) return [];
     // As its card shows it, what's picked for you too.
-    const a = w.card ? { ...answerOf(w), picks: withPreselect(answerOf(w).picks, suggested(w.card), state.prefs.preselectRecommended === true) } : answerOf(w);
-    return [{ w, a, text: outgoing(w.earlier, a), left: unanswered(w.card, w.earlier, a).length > 0 }];
+    // Each of those is for the version of its question that's up now.
+    const picks = withPreselect(answerOf(w).picks, w.card ? suggested(w.card) : {}, state.prefs.preselectRecommended === true);
+    const filled = Object.fromEntries(Object.entries(picks).filter(([n]) => !(n in answerOf(w).picks)));
+    const a = w.card ? { ...withPicks(answerOf(w), w.card, w.n, filled), picks } : answerOf(w);
+    return [{ w, a, text: outgoing(w.earlier, a), left: unanswered(w.card, w.earlier, a).length > 0, lines: saidLines(w.card, w.earlier, a) }];
   });
   // Nor one with a decision still unanswered: that goes only from its card.
   const ready = started.filter((r) => !r.left);
@@ -173,7 +176,7 @@ export function InboxView() {
   // Send all lists what's about to go first, but for the one card on screen.
   // By card, with the words listed: only those go.
   const [listed, setListed] = useState<typeof ready | null>(null);
-  const still = (r: (typeof ready)[number]) => ready.some((x) => keyOf(x.w) === keyOf(r.w) && x.text === r.text);
+  const still = (r: (typeof ready)[number]) => ready.some((x) => keyOf(x.w) === keyOf(r.w) && x.text === r.text && JSON.stringify(x.lines) === JSON.stringify(r.lines));
   const askSendAll = () => {
     if (sendingAll || listed) return;
     if (ready.length > 1 || (ready.length === 1 && keyOf(ready[0].w) !== focus)) setListed(ready);
@@ -381,13 +384,13 @@ export function InboxView() {
             key: keyOf(r.w),
             name: r.w.agent.name,
             project: state.projects[state.worktrees[r.w.agent.worktree_id]?.project_id ?? ""]?.name ?? "",
-            lines: saidLines(r.w.card, r.w.earlier, r.a),
+            lines: r.lines,
             gone: !still(r),
           }))}
           onClose={() => setListed(null)}
           onSend={(keys) => {
             setListed(null);
-            void sendAll(ready.filter((r) => keys.includes(keyOf(r.w))));
+            void sendAll(listed.filter((r) => still(r) && keys.includes(keyOf(r.w))));
           }}
         />
       )}

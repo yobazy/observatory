@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Scrim } from "./Scrim";
 import { useEscape } from "./Dialogs";
+import { tabLoop } from "./launch/useTabLoop";
 import type { SaidLine } from "../nebula/bulkAnswers";
 import "./sendAll.css";
 
@@ -35,9 +36,18 @@ export function SendAllDialog({ rows, onSend, onClose }: { rows: AboutToGo[]; on
         aria-modal="true"
         aria-labelledby="send-all-title"
         // The ⇧↵ that opened this, still held down, mustn't press Send too.
-        onKeyDown={(e) => e.key === "Enter" && e.repeat && e.preventDefault()}
+        onKeyDown={(e) => {
+          tabLoop(e);
+          if (e.key !== "Enter") return;
+          if (e.repeat) return e.preventDefault();
+          // Just ticked or unticked one: ↵ still sends.
+          if (e.target instanceof HTMLInputElement && going.length) {
+            e.preventDefault();
+            onSend(going);
+          }
+        }}
       >
-        <h2 id="send-all-title">{rows.length === 1 ? "Send this answer?" : `Send these ${rows.length} answers?`}</h2>
+        <h2 id="send-all-title">{rows.every((r) => r.gone) ? "Nothing left to send" : rows.length === 1 ? "Send this answer?" : `Send these ${rows.length} answers?`}</h2>
         <ul className="send-all-list" tabIndex={-1}>
           {rows.map((r) => (
             <li key={r.key}>
@@ -47,7 +57,7 @@ export function SendAllDialog({ rows, onSend, onClose }: { rows: AboutToGo[]; on
                   <span className="send-all-top">
                     <b>{r.name}</b>
                     {r.project && <span>{r.project}</span>}
-                    {r.gone && <span className="send-all-gone">changed just now, stays here</span>}
+                    {r.gone && <span className="send-all-gone">changed just now, not sent</span>}
                   </span>
                   {r.lines.map((l, i) => (
                     <span key={i} className="send-all-line">
@@ -66,7 +76,7 @@ export function SendAllDialog({ rows, onSend, onClose }: { rows: AboutToGo[]; on
             Cancel
           </button>
           <button ref={send} type="button" className="btn btn-primary" disabled={!going.length} onClick={() => onSend(going)}>
-            {going.length === 1 ? "Send 1 answer" : `Send ${going.length} answers`}
+            {going.length === 1 ? "Send 1 answer" : going.length ? `Send ${going.length} answers` : "Send"}
           </button>
         </footer>
       </div>

@@ -24,6 +24,15 @@ test('each answer about to go is listed with its question, in words', () => {
     { asked: 'Also cap retries at 30s?', said: 'cap at 60s' },
     { asked: 'Commit and push this?', said: 'leave it for now' },
   ]);
+  // Typed answers read as picks; one picked and typed shows both as they are.
+  assert.deepEqual(saidLines(card, [], { ...NO_ANSWER, draft: '1 B, 2 A' }), [
+    { asked: 'Commit and push this?', said: 'leave it for now' },
+    { asked: 'Also cap retries at 30s?', said: 'yes' },
+  ]);
+  assert.deepEqual(saidLines(card, [], { ...NO_ANSWER, picks: { 1: 'A' }, draft: '1 B' }), [
+    { asked: 'Commit and push this?', said: 'commit & push' },
+    { asked: '', said: '“1 B”' },
+  ]);
   assert.deepEqual(saidLines(null, [], NO_ANSWER), []);
 });
 

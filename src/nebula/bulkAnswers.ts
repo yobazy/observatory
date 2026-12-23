@@ -3,11 +3,11 @@
 // recommended". Pure, so its tests run under Node.
 import { optionText } from "./askOptions.ts";
 import type { Answer, Earlier } from "./inboxAnswers.ts";
-import type { Ask, Card } from "./replycard.ts";
+import { typedAnswers, type Ask, type Card } from "./replycard.ts";
 
 const plain = (s: string) =>
   s
-    .replace(/(\*\*|__|`)/g, "")
+    .replace(/(\*\*|`)/g, "")
     .replace(/\s*\(recommended[^)]*\)\s*/i, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -32,10 +32,14 @@ function lines(asks: readonly Ask[], picks: Readonly<Record<number, string>>): S
 /** All a card's answer says, as `outgoing` sends it: its picks, what you
  *  typed, then answers to earlier replies. */
 export function saidLines(card: Card | null, earlier: readonly Earlier[], a: Answer): SaidLine[] {
-  const typed = a.draft.trim();
+  // Answers typed ("1 B, 2 A") read as picks do, unless one of them is
+  // picked as well: then what you typed is shown as it is.
+  const typed = typedAnswers(card, a.draft);
+  const clash = Object.keys(typed.picks).some((n) => a.picks[Number(n)]?.trim());
+  const rest = (clash ? a.draft : typed.rest).trim();
   return [
-    ...lines(card?.asks ?? [], a.picks),
-    ...(typed ? [{ asked: "", said: `“${typed}”` }] : []),
+    ...lines(card?.asks ?? [], clash ? a.picks : { ...a.picks, ...typed.picks }),
+    ...(rest ? [{ asked: "", said: `“${rest}”` }] : []),
     ...earlier.flatMap((d) => lines(d.asks, a.back[d.entry] ?? {})),
   ];
 }
