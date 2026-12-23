@@ -315,6 +315,9 @@
 }
 /* A low window: what an option does follows its name, so the question stays in view. */
 @media (max-height: 760px) {
+  .talk .rd-open[open] {
+    max-height: 27vh;
+  }
   .talk .rd-pick-text {
     display: flex;
     column-gap: 10px;

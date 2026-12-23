@@ -3,6 +3,7 @@
 // be meant: the words are one option's label, whole, or agree to the one
 // yes or no there is.
 import type { Ask } from "./replycard.ts";
+import { ENDS_MARKED, MARKED } from "./replyPicks.ts";
 
 /** Whether plain words may be an answer; "own": only with words of the decision's, as other things were said since. */
 export type Words = boolean | "own";
@@ -26,6 +27,9 @@ const LEADS_IN = /^\s*(?:(?:ok|okay|sure|yes|yeah|just|i think|i'd|i’d|let'?s|
 const AROUND = /^\s*(?:(?:let'?s\s+)?(?:do|make|ship|send|merge|run)\s+(?:it|them|that)\s+)|\s+(?:is|sounds|looks|works)(?:\s+(?:fine|good|great|ok|okay|best|perfect))?(?:\s+(?:for|by|to) me)?[\s.!]*$/gi;
 
 
+/** Its options as you'd say them: "Today (recommended)" is "today". */
+const saidAs = (a: Ask): Ask => ({ ...a, options: a.options.map((o) => ({ ...o, label: o.label.replace(MARKED, "").replace(ENDS_MARKED, "").trim() || o.label })) });
+
 /** "A, not B" is A, and "1 A I guess" is 1 A. */
 export const plainly = (text: string) =>
   text
@@ -40,7 +44,8 @@ const asksTo = (a: Ask) => wordsOf(a.text.replace(ASKING, "")).find((w) => !FILL
 
 /** "Yes, but only the EU": a yes, and what to mind with it. */
 const LIMITED = /^(\s*(?:yes|yeah|yep|sure)(?:\s+please)?)(?:\s*,)?\s+((?:but\s+)?(?:only|just|today|tonight|tomorrow|after|once|when|with|for|on|by|before)\b[\s\S]*)$/i;
-export function limited(choices: readonly Ask[], text: string, words: Words): { picks: Record<number, string>; rest: string } | null {
+export function limited(asks: readonly Ask[], text: string, words: Words): { picks: Record<number, string>; rest: string } | null {
+  const choices = asks.map(saidAs);
   const m = LIMITED.exec(text);
   if (!m || words !== true || choices.length !== 1 || DONT.test(m[2]) || /\b(?:no|wait|hold|stop|cancel|instead|or|if|unless|until|ask|asking|check|first|kidding|joking|curious)\b|\?/i.test(m[2])) return null;
   const yn = yesNo(choices[0]);
@@ -64,12 +69,26 @@ export function speaksFor(a: Ask, letter: string, rest: string): boolean {
   });
 }
 
+/** Whether what's said straight after a pick is another option's own words, whole: "1 A, but keep them". */
+export function saysOther(a: Ask, letter: string, rest: string): boolean {
+  const plain = (text: string) => wordsOf(text.replace(/^\W*(?:yes|no)\b/i, "")).join(" ");
+  const said = plain(rest.split(/[.;!\n]/)[0].replace(/^[\s,]*(?:(?:but|and|just|actually)\b[\s,]*)+/i, ""));
+  return !!said && saidAs(a).options.some((o) => o.letter !== letter && plain(o.label) === said) && !saidAs(a).options.some((o) => o.letter === letter && plain(o.label) === said);
+}
+
+/** Taking the last answer back, with no other in its place. */
+export const TAKEN_BACK = /^\W*(?:(?:oh|no|wait|actually|hmm|sorry)[\s,.]+)*(?:on second thoughts?|i(?:['’]ve)? changed my mind|scratch that|never ?mind|undo that|forget (?:it|that))\b(?![^.!\n]*\?)/i;
+
 /** "Wait, no" straight after answering: that decision the other way. */
-export function turnedRound(a: Ask, text: string): string | null {
-  const lead = /^\W*(?:(?:oh|sorry|wait|actually|hmm|no|scratch that|on second thoughts?)\b[\s,.]*|(?:change|switch|make)\s+(?:it|that)\s+(?:to\s+)?)+/i.exec(text)?.[0] ?? "";
-  const past = text.replace(/^\W*(?:(?:oh|sorry|wait|actually|hmm|no|scratch that)[\s,.]+)+(?=\S)/i, "");
+export function turnedRound(asked: Ask, text: string): string | null {
+  const a = saidAs(asked);
+  // "Not A, B".
+  const swap = /^\W*(?:(?:oh|sorry|wait|actually|no)[\s,.]+)*not\s+([a-z])[\s,]+(?:but\s+)?([a-z])[\s.!]*$/i.exec(text)?.[2].toUpperCase();
+  if (swap) return a.options.some((o) => o.letter === swap) ? swap : null;
+  const lead = /^\W*(?:(?:oh|sorry|wait|actually|hmm|no|oops|correction|i mean[t]?|scratch that|on second thoughts?|i(?:['’]ve)? changed my mind)\b[\s,.]*|(?:change|switch|make)\s+(?:it|that)\s+(?:to\s+)?)+/i.exec(text)?.[0] ?? "";
+  const past = text.replace(/^\W*(?:(?:oh|sorry|wait|actually|hmm|no|oops|correction|i mean[t]?|scratch that|on second thoughts?|i(?:['’]ve)? changed my mind)[\s,.]+)+(?=\S)/i, "");
   // "Oh no" is dismay, not a correction.
-  const m = /\b(?:wait|actually|sorry|scratch that)\b/i.test(lead) && past !== text && /^(yes|yeah|yep|no|nope)[\s.!]*$/i.exec(past);
+  const m = /\b(?:wait|actually|sorry|oops|correction|i mean[t]?|scratch that|second thoughts?|changed my mind)\b/i.test(lead) && past !== text && /^(yes|yeah|yep|no|nope)[\s.!]*$/i.exec(past);
   const yn = m && yesNo(a, /^n/i.test(m[1]) ? "no" : "yes");
   if (yn) return (/^n/i.test(m[1]) ? yn.no : yn.yes).letter;
   // "Actually B"; "no, keep them": another option's own words, never a bare yes or no, which may be about what was said since.
@@ -113,7 +132,8 @@ function twoParts(choices: readonly Ask[], text: string): Record<number, string>
   return open[0].options.some((o) => o.letter === letter) ? { ...rest, [open[0].n]: letter } : null;
 }
 
-export function answerInWords(choices: readonly Ask[], raw: string, words: Words): Record<number, string> | null {
+export function answerInWords(asked: readonly Ask[], raw: string, words: Words): Record<number, string> | null {
+  const choices = asked.map(saidAs);
   // "No, don't merge it" is one no; "yes to 1, no to 2" and "1 yes 2 no" are "1 yes, 2 no".
   const text = raw
     .replace(/^\s*(?:(?:ok|okay|uh|um|well|so|alright)[\s,.]+)+(?=\S)/i, "")
@@ -124,6 +144,12 @@ export function answerInWords(choices: readonly Ask[], raw: string, words: Words
     .replace(/\b(yes|yeah|yep|no|nope)\s+(?:to|for|on)\s+(\d)\b/gi, "$2 $1")
     .replace(/(\b\d\s+(?:yes|yeah|yep|no|nope))\s+(?=\d\s+(?:yes|yeah|yep|no|nope)\b)/gi, "$1, ");
   if (!words || !choices.length || text.includes("?") || text.length > 200) return null;
+  // An option's own name is that option, however it sounds: "not yet", "don't merge". "Wait" may still only mean hold on.
+  const name = wordsOf(raw).join(" ");
+  const named = choices.flatMap((a) => a.options.filter((o) => wordsOf(o.label).join(" ") === name).map((o) => ({ [a.n]: o.letter })));
+  if (words === true && named.length === 1 && !/^(?:yes|no|wait|stop|hold(?: on| off)?|hang on|cancel|never ?mind)$/.test(name)) return named[0];
+  // "No, please do" and "don't just delete them" ask for it, one way or another.
+  if (/^\s*(?:no|nope)\b.*\bdo\b/i.test(text) || /^\s*(?:no|nope)[\s,]+[a-z][\s.!]*$/i.test(text) || /^\s*(?:don['’]?t|do not)\s+just\b/i.test(text)) return null;
   // "Yeah, no" and "no, do it" say both; "wait" may only mean hold on.
   const agree = AGREES.test(text);
   if ((agree && /\b(?:no|nope)\b/i.test(text)) || (REFUSES.test(text) && /\b(?:yes|yeah|yep|sure|go ahead|go for it|do it)\b/i.test(text))) return null;

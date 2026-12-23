@@ -3,7 +3,7 @@
 // ("1 A, 2 B"). Pure, as replycard.ts is, which reads one reply.
 import { revisions, withBefore, withRevisions } from "./askVersions.ts";
 import { answersSaid, answersTo, askedBefore, asksYou, CATCH_UP, offersPick, readCard, replyQuote, type Ask, type Card } from "./replycard.ts";
-import { turnedRound } from "./replyWords.ts";
+import { TAKEN_BACK, turnedRound } from "./replyWords.ts";
 
 type Lines = { n: number; kind: string; text: string }[];
 const ABOUT = /^About your reply that starts "(.+)": ([^\n]+)$/gm;
@@ -68,6 +68,11 @@ export function answersGiven(entries: Lines): Record<number, Record<number, stri
       // "Wait, no", next after answering its one yes or no.
       const only = asks.length === 1 && card.just && !since.includes("?") && out[card.n]?.[asks[0].n] ? turnedRound(asks[0], own) : null;
       if (only) out[card.n] = { ...out[card.n], [asks[0].n]: only };
+      // "I changed my mind", with nothing in its place: it's open again.
+      else if (asks.length === 1 && card.just && !since.includes("?") && TAKEN_BACK.test(own) && !Object.keys(answersTo(asks, own, true)).length) {
+        const { [asks[0].n]: _, ...left } = out[card.n] ?? {};
+        out[card.n] = left;
+      }
       // A message pointing at a reply says which first, then the answers.
       const said = answersTo(asks, own, !heard && !since.trim() ? true : since.includes("?") ? false : "own");
       const got = Object.keys(said).length ? said : answersSaid(own.split(/\n\s*\n/).slice(1).join("\n\n"));
@@ -80,6 +85,11 @@ export function answersGiven(entries: Lines): Record<number, Record<number, stri
         if (asks.some((a) => a.n === Number(n)) || !asks.some((a) => a.options.length) || offersOwn(since, own)) continue;
         const to = [...asked].reverse().find(([k, its]) => k < card!.n && !out[k]?.[Number(n)] && its.some((a) => a.n === Number(n) && offersPick(a, l)));
         if (to) out[to[0]] = { ...out[to[0]], [n]: l };
+      }
+      // "1 A, 2 no", in words, the same.
+      for (const [k, its] of asks.some((a) => a.options.length) && !offersOwn(since, own) ? [...asked].reverse() : []) {
+        const older = k < card.n ? its.filter((a) => a.options.length && !out[k]?.[a.n] && !got[a.n] && !asks.some((x) => x.n === a.n) && new RegExp(`\\b${a.n}\\b`).test(own)) : [];
+        for (const [n, l] of Object.entries(older.length ? answersTo(older, own, "own") : {})) if (older.some((a) => a.n === Number(n) && offersPick(a, l))) out[k] = { ...out[k], [n]: l };
       }
       // Late, it's an answer only when all of it fits.
       if (its.length && (!heard || its.length === Object.keys(got).length)) out[card.n] = { ...out[card.n], ...Object.fromEntries(its) };

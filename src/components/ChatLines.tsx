@@ -98,7 +98,7 @@ export function ChatLine({
             )}
             {(onBack ?? onAway) && (
               <button type="button" className={`link-btn chat-back${onBack ? "" : " is-quiet"}`} onClick={onBack ?? onAway}>
-                {onBack ? "You put this away. Answer after all" : "Put away"}
+                {onBack ? <>You put this away. <u>Answer after all</u></> : "Put away"}
               </button>
             )}
             {!(lead.assistant && startedIn(item.text).length) && <ThreadChips leadId={lead.agentId} projectId={lead.projectId} n={item.n} text={item.text} entries={entries} />}

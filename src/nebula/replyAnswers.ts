@@ -12,7 +12,7 @@ export const THEN_NOT = /^\s*[.!]\s*(?:(?:actually|no|oh|hmm|wait)[\s,]+)*(?:nev
 export const SPOKEN = ["one", "two", "three", "four", "five", "six"];
 
 /** "Ok, 1 A", "let's go with 1 A", "actually, 1 B": said before the answers, and no part of them. */
-export const OPENER = /^\s*(?:(?:(?:please|ok|okay|yes|yeah|yep|no|sure|alright|so|um|uh|actually|sorry|wait|great|good|perfect|cool|thanks|thank you|i think|definitely|my answers?(?: is| are)?|(?:i'?d|i would|i'?ll|let'?s) say|change|i want|make(?: that| it)?|(?:let'?s |i'?d |i would |i'?ll |i )?(?:go with|go for|do|pick|take|choose))\b[,.!]?\s+)){0,5}/i;
+export const OPENER = /^\s*(?:(?:(?:please|ok|okay|yes|yeah|yep|no|sure|alright|so|um|uh|actually|sorry|wait|oops|correction|i mean[t]?|on second thoughts?|i(?:['’]ve)? changed my mind|great|good|perfect|cool|thanks|thank you|i think|definitely|my answers?(?: is| are)?|(?:i'?d|i would|i'?ll|let'?s) say|change|i want|make(?: that| it)?|(?:let'?s |i'?d |i would |i'?ll |i )?(?:go with|go for|do|pick|take|choose))\b[,.!]?\s+)){0,5}/i;
 
 /** What goes on after one answer, and doesn't question it: "1 A but only the EU". */
 export const GOES_ON = /^(?:$|[.!]\s*|[,;]\s+(?!or\b)|(?:[-–—]|but|and|with|only|just|for|then|please|because|since|if|when|unless|except|instead|thanks|sounds good|looks good|is fine|works|by|before|after|until|today|tonight|tomorrow|first|again|now|too(?=\s*(?:$|[.,;!]))|as well|go ahead|go for it|do it|both|on both|right away|asap|immediately|soon|next|using|via|also|plus|so|to|in|on|at|from|once|while|like|i think|i guess|as|my friend|man|mate|let'?s go|go|all good|nice|obviously|right|cool|great|perfect|done|that'?s (?:it|all))(?![\w'’]))/i;
@@ -38,6 +38,8 @@ const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth"];
 const said = (text: string) =>
   text
     .replace(/\b(?:the\s+)?(first|second|third|fourth|fifth|sixth)(?:\s+one)?,?\s+([a-z])(?=\s*(?:$|[.,;]|and\b|(?:the\s+)?(?:first|second|third|fourth|fifth|sixth)\b))/gi, (_, n: string, l: string) => `${ORDINALS.indexOf(n.toLowerCase()) + 1} ${l}`)
+    // "2 should be A".
+    .replace(/(^|[\s,.;])(\d|one|two|three|four|five|six)\s+should be\s+(?:option\s+)?(?=[a-z]\s*(?:$|[.,;!]))/gi, "$1$2 ")
     // Two, as it's often heard.
     .replace(/^(\s*(?:1|one)\s+[a-z]\b[\s,]*(?:and\s+)?)(?:to|too)\s+(?=[a-z]\s*(?:$|[.,;]))/i, (_, one: string) => `${one}2 `)
     .replace(/((?:^|[\s,.;]))(?:change|switch)\s+(?:my answer (?:on|to)\s+)?(?:number\s+)?(\d+|one|two|three|four|five|six)\s+to\s+(?=[a-z]\b)/gi, "$1$2 ")
@@ -87,6 +89,8 @@ function read(text: string): { picks: Record<number, string>; rest: string } {
     const gap = count ? at + /^(?:\s+(?:tonight|today|tomorrow|now|first|please)\b)?[\s,;.]*/.exec(text.slice(at))![0].length : at;
     const m = next(at) ?? (count ? next(gap + OPENER.exec(text.slice(gap))![0].length) : null);
     if (!m) break;
+    // "For 2, I want to think".
+    if (/^i$/i.test(m[2]) && /^[ \t]+[a-z]/i.test(text.slice(pair.lastIndex))) break;
     // "2 a bit later": a word, not the letter.
     const word = m[2] === "a" ? /^[ \t]+([a-z'’]+)/i.exec(text.slice(pair.lastIndex)) : null;
     if (word && !GOES_ON.test(word[0].trim()) && !SPOKEN.includes(word[1].toLowerCase()) && !OPENER.exec(`${word[1]} `)?.[0].trim() && !DESCRIBES.test(word[0]) && !/^(?:let'?s|also|both|or|explain|never|not|sounds|number|option)$/i.test(word[1])) break;

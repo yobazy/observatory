@@ -9,7 +9,7 @@
 export { answersIn, DECLINE } from "./replyAnswers.ts";
 export { ENDS_MARKED, MARKED, suggested } from "./replyPicks.ts";
 import { saysRunning } from "./checkin.ts";
-import { answerInWords, limited, plainly, speaksFor, type Words } from "./replyWords.ts";
+import { saysOther, answerInWords, limited, plainly, speaksFor, type Words } from "./replyWords.ts";
 import { answersIn, DECLINE, GOES_ON, leadingAnswers, OPENER, SPOKEN, TAKES_BACK, THEN_NOT } from "./replyAnswers.ts";
 import { textCache } from "./textCache.ts";
 import { OPTION, boldWhole, detailUnder, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
@@ -438,6 +438,8 @@ function loneAnswer(asks: readonly Ask[], given: string, words: Words): { picks:
   if (!m) return null;
   const rest = said.slice(m[0].length);
   const letter = m[numbered ? 2 : 1].toUpperCase();
+  // "No, A" where A is the yes says both.
+  if (bare && /^\W*(?:no|nope)\b/i.test(text) && choices.length === 1 && /^\W*yes\b/i.test(choices[0].options.find((o) => o.letter === letter)?.label ?? "")) return null;
   // "Take a first look at pc": an article, not option A.
   if (bare && letter === "A" && !/^(?:$|[.,;!]|(?:please|thanks|but|because|since|if|unless|for|and|with|only|then|is fine|sounds good|looks good|works)(?![\w'’]))/i.test(rest)) return null;
   const all = bare && choices.length > 1 && /^for (?:both|all|everything|all of them|both of them)\b[.!]?\s*/i.exec(rest);
@@ -447,6 +449,15 @@ function loneAnswer(asks: readonly Ask[], given: string, words: Words): { picks:
   if (!ns.length || !ns.every((n) => choices.some((a) => a.n === n && a.options.some((o) => o.letter === letter)))) return null;
   if (choices.some((a) => ns.includes(a.n) && speaksFor(a, letter, rest))) return null;
   return { picks: Object.fromEntries(ns.map((n) => [n, letter])), rest: rest.slice(all ? all[0].length : 0).replace(/^[.,;!]\s*/, "").trim() };
+}
+
+/** Without the last answer, when what follows it is another option's words: "1 A, but keep them". */
+function unlessOther(asks: readonly Ask[], got: { picks: Record<number, string>; rest: string }) {
+  const n = Math.max(...Object.keys(got.picks).map(Number));
+  const a = asks.find((x) => x.n === n);
+  if (!a || !got.rest || !saysOther(a, got.picks[n], got.rest)) return got;
+  const { [n]: _, ...picks } = got.picks;
+  return { picks, rest: got.rest };
 }
 
 /** "1 A and 2 yes": the rest answers in words, by number. */
@@ -459,7 +470,7 @@ function withMore(asks: readonly Ask[], got: { picks: Record<number, string>; re
  *  be one, as nothing else has been said since it asked. */
 export function answersTo(asks: readonly Ask[], text: string, words: Words = false): Record<number, string> {
   const said = answersSaid(text);
-  const got = Object.keys(said).length ? { picks: said, rest: leadingAnswers(text).rest } : loneAnswer(asks, text, words);
+  const got = Object.keys(said).length ? unlessOther(asks, { picks: said, rest: leadingAnswers(text).rest }) : loneAnswer(asks, text, words);
   return got ? withMore(asks, got).picks : {};
 }
 
@@ -473,6 +484,10 @@ export const offersPick = (a: Ask, l: string) => a.options.some((o) => o.letter 
 export function typedAnswers(card: Pick<Card, "asks"> | null, text: string, words: Words = true): { picks: Record<number, string>; rest: string } {
   let got: { picks: Record<number, string>; rest: string } = card?.asks.length ? leadingAnswers(text) : { picks: {}, rest: text };
   if (card && !Object.keys(got.picks).length) got = loneAnswer(card.asks, text, words) ?? got;
+  else if (card) {
+    const its = unlessOther(card.asks, got);
+    if (its !== got) got = Object.keys(its.picks).length ? { ...its, rest: text } : { picks: {}, rest: text };
+  }
   const offered = ([n, l]: [string, string]) => card!.asks.some((a) => a.n === Number(n) && offersPick(a, l));
   const all = Object.entries(got.picks);
   const known = all.every(offered);

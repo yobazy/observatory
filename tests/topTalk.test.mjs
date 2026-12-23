@@ -379,3 +379,41 @@ test('what runs on after two answers keeps both, unless it doubts the last', () 
   assert.deepEqual(heardTwo('1 A 2 B sounds risky'), { 1: 'A' });
   assert.deepEqual(typedAnswers({ asks: readCard(twoAsks[1]).asks }, '1 A 2 B 3 C').picks, { 1: 'A', 2: 'B' });
 });
+
+const one = (options) => `Hi.\n\n**Needs you**\n1. Now what?  ${options}`;
+const gives = (options, ...texts) => answersGiven(log(['claude', one(options)], ...texts.map((t) => ['you', t])))[0]?.[1];
+
+test("an option's name picks it, recommended or sounding like a no", () => {
+  for (const mark of [' (recommended)', ' (my pick)', ', my pick']) for (const text of ['today', 'today please']) assert.equal(gives(`A Today${mark} · B Monday`, text), 'A', mark + text);
+  const merge = "A Merge it · B Don't merge · C Never";
+  assert.equal(gives(merge, "don't merge"), 'B');
+  assert.equal(gives(merge, 'never'), 'C');
+  assert.equal(gives('A Ship · B Not yet', 'not yet'), 'B');
+  assert.equal(gives('A Ship · B Wait', 'wait'), undefined);
+});
+
+const DEL = 'A Yes, delete them · B No, keep them';
+test("a pick followed by another option's words, or a no that may be a yes, picks nothing", () => {
+  for (const text of ['1 A, but keep them', '1 A, keep them', "don't just delete them", 'no a', 'no, please do', 'no, do that']) {
+    assert.equal(gives(DEL, text), undefined, text);
+    assert.deepEqual(typedAnswers(readCard(one(DEL)), text).picks, {}, text);
+  }
+  assert.equal(gives(DEL, '1 A, keep me posted'), 'A');
+  assert.deepEqual(heardTwo('1 A. For 2, I want to think'), { 1: 'A' });
+});
+
+test('a correction changes the answer, or opens it again when it gives none', () => {
+  for (const text of ['on second thought, no', 'I changed my mind, no', 'not A, B', 'oops, B', 'I meant 1 B', 'correction, 1 B', '1 should be B']) assert.equal(gives(DEL, 'yes', text), 'B', text);
+  for (const text of ['I changed my mind', 'scratch that', 'never mind']) assert.equal(gives(DEL, 'yes', text), undefined, text);
+  for (const text of ['oh no', 'actually, run the tests first', 'thanks']) assert.equal(gives(DEL, 'yes', text), 'A', text);
+  for (const text of ['I meant 1 B', 'oops 1 B', 'correction, 1 B']) assert.deepEqual(answersGiven(log(twoAsks, ['you', '1 A, 2 B'], ['you', text]))[0], { 1: 'B', 2: 'B' }, text);
+  assert.deepEqual(answersGiven(log(twoAsks, ['you', '1 A, 2 B'], ['you', '2 should be A']))[0], { 1: 'A', 2: 'A' });
+});
+
+test('a numbered no reaches the older card its number is on', () => {
+  const older = ['claude', 'Hi.\n\n**Needs you**\n1. Ship?  A Yes · B No\n2. Tell David?  A Yes · B No'];
+  const newer = ['claude', 'And.\n\n**Needs you**\n1. Merge?  A Yes · B No'];
+  assert.deepEqual(answersGiven(log(older, newer, ['you', '1 A, 2 no'])), { 0: { 2: 'B' }, 1: { 1: 'A' } });
+  assert.deepEqual(answersGiven(log(older, newer, ['you', '2 no'])), { 0: { 2: 'B' } });
+  assert.deepEqual(answersGiven(log(older, newer, ['you', 'yes'])), { 1: { 1: 'A' } });
+});

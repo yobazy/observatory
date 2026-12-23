@@ -39,7 +39,7 @@ export function OpenDecisions({
             <button className="link-btn rd-quote" onClick={() => onShow(d.entry)} title="Show this reply">
               “{d.quote}”
             </button>
-            <button className="link-btn" onClick={() => onDismiss(d)} aria-label="Put these away" title="Stop asking. They stay on their card">
+            <button className="link-btn" onClick={() => onDismiss(d)} title="Stop asking. They stay on their card">
               Put away
             </button>
           </div>
