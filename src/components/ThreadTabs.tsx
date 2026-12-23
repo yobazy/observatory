@@ -23,7 +23,7 @@ export function ThreadTabs() {
   // Into view when it's opened, not each time something changes: the strip
   // may be scrolled to look at the others.
   const onTab = useRef<HTMLDivElement>(null);
-  useEffect(() => onTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" }), [open, tabs.length]);
+  useEffect(() => void onTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" }), [open, tabs.length]);
   if (OWN_THREAD || phone || tabs.length < 2) return null;
   const agentOf = (key: string) => {
     const ref = refOf(key);

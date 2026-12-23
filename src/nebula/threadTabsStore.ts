@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { selectAgent } from "../components/selectAgent";
 import { itemOf } from "./itemsNow";
 import { allLanded } from "./landed";
-import { getState, setState, subscribe, type State } from "./store";
+import { flash, getState, setState, subscribe, type State } from "./store";
 import { added, closed, follow, parseTabs, step } from "./threadTabs";
 import { sessionKey, type Agent, type SessionRef } from "./types";
 
@@ -68,6 +68,7 @@ export function openTab(key: string) {
   if ("Terminal" in ref) return setState({ view: "sessions", selectedSession: ref });
   const agent = getState().agents[ref.Agent];
   if (agent) selectAgent(agent);
+  else flash("This thread hasn't loaded. Its machine may be out of reach.");
 }
 
 /** Open `agent` in a tab of its own, beside the open one. */

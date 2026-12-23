@@ -30,6 +30,10 @@
 .thread-tab:hover {
   color: var(--text);
 }
+.thread-tab:active {
+  background: var(--shade-press);
+  transition-duration: 0s;
+}
 .thread-tab.is-on {
   background: var(--raised);
   color: var(--text);

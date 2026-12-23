@@ -88,7 +88,8 @@ pub async fn open_thread_window(
 /// Down and right of the main window's corner, a step more for each thread
 /// window already open, so none hides another.
 fn beside_main(app: &AppHandle) -> Option<(f64, f64)> {
-    let main = app.get_webview_window("main")?;
+    // Not get_webview_window: there's none while the in-app browser is open.
+    let main = app.get_window("main")?;
     let at = main
         .outer_position()
         .ok()?
