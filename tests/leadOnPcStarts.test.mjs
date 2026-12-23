@@ -235,7 +235,7 @@ test('the server releases a cancelled START and tells the lead once across a res
   await passes(pc, 2);
   const [rec] = pc.m.leadActs().tasks;
   assert.equal(pc.m.startedTasks('p')[0].busy, true);
-  assert.equal(pc.m.cancelPendingTask(rec.batchId, rec.taskId), true);
+  assert.equal(await pc.m.cancelQueuedTask(rec.batchId, rec.taskId), true);
   pc.put('a1', { status: 'finished' });
   await passes(pc);
   assert.equal(pc.m.startedTasks('p')[0].busy, false);
@@ -247,4 +247,25 @@ test('the server releases a cancelled START and tells the lead once across a res
   await passes(next);
   assert.equal(count(typed(pc, next), 'cancelled on the Dispatch board'), 1);
   assert.equal(n.made.length, 0);
+});
+
+test('closing the app immediately after Cancel leaves the server a report, never a launch', async () => {
+  const n = nebula();
+  const serve = pcServe({ on: false });
+  const mac = await copy(n, { serve, ...fullDispatch() });
+  mac.says('START fix-cart: Fix the cart.');
+  await mac.rests();
+  await passes(mac, 2);
+  const [rec] = mac.m.leadActs().tasks;
+  assert.equal(await mac.m.cancelQueuedTask(rec.batchId, rec.taskId), true);
+  mac.dies();
+  serve.on = true;
+  const pc = await copy(n, { beside: mac, hand: true, storage: new Map() });
+  await pc.rests();
+  await pc.later(2 * GONE);
+  await passes(pc);
+  assert.equal(n.made.length, 0);
+  assert.equal(pc.m.startedTasks('p')[0].label, 'cancelled');
+  assert.equal(pc.m.startedTasks('p')[0].busy, false);
+  assert.equal(count(typed(mac, pc), 'cancelled on the Dispatch board'), 1);
 });
