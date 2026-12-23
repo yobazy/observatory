@@ -379,3 +379,21 @@ test('the assistant by name in Quick entry is its chat, its settings or a messag
   // ⌥↩ sends the words as they are.
   assert.deepEqual([go('open the assistant', { ...enter, altKey: true }).route.to, go('open the assistant', { ...enter, altKey: true }).exact], ['assistant', true]);
 });
+
+test('"in storefront, …" to the assistant starts a task there, as it does from the pet', () => {
+  const t = { projects: [{ id: 's', name: 'storefront', key: 1 }, { id: 'm', name: 'marketing-site', key: 2 }], assistant: 'Assistant', fallback: 's' };
+  const to = (text) => {
+    const r = routeOf(ASSISTANT, t, text);
+    return [r.to, r.id, r.text];
+  };
+  assert.deepEqual(to('In storefront, fix the badge'), ['project', 's', 'fix the badge']);
+  assert.deepEqual(to('marketing site: new hero'), ['project', 'm', 'new hero']);
+  // One that only mentions it is still the assistant's, and ⌥↩ sends any of them to it.
+  for (const text of ["what's failing in storefront?", 'merge the storefront PR', 'in a minute, check the build']) assert.equal(to(text)[0], 'assistant', text);
+  const sent = keyAction(key('Enter', { altKey: true }), { text: 'in storefront, fix the badge', target: ASSISTANT }, t);
+  assert.deepEqual([sent.route.to, sent.exact], ['assistant', true]);
+  // A project picked by hand takes the words as they are.
+  assert.equal(routeOf({ kind: 'project', id: 'm' }, t, 'in storefront, fix the badge').id, 'm');
+  // With pc away a task can still start.
+  assert.equal(routeOf(ASSISTANT, { ...t, assistant: null, away: 'pc' }, 'in storefront, fix the badge').to, 'project');
+});

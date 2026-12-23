@@ -13,7 +13,7 @@
 // S144: text that reads as a command (S142's parser, against the world the
 // main window sends) shows a Do line instead of where it goes, and Enter has
 // the main window run it; ⌥Enter sends it as a message all the same.
-import { isQuestion } from "./cornerPet.ts";
+import { isQuestion, opensIn } from "./cornerPet.ts";
 import { helperSaid, NO_THANKS } from "./paletteAsk.ts";
 import { actionLine, armedLine, confirmStep, parseIntent, type Action, type Intent, type World } from "./intent.ts";
 import type { DoResult } from "./intentRun.ts";
@@ -252,7 +252,8 @@ export type Route =
   | { to: "lead"; line: string }
   /** Their chat, or the assistant's settings. */
   | { to: "open"; what: "assistant" | "lead" | "settings"; line: string }
-  | { to: "project"; id: string; line: string; fellBack: boolean }
+  /** `text`: what to do there, when the words named it first. */
+  | { to: "project"; id: string; line: string; fellBack: boolean; text?: string }
   | { to: "nowhere"; line: string };
 
 export function routeOf(target: Target, t: QuickTargets, text = ""): Route {
@@ -265,6 +266,9 @@ export function routeOf(target: Target, t: QuickTargets, text = ""): Route {
     const p = t.projects.find((x) => x.id === target.id);
     return p ? { to: "project", id: p.id, line: `Starts a task in ${p.name}.`, fellBack: false } : { to: "nowhere", line: "That project is gone. Pick another." };
   }
+  // As the pet has it: "in storefront, fix the badge" is a task there.
+  const there = opensIn(text, t.projects);
+  if (there) return { to: "project", id: there.id, line: t.assistant ? `Starts a task there · ⌥↩ asks ${t.assistant === "Assistant" ? "the assistant" : t.assistant}` : "Starts a task there.", fellBack: false, text: there.text };
   if (t.away) return { to: "nowhere", line: t.connecting ? `Connecting to ${t.away}…` : `${t.away} can't be reached, so the assistant can't answer. Pick a project to start a task instead.` };
   if (t.assistant) return { to: "assistant", line: `Sends to ${t.assistant}.` };
   // It's on: a question waits for it rather than start a task.
