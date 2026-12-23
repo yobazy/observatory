@@ -6,8 +6,9 @@
 // Settings', a machine's tile and a ✓; for Settings' App-style card.
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { useApp } from "@/nebula/store";
+import { online, useApp } from "@/nebula/store";
 import { setAssistantHome, useAssistant } from "@/nebula/assistant";
+import { homeLine, homeOf } from "@/nebula/assistantHome";
 import { toast } from "@/nebula/toast";
 import { IconLine, IconRow } from "./SettingRows";
 import { TINT } from "./icons";
@@ -15,13 +16,16 @@ import { C, LH, T } from "@/theme";
 
 export function AssistantSetting() {
   const hosts = useApp((s) => s.hosts);
-  const { at, home, statuses } = useAssistant();
+  const { at, statuses } = useAssistant();
+  const upNow = useApp((s) => hosts.filter((h) => online(s, h.id)).map((h) => h.id).join(" ")).split(" ");
+  const up = (id: string) => upNow.includes(id);
+  const home = homeOf(hosts, statuses, up);
   const [busy, setBusy] = useState(false);
-  const known = hosts.filter((h) => statuses[h.id]);
+  const known = hosts.filter((h) => statuses[h.id] || h === home);
   if (!known.length)
     return <Text style={styles.none}>{hosts.some((h) => statuses[h.id] === undefined) ? "Reading your machines…" : "Needs this version's `observatory serve` on the machine it lives on."}</Text>;
   const pick = async (hostId: string | null) => {
-    if (busy || (hostId ?? null) === (home?.hostId ?? null)) return;
+    if (busy || hostId === (home?.id ?? null)) return;
     setBusy(true);
     const { say } = await setAssistantHome(hostId);
     setBusy(false);
@@ -31,10 +35,9 @@ export function AssistantSetting() {
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel="Where the assistant lives">
       {rows.map((r, i) => {
-        const on = (r.id ?? null) === (home?.hostId ?? null);
-        const st = r.id ? statuses[r.id] : null;
+        const on = r.id === (home?.id ?? null);
         // Only the chosen one says how it's doing; the ✓ says which.
-        const sub = r.id && on ? (at && at.hostId === r.id ? "Answering" : (st?.why ?? "Starting")) : null;
+        const line = r.id && on ? homeLine({ name: r.label, up: up(r.id), thread: at?.hostId === r.id ? at.agent : null, status: statuses[r.id] }) : null;
         return (
           <View key={r.id ?? "off"}>
             {i > 0 && <IconLine />}
@@ -42,11 +45,12 @@ export function AssistantSetting() {
               icon={r.id ? "machine" : "bubble"}
               tint={r.id ? (on ? TINT.blue : TINT.grey) : TINT.grey}
               label={r.label}
-              sub={sub}
+              sub={line?.text}
+              bad={line?.bad}
               checked={on}
               disabled={busy}
               onPress={() => void pick(r.id)}
-              a11y={`${r.label}${sub ? `. ${sub}` : ""}`}
+              a11y={`${r.label}${line ? `. ${line.text}` : ""}`}
               right={<Text style={[styles.check, !on && { opacity: 0 }]}>✓</Text>}
             />
           </View>
