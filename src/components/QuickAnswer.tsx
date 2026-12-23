@@ -4,12 +4,14 @@ import { deliverPrompt } from "../nebula/actions";
 import { AskDetail } from "./AskDetail";
 import { ChoiceText } from "./AskStrip";
 import { flash, getState, useAppState } from "../nebula/store";
-import { NO_REPLY, onEnter, putBack, replyStale, typedOn, UNTOLD, type KeptReply } from "../nebula/keptReply";
+import { NO_REPLY, onEnter, putBack, replyStale, shownFor, typedOn, UNTOLD, type KeptReply } from "../nebula/keptReply";
 import { askKey } from "../nebula/question";
 import type { Agent } from "../nebula/types";
 import { useKept } from "./useKept";
 
 const POLL_MS = 1_500;
+/** While a new question is still to be drawn. */
+const SOON_MS = 350;
 
 /** Answer a waiting agent without opening its terminal: its numbered
  *  choices as buttons when it's showing some (a permission prompt), else
@@ -40,7 +42,7 @@ export function QuickAnswer({
 }) {
   // undefined while the first read is out; null when there's no live
   // terminal to read.
-  const [read, setRead] = useState<{ lines: string[] | null; at: number } | undefined>(undefined);
+  const [read, setRead] = useState<{ lines: string[] | null; on: number | null } | undefined>(undefined);
   const screen = read?.lines;
   // Half written, it waits for you: the card can go, or change, under it.
   const [reply, setReply] = useKept<KeptReply>(`quick.reply.${agent.id}`, NO_REPLY);
@@ -48,23 +50,31 @@ export function QuickAnswer({
   // still has the thread as it was.
   const asking = (useAppState().agents[agent.id] ?? agent).status_changed_at;
   const askingNow = () => (getState().agents[agent.id] ?? agent).status_changed_at;
-  // The one on show: behind `asking` until its screen has been read again,
-  // and words begun meanwhile were begun for what you could see.
-  const shown = read?.at ?? asking;
+  // The one on show: behind `asking` until the terminal has drawn it, and
+  // words begun meanwhile were begun for what you could see.
+  const shown = read ? read.on : asking;
   const old = replyStale(reply, asking);
   const told = useRef(UNTOLD);
   const [busy, setBusy] = useState(false);
+
+  const makeOld = () => {
+    told.current = UNTOLD;
+    setReply((r) => (r.text && r.on !== null ? { ...r, on: null } : r));
+  };
 
   useEffect(() => {
     let live = true;
     let t: ReturnType<typeof setTimeout>;
     // Each read waits for the last: a slow daemon mustn't pile them up.
     const look = async () => {
-      const at = askingNow();
+      const question = shownFor(`${agent.id}:${compact}`);
+      const began = Date.now();
+      question.asks(askingNow(), began);
       const lines = document.hidden ? undefined : await readScreen(agent, undefined, { unwrap: compact }).catch(() => null);
       if (!live) return;
-      if (lines !== undefined) setRead({ lines, at });
-      t = setTimeout(look, every);
+      if (lines && question.saw(lines, began)) makeOld();
+      if (lines !== undefined) setRead({ lines, on: question.on });
+      t = setTimeout(look, lines && question.pending ? SOON_MS : every);
     };
     void look();
     return () => {
@@ -112,20 +122,14 @@ export function QuickAnswer({
     try {
       // A menu may have come up since its screen was last read, and Return
       // would pick its highlighted row unseen.
-      const reads = () => readScreen(agent, undefined, { unwrap: compact }).catch(() => null);
-      const now = await reads();
+      const now = await readScreen(agent, undefined, { unwrap: compact }).catch(() => null);
       if (now && (findQuestion(now) || looksLikePicker(now))) {
-        setRead({ lines: now, at: asking });
+        setRead({ lines: now, on: shown });
         mine = { text, on: null };
         throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
       }
       if (askingNow() !== asking) {
-        const at = askingNow();
-        const lines = await reads();
-        if (lines) {
-          setRead({ lines, at });
-          told.current = { at: Date.now(), on: at };
-        }
+        told.current = { at: Date.now(), on: shown };
         throw new Error(`${agent.name} moved on before your reply went. Read what it says now, then send again.`);
       }
       onReply?.(true);
@@ -151,9 +155,7 @@ export function QuickAnswer({
   // another question, even where the thread never stopped waiting between.
   const menu = !!screen && (!!q || looksLikePicker(screen));
   useEffect(() => {
-    if (!menu) return;
-    told.current = UNTOLD;
-    setReply((r) => (r.text && r.on !== null ? { ...r, on: null } : r));
+    if (menu) makeOld();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menu]);
 
