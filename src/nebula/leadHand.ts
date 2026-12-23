@@ -62,6 +62,13 @@ export function stamp(o: Record<string, unknown>, was: Stamps | undefined, now: 
   }
   return out;
 }
+/** Stamps from before `keys` were told at all: each as it is now, with no
+ *  time, so being told for the first time isn't taken for a change just made. */
+export function untimed(was: Stamps, o: Record<string, unknown>, keys: readonly string[]): Stamps {
+  const out = { ...was };
+  for (const k of keys) if (!out[k]) out[k] = { json: o[k] === undefined ? "" : JSON.stringify(o[k]), at: 0 };
+  return out;
+}
 export const times = (s: Stamps): Record<string, number> => Object.fromEntries(Object.entries(s).map(([k, x]) => [k, x.at]));
 
 /** How far a value lets a lead go, for those that limit it: of two with no

@@ -121,7 +121,20 @@ test("a server switched off halfway through a check says it still has one under 
   assert.equal(serve.beat.left, 1);
 });
 
-test("a turn the open app found nothing to check in (it's waiting on you) isn't checked by the server either", async () => {
+test("an app with no checks for the project on its own card leaves the turn to the copies that have them", async () => {
+  const { pc, mac, hand } = await both();
+  const dev = await start({ beside: mac, review: true, machine: pc.as('dev'), worktrees: FIX, agents: fixer(), state: { prefs: { reviewOn: true } } });
+  hand.dies();
+  const at = Date.now();
+  dev.put('a1', { status: 'finished', status_changed_at: at });
+  await dev.later(11_000);
+  assert.equal(pc.record(), undefined);
+  mac.put('a1', { status: 'finished', status_changed_at: at });
+  await looks(mac);
+  assert.deepEqual([pc.checks, state(mac)], [['mac: npm test'], 'passed']);
+});
+
+test("a turn the open app found waiting on you isn't checked by the server either", async () => {
   const { pc, mac, hand } = await both();
   mac.m.setState({ limits: { a1: { message: 'limit reached', since: 1, seenAt: 1 } } });
   await ends(hand, mac);
@@ -155,6 +168,24 @@ test('a server that dies after finding a fail and before telling the thread: the
   await mac.later(16_000);
   await mac.later(5_000);
   assert.deepEqual([pc.reviews, count(typed(hand, mac), FIXING)], [['pc: the default'], 1]);
+  assert.deepEqual([pc.record().rec.fails, pc.record().unsent, pc.record().doing], [1, undefined, undefined]);
+});
+
+test('a server that dies after finding a fail, and the checkout changes before an app takes over: checked afresh, and the fail nobody heard of is not counted', async () => {
+  const { pc, mac, hand } = await both();
+  pc.reply = FAIL;
+  pc.onUnsent = () => hand.dies();
+  const at = Date.now();
+  hand.put('a1', { status: 'finished', status_changed_at: at });
+  await hand.later(31_000);
+  pc.onUnsent = null;
+  pc.state = 'h1|fix|02| M cart.ts';
+  mac.put('a1', { status: 'finished', status_changed_at: at });
+  await mac.later(11_000);
+  await mac.later(61_000);
+  await mac.later(16_000);
+  await mac.later(5_000);
+  assert.deepEqual([pc.reviews, count(typed(hand, mac), FIXING)], [['pc: the default', 'mac: the default'], 1]);
   assert.deepEqual([pc.record().rec.fails, pc.record().unsent, pc.record().doing], [1, undefined, undefined]);
 });
 
@@ -275,7 +306,7 @@ test('a fail goes back to the thread once, and its next fail is the second which
   await looks(hand);
   mac.put('a1', { status: 'finished', status_changed_at: at });
   await looks(mac);
-  assert.deepEqual(pc.reviews, ['pc: the default']);
+  assert.deepEqual([pc.reviews, pc.record().unsent], [['pc: the default'], undefined]);
   assert.equal(count(typed(hand, mac), FIXING), 1);
   assert.deepEqual([mac.m.loadReviews().a1.state, mac.m.loadReviews().a1.fails], ['failed', 1]);
   // Its fix changes the checkout and fails again, with the server gone.

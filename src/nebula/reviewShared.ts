@@ -79,9 +79,8 @@ export function settleClaim(r: SharedReview, copy: string, rec?: ReviewRecord): 
 /** How long after a turn's end a look at it is taken (reviewRunner.ts SETTLE). */
 const LOOK_MS = 10_000;
 
-/** A turn an app looked at and found nothing to check in (it ended on a
- *  question, say, which only an app's triage tells): settled, so no other
- *  copy checks it. Null when it's settled already or a copy is at it. */
+/** A turn an app found waiting on you (it ended on a question, which only an
+ *  app's triage tells): settled, so no other copy checks it. Null when it's settled already or a copy is at it. */
 export function passTurn(r: SharedReview, turn: number, now: number): SharedReview | null {
   if (turnSettled(r, turn) || claimLive(r, now)) return null;
   const { doing: _gone, ...rest } = r;

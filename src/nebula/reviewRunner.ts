@@ -37,7 +37,7 @@ import {
   setChecking,
   type ReviewRecord,
 } from "./review";
-import { claimReview, machineNow, onReviewFree, passReview, readShared, reviewState, runChecks, runReviewer, settleReview, shareReview, syncReviews } from "./reviewBook";
+import { claimReview, machineNow, onReviewFree, passReview, readShared, reviewState, runChecks, runReviewer, settleReview, shareReview, syncReviews, toldReview } from "./reviewBook";
 import { getState, projectOfWorktree, subscribe } from "./store";
 import type { Transcript } from "./transcript";
 import { loadTriage } from "./triage";
@@ -149,8 +149,9 @@ async function review(agentId: string) {
   const careful = care.level === "careful";
   const turn = ends.get(a.id) ?? a.status_changed_at;
   if (!needsReview({ changed, label, checks, off, key, rec, fresh, lead, careful: carefulChecked(care, off) })) {
-    // An app's no is every copy's: its machine's server knows less (no triage).
-    if (!hand && changed) await passReview(a.id, turn);
+    // A turn that waits on you is nobody's to check: said for its machine's
+    // server, which has no triage to tell. Any other no is this copy's own.
+    if (!hand && changed && label === "decision") await passReview(a.id, turn);
     return;
   }
   const claimed = await claimReview(a.id, turn);
@@ -167,16 +168,20 @@ async function review(agentId: string) {
     // Words of yours that came to wait for it in an app meanwhile go first.
     const yours = await hand?.refresh().then(() => hand.holds(a.id));
     if (yours?.has("draft") || yours?.has("queued")) throw new Error("a message of yours waits for the thread");
-    return enqueue(getState().agents[a.id] ?? a, text, { stay: true });
+    const how = await enqueue(getState().agents[a.id] ?? a, text, { stay: true });
+    await toldReview(a.id);
+    return how;
   };
+  // The copy before this one found it failing and went before it could say so.
+  const untold = claimed.unsent && rec?.state === "failed" && !!rec.sent;
   try {
-    // The copy before this one found it failing and went before it could
-    // say so: said now, and not counted as failing again.
-    if (claimed.unsent && rec?.state === "failed" && rec.sent && keysMatch(rec.key, key)) return void (await send(rec.sent).catch(() => null));
+    // Unchanged since: said now, and not counted as failing again.
+    if (untold && keysMatch(rec.key, key)) return void (await send(rec.sent!).catch((e) => save({ ...rec, error: `Couldn't send the failures back: ${errText(e)}` })));
     await reviewPass({
       on: true,
-      prev: rec,
-      fails: failsSoFar(rec, fresh),
+      // Changed since: checked afresh, and that fail the thread never heard of isn't counted.
+      prev: untold ? undefined : rec,
+      fails: untold ? 0 : failsSoFar(rec, fresh),
       key,
       checks,
       context: async () => {

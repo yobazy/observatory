@@ -46,7 +46,7 @@ test("what a copy found doesn't count once the thread was taken from it", () => 
   assert.equal(settleClaim({ rec }, 'pc'), null);
 });
 
-test("a turn an app found nothing to check in is settled for every copy, and the next one isn't", () => {
+test("a turn an app found waiting on you is settled for every copy, and the next one isn't", () => {
   const passed = passTurn({ rec }, T, T + 12_000);
   assert.deepEqual(passed, { rec, settled: T + 10_000 });
   assert.equal(claimTurn(passed, 'pc', T, T + 30_000), null);

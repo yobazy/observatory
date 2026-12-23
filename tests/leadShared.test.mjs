@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canTakeOver, claimLater, claimLaunch, EMPTY_SHARED, laterDone, laterDue, merge, parseShared, QUEUED_MS, takeOver, taskAt } from '../src/nebula/leadShared.ts';
-import { handWords, leadsFrom, limitsFrom, mayAct, noteLeads, prefsFrom, wordsWaiting } from '../src/nebula/leadHand.ts';
+import { handWords, leadsFrom, limitsFrom, mayAct, noteLeads, prefsFrom, stamp, times, untimed, wordsWaiting } from '../src/nebula/leadHand.ts';
 
 const NOW = 1_800_000_000_000;
 const task = (over = {}) => ({ leadId: 'L', projectId: 'p', batchId: 'b', taskId: 't', branch: 'fix', at: NOW, mod: NOW, host: 'mac', ...over });
@@ -172,4 +172,21 @@ test("which telling of the desk's rules a lead has had is shared: the latest of 
   assert.equal('rulesAt' in merge(told(), told(), 0), false);
   assert.equal(parseShared({ rules: ['L'], rulesAt: 2 }).rulesAt, 2);
   assert.equal('rulesAt' in parseShared({ rules: ['L'], rulesAt: 'x' }), false);
+});
+
+test("an app updated to tell of the check before done doesn't pass its setting off as just changed, and of two with no time the off one counts", () => {
+  // What it kept from before: budgets only.
+  const was = stamp({ dailyBudget: 5 }, undefined, 100);
+  const mine = { dailyBudget: 5, reviewOn: false, reviewCommand: '' };
+  const kept = stamp(mine, untimed(was, mine, ['reviewOn', 'reviewCommand', 'careLevels']), 2000);
+  assert.deepEqual(times(kept), { dailyBudget: 0, reviewOn: 0, reviewCommand: 0, careLevels: 0 });
+  // Without that, its first word would be the newest there is.
+  assert.equal(times(stamp(mine, was, 2000)).reviewOn, 2000);
+  const main = { client: 'main', at: 1000, leads: [], prefs: { reviewOn: true, reviewCommand: 'codex exec' }, prefsAt: { reviewOn: 0, reviewCommand: 0 } };
+  const other = { client: 'other', at: 2000, leads: [], prefs: mine, prefsAt: times(kept) };
+  assert.equal(prefsFrom([main, other]).reviewOn, false);
+  // Changed after that, it has its time, and wins.
+  const on = stamp({ ...mine, reviewOn: true }, kept, 3000);
+  assert.equal(times(on).reviewOn, 3000);
+  assert.equal(prefsFrom([{ ...main, prefs: { reviewOn: false }, prefsAt: { reviewOn: 0 } }, { ...other, at: 3000, prefs: { ...mine, reviewOn: true }, prefsAt: times(on) }]).reviewOn, true);
 });

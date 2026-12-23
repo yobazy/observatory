@@ -139,6 +139,10 @@ export async function shareReview(agent: string, rec: ReviewRecord, unsent: bool
   );
 }
 
+/** The follow-up went: nobody sends it again. */
+export const toldReview = (agent: string): Promise<unknown> =>
+  isPreview() ? Promise.resolve() : update(agent, (r) => (r.doing?.copy === ME && r.unsent ? without(r) : null)).catch(() => {});
+
 const without = ({ unsent: _was, ...r }: SharedReview): SharedReview => r;
 
 /** This copy is done with the thread. */

@@ -545,12 +545,14 @@ its leads' projects.
   this runs nothing there.
 - **By your settings.** An app says whether Check before done is on and which Review command you set;
   the project's checks, its switch and its care level come from its card. The serve by itself goes by
-  what the apps last told it, so it checks only in projects it has a lead's card for, and starts
-  nothing while its switch in Settings › Machines is off (a check under way is finished first).
+  what the apps last told it (and by its own machine's settings file for what no app has said, such
+  as an app from before this), so it checks only in projects it has a card for: its leads', and one
+  whose lead is gone while tasks still wait to start. It starts nothing while its switch in
+  Settings › Machines is off (a check under way is finished first).
 - **An open app goes first.** The serve's own rules wait 20 s longer after a turn ends (80 s where
   the app triages first), since an app knows more: it drafts checks for a card that has none, and its
-  triage pass tells a turn that ended on a question. A turn an app looked at and found nothing to
-  check in is settled for every copy. An app busy with another thread's check for longer than that
+  triage pass tells a turn that ended on a question. A turn an app found waiting on you is settled
+  for every copy. An app busy with another thread's check for longer than that
   wait is overtaken, and with no app open a turn that ended on a question is checked.
 - **What the serve runs by itself** are the checks on the card as an app saved them. An app may have
   drafted those from the repo's `CLAUDE.md` or `package.json` when the project was added, so read a
