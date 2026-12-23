@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { codexOptions } from '../src/nebula/modelCatalog.ts';
-import { isPicked, launchFor, pickModel, startMenu, startWords } from '../src/nebula/startModel.ts';
+import { isPicked, launchFor, menuBelow, pickModel, startMenu, startWords } from '../src/nebula/startModel.ts';
 
 const settings = { claude_model: 'claude-opus-5-5', claude_effort: 'high', codex_effort: 'default' };
 
@@ -66,4 +66,12 @@ test('picking a model keeps the effort, or takes the nearest one under it the mo
   assert.deepEqual(pickModel(luna, at('ultra'), { effort: 'ultra' }), { model: 'gpt-6-luna', effort: 'max' });
   assert.deepEqual(pickModel(luna, at('minimal'), {}), { model: 'gpt-6-luna', effort: 'low' }, 'from Settings, and under them all');
   assert.deepEqual(pickModel(luna, at(null), {}), { model: 'gpt-6-luna' });
+});
+
+test('the menu opens where it has room: upward from the pet’s box at the bottom of the window', () => {
+  assert.equal(menuBelow({ top: 775, bottom: 799 }, 900), false);
+  assert.equal(menuBelow({ top: 400, bottom: 424 }, 900), true);
+  // A short window: whichever side has more.
+  assert.equal(menuBelow({ top: 100, bottom: 124 }, 400), true);
+  assert.equal(menuBelow({ top: 250, bottom: 274 }, 400), false);
 });
