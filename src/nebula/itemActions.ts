@@ -1,8 +1,10 @@
 // What's done to a piece of work's one row is done to all of it (S161):
 // archiving it puts the builder and its reviews away together, with one Undo.
 // A review opened by itself is archived by itself.
-import { request } from "./client";
+import { isPreview, request } from "./client";
 import { itemOf } from "./itemsNow";
+import { mainOnly } from "./mainOnly";
+import { OWN_THREAD } from "./ownThread";
 import { afterClosing } from "./recentThreads";
 import { flash, getState, setState } from "./store";
 import type { Agent } from "./types";
@@ -35,8 +37,10 @@ const openId = () => {
 };
 
 /** On to the next row, once the open thread was put away: never another
- *  thread of the work that just went, and the thread that row opens. */
+ *  thread of the work that just went, and the thread that row opens. A
+ *  thread's own window has no next: it closes. */
 export function moveOn() {
+  if (OWN_THREAD) return;
   const s = getState();
   const open = openId();
   const gone = open && s.agents[open] ? itemOf(s, { ...s.agents[open], archived: true }).threads.map((t) => t.id) : [];
@@ -45,12 +49,24 @@ export function moveOn() {
   setState(to ? { ...next, selectedSession: { Agent: itemOf(s, to).opens.id } } : next);
 }
 
+/** Archived from its own window, which closes with it: the main one does it,
+ *  so Undo is there after, and it moves on only if it has the thread open. */
+const archiveFromWindow = mainOnly(
+  "archive",
+  (id: string, verb: string) => {
+    const a = getState().agents[id];
+    if (a) void archiveItem(a, verb, true);
+  },
+  true,
+);
+
 /** Archive what `agent`'s row stands for, and offer Undo; asks first when a
  *  review in it is at work or wants you (busyIn), unless `anyway`. `verb` is what the
  *  notice says was done. */
 export async function archiveItem(agent: Agent, verb = "Archived", anyway = false): Promise<void> {
   const busy = anyway ? null : busyIn(agent);
   if (busy) return flash(`${agent.name} stays: ${busy}`, 8000, { label: "Archive anyway", run: () => void archiveItem(getState().agents[agent.id] ?? agent, verb, true) });
+  if (OWN_THREAD && !isPreview()) return archiveFromWindow(agent.id, verb);
   const all = wholeOf(agent);
   const open = openId();
   const failed = (await Promise.allSettled(all.map((t) => request("ArchiveAgent", { id: t.id })))).find((r) => r.status === "rejected");

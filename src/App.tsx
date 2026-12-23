@@ -45,8 +45,7 @@ import { InboxView } from "./components/Inbox";
 import { SettingsView } from "./components/Settings";
 import { useUsagePolling } from "./nebula/usage";
 import { useAutomationsPolling } from "./nebula/automationsLoad";
-import { savePrefs, useTheme } from "./nebula/theme";
-import { termFont, zoomed } from "./nebula/termfont";
+import { useTheme } from "./nebula/theme";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
 import { useStallWatch } from "./nebula/stallWatch";
@@ -101,7 +100,7 @@ import { previousThread } from "./nebula/recentThreads";
 import { HoverCard } from "./components/FileHoverCard";
 import { PreviewHost, usePreviewSlot } from "./components/PreviewHost";
 import { NARROW_BELOW } from "./components/Canvas";
-import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock, useOpenThreads } from "./appHooks";
+import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock, useOpenThreads, textSizeKey } from "./appHooks";
 import { FindInFiles, QuickOpen } from "./components/QuickOpen";
 import { InspectorHost, useInspectorBeside } from "./components/Inspector";
 import { toggleInspector, toggleInspectorTab } from "./nebula/inspectorStore";
@@ -427,13 +426,8 @@ export default function App() {
       } else if (e.key === "o") {
         e.preventDefault();
         openAddProject();
-      } else if (e.key === "=" || e.key === "+" || e.key === "-" || (e.key === "0" && !e.shiftKey)) {
-        // Terminal text size; the rest of the app keeps its size.
+      } else if (textSizeKey(e)) {
         e.preventDefault();
-        const prefs = getState().prefs;
-        const size = zoomed(prefs, e.key === "0" ? 0 : e.key === "-" ? -1 : 1);
-        if (size !== termFont(prefs).size) void savePrefs({ ...prefs, terminalFontSize: size });
-        flash(`Terminal text ${size} pt`, 1200);
       } else if (e.code === "KeyA" && e.shiftKey && !e.altKey) {
         const sel = getState().selectedSession;
         const agent = sel && "Agent" in sel ? getState().agents[sel.Agent] : undefined;

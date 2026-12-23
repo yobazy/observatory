@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 
-const w = (globalThis.__status = { listeners: [], shown: 0, keys: [], announced: [] });
+const w = (globalThis.__status = { listeners: [], shown: 0, keys: [], announced: [], asked: [] });
 const G = 'const w = globalThis.__status;';
 const STUBS = {
   react: 'export const useEffect = (fn) => void fn(); export const useSyncExternalStore = () => {}; export const useRef = () => ({}); export const useMemo = (f) => f(); export const useState = (v) => [v, () => {}];',
@@ -17,9 +17,11 @@ const STUBS = {
     export const emitTo = (_label, event, payload) => emit(event, payload);
     export const listen = async (event, fn) => (w.listeners.push({ event, fn }), () => {});`,
   './queue': 'export const windowClosed = () => {}, adoptQueueChange = () => {}, noteTyped = () => {}, onQueueChange = () => () => {}, onThreadTyped = () => () => {};',
-  './threadTabsStore': 'export const openTab = () => {};',
+  './threadTabsStore': `${G} export const openTab = (key) => void (w.opened = key);`,
+  // A thread that's a row by itself.
+  './itemsNow': 'export const itemOf = (_s, a) => ({ lead: a, opens: a, threads: [a], asks: [] });',
 };
-const client = (who) => `${G} export const IS_WEB = false; export const isPreview = () => false; export const statusChanged = (a, from) => void w.announced.push(['${who}', a.id, from, a.status]);`;
+const client = (who) => `${G} export const IS_WEB = false; export const isPreview = () => false; export const request = async (what, { id }) => void w.asked.push(['${who}', what, id]); export const statusChanged = (a, from) => void w.announced.push(['${who}', a.id, from, a.status]);`;
 const js = (code) => ({ url: `data:text/javascript,${encodeURIComponent(code)}`, shortCircuit: true });
 registerHooks({
   resolve(spec, ctx, next) {
@@ -39,7 +41,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 
 const load = async (who) => {
   const from = (file) => import(`../src/nebula/${file}.ts?${who}`);
-  return { store: await from('store'), holds: await from('holds'), only: await from('mainOnly'), taps: await from('taps'), windows: await from('threadWindows') };
+  return { store: await from('store'), holds: await from('holds'), only: await from('mainOnly'), taps: await from('taps'), windows: await from('threadWindows'), items: await from('itemActions') };
 };
 const main = await load('main');
 const thread = await load('thread');
@@ -161,4 +163,21 @@ test("a pc thread's window settles on the project it's listed under, whichever m
   setState({ minute: 1 });
   assert.equal(getState().selectedProject, 'mac1');
   assert.deepEqual(shown, []);
+});
+
+test("archiving a thread from its own window leaves the main one where it is, with Undo there", async () => {
+  const rows = { agents: { T1: agent(), T2: agent({ id: 'T2' }), T3: agent({ id: 'T3' }) }, worktrees: { W1: { id: 'W1', project_id: 'P1' } }, projects: { P1: { id: 'P1', name: 'shop', repo_path: '/shop' } }, machineOf: {} };
+  for (const win of [main, thread]) win.store.setState({ ...rows, selectedProject: 'P1', selectedSession: { Agent: win === main ? 'T3' : 'T1' } });
+  Object.assign(w, { asked: [], shown: 0, opened: null });
+  await thread.items.archiveItem(thread.store.getState().agents.T1);
+  await new Promise((r) => setTimeout(r));
+  assert.deepEqual(w.asked, [['main', 'ArchiveAgent', 'T1']]);
+  assert.equal(w.shown, 0);
+  assert.equal(w.opened, null);
+  assert.deepEqual(main.store.getState().selectedSession, { Agent: 'T3' });
+  assert.equal(main.store.getState().noticeAction.label, 'Undo');
+  // Done and the other ways to put it away go through this.
+  thread.items.moveOn();
+  assert.deepEqual(thread.store.getState().selectedSession, { Agent: 'T1' });
+  assert.equal(w.opened, null);
 });

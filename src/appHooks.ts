@@ -2,7 +2,9 @@
 // keeping the clock and the overlay views in step with the store.
 import { useEffect, useState } from "react";
 import { trackRecent } from "./nebula/recentThreads";
-import { getState, setState, subscribe } from "./nebula/store";
+import { flash, getState, setState, subscribe } from "./nebula/store";
+import { termFont, zoomed } from "./nebula/termfont";
+import { savePrefs } from "./nebula/theme";
 import { useTabKeys } from "./nebula/threadTabsStore";
 import { useThreadWindows } from "./nebula/threadWindows";
 
@@ -64,4 +66,16 @@ export function useLeaveUsageOnSelect() {
       }
     });
   }, []);
+}
+
+/** ⌘+, ⌘− and ⌘0: the terminal's text size; the rest of the app keeps its
+ *  size. Whether `e` was one of them. */
+export function textSizeKey(e: KeyboardEvent): boolean {
+  const by = e.key === "=" || e.key === "+" ? 1 : e.key === "-" ? -1 : e.key === "0" && !e.shiftKey ? 0 : null;
+  if (by === null) return false;
+  const { prefs } = getState();
+  const size = zoomed(prefs, by);
+  if (size !== termFont(prefs).size) void savePrefs({ ...prefs, terminalFontSize: size });
+  flash(`Terminal text ${size} pt`, 1200);
+  return true;
 }

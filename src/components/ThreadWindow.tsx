@@ -6,7 +6,7 @@
 // sends (mainShows.ts); what only it has opens there (mainOnly.ts).
 import { useEffect, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useMinuteClock } from "../appHooks";
+import { textSizeKey, useMinuteClock } from "../appHooks";
 import { isPreview, onAgentStatus, start } from "../nebula/client";
 import { useFileDrop } from "../nebula/dropfiles";
 import { refreshGit } from "../nebula/git";
@@ -126,7 +126,7 @@ export function ThreadWindow() {
       if (!e.metaKey) return;
       if (e.code === "KeyI" && e.altKey && !e.shiftKey) toggleInspector();
       else if (e.code === "KeyE" && e.shiftKey && !e.altKey) toggleInspectorTab("files");
-      else return;
+      else if (!textSizeKey(e)) return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey, true);

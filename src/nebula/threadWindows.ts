@@ -87,7 +87,7 @@ export function useThreadWindows() {
         if (a?.status_changed_at === since) promptAnswered(a);
       }),
       listen<MainAsk>("threads://ask", ({ payload }) => {
-        void invoke("show_main_window").catch(() => {});
+        if (!payload.quiet) void invoke("show_main_window").catch(() => {});
         doAsked(payload);
       }),
       // A page asked for there (a diff to review, a setting) opens here.
