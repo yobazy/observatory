@@ -42,7 +42,7 @@ export function timeOf(e: N8nExecution): number {
 }
 
 /** A workflow's row, or null while its latest finished run succeeded. */
-function failureOf(w: N8nWorkflow): PipelineFailure | null {
+export function failureOf(w: N8nWorkflow): PipelineFailure | null {
   const runs = w.executions.filter(settled);
   const latest = runs[0];
   if (!latest || !failed(latest.status)) return null;
@@ -134,4 +134,15 @@ export function toNotify(prev: N8nSnapshot | null | undefined, next: N8nSnapshot
     });
   }
   return out;
+}
+
+/** The workflows' ids with the failing ones first: the order Pipelines
+ *  opens in. */
+export const failingFirst = (all: readonly N8nWorkflow[]) => [...all.filter((w) => failureOf(w)), ...all.filter((w) => !failureOf(w))].map((w) => w.id);
+
+/** The workflows in an order set before, any new one last: a read never
+ *  moves a row, so a click lands on the one you saw. */
+export function inOrder(all: readonly N8nWorkflow[], ids: readonly string[]): N8nWorkflow[] {
+  const at = (w: N8nWorkflow) => (ids.includes(w.id) ? ids.indexOf(w.id) : ids.length);
+  return [...all].sort((a, b) => at(a) - at(b));
 }

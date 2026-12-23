@@ -3,7 +3,7 @@
 // otherwise be held inside them and cropped to the task list. Closing, the
 // backdrop fades as the dialog shrinks back a little (useExit.ts); the
 // palette, summoned by a key, only fades, and quicker.
-import { useRef, type HTMLAttributes } from "react";
+import { useEffect, useRef, useState, type HTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { useExit, type ExitSpec } from "./useExit";
 
@@ -12,7 +12,16 @@ const DIALOG: ExitSpec = {
 };
 const PALETTE: ExitSpec = { parts: [{ to: { opacity: 0 } }], ms: "key", enterMs: "key" };
 
-export function Scrim({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
+/** `returnFocus`: closed, the keys go back to what opened it, if that's still
+ *  there and nothing else has taken them. */
+export function Scrim({ className, returnFocus = false, ...rest }: HTMLAttributes<HTMLDivElement> & { returnFocus?: boolean }) {
+  const [opener] = useState(() => document.activeElement);
+  useEffect(
+    () => () => {
+      if (returnFocus) requestAnimationFrame(() => document.activeElement === document.body && opener instanceof HTMLElement && opener.focus());
+    },
+    [returnFocus, opener],
+  );
   const el = useRef<HTMLDivElement>(null);
   const palette = className?.includes("scrim-palette");
   useExit(el, palette ? "palette" : "dialog", palette ? PALETTE : DIALOG);
