@@ -508,10 +508,14 @@ export function setUnstarted(id: string, why: { key: string; error: string } | n
   tell();
 }
 
-/** What the rows show: each thread's result, or that its check couldn't be started. */
+/** What the rows show: each thread's result, or that its check couldn't be
+ *  started, unless that state has a result since (another copy checked it). */
 export function shownReviews(): ReviewRecords {
   const r = loadReviews();
-  if (shown?.records !== r || shown.unstarted !== unstarted) shown = { records: r, unstarted, all: Object.keys(unstarted).length ? { ...r, ...unstarted } : r };
+  if (shown?.records !== r || shown.unstarted !== unstarted) {
+    const still = Object.entries(unstarted).filter(([id, u]) => !r[id] || !keysMatch(r[id].key, u.key));
+    shown = { records: r, unstarted, all: still.length ? { ...r, ...Object.fromEntries(still) } : r };
+  }
   return shown.all;
 }
 let shown: { records: ReviewRecords; unstarted: typeof unstarted; all: ReviewRecords } | null = null;

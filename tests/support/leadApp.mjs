@@ -15,6 +15,7 @@ writeFileSync(
   join(dir, 'entry.ts'),
   [
     ['review', 'saveReview, loadReviews, useReviews, shownReviews'],
+    ['triageRunner', 'queueOf'],
     ['reviewRunner', 'useReviewRunner'],
     ['leadRunner', 'useLeadRunner, setLeadLevel, setLeadMaxTasks, answerLeadAsk, startProjectLead'],
     ['leadCalls', 'useLeadCallRunner, noteReply'],

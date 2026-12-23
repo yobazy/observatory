@@ -18,7 +18,7 @@ const FIXING = 'A read-only review of your changes found';
 /** The thread's machine: its checkout, its record of the check, and the two
  *  commands that run something there, with what ran and for which copy. */
 function machine() {
-  const pc = { disk: new Map(), state: 'h1|fix|01| M cart.ts', reply: PASS, checks: [], reviews: [], stuck: 0, slow: null, refused: [], onReview: null, onUnsent: null };
+  const pc = { disk: new Map(), state: 'h1|fix|01| M cart.ts', reply: PASS, checks: [], reviews: [], stuck: 0, failed: 0, slow: null, refused: [], onReview: null, onUnsent: null };
   const mine = (a) => {
     const d = pc.disk.get(a.agent)?.record?.doing;
     return !!d && d.copy === a.claim && Math.abs(Date.now() - d.at) < 60_000;
@@ -33,6 +33,7 @@ function machine() {
     if (cmd === 'read_desktop_prefs') return own;
     if (cmd === 'review_record_read') return { ...structuredClone(pc.disk.get(a.agent) ?? { rev: 0, record: null }), now: Date.now() };
     if (cmd === 'review_record_write') {
+      if (pc.failWrite === who) throw new Error(`timed out ${++pc.failed}`);
       if ((pc.disk.get(a.agent)?.rev ?? 0) !== a.rev) return false;
       pc.disk.set(a.agent, { rev: Math.max(Date.now(), a.rev + 1), record: structuredClone(a.record) });
       if (a.record.unsent) pc.onUnsent?.();
@@ -281,6 +282,9 @@ test("a check whose record can't be written on the thread's machine isn't run, a
   assert.equal(pc.checks.length, 1);
   const row = mac.m.shownReviews().a1;
   assert.equal(row.state, 'error');
+  // On its Dispatch row and in the queue.
+  assert.equal(mac.m.useReviews().records.a1.state, 'error');
+  assert.match(mac.m.queueOf(mac.m.getState()).rows.find((q) => q.id === 'a1')?.need ?? '', /Couldn't check: its record/);
   assert.match(row.error, /couldn't be written: No space left on device/);
   // Nothing is kept of it: the result is still the older pass, for the older state.
   assert.equal(state(mac), 'passed');
@@ -292,6 +296,22 @@ test("a check whose record can't be written on the thread's machine isn't run, a
   await looks(mac);
   assert.equal(pc.checks.length, 2);
   assert.equal(mac.m.shownReviews().a1.state, 'passed');
+});
+
+test("a check the app couldn't start, which the thread's machine's server then ran, shows what the server found", async () => {
+  const pc = machine();
+  const { mac, hand } = await both({ pc });
+  await ends(hand, mac);
+  // The app's one try at noting it times out.
+  pc.failWrite = 'mac';
+  await mac.later(31_000);
+  pc.failWrite = null;
+  await looks(hand);
+  await looks(hand);
+  await looks(mac);
+  // The app tried once and couldn't; the server, which saw the turn end too, did.
+  assert.deepEqual([pc.failed, pc.checks], [1, ['pc: npm test']]);
+  assert.deepEqual([state(mac), mac.m.shownReviews().a1.state], ['passed', 'passed']);
 });
 
 test('the server runs only the checks saved on the card: none are drafted from the checkout with nobody there', async () => {
