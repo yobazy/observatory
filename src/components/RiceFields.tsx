@@ -44,7 +44,7 @@ export function FieldChips({
       <span className="rice-field-name" title={FIELD_ASKS[field]}>
         {FIELD_LABEL[field]}
       </span>
-      {SCALES[field].map((s, n) => {
+      {SCALES[field].map((s) => {
         const on = s.value === value;
         const tip = `${FIELD_LABEL[field]} ${s.chip}: ${s.words}. ${FIELD_ASKS[field]}${on && soft ? ` (${softWhy ?? "suggested"}; click to keep it)` : on ? " (click to clear)" : ""}`;
         return (
@@ -54,10 +54,15 @@ export function FieldChips({
             role="radio"
             aria-checked={on}
             className={`rice-chip${on ? " is-on" : ""}${on && soft ? " is-soft" : ""}`}
-            title={keyHint ? `${tip} · ${n + 1}` : tip}
+            title={tip}
             onClick={() => onPick(on && !soft ? undefined : s.value)}
           >
             {s.chip}
+            {keyHint && s.key !== s.chip && (
+              <kbd className="rice-key" aria-hidden>
+                {s.key}
+              </kbd>
+            )}
           </button>
         );
       })}
