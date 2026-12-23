@@ -25,7 +25,7 @@ mod devices;
 mod files;
 mod folders;
 pub(crate) mod held;
-mod held_watch;
+pub(crate) mod held_watch;
 mod icon;
 pub(crate) mod leads;
 pub mod machines;

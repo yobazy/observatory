@@ -12,6 +12,7 @@ use super::rules::{self, Verdict, CONTINUE_TEXT};
 use super::{global, screen, Health};
 use crate::daemon::{self, DaemonState, Sink};
 use crate::limits::{self, full};
+use crate::serve::held_watch::keys;
 use nebula_core::{Agent, ClientRequest, Entity, EntityId, ServerEvent, SessionRef};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -169,17 +170,19 @@ impl Watcher {
         got.ok()?.ok()?
     }
 
-    /// Type `text` and then Enter, a moment apart, as the apps' replies do.
-    async fn type_line(&self, id: &str, text: &str) -> Result<(), String> {
+    /// Type `text` and then Enter, a moment apart, as the apps' replies do:
+    /// pasted into Codex, which takes an Enter right after fast keys for part
+    /// of a paste and doesn't send.
+    async fn type_line(&self, id: &str, kind: &str, text: &str) -> Result<(), String> {
         let session = SessionRef::Agent(nebula_core::AgentId(id.to_string()));
-        daemon::input_to(&self.state, session.clone(), text.to_string()).await?;
+        daemon::input_to(&self.state, session.clone(), keys(kind, text)).await?;
         tokio::time::sleep(Duration::from_millis(150)).await;
         daemon::input_to(&self.state, session, "\r".into()).await
     }
 
     /// "Continue…", waking a thread nebula put to sleep first: it stopped
     /// at a limit, often hours ago, and you asked for it to go on.
-    async fn continue_thread(&self, id: &str) -> Result<(), String> {
+    async fn continue_thread(&self, id: &str, kind: &str) -> Result<(), String> {
         let session = SessionRef::Agent(nebula_core::AgentId(id.to_string()));
         let woke = !self.alive(id);
         if woke {
@@ -203,7 +206,7 @@ impl Watcher {
             }
             tokio::time::sleep(Duration::from_millis(2_500)).await;
         }
-        let typed = self.type_line(id, CONTINUE_TEXT).await;
+        let typed = self.type_line(id, kind, CONTINUE_TEXT).await;
         if woke {
             let detach = ClientRequest::Detach { session };
             let _ = daemon::send_to(
@@ -293,7 +296,7 @@ impl Watcher {
                 };
             }
             if verdict == Verdict::Send {
-                match self.type_line(&t.id, "/compact").await {
+                match self.type_line(&t.id, &t.kind, "/compact").await {
                     Ok(()) => {
                         println!("session health: compacting {} while idle", t.name);
                         plan::compacted(&mut store, &t.id, &self.scans[&t.id], now);
@@ -325,7 +328,7 @@ impl Watcher {
                 self.look(&t.kind, now);
             }
             let record = match (send, record) {
-                (true, sent) => match self.continue_thread(&t.id).await {
+                (true, sent) => match self.continue_thread(&t.id, &t.kind).await {
                     Ok(()) => {
                         println!("session health: continued {} after its usage limit", t.name);
                         sent
