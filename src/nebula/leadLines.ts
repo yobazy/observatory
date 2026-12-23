@@ -80,8 +80,10 @@ function each(line: string): string[] {
   const m = line.match(SEVERAL);
   const items = m?.[2].split(/,\s*/) ?? [];
   if (!m || items.length < 2 || !items.every((x) => ONE[m[1] as keyof typeof ONE].test(x))) return [line];
-  // More of the list after the reason ("MERGE #1, #2: ok, #3: ok"): not one list.
-  if (m[3].split(/[,;.] ?| and /).some((x, i) => i > 0 && /^\S+: /.test(x) && TARGET[m[1] as keyof typeof TARGET](x.slice(0, x.indexOf(":"))))) return [line];
+  // More of the list after the reason, however it's joined on ("MERGE #1,
+  // #2: ok, and #3: ok"): not one list, and none of it is carried out.
+  const is = TARGET[m[1] as keyof typeof TARGET];
+  if ([...m[3].matchAll(/(\S+): /g)].some((t) => t.index > 0 && is(t[1].replace(/^[("'`[]+/, "")))) return [line];
   // Named twice, done once: #7 and #07 are one PR.
   const once = new Map(items.map((x) => [x.replace(/^#0+(?=\d)/, "#"), x]));
   const lines = [...once.values()].map((x) => `${m[1]} ${x}: ${m[3]}`);
