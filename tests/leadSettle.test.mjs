@@ -70,6 +70,16 @@ test('good news held by a copy of the app that then quits wakes the lead from th
   assert.equal(count(typed(one, two), P), 1);
 });
 
+test('good news that waits is in the traffic log once, from its thread, as what breaks is', async () => {
+  const app = await start({ storage: started(), worktrees: FIX, agents: thread('a1'), prs: pr('open', 'pending') });
+  await app.rests();
+  app.m.setState({ prs: pr('open', 'passing') });
+  await until(() => app.record().held.includes(PASSED));
+  for (let i = 0; i < 8; i++) await app.later(20_000);
+  await until(() => typed(app).includes('CI passed #12'));
+  assert.deepEqual(app.went('traffic_write').map((a) => [a.from, a.to, a.kind, a.text]), [['a1', 'L', 'update', PASSED]]);
+});
+
 test("good news noticed while the lead's machine was out of reach wakes the lead once it's back", async () => {
   const app = await start({ storage: started(), worktrees: FIX, agents: thread('a1'), prs: pr('open', 'pending') });
   await app.rests();

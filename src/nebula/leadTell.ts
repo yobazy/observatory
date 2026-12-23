@@ -16,7 +16,8 @@ import { keepUntold, untoldFrom } from "./leadSnapshot";
 import { oncePerPr, wakes, type Minding } from "./leadWake";
 import { editQueued, enqueue } from "./queue";
 import { flash, getState, type State } from "./store";
-import { deliverLogged } from "./traffic";
+import { rulesOwed } from "./leadDeskStore";
+import { deliverLogged, writeTraffic } from "./traffic";
 import type { Agent } from "./types";
 
 /** How long after a nudge a lead still waits to hear from the thread. */
@@ -168,6 +169,9 @@ async function sendNow(leadId: string, all: LeadEvent[], elsewhere: boolean): Pr
   const waits = going.length > 0 && going.every((i) => i.soft);
   // Held with a wake of their own, kept in the lead's record beside them.
   await holdLines(leadId, mine.filter((i) => waits || !i.now).map((i) => i.line), waits ? going.map((i) => i.line) : []);
+  // Good news goes at the end of its wait, or sooner with something else, from
+  // whichever copy has the lead then: it's in the traffic log (S39) from here, once.
+  if (waits) await Promise.all(going.map((i) => writeTraffic({ from: i.from, to: leadId, kind: "update", text: i.line })));
   if (!going.length || waits) return true;
   try {
     return await withHeldLines(leadId, async (first) => {
@@ -199,8 +203,10 @@ function wakeForHeld(leadId: string) {
     // Out of reach: not a failure to flash, it's tried again.
     if (!(await refreshRecord(leadId))) return;
     if (!isMine(leadId) || !wakeDue(recordOf(leadId), machineNow(leadId))) return;
+    // The desk's rules it's owed go along, and are no reason to wake it alone.
+    const owed = rulesOwed(leadId).length;
     await withHeldLines(leadId, async (first) => {
-      if (!running(leadId) || !first.length) return false;
+      if (!running(leadId) || first.length <= owed) return false;
       await deliver(first, leadQueue(leadId, lead));
       return true;
     });

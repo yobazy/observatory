@@ -273,3 +273,16 @@ test('a clock put back or forward runs nothing twice and loses nothing', async (
   await pc.later(GONE);
   assert.deepEqual(gh.asked, [12, 13, 14]);
 });
+
+test("the server takes a lead as told the desk's rules in the telling the app gave it, so what changed since is still owed", async () => {
+  for (const rules of [1, 2]) {
+    const mac = await start({ serve: pcServe(), worktrees: FIX, agents: fixer(), storage: new Map([['observatory.leadDesk', JSON.stringify({ L: { told: true, rules } })]]) });
+    const pc = await start({ beside: mac, hand: true, storage: new Map(), worktrees: FIX, agents: fixer() });
+    await mac.later(11_000);
+    await pc.later(11_000);
+    await until(() => pc.m.deskRecord('L').told);
+    assert.equal(pc.m.deskRecord('L').rules, rules);
+    mac.dies();
+    pc.dies();
+  }
+});
