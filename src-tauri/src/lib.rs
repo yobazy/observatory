@@ -23,6 +23,7 @@ mod decisions_away;
 mod dock;
 mod drafting;
 mod editor;
+mod file_watch;
 mod files;
 mod gh;
 mod git;
@@ -82,6 +83,7 @@ mod step_output;
 mod sync;
 mod team;
 mod thread_edits;
+mod thread_window;
 mod title;
 mod traffic;
 mod transcript;
@@ -100,28 +102,15 @@ fn show_main_window(app: tauri::AppHandle) {
     tray::show_main(&app);
 }
 
-/// The main window, made here rather than by tauri.conf.json (which has it
-/// `create: false`) so a page asking for a new window, a `target=_blank`
-/// link or `window.open`, gets the browser instead of a bare window of the app,
-/// and so does a link that would take this one off the app.
-fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
-    let config = app
-        .config()
-        .app
-        .windows
-        .iter()
-        .find(|w| w.label == "main")
-        .expect("tauri.conf.json has the main window")
-        .clone();
+/// A window of the app's that links don't take over: one the page didn't
+/// catch, or one asking for a window of its own, goes to the browser.
+pub(crate) fn links_outside<'a>(
+    app: &tauri::AppHandle,
+    builder: tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle>,
+) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle> {
     let handle = app.clone();
     let opener = app.clone();
-    let mut builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
-    // Where it was left, on every launch (window_place.rs).
-    let open = window_place::at_launch(app);
-    if let Some(open) = &open {
-        builder = window_place::build(builder, open);
-    }
-    let window = builder
+    builder
         // A link the page didn't catch would take the whole window to the
         // web, with nothing to come back by: the browser gets it instead.
         .on_navigation(move |to| {
@@ -139,7 +128,28 @@ fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
             }
             tauri::webview::NewWindowResponse::Deny
         })
-        .build()?;
+}
+
+/// The main window, made here rather than by tauri.conf.json (which has it
+/// `create: false`) so a page asking for a new window, a `target=_blank`
+/// link or `window.open`, gets the browser instead of a bare window of the app,
+/// and so does a link that would take this one off the app.
+fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .expect("tauri.conf.json has the main window")
+        .clone();
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
+    // Where it was left, on every launch (window_place.rs).
+    let open = window_place::at_launch(app);
+    if let Some(open) = &open {
+        builder = window_place::build(builder, open);
+    }
+    let window = links_outside(app, builder).build()?;
     if let Some(open) = &open {
         window_place::finish(window.as_ref().window(), open);
     }
@@ -211,6 +221,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 board::window_gone(tauri::Manager::app_handle(window), window.label());
+                thread_window::window_gone(tauri::Manager::app_handle(window), window.label());
             }
             // Quick entry hides when you click into another app (S99).
             if quick_entry::hides_on(window.label(), event) {
@@ -252,7 +263,7 @@ pub fn run() {
             Ok(())
         })
         .manage(window_place::Keeper::default())
-        .manage(daemon::DaemonState::default())
+        .manage(daemon::Links::default())
         .manage(usage::UsageState::default())
         .manage(limits::LimitsState::default())
         .manage(activity::ActivityState::default())
@@ -263,6 +274,7 @@ pub fn run() {
         .manage(preview::PreviewScope::default())
         .manage(browser_logs::BrowserState::default())
         .manage(files::FilesState::default())
+        .manage(file_watch::Watches::<notify::RecommendedWatcher>::default())
         .manage(control::ControlState::default())
         .register_uri_scheme_protocol("preview", preview::serve)
         .invoke_handler(tauri::generate_handler![
@@ -292,6 +304,7 @@ pub fn run() {
             mockup::mockup_poll,
             mockup::mockup_pins,
             board::open_board,
+            thread_window::open_thread_window,
             quick_entry::quick_entry,
             machine_window::machine_check,
             machine_window::open_machine,
@@ -468,8 +481,8 @@ pub fn run() {
             convo_search::index::set_conversation_index,
             files::list_dir,
             files::file_statuses,
-            files::watch_files,
-            files::unwatch_files,
+            file_watch::watch_files,
+            file_watch::unwatch_files,
             relocate::carry_project_state,
             icons::read_icon,
             icons::project_logo,

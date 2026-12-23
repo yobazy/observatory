@@ -9,6 +9,7 @@
 // src/renderer/src/components/native-chat/paste/use-native-chat-pasted-text-file.ts,
 // src/renderer/src/components/native-chat/paste/native-chat-pasted-text-reference.ts,
 // src/renderer/src/components/native-chat/paste/native-chat-composer-pasted-text-references.ts
+import { onOtherWindow } from "./ownStorage.ts";
 
 export const PASTE_CHARS = 2_000;
 export const PASTE_LINES = 40;
@@ -93,6 +94,16 @@ export function onPastes(fn: (agentId: string) => void): () => void {
   listeners.add(fn);
   return () => void listeners.delete(fn);
 }
+
+// Pasted, sent or removed in another window: its chips are the ones now,
+// except in a box with one still saving, which only this window has.
+onOtherWindow(KEY, () => {
+  for (const [id, list] of [...live])
+    if (list.every((p) => p.path || p.missing)) {
+      live.delete(id);
+      listeners.forEach((l) => l(id));
+    }
+});
 
 /** The chips in `agentId`'s box. One that was still saving when the app
  *  went comes back as not saved. */

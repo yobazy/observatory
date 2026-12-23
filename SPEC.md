@@ -2526,3 +2526,49 @@ Acceptance criteria:
 - Given a Mac: full size opens without a visible jump, full screen opens on its display and goes back to its old size, and two displays of different scales (by hand; not checked yet).
 
 Status: in review
+
+## Threads in tabs and windows (S169 and S170)
+
+Asked 2026-12-23, from a marked moment: "I want the ability to open other threads in new tabs or an extra window."
+
+### S169: Threads as tabs
+Type: feature · Risk: low · Blocked by: none
+As a user, I want to keep a few threads open as tabs, so that I go between them without finding them in the list.
+
+Notes:
+- `src/nebula/threadTabs.ts` has the rules, `threadTabsStore.ts` keeps them on this device. A click in a list turns the open tab to that thread, unless it has a tab; ⌥-click, the middle button, the row's menu and ⌥↵ in ⌘K open a new one, right of the open one.
+- The strip shows from the second tab, over the thread's band, so one thread looks as it did. Not on the phone.
+- ⌘W still closes the window: it's the Mac's own menu item.
+
+Acceptance criteria:
+- Given tabs, then opening, closing, stepping and what's saved follow the rules above (unit tests on `threadTabs.ts`).
+- Given a thread that's archived or gone once every machine's list is in, then its tab goes; given the app started again, then the tabs are back (sandbox).
+
+Status: in review
+
+### S170: A thread in a window of its own
+Type: feature · Risk: medium (a second window over the same threads) · Blocked by: none
+As a user, I want a thread in a second window, so that I can keep it in view beside the app, or on another display.
+
+Notes:
+- `thread_window.rs` makes the window; its page is `ThreadWindow.tsx`, the thread's pane without the lists. None of the app's own work runs there (the queue's sends, notifications, leads, clean-up), or everything would happen twice.
+- Each window has its own connection to nebula (`daemon.rs` `Links`), dropped when it closes. Its events carry its label in their name, since a page hears events sent to any window.
+- The main window holds the queue. A thread's window sends over what changed, not its copy, and `mergeQueue` puts that on what's there now, so one already sent never goes again. The main window sends the queue back.
+- Windows share localStorage, and most stores write a record whole. So a thread's window keeps its writes to itself, except the records made for more than one window (`SHARED` in `ownStorage.ts`): what you're writing, and what you've read, marked, answered, set a reminder on or have checked in on.
+- A thread's window stays on its thread, having no list to come back by: another thread or a terminal picked there opens in the main window. Files a thread shows (`nebula open`) open in its own window, not in every one.
+- What the app works out about threads (a wait that's real, a stalled turn, a usage limit, what a CLI reports, a Codex thread's session) comes from watchers that also notify you and tell leads, so they run in the main window only. It sends each thread's status as it shows it (`mainShows.ts`), and `holds.ts` shows those in a thread's window; the window sends back a prompt you answered, and that you pressed Enter or Escape, never what you typed.
+- What only the main window can show (Lead settings, New task's box, Move to another project, the list) goes through `mainOnly.ts`: asked for in a thread's window, it opens in the main one.
+- To a lead's record each window is a copy of the app, as another Mac's would be, so what's held for the lead goes to it once. The line on who acts for the lead shows in the main window, which does.
+- A thread in its window counts as on screen, so a turn ending there doesn't notify you while you're in it.
+- ⌘↵ in ⌘K used to open the served web page (S121), so it needed this Mac's server on; it opens this window now, for any machine's thread.
+- The in-app browser's webviews are the main window's: links from a thread's window go to your browser.
+
+Acceptance criteria:
+- Given a prompt queued in a thread's window while its turn runs, then both windows show it and it's sent once (unit tests on `mergeQueue`, sandbox).
+- Given a thread's window, then typing, replying, Read, the terminal and the inspector work there, a review opens in the main window, and archiving the thread closes it (sandbox).
+- Given a thread waiting on you, stopped at a limit, stalled or interrupted, then its own window says so as the main one does; answered in either, both go on (unit tests, sandbox).
+- Given check-ins turned off, or Lead settings opened, in a thread's window, then the main window stops sending them, or opens it (unit tests, sandbox).
+- Given a thread id that isn't one, then no window opens (unit test).
+- Given a Mac: the traffic lights sit clear of the thread's name, and the window goes to another display (by hand; not checked yet).
+
+Status: in review

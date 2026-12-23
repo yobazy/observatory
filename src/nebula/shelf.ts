@@ -7,8 +7,9 @@
 import { allLanded } from "./landed";
 import { useEffect } from "react";
 import type { Terminal } from "@xterm/xterm";
+import { onOtherWindow } from "./ownStorage";
 import { getState, setState, subscribe } from "./store";
-import { findPaths, logicalLine, WORTH, type Row } from "./pathtext";
+import { findPaths, logicalLine, rowIn, WORTH, type Row } from "./pathtext";
 import { resolve } from "./termpaths";
 import { cleared, noteOpen, pin, pinnedFirst, shelve, type ShelfItem } from "./shelfList";
 
@@ -96,6 +97,10 @@ export function clearShelf(agentId: string) {
   write(agentId, cleared(getState().shelf[agentId] ?? []));
 }
 
+// Shown, pinned or opened in another window.
+onOtherWindow(KEY, () => setState({ shelf: loadShelf() }));
+onOtherWindow(OPENED_KEY, () => setState({ fileOpened: loadOpened() }));
+
 /** Mount once: loads the shelves, and drops those of agents the daemon no
  *  longer has. */
 export function useShelf() {
@@ -119,7 +124,7 @@ export function useShelf() {
 
 /** Row `i` as text, for scanning: positions don't matter here, only words. */
 function textRow(t: Terminal, i: number): Row | undefined {
-  const line = t.buffer.active.getLine(i);
+  const line = rowIn(t.buffer.active, i);
   return line ? { cells: [...line.translateToString(false)], wrapped: line.isWrapped } : undefined;
 }
 

@@ -21,6 +21,7 @@ import { disconnectedAgents } from "./sessionStatus";
 import { held } from "./holds";
 import { IS_WEB } from "../web/platform";
 import { placed, placeSnapshot } from "./remote";
+import { daemonEvent } from "./ownThread";
 export { IS_WEB };
 // Where TerminalPane and the Inbox (screen.ts) have always found it.
 export { promptAnswered } from "./holds";
@@ -550,9 +551,9 @@ export async function start() {
     }
     return;
   }
-  await listen<ServerEvent>("nebula://event", (e) => handle(e.payload));
-  await listen<PtyChunk>("nebula://pty", (e) => ptyIn(e.payload));
-  await listen<LinkState>("nebula://link", (e) => {
+  await listen<ServerEvent>(daemonEvent("nebula://event"), (e) => handle(e.payload));
+  await listen<PtyChunk>(daemonEvent("nebula://pty"), (e) => ptyIn(e.payload));
+  await listen<LinkState>(daemonEvent("nebula://link"), (e) => {
     setLink(e.payload);
     if (e.payload.state === "disconnected") {
       for (const p of pending.values()) p.reject(new Error(e.payload.reason));

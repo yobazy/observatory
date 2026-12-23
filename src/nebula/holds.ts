@@ -4,10 +4,12 @@
 // limit (waiting on you), a stalled turn (finished), and a status a CLI's
 // own report took over with (programStatusWatch.ts); and a Codex thread's
 // session id found from its log (codexSession.ts). client.ts runs every
-// row it gets through held().
+// row it gets through held(). A thread's own window shows what the main one
+// does instead (mainShows.ts): nothing there watches for these.
 import { getState, setState } from "./store.ts";
 import { withSessionStatus } from "./sessionStatus.ts";
 import { withFoundSession } from "./codexSession.ts";
+import type { ShownThread } from "./mainShows.ts";
 import type { Agent } from "./types";
 
 // Prompts answered from this app, by agent: since when it was waiting.
@@ -21,6 +23,56 @@ const answered = new Map<string, number>();
 // have, the thread shows as working: nothing is flagged, notified or told
 // to its lead.
 const waits = new Map<string, { since: number; seen: boolean }>();
+
+// The main window's statuses, in a thread's window; null in the main one.
+let told: Map<string, ShownThread> | null = null;
+let onAnswered: (a: Agent) => void = () => {};
+
+/** This is a thread's window: show threads as the main window says it does,
+ *  and tell it (`answered`) of a prompt answered here. */
+export function followMain(answered: (a: Agent) => void) {
+  told ??= new Map();
+  onAnswered = answered;
+}
+
+/** The main window's statuses: the threads whose shown one changed here, and
+ *  what each was. */
+export function heardStatuses(threads: Record<string, ShownThread>): { agent: Agent; from: Agent["status"] }[] {
+  told = new Map(Object.entries(threads));
+  // It has heard the answer, so what it says from now on is news.
+  for (const [id, t] of told) if (t.status !== "needs_feedback") answered.delete(id);
+  const { agents } = getState();
+  const changed: { agent: Agent; from: Agent["status"] }[] = [];
+  const next = { ...agents };
+  for (const a of Object.values(agents)) {
+    const shown = asMainShows(a, told);
+    if (shown.status === a.status && shown.session_id === a.session_id) continue;
+    next[a.id] = shown;
+    if (shown.status !== a.status) changed.push({ agent: shown, from: a.status });
+  }
+  setState({ agents: next });
+  return changed;
+}
+
+function asMainShows(a: Agent, told: Map<string, ShownThread>): Agent {
+  const said = told.get(a.id);
+  // What it said of an earlier status is old news, and a connection it lost
+  // is its own.
+  const t = said?.since === a.status_changed_at && said.status !== "disconnected" ? said : null;
+  let { status, session_id } = a;
+  if (t) ({ status, session: session_id } = t);
+  else {
+    // A wait it hasn't said is real yet shows as working, as it does there.
+    if (a.kind === "claude" && status === "needs_feedback") status = "running";
+    if (a.kind === "codex") session_id = withFoundSession(a).session_id ?? said?.session ?? null;
+  }
+  const since = answered.get(a.id);
+  if (since !== undefined) {
+    if (since !== a.status_changed_at) answered.delete(a.id);
+    else if (status === "needs_feedback") status = "running";
+  }
+  return withSessionStatus({ ...a, status, session_id });
+}
 
 /** The waits still to be shown: agent id and since when. */
 export function unseenWaits(): { id: string; since: number }[] {
@@ -38,6 +90,7 @@ export function waitSeen(id: string, since: number) {
 export function promptAnswered(a: Agent) {
   if (a.status !== "needs_feedback") return;
   answered.set(a.id, a.status_changed_at);
+  onAnswered(a);
   setState((s) => {
     // What its CLI said while it waited (a permission prompt, a question)
     // is answered too: kept, it would take over again as "Needs you", with
@@ -57,6 +110,7 @@ export function promptAnswered(a: Agent) {
  *  wait on you hasn't shown on its screen: until
  *  the daemon has status news of its own. */
 export function held(a: Agent): Agent {
+  if (told) return asMainShows(a, told);
   // A status shown over these (programStatusWatch.ts) was set against the
   // status they give, so it's compared with that.
   return overridden(holds(withFoundSession(a)));

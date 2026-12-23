@@ -87,7 +87,7 @@ export function watchFiles(root: string, onChange: () => void): () => void {
   void invoke("watch_files", { root }).catch(() => {});
   void import("@tauri-apps/api/event").then(({ listen }) =>
     listen<{ root: string }>("files-changed", (e) => {
-      // files.rs says the root as it was asked for.
+      // file_watch.rs says the root as it was asked for.
       if (e.payload.root === root) onChange();
     }).then((off) => (gone ? off() : (stop = off))),
   );

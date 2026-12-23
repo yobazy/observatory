@@ -25,6 +25,7 @@ import { openView, splitAt, useArrangement } from "../nebula/splitsStore";
 import { currentWell, onWellChange } from "../nebula/sky";
 import { DEFAULT_LOOK, lookOf, mixHex, paletteOf, type Shade } from "../nebula/palettes";
 import { ThreadBand } from "./ThreadBand";
+import { ThreadTabs } from "./ThreadTabs";
 import { QuickButton } from "./QuickMenu";
 import { ContinueStrip } from "./Continue";
 import { useIsPhone } from "../web/phone";
@@ -371,9 +372,14 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, key, connected, state.epoch]);
 
-  // Looking at a session whose turn just finished marks it read.
+  // Looking at a session whose turn just finished marks it read, or coming
+  // back to its window.
   useEffect(() => {
-    if (agent?.unseen && document.hasFocus()) void send("MarkAgentSeen", { id: agent.id });
+    if (!agent?.unseen) return;
+    const seen = () => void (document.hasFocus() && send("MarkAgentSeen", { id: agent.id }));
+    seen();
+    window.addEventListener("focus", seen);
+    return () => window.removeEventListener("focus", seen);
   }, [agent?.unseen, agent?.id]);
 
   const standIn = useStandIn(agent?.id);
@@ -441,6 +447,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
 
   return (
     <section className="pane" aria-label="Terminal">
+      <ThreadTabs />
       <ThreadBand
         agent={agent}
         tab={tab}
