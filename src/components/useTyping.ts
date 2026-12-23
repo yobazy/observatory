@@ -13,6 +13,8 @@ export interface Typing {
   /** Looks whether the box you were in has gone; for what changes a card
    *  without the page rendering again. */
   check: () => void;
+  /** A key showed you're typing with no box to type in. */
+  stray: () => void;
 }
 
 export function useTyping(): Typing {
@@ -32,6 +34,7 @@ export function useTyping(): Typing {
     };
     return {
       check,
+      stray: () => guard.lost(),
       takes: () => (check(), guard.takes()),
       onFocus: (e: Event) => {
         if (editable(e.target)) box = e.target;

@@ -14,7 +14,7 @@ import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
 import { withPreselect } from "../nebula/confirmPick";
-import { OpenCard } from "../nebula/decisionStep";
+import { OpenCard, strayKey } from "../nebula/decisionStep";
 import { modalOpen } from "../nebula/reducedMotion";
 import { ItemHead, openThread, type KeyHandler, type Keys } from "./InboxHead";
 import { InboxRail, keyOf } from "./InboxRail";
@@ -204,7 +204,7 @@ export function InboxView() {
         if (recommendable.length) pickRecommended();
       } else if (e.repeat || (/^([1-9a-z]|Enter)$/i.test(e.key) && opened.takes())) {
         // Held down, or the card has only just come up: meant for the one before.
-      } else if (!handler.current?.(e)) return;
+      } else if (!handler.current?.(e)) return void (strayKey(e.key) && typing.stray());
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);

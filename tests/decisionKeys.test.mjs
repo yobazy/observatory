@@ -2,7 +2,7 @@
 // each test plays presses and list changes at the times they happened.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OpenCard, TypingGuard, PAUSE_MS, SETTLE_MS } from '../src/nebula/decisionStep.ts';
+import { OpenCard, TypingGuard, PAUSE_MS, SETTLE_MS, strayKey } from '../src/nebula/decisionStep.ts';
 
 /** An open card at `keys[0]`, up long enough to answer. */
 function settled(keys) {
@@ -125,4 +125,10 @@ test('leaving the box yourself gives the keys back at once', () => {
   typing.lost(T);
   typing.left();
   assert.equal(typing.takes(T + 1), false);
+});
+
+test('a character no card uses is typing: what follows it is not keys', () => {
+  for (const k of [' ', 'w', 'S', ',', '?', 'é']) assert.equal(strayKey(k), true, k);
+  // Ones a card may use, though not this one, and keys that type nothing.
+  for (const k of ['1', '9', 'j', 'k', 'l', 'o', 'e', 'r', 'Enter', 'Shift', 'ArrowDown']) assert.equal(strayKey(k), false, k);
 });
