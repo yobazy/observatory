@@ -37,3 +37,20 @@ test('a running thread known by its log is looked at again, and moves to the log
   sessionFound(a.id, 'now');
   assert.equal(withFoundSession(a).session_id, 'now');
 });
+
+test("a Claude Code id nebula took from a `claude -p` the thread ran gives way to its own log's", () => {
+  // The moment of 2026-12-23: nebula had the nested Claude's id.
+  const claudes = 'eebfe442-2d16-4432-adea-78f50b56a1e7';
+  const own = '01a29605-b058-7e82-9025-83c3c80b015b';
+  const a = agent({ id: '01MAB02DKWYE5RXK8WJ9S00777', session_id: claudes, alive: true });
+  const row = withFoundSession(a);
+  assert.equal(row.session_id, null);
+  assert.equal(needsSession(row), true);
+  sessionFound(a.id, own);
+  assert.equal(withFoundSession(a).session_id, own);
+  assert.equal(mayHaveMoved(withFoundSession(a)), true);
+  // One of Codex's nebula gives still wins, and a Claude thread keeps its own.
+  const next = '01a2a087-cc9c-71c3-aee9-e8cfce6f6d43';
+  assert.equal(withFoundSession({ ...a, session_id: next }).session_id, next);
+  assert.equal(withFoundSession({ ...a, kind: 'claude' }).session_id, claudes);
+});

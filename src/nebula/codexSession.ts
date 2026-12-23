@@ -1,8 +1,9 @@
 // Codex threads nebula never got a session id for, with the one their log
 // gave (codexSessionWatch.ts). Since Codex 0.178 its hooks run without
 // nebula's environment, so nebula doesn't hear the id (nebula#221), and
-// without one the Read view has nothing to open. Kept free of the app so
-// its tests can load it.
+// without one the Read view has nothing to open. Nor with another agent's:
+// a `claude -p` the thread runs as a command reports to nebula as the thread,
+// and nebula takes its id. Kept free of the app so its tests can load it.
 import type { Agent } from "./types";
 
 /** Found ids, by agent. */
@@ -17,6 +18,10 @@ export function ulidMs(id: string): number | null {
   for (const c of id.slice(0, 10).toUpperCase()) ms = ms * 32 + CROCKFORD.indexOf(c);
   return ms;
 }
+
+/** Whether an id nebula gave a Codex thread is Claude Code's: those are
+ *  random UUIDs (version 4), and Codex's are made from the time (version 7). */
+const isClaudes = (session: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(session);
 
 /** A Codex thread without a session id still to be looked for. */
 export function needsSession(a: Agent): boolean {
@@ -35,9 +40,8 @@ export function sessionFound(agentId: string, session: string) {
 }
 
 /** An agent row from the daemon, with the session id its log gave when the
- *  daemon has none. One the daemon gives wins. */
+ *  daemon has none, or Claude Code's. One of Codex's the daemon gives wins. */
 export function withFoundSession(a: Agent): Agent {
-  if (a.session_id || a.kind !== "codex") return a;
-  const s = found.get(a.id);
-  return s ? { ...a, session_id: s } : a;
+  if (a.kind !== "codex" || (a.session_id && !isClaudes(a.session_id))) return a;
+  return { ...a, session_id: found.get(a.id) ?? null };
 }
