@@ -75,6 +75,14 @@ export interface Row {
   wrapped: boolean;
 }
 
+/** Row `i` of a terminal's buffer, or undefined past its last. xterm's own
+ *  getLine starts over at the top there when the buffer is full, as a
+ *  full-screen app's always is: with every row wrapped, reading on until the
+ *  rows end would never end, and hang the window. */
+export function rowIn<L>(buf: { length: number; getLine: (i: number) => L | undefined }, i: number): L | undefined {
+  return i >= 0 && i < buf.length ? buf.getLine(i) : undefined;
+}
+
 export interface Logical {
   text: string;
   /** Each character's cell, 1-based, as xterm's ranges want them. */
