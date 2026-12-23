@@ -171,9 +171,14 @@ export const answerDone = (r: LeadRecord, key: string): LeadRecord => ({
   answered: [...r.answered.filter((k) => k !== key), key].slice(-5 * KEEP_ASKS),
 });
 
-/** `r` with its lines waking the lead at `wake`, or not by themselves. */
+/** What the app did with the lead's own action lines: never news to it. */
+const OWN = /^\[observatory\] (?:started|queued|nudged|archived|merged|removed the worktrees?|sent your answer to|reported the bug to|passed to|refused) /;
+
+/** `r` with its lines waking the lead at `wake`, or not by themselves: so
+ *  too once all that's left of them is what the lead did itself (it archived
+ *  the thread whose "safe to close" was waiting). */
 function wakingAt({ wake: _, ...r }: LeadRecord, wake: number | undefined): LeadRecord {
-  return wake === undefined ? r : { ...r, wake };
+  return wake === undefined || r.held.every((l) => OWN.test(l)) ? r : { ...r, wake };
 }
 
 /** A batch of lines held, once however often it's tried. One that wakes the

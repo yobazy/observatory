@@ -214,6 +214,13 @@ test("the wait is kept with the held lines: the first good news sets it, what's 
   // A copy that died sending a wake: the lead hears there's doubt, now.
   const left = tidy(taken, 'other', 130_000 + 6 * 60_000, () => 'not done');
   assert.deepEqual([left.held.length, left.wake, left.sending], [1, 130_000 + 6 * 60_000, []]);
+  // The lead archived the thread whose "safe to close" was waiting: its own doing is no news to wake it for.
+  const safe = addHeld(newRecord(1_000, true), 'c1', [`${P}safe to close: Fix on fix (agent a1): Merged`], 121_000);
+  assert.equal(safe.wake, 121_000);
+  const own = addHeld(safe, 'c2', [`${P}archived a1`, `${P}removed the worktree on fix`]);
+  assert.deepEqual([own.held, own.wake, 'wake' in own], [[`${P}archived a1`, `${P}removed the worktree on fix`], undefined, false]);
+  // Another thread's turn among them is: the wait stands.
+  assert.equal(addHeld(safe, 'c3', [`${P}archived a1`, `${P}needs you: Other on other (agent a2): Which way?`]).wake, 121_000);
   // A wait left behind with nothing held (an older copy took the lines) doesn't wake it for routine lines.
   assert.equal(addHeld({ ...went, wake: 5 }, 'b7', [A]).wake, undefined);
   assert.equal(wakeDue({ held: [], wake: 5 }, 10), false);
