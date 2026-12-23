@@ -266,7 +266,7 @@ export function PromptItem({
   root,
   keys,
   onFocus,
-  onPicked,
+  onAsk,
 }: {
   waiting: Waiting;
   project: string;
@@ -274,8 +274,8 @@ export function PromptItem({
   root: string;
   keys: Keys;
   onFocus: () => void;
-  /** Its choice went to its terminal. */
-  onPicked: () => void;
+  /** What its terminal asks, when that changes ("" for no menu). */
+  onAsk: (ask: string) => void;
 }) {
   const { agent, asked, said } = waiting;
   const card = useMemo(() => (said ? readCard(said) : null), [said]);
@@ -314,7 +314,7 @@ export function PromptItem({
           )}
         </Where.Provider>
       )}
-      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => (onPicked(), answered(waiting))} every={4000} />
+      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} />
     </article>
   );
 }

@@ -5,7 +5,7 @@ import { savePrefs } from "../nebula/theme";
 import { useAppState } from "../nebula/store";
 import { checkAgentClis, updateAgentCli, useAgentCli } from "../nebula/agentCli";
 import { statusLine } from "../nebula/agentCliCheck";
-import { Group, More, Setting, Switch } from "./SettingsKit";
+import { Group, More, Setting, Switch, Where } from "./SettingsKit";
 
 export function AgentCliUpdates() {
   const { prefs } = useAppState();
@@ -16,7 +16,8 @@ export function AgentCliUpdates() {
       <Setting id="agent-cli-check">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-agent-cli-check">
-            Tell me when an agent CLI has an update
+            Tell me when an agent CLI has an update{" "}
+            <Where />
           </label>
           <span className="setting-hint">
             Checked after launch and daily. Nothing updates until you click.{" "}

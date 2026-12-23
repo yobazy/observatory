@@ -13,6 +13,8 @@ import { handToBranch } from "./queue";
 import { queueBy, readHandoffs, reviewPrompt, writeHandoff, type ReviewHandoff, type ReviewThread } from "./prReview";
 import { foldPr, type PullRequest } from "./prFold.ts";
 import { afterLookup } from "./prKept.ts";
+import { looksAfter } from "./leadHandNow";
+import { IS_HAND } from "../web/platform";
 
 export { foldPr, type Checks, type PullRequest } from "./prFold.ts";
 
@@ -62,7 +64,7 @@ export async function refreshPrs(ids: string[], minAge = 0) {
   const todo = ids.filter((id) => {
     const wt = s.worktrees[id];
     // The main checkout's branch is the base PRs merge into, not one.
-    if (!wt || wt.is_main || inFlight.has(id)) return false;
+    if (!wt || wt.is_main || inFlight.has(id) || !looksAfter(wt.project_id)) return false;
     const prev = s.prs[id];
     const age = minAge > 0 && settled(prev) ? Math.max(minAge, SETTLED_MS) : minAge;
     return !prev || now - prev.at >= age;
@@ -94,7 +96,7 @@ export function usePrPolling() {
       return s.selectedProject ? projectWorktrees(s, s.selectedProject).map((w) => w.id) : [];
     };
     const tick = setInterval(() => {
-      void import("./cleanupRunner").then((m) => m.runCleanup());
+      if (!IS_HAND) void import("./cleanupRunner").then((m) => m.runCleanup());
       if (document.hidden) return;
       if (document.hasFocus()) void refreshPrs(selected(), FAST_MS - 5_000);
       void refreshPrs(Object.keys(getState().worktrees), SLOW_MS);

@@ -11,6 +11,8 @@ export interface DeskDid {
   /** ms */
   at: number;
   line: string;
+  /** The machine that did it. */
+  by?: string;
 }
 
 export interface DeskRecord {
@@ -101,9 +103,20 @@ export function showHeld(leadId: string, held: string[]) {
 export const rulesOwed = (leadId: string): string[] => (deskRecord(leadId).told ? [] : [deskRulesLine()]);
 export const rulesTold = (leadId: string) => patch(leadId, { told: true });
 
+/** This machine's name, for the log. */
+let here: () => string | undefined = () => undefined;
+export const nameHere = (f: typeof here) => void (here = f);
+
 /** What the lead did, or you answered, for the desk's log. */
-export const noteDid = (leadId: string, lines: readonly string[], at = Date.now()) =>
-  lines.length && patch(leadId, { did: [...deskRecord(leadId).did, ...lines.map((line) => ({ at, line }))].slice(-KEEP_DID) });
+export const noteDid = (leadId: string, lines: readonly string[], at = Date.now()) => {
+  const by = here();
+  // Each has its own time: the same thing done twice is two lines (leadShared.ts).
+  if (lines.length) patch(leadId, { did: [...deskRecord(leadId).did, ...lines.map((line, i) => ({ at: at + i, line, ...(by ? { by } : {}) }))].slice(-KEEP_DID) });
+};
+/** The log as every copy of the app has it between them. */
+export const adoptDid = (leadId: string, did: DeskDid[]) => {
+  if (JSON.stringify(did) !== JSON.stringify(deskRecord(leadId).did)) patch(leadId, { did });
+};
 
 /** A restarted lead takes over the desk: its questions, its log. */
 export function handOver(from: string | undefined, to: string) {

@@ -12,11 +12,12 @@ import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
 import { withPreselect } from "../nebula/confirmPick";
-import { OpenCard, stepIn, waitingLine, withHeld } from "../nebula/decisionStep";
+import { OpenCard, stepIn, strayKey, waitingLine, withHeld } from "../nebula/decisionStep";
+import { modalOpen } from "../nebula/reducedMotion";
 import type { KeyHandler, Keys } from "./InboxHead";
 import { InboxRail, keyOf } from "./InboxRail";
 import { answered, Moving } from "./InboxMoving";
-import { editable, typingIn, useTypingGuard } from "./useTyping";
+import { editable, typingIn, useTyping } from "./useTyping";
 export { ForkGlyph } from "./InboxKeys";
 
 /** Cards put off with Later, until their thread moves on; kept while the
@@ -61,10 +62,10 @@ export function InboxView() {
   // marked, until you move on too.
   const was = useRef<{ card: Waiting; at: number } | null>(null);
   const isHeld = useRef(false);
-  const typing = was.current && !gone(was.current.card) && (isHeld.current || typingIn() === keyOf(was.current.card)) ? was.current : null;
-  const kept = withHeld(shown, found && typing, keyOf, sameBox);
+  const heldIn = was.current && !gone(was.current.card) && (isHeld.current || typingIn() === keyOf(was.current.card)) ? was.current : null;
+  const kept = withHeld(shown, found && heldIn, keyOf, sameBox);
   isHeld.current = kept.held;
-  const heldKey = kept.held && typing ? keyOf(typing.card) : null;
+  const heldKey = kept.held && heldIn ? keyOf(heldIn.card) : null;
   const all = kept.list;
   for (const l of [...leaving].sort((a, b) => a.at - b.at)) all.splice(Math.min(l.at, all.length), 0, l.w);
   const [, bump] = useState(0);
@@ -77,28 +78,29 @@ export function InboxView() {
   const answerOf = (w: Waiting) => answers[w.agent.id] ?? NO_ANSWER;
   const setAnswer = (k: string, f: (a: Answer) => Answer) => setAnswers((s) => ({ ...s, [k]: f(s[k] ?? NO_ANSWER) }));
   const forget = (w: Waiting) => setAnswers(({ [w.agent.id]: _, ...rest }) => rest);
-  // The card keys go to: the one you moved to, or whichever took the place
-  // of one that just left.
-  const goTo = (k: string) => {
-    if (k !== heldKey) isHeld.current = false;
-    opened.goTo(k);
+  // The card keys go to: the one on screen, till it leaves or you move on.
+  useState(() => opened.back());
+  const goTo = (k: string, waitFrom?: number) => {
+    if (k === focus) return;
+    isHeld.current = false;
+    opened.goTo(k, waitFrom);
     bump((n) => n + 1);
   };
   // Later cards come last, and can have the keys too.
   const live = [...list, ...putOff].filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)));
   // Where it stands in the list's order, for "3 of 9 ‹ ›" and j/k.
-  const step = found === null ? stepIn([], null, 0) : opened.in(live.map(keyOf), live.filter((w) => !later.has(keyOf(w))).length);
+  const step = found === null ? stepIn([], null, 0) : opened.in(live.map(keyOf), Date.now(), live.filter((w) => !later.has(keyOf(w))).length);
   const focus = step.key;
   const openAt = all.findIndex((w) => keyOf(w) === focus);
   was.current = openAt >= 0 ? { card: all[openAt], at: openAt } : null;
-  const typed = useTypingGuard();
+  const typing = useTyping();
   const handler = useRef<KeyHandler | null>(null);
   // The focused card sets it again as it renders below.
   handler.current = null;
   const rail = useRef<HTMLElement>(null);
   const pane = useRef<HTMLDivElement>(null);
-  const moveTo = (k: string) => {
-    goTo(k);
+  const moveTo = (k: string, waitFrom?: number) => {
+    goTo(k, waitFrom);
     requestAnimationFrame(() => rail.current?.querySelector(`[data-key="${CSS.escape(k)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
   // Back where you left off, its row in sight.
@@ -189,7 +191,6 @@ export function InboxView() {
     setSendingAll(false);
     const ok = got.filter((k): k is string => !!k && k !== "held");
     const held = got.filter((k) => k === "held").length;
-    if (focus && ok.includes(focus)) opened.answered(focus);
     setSent((s) => new Set([...s, ...ok]));
     const failed = go.length - ok.length - held;
     const left = `${failed === 1 ? "its answer is" : "their answers are"} still here`;
@@ -209,8 +210,10 @@ export function InboxView() {
         return;
       }
       if (e.ctrlKey || e.altKey || (e.metaKey && e.key !== "Enter") || e.isComposing) return;
+      // A dialog over the page has the keys.
+      if (e.key === "Escape" || e.key === "Tab" || modalOpen()) return;
       // Still typing, into a box that has just gone: not a key for the card.
-      if (e.key !== "Escape" && e.key !== "Tab" && typed.takes()) return e.preventDefault();
+      if (typing.takes()) return e.preventDefault();
       // A focused control takes Enter and Space itself, but an option you
       // just clicked keeps focus, and Enter there means send.
       const control = e.target instanceof Element ? e.target.closest("button, a, summary, [role=button]") : null;
@@ -222,9 +225,9 @@ export function InboxView() {
         void sendAll();
       } else if (e.key === "R" && e.shiftKey) {
         if (recommendable.length) pickRecommended();
-      } else if (!opened.settled()) {
-        // Another card has only just come up by itself: the key was for the one before.
-      } else if (!handler.current?.(e)) return;
+      } else if (e.repeat || (/^([1-9a-z]|Enter)$/i.test(e.key) && opened.takes())) {
+        // Held down, or the card has only just come up: meant for the one before.
+      } else if (!handler.current?.(e)) return void (strayKey(e.key) && typing.stray());
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
@@ -236,7 +239,8 @@ export function InboxView() {
     handler,
     later: later.has(keyOf(w)),
     step: keyOf(w) === focus ? step : null,
-    onStep: moveTo,
+    // Its button goes with its card, so a second Enter would land on the page.
+    onStep: (k) => moveTo(k, Date.now()),
     onLater: () => {
       if (later.has(keyOf(w))) later.delete(keyOf(w));
       else {
@@ -281,7 +285,7 @@ export function InboxView() {
             focus={focus}
             held={heldKey}
             answerOf={answerOf}
-            onPick={moveTo}
+            onPick={(k) => moveTo(k)}
             recommendable={recommendable.length}
             onPickRecommended={pickRecommended}
             ready={ready.length}
@@ -303,7 +307,7 @@ export function InboxView() {
             // while the one before is still on its way out.
             const box = leaving.some((l) => sameBox(l.w, w) && keyOf(l.w) !== k) ? k : `${w.prompt ? "p" : "n"}:${w.agent.id}`;
             return w.prompt ? (
-              <PromptItem key={box} waiting={w} project={project} branch={branch} root={wt?.path ?? ""} keys={keys} onFocus={() => goTo(k)} onPicked={() => opened.answered(k)} />
+              <PromptItem key={box} waiting={w} project={project} branch={branch} root={wt?.path ?? ""} keys={keys} onFocus={() => goTo(k)} onAsk={(ask) => (opened.asks(ask), typing.check())} />
             ) : (
               <InboxItem
                 key={box}
@@ -322,8 +326,6 @@ export function InboxView() {
                 release={() => release(k)}
                 onSendAll={() => void sendAll()}
                 onSent={(animate) => {
-                  opened.answered(k);
-                  typed.left();
                   const idx = all.findIndex((x) => keyOf(x) === k);
                   if (animate) setLeaving((ls) => [...ls, { w, at: idx }]);
                   else {

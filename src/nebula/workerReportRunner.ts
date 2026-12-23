@@ -9,6 +9,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { onAnySessionExit } from "./taps";
+import { isMine } from "./leadBook";
+import { patchTask as patch } from "./leadSharedBook";
 import { lastReply } from "./leadChat";
 import { ARRIVAL_MS, leadActs, updateLeadActs, type LeadTask } from "./leadActions";
 import { projectLanded } from "./landed";
@@ -56,10 +58,6 @@ export async function sendReply(leadId: string, agentId: string, answer: string)
   updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.leadId === leadId && t.agentId === agentId ? { ...t, asked: undefined } : t)) }));
 }
 
-function patch(taskId: string, p: Partial<LeadTask>) {
-  updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.taskId === taskId ? { ...t, ...p } : t)) }));
-}
-
 async function lastSaid(agentId: string): Promise<{ text: string; at: number } | null> {
   const a = getState().agents[agentId];
   if (!a?.session_id || !canReport(a.custom_harness ?? a.kind)) return null;
@@ -69,8 +67,13 @@ async function lastSaid(agentId: string): Promise<{ text: string; at: number } |
   return lastReply(t?.entries);
 }
 
+/** Tells a lead once (leadTell.ts tellNews()). */
+type Tell = (leadId: string, key: string, lines: string[]) => Promise<boolean>;
+/** Stops being told of. */
+const stopping = new Set<string>();
+
 /** Read the task's turn that just ended: its report, or its question. */
-async function readTurn(rec: LeadTask, at: number, tell: (leadId: string, lines: string[]) => unknown) {
+async function readTurn(rec: LeadTask, at: number, tell: Tell) {
   const id = rec.agentId!;
   reading.add(id);
   try {
@@ -78,7 +81,6 @@ async function readTurn(rec: LeadTask, at: number, tell: (leadId: string, lines:
     // A status change with nothing new said (a permission prompt before the
     // task wrote anything): the reply read last time isn't passed on again.
     const { key, report, question } = newsIn(read, lastRead.get(id), rec.report);
-    if (read) lastRead.set(id, key);
     const s = getState();
     const a = s.agents[id];
     const branch = (a && s.worktrees[a.worktree_id]?.branch) || rec.branch;
@@ -96,19 +98,23 @@ async function readTurn(rec: LeadTask, at: number, tell: (leadId: string, lines:
     const was = looks.get(id);
     // Still at work by its own log: however often it's looked at, there's more to come.
     const tries = (await stillOpen(a)) ? 1 : (was?.turn === at ? was.tries : 0) + 1;
+    // Told first: a copy that stops before it's noted leaves it to be read again.
+    if (lines.length && !(await tell(rec.leadId, `${rec.taskId}|${key}`, lines))) return;
+    if (read) lastRead.set(id, key);
     if (report || question || tries > LOOK_AGAIN_MS.length) {
       looks.delete(id);
       p.readAt = at;
     } else looks.set(id, { turn: at, tries, at: Date.now() });
     patch(rec.taskId, p);
-    if (lines.length) await tell(rec.leadId, lines);
+  } catch {
+    // Its lead's machine is out of reach: read again at the next look.
   } finally {
     reading.delete(id);
   }
 }
 
 /** One look at every lead-started task: called on each lead runner tick. */
-export function followReports(tell: (leadId: string, lines: string[]) => unknown, now = Date.now()) {
+export function followReports(tell: Tell, now = Date.now()) {
   if (!tapped) {
     tapped = true;
     onAnySessionExit((session, code) => {
@@ -122,7 +128,8 @@ export function followReports(tell: (leadId: string, lines: string[]) => unknown
     // Only tasks whose START asked for a report: one started before reports
     // existed, long archived, isn't lost. Any task may report again after a
     // report (nudged after CI failed, say): the newest one wins.
-    if (!id || !rec.reports) continue;
+    // The copy that holds the lead reads them, whichever started them.
+    if (!id || !rec.reports || !isMine(rec.leadId)) continue;
     const a = s.agents[id];
     // A CLI whose replies can't be read wasn't asked for a report, and isn't
     // missed without one: settled for good once its thread is seen.
@@ -161,8 +168,11 @@ export function followReports(tell: (leadId: string, lines: string[]) => unknown
       now,
     );
     if (!stop || (stop === "lost" && !projectLanded(s, rec.projectId))) continue;
-    patch(rec.taskId, { escalated: stop });
+    if (stopping.has(rec.taskId)) continue;
+    stopping.add(rec.taskId);
     const branch = (a && s.worktrees[a.worktree_id]?.branch) || rec.branch;
-    void tell(rec.leadId, [escalationLine(stop, a?.name ?? rec.branch, branch, id)]);
+    void tell(rec.leadId, `${rec.taskId}|${stop}`, [escalationLine(stop, a?.name ?? rec.branch, branch, id)])
+      .then((went) => went && patch(rec.taskId, { escalated: stop }), () => {})
+      .finally(() => stopping.delete(rec.taskId));
   }
 }

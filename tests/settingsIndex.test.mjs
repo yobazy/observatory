@@ -196,3 +196,13 @@ test('the rows on the defaults page are the ones listed as defaults, and every o
   const projects = HAND_ROWS.filter((e) => e.tab === 'Projects');
   assert.deepEqual(projects.filter((e) => !e.id.startsWith('project-')).map((e) => e.id), PROJECT_DEFAULT_ROWS);
 });
+
+test("a project's own row is placed under its project in the list of matches, the defaults under Projects", async () => {
+  const { projectRowPlace } = await import('../src/nebula/settingsRows.ts');
+  const own = { id: 'project-permissions', tab: 'Projects', group: 'Permissions and checks' };
+  assert.equal(projectRowPlace(own, 'storefront'), 'storefront › Permissions and checks');
+  assert.equal(projectRowPlace(own, undefined), null);
+  assert.equal(projectRowPlace({ id: 'permissions-default', tab: 'Projects', group: 'Defaults for every project' }, 'storefront'), null);
+  assert.equal(projectRowPlace({ id: 'projects-folder', tab: 'Projects', group: 'Defaults for every project' }, 'storefront'), null);
+  assert.equal(projectRowPlace({ id: 'review-on', tab: 'Dispatch & automations', group: 'Finished work' }, 'storefront'), null);
+});
