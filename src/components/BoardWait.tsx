@@ -1,6 +1,6 @@
 // Why a row on the board hasn't started (S155): the budget that holds it,
 // or what its machine is short of, with Start anyway where that helps.
-import { cancelPendingTask, startAnyway, type BatchTask } from "../nebula/batch";
+import { startAnyway, type BatchTask } from "../nebula/batch";
 import { kickBatches } from "../nebula/batchRunner";
 import { holdOn, holdText, type Holds } from "../nebula/budgetHold";
 import { useWaits } from "../nebula/launchRoom";
@@ -8,10 +8,11 @@ import { useWaits } from "../nebula/launchRoom";
 export function BoardWait({ batchId, task: t, holds }: { batchId: string; task: BatchTask; holds: Holds }) {
   const wait = useWaits().get(t.id);
   const hold = holdOn(t, holds);
+  if (!hold && !wait) return null;
   return (
     <div className="board-note">
-      {hold ? <span>{holdText(hold)}</span> : wait && <span>Waiting: {wait.why}</span>}
-      {(hold || (wait && !wait.own)) && (
+      <span>{hold ? holdText(hold) : `Waiting: ${wait!.why}`} </span>
+      {(hold || !wait!.own) && (
         <button
           className="btn btn-sm"
           onClick={() => {
@@ -22,9 +23,6 @@ export function BoardWait({ batchId, task: t, holds }: { batchId: string; task: 
           Start anyway
         </button>
       )}
-      <button className="btn btn-sm" title="Cancel queued task" onClick={() => cancelPendingTask(batchId, t.id)}>
-        Cancel
-      </button>
     </div>
   );
 }
