@@ -98,7 +98,19 @@ export function SettingsNav(p: {
           </optgroup>
         ))}
       </select>
-      <div className="settings-nav-list">
+      <div
+        className="settings-nav-list"
+        // ↑ and ↓ walk the sections, and ↑ from the first goes back to the search box.
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+          const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>("button.settings-tab")];
+          const i = tabs.indexOf(document.activeElement as HTMLElement);
+          if (i < 0) return;
+          e.preventDefault();
+          const to = e.key === "ArrowDown" ? tabs[i + 1] : i === 0 ? nav.current?.querySelector<HTMLElement>(".settings-search") : tabs[i - 1];
+          to?.focus();
+        }}
+      >
         {NAV.map((g) => (
           <div key={g.title} className="settings-nav-group" role="group" aria-label={g.title}>
             <h3 className="settings-nav-head" aria-hidden>

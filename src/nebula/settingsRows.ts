@@ -96,7 +96,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Appearance", "Terminal text", [
     { id: "terminal-size", label: "Size", hint: "⌘+ and ⌘− change it from anywhere; ⌘0 puts it back.", keywords: ["font size", "text size", "zoom"] },
-    { id: "terminal-line-spacing", label: "Line spacing", keywords: ["line height"] },
+    { id: "terminal-line-spacing", label: "Line spacing", hint: "Tight fits more lines on screen; Relaxed is easier to read.", keywords: ["line height"] },
     { id: "terminal-font", label: "Font", hint: "Shown in your size and spacing. Picking one changes the terminal now.", keywords: ["typeface", "monospace"] },
   ]),
   ...rows("Sessions", "Threads", [
@@ -105,7 +105,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Sessions", "Worktrees", [
     { id: "code-editor", label: "Code editor", hint: "What a branch's </> button opens its checkout in.", keywords: ["vs code", "cursor", "zed", "ide"] },
-    { id: "autoclean", label: "Clean up merged worktrees on their own", hint: "Once a change has merged and its threads have been quiet for 30 minutes, the threads are archived and the worktree goes.", keywords: ["merged", "archive", "delete", "remove", "pc", "machine"] },
+    { id: "autoclean", label: "Clean up merged worktrees on their own", hint: "Half an hour after a change merges and its threads go quiet, its threads are archived and its worktree goes.", keywords: ["merged", "archive", "delete", "remove", "pc", "machine"] },
     { id: "cleanup", label: "Clean up old worktrees on their own", hint: "Removes a worktree and its branch once it's done with. You see the list and OK it before the first one goes.", keywords: ["delete", "remove"] },
     { id: "cleanup-merged", label: "When its PR merged", hint: "At the commit checked out, so nothing after the merge is lost.", parent: "cleanup" },
     { id: "cleanup-idle", label: "When nobody has touched it for", hint: "Days since a thread there last moved or its last commit.", parent: "cleanup", keywords: ["days", "idle"] },
@@ -200,7 +200,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "project-scripts", label: "Worktree scripts", hint: "Setup runs in each new worktree, archive before one is removed.", keywords: ["npm install", "orca.yaml", "setup", "archive"] },
   ]),
   ...rows("Projects", "Permissions and checks", [
-    { id: "project-permissions", label: "Permissions", hint: "How its threads get their tool calls approved: ask me, reviewer approves, or run free.", keywords: ["run free", "reviewer approves", "ask me", "lead decides", "delete"] },
+    { id: "project-permissions", label: "Permissions", hint: "How its threads get their tool calls approved: ask me, reviewer approves, or run free.", keywords: ["run free", "reviewer approves", "ask me", "lead decides", "delete", "machine", "copy"] },
     { id: "project-care", label: "Care", hint: "The care its threads get when they don't pick one.", keywords: ["quick", "standard", "careful"] },
     { id: "project-scope", label: "Keep threads to this project", hint: "Threads ask before they edit elsewhere or reach outside the project.", keywords: ["scope"] },
     { id: "project-checks", label: "Checks", hint: "Check finished work before it shows as done, with these commands.", keywords: ["review", "tests"] },
@@ -345,3 +345,11 @@ export const SHORTCUT_ROWS: SettingEntry[] = SHORTCUTS.map(([keys, what]) => ({
   keywords: [keys],
   shortcut: true,
 }));
+
+/** A project's own row in a list of matches, placed under the project it
+ *  opens at instead of "Projects"; null for any other row, the defaults for
+ *  every project among them, and when no project is known. */
+export function projectRowPlace(e: Pick<SettingEntry, "id" | "tab" | "group">, project?: string): string | null {
+  if (!project || e.tab !== "Projects" || !e.id.startsWith("project-") || PROJECT_DEFAULT_ROWS.includes(e.id)) return null;
+  return e.group ? `${project} › ${e.group}` : project;
+}
