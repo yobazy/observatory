@@ -164,6 +164,7 @@ function sync(peers: Peer[]) {
     hub.socket.close();
     if (hub.retry) clearTimeout(hub.retry);
     hubs.delete(name);
+    takeAll(name, []);
     setState((s) => {
       const rest = { ...s.hubs };
       delete rest[name];

@@ -274,7 +274,7 @@ impl Watcher {
             };
             let setting = t.model.as_deref().or(settings_model.as_deref());
             g.set_context(&t.id, context::context_of(scan, setting));
-            if !acting || t.archived {
+            if !acting || t.archived || !scan.whole {
                 continue;
             }
             let before = store.clone();
@@ -305,10 +305,12 @@ impl Watcher {
             }
             // Auto-continue after a usage limit.
             let (stop, log_prompt_at) = if t.kind == "codex" {
-                (
-                    self.codex_stop(t, &store, now).await,
-                    self.scans[&t.id].last_prompt_at,
-                )
+                // Its screen couldn't be read: its record stays as it is.
+                let Ok(stop) = self.codex_stop(t, &store, now).await else {
+                    changed |= store != before;
+                    continue;
+                };
+                (stop, self.scans[&t.id].last_prompt_at)
             } else {
                 let s = &self.scans[&t.id];
                 (s.stop.clone(), s.last_prompt_at)
@@ -380,31 +382,35 @@ impl Watcher {
     }
 
     /// A Codex thread's limit line, read off its screen: Codex logs none.
+    /// An error when the screen couldn't be read.
     async fn codex_stop(
         &mut self,
         t: &Thread,
         store: &super::store::Store,
         now: i64,
-    ) -> Option<Stop> {
+    ) -> Result<Option<Stop>, ()> {
         if !t.alive {
-            return plan::asleep_codex_stop(
+            return Ok(plan::asleep_codex_stop(
                 self.codex_stops.get(&t.id),
                 store.continues.get(&t.id),
-            );
+            ));
         }
-        let line = self
-            .tail(&t.id, 6_000)
-            .await
-            .and_then(|t| screen::limit_line(&t.data));
+        let shown = self.tail(&t.id, 6_000).await.ok_or(())?;
+        // A time in the line makes it a limit's; without one it has to be
+        // Codex's own words, as the plan would give any mention a time.
+        let timed = |l: &str| rules::parse_reset(l, now, &rules::system_offset).is_some();
+        let line = screen::limit_line(&shown.data)
+            .filter(|l| l.own || timed(&l.text))
+            .map(|l| l.text);
         let Some(text) = line else {
             self.codex_stops.remove(&t.id);
-            return None;
+            return Ok(None);
         };
         // Seen before (here, or by the process that held the lease): since then.
         let at = match (self.codex_stops.get(&t.id), store.continues.get(&t.id)) {
             (Some(s), _) if s.text == text => s.at,
             (_, Some(c)) if c.text == text => c.stop_at,
-            _ if rules::parse_reset(&text, now, &rules::system_offset).is_some() => now,
+            _ if timed(&text) => now,
             _ => {
                 let logged = self.scans.get(&t.id);
                 let last = logged.map_or(0, |s| s.last_at.max(s.last_prompt_at));
@@ -413,7 +419,7 @@ impl Watcher {
         };
         let stop = Stop { at, text };
         self.codex_stops.insert(t.id.clone(), stop.clone());
-        Some(stop)
+        Ok(Some(stop))
     }
 }
 

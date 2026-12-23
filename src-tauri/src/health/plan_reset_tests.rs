@@ -1,9 +1,10 @@
 // Auto-continue for a limit line with no reset time: scheduled from the
 // plan's own full window, or shown as not known and never sent.
-use super::context::Stop;
+use super::context::{Scan, Stop};
 use super::continue_tests::ny;
 use super::plan;
 use super::rules::MINUTE;
+use super::screen::limit_line;
 use super::store::{self, Continue, Store, ThreadOpts};
 use super::tests::{thread, TEN, TEN_10S};
 use crate::limits::full::{on_fable, says, Says};
@@ -172,6 +173,73 @@ fn a_plan_counted_late_or_read_late_still_says_when() {
     let full = read_after(HOUR, claude(100.0, 40.0, 0.0));
     let (rec, _) = at(&store, TEN_10S + HOUR, Some(&full), "opus");
     assert_eq!(state(&rec), ("scheduled", NOON, NOON + MINUTE));
+}
+
+#[test]
+fn a_first_reading_after_the_stops_session_reset_names_no_week() {
+    // The plan couldn't be read for thirty hours; the week is full by then.
+    let late = TEN_10S + 30 * HOUR;
+    let mut p = read_after(30 * HOUR, claude(10.0, 100.0, 0.0));
+    let again = late + HOUR;
+    for session in [w(10.0, 300, again), w(100.0, 300, again)] {
+        p.windows.session = session;
+        let (rec, send) = at(&Store::default(), late, Some(&p), "opus");
+        let rec = rec.unwrap();
+        assert_eq!((rec.state.as_str(), send), ("unknown", false));
+        assert!(!plan::look_again(&rec, late), "settled");
+    }
+    // The stop's own session still on, and not full: it was the week.
+    let p = read_after(HOUR, claude(60.0, 100.0, 0.0));
+    let (rec, _) = at(&Store::default(), TEN_10S + HOUR, Some(&p), "opus");
+    assert_eq!(state(&rec), ("scheduled", FRIDAY, FRIDAY + MINUTE));
+    // A plan with a week and no session has nothing else it could be.
+    let mut p = read_after(30 * HOUR, claude(0.0, 100.0, 0.0));
+    p.windows.session = None;
+    let (rec, _) = at(&Store::default(), late, Some(&p), "opus");
+    assert_eq!(state(&rec), ("scheduled", FRIDAY, FRIDAY + MINUTE));
+}
+
+#[test]
+fn a_long_log_isnt_whole_until_its_end_is_read() {
+    use std::io::Write;
+    let path = std::env::temp_dir().join(format!("obs-long-log-{}.jsonl", std::process::id()));
+    let mut f = std::fs::File::create(&path).unwrap();
+    let filler = format!("{{\"type\":\"x\",\"pad\":\"{}\"}}\n", "a".repeat(1 << 20));
+    for _ in 0..9 {
+        f.write_all(filler.as_bytes()).unwrap();
+    }
+    let stop = r#"{"type":"assistant","timestamp":"2026-12-13T10:00:10.000Z","isApiErrorMessage":true,"error":"rate_limit","message":{"model":"<synthetic>","content":[{"type":"text","text":"Claude usage limit reached."}]}}"#;
+    writeln!(f, "{stop}").unwrap();
+    let mut scan = Scan::new(path.clone(), false);
+    scan.catch_up();
+    assert_eq!((scan.whole, scan.stop.clone()), (false, None));
+    scan.catch_up();
+    assert_eq!((scan.whole, scan.stop.clone()), (true, Some(vague())));
+    scan.catch_up();
+    assert!(scan.whole, "nothing new");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn only_codexs_own_words_are_a_stop_without_a_time() {
+    let own =
+        |l: &str| limit_line(format!("• Ran it\r\n\r\n{l}\r\n\r\n› ").as_bytes()).map(|l| l.own);
+    for line in [
+        "■ You've hit your usage limit. Upgrade to Pro.",
+        "■ You’ve hit your usage limit for gpt-6.",
+        "■ Quota exceeded. Check your plan and billing details.",
+        "Usage limit reached",
+    ] {
+        assert_eq!(own(line), Some(true), "{line}");
+    }
+    for talk in [
+        "• I added the rate limit middleware and its tests.",
+        "• Usage limit reached is what the card says now.",
+        "  The card says usage limit reached when it is.",
+        "› You've hit your usage limit: change those words",
+    ] {
+        assert_ne!(own(talk), Some(true), "{talk}");
+    }
 }
 
 #[test]

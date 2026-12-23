@@ -7,7 +7,7 @@
 use super::context::{Scan, Stop};
 use super::rules::{self, ContinueFacts, IdleFacts, Screen, Verdict, ZoneOffset, MINUTE};
 use super::store::{Compaction, Continue, Pending, Store};
-use crate::limits::full::{Says, LONGEST};
+use crate::limits::full::{Says, COUNTED_BY, LONGEST};
 
 /// A `/compact` that Claude Code never logged is let go after this long.
 const PENDING_FOR: i64 = 10 * MINUTE;
@@ -40,10 +40,6 @@ fn waiting(reset_at: i64) -> &'static str {
 
 /// What the plan says of a stop whose line has no time (limits/full.rs).
 pub type PlanSays<'a> = &'a dyn Fn(&Stop) -> Says;
-
-/// A provider can take a few minutes to count what stopped a thread: past
-/// this, a plan read with nothing full has said its last on that stop.
-const COUNTED_BY: i64 = 15 * MINUTE;
 
 /// Whether reading the plan again could still say when `c`'s limit resets.
 pub fn look_again(c: &Continue, now: i64) -> bool {

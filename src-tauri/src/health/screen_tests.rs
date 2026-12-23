@@ -296,12 +296,12 @@ fn compact_is_typed_only_into_an_empty_box_of_a_thread_at_rest() {
 fn codexs_limit_line_is_read_past_a_true_colour() {
     let stopped = "\x1b[38;2;120;120;120m• Ran cargo test\x1b[39m\r\n\x1b[1m■ You've hit your usage limit. Upgrade to Pro, or try again in 2 hours.\x1b[0m\r\n\r\n› \x1b[2mAsk Codex\x1b[0m\r\n";
     assert_eq!(
-        limit_line(stopped.as_bytes()).as_deref(),
+        limit_line(stopped.as_bytes()).map(|l| l.text).as_deref(),
         Some("You've hit your usage limit. Upgrade to Pro, or try again in 2 hours.")
     );
     // Working again, in grey: seen now, so it isn't continued.
     let retrying = "\x1b[1m■ You've hit your usage limit. Try again in 2 hours.\x1b[22m\r\n\x1b[38;2;120;120;120m• Working (12s • esc to interrupt)\x1b[39m\r\n› ";
-    assert_eq!(limit_line(retrying.as_bytes()), None);
+    assert_eq!(limit_line(retrying.as_bytes()).map(|l| l.text), None);
 }
 
 #[test]

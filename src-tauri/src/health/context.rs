@@ -61,6 +61,9 @@ pub struct Scan {
     /// A line cut off at the end of the last read.
     partial: String,
     pub codex: bool,
+    /// Read to the log's end: until then (a long log takes several goes) a
+    /// stop it shows may be an old one, and none may be one not reached yet.
+    pub whole: bool,
     pub usage: Option<Usage>,
     /// The first request's size: the system prompt and tools, about.
     pub first_tokens: Option<u64>,
@@ -128,7 +131,8 @@ impl Scan {
             let (path, codex) = (std::mem::take(&mut self.path), self.codex);
             *self = Scan::new(path, codex);
         }
-        if len == self.offset {
+        self.whole = len == self.offset;
+        if self.whole {
             return false;
         }
         let Ok(mut f) = std::fs::File::open(&self.path) else {
@@ -140,6 +144,7 @@ impl Scan {
         let mut buf = Vec::new();
         let _ = f.take(MAX_READ).read_to_end(&mut buf);
         self.offset += buf.len() as u64;
+        self.whole = self.offset >= len;
         let text = std::mem::take(&mut self.partial) + &String::from_utf8_lossy(&buf);
         let mut lines: Vec<&str> = text.split('\n').collect();
         let rest = lines.pop().unwrap_or("").to_string();

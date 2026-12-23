@@ -296,17 +296,49 @@ pub fn prompt_now(tail: &Tail) -> Screen {
     }
 }
 
+/// Whether `line` is Codex's own word that a limit stopped it, not a reply
+/// or a prompt that talks about limits: said outright, from the line's start.
+fn says_stopped(line: &str) -> bool {
+    let l = line.to_lowercase().replace('’', "'");
+    [
+        "you've hit your usage limit",
+        "you've hit your rate limit",
+        "you've reached your usage limit",
+        "you've reached your rate limit",
+        "usage limit reached",
+        "usage limit exceeded",
+        "usage limit has been reached",
+        "usage limit has been exceeded",
+        "quota exceeded",
+    ]
+    .iter()
+    .any(|k| l.starts_with(k))
+}
+
+/// The limit a screen shows.
+pub struct Limit {
+    pub text: String,
+    /// In Codex's own words, and not in a reply (`•`), a list or a prompt.
+    pub own: bool,
+}
+
 /// The limit line, when a CLI's last word on screen was a usage limit (as
 /// src/nebula/limits.ts reads Codex's and Cursor's).
-pub fn limit_line(bytes: &[u8]) -> Option<String> {
+pub fn limit_line(bytes: &[u8]) -> Option<Limit> {
     let frags = fragments(bytes);
     let last: Vec<&String> = frags.iter().rev().take(12).collect();
     if last.iter().any(|l| busy(l)) {
         return None;
     }
     last.iter().find(|l| is_limit_text(l)).map(|l| {
-        l.trim_start_matches(|c: char| c.is_whitespace() || "■⚠✗×•▪-".contains(c))
+        let text = l
+            .trim_start_matches(|c: char| c.is_whitespace() || "■⚠✗×•▪-".contains(c))
             .trim()
-            .to_string()
+            .to_string();
+        let said = l.trim_start().starts_with(['•', '▪', '-', '>', '›']);
+        Limit {
+            own: !said && says_stopped(&text),
+            text,
+        }
     })
 }
