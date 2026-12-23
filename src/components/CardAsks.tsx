@@ -5,7 +5,7 @@
 // leaves behind. A pick waits for Confirm (CardReply), or a double-click or
 // Enter on the picked row.
 
-import { Fragment, useContext, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useContext, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import "./decisionOptions.css";
 import { optionText } from "../nebula/askOptions";
 import { DECLINE, type Card, type Option } from "../nebula/replycard";
@@ -49,7 +49,10 @@ export function AskRow({
   pick,
   onPick,
   onConfirm,
+  onChange,
+  was,
   bare = false,
+  roving = true,
   from,
 }: {
   ask: Card["asks"][number];
@@ -60,9 +63,16 @@ export function AskRow({
   pick: string;
   onPick: (n: number, letter: string) => void;
   onConfirm?: () => void;
+  /** Answered already: take it up again, or leave it as it was. */
+  onChange?: () => void;
+  /** The answer that went, while it's being changed. */
+  was?: string;
   /** Its question is shown by the caller, which has the keys too (a lead's
    *  desk): only its options. */
   bare?: boolean;
+  /** One Tab stop for its options, and the arrows between them. Not in
+   *  Decisions, where the arrows move between its cards. */
+  roving?: boolean;
   /** The thread that asks, whose disk its options' pictures are on; else
    *  the one the reply it's in is from. */
   from?: string;
@@ -77,9 +87,22 @@ export function AskRow({
   const declined = pick === DECLINE;
   const written = pick.length > 1 && !declined ? pick : "";
   const takesEnter = !bare && live && !!def && a.options.length > 0;
+  /** The option a click began on: a second one lands on another if the page moved. */
+  const pressed = useRef("");
   // Picking is a radio's: the picked one stays picked.
   const choose = (letter: string) => {
     if (live && pick !== letter) onPick(a.n, letter);
+  };
+  // The arrows pick among the options, as in any radio group.
+  const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (!step || !live || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey || !roving) return;
+    const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")];
+    const next = (all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length;
+    e.preventDefault();
+    e.stopPropagation();
+    all[next]?.focus();
+    choose(a.options[next].letter);
   };
   return (
     <div
@@ -95,6 +118,8 @@ export function AskRow({
           e.preventDefault();
           e.stopPropagation();
           choose(keyed.letter);
+          // From another option, Enter would then pick that one.
+          if (document.activeElement?.matches("[role=radio]")) e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")[a.options.indexOf(keyed)]?.focus();
           return;
         }
         if (!takesEnter || e.key !== "Enter" || e.target !== e.currentTarget || e.nativeEvent.isComposing) return;
@@ -126,7 +151,7 @@ export function AskRow({
       )}
       {big}
       {a.options.length > 0 && (
-        <div className={`rd-picks${pictured ? " is-pictured" : ""}`} role="radiogroup" aria-label={bare ? a.text : `Decision ${a.n}`}>
+        <div className={`rd-picks${pictured ? " is-pictured" : ""}`} role="radiogroup" aria-label={bare ? a.text : `Decision ${a.n}`} onKeyDown={arrows}>
           {a.options.map((o, i) => {
             const on = pick === o.letter;
             const pics = shown.filter((p) => named[i].includes(p.path));
@@ -139,9 +164,13 @@ export function AskRow({
                 className={`rd-pick${on ? (sent ? " is-on is-sent" : " is-on") : ""}${live && def === o.letter ? " is-default" : ""}`}
                 disabled={!live}
                 aria-checked={on}
+                tabIndex={roving && !(on || (i === 0 && !a.options.some((x) => x.letter === pick))) ? -1 : undefined}
                 title={sent && on ? "You answered this" : live && def === o.letter ? "The reply's pick" : undefined}
-                onClick={() => choose(o.letter)}
-                onDoubleClick={() => live && onConfirm?.()}
+                onClick={(e) => {
+                  if (e.detail < 2) pressed.current = o.letter;
+                  if (pressed.current === o.letter) choose(o.letter);
+                }}
+                onDoubleClick={() => live && pressed.current === o.letter && onConfirm?.()}
                 onKeyDown={(e) => {
                   // ⇧↵ in Decisions sends every answer, not this card's.
                   if (e.shiftKey && e.currentTarget.closest(".inbox-pane")) return;
@@ -156,6 +185,7 @@ export function AskRow({
                   <span className="rd-pick-label">
                     <span dangerouslySetInnerHTML={{ __html: said(o.label) }} />
                     {bare && def === o.letter && <small>lead's pick</small>}
+                    {live && was === o.letter && <small className="rd-was">your answer</small>}
                   </span>
                   {o.detail && <span className="rd-pick-detail" dangerouslySetInnerHTML={{ __html: said(o.detail) }} />}
                 </span>
@@ -187,7 +217,7 @@ export function AskRow({
       )}
       {a.options.length > 0 && (live || written || declined) && (
         <span className="rd-opts">
-          {(live || written) && <OtherAnswer value={written} live={live} sent={sent} onSet={(v) => onPick(a.n, v)} />}
+          {(live || written) && <OtherAnswer value={written} was={was && was.length > 1 && was !== DECLINE ? was : undefined} live={live} sent={sent} onSet={(v) => onPick(a.n, v)} />}
           {(live || declined) && (
             <button
               className={`rd-opt rd-decline${declined ? (sent ? " is-on is-sent" : " is-on") : ""}`}
@@ -200,6 +230,20 @@ export function AskRow({
             </button>
           )}
         </span>
+      )}
+      {onChange && (
+        <button
+          type="button"
+          className="link-btn rd-change"
+          onClick={(e) => {
+            const row = e.currentTarget.closest(".rd-q");
+            onChange();
+            // Its options are back: the keys are on them.
+            if (!live) requestAnimationFrame(() => row?.querySelector<HTMLElement>("[role=radio][tabindex='0'], [role=radio]:not([tabindex])")?.focus({ preventScroll: true }));
+          }}
+        >
+          {live ? (was === DECLINE ? "Keep it declined" : was?.length === 1 ? `Keep ${was}` : "Keep my answer") : "Change"}
+        </button>
       )}
     </div>
   );
@@ -248,7 +292,7 @@ export function SupersededAsk({ ask: a, said }: { ask: Card["asks"][number]; sai
 }
 
 /** "Other…" after a decision's options: an answer of your own, written in. */
-function OtherAnswer({ value, live, sent, onSet }: { value: string; live: boolean; sent: boolean; onSet: (v: string) => void }) {
+function OtherAnswer({ value, was = "", live, sent, onSet }: { value: string; /** What you wrote, while it's being changed. */ was?: string; live: boolean; sent: boolean; onSet: (v: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(value);
   if (editing)
@@ -265,6 +309,9 @@ function OtherAnswer({ value, live, sent, onSet }: { value: string; live: boolea
           if (text.trim() !== value) onSet(text.trim() || value);
         }}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          // The same press would land in the box that gets the focus next.
+          if (e.key === "Enter" || e.key === "Escape") (e.preventDefault(), e.stopPropagation());
           if (e.key === "Enter") e.currentTarget.blur();
           else if (e.key === "Escape") {
             setText(value);
@@ -279,11 +326,12 @@ function OtherAnswer({ value, live, sent, onSet }: { value: string; live: boolea
       disabled={!live}
       aria-pressed={!!value}
       onClick={() => {
-        setText(value);
+        setText(value || was);
         setEditing(true);
       }}
     >
       {value || "Other…"}
+      {live && !value && was && <small className="rd-was">your answer: {was}</small>}
     </button>
   );
 }

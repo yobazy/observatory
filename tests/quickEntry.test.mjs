@@ -277,6 +277,7 @@ test('⌥Enter on a command sends the text as a message, as Enter did before', (
     text: 'open the matrix',
     route: { to: 'assistant', line: 'Sends to Lead.' },
     open: false,
+    exact: true,
   });
   assert.equal(keyAction(key('Enter', { altKey: true, metaKey: true }), d, said).open, true);
 });
@@ -326,7 +327,9 @@ test('text that isn\'t a command goes as a message; a verb whose target isn\'t t
   const d = { text: 'what is left on the release?', target: ASSISTANT };
   assert.equal(doLine(d, said), null);
   assert.equal(keyAction(key('Enter'), d, said).do, 'send');
-  const m = { text: 'show me the failing tests', target: ASSISTANT };
+  // A question isn't a command that found nothing.
+  assert.equal(doLine({ text: 'show me the failing tests', target: ASSISTANT }, said), null);
+  const m = { text: 'open the failing tests', target: ASSISTANT };
   assert.equal(doLine(m, said), 'No project or thread matches “failing tests”. Sends to Lead.');
   assert.equal(keyAction(key('Enter'), m, said).do, 'send');
   // A message of more than one line is a message, and no world (an older main window) reads nothing.
@@ -355,4 +358,24 @@ test('the note the box shows says what was done, also when the main window had n
   assert.equal(quickNote({ kind: 'markDone', thread: 't-docs', threadName: 'Old docs' }, { ok: true, note: null }, world), 'Marked Old docs done');
   assert.equal(quickNote({ kind: 'markDone', thread: 't-docs', threadName: 'Old docs' }, { ok: false, note: null }, world), 'Couldn\'t mark Old docs done');
   assert.equal(quickNote(matrix, { ok: true, note: 'Told Blog redesign: run the tests' }, world), 'Told Blog redesign: run the tests');
+});
+
+test('the top lead asked for by name gets it, not the assistant', () => {
+  const t = { projects: [], assistant: 'Assistant', fallback: null, lead: true };
+  for (const text of ["Ask the top lead what's next", 'tell the lead 1 A']) assert.equal(routeOf(ASSISTANT, t, text).to, 'lead', text);
+  assert.equal(routeOf(ASSISTANT, { ...t, lead: false }, 'ask the top lead what is next').to, 'nowhere');
+  assert.equal(routeOf(ASSISTANT, t, 'what did the lead say').to, 'assistant');
+});
+
+test('the assistant by name in Quick entry is its chat, its settings or a message, never a missing thread', () => {
+  const t = { projects: [], assistant: 'Assistant', fallback: null, lead: true, world: { threads: [], projects: [], pages: [], settings: [] } };
+  const enter = { key: 'Enter', metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+  const go = (text, e = enter) => keyAction(e, { text, target: ASSISTANT }, t);
+  assert.deepEqual([go('open the assistant').route.to, go('open the assistant').route.what], ['open', 'assistant']);
+  assert.equal(go('restart the assistant').route.what, 'settings');
+  assert.equal(go('thanks').route.to, 'nowhere');
+  assert.equal(go('tell the assistant to check e2e').route.to, 'assistant');
+  assert.equal(go('tell the lead to check e2e').route.to, 'lead');
+  // ⌥↩ sends the words as they are.
+  assert.deepEqual([go('open the assistant', { ...enter, altKey: true }).route.to, go('open the assistant', { ...enter, altKey: true }).exact], ['assistant', true]);
 });

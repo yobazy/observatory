@@ -6,10 +6,13 @@
 // way reads as it always did. Kept free of the app so its tests run under
 // plain Node.
 
+export { answersIn, DECLINE } from "./replyAnswers.ts";
+export { ENDS_MARKED, MARKED, suggested } from "./replyPicks.ts";
 import { saysRunning } from "./checkin.ts";
+import { saysOther, answerInWords, limited, plainly, speaksFor, type Words } from "./replyWords.ts";
+import { answersIn, DECLINE, GOES_ON, leadingAnswers, OPENER, SPOKEN, TAKES_BACK, THEN_NOT } from "./replyAnswers.ts";
 import { textCache } from "./textCache.ts";
-import { revisions, withBefore, withRevisions } from "./askVersions.ts";
-import { OPTION, boldWhole, detailUnder, optionText, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
+import { OPTION, boldWhole, detailUnder, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
 import { imagesIn } from "./replyImages.ts";
 
 export type { Option } from "./askOptions.ts";
@@ -204,6 +207,22 @@ function splitAsks(line: string): string[] {
   return [...out, rest];
 }
 
+/** A short reply's own choices, asked without a heading as the assistant is
+ *  told to ("1. Ship today?  A today · B Monday"), taken out of `lines`. */
+function bareAsks(lines: string[]): string[] {
+  const said = lines.filter((l) => l.trim());
+  if (said.length > 8 || said.some((l) => /^\s*(?:```|~~~|>)/.test(l))) return [];
+  const asks = (l: string) => {
+    const m = ITEM.exec(l);
+    return !!m && /\?\s+(?:\*\*|__)?\(?A\b/.test(m[3]) && readAsk(0, m[3]).options.length > 1;
+  };
+  const from = lines.findIndex(asks);
+  if (from < 0) return [];
+  let to = from;
+  while (to + 1 < lines.length && (!lines[to + 1].trim() || asks(lines[to + 1]))) to++;
+  return [SECTION_START, ...lines.splice(from, to - from + 1)];
+}
+
 /** `text` read as a card, once per text (textCache): the Read view asks on
  *  every render and poll. What it returns is shared, so leave it as it is. */
 export const readCard = textCache(parseCard);
@@ -234,6 +253,7 @@ function parseCard(text: string): Card {
     } else into.push(line);
   }
 
+  if (!sections.needs.length && !sections.details.length) sections.needs.push(...bareAsks(lead));
   const paras = paragraphs(lead.join("\n"));
   let headline: string | null = null;
   let chips: Chip[] = [];
@@ -388,13 +408,6 @@ export function pointerText(quote: string, shot: string | null, said: string): s
   return rest ? `${about}${look}\n\n${rest}` : `${about}${look}`;
 }
 
-/** The answers a message opens with, as tapping writes them ("1 A, 2 B"),
- *  so a reply can show what you picked. Nothing for anything else, like
- *  "3D printing". */
-export function answersIn(text: string): Record<number, string> {
-  return leadingAnswers(text).picks;
-}
-
 /** Every answer a message gives: the lettered ones it opens with, and any
  *  written in on a line of their own ("2: keep it for a week"). */
 export function answersSaid(text: string): Record<number, string> {
@@ -403,188 +416,97 @@ export function answersSaid(text: string): Record<number, string> {
   return out;
 }
 
-/** The answers a message opens with and what it says after them. */
-function leadingAnswers(text: string): { picks: Record<number, string>; rest: string } {
-  // "1 A, 2 B", and the ways dictation writes it: "1a 2b", "1: A and 2: B".
-  // Read one pair at a time, so a long message can't make it backtrack.
-  const pair = /\s*(?:[,;]\s*)?(?:and\s+)?(\d+)[ \t]*(?::[ \t]*)?([a-z])(?![a-z]|\.[a-z])/iy;
-  const out: Record<number, string> = {};
-  let at = 0;
-  let count = 0;
-  for (let m: RegExpExecArray | null; ((pair.lastIndex = at), (m = pair.exec(text))); at = pair.lastIndex, count++)
-    out[Number(m[1])] = m[2].toUpperCase();
-  // Two answers or more can run into whatever else you said; one alone needs
-  // punctuation or the end after it, so "3D printing" isn't an answer.
-  const rest = text.slice(at);
-  return count && (/^\s*($|[.;,!\n])/.test(rest) || (count >= 2 && /^\s/.test(rest)))
-    ? { picks: out, rest: rest.replace(/^\s*[.;,!]?\s*/, "") }
-    : { picks: {}, rest: text };
+/** One answer said on its own way, when the card offers it: with words
+ *  after it ("1 A but only the EU"), or, on a card that asks one thing, by
+ *  its letter ("A", "go with b"), or one letter "for both". A question, or a
+ *  second letter ("1 A or B"), isn't an answer: left open, it can still be
+ *  given; closed by mistake, it's gone from every list. */
+function loneAnswer(asks: readonly Ask[], given: string, words: Words): { picks: Record<number, string>; rest: string } | null {
+  const text = plainly(given);
+  const said = text
+    .slice(OPENER.exec(text)?.[0].length ?? 0)
+    .trim()
+    .replace(/^(?:both|all(?: of them)?)\s+([a-z])(?![\w'’])/i, "$1 for both");
+  if (said.includes("?")) return null;
+  const choices = asks.filter((a) => a.options.length);
+  const inWords = answerInWords(choices, text, words);
+  const most = inWords ? { picks: inWords, rest: "" } : limited(choices, text, words);
+  if (most) return most;
+  const numbered = new RegExp(`^(?:number\\s+|#)?(\\d+|${SPOKEN.join("|")})[ \\t]*(?:[:.)][ \\t]*|is\\s+)?(?:option\\s+)?([A-Za-z])(?![\\w'’/-]|\\.[A-Za-z])\\s*`, "i").exec(said);
+  const bare = numbered ? null : /^(?:option\s+)?([A-Za-z])(?![\w'’/-])\s*/i.exec(said);
+  const m = numbered ?? bare;
+  if (!m) return null;
+  const rest = said.slice(m[0].length);
+  const letter = m[numbered ? 2 : 1].toUpperCase();
+  // "No, A" where A is the yes says both.
+  if (bare && /^\W*(?:no|nope)\b/i.test(text) && choices.length === 1 && /^\W*yes\b/i.test(choices[0].options.find((o) => o.letter === letter)?.label ?? "")) return null;
+  // "Take a first look at pc": an article, not option A.
+  if (bare && letter === "A" && !/^(?:$|[.,;!]|(?:please|thanks|but|because|since|if|unless|for|and|with|only|then|is fine|sounds good|looks good|works)(?![\w'’]))/i.test(rest)) return null;
+  const all = bare && choices.length > 1 && /^for (?:both|all|everything|all of them|both of them)\b[.!]?\s*/i.exec(rest);
+  if (/^[,\s]*(?:and|then|or)\s+(?:then\s+)?(?:option\s+)?[a-z](?![\w'’])\s*[.!]?$/i.test(rest)) return null;
+  if (!GOES_ON.test(rest) || THEN_NOT.test(rest) || TAKES_BACK.test(rest) || /(?<![\w'’])(?:[B-HJ-Z]|\d+\s*[A-Za-z])(?![\w'’])/.test(rest)) return null;
+  const ns = all ? choices.map((a) => a.n) : numbered ? [Number(m[1]) || SPOKEN.indexOf(m[1].toLowerCase()) + 1] : choices.length === 1 ? [choices[0].n] : [];
+  if (!ns.length || !ns.every((n) => choices.some((a) => a.n === n && a.options.some((o) => o.letter === letter)))) return null;
+  if (choices.some((a) => ns.includes(a.n) && speaksFor(a, letter, rest))) return null;
+  return { picks: Object.fromEntries(ns.map((n) => [n, letter])), rest: rest.slice(all ? all[0].length : 0).replace(/^[.,;!]\s*/, "").trim() };
 }
+
+/** Without the last answer, when what follows it is another option's words: "1 A, but keep them". */
+function unlessOther(asks: readonly Ask[], got: { picks: Record<number, string>; rest: string }) {
+  const n = Math.max(...Object.keys(got.picks).map(Number));
+  const a = asks.find((x) => x.n === n);
+  if (!a || !got.rest || !saysOther(a, got.picks[n], got.rest)) return got;
+  const { [n]: _, ...picks } = got.picks;
+  return { picks, rest: got.rest };
+}
+
+/** "1 A and 2 yes": the rest answers in words, by number. */
+function withMore(asks: readonly Ask[], got: { picks: Record<number, string>; rest: string }) {
+  const more = got.rest.trim() ? answerInWords(asks.filter((a) => a.options.length && !got.picks[a.n]), got.rest.replace(/^\s*(?:and|then)\s+/i, ""), "own") : null;
+  return more ? { picks: { ...got.picks, ...more }, rest: "" } : got;
+}
+
+/** Every answer a message gives to a card's decisions; `words`: a "yes" may
+ *  be one, as nothing else has been said since it asked. */
+export function answersTo(asks: readonly Ask[], text: string, words: Words = false): Record<number, string> {
+  const said = answersSaid(text);
+  const got = Object.keys(said).length ? unlessOther(asks, { picks: said, rest: leadingAnswers(text).rest }) : loneAnswer(asks, text, words);
+  return got ? withMore(asks, got).picks : {};
+}
+
+/** Whether a decision takes `l`: one of its letters, or none of them. */
+export const offersPick = (a: Ask, l: string) => a.options.some((o) => o.letter === l) || (l === DECLINE && a.options.length > 0);
 
 /** The answers you're typing or dictating into the box ("2 a, 3 b"), as
  *  taps on the card they answer, with the rest of what you said. Only
- *  answers the card offers count; anything else leaves the text alone. */
-export function typedAnswers(card: Card | null, text: string): { picks: Record<number, string>; rest: string } {
-  const got = card?.asks.length ? leadingAnswers(text) : { picks: {}, rest: text };
-  const known = Object.entries(got.picks).every(([n, l]) => card!.asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l)));
-  return Object.keys(got.picks).length && known ? got : { picks: {}, rest: text };
-}
-
-// An option the reply marks as its pick, anywhere in its label: "(recommended)", "*(my pick)*", "(Recommended — why,
-// but slower)", "(recommended for now)"; not a condition ("(recommended only if…)", "(…, but only if…)", "(… — if…)")…
-export const MARKED = /\((?:recommended|my pick)(?:\s*(?:[;:,—–-]|for now\b)(?!\s*(?:but\s+only|only\s+(?:if|when)|if)\b)[^)]*)?\s*\)/i;
-// …or said at its end: "today, my pick", "today — recommended".
-export const ENDS_MARKED = /(?:,|\s[—–-])\s*(?:\*|_)?(?:recommended|my pick)(?:\*|_)?\.?\s*$/i;
-
-/** What Decline answers a decision with, as a written-in answer: "2: decline". */
-export const DECLINE = "decline";
-
-/** The answers a card recommends, for the reply box to offer: what follows
- *  "I'd pick" (or "I'd go with", "I recommend"), else each question's
- *  "(recommended)" or all-bold option. Empty when it recommends nothing. */
-export function suggested(card: Card): Record<number, string> {
-  const said =
-    /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(.+)/i.exec(`${card.asksNote}\n${card.body}`) ??
-    // "My picks: 1A, 2B", "My pick is 1A."
-    /\bmy picks?(?:\s+(?:is|are|would be))?\s*[:-]?\s+(.+)/i.exec(`${card.asksNote}\n${card.body}`);
-  const picked = said ? answersIn(said[1].replace(/\*\*|__/g, "")) : {};
-  const known = Object.entries(picked).filter(([n, l]) => card.asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l)));
-  if (known.length) return Object.fromEntries(known.map(([n, l]) => [Number(n), l]));
-  const out: Record<number, string> = {};
-  for (const a of card.asks) {
-    // "I'd go with **C**." said under the question itself, or "(my pick: C)".
-    const own =
-      /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(?:\*\*|__)?([A-Z])\b/.exec(a.text) ??
-      /\b(?:[Mm]y pick|[Rr]ecommended)(?:\s+is\s*|\s*:\s*)(?:\*\*|__)?([A-Z])(?![\w-])/.exec(a.text);
-    if (own && a.options.some((o) => o.letter === own[1])) {
-      out[a.n] = own[1];
-      continue;
-    }
-    // "(recommended)", also with a reason after it: "(recommended; ships now)",
-    // or "*(my pick)*" anywhere in the option.
-    const rec = a.options.find((o) => MARKED.test(optionText(o)) || ENDS_MARKED.test(optionText(o)));
-    if (rec) out[a.n] = rec.letter;
-    // "**B Monday**": the one option written all in bold.
-    const bold = a.options.filter((o) => o.bold);
-    if (!rec && bold.length === 1) out[a.n] = bold[0].letter;
+ *  answers the card offers count; anything else leaves the text alone.
+ *  `words`: "yes" answers its one Yes or No. */
+export function typedAnswers(card: Pick<Card, "asks"> | null, text: string, words: Words = true): { picks: Record<number, string>; rest: string } {
+  let got: { picks: Record<number, string>; rest: string } = card?.asks.length ? leadingAnswers(text) : { picks: {}, rest: text };
+  if (card && !Object.keys(got.picks).length) got = loneAnswer(card.asks, text, words) ?? got;
+  else if (card) {
+    const its = unlessOther(card.asks, got);
+    if (its !== got) got = Object.keys(its.picks).length ? { ...its, rest: text } : { picks: {}, rest: text };
   }
-  return out;
+  const offered = ([n, l]: [string, string]) => card!.asks.some((a) => a.n === Number(n) && offersPick(a, l));
+  const all = Object.entries(got.picks);
+  const known = all.every(offered);
+  // "1 A 2 B 3 C", with no 3: the others are answers all the same, as they are once it's sent.
+  if (!known && all.some(offered) && all.every((x) => offered(x) || !card!.asks.some((a) => a.n === Number(x[0]))) && onlyAnswers(text)) return { picks: Object.fromEntries(all.filter(offered)), rest: all.filter((x) => !offered(x)).map(([n, l]) => `${n} ${l}`).join(", ") };
+  return Object.keys(got.picks).length && known ? withMore(card!.asks, got) : { picks: {}, rest: text };
 }
 
-/** Decisions earlier replies asked that the message after them didn't
- *  answer, newest last, for the reader to keep in view. The latest reply's
- *  own are on its card, so they don't count. */
+
+
 /** What "Catch me up" sends: a fresh card restating every decision still
  *  open in the thread, so the earlier ones it replaces can be put away. */
 export const CATCH_UP =
   "Catch me up: where does this thread stand now? Reply as a card: what's done, what's still running or waiting, and under Needs you every decision from this thread that's still open, numbered from 1 with lettered options. Leave out the ones I've answered or that no longer matter. Give each decision's why after a dash, as I've asked for every Needs you item.";
 
-export function openDecisions(
-  entries: { n: number; kind: string; text: string }[],
-  latest: number,
-): { entry: number; quote: string; asks: Ask[] }[] {
-  const out: { entry: number; quote: string; asks: Ask[] }[] = [];
-  let pending: { entry: number; quote: string; asks: Ask[] } | null = null;
-  for (const e of entries) {
-    if (e.kind === "claude") {
-      const asks = readCard(e.text).asks.filter((a) => a.options.length);
-      if (asks.length && e.n !== latest) pending = { entry: e.n, quote: replyQuote(e.text), asks };
-    } else if (e.kind === "you" && e.text.trim() === CATCH_UP) {
-      // The reply to it says again whatever is still open.
-      out.length = 0;
-      pending = null;
-      continue;
-    } else if (e.kind === "you") {
-      // "About your reply that starts "…": 2 B" answers an earlier one.
-      for (const m of e.text.matchAll(/^About your reply that starts "(.+)": ([^\n]+)$/gm)) {
-        const said = answersSaid(m[2]);
-        for (const o of out) if (o.quote === m[1]) o.asks = o.asks.filter((a) => !said[a.n]);
-      }
-    }
-    if (e.kind === "you" && pending) {
-      // A message pointing at a reply says which first, then the answers.
-      const said = answersSaid(e.text);
-      const got = Object.keys(said).length ? said : answersSaid(e.text.split(/\n\s*\n/).slice(1).join("\n\n"));
-      const left = pending.asks.filter((a) => !got[a.n]);
-      if (left.length) out.push({ ...pending, asks: left });
-      pending = null;
-    }
-  }
-  // One a later reply asks again lives on there, as the newest version.
-  const marks: ReturnType<typeof revisions> = out.length ? revisions(entries) : new Map();
-  return out.map((o) => ({ ...o, asks: o.asks.filter((a) => marks.get(o.entry)?.[a.n] !== "superseded") })).filter((o) => o.asks.length);
-}
-
-/** What "Reply about this" sends: the passage you selected in a reply,
- *  quoted, then what you said about it. */
-export function passageText(passage: string, said: string, max = 600): string {
-  const clipped = passage.trim().length > max ? `${passage.trim().slice(0, max - 1).trimEnd()}…` : passage.trim();
-  const quoted = clipped
-    .split("\n")
-    .map((l) => `> ${l}`.trimEnd())
-    .join("\n");
-  return `About this part of your reply:\n${quoted}\n\n${said.trim()}`;
-}
-
-/** The thread's turns for the outline beside it: each of your messages,
- *  and how the last reply to it ended (its verdict, else its worst chip). */
-export function turnsOf(entries: { n: number; kind: string; text: string }[]): { n: number; prompt: string; tone: Tone | null }[] {
-  const out: { n: number; prompt: string; tone: Tone | null }[] = [];
-  for (const e of entries) {
-    if (e.kind === "you") out.push({ n: e.n, prompt: replyQuote(e.text, 60), tone: null });
-    else if (e.kind === "claude" && out.length) {
-      const c = readCard(e.text);
-      const worst = (["bad", "wait", "done", "idle"] as Tone[]).find((t) => c.chips.some((x) => x.tone === t)) ?? null;
-      const tone = c.verdict?.tone ?? worst;
-      if (tone) out[out.length - 1].tone = tone;
-    }
-  }
-  return out;
-}
-
-/** What a thread waits on you for, as Decisions lists it. */
-export interface Pending {
-  /** Its latest reply. */
-  n: number;
-  card: Card;
-  /** What you said that set this turn off, for remembering what it's about. */
-  asked: string;
-  /** Decisions earlier replies asked that you haven't answered. */
-  earlier: ReturnType<typeof openDecisions>;
-}
-
-/** What a thread is waiting on you to decide: its latest reply, when that
- *  has a Needs you and nothing you said came after it, with any decisions
- *  left open before it. Earlier ones alone count only while the latest
- *  reply keeps the thread open; one that says it's safe to close, or ends
- *  without a verdict, has moved past them. */
-export function pendingCard(entries: { n: number; kind: string; text: string }[]): Pending | null {
-  const last = [...entries].reverse().find((e) => e.kind === "claude" || e.kind === "you");
-  if (!last || last.kind !== "claude") return null;
-  const card = readCard(last.text);
-  const open = card.verdict?.tone === "wait" || card.verdict?.tone === "bad";
-  // A reply that says it's safe to close has moved past what was asked before.
-  const earlier = card.verdict?.tone === "done" ? [] : openDecisions(entries, last.n);
-  if (!asksYou(card) && !(earlier.length && open)) return null;
-  const marked = withRevisions(withBefore(card, entries, last.n), revisions(entries).get(last.n));
-  return { n: last.n, card: marked, asked: askedBefore(entries, last.n), earlier };
-}
-
 /** What set a turn off: the last thing you said before entry `n` that
  *  wasn't only answers to decisions. */
 export function askedBefore(entries: { n: number; kind: string; text: string }[], n: number): string {
   return [...entries].reverse().find((e) => e.kind === "you" && e.n < n && !onlyAnswers(e.text))?.text ?? "";
-}
-
-/** What a thread stopped on to ask in its terminal: what you asked, and
- *  the last thing it said before the prompt came up. */
-export function promptContext(entries: { n: number; kind: string; text: string }[]): { asked: string; said: string } {
-  const asked = [...entries].reverse().find((e) => e.kind === "you" && !onlyAnswers(e.text));
-  // Only what it said since you last spoke: the card you just answered
-  // isn't where it stands now.
-  const lastYou = [...entries].reverse().find((e) => e.kind === "you")?.n ?? -1;
-  const said = [...entries].reverse().find((e) => e.kind === "claude" && e.n > lastYou);
-  return { asked: asked?.text ?? "", said: said?.text ?? "" };
 }
 
 /** The card itself asks you something: numbered decisions, or a Needs
@@ -605,11 +527,11 @@ export const emptyNote = (note: string) => !note.trim() || /^[-*•\s]*(nothing|
 
 /** A message that only answers decisions: "1 A, 2 B", or lines said
  *  against earlier replies. */
-function onlyAnswers(text: string): boolean {
+export function onlyAnswers(text: string): boolean {
   const rest = text
     .replace(/^About your reply that starts ".+": [^\n]+$/gm, "")
     .replace(new RegExp(`^\\d{1,2}: ${DECLINE}$`, "gm"), "")
-    .replace(/\b\d{1,2}\s*[A-Za-z]\b/g, "")
+    .replace(/\b\d{1,2}\s*(?:[A-Za-z]|decline)\b/g, "")
     .replace(/\band\b|[,.;&\s]/gi, "");
   return !rest && text.trim() !== "";
 }

@@ -87,8 +87,8 @@ export default function Chat() {
   const known = hosts.filter((h) => statuses[h.id] !== undefined);
   const newer = hosts.filter((h) => statuses[h.id]);
   const turnOn = async (hostId: string, name: string) => {
-    const failed = await setAssistantHome(hostId);
-    toast(failed.length ? `Couldn't reach ${failed.join(" and ")}` : `Starting the assistant on ${name}`);
+    const { ok, say } = await setAssistantHome(hostId);
+    toast(ok && say.startsWith("The assistant lives") ? `Starting the assistant on ${name}` : say);
   };
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
