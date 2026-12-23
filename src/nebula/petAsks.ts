@@ -5,6 +5,7 @@
 
 import type { Words } from "./replyWords.ts";
 import { withoutActions } from "./leadActions.ts";
+import { changesByLetter } from "./petWords.ts";
 import { answersIn, answerText, DECLINE, onlyAnswers, readCard, replyQuote, typedAnswers } from "./replycard.ts";
 
 export interface Asked {
@@ -150,6 +151,8 @@ const CORRECTS = /^\s*(?:(?:oh|ok|okay)[\s,]+)*(?:actually|sorry|no|wait|i meant
 export const tuck = (list: readonly Asked[], agentId: string, now = Date.now()): Asked[] =>
   list.flatMap((a) => (!a.past || a.agentId !== agentId ? [a] : answeredHere(a).length && now - (a.answeredAt ?? a.at) < TALK_MS ? [{ ...a, tucked: true }] : []));
 
+const lastAsked = (asks: readonly Asked[]) => asks.filter((x) => !x.missed).reduce<Asked | null>((m, x) => (!m || x.at >= m.at ? x : m), null);
+
 /** The asks with one you made elsewhere (Quick entry), the box shut: an
  *  answer you haven't seen stays as it is, where the box's own ask would
  *  move it back, having shown it. */
@@ -178,6 +181,9 @@ export function reopened(asks: readonly Asked[], text: string, again: { at: numb
  *  thing its thread said, which only a card that asks can take. */
 export const answeredBy = (asks: readonly Asked[], text: string): Asked | null => {
   const open = [...asks].reverse().filter((a) => openIn(a).length).sort((a, b) => Number(!!b.redo) - Number(!!a.redo));
+  // Just after an answer, "no, make that B" is about that one, or what its reply asks: never an older question.
+  const last = changesByLetter(text) && !open.some((a) => a.redo) ? lastAsked(asks) : null;
+  if (last?.to) return openIn(last).length && pickIn(last, text) ? last : null;
   return open.find((a, i) => pickIn(a, text, i || (!a.redo && movedOn(asks, a)) ? "own" : true)) ?? null;
 };
 

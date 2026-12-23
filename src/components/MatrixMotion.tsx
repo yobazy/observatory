@@ -209,7 +209,7 @@ function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectO
               />
             ))}
             <span className="mx-keys" title={REMAINING_WHY}>
-              {keyField ? `${FIELD_LABEL[keyField]}: press 1 to ${keyField === "reach" ? 4 : keyField === "confidence" ? 3 : 5}` : "Effort is what's left · R I C E, then a digit · ↵ opens"}
+              {keyField ? `${FIELD_LABEL[keyField]}: press a chip's number` : "Effort is what's left · R I C E, then a digit · ↵ opens"}
             </span>
           </div>
         )}
