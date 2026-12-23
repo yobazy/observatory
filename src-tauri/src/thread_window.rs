@@ -4,6 +4,7 @@
 //! these windows close with it.
 
 use crate::daemon::{Links, Sink};
+use crate::file_watch::Watches;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -104,6 +105,7 @@ fn beside_main(app: &AppHandle) -> Option<(f64, f64)> {
 /// A window was destroyed: a thread's drops its connection and the main
 /// window hears; the main one takes the thread windows with it.
 pub fn window_gone(app: &AppHandle, label: &str) {
+    app.state::<Watches>().window_gone(label);
     if is_one(label) {
         if let Some(link) = app.state::<Links>().take(label) {
             tauri::async_runtime::spawn(async move { link.close().await });

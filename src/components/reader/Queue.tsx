@@ -12,6 +12,7 @@
 import { forgetKept, useKept } from "../useKept";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { editQueued, editingQueued, isIdle, moveInQueue, unqueue, type Queued } from "../../nebula/queue";
+import { WINDOW_LABEL } from "../../nebula/ownThread";
 import { due } from "../../nebula/queuegate";
 import { when } from "../../nebula/limitCard";
 import { CARD, cardSend, isCommand, sendAllBlock } from "../../nebula/steer";
@@ -88,14 +89,14 @@ export function QueueList(p: {
                 : q.sending
                   ? "Sending…"
                   : q.editing
-                    ? "Editing. It waits until you save"
+                    ? "Open to edit in another window. It waits until that's saved"
                     : p.atPrompt && q.afterAgents
                       ? "Queued, sent when its agents finish"
                       : goes
                         ? "Queued. Its turn is over, so it goes in a moment"
                         : "Queued, sent when its turn ends";
             return (
-              <li key={q.id} data-reorder-id={q.id} className={`rd-you is-queued${p.lit && i === 0 ? " is-lit" : ""}${q.editing ? " is-editing" : ""}`}>
+              <li key={q.id} data-reorder-id={q.id} className={`rd-you is-queued${p.lit && i === 0 ? " is-lit" : ""}${q.editing === WINDOW_LABEL ? " is-editing" : ""}`}>
                 {!q.sending && queue.length > 1 && !editing && (
                   <button
                     className="rd-queued-grip"
@@ -111,7 +112,7 @@ export function QueueList(p: {
                     <span aria-hidden>⠿</span>
                   </button>
                 )}
-                {q.editing ? (
+                {q.editing === WINDOW_LABEL ? (
                   <QueuedEditor agent={agent} q={q} root={p.root} onAway={p.onEditAway} />
                 ) : (
                   <>

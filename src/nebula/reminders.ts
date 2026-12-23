@@ -4,6 +4,7 @@
 // "Reminder" and a banner says so. Kept on this device, in localStorage.
 // The times and the store are here, free of the app, so their tests run
 // under plain Node.
+import { onOtherWindow } from "./ownStorage.ts";
 
 /** "minute" is the test hook: dev builds offer it, to see one come due. */
 export type RemindChoice = "hour" | "evening" | "morning" | "week" | "minute";
@@ -86,6 +87,14 @@ function load(): Saved {
     return { pending: {}, fired: {} };
   }
 }
+
+// Set or cancelled in another window (a thread's own): take it up, since the
+// clock is the main window's.
+onOtherWindow(KEY, () => {
+  all = load();
+  version++;
+  listeners.forEach((l) => l());
+});
 
 function write(next: Saved) {
   all = next;

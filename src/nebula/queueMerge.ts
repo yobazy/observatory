@@ -14,10 +14,37 @@ export function mergeQueue<T extends { id: string }>(mine: readonly T[], before:
   const kept = after.flatMap((q) => {
     const here = have.get(q.id);
     if (!here) return was.has(q.id) ? [] : [q];
-    // Unchanged over there: as it is here (it may be on its way out).
-    return [same(was.get(q.id), q) ? here : { ...here, ...q }];
+    // What didn't change over there is as it is here (it may be on its way out).
+    const from = was.get(q.id);
+    return [from ? changed(here, from, q) : { ...here, ...q }];
   });
   return [...kept, ...mine.filter((q) => !was.has(q.id) && !now.has(q.id))];
+}
+
+/** `here` with the fields that differ between `from` and `to`: one taken off
+ *  over there (its editor closed) comes off here. */
+function changed<T extends object>(here: T, from: T, to: T): T {
+  const out = { ...here };
+  for (const k of Object.keys({ ...from, ...to }) as (keyof T)[]) {
+    if (same(from[k], to[k])) continue;
+    if (k in to) out[k] = to[k];
+    else delete out[k];
+  }
+  return out;
+}
+
+/** Every queue with the messages open to edit in `window` closed again: it
+ *  went, and its editor couldn't say so. Null when it had none open. */
+export function closedEditors<T extends { editing?: string }>(queue: Readonly<Record<string, T[]>>, window: string): Record<string, T[]> | null {
+  let had = false;
+  const free = (q: T): T => {
+    if (q.editing !== window) return q;
+    had = true;
+    const { editing: _e, ...rest } = q;
+    return rest as T;
+  };
+  const next = Object.fromEntries(Object.entries(queue).map(([id, items]) => [id, items.map(free)]));
+  return had ? next : null;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

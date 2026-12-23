@@ -23,6 +23,7 @@ mod decisions_away;
 mod dock;
 mod drafting;
 mod editor;
+mod file_watch;
 mod files;
 mod gh;
 mod git;
@@ -272,6 +273,7 @@ pub fn run() {
         .manage(preview::PreviewScope::default())
         .manage(browser_logs::BrowserState::default())
         .manage(files::FilesState::default())
+        .manage(file_watch::Watches::<notify::RecommendedWatcher>::default())
         .manage(control::ControlState::default())
         .register_uri_scheme_protocol("preview", preview::serve)
         .invoke_handler(tauri::generate_handler![
@@ -478,8 +480,8 @@ pub fn run() {
             convo_search::index::set_conversation_index,
             files::list_dir,
             files::file_statuses,
-            files::watch_files,
-            files::unwatch_files,
+            file_watch::watch_files,
+            file_watch::unwatch_files,
             relocate::carry_project_state,
             icons::read_icon,
             icons::project_logo,

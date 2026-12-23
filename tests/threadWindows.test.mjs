@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { daemonEvent, ownThreadIn } from '../src/nebula/ownThread.ts';
 import { keptApart, SHARED } from '../src/nebula/ownStorage.ts';
-import { mergeQueue } from '../src/nebula/queueMerge.ts';
+import { closedEditors, mergeQueue } from '../src/nebula/queueMerge.ts';
 import { heardWindow, inWindow, windowFocused, windowGone } from '../src/nebula/windowsOpen.ts';
 
 const q = (id, text = id, more = {}) => ({ id, text, ...more });
@@ -68,4 +68,19 @@ test('a thread is on screen while a window shows it, and yours while that one ha
   windowGone('thread-1');
   assert.equal(inWindow('1'), false);
   assert.equal(windowFocused(), false);
+});
+
+test("an editor closed in a thread window lets the queue go on", () => {
+  const open = [q('1', '1', { editing: 'thread-1' }), q('2')];
+  // Opened there, then saved or cancelled there: the flag goes here too.
+  assert.deepEqual(mergeQueue([q('1'), q('2')], [q('1'), q('2')], open), open);
+  assert.deepEqual(mergeQueue(open, open, [q('1', 'new words'), q('2')]), [q('1', 'new words'), q('2')]);
+  // Without taking off what was set here meanwhile.
+  assert.deepEqual(mergeQueue([q('1', '1', { sending: true })], [q('1')], [q('1', 'new')]), [q('1', 'new', { sending: true })]);
+});
+
+test("a window that's gone leaves none of its messages open to edit", () => {
+  const queue = { a: [q('1', '1', { editing: 'thread-1' }), q('2')], b: [q('3', '3', { editing: 'main' })] };
+  assert.deepEqual(closedEditors(queue, 'thread-1'), { a: [q('1'), q('2')], b: queue.b });
+  assert.equal(closedEditors(queue, 'thread-9'), null);
 });

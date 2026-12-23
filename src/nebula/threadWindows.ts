@@ -8,7 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { IS_WEB, isPreview } from "./client";
 import { OWN_THREAD, WINDOW_LABEL } from "./ownThread";
-import { adoptQueueChange, noteTyped, onQueueChange, onThreadTyped, type QueueChange } from "./queue";
+import { adoptQueueChange, noteTyped, onQueueChange, onThreadTyped, windowClosed, type QueueChange } from "./queue";
 import { flash, getState, setState, subscribe, type State } from "./store";
 import type { Agent } from "./types";
 import { heardWindow, windowGone, type ThreadWindowState } from "./windowsOpen";
@@ -51,7 +51,10 @@ export function useThreadWindows() {
         setState(payload);
         void invoke("show_main_window").catch(() => {});
       }),
-      listen<string>("threads://gone", ({ payload }) => windowGone(payload)),
+      listen<string>("threads://gone", ({ payload }) => {
+        windowGone(payload);
+        windowClosed(payload);
+      }),
     ];
     const offStore = subscribe(tell);
     // Windows left open from before this one reloaded say they're there.

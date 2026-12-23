@@ -5,15 +5,38 @@
 // main.tsx imports this first: the stores read localStorage as they load.
 import { OWN_THREAD } from "./ownThread.ts";
 
-/** Records whose every write reads what storage holds first, or that take up
- *  another window's change (`storage` events): drafts, how far you've read,
- *  your marks on messages, answered decisions and those put away. */
+/** What you do in a thread's window that the main one must know of, or that
+ *  should be there once the window closes. Each one's every write reads what
+ *  storage holds first, or its store takes up another window's change
+ *  (`storage` events): one that does neither can't be here. Not here: how a
+ *  window looks (widths, folds, where you were reading), and what only the
+ *  main window's runners write. */
 export const SHARED: ReadonlySet<string> = new Set([
+  // What you're writing: words, pastes, picks not sent yet.
   "observatory.drafts",
+  "observatory.pastes",
+  "observatory.picks.latest",
+  "observatory.picks.earlier",
+  "observatory.picks.changing",
+  // What you've read, marked, answered and put away.
   "observatory.readTo",
+  "observatory.leadChat.seen",
   "observatory.marks",
+  "observatory.reminders",
+  "observatory.answered",
   "observatory.decisions.resolved",
   "observatory.decisions.putAway",
+  // A lead: its card, what you told its desk, what was done for it.
+  "observatory.cards",
+  "observatory.leadDesk",
+  "observatory.leadActions",
+  // The thread's files, the worktrees and threads started from it, and the
+  // review it was handed.
+  "observatory.shelf",
+  "observatory.fileOpened",
+  "observatory.createdWorktrees",
+  "observatory.lineage",
+  "observatory.reviewHandoffs",
 ]);
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
