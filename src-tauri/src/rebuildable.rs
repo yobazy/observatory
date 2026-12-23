@@ -87,19 +87,24 @@ pub fn covers(worktree: &Path, rel: &str, names: &[Named]) -> bool {
     tauri_schemas(&at, rel) || (names.iter().any(is) && !secret(&at))
 }
 
+/// The named folders there are in the worktree, as the system names them,
+/// which is how open files are listed.
+pub fn folders(worktree: &Path, names: &[Named]) -> Vec<PathBuf> {
+    let there = names.iter().filter(|n| n.folder);
+    there
+        .filter_map(|n| std::fs::canonicalize(worktree.join(&n.path)).ok())
+        .collect()
+}
+
 /// Why the worktree stays when a process has one of the named folders open or
-/// works in it, such as a sandbox nobody stopped. It's left running: another
-/// checkout may be using it, which can't be told from here.
+/// works in it, such as a sandbox nobody stopped: for a removal you or an app
+/// asks for, which stops nothing (load/leftover.rs is autoclean's).
 pub fn in_use(worktree: &Path, names: &[Named]) -> Result<Option<String>, String> {
-    for n in names.iter().filter(|n| n.folder) {
-        // As the system names it, which is how open files are listed.
-        let Ok(real): Result<PathBuf, _> = std::fs::canonicalize(worktree.join(&n.path)) else {
-            continue;
-        };
-        if let Some(pid) = procs::user_of(&real)? {
+    for dir in folders(worktree, names) {
+        if let Some(pid) = procs::users_of(&dir)?.first() {
+            let name = dir.file_name().unwrap_or_default().to_string_lossy();
             return Ok(Some(format!(
-                "a process that's still running (PID {pid}) uses its {}/",
-                n.path
+                "a process that's still running (PID {pid}) uses its {name}/"
             )));
         }
     }

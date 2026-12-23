@@ -210,29 +210,49 @@ fn a_secret_in_a_named_folder_keeps_it() {
 }
 
 #[test]
-fn a_sandbox_still_running_keeps_it_and_is_left_running() {
+fn a_removal_that_was_asked_for_stays_off_a_sandbox_still_running() {
     let r = ignoring("running");
     listed(&r, ".sandbox/\n");
     put(&r.wt, &[".sandbox/data/x.db"]);
+    let keep = || {
+        let roots = r.places().folders(&r.repo);
+        let merged = crate::cleanup::Expect {
+            head: None,
+            merged: true,
+        };
+        crate::cleanup::check(&r.wt, &r.repo, &r.home, &roots, true, &merged).keep
+    };
     let open = std::fs::File::open(r.wt.join(".sandbox/data/x.db")).unwrap();
-    // It works elsewhere and only has the database open, as nebula does.
     let mut job = std::process::Command::new("sleep")
         .arg("30")
         .current_dir("/")
         .stdin(open)
         .spawn()
         .unwrap();
-    let why = r.why(&r.wt);
+    let why = keep();
     let runs = job.try_wait().unwrap().is_none();
     job.kill().unwrap();
     job.wait().unwrap();
     let pid = job.id();
-    assert_eq!(
-        why,
-        format!("a process that's still running (PID {pid}) uses its .sandbox/")
-    );
-    assert!(runs);
-    assert!(local(&r.wt, &r.repo, &r.places(), None).is_ok());
+    let uses = format!("a process that's still running (PID {pid}) uses its .sandbox/");
+    assert_eq!((why, runs), (Some(uses), true));
+    assert_eq!(keep(), None);
+}
+
+#[test]
+fn the_pull_requests_in_main_are_known_by_their_commits_names() {
+    let r = Repo::new("inmain");
+    for name in [
+        "Add it (#12)",
+        "Merge pull request #7 from a/b",
+        "See #9 (soon)",
+        "Revert it (#12) (#15)",
+    ] {
+        sh(&r.repo, &["commit", "-q", "--allow-empty", "-m", name]);
+    }
+    assert!(super::checks::in_main(&r.repo).is_empty());
+    sh(&r.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    assert_eq!(super::checks::in_main(&r.repo), [15, 7, 12]);
 }
 
 #[test]

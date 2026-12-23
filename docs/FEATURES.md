@@ -451,11 +451,13 @@ search, ⌘K and the phone.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
   when anything is uncommitted, unpushed or newer than what merged; when git ignores a file there
   that the main checkout doesn't have and that isn't build output (a project names its own in
-  `.rebuildable`, [DEVELOPING.md](DEVELOPING.md#what-a-finished-worktree-leaves)); when a sandbox still runs in it; when a thread is pinned, flagged, at work, open in front of
+  `.rebuildable`, [DEVELOPING.md](DEVELOPING.md#what-a-finished-worktree-leaves)); when a sandbox someone may be using still runs in it; when a thread is pinned, flagged, at work, open in front of
   you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
   queued message, a reminder or a note there; when a thread left a job running in the background; and
   when a last reply asks something, or doesn't say it's done ("Safe to close", a clean `DONE` report,
-  a reviewer's `VERDICT: PASS`, or only waiting for its own PR to merge). A PR merged into another
+  a reviewer's `VERDICT: PASS`, or only waiting for its own PR to merge). Codex threads never say
+  that, so theirs may end on anything that can't be said to you, once no command of theirs is
+  running. A PR merged into another
   branch than main hasn't landed yet. In doubt, it stays. It never uses force, and never touches the main
   checkout or a branch with commits that didn't merge.
   A lead's desk, a merged card and **Settings › Sessions** say why one stays; Settings also lists

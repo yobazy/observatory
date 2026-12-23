@@ -57,6 +57,8 @@ struct Fake {
     /// The threads elsewhere that name it.
     named_by: Vec<Thread>,
     typed: bool,
+    /// What a sandbox there says of a look, and of being stopped.
+    left: [Result<(), String>; 2],
     /// nebula has gone away.
     gone: Mutex<bool>,
     /// Done as soon as a call of this name starts.
@@ -80,6 +82,7 @@ impl Fake {
             branch: Ok(()),
             named_by: Vec::new(),
             typed: false,
+            left: [Ok(()), Ok(())],
             gone: Mutex::new(false),
             on: ("", None),
         }
@@ -149,6 +152,15 @@ impl Machine for Fake {
             .iter()
             .map(|t| (home.clone(), t.clone()))
             .collect())
+    }
+    async fn in_main(&self, _: &Tree) -> Vec<u64> {
+        vec![11, 12]
+    }
+    async fn leftover(&self, _: &Tree, stop: bool) -> Result<(), String> {
+        if stop {
+            self.act("stop", "")?;
+        }
+        self.left[usize::from(stop)].clone()
     }
     async fn typed(&self, _: &Thread) -> bool {
         self.typed
@@ -239,6 +251,7 @@ async fn a_merged_one_goes_threads_first_then_the_worktree_then_its_branch() {
             "landed ",
             "archive a1",
             "archive a2",
+            "stop ",
             "remove /code/shop-worktrees/fix",
             "branch fix at c1",
             "sweep "
@@ -360,7 +373,7 @@ async fn one_made_elsewhere_needs_no_thread_and_stays_while_someone_uses_it() {
     m.did();
     // Done with itself, it's done with that too.
     assert_eq!(p.look(&m).await, None);
-    assert_eq!(m.did()[1], "remove /code/shop-worktrees/fix");
+    assert_eq!(m.did()[2], "remove /code/shop-worktrees/fix");
 }
 
 #[tokio::test]
@@ -554,3 +567,6 @@ fn an_apps_next_note_takes_its_last_ones_place() {
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0].holds, vec![hold("a2", "pinned")]);
 }
+
+#[path = "left_tests.rs"]
+mod left;

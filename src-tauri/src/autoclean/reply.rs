@@ -3,173 +3,12 @@
 //! anything unclear counts as a question: only a reply plainly past asking, or
 //! waiting for nothing but its own pull request to merge, lets it go.
 
+use super::reply_words::*;
 use super::word::Word;
-
-/// Ways of asking without a question mark.
-const ASKING: &[&str] = &[
-    "let me know",
-    "tell me",
-    "say the word",
-    "say so",
-    "your call",
-    "your decision",
-    "your choice",
-    "up to you",
-    "waiting on you",
-    "waiting for you",
-    "waits on you",
-    "waits for you",
-    "need you to",
-    "needs you to",
-    "need your",
-    "needs your",
-    "please confirm",
-    "please check",
-    "please try",
-    "want me to",
-    "if you want",
-    "if you'd like",
-    "if you like",
-    "if you prefer",
-    "which one",
-    "pick one",
-    "reply with",
-    "reply 1",
-    "reply a ",
-    "once you",
-    "when you've",
-    "before i ",
-    // Not a question, but as plain a wish that it stays.
-    "keep this worktree",
-    "keep the worktree",
-    "from this worktree",
-    "leave this worktree",
-    "leave the worktree",
-    "don't remove",
-    "do not remove",
-    "don't delete",
-    "do not delete",
-    "remove it only",
-    "only remove it",
-    "still need this worktree",
-    "still needs this worktree",
-];
 
 /// Two of what `asks` answers, which `asks_you` goes by.
 const NEEDS: &str = "needs something from you";
 const CHOOSE: &str = "asked you to choose";
-
-/// All the words a line that only waits for a merge is made of.
-const MERGE_WORDS: &[&str] = &[
-    "a",
-    "agent",
-    "all",
-    "an",
-    "and",
-    "approval",
-    "approve",
-    "approves",
-    "are",
-    "auto",
-    "automatically",
-    "be",
-    "before",
-    "being",
-    "branch",
-    "by",
-    "call",
-    "check",
-    "checks",
-    "ci",
-    "close",
-    "don't",
-    "else",
-    "for",
-    "from",
-    "github",
-    "github's",
-    "goes",
-    "going",
-    "green",
-    "has",
-    "have",
-    "here",
-    "in",
-    "into",
-    "is",
-    "it",
-    "it's",
-    "its",
-    "itself",
-    "just",
-    "keep",
-    "land",
-    "landing",
-    "lands",
-    "lead",
-    "lead's",
-    "main",
-    "merge",
-    "merged",
-    "merger",
-    "merges",
-    "merging",
-    "my",
-    "needs",
-    "nothing",
-    "now",
-    "of",
-    "on",
-    "once",
-    "only",
-    "open",
-    "own",
-    "pass",
-    "passes",
-    "passing",
-    "pc",
-    "pc's",
-    "pending",
-    "pr",
-    "pull",
-    "ready",
-    "request",
-    "review",
-    "reviewed",
-    "reviewer",
-    "reviewer's",
-    "reviewing",
-    "reviews",
-    "running",
-    "runs",
-    "still",
-    "that",
-    "the",
-    "this",
-    "to",
-    "until",
-    "wait",
-    "waiting",
-    "waits",
-    "was",
-    "when",
-    "while",
-    "will",
-    "with",
-    "you",
-    "your",
-];
-
-/// Where a pull request's own name ends: "#449 lead desk **is** in review".
-const LINKS: &[&str] = &[
-    "is", "waits", "waiting", "to", "merges", "in", "has", "needs",
-];
-/// Words that ask for something, so they're never part of a name.
-const NOT_NAMES: &[&str] = &[
-    "you", "your", "need", "needs", "pick", "choose", "decide", "decision", "sign", "try", "test",
-    "check", "confirm", "answer", "say", "tell", "run", "approve", "after", "then", "before",
-    "failed", "failing", "blocked", "broken", "key", "password", "login", "not", "but", "and",
-];
 
 fn words(s: &str) -> Vec<String> {
     s.to_lowercase()
@@ -238,10 +77,45 @@ fn says_nothing(s: &str) -> bool {
             .any(|w| ["but", "unless", "except", "until"].contains(&w.as_str()))
 }
 
-/// A line without its list mark, quote mark and emphasis.
+/// The line without its sentences that only say nothing is wanted of you:
+/// "No action needed from you.", "Nothing needs your intervention."
+fn wanted_of_you(line: &str) -> String {
+    let unneeded = |s: &&str| {
+        let w = words(s);
+        let no = |w: &String| ["no", "nothing", "none"].contains(&w.as_str());
+        w.first().is_some_and(no) && w.iter().all(|w| UNNEEDED.contains(&w.as_str()))
+    };
+    let left: Vec<&str> = line.split(". ").filter(|s| !unneeded(s)).collect();
+    left.join(". ")
+}
+
+/// Whether a reply that doesn't say it's done with may be asking something
+/// all the same: `MAY_ASK`, a question mark of another script, or a language
+/// those words aren't in.
+fn may_ask(reply: &str, merged: &[u64]) -> bool {
+    let foreign = |c: char| c.is_alphabetic() && c as u32 > 0x24f;
+    let lines: Vec<String> = prose(reply).iter().map(|l| plain(l)).collect();
+    // A sentence each: one that only waits for a merge may follow another.
+    lines.iter().flat_map(|l| l.split(". ")).any(|line| {
+        let line = wanted_of_you(line);
+        let lower = line.to_lowercase().replace('’', "'");
+        let said = words(&line).iter().any(|w| MAY_ASK.contains(&w.as_str()))
+            || MAY_ASK_IN.iter().any(|a| lower.contains(a));
+        line.contains(['？', '؟', '¿'])
+            || line.contains(foreign)
+            || said && !only_merge(&line, merged)
+    })
+}
+
+/// A line without its list mark, quote mark and emphasis. The `#` of "#12"
+/// is a pull request's, not a heading's.
 fn plain(line: &str) -> String {
-    line.trim()
-        .trim_start_matches(['-', '*', '•', '>', '#', ' '])
+    let marks = ['-', '*', '•', '>', '#', ' '];
+    let line = line.trim();
+    let bare = line.trim_start_matches(marks);
+    let own = &line[..line.len() - bare.len()];
+    let pr = own.ends_with('#') && bare.starts_with(|c: char| c.is_ascii_digit());
+    line[own.len() - usize::from(pr)..]
         .replace("**", "")
         .replace("__", "")
         .trim()
@@ -372,7 +246,8 @@ fn asks(text: &str, merged: &[u64], last: bool) -> Option<&'static str> {
         return Some(CHOOSE);
     }
     let asks = |raw: &&str| {
-        let lower = raw.to_lowercase().replace('’', "'");
+        let lower = wanted_of_you(&plain(raw));
+        let lower = lower.to_lowercase().replace('’', "'");
         question_mark(raw)
             || ASKING.iter().any(|a| lower.contains(a)) && !only_merge(&plain(raw), merged)
     };
@@ -395,13 +270,21 @@ fn says_done(reply: &str, merged: &[u64]) -> bool {
 /// What the thread still wants from you, or none. `merged`: the pull requests
 /// that landed what's checked out. There are more ways to ask than anyone can
 /// list, so finding no question isn't enough: it has to have said it's done.
-pub fn open_question(w: &Word, merged: &[u64]) -> Option<String> {
+/// Codex never says so (`unsaid`, with every pull request in the default
+/// branch), so there a reply with nothing in it that may be said to you is
+/// enough.
+pub fn open_question(w: &Word, merged: &[u64], unsaid: Option<&[u64]>) -> Option<String> {
     let before = || w.turn.iter().find_map(|t| asks(t, merged, false));
     if let Some(why) = asks(&w.reply, merged, true).or_else(before) {
         return Some(why.into());
     }
     if !says_done(&w.reply, merged) {
-        return Some("didn't say it's done with".into());
+        let Some(in_main) = unsaid else {
+            return Some("didn't say it's done with".into());
+        };
+        if may_ask(&w.reply, &[merged, in_main].concat()) {
+            return Some("may be waiting on you".into());
+        }
     }
     // One that says it's safe to close has moved past what was asked before.
     if prose(&w.reply).iter().any(|l| safe(l, merged)) {

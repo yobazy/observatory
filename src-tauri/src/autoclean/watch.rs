@@ -141,6 +141,20 @@ impl Here {
         got
     }
 
+    /// What its threads left running, once it's gone or about to be.
+    fn gone(&self, tree: &Tree) -> crate::load::sweep::Sweep {
+        let others = self.trees().into_iter().filter(|t| t.id != tree.id);
+        crate::load::sweep::Sweep {
+            worktree: PathBuf::from(&tree.path),
+            repo: PathBuf::from(&tree.repo),
+            roots: Vec::new(),
+            head: None,
+            agents: tree.threads.iter().map(|t| t.id.clone()).collect(),
+            others: others.map(|t| PathBuf::from(t.path)).collect(),
+            gone: true,
+        }
+    }
+
     /// The session a thread is in: nebula's word, or for Codex the one noted
     /// for sure (codex_find.rs).
     async fn session(&self, tree: &Tree, t: &Thread) -> Option<String> {
@@ -310,6 +324,13 @@ impl Machine for Here {
         if t.kind != "claude" && t.kind != "codex" {
             return Err(format!("runs on {}, whose replies can't be read", t.kind));
         }
+        if t.kind == "codex" {
+            use crate::load::{leftover::at_command, sweep::daemon_pid};
+            let id = t.id.clone();
+            if off(move || at_command(&id, daemon_pid())).await? {
+                return Err("left something running in the background".into());
+            }
+        }
         let session = self.session(tree, t).await;
         let session = session.ok_or("has no conversation that can be found")?;
         let kind = t.kind.clone();
@@ -372,18 +393,34 @@ impl Machine for Here {
         off(move || checks::drop_branch(&repo, &branch, &head)).await?
     }
 
+    async fn in_main(&self, tree: &Tree) -> Vec<u64> {
+        let repo = PathBuf::from(&tree.repo);
+        off(move || checks::in_main(&repo))
+            .await
+            .unwrap_or_default()
+    }
+
+    async fn leftover(&self, tree: &Tree, stop: bool) -> Result<(), String> {
+        use crate::{load::leftover::leftover, load::sweep::daemon_pid, rebuildable};
+        let ask = self.gone(tree);
+        let limit = stop.then_some(Duration::from_secs(3));
+        off(move || {
+            let folders = rebuildable::folders(&ask.worktree, &rebuildable::named(&ask.repo));
+            match leftover(&ask, &folders, daemon_pid(), limit)? {
+                n if n > 0 && stop => println!(
+                    "autoclean: stopped {n} its threads left running in {}",
+                    ask.worktree.display()
+                ),
+                _ => {}
+            }
+            Ok(())
+        })
+        .await?
+    }
+
     async fn sweep(&self, tree: &Tree) {
-        use crate::load::sweep::{daemon_pid, sweep, Sweep};
-        let others = self.trees().into_iter().filter(|t| t.id != tree.id);
-        let ask = Sweep {
-            worktree: PathBuf::from(&tree.path),
-            repo: PathBuf::from(&tree.repo),
-            roots: Vec::new(),
-            head: None,
-            agents: tree.threads.iter().map(|t| t.id.clone()).collect(),
-            others: others.map(|t| PathBuf::from(t.path)).collect(),
-            gone: true,
-        };
+        use crate::load::sweep::{daemon_pid, sweep};
+        let ask = self.gone(tree);
         let home = crate::scope_guard::home();
         let _ = off(move || sweep(&ask, &home, daemon_pid(), Duration::from_secs(3))).await;
     }

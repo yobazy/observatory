@@ -194,9 +194,13 @@ mobile/src/terminal/xterm.generated.ts
 ```
 
 The list is read from the default branch on GitHub as last fetched, so it counts once it's merged.
-A named folder keeps the worktree all the same while it has a `.env` in it, or while a process uses
-it: the clean up says that process's PID and leaves it running (`scripts/sandbox.sh stop` in that
-worktree stops its sandbox). Anything else in a named folder goes with it, so keep no notes there.
+A named folder keeps the worktree all the same while it has a `.env` in it. Anything else in it goes
+too, so keep no notes there.
+
+A sandbox still running there is stopped just before the worktree goes, if one of the worktree's own
+threads started it, all of it works inside the worktree, and nobody is connected to its socket.
+Otherwise it's left running, and the worktree stays and says its PID. Only Linux tells who is
+connected, so on a Mac this stops nothing (`scripts/sandbox.sh stop` in that worktree does).
 
 ## Layout
 

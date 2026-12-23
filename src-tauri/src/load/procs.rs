@@ -238,16 +238,30 @@ mod system {
             .collect())
     }
 
-    /// A process of this user's that has anything inside `dir` open, runs from
-    /// it, or works in it.
-    pub fn user_of(dir: &Path) -> Result<Option<u32>, String> {
-        Ok(pids().into_iter().find(|pid| {
+    /// Whether somebody is connected to a Unix socket these processes listen
+    /// on: the kernel gives each such connection the socket's own path, on the
+    /// side of the one that took it. None when it can't be told.
+    pub fn connected(pids: &[u32]) -> Option<bool> {
+        let table = fs::read_to_string("/proc/net/unix").ok()?;
+        let open: HashSet<PathBuf> = pids.iter().flat_map(|p| fds(*p)).collect();
+        Some(table.lines().skip(1).any(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            let taken = f.get(5) == Some(&"03") && f.len() > 7;
+            taken && open.contains(Path::new(&format!("socket:[{}]", f[6])))
+        }))
+    }
+
+    /// The processes of this user's that have anything inside `dir` open, run
+    /// from it, or work in it.
+    pub fn users_of(dir: &Path) -> Result<Vec<u32>, String> {
+        let uses = |pid: &u32| {
             ["cwd", "exe"]
                 .iter()
                 .filter_map(|l| fs::read_link(format!("/proc/{pid}/{l}")).ok())
                 .chain(fds(*pid))
                 .any(|p| p.starts_with(dir))
-        }))
+        };
+        Ok(pids().into_iter().filter(uses).collect())
     }
 }
 
@@ -393,7 +407,12 @@ mod system {
             .collect())
     }
 
-    pub fn user_of(dir: &Path) -> Result<Option<u32>, String> {
+    /// Not to be had here.
+    pub fn connected(_: &[u32]) -> Option<bool> {
+        None
+    }
+
+    pub fn users_of(dir: &Path) -> Result<Vec<u32>, String> {
         // Every open file of this user's, the programs they run included.
         let names = lsof(&["-n", "-P", "-F", "pn"])?;
         if names.is_empty() {
@@ -402,14 +421,15 @@ mod system {
         let inside = |n: &String| Path::new(n).starts_with(dir);
         Ok(names
             .iter()
-            .find(|(_, open)| open.iter().any(inside))
-            .map(|(pid, _)| *pid))
+            .filter(|(_, open)| open.iter().any(inside))
+            .map(|(pid, _)| *pid)
+            .collect())
     }
 }
 
 /// Whether any process does.
 pub fn in_use(dir: &Path) -> Result<bool, String> {
-    Ok(user_of(dir)?.is_some())
+    Ok(!users_of(dir)?.is_empty())
 }
 
 /// The environment in what KERN_PROCARGS2 gives: how many arguments (an
@@ -442,7 +462,7 @@ fn procargs_parts(buf: &[u8]) -> Option<(&[u8], &[u8])> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-pub use system::{agent_of, all, args_of, children, started, started_ms, user_of};
+pub use system::{agent_of, all, args_of, children, connected, started, started_ms, users_of};
 #[cfg(all(test, target_os = "linux"))]
 pub use system::{parse_listeners, parse_stat};
 
@@ -453,8 +473,11 @@ mod elsewhere {
     pub fn all() -> Result<Vec<Proc>, String> {
         Err(NO.into())
     }
-    pub fn user_of(_: &Path) -> Result<Option<u32>, String> {
+    pub fn users_of(_: &Path) -> Result<Vec<u32>, String> {
         Err(NO.into())
+    }
+    pub fn connected(_: &[u32]) -> Option<bool> {
+        None
     }
     pub fn started(_: u32) -> Option<String> {
         None
@@ -473,4 +496,4 @@ mod elsewhere {
     }
 }
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub use elsewhere::{agent_of, all, args_of, children, started, started_ms, user_of};
+pub use elsewhere::{agent_of, all, args_of, children, connected, started, started_ms, users_of};

@@ -177,9 +177,6 @@ pub fn local(
     if let Some(file) = only_here(path, repo, &named).map_err(asked)? {
         return Err(format!("it has a file git ignores, {file}"));
     }
-    if let Some(why) = rebuildable::in_use(path, &named)? {
-        return Err(why);
-    }
     if left_behind(path).map_err(asked)? {
         return Err("it has commits on no branch".into());
     }
@@ -190,6 +187,21 @@ pub fn local(
         .map_err(asked)?
         .trim()
         .into())
+}
+
+/// The pull requests in the default branch as last fetched, by the names
+/// GitHub gives their commits: "The subject (#12)", or "Merge pull request #12".
+pub fn in_main(repo: &Path) -> Vec<u64> {
+    let of = |s: &str| {
+        let n = match s.strip_prefix("Merge pull request #") {
+            Some(rest) => rest.split(' ').next()?,
+            None => s.strip_suffix(')')?.rsplit_once("(#")?.1,
+        };
+        n.parse().ok()
+    };
+    let log = ["log", "--format=%s", "refs/remotes/origin/HEAD", "--"];
+    let log = git(repo, &log).unwrap_or_default();
+    log.lines().filter_map(of).collect()
 }
 
 /// Delete the branch the worktree was on, only while its tip is `head`, the

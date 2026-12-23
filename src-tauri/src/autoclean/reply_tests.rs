@@ -146,7 +146,7 @@ fn asks(reply: &str) -> Option<String> {
         reply: reply.into(),
         ..Word::default()
     };
-    open_question(&w, &[55])
+    open_question(&w, &[55], None)
 }
 
 #[test]
@@ -177,6 +177,7 @@ fn waiting_only_for_its_own_merge_isnt_a_question() {
     // Another pull request's, or something besides the merge.
     for reply in [
         "🟠 Keep open: #56 is waiting for the reviewer to merge",
+        "🟠\u{fe0f} #56 is waiting for the reviewer to merge",
         "🟠 Keep open: waiting on you",
         "🟠 Keep open: waiting on your review",
         "🟠 Keep open: once #55 merges, I'll deploy it",
@@ -209,6 +210,10 @@ fn anything_that_may_be_a_question_keeps_it() {
             "needs something from you",
         ),
         ("### Needs you\nPick a name", "needs something from you"),
+        (
+            "**Needs you**\n- #56 is ready to merge\n\n✅ Safe to close",
+            "needs something from you",
+        ),
         (
             "2. Ship today.  A today · B Monday\n\n✅ Safe to close",
             "asked you to choose",
@@ -247,7 +252,7 @@ fn a_choice_left_open_earlier_keeps_it_until_a_reply_says_its_safe() {
         turn: vec![],
         earlier: vec![("1. Name it.  A Pine · B Oak".into(), next.into())],
     };
-    let open = |last, next| open_question(&word(last, next), &[55]);
+    let open = |last, next| open_question(&word(last, next), &[55], None);
     let done = "DONE done: did it | evidence: #55 | blockers: none";
     let left = "asked you to choose earlier, and you haven't";
     assert_eq!(open(done, "fix the typo").as_deref(), Some(left));
@@ -280,6 +285,54 @@ fn asking_in_words_nobody_listed_keeps_it_as_it_never_said_its_done() {
     );
 }
 
+/// How Codex threads on #530 to #532 ended on 2026-12-23, and one that asks.
+#[test]
+fn codex_needs_no_verdict_and_stays_when_it_may_be_asking() {
+    let asks = |reply: &str| {
+        let w = Word {
+            reply: reply.into(),
+            ..Word::default()
+        };
+        assert!(open_question(&w, &[530], None).is_some(), "{reply}");
+        open_question(&w, &[530], Some(&[532, 536]))
+    };
+    for done in [
+        "**Merged [PR #532](https://github.com/a/b/pull/532)** as `e1bc8453`.\n\n- All local checks passed.\n\nNo outstanding issues or action needed from you.",
+        "**PASS** on `5c0e09dc`. No outstanding findings.\n\nFrontend CI was pending. Hold untouched.",
+        "**PR #530 reviewed and left unmerged.**\n\nNothing requires your intervention.",
+        "Nothing needs your intervention.",
+        "No action needed from you. The PR needs a code fix before merging.",
+        "The reply box takes focus in both cases.",
+        "Neither hold was user-requested. #536 is ready for you to merge once CI finishes.",
+        "The PR remains open for you to merge.",
+        "Merged and tidy.",
+    ] {
+        assert_eq!(asks(done), None, "{done}");
+    }
+    for waits in [
+        "Shall I go ahead and ship it.",
+        "Which layout?",
+        "I can also drop the old table. Approve and I'll do it.",
+        "I need an API key to finish the last part.",
+        "Your turn: run the migration on the Mac, then I'll finish.",
+        "Waiting for approval before deploying.",
+        "Reply 1 or 2.",
+        "Decision needed: ship now or wait.",
+        "When you're ready, I'll publish.",
+        "マージしました。公開しますか？",
+        "Слить ветку в main",
+        "Nothing needed from you until the deploy.",
+        "Nothing needs your input; restart the app.",
+        "#540 is ready for you to merge.",
+        "1. Name it.  A Pine · B Oak",
+        "**Needs you**\n- Sign in on pc",
+        "🟠 Keep open: the email still has to go out",
+        "I couldn't sign in, so I can't continue.",
+    ] {
+        assert!(asks(waits).is_some(), "{waits}");
+    }
+}
+
 #[test]
 fn a_needs_you_section_of_bold_items_or_more_than_nothing_counts() {
     for reply in [
@@ -310,7 +363,7 @@ fn a_question_before_the_turns_last_words_still_stands() {
     )
     .unwrap();
     assert_eq!(
-        open_question(&got, &[55]).as_deref(),
+        open_question(&got, &[55], None).as_deref(),
         Some("asked you something")
     );
     // How things stood on the way isn't how they stand.
@@ -319,7 +372,7 @@ fn a_question_before_the_turns_last_words_still_stands() {
         turn: vec!["🟠 Keep open: the tests are running".into()],
         earlier: vec![],
     };
-    assert_eq!(open_question(&moved_on, &[55]), None);
+    assert_eq!(open_question(&moved_on, &[55], None), None);
 }
 
 #[test]
@@ -414,7 +467,7 @@ fn safe_to_close_counts_only_as_the_verdict() {
             reply: reply.into(),
             ..Word::default()
         };
-        open_question(&w, &[12])
+        open_question(&w, &[12], None)
     };
     for not in [
         "Not ✅ Safe to close yet: the migration still has to run on the Mac.",
