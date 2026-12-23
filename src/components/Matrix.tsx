@@ -2,23 +2,23 @@
 // impact, confidence and your own effort (rice.ts), shown as a value-against-
 // effort chart beside a ranked Do next list; the Projects tab ranks the
 // projects by their backlog's value beside what's live in each. What's
-// already moving (S112, riceMotion.ts) sits above Do next as In motion, and on
+// already moving (S112, riceMotion.ts) sits under Do next as In motion, and on
 // the chart as rings, so "what next" counts the work in flight.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isOpen, localDay, type Idea } from "../nebula/ideaList";
-import { setScore } from "../nebula/ideas";
+import { finishIdeas, setScore, useIdeas } from "../nebula/ideas";
 import { colorOf, hueOf } from "../nebula/projectIcons";
-import { foldMotion, motionByProject, MOTION_LABEL, wipNote, type MotionItem } from "../nebula/riceMotion";
+import { foldMotion, motionByProject, wipNote, type MotionItem } from "../nebula/riceMotion";
 import { motionNow } from "../nebula/riceMotionState";
 import { breakdown, quadrant, rank, SCALES, split, type Field } from "../nebula/rice";
 import { setState, sortedProjects, useAppState } from "../nebula/store";
 import { MatrixChart, type Point } from "./MatrixChart";
 import { DoNext, type Row } from "./MatrixList";
-import { InMotion, LandedList, motionFieldsOf, motionWords, openThread, setMotionScore } from "./MatrixMotion";
+import { InMotion, LandedList, motionWords, openThread, setMotionScore } from "./MatrixMotion";
 import { MatrixProjects } from "./MatrixProjects";
+import { useKept } from "./useKept";
 import { useOverlayKeys } from "./Overlay";
 import { RailButton } from "./RailButton";
-import { Breakdown, fieldsOf } from "./RiceFields";
 import { modalOpen } from "../nebula/reducedMotion";
 
 const UNSORTED = "unsorted";
@@ -29,12 +29,13 @@ type Entry = { key: string; motion: MotionItem; row?: undefined } | { key: strin
 
 export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => void; onDispatch: (ideas: Idea[]) => void }) {
   const state = useAppState();
-  const ideas = useMemo(() => state.prefs.ideas ?? [], [state.prefs.ideas]);
+  const ideas = useIdeas();
   const projectReach = state.prefs.projectReach;
   const projects = useMemo(() => sortedProjects(state), [state]);
-  const [tab, setTab] = useState<"ideas" | "projects">("ideas");
-  const [focus, setFocus] = useState<string | undefined>(undefined);
-  const [cursor, setCursor] = useState<string | null>(null);
+  // Kept while the app runs: coming back finds the page as you left it.
+  const [tab, setTab] = useKept<"ideas" | "projects">("matrix.tab", "ideas");
+  const [focus, setFocus] = useKept<string | undefined>("matrix.focus", undefined);
+  const [cursor, setCursor] = useKept<string | null>("matrix.cursor", null);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [keyField, setKeyField] = useState<Field | null>(null);
   const [showAllMoving, setShowAllMoving] = useState(false);
@@ -58,7 +59,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
     () => motionNow({ agents, worktrees, projects: allProjects, prs, machineOf, prefs: { ideas, threadRice, projectReach, followUps, topLead } }, today),
     [agents, worktrees, allProjects, prs, machineOf, ideas, threadRice, projectReach, followUps, topLead, today],
   );
-  const fold = foldMotion(motion.items.filter((m) => inFocusRepo(m.project)));
+  const fold = foldMotion(motion.items.filter((m) => inFocusRepo(m.project)), 3);
   // What the list shows: rings and the cursor go over these.
   const moving = showAllMoving ? [...fold.shown, ...fold.folded] : fold.shown;
   const landed = motion.landed.filter((l) => inFocusRepo(l.idea.project));
@@ -71,7 +72,6 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
   const unscored: Row[] = shown
     .filter((i) => isOpen(i) && !scoredIds.has(i.id))
     .map((idea) => ({ idea, score: null, quadrant: null, rank: null }));
-  const order = [...rows, ...unscored];
   const quadrantOf = (m: MotionItem) => (m.score ? quadrant(m.score, at) : null);
   const rings: Point[] = moving.flatMap((m) =>
     m.score
@@ -107,15 +107,13 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
     breakdown: breakdown(r.score!),
   }));
   const quick = rows.filter((r) => r.quadrant === "quick").length;
-  const entries: Entry[] = [...moving.map((m) => ({ key: m.key, motion: m })), ...order.map((r) => ({ key: r.idea.id, row: r }))];
+  // In the order the lists show them.
+  const ofRow = (r: Row): Entry => ({ key: r.idea.id, row: r });
+  const entries: Entry[] = [...rows.map(ofRow), ...moving.map((m) => ({ key: m.key, motion: m })), ...unscored.map(ofRow)];
   const allRanked = useMemo(() => rank(ideas, projectReach, today), [ideas, projectReach, today]);
 
   // The cursor stays on a row that's shown; the first one when it isn't.
   const cursorEntry = entries.find((e) => e.key === cursor) ?? null;
-  const cursorRow = cursorEntry?.row ?? null;
-  // Under the chart: the row with the cursor worked out, else the top one.
-  const shownRow = cursorEntry?.motion ? null : (cursorRow ?? rows[0] ?? null);
-  const shownMotion = cursorEntry?.motion ?? null;
 
   // ↑/↓ through the rows, R I C E then a digit to set a field, ↵ to start
   // an idea or open a thread in motion.
@@ -164,7 +162,13 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onStart]);
 
-  const picked = ideas.filter((i) => ticked.has(i.id) && isOpen(i));
+  // Marked done as in Ideas; its button goes with its row, so the keys go to the title.
+  const finish = (ids: string[]) =>
+    void finishIdeas(ids).then((ok) => {
+      if (ok) requestAnimationFrame(() => document.activeElement === document.body && title.current?.focus());
+    });
+
+  const picked = shown.filter((i) => ticked.has(i.id) && isOpen(i));
   const focusName = focus === undefined ? null : focus === UNSORTED ? "Unsorted" : projectOf(focus).name;
 
   return (
@@ -246,15 +250,11 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
             <MatrixChart points={[...points, ...rings]} split={at} selected={cursorEntry?.key ?? null} onSelect={(id) => (setCursor(id), setKeyField(null))} />
             <p
               className="mx-legend"
-              title={`${at.median ? "Split at the median of what's scored." : "Split at value 5 and an hour or two, until six are scored."} Hover a dot for its score.`}
+              title={`${at.median ? "Split at the median of what's scored." : `Split at value ${at.value} and an hour or two, until six are scored.`} Hover a dot for its score.`}
             >
-              <span className="mx-key">
-                <span className="mx-swatch" aria-hidden />
-                scored
-              </span>
-              <span className="mx-key">
+              <span className="mx-key" title="A score suggested, not yet accepted, or using its project's Reach">
                 <span className="mx-swatch is-soft" aria-hidden />
-                suggested, or the project&apos;s Reach
+                suggested
               </span>
               <span className="mx-key" title="Already moving: value for the effort you have left on it">
                 <span className="mx-swatch is-ring" aria-hidden />
@@ -267,28 +267,6 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
                 overdue
               </span>
             </p>
-            {shownMotion && (
-              <div className="mx-focus" aria-live="polite">
-                <span className="mx-focus-head">In motion · {shownMotion.motion === "idle" ? motionWords(shownMotion) : MOTION_LABEL[shownMotion.motion]}</span>
-                <span className="mx-focus-text">{shownMotion.text}</span>
-                {shownMotion.score ? (
-                  <Breakdown score={shownMotion.score} soft={motionFieldsOf(shownMotion, projectReach).soft} />
-                ) : (
-                  <span className="mx-focus-none">Not on the matrix yet: give it an impact, a confidence and the effort you have left on it.</span>
-                )}
-              </div>
-            )}
-            {shownRow && (
-              <div className="mx-focus" aria-live="polite">
-                <span className="mx-focus-head">{shownRow === cursorRow ? `Number ${shownRow.rank ?? "–"}` : "Up next"}</span>
-                <span className="mx-focus-text">{shownRow.idea.text}</span>
-                {shownRow.score ? (
-                  <Breakdown score={shownRow.score} soft={fieldsOf(shownRow.idea, projectReach).soft} />
-                ) : (
-                  <span className="mx-focus-none">Not on the matrix yet: give it an impact, a confidence and an effort.</span>
-                )}
-              </div>
-            )}
           </div>
           <DoNext
             rows={rows}
@@ -312,14 +290,16 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
             today={today}
             projectOf={projectOf}
             onStart={onStart}
+            onDone={finish}
             wipOf={wipOf}
-            before={
+            moving={
               <InMotion
                 items={fold.shown}
                 folded={fold.folded}
                 showAll={showAllMoving}
                 onShowAll={setShowAllMoving}
                 focus={focus}
+                suggestsBelow={unscored.length > 0}
                 cursor={cursorEntry?.key ?? null}
                 onCursor={(key) => {
                   setCursor(key);
@@ -329,22 +309,20 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
                 projectReach={projectReach}
                 projectOf={projectOf}
                 quadrantOf={quadrantOf}
+                onDone={finish}
               />
             }
-            after={<LandedList landed={landed} projectOf={projectOf} />}
+            after={<LandedList landed={landed} projectOf={projectOf} onDone={finish} />}
           />
         </div>
       )}
 
-      {picked.length > 0 && (
+      {tab === "ideas" && picked.length > 0 && (
         <footer className="ideas-bar" role="toolbar" aria-label="Ticked ideas">
           <span>{picked.length} ticked</span>
           <button
             className="btn btn-sm btn-primary"
-            onClick={() => {
-              onDispatch(picked);
-              setTicked(new Set());
-            }}
+            onClick={() => onDispatch(picked)}
             title="Send them to Dispatch as a list: it suggests a project for each and starts the agents a few at a time"
           >
             Send to Dispatch
@@ -362,7 +340,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
 export function MatrixRailButton() {
   const state = useAppState();
   const on = state.view === "matrix";
-  const ranked = rank(state.prefs.ideas ?? [], state.prefs.projectReach, localDay());
+  const ranked = rank(useIdeas(), state.prefs.projectReach, localDay());
   const top = ranked[0];
   return (
     <RailButton

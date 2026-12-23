@@ -193,3 +193,7 @@
 ## Moving the assistant (S97)
 
 - A move made on the phone while its old machine is off can be undone when that machine is back: it still says the assistant lives on itself, and nothing says which was set last. Write the time with each home (`assistantHome`), have `assistant_status` answer it, and let the newest win everywhere.
+
+## Words kept for a terminal's question
+
+- Keep what you've half typed to a thread waiting at its terminal when its card goes or you look elsewhere, as reply cards do. #517 tried it and took it out after four reviews: a thread's status, its terminal's drawing and our reads of the screen come in any order, so words written for one question could answer the next with one Enter. It needs something that says which question is on the screen (an id from nebula with each stop and with the output it was drawn in), not times. The tries and the scripts that broke them are in #517's reviews.

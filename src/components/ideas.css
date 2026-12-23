@@ -126,7 +126,7 @@
   color: var(--st-waiting);
 }
 .ideas-prio-pick .is-medium.is-on {
-  color: var(--accent);
+  color: var(--amber);
 }
 .ideas-prio-pick .is-low.is-on {
   color: var(--muted);
@@ -178,8 +178,40 @@
 .ideas-sparks-more {
   font-size: 12.5px;
 }
+.ideas-sparks-open {
+  color: var(--faint);
+  font-size: 12.5px;
+}
 
-/* The wall: one section per project, its ideas as cards. */
+/* The wall: one section per project, its ideas as cards. A project with one
+   or two shares its row with the next. */
+.ideas-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  align-items: start;
+  gap: 28px 12px;
+}
+.ideas-groups:empty {
+  display: none;
+}
+.ideas-groups > .ideas-group {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.ideas-groups > .is-one {
+  grid-column: span 1;
+}
+.ideas-body {
+  container-type: inline-size;
+}
+@container (min-width: 540px) {
+  .ideas-groups > .is-two {
+    grid-column: span 2;
+  }
+  .is-two > .ideas-wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .ideas-group h2 {
   display: flex;
   align-items: center;
@@ -208,7 +240,7 @@
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 10px;
-  min-height: 120px;
+  min-height: 88px;
   padding: 12px 14px 12px;
   border-radius: var(--r-lg);
   background: var(--panel);
@@ -305,7 +337,7 @@
   color: var(--st-waiting);
 }
 .idea-prio.is-medium {
-  color: var(--accent);
+  color: var(--amber);
 }
 .idea-prio.is-low {
   color: var(--muted);
@@ -322,7 +354,7 @@
   color: var(--st-waiting);
 }
 .idea-due.is-soon {
-  color: var(--accent);
+  color: var(--amber);
 }
 .idea-tag {
   color: var(--pc-ink);
@@ -340,12 +372,14 @@
   color: var(--faint);
   font-size: 11.5px;
 }
-.idea-actions-gap {
-  flex: 1;
+/* A parked thread's two ways back, Resume and Start fresh, take a second line. */
+.idea-actions:has(.btn + .btn) {
+  flex-wrap: wrap;
 }
 .idea-project {
-  min-width: 5em;
-  max-width: 9em;
+  flex: 1 1 0;
+  min-width: 5.5em;
+  text-overflow: ellipsis;
   padding: 0 2px;
   border: 0;
   background: none;
@@ -358,21 +392,50 @@
 }
 /* What a card hasn't been given yet, the project picker its section already
    says, and its buttons wait for the pointer or the keyboard: at rest a card
-   reads as its words, its color and its marks. */
+   reads as its words, its color and its marks. A deadline's date too: "2 days
+   late" says it. */
 @media (hover: hover) {
   .idea-card:not(:hover, :focus-within, .is-selected) .idea-prio:not(.is-high, .is-medium, .is-low),
   .ideas-wall:not(.is-picking) .idea-card:not(:hover, :focus-within) .idea-card-top > input[type="checkbox"],
-  .idea-card:not(:hover, :focus-within) .idea-actions {
+  .idea-card:not(:hover, :focus-within) .idea-due > span + input,
+  .idea-card:not(:hover, :focus-within, .is-editing) .idea-actions {
     visibility: hidden;
+  }
+  /* They hang under the card, over what's below it, so a card at rest keeps
+     no empty line for them and none moves as they show. */
+  .idea-card:not(.is-editing) > .idea-actions {
+    position: absolute;
+    inset: calc(100% - var(--r-lg)) 0 auto;
+    padding: 8px 14px 10px;
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+    background: inherit;
+    box-shadow: 0 6px 14px rgb(0 0 0 / 0.18);
+  }
+  .idea-card:is(:hover, :focus-within) {
+    z-index: 1;
   }
 }
 .idea-edit {
   display: grid;
   gap: 6px;
 }
-.idea-edit textarea {
+.idea-edit :is(textarea, input) {
   width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--night);
+  color: var(--text);
+}
+.idea-edit textarea {
   resize: vertical;
+}
+/* The question it answers, small over its words. */
+.idea-question {
+  margin: 0 0 -6px;
+  color: var(--faint);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
 }
 .idea-edit-foot {
   display: flex;

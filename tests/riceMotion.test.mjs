@@ -164,6 +164,10 @@ test('in motion: what needs you first, then by score for the effort left, unscor
   assert.deepEqual(folded.map((m) => m.key), ['t:work-none']);
   assert.equal(shown.length, 7);
   assert.equal(foldedLine([...folded, { motion: 'idle' }]), '+1 working · 1 quiet');
+  // Little room: what's scored stays, the unscored ones that need you fold and are counted.
+  const few = foldMotion([{ key: 'a', motion: 'waiting' }, { key: 'b', motion: 'unread' }, { key: 'c', motion: 'review', score: {} }, { key: 'd', motion: 'waiting' }], 1);
+  assert.deepEqual(few.shown.map((m) => m.key), ['a', 'c']);
+  assert.equal(foldedLine(few.folded), '+2 need you');
 });
 
 test("in motion, Effort is what's left: kept as `left`, the idea's estimate dashed until then and untouched by edits", () => {

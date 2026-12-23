@@ -2,7 +2,7 @@
 // each test plays presses and list changes at the times they happened.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OpenCard, TypingGuard, PAUSE_MS, SETTLE_MS, strayKey } from '../src/nebula/decisionStep.ts';
+import { OpenCard, TypingGuard, PAUSE_MS, SETTLE_MS, dropTypedOn, strayKey } from '../src/nebula/decisionStep.ts';
 
 /** An open card at `keys[0]`, up long enough to answer. */
 function settled(keys) {
@@ -131,4 +131,32 @@ test('a character no card uses is typing: what follows it is not keys', () => {
   for (const k of [' ', 'w', 'S', ',', '?', 'é']) assert.equal(strayKey(k), true, k);
   // Ones a card may use, though not this one, and keys that type nothing.
   for (const k of ['1', '9', 'j', 'k', 'l', 'o', 'e', 'r', 'Enter', 'Shift', 'ArrowDown']) assert.equal(strayKey(k), false, k);
+});
+
+test('typing on after `o` opens a thread never reaches its terminal, until a pause or a click', () => {
+  const page = new EventTarget();
+  let now = T;
+  let lost = 0;
+  const got = [];
+  const press = (key, o = {}) => page.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key, metaKey: false, repeat: false, ...o }));
+  dropTypedOn(page, () => lost++, () => now);
+  // The terminal, listening after.
+  page.addEventListener('keydown', (e) => got.push(e.key));
+  // "ok 1", slowly, then Enter.
+  for (const k of ['k', ' ', '1', 'Enter']) {
+    now += PAUSE_MS - 100;
+    press(k);
+  }
+  assert.deepEqual([got, lost], [[], 1]);
+  press('b', { metaKey: true });
+  assert.deepEqual(got, ['b']);
+  now += PAUSE_MS + 1;
+  press('y');
+  press('e');
+  assert.deepEqual(got, ['b', 'y', 'e']);
+
+  dropTypedOn(page, () => {}, () => now);
+  page.dispatchEvent(new Event('pointerdown'));
+  press('s');
+  assert.equal(got.at(-1), 's');
 });
