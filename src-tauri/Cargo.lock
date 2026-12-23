@@ -2984,6 +2984,7 @@ dependencies = [
  "block2",
  "chrono",
  "dirs",
+ "dispatch2",
  "futures-util",
  "grep-matcher",
  "grep-regex",

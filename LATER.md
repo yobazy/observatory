@@ -126,7 +126,6 @@
 - iPhone app: the reply box could read "Message <project>" as the desktop's Read view does since S101 (S105 left the placeholders as they are).
 - Motion r1: the phone web view (src/web/*.css) keeps its own timings (sheet's iOS curve, S110 chat); put them on the --t-* tokens once the phone gets its own motion pass.
 - Motion r2: a split's neighbour cards take their new size at once and only slide to their new place; growing them would mean scaling a terminal mid-reflow.
-- S115: remember the window's size and place across every launch, not only after an update's relaunch (relaunch.rs has the code).
 - S112: ideas sent to Dispatch as a list (Ideas' and the Matrix's Dispatch) still don't follow their threads: the router can merge or split them, so its plan would have to say which idea each task came from. One started from New task does.
 - S112: a started idea whose thread was deleted (not archived) leaves the Matrix without landing; offer Mark done for it too once every machine's threads are in.
 - S113: nebula's CreateAgent has no launch-flags field, so Run free starts Claude through a launcher named in nebula's `config.local.json`. A per-thread flags or permission-mode field upstream would replace it.
