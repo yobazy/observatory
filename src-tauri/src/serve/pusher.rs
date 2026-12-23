@@ -7,8 +7,11 @@
 //! sends those under a lease (health/lease.rs, `brief-<daemon>`), so two
 //! serves on one daemon never both do. Each read of this machine's n8n
 //! comes here too, and a pipeline that fails pushes (pipelines.rs, S148).
+//! The number on the phones' icons is counted again whenever what it goes by
+//! moves, and sent on its own when no push took it along (icon/).
 
 use super::answer::{self, Kind};
+use super::icon::{self, count::Counter};
 use super::push::{Change, Events, Note, Targets, Threads};
 use super::schedule::{self, Held, Item, Now, Out, PushPrefs, Role, Route, Schedule};
 use crate::daemon::{self, DaemonState};
@@ -22,6 +25,9 @@ use tokio::sync::mpsc;
 const RECONNECT: std::time::Duration = std::time::Duration::from_secs(5);
 /// How often the schedule is asked what's due.
 pub const TICK: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long what the icon's number goes by is left to settle: an answer given
+/// in the app takes a moment to set its thread going.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(1500);
 /// The lease's name: one brief and one set of check-ins per daemon.
 pub const LEASE: &str = "brief";
 
@@ -35,6 +41,9 @@ pub struct Ctx {
     pub tick: std::time::Duration,
     /// This machine's n8n reads (S148); none in the tests that don't ask.
     pub n8n: Option<mpsc::UnboundedReceiver<crate::n8n::Snapshot>>,
+    /// Works out the icon's number; without it, it's the prompts.
+    pub icon: Option<Counter>,
+    pub settle: std::time::Duration,
 }
 
 impl Ctx {
@@ -216,14 +225,39 @@ pub async fn watch(targets: Targets) {
         lease: Some(Lease::named(&dir, LEASE, &key, lease::Role::Serve)),
         tick: TICK,
         n8n: Some(crate::n8n::global().listen()),
+        icon: Some(Counter::new(&dir, &super::shared().transcript)),
+        settle: SETTLE,
     };
     run(targets, ctx).await
+}
+
+/// Count the open decisions here again, for the phones that have an icon.
+async fn recount(
+    counter: &mut Option<Counter>,
+    targets: &Targets,
+    threads: &Threads,
+    prefs: &Value,
+) {
+    let (Some(counter), Some(to), true) = (counter, &targets.apns, threads.loaded()) else {
+        return;
+    };
+    if !to.devices.list().iter().any(|d| d.apns.is_some()) {
+        return;
+    }
+    let mut world = threads.world();
+    world["roster"] = super::leads::lead_roster();
+    world["topLead"] = prefs.get("topLead").cloned().unwrap_or(Value::Null);
+    world["away"] = crate::decisions_away::list().into();
+    let now = chrono::Utc::now().timestamp_millis();
+    to.icon.set(counter.count(world, now).await);
 }
 
 /// `watch`, with the prefs, the clock and the lease from `ctx`.
 pub async fn run(targets: Targets, mut ctx: Ctx) {
     let turns = crate::turns::TurnsState::default();
     let mut reads = ctx.n8n.take();
+    let mut counter = ctx.icon.take();
+    let mut away = crate::decisions_away::changes();
     let mut pipelines = super::pipelines::Seen::default();
     loop {
         let (tx, mut rx) = mpsc::unbounded_channel();
@@ -234,6 +268,8 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
         {
             let mut threads = Threads::default();
             let mut tick = tokio::time::interval(ctx.tick);
+            // When the icon's number is next worked out.
+            let mut due = None;
             loop {
                 tokio::select! {
                     got = rx.recv() => {
@@ -249,13 +285,18 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
                         let Ok(ev) = serde_json::from_value::<ServerEvent>(payload) else {
                             continue;
                         };
-                        let Some(change) = threads.apply(ev) else { continue };
+                        let change = threads.apply(ev);
+                        if threads.take_moved() {
+                            due.get_or_insert(tokio::time::Instant::now() + ctx.settle);
+                        }
+                        let Some(change) = change else { continue };
                         let turn = turn_of(&change, &turns).await;
                         let note = note_of(&change, answer::body(change.kind, turn.as_ref()));
                         let prefs = (ctx.prefs)();
                         let role = role_of(&prefs, ctx.holds());
                         let (p, at) = (PushPrefs::read(&prefs), (ctx.clock)());
                         if let Some(n) = super::brief::with(|s| decide(s, &change, note, &p, at, role)) {
+                            recount(&mut counter, &targets, &threads, &prefs).await;
                             targets.send(n);
                         }
                     }
@@ -269,8 +310,23 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
                             targets.send(n);
                         }
                     }
+                    () = icon::MOVED.notified() => {
+                        due.get_or_insert(tokio::time::Instant::now() + ctx.settle);
+                    }
+                    Ok(()) = away.changed() => {
+                        due.get_or_insert(tokio::time::Instant::now() + ctx.settle);
+                    }
+                    () = tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)), if due.is_some() => {
+                        due = None;
+                        recount(&mut counter, &targets, &threads, &(ctx.prefs)()).await;
+                        targets.settle();
+                    }
                     _ = tick.tick(), if threads.loaded() => {
                         let prefs = (ctx.prefs)();
+                        // A card may have gone under Older, or a reply landed
+                        // without its thread's status moving.
+                        recount(&mut counter, &targets, &threads, &prefs).await;
+                        targets.settle();
                         let role = role_of(&prefs, ctx.holds());
                         let (p, at) = (PushPrefs::read(&prefs), (ctx.clock)());
                         let now = Now {

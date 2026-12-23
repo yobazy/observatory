@@ -755,7 +755,13 @@ See [the server guide](SERVE.md) for scope rules and setup.
   Drafts survive a restart. Inspect changes, compare pictures with git and pin comments on
   previews. Change thread and project settings or set defaults across connected machines.
   Settings has plan limits and a switch for celebrations.
-  Apple push notifications and compatible over-the-air updates each need server setup.
+- The number on the app's icon is the one on its **Decisions** tab: prompts, and questions replies
+  asked in the last few hours, on every machine, less what you put away. It follows with the app
+  closed, down as well as up, and never buzzes for it. Something put away on the Mac leaves the
+  phone's list too. With several machines the closed app's number has what the others had when you
+  last opened it.
+- Apple push notifications, the icon's number with the app closed and compatible over-the-air updates
+  each need server setup.
 
 ## Notifications
 
