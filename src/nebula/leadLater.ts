@@ -9,7 +9,7 @@ import { isMine } from "./leadBook";
 import { archiveNow } from "./leadReportRunner";
 import { addLater, HOST, laterOf, syncActs } from "./leadSharedBook";
 import { claimLater, laterDone, laterDue, type Later } from "./leadShared";
-import { projectLead, tellNews } from "./leadTell";
+import { heirOf, projectLead, tellNews } from "./leadTell";
 import { LINE_PREFIX } from "./lead";
 import { noteDid } from "./leadDeskStore";
 import { getState } from "./store";
@@ -59,27 +59,33 @@ function once(l: Later, go: () => Promise<unknown>) {
 }
 
 const asked = (l: Later) => (l.kind === "archive" ? `ARCHIVE ${l.agentId}` : actionName(l.action));
-const settled = new Set<string>();
+/** When each is looked at next, and how often it still is: a line may be left just as it's restarted. */
+const looks = new Map<string, { at: number; left: number }>();
+/** Claimed only to be told of: never run. */
+const UNRUN = "unrun|";
 /** What a lead had waiting when it was restarted: the one there now hears of
  *  each, and it's done with. It wasn't its own to ask for, so it isn't run. */
 function fromBefore(from: string, leadId: string, now: number) {
-  if (settled.has(from) || !getState().agents[from]?.archived) return;
-  settled.add(from);
+  const { at, left } = looks.get(from) ?? { at: 0, left: 10 };
+  if (at > now || !left || !getState().agents[from]?.archived) return;
+  const again = (n: number) => looks.set(from, { at: Date.now() + 60_000, left: n });
+  again(left);
   void (async () => {
     await syncActs(from);
     let open = false;
     for (const l of laterOf(from).filter((x) => !x.by?.done)) {
-      const cut = !!l.by && laterDue({ later: [l] }, now).cut.length > 0;
+      const unrun = !!l.by?.copy.startsWith(UNRUN);
+      const cut = !unrun && !!l.by && laterDue({ later: [l] }, now).cut.length > 0;
       // Someone is at it: looked at again.
-      if (l.by && !cut) open = true;
-      else if (cut || (await syncActs(from, (s) => claimLater(s, l.id, HOST, Date.now())))) {
+      if (l.by && !cut && !unrun) open = true;
+      else if (cut || unrun || (await syncActs(from, (s) => claimLater(s, l.id, UNRUN + HOST, Date.now())))) {
         const said = `${LINE_PREFIX}before you were restarted you asked for ${asked(l)}, which was still waiting. ${cut ? "Observatory quit while carrying it out, and can't tell whether it went through: check" : "It wasn't done"}, and write it again if it still holds`;
         await endFor(from, leadId, l.id, [said]);
         noteDid(leadId, [said]);
       }
     }
-    if (open) settled.delete(from);
-  })().catch(() => settled.delete(from));
+    if (!open) again(left - 1);
+  })().catch(() => {});
 }
 
 async function runArchive(l: Extract<Later, { kind: "archive" }>, run: Run) {
@@ -104,6 +110,8 @@ async function runMac(l: Extract<Later, { kind: "mac" }>, run: Run["mac"]) {
 /** Tell the lead, then settle it: stopped in between, it's told in doubt. */
 const end = (leadId: string, id: string, lines: string[]) => endFor(leadId, leadId, id, lines);
 async function endFor(from: string, leadId: string, id: string, lines: string[]) {
+  // Being restarted: left as it is, for the next thread to hear of.
+  if (lines.length && getState().agents[leadId]?.archived && !heirOf(leadId)) throw new Error("the lead is stopped");
   if (lines.length && !(await tellNews(leadId, id, lines))) throw new Error("the lead couldn't be told");
   await syncActs(from, (s) => laterDone(s, id, Date.now()));
 }

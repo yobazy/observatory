@@ -343,6 +343,45 @@ test('a START that waits outlives its lead being restarted: it starts once, and 
   assert.equal(count(toL2(pc), 'started cart'), 1);
 });
 
+test('a line left just as its lead was restarted is told too, and one claimed only to be told of was never run', async () => {
+  const pc = await copy(nebula(), { serve: pcServe() });
+  await pc.later(GONE);
+  pc.says('RELEASE v1-1: first');
+  await pc.rests();
+  restart(pc);
+  await passes(pc);
+  const left = (id, by) => ({ id, kind: 'mac', leadId: 'L', projectId: 'p', action: { kind: 'release', branch: id, brief: 'x' }, n: 1, at: 1, noted: Date.now(), ...(by ? { by } : {}) });
+  const was = pc.records.get('L-acts');
+  pc.records.set('L-acts', { rev: was.rev + 1, record: { ...was.record, later: [left('v2'), left('v3', { copy: 'unrun|gone', at: Date.now() - 600_000 })] } });
+  await passes(pc, 40);
+  const heard = toL2(pc);
+  for (const v of ['v2', 'v3']) assert.equal(count(heard, `RELEASE ${v}, which was still waiting. It wasn't done`), 1);
+});
+
+for (const how of ['starts', 'fails'])
+  test(`a waiting START that ${how} between a restarted lead's two threads is told to the new one`, async () => {
+    const n = nebula();
+    const mac = await copy(n, { serve: pcServe(), state: { prefs: { dailyBudget: 1000 } } });
+    const pc = await copy(n, { beside: mac, hand: true, storage: new Map() });
+    await pc.later(GONE);
+    pc.says('START cart: build the cart');
+    await pc.rests();
+    await passes(pc);
+    // The old one is closed; the new one isn't there yet.
+    for (const c of [pc, mac]) c.put('L', { archived: true });
+    await mac.m.tellHands();
+    if (how === 'fails') pc.m.updateTask(pc.m.allBatches()[0].id, pc.m.allBatches()[0].tasks[0].id, { state: 'failed', note: 'no room on disk' });
+    else pc.m.setState({ usage: { generatedAt: 0, since: 0, buckets: [] } });
+    await passes(pc, 8);
+    assert.equal(n.made.length, how === 'starts' ? 1 : 0);
+    restart(mac);
+    pc.m.setState((s) => ({ agents: { ...s.agents, L2 } }));
+    await settled();
+    await mac.m.tellHands();
+    await passes(pc, 12);
+    assert.equal(count(toL2(pc), how === 'starts' ? 'started cart' : 'refused START cart: no room on disk'), 1);
+  });
+
 for (const [what, stop, said] of [
   ['nothing said since', () => {}, null],
   ['you told the lead to keep it', (pc) => (pc.told('keep that thread'), pc.works(), pc.says('OK, keeping it.')), /didn't ARCHIVE a1/],

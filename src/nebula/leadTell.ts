@@ -196,12 +196,20 @@ export function tell(leadId: string, lines: string[]): Promise<unknown> {
   });
 }
 
+/** The lead there now, of one that was restarted. */
+export function heirOf(leadId: string): string | null {
+  const now = Object.values(allCards()).find((c) => c.lead?.after?.includes(leadId))?.lead?.agentId;
+  return now && getState().agents[now] && !getState().agents[now].archived ? now : null;
+}
+
 /** Tell a lead something that's told once, by whichever copy is there: held
  *  in its record under `key` first, then sent. True once it has it (or is
  *  gone). A copy that stops in between leaves it held, and the next, trying
  *  the same, sends it. `quiet`: it needn't be woken for it. */
 export async function tellNews(leadId: string, key: string, lines: string[], quiet = false): Promise<boolean> {
   const lead = getState().agents[leadId];
+  const heir = lead?.archived ? heirOf(leadId) : null;
+  if (heir) return tellNews(heir, key, lines, quiet);
   if (!lead || lead.archived) return true;
   // A serve that's been switched off: it's for whoever has the lead next.
   if (!projectLead(leadId)) return !handNow();

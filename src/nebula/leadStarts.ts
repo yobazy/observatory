@@ -11,7 +11,7 @@ import { leadActs, reportLine, updateLeadActs, type LeadTask, type Report } from
 import { isMine } from "./leadBook";
 import { noteDid } from "./leadDeskStore";
 import { handNow } from "./leadHandNow";
-import { canTakeOver, claimLaunch, STARTING_MS, takeOver } from "./leadShared";
+import { canTakeOver, claimLaunch, QUEUED_MS, STARTING_MS, takeOver } from "./leadShared";
 import { HOST, patchTask, syncActs } from "./leadSharedBook";
 import { tellNews } from "./leadTell";
 import { byLead } from "./lineage";
@@ -69,8 +69,9 @@ export function followStarts() {
     else if (batchTask(rec)) dropBatch(rec.batchId);
     const as = leadActs().tasks.find((t) => t.taskId === rec.taskId) ?? rec;
     if (teller && isMine(teller)) once(rec.taskId, () => tellStart(as, teller));
-    // Nobody to tell any more.
-    else if (!teller && (as.agentId || as.failed !== undefined)) patchTask(rec.taskId, { told: true });
+    // Kept a day for the lead that's started next: between a restart's two
+    // threads there's none. Then there's nobody to tell any more.
+    else if (!teller && (as.agentId || as.failed !== undefined) && Date.now() - (as.mod ?? as.at) > QUEUED_MS) patchTask(rec.taskId, { told: true });
   }
 }
 

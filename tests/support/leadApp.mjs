@@ -20,7 +20,7 @@ writeFileSync(
     ['store', 'getState, setState'],
     ['client', 'handle'],
     ['batchRunner', 'useBatchRunner'],
-    ['batch', 'allBatches'],
+    ['batch', 'allBatches, updateTask'],
     ['leadHandNote', 'useHandNotes, tellHands'],
     ['leadHandCopy', 'startHand'],
     ['leadBook', 'handOf, isMine'],
