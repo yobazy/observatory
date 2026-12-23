@@ -11,7 +11,7 @@ export function MachineLoadLine({ machine, className = "" }: { machine: Machine;
   if (!r?.load || Date.now() - r.at > STALE_MS) return null;
   const heavy = heavyLine(r.load.heavy);
   return (
-    <span className={`machine-load ${className}`}>
+    <span className={`machine-load ${className}`} data-search-skip>
       {healthParts(r.load).map((p) => (
         <span key={p.text} className={p.low ? "is-low" : undefined} title={p.low ? "Low: new tasks for this machine wait" : undefined}>
           {p.text}
