@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ASSISTANT_NAME, assistantWhere } from "../nebula/assistantHere";
 import { sameHome, type Home } from "../nebula/assistantMove";
 import { assistantLine, STARTS_HERE } from "../nebula/assistantStatus";
-import { homeNow, moveTo, restartAssistant, useAssistantKnown, useAssistantWatch } from "../nebula/assistantSync";
+import { homeNow, keepOn, moveTo, restartAssistant, useAssistantKnown, useAssistantWatch } from "../nebula/assistantSync";
 import { serveHere, servesHere } from "../nebula/serveHere";
 import { modelWord } from "../nebula/inspectorThread";
 import { retryHub } from "../nebula/hubs";
@@ -39,6 +39,7 @@ export function AssistantSettings() {
   const homeOf = (x: string): Home => (x === OFF ? "off" : x === HERE ? "here" : { machine: x });
   // Asked before its old home is told to stop: here it needs this Mac's server.
   const group = useRef<HTMLDivElement>(null);
+  const focusHome = () => void requestAnimationFrame(() => group.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus());
   const [unserved, setUnserved] = useState(false);
   const pick = async (to: string, serve = false) => {
     // The one it's on already, clicked, puts right prefs that say otherwise.
@@ -56,7 +57,7 @@ export function AssistantSettings() {
     }
     await moveTo(homeOf(on), homeOf(to), (h) => (h === "off" ? "off" : h === "here" ? "on this Mac" : `on ${h.machine}`)).finally(() => setBusy(null));
     // Its button went with the question it answered.
-    if (serve) requestAnimationFrame(() => group.current?.querySelector<HTMLElement>("[aria-checked=true]")?.focus());
+    if (serve) focusHome();
   };
 
   // Whether this Mac's server is up, while it's to run here and hasn't come.
@@ -72,8 +73,12 @@ export function AssistantSettings() {
   }, [waits, busy]);
 
   const away = at.state === "away" ? at.machine : offline(on) ? on : null;
+  // Turned off while a machine was away: it may still run there.
+  const unheard = on === OFF ? left : [];
   const line =
-    on === OFF
+    unheard.length
+      ? { text: `Off here. ${unheard.join(" and ")} can't be reached, so it may still run there until it hears`, tone: "bad" as const }
+      : on === OFF
       ? { text: "Off. Questions go to the top lead, when it runs", tone: "wait" as const }
       : on === HERE && !at.agent
         ? { text: served === false ? STARTS_HERE : "Starting on this Mac. If it doesn't come up, look at its server in Machines", tone: "wait" as const }
@@ -128,6 +133,11 @@ export function AssistantSettings() {
               Check again
             </button>
           )}
+          {unheard.length === 1 && !busy && (
+            <button type="button" className="btn btn-sm" onClick={() => void keepOn(unheard[0]).then(focusHome)} title={`Leave it on ${unheard[0]}`}>
+              Undo
+            </button>
+          )}
           {(away || (on === HERE && at.state !== "on")) && (
             <button type="button" className="btn btn-sm" onClick={() => openSettings({ tab: "Machines" })}>
               Machines
@@ -161,10 +171,10 @@ export function AssistantSettings() {
         )}
         {lost && (
           <p className="assistant-left" role="status">
-            {lost} couldn't be told to go on with it, so none may be running. It's told once it's back.
+            {lost} couldn't be told that it keeps the assistant, so it may not be running. It's told once it's back.
           </p>
         )}
-        {left.length > 0 && !left.includes(on) && (
+        {left.length > 0 && !unheard.length && !left.includes(on) && (
           <p className="assistant-left" role="status">
             {left.join(" and ")} couldn't be told, so it may still run there. It's told once it's back.
           </p>
