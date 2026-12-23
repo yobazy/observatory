@@ -188,8 +188,10 @@ impl Scan {
                     || model == Some("<synthetic>");
                 if error {
                     let text = content_text(msg.get("content").unwrap_or(&Value::Null));
-                    let limit = v.get("error").and_then(Value::as_str) == Some("rate_limit")
-                        || is_limit_text(&text);
+                    // A busy server is a rate_limit too, and says it isn't yours.
+                    let limit = (v.get("error").and_then(Value::as_str) == Some("rate_limit")
+                        || is_limit_text(&text))
+                        && !text.contains("not your usage limit");
                     self.stop = limit.then(|| Stop {
                         at,
                         text: text.split_whitespace().collect::<Vec<_>>().join(" "),

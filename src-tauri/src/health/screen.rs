@@ -296,10 +296,14 @@ pub fn prompt_now(tail: &Tail) -> Screen {
     }
 }
 
-/// Whether `line` is Codex's own word that a limit stopped it, not a reply
-/// or a prompt that talks about limits: said outright, from the line's start.
-fn says_stopped(line: &str) -> bool {
-    let l = line.to_lowercase().replace('’', "'");
+/// Whether a fragment is Codex's own word that a limit stopped it: after the
+/// `■` it puts on its errors. A reply's `•` and a prompt's `›` are drawn
+/// faint, so they aren't here to tell those by.
+fn says_stopped(frag: &str) -> bool {
+    let Some(l) = frag.trim_start().strip_prefix('■') else {
+        return false;
+    };
+    let l = l.trim_start().to_lowercase().replace('’', "'");
     [
         "you've hit your usage limit",
         "you've hit your rate limit",
@@ -315,30 +319,19 @@ fn says_stopped(line: &str) -> bool {
     .any(|k| l.starts_with(k))
 }
 
-/// The limit a screen shows.
-pub struct Limit {
-    pub text: String,
-    /// In Codex's own words, and not in a reply (`•`), a list or a prompt.
-    pub own: bool,
-}
-
 /// The limit line, when a CLI's last word on screen was a usage limit (as
-/// src/nebula/limits.ts reads Codex's and Cursor's).
-pub fn limit_line(bytes: &[u8]) -> Option<Limit> {
+/// src/nebula/limits.ts reads Codex's and Cursor's). One that isn't `timed`
+/// has to be Codex's own words: the plan would give any mention a time.
+pub fn limit_line(bytes: &[u8], timed: impl Fn(&str) -> bool) -> Option<String> {
     let frags = fragments(bytes);
     let last: Vec<&String> = frags.iter().rev().take(12).collect();
     if last.iter().any(|l| busy(l)) {
         return None;
     }
-    last.iter().find(|l| is_limit_text(l)).map(|l| {
+    last.iter().filter(|l| is_limit_text(l)).find_map(|l| {
         let text = l
             .trim_start_matches(|c: char| c.is_whitespace() || "■⚠✗×•▪-".contains(c))
-            .trim()
-            .to_string();
-        let said = l.trim_start().starts_with(['•', '▪', '-', '>', '›']);
-        Limit {
-            own: !said && says_stopped(&text),
-            text,
-        }
+            .trim();
+        (timed(text) || says_stopped(l)).then(|| text.to_string())
     })
 }

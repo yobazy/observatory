@@ -396,12 +396,8 @@ impl Watcher {
             ));
         }
         let shown = self.tail(&t.id, 6_000).await.ok_or(())?;
-        // A time in the line makes it a limit's; without one it has to be
-        // Codex's own words, as the plan would give any mention a time.
         let timed = |l: &str| rules::parse_reset(l, now, &rules::system_offset).is_some();
-        let line = screen::limit_line(&shown.data)
-            .filter(|l| l.own || timed(&l.text))
-            .map(|l| l.text);
+        let line = screen::limit_line(&shown.data, timed);
         let Some(text) = line else {
             self.codex_stops.remove(&t.id);
             return Ok(None);

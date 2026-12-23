@@ -408,11 +408,11 @@ fn words_typed_and_left_are_seen_though_only_their_letters_were_drawn() {
 fn codexs_limit_line_is_read_off_its_screen_unless_its_still_working() {
     let stopped = "\x1b[1m■ You've hit your usage limit. Upgrade to Pro, or try again in 2 hours.\x1b[0m\r\n\r\n› \x1b[2mAsk Codex\x1b[0m\r\n";
     assert_eq!(
-        limit_line(stopped.as_bytes()).map(|l| l.text).as_deref(),
+        limit_line(stopped.as_bytes(), |_| true).as_deref(),
         Some("You've hit your usage limit. Upgrade to Pro, or try again in 2 hours.")
     );
     let retrying = format!("{stopped}• Working (12s • esc to interrupt)\r\n");
-    assert_eq!(limit_line(retrying.as_bytes()).map(|l| l.text), None);
+    assert_eq!(limit_line(retrying.as_bytes(), |_| true), None);
 }
 
 // ---- one process acts ----

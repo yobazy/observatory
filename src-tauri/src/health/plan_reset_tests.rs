@@ -217,29 +217,41 @@ fn a_long_log_isnt_whole_until_its_end_is_read() {
     assert_eq!((scan.whole, scan.stop.clone()), (true, Some(vague())));
     scan.catch_up();
     assert!(scan.whole, "nothing new");
+    // A busy server isn't the plan's limit.
+    let busy = stop.replace(
+        "Claude usage limit reached.",
+        "Server is temporarily limiting requests (not your usage limit)",
+    );
+    writeln!(f, "{busy}").unwrap();
+    scan.catch_up();
+    assert_eq!(scan.stop, None);
     std::fs::remove_file(&path).unwrap();
 }
 
 #[test]
 fn only_codexs_own_words_are_a_stop_without_a_time() {
-    let own =
-        |l: &str| limit_line(format!("• Ran it\r\n\r\n{l}\r\n\r\n› ").as_bytes()).map(|l| l.own);
+    // Codex draws its `•` and `›` faint, and a reply's later lines indented.
+    let faint = |mark: &str| format!("\x1b[2m{mark} \x1b[22m");
+    let screen = |l: &str| format!("{}Ran it\r\n\r\n{l}\r\n\r\n", faint("•"));
+    let read = |l: &str| limit_line(screen(l).as_bytes(), |_| false);
     for line in [
-        "■ You've hit your usage limit. Upgrade to Pro.",
-        "■ You’ve hit your usage limit for gpt-6.",
-        "■ Quota exceeded. Check your plan and billing details.",
-        "Usage limit reached",
+        "You've hit your usage limit. Upgrade to Pro.",
+        "You’ve hit your usage limit for gpt-6.",
+        "Quota exceeded. Check your plan and billing details.",
     ] {
-        assert_eq!(own(line), Some(true), "{line}");
+        assert_eq!(read(&format!("■ {line}")).as_deref(), Some(line));
     }
     for talk in [
-        "• I added the rate limit middleware and its tests.",
-        "• Usage limit reached is what the card says now.",
-        "  The card says usage limit reached when it is.",
-        "› You've hit your usage limit: change those words",
+        faint("•") + "Usage limit reached is shown when the plan is full.",
+        faint("›") + "You've hit your usage limit: change those words",
+        "  Usage limit reached is what the card says now.".into(),
+        "■ I couldn't find the usage limit reached card.".into(),
     ] {
-        assert_ne!(own(talk), Some(true), "{talk}");
+        assert_eq!(read(&talk), None, "{talk}");
     }
+    // A mention under the real line doesn't hide it.
+    let both = "■ You've hit your usage limit.\r\n\r\nfix the rate limit card";
+    assert_eq!(read(both).as_deref(), Some("You've hit your usage limit."));
 }
 
 #[test]
