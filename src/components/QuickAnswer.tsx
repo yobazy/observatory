@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { answer, findQuestion, lastRows, looksLikePicker, readScreen, type Choice, type Question } from "../nebula/screen";
 import { deliverPrompt } from "../nebula/actions";
 import { AskDetail } from "./AskDetail";
 import { ChoiceText } from "./AskStrip";
 import { flash } from "../nebula/store";
+import { askKey } from "../nebula/question";
 import type { Agent } from "../nebula/types";
 
 const POLL_MS = 1_500;
@@ -15,6 +16,7 @@ export function QuickAnswer({
   agent,
   onOpen,
   onPicked,
+  onAsk,
   every = POLL_MS,
   compact = false,
 }: {
@@ -22,6 +24,9 @@ export function QuickAnswer({
   onOpen: () => void;
   /** A choice went to its terminal. */
   onPicked?: () => void;
+  /** Its screen has been read and asks something else than before: what, or
+   *  "" with no choices to pick. */
+  onAsk?: (ask: string) => void;
   /** How often to read its screen. */
   every?: number;
   /** One line: the question and its choices side by side, the screen
@@ -71,18 +76,30 @@ export function QuickAnswer({
   };
 
   const send = async () => {
-    if (!reply.trim() || busy) return;
+    const text = reply.trim();
+    if (!text || busy) return;
     setBusy(true);
+    // The box stays open for what you type next: closing it for the send
+    // would hand those letters to the page.
+    setReply("");
     try {
-      await deliverPrompt(agent, reply.trim());
-      setReply("");
+      await deliverPrompt(agent, text);
       flash(`Replied to ${agent.name}`);
     } catch (e) {
+      setReply((next) => (next ? `${text} ${next}` : text));
       flash(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   };
+
+  const q = screen ? findQuestion(screen) : null;
+  const ask = screen ? (q ? askKey(q) : "") : null;
+  useLayoutEffect(() => {
+    if (ask !== null) onAsk?.(ask);
+    // Only when what it asks changes, not for a new callback.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask]);
 
   if (screen === undefined) return <div className="qa qa-muted">Reading its screen…</div>;
   if (screen === null)
@@ -95,7 +112,6 @@ export function QuickAnswer({
       </div>
     );
 
-  const q = findQuestion(screen);
   const screenBox = (lines: string[]) => (
     <details className="qa-screen">
       <summary>Show screen</summary>
@@ -211,7 +227,6 @@ export function QuickAnswer({
           placeholder="Reply…"
           aria-label={`Reply to ${agent.name}`}
           spellCheck={false}
-          disabled={busy}
         />
         <button className="btn btn-sm" type="submit" disabled={busy || !reply.trim()} title="Type this into its terminal and press Return">
           Send
