@@ -1,7 +1,7 @@
 // A reply's picture, enlarged where it is: a click on it (or on its path in
 // the words) opens it across the pane, with the thread and the reply box
 // still there to read and use. ← and → step through every picture in the
-// thread, a click on a spot says something about it, and Esc or × puts it
+// thread, a click on a spot says something about it, and an outside click, Esc or × puts it
 // back. Dragging an edge or a lower corner sizes it. The preview (Preview.tsx) is one button away.
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -245,6 +245,21 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
     frame.current?.focus({ preventScroll: true });
     if (frame.current) intoView(frame.current);
   }, [opened, measure]);
+
+  useEffect(() => {
+    // Leave focus and scrolling to the clicked control, especially the reply box.
+    const outside = (event: globalThis.MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || frame.current?.contains(target)) return;
+      // This gallery's thumbnails already toggle or switch the picture.
+      const button = target.closest(".rd-pic");
+      if (button && thumb.closest(".rd-pics, .rd-picks")?.contains(button)) return;
+      if (picked && target.closest(".comment-box")) return;
+      onClose();
+    };
+    document.addEventListener("click", outside, true);
+    return () => document.removeEventListener("click", outside, true);
+  }, [onClose, picked, thumb]);
 
   const close = () => {
     const big = frame.current?.getBoundingClientRect();
