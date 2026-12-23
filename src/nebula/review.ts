@@ -493,8 +493,28 @@ function clean(raw: Record<string, unknown>): ReviewRecords {
 let records: ReviewRecords | null = null;
 /** Agent ids being reviewed right now; not stored. */
 let checking: ReadonlySet<string> = new Set();
+/** Checks that couldn't be started, by agent id: what its row says until one
+ *  can. Not a result: nothing is kept, shared or counted of it, so the next
+ *  turn is tried afresh and no older result is taken for this state's. */
+let unstarted: Readonly<Record<string, ReviewRecord>> = {};
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((l) => l());
+
+/** A thread's check couldn't be started for the checkout at `key` (why), or it could after all (null). */
+export function setUnstarted(id: string, why: { key: string; error: string } | null) {
+  if (!why && !(id in unstarted)) return;
+  const { [id]: _, ...rest } = unstarted;
+  unstarted = why ? { ...rest, [id]: { state: "error", failures: [], fails: 0, at: Date.now(), ...why } } : rest;
+  tell();
+}
+
+/** What the rows show: each thread's result, or that its check couldn't be started. */
+export function shownReviews(): ReviewRecords {
+  const r = loadReviews();
+  if (shown?.records !== r || shown.unstarted !== unstarted) shown = { records: r, unstarted, all: Object.keys(unstarted).length ? { ...r, ...unstarted } : r };
+  return shown.all;
+}
+let shown: { records: ReviewRecords; unstarted: typeof unstarted; all: ReviewRecords } | null = null;
 
 /** Every review's result, by agent id. */
 export function loadReviews(): ReviewRecords {
@@ -545,7 +565,7 @@ export function pruneReviews(keep: (id: string) => boolean) {
 
 let snapshot: { records: ReviewRecords; checking: ReadonlySet<string> } | null = null;
 function current() {
-  const r = loadReviews();
+  const r = shownReviews();
   if (!snapshot || snapshot.records !== r || snapshot.checking !== checking) snapshot = { records: r, checking };
   return snapshot;
 }

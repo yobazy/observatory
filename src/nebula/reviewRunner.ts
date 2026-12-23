@@ -34,6 +34,7 @@ import {
   reviewKey,
   reviewPass,
   saveReview,
+  setUnstarted,
   setChecking,
   type ReviewRecord,
 } from "./review";
@@ -140,10 +141,9 @@ async function review(agentId: string) {
   const key = reviewKey(g, content);
   const rec = loadReviews()[a.id];
   const fresh = freshRound(rec, a.recent_prompts);
-  // A check that can't be noted on the thread's machine isn't run, and the row says so, once per state.
-  const unnoted = (why: string) => {
-    if (!hand && !(rec?.state === "error" && keysMatch(rec.key, key))) saveReview(a.id, { state: "error", key, failures: [], error: `its record on the thread's machine ${why}`, fails: failsSoFar(rec, fresh), at: machineNow(a.id) });
-  };
+  // A check that can't be noted on the thread's machine isn't run, and its row says so until one can.
+  const unnoted = (why: string) => setUnstarted(a.id, { key, error: `its record on the thread's machine ${why}` });
+  if (read) setUnstarted(a.id, null);
   const card = await checksFor(project.id, wt.path);
   if (!card) return;
   const { checks, off } = card;

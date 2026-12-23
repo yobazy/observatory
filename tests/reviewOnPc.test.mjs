@@ -258,19 +258,40 @@ test("an app from before it said whether the check is on doesn't turn it on: the
   assert.deepEqual([pc.checks, pc.reviews, pc.record()], [[], [], undefined]);
 });
 
-test("a check whose record can't be written on the thread's machine isn't run, and the row says why", async () => {
+test("a check whose record can't be written on the thread's machine isn't run, and the row says why until one can: an older pass isn't taken for it, and the next turn is tried again", async () => {
   const pc = machine();
-  const full = (cmd, a) => {
-    if (cmd === 'review_record_write') throw new Error('No space left on device');
+  let full = false;
+  const disk = (cmd, a) => {
+    if (full && cmd === 'review_record_write') throw new Error('No space left on device');
     return pc.as('mac')(cmd, a);
   };
-  const mac = await start({ review: true, machine: full, worktrees: FIX, agents: fixer(), state: { prefs: { reviewOn: true } } });
+  const mac = await start({ review: true, machine: disk, worktrees: FIX, agents: fixer(), state: { prefs: { reviewOn: true } } });
   mac.m.saveCard('p', { ...mac.m.allCards().p, checks: ['npm test'] });
   await ends(mac);
   await looks(mac);
-  assert.deepEqual([pc.checks, pc.reviews], [[], []]);
-  assert.equal(state(mac), 'error');
-  assert.match(mac.m.loadReviews().a1.error, /couldn't be written: No space left on device/);
+  assert.deepEqual([pc.checks.length, state(mac)], [1, 'passed']);
+  // Its next turn changes more, and the disk is full.
+  full = true;
+  pc.state = 'h1|fix|01| M cart.ts| M total.ts';
+  mac.put('a1', { status: 'running', status_changed_at: Date.now(), recent_prompts: [...fixer().a1.recent_prompts, { text: 'And the tax', submitted_at: Date.now() }] });
+  await settled();
+  await ends(mac);
+  await looks(mac);
+  await mac.later(600_000);
+  assert.equal(pc.checks.length, 1);
+  const row = mac.m.shownReviews().a1;
+  assert.equal(row.state, 'error');
+  assert.match(row.error, /couldn't be written: No space left on device/);
+  // Nothing is kept of it: the result is still the older pass, for the older state.
+  assert.equal(state(mac), 'passed');
+  // The disk has room again: the same state is checked at the thread's next turn.
+  full = false;
+  mac.put('a1', { status: 'running', status_changed_at: Date.now(), recent_prompts: [...mac.m.getState().agents.a1.recent_prompts, { text: 'Go on', submitted_at: Date.now() }] });
+  await settled();
+  await ends(mac);
+  await looks(mac);
+  assert.equal(pc.checks.length, 2);
+  assert.equal(mac.m.shownReviews().a1.state, 'passed');
 });
 
 test('the server runs only the checks saved on the card: none are drafted from the checkout with nobody there', async () => {
