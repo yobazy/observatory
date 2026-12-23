@@ -31,3 +31,110 @@ export function stepIn(keys: readonly string[], want: string | null, was: number
 
 /** "3 of 9". */
 export const stepLabel = (s: Step) => `${s.at + 1} of ${s.of}`;
+
+/** The thread a card is from: its key is the thread's id, then its reply's
+ *  number or its prompt's time (keyOf, InboxRail.tsx). */
+const threadOf = (key: string) => key.slice(0, key.lastIndexOf(":"));
+
+/** How long a card that came up by itself is shown before its keys count. */
+export const SETTLE_MS = 1_000;
+/** A key pressed before then waits for this long without one. */
+const AGAIN_MS = 700;
+
+/** Which card is open while the list changes under it, and whether a key
+ *  pressed now was meant for it. The one on screen keeps its place, so a
+ *  prompt that sorts above it never slides in under your finger; once it has
+ *  gone, the next one's keys count after it has been up a moment, your own
+ *  answer included: the second press of a double press is not an answer. */
+export class OpenCard {
+  private key: string | null = null;
+  private at = 0;
+  /** Keys before this aren't for the card, ms. */
+  private until = -Infinity;
+  /** You went to it, rather than it coming up by itself. */
+  private chosen = false;
+  /** The question its terminal shows, once read. */
+  private ask: string | null = null;
+
+  /** Where it stands in the list as it is now. */
+  in(keys: readonly string[], now = Date.now()): Step {
+    const held = this.key;
+    const want = held === null || keys.includes(held) ? held : (keys.find((k) => threadOf(k) === threadOf(held)) ?? held);
+    const step = stepIn(keys, want, this.at);
+    if (step.key !== held) {
+      this.show(step.key, false);
+      this.wait(now);
+    }
+    if (step.key !== null) this.at = step.at;
+    return step;
+  }
+
+  /** You went to it: its keys count at once, unless `waitFrom` says the
+   *  press that did it could be pressed again. */
+  goTo(key: string, waitFrom?: number) {
+    if (key === this.key) return;
+    this.show(key, waitFrom === undefined);
+    this.until = -Infinity;
+    if (waitFrom !== undefined) this.wait(waitFrom);
+  }
+
+  /** Put off with Later: on to the one that takes its place. */
+  letGo() {
+    this.key = null;
+  }
+
+  /** The question on it, each time its terminal is read: another one takes
+   *  a press of its own, as another card does. */
+  asks(ask: string, now = Date.now()) {
+    if (ask === this.ask) return;
+    if (this.ask !== null || !this.chosen) this.wait(now);
+    this.ask = ask;
+  }
+
+  /** Whether a key pressed now came too soon to be meant for it. */
+  takes(now = Date.now()): boolean {
+    if (now >= this.until) return false;
+    this.until = Math.max(this.until, now + AGAIN_MS);
+    return true;
+  }
+
+  private show(key: string | null, chosen: boolean) {
+    this.key = key;
+    this.chosen = chosen;
+    this.ask = null;
+  }
+
+  private wait(now: number) {
+    this.until = Math.max(this.until, now + SETTLE_MS);
+  }
+}
+
+/** A pause in typing this long, and the next key is meant for the page. */
+export const PAUSE_MS = 1_500;
+
+/** Whether a key the open card had no use for is someone typing, with no box
+ *  to type in: a character that isn't one of the page's own keys. */
+export const strayKey = (key: string): boolean => [...key].length === 1 && !/[1-9jkloer]/.test(key);
+
+/** Keeps words typed in a text box from acting as keys once the box goes
+ *  from under them: its card left, or its thread put up something else. */
+export class TypingGuard {
+  private until = -Infinity;
+
+  /** The box you were in went, without you leaving it. */
+  lost(now = Date.now()) {
+    this.until = now + PAUSE_MS;
+  }
+
+  /** You left it yourself: Esc, Tab, a click elsewhere. */
+  left() {
+    this.until = -Infinity;
+  }
+
+  /** Whether a key pressed now is still the typing. */
+  takes(now = Date.now()): boolean {
+    if (now >= this.until) return false;
+    this.until = now + PAUSE_MS;
+    return true;
+  }
+}

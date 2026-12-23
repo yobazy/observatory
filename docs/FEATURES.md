@@ -78,6 +78,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   decision's number, just that one's).
 - **Resolved** keeps answers sent from Decisions or the thread itself. Step between cards with
   the arrows by the count. Groups fold up and long lists show the first five with a way to see all.
+  A key acts only on the card you're looking at: after an answer the next card takes a fresh press once
+  it has been up a second, and typing on after a reply is sent never reaches it.
 - **Sidebar** can show projects and threads in separate columns or fold threads under each
   project. Filter by Pinned, Recent or Active. Here Active means the threads you marked.
 - **While you were away**: turns that finished while you weren't looking, with a line on what

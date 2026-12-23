@@ -72,9 +72,9 @@ export function AutoClean() {
       <div className="setting-text">
         <span className="setting-label">Clean up merged worktrees on their own</span>
         <span className="setting-hint">
-          Once a change has merged and its threads have been quiet for 30 minutes, the threads are archived and the worktree goes.{" "}
+          Half an hour after a change merges and its threads go quiet, its worktree goes.{" "}
           <More>
-            It stays with anything unsaved or newer than what merged, a pinned or flagged thread, a message you haven&apos;t sent, a thread that stopped on an
+            Its threads are archived. A worktree stays with anything unsaved or newer than what merged, a pinned or flagged thread, a message you haven&apos;t sent, a thread that stopped on an
             error or a limit, or a question you haven&apos;t answered. Never the main checkout, or a branch with commits that didn&apos;t merge. The
             conversations stay on disk.
           </More>

@@ -53,7 +53,7 @@ export function ProjectsSection(p: { page: ProjectTarget | typeof DEFAULTS_PAGE;
   if (p.filtering) {
     return (
       <>
-        <ProjectDefaults />
+        <ProjectDefaults titled />
         {project}
       </>
     );

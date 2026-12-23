@@ -36,6 +36,16 @@ export interface Question {
   choices: Choice[];
 }
 
+/** What a question says, to tell when another has taken its place. */
+export const askKey = (q: Question): string => JSON.stringify([q.prompt, q.about ?? "", q.detail ?? [], q.choices.map((c) => c.label)]);
+
+/** `choice` of `q` as the screen has it now, or null once it asks something
+ *  else: the same words over another command are another question. */
+export function stillThere(now: Question | null, q: Question, choice: Choice): Choice | null {
+  if (!now || now.prompt !== q.prompt || now.about !== q.about || now.detail?.join("\n") !== q.detail?.join("\n")) return null;
+  return now.choices.find((c) => c.key === choice.key && c.label === choice.label) ?? null;
+}
+
 /** Box-drawing edges and the marks a picker puts before its current row. */
 const EDGE = /^[\s│┃|╭╰╮╯─]+|[\s│┃|╭╰╮╯─]+$/g;
 const CHOICE = /^([❯›>▶●]\s*)?(\d{1,2})[.)]\s+(.+)$/;

@@ -10,7 +10,7 @@ import { recordingHotkey } from "../nebula/desktop";
 import { useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { DoCommands } from "./SettingsDo";
-import { Group, Setting, Switch } from "./SettingsKit";
+import { Group, More, Setting, Switch } from "./SettingsKit";
 
 /** Press the hotkey to set it. The ones in use are let go meanwhile, so
  *  pressing one records it rather than doing what it does. While recording it hears every key press in
@@ -81,7 +81,8 @@ function FromAnyApp() {
             Quick entry
           </label>
           <span className="setting-hint">
-            A message box over any app: text the assistant, or start a task with @project. Click, then press the keys to change it.
+            A message box over any app: text the assistant, or start a task with @project.{" "}
+            <More>To change the keys, click them and press new ones.</More>
           </span>
         </div>
         <span className="hotkey-controls">
