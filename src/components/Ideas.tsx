@@ -3,7 +3,7 @@ import { due, filterIdeas, groupIdeas, isOpen, localDay, sortIdeas, type Idea, t
 import { deleteIdeas, finishIdeas, openIdeas, setDone, setIdeasFocus, useIdeas, useIdeasFocus } from "../nebula/ideas";
 import { byScore, scoreOf } from "../nebula/rice";
 import { colorOf, hueOf } from "../nebula/projectIcons";
-import { setState, sortedProjects, useAppState } from "../nebula/store";
+import { flash, setState, sortedProjects, useAppState } from "../nebula/store";
 import { freshStart } from "../nebula/park";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { useOverlayKeys } from "./Overlay";
@@ -11,9 +11,12 @@ import { RailButton } from "./RailButton";
 import { Empty } from "./Marks";
 import { IdeaCard } from "./IdeaCard";
 import { IdeaComposer } from "./IdeaComposer";
+import { reducedMotion } from "../nebula/reducedMotion";
 import "./ideas.css";
 
 const UNSORTED = "unsorted";
+
+const goes = (i: Idea) => `“${i.text.length > 120 ? `${i.text.slice(0, 120)}…` : i.text}” goes for good.`;
 
 /** Where an idea came from, said in a few words. */
 function sourceLabel(i: Idea, agentName: (id: string) => string | undefined): string | null {
@@ -44,12 +47,22 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
   useOverlayKeys(title);
   const today = localDay();
 
-  const filtered = filterIdeas(ideas, { query, project: focus, show }, today);
-  const shown = sort === "score" ? byScore(filtered, state.prefs.projectReach, today) : sortIdeas(filtered, sort, today);
-  const groups = groupIdeas(shown, projects.map((p) => p.repo_path));
   const open = ideas.filter(isOpen);
   const late = open.filter((i) => due(i, today) === "overdue").length;
   const soon = open.filter((i) => due(i, today) === "soon").length;
+  // Off again once there are none left of them.
+  const [dueNow, setDueNow] = useState<"overdue" | "soon" | null>(null);
+  const only = show === "open" && dueNow && (dueNow === "overdue" ? late : soon) ? dueNow : null;
+  /** Every open idea there is, or every one `which` counts. */
+  const showAll = (which: "overdue" | "soon" | null) => {
+    setQuery("");
+    setIdeasFocus(undefined);
+    setShow("open");
+    setDueNow(which);
+  };
+  const filtered = filterIdeas(ideas, { query, project: focus, show, due: only }, today);
+  const shown = sort === "score" ? byScore(filtered, state.prefs.projectReach, today) : sortIdeas(filtered, sort, today);
+  const groups = groupIdeas(shown, projects.map((p) => p.repo_path));
   // Only what's on the page: the bar never acts on one filtered out of sight.
   const picked = shown.filter((i) => selected.has(i.id));
   const pickedIds = picked.map((i) => i.id);
@@ -71,6 +84,30 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
       if (ok && from >= 0) requestAnimationFrame(() => (next?.querySelector<HTMLElement>(".idea-text, textarea") ?? title.current)?.focus());
     });
   };
+  const cardOf = (id: string) => document.querySelector<HTMLElement>(`.ideas [data-idea="${CSS.escape(id)}"]`);
+  const added = (i: Idea) => {
+    // It shows, whatever the page was narrowed to.
+    setQuery("");
+    setDueNow(null);
+    if (focus !== undefined && focus !== (i.project ?? UNSORTED)) setIdeasFocus(undefined);
+    requestAnimationFrame(() => {
+      const card = cardOf(i.id)?.getBoundingClientRect();
+      const page = wall.current?.getBoundingClientRect();
+      if (card && page && card.top >= page.top && card.bottom <= page.bottom) return;
+      flash(`Added to ${nameOf(i.project)}`, 5000, {
+        label: "Show",
+        run: () => {
+          showAll(null);
+          setState({ view: "ideas" });
+          requestAnimationFrame(() => {
+            const el = cardOf(i.id);
+            el?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+            el?.querySelector<HTMLElement>(".idea-text")?.focus({ preventScroll: true });
+          });
+        },
+      });
+    });
+  };
   const toggle = (id: string) =>
     setSelected((s) => {
       const next = new Set(s);
@@ -86,9 +123,27 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
             Ideas
           </h1>
           <p className="usage-sub">
-            {open.length
-              ? [`${open.length} to start`, late && `${late} overdue`, soon && `${soon} due soon`].filter(Boolean).join(" · ")
-              : ideas.length ? "Nothing waiting to start" : "Write your first idea below"}
+            {open.length ? (
+              <>
+                {open.length} to start
+                {([["overdue", late, "overdue"], ["soon", soon, "due soon"]] as const).map(
+                  ([which, n, words]) =>
+                    n > 0 && (
+                      <span key={which}>
+                        {" · "}
+                        <button
+                          className={`ideas-only is-${which}${only === which ? " is-on" : ""}`}
+                          aria-pressed={only === which}
+                          onClick={() => showAll(only === which ? null : which)}
+                          title={only === which ? "Show every idea to start" : `Show only ${n === 1 ? "the one" : `the ${n}`} ${words}`}
+                        >
+                          {n} {words}
+                        </button>
+                      </span>
+                    ),
+                )}
+              </>
+            ) : ideas.length ? "Nothing waiting to start" : "Write your first idea below"}
           </p>
         </div>
         <div className="usage-controls">
@@ -151,11 +206,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
 
       <div className="usage-body ideas-body" ref={wall}>
         {show === "open" && (
-          <IdeaComposer ideas={ideas} projects={projects} focus={focus === undefined ? undefined : focus === UNSORTED ? null : focus} hueFor={hueFor} onAdded={(i) => {
-            // It shows, whatever the page was narrowed to.
-            setQuery("");
-            if (focus !== undefined && focus !== (i.project ?? UNSORTED)) setIdeasFocus(undefined);
-          }} />
+          <IdeaComposer ideas={ideas} projects={projects} focus={focus === undefined ? undefined : focus === UNSORTED ? null : focus} hueFor={hueFor} onAdded={added} />
         )}
 
         <div className="ideas-groups">
@@ -192,7 +243,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
                       setDialog({
                         kind: "confirm",
                         title: "Delete this idea?",
-                        message: `“${i.text.length > 120 ? `${i.text.slice(0, 120)}…` : i.text}” goes for good.`,
+                        message: goes(i),
                         confirm: "Delete",
                         onConfirm: async () => void (await deleteIdeas([i.id])),
                       })
@@ -248,7 +299,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
               setDialog({
                 kind: "confirm",
                 title: `Delete ${picked.length} ${picked.length === 1 ? "idea" : "ideas"}?`,
-                message: "They go for good.",
+                message: picked.length === 1 ? goes(picked[0]) : "You can't get them back after.",
                 confirm: "Delete",
                 onConfirm: async () => {
                   await deleteIdeas(pickedIds);
