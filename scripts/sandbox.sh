@@ -50,6 +50,8 @@ export CODEX_HOME="$ROOT/codex"
 export OBSERVATORY_TEAM_DIR="$ROOT/team"
 # And the phone's messages waiting for their files (serve/held.rs).
 export OBSERVATORY_HELD_DIR="$ROOT/held"
+# And where its window was left (window_place.rs).
+export OBSERVATORY_WINDOW_FILE="$ROOT/window.json"
 # The dev build listens here for scripts/drive (control.rs).
 export OBSERVATORY_CONTROL="$NEBULA_RUNTIME_DIR/control.sock"
 # Settings › Machines › This Mac (S74): the sandbox app's phone server keeps
