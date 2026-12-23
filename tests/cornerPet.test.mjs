@@ -427,6 +427,54 @@ test('an answer can be corrected after you ask something else, on its own card',
   for (const text of ['actually 1 B', 'actually 2 A']) assert.equal(answeredBy(reopened(list, text, null).filter((a) => !a.tucked), text)?.text, 'q2', text);
 });
 
+test('"no, make that B" just after answering goes as you said it, and never answers an older question still open', () => {
+  const now = Date.now();
+  const older = { agentId: 'x', text: 'q', at: now - 90_000, after: 0, answeredAt: now - 90_000, answer: 'Hi.\n\n**Needs you**\n1. Who should get it?  A You · B You and David · C Nobody' };
+  const card = { agentId: 'x', text: 'q2', at: now - 60_000, after: 1, answeredAt: now - 60_000, answer: 'Two.\n\n**Needs you**\n1. Say yes to the cart edit?  A Yes · B Open it first' };
+  const said = (reply) => {
+    const list = withAsk([older, card], { agentId: 'x', text: '1 A', at: now - 50_000, after: 2 }, { asked: card, picks: '1 A' });
+    return reply === undefined ? list : tuck(list.map((x) => (x.text === '1 A' ? { ...x, answer: reply, answeredAt: now - 45_000 } : x)), 'x', now - 45_000);
+  };
+  const picks = (list, text) => {
+    const own = reopened(list, text, null).filter((a) => !a.tucked);
+    const a = answeredBy(own, text);
+    return a && [a.text, pickIn(a, text)];
+  };
+  for (const list of [said(), said('Done.'), said('Done. Shall I tell David?')])
+    for (const text of ['no make that B', 'No, make that B.', 'no, B', 'actually B', 'sorry, I meant B', 'change it to B', 'not A, B', 'no, make that B please', 'ok no make that B', 'no, go with B', 'no, I want B', 'no, make that C']) assert.equal(picks(list, text), null, text);
+  // With its number it's that answer that's changed.
+  assert.deepEqual(picks(said('Done.'), 'actually 1 B'), ['q2', 'actually 1 B']);
+  // What came back asks something of its own: it's to that.
+  const asks = said('Done.\n\n**Needs you**\n1. Ship when?  A Today · B Monday');
+  assert.equal(picks(asks, 'no, B')[0], '1 A');
+  assert.equal(picks(asks, 'no, make that B')[0], '1 A');
+});
+
+test('words that could be to something else change no answer', () => {
+  const now = Date.now();
+  const card = (asks, more) => ({ agentId: 'x', text: 'q', at: now - 60_000, after: 0, answeredAt: now - 60_000, answer: `Hi.\n\n**Needs you**\n${asks}`, ...more });
+  const answered = (asks, pick, reply) => {
+    const c = card(asks);
+    return withAsk([c], { agentId: 'x', text: pick, at: now - 50_000, after: 2 }, { asked: c, picks: pick }).map((x) => (x.text === pick ? { ...x, answer: reply, answeredAt: now - 45_000 } : x));
+  };
+  const picks = (list, text) => {
+    const a = answeredBy(reopened(list, text, null).filter((x) => !x.tucked), text);
+    return a && [a.text, pickIn(a, text)];
+  };
+  const trees = '1. Delete the 12 worktrees?  A No, keep them · B Yes, delete all 12';
+  // It asked in plain words: nothing here is changed, by words or by letter.
+  const plain = answered(trees, '1 A', 'Kept. Want me to publish the release then?');
+  for (const text of ['actually go ahead', 'actually yes', 'actually, sure', 'wait, yes', 'no, make that B', 'make it B']) assert.equal(picks(plain, text), null, text);
+  // It asked with letters: "make it B" is to that.
+  const named = answered(trees, '1 A', 'Kept.\n\n**Needs you**\n1. Which name?  A main · B next');
+  for (const text of ['make it B', 'no, make that B', 'make it next']) assert.equal(picks(named, text)?.[0], '1 A', text);
+  // It asked nothing: nothing changes, by letter either.
+  const kept = answered(trees, '1 A', 'Kept.');
+  for (const text of ['actually yes', "actually don't", 'actually go ahead', 'make it B', 'no, make that B']) assert.equal(picks(kept, text), null, text);
+  // Agreement goes as you said it.
+  for (const text of ["that's fine", 'ok', 'the first one', "I'd say yes"]) assert.equal(pickIn(card('1. Change the headline?  A Yes, change it · B No, it\'s fine'), text), null, text);
+});
+
 test('a plain errand is the assistant\'s to keep; work in a project and something to make go where they did', () => {
   const t = { ...targets(), assistant: 'Assistant' };
   for (const text of ['I should call mum tonight', 'The invoices should go out Friday', 'make a plan for tomorrow', 'a reminder to renew the domain', 'I need to email Sam tomorrow', 'make a shopping list', 'so I should book the dentist'])
