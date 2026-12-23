@@ -4,10 +4,17 @@
 import { useEffect, useState } from "react";
 import { answeredList, readResolved, resolvedSince, type Answering, type Resolved } from "./resolvedDecisions";
 import type { Answer } from "./inboxAnswers";
+import { onOtherWindow } from "./ownStorage";
 
 const RESOLVED_KEY = "observatory.decisions.resolved";
 let resolved: Resolved[] | null = null;
 const listeners = new Set<() => void>();
+
+// Answered in another window (a thread's own): read it again.
+onOtherWindow(RESOLVED_KEY, () => {
+  resolved = null;
+  listeners.forEach((l) => l());
+});
 
 function stored(): Resolved[] {
   if (resolved === null)

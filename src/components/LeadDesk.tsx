@@ -29,6 +29,7 @@ import { DeskLog } from "./DeskLog";
 import { cardAbout, DeskWork, openCard, useDeskWork } from "./DeskWork";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
+import { ThreadTabs } from "./ThreadTabs";
 import { toHtml, useTranscript, Where } from "./reader";
 import { useScreenAsk } from "./useScreenAsk";
 import "./leadDesk.css";
@@ -171,6 +172,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
 
   return (
     <section className="chat desk" style={tintVars(lead.pet)} aria-label={`${lead.name}'s lead`}>
+      <ThreadTabs />
       <LeadHead lead={lead} agent={agent} status={status} />
       <Where.Provider value={{ from: agent.id, root: wt?.path ?? "", prUrl: work.cards.find((c) => c.pr)?.pr?.url ?? null, turnEndedAt: t?.turnEndedAt ?? null, run: false }}>
         <div className="desk-body">

@@ -1,3 +1,5 @@
+// First: the stores read storage as they load.
+import "./nebula/ownStorage";
 import React from "react";
 import ReactDOM from "react-dom/client";
 // The interface face, as in Orca: Geist (OFL 1.1, © Vercel), every weight in one file.
@@ -35,6 +37,8 @@ import { startLinks } from "./nebula/links";
 
 import { MiniBoard } from "./components/MiniBoard";
 import { QuickEntry } from "./components/QuickEntry";
+import { ThreadWindow } from "./components/ThreadWindow";
+import { OWN_THREAD } from "./nebula/ownThread";
 import { startAnimationClock } from "./nebula/animationClock";
 import { watchWindowFocus } from "./nebula/windowFocus";
 import { IS_WEB } from "./web/platform";
@@ -47,12 +51,16 @@ import { registerServiceWorker } from "./web/sw";
 const view = new URLSearchParams(location.search).get("view");
 const board = view === "board";
 const quick = view === "quick";
+// A thread in a window of its own (threadWindows.ts), over its own connection.
+const thread = OWN_THREAD !== null;
 
 // Status dots pulse in step, and stop out of sight (both windows).
 startAnimationClock();
 
 if (!board && !quick) {
   watchWindowFocus();
+}
+if (!board && !quick && !thread) {
   registerServiceWorker();
   startUseLog();
   startMetrics();
@@ -65,7 +73,7 @@ if (!board && !quick) {
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <ErrorBoundary>{board ? <MiniBoard /> : quick ? <QuickEntry /> : <App />}</ErrorBoundary>
+    <ErrorBoundary>{board ? <MiniBoard /> : quick ? <QuickEntry /> : thread ? <ThreadWindow /> : <App />}</ErrorBoundary>
     {IS_WEB ? <OfflineBar /> : !board && !quick && <LinkMenu />}
   </React.StrictMode>,
 );

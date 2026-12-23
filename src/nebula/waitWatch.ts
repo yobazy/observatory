@@ -30,9 +30,10 @@ async function check(id: string, since: number) {
   if (from !== next.status) statusChanged(next, from);
 }
 
-/** Mount once. */
-export function useWaitWatch() {
+/** Mount once, in the main window (`on`). */
+export function useWaitWatch(on = true) {
   useEffect(() => {
+    if (!on) return;
     const t = setInterval(() => {
       for (const { id, since } of unseenWaits()) {
         if (busy.has(id)) continue;
@@ -41,5 +42,5 @@ export function useWaitWatch() {
       }
     }, POLL_MS);
     return () => clearInterval(t);
-  }, []);
+  }, [on]);
 }
