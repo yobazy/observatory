@@ -601,7 +601,7 @@ test('cancelling a queued START frees its slot with the row still present and te
   m.updateLeadActs(() => ({ tasks: [rec] }));
   const occupied = () => m.startedTasks('p').filter((t) => t.busy).length;
   assert.equal(occupied(), 1);
-  assert.equal(m.cancelPendingTask(rec.batchId, rec.taskId), true);
+  assert.equal(await m.cancelQueuedTask(rec.batchId, rec.taskId), true);
   assert.equal(occupied(), 0);
   assert.equal(m.startedTasks('p')[0].label, 'cancelled');
 
