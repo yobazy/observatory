@@ -108,7 +108,8 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
   // (moments.ts `sendMoment`): it goes where the project is.
   // A thread's team is kept where the thread runs (team/).
   // And its check before done, with the record every copy shares (reviewBook.ts).
-  if (cmd === "team_read" || cmd === "review_record_read" || cmd === "review_record_write") {
+  // And its session health: Don't auto-continue (health/).
+  if (cmd === "thread_health" || cmd === "set_thread_health" || cmd === "team_read" || cmd === "review_record_read" || cmd === "review_record_write") {
     byId(args.agent);
     return out;
   }

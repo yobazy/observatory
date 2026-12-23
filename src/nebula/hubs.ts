@@ -25,6 +25,8 @@ import { savePrefs } from "./theme";
 import { placeSnapshot, type HubLink } from "./remote";
 import { machineOfPath, routeIndex, routeOf, type RouteIndex } from "./remoteRoute";
 import { routeInvokes } from "./routedCore";
+import { hear, takeAll } from "./healthLoad";
+import { HEALTH_EVENT, type ThreadHealth } from "./sessionHealth.ts";
 import type { PortReach } from "./serving";
 import type { LinkState, PtyChunk, ServerEvent } from "./types";
 
@@ -134,10 +136,13 @@ function open(peer: Peer): Hub {
       // Back after a loss: its server's daemon connection is new, so open
       // panes attach again (as after this Mac's own reconnect).
       if (again) setState((s) => ({ epoch: s.epoch + 1 }));
+      // How its threads are, limits and all; an older server doesn't say.
+      void hub.socket.invoke<ThreadHealth[]>("threads_health", { agents: null }).then((all) => takeAll(name, all), () => undefined);
       return;
     }
     handle(event, name);
   });
+  hub.socket.listen(HEALTH_EVENT, (e) => hear(e.payload as ThreadHealth));
   hub.socket.listen("nebula://pty", (e) => ptyIn(e.payload as PtyChunk));
   hub.socket.listen("nebula://link", (e) => {
     const link = e.payload as LinkState;

@@ -489,10 +489,15 @@ observatory metrics --days 30
   nothing typed in it, not waiting on you, nothing sent or logged for 5 minutes, and Claude Code's own
   auto-compact on. A thread nebula put to sleep is left alone. Once per cache; the Read view marks it.
 - **Auto-continue** (on unless Settings turns it off; per thread, the card's Don't): a thread whose
-  last word was a usage limit that says when it resets (Claude's log, Codex's screen) is sent
+  last word was a usage limit (Claude's log, Codex's screen) is sent
   "Continue where you left off. Retry with the same models you were using, including for subagents."
   a minute after the reset, once, waking it if nebula put it to sleep; not if you wrote to it since
-  or it moved on.
+  or it moved on. The reset is the one its message says. With none there, it's the plan's
+  (`limits/full.rs`): the latest reset of the windows that are full for that provider, on this
+  machine's login, if one of them had begun when the thread stopped, with Fable's week only for a
+  thread on Fable. It comes from the cache `plan_limits` fills, behind its 5-minute gap and backoff,
+  read only while a thread waits on it. Until it's known the thread's record says `unknown`, nothing
+  is sent, and after a week, when whatever stopped it has reset, the record goes.
 
 Only one process acts on a machine's threads: the holder of a lock in the config folder
 (`session-health-<daemon>.lock`, one per nebula socket). A serve always takes it when it can; the Mac

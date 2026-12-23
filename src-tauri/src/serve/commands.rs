@@ -435,7 +435,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "usage_since" => res(crate::usage::usage_since(arg(a, "from")?, &shared.usage).await),
         "plan_limits" => res(crate::limits::plan_limits(
             arg::<Option<bool>>(a, "refresh")?.unwrap_or(false),
-            &shared.limits,
+            crate::limits::shared(),
         )
         .await),
         // Session health (S85): the context meter, idle compaction and

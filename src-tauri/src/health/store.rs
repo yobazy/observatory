@@ -50,10 +50,13 @@ pub struct Continue {
     pub stop_at: i64,
     /// The limit's line.
     pub text: String,
-    /// When the limit resets, and when it's continued, ms.
+    /// When the limit resets (by its line, else by the plan's full window),
+    /// and when it's continued, ms. Both 0 while that isn't known: a number
+    /// either way, so an older build can still read the file.
     pub reset_at: i64,
     pub at: i64,
-    /// "scheduled", "sent" or "skipped".
+    /// "scheduled", "unknown" (no reset time yet, so not scheduled), "sent"
+    /// or "skipped".
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,

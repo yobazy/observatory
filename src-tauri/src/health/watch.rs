@@ -11,6 +11,7 @@ use super::plan::{self, Thread};
 use super::rules::{self, Verdict, CONTINUE_TEXT};
 use super::{global, screen, Health};
 use crate::daemon::{self, DaemonState, Sink};
+use crate::limits::{self, full};
 use nebula_core::{Agent, ClientRequest, Entity, EntityId, ServerEvent, SessionRef};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -23,6 +24,9 @@ const TICK: Duration = Duration::from_secs(15);
 const RECONNECT: Duration = Duration::from_secs(5);
 /// How long a thread asleep gets to come up before "Continue…" is typed.
 const WAKE: Duration = Duration::from_secs(20);
+/// The least time between two looks at a plan for a stop with no reset time,
+/// ms. The limits cache decides whether a look reads anything (limits/).
+const LOOK: i64 = 60_000;
 
 /// How far ahead idle compaction's clock runs, ms: `OBSERVATORY_HEALTH_SKEW_S`,
 /// for the sandbox to show a reply just logged as an hour-old cache without
@@ -124,6 +128,8 @@ struct Watcher {
     missing: HashMap<String, i64>,
     /// Codex threads' limit lines, from their screens.
     codex_stops: HashMap<String, Stop>,
+    /// When each provider's plan was last looked at.
+    looked: HashMap<String, i64>,
 }
 
 impl Watcher {
@@ -238,6 +244,17 @@ impl Watcher {
         Some(scan)
     }
 
+    /// Read `kind`'s plan where the limits cache allows, beside the tick, which
+    /// doesn't wait for it: a later one finds the answer in the cache.
+    fn look(&mut self, kind: &str, now: i64) {
+        if self.looked.get(kind).is_some_and(|at| now - at < LOOK) {
+            return;
+        }
+        self.looked.insert(kind.to_string(), now);
+        let kind = kind.to_string();
+        tokio::spawn(async move { limits::look(&kind, limits::shared()).await });
+    }
+
     async fn tick(&mut self, g: &Health, lease: &mut Lease) {
         let now = chrono::Utc::now().timestamp_millis();
         let cache_now = now + skew();
@@ -296,6 +313,13 @@ impl Watcher {
                 let s = &self.scans[&t.id];
                 (s.stop.clone(), s.last_prompt_at)
             };
+            // For a line with no time: the plan's, on this machine's login.
+            let used = self.scans[&t.id].usage.as_ref();
+            let model = used.and_then(|u| u.model.as_deref()).or(setting);
+            let plan_reset = |stop: &Stop| {
+                let plan = limits::known(&t.kind, limits::shared())?;
+                full::reset_for(&plan, stop.at, full::on_fable(&stop.text, model))
+            };
             let (record, send) = plan::continuation(
                 &store,
                 t,
@@ -303,7 +327,11 @@ impl Watcher {
                 log_prompt_at,
                 now,
                 &rules::system_offset,
+                &plan_reset,
             );
+            if record.as_ref().is_some_and(|r| r.state == "unknown") {
+                self.look(&t.kind, now);
+            }
             let record = match (send, record) {
                 (true, sent) => match self.continue_thread(&t.id).await {
                     Ok(()) => {
@@ -406,6 +434,7 @@ pub async fn run(role: Role) {
                 scans: HashMap::new(),
                 missing: HashMap::new(),
                 codex_stops: HashMap::new(),
+                looked: HashMap::new(),
             };
             // A moment for the Snapshot, then every tick.
             tokio::time::sleep(Duration::from_secs(2)).await;

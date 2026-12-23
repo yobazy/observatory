@@ -7,6 +7,7 @@
 use super::context::{Scan, Stop};
 use super::rules::{self, ContinueFacts, IdleFacts, Screen, Verdict, ZoneOffset, MINUTE};
 use super::store::{Compaction, Continue, Pending, Store};
+use crate::limits::full::LONGEST;
 
 /// A `/compact` that Claude Code never logged is let go after this long.
 const PENDING_FOR: i64 = 10 * MINUTE;
@@ -28,16 +29,29 @@ pub struct Thread {
     pub last_prompt_at: i64,
 }
 
+/// A continue still to come: scheduled, or its time isn't known yet.
+fn waiting(reset_at: i64) -> &'static str {
+    if reset_at > 0 {
+        "scheduled"
+    } else {
+        "unknown"
+    }
+}
+
+/// When the plan's full window resets, for a stop whose line has no time
+/// (limits/full.rs), or None while that isn't known.
+pub type PlanReset<'a> = &'a dyn Fn(&Stop) -> Option<i64>;
+
 /// A switch turned off (or back on) for a continue still to come.
 pub fn switch(c: &mut Continue, on: bool, why: &str) {
     if c.state == "sent" {
         return;
     }
-    if !on && c.state == "scheduled" {
+    if !on && matches!(c.state.as_str(), "scheduled" | "unknown") {
         c.state = "skipped".into();
         c.why = Some(why.into());
     } else if on && c.state == "skipped" && c.why.as_deref() == Some(why) {
-        c.state = "scheduled".into();
+        c.state = waiting(c.reset_at).into();
         c.why = None;
     }
 }
@@ -139,8 +153,10 @@ pub fn asleep_codex_stop(seen: Option<&Stop>, prev: Option<&Continue>) -> Option
 }
 
 /// The thread's auto-continue record for its stop (none when it isn't
-/// stopped at a limit, or no reset time can be read), and whether to send
-/// "Continue…" now. `still`: the limit is still its last word.
+/// stopped at a limit), and whether to send "Continue…" now. The time in the
+/// stop's line wins; without one it's the plan's reset, kept once known, as
+/// the plan reads empty again when that comes. With neither it's "unknown",
+/// and nothing is sent.
 pub fn continuation(
     store: &Store,
     t: &Thread,
@@ -148,6 +164,7 @@ pub fn continuation(
     log_prompt_at: i64,
     now: i64,
     offset: ZoneOffset,
+    plan: PlanReset,
 ) -> (Option<Continue>, bool) {
     let prev = store.continues.get(&t.id);
     let Some(stop) = stop else {
@@ -156,10 +173,18 @@ pub fn continuation(
     if let Some(p) = prev.filter(|p| p.stop_at == stop.at && p.state == "sent") {
         return (Some(p.clone()), false);
     }
-    let Some(reset_at) = rules::parse_reset(&stop.text, stop.at, offset) else {
+    let reset_at = rules::parse_reset(&stop.text, stop.at, offset)
+        .or_else(|| plan(stop))
+        .or_else(|| {
+            prev.filter(|p| p.stop_at == stop.at && p.reset_at > 0)
+                .map(|p| p.reset_at)
+        });
+    // Every window that could have stopped it has reset since, and which it
+    // was can't be known any more.
+    if reset_at.is_none() && now - stop.at > LONGEST {
         return (None, false);
-    };
-    let at = rules::continue_at(reset_at);
+    }
+    let (reset_at, at) = reset_at.map_or((0, 0), |r| (r, rules::continue_at(r)));
     let facts = ContinueFacts {
         enabled: store.auto_continue,
         opted_out: store.opts(&t.id).no_continue,
@@ -178,8 +203,9 @@ pub fn continuation(
         why: why.map(String::from),
         sent_at,
     };
-    match rules::continue_verdict(&facts, at, now) {
-        Verdict::Wait | Verdict::Look => (Some(record("scheduled", None, None)), false),
+    let due = if reset_at > 0 { at } else { i64::MAX };
+    match rules::continue_verdict(&facts, due, now) {
+        Verdict::Wait | Verdict::Look => (Some(record(waiting(reset_at), None, None)), false),
         Verdict::Send => (Some(record("sent", None, Some(now))), true),
         Verdict::Skip(why @ ("off" | "off for this thread")) => {
             (Some(record("skipped", Some(why), None)), false)

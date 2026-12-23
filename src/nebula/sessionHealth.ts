@@ -37,10 +37,14 @@ export interface AutoContinue {
   stopAt: number;
   /** The limit's line. */
   text: string;
+  /** When the limit resets, by its line, else by the plan's full window; 0
+   *  while the machine doesn't know. */
   resetAt: number;
-  /** When it's continued (a minute after the reset). */
+  /** When it's continued (a minute after the reset); 0 as above. */
   at: number;
-  state: "scheduled" | "sent" | "skipped";
+  /** "unknown": neither the line nor the plan says when it resets, so nothing
+   *  is scheduled yet; the machine looks at the plan again. */
+  state: "scheduled" | "unknown" | "sent" | "skipped";
   /** Why it's skipped: "off" (Settings) or "off for this thread". */
   why?: string;
   sentAt?: number;
@@ -126,6 +130,8 @@ export function continueLine(c: AutoContinue | null | undefined, now: number = D
   switch (c.state) {
     case "scheduled":
       return c.at <= now ? "Continuing now…" : `Auto-continue at ${clockTime(c.at, now)}`;
+    case "unknown":
+      return "Reset time not known yet";
     case "sent":
       return `Continued at ${clockTime(c.sentAt ?? c.at, now)}`;
     case "skipped":
@@ -133,8 +139,8 @@ export function continueLine(c: AutoContinue | null | undefined, now: number = D
   }
 }
 
-/** Whether the card offers "Don't" (scheduled) or "Auto-continue" (turned off for the thread). */
-export const canStop = (c: AutoContinue | null | undefined) => c?.state === "scheduled";
+/** Whether the card offers "Don't" (still to come) or "Auto-continue" (turned off for the thread). */
+export const canStop = (c: AutoContinue | null | undefined) => c?.state === "scheduled" || c?.state === "unknown";
 export const canResume = (c: AutoContinue | null | undefined) => c?.state === "skipped" && c.why === "off for this thread";
 
 /** Whether `e` (a transcript entry, its `at` in Unix seconds) is the recap
@@ -166,6 +172,12 @@ export function withHealth(map: Record<string, ThreadHealth>, h: ThreadHealth): 
  *  thread wins. */
 export function withAllHealth(map: Record<string, ThreadHealth>, all: ThreadHealth[]): Record<string, ThreadHealth> {
   return { ...map, ...Object.fromEntries(all.map((h) => [h.agent, h])) };
+}
+
+/** All one machine says, in place of what the map had of its threads
+ *  (`its`); every other machine's stay. */
+export function withMachine(map: Record<string, ThreadHealth>, all: ThreadHealth[], its: (agent: string) => boolean): Record<string, ThreadHealth> {
+  return withAllHealth(Object.fromEntries(Object.entries(map).filter(([id]) => !its(id))), all);
 }
 
 /** Holds what's added for `ms` and hands it to `use` together, in order.

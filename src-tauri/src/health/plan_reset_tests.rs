@@ -1,0 +1,265 @@
+// Auto-continue for a limit line with no reset time: scheduled from the
+// plan's own full window, or shown as not known and never sent.
+use super::context::Stop;
+use super::continue_tests::ny;
+use super::plan;
+use super::rules::MINUTE;
+use super::store::{self, Continue, Store, ThreadOpts};
+use super::tests::{thread, TEN, TEN_10S};
+use crate::limits::full::{on_fable, reset_for};
+use crate::limits::{Provider, Status, Window, Windows};
+
+const HOUR: i64 = 60 * MINUTE;
+const WEEK: u64 = 10_080;
+/// The session resets at noon, the week in two days, Fable's a day after.
+const NOON: i64 = TEN + 2 * HOUR;
+const FRIDAY: i64 = TEN + 48 * HOUR;
+const SATURDAY: i64 = TEN + 72 * HOUR;
+
+fn w(used_percent: f64, window_minutes: u64, resets_at: i64) -> Option<Window> {
+    Some(Window {
+        used_percent,
+        window_minutes,
+        resets_at: Some(resets_at as u64),
+    })
+}
+
+/// Claude's plan with its session, week and Fable week this full.
+fn claude(session: f64, week: f64, fable: f64) -> Provider {
+    Provider {
+        provider: "claude",
+        status: Status::Ok,
+        windows: Windows {
+            session: w(session, 300, NOON),
+            weekly: w(week, WEEK, FRIDAY),
+            fable_weekly: w(fable, WEEK, SATURDAY),
+            ..Windows::default()
+        },
+        plan: None,
+        error: None,
+        updated_at: TEN as u64,
+    }
+}
+
+fn vague() -> Stop {
+    Stop {
+        at: TEN_10S,
+        text: "Claude usage limit reached.".into(),
+    }
+}
+
+/// The record at `now` for a thread stopped with no time in its line.
+fn at(store: &Store, now: i64, p: Option<&Provider>, model: &str) -> (Option<Continue>, bool) {
+    let t = thread("a1", "claude");
+    let plan = |s: &Stop| reset_for(p?, s.at, on_fable(&s.text, Some(model)));
+    plan::continuation(store, &t, Some(&vague()), TEN, now, &ny, &plan)
+}
+
+fn state(r: &Option<Continue>) -> (&str, i64, i64) {
+    let r = r.as_ref().unwrap();
+    (r.state.as_str(), r.reset_at, r.at)
+}
+
+#[test]
+fn a_full_session_schedules_the_continue_a_minute_after_it_resets() {
+    let (rec, send) = at(
+        &Store::default(),
+        TEN_10S,
+        Some(&claude(100.0, 40.0, 0.0)),
+        "opus",
+    );
+    assert_eq!(state(&rec), ("scheduled", NOON, NOON + MINUTE));
+    assert!(!send);
+}
+
+#[test]
+fn a_full_week_outlasts_a_full_session() {
+    let p = claude(100.0, 100.0, 0.0);
+    let (rec, _) = at(&Store::default(), TEN_10S, Some(&p), "opus");
+    assert_eq!(state(&rec), ("scheduled", FRIDAY, FRIDAY + MINUTE));
+}
+
+#[test]
+fn fables_week_counts_only_for_a_thread_on_fable() {
+    let store = Store::default();
+    let p = claude(100.0, 100.0, 100.0);
+    let (rec, _) = at(&store, TEN_10S, Some(&p), "claude-fable-5-2");
+    assert_eq!(state(&rec), ("scheduled", SATURDAY, SATURDAY + MINUTE));
+    let (rec, _) = at(&store, TEN_10S, Some(&p), "claude-opus-5-6");
+    assert_eq!(state(&rec), ("scheduled", FRIDAY, FRIDAY + MINUTE));
+    // Only Fable's is full, and this thread isn't on it: not its limit.
+    let p = claude(40.0, 40.0, 100.0);
+    let (rec, _) = at(&store, TEN_10S, Some(&p), "claude-opus-5-6");
+    assert_eq!(state(&rec), ("unknown", 0, 0));
+    // A message that names Fable says so itself.
+    assert!(on_fable("You've reached your Fable limit.", Some("opus")));
+}
+
+#[test]
+fn a_plan_that_cant_be_read_or_isnt_full_is_not_known_and_never_sent() {
+    let failed = Provider {
+        status: Status::Error,
+        ..claude(100.0, 40.0, 0.0)
+    };
+    let mut no_time = claude(100.0, 100.0, 0.0);
+    no_time.windows.weekly.as_mut().unwrap().resets_at = None;
+    let not_full = claude(99.4, 98.0, 0.0);
+    for p in [None, Some(&failed), Some(&no_time), Some(&not_full)] {
+        let mut store = Store::default();
+        for hours in [0, 1, 3, 24, 100] {
+            let (rec, send) = at(&store, TEN_10S + hours * HOUR, p, "opus");
+            assert_eq!((state(&rec), send), (("unknown", 0, 0), false));
+            store.continues.insert("a1".into(), rec.unwrap());
+        }
+        // Past a week whatever stopped it has reset: nothing more to look for.
+        let late = TEN_10S + 8 * 24 * HOUR;
+        assert_eq!(at(&store, late, p, "opus"), (None, false));
+        // Read later, it's scheduled.
+        let full = claude(100.0, 40.0, 0.0);
+        let (rec, _) = at(&store, TEN + HOUR, Some(&full), "opus");
+        assert_eq!(state(&rec), ("scheduled", NOON, NOON + MINUTE));
+    }
+}
+
+#[test]
+fn a_window_that_began_after_the_stop_isnt_what_stopped_it() {
+    // Stopped yesterday; today's session filled up since.
+    let old = TEN - 24 * HOUR;
+    assert_eq!(reset_for(&claude(100.0, 40.0, 0.0), old, false), None);
+    // And one that had reset before the thread stopped isn't either.
+    let after = NOON + MINUTE;
+    assert_eq!(reset_for(&claude(100.0, 40.0, 0.0), after, false), None);
+}
+
+#[test]
+fn a_reset_once_known_is_kept_when_the_plan_reads_empty_and_sent_once() {
+    let mut store = Store::default();
+    let (rec, _) = at(&store, TEN_10S, Some(&claude(100.0, 40.0, 0.0)), "opus");
+    store.continues.insert("a1".into(), rec.unwrap());
+    // Its reset has passed: the plan reads as started again.
+    let fresh = claude(0.0, 40.0, 0.0);
+    let (rec, send) = at(&store, NOON + 59_000, Some(&fresh), "opus");
+    assert_eq!((state(&rec).0, send), ("scheduled", false));
+    let (rec, send) = at(&store, NOON + MINUTE, Some(&fresh), "opus");
+    assert_eq!((state(&rec).0, send), ("sent", true));
+    store.continues.insert("a1".into(), rec.unwrap());
+    let (rec, send) = at(&store, NOON + HOUR, Some(&fresh), "opus");
+    assert_eq!((state(&rec).0, send), ("sent", false));
+    // The week filled while it waited: it goes when that resets instead.
+    let mut store = Store::default();
+    let (rec, _) = at(&store, TEN_10S, Some(&claude(100.0, 99.0, 0.0)), "opus");
+    store.continues.insert("a1".into(), rec.unwrap());
+    let (rec, _) = at(&store, TEN + HOUR, Some(&claude(100.0, 100.0, 0.0)), "opus");
+    assert_eq!(state(&rec), ("scheduled", FRIDAY, FRIDAY + MINUTE));
+}
+
+#[test]
+fn a_restart_past_the_reset_still_continues_once_from_the_file() {
+    let dir = std::env::temp_dir().join(format!("obs-plan-reset-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = store::path(&dir, "k");
+    let (rec, _) = at(
+        &Store::default(),
+        TEN_10S,
+        Some(&claude(100.0, 40.0, 0.0)),
+        "opus",
+    );
+    store::change(&path, |s| {
+        s.continues.insert("a1".into(), rec.unwrap());
+    })
+    .unwrap();
+    // A new process three hours on, with no plan read yet.
+    let back = store::read(&path);
+    let (rec, send) = at(&back, NOON + 3 * HOUR, None, "opus");
+    assert_eq!((state(&rec), send), (("sent", NOON, NOON + MINUTE), true));
+    // One that wasn't known stays so, and stays the same stop (a Codex
+    // thread's is the time its line was first seen).
+    let (rec, _) = at(&Store::default(), TEN_10S, None, "opus");
+    store::change(&path, |s| {
+        s.continues.insert("a1".into(), rec.unwrap());
+    })
+    .unwrap();
+    let back = store::read(&path);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        plan::asleep_codex_stop(None, back.continues.get("a1")),
+        Some(vague())
+    );
+    let (rec, send) = at(&back, NOON + 3 * HOUR, None, "opus");
+    assert_eq!((state(&rec), send), (("unknown", 0, 0), false));
+}
+
+#[test]
+fn a_time_in_the_message_wins_and_the_plan_isnt_asked() {
+    let t = thread("a1", "claude");
+    let said = Stop {
+        at: TEN_10S,
+        text: "You've hit your limit · resets 3pm (America/New_York)".into(),
+    };
+    let asked = |_: &Stop| -> Option<i64> { panic!("asked the plan") };
+    let store = Store::default();
+    let (rec, _) = plan::continuation(&store, &t, Some(&said), TEN, TEN_10S, &ny, &asked);
+    let three = 1_797_192_000_000;
+    assert_eq!(state(&rec), ("scheduled", three, three + MINUTE));
+}
+
+#[test]
+fn the_switches_and_your_own_words_hold_with_the_plans_time_too() {
+    let full = claude(100.0, 40.0, 0.0);
+    let due = NOON + 2 * MINUTE;
+    // Known before its reset, for it to be due after.
+    let mut store = Store::default();
+    let (rec, _) = at(&store, TEN_10S, Some(&full), "opus");
+    store.continues.insert("a1".into(), rec.unwrap());
+    let mut mine = store.clone();
+    let opts = ThreadOpts {
+        no_compact: false,
+        no_continue: true,
+    };
+    mine.threads.insert("a1".into(), opts);
+    let (rec, send) = at(&mine, due, None, "opus");
+    assert_eq!(
+        (state(&rec), send),
+        (("skipped", NOON, NOON + MINUTE), false)
+    );
+    let off = Store {
+        auto_continue: false,
+        ..store.clone()
+    };
+    let (rec, send) = at(&off, due, None, "opus");
+    assert_eq!((rec.unwrap().why.as_deref(), send), (Some("off"), false));
+    // You wrote to it since.
+    let t = thread("a1", "claude");
+    let plan = |_: &Stop| Some(NOON);
+    let wrote = plan::continuation(&store, &t, Some(&vague()), TEN + HOUR, due, &ny, &plan);
+    assert_eq!(wrote, (None, false));
+    // One not known: Don't, and back on, never reads as scheduled.
+    let (rec, _) = at(&Store::default(), TEN_10S, None, "opus");
+    let mut rec = rec.unwrap();
+    plan::switch(&mut rec, false, "off for this thread");
+    assert_eq!(rec.state, "skipped");
+    plan::switch(&mut rec, true, "off for this thread");
+    assert_eq!((rec.state.as_str(), rec.at), ("unknown", 0));
+}
+
+#[test]
+fn a_codex_thread_goes_by_codexs_windows() {
+    let t = thread("c1", "codex");
+    let stop = Stop {
+        at: TEN_10S,
+        text: "You've hit your usage limit. Upgrade to Pro.".into(),
+    };
+    let codex = Provider {
+        provider: "codex",
+        windows: Windows {
+            session: w(100.0, 300, NOON),
+            weekly: w(61.0, WEEK, FRIDAY),
+            ..Windows::default()
+        },
+        ..claude(0.0, 0.0, 0.0)
+    };
+    let plan = |s: &Stop| reset_for(&codex, s.at, on_fable(&s.text, Some("gpt-6")));
+    let store = Store::default();
+    let (rec, _) = plan::continuation(&store, &t, Some(&stop), TEN, TEN_10S, &ny, &plan);
+    assert_eq!(state(&rec), ("scheduled", NOON, NOON + MINUTE));
+}

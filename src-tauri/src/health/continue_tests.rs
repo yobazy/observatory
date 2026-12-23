@@ -6,12 +6,17 @@ use super::store::{self, Store};
 use super::tests::{thread, TEN, TEN_10S};
 
 /// New York is five hours behind in December; no zone reads as UTC here.
-fn ny(zone: Option<&str>, _at: i64) -> Option<i64> {
+pub(super) fn ny(zone: Option<&str>, _at: i64) -> Option<i64> {
     match zone {
         Some("America/New_York") => Some(-5 * 60 * MINUTE),
         Some(_) => None,
         None => Some(0),
     }
+}
+
+/// A plan that isn't known.
+fn none(_: &Stop) -> Option<i64> {
+    None
 }
 
 #[test]
@@ -77,24 +82,25 @@ fn a_stopped_thread_is_continued_once_a_minute_after_its_reset() {
     };
     let mut store = Store::default();
     let reset = 1_797_192_000_000;
-    let (rec, send) = plan::continuation(&store, &t, Some(&stop), TEN, reset, &ny);
+    let (rec, send) = plan::continuation(&store, &t, Some(&stop), TEN, reset, &ny, &none);
     let rec = rec.unwrap();
     assert_eq!(
         (rec.state.as_str(), rec.at, rec.reset_at, send),
         ("scheduled", reset + MINUTE, reset, false)
     );
-    let (rec, send) = plan::continuation(&store, &t, Some(&stop), TEN, reset + MINUTE, &ny);
+    let (rec, send) = plan::continuation(&store, &t, Some(&stop), TEN, reset + MINUTE, &ny, &none);
     let rec = rec.unwrap();
     assert_eq!(
         (rec.state.as_str(), rec.sent_at, send),
         ("sent", Some(reset + MINUTE), true)
     );
     store.continues.insert("a1".into(), rec);
-    let (rec, send) = plan::continuation(&store, &t, Some(&stop), TEN, reset + 5 * MINUTE, &ny);
+    let (rec, send) =
+        plan::continuation(&store, &t, Some(&stop), TEN, reset + 5 * MINUTE, &ny, &none);
     assert_eq!((rec.unwrap().state.as_str(), send), ("sent", false), "once");
     // It moved on: the record goes.
     assert_eq!(
-        plan::continuation(&store, &t, None, TEN, reset + 6 * MINUTE, &ny),
+        plan::continuation(&store, &t, None, TEN, reset + 6 * MINUTE, &ny, &none),
         (None, false)
     );
 }
@@ -110,13 +116,13 @@ fn a_continue_is_skipped_when_you_wrote_since_or_turned_it_off() {
     let store = Store::default();
     // You wrote to it after it stopped (the log or nebula's prompt list).
     assert_eq!(
-        plan::continuation(&store, &t, Some(&stop), TEN_10S + 1, late, &ny),
+        plan::continuation(&store, &t, Some(&stop), TEN_10S + 1, late, &ny, &none),
         (None, false)
     );
     let mut typed = t.clone();
     typed.last_prompt_at = TEN_10S + 1;
     assert_eq!(
-        plan::continuation(&store, &typed, Some(&stop), TEN, late, &ny),
+        plan::continuation(&store, &typed, Some(&stop), TEN, late, &ny, &none),
         (None, false)
     );
     // Off for this thread: shown as off, not sent; back on, scheduled again.
@@ -128,7 +134,7 @@ fn a_continue_is_skipped_when_you_wrote_since_or_turned_it_off() {
             no_continue: true,
         },
     );
-    let (rec, send) = plan::continuation(&off, &t, Some(&stop), TEN, late, &ny);
+    let (rec, send) = plan::continuation(&off, &t, Some(&stop), TEN, late, &ny, &none);
     let mut rec = rec.unwrap();
     assert_eq!(
         (rec.state.as_str(), rec.why.as_deref(), send),
@@ -141,17 +147,8 @@ fn a_continue_is_skipped_when_you_wrote_since_or_turned_it_off() {
         auto_continue: false,
         ..Store::default()
     };
-    let (rec, send) = plan::continuation(&all_off, &t, Some(&stop), TEN, late, &ny);
+    let (rec, send) = plan::continuation(&all_off, &t, Some(&stop), TEN, late, &ny, &none);
     assert_eq!((rec.unwrap().why.as_deref(), send), (Some("off"), false));
-    // No reset in the line: nothing to schedule.
-    let vague = Stop {
-        at: TEN_10S,
-        text: "usage limit reached".into(),
-    };
-    assert_eq!(
-        plan::continuation(&store, &t, Some(&vague), TEN, late, &ny),
-        (None, false)
-    );
 }
 
 #[test]
@@ -163,14 +160,14 @@ fn a_sleeping_codex_thread_is_still_continued_after_the_serve_restarts() {
         text: "You've hit your usage limit. Upgrade to Pro, or try again in 2 hours.".into(),
     };
     let mut store = Store::default();
-    let (rec, _) = plan::continuation(&store, &t, Some(&stop), TEN, TEN_10S, &ny);
+    let (rec, _) = plan::continuation(&store, &t, Some(&stop), TEN, TEN_10S, &ny, &none);
     let rec = rec.unwrap();
     assert_eq!(rec.state, "scheduled");
     store.continues.insert("c1".into(), rec.clone());
     // A new process: nothing seen on its screen, the thread asleep.
     let back = plan::asleep_codex_stop(None, store.continues.get("c1"));
     assert_eq!(back.as_ref(), Some(&stop));
-    let (rec, send) = plan::continuation(&store, &t, back.as_ref(), TEN, rec.at, &ny);
+    let (rec, send) = plan::continuation(&store, &t, back.as_ref(), TEN, rec.at, &ny, &none);
     assert_eq!((rec.unwrap().state.as_str(), send), ("sent", true));
     // What this process saw comes first.
     let seen = Stop {
