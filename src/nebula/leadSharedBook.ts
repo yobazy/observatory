@@ -51,6 +51,7 @@ function here(leadId: string): Shared {
     history: history.filter((o) => o.leadId === leadId).slice(-KEEP.history),
     later: laterOf(leadId),
     rules: desk.told ? [leadId] : [],
+    ...(desk.told ? { rulesAt: desk.rules ?? 1 } : {}),
     ...(levels[leadId] ? { level: levels[leadId] } : {}),
   };
 }
@@ -73,7 +74,9 @@ function adopt(leadId: string, got: Shared) {
     { asIs: true },
   );
   adoptDid(leadId, s.did);
-  if (s.rules.includes(leadId) && !deskRecord(leadId).told) rulesTold(leadId);
+  // Told by another copy, in the telling it says: what changed since is still owed here.
+  const desk = deskRecord(leadId);
+  if (s.rules.includes(leadId) && (!desk.told || (desk.rules ?? 1) < (s.rulesAt ?? 1))) rulesTold(leadId, s.rulesAt ?? 1);
 }
 
 /** The level as it was picked last, in another app too: this one's card says

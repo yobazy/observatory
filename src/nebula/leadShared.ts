@@ -39,6 +39,9 @@ export interface Shared {
   later: Later[];
   /** Leads told the desk's rules. */
   rules: string[];
+  /** Which telling of them it has had (leadDeskRules.ts RULES_VERSION): one
+   *  without it had the first, so what changed since is still owed. */
+  rulesAt?: number;
   /** The lead's level as last picked: an app's own card may be behind. */
   level?: { level: LeadLevel; at: number };
 }
@@ -68,6 +71,7 @@ export function parseShared(raw: unknown): Shared {
     history: list(r.history, (o) => typeof o.leadId === "string" && typeof o.n === "number" && Array.isArray(o.lines) && Array.isArray(o.asks)),
     later: list(r.later, (l) => typeof l.id === "string" && typeof l.leadId === "string" && typeof l.noted === "number" && (l.kind === "mac" || l.kind === "archive")),
     rules: strings(r.rules),
+    ...(typeof r.rulesAt === "number" ? { rulesAt: r.rulesAt } : {}),
     ...(l && typeof l === "object" && [1, 2, 3, 4].includes(l.level) && typeof l.at === "number" ? { level: l } : {}),
   };
 }
@@ -141,6 +145,7 @@ export function merge(a: Shared, b: Shared, now: number): Shared {
     history: by(union(a.history, b.history, (o) => `${o.leadId}|${o.n}@${o.at}`), (o) => o.at ?? 0, KEEP.history),
     later: by(union(a.later, b.later, (l) => l.id, sameLater), (l) => l.noted, KEEP.later),
     rules: [...new Set([...a.rules, ...b.rules])].sort().slice(-KEEP.rules),
+    ...(a.rulesAt !== undefined || b.rulesAt !== undefined ? { rulesAt: Math.max(a.rulesAt ?? 0, b.rulesAt ?? 0) } : {}),
     ...(level ? { level } : {}),
   };
 }

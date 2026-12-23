@@ -30,7 +30,7 @@ async function rules(t) {
     await gone;
     rmSync(dir, { recursive: true, force: true });
   });
-  const seen = { cmds: [], requests: [], err: '' };
+  const seen = { cmds: [], requests: [], typed: [], err: '' };
   child.stderr.on('data', (d) => (seen.err += d));
   const put = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
   const event = (payload) => put({ event: 'nebula://event', payload });
@@ -58,6 +58,7 @@ async function rules(t) {
     local_branches: () => ['main'],
     read_settings: () => ({}),
     status_hook_events: () => ({ events: [], offset: 0 }),
+    send_input: (a) => void seen.typed.push(JSON.stringify(a)),
     send: ({ request }) => {
       seen.requests.push(request);
       const kind = Object.keys(request)[0];
@@ -93,4 +94,16 @@ test("the bundled rules act for a lead, and don't step aside for themselves once
   await r.until('the START was never carried out', () => r.seen.requests.some((q) => q.CreateWorktree?.branch === 'cart-fix'));
   assert.ok(!r.seen.cmds.includes('lead_hand_state'), 'it asked who acts, as only an app does');
   assert.equal(r.seen.requests.filter((q) => q.CreateWorktree).length, 1);
+});
+
+test("the bundled rules wake a lead for good news once its wait is over, with no app open", async (t) => {
+  const r = await rules(t);
+  await r.until('it never took the lead', () => r.records.get(L)?.record.holder);
+  // Good news an app held a moment ago, whose two minutes are up.
+  const line = '[observatory] CI passed #12: agent-1 on cart-fix (agent a1) https://github.com/acme/shop/pull/12';
+  const was = r.records.get(L);
+  r.records.set(L, { rev: was.rev + 1, record: { ...was.record, held: [line], wake: Date.now() - 1000, waking: [line] } });
+  await r.until('the lead was never woken', () => r.seen.typed.some((x) => x.includes('CI passed #12')));
+  await r.until('what was held stayed held', () => r.records.get(L).record.held.length === 0 && r.records.get(L).record.wake === undefined);
+  assert.equal(r.seen.typed.filter((x) => x.includes('CI passed #12')).length, 1);
 });

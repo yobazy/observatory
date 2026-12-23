@@ -171,6 +171,7 @@ export function eventText(line: string, name: (agentId: string) => string | unde
   const answer = answerText(body);
   if (answer) return answer;
   if (body.startsWith("your desk is on")) return "Told how your desk works";
+  if (body.startsWith("how your lines arrive changed")) return "Told how its lines arrive now";
   if (/^actions are on\b/.test(body)) return "Starting and nudging threads is on";
   if (body === "actions are off") return "Starting and nudging threads is off";
   if ((m = body.match(/^from the top lead: (.*)$/))) return `From the top lead: ${m[1]}`;
