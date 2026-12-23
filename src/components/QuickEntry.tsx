@@ -138,6 +138,8 @@ export function QuickEntry() {
   const d = { ...draft, target };
   const route = routeOf(target, t, draft.text);
   const query = atQuery(draft.text);
+  // "In storefront, …" goes there, whatever is picked.
+  const goes: Target = route.to === "project" && route.text ? { kind: "project", id: route.id } : target;
   const picks = query !== null ? matchProjects(query, t.projects).slice(0, 6) : t.projects.filter((p) => p.key !== null);
 
   const pick = (next: Target) => {
@@ -189,8 +191,8 @@ export function QuickEntry() {
   return (
     <main className="qe" data-tauri-drag-region>
       <div className="qe-top" data-tauri-drag-region>
-        <span className={`qe-chip${target.kind === "assistant" ? " is-assistant" : ""}`} title="Where this goes">
-          <span className="qe-to">To</span> {targetLabel(target, t)}
+        <span className={`qe-chip${goes.kind === "assistant" ? " is-assistant" : ""}`} title="Where this goes">
+          <span className="qe-to">To</span> {targetLabel(goes, t)}
         </span>
         {line && (
           <span className={`qe-line${line.ok ? "" : " is-error"}${!status && command && line.note === command ? " is-do" : ""}`} role="status" title={line.note}>
@@ -218,7 +220,7 @@ export function QuickEntry() {
       <div className="qe-foot">
         <div className="qe-picks" role="listbox" aria-label={query !== null ? "Projects matching" : "Targets"}>
           {query === null && (
-            <button type="button" role="option" aria-selected={target.kind === "assistant"} className="qe-pick" onClick={() => pick({ kind: "assistant" })}>
+            <button type="button" role="option" aria-selected={goes.kind === "assistant"} className="qe-pick" onClick={() => pick({ kind: "assistant" })}>
               <kbd>{CMD}0</kbd> {t.assistant ?? "Assistant"}
             </button>
           )}
@@ -227,7 +229,7 @@ export function QuickEntry() {
               type="button"
               role="option"
               key={p.id}
-              aria-selected={query !== null ? i === 0 : target.kind === "project" && target.id === p.id}
+              aria-selected={query !== null ? i === 0 : goes.kind === "project" && goes.id === p.id}
               className="qe-pick"
               onClick={() => pick({ kind: "project", id: p.id })}
             >
