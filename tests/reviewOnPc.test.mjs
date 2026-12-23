@@ -314,6 +314,29 @@ test("a check the app couldn't start, which the thread's machine's server then r
   assert.deepEqual([state(mac), mac.m.shownReviews().a1.state], ['passed', 'passed']);
 });
 
+test("a second check that couldn't be started isn't shown as the first one's fail still being fixed", async () => {
+  const pc = machine();
+  let full = false;
+  const disk = (cmd, a) => {
+    if (full && cmd === 'review_record_write') throw new Error('No space left on device');
+    return pc.as('mac')(cmd, a);
+  };
+  const mac = await start({ review: true, machine: disk, worktrees: FIX, agents: fixer(), state: { prefs: { reviewOn: true } } });
+  mac.m.saveCard('p', { ...mac.m.allCards().p, checks: ['npm test'] });
+  pc.reply = FAIL;
+  await ends(mac);
+  await looks(mac);
+  assert.deepEqual([state(mac), count(typed(mac), FIXING)], ['failed', 1]);
+  // Its turn after the follow-up changes nothing, and can't be noted.
+  full = true;
+  mac.put('a1', { status: 'running', status_changed_at: Date.now(), recent_prompts: [...fixer().a1.recent_prompts, { text: mac.m.loadReviews().a1.sent, submitted_at: Date.now() }] });
+  await settled();
+  await ends(mac);
+  await looks(mac);
+  assert.equal(pc.reviews.length, 1);
+  assert.match(mac.m.shownReviews().a1.error ?? '', /couldn't be written/);
+});
+
 test('the server runs only the checks saved on the card: none are drafted from the checkout with nobody there', async () => {
   const { pc, mac, hand } = await both({ card: {} });
   mac.dies();

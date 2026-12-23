@@ -500,20 +500,21 @@ let unstarted: Readonly<Record<string, ReviewRecord>> = {};
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((l) => l());
 
-/** A thread's check couldn't be started for the checkout at `key` (why), or it could after all (null). */
-export function setUnstarted(id: string, why: { key: string; error: string } | null) {
+/** A thread's check couldn't be started for the checkout at `key` (why; `at`
+ *  by the clock its results are timed by), or it could after all (null). */
+export function setUnstarted(id: string, why: { key: string; error: string; at: number } | null) {
   if (!why && !(id in unstarted)) return;
   const { [id]: _, ...rest } = unstarted;
-  unstarted = why ? { ...rest, [id]: { state: "error", failures: [], fails: 0, at: Date.now(), ...why } } : rest;
+  unstarted = why ? { ...rest, [id]: { state: "error", failures: [], fails: 0, ...why } } : rest;
   tell();
 }
 
 /** What the rows show: each thread's result, or that its check couldn't be
- *  started, unless that state has a result since (another copy checked it). */
+ *  started, until there's a result from after that (another copy checked it). */
 export function shownReviews(): ReviewRecords {
   const r = loadReviews();
   if (shown?.records !== r || shown.unstarted !== unstarted) {
-    const still = Object.entries(unstarted).filter(([id, u]) => !r[id] || !keysMatch(r[id].key, u.key));
+    const still = Object.entries(unstarted).filter(([id, u]) => !r[id] || r[id].at <= u.at);
     shown = { records: r, unstarted, all: still.length ? { ...r, ...Object.fromEntries(still) } : r };
   }
   return shown.all;
