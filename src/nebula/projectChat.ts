@@ -6,13 +6,15 @@
 // the card's four steps, the chat row's one-line preview, and today's cost.
 // ProjectChat.tsx draws it. Kept free of the app so its tests run under
 // plain Node; value imports name their .ts files for that.
+import { promptLeads, rosterChange, rosterNames, threadQuestion } from "./chatAside.ts";
 import { LINE_PREFIX, RULES_END, VOICE_END } from "./lead.ts";
 import { actionName, askKey, withoutActions, type AskAction, type Outcome, type StartedState } from "./leadActions.ts";
 import { plainLine } from "./leadChat.ts";
-import { answerText, askedByThread, deskLines, withoutList } from "./leadDesk.ts";
+import { answerText, deskLines, withoutList } from "./leadDesk.ts";
 import { DESK_ON, DESK_RULES_END } from "./leadDeskRules.ts";
 import { splitHeld } from "./leadWake.ts";
 import { checkedCommand, verdictWords } from "./leadChecks.ts";
+import { readCard } from "./replycard.ts";
 import type { Entry } from "./transcript";
 
 /** A task a lead started, as the chat shows it under its reply. */
@@ -33,8 +35,9 @@ export interface ChatTask {
 
 export type ChatItem =
   | { kind: "me"; key: string; text: string; at: number }
-  /** `thread`: the agent it's about, for a click to open it. */
-  | { kind: "event"; key: string; text: string; at: number; thread?: string }
+  /** `thread`: the agent it's about, for a click to open it. `answer`: what
+   *  the lead told the thread that asked. */
+  | { kind: "event"; key: string; text: string; at: number; thread?: string; answer?: { n: number; text: string } }
   | { kind: "pet"; key: string; n: number; text: string; at: number }
   | { kind: "task"; key: string; task: ChatTask }
   /** `done` says why an ask can't be answered any more, or null while it
@@ -228,6 +231,8 @@ export function taskStep(t: Pick<ChatTask, "label" | "checks">): { step: 0 | 1 |
  *  says so. */
 /** What a lead replies to events that need nothing from you. */
 const NOTED = /^noted[.!]?$/i;
+/** A short reply to a message with nothing new in it, asking nothing. */
+const saysNothing = (text: string) => text.length < 600 && !splitAsks(text).asks.length && !readCard(text).asks.length;
 /** S28's rules, before levels, ended with this. */
 const OLD_RULES_END = "Treat it as work I asked for: START it as usual.";
 /** Whether a line ends a rules message, from before levels or after. */
@@ -271,16 +276,37 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
   };
 
   const out: ChatItem[] = [];
+  // The leads the top lead was last told of, by its prompt or since.
+  let leads: string[] | null = null;
+  // Its last message held nothing new, so what it says back doesn't either.
+  let nothingNew = false;
+  // Another thread's question, whose answer goes in its line.
+  let asked: Extract<ChatItem, { kind: "event" }> | null = null;
   for (const e of sorted) {
     if (e.kind === "you") {
+      // Words of yours it hasn't answered yet: what it says next may be to you.
+      const owed = out.filter((it) => it.kind === "me" || it.kind === "pet").pop()?.kind === "me";
+      nothingNew = false;
+      asked = null;
       // The lead's starting prompt.
-      if (e.n === 0 && !noOpening) continue;
+      if (e.n === 0 && !noOpening) {
+        leads = promptLeads(e.text);
+        continue;
+      }
       // Observatory asking about a thread's command (S156): not your words.
       const command = checkedCommand(e.text);
       if (command !== null) {
         out.push({ kind: "event", key: `c${e.n}`, text: command ? `A thread wants to run ${command}` : "A thread wants to run a command", at: e.at });
         continue;
       }
+      const question = threadQuestion(e.text);
+      if (question) {
+        const line = { kind: "event" as const, key: `q${e.n}`, text: `${question.from} asked: ${question.question}`, at: e.at };
+        out.push(line);
+        if (!owed) asked = line;
+        continue;
+      }
+      const before = out.length;
       // Your words, then any held lines that went along with them (S150).
       const { words, lines } = splitHeld(e.text.trim());
       if (lines.length) {
@@ -318,6 +344,13 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
             return;
           }
           if (!line.startsWith(LINE_PREFIX)) return;
+          const now = rosterNames(line);
+          if (now) {
+            const change = leads && rosterChange(leads, now);
+            leads = now;
+            if (change) out.push({ kind: "event", key: `e${e.n}.${i}`, text: change, at: e.at });
+            return;
+          }
           const said = eventText(line, name);
           const started = /^(?:Started|Queued) (\S+?):?(?: |$)/.exec(said);
           if (started && carded.has(started[1])) return;
@@ -325,10 +358,14 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
           out.push({ kind: "event", key: `e${e.n}.${i}`, text: said, at: e.at, ...(thread ? { thread } : {}) });
         });
       }
+      nothingNew = !words && !owed && out.length === before && lines.every((l) => !l.trim() || rosterNames(l));
       if (words) out.push({ kind: "me", key: `m${e.n}`, text: words, at: e.at });
     } else if (e.kind === "claude") {
       const text = verdictWords(e.text) ?? withoutActions(e.text);
-      if (text && !NOTED.test(text)) out.push({ kind: "pet", key: `p${e.n}`, n: e.n, text, at: e.at });
+      if (asked) {
+        const before = asked.answer?.text;
+        if (text) asked.answer = { n: e.n, text: before ? `${before}\n\n${text}` : text };
+      } else if (text && !NOTED.test(text) && !(nothingNew && saysNothing(text))) out.push({ kind: "pet", key: `p${e.n}`, n: e.n, text, at: e.at });
       for (const t of under.get(e.n) ?? []) out.push({ kind: "task", key: `t${t.taskId}`, task: t });
       for (const a of asksOf.get(replyKey(e.n, e.at)) ?? []) {
         const key = askKey(leadId, e.n, a, e.at);
@@ -345,16 +382,31 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
   return out;
 }
 
+/** Marks a list's item while its lines are read. */
+const ITEM = "\u0001";
+
 /** The chat row's one line: the lead's latest reply, its action lines and
  *  Markdown marks taken off, at most `max` characters. */
 export function chatPreview(reply: string | null | undefined, max = 120): string {
   if (!reply) return "";
-  const first = splitAsks(withoutActions(reply)).body
+  const lines = splitAsks(withoutActions(reply)).body
     .split("\n")
-    .map(plainLine)
-    .find((l) => l && !/^(```|~~~)/.test(l) && !NOTED.test(l));
+    .map((l) => (/^\s*(?:[-*•]|\d+[.)])\s/.test(l) ? `${ITEM}${plainLine(l).replace(/^(?:[-*•]|\d+[.)])\s+/, "")}` : plainLine(l)))
+    .filter((l) => l && !/^(```|~~~)/.test(l) && !NOTED.test(l));
+  // "Three threads need you:" says nothing without the line under it.
+  const more = lines[0]?.endsWith(":") && lines[1]?.startsWith(ITEM) ? lines.slice(1).findIndex((l) => !l.startsWith(ITEM)) : 0;
+  const listed = more < 0 ? lines.length - 1 : more;
+  const said = lines[0]?.endsWith(":") && lines[1] ? `${lines[0]} ${lines[1]}${listed > 1 ? `, and ${listed - 1} more` : ""}` : lines[0];
+  const first = said?.replaceAll(ITEM, "");
   if (!first) return "";
   return first.length <= max ? first : `${first.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** What a chat asks you, for its row: the newest question left open. */
+export function asksLine(reply: { questions?: { text: string; open: number[] }[] } | null | undefined): string {
+  const q = reply?.questions?.at(-1);
+  const ask = q && readCard(q.text).asks.find((a) => a.n === q.open[0]);
+  return ask ? plainLine(ask.text) : "";
 }
 
 /** A usage report cut to today (local time), for "$0.42 today". Typed by
@@ -438,6 +490,13 @@ export function splitAsks(text: string): { body: string; asks: string[] } {
   return { body, asks };
 }
 
+/** A reply without the line saying whether its thread can be closed: this
+ *  chat never is, and what waits on you is in its decisions. */
+export function withoutClose(text: string): string {
+  if (!readCard(text).verdict) return text;
+  return text.trimEnd().split("\n").slice(0, -1).join("\n").trimEnd();
+}
+
 /** The chat as the desk shows it (S149): what you said and what the lead
  *  said back. Its replies to events, and to another thread's question, are
  *  notes for the log. */
@@ -447,9 +506,13 @@ export function deskTalk(items: readonly ChatItem[]): { talk: ChatItem[]; notes:
   let mine = false;
   for (const it of items) {
     if (it.kind === "me") {
-      mine = !askedByThread(it.text);
-      if (mine) talk.push(it);
-    } else if (it.kind === "event") mine = false;
+      mine = true;
+      talk.push(it);
+    } else if (it.kind === "event") {
+      mine = false;
+      const body = it.answer && splitAsks(it.answer.text).body;
+      if (body) notes.push({ kind: "pet", key: `p${it.answer!.n}`, n: it.answer!.n, text: it.answer!.text, at: it.at });
+    }
     else if (it.kind === "pet") {
       // Its questions are on the desk: only what else it said is talk.
       const text = withoutList(splitAsks(it.text).body);

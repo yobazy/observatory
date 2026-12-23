@@ -189,7 +189,89 @@
   margin: 2px 8px 8px 24px;
 }
 
+/* What you asked and what came back, over the box. */
+.cpet-talks {
+  flex: none;
+  max-height: min(300px, 36vh);
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+.cpet-talk {
+  padding: 8px 14px 10px;
+}
+.cpet-talk + .cpet-talk {
+  border-top: 1px solid var(--line);
+}
+.cpet-talk header {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.cpet-talk header p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cpet-talk header .link-btn {
+  flex: none;
+  min-width: 24px;
+  min-height: 24px;
+  font-size: 12px;
+}
+.cpet-talk .cpet-answer,
+.cpet-talk .cpet-answer .md {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.cpet-choices p {
+  flex: 1 0 100%;
+  margin: 0;
+  font-weight: 600;
+}
+.cpet-wait {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.cpet-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+.cpet-given {
+  margin: 6px 0 0;
+  color: color-mix(in srgb, var(--text) 72%, transparent);
+  font-size: 12.5px;
+}
+.cpet-hide {
+  float: right;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.cpet-unread {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  padding: 0 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--text);
+  font: 700 14px/1 var(--ui);
+}
+
 .cpet-form {
+  flex: none;
   flex: none;
   padding: 10px;
   border-top: 1px solid var(--line);
@@ -247,7 +329,10 @@
   margin-top: 8px;
 }
 .cpet-line {
-  flex: 1 0 100%;
+  display: inline-flex;
+  flex: 1 1 150px;
+  gap: 6px;
+  align-items: center;
   min-height: 18px;
   color: var(--text);
   font-size: 12.5px;
@@ -303,4 +388,39 @@
 }
 .cpet-foot .btn {
   margin-left: auto;
+}
+.cpet-talk header b {
+  font-size: 12px;
+}
+.cpet-talk header .lead-avatar {
+  align-self: center;
+}
+.cpet-choices .btn.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.cpet-folded {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 12px/1.4 var(--ui);
+  text-align: left;
+}
+.cpet-folded span {
+  color: var(--text);
+}
+.cpet-folded:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.cpet-talk.is-past :is(b, p, li, .cpet-answer) {
+  color: color-mix(in srgb, var(--text) 68%, transparent);
+}
+.cpet-foot .btn-primary:disabled {
+  border-color: var(--line);
+  background: none;
+  color: var(--faint);
 }

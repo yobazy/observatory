@@ -11,7 +11,7 @@ import type { Entry as TranscriptEntry, Transcript } from "./transcript";
 import { allCards, cardFor, draftCard, saveCard, saveLead } from "./cards";
 import { homeSignature, reloadBatches, type Batch, type BatchTask } from "./batch";
 import { leadActs, updateLeadActs } from "./leadActions";
-import { LEADS, leadSays } from "./mockLeads";
+import { ASSISTANT_ANSWERS, LEADS, leadSays } from "./mockLeads";
 import { leftPr, LEFT_TREES } from "./mockLeft";
 import { byLead, byThread, byTop, byYou, lineageRecord, reloadLineage, saveLineage, withStart, type Origin } from "./lineage";
 import type { TrafficEntry } from "./traffic";
@@ -563,12 +563,12 @@ export function startMock(handlers: Map<string, PtyHandler>) {
       if (LEADS[id] && body.data !== "\r") typedTo[id] = String(body.data).replace(/\x1b\[20[01]~/g, "");
       if (cur && cur.status !== "running" && (body.data === "\r" || picked) && arrives !== 0) {
         setState((s) => ({ agents: { ...s.agents, [id]: { ...cur, status: "running", status_changed_at: Date.now() } } }));
-        const ms = arrives ?? 6_000 + Math.random() * 4_000;
+        const ms = LEADS[id] ? 4_500 : (arrives ?? 6_000 + Math.random() * 4_000);
         if (LEADS[id] && typedTo[id]) {
           const talk = (leadTalk[id] ??= []);
           const you = typedTo[id];
           delete typedTo[id];
-          setTimeout(() => talk.push({ you, said: leadSays(you, talk.filter((x) => !x.you.startsWith("[observatory]")).length), at: Math.round(Date.now() / 1000) }), ms - 200);
+          setTimeout(() => talk.push({ you, said: id === "pc-assistant" ? ASSISTANT_ANSWERS[talk.length % 3] : leadSays(you, talk.filter((x) => !x.you.startsWith("[observatory]")).length), at: Math.round(Date.now() / 1000) }), ms - 200);
         }
         turnEnds(id, "finished", ms);
       }
@@ -962,7 +962,7 @@ function leadTranscript(s: State, agentId: string): Transcript {
   const entries: TranscriptEntry[] = [];
   const add = (kind: TranscriptEntry["kind"], text: string, when = at) => entries.push({ n: entries.length, kind, text, at: when, steps: [] });
   const lead = LEADS[agentId];
-  add("you", `You're the lead for ${lead.project ? (s.projects[lead.project]?.name ?? "this project") : "every project"}. Your notes live in ~/.config/observatory/leads/${agentId}.md.`, at - 60 * 60 * 10);
+  if (agentId !== "pc-assistant") add("you", `You're the lead for ${lead.project ? (s.projects[lead.project]?.name ?? "this project") : "every project"}. Your notes live in ~/.config/observatory/leads/${agentId}.md.`, at - 60 * 60 * 10);
   for (const c of lead.chat ?? []) add("you" in c ? "you" : "claude", "you" in c ? c.you : c.said, Math.round(now / 1000) - c.ago * 60);
   if (!lead.chat) add("you", a?.recent_prompts[0]?.text ?? "[observatory] leads: ready");
   for (const said of lead.said) add("claude", said);

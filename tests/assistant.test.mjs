@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { askedOf, assistantTasks, contextMachines, desktopAssistant, findAssistant, startedIn, systemRows, withSystemRows } from '../src/nebula/assistant.ts';
+import { askedOf, assistantPlace, assistantTasks, contextMachines, desktopAssistant, findAssistant, startedIn, systemRows, withAssistant, withSystemRows } from '../src/nebula/assistant.ts';
 import { tasksAcross } from '../src/nebula/taskStates.ts';
 import { waitingFrom } from '../src/nebula/waiting.ts';
 import { agent, project, worktree } from './hubFixtures.mjs';
@@ -53,6 +53,25 @@ describe('the assistant on the phone', () => {
     // Turned on here, or the only one there is: this machine's.
     assert.deepEqual(ask('Mac', true, { on: true }), ['m1', null]);
     assert.deepEqual(ask(undefined, false, { w: { ...pc, machineOf: {} } }), ['a2', null]);
+  });
+
+  it('says where it is: away while its machine is out of reach, off when turned off, with nothing left over answering', () => {
+    const mac = world([agent('m1', 'wa', { name: 'Assistant' })]);
+    const at = (o) => assistantPlace({ ...mac, machineOf: {} }, { up: () => false, machines: ['pc'], ...o });
+    // Nothing of pc's is here to know it by, as after opening the app without it.
+    assert.deepEqual(at({ on: false, home: 'pc' }), { state: 'away', agent: null, machine: 'pc' });
+    // Known here by another name than its home's.
+    assert.deepEqual(at({ on: false, home: 'linux' }), { state: 'away', agent: null, machine: 'pc' });
+    assert.equal(at({ on: false }).state, 'off');
+    assert.equal(at({ on: true }).agent.id, 'm1');
+    assert.equal(assistantPlace({ projects: {}, worktrees: {}, agents: {}, machineOf: {} }, { up: () => true, home: 'pc', machines: ['pc'] }).state, 'none');
+  });
+
+  it('is never listed as a task, unless it was turned off and left behind', () => {
+    const w = world([agent('m1', 'wa'), agent('t1', 'wg')]);
+    assert.deepEqual([...withAssistant(new Set(['L']), w)], ['L', 'm1']);
+    assert.deepEqual([...withAssistant(new Set(), { ...w, prefs: { assistantOn: false } })], []);
+    assert.deepEqual([...withAssistant(new Set(), { ...w, prefs: { assistantOn: false, assistantHome: 'pc' } })], ['m1']);
   });
 
   it('reads the tasks a reply says it started, outside code', () => {

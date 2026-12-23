@@ -8,7 +8,8 @@ import { createProjectOn, isFreeOn, projectAt, projectsFolderOn } from "./addPro
 import { joinPath } from "./addSource";
 import { isPreview } from "./client";
 import { IDEA_NOTE, type CodexModel, type PetRoute, type SaidLaunch } from "./cornerPet";
-import { quickSend, startIn, type QuickApp } from "./quickEntryBridge";
+import { sayToLead } from "./leadDeskActions";
+import { assistantAgent, openAssistant, quickSend, startIn, topLeadAgent, waitsFor, type QuickApp } from "./quickEntryBridge";
 import { ASSISTANT } from "./quickEntry";
 import { getState, subscribe } from "./store";
 
@@ -71,19 +72,47 @@ function ideasProject(): Promise<string> {
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Your picks on an answer, to the thread that gave it, whoever answers now. */
+export async function answerThread(agentId: string, words: string): Promise<PetResult> {
+  const agent = getState().agents[agentId];
+  if (!agent || agent.archived) return { ok: false, note: "The thread that asked has stopped, so it can't be answered here." };
+  try {
+    await sayToLead(agent, words);
+    return { ok: true, note: "" };
+  } catch (e) {
+    return { ok: false, note: `Couldn't send it: ${errText(e)}` };
+  }
+}
+
 export async function petSend<C>(route: PetRoute, said: string, launch: SaidLaunch | undefined, app: QuickApp<C>): Promise<PetResult> {
   const quick = (over: Partial<Parameters<typeof quickSend>[0]>) => quickSend({ id: "", text: said, target: ASSISTANT, open: false, ...over }, app);
   try {
     switch (route.to) {
       case "nothing":
         return { ok: false, note: "" };
+      case "nobody":
+        return { ok: false, note: route.line };
+      case "open": {
+        const to = route.who === "lead" ? topLeadAgent() : assistantAgent()?.agent;
+        if (!to) return { ok: false, note: "It isn't running." };
+        openAssistant(to.id);
+        return { ok: true, note: "" };
+      }
       case "palette":
         app.openPalette(said);
         return { ok: true, note: "" };
       case "do":
         return await quick({ do: route.action });
       case "assistant":
-        return await quick({});
+        return await quick({ exact: true });
+      case "away":
+        return { ok: false, note: `${route.machine} can't be reached, so the assistant can't answer. Try again when it's back.` };
+      case "lead": {
+        const lead = topLeadAgent();
+        if (!lead) return { ok: false, note: "The top lead isn't running. Start it in Settings › Leads." };
+        const how = await sayToLead(lead, route.text);
+        return { ok: true, note: how === "queued" ? waitsFor("The top lead", lead) : "Sent to the top lead." };
+      }
       case "project":
         return { ok: true, ...(await startIn(route.id, route.text, { launch })) };
       case "idea": {

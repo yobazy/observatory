@@ -41,8 +41,7 @@ import {
   logCounts,
   removeTopLeadWith,
   roster,
-  rosterLine,
-  tellRoster,
+  rosterLine, rosterWith,
   topLeadPrompt,
   type LogCounts,
   type RosterEntry,
@@ -55,7 +54,6 @@ import {
   markActed,
   parseActions,
   replyToAct,
-  reportLine,
   runPasses,
   updateLeadActs,
   type AnswerDeps,
@@ -63,10 +61,10 @@ import {
   type PassTarget,
 } from "./leadActions";
 import { watchLeadCalls } from "./leadCalls";
-import { act, actLeft, claimNames, mayStill, refuseOvertaken, tellCutShort, wordsQueued } from "./leadActRunner";
-import { answerShared, claimTurn, endTurn, handOverHeld, isMine, keepLead, noteStarted, recordOf, stillMine, yields } from "./leadBook";
+import { act, actLeft, claimNames, mayStill, refuseOvertaken, tellCutShort, tellReports, wordsQueued } from "./leadActRunner";
+import { answerShared, claimTurn, endTurn, handOverHeld, heardRoster, holdRoster, isMine, keepLead, noteStarted, recordOf, stillMine, yields } from "./leadBook";
 import type { LeadRecord } from "./leadRecord";
-import { appsOwn, inTurn, leadQueue, markOf, missedEvents, missEvents, newsFor, newsLeft, othersTold, projectLead, send, tell, tellNews, watchHeldWakes } from "./leadTell";
+import { appsOwn, inTurn, markOf, missedEvents, missEvents, newsFor, newsLeft, othersTold, projectLead, send, tell, tellNews, watchHeldWakes } from "./leadTell";
 import { mergeAsked } from "./leadMergeRunner";
 import { OVERTAKEN, turnOf, type ToAct } from "./leadTurns";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
@@ -82,6 +80,8 @@ import { syncActs } from "./leadSharedBook";
 import { IS_HAND } from "../web/platform";
 import { logHandoff } from "./traffic";
 import { heldFinishes } from "./leadFinishedRunner";
+import { isAssistant } from "./assistant";
+import { allLanded } from "./landed";
 import { carriedQuestions } from "./leadDesk";
 import { handOver, nameHere, noteDid, standing } from "./leadDeskStore";
 import { savePrefs, type TopLead } from "./theme";
@@ -237,6 +237,10 @@ async function mainCheckoutAt(folder: string): Promise<{ id: string }> {
 
 const saveTopLead = (top: TopLead | undefined) => savePrefs({ ...getState().prefs, topLead: top });
 
+/** The leads a new top lead's prompt listed, until its record has them: one
+ *  started before another machine came in hears of that machine's leads. */
+const startedWith = new Map<string, string>();
+
 /** "Start the top lead" (and Restart) in Settings. */
 export async function startTopLead(opts: { path: string; model: string; notes: string }): Promise<CardLead> {
   const main = await mainCheckoutAt(opts.path);
@@ -246,11 +250,13 @@ export async function startTopLead(opts: { path: string; model: string; notes: s
   await retire(before);
   const pet = before?.pet ? { pet: before.pet } : {};
   const s = getState();
+  const leads = currentRoster(s);
   const prompt = topLeadPrompt({
     path: opts.path,
     notes: opts.notes,
-    leads: currentRoster(s),
+    leads,
     projects: Object.values(s.projects)
+      .filter((p) => !isAssistant(p))
       .map((p) => ({ name: p.name, path: p.repo_path }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     vault: s.prefs.notesFolder,
@@ -261,7 +267,7 @@ export async function startTopLead(opts: { path: string; model: string; notes: s
     {
       create: (text, model) =>
         createAgent({ worktree: main.id, kind, settings, prompt: text, preset: { name: "Lead", kind, model }, select: false }),
-      save: (lead) => (heardFrom(lead.agentId), void saveTopLead({ ...lead, ...pet, path: opts.path })),
+      save: (lead) => (heardFrom(lead.agentId), startedWith.set(lead.agentId, rosterLine(leads)), void saveTopLead({ ...lead, ...pet, path: opts.path })),
     },
     DEFAULT_TOP_MODEL,
   );
@@ -409,7 +415,8 @@ async function passOn(topId: string, turn: ToAct) {
     await tell(agentId, [line]);
     void logHandoff({ from: topId, to: agentId, text: line });
   });
-  await tell(topId, [...refuseOvertaken(overtaken), ...reports].map(reportLine));
+  // Passed on is nothing to act on: only a refusal wakes it.
+  await tellReports(topId, [...refuseOvertaken(overtaken), ...reports]);
 }
 
 /** Yes or No on a lead's ASK row in the dialogue. */
@@ -484,18 +491,18 @@ export function useLeadRunner() {
     let seen: { agents: State["agents"]; prs: State["prs"]; stuck: StuckEntries; reviews: ReviewRecords; verdicts: number } | null = null;
     // Bumped when a verdict is read, which the store doesn't signal.
     let verdicts = 0;
-    let leadsBefore: RosterEntry[] | null = null;
     const tick = () => {
       const s = getState();
       if (!s.loaded || s.link.state !== "connected") return stallsPaused();
-      // The top lead hears when a project's lead starts or stops.
-      const leadsNow = currentRoster(s);
+      // The top lead hears which leads run with its next message, once every
+      // machine's threads are in: one still connecting hasn't lost its leads.
       const top = s.prefs.topLead;
-      const topAgent = top ? s.agents[top.agentId] : undefined;
-      const was = leadsBefore;
-      if (topAgent && !topAgent.archived && isMine(topAgent.id) && was && rosterLine(was) !== rosterLine(leadsNow))
-        void inTurn(topAgent.id, () => tellRoster(was, leadsNow, leadQueue(topAgent.id, topAgent)));
-      leadsBefore = leadsNow;
+      if (top && s.agents[top.agentId]?.archived === false) {
+        const first = startedWith.get(top.agentId);
+        if (first) holdRoster(top.agentId, first) && startedWith.delete(top.agentId);
+        else if (allLanded(s)) holdRoster(top.agentId, rosterLine(currentRoster(s)));
+        else if (heardRoster(top.agentId)) holdRoster(top.agentId, rosterWith(heardRoster(top.agentId)!, currentRoster(s)));
+      }
       // S28: what each finished lead turn says to do, and how the tasks
       // leads started are getting on.
       actOnTurns(tick);

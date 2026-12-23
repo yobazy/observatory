@@ -10,7 +10,7 @@ import { rulesOwed, rulesTold, showHeld } from "./leadDeskStore";
 import { mayAct, type Hand } from "./leadHand";
 import { syncActs } from "./leadSharedBook";
 import { IS_HAND } from "../web/platform";
-import { type Mine, addAsks, addHeld, answerDone, answerOnce, BEAT_MS, change, claim, keepOn, LEASE_MS, newRecord, sentHeld, settle, take, takeHeld, tellOnce, tidy, turnId, yieldTo, type Asked, type Doing, type LeadRecord, type RecordIo } from "./leadRecord";
+import { type Mine, addAsks, addHeld, answerDone, answerOnce, BEAT_MS, change, claim, keepOn, LEASE_MS, newRecord, noteRoster, sentHeld, settle, take, takeHeld, tellOnce, tidy, turnId, yieldTo, type Asked, type Doing, type LeadRecord, type RecordIo } from "./leadRecord";
 import type { Acted, ToAct } from "./leadTurns";
 import { RETRY_MS, SETTLE_MS } from "./leadSettle";
 import { MAX_HELD } from "./leadWake";
@@ -275,7 +275,24 @@ export function holdLines(leadId: string, lines: readonly string[], wake: readon
   return flush(leadId);
 }
 
-/** The same, under a name of their own: however often it's tried, and by
+const telling = new Set<string>();
+/** The leads running now, held for the top lead's next wake when they aren't
+ *  the ones it last heard of. Kept in its record, so neither a restart nor
+ *  another copy of the app tells it the same list again. True once it's there. */
+export function holdRoster(topId: string, line: string): boolean {
+  if (seen.get(topId)?.roster === line) return true;
+  if (!isMine(topId) || telling.has(topId)) return false;
+  telling.add(topId);
+  void update(topId, (r, now) => noteRoster(r, ME, now, line))
+    .catch(() => false)
+    .finally(() => telling.delete(topId));
+  return false;
+}
+
+/** The leads it last heard of, once its record is read. */
+export const heardRoster = (topId: string): string | undefined => seen.get(topId)?.roster;
+
+/** `holdLines`, under a name of their own: however often it's tried, and by
  *  whichever copy, they're held once. Throws when they can't be. */
 export const holdOnce = (leadId: string, id: string, lines: readonly string[]) =>
   update(leadId, (r) => {
@@ -322,14 +339,14 @@ async function takeFor(leadId: string, id: string): Promise<string[] | null> {
 }
 
 /** Send a lead something with what goes ahead of it: the desk's rules when it
- *  hasn't had them, and the held lines. `go` resolves false when nothing
+ *  has a desk and hasn't had them, and the held lines. `go` resolves false when nothing
  *  went; then, and when it fails, the lines stay held. `unread`: what's held
  *  couldn't be looked at. */
 export async function withHeldLines<T>(leadId: string, go: (first: string[], unread: boolean) => Promise<T>): Promise<T> {
   const id = crypto.randomUUID();
   const took = await takeFor(leadId, id);
   const held = took ?? [];
-  const rules = rulesOwed(leadId);
+  const rules = getState().prefs.topLead?.agentId === leadId ? [] : rulesOwed(leadId);
   try {
     const how = await go([...rules, ...held], took === null);
     if (held.length) await endSend(leadId, id, how !== false);
