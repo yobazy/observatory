@@ -68,7 +68,8 @@ export function speaksFor(a: Ask, letter: string, rest: string): boolean {
 export function turnedRound(a: Ask, text: string): string | null {
   const lead = /^\W*(?:(?:oh|sorry|wait|actually|hmm|no|scratch that|on second thoughts?)\b[\s,.]*|(?:change|switch|make)\s+(?:it|that)\s+(?:to\s+)?)+/i.exec(text)?.[0] ?? "";
   const past = text.replace(/^\W*(?:(?:oh|sorry|wait|actually|hmm|no|scratch that)[\s,.]+)+(?=\S)/i, "");
-  const m = past !== text && /^(yes|yeah|yep|no|nope)[\s.!]*$/i.exec(past);
+  // "Oh no" is dismay, not a correction.
+  const m = /\b(?:wait|actually|sorry|scratch that)\b/i.test(lead) && past !== text && /^(yes|yeah|yep|no|nope)[\s.!]*$/i.exec(past);
   const yn = m && yesNo(a);
   if (yn) return (/^n/i.test(m[1]) ? yn.no : yn.yes).letter;
   // "Actually B"; "no, keep them": another option's own words, never a bare yes or no, which may be about what was said since.

@@ -364,3 +364,12 @@ test('its picks are the hint, and can be taken by name', () => {
   assert.equal(yourPicks(talk, 'what are your picks'), 'what are your picks');
   assert.equal(sayHint(readCard(talk[0].text).asks.slice(1), { 1: 'A', 2: 'B' }), 'Tab for its pick (2 B), or ask anything');
 });
+
+test('an order is no answer A, and "oh no" changes nothing', () => {
+  const q = 'When should 0.28 ship?  A Today · B Monday';
+  for (const text of ['Do a first pass on the docs', 'Take a first look at pc', 'I want a nice summary of pc first']) assert.equal(heardAs(q, text), null, text);
+  for (const text of ['A', 'go with A', 'A please', 'A, but tell David']) assert.equal(heardAs(q, text), 'A', text);
+  const then = (text) => answersGiven(log(oneAsk('Merge it now?  A Yes · B No'), ['you', 'yes'], ['claude', 'Merged.'], ['you', text]))[0];
+  assert.deepEqual(then('oh no'), { 1: 'A' });
+  assert.deepEqual(then('wait, no'), { 1: 'B' });
+});

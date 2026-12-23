@@ -421,6 +421,8 @@ function loneAnswer(asks: readonly Ask[], given: string, words: Words): { picks:
   if (!m) return null;
   const rest = said.slice(m[0].length);
   const letter = m[numbered ? 2 : 1].toUpperCase();
+  // "Take a first look at pc": an article, not option A.
+  if (bare && letter === "A" && !/^(?:$|[.,;!]|(?:please|thanks|but|because|since|if|unless|for|and|with|only|then|is fine|sounds good|looks good|works)(?![\w'’]))/i.test(rest)) return null;
   const all = bare && choices.length > 1 && /^for (?:both|all|everything|all of them|both of them)\b[.!]?\s*/i.exec(rest);
   if (/^[,\s]*(?:and|then|or)\s+(?:then\s+)?(?:option\s+)?[a-z](?![\w'’])\s*[.!]?$/i.test(rest)) return null;
   if (!GOES_ON.test(rest) || THEN_NOT.test(rest) || TAKES_BACK.test(rest) || /(?<![\w'’])(?:[B-HJ-Z]|\d+\s*[A-Za-z])(?![\w'’])/.test(rest)) return null;
