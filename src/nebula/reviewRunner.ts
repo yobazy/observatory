@@ -23,6 +23,7 @@ import { enqueue } from "./queue";
 import {
   criteriaFor,
   failsSoFar,
+  keysMatch,
   freshRound,
   hasChanges,
   loadReviews,
@@ -36,7 +37,7 @@ import {
   setChecking,
   type ReviewRecord,
 } from "./review";
-import { claimReview, onReviewFree, readShared, reviewState, runChecks, runReviewer, settleReview, shareReview, syncReviews } from "./reviewBook";
+import { claimReview, machineNow, onReviewFree, passReview, readShared, reviewState, runChecks, runReviewer, settleReview, shareReview, syncReviews } from "./reviewBook";
 import { getState, projectOfWorktree, subscribe } from "./store";
 import type { Transcript } from "./transcript";
 import { loadTriage } from "./triage";
@@ -85,9 +86,9 @@ async function firstPrompt(a: Agent): Promise<string> {
 async function checksFor(projectId: string, path: string): Promise<{ checks: string[]; off: boolean } | null> {
   const card = cardFor(projectId);
   if (card?.checks) return { checks: card.checks, off: card.reviewOff === true };
-  // A server by itself runs the checks you saved on the card, and no others:
-  // nothing it reads in a checkout becomes a command with nobody there. A
-  // card with none saved yet is left for an app, which drafts them.
+  // A server by itself runs the checks on the card as an app saved them, and
+  // drafts none: nothing it reads in a thread's checkout becomes a command
+  // with nobody there. A card with none yet is left for an app.
   if (handNow()) return null;
   const sources = await readCardSources(path).catch(() => null);
   return { checks: sources ? draftChecks(sources.files) : [], off: card?.reviewOff === true };
@@ -146,16 +147,32 @@ async function review(agentId: string) {
   const lead = leadIds(allCards(), getState().prefs.topLead).has(a.id);
   const care = threadCare(s, a.id);
   const careful = care.level === "careful";
-  if (!needsReview({ changed, label, checks, off, key, rec, fresh, lead, careful: carefulChecked(care, off) })) return;
-  if (!(await claimReview(a.id, ends.get(a.id) ?? a.status_changed_at))) return;
+  const turn = ends.get(a.id) ?? a.status_changed_at;
+  if (!needsReview({ changed, label, checks, off, key, rec, fresh, lead, careful: carefulChecked(care, off) })) {
+    // An app's no is every copy's: its machine's server knows less (no triage).
+    if (!hand && changed) await passReview(a.id, turn);
+    return;
+  }
+  const claimed = await claimReview(a.id, turn);
+  if (!claimed) return;
   setChecking(a.id, true);
   // What it finds is in the thread's record before anything is done about it.
   let shared = Promise.resolve(true);
   const save = (r: ReviewRecord) => {
     saveReview(a.id, r);
-    shared = shared.then(() => shareReview(a.id, r));
+    shared = shared.then(() => shareReview(a.id, r, r.state === "failed" && !!r.sent && !r.error));
+  };
+  const send = async (text: string) => {
+    if (!(await shared)) throw new Error("this thread's check isn't this copy's any more");
+    // Words of yours that came to wait for it in an app meanwhile go first.
+    const yours = await hand?.refresh().then(() => hand.holds(a.id));
+    if (yours?.has("draft") || yours?.has("queued")) throw new Error("a message of yours waits for the thread");
+    return enqueue(getState().agents[a.id] ?? a, text, { stay: true });
   };
   try {
+    // The copy before this one found it failing and went before it could
+    // say so: said now, and not counted as failing again.
+    if (claimed.unsent && rec?.state === "failed" && rec.sent && keysMatch(rec.key, key)) return void (await send(rec.sent).catch(() => null));
     await reviewPass({
       on: true,
       prev: rec,
@@ -176,14 +193,12 @@ async function review(agentId: string) {
       runChecks: (c) => runChecks(wt.path, c, a.id, careful),
       runReviewer: (prompt) => runReviewer(wt.path, prompt, a.id, careful, () => previewReviewReply(prompt)),
       busy: () => getState().agents[a.id]?.status === "running",
-      send: async (text) => {
-        if (!(await shared)) throw new Error("this thread's check isn't this copy's any more");
-        return enqueue(getState().agents[a.id] ?? a, text, { stay: true });
-      },
+      send,
       save,
+      now: () => machineNow(a.id),
     });
   } catch (e) {
-    save({ state: "error", key, failures: [], error: errText(e), fails: failsSoFar(rec, fresh), at: Date.now() });
+    save({ state: "error", key, failures: [], error: errText(e), fails: failsSoFar(rec, fresh), at: machineNow(a.id) });
   } finally {
     await shared;
     setChecking(a.id, false);

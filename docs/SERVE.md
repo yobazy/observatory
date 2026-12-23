@@ -548,11 +548,17 @@ its leads' projects.
   what the apps last told it, so it checks only in projects it has a lead's card for, and starts
   nothing while its switch in Settings › Machines is off (a check under way is finished first).
 - **An open app goes first.** The serve's own rules wait 20 s longer after a turn ends (80 s where
-  the app triages first), since an app knows more: it drafts checks for a card that has none saved,
-  and its triage pass tells a turn that ended on a question. The serve by itself drafts no checks
-  from a checkout's files and leaves a card without saved checks to an app; it leaves a thread alone
-  while a draft or a queued message of yours waits for it in an app; and with no app open it still
-  checks a turn that ended on a question.
+  the app triages first), since an app knows more: it drafts checks for a card that has none, and its
+  triage pass tells a turn that ended on a question. A turn an app looked at and found nothing to
+  check in is settled for every copy. An app busy with another thread's check for longer than that
+  wait is overtaken, and with no app open a turn that ended on a question is checked.
+- **What the serve runs by itself** are the checks on the card as an app saved them. An app may have
+  drafted those from the repo's `CLAUDE.md` or `package.json` when the project was added, so read a
+  card's checks before leaving its project to a lead. The serve drafts none itself: nothing it reads
+  in a thread's checkout becomes a command, and a card without checks is left to an app. It types no
+  follow-up into a thread while a draft or a queued message of yours waits for it in an app.
+- **One at a time in a checkout.** A machine runs one check or reviewer in a checkout at a time, for
+  whichever threads and copies ask.
 - **What it found** is in the record, and every copy that can reach the machine shows it.
 
 ## The assistant (S97)

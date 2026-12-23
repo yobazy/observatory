@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claimLive, claimTurn, keepClaim, parseShared, settleClaim, turnMs, turnSettled } from '../src/nebula/reviewShared.ts';
+import { claimLive, claimTurn, keepClaim, parseShared, passTurn, settleClaim, turnMs, turnSettled } from '../src/nebula/reviewShared.ts';
 
 const T = 1_800_000_000_000;
 const rec = { state: 'passed', key: 'k', failures: [], fails: 0, at: 5 };
@@ -44,6 +44,25 @@ test("what a copy found doesn't count once the thread was taken from it", () => 
   // Settled with nothing found (the thread moved on): what was found before stays.
   assert.deepEqual(settleClaim(pc, 'pc'), { rec, settled: T + 80_000 });
   assert.equal(settleClaim({ rec }, 'pc'), null);
+});
+
+test("a turn an app found nothing to check in is settled for every copy, and the next one isn't", () => {
+  const passed = passTurn({ rec }, T, T + 12_000);
+  assert.deepEqual(passed, { rec, settled: T + 10_000 });
+  assert.equal(claimTurn(passed, 'pc', T, T + 30_000), null);
+  assert.equal(claimTurn(passed, 'pc', T + 2_000, T + 30_000), null);
+  assert.notEqual(claimTurn(passed, 'pc', T + 11_000, T + 30_000), null);
+  // Not while a copy is at it, nor twice.
+  assert.equal(passTurn(claimTurn({}, 'pc', T, T + 10_000), T, T + 12_000), null);
+  assert.equal(passTurn(passed, T, T + 13_000), null);
+});
+
+test("a fail that hasn't been told to the thread says so until its copy is done", () => {
+  const found = { ...claimTurn({}, 'pc', T, T + 10_000), rec: { ...rec, state: 'failed', sent: 'fix it' }, unsent: true };
+  assert.equal(parseShared(JSON.parse(JSON.stringify(found))).unsent, true);
+  assert.equal(claimTurn(found, 'mac', T, T + 80_000).unsent, true);
+  assert.equal(settleClaim(found, 'pc').unsent, undefined);
+  assert.equal(parseShared({ unsent: 'yes' }).unsent, undefined);
 });
 
 test('a record is read whatever its file holds, and a turn timed in seconds is one in ms', () => {

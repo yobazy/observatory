@@ -18,7 +18,7 @@ const FIXING = 'A read-only review of your changes found';
 /** The thread's machine: its checkout, its record of the check, and the two
  *  commands that run something there, with what ran and for which copy. */
 function machine() {
-  const pc = { disk: new Map(), state: 'h1|fix|01| M cart.ts', reply: PASS, checks: [], reviews: [], stuck: 0, slow: null, refused: [] };
+  const pc = { disk: new Map(), state: 'h1|fix|01| M cart.ts', reply: PASS, checks: [], reviews: [], stuck: 0, slow: null, refused: [], onReview: null, onUnsent: null };
   const mine = (a) => {
     const d = pc.disk.get(a.agent)?.record?.doing;
     return !!d && d.copy === a.claim && Math.abs(Date.now() - d.at) < 60_000;
@@ -35,6 +35,7 @@ function machine() {
     if (cmd === 'review_record_write') {
       if ((pc.disk.get(a.agent)?.rev ?? 0) !== a.rev) return false;
       pc.disk.set(a.agent, { rev: Math.max(Date.now(), a.rev + 1), record: structuredClone(a.record) });
+      if (a.record.unsent) pc.onUnsent?.();
       return true;
     }
     if (cmd === 'review_records') return { now: Date.now(), records: [...pc.disk].filter(([, x]) => x.rev > a.since).map(([agent, x]) => ({ agent, ...structuredClone(x) })) };
@@ -48,6 +49,7 @@ function machine() {
     if (cmd === 'review_task') {
       may(cmd, a);
       pc.reviews.push(`${who}: ${a.command || 'the default'}`);
+      pc.onReview?.();
       // A reviewer that never comes back, for the copy that dies meanwhile.
       if (pc.stuck-- > 0) return new Promise(() => {});
       // Or one that takes its time.
@@ -117,6 +119,43 @@ test("a server switched off halfway through a check says it still has one under 
   serve.on = false;
   await hand.later(6_000);
   assert.equal(serve.beat.left, 1);
+});
+
+test("a turn the open app found nothing to check in (it's waiting on you) isn't checked by the server either", async () => {
+  const { pc, mac, hand } = await both();
+  mac.m.setState({ limits: { a1: { message: 'limit reached', since: 1, seenAt: 1 } } });
+  await ends(hand, mac);
+  await looks(hand);
+  await looks(mac);
+  assert.deepEqual([pc.checks, pc.reviews, typeof pc.record().settled, pc.record().rec], [[], [], 'number', undefined]);
+});
+
+test('a message of yours that comes to wait in an app while the server checks goes before its follow-up, which is not typed', async () => {
+  const { pc, serve, mac, hand } = await both();
+  mac.dies();
+  pc.reply = FAIL;
+  pc.onReview = () => void (serve.holds = [{ agent: 'a1', why: 'queued' }]);
+  await ends(hand);
+  await looks(hand);
+  assert.deepEqual([pc.reviews, count(typed(hand), FIXING)], [['pc: the default'], 0]);
+  assert.match(hand.m.loadReviews().a1.error, /a message of yours waits for the thread/);
+});
+
+test('a server that dies after finding a fail and before telling the thread: the app that takes over tells it, once, and counts one fail', async () => {
+  const { pc, mac, hand } = await both();
+  pc.reply = FAIL;
+  pc.onUnsent = () => hand.dies();
+  const at = Date.now();
+  hand.put('a1', { status: 'finished', status_changed_at: at });
+  await hand.later(31_000);
+  assert.deepEqual([pc.reviews, pc.record().unsent, count(typed(hand, mac), FIXING)], [['pc: the default'], true, 0]);
+  mac.put('a1', { status: 'finished', status_changed_at: at });
+  await mac.later(11_000);
+  await mac.later(61_000);
+  await mac.later(16_000);
+  await mac.later(5_000);
+  assert.deepEqual([pc.reviews, count(typed(hand, mac), FIXING)], [['pc: the default'], 1]);
+  assert.deepEqual([pc.record().rec.fails, pc.record().unsent, pc.record().doing], [1, undefined, undefined]);
 });
 
 test('the server leaves a thread alone while words of yours wait for it in an app', async () => {

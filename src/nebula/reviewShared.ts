@@ -21,6 +21,9 @@ export interface SharedReview {
   settled?: number;
   /** The copy checking the thread now: since when, and when it last said so. */
   doing?: { copy: string; since: number; at: number };
+  /** `rec` is a fail whose follow-up hasn't gone to the thread yet: a copy
+   *  that takes the thread over sends it, and doesn't count the fail again. */
+  unsent?: true;
 }
 
 /** A copy that hasn't said it's still checking for this long has stopped
@@ -43,6 +46,7 @@ export function parseShared(raw: unknown): SharedReview {
     ...(r.rec && typeof r.rec === "object" ? { rec: r.rec as ReviewRecord } : {}),
     ...(num(r.settled) ? { settled: r.settled } : {}),
     ...(d && typeof d.copy === "string" && num(d.since) && num(d.at) ? { doing: { copy: d.copy, since: d.since, at: d.at } } : {}),
+    ...(r.unsent === true ? { unsent: true as const } : {}),
   };
 }
 
@@ -70,4 +74,16 @@ export function keepClaim(r: SharedReview, copy: string, now: number): SharedRev
 export function settleClaim(r: SharedReview, copy: string, rec?: ReviewRecord): SharedReview | null {
   if (r.doing?.copy !== copy) return null;
   return { ...(rec ? { rec } : r.rec ? { rec: r.rec } : {}), settled: Math.max(r.settled ?? 0, r.doing.since) };
+}
+
+/** How long after a turn's end a look at it is taken (reviewRunner.ts SETTLE). */
+const LOOK_MS = 10_000;
+
+/** A turn an app looked at and found nothing to check in (it ended on a
+ *  question, say, which only an app's triage tells): settled, so no other
+ *  copy checks it. Null when it's settled already or a copy is at it. */
+export function passTurn(r: SharedReview, turn: number, now: number): SharedReview | null {
+  if (turnSettled(r, turn) || claimLive(r, now)) return null;
+  const { doing: _gone, ...rest } = r;
+  return { ...rest, settled: Math.min(now, turn + LOOK_MS) };
 }

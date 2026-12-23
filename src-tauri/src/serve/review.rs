@@ -114,6 +114,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_copy_that_says_the_check_is_off_runs_nothing_whatever_this_machines_file_says() {
+        let asked = json!({ "path": "/nowhere", "checks": ["touch ran"], "prompt": "p", "agent": "A", "on": false, "claim": "a-copy", "command": "touch ran" });
+        for cmd in ["run_checks", "review_task"] {
+            assert_eq!(
+                call(cmd, &asked).await.unwrap().unwrap_err(),
+                "The check before done is off",
+                "{cmd}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn other_commands_arent_its_own() {
         assert!(call("git_status", &json!({})).await.is_none());
     }

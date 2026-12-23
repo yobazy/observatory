@@ -8,7 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { invokeOn } from "./hubs";
 import { loadReviews, saveReview, setChecking, type CheckResult, type ReviewRecord } from "./review";
-import { BEAT_MS, LEASE_MS, claimLive, claimTurn, keepClaim, parseShared, settleClaim, turnMs, type SharedReview } from "./reviewShared";
+import { BEAT_MS, LEASE_MS, claimLive, claimTurn, keepClaim, parseShared, passTurn, settleClaim, turnMs, type SharedReview } from "./reviewShared";
 import { getState } from "./store";
 
 /** This run of this copy: opened again, it's another. */
@@ -49,12 +49,18 @@ async function update(agent: string, f: (r: SharedReview, now: number) => Shared
   for (let tries = 0; tries < 10; tries++) {
     const { rev, now, record } = await invoke<{ rev: number; now: number; record: unknown }>("review_record_read", { agent });
     const was = parseShared(record);
+    ahead.set(agent, now - Date.now());
     const next = f(was, now);
     if (!next) return { record: was, now, changed: false };
     if (await invoke<boolean>("review_record_write", { agent, rev, record: next })) return { record: next, now, changed: true };
   }
   throw new Error("the thread's review record keeps changing");
 }
+
+/** How far each thread's machine's clock is ahead of this one's, as last seen. */
+const ahead = new Map<string, number>();
+/** Now, by the clock of the thread's machine: its prompts and turns are timed by it. */
+export const machineNow = (agent: string) => Date.now() + (ahead.get(agent) ?? 0);
 
 /** Threads this copy is checking, and the timer that says so. */
 const mine = new Map<string, ReturnType<typeof setInterval>>();
@@ -96,33 +102,44 @@ export async function readShared(agent: string): Promise<boolean> {
 }
 
 /** Claim the thread for the turn that ended at `turn`, before any of its
- *  check runs. False when that turn is settled, another copy is at it (it's
- *  looked at again once that one is done or gone), or it can't be noted. */
-export async function claimReview(agent: string, turn: number): Promise<boolean> {
-  if (isPreview()) return true;
+ *  check runs. Null when that turn is settled, another copy is at it (it's
+ *  looked at again once that one is done or gone), or it can't be noted.
+ *  `unsent`: the copy before this one found a fail and went before telling
+ *  the thread. */
+export async function claimReview(agent: string, turn: number): Promise<{ unsent: boolean } | null> {
+  if (isPreview()) return { unsent: false };
   const got = await update(agent, (r, now) => claimTurn(r, ME, turnMs(turn), now)).catch(() => null);
-  if (!got) return false;
+  if (!got) return null;
   if (!got.changed) {
-    if (got.record.doing && claimLive(got.record, got.now)) lost.add(agent);
+    if (got.record.doing && got.record.doing.copy !== ME && claimLive(got.record, got.now)) lost.add(agent);
     adopt(agent, got.record, got.now);
-    return false;
+    return null;
   }
   lost.delete(agent);
   if (others.delete(agent)) setChecking(agent, false);
   const beat = () => void update(agent, (r, now) => keepClaim(r, ME, now)).catch(() => {});
   mine.set(agent, setInterval(beat, BEAT_MS));
-  return true;
+  return { unsent: got.record.unsent === true };
+}
+
+/** An app looked at the turn that ended at `turn` and found nothing to check. */
+export async function passReview(agent: string, turn: number): Promise<void> {
+  if (isPreview()) return;
+  await update(agent, (r, now) => passTurn(r, turnMs(turn), now)).catch(() => {});
 }
 
 /** What this copy found, in the record for the others; false when the thread
- *  isn't this copy's any more, or its machine can't be told. */
-export async function shareReview(agent: string, rec: ReviewRecord): Promise<boolean> {
+ *  isn't this copy's any more, or its machine can't be told. `unsent`: a
+ *  follow-up is about to go to the thread. */
+export async function shareReview(agent: string, rec: ReviewRecord, unsent: boolean): Promise<boolean> {
   if (isPreview()) return true;
-  return update(agent, (r) => (r.doing?.copy === ME ? { ...r, rec } : null)).then(
+  return update(agent, (r) => (r.doing?.copy === ME ? { ...without(r), rec, ...(unsent ? { unsent: true as const } : {}) } : null)).then(
     (x) => x.changed,
     () => false,
   );
 }
+
+const without = ({ unsent: _was, ...r }: SharedReview): SharedReview => r;
 
 /** This copy is done with the thread. */
 export async function settleReview(agent: string): Promise<void> {

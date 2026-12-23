@@ -64,10 +64,10 @@ fn allowed(prefs: &Value, agent: Option<&str>) -> bool {
     on || careful
 }
 
-/// Whether a check or a reviewer may run for `agent` now: `on` as
-/// `review_on` reads it, and `claim` the copy that's checking it.
+/// Whether a check or a reviewer may run for `agent` now: `on`, and `claim`
+/// the copy that's checking it.
 fn may_run(agent: Option<&str>, on: bool, claim: Option<&str>) -> Result<(), String> {
-    if !review_on(agent, on) {
+    if !on {
         return Err(OFF.into());
     }
     if !crate::review_record::claimed(agent, claim) {
@@ -220,10 +220,26 @@ pub async fn run_checks(
     careful: Option<bool>,
     claim: Option<String>,
 ) -> Result<Vec<CheckResult>, String> {
-    checks_run(path, checks, agent, careful == Some(true), claim).await
+    let on = review_on(agent.as_deref(), careful == Some(true));
+    checks_run(path, checks, agent, on, claim).await
 }
 
-/// `run_checks` for any copy: `on` is `careful`, or its word that the check is on.
+/// One check or reviewer at a time in a checkout, whichever threads and
+/// copies ask: two at once would trip over each other's files.
+fn checkout(path: &Path) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    static ALL: std::sync::Mutex<
+        Option<std::collections::HashMap<PathBuf, std::sync::Arc<tokio::sync::Mutex<()>>>>,
+    > = std::sync::Mutex::new(None);
+    let mut all = ALL.lock().unwrap_or_else(|e| e.into_inner());
+    all.get_or_insert_with(Default::default)
+        .entry(path.to_path_buf())
+        .or_default()
+        .clone()
+}
+
+/// `run_checks` for any copy: `on` is this machine's app's own reading
+/// (`review_on`), or another copy's word that the check is on or the thread
+/// Careful, which this machine's own file doesn't add to.
 pub async fn checks_run(
     path: PathBuf,
     checks: Vec<String>,
@@ -233,6 +249,8 @@ pub async fn checks_run(
 ) -> Result<Vec<CheckResult>, String> {
     may_run(agent.as_deref(), on, claim.as_deref())?;
     let _still = crate::review_record::keep(agent, claim);
+    let one = checkout(&path);
+    let _one = one.lock().await;
     tauri::async_runtime::spawn_blocking(move || {
         checks
             .iter()
@@ -253,7 +271,8 @@ pub async fn review_task(
     careful: Option<bool>,
     claim: Option<String>,
 ) -> Result<String, String> {
-    task_run(path, prompt, agent, careful == Some(true), claim, None).await
+    let on = review_on(agent.as_deref(), careful == Some(true));
+    task_run(path, prompt, agent, on, claim, None).await
 }
 
 /// `review_task` for any copy: `on` as for `checks_run`, and `command` the
@@ -271,11 +290,12 @@ pub async fn task_run(
         Some(c) => Some(c.trim().to_string()).filter(|c| !c.is_empty()),
         None => configured("reviewCommand"),
     };
-    let on = review_on(agent.as_deref(), on);
     // Off, it says so whatever else is wrong.
     let words = review_words(on, command.as_deref())?;
     may_run(agent.as_deref(), on, claim.as_deref())?;
     let _still = crate::review_record::keep(agent, claim);
+    let one = checkout(&path);
+    let _one = one.lock().await;
     tauri::async_runtime::spawn_blocking(move || {
         run(&words, prompt, &path, login_path(), REVIEW_TIMEOUT)
     })
@@ -322,6 +342,26 @@ mod tests {
             review_words(true, Some("codex exec --sandbox read-only")).unwrap(),
             ["codex", "exec", "--sandbox", "read-only"]
         );
+    }
+
+    #[test]
+    fn a_checkout_has_one_turn_at_a_time_and_another_has_its_own() {
+        let a = checkout(Path::new("/obs-review-lock/a"));
+        assert!(std::sync::Arc::ptr_eq(
+            &a,
+            &checkout(Path::new("/obs-review-lock/a"))
+        ));
+        assert!(!std::sync::Arc::ptr_eq(
+            &a,
+            &checkout(Path::new("/obs-review-lock/b"))
+        ));
+        let held = a.try_lock().unwrap();
+        assert!(checkout(Path::new("/obs-review-lock/a"))
+            .try_lock()
+            .is_err());
+        assert!(checkout(Path::new("/obs-review-lock/b")).try_lock().is_ok());
+        drop(held);
+        assert!(a.try_lock().is_ok());
     }
 
     #[test]
