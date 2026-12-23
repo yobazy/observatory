@@ -17,7 +17,7 @@ import type { Agent } from "./types";
  *  - working: its session is on it (or starting, or its prompt is queued).
  *  - finished / stopped: its session finished its turn / stopped with an error.
  *  - archived / gone: its session was archived / is no longer there.
- *  - cancelled: cancelled at its plan from the board.
+ *  - cancelled: withdrawn before launch or cancelled at its plan from the board.
  *  - done: checked off. */
 export type Phase =
   | "pending"

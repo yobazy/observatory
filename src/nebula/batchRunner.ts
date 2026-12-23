@@ -15,7 +15,7 @@ import { takenBranches } from "./fanout";
 import { newWorktree } from "./worktrees";
 import { enqueue, isIdle } from "./queue";
 import { askLineNow } from "./leadRunner";
-import { mayLaunch } from "./leadStarts";
+import { cancellingStart, mayLaunch } from "./leadStarts";
 import { becameThreads } from "./ideaList";
 import { markStarted } from "./ideas";
 import { loadPrefs, type DesktopPrefs } from "./theme";
@@ -126,6 +126,7 @@ function settle(batchId: string, t: BatchTask, outcome: Outcome) {
 }
 
 async function launch(batchId: string, t: BatchTask) {
+  if (cancellingStart(t.id)) return;
   // Saved before anything goes out: the next tick, or the next launch of
   // the app, sees it taken.
   updateTask(batchId, t.id, { state: "launching", launchingAt: Date.now(), note: undefined });
