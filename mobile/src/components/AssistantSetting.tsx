@@ -23,10 +23,9 @@ export function AssistantSetting() {
   const pick = async (hostId: string | null) => {
     if (busy || (hostId ?? null) === (home?.hostId ?? null)) return;
     setBusy(true);
-    const failed = await setAssistantHome(hostId);
+    const { say } = await setAssistantHome(hostId);
     setBusy(false);
-    const name = known.find((h) => h.id === hostId)?.name;
-    toast(failed.length ? `Couldn't reach ${failed.join(" and ")}: it may run there too until it's reached` : name ? `The assistant lives on ${name} now` : "The assistant is off");
+    toast(say);
   };
   const rows = [...known.map((h) => ({ id: h.id as string | null, label: h.name })), { id: null, label: "Off" }];
   return (
