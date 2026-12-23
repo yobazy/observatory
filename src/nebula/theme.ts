@@ -5,7 +5,9 @@
 import { notePrefsIn } from "./landed";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { emit, listen } from "@tauri-apps/api/event";
 import { isPreview } from "./client";
+import { WINDOW_LABEL } from "./ownThread";
 import { keysOf, prefsWrite, saveFailedNotice } from "./prefsWrite";
 import { loadSettings } from "./settings";
 import { flash, getState, setState, subscribe } from "./store";
@@ -315,6 +317,13 @@ function reloadPrefs() {
   void loadPrefs().then((prefs) => Date.now() - savedAt >= 3_000 && takePrefs(prefs));
 }
 
+/** Another window saved some: read them, once this one's own save has landed. */
+function reloadSoon() {
+  const left = savedAt + 3_000 - Date.now();
+  if (left > 0) setTimeout(reloadSoon, left);
+  else reloadPrefs();
+}
+
 /** Save the prefs: the keys that changed since the last ones (prefsWrite.ts).
  *  desktop.json keeps any key not sent (one this build doesn't know, or that
  *  the phone or another copy of the app changed since); a key cleared here,
@@ -336,6 +345,7 @@ export async function savePrefs(prefs: DesktopPrefs): Promise<void> {
   try {
     await invoke("write_desktop_prefs", { ...write });
     keys.forEach((k) => unsaved.delete(k));
+    void emit("prefs://saved", WINDOW_LABEL).catch(() => {});
   } catch (e) {
     keys.forEach((k) => unsaved.add(k));
     putBack = false;
@@ -453,11 +463,13 @@ export function useTheme() {
       }
     });
     apply();
+    const others = isPreview() ? null : listen<string>("prefs://saved", (e) => e.payload !== WINDOW_LABEL && reloadSoon());
     const m = media();
     const onOs = () => apply();
     m.addEventListener("change", onOs);
     return () => {
       offStore();
+      void others?.then((off) => off());
       window.removeEventListener("focus", onFocus);
       m.removeEventListener("change", onOs);
     };

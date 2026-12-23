@@ -16033,7 +16033,8 @@ button.status-row:focus-visible {
   top: var(--band-h);
   right: 0;
   bottom: 0;
-  z-index: 6;
+  /* Over the terminal's Quick button (quick.css) too. */
+  z-index: 13;
   box-shadow: var(--shadow-pop);
   transition:
     translate var(--t-ui) var(--ease-snappy),

@@ -7,6 +7,7 @@
 // step as one button. The push arrow and the changed-files page are here too,
 // so they're drawn one way.
 import { useEffect, type ReactNode } from "react";
+import { mainOnly } from "../nebula/mainOnly";
 import type { AgentKind } from "../nebula/types";
 import { EmptyIcon, type EmptyIconName } from "./EmptyIcons";
 
@@ -16,9 +17,12 @@ type Open = (worktree?: string, seed?: { task: string; kind: AgentKind }) => voi
 /** New task from anywhere, for an empty state's next step: App opens the
  *  box, as ⌘N does. */
 const NEW_TASK = "observatory:new-task";
-export const newTask = () => window.dispatchEvent(new Event(NEW_TASK));
+const askNewTask = mainOnly("new task", (at: { worktree: string; seed: { task: string; kind: AgentKind } } | null) =>
+  window.dispatchEvent(new CustomEvent(NEW_TASK, { detail: at })),
+);
+export const newTask = () => askNewTask(null);
 /** The same box on a worktree that's there already, with the task begun. */
-export const newTaskIn = (worktree: string, seed: { task: string; kind: AgentKind }) => window.dispatchEvent(new CustomEvent(NEW_TASK, { detail: { worktree, seed } }));
+export const newTaskIn = (worktree: string, seed: { task: string; kind: AgentKind }) => askNewTask({ worktree, seed });
 
 /** App opens the box when it's asked for elsewhere. */
 export function useNewTaskAsked(open: Open) {

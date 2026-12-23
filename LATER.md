@@ -104,6 +104,7 @@
 - S97: the context file hears about the other machines only while a phone has Chat open; have each serve push its own summary to the assistant's home once machines pair with each other.
 - S97: the phone finds the assistant's tasks by its `Started <branch> in <project>.` line; if a real Claude words it differently the card is missing (the task still runs and shows in Tasks). Reading its `nebula orchestrator spawn` tool calls too would be sturdier.
 - S97: the assistant keeps reminders in its `notes.md` and brings them up when you next talk; it can't ping you at a time. Have the serve read the due lines and push them to the phone.
+- S97: Settings goes by the assistant's thread status, which nebula leaves at stopped after the serve restarts it, and at finished when it ended while idle. Have `assistantLine` go by the thread's `alive` too, on the Mac's row and the phone.
 - S97: turning the assistant off leaves its thread (and the serve keeps it attached, so nebula's reaper doesn't take it until the serve restarts); detach it, or archive it, when it's turned off.
 - S97: the assistant's project shows in New task's project picker on the phone and the desktop's sidebar; hide it there as Projects does.
 - S97: the desktop keeps its own top lead; pointing the desktop's top lead at pc's assistant is still to do.
@@ -199,3 +200,17 @@
 ## Words kept for a terminal's question
 
 - Keep what you've half typed to a thread waiting at its terminal when its card goes or you look elsewhere, as reply cards do. #517 tried it and took it out after four reviews: a thread's status, its terminal's drawing and our reads of the screen come in any order, so words written for one question could answer the next with one Enter. It needs something that says which question is on the screen (an id from nebula with each stop and with the output it was drawn in), not times. The tries and the scripts that broke them are in #517's reviews.
+
+## Tabs and thread windows (S169, S170)
+
+- ⌘W closes the open tab when there's more than one: it's the Mac menu's Close Window today.
+- Closing the open tab when the next one's thread hasn't loaded leaves the closed thread on screen, with no tab lit.
+- A tab appears and goes at once, with no enter or exit (docs/MOTION.md).
+- Thread windows come back after an update's relaunch, where they were.
+- Drag a tab along the strip to reorder it, or out of the window to open it in one of its own.
+- Closing a thread's window while a reply it sent is still waking the thread loses that reply: hand such a send to the main window.
+- A thread that couldn't be archived from its own window says so in the main one, which may be behind it.
+- A thread's window forgets its inspector's width and tab when it closes.
+- A "! command" run from one window says "Running a command" only there (`shellRuns`).
+- ⇧⌘M in a thread's window marks nothing: the moment card is the main window's.
+- Each window tracks its own sends, so one typed in a thread's window in the moment after the main window sends that thread a queued prompt could land on top of it.
