@@ -592,3 +592,22 @@ test('a move cut short by the app quitting carries the lines themselves when it 
   assert.match(next.records.get('N').record.held.join(), /^\[observatory\] needs you: Fix on fix[^,]*$/);
   assert.deepEqual(next.records.get('L').record.sending, []);
 });
+
+test('cancelling a queued START frees its slot with the row still present and tells the lead once', async () => {
+  const app = await start();
+  const { m } = app;
+  const batch = m.queueNewTask({ projectId: 'p', text: 'Fix cart', branch: 'fix-cart', report: true }, {});
+  const rec = { host: m.HOST, projectId: 'p', leadId: 'L', branch: 'fix-cart', batchId: batch.id, taskId: batch.tasks[0].id, at: Date.now(), reports: true };
+  m.updateLeadActs(() => ({ tasks: [rec] }));
+  const occupied = () => m.startedTasks('p').filter((t) => t.busy).length;
+  assert.equal(occupied(), 1);
+  assert.equal(await m.cancelQueuedTask(rec.batchId, rec.taskId), true);
+  assert.equal(occupied(), 0);
+  assert.equal(m.startedTasks('p')[0].label, 'cancelled');
+
+  await app.later(1000);
+  await app.later(10000);
+  assert.equal(m.leadActs().tasks[0].told, true);
+  assert.equal(app.did().filter((line) => /fix-cart.*cancelled/.test(line)).length, 1);
+  assert.equal(app.toLead().match(/cancelled on the Dispatch board/g)?.length, 1);
+});
