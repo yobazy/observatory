@@ -4,8 +4,8 @@
 //! the desktop app's `routerCommand` pref. It's split into words and run
 //! directly, never through a shell, in an empty folder of its own. The
 //! tagging prompt (tagging.ts) runs the same way, through `tagCommand`, and
-//! so does the Read view's next-prompt suggestions (nextprompts.ts), through
-//! `suggestCommand`, and the triage queue (triage.ts), through `triageCommand`.
+//! so does the triage queue (triage.ts), through `triageCommand`. The Read
+//! view's next-prompt suggestions pick their own command (suggest.rs).
 //! The Matrix's Suggest scores (riceSuggest.ts) goes through `tagCommand` too,
 //! with a cheap model when it isn't set.
 
@@ -20,13 +20,9 @@ use std::time::{Duration, Instant};
 /// saved to history or usage scans, and no tools, since it only reads the
 /// prompt and replies. A `routerCommand` pref replaces it whole.
 pub const DEFAULT_COMMAND: &str = r#"claude -p --no-session-persistence --tools """#;
-/// Matches DEFAULT_SUGGEST in nextprompts.ts.
-const SUGGEST_COMMAND: &str = "claude -p --model haiku --no-session-persistence";
 /// Matches DEFAULT_TRIAGE_COMMAND in triage.ts: a cheap model, no saved
 /// session, and no tools, since it only reads the thread tails it's given.
 const TRIAGE_COMMAND: &str = r#"claude -p --model haiku --no-session-persistence --tools """#;
-/// Suggestions are only worth having while you're still reading the reply.
-const SUGGEST_TIMEOUT: Duration = Duration::from_secs(60);
 /// Routing a long list on a slow model can take a while, but not forever.
 const TIMEOUT: Duration = Duration::from_secs(120);
 /// Far more than any plan; the rest of a runaway reply is dropped.
@@ -119,7 +115,7 @@ pub(crate) fn configured(key: &str) -> Option<String> {
 }
 
 /// An empty folder to run in, so the CLI picks up no project's notes.
-fn neutral_dir() -> PathBuf {
+pub(crate) fn neutral_dir() -> PathBuf {
     let dir = std::env::temp_dir().join("observatory-router");
     let _ = std::fs::create_dir_all(&dir);
     dir
@@ -147,20 +143,36 @@ pub(crate) fn run(
     path: &str,
     timeout: Duration,
 ) -> Result<String, String> {
+    run_with(words, input, cwd, path, timeout, |_| {})
+}
+
+/// `run`, with a last word on the command before it starts. A command put in
+/// a process group of its own is stopped with everything it started.
+pub(crate) fn run_with(
+    words: &[String],
+    input: String,
+    cwd: &Path,
+    path: &str,
+    timeout: Duration,
+    prepare: impl FnOnce(&mut Command),
+) -> Result<String, String> {
     let (program, args) = words.split_first().ok_or("The command is empty")?;
     let bin = resolve(program, path).ok_or_else(|| {
         format!(
             "Couldn't find {program}. Install it, or set a command in Settings that's installed."
         )
     })?;
-    let mut child = Command::new(&bin)
+    let mut command = Command::new(&bin);
+    command
         .args(args)
         .current_dir(cwd)
         .env("PATH", path)
         .env("NO_COLOR", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    prepare(&mut command);
+    let mut child = command
         .spawn()
         .map_err(|e| format!("Couldn't run {program}: {e}"))?;
     let mut stdin = child.stdin.take().expect("piped");
@@ -184,6 +196,8 @@ pub(crate) fn run(
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(status) => break status,
             None if Instant::now() >= deadline => {
+                // Nothing happens when it leads no group.
+                crate::review::kill_group(child.id());
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(format!(
@@ -275,42 +289,6 @@ pub async fn score_ideas(prompt: String) -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// The suggestions command as words: Err when they're turned off, or when
-/// it's set to "off"; a cheap model when it isn't set.
-fn suggest_words(on: bool, command: Option<&str>) -> Result<Vec<String>, String> {
-    if !on {
-        return Err("Next-prompt suggestions are off".into());
-    }
-    match command {
-        Some(c) if c.eq_ignore_ascii_case("off") => Err("Next-prompt suggestions are off".into()),
-        Some(c) => split_command(c),
-        None => split_command(SUGGEST_COMMAND),
-    }
-}
-
-/// Suggest next prompts: the suggestions prompt (nextprompts.ts) to the
-/// `suggestCommand` CLI, its reply back as text.
-#[tauri::command]
-pub async fn suggest_next(prompt: String) -> Result<String, String> {
-    let on = crate::settings::read_desktop_prefs()
-        .get("suggestNext")
-        .and_then(Value::as_bool)
-        // On unless turned off (2026-12-21), as Orca has them.
-        .unwrap_or(true);
-    let words = suggest_words(on, configured("suggestCommand").as_deref())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        run(
-            &words,
-            prompt,
-            &neutral_dir(),
-            login_path(),
-            SUGGEST_TIMEOUT,
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
 /// The triage command as words: Err unless triage is turned on, since every
 /// pass is a model call; a cheap model when no command is set.
 fn triage_words(on: bool, command: Option<&str>) -> Result<Vec<String>, String> {
@@ -359,21 +337,6 @@ mod tests {
         assert_eq!(words("echo $HOME; rm"), ["echo", "$HOME;", "rm"]);
         assert!(split_command("claude \"-p").is_err());
         assert!(words("   ").is_empty());
-    }
-
-    #[test]
-    fn suggestions_are_off_until_turned_on_then_a_cheap_model() {
-        assert!(suggest_words(false, None).is_err());
-        assert!(suggest_words(false, Some("codex exec")).is_err());
-        assert_eq!(
-            suggest_words(true, None).unwrap()[0..3],
-            ["claude", "-p", "--model"]
-        );
-        assert_eq!(
-            suggest_words(true, Some("codex exec")).unwrap(),
-            ["codex", "exec"]
-        );
-        assert!(suggest_words(true, Some("OFF")).is_err());
     }
 
     #[test]

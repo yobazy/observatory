@@ -190,8 +190,12 @@ export function DispatchSettings() {
               Next-prompt suggestions
             </label>
             <span className="setting-hint">
-              What you might send next, waiting in the reply box: Tab takes it. Each is a model call.{" "}
-              <More>Only after a reply that finished while you watched, or that you haven&apos;t seen yet.</More>
+              What you might send next, in the reply box: Tab takes it. From the thread&apos;s own agent.{" "}
+              <More>
+                Each is a small model call, only after a reply that finished while you watched, or that you haven&apos;t seen yet. Claude Code uses Haiku. Codex uses
+                its newest Luna. OpenCode uses its small_model, or a light model from the provider the thread is on. It runs where the
+                thread does, and no other agent is asked instead: Cursor, Pi, Muse and Grok threads get none.
+              </More>
             </span>
           </div>
           <Switch
@@ -208,14 +212,14 @@ export function DispatchSettings() {
                   Suggestions command
                 </label>
                 <span className="setting-hint">
-                  The command the suggestions come from. Empty uses Haiku.
+                  One command for every thread, whichever agent it&apos;s on. Empty asks the thread&apos;s own agent.
                 </span>
               </div>
               <TextSetting
                 id="set-suggest"
                 value={prefs.suggestCommand ?? ""}
-                placeholder="claude -p --model haiku --no-session-persistence"
-                suggestions={["claude -p --model haiku --no-session-persistence", "codex exec --skip-git-repo-check"]}
+                placeholder="The thread's own agent"
+                suggestions={['claude -p --model haiku --no-session-persistence --tools ""', "codex exec --ephemeral --skip-git-repo-check"]}
                 onCommit={(v) => void savePrefs({ ...prefs, suggestCommand: v || undefined })}
               />
             </Setting>

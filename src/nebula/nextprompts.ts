@@ -1,10 +1,10 @@
 // What you might send next, offered under a thread's latest reply in the
-// Read view: your last message and the reply go to the user's agent CLI,
-// headless (`suggestCommand`, router.rs), and it answers with a few short
-// prompts. This module builds that prompt and reads the answer; Reader.tsx
+// Read view: your last message and the reply go to the thread's own agent, on
+// its small model (suggest.rs), and it answers with a few short prompts. This module builds that prompt and reads the answer; Reader.tsx
 // asks once per reply and keeps what came back. Pure, so its tests run under
 // Node. Value imports name their .ts files for the same reason.
 import { extractJson } from "./router.ts";
+import type { Agent, AgentKind } from "./types";
 
 /** Whether a reply is worth suggesting for: you hadn't seen it when you
  *  opened the thread, or the agent worked while you had it open. Opening an
@@ -21,15 +21,34 @@ export const MAX_PROMPT_LENGTH = 140;
 const MAX_REPLY = 6000;
 const MAX_YOURS = 1200;
 
-/** The command to run, or null when suggestions are off. On unless turned
- *  off in Settings, as Orca has them (2026-12-21), though each one is a model
- *  call; an unset command is a cheap model. */
-export const DEFAULT_SUGGEST = "claude -p --model haiku --no-session-persistence";
-export function suggestCommand(on: boolean | undefined, pref: string | undefined): string | null {
-  if (on === false) return null;
-  const c = pref?.trim();
-  if (!c) return DEFAULT_SUGGEST;
-  return c.toLowerCase() === "off" ? null : c;
+/** The agents that can be asked with no tools, on a small model of the
+ *  thread's login: Claude Code on Haiku, Codex on its Luna, OpenCode on its
+ *  `small_model` or a light one of the thread's provider. The others get no
+ *  suggestions: Cursor, Pi, Muse and Grok have no way that's been tried
+ *  against a login. */
+const SUGGESTS: readonly AgentKind[] = ["claude", "codex", "open_code"];
+
+/** Whether a thread of `kind` gets suggestions. On unless turned off in
+ *  Settings, as Orca has them (2026-12-21), though each one is a model call. */
+export function suggestsFor(kind: AgentKind, on: boolean | undefined, command: string | undefined): boolean {
+  const own = command?.trim();
+  if (on === false || own?.toLowerCase() === "off") return false;
+  return !!own || SUGGESTS.includes(kind);
+}
+
+export interface SuggestAsk {
+  /** Whose thread it is, which sends it to the machine the thread is on
+   *  (remoteRoute.ts). */
+  agent?: string;
+  kind?: AgentKind;
+  session?: string | null;
+}
+
+/** Who's asked, as `suggest_prompts` takes it (suggest.rs): the thread's own
+ *  agent, never another. A command set in Settings is this machine's, so it
+ *  runs here and nothing says whose thread it is. */
+export function suggestAsk(agent: Pick<Agent, "id" | "kind" | "session_id">, command: string | undefined): SuggestAsk {
+  return command?.trim() ? {} : { agent: agent.id, kind: agent.kind, session: agent.session_id };
 }
 
 const end = (text: string, max: number) => (text.length > max ? `…${text.slice(-max)}` : text);

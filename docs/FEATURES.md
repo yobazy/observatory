@@ -275,8 +275,14 @@ search, ⌘K and the phone.
   **Normal** folds the work. **Thinking** opens recorded thinking too. **Verbose** opens each
   step with its output. Expand earlier steps, inspect failures and interruptions separately
   and follow a pull request the turn opened. Open a subagent to read its work.
-- **Catch me up** asks the agent where things stand and what still needs an answer. Optional
-  next-prompt suggestions use a headless CLI. Type `/` for commands and skills or `@` for files.
+- **Catch me up** asks the agent where things stand and what still needs an answer. Type `/` for commands and skills or `@` for files.
+- **Next-prompt suggestions** (on unless turned off in Settings) come from the thread's own agent,
+  on a small model and the machine the thread runs on. Claude Code uses Haiku. Codex uses the newest
+  Luna its login lists. OpenCode uses its `small_model`, or else a light model from the provider the
+  thread is on. The question has no working tools and isn't saved as a conversation. No other agent
+  is asked instead, so there are no suggestions when the agent isn't installed, isn't signed in, or
+  is Cursor, Pi, Muse or Grok, nor for Codex set to a provider other than OpenAI. A **Suggestions
+  command** in Settings is used for every thread.
 - **Hover a message** to react, quote it with **Reply** or copy it. Reactions stay on this
   device. The question mark flags the thread for follow-up. **…** has **Save as note**
   (set a notes folder first), **Point at this** and a link to the thread.

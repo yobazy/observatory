@@ -1,22 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_SUGGEST,
   MAX_PROMPTS,
   buildSuggestPrompt,
   readSuggestions,
   freshReply,
   nextInBox,
-  suggestCommand,
+  suggestAsk,
+  suggestsFor,
 } from '../src/nebula/nextprompts.ts';
 
-test('suggestions are on unless turned off, and default to a cheap model', () => {
-  assert.equal(suggestCommand(undefined, undefined), DEFAULT_SUGGEST);
-  assert.equal(suggestCommand(false, 'codex exec'), null);
-  assert.equal(suggestCommand(true, undefined), DEFAULT_SUGGEST);
-  assert.equal(suggestCommand(true, '  '), DEFAULT_SUGGEST);
-  assert.equal(suggestCommand(true, 'Off'), null);
-  assert.equal(suggestCommand(true, ' codex exec '), 'codex exec');
+test('suggestions are on for the agents with a safe way to ask, and off means off', () => {
+  const got = (on, command) => ['claude', 'codex', 'open_code', 'cursor', 'pi', 'muse', 'grok', 'custom'].filter((k) => suggestsFor(k, on, command));
+  assert.deepEqual(got(undefined, undefined), ['claude', 'codex', 'open_code']);
+  assert.deepEqual(got(true, '  '), ['claude', 'codex', 'open_code']);
+  assert.deepEqual(got(false, 'codex exec'), []);
+  assert.deepEqual(got(true, 'Off'), []);
+  // A command of your own is used for every thread.
+  assert.deepEqual(got(undefined, 'codex exec'), ['claude', 'codex', 'open_code', 'cursor', 'pi', 'muse', 'grok', 'custom']);
+});
+
+test("a thread's own agent is asked where the thread runs; a command of yours runs here", () => {
+  const agent = { id: 'a9', kind: 'codex', session_id: 's9' };
+  assert.deepEqual(suggestAsk(agent, undefined), { agent: 'a9', kind: 'codex', session: 's9' });
+  assert.deepEqual(suggestAsk(agent, ' '), { agent: 'a9', kind: 'codex', session: 's9' });
+  assert.deepEqual(suggestAsk(agent, 'my-cli --ask'), {});
 });
 
 test('only a reply new to you gets suggestions, not an old thread opened to read', () => {
