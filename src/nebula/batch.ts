@@ -16,6 +16,7 @@ import type { Picked } from "./startModel";
 import type { Agent, AgentKind } from "./types";
 import type { NewTask } from "./newTask.ts";
 import { occupies } from "./launchOrder.ts";
+import { ideasOf } from "./ideaDispatch.ts";
 import { buildStartingPrompt } from "./startingPrompt.ts";
 export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPrompt.ts";
 
@@ -79,8 +80,9 @@ export interface BatchTask extends Omit<PlanTask, "needsChoice"> {
   /** Who it's started for (lineage.ts): a lead's START or RELEASE says the
    *  lead. Unset is you. */
   origin?: Origin;
-  /** The idea it was started from, until that says which thread it became (ideaList.ts's `becameThreads`). */
+  /** The ideas it was started from, until they say which thread they became (ideaList.ts's `becameThreads`). */
   ideaId?: string;
+  ideaIds?: string[];
 }
 
 export interface Batch {
@@ -105,7 +107,7 @@ export const LAUNCH_TIMEOUT_MS = 90_000;
  *  with nothing to book them, which stay on the list. */
 export function makeBatch(
   routed: RoutedPlan,
-  items: { id: string; context: string[] }[],
+  items: { id: string; context: string[]; ideaId?: string }[],
   cards: Cards,
   id = `b${Date.now().toString(36)}`,
 ): Batch {
@@ -124,6 +126,7 @@ export function makeBatch(
       // Plan ids are only unique within the plan.
       id: `${id}-${t.id}`,
       context: t.sourceItemIds.flatMap((i) => contextOf.get(i) ?? []),
+      ...(scheduled && ideasOf(t, items).length ? { ideaIds: ideasOf(t, items) } : {}),
       state: scheduled ? "pending" : "listed",
       lane,
     };
@@ -546,7 +549,7 @@ export function routableItems<T extends Pick<DispatchItem, "checked" | "batchId"
 /** Turn the plan handed off by the review (router.ts's `handOffPlan`) into a
  *  batch, which the runner then launches, and mark its items as dispatched.
  *  The items stay unchecked: they're done when the user says so. */
-export function dispatchPlan(routed: RoutedPlan, items: { id: string; context: string[] }[], cards: Cards): Batch {
+export function dispatchPlan(routed: RoutedPlan, items: { id: string; context: string[]; ideaId?: string }[], cards: Cards): Batch {
   const batch = makeBatch(routed, items, cards);
   write([...allBatches(), batch]);
   linkItems([...new Set(batch.tasks.flatMap((t) => t.sourceItemIds))], batch.id);
@@ -554,9 +557,8 @@ export function dispatchPlan(routed: RoutedPlan, items: { id: string; context: s
   return batch;
 }
 
-/** A task from the New task box as a batch of one, waiting for room on its machine. The
- *  runner launches it when there's room, the same as a dispatched task; it
- *  has no list items behind it. Its prompt is what was typed, as is. */
+/** A task from the New task box as a batch of one, launched when its machine has
+ *  room, as a dispatched one is. Its prompt is what was typed, as is. */
 // A counter, not just the clock: a lead's reply can queue several tasks in
 // the same millisecond, and their ids must still differ.
 let batchSeq = 0;

@@ -7,7 +7,7 @@ import type { MouseEvent } from "react";
 import type { N8nExecution, N8nWorkflow } from "../nebula/n8nTypes";
 import { editorUrl, failureLine, runLength, runLine, startWords, statusWord, toneOf, workflowUrl } from "../nebula/n8n";
 import { openOutside } from "../nebula/links";
-import { blockedNow, pendingRetry, pendingRun, shownOn, type PendingRun } from "../nebula/pendingRuns";
+import { blockedNow, newerUnderWay, pendingRetry, pendingRun, shownOn, type PendingRun } from "../nebula/pendingRuns";
 import { failureOf } from "../nebula/pipelineFailures";
 import { forgetLate, retryRun, runNow, switchOn, usePipelineActions } from "../nebula/pipelineActions";
 
@@ -161,14 +161,16 @@ function RunItem({
 /** Retry a failed run: on it in the opened list, and beside why the workflow is failing. */
 function RetryButton({ w, e, pending, asking, refused }: { w: N8nWorkflow; e: N8nExecution; pending: PendingRun[]; asking: string[]; refused: string | null }) {
   const retrying = asking.includes(`retry:${e.id}`) || !!pendingRetry(pending, e.id);
+  // A newer run may put it right by itself.
+  const newer = !retrying && newerUnderWay(w, e, pending, asking);
   return (
     <button
       className="btn btn-sm pipe-retry-btn"
       onClick={() => void retryRun(w.id, e.id)}
-      disabled={retrying || !!refused}
+      disabled={retrying || newer || !!refused}
       aria-busy={retrying}
       aria-label={`Retry ${w.name}`}
-      title={refused ?? "Run it again with the workflow as it is now in n8n"}
+      title={refused ?? (newer ? "A newer run is under way" : "Run it again with the workflow as it is now in n8n")}
     >
       {retrying ? "Retrying…" : "Retry"}
     </button>

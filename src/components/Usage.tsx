@@ -111,6 +111,9 @@ export function UsageView() {
               </button>
             ))}
           </div>
+          <button className="btn btn-sm" onClick={() => setState({ view: "metrics" })} title="How you use Observatory itself: what you do most, what you wait for, and errors">
+            Metrics
+          </button>
           <RefreshButton
             busy={reading}
             says="Reading…"
@@ -140,7 +143,7 @@ export function UsageView() {
                   ? "the local usage source could not be read."
                   : "no local history was found."}
             </p>
-          ) : <Tiles summary={summary} days={days} filtered={filtered ?? null} here={here} />}
+          ) : <Tiles summary={summary} days={days} filtered={filtered ?? null} />}
           {elsewhere && <p className="usage-elsewhere">What agents use on {elsewhere} isn&apos;t counted here.</p>}
           {summary.range.unpricedTokens > 0 && (
             <p className="usage-note">
@@ -155,8 +158,6 @@ export function UsageView() {
               setProject(null);
             }} />
           )}
-          <Budgets here={here} />
-
           <div className="usage-grid">
             <section className="usage-card" aria-labelledby="by-project">
               <header className="usage-card-head">
@@ -183,6 +184,8 @@ export function UsageView() {
               <DailyBars daily={summary.daily} />
             </section>
           </div>
+
+          <Budgets />
 
           <section className="usage-card" aria-labelledby="by-task">
             <header className="usage-card-head">
@@ -257,7 +260,7 @@ function SourceCoverage({ report, days, selected, onSelect }: {
 
 /** Budgets you'd like to stay under, and how close you are: set right
  *  where you look at spend. Saved with the desktop prefs. */
-function Budgets({ here }: { here: string | null }) {
+function Budgets() {
   const state = useAppState();
   const list = useMemo(
     () => budgets(state),
@@ -294,7 +297,7 @@ function Budgets({ here }: { here: string | null }) {
     <section className="usage-card budgets" aria-labelledby="budgets-title">
       <header className="usage-card-head">
         <h2 id="budgets-title">Budgets</h2>
-        <span className="usage-note">{here && `${here} · `}all agents · known costs only</span>
+        <span className="usage-note">all agents · known costs only</span>
       </header>
       <div className="budget-row">
         {field("dailyBudget", "Daily")}
@@ -321,25 +324,26 @@ function Budgets({ here }: { here: string | null }) {
   );
 }
 
-function Tiles({ summary, days, filtered, here }: { summary: UsageSummary; days: number; filtered: string | null; here: string | null }) {
+function Tiles({ summary, days, filtered }: { summary: UsageSummary; days: number; filtered: string | null }) {
   const b = summary.block;
-  const on = here ? `${here} · ` : "";
+  // Early in the day it reaches back past midnight, and can come to more than Today.
+  const since = b && new Date(b.start * 1000).toDateString() !== new Date(b.end * 1000).toDateString() ? new Date(b.start * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
   const where = filtered ? `, ${filtered}` : "";
   return (
     <div className="tiles">
       <div className="tile">
-        <span className="tile-label">{on}Today{where}</span>
+        <span className="tile-label">Today{where}</span>
         <span className="tile-value">{spend(summary.today)}</span>
         <span className="tile-note">{compact(summary.today.tokens)} tokens</span>
       </div>
       <div className="tile" title="This hour and the four before it">
-        <span className="tile-label">{on}Last 5 hours{filtered ? ", all projects" : ""}</span>
+        <span className="tile-label">Last 5 hours{filtered ? ", all projects" : ""}</span>
         <span className="tile-value">{b ? spend(b) : "$0"}</span>
-        <span className="tile-note">{compact(b?.tokens ?? 0)} tokens</span>
+        <span className="tile-note">{compact(b?.tokens ?? 0)} tokens{since && ` · since ${since} yesterday`}</span>
       </div>
       {days > 1 && (
         <div className="tile">
-          <span className="tile-label">{on}Last {days} days{where}</span>
+          <span className="tile-label">Last {days} days{where}</span>
           <span className="tile-value">{spend(summary.range)}</span>
           <span className="tile-note">{compact(summary.range.tokens)} tokens</span>
         </div>

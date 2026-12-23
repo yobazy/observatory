@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readCard } from '../src/nebula/replycard.ts';
-import { NO_ANSWER, firstQuestion, outgoing, outgoingLate, pickedWords, recommendedFor, standing, unanswered, unansweredLine, withPicks } from '../src/nebula/inboxAnswers.ts';
+import { readCard, suggested } from '../src/nebula/replycard.ts';
+import { NO_ANSWER, draftStale, firstQuestion, outgoing, outgoingLate, pickedWords, recommendedFor, standing, unanswered, unansweredLine, unmarked, withDraft, withPicks } from '../src/nebula/inboxAnswers.ts';
 
 const card = readCard(`**Retries back off now.**
 
@@ -72,4 +72,28 @@ test('an answer whose thread went on says which question it answers', () => {
   assert.equal(late(picked), 'You asked earlier: "Commit and push this?" My answer: A, commit & push\n\nand also log it');
   assert.equal(late({ draft: '2 b, too soon' }), 'You asked earlier: "Also cap retries at 30s?" My answer: B, no\n\ntoo soon');
   assert.equal(late({ draft: 'hold both' }), 'You asked earlier: "Commit and push this?" My answer: hold both');
+});
+
+test("words written for one question don't answer the next one", () => {
+  const next = readCard('**Deleted the staging table.**\n\n**Needs you**\n1. Drop it in production too? A drop it (recommended) · B keep it');
+  const typed = withDraft(withDraft(NO_ANSWER, card, 2, 'no'), card, 2, 'no, leave it');
+  assert.equal(draftStale(card, 2, typed), false);
+  assert.deepEqual(standing(card, 2, typed, { n: 2, card }), []);
+  assert.equal(draftStale(next, 7, typed), true);
+  assert.equal(standing(card, 2, typed, { n: 7, card: next }), 'words');
+  // Typing on as it changed doesn't make them for the new one; saying so does.
+  const more = withDraft(typed, next, 7, 'no, leave it alone');
+  assert.equal(draftStale(next, 7, more), true);
+  assert.equal(more.wrote.question, 'Commit and push this?');
+  assert.equal(draftStale(next, 7, withDraft(more, next, 7, more.draft, true)), false);
+  // Cleared, the box starts over.
+  assert.equal(draftStale(next, 7, withDraft(withDraft(more, next, 7, ''), next, 7, 'keep it')), false);
+});
+
+test('a card says "recommended" once, and still recommends it', () => {
+  const marked = readCard('**Needs you**\n1. Drop it?\n   A. Drop it (recommended)\n   B. **Keep it**\n2. When? A today · B Monday, my pick');
+  const plain = unmarked(marked);
+  assert.deepEqual(plain.asks.map((q) => q.options.map((o) => o.label)), [['Drop it', '**Keep it**'], ['today', 'Monday']]);
+  assert.deepEqual(suggested(plain), suggested(marked));
+  assert.deepEqual(suggested(plain), { 1: 'A', 2: 'B' });
 });

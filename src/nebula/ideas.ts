@@ -34,11 +34,19 @@ export function useIdeas(): Idea[] {
 
 const newId = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+/** Ideas added and saved. Any that couldn't be are taken back out: what was
+ *  written stays in its box, and saving that again would add it twice. */
+async function saveNew(made: Idea[]): Promise<boolean> {
+  if (await save((all) => [...made, ...all])) return true;
+  setState((s) => ({ prefs: { ...s.prefs, ideas: (s.prefs.ideas ?? []).filter((i) => !made.some((m) => m.id === i.id)) } }));
+  return false;
+}
+
 /** Write an idea down; it goes first in its project. */
 export async function addIdea(text: string, project: string | null, source: Idea["source"], more: Partial<Idea> = {}) {
   const idea: Idea = { id: newId(), text: text.trim(), project: listedRepo(getState(), project), createdAt: Date.now(), source, ...more };
   if (!idea.text) return null;
-  return (await save((all) => [idea, ...all])) ? idea : null;
+  return (await saveNew([idea])) ? idea : null;
 }
 
 /** Write several down in one save (a park, park.ts); they go first, in order. */
@@ -46,7 +54,7 @@ export async function addIdeas(list: Omit<Idea, "id" | "createdAt">[]): Promise<
   const now = Date.now();
   const made = list.map((i): Idea => ({ ...i, id: newId(), createdAt: now, text: i.text.trim() || "Untitled", project: listedRepo(getState(), i.project) }));
   if (!made.length) return [];
-  return (await save((all) => [...made, ...all])) ? made : null;
+  return (await saveNew(made)) ? made : null;
 }
 
 export function updateIdea(id: string, patch: Partial<Idea>) {

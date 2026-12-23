@@ -5,14 +5,15 @@ import { flash, useAppState } from "../nebula/store";
 import { enqueue } from "../nebula/queue";
 import { keepPutAway, type Waiting } from "../nebula/decisions";
 import { answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
-import { backLines, dropStale, outgoing, outgoingLate, recommendedFor, staleIn, unanswered, unansweredLine, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { backLines, draftStale, dropStale, outgoing, outgoingLate, recommendedFor, staleIn, unanswered, unansweredLine, unmarked, withDraft, withPicks, type Answer } from "../nebula/inboxAnswers";
 import { withPreselect } from "../nebula/confirmPick";
 import type { Agent } from "../nebula/types";
 import { CardReply, Md, Where, toHtml } from "./reader";
 import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
+import { SETTLE_MS } from "../nebula/decisionStep";
 import { useGrow } from "./useGrow";
-import { ItemHead, openThread, type Keys } from "./InboxHead";
+import { ItemHead, openByKey, openThread, type Keys } from "./InboxHead";
 import { answered } from "./InboxMoving";
 import "./inboxItem.css";
 
@@ -64,7 +65,7 @@ export function InboxItem({
   answer: Answer;
   onAnswer: (f: (a: Answer) => Answer) => void;
   /** Whether it can still go, by the thread read fresh (standing, inboxAnswers.ts). */
-  checkFresh: (a: Answer) => Promise<number[] | "moved">;
+  checkFresh: (a: Answer) => Promise<number[] | "moved" | "words">;
   /** Those picks didn't go: drop them, and show the card as it is now. */
   onHeldBack: (stale: number[]) => void;
   /** Its thread went on first, so it didn't go: the card stays, saying so. */
@@ -85,18 +86,22 @@ export function InboxItem({
   // and their decisions are marked to pick again.
   const stale = staleIn(card, waiting.n, answer);
   const recommended = useMemo(() => suggested(card), [card]);
+  const plain = useMemo(() => unmarked(card), [card]);
   // With "Preselect the recommended option" on, the reply's pick is picked
   // on each decision you haven't touched.
   const preselect = useAppState().prefs.preselectRecommended === true;
   const picks = withPreselect(stale.length ? dropStale(answer, stale).picks : answer.picks, recommended, preselect);
   const changed = [...new Set([...answer.changed, ...stale])];
   const [flashKey, setFlashKey] = useState(0);
-  const setDraft = (draft: string) => onAnswer((a) => ({ ...a, draft }));
+  const setDraft = (draft: string) => onAnswer((a) => withDraft(a, card, waiting.n, draft));
+  // Words begun on a card that isn't the one up now: kept, but no answer to
+  // this one until you say so.
+  const oldWords = draftStale(card, waiting.n, answer);
   const setPicks = (picks: Record<number, string>) => onAnswer((a) => withPicks(a, card, waiting.n, picks));
   const setBack = (f: (b: Answer["back"]) => Answer["back"]) => onAnswer((a) => ({ ...a, back: f(a.back) }));
   const [away, setAway] = useState<Set<number>>(new Set());
   const earlier = waiting.earlier.filter((d) => !away.has(d.entry));
-  const typed = typedAnswers(card, draft);
+  const typed = oldWords ? { picks: {}, rest: draft } : typedAnswers(card, draft);
   const shown = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l)) };
   const backSaid = backLines(earlier, answer);
   // Answers to earlier replies keep a paragraph of their own, as in the Read view.
@@ -117,16 +122,30 @@ export function InboxItem({
     const which = stale.length === 1 ? `Decision ${stale[0]}` : `Decisions ${stale.join(", ")}`;
     flash(`${which} changed before your answer went. Here's the new version: pick again.`, 6000);
   };
+  // Said once that the words are an earlier question's: sent again, a
+  // moment later, they're meant for this one.
+  const told = useRef<{ at: number; on: number | "next" | null }>({ at: 0, on: null });
+  const askFirst = (says: string, on: number | "next") => {
+    told.current = { at: Date.now(), on };
+    flash(says, 6000);
+  };
   const send = async () => {
     if (stale.length) return holdBack(stale);
-    if (!text || leaving || !claim()) return;
+    if (!text || leaving || Date.now() - told.current.at < SETTLE_MS) return;
+    if (oldWords && told.current.on !== waiting.n && told.current.on !== "next") return askFirst("You wrote this for an earlier question. Send again to answer this one with it.", waiting.n);
+    if (!claim()) return;
+    const mine = oldWords ? withDraft({ ...answer, picks }, card, waiting.n, draft, true) : { ...answer, picks };
     try {
-      const changedNow = await checkFresh({ ...answer, picks });
+      const changedNow = await checkFresh(mine);
       if (changedNow === "moved") {
         if (!keys.held) {
           onMovedOn();
           return flash(`${agent.name} moved on before your answer went. Send again to send it with its question.`, 6000);
         }
+      } else if (changedNow === "words") {
+        onHeldBack([]);
+        setFlashKey((k) => k + 1);
+        return askFirst("The question changed before your answer went. Read the new one, then send again.", "next");
       } else if (changedNow.length) return holdBack(changedNow);
       const how = await enqueue(agent, keys.held ? outgoingLate(card, earlier, { ...answer, picks }) : text, { stay: true });
       flash(how === "queued" ? `Queued for ${agent.name}` : `Sent to ${agent.name}`);
@@ -141,7 +160,7 @@ export function InboxItem({
   const pick = (n: number, letter: string) => {
     const fromBox = Object.keys(typed.picks).length > 0;
     const base = fromBox ? { ...typed.picks, ...picks } : picks;
-    onAnswer((a) => withPicks({ ...a, draft: fromBox ? typed.rest : a.draft }, card, waiting.n, { ...base, [n]: base[n] === letter ? "" : letter }));
+    onAnswer((a) => withPicks(fromBox ? withDraft(a, card, waiting.n, typed.rest) : a, card, waiting.n, { ...base, [n]: base[n] === letter ? "" : letter }));
   };
   // A number, then a letter, picks that option: "2" "b". With one question
   // the letter alone does.
@@ -183,7 +202,7 @@ export function InboxItem({
       if (chorded) return true;
       if (k === "r" && Object.keys(recommended).length) setPicks(recommended);
       else if (k === "e") box.current?.focus();
-      else if (k === "o") openThread(agent);
+      else if (k === "o") openByKey(agent);
       else if (k === "l") keys.onLater();
       else return false;
       return true;
@@ -204,7 +223,7 @@ export function InboxItem({
       {keys.held && <HeldNote agent={agent} kept="What you picked and wrote is kept, and goes with its question if you send it." />}
       {asked && <Asked text={asked} />}
       <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
-        <CardReply card={card} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
+        <CardReply card={plain} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
       </Where.Provider>
       {earlier.length > 0 && (
         <EarlierDecisions
@@ -236,7 +255,12 @@ export function InboxItem({
         </p>
       )}
       <div className="inbox-compose">
-        {left.length > 0 && (
+        {oldWords && (
+          <p className="inbox-left is-old" role="status">
+            {answer.wrote?.question ? `You wrote this for an earlier question: “${answer.wrote.question}”` : "You wrote this for an earlier reply"}
+          </p>
+        )}
+        {!oldWords && left.length > 0 && (
           <p className="inbox-left" role="status">
             {unansweredLine(left)}
           </p>
@@ -302,7 +326,7 @@ export function PromptItem({
         choice?.click();
         return !!choice;
       }
-      if (e.key === "o") openThread(agent);
+      if (e.key === "o") openByKey(agent);
       else if (e.key === "e") self.current?.querySelector<HTMLInputElement>(".qa-reply input")?.focus();
       else if (e.key === "l") keys.onLater();
       else return false;

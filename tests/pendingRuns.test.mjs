@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { failingFirst, inOrder } from '../src/nebula/pipelineFailures.ts';
-import { blockedNow, GIVE_UP_MS, matchRun, settle, shownOn, THROW_HOLD_MS } from '../src/nebula/pendingRuns.ts';
+import { blockedNow, GIVE_UP_MS, matchRun, newerUnderWay, settle, shownOn, THROW_HOLD_MS } from '../src/nebula/pendingRuns.ts';
 
 // A retry or Run now started from the app (S147), followed through reads of
 // n8n until its run finishes, or given up on after a minute; and a switch's
@@ -88,4 +88,15 @@ test('a read leaves the rows where they were, and a new workflow goes last', () 
   const order = failingFirst([wf('A', [ok]), wf('B', [bad])]);
   assert.deepEqual(order, ['B', 'A']);
   assert.deepEqual(inOrder([wf('N', [bad]), wf('A', [bad]), wf('B', [ok])], order).map((w) => w.id), ['B', 'A', 'N']);
+});
+
+test("a failed run can't be retried while a newer one is under way", () => {
+  const busy = wf('A', [run('e42', 'running', CLICK), failedBefore, run('e40', 'running', CLICK - 900 * S)]);
+  assert.equal(newerUnderWay(busy, failedBefore, [], []), true);
+  const idle = wf('A', [run('e42', 'success', CLICK), failedBefore, run('e40', 'running', CLICK - 900 * S)]);
+  // An older one hanging doesn't count, nor another workflow's.
+  assert.equal(newerUnderWay(idle, failedBefore, [{ ...RETRY, workflowId: 'B' }], ['run:B']), false);
+  // Asked for here, before n8n lists it.
+  assert.equal(newerUnderWay(idle, failedBefore, [], ['run:A']), true);
+  assert.equal(newerUnderWay(idle, failedBefore, [{ workflowId: 'A', kind: 'run', of: null, executionId: null, at: CLICK }], []), true);
 });

@@ -1,6 +1,6 @@
 // The Matrix's lists (S86): Do next, the scored open ideas by score, and
-// under it the unscored ones with Suggest scores; In motion goes above and
-// Landed below (MatrixMotion.tsx, S112). The row with the cursor
+// under it what's in motion, the unscored ones with Suggest scores, and
+// Landed (MatrixMotion.tsx, S112). The row with the cursor
 // (↑/↓, or a dot clicked) opens to its four fields as chip pickers; the
 // others show them in one short line.
 import { setState } from "../nebula/store";
@@ -41,17 +41,16 @@ export function DoNext({
   rows,
   unscored,
   focus,
-  before,
+  moving,
   after,
   ...shared
-}: Shared & { rows: Row[]; unscored: Row[]; focus: string | undefined; before?: ReactNode; after?: ReactNode }) {
+}: Shared & { rows: Row[]; unscored: Row[]; focus: string | undefined; moving?: ReactNode; after?: ReactNode }) {
   const suggesting = useSuggesting();
   // How much is moving on a project already: on its first idea, not all of them.
   const firsts = new Set([...rows, ...unscored].filter((r, n, all) => all.findIndex((o) => o.idea.project === r.idea.project) === n));
   const suggested = rows.filter((r) => r.score?.suggested).map((r) => r.idea.id);
   return (
     <div className="mx-lists">
-      {before}
       <section className="mx-list" aria-labelledby="mx-next">
         <header className="mx-list-head">
           <h2 id="mx-next">Do next</h2>
@@ -81,6 +80,7 @@ export function DoNext({
           />
         )}
       </section>
+      {moving}
       {unscored.length > 0 && (
         <section className="mx-list is-unscored" aria-labelledby="mx-unscored">
           <header className="mx-list-head">

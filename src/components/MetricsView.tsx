@@ -139,7 +139,10 @@ export function MetricsView() {
         <div className={`usage-body${counting ? " is-counting" : ""}`} aria-busy={counting}>
           {error && (
             <p className="usage-empty" role="alert">
-              Couldn&apos;t refresh: {error.replace(/\.$/, "")}. Showing the last count. {check}
+              Couldn&apos;t refresh: {error.replace(/\.$/, "")}. Showing the last count. {check}{" "}
+              <button className="link-btn" onClick={again}>
+                Try again
+              </button>
             </p>
           )}
           {!metricsOn(prefs) && <p className="usage-note">Off on this machine (Settings › Privacy), so nothing new is counted here.</p>}

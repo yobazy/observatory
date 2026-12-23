@@ -147,6 +147,33 @@ export class TypingGuard {
   }
 }
 
+/** A key took you off the page, to a thread and its terminal: what's typed on
+ *  without a pause was still for the page ("ok 1" on a permission: `o` opens
+ *  it, and the 1 would answer it there), so it goes nowhere. A click, or a
+ *  pause, and the keys are the thread's; ⌘ shortcuts always work. `onLost` is
+ *  called once, when there were any. */
+export function dropTypedOn(on: EventTarget, onLost: () => void, now: () => number = Date.now) {
+  const guard = new TypingGuard();
+  guard.lost(now());
+  let said = false;
+  const off = () => {
+    on.removeEventListener("keydown", onKey, true);
+    on.removeEventListener("pointerdown", off, true);
+  };
+  const onKey = (ev: Event) => {
+    const e = ev as KeyboardEvent;
+    if (e.metaKey) return;
+    if (!guard.takes(now())) return off();
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (said || e.repeat || ([...e.key].length !== 1 && e.key !== "Enter")) return;
+    said = true;
+    onLost();
+  };
+  on.addEventListener("keydown", onKey, true);
+  on.addEventListener("pointerdown", off, true);
+}
+
 /** The list with the card you're typing in back at its place `at`, when it
  *  left by itself. A newer card of its thread's takes over instead, so the
  *  words go on in that one's box. */

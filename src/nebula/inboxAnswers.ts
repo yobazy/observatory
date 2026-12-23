@@ -2,8 +2,9 @@
 // apart from the cards so it survives moving between them, and what each
 // would send. The queue beside the card reads it too.
 
-import { answerText, suggested, typedAnswers, type Ask, type Card } from "./replycard.ts";
-import { seenOf, stalePicks, type Seen } from "./askVersions.ts";
+import { ENDS_MARKED, MARKED, answerText, suggested, typedAnswers, type Ask, type Card } from "./replycard.ts";
+import { optionText } from "./askOptions.ts";
+import { askHash, seenOf, stalePicks, type Seen } from "./askVersions.ts";
 
 /** Your answer to one card so far. */
 export interface Answer {
@@ -11,6 +12,8 @@ export interface Answer {
   picks: Record<number, string>;
   /** The reply box. */
   draft: string;
+  /** The card those words were begun on, and the first thing it asked. */
+  wrote?: { on: string; question: string };
   /** Taps on decisions earlier replies left open, by reply then decision. */
   back: Record<number, Record<number, string>>;
   /** Which version of each decision a pick was made on. */
@@ -32,6 +35,22 @@ export function withPicks(a: Answer, card: Card, entry: number, picks: Record<nu
   }
   return { ...a, picks, seen, changed: a.changed.filter((n) => !picks[n]) };
 }
+
+/** Which version of its card a thread shows: the reply, and all it asks. */
+const versionOf = (card: Card | null, entry: number) => [entry, ...(card?.asks ?? []).map(askHash)].join(":");
+
+/** The answer with `draft` in its box. The words keep the card they were begun
+ *  on, however much they change, until the box is empty or `meant` says
+ *  they're for reply `entry`'s card. */
+export function withDraft(a: Answer, card: Card | null, entry: number, draft: string, meant = false): Answer {
+  if (!draft.trim()) return { ...a, draft, wrote: undefined };
+  if (a.draft.trim() && !meant) return { ...a, draft };
+  return { ...a, draft, wrote: { on: versionOf(card, entry), question: firstQuestion(card)?.text ?? "" } };
+}
+
+/** The words in the box were written for a card that isn't the one up now:
+ *  "no, leave it" mustn't answer whatever its thread asks next. */
+export const draftStale = (card: Card | null, entry: number, a: Answer): boolean => !!a.draft.trim() && !!a.wrote && a.wrote.on !== versionOf(card, entry);
 
 /** Picks made on a version of the card that isn't the one up now. */
 export const staleIn = (card: Card | null, entry: number, a: Answer): number[] => stalePicks(a.picks, a.seen, entry, card);
@@ -68,12 +87,16 @@ export function outgoing(earlier: Earlier[], a: Answer): string {
 
 /** Whether an answer can still go, by what its thread asks `now` (undefined
  *  when it can't be read, null when it asks nothing): the decisions that
- *  changed under a pick, none when it's as it was, or "moved" when the
- *  thread went on and a bare "1 A" would answer nothing. */
-export function standing(card: Card | null, entry: number, a: Answer, now: { n: number; card: Card } | null | undefined): number[] | "moved" {
+ *  changed under a pick, none when it's as it was, "words" when what you
+ *  typed was for another card, or "moved" when the thread went on and a bare
+ *  "1 A" would answer nothing. */
+export function standing(card: Card | null, entry: number, a: Answer, now: { n: number; card: Card } | null | undefined): number[] | "moved" | "words" {
   // Can't read it: what's on screen is the best there is.
   if (now === undefined) return staleIn(card, entry, a);
-  if (now) return stalePicks(a.picks, a.seen, now.n, now.card);
+  if (now) {
+    const stale = stalePicks(a.picks, a.seen, now.n, now.card);
+    return !stale.length && draftStale(now.card, now.n, a) ? "words" : stale;
+  }
   const picked = Object.values(a.picks).some((l) => l.trim()) || Object.keys(typedAnswers(card, a.draft).picks).length > 0;
   return picked ? "moved" : [];
 }
@@ -116,6 +139,19 @@ export function unanswered(card: Card | null, earlier: Earlier[], a: Answer): nu
 export function unansweredLine(ns: number[]): string {
   if (ns.length === 1) return `Decision ${ns[0]} is unanswered`;
   return `Decisions ${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]} are unanswered`;
+}
+
+/** The card as Decisions shows it: "(recommended)" comes off the option's
+ *  words, which say it beside them, and the option stays the one recommended. */
+export function unmarked(card: Card): Card {
+  const clean = (s: string) => s.replace(MARKED, "").replace(ENDS_MARKED, "").replace(/\s{2,}/g, " ").trim();
+  const asks = card.asks.map((q) => {
+    const marked = q.options.find((o) => MARKED.test(optionText(o)) || ENDS_MARKED.test(optionText(o)));
+    if (!marked || suggested(card)[q.n] !== marked.letter) return q;
+    // The one in bold is a card's pick too (`suggested`).
+    return { ...q, options: q.options.map((o) => (o === marked ? { ...o, label: clean(o.label) || o.label, detail: o.detail && (clean(o.detail) || undefined), bold: true } : { ...o, bold: false })) };
+  });
+  return { ...card, asks };
 }
 
 /** The card's own recommendation, as taps, when you haven't started on it:

@@ -155,10 +155,10 @@ export default function App() {
   // left over on a lead's desk.
   useNewTaskAsked(openLaunch);
   // Dispatch, the day's to-do list; `text` is a list to paste in to begin with.
-  const [dispatch, setDispatch] = useState<{ text: string } | null>(null);
-  const openDispatch = useCallback((text = "") => {
+  const [dispatch, setDispatch] = useState<{ text: string; ideas?: Idea[] } | null>(null);
+  const openDispatch = useCallback((text = "", ideas?: Idea[]) => {
     setLaunch(null);
-    setDispatch({ text });
+    setDispatch({ text, ideas });
   }, []);
   // Home is picked from the palette, and can be any folder, a project's or
   // not. Picked, it's Home at once, and its page in Settings opens.
@@ -194,7 +194,7 @@ export default function App() {
     setLaunchKey((k) => k + 1);
     setLaunch({ worktree: null, pickProject: true, idea });
   }, []);
-  const dispatchIdeas = (ideas: Idea[]) => openDispatch(ideas.map((i) => i.text.replace(/\n+/g, " ")).join("\n"));
+  const dispatchIdeas = (ideas: Idea[]) => openDispatch("", ideas);
   const saveIdea = useCallback((text: string, projectId: string | null) => {
     const repo = projectId ? getState().projects[projectId]?.repo_path ?? null : null;
     void addIdea(text, repo, { kind: "capture" }).then((made) => {
@@ -578,7 +578,7 @@ export default function App() {
       )}
       <ParkConfirm />
       <LeadDialogHost />
-      {dispatch && <DispatchDialog initialText={dispatch.text} onClose={() => setDispatch(null)} />}
+      {dispatch && <DispatchDialog initialText={dispatch.text} ideas={dispatch.ideas} onClose={() => setDispatch(null)} />}
       <AddProjectHost />
       {palette !== null && <Palette key={palette} initial={palette} ctx={paletteCtx} onClose={() => setPalette(null)} />}
       {quickOpen === "files" && <QuickOpen onClose={() => setQuickOpen(null)} />}

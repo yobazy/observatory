@@ -19,6 +19,9 @@ export interface DispatchItem extends ParsedItem {
   /** The batch it was dispatched in (batch.ts), once it has been. Checking
    *  it off stays the user's call. */
   batchId?: string;
+  /** The idea it came from (ideaDispatch.ts), and the project that's under. */
+  ideaId?: string;
+  project?: string | null;
 }
 
 const KEY = "observatory.dispatch";
@@ -101,15 +104,18 @@ export function useDispatchItems(): DispatchItem[] {
   return useSyncExternalStore(subscribe, dispatchItems);
 }
 
-/** Add a pasted list's items after those already there. Returns how many were added. */
-export function pasteList(text: string): number {
+/** Add a pasted list's items after those already there, each with what
+ *  `from` says of it. Returns how many were added. */
+export function pasteList(text: string, from: (items: ParsedItem[]) => Pick<DispatchItem, "ideaId" | "project">[] = () => []): number {
   const parsed = parseList(text);
   if (!parsed.length) return 0;
   const at = Date.now();
   const stamp = at.toString(36);
+  const of = from(parsed);
   const added = parsed.map((p, i) => ({
     id: `${stamp}-${i}-${Math.random().toString(36).slice(2, 7)}`,
     ...p,
+    ...of[i],
     checked: false,
     at,
   }));

@@ -417,7 +417,7 @@ export function LaunchDialog({
   if (!project) return null;
 
   return (
-    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && dismiss()}>
+    <Scrim returnFocus={!!initial?.ideaId} onMouseDown={(e) => e.target === e.currentTarget && !busy && dismiss()}>
       <form
         className="dialog launch-dialog"
         role="dialog"

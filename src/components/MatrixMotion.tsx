@@ -1,4 +1,4 @@
-// The Matrix's work in motion (S112): In motion, above Do next, is what's
+// The Matrix's work in motion (S112): In motion, under Do next, is what's
 // already moving: started ideas whose threads are live, and live threads
 // that didn't come from an idea, what needs you first. Each row shows the
 // thread's state with the app's marks; clicking its words opens the thread,

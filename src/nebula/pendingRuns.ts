@@ -3,6 +3,7 @@
 // "Running…" until then, and gives up after a minute ("Started, still
 // running"). And a workflow's On/Off while the switch is being thrown.
 // Pure, so its tests run under Node; pipelineActions.ts keeps the state.
+import { toneOf } from "./n8n.ts";
 import type { N8nExecution, N8nSnapshot, N8nWorkflow } from "./n8nTypes.ts";
 
 export interface PendingRun {
@@ -80,6 +81,16 @@ export function settle(pending: PendingRun[], snapshot: N8nSnapshot | null | und
  *  retry of it). */
 export const pendingRun = (pending: PendingRun[], workflowId: string) => pending.find((p) => p.workflowId === workflowId && p.kind === "run");
 export const pendingRetry = (pending: PendingRun[], executionId: string) => pending.find((p) => p.kind === "retry" && p.of === executionId);
+/** Whether the workflow is running again since run `e`: a run listed above it,
+ *  or one just asked for here. */
+export function newerUnderWay(w: N8nWorkflow, e: N8nExecution, pending: PendingRun[], asking: string[]): boolean {
+  const above = w.executions.slice(0, Math.max(0, w.executions.findIndex((x) => x.id === e.id)));
+  return (
+    above.some((x) => toneOf(x.status) === "busy") ||
+    pending.some((p) => p.workflowId === w.id) ||
+    asking.some((a) => a === `run:${w.id}` || w.executions.some((x) => a === `retry:${x.id}`))
+  );
+}
 /** Any retry of a workflow's runs under way (the Inbox's row). */
 export const retrying = (pending: PendingRun[], workflowId: string) => pending.some((p) => p.kind === "retry" && p.workflowId === workflowId);
 

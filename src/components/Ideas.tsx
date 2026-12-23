@@ -226,10 +226,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
           <span>{picked.length} selected</span>
           <button
             className="btn btn-sm btn-primary"
-            onClick={() => {
-              onDispatch(picked);
-              setSelected(new Set());
-            }}
+            onClick={() => onDispatch(picked)}
             title="Send them to Dispatch as a list: it suggests a project for each and starts the agents a few at a time"
           >
             Dispatch them

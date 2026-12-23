@@ -10,6 +10,7 @@ const NAMES: Record<string, string> = {
   "terminal.open": "Opened a thread's terminal",
   "reply.send": "Sent a reply",
   "project.add": "Added a project",
+  "board.sort": "Sorted the board",
   "worktree.new": "Made a worktree",
   "terminal.new": "Opened a new terminal",
   "card.send": "Answered from a card",
@@ -62,7 +63,7 @@ const NAMES: Record<string, string> = {
 };
 
 /** An event, screen or step in plain words; the token spaced out when it
- *  has none here ("board.sort" → "Board sort"). */
+ *  has none here ("panel.move" → "Panel move"). */
 export function nameOf(token: string): string {
   const own = Object.hasOwn(NAMES, token) ? NAMES[token] : words(token);
   return own.charAt(0).toUpperCase() + own.slice(1);

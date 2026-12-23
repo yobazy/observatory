@@ -6,7 +6,7 @@ import { askingNow, recheck, useWaiting, type Waiting } from "../nebula/decision
 import { suggested, type Card } from "../nebula/replycard";
 import { useOverlayKeys } from "./Overlay";
 import { InboxItem, PromptItem } from "./InboxItem";
-import { NO_ANSWER, dropStale, outgoing, recommendedFor, staleIn, standing, unanswered, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { NO_ANSWER, draftStale, dropStale, outgoing, recommendedFor, staleIn, standing, unanswered, withPicks, type Answer } from "../nebula/inboxAnswers";
 import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
@@ -128,14 +128,15 @@ export function InboxView() {
   // off with Later: that's what Later is for.
   const started = list.flatMap((w) => {
     if (keyOf(w) === heldKey || leaving.some((l) => keyOf(l.w) === keyOf(w)) || inFlight.current.has(keyOf(w))) return [];
-    // Not one with a pick made on a version of its card that's gone.
-    if (w.prompt || staleIn(w.card, w.n, answerOf(w)).length || !outgoing(w.earlier, answerOf(w))) return [];
+    // Not one with a pick made, or words written, for a version of its card that's gone.
+    if (w.prompt || staleIn(w.card, w.n, answerOf(w)).length || draftStale(w.card, w.n, answerOf(w)) || !outgoing(w.earlier, answerOf(w))) return [];
     // As its card shows it, what's picked for you too.
     const a = w.card ? { ...answerOf(w), picks: withPreselect(answerOf(w).picks, suggested(w.card), state.prefs.preselectRecommended === true) } : answerOf(w);
     return [{ w, a, text: outgoing(w.earlier, a), left: unanswered(w.card, w.earlier, a).length > 0 }];
   });
   // Nor one with a decision still unanswered: that goes only from its card.
   const ready = started.filter((r) => !r.left);
+  const oldWords = list.filter((w) => !w.prompt && draftStale(w.card, w.n, answerOf(w)));
   // The ones whose reply recommends something you haven't started on.
   const recommendable = list.filter(
     (w) => !w.prompt && w.card && keyOf(w) !== heldKey && !leaving.some((l) => keyOf(l.w) === keyOf(w)) && Object.keys(recommendedFor(w.card, answerOf(w))).length,
@@ -169,6 +170,7 @@ export function InboxView() {
     const go = ready.filter(({ w }) => claim(keyOf(w)));
     if (!go.length) {
       if (started.length) flash(started.length === 1 ? `${started[0].w.agent.name} still has a decision unanswered` : `${started.length} cards still have a decision unanswered`);
+      else if (oldWords.length) flash(`What you wrote for ${oldWords[0].agent.name} was for an earlier question. Send it from its card.`, 6000);
       return;
     }
     setSendingAll(true);
@@ -180,8 +182,8 @@ export function InboxView() {
               movedOn(w);
               return "moved" as const;
             }
-            if (stale.length) {
-              heldBack(w, stale);
+            if (stale === "words" || stale.length) {
+              heldBack(w, stale === "words" ? [] : stale);
               return "held" as const;
             }
             return enqueue(w.agent, text, { stay: true }).then(
@@ -203,7 +205,7 @@ export function InboxView() {
     const moved = got.filter((k) => k === "moved").length;
     const failed = go.length - ok.length - held - moved;
     const left = `${failed === 1 ? "its answer is" : "their answers are"} still here`;
-    const changed = held ? `. ${held === 1 ? "1 card" : `${held} cards`} changed before ${held === 1 ? "its answer" : "their answers"} went: pick again there` : "";
+    const changed = held ? `. ${held === 1 ? "1 card" : `${held} cards`} changed before ${held === 1 ? "its answer" : "their answers"} went: look again there` : "";
     const went = moved ? `. ${moved === 1 ? "1 thread" : `${moved} threads`} had moved on, so ${moved === 1 ? "its answer" : "their answers"} didn't go` : "";
     flash(
       !ok.length && !held && !moved

@@ -10,6 +10,8 @@ import {
 } from "../nebula/dispatch";
 import { isDispatched, routableItems, useBatches } from "../nebula/batch";
 import { batchSummary, dispatchedLine } from "../nebula/board";
+import { alreadyStarted, fromIdeas, ideaLines, notListed } from "../nebula/ideaDispatch";
+import type { Idea } from "../nebula/ideaList";
 import { useWaits } from "../nebula/launchRoom";
 import { setState, useAppState } from "../nebula/store";
 import { RouteReview } from "./RouteReview";
@@ -49,15 +51,19 @@ function DispatchedSummary({ onBoard }: { onBoard: () => void }) {
 
 /** The day's to-do list: paste it in, check items off as they're done, and
  *  route what's left to projects (RouteReview). */
-export function DispatchDialog({ initialText = "", onClose }: { initialText?: string; onClose: () => void }) {
+export function DispatchDialog({ initialText = "", ideas, onClose }: { initialText?: string; /** Ideas sent here: a line each, marked started once they're dispatched. */ ideas?: Idea[]; onClose: () => void }) {
   const items = useDispatchItems();
   const batches = useBatches();
-  const [text, setText] = useState(initialText);
+  const [sent] = useState(() => notListed(ideas ?? [], routableItems(items, batches)));
+  const [text, setText] = useState(() => initialText || ideaLines(sent));
   const pending = useMemo(() => parseList(text).length, [text]);
   const done = items.filter((i) => i.checked).length;
   // Items out in a batch still on the board aren't routed again: that
   // could launch them twice. Dismissing the batch frees the unchecked ones.
-  const routable = useMemo(() => routableItems(items, batches), [items, batches]);
+  // Nor is one whose idea was started another way meanwhile.
+  const saved = useAppState().prefs.ideas;
+  const started = useMemo(() => alreadyStarted(items, saved ?? []), [items, saved]);
+  const routable = useMemo(() => routableItems(items, batches).filter((i) => !started.has(i.id)), [items, batches, started]);
   const open = routable.length;
   const openBoard = () => {
     setState({ view: "dispatch" });
@@ -78,7 +84,7 @@ export function DispatchDialog({ initialText = "", onClose }: { initialText?: st
   }, [onClose]);
 
   function add() {
-    if (pasteList(text)) setText("");
+    if (pasteList(text, (items) => fromIdeas(items, sent))) setText("");
   }
 
   if (routing) {
@@ -129,6 +135,11 @@ export function DispatchDialog({ initialText = "", onClose }: { initialText?: st
                   {!i.checked && isDispatched(i, batches) && (
                     <span className="dispatch-tag" title="Out in a batch on the board; it won't be routed again until that batch is dismissed">
                       Dispatched
+                    </span>
+                  )}
+                  {!i.checked && !isDispatched(i, batches) && started.has(i.id) && (
+                    <span className="dispatch-tag" title="Its idea was started or marked done since. Reopen it in Ideas to route it again">
+                      Started
                     </span>
                   )}
                 </label>

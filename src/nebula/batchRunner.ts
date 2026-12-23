@@ -17,7 +17,7 @@ import { enqueue, isIdle } from "./queue";
 import { askLineNow } from "./leadRunner";
 import { cancellingStart, mayLaunch } from "./leadStarts";
 import { becameThreads } from "./ideaList";
-import { markStarted } from "./ideas";
+import { markStarted, setDone } from "./ideas";
 import { loadPrefs, type DesktopPrefs } from "./theme";
 import { flash, getState, subscribe } from "./store";
 import { decideSummary } from "./board";
@@ -169,10 +169,10 @@ function summarize(now: number) {
 /** Ideas sent to Dispatch say which thread they became. Read off the board each
  *  pass, so a launch found again after a quit counts too. */
 function linkIdeas() {
-  const tasks = allBatches().flatMap((b) => b.tasks.filter((t) => t.ideaId).map((t) => ({ ...t, batchId: b.id })));
+  const tasks = allBatches().flatMap((b) => b.tasks.filter((t) => t.ideaId || t.ideaIds?.length).map((t) => ({ ...t, batchId: b.id })));
   for (const { task, idea, as } of becameThreads(tasks, getState().prefs.ideas ?? [])) {
-    updateTask(task.batchId, task.id, { ideaId: undefined });
-    if (as) void markStarted([idea], as);
+    updateTask(task.batchId, task.id, { ideaId: undefined, ideaIds: undefined });
+    if (as) void (as === "open" ? setDone([idea], false) : markStarted([idea], as));
   }
 }
 

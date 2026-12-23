@@ -1,16 +1,43 @@
-/* "3 of 9 ‹ ›" at the right of the open card's head in Decisions
-   (InboxHead.tsx): the count in muted figures, and two small chevrons that
-   grey out at the ends of the list. Pinned to the card's corner, the head
-   wrapping short of it, so a click after a click lands on the same one
-   whatever each card's head says. */
-.inbox-head:has(> .inbox-step) {
-  padding-right: 132px;
+/* The head of a card in Decisions (InboxHead.tsx), in two lines at any width:
+   the thread's name with what you can do, then where it is and how long it
+   has waited, each cut short before it wraps. */
+.inbox-item > .inbox-head {
+  gap: 2px 14px;
+  flex-wrap: wrap;
 }
+.inbox-head > .inbox-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inbox-head > .link-btn,
+.inbox-head > .inbox-later-btn {
+  flex: none;
+  margin-left: 0;
+}
+.inbox-where {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.inbox-where > * {
+  flex: none;
+}
+.inbox-where > .inbox-project,
+.inbox-where > .inbox-branch {
+  flex: 0 1 auto;
+  max-width: none;
+}
+/* "3 of 9 ‹ ›" at the end of its first line: the count in muted figures, and
+   two small chevrons that grey out at the ends of the list. Last in the line,
+   so a click after a click lands on the same one whatever each card says. */
 .inbox-step {
-  position: absolute;
-  top: -1px;
-  right: 0;
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 2px;
   white-space: nowrap;

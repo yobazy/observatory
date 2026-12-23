@@ -63,14 +63,18 @@ export function isOpen(i: Idea): boolean {
   return !i.doneAt && !i.startedAs;
 }
 
-/** Ideas sent to Dispatch whose task has its thread now. `as` is null for one
+/** Ideas sent to Dispatch whose task has its thread now, or was cancelled
+ *  before it had one (`as` is "open": back to start). `as` is null for one
  *  you've marked done or reopened since: it's let go rather than changed. An
  *  idea not in the list (the prefs may still be loading) is left for later. */
-export function becameThreads<T extends { ideaId?: string; agentId?: string; state: string }>(tasks: T[], ideas: Idea[]): { task: T; idea: string; as: string | null }[] {
+export function becameThreads<T extends { ideaId?: string; ideaIds?: string[]; agentId?: string; state: string }>(tasks: T[], ideas: Idea[]): { task: T; idea: string; as: string | null }[] {
+  const has = (t: T, id: string) => t.ideaId === id || !!t.ideaIds?.includes(id);
   return tasks.flatMap((task) => {
-    if (!task.ideaId || !task.agentId || task.state !== "launched") return [];
-    const idea = ideas.find((i) => i.id === task.ideaId);
-    return idea ? [{ task, idea: idea.id, as: idea.startedAs === "dispatch" && !idea.doneAt ? task.agentId : null }] : [];
+    const now = task.state === "cancelled" ? "open" : task.state === "launched" ? task.agentId : null;
+    if (!now) return [];
+    // One in two tasks isn't back to start while the other still goes.
+    const goes = (id: string) => now === "open" && tasks.some((t) => t.state !== "cancelled" && has(t, id));
+    return ideas.filter((i) => has(task, i.id)).map((i) => ({ task, idea: i.id, as: i.startedAs === "dispatch" && !i.doneAt && !goes(i.id) ? now : null }));
   });
 }
 

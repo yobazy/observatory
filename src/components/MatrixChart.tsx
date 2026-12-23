@@ -123,7 +123,7 @@ export function MatrixChart({
     { q: "fill", rx: x0, ry: sy, w: sx - x0, h: y1 - sy, tx: x0 + 10, ty: y1 - 10, anchor: "start" },
     { q: "sink", rx: sx, ry: sy, w: x1 - sx, h: y1 - sy, tx: x1 - 10, ty: y1 - 10, anchor: "end" },
   ];
-  const splitWhy = split.median ? "the median of what's scored" : "value 5 and effort 1, until six are scored";
+  const splitWhy = split.median ? "the median of what's scored" : `value ${split.value} and an hour or two, until six are scored`;
 
   return (
     <div className="mx-chart" onMouseLeave={() => setHover(null)}>

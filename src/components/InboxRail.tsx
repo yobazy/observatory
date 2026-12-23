@@ -6,7 +6,7 @@
 import { useMemo, type RefObject } from "react";
 import { useAppState } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
-import { dropStale, firstQuestion, pickedWords, staleIn, type Answer } from "../nebula/inboxAnswers";
+import { draftStale, dropStale, firstQuestion, pickedWords, staleIn, type Answer } from "../nebula/inboxAnswers";
 import { answeringOf, promptLine, type Resolved } from "../nebula/resolvedDecisions";
 import { recordResolved as record, useResolved } from "../nebula/resolvedStore";
 import type { Waiting } from "../nebula/decisions";
@@ -127,7 +127,9 @@ function RailRow({
 }) {
   const { agent, card, prompt } = waiting;
   const q = firstQuestion(card);
-  const said = prompt ? "" : pickedWords(card, dropStale(answer, staleIn(card, waiting.n, answer)));
+  // Words for a question it no longer asks are no answer to this one.
+  const old = !prompt && draftStale(card, waiting.n, answer);
+  const said = prompt ? "" : pickedWords(card, { ...dropStale(answer, staleIn(card, waiting.n, answer)), ...(old ? { draft: "" } : {}) });
   const asks = card?.asks.length ?? 0;
   const about = useMemo(() => (prompt ? promptLine(waiting.said, waiting.asked) : ""), [prompt, waiting.said, waiting.asked]);
   // The command or file it asks about, once its screen is read.
@@ -162,6 +164,8 @@ function RailRow({
           <span className="inbox-row-tag">moved on</span>
         ) : prompt ? (
           line.endsWith("in its terminal") ? null : <span className="inbox-row-tag is-prompt">terminal</span>
+        ) : old ? (
+          <span className="inbox-row-tag" title="What you wrote was for an earlier question. It's still in its box">earlier draft</span>
         ) : said ? null : asks > 1 ? (
           <span className="inbox-row-tag">{asks} decisions</span>
         ) : null}

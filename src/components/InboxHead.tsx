@@ -2,10 +2,10 @@
 // is, how long it has waited, Later and Open thread, and on the open card
 // "3 of 9 ‹ ›" to step through the list without it (decisionStep.ts).
 import type { MutableRefObject } from "react";
-import { setState } from "../nebula/store";
+import { flash, setState } from "../nebula/store";
 import { relativeTime, statusReason } from "../nebula/status";
 import { reasonText } from "../nebula/programStatus";
-import { stepLabel, type Step } from "../nebula/decisionStep";
+import { dropTypedOn, stepLabel, type Step } from "../nebula/decisionStep";
 import type { Agent } from "../nebula/types";
 import "./decisionStep.css";
 
@@ -31,20 +31,9 @@ export function ItemHead({ agent, project, branch, keys, prompt = false }: { age
   const reason = statusReason(agent);
   return (
     <div className="inbox-head">
-      <span className="inbox-name">{agent.name}</span>
-      {project && <span className="inbox-project">{project}</span>}
-      {branch && (
-        <span className="inbox-branch" title={`On branch ${branch}`}>
-          {branch}
-        </span>
-      )}
-      {prompt && !keys.held && <span className="inbox-kind">in its terminal</span>}
-      {reason && !keys.held && <span className="inbox-kind">{reasonText(reason)}</span>}
-      {!keys.held && agent.status_changed_at > 0 && (
-        <span className="inbox-age" title={`Waiting since ${new Date(agent.status_changed_at).toLocaleString()}`}>
-          waiting {relativeTime(agent.status_changed_at)}
-        </span>
-      )}
+      <span className="inbox-name" title={agent.name}>
+        {agent.name}
+      </span>
       <button
         className="link-btn inbox-later-btn"
         onClick={keys.onLater}
@@ -57,6 +46,21 @@ export function ItemHead({ agent, project, branch, keys, prompt = false }: { age
         Open thread
       </button>
       {keys.step && keys.step.of > 1 && <Stepper step={keys.step} onStep={keys.onStep} />}
+      <div className="inbox-where">
+        {project && <span className="inbox-project">{project}</span>}
+        {branch && (
+          <span className="inbox-branch" title={`On branch ${branch}`}>
+            {branch}
+          </span>
+        )}
+        {prompt && !keys.held && <span className="inbox-kind">in its terminal</span>}
+        {reason && !keys.held && <span className="inbox-kind">{reasonText(reason)}</span>}
+        {!keys.held && agent.status_changed_at > 0 && (
+          <span className="inbox-age" title={`Waiting since ${new Date(agent.status_changed_at).toLocaleString()}`}>
+            waiting {relativeTime(agent.status_changed_at)}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -87,6 +91,12 @@ function StepChevron({ flip }: { flip: boolean }) {
       <path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
+}
+
+/** Open thread by its key: words still being typed don't follow it there. */
+export function openByKey(agent: Agent) {
+  dropTypedOn(window, () => flash("Still typing as it opened, so that wasn't sent. Pause, then type.", 4000));
+  openThread(agent);
 }
 
 export function openThread(agent: Agent) {

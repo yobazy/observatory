@@ -183,9 +183,11 @@ export const QUADRANT_HINT: Record<Quadrant, string> = {
   sink: "Little value for a lot of your time: drop them, or rethink them",
 };
 
-/** Under this many scored ideas the split is fixed rather than the median. */
+/** Under this many scored ideas the split is fixed rather than the median: at
+ *  high impact you're sure of on something just for you, since Reach is 1 until
+ *  you set it, for an hour or two. */
 export const MEDIAN_FROM = 6;
-export const FIXED_SPLIT = { value: 5, effort: 1 };
+export const FIXED_SPLIT = { value: 2, effort: 1 };
 
 function median(xs: number[]): number {
   const s = [...xs].sort((a, b) => a - b);
@@ -194,7 +196,7 @@ function median(xs: number[]): number {
 }
 
 /** Where the matrix splits: the median value and effort of what's scored,
- *  or value 5 and effort 1 with fewer than six scored. */
+ *  or FIXED_SPLIT with fewer than six scored. */
 export function split(scores: Pick<Score, "value" | "effort">[]): { value: number; effort: number; median: boolean } {
   if (scores.length < MEDIAN_FROM) return { ...FIXED_SPLIT, median: false };
   return { value: median(scores.map((s) => s.value)), effort: median(scores.map((s) => s.effort)), median: true };

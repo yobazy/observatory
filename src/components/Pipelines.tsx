@@ -10,6 +10,7 @@ import { failingFirst, failureOf, inOrder } from "../nebula/pipelineFailures";
 import { openOutside } from "../nebula/links";
 import { clock24 } from "../nebula/quietStrip";
 import { Empty } from "./Marks";
+import { useKept } from "./useKept";
 import { useOverlayKeys } from "./Overlay";
 import { RailButton } from "./RailButton";
 import { PipelineRow } from "./PipelineRow";
@@ -40,7 +41,8 @@ export function PipelinesView() {
   const now = useNow();
   const inst = firstInstance(n8n);
   const snap = inst ? (n8n.snapshots[inst.id] ?? null) : null;
-  const [open, setOpen] = useState<Set<string>>(new Set());
+  // Kept while the app runs: coming back finds them open.
+  const [open, setOpen] = useKept<Set<string>>("pipelines.open", new Set());
   const workflows = snap?.workflows ?? [];
   // Failing as the Inbox counts it: the last finished run failed, even while a
   // new one is under way.
