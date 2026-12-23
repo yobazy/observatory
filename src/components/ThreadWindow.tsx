@@ -16,6 +16,8 @@ import { useProjectLogos } from "../nebula/icons";
 import { toggleInspector, toggleInspectorTab } from "../nebula/inspectorStore";
 import { allLanded } from "../nebula/landed";
 import { useChatLead } from "../nebula/leadCalls";
+import { hasRecord } from "../nebula/leadTell";
+import { refreshRecord } from "../nebula/leadBook";
 import { OWN_THREAD } from "../nebula/ownThread";
 import { besideThread, usePreviewEvents } from "../nebula/preview";
 import { refreshPrs } from "../nebula/prs";
@@ -60,6 +62,18 @@ function useOwnCheckout(worktree: string | undefined) {
       off();
     };
   }, [worktree]);
+}
+
+/** A lead's record (what's held for it, what it asked) as the main window has
+ *  it: read again as it's kept there. */
+function useLeadRecord(lead: string | undefined) {
+  useEffect(() => {
+    if (!lead) return;
+    const read = () => void (hasRecord(lead) && refreshRecord(lead));
+    read();
+    const t = setInterval(read, 10_000);
+    return () => clearInterval(t);
+  }, [lead]);
 }
 
 /** Its thread put away or gone, the window goes too. */
@@ -120,6 +134,7 @@ export function ThreadWindow() {
   }, []);
 
   const chatLead = useChatLead();
+  useLeadRecord(chatLead?.agentId);
   const width = useWindowWidth();
   const slot = usePreviewSlot();
   const beside = !slot && besideThread(preview, prefs.previewPlacement);

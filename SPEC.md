@@ -2556,6 +2556,7 @@ Notes:
 - A thread's window stays on its thread, having no list to come back by: another thread or a terminal picked there opens in the main window. Files a thread shows (`nebula open`) open in its own window, not in every one.
 - What the app works out about threads (a wait that's real, a stalled turn, a usage limit, what a CLI reports, a Codex thread's session) comes from watchers that also notify you and tell leads, so they run in the main window only. It sends each thread's status as it shows it (`mainShows.ts`), and `holds.ts` shows those in a thread's window; the window sends back a prompt you answered, and that you pressed Enter or Escape, never what you typed.
 - What only the main window can show (Lead settings, New task's box, Move to another project, the list) goes through `mainOnly.ts`: asked for in a thread's window, it opens in the main one.
+- To a lead's record each window is a copy of the app, as another Mac's would be, so what's held for the lead goes to it once. The line on who acts for the lead shows in the main window, which does.
 - A thread in its window counts as on screen, so a turn ending there doesn't notify you while you're in it.
 - ⌘↵ in ⌘K used to open the served web page (S121), so it needed this Mac's server on; it opens this window now, for any machine's thread.
 - The in-app browser's webviews are the main window's: links from a thread's window go to your browser.
