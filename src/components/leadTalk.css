@@ -285,8 +285,8 @@
 .chat-row .chat-row-sub {
   color: color-mix(in srgb, var(--text) 64%, transparent);
 }
-/* Stopped, or its machine can't be reached: asleep, and it says so in amber. */
-.chat-row.is-down {
+/* Stopped, or its machine can't be reached: asleep, and it says so in red. */
+.chat-row.is-down:not(:hover, .is-on) {
   background: transparent;
 }
 .chat-row.is-down .avatar {

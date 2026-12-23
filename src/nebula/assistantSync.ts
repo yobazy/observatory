@@ -123,6 +123,7 @@ export async function refreshAssistant() {
     const m = known.lost;
     const told = !!statuses[m] && (statuses[m].on || (await tell(m, true, { machine: m }).then(() => true, () => false)));
     if (!current()) return;
+    if (told) statuses[m] = { ...statuses[m]!, on: true, home: m };
     return know({ statuses, lost: told || home !== m ? null : m });
   }
   const again = stillOn(known.left, home, statuses);
@@ -157,15 +158,21 @@ export async function moveTo(from: Home, to: Home, label: (h: Home) => string) {
  *  told to go on once it's back. */
 export async function keepOn(machine: string) {
   if (moving) return;
-  moves++;
+  const at = ++moves;
   try {
     await save({ machine });
-    know({ left: known.left.filter((m) => m !== machine), lost: machine });
+    // What it last said of itself was from before.
+    const { [machine]: _, ...statuses } = known.statuses;
+    know({ statuses, left: known.left.filter((m) => m !== machine), lost: machine });
     flash(`The assistant stays on ${machine}`);
+    // The others were told it's off.
+    const others = machines().filter((m) => m !== machine && isUp(m));
+    void tellOff(others, (m) => tell(m, false, { machine }), () => !moving && moves === at).then(refreshAssistant);
   } catch (e) {
+    // Off again in memory too, as it is on disk.
+    await save("off").catch(() => {});
     flash(`Couldn't save that, so it's still off: ${e instanceof Error ? e.message : String(e)}`, 6000);
   }
-  await refreshAssistant();
 }
 
 export const restartAssistant = (id: string, name = "the assistant") =>

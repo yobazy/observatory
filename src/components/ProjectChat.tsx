@@ -33,7 +33,7 @@ export function ChatRow({ lead }: { lead: LeadEntry }) {
   return (
     <button
       type="button"
-      className={`chat-row${top ? " is-top" : ""}${(call.calling && !call.seen) || prompt ? " is-calling" : ""}${stopped || (away && !isConnecting(link && { state: link })) ? " is-down" : ""}${on ? " is-on" : ""}`}
+      className={`chat-row${top ? " is-top" : ""}${(call.calling && !call.seen) || prompt ? " is-calling" : ""}${(away ? !isConnecting(link && { state: link }) : stopped) ? " is-down" : ""}${on ? " is-on" : ""}`}
       style={tintStyle(lead)}
       onClick={() => openLeadChat(lead.agentId)}
       aria-current={on ? "page" : undefined}
