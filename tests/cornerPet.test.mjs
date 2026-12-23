@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isQuestion, petLine, petMood, petRoute, saidLaunch } from '../src/nebula/cornerPet.ts';
 import { paletteAsk } from '../src/nebula/paletteAsk.ts';
-import { answeredBy, answeredHere, reopened, settle, answerTo, openIn, pickedIn, pickedWords, pickIn, picksFor, readAsks, talkingWith, withAsk, wrongPick } from '../src/nebula/petAsks.ts';
+import { answeredBy, answeredHere, noteIn, tuck, reopened, settle, answerTo, openIn, pickedIn, pickedWords, pickIn, picksFor, readAsks, talkingWith, withAsk, wrongPick } from '../src/nebula/petAsks.ts';
 
 const CODEX = [
   { slug: 'gpt-6.3-astra', efforts: ['low', 'medium', 'high', 'ultra'] },
@@ -336,4 +336,27 @@ test("the pet sends your note with the pick, and yes is to the newest question",
   assert.equal(answeredBy([ask(both, 1), ask(both, 2)], 'yes').at, 2);
   const t = targets({ lead: true });
   for (const text of ['Go ahead and merge 523', 'Okay, merge them both', "See what's failing", 'Check PR 523', 'Explain the last PR', 'Recap', 'Continue', "Don't merge 523 yet"]) assert.equal(petRoute(text, t, null).to, 'assistant', text);
+});
+
+test('a correction still finds what you answered once it has been replied to', () => {
+  const card = (q, at, more = {}) => ({ agentId: 'x', text: 'q', at, answeredAt: at, after: 0, answer: `Hi.\n\n**Needs you**\n1. ${q}  A Yes · B Open it first`, ...more });
+  const done = card('Edit the cart?', 1000, { past: true, given: { 1: 'A' } });
+  const [kept] = tuck([done], 'x', 2000);
+  assert.equal(kept.tucked, true);
+  assert.deepEqual(tuck([done], 'x', 1000 + 11 * 60_000), []);
+  const other = card('Who gets it?', 5000);
+  const again = reopened([kept, other], 'actually 1 B', null);
+  assert.equal(answeredBy(again, 'actually 1 B').at, 1000);
+  assert.equal(again[0].tucked, false);
+  // Not a correction: the open one's.
+  assert.equal(answeredBy(reopened([kept, other], '1 B', null), '1 B').at, 5000);
+});
+
+test('a plain yes has no note, a question is no answer, and a model named in an answer is one', () => {
+  const a = { agentId: 'x', text: 'q', at: 1, after: 0, answer: 'Hi.\n\n**Needs you**\n1. Do it?  A Yes · B Open it first' };
+  for (const text of ['yes', 'yes please', 'open it']) assert.deepEqual([pickIn(a, text) !== null, noteIn(a, text)], [true, ''], text);
+  assert.equal(pickIn(a, 'yes?'), null);
+  const t = targets({ lead: true });
+  assert.equal(petRoute('use opus', t, null, [], null, 'assistant').to, 'assistant');
+  for (const text of ['update', 'publish the phone update', 'rebase the open PRs', 'clean up the merged worktrees', 'quick question, did the phone update go out', "ping me when it's done", 'help']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
 });

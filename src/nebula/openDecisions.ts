@@ -3,6 +3,7 @@
 // ("1 A, 2 B"). Pure, as replycard.ts is, which reads one reply.
 import { revisions, withBefore, withRevisions } from "./askVersions.ts";
 import { answersSaid, answersTo, askedBefore, asksYou, CATCH_UP, offersPick, readCard, replyQuote, type Ask, type Card } from "./replycard.ts";
+import { turnedRound } from "./replyWords.ts";
 
 type Lines = { n: number; kind: string; text: string }[];
 const ABOUT = /^About your reply that starts "(.+)": ([^\n]+)$/gm;
@@ -64,6 +65,9 @@ export function answersGiven(entries: Lines): Record<number, Record<number, stri
       if (!card) continue;
       const own = e.text.replace(ABOUT, "").trim();
       const { asks, heard } = card;
+      // "Wait, no", next after answering its one yes or no.
+      const only = asks.length === 1 && heard && !since.includes("?") && out[card.n]?.[asks[0].n] ? turnedRound(asks[0], own) : null;
+      if (only) out[card.n] = { ...out[card.n], [asks[0].n]: only };
       // A message pointing at a reply says which first, then the answers.
       const said = answersTo(asks, own, !heard && !since.trim() ? true : since.includes("?") ? false : "own");
       const got = Object.keys(said).length ? said : answersSaid(own.split(/\n\s*\n/).slice(1).join("\n\n"));

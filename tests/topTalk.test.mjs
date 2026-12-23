@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answersGiven, openDecisions, quoteOf } from '../src/nebula/openDecisions.ts';
 import { readCard } from '../src/nebula/replycard.ts';
-import { inYourWords, sayHint, backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
+import { acrossCards, inYourWords, sayHint, backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
 
 const S = 1_000_000;
 const NOW = (S + 100) * 1000;
@@ -268,4 +268,47 @@ test('the box says how to answer the decision still open', () => {
   const asks = readCard(ASK).asks;
   assert.equal(sayHint(asks.slice(1)), 'Say 2 A, or ask anything');
   assert.equal(sayHint(asks), 'Say 1 A, 2 B, or ask anything');
+});
+
+test('answers half by letter and half in words are all read', () => {
+  const ask = 'Hi.\n\n**Needs you**\n1. Send?  A Today · B Monday\n2. Merge?  A Yes · B No';
+  const said = (text) => answersGiven(log(['claude', ask], ['you', text]))[0] ?? {};
+  assert.deepEqual(said('1 a and 2 yes'), { 1: 'A', 2: 'A' });
+  assert.deepEqual(said('one A, to B'), { 1: 'A', 2: 'B' });
+  assert.deepEqual(said('1 A, and tell me about 2'), { 1: 'A' });
+});
+
+const oneAsk = (q) => ['claude', `Hi.\n\n**Needs you**\n1. ${q}`];
+const heardAs = (q, text) => answersGiven(log(oneAsk(q), ['you', text]))[0]?.[1] ?? null;
+
+test('a yes or no is never read as its opposite', () => {
+  const keep = 'Delete the old staging branch, or keep it?  A Yes, delete it · B No, keep it for now';
+  const hold = 'Hold the deploy until Monday?  A Yes · B No';
+  const skip = "Skip the emails?  A Yes, don't send them · B No, send them";
+  for (const [q, text] of [[keep, 'yes, keep it'], [keep, 'yes keep the branch'], [keep, 'no, delete it'], [keep, "don't keep it"], [hold, "don't deploy"], [hold, 'yes, deploy'], [skip, "don't send them"], [skip, 'yes, send them'], [hold, 'yes but wait until Monday'], [keep, 'yes, only the emails, not this'], [keep, 'yes, for now keep it']]) assert.equal(heardAs(q, text), null, `${q} <- ${text}`);
+  for (const [q, text, l] of [[keep, 'yes, delete it', 'A'], [keep, 'no, keep it', 'B'], [keep, "don't delete it", 'B'], [hold, 'yes, hold it', 'A'], [hold, "don't hold it", 'B'], [skip, 'yes, skip them', 'A'], ['Can I merge the PR?  A Yes · B No', 'yes, merge the PR', 'A'], ['Can I merge the PR?  A Yes · B No', "no, don't merge it", 'B']]) assert.equal(heardAs(q, text), text === 'yes, skip them' ? null : l, `${q} <- ${text}`);
+});
+
+test('the clear ways people say an answer are read', () => {
+  const send = 'Send the invoices?  A Yes · B No';
+  const when = 'When should it ship?  A Today · B Monday';
+  for (const [q, text, l] of [[send, 'yes but only the EU', 'A'], [send, 'yes, tomorrow', 'A'], [send, 'I think yes', 'A'], [when, 'A, not B', 'A'], [when, 'B rather than A', 'B'], [when, 'ship it Monday', 'B'], [when, 'make it Monday', 'B'], [when, 'today is fine', 'A']]) assert.equal(heardAs(q, text), l, text);
+  const two = ['claude', 'Hi.\n\n**Needs you**\n1. Send?  A Today · B Monday\n2. Merge?  A Yes · B No'];
+  for (const text of ['1 A I guess, 2 B', '1 A obviously, 2 B']) assert.deepEqual(answersGiven(log(two, ['you', text]))[0], { 1: 'A', 2: 'B' }, text);
+});
+
+test('"wait, no" next after a yes turns it round, and nothing later does', () => {
+  const q = oneAsk('Delete it?  A Yes · B No');
+  const said = (...rest) => answersGiven(log(q, ['you', 'yes'], ['claude', 'Got it.'], ...rest))[0];
+  assert.deepEqual(said(['you', 'wait, no']), { 1: 'B' });
+  assert.deepEqual(said(['you', 'actually no']), { 1: 'B' });
+  assert.deepEqual(said(['you', 'no']), { 1: 'A' });
+  assert.deepEqual(said(['claude', 'Shall I also tell David?'], ['you', 'wait, no']), { 1: 'A' });
+});
+
+test('answers to two cards at once go to each', () => {
+  const talk = log(oneAsk('Send?  A Yes · B No'));
+  assert.deepEqual(acrossCards(talk, '1 A, 2 B'), { own: '1 A', rest: '2 B' });
+  assert.equal(acrossCards(talk, '1 A'), null);
+  assert.equal(acrossCards(talk, '1 A, and tell David about 2'), null);
 });

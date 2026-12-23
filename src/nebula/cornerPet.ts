@@ -122,7 +122,7 @@ export type PetRoute =
 
 const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|am|was|were|did|has|have (?:you|we|i|they|the|any)|can|could|should|would|do(?= (?:i|we|you|they|the|these|those|any|my|our)\b)|does|will|any|anything|tell me|(?:i'?m )?wondering|stop(?! motion)|remember(?= (?:that|to|i)\b)|note(?= (?:that|down)\b)|schedule (?:an?|the|it|this|that|my)|status update|update me|brief me|fill me in|go over|find out (?:what|which|who|when|where|why|how|if|whether)|show (?:me|the (?:open|latest|failing|status|list)\b)|(?:i'd like|i want|i need) (?:an?|the) (?:summary|update|status|list)|(?:an? )?(?:summary|update) (?:of|on)|give me|remind me|let me know|i (?:need|want|would like) to know|i'd like to know|i wonder|check (?:what|which|who|when|where|why|how|if|whether)|status(?=\s*(?:$|[?.!]|of\b|on\b|(?:update|report)\s*[?.!]?$))|list|summari[sz]e|catch me up)\b/i;
 /** A word about work there already is, not something new to start. */
-const COMMAND = /^(?:go ahead and\s+)?(?:(?:don['’]?t|do not)\s+(?:merge|start|stop|close|send|touch|do)\b|(?:merge|approve|review|continue|resume|finish|close|check|restart|look (?:at|into)|see|explain)\s+(?:the|that|this|it|them|my|all|both|pr|prs|#?\d+|open|what|which|who|how|why|if|whether)\b|(?:recap|continue|explain|go on)\s*[.!]?$|keep going|carry on|make a note|add\b.*\bto (?:my|the) (?:list|notes?)\b|put\b.*\bon (?:my|the) list\b)/i;
+const COMMAND = /^(?:go ahead and\s+)?(?:(?:don['’]?t|do not)\s+(?:merge|start|stop|close|send|touch|do)\b|(?:merge|approve|review|continue|resume|finish|close|check|restart|look (?:at|into)|see|explain)\s+(?:the|that|this|it|them|my|all|both|pr|prs|#?\d+|open|what|which|who|how|why|if|whether)\b|(?:publish|update|rebase|clean up|archive|deploy|release|ship|rerun|retry|undo|revert)\s+(?:the|that|this|it|them|my|all|both|pr|prs|#?\d+|open)\b|ping me\b|ask\s+(?:the\s+)?\S+\s+(?:how|what|if|whether|to|for)\b|(?:recap|update|status|help|continue|explain|go on)\s*[.!]?$|keep going|carry on|make a note|add\b.*\bto (?:my|the) (?:list|notes?)\b|put\b.*\bon (?:my|the) list\b)/i;
 /** Manners, or a change of mind: nothing to start, and nobody to wake for it. */
 const SMALL_TALK = /^(?:(?:thanks|thank you|thx|cheers|never\s?mind|cancel(?: that| it)?|forget it|stop|great|nice(?: one)?|cool|perfect|awesome|got it|good (?:job|work|morning|night)|hello|hi|hey)(?:\s+(?:so much|a lot|again|then|there))?[\s,.!]*)+$/i;
 /** "Yes, use Opus", to a question that's open. */
@@ -132,7 +132,7 @@ const ANSWER = /^(?:(?:(?:number\s+)?(?:\d{1,2}|one|two|three|four|five|six)\s*[
 /** Work asked for as a question: "can you fix the login in storefront". */
 const REQUEST = /^(?:can|could|would|will) you\b(?!\s+(?:please\s+)?(?:tell|say|show|explain|check|remind|list|summari[sz]e)\b)/i;
 /** What a sentence opens with before it gets to it: "so what should I do next". */
-const OPENER = /^(?:(?:(?:good\s+)?(?:morning|afternoon|evening)|hey|hi|so|ok|okay|and|um|uh|well|also|please|wait|hmm|sorry|actually)\b[\s,]*)+/i;
+const OPENER = /^(?:(?:(?:good\s+)?(?:morning|afternoon|evening)|hey|hi|so|ok|okay|and|um|uh|well|also|quick (?:question|one)|please|wait|hmm|sorry|actually)\b[\s,]*)+/i;
 /** Said back to a question that's open, however long ago it asked. */
 const REPLY = /^(?:(?:wait|hmm|well|ok|okay|so|sorry|actually|no|um|uh)[\s,]+)*(?:explain|elaborate|say more|i (?:don'?t|do not) (?:know|mind|care|understand|get)|(?:i'?m )?not sure|you (?:choose|decide|pick)|your (?:call|pick|choice)|up to you|skip(?: it| that| this)?\s*[.!]?$|whichever|whatever|either|neither|both|none of|the (?:first|second|third|last|other|former|latter)(?: one| option)?\s*[.!]?$|later\s*[.!]?$|not (?:now|yet)|hold (?:on|off)|leave it|it depends|depends)\b/i;
 /** Said while you're talking with someone, this is still a new idea. */
@@ -217,7 +217,7 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   // A few words with its question up are for it, if they name no project and don't open as an idea does.
   const short = rest.split(/\s+/).length <= 4 && !/^(?:an?|new|another|idea)\b/i.test(rest) && !inProject(rest, t.projects);
   const to = talking ?? (asking && (REPLY.test(rest) || short) ? asking : null);
-  const back = !!to && !launch && !NEW_IDEA.test(rest);
+  const back = !!to && (!launch || (!!asking && (!launch.rest.trim() || short))) && !NEW_IDEA.test(rest);
   const named = inProject(rest, t.projects, asks || back);
   if (named) return { to: "project", id: named.id, name: named.name, text: inProject(said, t.projects)?.text ?? said };
   if (!back && !isQuestion(rest) && !(COMMAND.test(rest.replace(OPENER, "")) && (t.assistant || t.away) && !launch)) return { to: "idea", text: said };

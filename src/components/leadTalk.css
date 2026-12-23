@@ -21,6 +21,12 @@
   max-width: min(80%, 620px);
 }
 
+/* Its prompt starts where its replies do. */
+.talk .chat-prompt {
+  align-self: flex-start;
+  margin-left: 40px;
+}
+
 /* When something was said: beside it, while the pointer is on it. */
 .chat-at {
   flex: none;

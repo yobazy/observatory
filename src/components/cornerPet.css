@@ -223,7 +223,7 @@
 }
 .cpet-talk .cpet-answer,
 .cpet-talk .cpet-answer .md {
-  margin-top: 4px;
+  margin-top: 6px;
   font-size: 13px;
   line-height: 1.5;
 }
@@ -413,4 +413,9 @@
 }
 .cpet-talk.is-past :is(b, p, li, .cpet-answer) {
   color: color-mix(in srgb, var(--text) 68%, transparent);
+}
+.cpet-foot .btn-primary:disabled {
+  border-color: var(--line);
+  background: none;
+  color: var(--faint);
 }

@@ -5,7 +5,7 @@
 import { checkedCommand, isVerdict } from "./leadChecks.ts";
 import { withoutActions } from "./leadActions.ts";
 import { isOpening, threadQuestion } from "./chatAside.ts";
-import { answersSaid, answerText, readCard, type Ask } from "./replycard.ts";
+import { answersIn, answersSaid, answerText, onlyAnswers, readCard, type Ask } from "./replycard.ts";
 import { openDecisions } from "./openDecisions.ts";
 import { splitAsks } from "./projectChat.ts";
 import { splitHeld } from "./leadWake.ts";
@@ -117,6 +117,18 @@ const NAMED = /^About your reply that starts "(.+)": ([^\n]+)$/;
  *  answered would change it. */
 export const sayHint = (open: readonly Ask[]): string =>
   `Say ${open.slice(0, 2).map((a, i) => `${a.n} ${(a.options[i] ?? a.options[0])?.letter ?? "A"}`).join(", ")}, or ask anything`;
+
+/** "1 A, 2 B" when the card up now asks only 1: its own part, and the rest for the one before. */
+export function acrossCards(talk: readonly { kind: string; text: string }[], text: string): { own: string; rest: string } | null {
+  const last = [...talk].reverse().find((e) => e.kind === "claude" || e.kind === "you");
+  const own = last?.kind === "claude" ? readCard(last.text).asks.filter((a) => a.options.length) : [];
+  if (!own.length || !onlyAnswers(text)) return null;
+  const all = Object.entries(answersIn(text));
+  const its = all.filter(([n]) => own.some((a) => a.n === Number(n)));
+  if (!its.length || its.length === all.length) return null;
+  const say = (list: typeof all) => list.map(([n, l]) => `${n} ${l}`).join(", ");
+  return { own: say(its), rest: say(all.filter((x) => !its.includes(x))) };
+}
 
 /** `lines`, answers read out of what you typed, with your words whole on the last: the lead can tell what they were about. */
 export const inYourWords = (lines: string, words: string) => (/\n/.test(words) || words.length > 400 ? null : `${lines}. I said “${words}”`);

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { withoutActions } from "./leadActions";
 import { latestReply, readLog, useReplyChanges } from "./leadCalls";
-import { answerTo, keepAsks, loadAsks, settle, withAsk, type Asked } from "./petAsks";
+import { answerTo, keepAsks, loadAsks, settle, tuck, withAsk, type Asked } from "./petAsks";
 import { useAppState } from "./store";
 
 export function usePetAsks(onAnswer: (asked: Asked) => void) {
@@ -35,7 +35,7 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
             if (last && a.agentId === id && log.turnEndedAt !== null && !a.missed) setAsks((list) => list.map((x) => (x.at === a.at ? { ...x, missed: true } : x)));
             continue;
           }
-          setAsks((list) => list.map((x) => (x.at === a.at ? { ...x, answer, answeredAt: Date.now(), missed: false } : x)).filter((x) => !x.past || x.agentId !== id));
+          setAsks((list) => tuck(list.map((x) => (x.at === a.at ? { ...x, answer, answeredAt: Date.now(), missed: false } : x)), id));
           say.current({ ...a, answer });
         }
       }

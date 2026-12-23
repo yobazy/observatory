@@ -167,9 +167,9 @@ function PetBox<C>({ app, asks, question, onHide, onAsk, onDrop, onClose, onSaid
   // An answer given here being changed: its decision is open again.
   const [again, setAgain] = useState<{ at: number; n: number } | null>(null);
   // In the order they came: "yes" is to the newest.
-  const own = reopened(question ? [question, ...asks].sort((a, b) => (a.answeredAt ?? a.at) - (b.answeredAt ?? b.at)) : asks, text, again);
+  const own = reopened(question ? [question, ...asks].sort((a, b) => (a.answeredAt ?? a.at) - (b.answeredAt ?? b.at)) : asks, text, again).filter((a) => !a.tucked);
   // The top lead's shows as you answer it, so it's never answered unseen; not while something here is open.
-  const leadShown = !!leads && !own.some((a) => openIn(a).length) && !!answeredBy([leads], text);
+  const leadShown = !!leads && [null, lead?.id].includes(talkingWith(asks)) && !own.some((a) => openIn(a).length) && !!answeredBy([leads], text);
   const shownAsks = leadShown ? [leads, ...own] : own;
   const answering = answeredBy(shownAsks, text);
   const picked = useMemo(() => (answering ? pickedIn(answering, text) : {}), [answering?.at, answering?.given, text]);
@@ -319,7 +319,7 @@ function PetBox<C>({ app, asks, question, onHide, onAsk, onDrop, onClose, onSaid
       {shownAsks.length > 0 && (
         <div className="cpet-talks" ref={talks}>
           {shownAsks.map((a, i) => (
-            <PetTalk key={a.at} typed={a === answering ? picked : null} older={i < shownAsks.length - 1 && a !== answering} asked={a} lead={a.agentId === state.prefs.topLead?.agentId} busy={busy} onAnswer={(picks, about) => void send({ asked: a, picks, about })} onChange={(n) => (setAgain({ at: a.at, n }), box.current?.focus())} onOpen={onClose} onDrop={() => (question && nameOf(a) === nameOf(question) ? onHide() : a === leads ? type("") : onDrop(a.at))} />
+            <PetTalk key={a.at} typed={a === answering ? picked : null} older={i < shownAsks.length - 1 && a !== answering} asked={a} lead={a.agentId === state.prefs.topLead?.agentId} busy={busy} onAnswer={(picks, about) => void send({ asked: a, picks, about })} onChange={(n) => (setAgain({ at: a.at, n }), box.current?.focus())} onOpen={onClose} onDrop={() => (question && nameOf(a) === nameOf(question) ? onHide() : a === leads ? type("") : onDrop(a.at), box.current?.focus())} />
           ))}
         </div>
       )}

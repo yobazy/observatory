@@ -21,7 +21,42 @@ const BOTH = /\s*\b(?:(?:with|to|for)\s+)?(?:both|all)(?: of them)?\b\s*/i;
 
 const NUMBERS = [["1", "one", "first"], ["2", "two", "second"], ["3", "three", "third"], ["4", "four", "fourth"], ["5", "five", "fifth"], ["6", "six", "sixth"]];
 const NUMBERED = /^\s*(?:the\s+|number\s+|for\s+)?([1-6]|one|two|three|four|five|six|first|second|third|fourth|fifth|sixth)(?:\s+one)?\s*[:,.)]?\s+(?:is\s+)?(?=\S)/i;
-const LEADS_IN = /^\s*(?:(?:ok|okay|sure|yes|yeah|just|i think|i'd|i’d|let'?s|(?:i'?ll )?go with|go for|pick|choose)\b[\s,]*)+/i;
+const LEADS_IN = /^\s*(?:(?:ok|okay|sure|yes|yeah|just|i think|i'd|i’d|let'?s|(?:i'?ll )?go with|go for|use|pick|choose)\b[\s,]*)+/i;
+/** "Ship it Monday", "today is fine": what's said around the option named. */
+const AROUND = /^\s*(?:(?:let'?s\s+)?(?:do|make|ship|send|merge|run)\s+(?:it|them|that)\s+)|\s+(?:is|sounds|looks|works)(?:\s+(?:fine|good|great|ok|okay|best|perfect))?(?:\s+(?:for|by|to) me)?[\s.!]*$/gi;
+
+
+/** "A, not B" is A, and "1 A I guess" is 1 A. */
+export const plainly = (text: string) =>
+  text
+    .replace(/\b([a-z]),?\s+(?:not|rather than|instead of)\s+[a-z](?=\s*(?:$|[.!,;]))/gi, "$1")
+    .replace(/(\b(?:\d|one|two|three|four|five|six)\s*[a-z])\s+(?:i guess|i think|obviously|definitely|for sure)(?=\s*(?:$|[.!,;]))/gi, "$1");
+
+/** What a question asks to do ("Can I merge it?": merge), as a yes agrees to
+ *  that and a "don't" refuses that, whatever else the question names. */
+const ASKING = /^\W*(?:(?:do you want|would you like|want|ok|okay|is it ok|ready|happy)\s+(?:for\s+)?(?:me\s+)?to\s+|(?:can|could|should|shall|may|will|do)\s+(?:i|we|it|they)\s+|let\s+\S+\s+)?/i;
+const asksTo = (a: Ask) => wordsOf(a.text.replace(ASKING, "")).find((w) => !FILLER.has(w)) ?? "";
+
+/** "Yes, but only the EU": a yes, and what to mind with it. */
+const LIMITED = /^(\s*(?:yes|yeah|yep|sure)(?:\s+please)?)(?:\s*,)?\s+((?:but\s+)?(?:only|just|today|tonight|tomorrow|after|once|when|with|for|on|by|before)\b[\s\S]*)$/i;
+export function limited(choices: readonly Ask[], text: string, words: Words): { picks: Record<number, string>; rest: string } | null {
+  const m = LIMITED.exec(text);
+  if (!m || words !== true || choices.length !== 1 || DONT.test(m[2]) || /\b(?:no|wait|hold|stop|cancel|instead|or|if|unless|until|ask|check|first)\b|\?/i.test(m[2])) return null;
+  const yn = yesNo(choices[0]);
+  if (!yn) return null;
+  const its = new Set(wordsOf(yn.yes.label));
+  const others = new Set(choices[0].options.filter((o) => o !== yn.yes).flatMap((o) => wordsOf(`${o.label} ${o.detail ?? ""}`)).filter((w) => !FILLER.has(w) && !its.has(w)));
+  // A word of another option's, or of what else the question names, may mean that one.
+  const alt = new Set(wordsOf(/\bor\b([\s\S]*)/i.exec(choices[0].text)?.[1] ?? ""));
+  return wordsOf(m[2]).some((w) => others.has(w) || (alt.has(w) && !FILLER.has(w))) ? null : { picks: { [choices[0].n]: yn.yes.letter }, rest: m[2].trim() };
+}
+
+/** "Wait, no" straight after answering: that decision the other way. */
+export function turnedRound(a: Ask, text: string): string | null {
+  const m = /^\W*(?:(?:oh|sorry|wait|actually|hmm|no|scratch that)[\s,.]+)+(yes|yeah|yep|no|nope)[\s.!]*$/i.exec(text);
+  const yn = m && yesNo(a);
+  return yn ? (/^n/i.test(m[1]) ? yn.no : yn.yes).letter : null;
+}
 
 /** The one yes and the one no a decision offers. */
 function yesNo(a: Ask) {
@@ -33,6 +68,7 @@ function yesNo(a: Ask) {
 export function answerInWords(choices: readonly Ask[], raw: string, words: Words): Record<number, string> | null {
   // "No, don't merge it" is one no; "yes to 1, no to 2" and "1 yes 2 no" are "1 yes, 2 no".
   const text = raw
+    .replace(/^\s*i think\s+(?=(?:yes|yeah|no)\b)/i, "")
     .replace(/^\s*(?:no|nope)[\s,.]+(?=(?:don['’]?t|do not)\b)/i, "")
     .replace(/\b(yes|yeah|yep|no|nope)\s+(?:to|for|on)\s+(\d)\b/gi, "$2 $1")
     .replace(/(\b\d\s+(?:yes|yeah|yep|no|nope))\s+(?=\d\s+(?:yes|yeah|yep|no|nope)\b)/gi, "$1, ");
@@ -49,10 +85,19 @@ export function answerInWords(choices: readonly Ask[], raw: string, words: Words
     const asks = choices.map((a) => ({ a, yn: yesNo(a) }));
     if ((all ? choices.length > 1 : choices.length === 1) && asks.every((x) => x.yn)) {
       const said = wordsOf(all ? text.replace(BOTH, " ") : text).filter((w) => !["yeah", "yep", "sure", "nope", "for", "sounds", "looks", "good", "don't", "don’t", "dont", ...(dont ? ["not"] : [])].includes(w));
-      const own = new Set(asks.flatMap(({ a, yn }) => wordsOf(`${agree || dont ? a.text : ""} ${(agree || dont ? yn!.yes : yn!.no).label} ${(agree || dont ? yn!.yes : yn!.no).detail ?? ""}`)));
+      const own = new Set(asks.flatMap(({ yn }) => wordsOf(`${(agree || dont ? yn!.yes : yn!.no).label} ${(agree || dont ? yn!.yes : yn!.no).detail ?? ""}`)));
       const refused = new Set(dont ? asks.flatMap(({ yn }) => wordsOf(yn!.no.label).filter((w) => !own.has(w))) : []);
       const its = said.filter((w) => !FILLER.has(w));
-      if (its.every((w) => own.has(w) && !refused.has(w)) ) return Object.fromEntries(asks.map(({ a, yn }) => [a.n, (agree ? yn!.yes : yn!.no).letter]));
+      // Past the option's own words, only what the question asks to do, then the rest of it: "yes, merge the PR".
+      const asked = asks.every(({ a, yn }) => {
+        if (!(agree || dont) || (dont && DONT.test(yn!.yes.label))) return false;
+        const other = new Set(wordsOf(yn!.no.label).filter((w) => !own.has(w)));
+        const whole = new Set(wordsOf(a.text.split(/[,;]?\s+or\s+/i)[0]));
+        return its[0] === asksTo(a) && its.every((w) => whole.has(w) && !other.has(w));
+      });
+      // "Yes, send them" isn't a "Yes, don't send them".
+      const against = its.length > 0 && asks.some(({ yn }) => DONT.test((agree || dont ? yn!.yes : yn!.no).label));
+      if ((!dont && !against && its.every((w) => own.has(w))) || (dont && !its.length) || (dont && its.every((w) => own.has(w) && !refused.has(w)) && asks.every(({ yn }) => !DONT.test(yn!.yes.label))) || asked) return Object.fromEntries(asks.map(({ a, yn }) => [a.n, (agree ? yn!.yes : yn!.no).letter]));
     }
   }
   if (dont) return null;
@@ -60,8 +105,12 @@ export function answerInWords(choices: readonly Ask[], raw: string, words: Words
   // "Go with you and David": what opens it and thanks aside, the label word for word.
   const bare = (part: string) => wordsOf(part.replace(LEADS_IN, "").replace(/[\s,]*\b(?:please|thanks|thank you)[\s.!]*$/i, "")).join(" ");
   const fits = (part: string, among: typeof labels) => {
-    const exact = among.filter((x) => x.all && x.all === bare(part));
-    return exact.length ? exact : among.filter((x) => x.core && x.core === core(part));
+    const loose = bare(part.replace(AROUND, ""));
+    const now = among.filter((x) => x.all && x.all === bare(part));
+    const exact = now.length ? now : among.filter((x) => x.all && x.all === loose);
+    // "Yes, keep it" is no "No, keep it": it says both.
+    const said = AGREES.test(part) ? "no" : REFUSES.test(part) ? "yes" : null;
+    return exact.length ? exact : among.filter((x) => x.core && x.core === core(part) && !(said && x.all.startsWith(said)));
   };
   // "1 tonight, 2 yes": its number says which decision.
   const part = (text: string) => {

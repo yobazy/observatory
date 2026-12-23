@@ -8,7 +8,7 @@
 
 export { ENDS_MARKED, MARKED, suggested } from "./replyPicks.ts";
 import { saysRunning } from "./checkin.ts";
-import { answerInWords, type Words } from "./replyWords.ts";
+import { answerInWords, limited, plainly, type Words } from "./replyWords.ts";
 import { textCache } from "./textCache.ts";
 import { OPTION, boldWhole, detailUnder, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
 import { imagesIn } from "./replyImages.ts";
@@ -420,7 +420,8 @@ const GOES_ON = /^(?:$|[.!]\s*|[,;]\s+(?!or\b)|(?:[-–—]|but|and|with|only|ju
  *  its letter ("A", "go with b"), or one letter "for both". A question, or a
  *  second letter ("1 A or B"), isn't an answer: left open, it can still be
  *  given; closed by mistake, it's gone from every list. */
-function loneAnswer(asks: readonly Ask[], text: string, words: Words): { picks: Record<number, string>; rest: string } | null {
+function loneAnswer(asks: readonly Ask[], given: string, words: Words): { picks: Record<number, string>; rest: string } | null {
+  const text = plainly(given);
   const said = text
     .slice(OPENER.exec(text)?.[0].length ?? 0)
     .trim()
@@ -428,7 +429,8 @@ function loneAnswer(asks: readonly Ask[], text: string, words: Words): { picks: 
   if (said.includes("?")) return null;
   const choices = asks.filter((a) => a.options.length);
   const inWords = answerInWords(choices, text, words);
-  if (inWords) return { picks: inWords, rest: "" };
+  const most = inWords ? { picks: inWords, rest: "" } : limited(choices, text, words);
+  if (most) return most;
   const numbered = new RegExp(`^(?:number\\s+|#)?(\\d+|${SPOKEN.join("|")})[ \\t]*(?:[:.)][ \\t]*|is\\s+)?(?:option\\s+)?([A-Za-z])(?![\\w'’/-]|\\.[A-Za-z])\\s*`, "i").exec(said);
   const bare = numbered ? null : /^(?:option\s+)?([A-Za-z])(?![\w'’/-])\s*/i.exec(said);
   const m = numbered ?? bare;
@@ -443,11 +445,18 @@ function loneAnswer(asks: readonly Ask[], text: string, words: Words): { picks: 
   return { picks: Object.fromEntries(ns.map((n) => [n, letter])), rest: rest.slice(all ? all[0].length : 0).replace(/^[.,;!]\s*/, "").trim() };
 }
 
+/** "1 A and 2 yes": the rest answers in words, by number. */
+function withMore(asks: readonly Ask[], got: { picks: Record<number, string>; rest: string }) {
+  const more = got.rest.trim() ? answerInWords(asks.filter((a) => a.options.length && !got.picks[a.n]), got.rest.replace(/^\s*(?:and|then)\s+/i, ""), "own") : null;
+  return more ? { picks: { ...got.picks, ...more }, rest: "" } : got;
+}
+
 /** Every answer a message gives to a card's decisions; `words`: a "yes" may
  *  be one, as nothing else has been said since it asked. */
 export function answersTo(asks: readonly Ask[], text: string, words: Words = false): Record<number, string> {
   const said = answersSaid(text);
-  return Object.keys(said).length ? said : (loneAnswer(asks, text, words)?.picks ?? {});
+  const got = Object.keys(said).length ? { picks: said, rest: leadingAnswers(text).rest } : loneAnswer(asks, text, words);
+  return got ? withMore(asks, got).picks : {};
 }
 
 /** "A for 1, B for 2", and nothing else. */
@@ -470,6 +479,8 @@ const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth"];
 const said = (text: string) =>
   text
     .replace(/\b(?:the\s+)?(first|second|third|fourth|fifth|sixth)(?:\s+one)?,?\s+([a-z])(?=\s*(?:$|[.,;]|and\b|(?:the\s+)?(?:first|second|third|fourth|fifth|sixth)\b))/gi, (_, n: string, l: string) => `${ORDINALS.indexOf(n.toLowerCase()) + 1} ${l}`)
+    // Two, as it's often heard.
+    .replace(/^(\s*(?:1|one)\s+[a-z]\b[\s,]*(?:and\s+)?)(?:to|too)\s+(?=[a-z]\s*(?:$|[.,;]))/i, (_, one: string) => `${one}2 `)
     .replace(/^(\s*(?:(?:please|ok|okay|actually)[\s,]+)*change\s+(?:number\s+)?(?:\d+|one|two|three|four|five|six))\s+to\s+(?=[a-z]\b)/i, "$1 ");
 
 /** The answers a message opens with and what it says after them. */
@@ -477,7 +488,7 @@ function leadingAnswers(text: string): { picks: Record<number, string>; rest: st
   // "1 A, 2 B", and the ways dictation writes it: "1a 2b", "1: A and 2: B", "one a, two b".
   // Read one pair at a time, so a long message can't make it backtrack.
   const pair = /\s*(?:[,;.&/+]\s*)?(?:(?:and|then|also|for)\s+)*(?:number\s+|#)?(\d+|one|two|three|four|five|six)[ \t]*(?:[:.),][ \t]*|is\s+)?(?:option\s+)?(decline|[a-z])(?![a-z]|\.[a-z])/iy;
-  const swapped = LETTER_FIRST.test(text) ? text.replace(/(?:option\s+)?\b([a-z])\s+(?:for|on)\s+(\d+|one|two|three|four|five|six)\b/gi, "$2 $1") : said(text);
+  const swapped = LETTER_FIRST.test(text) ? text.replace(/(?:option\s+)?\b([a-z])\s+(?:for|on)\s+(\d+|one|two|three|four|five|six)\b/gi, "$2 $1") : plainly(said(text));
   if (swapped !== text) return leadingAnswers(swapped);
   const out: Record<number, string> = {};
   let at = OPENER.exec(text)?.[0].length ?? 0;
@@ -543,7 +554,7 @@ export function typedAnswers(card: Pick<Card, "asks"> | null, text: string, word
   let got: { picks: Record<number, string>; rest: string } = card?.asks.length ? leadingAnswers(text) : { picks: {}, rest: text };
   if (card && !Object.keys(got.picks).length) got = loneAnswer(card.asks, text, words) ?? got;
   const known = Object.entries(got.picks).every(([n, l]) => card!.asks.some((a) => a.n === Number(n) && offersPick(a, l)));
-  return Object.keys(got.picks).length && known ? got : { picks: {}, rest: text };
+  return Object.keys(got.picks).length && known ? withMore(card!.asks, got) : { picks: {}, rest: text };
 }
 
 /** What Decline answers a decision with, as a written-in answer: "2: decline". */

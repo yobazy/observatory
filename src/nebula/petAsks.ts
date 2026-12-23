@@ -31,6 +31,10 @@ export interface Asked {
   missed?: boolean;
   /** Whoever gave it isn't the assistant any more, and it still asked something. */
   retired?: boolean;
+  /** Answered, and replied to since: out of sight, but "actually, 1 B" still means it. */
+  tucked?: boolean;
+  /** Its answer is being given anew. */
+  redo?: boolean;
   /** The answer was on show in the box. */
   seen?: boolean;
 }
@@ -60,6 +64,7 @@ export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string
   const { picks, rest } = typedAnswers({ asks }, text, words);
   // Said by letter it goes as you said it; in words, as its letters, as the thread may have said more since.
   if (Object.keys(picks).length) return Object.keys(answersIn(text)).length ? text.trim() : [answerText(picks, "") || text.trim(), rest.trim()].filter(Boolean).join(", ");
+  if (text.includes("?")) return null;
   const said = plain(text).replace(/ (?:please|thanks|thank you)$/, "");
   if (!said) return null;
   const options = asks.flatMap((a) => a.options.map((o) => ({ n: a.n, letter: o.letter, label: plain(o.label) })));
@@ -68,7 +73,10 @@ export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string
   return fits.length === 1 ? `${fits[0].n} ${fits[0].letter}` : null;
 }
 /** What `text` says to `a` besides its picks. */
-export const noteIn = (a: Pick<Asked, "answer" | "given" | "past">, text: string): string => typedAnswers({ asks: openIn(a) }, text).rest.trim();
+export const noteIn = (a: Pick<Asked, "answer" | "given" | "past">, text: string): string => {
+  const got = typedAnswers({ asks: openIn(a) }, text);
+  return Object.keys(got.picks).length ? got.rest.trim() : "";
+};
 
 /** The options `text` picks on `a`, by decision: lit as you type them. */
 export const pickedIn = (a: Asked, text: string): Record<number, string> => typedAnswers({ asks: openIn(a) }, pickIn(a, text) ?? "", false).picks;
@@ -124,14 +132,23 @@ export const answeredHere = (a: Asked): { n: number; text: string }[] =>
       })
     : [];
 
+const CORRECTS = /^\s*(?:(?:oh|ok|okay)[\s,]+)*(?:actually|sorry|no|wait|i meant?|change|make)\b/i;
+
+/** Once its thread has replied, what you answered goes out of sight; for as
+ *  long as you're talking it can still be corrected. */
+export const tuck = (list: readonly Asked[], agentId: string, now = Date.now()): Asked[] =>
+  list.flatMap((a) => (!a.past || a.agentId !== agentId ? [a] : answeredHere(a).length && now - (a.answeredAt ?? a.at) < TALK_MS ? [{ ...a, tucked: true }] : []));
+
 /** `asks` with a decision you answered here open again: the one you asked to
  *  change (`again`), or the newest card's that `text` ("1 B") gives anew. */
 export function reopened(asks: readonly Asked[], text: string, again: { at: number; n: number } | null): Asked[] {
-  const open = (a: Asked, ns: readonly number[]) => asks.map((x) => (x === a ? { ...a, past: false, given: Object.fromEntries(Object.entries(a.given ?? {}).filter(([n]) => !ns.includes(Number(n)))) } : x));
+  const open = (a: Asked, ns: readonly number[]) => asks.map((x) => (x === a ? { ...a, past: false, tucked: false, redo: true, given: Object.fromEntries(Object.entries(a.given ?? {}).filter(([n]) => !ns.includes(Number(n)))) } : x));
   const changing = again && asks.find((a) => a.at === again.at);
   if (changing) return open(changing, [again.n]);
   const ns = Object.keys(answersIn(text)).map(Number);
-  const newest = ns.length ? [...asks].reverse().find((a) => openIn(a).some((x) => ns.includes(x.n)) || answeredHere(a).some((x) => ns.includes(x.n))) : undefined;
+  // "Actually, 1 B" is about what you answered, not a question that's still open.
+  const fixed = ns.length && CORRECTS.test(text) ? [...asks].reverse().find((a) => answeredHere(a).some((x) => ns.includes(x.n))) : undefined;
+  const newest = fixed ?? (ns.length ? [...asks].reverse().find((a) => openIn(a).some((x) => ns.includes(x.n)) || answeredHere(a).some((x) => ns.includes(x.n))) : undefined);
   const had = newest ? answeredHere(newest).filter((x) => ns.includes(x.n)).map((x) => x.n) : [];
   return newest && had.length ? open(newest, had) : [...asks];
 }
@@ -139,7 +156,7 @@ export function reopened(asks: readonly Asked[], text: string, again: { at: numb
 /** The answer here that `text` ("1 A") picks from: the newest whose open
  *  decisions offer it, not only the newest. */
 export const answeredBy = (asks: readonly Asked[], text: string): Asked | null => {
-  const open = [...asks].reverse().filter((a) => openIn(a).length);
+  const open = [...asks].reverse().filter((a) => openIn(a).length).sort((a, b) => Number(!!b.redo) - Number(!!a.redo));
   return open.find((a, i) => pickIn(a, text, i ? "own" : true)) ?? null;
 };
 
@@ -147,9 +164,9 @@ export const answeredBy = (asks: readonly Asked[], text: string): Asked | null =
  *  answer stays in view, dimmed, until the new one lands. One still waiting,
  *  or with a decision still open, is never dropped for it. */
 export function withAsk(asks: readonly Asked[], a: Asked, on?: { asked: Asked; picks: string }): Asked[] {
-  const all = !on ? asks : asks.some((x) => x.at === on.asked.at) ? asks.map((x) => (x.at === on.asked.at ? on.asked : x)) : [on.asked, ...asks];
+  const all = !on ? asks : asks.some((x) => x.at === on.asked.at) ? asks.map((x) => (x.at === on.asked.at ? { ...on.asked, redo: false } : x)) : [on.asked, ...asks];
   const kept = all
-    .filter((x) => !x.past && x.at !== a.at)
+    .filter((x) => (!x.past || (x.tucked && a.at - (x.answeredAt ?? x.at) < TALK_MS)) && x.at !== a.at)
     .map((x) => (on && x.at === on.asked.at ? { ...x, given: { ...x.given, ...typedAnswers({ asks: openIn(x) }, on.picks).picks } } : x));
   const last = kept.filter((x) => x.answer).pop();
   return [...kept.filter((x) => !x.answer || x === last || openIn(x).length).map((x) => (x.answer && !openIn(x).length ? { ...x, past: true } : x)), on ? { ...a, to: on.asked.answer } : a];

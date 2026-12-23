@@ -29,7 +29,7 @@ import { answersGiven, offersOwn, quoteOf } from "../nebula/openDecisions";
 import { readerAnswer } from "../nebula/resolvedDecisions";
 import { recordResolved } from "../nebula/resolvedStore";
 import { flash, getState, useAppState } from "../nebula/store";
-import { backLines, inYourWords, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, sayHint, standingIn, takeLines, talkOf, withSends, type Back, type OnItsWay } from "../nebula/topTalk";
+import { acrossCards, backLines, inYourWords, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, sayHint, standingIn, takeLines, talkOf, withSends, type Back, type OnItsWay } from "../nebula/topTalk";
 import type { Agent } from "../nebula/types";
 import { ChatLine, dayLabels, SayAvatar, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
@@ -38,6 +38,7 @@ import { NO_TAPS, OfflineCard, OpenDecisions, PasteChips, ReadError, ReplyBox, S
 import { Attached } from "./ReaderAttach";
 import { StopButton } from "./ReaderArrival";
 import { useChanging } from "./useChanging";
+import { useCarried } from "./useCarried";
 import { useInView } from "./useInView";
 import { useScreenAsk } from "./useScreenAsk";
 
@@ -99,7 +100,9 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const changing = useChanging(thread, talk);
   // "1 B" with a decision taken up again is for that one, whatever's asked since.
   const redo = [...changing.list].reverse().find((o) => Object.keys(typedAnswers(o, d.draft, "own").picks).length);
-  const dec = useDecisions(talk, thread, redo ? "" : d.draft, d.setDraft, queue, false, true);
+  // "1 A, 2 B", the 2 on the card before: each part goes to its own.
+  const across = useMemo(() => (redo ? null : acrossCards(talk, d.draft)), [redo, talk, d.draft]);
+  const dec = useDecisions(talk, thread, redo ? "" : (across?.own ?? d.draft), (to) => (across && setBack(pickedBack), d.setDraft(to)), queue, false, true);
 
   // What you sent, shown at once, until the log has it.
   const [pending, setPending] = useSends(thread, agent.status !== "running" && !line?.length);
@@ -147,17 +150,18 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   // Picked on earlier replies, on their cards or in the strip over the box; they go with what you say.
   const [back, setBackNow] = useState<Back>(() => backs.get(thread) ?? {});
   const setBack = (next: Back) => (backs.set(thread, next), setBackNow(next));
-  // "1 A, 2 B" typed with nothing newer to answer is for the card before: shown on it as it's typed.
+  useCarried(dec, earlier, back, setBack);
+  // "1 A, 2 B" typed with nothing newer to answer is for the card before, as is a number the latest doesn't have: shown on it as it's typed.
   const latestText = talk[talk.length - 1]?.text ?? "";
-  // So is a number the latest card doesn't have.
   const own = dec.latestCard?.asks.filter((a) => a.options.length) ?? [];
-  const typedOn = redo ?? ((own.length ? Object.keys(answersIn(d.draft)).some((n) => own.some((a) => a.n === Number(n))) : offersOwn(latestText, d.draft)) ? undefined : [...earlier].reverse().find((o) => Object.keys(typedAnswers(o, d.draft, "own").picks).length && (!own.length || Object.keys(answersIn(d.draft)).length)));
-  const typedBack = typedOn ? typedAnswers(typedOn, d.draft, "own") : null;
+  const typedOn = redo ?? ((across ? false : own.length ? Object.keys(answersIn(d.draft)).some((n) => own.some((a) => a.n === Number(n))) : offersOwn(latestText, d.draft)) ? undefined : [...earlier].reverse().find((o) => Object.keys(typedAnswers(o, across?.rest ?? d.draft, "own").picks).length && (!own.length || Object.keys(answersIn(d.draft)).length)));
+  const typedBack = typedOn ? typedAnswers(typedOn, across?.rest ?? d.draft, "own") : null;
+  const left = across?.own ?? typedBack?.rest.trim() ?? "";
   const pickedBack: Back = typedOn ? { ...back, [typedOn.entry]: { ...back[typedOn.entry], ...typedBack!.picks } } : back;
   const pickEarlier = (entry: number, n: number, letter: string) => {
     stayPut();
     // A tap takes over what was typed, so it isn't said twice.
-    if (typedOn) d.setDraft(typedBack!.rest);
+    if (typedOn) d.setDraft(left);
     setBack(pickBack(pickedBack, entry, n, letter));
     if (!document.activeElement?.matches(":focus-visible")) box.current?.focus({ preventScroll: true });
   };
@@ -253,7 +257,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const answerable = changing.withOpen(earlier);
   const behindIt = backLines(pickedBack, answerable);
   const oneCard = Object.values(pickedBack).filter((x) => Object.values(x).some(Boolean)).length === 1;
-  const drafted = (typedBack?.rest.trim() && oneCard && inYourWords(behindIt, d.draft.trim())) || [pickedBack === back ? d.draft.trim() : typedBack!.rest.trim(), behindIt].filter(Boolean).join("\n");
+  const drafted = (typedBack?.rest.trim() && oneCard && inYourWords(behindIt, d.draft.trim())) || [pickedBack === back ? d.draft.trim() : left, behindIt].filter(Boolean).join("\n");
   const said = withPastes(answerText(dec.picks, drafted), pastes.list);
   // Its turn may end on another card before this gets there: what waits says which one it answers.
   const waitsForIt = agent.status === "running" || agent.status === "terminated" || prompted || state.link.state !== "connected" || queue.length > 0;
@@ -262,7 +266,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     if (!quote || !dec.latestCard) return said;
     const its = backLines({ [dec.latest]: dec.shown }, [{ entry: dec.latest, quote, asks: dec.latestCard.asks }]);
     // Said with anything more than letters, your words go along whole.
-    const typed = typedAnswers(dec.latestCard, d.draft);
+    const typed = typedAnswers(dec.latestCard, across?.own ?? d.draft);
     const more = Object.keys(typed.picks).length > 0 && (!!typed.rest.trim() || !Object.keys(answersIn(d.draft)).length) && d.draft.trim().length > 3;
     const whole = more ? inYourWords(its, d.draft.trim()) : null;
     return withPastes([whole ? "" : typed.rest.trim(), whole ?? its, behindIt].filter(Boolean).join("\n"), pastes.list);
