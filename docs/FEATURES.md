@@ -102,6 +102,17 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   them), and drag onto a card to put them there. Click the project to see the thread in the
   sidebar's list, whatever it was filtered to (a narrow band leaves it out). Hover the icon for the project, branch, agent and
   how long it's been as it is.
+- **Tabs**: open threads side by side as tabs, the way a browser does. `⌥`-click or middle-click a
+  thread in any list, pick **Open in new tab** from its menu, or press `⌥↵` in `⌘K`. The tabs show
+  above the thread from the second one on. An ordinary click still opens a thread in the current tab,
+  or goes to its tab if it has one. `⇧⌘[` and `⇧⌘]` go between tabs; × or a middle-click closes one,
+  and the thread carries on. Tabs come back when the app does; an archived thread's goes.
+- **A window of its own**: **Open in new window** in a thread's menu or its tab's, or `⌘↵` in `⌘K`,
+  puts a thread in a second window with its conversation, terminal, files and inspector, on another
+  display if you like. Prompts you queue there wait in the same queue. A page that isn't the thread's
+  (a review, Settings, another thread, a server's terminal) opens in the main window, and links go to
+  your browser. The window closes when its thread is archived, or when the main one closes for good.
+  It doesn't reopen with the app.
 - **Cards side by side**: the pane under the top band holds up to four cards, each showing **Read**,
   **Terminal**, **Browser**, **Preview** or **Files** for the open thread, or another thread's
   terminal or conversation. `⌘D` splits the focused card to the right and `⇧⌘D` downward (also in
@@ -209,7 +220,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   fork's fetched from `pull/N/head`). Typing in From filters it; a pull request linked from the task
   box is picked there too.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
-  `⌘[` goes back to the thread you had open before this one.
+  `⌘[` goes back to the thread you had open before this one. On a thread, `⌘↵` opens it in a window
+  of its own and `⌥↵` in a new tab.
 - **Made** in `⌘K` finds files threads produced, including pictures and mockups.
 - **Typed commands** in `⌘K` offer a **Do** row for words like "open the matrix" or "answer 2 A".
   Pick between matches when a name fits several threads. Archive asks for confirmation.

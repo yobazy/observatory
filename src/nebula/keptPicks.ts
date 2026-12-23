@@ -1,5 +1,7 @@
 // What you've picked but not sent, kept by thread and session as a draft's
 // words are (drafts.ts): over a look elsewhere, and a restart.
+import { onOtherWindow } from "./ownStorage.ts";
+
 const MOST = 40;
 
 export function keptPicks<T>(key: string, empty: (x: T) => boolean) {
@@ -14,6 +16,7 @@ export function keptPicks<T>(key: string, empty: (x: T) => boolean) {
     }
     return all;
   };
+  onOtherWindow(key, () => (all = null));
   return {
     get: (thread: string): T | undefined => load().get(thread),
     set(thread: string, x: T) {
