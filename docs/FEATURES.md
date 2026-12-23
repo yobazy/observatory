@@ -12,6 +12,11 @@ The sidebar asks before downloading a new version of Observatory. Read **What's 
 **Update** to follow the download. The app saves your place and restarts. Your agents keep running.
 Dismiss the offer and it's still in Settings › Updates, where you can check again.
 
+The window opens where you left it: its size, its place, full size or full screen, after a quit, a
+crash or a restart of the Mac. If it was minimised or closed to the menu bar, it still opens in
+front; only an update's restart leaves it as it was. If its display is gone, it opens where a first
+launch would. Observatory, Observatory Dev and Observatory Live each remember their own place.
+
 **Agent CLI updates**: about 15 seconds after launch, and then daily, it compares the Claude Code,
 Codex, Pi and OpenCode you have installed (only those) with their newest release on npm. When one
 is behind, a small card above the status bar says so ("Claude Code 2.1.341 is out (you have

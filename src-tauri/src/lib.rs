@@ -90,6 +90,7 @@ mod trust;
 mod turns;
 mod usage;
 mod uselog;
+mod window_place;
 mod workspace_hooks;
 
 /// Show and focus the main window, e.g. for the quick-capture hotkey.
@@ -114,30 +115,10 @@ fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let handle = app.clone();
     let opener = app.clone();
     let mut builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
-    // After an update's relaunch, the window opens where it was and as it
-    // was: behind the app in front, minimised, or still closed to the menu
-    // bar. Not where no display is any more.
-    let place = relaunch::window_place();
-    if let Some(p) = &place {
-        let screens: Vec<relaunch::Screen> = app
-            .available_monitors()
-            .unwrap_or_default()
-            .iter()
-            .map(|m| {
-                let at = m.position().to_logical::<f64>(m.scale_factor());
-                let size = m.size().to_logical::<f64>(m.scale_factor());
-                (at.x, at.y, size.width, size.height)
-            })
-            .collect();
-        if relaunch::on_screen(p, &screens) {
-            builder = builder.position(p.x, p.y);
-        }
-        builder = builder
-            .inner_size(p.width, p.height)
-            .maximized(p.maximized)
-            .fullscreen(p.fullscreen)
-            .visible(p.visible)
-            .focused(p.focused);
+    // Where it was left, on every launch (window_place.rs).
+    let open = window_place::at_launch(app);
+    if let Some(open) = &open {
+        builder = window_place::build(builder, open);
     }
     let window = builder
         // A link the page didn't catch would take the whole window to the
@@ -158,8 +139,8 @@ fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
             tauri::webview::NewWindowResponse::Deny
         })
         .build()?;
-    if place.is_some_and(|p| p.minimized) {
-        let _ = window.minimize();
+    if let Some(open) = &open {
+        window_place::finish(window.as_ref().window(), open);
     }
     Ok(())
 }
@@ -234,6 +215,7 @@ pub fn run() {
             if quick_entry::hides_on(window.label(), event) {
                 let _ = window.hide();
             }
+            window_place::on_event(window, event);
         })
         .setup(|app| {
             main_window(app.handle())?;
@@ -268,6 +250,7 @@ pub fn run() {
             tauri::async_runtime::spawn(autoclean::watch::run(health::lease::Role::App));
             Ok(())
         })
+        .manage(window_place::Keeper::default())
         .manage(daemon::DaemonState::default())
         .manage(usage::UsageState::default())
         .manage(limits::LimitsState::default())
@@ -506,6 +489,8 @@ pub fn run() {
             if let tauri::RunEvent::Reopen { .. } = event {
                 tray::show_main(app);
             }
-            let _ = (app, event);
+            if let tauri::RunEvent::Exit = event {
+                window_place::save(app);
+            }
         });
 }
