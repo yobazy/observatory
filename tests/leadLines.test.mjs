@@ -305,7 +305,7 @@ test('a list written any wrong way is refused, never dropped without a word; a s
   ])
     assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: list(line.replace(/^[\d.* ]+/, '').split(' ')[0]) }], line);
   // More of the list after the reason: none of it is carried out, and the lead hears.
-  for (const line of ['MERGE #1, #2: ok, #3: ok', 'ARCHIVE a1, a2: merged, a3: merged', 'MERGE #1, #2, #3: ok, #4: ok', 'REMOVE feat-a, feat-b: merged, feat-c: stale', 'MERGE #1, #2: ok; #3: ok', 'MERGE #1, #2: ok and #3: ok', 'MERGE #1, #2: green, and #3: green', 'ARCHIVE a1, a2: merged, and a3: superseded', 'REMOVE fix-a, fix-b: merged, and fix-c: abandoned', 'MERGE #1, #2: green; and #3: green', 'MERGE #1, #2: ok — #3: ok', 'ARCHIVE a1, a2: ok (a3: gone)', 'MERGE #1, #2: ok #3: ok', 'MERGE #1, #2: ok,  #3: ok'])
+  for (const line of ['MERGE #1, #2: ok, #3: ok', 'ARCHIVE a1, a2: merged, a3: merged', 'MERGE #1, #2, #3: ok, #4: ok', 'REMOVE feat-a, feat-b: merged, feat-c: stale', 'MERGE #1, #2: ok; #3: ok', 'MERGE #1, #2: ok and #3: ok', 'MERGE #1, #2: green, and #3: green', 'ARCHIVE a1, a2: merged, and a3: superseded', 'REMOVE fix-a, fix-b: merged, and fix-c: abandoned', 'MERGE #1, #2: green; and #3: green', 'MERGE #1, #2: ok — #3: ok', 'ARCHIVE a1, a2: ok (a3: gone)', 'MERGE #1, #2: ok #3: ok', 'MERGE #1, #2: ok,  #3: ok', 'MERGE #1, #2: ok,#3: ok', 'MERGE #1,#2: green,#3: green', 'MERGE #1, #2: ok;#3: ok', 'MERGE #1, #2: ok.#3: ok', 'REMOVE feat-a,feat-b: merged,feat-c: stale', 'ARCHIVE a1,a2: merged,a3: merged', 'MERGE #1, #2: ok, (#3): ok', 'MERGE #1, #2: ok, `#3`: ok', 'MERGE #1, #2: ok, **#3**: ok', 'MERGE #1, #2: ok, PR#3: ok', 'MERGE #1, #2: ok —#3: ok'])
     assert.deepEqual(parseActions(line).map((g) => [g.kind, g.line, g.why.startsWith('write it as ')]), [['unread', line, true]], line);
   for (const line of ['1. ARCHIVE a1, a2: merged', '**ARCHIVE a1, a2: merged**', '2) MERGE #7, #8: green'])
     assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: 'write it at the start of its line, with no number or bold' }], line);
@@ -352,6 +352,9 @@ test('a list written any wrong way is refused, never dropped without a word; a s
   assert.deepEqual(parseActions(`ARCHIVE ${'a,'.repeat(20_000)} b c`), []);
   assert.equal(parseActions(`REMOVE x ${'and '.repeat(20_000)}`).length <= 1, true);
   assert.deepEqual(parseActions(`MERGE x${' '.repeat(40_000)}y, z`), []);
+  assert.equal(parseActions(`MERGE #1, #2: ${'a'.repeat(200_000)}`).length, 2);
+  assert.equal(parseActions(`MERGE #1, #2: ok ${'a: '.repeat(50_000)}`).length, 2);
+  assert.equal(withoutActions(`MERGE #1, #2: ${'a:'.repeat(100_000)} b`), '');
   assert.ok(performance.now() - t < 500);
   // Numbers too long to count aren't taken for one another: refused.
   assert.deepEqual(parseActions('MERGE #9007199254740993, #9007199254740992: ok').map((g) => g.kind), ['unread']);

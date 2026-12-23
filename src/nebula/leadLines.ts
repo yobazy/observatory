@@ -82,8 +82,7 @@ function each(line: string): string[] {
   if (!m || items.length < 2 || !items.every((x) => ONE[m[1] as keyof typeof ONE].test(x))) return [line];
   // More of the list after the reason, however it's joined on ("MERGE #1,
   // #2: ok, and #3: ok"): not one list, and none of it is carried out.
-  const is = TARGET[m[1] as keyof typeof TARGET];
-  if ([...m[3].matchAll(/(\S+): /g)].some((t) => t.index > 0 && is(t[1].replace(/^[("'`[]+/, "")))) return [line];
+  if (listedIn(m[3], TARGET[m[1] as keyof typeof TARGET], m[1] === "REMOVE")) return [line];
   // Named twice, done once: #7 and #07 are one PR.
   const once = new Map(items.map((x) => [x.replace(/^#0+(?=\d)/, "#"), x]));
   const lines = [...once.values()].map((x) => `${m[1]} ${x}: ${m[3]}`);
@@ -97,6 +96,23 @@ const TARGET = {
   MERGE: (x: string) => /^#?\d+$/.test(x),
   REMOVE: (x: string) => validBranch(x),
 };
+const WRAP = /^(?:[("'`[<*—–-]|PR(?=#?\d))+|[)"'`\]>*]+$/gi;
+
+/** Whether a reason names, past its first word, something `is` a target
+ *  for, with a colon and a space after it, wrapped or glued to the
+ *  punctuation before it ("ok,#3: ok", "ok (#3): ok"). */
+function listedIn(reason: string, is: (x: string) => boolean, dots: boolean): boolean {
+  for (let at = reason.indexOf(": "); at >= 0; at = reason.indexOf(": ", at + 2)) {
+    const from = reason.lastIndexOf(" ", at) + 1;
+    const word = reason.slice(from, at).replace(WRAP, "");
+    // A branch may hold dots; a number or an id doesn't.
+    const tail = word.slice(Math.max(word.lastIndexOf(","), word.lastIndexOf(";"), dots ? -1 : word.lastIndexOf(".")) + 1).replace(WRAP, "");
+    // The reason's own first word may be anything ("#3: …" opens a reason).
+    if (from ? is(word) || is(tail) : tail !== word && is(tail)) return true;
+  }
+  return false;
+}
+
 /** Where a list ends: at its reason, however that was set off. */
 const LIST_END = /:|\s[-–—]\s|\s\(/;
 
