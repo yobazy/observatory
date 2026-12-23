@@ -5,7 +5,7 @@
 import { checkedCommand, isVerdict } from "./leadChecks.ts";
 import { withoutActions } from "./leadActions.ts";
 import { isOpening, threadQuestion } from "./chatAside.ts";
-import { answersIn, answersSaid, answerText, onlyAnswers, readCard, type Ask } from "./replycard.ts";
+import { answersIn, answersSaid, answerText, onlyAnswers, readCard, suggested, type Ask } from "./replycard.ts";
 import { openDecisions } from "./openDecisions.ts";
 import { splitAsks } from "./projectChat.ts";
 import { splitHeld } from "./leadWake.ts";
@@ -115,8 +115,18 @@ const NAMED = /^About your reply that starts "(.+)": ([^\n]+)$/;
 
 /** How to answer what's open, by its own numbers: "1 A" said to one that's
  *  answered would change it. */
-export const sayHint = (open: readonly Ask[]): string =>
-  `Say ${open.slice(0, 2).map((a, i) => `${a.n} ${(a.options[i] ?? a.options[0])?.letter ?? "A"}`).join(", ")}, or ask anything`;
+export const sayHint = (open: readonly Ask[], picks: Readonly<Record<number, string>> = {}): string => {
+  const its = open.filter((a) => picks[a.n]);
+  if (its.length) return `Tab for its ${its.length > 1 ? "picks" : "pick"} (${its.slice(0, 3).map((a) => `${a.n} ${picks[a.n]}`).join(", ")}${its.length > 3 ? "…" : ""}), or ask anything`;
+  return `Say ${open.slice(0, 2).map((a, i) => `${a.n} ${(a.options[i] ?? a.options[0])?.letter ?? "A"}`).join(", ")}, or ask anything`;
+};
+
+/** "Go with your picks", as the letters the reply up now recommends. */
+export function yourPicks(talk: readonly { kind: string; text: string }[], text: string): string {
+  if (!/^\s*(?:(?:ok|okay|yes|yeah|sure|let'?s|i'?ll|please|just)[\s,]+)*(?:(?:go|do|take|use|agree)\s+(?:with\s+)?)?(?:all\s+)?(?:of\s+)?(?:your|its)\s+(?:picks?|recommendations?|suggestions?)[\s.!]*$/i.test(text)) return text;
+  const last = [...talk].reverse().find((e) => e.kind === "claude" || e.kind === "you");
+  return (last?.kind === "claude" && answerText(suggested(readCard(last.text)), "").replace(/\n/g, ", ")) || text;
+}
 
 /** "1 A, 2 B" when the card up now asks only 1: its own part, and the rest for the one before. */
 export function acrossCards(talk: readonly { kind: string; text: string }[], text: string): { own: string; rest: string } | null {

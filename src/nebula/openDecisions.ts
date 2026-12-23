@@ -46,7 +46,7 @@ export function answersGiven(entries: Lines): Record<number, Record<number, stri
   const out: Record<number, Record<number, string>> = {};
   const quoted = quotesOf(entries);
   const asked = new Map<number, Ask[]>();
-  let card: { n: number; asks: Ask[]; heard: boolean } | null = null;
+  let card: { n: number; asks: Ask[]; heard: boolean; just?: boolean } | null = null;
   // What's been listed since you last spoke, after the card.
   let since = "";
   for (const e of entries) {
@@ -66,7 +66,7 @@ export function answersGiven(entries: Lines): Record<number, Record<number, stri
       const own = e.text.replace(ABOUT, "").trim();
       const { asks, heard } = card;
       // "Wait, no", next after answering its one yes or no.
-      const only = asks.length === 1 && heard && !since.includes("?") && out[card.n]?.[asks[0].n] ? turnedRound(asks[0], own) : null;
+      const only = asks.length === 1 && card.just && !since.includes("?") && out[card.n]?.[asks[0].n] ? turnedRound(asks[0], own) : null;
       if (only) out[card.n] = { ...out[card.n], [asks[0].n]: only };
       // A message pointing at a reply says which first, then the answers.
       const said = answersTo(asks, own, !heard && !since.trim() ? true : since.includes("?") ? false : "own");
@@ -83,6 +83,7 @@ export function answersGiven(entries: Lines): Record<number, Record<number, stri
       }
       // Late, it's an answer only when all of it fits.
       if (its.length && (!heard || its.length === Object.keys(got).length)) out[card.n] = { ...out[card.n], ...Object.fromEntries(its) };
+      card.just = !!only || its.length > 0;
       card.heard = true;
       since = "";
     }

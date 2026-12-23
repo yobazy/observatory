@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answersGiven, openDecisions, quoteOf } from '../src/nebula/openDecisions.ts';
 import { readCard } from '../src/nebula/replycard.ts';
-import { acrossCards, inYourWords, sayHint, backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
+import { yourPicks, acrossCards, inYourWords, sayHint, backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
 
 const S = 1_000_000;
 const NOW = (S + 100) * 1000;
@@ -328,4 +328,39 @@ test('both halves of "yes, today" count, or neither does', () => {
   assert.deepEqual(said('no, monday'), { 1: 'B', 2: 'B' });
   assert.deepEqual(said('A, today'), { 1: 'A', 2: 'A' });
   assert.deepEqual(said('today'), { 2: 'A' });
+});
+
+const twoAsks = ['claude', 'Hi.\n\n**Needs you**\n1. Resend?  A Tonight · B Wait\n2. Storefront?  A Open a PR · B Merge'];
+const heardTwo = (text) => answersGiven(log(twoAsks, ['you', text]))[0] ?? {};
+
+test('asking about one decision keeps the answer to another', () => {
+  for (const text of ['1 A, what does 2 mean?', '1 A, explain 2', '1 A, is 2 B safe?', '1 A, and 2?', '1 A. What does 2 mean?']) assert.deepEqual(heardTwo(text), { 1: 'A' }, text);
+  for (const text of ['1 A, is that safe?', '1 A, is 1 safe?', '1 A, would 2 days be enough?', '1 A or 2 A?']) assert.deepEqual(heardTwo(text), {}, text);
+});
+
+test('a change of mind in the same message counts', () => {
+  for (const text of ['1 A, 2 A, on second thought 2 B', '1 A, 2 A, change 2 to B']) assert.deepEqual(heardTwo(text), { 1: 'A', 2: 'B' }, text);
+  for (const text of ['1 A, 2 B. Hold 2 for now', '1 A, 2 B. Actually hold on 2', '1 A, 2 B. No, not 2', '1 A, 2 B, scratch 2']) assert.deepEqual(heardTwo(text), { 1: 'A' }, text);
+  assert.deepEqual(heardTwo('1 A, 2 A not 2 B'), { 1: 'A', 2: 'A' });
+  assert.deepEqual(heardTwo('A for 1 and 2'), { 1: 'A', 2: 'A' });
+  assert.deepEqual(heardTwo("I'll take A on 1 and B on 2"), { 1: 'A', 2: 'B' });
+  const three = ['claude', 'Hi.\n\n**Needs you**\n1. Send?  A Today · B Monday\n2. Who?  A You · B David\n3. Merge?  A Yes · B No'];
+  assert.deepEqual(answersGiven(log(three, ['you', '1 A 2 B 3 yes']))[0], { 1: 'A', 2: 'B', 3: 'A' });
+});
+
+test('the next message can change an answer in the words of the other option', () => {
+  const q = oneAsk('Delete the old backups?  A Yes, delete them · B No, keep them');
+  const then = (first, ...rest) => answersGiven(log(q, ['you', first], ['claude', 'Got it.'], ...rest))[0][1];
+  for (const text of ['no, keep them', 'keep them', 'actually, keep them', "don't delete them", 'change it to B', 'make it B', 'actually B']) assert.equal(then('yes', ['you', text]), 'B', text);
+  for (const text of ['no', 'yes', 'thanks', 'and what about storefront', "don't tell David", 'no problem']) assert.equal(then('yes', ['you', text]), 'A', text);
+  assert.equal(then('yes', ['you', 'thanks'], ['claude', 'Sure.'], ['you', 'keep them']), 'A');
+  for (const text of ['yes, just kidding', 'yes, just asking', 'A but keep them']) assert.equal(heardAs('Delete the old backups?  A Yes, delete them · B No, keep them', text), null, text);
+  for (const text of ['go ahead and delete them', 'delete them now']) assert.equal(heardAs('Delete the old backups?  A Yes, delete them · B No, keep them', text), 'A', text);
+});
+
+test('its picks are the hint, and can be taken by name', () => {
+  const talk = log(['claude', 'Hi.\n\n**Needs you**\n1. Send?  A Today · B Monday\n2. Who?  A You · B David\n\nMy picks: 1A, 2B']);
+  assert.equal(yourPicks(talk, 'go with your picks'), '1 A, 2 B');
+  assert.equal(yourPicks(talk, 'what are your picks'), 'what are your picks');
+  assert.equal(sayHint(readCard(talk[0].text).asks.slice(1), { 1: 'A', 2: 'B' }), 'Tab for its pick (2 B), or ask anything');
 });
