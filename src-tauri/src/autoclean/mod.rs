@@ -83,6 +83,13 @@ pub fn autoclean_set(on: bool) -> Result<State, String> {
     autoclean_state()
 }
 
+/// Everything held here now, for a lead's ARCHIVE too (lead_hand/).
+pub(crate) fn held_now() -> Result<Vec<store::Hold>, String> {
+    let own = watch::own_prefs(&crate::settings::read_desktop_prefs());
+    let now = chrono::Utc::now().timestamp_millis();
+    Ok(rules::holds(&store::read(&file())?.notes, &own, now))
+}
+
 /// What an app holds on this machine, in place of what it said before.
 #[tauri::command]
 pub fn autoclean_note(mut note: Note) -> Result<(), String> {

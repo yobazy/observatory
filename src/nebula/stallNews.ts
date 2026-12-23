@@ -47,14 +47,18 @@ export const stallsPaused = () => seen.clear();
 
 /** The stalls to tell each project's running lead of now, by lead. One in
  *  another machine's copy of the project goes to the lead of the project
- *  it's listed with, when that copy has none of its own. */
-export function stallEvents(s: State, leads: Leads, now = Date.now()): Map<string, LeadEvent[]> {
+ *  it's listed with, when that copy has none of its own. `may`: whether this
+ *  copy tells that lead of that thread. */
+export function stallEvents(s: State, leads: Leads, now = Date.now(), may: (threadId: string, leadId: string) => boolean = () => true): Map<string, LeadEvent[]> {
   const out = new Map<string, LeadEvent[]>();
   const projectOf = (worktreeId: string) => {
     const own = s.worktrees[worktreeId]?.project_id;
     return own === undefined ? null : leads[own] ? own : listedProject(s, own);
   };
-  const led = threadAgents(s).filter((a) => leads[projectOf(a.worktree_id) ?? ""]);
+  const led = threadAgents(s).filter((a) => {
+    const lead = leads[projectOf(a.worktree_id) ?? ""];
+    return !!lead && may(a.id, lead);
+  });
   // One whose machine went away starts its moment over once it's back.
   for (const a of led) if (!reachable(s, a.id)) seen.delete(a.id);
   const news = newStalls(

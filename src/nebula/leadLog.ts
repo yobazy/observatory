@@ -16,6 +16,8 @@ export interface LogRow {
   kind: "did" | "woke" | "answer" | "note";
   /** The thread it's about, to open. */
   thread?: string;
+  /** The machine that did it. */
+  by?: string;
 }
 
 const ROUTINE = /^(?:finished|needs you|safe to close|PR opened|CI passed)\b/;
@@ -27,20 +29,21 @@ const ANSWER = /^the user /;
  *  held one lands late. */
 export function leadLog(
   entries: readonly DeskEntry[],
-  did: readonly { at: number; line: string }[],
+  did: readonly { at: number; line: string; by?: string }[],
   notes: readonly Extract<ChatItem, { kind: "pet" }>[],
   desk: Desk,
   name: (agentId: string) => string | undefined = () => undefined,
 ): LogRow[] {
   const rows: LogRow[] = [];
-  const add = (key: string, at: number, line: string) => {
+  const add = (key: string, at: number, line: string, by?: string) => {
     const body = line.slice(LINE_PREFIX.length);
     if (ROUTINE.test(body) || line.startsWith(DESK_ON) || /^your (?:level|personality|instructions)/.test(body)) return;
     const thread = eventThread(line);
-    rows.push({ key, at, text: eventText(line, name), kind: ANSWER.test(body) ? "answer" : WOKE.test(body) ? "woke" : "did", ...(thread ? { thread } : {}) });
+    const kind = ANSWER.test(body) ? "answer" : WOKE.test(body) ? "woke" : "did";
+    rows.push({ key, at, text: eventText(line, name), kind, ...(thread ? { thread } : {}), ...(by && kind === "did" ? { by } : {}) });
   };
   const known = new Set(did.map((d) => d.line));
-  did.forEach((d, i) => add(`d${d.at}.${i}`, d.at, d.line));
+  did.forEach((d, i) => add(`d${d.at}.${i}`, d.at, d.line, d.by));
   for (const e of entries) {
     if (e.kind !== "you" || e.n === 0) continue;
     const { lines } = splitHeld(e.text.trim());

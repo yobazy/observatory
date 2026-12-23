@@ -326,6 +326,10 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "lead_roster" => ok(super::leads::lead_roster()),
         // What was carried out for a lead that runs here, for the app on
         // another machine (lead_record.rs).
+        // Who acts for the leads here, with every app closed too (lead_hand/).
+        "lead_hand_state" => res(crate::lead_hand::lead_hand_state(None)),
+        "lead_hand_set" => res(crate::lead_hand::lead_hand_set(arg(a, "on")?)),
+        "lead_hand_note" => res(crate::lead_hand::lead_hand_note(arg(a, "note")?)),
         "lead_record_read" => res(crate::lead_record::lead_record_read(arg(a, "lead")?).await),
         "lead_record_write" => res(crate::lead_record::lead_record_write(
             arg(a, "lead")?,
@@ -333,6 +337,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "record")?,
         )
         .await),
+        // What a lead's REPORT handed over, sent by its machine itself.
+        "traffic_write" => res(crate::traffic::traffic_write(
+            arg(a, "from")?,
+            arg(a, "to")?,
+            arg(a, "kind")?,
+            arg(a, "text")?,
+        )),
         "write_desktop_prefs" => res(settings::write_desktop_prefs(
             arg(a, "prefs")?,
             arg(a, "removed")?,

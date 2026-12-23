@@ -577,6 +577,11 @@ export function newTaskBatch(task: NewTask, cards: Cards, id = `b${Date.now().to
   return { id, at: Date.now(), tasks: [t] };
 }
 
+/** A batch made elsewhere, in this Dispatch's line. */
+export const addBatch = (b: Batch) => write([...allBatches().filter((x) => x.id !== b.id), b]);
+/** One that's another copy's to start now, or couldn't be noted. */
+export const dropBatch = (id: string) => write(allBatches().filter((b) => b.id !== id));
+
 /** Queue a New task in Dispatch's line; the runner starts it when there's room. */
 export function queueNewTask(task: NewTask, cards: Cards): Batch {
   const batch = newTaskBatch(task, cards);

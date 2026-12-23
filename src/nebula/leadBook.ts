@@ -7,7 +7,10 @@ import { isPreview } from "./client";
 import { LINE_PREFIX } from "./lead";
 import { adoptAsks, leadActs } from "./leadActions";
 import { rulesOwed, rulesTold, showHeld } from "./leadDeskStore";
-import { type Mine, addAsks, addHeld, answerDone, answerOnce, BEAT_MS, change, claim, keepOn, LEASE_MS, newRecord, sentHeld, settle, take, takeHeld, tellOnce, tidy, turnId, type Asked, type Doing, type LeadRecord, type RecordIo } from "./leadRecord";
+import { mayAct, type Hand } from "./leadHand";
+import { syncActs } from "./leadSharedBook";
+import { IS_HAND } from "../web/platform";
+import { type Mine, addAsks, addHeld, answerDone, answerOnce, BEAT_MS, change, claim, keepOn, LEASE_MS, newRecord, sentHeld, settle, take, takeHeld, tellOnce, tidy, turnId, yieldTo, type Asked, type Doing, type LeadRecord, type RecordIo } from "./leadRecord";
 import type { Acted, ToAct } from "./leadTurns";
 import { MAX_HELD } from "./leadWake";
 import { getState } from "./store";
@@ -69,6 +72,30 @@ const nextBeat = new Map<string, number>();
 /** Leads whose machine runs an Observatory without records. */
 const old = new Set<string>();
 
+/** What each lead's machine last said of its serve, which acts for the lead
+ *  before any app does (leadHand.ts). Null: from before serves could. */
+const hands = new Map<string, Hand | null>();
+export const handOf = (leadId: string): Hand | null | undefined => hands.get(leadId);
+const handListeners = new Set<() => void>();
+export const watchHands = (l: () => void) => (handListeners.add(l), () => void handListeners.delete(l));
+
+const TOO_OLD = /not available on the web yet/;
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Ask it. One that can't be asked is as it was: this copy acts only once
+ *  that machine's record says nobody else does. */
+async function askHand(leadId: string) {
+  if (IS_HAND || isPreview()) return;
+  const was = JSON.stringify(hands.get(leadId));
+  await invoke<Hand | null>("lead_hand_state", { lead: leadId }).then(
+    (h) => hands.set(leadId, h),
+    (e) => TOO_OLD.test(errText(e)) && hands.set(leadId, null),
+  );
+  if (JSON.stringify(hands.get(leadId)) !== was) handListeners.forEach((l) => l());
+}
+/** Whether this copy leaves a lead to its machine's serve. */
+export const yields = (leadId: string) => !IS_HAND && mayAct(hands.get(leadId), leadId);
+
 /** Say this copy is here for a lead, or take it over once nobody else is.
  *  `then` runs when it became this copy's; `tooOld` once, when its machine
  *  can't keep a record: nothing is done for that lead until it can;
@@ -79,11 +106,17 @@ export function keepLead(leadId: string, then: () => void, tooOld: () => void, o
   const was = isMine(leadId);
   const beat = (r: LeadRecord, now: number) => {
     // What this copy left unfinished is settled whoever has the lead.
-    const next = settled(take(r, ME, now) ?? r, now);
+    const next = settled(yields(leadId) ? yieldTo(r, ME, now) : (take(r, ME, now) ?? r), now);
     return next === r ? null : next;
   };
   for (const m of moves) if (leadOf(m.project) === leadId) void move(m);
-  void update(leadId, beat).then(
+  // What the others did comes in first, so nothing goes by less than that.
+  const look = async () => {
+    await askHand(leadId);
+    await syncActs(leadId).catch(() => {});
+    return update(leadId, beat);
+  };
+  void look().then(
     () => {
       old.delete(leadId);
       if (waiting.has(leadId)) void flush(leadId);
@@ -92,16 +125,24 @@ export function keepLead(leadId: string, then: () => void, tooOld: () => void, o
     },
     (e) => {
       // Out of reach, or being updated: asked again at the next beat.
-      if (!/not available on the web yet/.test(e instanceof Error ? e.message : String(e)) || old.has(leadId)) return;
+      if (!TOO_OLD.test(errText(e)) || old.has(leadId)) return;
       old.add(leadId);
       tooOld();
     },
   );
 }
 
+/** Stop acting for a lead now, for the next to take it: this machine's
+ *  switch was turned off, or the lead is another's. */
+export const letGo = (leadId: string): Promise<unknown> => {
+  nextBeat.delete(leadId);
+  return update(leadId, (r, now) => (r.doing?.copy === ME ? take(r, ME, now) : r.holder?.copy === ME ? { ...r, holder: null } : null)).catch(() => false);
+};
+
 /** Claim what `of` finds to carry out in the record as it is now, before any
  *  of it runs. Null when there's nothing, or it isn't this copy's to do. */
 export async function claimTurn<T extends ToAct>(leadId: string, of: (r: LeadRecord) => T | null, names: (t: T) => string[]): Promise<T | null> {
+  if (yields(leadId)) return null;
   let got: T | null = null;
   const went = await update(leadId, (r, now) => {
     got = of(r);
@@ -134,11 +175,13 @@ export const clearClaim = (leadId: string, d: Doing): Promise<boolean> => update
 export const endedHere = (leadId: string, d: Doing) => ended.has(claimKey(leadId, d));
 
 /** The events in `news` to tell now, by key, each noted before it goes; null
- *  when another copy has the lead. */
-export async function claimEvents(leadId: string, news: readonly { key: string; ago: number }[]): Promise<Set<string> | null> {
+ *  when another copy has the lead. `elsewhere`: of threads on a machine that
+ *  one can't see. */
+export async function claimEvents(leadId: string, news: readonly { key: string; ago: number }[], elsewhere = false): Promise<Set<string> | null> {
+  if (!elsewhere && yields(leadId)) return null;
   let fresh: Set<string> | null = null;
   await update(leadId, (r, now) => {
-    const t = tellOnce(r, ME, now, news);
+    const t = tellOnce(r, ME, now, news, !elsewhere);
     fresh = t && t.fresh;
     return t && t.record;
   });
@@ -212,6 +255,14 @@ export function holdLines(leadId: string, lines: readonly string[]): Promise<unk
   return flush(leadId);
 }
 
+/** The same, under a name of their own: however often it's tried, and by
+ *  whichever copy, they're held once. Throws when they can't be. */
+export const holdOnce = (leadId: string, id: string, lines: readonly string[]) =>
+  update(leadId, (r) => {
+    const next = addHeld(r, id, lines);
+    return next === r ? null : next;
+  });
+
 /** How long a message waits for the lines held for it. */
 const TAKE_MS = 2_000;
 
@@ -224,8 +275,8 @@ function endSend(leadId: string, id: string, went: boolean) {
 
 /** What's held for a lead, marked in the record as on its way under `id` so
  *  that no other copy sends it too. Nothing when its machine doesn't answer
- *  in time; what turns out to be taken then is put back. */
-async function takeFor(leadId: string, id: string): Promise<string[]> {
+ *  in time (null); what turns out to be taken then is put back. */
+async function takeFor(leadId: string, id: string): Promise<string[] | null> {
   mine.set(id, "under way");
   let late = false;
   let lines: string[] = [];
@@ -241,24 +292,26 @@ async function takeFor(leadId: string, id: string): Promise<string[]> {
         if (late) void endSend(leadId, id, false);
         return lines;
       },
-      () => (mine.set(id, "not done"), []),
+      () => (mine.set(id, "not done"), null),
     );
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const enough = new Promise<string[]>((r) => {
-    timer = setTimeout(() => ((late = true), r([])), TAKE_MS);
+  const enough = new Promise<null>((r) => {
+    timer = setTimeout(() => ((late = true), r(null)), TAKE_MS);
   });
   return Promise.race([taken, enough]).finally(() => clearTimeout(timer));
 }
 
 /** Send a lead something with what goes ahead of it: the desk's rules when it
  *  hasn't had them, and the held lines. `go` resolves false when nothing
- *  went; then, and when it fails, the lines stay held. */
-export async function withHeldLines<T>(leadId: string, go: (first: string[]) => Promise<T>): Promise<T> {
+ *  went; then, and when it fails, the lines stay held. `unread`: what's held
+ *  couldn't be looked at. */
+export async function withHeldLines<T>(leadId: string, go: (first: string[], unread: boolean) => Promise<T>): Promise<T> {
   const id = crypto.randomUUID();
-  const held = await takeFor(leadId, id);
+  const took = await takeFor(leadId, id);
+  const held = took ?? [];
   const rules = rulesOwed(leadId);
   try {
-    const how = await go([...rules, ...held]);
+    const how = await go([...rules, ...held], took === null);
     if (held.length) await endSend(leadId, id, how !== false);
     if (how !== false && rules.length) rulesTold(leadId);
     return how;
