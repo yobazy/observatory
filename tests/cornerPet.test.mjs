@@ -426,3 +426,16 @@ test('an answer can be corrected after you ask something else, on its own card',
   list = withAsk(list, { agentId: 'x', text: 'anything failing?', at: now - 20_000, after: 5 });
   for (const text of ['actually 1 B', 'actually 2 A']) assert.equal(answeredBy(reopened(list, text, null).filter((a) => !a.tucked), text)?.text, 'q2', text);
 });
+
+test('a plain errand is the assistant\'s to keep; work in a project and something to make go where they did', () => {
+  const t = { ...targets(), assistant: 'Assistant' };
+  for (const text of ['I should call mum tonight', 'The invoices should go out Friday', 'make a plan for tomorrow', 'a reminder to renew the domain', 'I need to email Sam tomorrow', 'make a shopping list', 'so I should book the dentist'])
+    assert.equal(petRoute(text, t, null).to, 'assistant', text);
+  for (const text of ['I should really build a recipe finder', 'I could write a CLI that sorts photos', 'I should have a dashboard for my finances', 'a reminder app', 'a reminder that nags until you answer', 'a list of birds you can swipe through', 'a todo list that sorts itself', 'the calendar should highlight today', 'something that could tell me what to eat tonight', 'the cart should keep its items', 'I should call it a tracker app', 'what if invoices could go out on Friday'])
+    assert.equal(petRoute(text, t, null).to, 'idea', text);
+  // Naming a project starts a task there, with the assistant's machine away too.
+  for (const text of ['I should add dark mode to the storefront', 'I need to fix the checkout in storefront', 'make a plan to migrate storefront to Postgres', 'the tests in storefront should run tonight', 'I need to email the storefront client tomorrow'])
+    for (const at of [t, { ...t, assistant: null, away: 'pc' }]) assert.equal(petRoute(text, at, null).to, 'project', text);
+  // Nobody on to keep it: an idea, as before.
+  assert.equal(petRoute('I should call mum tonight', { ...t, assistant: null }, null).to, 'idea');
+});

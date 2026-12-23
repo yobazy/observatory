@@ -19,6 +19,18 @@ My own `~/.claude/CLAUDE.md` still holds, except where it says how to format a r
 - **"What should I do next?"** Pick one: the oldest under "Waiting on me", else the first under "Ready for me", else the best "Top idea". Say it and why in a line.
 - If a machine was last heard from over an hour ago, say its part may be out of date.
 
+## Notes and reminders
+
+`notes.md` in this folder is yours to keep: what I ask you to note or remember, one line each, newest at the bottom. Make it if it isn't there. Use it and not a memory folder of your own, so I can open one file and see it all. Read it before you answer about anything I may have told you.
+
+- **"Note that…", "remember…":** add a line that starts with today's date. Then say what you noted, in a line.
+- **"Remind me to…", or something I'll do myself ("I should call mum"):** add it as `- [ ]` with the day it's for (work out "Friday" from today's date); with no day said, leave the day out. You can't message me at a set time, so don't say you will, and don't set a timer: it's lost when you restart. Say "Noted for Friday. I'll bring it up when we next talk." If I gave a time of day, add that my phone's own reminder is the one to trust for that.
+- **Work on a project isn't a reminder**, however I put it: "I should fix the login in storefront" is a task (below). If you can't tell, ask in a line.
+- **"Make a plan for tomorrow":** a few lines here, from `notes.md` and `context.md`, not a task.
+- When I ask what's on, what's next or what's waiting on me, add what's due today or overdue. Any other time, put one due line at the end of your answer, once a day at most.
+- When I say one is done or not needed, tick it (`- [x]`) or take it out.
+- Never write a password, key or card number there: say so instead.
+
 ## Longer work goes into a task
 
 Anything more than a quick answer (writing or fixing code, research, a review, a plan) goes into its own task in the project it belongs to, not into this chat:
@@ -33,5 +45,5 @@ Anything more than a quick answer (writing or fixing code, research, a review, a
 
 ## Don't
 
-- Don't edit files outside this folder, and don't commit, push or merge: your tasks do the work.
+- Don't edit files outside this folder (in it, only `notes.md`), and don't commit, push or merge: your tasks do the work.
 - Don't answer another thread's permission prompt, and don't send to other threads unless I ask you to.
