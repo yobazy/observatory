@@ -5,12 +5,13 @@ import { flash, useAppState } from "../nebula/store";
 import { enqueue } from "../nebula/queue";
 import { keepPutAway, type Waiting } from "../nebula/decisions";
 import { answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
-import { backLines, dropStale, outgoing, recommendedFor, staleIn, unanswered, unansweredLine, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { backLines, dropStale, outgoing, outgoingLate, recommendedFor, staleIn, unanswered, unansweredLine, withPicks, type Answer } from "../nebula/inboxAnswers";
 import { withPreselect } from "../nebula/confirmPick";
 import type { Agent } from "../nebula/types";
 import { CardReply, Md, Where, toHtml } from "./reader";
 import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
+import { useGrow } from "./useGrow";
 import { ItemHead, openThread, type Keys } from "./InboxHead";
 import { answered } from "./InboxMoving";
 import "./inboxItem.css";
@@ -19,15 +20,15 @@ import "./inboxItem.css";
 const ACTION_KEYS = new Set(["J", "K", "R", "E", "O", "L"]);
 
 /** Its thread moved on while you were typing: the card stays for your words. */
-function HeldNote({ agent }: { agent: Agent }) {
+function HeldNote({ agent, kept }: { agent: Agent; /** What becomes of your answer. */ kept: string }) {
   const now = useAppState().agents[agent.id];
   return (
     <p className="inbox-held" role="status">
       {!now || now.archived
         ? "This thread has closed. Your words stay here until you move on."
         : now.status === "running"
-          ? "Answered elsewhere, or it went on by itself: it's working again. Your words are kept, and you can still send them."
-          : "It isn't waiting on this any more. Your words are kept, and you can still send them."}
+          ? `Answered elsewhere, or it went on by itself: it's working again. ${kept}`
+          : `It isn't waiting on this any more. ${kept}`}
     </p>
   );
 }
@@ -44,6 +45,7 @@ export function InboxItem({
   onAnswer,
   checkFresh,
   onHeldBack,
+  onMovedOn,
   claim,
   release,
   onSendAll,
@@ -61,10 +63,12 @@ export function InboxItem({
   /** What you've picked and typed on it, kept by the list. */
   answer: Answer;
   onAnswer: (f: (a: Answer) => Answer) => void;
-  /** The decisions picked on a version that's no longer the thread's, read fresh. */
-  checkFresh: (a: Answer) => Promise<number[]>;
+  /** Whether it can still go, by the thread read fresh (standing, inboxAnswers.ts). */
+  checkFresh: (a: Answer) => Promise<number[] | "moved">;
   /** Those picks didn't go: drop them, and show the card as it is now. */
   onHeldBack: (stale: number[]) => void;
+  /** Its thread went on first, so it didn't go: the card stays, saying so. */
+  onMovedOn: () => void;
   /** Marks it on its way, false when it already is; `release` once it's gone or failed. */
   claim: () => boolean;
   release: () => void;
@@ -117,9 +121,14 @@ export function InboxItem({
     if (stale.length) return holdBack(stale);
     if (!text || leaving || !claim()) return;
     try {
-      const changedNow = await checkFresh(answer);
-      if (changedNow.length) return holdBack(changedNow);
-      const how = await enqueue(agent, text, { stay: true });
+      const changedNow = await checkFresh({ ...answer, picks });
+      if (changedNow === "moved") {
+        if (!keys.held) {
+          onMovedOn();
+          return flash(`${agent.name} moved on before your answer went. Send again to send it with its question.`, 6000);
+        }
+      } else if (changedNow.length) return holdBack(changedNow);
+      const how = await enqueue(agent, keys.held ? outgoingLate(card, earlier, { ...answer, picks }) : text, { stay: true });
       flash(how === "queued" ? `Queued for ${agent.name}` : `Sent to ${agent.name}`);
       answered(waiting, how === "queued", { ...answer, picks });
       leave();
@@ -140,7 +149,8 @@ export function InboxItem({
   useEffect(() => {
     if (!keys.focused) setChord(null);
   }, [keys.focused]);
-  const box = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useGrow(box, draft);
   if (keys.focused)
     keys.handler.current = (e) => {
       const k = e.key;
@@ -191,7 +201,7 @@ export function InboxItem({
       }}
     >
       <ItemHead agent={agent} project={project} branch={branch} keys={keys} />
-      {keys.held && <HeldNote agent={agent} />}
+      {keys.held && <HeldNote agent={agent} kept="What you picked and wrote is kept, and goes with its question if you send it." />}
       {asked && <Asked text={asked} />}
       <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
         <CardReply card={card} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
@@ -231,8 +241,9 @@ export function InboxItem({
             {unansweredLine(left)}
           </p>
         )}
-        <input
+        <textarea
           ref={box}
+          rows={1}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={ghost ? `${ghost}    Tab to use it` : `Reply to ${agent.name}`}
@@ -267,6 +278,7 @@ export function PromptItem({
   keys,
   onFocus,
   onAsk,
+  onReply,
 }: {
   waiting: Waiting;
   project: string;
@@ -276,6 +288,8 @@ export function PromptItem({
   onFocus: () => void;
   /** What its terminal asks, when that changes ("" for no menu). */
   onAsk: (ask: string) => void;
+  /** A typed reply is on its way; false when it couldn't go. */
+  onReply: (going: boolean) => void;
 }) {
   const { agent, asked, said } = waiting;
   const card = useMemo(() => (said ? readCard(said) : null), [said]);
@@ -303,7 +317,7 @@ export function PromptItem({
       onMouseDown={onFocus}
     >
       <ItemHead agent={agent} project={project} branch={branch} keys={keys} prompt />
-      {keys.held && <HeldNote agent={agent} />}
+      {keys.held && <HeldNote agent={agent} kept="Your words are kept, and you can still send them." />}
       {asked && <Asked text={asked} />}
       {said && card && (
         <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
@@ -314,7 +328,7 @@ export function PromptItem({
           )}
         </Where.Provider>
       )}
-      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} />
+      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(waiting)} onAsk={onAsk} onReply={onReply} every={4000} />
     </article>
   );
 }

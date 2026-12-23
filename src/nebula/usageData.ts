@@ -250,7 +250,10 @@ export function summarize(
   for (const b of buckets) {
     const cost = costOf(b, b.model);
     const day = startOfDay(b.hour);
-    if (day >= dailyFrom) {
+    const { wt, project } = place(b.cwd, sessionKey(b.source, b.session));
+    const pKey = project ? project.id : `cwd:${b.cwd}`;
+    const left = !!opts.project && pKey !== opts.project;
+    if (day >= dailyFrom && !left) {
       const d = daily.get(day) ?? { cost: 0, tokens: 0, unpricedTokens: 0 };
       d.cost += cost ?? 0;
       if (cost === null) d.unpricedTokens += totalTokens(b);
@@ -258,9 +261,6 @@ export function summarize(
       daily.set(day, d);
     }
     if (b.hour + 3600 <= since) continue;
-
-    const { wt, project } = place(b.cwd, sessionKey(b.source, b.session));
-    const pKey = project ? project.id : `cwd:${b.cwd}`;
 
     // The project list always shows every project, so a filter picked from
     // it can be switched straight to another one.
@@ -270,7 +270,7 @@ export function summarize(
       projects.set(pKey, p);
     }
     addTo(p, b, cost);
-    if (opts.project && pKey !== opts.project) continue;
+    if (left) continue;
 
     addTo(range, b, cost);
     if (b.hour >= today) addTo(todayT, b, cost);

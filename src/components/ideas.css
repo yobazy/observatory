@@ -372,16 +372,14 @@
   color: var(--faint);
   font-size: 11.5px;
 }
-.idea-actions-gap {
-  flex: 1;
-}
 /* A parked thread's two ways back, Resume and Start fresh, take a second line. */
 .idea-actions:has(.btn + .btn) {
   flex-wrap: wrap;
 }
 .idea-project {
-  flex: 0 1 7em;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: 5.5em;
+  text-overflow: ellipsis;
   padding: 0 2px;
   border: 0;
   background: none;
@@ -400,12 +398,12 @@
   .idea-card:not(:hover, :focus-within, .is-selected) .idea-prio:not(.is-high, .is-medium, .is-low),
   .ideas-wall:not(.is-picking) .idea-card:not(:hover, :focus-within) .idea-card-top > input[type="checkbox"],
   .idea-card:not(:hover, :focus-within) .idea-due > span + input,
-  .idea-card:not(:hover, :focus-within) .idea-actions {
+  .idea-card:not(:hover, :focus-within, .is-editing) .idea-actions {
     visibility: hidden;
   }
   /* They hang under the card, over what's below it, so a card at rest keeps
      no empty line for them and none moves as they show. */
-  .idea-card > .idea-actions {
+  .idea-card:not(.is-editing) > .idea-actions {
     position: absolute;
     inset: calc(100% - var(--r-lg)) 0 auto;
     padding: 8px 14px 10px;

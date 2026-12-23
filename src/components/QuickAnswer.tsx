@@ -18,6 +18,7 @@ export function QuickAnswer({
   onOpen,
   onPicked,
   onAsk,
+  onReply,
   every = POLL_MS,
   compact = false,
 }: {
@@ -28,6 +29,8 @@ export function QuickAnswer({
   /** Its screen has been read and asks something else than before: what, or
    *  "" with no choices to pick. */
   onAsk?: (ask: string) => void;
+  /** A typed reply is on its way to its terminal; false when it couldn't go. */
+  onReply?: (going: boolean) => void;
   /** How often to read its screen. */
   every?: number;
   /** One line: the question and its choices side by side, the screen
@@ -93,9 +96,11 @@ export function QuickAnswer({
         setScreen(now);
         throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
       }
+      onReply?.(true);
       await deliverPrompt(agent, text);
       flash(`Replied to ${agent.name}`);
     } catch (e) {
+      onReply?.(false);
       setReply((next) => (next ? `${text} ${next}` : text));
       flash(e instanceof Error ? e.message : String(e));
     } finally {

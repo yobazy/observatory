@@ -88,7 +88,7 @@ export function IdeaCard({
 
   return (
     <li
-      className={`idea idea-card${selected ? " is-selected" : ""}${open ? "" : " is-done"}${idea.priority ? ` is-${idea.priority}` : ""}${hue === null ? "" : " has-color"}${idea.text.length < 60 ? " is-short" : ""}`}
+      className={`idea idea-card${selected ? " is-selected" : ""}${open ? "" : " is-done"}${idea.priority ? ` is-${idea.priority}` : ""}${hue === null ? "" : " has-color"}${idea.text.length < 60 ? " is-short" : ""}${edited ? " is-editing" : ""}`}
       style={hue === null ? undefined : ({ "--pc": hue } as React.CSSProperties)}
     >
       <div className="idea-card-top">
@@ -178,7 +178,7 @@ export function IdeaCard({
       <div className="idea-actions">
         {open && !idea.deadline && !dating && (
           <button className="link-btn idea-add-due" onClick={() => setDating(true)} title="Give it a date to be done by">
-            Add deadline
+            Deadline
           </button>
         )}
         <select
@@ -195,7 +195,6 @@ export function IdeaCard({
             </option>
           ))}
         </select>
-        <span className="idea-actions-gap" />
         {open ? (
           <>
             {isParked(idea) ? (

@@ -2,10 +2,12 @@
 // beside the folders and tags, so they survive launches and nothing on the
 // daemon's side knows of them. Nothing here drops an idea on its own; only
 // Delete does.
-import { useSyncExternalStore } from "react";
-import { flash, getState, setState } from "./store";
+import { useMemo, useSyncExternalStore } from "react";
+import { flash, getState, setState, useAppState } from "./store";
 import { savePrefs } from "./theme";
 import { patched, type Idea } from "./ideaList";
+import { listedRepo, underListed } from "./ideaProject";
+import { UNDO_MS } from "./markDone";
 import { accepted, withField, type Field, type Rice } from "./rice";
 import { acceptThreads, withMotionField, withThreadField } from "./riceMotion";
 
@@ -20,11 +22,21 @@ async function save(change: (ideas: Idea[]) => Idea[]): Promise<boolean> {
   }
 }
 
+const NONE: Idea[] = [];
+
+/** Every idea, each under the project the list shows it as. */
+export function useIdeas(): Idea[] {
+  const { prefs, projects, machineOf, repoOf } = useAppState();
+  const ideas = prefs.ideas ?? NONE;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => underListed(getState(), ideas), [ideas, projects, machineOf, repoOf]);
+}
+
 const newId = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /** Write an idea down; it goes first in its project. */
 export async function addIdea(text: string, project: string | null, source: Idea["source"], more: Partial<Idea> = {}) {
-  const idea: Idea = { id: newId(), text: text.trim(), project, createdAt: Date.now(), source, ...more };
+  const idea: Idea = { id: newId(), text: text.trim(), project: listedRepo(getState(), project), createdAt: Date.now(), source, ...more };
   if (!idea.text) return null;
   return (await save((all) => [idea, ...all])) ? idea : null;
 }
@@ -32,7 +44,7 @@ export async function addIdea(text: string, project: string | null, source: Idea
 /** Write several down in one save (a park, park.ts); they go first, in order. */
 export async function addIdeas(list: Omit<Idea, "id" | "createdAt">[]): Promise<Idea[] | null> {
   const now = Date.now();
-  const made = list.map((i): Idea => ({ ...i, id: newId(), createdAt: now, text: i.text.trim() || "Untitled" }));
+  const made = list.map((i): Idea => ({ ...i, id: newId(), createdAt: now, text: i.text.trim() || "Untitled", project: listedRepo(getState(), i.project) }));
   if (!made.length) return [];
   return (await save((all) => [...made, ...all])) ? made : null;
 }
@@ -49,6 +61,16 @@ export function deleteIdeas(ids: string[]) {
 export function setDone(ids: string[], done: boolean) {
   const at = done ? Date.now() : null;
   return save((all) => patched(all, ids, { doneAt: at, ...(done ? {} : { startedAs: null }) }));
+}
+
+/** Marked done, with a way back: they leave the page at once. Whether it
+ *  could be saved. */
+export async function finishIdeas(ids: string[]): Promise<boolean> {
+  if (!(await setDone(ids, true))) return false;
+  // Back as they were: one that was started is still started.
+  const undo = () => void save((all) => patched(all, ids, { doneAt: null }));
+  flash(ids.length === 1 ? "Idea done" : `${ids.length} ideas done`, UNDO_MS, { label: "Undo", run: undo });
+  return true;
 }
 
 /** Started as a task (the agent's id), or sent to Dispatch. */

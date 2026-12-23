@@ -1,10 +1,9 @@
 import { useMemo, useRef, useState } from "react";
 import { due, filterIdeas, groupIdeas, isOpen, localDay, sortIdeas, type Idea, type SortBy } from "../nebula/ideaList";
-import { deleteIdeas, openIdeas, setDone, setIdeasFocus, useIdeasFocus } from "../nebula/ideas";
+import { deleteIdeas, finishIdeas, openIdeas, setDone, setIdeasFocus, useIdeas, useIdeasFocus } from "../nebula/ideas";
 import { byScore, scoreOf } from "../nebula/rice";
 import { colorOf, hueOf } from "../nebula/projectIcons";
-import { flash, setState, sortedProjects, useAppState } from "../nebula/store";
-import { UNDO_MS } from "../nebula/markDone";
+import { setState, sortedProjects, useAppState } from "../nebula/store";
 import { freshStart } from "../nebula/park";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { useOverlayKeys } from "./Overlay";
@@ -32,7 +31,7 @@ function sourceLabel(i: Idea, agentName: (id: string) => string | undefined): st
  *  or send several to Dispatch. */
 export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => void; onDispatch: (ideas: Idea[]) => void }) {
   const state = useAppState();
-  const ideas = state.prefs.ideas ?? [];
+  const ideas = useIdeas();
   const projects = useMemo(() => sortedProjects(state), [state]);
   const byRepo = useMemo(() => new Map(projects.map((p) => [p.repo_path, p])), [projects]);
   const focus = useIdeasFocus();
@@ -62,16 +61,14 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
     const p = byRepo.get(repo);
     return (p ? colorOf(p, state.prefs.projectColors) : null) ?? hueOf(p?.name ?? repo);
   };
-  /** Marked done, with a way back: the card leaves the page at once. */
   const wall = useRef<HTMLDivElement>(null);
   const finish = (ids: string[]) => {
     // The keys go on from there: to the next card's words, else the page's title.
     const all = [...(wall.current?.querySelectorAll<HTMLElement>(".idea-card") ?? [])];
     const from = ids.length === 1 ? all.indexOf(document.activeElement?.closest<HTMLElement>(".idea-card") as HTMLElement) : -1;
     const next = from < 0 ? null : (all[from + 1] ?? all[from - 1]);
-    void setDone(ids, true).then((ok) => {
+    void finishIdeas(ids).then((ok) => {
       if (ok && from >= 0) requestAnimationFrame(() => (next?.querySelector<HTMLElement>(".idea-text, textarea") ?? title.current)?.focus());
-      if (ok) flash(ids.length === 1 ? "Idea done" : `${ids.length} ideas done`, UNDO_MS, { label: "Undo", run: () => void setDone(ids, false) });
     });
   };
   const toggle = (id: string) =>
@@ -338,7 +335,7 @@ function BulbGlyph() {
 
 /** A project's "Ideas (N)" in its task list, when it has any. */
 export function ProjectIdeas({ repo }: { repo: string }) {
-  const n = (useAppState().prefs.ideas ?? []).filter((i) => isOpen(i) && i.project === repo).length;
+  const n = useIdeas().filter((i) => isOpen(i) && i.project === repo).length;
   if (!n) return null;
   return (
     <button className="link-btn sessions-ideas" onClick={() => openIdeas(repo)} title="This project's ideas, written down to start later">

@@ -23,6 +23,7 @@ export function PipelineRow({
   onToggle,
   now,
   h24,
+  refused,
 }: {
   base: string;
   w: N8nWorkflow;
@@ -30,6 +31,8 @@ export function PipelineRow({
   onToggle: () => void;
   now: number;
   h24: boolean;
+  /** Why n8n takes nothing from here now, when it refused the key. */
+  refused: string | null;
 }) {
   const acts = usePipelineActions();
   const latest = w.executions[0];
@@ -60,9 +63,9 @@ export function PipelineRow({
           aria-checked={on}
           aria-label={`${w.name} on`}
           className={`switch pipe-switch${on ? " is-on" : ""}`}
-          disabled={thrown?.doneAt === null}
+          disabled={thrown?.doneAt === null || !!refused}
           onClick={stop(() => void switchOn(w.id, !on))}
-          title={on ? "On: its trigger runs it. Click to turn it off." : "Off: only a run by hand starts it. Click to turn it on."}
+          title={refused ?? (on ? "On: its trigger runs it. Click to turn it off." : "Off: only a run by hand starts it. Click to turn it on.")}
         >
           <span className="switch-knob" aria-hidden />
         </button>
@@ -84,17 +87,20 @@ export function PipelineRow({
         <button
           className="btn btn-sm pipe-run-now"
           onClick={stop(() => void runNow(w.id))}
-          disabled={running || !!blocked}
+          disabled={running || !!blocked || !!refused}
           aria-busy={running}
-          title={blocked ?? "Run it now, as its trigger would"}
+          title={refused ?? blocked ?? "Run it now, as its trigger would"}
         >
           {running ? "Running…" : "Run now"}
         </button>
       </div>
-      {!open && failure && (
-        <p className="pipe-note is-bad" title={failure}>
-          {failure}
-        </p>
+      {!open && failure && failedRun && (
+        <div className="pipe-failure">
+          <p className="pipe-note is-bad" title={failure}>
+            {failure}
+          </p>
+          <RetryButton w={w} e={failedRun} pending={acts.pending} asking={acts.asking} refused={refused} />
+        </div>
       )}
       {blocked && <p className="pipe-note">{blocked}</p>}
       {late.map((p) => (
@@ -104,7 +110,7 @@ export function PipelineRow({
         <ul className="pipe-runs" aria-label={`${w.name}'s runs`}>
           {w.executions.length === 0 && <li className="pipe-none">No runs yet. A run shows here once its trigger fires.</li>}
           {w.executions.map((e) => (
-            <RunItem key={e.id} base={base} w={w} e={e} now={now} h24={h24} pending={acts.pending} asking={acts.asking} />
+            <RunItem key={e.id} base={base} w={w} e={e} now={now} h24={h24} pending={acts.pending} asking={acts.asking} refused={refused} />
           ))}
         </ul>
       )}
@@ -120,6 +126,7 @@ function RunItem({
   h24,
   pending,
   asking,
+  refused,
 }: {
   base: string;
   w: N8nWorkflow;
@@ -128,9 +135,9 @@ function RunItem({
   h24: boolean;
   pending: PendingRun[];
   asking: string[];
+  refused: string | null;
 }) {
   const failed = failureLine(e);
-  const retrying = asking.includes(`retry:${e.id}`) || !!pendingRetry(pending, e.id);
   return (
     <li className="pipe-run-item">
       <button className="pipe-run" onClick={() => openOutside(editorUrl(base, w.id, e.id))} title="Open this run in n8n's editor">
@@ -146,18 +153,25 @@ function RunItem({
           ↗
         </span>
       </button>
-      {failed && (
-        <button
-          className="btn btn-sm pipe-retry-btn"
-          onClick={() => void retryRun(w.id, e.id)}
-          disabled={retrying}
-          aria-busy={retrying}
-          title="Run it again with the workflow as it is now in n8n"
-        >
-          {retrying ? "Retrying…" : "Retry"}
-        </button>
-      )}
+      {failed && <RetryButton w={w} e={e} pending={pending} asking={asking} refused={refused} />}
     </li>
+  );
+}
+
+/** Retry a failed run: on it in the opened list, and beside why the workflow is failing. */
+function RetryButton({ w, e, pending, asking, refused }: { w: N8nWorkflow; e: N8nExecution; pending: PendingRun[]; asking: string[]; refused: string | null }) {
+  const retrying = asking.includes(`retry:${e.id}`) || !!pendingRetry(pending, e.id);
+  return (
+    <button
+      className="btn btn-sm pipe-retry-btn"
+      onClick={() => void retryRun(w.id, e.id)}
+      disabled={retrying || !!refused}
+      aria-busy={retrying}
+      aria-label={`Retry ${w.name}`}
+      title={refused ?? "Run it again with the workflow as it is now in n8n"}
+    >
+      {retrying ? "Retrying…" : "Retry"}
+    </button>
   );
 }
 

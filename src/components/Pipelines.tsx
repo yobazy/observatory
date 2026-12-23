@@ -13,6 +13,7 @@ import { Empty } from "./Marks";
 import { useOverlayKeys } from "./Overlay";
 import { RailButton } from "./RailButton";
 import { PipelineRow } from "./PipelineRow";
+import { RefreshButton } from "./RefreshButton";
 import "./pipelines.css";
 
 const H24 = clock24();
@@ -58,6 +59,7 @@ export function PipelinesView() {
     const t = setTimeout(() => setResortFrom(null), READ_MS);
     return () => clearTimeout(t);
   }, [reading]);
+  const refused = snap?.health === "bad_key" ? `${hostOf(snap.baseUrl)} refused the key, so nothing can be run or switched until you replace it.` : null;
   const rows = inOrder(workflows, order ?? []);
   const toggle = (id: string) =>
     setOpen((o) => {
@@ -99,12 +101,15 @@ export function PipelinesView() {
               <button className="btn btn-sm" onClick={() => openOutside(inst.baseUrl)} title={`Open ${hostOf(inst.baseUrl)} in the browser`}>
                 Open n8n
               </button>
-              <button className="btn btn-sm" disabled={reading} aria-busy={reading} onClick={() => {
+              <RefreshButton
+                busy={reading}
+                says="Reading…"
+                onClick={() => {
                   setResortFrom(snap);
                   void refreshN8n(inst.id);
-                }} title="Read the workflows again now">
-                {reading ? "Reading…" : "Refresh"}
-              </button>
+                }}
+                title="Read the workflows again now"
+              />
             </>
           )}
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
@@ -128,10 +133,15 @@ export function PipelinesView() {
         {snap?.readAt != null && !workflows.length && (
           <Empty icon="pipeline" line="No workflows in n8n yet. Make one in its editor." action={{ label: "Open n8n", run: () => openOutside(snap.baseUrl) }} />
         )}
+        {workflows.length > 0 && refused && (
+          <p className="pipe-refused" role="alert">
+            {refused} What&apos;s here is from the last read.
+          </p>
+        )}
         {workflows.length > 0 && snap && (
           <ul className="pipe-list" aria-label="Workflows">
             {rows.map((w) => (
-              <PipelineRow key={w.id} base={snap.baseUrl} w={w} open={open.has(w.id)} onToggle={() => toggle(w.id)} now={now} h24={H24} />
+              <PipelineRow key={w.id} base={snap.baseUrl} w={w} open={open.has(w.id)} onToggle={() => toggle(w.id)} now={now} h24={H24} refused={refused} />
             ))}
           </ul>
         )}

@@ -8,7 +8,7 @@
 // Landed, at the foot, holds started ideas whose thread was archived or
 // whose PR merged, to mark done.
 import { useEffect, useRef } from "react";
-import { setDone, acceptScores, acceptThreadScores, setMotionIdeaScore, setThreadScore } from "../nebula/ideas";
+import { acceptScores, acceptThreadScores, setMotionIdeaScore, setThreadScore } from "../nebula/ideas";
 import { foldedLine, MOTION_LABEL, needsYouNow, type Landed, type MotionItem, type MotionPr } from "../nebula/riceMotion";
 import { suggestScores, useSuggesting } from "../nebula/riceRunner";
 import { FIELD_LABEL, FIELDS, QUADRANT_HINT, QUADRANT_LABEL, type Field, type Quadrant } from "../nebula/rice";
@@ -71,6 +71,7 @@ interface Shared {
   projectOf: ProjectOf;
   /** The quadrant a scored row's value and effort fall in. */
   quadrantOf: (m: MotionItem) => Quadrant | null;
+  onDone: (ids: string[]) => void;
 }
 
 export function InMotion({
@@ -150,7 +151,7 @@ export function InMotion({
   );
 }
 
-function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectOf, quadrantOf }: Shared & { item: MotionItem }) {
+function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectOf, quadrantOf, onDone }: Shared & { item: MotionItem }) {
   const on = cursor === m.key;
   const li = useRef<HTMLLIElement>(null);
   const { values, soft } = motionFieldsOf(m, projectReach);
@@ -229,7 +230,7 @@ function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectO
             Open
           </button>
           {m.idea && (
-            <button className="icon-btn" onClick={() => void setDone([m.idea!.id], true)} aria-label="Mark the idea done" title="Done: the idea leaves the Matrix">
+            <button className="icon-btn" onClick={() => onDone([m.idea!.id])} aria-label="Mark the idea done" title="Done: the idea leaves the Matrix">
               ✓
             </button>
           )}
@@ -240,7 +241,7 @@ function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectO
 }
 
 /** Started ideas whose thread moved on, to mark done (never on their own). */
-export function LandedList({ landed, projectOf }: { landed: Landed[]; projectOf: ProjectOf }) {
+export function LandedList({ landed, projectOf, onDone }: { landed: Landed[]; projectOf: ProjectOf; onDone: (ids: string[]) => void }) {
   if (!landed.length) return null;
   return (
     <section className="mx-list is-landed" aria-labelledby="mx-landed">
@@ -251,7 +252,7 @@ export function LandedList({ landed, projectOf }: { landed: Landed[]; projectOf:
         <span className="mx-list-note" title="Started ideas whose thread was archived or whose PR merged. They stay until you mark them done.">
           their thread archived or PR merged
         </span>
-        <button className="btn btn-sm" onClick={() => void setDone(landed.map((l) => l.idea.id), true)} title="Mark every one of these ideas done">
+        <button className="btn btn-sm" onClick={() => onDone(landed.map((l) => l.idea.id))} title="Mark every one of these ideas done">
           Mark all done
         </button>
       </header>
@@ -277,7 +278,7 @@ export function LandedList({ landed, projectOf }: { landed: Landed[]; projectOf:
               </div>
               <div className="mx-row-end">
                 <div className="mx-row-actions">
-                  <button className="btn btn-sm" onClick={() => void setDone([l.idea.id], true)} title="The idea's done: it leaves the Matrix">
+                  <button className="btn btn-sm" onClick={() => onDone([l.idea.id])} title="The idea's done: it leaves the Matrix">
                     Mark done
                   </button>
                 </div>

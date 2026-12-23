@@ -8,3 +8,9 @@
   color: var(--faint);
   font-size: 12.5px;
 }
+.metrics-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}

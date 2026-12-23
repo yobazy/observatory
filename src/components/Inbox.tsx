@@ -4,10 +4,9 @@ import { flash, setState, useAppState } from "../nebula/store";
 import { enqueue } from "../nebula/queue";
 import { askingNow, recheck, useWaiting, type Waiting } from "../nebula/decisions";
 import { suggested, type Card } from "../nebula/replycard";
-import { stalePicks } from "../nebula/askVersions";
 import { useOverlayKeys } from "./Overlay";
 import { InboxItem, PromptItem } from "./InboxItem";
-import { NO_ANSWER, dropStale, outgoing, recommendedFor, staleIn, unanswered, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { NO_ANSWER, dropStale, outgoing, recommendedFor, staleIn, standing, unanswered, withPicks, type Answer } from "../nebula/inboxAnswers";
 import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
@@ -62,7 +61,11 @@ export function InboxView() {
   // marked, until you move on too.
   const was = useRef<{ card: Waiting; at: number } | null>(null);
   const isHeld = useRef(false);
-  const heldIn = was.current && !gone(was.current.card) && (isHeld.current || typingIn() === keyOf(was.current.card)) ? was.current : null;
+  // One whose answer found its thread gone on: it stays the same way.
+  const hold = useRef<string | null>(null);
+  // One you replied to is meant to go, caret or not.
+  const replied = useRef<string | null>(null);
+  const heldIn = was.current && !gone(was.current.card) && replied.current !== keyOf(was.current.card) && (isHeld.current || hold.current === keyOf(was.current.card) || typingIn() === keyOf(was.current.card)) ? was.current : null;
   const kept = withHeld(shown, found && heldIn, keyOf, sameBox);
   isHeld.current = kept.held;
   const heldKey = kept.held && heldIn ? keyOf(heldIn.card) : null;
@@ -83,6 +86,7 @@ export function InboxView() {
   const goTo = (k: string, waitFrom?: number) => {
     if (k === focus) return;
     isHeld.current = false;
+    hold.current = null;
     opened.goTo(k, waitFrom);
     bump((n) => n + 1);
   };
@@ -128,7 +132,7 @@ export function InboxView() {
     if (w.prompt || staleIn(w.card, w.n, answerOf(w)).length || !outgoing(w.earlier, answerOf(w))) return [];
     // As its card shows it, what's picked for you too.
     const a = w.card ? { ...answerOf(w), picks: withPreselect(answerOf(w).picks, suggested(w.card), state.prefs.preselectRecommended === true) } : answerOf(w);
-    return [{ w, text: outgoing(w.earlier, a), left: unanswered(w.card, w.earlier, a).length > 0 }];
+    return [{ w, a, text: outgoing(w.earlier, a), left: unanswered(w.card, w.earlier, a).length > 0 }];
   });
   // Nor one with a decision still unanswered: that goes only from its card.
   const ready = started.filter((r) => !r.left);
@@ -148,16 +152,16 @@ export function InboxView() {
   // An answer goes only to the version of each decision you picked on: the
   // thread is read again just before, since a reply can land (or be
   // replaced) without the list hearing of it yet.
-  const changedSince = async (w: Waiting, a: Answer): Promise<number[]> => {
-    const now = await askingNow(w.agent);
-    // Can't read it: what's on screen is the best there is.
-    if (now === undefined) return staleIn(w.card, w.n, a);
-    return stalePicks(a.picks, a.seen, now?.n ?? -1, now?.card ?? null);
-  };
+  const changedSince = async (w: Waiting, a: Answer) => standing(w.card, w.n, a, await askingNow(w.agent));
   // Held back: the picks it changed under go, and the card shows what's
   // there now, marked, for picking again.
   const heldBack = (w: Waiting, stale: number[]) => {
     setAnswer(w.agent.id, (a) => dropStale(a, stale));
+    recheck([w.agent.id]);
+  };
+  // Its thread went on first: the open card stays, marked, with what you picked.
+  const movedOn = (w: Waiting) => {
+    if (keyOf(w) === focus) hold.current = keyOf(w);
     recheck([w.agent.id]);
   };
   const sendAll = async () => {
@@ -169,9 +173,13 @@ export function InboxView() {
     }
     setSendingAll(true);
     const got = await Promise.all(
-      go.map(({ w, text }) =>
-        changedSince(w, answerOf(w))
+      go.map(({ w, a, text }) =>
+        changedSince(w, a)
           .then((stale) => {
+            if (stale === "moved") {
+              movedOn(w);
+              return "moved" as const;
+            }
             if (stale.length) {
               heldBack(w, stale);
               return "held" as const;
@@ -189,17 +197,19 @@ export function InboxView() {
       ),
     );
     setSendingAll(false);
-    const ok = got.filter((k): k is string => !!k && k !== "held");
+    const ok = got.filter((k): k is string => !!k && k !== "held" && k !== "moved");
     const held = got.filter((k) => k === "held").length;
     setSent((s) => new Set([...s, ...ok]));
-    const failed = go.length - ok.length - held;
+    const moved = got.filter((k) => k === "moved").length;
+    const failed = go.length - ok.length - held - moved;
     const left = `${failed === 1 ? "its answer is" : "their answers are"} still here`;
     const changed = held ? `. ${held === 1 ? "1 card" : `${held} cards`} changed before ${held === 1 ? "its answer" : "their answers"} went: pick again there` : "";
+    const went = moved ? `. ${moved === 1 ? "1 thread" : `${moved} threads`} had moved on, so ${moved === 1 ? "its answer" : "their answers"} didn't go` : "";
     flash(
-      !ok.length && !held
+      !ok.length && !held && !moved
         ? `Couldn't send ${failed === 1 ? "the answer" : `any of the ${failed} answers`}; ${left}`
-        : `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}${changed}${failed ? `. ${failed} couldn't go; ${left}` : ""}`,
-      failed || held ? 6000 : undefined,
+        : `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}${changed}${went}${failed ? `. ${failed} couldn't go; ${left}` : ""}`,
+      failed || held || moved ? 6000 : undefined,
     );
   };
   useEffect(() => {
@@ -246,6 +256,7 @@ export function InboxView() {
       else {
         later.add(keyOf(w));
         isHeld.current = false;
+        hold.current = null;
         // Put off: on to the card that takes its place, not after it.
         if (keyOf(w) === focus) opened.letGo();
       }
@@ -307,7 +318,7 @@ export function InboxView() {
             // while the one before is still on its way out.
             const box = leaving.some((l) => sameBox(l.w, w) && keyOf(l.w) !== k) ? k : `${w.prompt ? "p" : "n"}:${w.agent.id}`;
             return w.prompt ? (
-              <PromptItem key={box} waiting={w} project={project} branch={branch} root={wt?.path ?? ""} keys={keys} onFocus={() => goTo(k)} onAsk={(ask) => (opened.asks(ask), typing.check())} />
+              <PromptItem key={box} waiting={w} project={project} branch={branch} root={wt?.path ?? ""} keys={keys} onFocus={() => goTo(k)} onAsk={(ask) => (opened.asks(ask), typing.check())} onReply={(going) => (replied.current = going ? k : null)} />
             ) : (
               <InboxItem
                 key={box}
@@ -322,6 +333,7 @@ export function InboxView() {
                 onAnswer={(f) => setAnswer(w.agent.id, f)}
                 checkFresh={(a) => changedSince(w, a)}
                 onHeldBack={(stale) => heldBack(w, stale)}
+                onMovedOn={() => movedOn(w)}
                 claim={() => claim(k)}
                 release={() => release(k)}
                 onSendAll={() => void sendAll()}

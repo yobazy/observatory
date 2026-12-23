@@ -11,6 +11,7 @@ import { durationText, type MetricsSummary } from "../nebula/metricsSchema";
 import { nameOf } from "../nebula/metricsWords";
 import { changes, type Changes } from "../nebula/metricsChange";
 import { Empty } from "./Marks";
+import { RefreshButton } from "./RefreshButton";
 import { useKept } from "./useKept";
 import "./metrics.css";
 
@@ -117,9 +118,7 @@ export function MetricsView() {
               </button>
             ))}
           </div>
-          <button className="btn btn-sm" disabled={reading} aria-busy={reading} onClick={again}>
-            {reading ? "Counting…" : "Refresh"}
-          </button>
+          <RefreshButton busy={reading} says="Counting…" onClick={again} />
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
             Done
           </button>
@@ -192,41 +191,42 @@ function Body({ s, change }: { s: MetricsSummary; change: Changes | null }) {
         </div>
       </div>
 
-      <div className="usage-grid">
-        <Card id="m-workflows" title="What you do most">
-          <Ranked rows={s.workflows.slice(0, 10).map((w) => ({ key: `${w.app}:${w.name}`, label: nameOf(w.name), tag: w.app, value: w.count, note: w.failed ? `${w.failed} failed` : "" }))} />
-        </Card>
-        <Card id="m-days" title="Per day" note="events">
-          <DayBars daily={s.daily} />
-        </Card>
-      </div>
-
-      <div className="usage-grid">
-        <Card id="m-funnels" title="Opened, then finished">
-          <Funnel title="New task" steps={newTask} />
-          <Funnel title="Needs you" steps={needsYou} />
-          {others.map((a) => (
-            <Funnel key={a.path} title={nameOf(a.path)} steps={[{ name: "opened", count: a.opened }, { name: "finished", count: a.finished }]} />
-          ))}
-        </Card>
-        <Card id="m-slowest" title="What you wait for">
-          <Table nums={3} head={["App", "Wait", "Median", "9 in 10", "Count"]} rows={slowest.map((t) => [t.app, nameOf(t.name), durationText(t.medianMs), durationText(s.timings.find((x) => x.app === t.app && x.name === t.name)?.p90Ms), t.count])} />
-        </Card>
-      </div>
-
-      {wrong > 0 && (
-        <Card id="m-errors" title="Errors and failed steps">
-          {s.errors.length > 0 && <Table nums={1} head={["App", "Error", "Count"]} rows={s.errors.map((e) => [e.app, nameOf(e.kind ?? e.name), e.count])} />}
-          {s.failedSteps.length > 0 && <Table nums={1} head={["App", "Action", "Failed at", "Count"]} rows={s.failedSteps.map((f) => [f.app, nameOf(f.name), nameOf(f.step), f.count])} />}
-          {s.retries.length > 0 && (
-            <p className="usage-note">Tried again within 5 minutes: {s.retries.map((r) => `${r.app} ${nameOf(r.name)} ${r.count}`).join(" · ")}</p>
+      {/* Two columns, each closing up, so no card stretches to match the one beside it. */}
+      <div className="usage-grid metrics-grid">
+        <div>
+          <Card id="m-workflows" title="What you do most">
+            <Ranked rows={s.workflows.slice(0, 10).map((w) => ({ key: `${w.app}:${w.name}`, label: nameOf(w.name), tag: w.app, value: w.count, note: w.failed ? `${w.failed} failed` : "" }))} />
+          </Card>
+          {wrong > 0 && (
+            <Card id="m-errors" title="Errors and failed steps">
+              {s.errors.length > 0 && <Table nums={1} head={["App", "Error", "Count"]} rows={s.errors.map((e) => [e.app, nameOf(e.kind ?? e.name), e.count])} />}
+              {s.failedSteps.length > 0 && <Table nums={1} head={["App", "Action", "Failed at", "Count"]} rows={s.failedSteps.map((f) => [f.app, nameOf(f.name), nameOf(f.step), f.count])} />}
+              {s.retries.length > 0 && (
+                <p className="usage-note">Tried again within 5 minutes: {s.retries.map((r) => `${r.app} ${nameOf(r.name)} ${r.count}`).join(" · ")}</p>
+              )}
+            </Card>
           )}
-        </Card>
-      )}
+          <Card id="m-screens" title="Screens" note="opens and time on each">
+            <Table nums={3} head={["App", "Screen", "Opens", "Median", "Total"]} rows={s.screens.map((x) => [x.app, nameOf(x.name), x.opens, durationText(x.medianMs), durationText(x.totalMs)])} />
+          </Card>
+        </div>
+        <div>
+          <Card id="m-days" title="Per day" note="events">
+            <DayBars daily={s.daily} />
+          </Card>
+          <Card id="m-slowest" title="What you wait for">
+            <Table nums={3} head={["App", "Wait", "Median", "9 in 10", "Count"]} rows={slowest.map((t) => [t.app, nameOf(t.name), durationText(t.medianMs), durationText(s.timings.find((x) => x.app === t.app && x.name === t.name)?.p90Ms), t.count])} />
+          </Card>
+          <Card id="m-funnels" title="Opened, then finished">
+            <Funnel title="New task" steps={newTask} />
+            <Funnel title="Needs you" steps={needsYou} />
+            {others.map((a) => (
+              <Funnel key={a.path} title={nameOf(a.path)} steps={[{ name: "opened", count: a.opened }, { name: "finished", count: a.finished }]} />
+            ))}
+          </Card>
+        </div>
+      </div>
 
-      <Card id="m-screens" title="Screens" note="opens and time on each">
-        <Table nums={3} head={["App", "Screen", "Opens", "Median", "Total"]} rows={s.screens.map((x) => [x.app, nameOf(x.name), x.opens, durationText(x.medianMs), durationText(x.totalMs)])} />
-      </Card>
       {/* What takes a line gets a line, not a card. */}
       <p className="metrics-rest">
         {[

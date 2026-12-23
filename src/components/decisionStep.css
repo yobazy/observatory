@@ -1,7 +1,15 @@
 /* "3 of 9 ‹ ›" at the right of the open card's head in Decisions
    (InboxHead.tsx): the count in muted figures, and two small chevrons that
-   grey out at the ends of the list. */
+   grey out at the ends of the list. Pinned to the card's corner, the head
+   wrapping short of it, so a click after a click lands on the same one
+   whatever each card's head says. */
+.inbox-head:has(> .inbox-step) {
+  padding-right: 132px;
+}
 .inbox-step {
+  position: absolute;
+  top: -1px;
+  right: 0;
   display: inline-flex;
   align-items: center;
   gap: 2px;

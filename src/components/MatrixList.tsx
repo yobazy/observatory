@@ -6,7 +6,7 @@
 import { setState } from "../nebula/store";
 import { useEffect, useRef, type ReactNode } from "react";
 import { due, dueLabel, type Idea } from "../nebula/ideaList";
-import { acceptScores, setDone, setScore } from "../nebula/ideas";
+import { acceptScores, setScore } from "../nebula/ideas";
 import { FIELD_LABEL, FIELDS, QUADRANT_HINT, QUADRANT_LABEL, type Field, type Quadrant, type Score } from "../nebula/rice";
 import { suggestScores, useSuggesting } from "../nebula/riceRunner";
 import { FieldChips, fieldsOf, RiceSummary, ScoreChip } from "./RiceFields";
@@ -32,6 +32,7 @@ interface Shared {
   /** A project's name and hue (null: Unsorted, no color). */
   projectOf: (repo: string | null) => { name: string; hue: number | null };
   onStart: (idea: Idea) => void;
+  onDone: (ids: string[]) => void;
   /** "3 already moving on plantwise", when its project has that many in motion (S112). */
   wipOf: (repo: string | null) => string | null;
 }
@@ -110,7 +111,7 @@ export function DoNext({
   );
 }
 
-function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectReach, today, projectOf, onStart, wipOf, first }: Shared & { row: Row; /** Its project's first here. */ first: boolean }) {
+function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectReach, today, projectOf, onStart, onDone, wipOf, first }: Shared & { row: Row; /** Its project's first here. */ first: boolean }) {
   const { idea, score, quadrant, rank } = row;
   const on = cursor === idea.id;
   const li = useRef<HTMLLIElement>(null);
@@ -191,7 +192,7 @@ function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectRea
           <button className="btn btn-sm" onClick={() => onStart(idea)} title="Start it as a task: the new-task box opens with it written in (↵)">
             Start
           </button>
-          <button className="icon-btn" onClick={() => void setDone([idea.id], true)} aria-label="Mark done" title="Done, without starting it">
+          <button className="icon-btn" onClick={() => onDone([idea.id])} aria-label="Mark done" title="Done, without starting it">
             ✓
           </button>
         </div>

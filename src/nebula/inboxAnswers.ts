@@ -66,6 +66,41 @@ export function outgoing(earlier: Earlier[], a: Answer): string {
   return [answerText(a.picks, a.draft), backLines(earlier, a).join("\n")].filter(Boolean).join("\n\n");
 }
 
+/** Whether an answer can still go, by what its thread asks `now` (undefined
+ *  when it can't be read, null when it asks nothing): the decisions that
+ *  changed under a pick, none when it's as it was, or "moved" when the
+ *  thread went on and a bare "1 A" would answer nothing. */
+export function standing(card: Card | null, entry: number, a: Answer, now: { n: number; card: Card } | null | undefined): number[] | "moved" {
+  // Can't read it: what's on screen is the best there is.
+  if (now === undefined) return staleIn(card, entry, a);
+  if (now) return stalePicks(a.picks, a.seen, now.n, now.card);
+  const picked = Object.values(a.picks).some((l) => l.trim()) || Object.keys(typedAnswers(card, a.draft).picks).length > 0;
+  return picked ? "moved" : [];
+}
+
+const plain = (s: string) =>
+  s
+    .replace(/(\*\*|__|`)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** What Send sends once the thread has gone on: each pick with the question
+ *  it answers and the option in its own words, since nothing's asked now. */
+export function outgoingLate(card: Card, earlier: Earlier[], a: Answer): string {
+  const typed = typedAnswers(card, a.draft);
+  const picks: Record<number, string> = { ...typed.picks, ...Object.fromEntries(Object.entries(a.picks).filter(([, l]) => l.trim())) };
+  const asked = (text: string) => `You asked earlier: "${plain(text)}" My answer: `;
+  const said = card.asks
+    .filter((q) => picks[q.n])
+    .map((q) => {
+      const o = q.options.find((x) => x.letter === picks[q.n]);
+      return asked(q.text) + (o ? `${o.letter}, ${plain(o.label)}` : picks[q.n].trim());
+    });
+  const words = typed.rest.trim();
+  const rest = words && !said.length && card.asks.length ? asked(card.asks[0].text) + words : words;
+  return [said.join("\n"), rest, backLines(earlier, a).join("\n")].filter(Boolean).join("\n\n");
+}
+
 /** The latest reply's decisions a half-given answer says nothing about, by
  *  number: some picked and these not. Words with no pick at all answer the
  *  reply as a whole, and an answer to nothing leaves none out. */

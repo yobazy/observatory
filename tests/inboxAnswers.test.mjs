@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readCard } from '../src/nebula/replycard.ts';
-import { NO_ANSWER, firstQuestion, outgoing, pickedWords, recommendedFor, unanswered, unansweredLine } from '../src/nebula/inboxAnswers.ts';
+import { NO_ANSWER, firstQuestion, outgoing, outgoingLate, pickedWords, recommendedFor, standing, unanswered, unansweredLine, withPicks } from '../src/nebula/inboxAnswers.ts';
 
 const card = readCard(`**Retries back off now.**
 
@@ -54,4 +54,22 @@ test('a half-given answer names the decisions it leaves out', () => {
   assert.deepEqual(left({ back: { 3: { 1: 'B' } } }, earlier), [1, 2]);
   assert.equal(unansweredLine([2]), 'Decision 2 is unanswered');
   assert.equal(unansweredLine([1, 2, 4]), 'Decisions 1, 2 and 4 are unanswered');
+});
+
+test('an answer whose thread went on says which question it answers', () => {
+  const picked = withPicks({ ...NO_ANSWER, draft: 'and also log it' }, card, 2, { 1: 'A' });
+  // Still asked, as it was: it goes as it is. Unread: what's on screen stands.
+  assert.deepEqual(standing(card, 2, picked, { n: 2, card }), []);
+  assert.deepEqual(standing(card, 2, picked, undefined), []);
+  // A newer reply asks: pick again there.
+  assert.deepEqual(standing(card, 2, picked, { n: 5, card }), [1]);
+  // It asks nothing now: not a change to pick again on, and no bare "1 A".
+  assert.equal(standing(card, 2, picked, null), 'moved');
+  assert.equal(standing(card, 2, { ...NO_ANSWER, draft: '1a' }, null), 'moved');
+  assert.deepEqual(standing(card, 2, { ...NO_ANSWER, draft: 'hold on' }, null), []);
+
+  const late = (a) => outgoingLate(card, [], { ...NO_ANSWER, ...a });
+  assert.equal(late(picked), 'You asked earlier: "Commit and push this?" My answer: A, commit & push\n\nand also log it');
+  assert.equal(late({ draft: '2 b, too soon' }), 'You asked earlier: "Also cap retries at 30s?" My answer: B, no\n\ntoo soon');
+  assert.equal(late({ draft: 'hold both' }), 'You asked earlier: "Commit and push this?" My answer: hold both');
 });
