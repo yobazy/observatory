@@ -237,7 +237,7 @@ test('small talk starts nothing, and a project named anywhere is where the task 
   for (const text of ['Thanks', 'thank you so much!', 'Never mind', 'nevermind', 'Cancel that.']) assert.equal(petRoute(text, t, null).quiet, true, text);
   assert.equal(petRoute('thanks', t, null, [], 'assistant').quiet, true);
   assert.equal(petRoute('stop', t, null, [], 'assistant').to, 'assistant');
-  for (const text of ['Storefront needs a dark mode', 'Merge the storefront PR', 'Check the storefront tests']) assert.equal(petRoute(text, t, null).id, 'b', text);
+  for (const text of ['Storefront needs a dark mode', 'Fix the login bug in storefront', 'Check the storefront tests']) assert.equal(petRoute(text, t, null).id, 'b', text);
   for (const text of ['Show the open PRs', "I'd like a summary of today", 'Update on storefront', 'Assistant fix the login']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
   for (const text of ['stop motion video app', 'hey there app', 'a storefront for my mum', 'what if storefront could talk']) assert.equal(petRoute(text, t, null).to, 'idea', text);
   for (const [text, who] of [["Can you ask the assistant what's failing", 'assistant'], ["hey assistant, what's failing", 'assistant'], ['ask the lead what to ship', 'lead']]) assert.equal(paletteAsk(text).who, who, text);
@@ -405,4 +405,24 @@ test('one yes among other options takes plain agreement', () => {
   const a = { agentId: 'x', text: 'q', at: 1, after: 0, answer: 'Hi.\n\n**Needs you**\n1. Make the cart edit?  A Yes · B Open it first' };
   for (const text of ['yes', 'go ahead', 'do it']) assert.equal(pickIn(a, text), '1 A', text);
   assert.equal(pickIn(a, 'no'), null);
+});
+
+test('orders and notes that name a project go to the assistant, and work there is still a task', () => {
+  const t = targets({ lead: true });
+  for (const text of ['Merge the storefront PR', 'Make a note that storefront ships Friday', "Don't touch storefront tonight", "Ask the storefront lead what's next", 'What about tomorrow?', 'What about the other PRs?']) assert.equal(petRoute(text, t, null).to, 'assistant', text);
+  for (const text of ['Fix the login bug in storefront', "in storefront, don't cache the cart"]) assert.equal(petRoute(text, t, null).to, 'project', text);
+  assert.equal(petRoute('what about a dark mode', t, null).to, 'idea');
+});
+
+test('an answer can be corrected after you ask something else, on its own card', () => {
+  const now = Date.now();
+  const open = { agentId: 'x', text: 'q', at: now - 90_000, after: 0, answeredAt: now - 90_000, answer: 'Hi.\n\n**Needs you**\n1. Who should get it?  A You · B David' };
+  const card = { agentId: 'x', text: 'q2', at: now - 60_000, after: 1, answeredAt: now - 60_000, answer: 'Two.\n\n**Needs you**\n1. Merge it?  A Yes · B No\n2. Tell David?  A Yes · B No' };
+  let list = withAsk([open, card], { agentId: 'x', text: '1 A', at: now - 50_000, after: 2 }, { asked: card, picks: '1 A' });
+  list = tuck(list.map((x) => (x.text === '1 A' ? { ...x, answer: 'Done.', answeredAt: now - 45_000 } : x)), 'x', now - 45_000);
+  const two = list.find((x) => x.text === 'q2');
+  list = withAsk(list, { agentId: 'x', text: '2 B', at: now - 40_000, after: 3 }, { asked: two, picks: '2 B' });
+  list = tuck(list.map((x) => (x.text === '2 B' ? { ...x, answer: 'Fine.', answeredAt: now - 35_000 } : x)), 'x', now - 35_000);
+  list = withAsk(list, { agentId: 'x', text: 'anything failing?', at: now - 20_000, after: 5 });
+  for (const text of ['actually 1 B', 'actually 2 A']) assert.equal(answeredBy(reopened(list, text, null).filter((a) => !a.tucked), text)?.text, 'q2', text);
 });

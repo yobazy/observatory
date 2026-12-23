@@ -78,6 +78,8 @@ export function homeNow(): Home {
 }
 
 let moving = false;
+/** Moves so far: what a machine said before the last one isn't news. */
+let moves = 0;
 
 /** The move under way, kept so one the app quit during is finished. */
 const MOVE_KEY = "observatory.assistant.move";
@@ -99,9 +101,10 @@ function cutShort(): { from: Home; to: Home } | null {
 
 /** Ask every machine, and follow what they say. */
 export async function refreshAssistant() {
+  const before = moves;
   const up = machines().filter(isUp);
   const got = await Promise.all(up.map(async (m) => [m, readAssistantStatus(await invokeOn(m, "assistant_status").catch(() => null))] as const));
-  if (moving) return;
+  if (moving || moves !== before) return;
   const statuses = Object.fromEntries(got);
   const { prefs } = getState();
   const home = prefs.assistantOn ? null : assistantWhere().machine;
@@ -124,13 +127,14 @@ export async function refreshAssistant() {
   for (const m of new Set([...again, ...strays(prefs.assistantOn ? "here" : home, statuses)])) await tell(m, false, prefs.assistantOn ? "here" : home ? { machine: home } : "off").catch(() => {});
   know({ statuses, left: known.left.filter((m) => !statuses[m] || again.includes(m)) });
   const to = movedTo(at, statuses, known.left);
-  if (to && !moving) await save(to).catch(() => {});
+  if (to && !moving && moves === before) await save(to).catch(() => {});
 }
 
 /** Move it, and say how that went. */
 export async function moveTo(from: Home, to: Home, label: (h: Home) => string) {
   if (moving) return;
   moving = true;
+  moves++;
   keepMove({ from, to });
   try {
     const r = await moveAssistant(from, to, { machines: machines(), up: isUp, tell, save });

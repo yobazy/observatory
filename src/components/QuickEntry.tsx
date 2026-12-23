@@ -25,6 +25,7 @@ import {
   type QuickSend,
   type QuickTargets,
   type Target,
+  ASSISTANT,
 } from "../nebula/quickEntry";
 import { PAGES, type Action } from "../nebula/intent";
 import { SETTINGS_TABS } from "../nebula/settingsRows";
@@ -117,7 +118,8 @@ export function QuickEntry() {
         if (!e.payload.ok) return;
         setDraftRaw((d) => {
           if (d.text.trim() !== sent.text) return d;
-          const next = { text: "", target: d.target };
+          // The next is to the assistant again: a project is for one task.
+          const next = { text: "", target: ASSISTANT };
           try {
             localStorage.setItem(DRAFT_KEY, JSON.stringify(next));
           } catch {

@@ -138,9 +138,11 @@ const OPENER = /^(?:(?:(?:good\s+)?(?:morning|afternoon|evening)|hey|hi|so|ok|ok
 const REPLY = /^(?:(?:wait|hmm|well|ok|okay|so|sorry|actually|no|um|uh)[\s,]+)*(?:explain|elaborate|say more|i (?:don'?t|do not) (?:know|mind|care|understand|get)|(?:i'?m )?not sure|you (?:choose|decide|pick)|your (?:call|pick|choice)|up to you|skip(?: it| that| this)?\s*[.!]?$|whichever|whatever|either|neither|both|none of|the (?:first|second|third|last|other|former|latter)(?: one| option)?\s*[.!]?$|later\s*[.!]?$|not (?:now|yet)|hold (?:on|off)|leave it|it depends|depends)\b/i;
 /** Said while you're talking with someone, this is still a new idea. */
 const NEW_IDEA = /^(?:(?:an?|new|another)\s+)*idea\b/i;
+/** Words for whoever minds the work, even naming a project: "merge the storefront PR", "don't touch storefront tonight". */
+const MINDS = /^(?:(?:go ahead and\s+)?(?:merge|approve|close|archive|delete|restart)\s|(?:don['’]?t|do not|never)\s|(?:make a |take a )?note\b|remember\b|(?:ask|tell|message)\s+(?:the\s+)?.{1,40}?\blead\b)/i;
 /** Something new to make, by how it's said: "a …", "build me a …", "the cart should …". */
-const IDEA_SHAPED = /^(?:(?:an?|another|new|some)\s|(?:my\s+)?ideas?\b|(?:i have|i've got|here'?s) (?:an|another) idea\b|(?:build|make|create|design|prototype|sketch|mock up|add)\s+(?:me\s+)?(?:an?|another|new|some|the ability)\s|what if|how about|what about)|(?<!\b(?:the|this|that|my|our|your|phone|mac|web)\s)\b(?:app|game|tracker|widget)\b|^[^?]*\b(?:should|could)\b[^?]*$/i;
-const IDEA = /^(what if|how about|what about|(an?\s+)?idea\b)/i;
+const IDEA_SHAPED = /^(?:(?:an?|another|new|some)\s|(?:my\s+)?ideas?\b|(?:i have|i've got|here'?s) (?:an|another) idea\b|(?:build|make|create|design|prototype|sketch|mock up|add)\s+(?:me\s+)?(?:an?|another|new|some|the ability)\s|what if|(?:how|what) about (?:an?|another|some|making|building|adding)\b)|(?<!\b(?:the|this|that|my|our|your|phone|mac|web)\s)\b(?:app|game|tracker|widget)\b|^[^?]*\b(?:should|could)\b[^?]*$/i;
+const IDEA = /^(what if|(?:how|what) about (?=(?:an?|another|some|making|building|adding)\b)|(an?\s+)?idea\b)/i;
 
 /** Something to do about work there already is: "merge the login fix". */
 export const isOrder = (text: string) => COMMAND.test(text.trim().replace(OPENER, ""));
@@ -224,11 +226,11 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   const short = rest.split(/\s+/).length <= 4 && !/^(?:an?|new|another|idea)\b/i.test(rest) && !inProject(rest, t.projects);
   const to = talking ?? (asking && (REPLY.test(rest) || short) ? asking : null);
   const back = !!to && (!launch || (!!asking && (!launch.rest.trim() || short))) && !NEW_IDEA.test(rest);
-  const named = inProject(rest, t.projects, asks || back);
-  if (named) return { to: "project", id: named.id, name: named.name, text: inProject(said, t.projects)?.text ?? said };
-  const plain = rest.replace(OPENER, "");
-  // With an assistant on, only what's worded as something new to make starts a thread of its own.
   const helps = (t.assistant || t.away) && !launch;
+  const plain = rest.replace(OPENER, "");
+  const named = inProject(rest, t.projects, asks || back || (!!helps && MINDS.test(plain)));
+  if (named) return { to: "project", id: named.id, name: named.name, text: inProject(said, t.projects)?.text ?? said };
+  // With an assistant on, only what's worded as something new to make starts a thread of its own.
   if (!back && !isQuestion(rest) && (!helps || (IDEA_SHAPED.test(plain) && !COMMAND.test(plain)))) return { to: "idea", text: said };
   return to === "lead" && t.lead ? { to: "lead", text: said } : (ask(said) ?? nobody());
 }

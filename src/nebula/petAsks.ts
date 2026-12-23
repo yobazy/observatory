@@ -172,16 +172,20 @@ export const answeredBy = (asks: readonly Asked[], text: string): Asked | null =
   return open.find((a, i) => pickIn(a, text, i || (!a.redo && movedOn(asks, a)) ? "own" : true)) ?? null;
 };
 
+/** Whether what you answered on it can still be corrected, at `now`. */
+const fixable = (x: Asked, now: number) => answeredHere(x).length > 0 && now - (x.answeredAt ?? x.at) < TALK_MS;
+
 /** The asks with a new one, which may be `picks` on the answer `on`: the last
  *  answer stays in view, dimmed, until the new one lands. One still waiting,
  *  or with a decision still open, is never dropped for it. */
 export function withAsk(asks: readonly Asked[], a: Asked, on?: { asked: Asked; picks: string }): Asked[] {
   const all = !on ? asks : asks.some((x) => x.at === on.asked.at) ? asks.map((x) => (x.at === on.asked.at ? { ...on.asked, redo: false } : x)) : [on.asked, ...asks];
   const kept = all
-    .filter((x) => (!x.past || (x.tucked && a.at - (x.answeredAt ?? x.at) < TALK_MS)) && x.at !== a.at)
+    .filter((x) => (!x.past || fixable(x, a.at)) && x.at !== a.at)
     .map((x) => (on && x.at === on.asked.at ? { ...x, given: { ...x.given, ...typedAnswers({ asks: openIn(x) }, on.picks).picks } } : x));
   const last = kept.filter((x) => x.answer).pop();
-  return [...kept.filter((x) => !x.answer || x === last || openIn(x).length).map((x) => (x.answer && !openIn(x).length ? { ...x, past: true } : x)), on ? { ...a, to: on.asked.answer } : a];
+  // One you answered goes out of sight, but can still be corrected.
+  return [...kept.filter((x) => !x.answer || x === last || openIn(x).length || fixable(x, a.at)).map((x) => (x.answer && !openIn(x).length ? { ...x, past: true, ...(x.tucked || x !== last ? { tucked: true } : {}) } : x)), on ? { ...a, to: on.asked.answer } : a];
 }
 
 /** Your picks on `asked`'s answer, as its thread should read them: plain while
