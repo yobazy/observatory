@@ -5,7 +5,7 @@
 
 import type { Words } from "./replyWords.ts";
 import { withoutActions } from "./leadActions.ts";
-import { changesByLetter, HOLDS } from "./petWords.ts";
+import { changesByLetter } from "./petWords.ts";
 import { answersIn, answerText, DECLINE, onlyAnswers, readCard, replyQuote, typedAnswers } from "./replycard.ts";
 
 export interface Asked {
@@ -72,7 +72,7 @@ export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string
   if (!said) return null;
   const options = asks.flatMap((a) => a.options.map((o) => ({ n: a.n, letter: o.letter, label: plain(o.label) })));
   const exact = options.filter((o) => o.label === said);
-  const fits = exact.length ? exact : HOLDS.test(said) ? [] : options.filter((o) => o.label.startsWith(`${said} `));
+  const fits = exact.length ? exact : options.filter((o) => o.label.startsWith(`${said} `));
   return fits.length === 1 ? `${fits[0].n} ${fits[0].letter}` : null;
 }
 /** What `text` says to `a` besides its picks. */

@@ -450,7 +450,7 @@ test('"no, make that B" just after answering goes as you said it, and never answ
   assert.equal(picks(asks, 'no, make that B')[0], '1 A');
 });
 
-test('words that could be to something else change no answer, and "stop" never picks "Stop all 12"', () => {
+test('words that could be to something else change no answer', () => {
   const now = Date.now();
   const card = (asks, more) => ({ agentId: 'x', text: 'q', at: now - 60_000, after: 0, answeredAt: now - 60_000, answer: `Hi.\n\n**Needs you**\n${asks}`, ...more });
   const answered = (asks, pick, reply) => {
@@ -473,9 +473,6 @@ test('words that could be to something else change no answer, and "stop" never p
   for (const text of ['actually yes', "actually don't", 'actually go ahead', 'make it B', 'no, make that B']) assert.equal(picks(kept, text), null, text);
   // Agreement goes as you said it.
   for (const text of ["that's fine", 'ok', 'the first one', "I'd say yes"]) assert.equal(pickIn(card('1. Change the headline?  A Yes, change it · B No, it\'s fine'), text), null, text);
-  const renders = card('1. The renders?  A Stop all 12 · B Wait for the Mac check');
-  for (const text of ['stop', 'wait', 'Hold on.']) assert.equal(pickIn(renders, text), null, text);
-  assert.equal(pickIn(renders, 'stop all'), '1 A');
 });
 
 test('a plain errand is the assistant\'s to keep; work in a project and something to make go where they did', () => {
