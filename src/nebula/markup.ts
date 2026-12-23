@@ -4,6 +4,8 @@
 // Lovecast Inc.; see THIRD_PARTY_NOTICES.md): one uniform scale, so strokes
 // stay on what they point at.
 
+import { WINDOW_LABEL } from "./ownThread.ts";
+
 export type Tool = "arrow" | "box" | "pen" | "text";
 
 export interface Pt {
@@ -123,4 +125,13 @@ export function markupPrompt(what: string, path: string, marks: number, notes: s
     : `Here's a screenshot of ${what}: ${path}`;
   const said = notes.trim();
   return said ? `${head}\n\n${said}` : `${head}\n\nPlease look at it and make the changes it points to.`;
+}
+
+/** What to take a picture of (snapshot.rs): a browser tab's page, by its
+ *  webview's label, or an element of the window it's in, a thread's own or
+ *  the main one. */
+export function pictureOf(target: string | Pick<HTMLElement, "getBoundingClientRect">) {
+  if (typeof target === "string") return { label: target, rect: null };
+  const r = target.getBoundingClientRect();
+  return { label: WINDOW_LABEL, rect: { x: r.left, y: r.top, w: r.width, h: r.height } };
 }

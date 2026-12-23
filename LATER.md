@@ -206,6 +206,8 @@
 - Thread windows come back after an update's relaunch, where they were.
 - Drag a tab along the strip to reorder it, or out of the window to open it in one of its own.
 - Closing a thread's window while a reply it sent is still waking the thread loses that reply: hand such a send to the main window.
+- A thread that couldn't be archived from its own window says so in the main one, which may be behind it.
+- A thread's window forgets its inspector's width and tab when it closes.
 - A "! command" run from one window says "Running a command" only there (`shellRuns`).
 - ⇧⌘M in a thread's window marks nothing: the moment card is the main window's.
 - Each window tracks its own sends, so one typed in a thread's window in the moment after the main window sends that thread a queued prompt could land on top of it.

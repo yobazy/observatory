@@ -15,6 +15,7 @@ import {
   fitScale,
   isMark,
   markupPrompt,
+  pictureOf,
   type Pt,
   type Shape,
   type Tool,
@@ -34,14 +35,7 @@ export interface MarkupSource {
  *  own window, the preview), to mark up. */
 export async function capture(target: string | HTMLElement): Promise<string> {
   if (isPreview()) return demoShot();
-  const rect =
-    typeof target === "string"
-      ? null
-      : (() => {
-          const r = target.getBoundingClientRect();
-          return { x: r.left, y: r.top, w: r.width, h: r.height };
-        })();
-  const png = await invoke<ArrayBuffer>("snapshot", { label: typeof target === "string" ? target : "main", rect });
+  const png = await invoke<ArrayBuffer>("snapshot", { ...pictureOf(target) });
   return URL.createObjectURL(new Blob([png], { type: "image/png" }));
 }
 
