@@ -126,7 +126,8 @@ export function closeTab(key: string) {
 
 export const closeOtherTabs = (key: string) => {
   openTab(key);
-  set([key]);
+  // One that hasn't loaded can't be opened: nothing closes for it.
+  if (openKey(getState()) === key) set([key]);
 };
 
 export function stepTab(by: 1 | -1) {

@@ -203,6 +203,7 @@
 ## Tabs and thread windows (S169, S170)
 
 - ⌘W closes the open tab when there's more than one: it's the Mac menu's Close Window today.
+- Closing the open tab when the next one's thread hasn't loaded leaves the closed thread on screen, with no tab lit.
 - A tab appears and goes at once, with no enter or exit (docs/MOTION.md).
 - Thread windows come back after an update's relaunch, where they were.
 - Drag a tab along the strip to reorder it, or out of the window to open it in one of its own.

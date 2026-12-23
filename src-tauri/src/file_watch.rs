@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, Webview};
 
 struct Watched<W> {
     /// Dropped, it stops.
@@ -92,16 +92,17 @@ struct Changed {
 
 /// Watch `root`: "files-changed" goes to the windows a moment after files
 /// there change, once per burst.
+/// `Webview`, as Tauri refuses a `WebviewWindow` while the in-app browser is open.
 #[tauri::command]
 pub fn watch_files<R: Runtime>(
     app: AppHandle<R>,
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     root: String,
     state: State<'_, Watches>,
 ) -> Result<(), String> {
     let asked = root.clone();
     let root = checkout(&root)?;
-    state.add(&root, window.label(), asked, || start(app, &root))
+    state.add(&root, webview.label(), asked, || start(app, &root))
 }
 
 fn start<R: Runtime>(app: AppHandle<R>, root: &Path) -> Result<notify::RecommendedWatcher, String> {
@@ -146,13 +147,13 @@ fn start<R: Runtime>(app: AppHandle<R>, root: &Path) -> Result<notify::Recommend
 
 #[tauri::command]
 pub fn unwatch_files<R: Runtime>(
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     root: String,
     state: State<'_, Watches>,
     files: State<'_, FilesState>,
 ) {
     if let Ok(root) = std::fs::canonicalize(&root) {
-        if state.remove(&root, window.label()) {
+        if state.remove(&root, webview.label()) {
             files.forget(&root);
         }
     }
