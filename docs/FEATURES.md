@@ -12,6 +12,11 @@ The sidebar asks before downloading a new version of Observatory. Read **What's 
 **Update** to follow the download. The app saves your place and restarts. Your agents keep running.
 Dismiss the offer and it's still in Settings › Updates, where you can check again.
 
+The window opens where you left it: its size, its place, full size or full screen, after a quit, a
+crash or a restart of the Mac. If it was minimised or closed to the menu bar, it still opens in
+front; only an update's restart leaves it as it was. If its display is gone, it opens where a first
+launch would. Observatory, Observatory Dev and Observatory Live each remember their own place.
+
 **Agent CLI updates**: about 15 seconds after launch, and then daily, it compares the Claude Code,
 Codex, Pi and OpenCode you have installed (only those) with their newest release on npm. When one
 is behind, a small card above the status bar says so ("Claude Code 2.1.341 is out (you have
@@ -759,7 +764,13 @@ See [the server guide](SERVE.md) for scope rules and setup.
   Drafts survive a restart. Inspect changes, compare pictures with git and pin comments on
   previews. Change thread and project settings or set defaults across connected machines.
   Settings has plan limits and a switch for celebrations.
-  Apple push notifications and compatible over-the-air updates each need server setup.
+- The number on the app's icon is the one on its **Decisions** tab: prompts, and questions replies
+  asked in the last few hours, on every machine, less what you put away. It follows with the app
+  closed, down as well as up, and never buzzes for it. Something put away on the Mac leaves the
+  phone's list too. With several machines the closed app's number has what the others had when you
+  last opened it.
+- Apple push notifications, the icon's number with the app closed and compatible over-the-air updates
+  each need server setup.
 
 ## Notifications
 

@@ -142,6 +142,8 @@ const NEW_IDEA = /^(?:(?:an?|new|another)\s+)*idea\b/i;
 const MINDS = /^(?:(?:go ahead and\s+)?(?:merge|approve|close|archive|delete|restart)\s|(?:don['’]?t|do not|never)\s|(?:make a |take a )?note\b|remember\b|(?:ask|tell|message)\s+(?:the\s+)?.{1,40}?\blead\b)/i;
 /** Something new to make, by how it's said: "a …", "build me a …", "the cart should …". */
 const IDEA_SHAPED = /^(?:(?:an?|another|new|some)\s|(?:my\s+)?ideas?\b|(?:i have|i've got|here'?s) (?:an|another) idea\b|(?:build|make|create|design|prototype|sketch|mock up|add)\s+(?:me\s+)?(?:an?|another|new|some|the ability)\s|what if|(?:how|what) about (?:an?|another|some|making|building|adding)\b)|(?<!\b(?:the|this|that|my|our|your|phone|mac|web)\s)\b(?:app|game|tracker|widget)\b|^[^?]*\b(?:should|could)\b[^?]*$/i;
+/** Plainly yours to do, not to make: "I should call mum tonight", "a reminder to pay rent", "the invoices should go out Friday". Any other should or could is still an idea. */
+const ERRAND = /^(?:i (?:really |probably )?(?:should|must|need to|have to|ought to) |(?:set |make |add )?(?:me )?an? (?:reminder|note) (?:to |that i (?:should|need to) ))(?:call|phone|ring|text|email|e-mail|message|book|pay|buy|renew|cancel|chase|reply to|get back to|pick up|collect|post)\s(?!.*\b(?:app|game|tracker|widget|website|web|site|page|tool)\b)|^the \w+ should (?:go out|be (?:sent|paid|posted|renewed|booked)) (?:\w+ )?(?:today|tonight|tomorrow|next week|\w+day)[\s.!]*$|^(?:make|write) (?:me )?(?:a|my) (?:(?:to-?do|shopping) list|plan for (?:today|tonight|tomorrow|the (?:day|week|weekend)|\w+day))[\s.!]*$/i;
 const IDEA = /^(what if|(?:how|what) about (?=(?:an?|another|some|making|building|adding)\b)|(an?\s+)?idea\b)/i;
 
 /** Something to do about work there already is: "merge the login fix". */
@@ -176,6 +178,9 @@ function inProject(text: string, projects: QuickTargets["projects"], lead = fals
     for (const p of byLength) if (new RegExp(`(?<![\\w-])(?<!\\b(?:an?|another|new|my|like)\\s+)${spoken(p.name)}(?![\\w-])`, "i").test(text)) return { id: p.id, name: p.name, text };
   return null;
 }
+
+/** The project `text` opens with ("in storefront, fix the badge"), and what's asked there. */
+export const opensIn = (text: string, projects: QuickTargets["projects"]) => inProject(text.trim(), projects, true);
 
 /** Where `text` goes. A target picked by hand wins; else a command ⌘K would
  *  run, else a project it names, else a question to the assistant when one
@@ -231,7 +236,7 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   const named = inProject(rest, t.projects, asks || back || (!!helps && MINDS.test(plain)));
   if (named) return { to: "project", id: named.id, name: named.name, text: inProject(said, t.projects)?.text ?? said };
   // With an assistant on, only what's worded as something new to make starts a thread of its own.
-  if (!back && !isQuestion(rest) && (!helps || (IDEA_SHAPED.test(plain) && !COMMAND.test(plain)))) return { to: "idea", text: said };
+  if (!back && !isQuestion(rest) && (!helps || (IDEA_SHAPED.test(plain) && !COMMAND.test(plain) && !ERRAND.test(plain)))) return { to: "idea", text: said };
   return to === "lead" && t.lead ? { to: "lead", text: said } : (ask(said) ?? nobody());
 }
 

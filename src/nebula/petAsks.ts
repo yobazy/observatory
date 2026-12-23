@@ -150,6 +150,15 @@ const CORRECTS = /^\s*(?:(?:oh|ok|okay)[\s,]+)*(?:actually|sorry|no|wait|i meant
 export const tuck = (list: readonly Asked[], agentId: string, now = Date.now()): Asked[] =>
   list.flatMap((a) => (!a.past || a.agentId !== agentId ? [a] : answeredHere(a).length && now - (a.answeredAt ?? a.at) < TALK_MS ? [{ ...a, tucked: true }] : []));
 
+/** The asks with one you made elsewhere (Quick entry), the box shut: an
+ *  answer you haven't seen stays as it is, where the box's own ask would
+ *  move it back, having shown it. */
+export function heard(asks: readonly Asked[], a: Asked): Asked[] {
+  const waits = (x: Asked) => !!x.answer && !x.seen && !x.past && x.at !== a.at;
+  const next = withAsk(asks, a);
+  return [...asks.flatMap((x) => (waits(x) ? [x] : next.filter((o) => o.at === x.at && o.at !== a.at))), a];
+}
+
 /** `asks` with a decision you answered here open again: the one you asked to
  *  change (`again`), or the newest card's that `text` ("1 B") gives anew. */
 export function reopened(asks: readonly Asked[], text: string, again: { at: number; n: number } | null): Asked[] {

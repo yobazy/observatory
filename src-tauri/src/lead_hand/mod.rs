@@ -13,6 +13,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use host::node;
 pub use host::run;
 
 use crate::health::lease;

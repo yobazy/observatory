@@ -285,6 +285,20 @@
 .chat-row .chat-row-sub {
   color: color-mix(in srgb, var(--text) 64%, transparent);
 }
+/* Stopped, or its machine can't be reached: asleep, and it says so in red. */
+.chat-row.is-down:not(:hover, .is-on) {
+  background: transparent;
+}
+.chat-row.is-down .avatar {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.chat-row.is-down .chat-row-name {
+  color: var(--muted);
+}
+.chat-row.is-down .chat-row-sub {
+  color: var(--st-waiting);
+}
 .talk .rd-opt.rd-decline:not(.is-on),
 .talk .rd-pick-key {
   color: color-mix(in srgb, var(--text) 66%, transparent);

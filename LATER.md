@@ -53,7 +53,9 @@
 - S74: a port setting in the pane (today `OBSERVATORY_SERVE_PORT` in the app's environment) for when 7420 is taken by something else.
 - S84: keep the outbox's unsent and failed messages across a restart of the app (AsyncStorage), so a message waiting on an unreachable machine survives iOS ending the app; today it lasts while the app runs.
 - S84: when the words were in flight as the connection dropped, read the terminal's screen on reconnect to tell whether they're sitting in its input, instead of asking you (Not sent · Retry · Edit).
-- S83: the iPhone's app badge (`badgeCount`, push.ts) still counts threads on a prompt only; make it the Decisions tab's open count (cards too, less what's put away) so the two agree.
+- S83, the icon's number with two machines and the app closed: each serve adds what the phone last told it of the others, so an answer on the Mac to a Mac thread leaves pc's number one too high until the app opens (or the Mac's own serve pushes). The serves could tell each other their counts.
+- S83: the Mac's Decisions doesn't leave out what was put away on the phone, though the thread's machine now has the list (`decisions_away`); the phone does leave out what the Mac put away.
+- S83: the Mac keeps what you put away in the reader (`putAway.ts`, by thread and session) and in Decisions (`decisions.ts`, a list) under one storage key, `observatory.decisions.putAway`, in two shapes: each forgets the other's when it writes. Give one of them a key of its own.
 - Round 1 (phone): show a working thread's live line on Home's Working rows too, so a glance at Home says what each agent is doing; it needs a screen or transcript read per row, so batch or slow it.
 - Round 1 (phone): New task's Start bar over the keyboard (InputAccessoryView) and the full-height modal are unchecked on an iPhone; look at both, and at the form with the largest text size.
 - Round 2 (phone): New task's freeze once you type (project, machine, place) is unchecked against a slow origin or a machine coming in late; the sandbox's come in too fast to see it move.
@@ -100,6 +102,7 @@
 - S97: the assistant starts tasks only on its own machine (nebula's orchestrator spawn is local). Starting one on another paired machine needs the serve to reach its peers (pair pc with the Mac, or route through the phone).
 - S97: the context file hears about the other machines only while a phone has Chat open; have each serve push its own summary to the assistant's home once machines pair with each other.
 - S97: the phone finds the assistant's tasks by its `Started <branch> in <project>.` line; if a real Claude words it differently the card is missing (the task still runs and shows in Tasks). Reading its `nebula orchestrator spawn` tool calls too would be sturdier.
+- S97: the assistant keeps reminders in its `notes.md` and brings them up when you next talk; it can't ping you at a time. Have the serve read the due lines and push them to the phone.
 - S97: turning the assistant off leaves its thread (and the serve keeps it attached, so nebula's reaper doesn't take it until the serve restarts); detach it, or archive it, when it's turned off.
 - S97: the assistant's project shows in New task's project picker on the phone and the desktop's sidebar; hide it there as Projects does.
 - S97: the desktop keeps its own top lead; pointing the desktop's top lead at pc's assistant is still to do.
@@ -123,7 +126,6 @@
 - iPhone app: the reply box could read "Message <project>" as the desktop's Read view does since S101 (S105 left the placeholders as they are).
 - Motion r1: the phone web view (src/web/*.css) keeps its own timings (sheet's iOS curve, S110 chat); put them on the --t-* tokens once the phone gets its own motion pass.
 - Motion r2: a split's neighbour cards take their new size at once and only slide to their new place; growing them would mean scaling a terminal mid-reflow.
-- S115: remember the window's size and place across every launch, not only after an update's relaunch (relaunch.rs has the code).
 - S112: ideas sent to Dispatch as a list (Ideas' and the Matrix's Dispatch) still don't follow their threads: the router can merge or split them, so its plan would have to say which idea each task came from. One started from New task does.
 - S112: a started idea whose thread was deleted (not archived) leaves the Matrix without landing; offer Mark done for it too once every machine's threads are in.
 - S113: nebula's CreateAgent has no launch-flags field, so Run free starts Claude through a launcher named in nebula's `config.local.json`. A per-thread flags or permission-mode field upstream would replace it.
@@ -188,3 +190,11 @@
 - Let the server run the triage pass (`triage_threads` isn't one of its commands), so a turn that ended on a question isn't checked with no app open.
 - Show a thread's check on the phone and the web page: they run no runners, and its record is on the thread's machine for them to read.
 - Remove a thread's review record (`reviews-<daemon>/`) once nebula no longer lists the thread.
+
+## Moving the assistant (S97)
+
+- A move made on the phone while its old machine is off can be undone when that machine is back: it still says the assistant lives on itself, and nothing says which was set last. Write the time with each home (`assistantHome`), have `assistant_status` answer it, and let the newest win everywhere.
+
+## Words kept for a terminal's question
+
+- Keep what you've half typed to a thread waiting at its terminal when its card goes or you look elsewhere, as reply cards do. #517 tried it and took it out after four reviews: a thread's status, its terminal's drawing and our reads of the screen come in any order, so words written for one question could answer the next with one Enter. It needs something that says which question is on the screen (an id from nebula with each stop and with the output it was drawn in), not times. The tries and the scripts that broke them are in #517's reviews.

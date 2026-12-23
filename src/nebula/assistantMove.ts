@@ -88,6 +88,16 @@ export function unfinished(move: { from: Home; to: Home }, statuses: Readonly<Re
 export const stillOn = (left: readonly string[], home: string | null, statuses: Readonly<Record<string, AssistantStatus | null>>) =>
   left.filter((m) => m !== home && statuses[m]?.on && (home === null || statuses[home]?.on));
 
+/** Tell each of `machines` not to run one, stopping once `current` says a move
+ *  has begun: what follows was worked out before it. True when it got to the end. */
+export async function tellOff(machines: readonly string[], tell: (machine: string) => Promise<unknown>, current: () => boolean): Promise<boolean> {
+  for (const m of machines) {
+    if (!current()) return false;
+    await tell(m).catch(() => {});
+  }
+  return current();
+}
+
 /** Machines running one only as nobody has told them where it lives (a serve
  *  on Linux does, unasked), while its home runs it: to be told not to. */
 export const strays = (home: string | "here" | null, statuses: Readonly<Record<string, AssistantStatus | null>>) =>

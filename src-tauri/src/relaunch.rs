@@ -4,48 +4,16 @@
 //! desktop.json, read by the next launch and then removed. Written here
 //! rather than in the page's storage so it is on disk before the relaunch.
 
+use crate::window_place::{self, Place};
 use nebula_core::settings;
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 /// Older than this, a checkpoint is left from a relaunch that never came;
 /// updateRelaunch.ts's CHECKPOINT_MS.
 const FRESH_MS: u64 = 10 * 60_000;
-
-/// The main window's place and state, in logical pixels.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct Place {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-    pub maximized: bool,
-    pub fullscreen: bool,
-    /// In the Dock: it opens there again.
-    #[serde(default)]
-    pub minimized: bool,
-    /// False when it was closed to the menu bar: it opens closed again.
-    pub visible: bool,
-    /// False when another app was in front: it opens without taking focus.
-    pub focused: bool,
-}
-
-/// A screen's area, in logical pixels: x, y, width, height.
-pub type Screen = (f64, f64, f64, f64);
-
-/// Whether `p` overlaps any of `screens` by at least a title bar's worth: a
-/// window saved on a display that's gone opens where the app puts it.
-pub fn on_screen(p: &Place, screens: &[Screen]) -> bool {
-    const ENOUGH: f64 = 40.0;
-    screens.iter().any(|&(x, y, w, h)| {
-        let across = (p.x + p.width).min(x + w) - p.x.max(x);
-        let down = (p.y + p.height).min(y + h) - p.y.max(y);
-        across >= ENOUGH && down >= ENOUGH
-    })
-}
 
 /// Whether the app may take focus as it starts: not after a relaunch made
 /// while it was hidden, minimised or behind another app, so it doesn't pull
@@ -74,23 +42,6 @@ fn fresh(cp: Option<Map<String, Value>>, now: u64) -> Option<Map<String, Value>>
     (now.saturating_sub(at) <= FRESH_MS && at <= now + 60_000).then_some(cp)
 }
 
-fn place_of(window: &tauri::WebviewWindow) -> Option<Place> {
-    let scale = window.scale_factor().ok()?;
-    let at = window.outer_position().ok()?.to_logical::<f64>(scale);
-    let size = window.inner_size().ok()?.to_logical::<f64>(scale);
-    Some(Place {
-        x: at.x,
-        y: at.y,
-        width: size.width,
-        height: size.height,
-        maximized: window.is_maximized().unwrap_or(false),
-        fullscreen: window.is_fullscreen().unwrap_or(false),
-        minimized: window.is_minimized().unwrap_or(false),
-        visible: window.is_visible().unwrap_or(true),
-        focused: window.is_focused().unwrap_or(true),
-    })
-}
-
 /// Write `cp` to `path` and read it back: a checkpoint that didn't land
 /// must not be relaunched over. Read back means it parses and holds the same
 /// `at`; a fraction (a scroll offset, a window's place) may come back a last
@@ -113,7 +64,7 @@ pub fn save_relaunch_checkpoint(app: AppHandle, checkpoint: Value) -> Result<(),
     let Value::Object(mut cp) = checkpoint else {
         return Err("the checkpoint must be a JSON object".into());
     };
-    if let Some(place) = app.get_webview_window("main").and_then(|w| place_of(&w)) {
+    if let Some(place) = window_place::for_relaunch(&app) {
         cp.insert(
             "window".into(),
             serde_json::to_value(place).map_err(|e| e.to_string())?,
@@ -140,8 +91,8 @@ pub fn drop_relaunch_checkpoint() {
     }
 }
 
-/// Where the main window opens after a relaunch: where it was. None on any
-/// other launch.
+/// The main window as it was before a relaunch, which window_place.rs opens
+/// it as. None on any other launch.
 pub fn window_place() -> Option<Place> {
     let cp = fresh(
         settings::read_object(&path().ok()?).ok().flatten(),
@@ -209,29 +160,5 @@ mod tests {
         let cp = obj(json!({"v": 1, "at": 1_765_000_000_123u64, "offsets": offsets}));
         assert_eq!(write_checked(&path, cp), Ok(()));
         let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn a_window_left_on_a_display_that_is_gone_is_not_put_back_there() {
-        let at = |x: f64, y: f64| Place {
-            x,
-            y,
-            width: 1200.0,
-            height: 800.0,
-            maximized: false,
-            fullscreen: false,
-            minimized: false,
-            visible: true,
-            focused: true,
-        };
-        let laptop = (0.0, 0.0, 1512.0, 982.0);
-        let external = (1512.0, -200.0, 2560.0, 1440.0);
-        assert!(on_screen(&at(100.0, 60.0), &[laptop]));
-        assert!(on_screen(&at(1800.0, 0.0), &[laptop, external]));
-        // The external display unplugged: nothing of it on the laptop's.
-        assert!(!on_screen(&at(1800.0, 0.0), &[laptop]));
-        // A sliver along an edge isn't enough to grab.
-        assert!(!on_screen(&at(1490.0, 60.0), &[laptop]));
-        assert!(!on_screen(&at(100.0, 60.0), &[]));
     }
 }

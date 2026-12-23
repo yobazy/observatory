@@ -26,6 +26,7 @@ mod files;
 mod folders;
 pub(crate) mod held;
 mod held_watch;
+mod icon;
 pub(crate) mod leads;
 pub mod machines;
 mod metrics;
@@ -134,6 +135,8 @@ struct App {
     devices: Arc<devices::Devices>,
     /// Apple notifications (apns.rs); none unless `--apns-key` is given.
     apns: Option<Arc<apns::Apns>>,
+    /// The number on the phones' icons (icon/).
+    icon: Arc<icon::Icon>,
     /// The phone app's updates (updates.rs); none unless `--updates` is given.
     updates: Option<Arc<PathBuf>>,
     /// Where workflow metrics are kept (metrics/, serve/metrics.rs).
@@ -167,6 +170,7 @@ async fn serve(opts: Options) -> Result<(), String> {
     let devices = Arc::new(devices::Devices::open_default()?);
     tokio::spawn(pairing::watch_revocations(devices.clone()));
     let apns = opts.apns.map(Arc::new);
+    let icon = Arc::new(icon::Icon::open(&crate::app_dirs::config_dir()?));
     if let Some(a) = &apns {
         println!("Apple notifications on, for {}", a.topic);
     }
@@ -178,10 +182,16 @@ async fn serve(opts: Options) -> Result<(), String> {
     if push.is_some() || apns.is_some() {
         tokio::spawn(push::watch(push::Targets {
             web: push.clone(),
-            apns: apns.clone().map(|a| (a, devices.clone())),
+            apns: apns.clone().map(|apns| push::Phones {
+                apns,
+                devices: devices.clone(),
+                icon: icon.clone(),
+            }),
             here: machines::get().here,
         }));
     }
+    // What's put away on its threads, told to its phones (decisions_away.rs).
+    tokio::spawn(crate::decisions_away::run());
     // Session health (S85): this machine's serve acts on its threads, with
     // the laptop closed too (health/lease.rs).
     tokio::spawn(crate::health::watch::run(crate::health::lease::Role::Serve));
@@ -223,6 +233,7 @@ async fn serve(opts: Options) -> Result<(), String> {
         push,
         devices,
         apns,
+        icon,
         updates: opts.updates.map(Arc::new),
         metrics: Arc::new(crate::metrics::default_dir()?),
         n8n: crate::n8n::global(),
@@ -282,7 +293,8 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
             );
         };
         let here = machines::get().here;
-        return apns::route(req, app.devices.clone(), device, app.apns.clone(), here).await;
+        let phones = (app.devices.clone(), app.icon.clone());
+        return apns::route(req, phones, device, app.apns.clone(), here).await;
     }
     if path == "/pair" || path.starts_with("/pair/") {
         return pairing::route(req, &app.devices, pairing::now()).await;
@@ -425,10 +437,15 @@ async fn client(mut socket: WebSocket, device: Option<String>, n8n: &'static cra
     let scheduled = crate::schedules::global().subscribe(session.sink.clone());
     // And each read of this machine's n8n (S148).
     let piped = n8n.subscribe(session.sink.clone());
+    // And what's put away on the threads here, from anywhere.
+    let mut away = crate::decisions_away::changes();
     loop {
         tokio::select! {
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => {
+                    if let Some(h) = &held {
+                        h.heard();
+                    }
                     let (session, tx) = (session.clone(), tx.clone());
                     // Each command on its own, so a slow one (git, gh)
                     // doesn't hold up the terminal.
@@ -443,6 +460,10 @@ async fn client(mut socket: WebSocket, device: Option<String>, n8n: &'static cra
                 if socket.send(Message::Text(out.into())).await.is_err() {
                     break;
                 }
+            }
+            Ok(()) = away.changed() => {
+                let list = json!(*away.borrow_and_update());
+                session.sink.emit(crate::decisions_away::EVENT, list);
             }
             () = &mut revoked => {
                 let close = axum::extract::ws::CloseFrame {

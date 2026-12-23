@@ -15,10 +15,10 @@
 // connection.
 import type { Agent } from "@shared/nebula/types";
 import type { Entry, Transcript } from "@shared/nebula/transcript";
-import { waitingFrom, type Waiting } from "@shared/nebula/waiting";
+import { READ_LAST, waitingFrom, type Waiting } from "@shared/nebula/waiting";
 
 /** Messages asked for on a thread's first read, and at most after a gap. */
-export const TAIL = 12;
+export const TAIL = READ_LAST;
 /** Messages kept per thread as more come in. */
 export const KEEP = 40;
 

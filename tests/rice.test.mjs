@@ -56,9 +56,12 @@ test('an idea is unscored until it has impact, confidence and effort', () => {
   assert.equal(scoreOf(idea('c', { rice: { impact: 2, confidence: 1, effort: 2 } }), reach, today).score, 5);
 });
 
-test('the split is the median of what is scored, or value 5 and effort 1 under six', () => {
+test('the split is the median of what is scored, or a fixed one under six', () => {
   const five = [1, 2, 3, 4, 5].map((v) => ({ value: v, effort: v }));
-  assert.deepEqual(split(five), { value: 5, effort: 1, median: false });
+  assert.deepEqual(split(five), { value: 2, effort: 1, median: false });
+  // Just for you (Reach as it comes): something massive you're fairly sure of, in 15 minutes, can be a quick win; a medium one can't.
+  const first = (impact) => quadrant(scoreOf(idea('f', { rice: { impact, confidence: 0.8, effort: 0.25 } }), undefined, today), split([]));
+  assert.deepEqual([first(3), first(1)], ['quick', 'fill']);
   const six = [
     { value: 1, effort: 0.25 },
     { value: 2, effort: 0.5 },

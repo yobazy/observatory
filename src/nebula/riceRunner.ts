@@ -9,6 +9,7 @@ import { allCards } from "./cards";
 import { runScorer } from "./client";
 import { changeIdeas, changeThreadRice } from "./ideas";
 import { localDay } from "./ideaList";
+import { underListed } from "./ideaProject";
 import { motionNow, motionThreads } from "./riceMotionState";
 import { reachOf } from "./rice";
 import {
@@ -71,7 +72,7 @@ export async function suggestScores(project?: string) {
   if (running) return;
   const s0 = getState();
   const inFocus = (p: string | null) => project === undefined || (project === "unsorted" ? p === null : p === project);
-  const sent = toSuggest((s0.prefs.ideas ?? []).filter((i) => inFocus(i.project)));
+  const sent = toSuggest(underListed(s0, s0.prefs.ideas ?? []).filter((i) => inFocus(i.project)));
   const moving = toSuggestMoving(
     motionNow(s0, localDay())
       .items.filter((m) => inFocus(m.project))
@@ -90,7 +91,7 @@ export async function suggestScores(project?: string) {
     if (!n) return flash("The reply had no scores for these", 6000);
     const reach = () => getState().prefs.projectReach;
     const movingIdeas = new Set(moving.map((m) => m.id).filter((id) => !id.startsWith("t:")));
-    await changeIdeas((ideas) => mergeSuggested(ideas, r.scores, reach(), movingIdeas));
+    await changeIdeas((ideas) => mergeSuggested(underListed(getState(), ideas), r.scores, reach(), movingIdeas));
     if (moving.some((m) => m.id.startsWith("t:"))) {
       const projectOf = new Map(motionThreads(getState()).map((t) => [t.id, t.project]));
       await changeThreadRice((rec) => mergeThreadSuggested(rec, r.scores, (id) => projectOf.get(id), reach()));

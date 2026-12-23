@@ -149,6 +149,9 @@ test("a moment sent to pc for a task is saved on pc, where its project is", () =
   // Don't auto-continue is told to the machine that would do it.
   assert.deepEqual(routeOf('set_thread_health', { agent: 'a9', noContinue: true }, i), { machine: 'pc' });
   assert.equal(routeOf('set_thread_health', { agent: 'a1', noContinue: true }, i), null);
+  // What's put away of it is kept there too, for the phone's Decisions and icon.
+  assert.deepEqual(routeOf('decisions_put_away', { agent: 'a9', keys: ['a9:4'] }, i), { machine: 'pc' });
+  assert.equal(routeOf('decisions_put_away', { agent: 'a1', keys: ['a1:4'] }, i), null);
   // Reading it out of this Mac's moments is never sent anywhere.
   assert.equal(routeOf('moment_bundle', { dir: '/Users/me/Library/Application Support/app/moments/m' }, i), null);
 });

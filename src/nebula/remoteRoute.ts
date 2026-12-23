@@ -109,7 +109,8 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
   // A thread's team is kept where the thread runs (team/).
   // And its check before done, with the record every copy shares (reviewBook.ts).
   // And its session health: Don't auto-continue (health/).
-  if (cmd === "thread_health" || cmd === "set_thread_health" || cmd === "team_read" || cmd === "review_record_read" || cmd === "review_record_write") {
+  // And what you put away of what it asks (tellAway.ts), which your phone goes by.
+  if (cmd === "thread_health" || cmd === "set_thread_health" || cmd === "decisions_put_away" || cmd === "team_read" || cmd === "review_record_read" || cmd === "review_record_write") {
     byId(args.agent);
     return out;
   }

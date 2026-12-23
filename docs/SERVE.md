@@ -388,7 +388,7 @@ A paired app registers its APNs device token with `POST /push/apns` and
 `{"deviceToken": "<hex>", "sandbox": true}` (`sandbox` for a development build; left out,
 `--apns-sandbox` decides). `DELETE /push/apns` forgets it; `POST /push/apns/test` buzzes it. Each
 note the Web Push rules send (waiting on you, finished, stopped with an error) goes to those
-devices too: title and body, the waiting count as the badge, grouped by project (`thread-id`), the
+devices too: title and body, the icon's number as the badge (below), grouped by project (`thread-id`), the
 category `THREAD_NEEDS_YOU` on "waiting on you" for the app's buttons, and `thread`, `link`
 (`/?thread=<id>`) and `machine` beside `aps`. A token Apple says is gone (410, or 400
 BadDeviceToken) is dropped; the device stays paired.
@@ -413,6 +413,30 @@ observatory serve --apns-key ~/.config/observatory/AuthKey_ABC123DEFG.p8 \
 It says "Apple notifications on, for <topic>" when it starts. The server signs an ES256 token
 with the key and reuses it for 50 minutes. The pushes go out over HTTP/2 through `curl` (macOS's
 and Ubuntu's both have it), with the token handed over on curl's stdin, not its command line.
+
+### The number on the icon
+
+It's what the app's Decisions tab counts, and the serve keeps it right with the app closed
+(`src-tauri/src/serve/icon/`). The rule is the phone's own (`src/nebula/iconCount.ts`), bundled by
+`npm run build` into `dist-leads/icon.mjs`, carried in the binary, written to `icon-rule.mjs` beside
+`desktop.json` and run with `node` from your login PATH (Node.js 20 or later) for each count, which
+takes about a tenth of a second. It runs only when a thread, a reply it goes by or what's put away has
+changed, or a card is due to go under Older.
+
+- **Sent** with each note, and on its own when it changes without one: a push with only `aps.badge`,
+  at priority 5, which iOS shows with no banner and no sound, in the quiet hours too. With the app
+  open the icon is the app's, and nothing is sent on its own.
+- **Put away**: `decisions_put_away {keys, back}` and `decisions_away`, kept for each thread's machine
+  in `decisions-away-<daemon>.json` in the installed app's config folder, whichever app did it. Sockets
+  hear a change as `observatory://decisions-away`.
+- **Several machines**: a serve knows its own threads. The app tells each, as it changes, what its icon
+  shows and what the others have (`POST /push/apns/badge {shown, elsewhere}`, kept in
+  `icon-phones.json`), which is added until the app next opens. What's answered on another machine
+  meanwhile isn't known here.
+- **Without Node.js or a build with the rule** it counts prompts only, says so in the log, and changes
+  only with a note.
+
+Web Push's `waiting` is still the threads on a prompt, as the web app's own badge.
 
 ## The iPhone app's updates (S72)
 

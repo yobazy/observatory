@@ -5,6 +5,7 @@
 // when a started idea names it (to land it). A branch's PR goes on its
 // newest live thread, so one PR isn't counted once per thread.
 import { isAssistant } from "./assistant";
+import { underListed } from "./ideaProject";
 import { inMotion, prOwners, type MotionThread } from "./riceMotion";
 import { listedProject, threadAgents, type State } from "./store";
 
@@ -45,7 +46,7 @@ export function motionThreads(s: MotionState): MotionThread[] {
 /** What's in motion now, and the started ideas that have landed. */
 export function motionNow(s: MotionState, today: string, now = Date.now()) {
   return inMotion({
-    ideas: s.prefs.ideas ?? [],
+    ideas: underListed(s, s.prefs.ideas ?? []),
     threads: motionThreads(s),
     threadRice: s.prefs.threadRice,
     projectReach: s.prefs.projectReach,

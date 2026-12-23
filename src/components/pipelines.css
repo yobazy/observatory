@@ -9,6 +9,9 @@
 .pipe-health.is-bad {
   color: var(--st-error);
 }
+.pipelines .usage-body {
+  container-type: inline-size;
+}
 .pipe-list {
   /* The rows' columns: chevron and name, On/Off, the runs' dots, the latest
      run, Run now. */
@@ -19,6 +22,12 @@
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--line);
+}
+/* A narrow page keeps every column, Run now too. */
+@container (max-width: 660px) {
+  .pipe-list {
+    --pipe-cols: minmax(0, 1fr) 34px 60px minmax(0, 1fr) auto;
+  }
 }
 .pipe-row {
   border-bottom: 1px solid var(--line);
@@ -69,6 +78,30 @@
   padding: 0 12px 8px 25px;
   color: var(--muted);
   font-size: 12px;
+}
+/* Why it's failing: a line, all of it on hover or in its runs. */
+.pipe-note.is-bad {
+  overflow: hidden;
+  color: var(--st-error);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* …with Retry at its end, under Run now. */
+.pipe-failure {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 8px 0;
+}
+.pipe-failure > .pipe-note {
+  flex: 1;
+  min-width: 0;
+  padding-block: 0;
+}
+.pipe-refused {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 .pipe-link {
   padding: 0;
@@ -125,8 +158,10 @@
   font-size: 12px;
   font-weight: 600;
 }
+/* All well is the quiet case: its green is in the dots. */
 .pipe-latest.is-ok .pipe-status {
-  color: var(--st-done);
+  color: var(--muted);
+  font-weight: 500;
 }
 .pipe-latest.is-bad .pipe-status {
   color: var(--st-error);

@@ -48,6 +48,7 @@ fn app(name: &str, n8n: &'static N8n) -> App {
         push: None,
         devices: Arc::new(devices::Devices::open(&temp(&format!("{name}-devices")))),
         apns: None,
+        icon: Arc::new(crate::serve::icon::Icon::open(&std::env::temp_dir())),
         updates: None,
         metrics: Arc::new(temp(&format!("{name}-metrics"))),
         n8n,

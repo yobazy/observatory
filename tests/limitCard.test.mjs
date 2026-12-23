@@ -63,6 +63,8 @@ test("a stop read off the screen is the machine's when the line is, whenever thi
   const auto = { stopAt: NOON - 3 * 3_600_000, text: 'Usage limit reached', resetAt: AT_3PM, at: AT_3PM + 60_000, state: 'scheduled' };
   assert.equal(autoFor(stop, auto, true), auto);
   assert.equal(autoFor(stop, { ...auto, text: 'Another line' }, true), null);
+  const whole = { ...auto, text: 'Usage limit reached. Visit the settings or try again later.' };
+  assert.equal(autoFor(stop, whole, true), whole, "the log's whole message, of which the screen shows the first row");
   assert.equal(autoFor(stop, auto), null, 'one from the log has its own time');
 });
 

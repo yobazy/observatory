@@ -340,6 +340,8 @@ test('a Home that is a plain folder, not a git repo, blocks its tasks with a cle
   assert.ok(!shouldRetry(blocked, homeSignature(folderCards), NOW + 1000));
   assert.ok(shouldRetry(blocked, homeSignature(cards), NOW + 1000));
   assert.ok(shouldRetry(blocked, homeSignature(folderCards), NOW + 10 * 60_000));
+  // Dismissed, its items can be routed again: trying too would start them twice.
+  assert.ok(!shouldRetry(blocked, homeSignature(cards), NOW + 10 * 60_000, true));
 });
 
 test('a plain-folder Home that is a git repo is added as a project and its card moves to the project', async () => {
