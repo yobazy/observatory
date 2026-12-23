@@ -111,6 +111,7 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
   const at = files.findIndex((f) => f.path === path);
   const file = { ...(files[at] ?? clicked), from };
   const [rev] = useRev(file);
+  const commentField = useRef<HTMLTextAreaElement>(null);
   const [picked, setPicked] = useState<{ target: Target; spot: Spot } | null>(null);
   const hold = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLElement>(null);
@@ -254,12 +255,13 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
       // This gallery's thumbnails already toggle or switch the picture.
       const button = target.closest(".rd-pic");
       if (button && thumb.closest(".rd-pics, .rd-picks")?.contains(button)) return;
-      if (picked && target.closest(".comment-box")) return;
+      const field = commentField.current;
+      if (field && (field.value || field.closest(".comment-box")?.contains(target))) return;
       onClose();
     };
     document.addEventListener("click", outside, true);
     return () => document.removeEventListener("click", outside, true);
-  }, [onClose, picked, thumb]);
+  }, [onClose, thumb]);
 
   const close = () => {
     const big = frame.current?.getBoundingClientRect();
@@ -366,6 +368,7 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
               path={file.path}
               target={picked.target}
               spot={picked.spot}
+              fieldRef={commentField}
               onDone={() => {
                 setPicked(null);
                 frame.current?.focus({ preventScroll: true });
