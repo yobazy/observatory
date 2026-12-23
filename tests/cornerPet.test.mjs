@@ -427,7 +427,7 @@ test('an answer can be corrected after you ask something else, on its own card',
   for (const text of ['actually 1 B', 'actually 2 A']) assert.equal(answeredBy(reopened(list, text, null).filter((a) => !a.tucked), text)?.text, 'q2', text);
 });
 
-test('"no, make that B" just after answering changes that answer, never an older question still open', () => {
+test('"no, make that B" just after answering goes as you said it, and never answers an older question still open', () => {
   const now = Date.now();
   const older = { agentId: 'x', text: 'q', at: now - 90_000, after: 0, answeredAt: now - 90_000, answer: 'Hi.\n\n**Needs you**\n1. Who should get it?  A You · B You and David · C Nobody' };
   const card = { agentId: 'x', text: 'q2', at: now - 60_000, after: 1, answeredAt: now - 60_000, answer: 'Two.\n\n**Needs you**\n1. Say yes to the cart edit?  A Yes · B Open it first' };
@@ -440,26 +440,14 @@ test('"no, make that B" just after answering changes that answer, never an older
     const a = answeredBy(own, text);
     return a && [a.text, pickIn(a, text)];
   };
-  for (const list of [said(), said('Done.')])
-    for (const text of ['no make that B', 'No, make that B.', 'no, B', 'actually B', 'sorry, I meant B', 'change it to B', 'not A, B', 'no, make that B please', 'ok make that B', 'no, go with B', 'no, I want B']) assert.deepEqual(picks(list, text), ['q2', '1 B'], text);
-  // An option it doesn't have is for none, not for the older one that has it.
-  assert.equal(picks(said('Done.'), 'no, make that C'), null);
-  // Two answered at once: which one it changes isn't guessed, and it's for no older one.
-  const both = { ...card, answer: 'Two.\n\n**Needs you**\n1. Merge it?  A Yes · B No\n2. Ship when?  A Today · B Monday' };
-  const twice = withAsk([older, both], { agentId: 'x', text: '1 A, 2 A', at: now - 50_000, after: 2 }, { asked: both, picks: '1 A, 2 A' });
-  for (const text of ['no, B', 'no, make that B']) assert.equal(picks(twice, text), null, text);
-  assert.deepEqual(picks(twice, 'actually 2 B'), ['q2', 'actually 2 B']);
-  // What came back asks something of its own: a mere "no, B" "no, make that B" is to that.
+  for (const list of [said(), said('Done.'), said('Done. Shall I tell David?')])
+    for (const text of ['no make that B', 'No, make that B.', 'no, B', 'actually B', 'sorry, I meant B', 'change it to B', 'not A, B', 'no, make that B please', 'ok no make that B', 'no, go with B', 'no, I want B', 'no, make that C']) assert.equal(picks(list, text), null, text);
+  // With its number it's that answer that's changed.
+  assert.deepEqual(picks(said('Done.'), 'actually 1 B'), ['q2', 'actually 1 B']);
+  // What came back asks something of its own: it's to that.
   const asks = said('Done.\n\n**Needs you**\n1. Ship when?  A Today · B Monday');
   assert.equal(picks(asks, 'no, B')[0], '1 A');
   assert.equal(picks(asks, 'no, make that B')[0], '1 A');
-  // Sent, it's that answer that's changed; asked about something else since, it isn't guessed at.
-  const a = reopened(said('Done.'), 'no, make that B', null).find((x) => x.text === 'q2');
-  const sent = withAsk(said('Done.'), { agentId: 'x', text: '1 B', at: now - 30_000, after: 4 }, { asked: a, picks: '1 B' });
-  assert.equal(sent.find((x) => x.text === 'q2').given[1], 'B');
-  assert.deepEqual(picks(sent, 'no, make that A'), ['q2', '1 A']);
-  const moved = withAsk(said('Done.'), { agentId: 'x', text: 'anything failing?', at: now - 20_000, after: 5 });
-  assert.notEqual(picks(moved, 'no, make that B')?.[0], 'q2');
 });
 
 test('words that could be to something else change no answer, and "stop" never picks "Stop all 12"', () => {
@@ -480,10 +468,9 @@ test('words that could be to something else change no answer, and "stop" never p
   // It asked with letters: "make it B" is to that.
   const named = answered(trees, '1 A', 'Kept.\n\n**Needs you**\n1. Which name?  A main · B next');
   for (const text of ['make it B', 'no, make that B', 'make it next']) assert.equal(picks(named, text)?.[0], '1 A', text);
-  // It asked nothing: only a letter changes it.
+  // It asked nothing: nothing changes, by letter either.
   const kept = answered(trees, '1 A', 'Kept.');
-  for (const text of ['actually yes', "actually don't", 'actually go ahead']) assert.equal(picks(kept, text), null, text);
-  assert.deepEqual(picks(kept, 'no, make that B'), ['q', '1 B']);
+  for (const text of ['actually yes', "actually don't", 'actually go ahead', 'make it B', 'no, make that B']) assert.equal(picks(kept, text), null, text);
   // Agreement goes as you said it.
   for (const text of ["that's fine", 'ok', 'the first one', "I'd say yes"]) assert.equal(pickIn(card('1. Change the headline?  A Yes, change it · B No, it\'s fine'), text), null, text);
   const renders = card('1. The renders?  A Stop all 12 · B Wait for the Mac check');

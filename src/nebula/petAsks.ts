@@ -5,7 +5,7 @@
 
 import type { Words } from "./replyWords.ts";
 import { withoutActions } from "./leadActions.ts";
-import { changeTo, HOLDS } from "./petWords.ts";
+import { changesByLetter, HOLDS } from "./petWords.ts";
 import { answersIn, answerText, DECLINE, onlyAnswers, readCard, replyQuote, typedAnswers } from "./replycard.ts";
 
 export interface Asked {
@@ -38,10 +38,6 @@ export interface Asked {
   later?: boolean;
   /** Its answer is being given anew. */
   redo?: boolean;
-  /** The decision of it being changed in words ("no, make that B"). */
-  fix?: number;
-  /** The decisions your last answer to it gave. */
-  just?: number[];
   /** The answer was on show in the box. */
   seen?: boolean;
 }
@@ -66,10 +62,8 @@ export const openIn = (a: Pick<Asked, "answer" | "given" | "past">) => (a.answer
 
 /** What `text` picks on `a`'s open decisions, as its thread is told: "1 A" as
  *  you said it, or an option's own words ("yes") when only one decision has them. */
-export function pickIn(a: Pick<Asked, "answer" | "given" | "past" | "fix">, text: string, words: Words = true): string | null {
+export function pickIn(a: Pick<Asked, "answer" | "given" | "past">, text: string, words: Words = true): string | null {
   const asks = openIn(a);
-  const to = a.fix ? changeTo(text) : null;
-  if (to && asks.some((x) => x.n === a.fix && x.options.some((o) => o.letter === to))) return `${a.fix} ${to}`;
   const { picks, rest } = typedAnswers({ asks }, text, words);
   // Said by letter it goes as you said it; in words, as its letters, as the thread may have said more since.
   if (Object.keys(picks).length) return Object.keys(answersIn(text)).length ? text.trim() : [answerText(picks, "") || text.trim(), rest.trim()].filter(Boolean).join(", ");
@@ -159,18 +153,6 @@ export const tuck = (list: readonly Asked[], agentId: string, now = Date.now()):
 
 const lastAsked = (asks: readonly Asked[]) => asks.filter((x) => !x.missed).reduce<Asked | null>((m, x) => (!m || x.at >= m.at ? x : m), null);
 
-/** The answer you've only just given, when `text` changes it with no number
- *  ("no, make that B") and nothing has been asked since that it could be to. */
-function justChanged(asks: readonly Asked[], text: string): { a: Asked; n: number } | null {
-  const to = changeTo(text);
-  const last = to ? lastAsked(asks) : null;
-  if (!last?.to || last.answer?.includes("?") || openIn(last).length || Date.now() - last.at > TALK_MS) return null;
-  const a = [...asks].reverse().find((x) => x.answer === last.to);
-  const n = a?.just?.length === 1 ? a.just[0] : undefined;
-  const asked = a && n !== undefined && answeredHere(a).some((x) => x.n === n) ? readCard(a.answer!).asks.find((x) => x.n === n) : undefined;
-  return a && n !== undefined && asked?.options.some((o) => o.letter === to) ? { a, n } : null;
-}
-
 /** The asks with one you made elsewhere (Quick entry), the box shut: an
  *  answer you haven't seen stays as it is, where the box's own ask would
  *  move it back, having shown it. */
@@ -187,8 +169,6 @@ export function reopened(asks: readonly Asked[], text: string, again: { at: numb
   const changing = again && asks.find((a) => a.at === again.at);
   if (changing) return open(changing, [again.n]);
   const ns = Object.keys(answersIn(text)).map(Number);
-  const changed = ns.length ? null : justChanged(asks, text);
-  if (changed) return open(changed.a, [changed.n]).map((x) => (x.at === changed.a.at ? { ...x, fix: changed.n } : x));
   // "Actually, 1 B" is about what you answered, not a question that's still open.
   const fixed = ns.length && CORRECTS.test(text) ? [...asks].reverse().find((a) => answeredHere(a).some((x) => ns.includes(x.n))) : undefined;
   const newest = fixed ?? (ns.length ? [...asks].reverse().find((a) => openIn(a).some((x) => ns.includes(x.n)) || answeredHere(a).some((x) => ns.includes(x.n))) : undefined);
@@ -201,8 +181,8 @@ export function reopened(asks: readonly Asked[], text: string, again: { at: numb
  *  thing its thread said, which only a card that asks can take. */
 export const answeredBy = (asks: readonly Asked[], text: string): Asked | null => {
   const open = [...asks].reverse().filter((a) => openIn(a).length).sort((a, b) => Number(!!b.redo) - Number(!!a.redo));
-  // "No, make that B" that changes none is for what was asked last, or nobody: never an older question.
-  const last = changeTo(text) && !open.some((a) => a.redo) ? lastAsked(asks) : null;
+  // Just after an answer, "no, make that B" is about that one, or what its reply asks: never an older question.
+  const last = changesByLetter(text) && !open.some((a) => a.redo) ? lastAsked(asks) : null;
   if (last?.to) return openIn(last).length && pickIn(last, text) ? last : null;
   return open.find((a, i) => pickIn(a, text, i || (!a.redo && movedOn(asks, a)) ? "own" : true)) ?? null;
 };
@@ -214,14 +194,10 @@ const fixable = (x: Asked, now: number) => answeredHere(x).length > 0 && now - (
  *  answer stays in view, dimmed, until the new one lands. One still waiting,
  *  or with a decision still open, is never dropped for it. */
 export function withAsk(asks: readonly Asked[], a: Asked, on?: { asked: Asked; picks: string }): Asked[] {
-  const all = !on ? asks : asks.some((x) => x.at === on.asked.at) ? asks.map((x) => (x.at === on.asked.at ? { ...on.asked, redo: false, fix: undefined } : x)) : [on.asked, ...asks];
+  const all = !on ? asks : asks.some((x) => x.at === on.asked.at) ? asks.map((x) => (x.at === on.asked.at ? { ...on.asked, redo: false } : x)) : [on.asked, ...asks];
   const kept = all
     .filter((x) => (!x.past || fixable(x, a.at)) && x.at !== a.at)
-    .map((x) => {
-      if (!on || x.at !== on.asked.at) return x;
-      const { picks } = typedAnswers({ asks: openIn(x) }, on.picks);
-      return { ...x, given: { ...x.given, ...picks }, just: Object.keys(picks).map(Number) };
-    });
+    .map((x) => (on && x.at === on.asked.at ? { ...x, given: { ...x.given, ...typedAnswers({ asks: openIn(x) }, on.picks).picks } } : x));
   const last = kept.filter((x) => x.answer).pop();
   // One you answered goes out of sight, but can still be corrected.
   return [...kept.filter((x) => !x.answer || x === last || openIn(x).length || fixable(x, a.at)).map((x) => (x.answer && !openIn(x).length ? { ...x, past: true, ...(x.tucked || x !== last ? { tucked: true } : {}) } : x)), on ? { ...a, to: on.asked.answer } : a];
