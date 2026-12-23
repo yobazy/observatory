@@ -56,7 +56,8 @@ function apply() {
   if (!got || !s.loaded) return;
   const told = prefsFrom(got.notes);
   // A thread marked on this machine keeps its level beside those the apps marked.
-  const prefs = { ...own, ...told, ...(told.careLevels ? { careLevels: { ...own.careLevels, ...told.careLevels } } : {}) };
+  // Check before done is on once an app of yours says so: this machine's own file, or an app from before it said, doesn't turn it on.
+  const prefs = { ...own, ...told, reviewOn: told.reviewOn === true, ...(told.careLevels ? { careLevels: { ...own.careLevels, ...told.careLevels } } : {}) };
   if (JSON.stringify(prefs) !== JSON.stringify(s.prefs)) setState({ prefs });
   const leads = got.on ? leadsFrom(got.notes, s.agents) : {};
   const cards = Object.fromEntries(Object.entries(leads).flatMap(([id, l]) => (s.projects[id] && l.card.lead!.agentId !== prefs.topLead?.agentId ? [[id, atLevel(l.card, l.levelAt)]] : [])));

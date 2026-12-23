@@ -542,12 +542,14 @@ its leads' projects.
   isn't taken for gone. A copy quiet for a minute has stopped, and another that saw the turn end takes
   the thread. A turn that ended before a settled claim was taken is never checked again. The serve
   refuses `run_checks` and `review_task` for a copy that doesn't hold the claim, so an app from before
-  this runs nothing there.
+  this runs nothing there. A check whose record can't be read or written isn't run, and the app's
+  row says so ("Couldn't check: its record on the thread's machine …").
 - **By your settings.** An app says whether Check before done is on and which Review command you set
   (of several apps, the one that changed it last; before any did, on if one has it on);
   the project's checks, its switch and its care level come from its card. The serve by itself goes by
-  what the apps last told it (and by its own machine's settings file for what no app has said, such
-  as an app from before this), so it checks only in projects it has a card for: its leads', and one
+  what the apps last told it. Check before done is on for it only once an app has said so: its own
+  machine's settings file, or an app from before this that says nothing of it, doesn't turn it on.
+  It checks only in projects it has a card for: its leads', and one
   whose lead is gone while tasks still wait to start. It starts nothing while its switch in
   Settings › Machines is off (a check under way is finished first).
 - **An open app goes first.** The serve's own rules wait 20 s longer after a turn ends (80 s where

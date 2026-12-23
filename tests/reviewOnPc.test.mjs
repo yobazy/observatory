@@ -245,6 +245,34 @@ test("Check before done off in your app is off on the thread's machine too, what
   assert.deepEqual([pc.checks, pc.reviews, pc.refused, pc.record()], [[], [], [], undefined]);
 });
 
+test("an app from before it said whether the check is on doesn't turn it on: the server's own file isn't taken for your word", async () => {
+  const serve = pcServe();
+  const { pc, mac, hand } = await both({ prefs: {}, own: { reviewOn: true }, serve });
+  mac.dies();
+  // As an older app's note has it: no word of the check at all.
+  for (const n of serve.notes.values()) for (const k of ['reviewOn', 'reviewCommand']) (delete n.prefs?.[k], delete n.prefsAt?.[k]);
+  await hand.later(16_000);
+  await ends(hand);
+  await looks(hand);
+  await looks(hand);
+  assert.deepEqual([pc.checks, pc.reviews, pc.record()], [[], [], undefined]);
+});
+
+test("a check whose record can't be written on the thread's machine isn't run, and the row says why", async () => {
+  const pc = machine();
+  const full = (cmd, a) => {
+    if (cmd === 'review_record_write') throw new Error('No space left on device');
+    return pc.as('mac')(cmd, a);
+  };
+  const mac = await start({ review: true, machine: full, worktrees: FIX, agents: fixer(), state: { prefs: { reviewOn: true } } });
+  mac.m.saveCard('p', { ...mac.m.allCards().p, checks: ['npm test'] });
+  await ends(mac);
+  await looks(mac);
+  assert.deepEqual([pc.checks, pc.reviews], [[], []]);
+  assert.equal(state(mac), 'error');
+  assert.match(mac.m.loadReviews().a1.error, /couldn't be written: No space left on device/);
+});
+
 test('the server runs only the checks saved on the card: none are drafted from the checkout with nobody there', async () => {
   const { pc, mac, hand } = await both({ card: {} });
   mac.dies();

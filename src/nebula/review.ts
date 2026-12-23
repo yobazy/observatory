@@ -125,7 +125,8 @@ export function freshRound(rec: ReviewRecord | undefined, prompts: PromptEntry[]
 /** Whether `listed` is `sent` as nebula lists a prompt: on one line, and cut
  *  short with an ellipsis when it's long. */
 export function listedAs(listed: string, sent: string): boolean {
-  const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+  // nebula lists a control character as a space too.
+  const oneLine = (text: string) => text.replace(/[\s\p{Cc}]+/gu, " ").trim();
   const [a, b] = [oneLine(listed), oneLine(sent)];
   if (a === b) return true;
   const cut = a.replace(/(…|\.\.\.)$/, "").trimEnd();
@@ -277,6 +278,8 @@ export function parseVerdict(text: string): Verdict {
   const list = (raw as { failures?: unknown }).failures;
   const failures = (Array.isArray(list) ? list : [])
     .map((f) => (typeof f === "string" ? f : typeof f === "object" && f ? JSON.stringify(f) : String(f ?? "")))
+    // Colour codes a reviewer quoted aren't typed into the thread with the failures.
+    .map((f) => f.replace(/\p{Cc}+/gu, " ").trim())
     .map((f) => clip(f, FAILURE_CHARS))
     .filter(Boolean)
     .slice(0, MAX_FAILURES);

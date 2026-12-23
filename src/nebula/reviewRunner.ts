@@ -136,10 +136,14 @@ async function review(agentId: string) {
   const content = await reviewState(wt.path, a.id).catch(() => null);
   if (content === null) return;
   // What another copy made of its turns so far counts here too.
-  if (!(await readShared(a.id))) return;
+  const read = await readShared(a.id);
   const key = reviewKey(g, content);
   const rec = loadReviews()[a.id];
   const fresh = freshRound(rec, a.recent_prompts);
+  // A check that can't be noted on the thread's machine isn't run, and the row says so, once per state.
+  const unnoted = (why: string) => {
+    if (!hand && !(rec?.state === "error" && keysMatch(rec.key, key))) saveReview(a.id, { state: "error", key, failures: [], error: `its record on the thread's machine ${why}`, fails: failsSoFar(rec, fresh), at: machineNow(a.id) });
+  };
   const card = await checksFor(project.id, wt.path);
   if (!card) return;
   const { checks, off } = card;
@@ -161,7 +165,8 @@ async function review(agentId: string) {
     if (!hand && changed && label === "decision" && thisTurn) await passReview(a.id, turn);
     return;
   }
-  const claimed = await claimReview(a.id, turn);
+  if (!read) return unnoted("couldn't be read");
+  const claimed = await claimReview(a.id, turn).catch((e) => void unnoted(`couldn't be written: ${errText(e)}`));
   if (!claimed) return;
   setChecking(a.id, true);
   // What it finds is in the thread's record before anything is done about it.

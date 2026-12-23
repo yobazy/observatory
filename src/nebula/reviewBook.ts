@@ -102,14 +102,13 @@ export async function readShared(agent: string): Promise<boolean> {
 }
 
 /** Claim the thread for the turn that ended at `turn`, before any of its
- *  check runs. Null when that turn is settled, another copy is at it (it's
- *  looked at again once that one is done or gone), or it can't be noted.
+ *  check runs. Null when that turn is settled or another copy is at it (it's
+ *  looked at again once that one is done or gone). Throws when it can't be noted.
  *  `unsent`: the copy before this one found a fail and went before telling
  *  the thread. */
 export async function claimReview(agent: string, turn: number): Promise<{ unsent: boolean } | null> {
   if (isPreview()) return { unsent: false };
-  const got = await update(agent, (r, now) => claimTurn(r, ME, turnMs(turn), now)).catch(() => null);
-  if (!got) return null;
+  const got = await update(agent, (r, now) => claimTurn(r, ME, turnMs(turn), now));
   if (!got.changed) {
     if (got.record.doing && got.record.doing.copy !== ME && claimLive(got.record, got.now)) lost.add(agent);
     adopt(agent, got.record, got.now);

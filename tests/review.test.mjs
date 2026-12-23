@@ -331,3 +331,12 @@ test('the queue reads a review as current from the polled counts, which carry no
   // A record saved before keys had content still matches by its shape.
   assert.equal(keysMatch('abc|0|1|0|0|1|1', reviewKey(shape, 'content A')), true);
 });
+
+test("a failure quoted with colour codes is kept without them, and the follow-up it's sent in is still known for the app's own", async () => {
+  const { parseVerdict, fixPrompt, listedAs } = await import('../src/nebula/review.ts');
+  const v = parseVerdict('{"pass":false,"failures":["\\u001b[31mFAIL\\u001b[0m cart total\\u0007"]}');
+  assert.deepEqual(v.failures, ['[31mFAIL [0m cart total']);
+  // As nebula lists a prompt: each control character a space, on one line.
+  const sent = `${fixPrompt(['a\u001b[31mb'])}`;
+  assert.equal(listedAs(sent.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\n/g, ' '), sent), true);
+});
