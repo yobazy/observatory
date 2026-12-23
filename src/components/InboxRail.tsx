@@ -6,13 +6,14 @@
 import { useMemo, type RefObject } from "react";
 import { useAppState } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
-import { dropStale, firstQuestion, pickedWords, staleIn, type Answer } from "../nebula/inboxAnswers";
+import { draftStale, dropStale, firstQuestion, pickedWords, staleIn, type Answer } from "../nebula/inboxAnswers";
 import { answeringOf, promptLine, type Resolved } from "../nebula/resolvedDecisions";
 import { recordResolved as record, useResolved } from "../nebula/resolvedStore";
 import type { Waiting } from "../nebula/decisions";
 import { ListMotion } from "./ListMotion";
 import { Group } from "./Group";
 import { openThread } from "./InboxHead";
+import { useTerminalAsk } from "./terminalAsk";
 import "./inboxRail.css";
 
 export const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
@@ -28,6 +29,7 @@ export function InboxRail({
   open,
   putOff,
   focus,
+  held,
   answerOf,
   onPick,
   recommendable,
@@ -41,6 +43,8 @@ export function InboxRail({
   open: Waiting[];
   putOff: Waiting[];
   focus: string | null;
+  /** The one still here only because you're typing in it. */
+  held: string | null;
   answerOf: (w: Waiting) => Answer;
   onPick: (key: string) => void;
   recommendable: number;
@@ -56,26 +60,29 @@ export function InboxRail({
   const rows = (ws: readonly Waiting[], isLater: boolean) =>
     ws.map((w) => {
       const k = keyOf(w);
-      return <RailRow key={k} k={k} waiting={w} project={projectOf(w)} answer={answerOf(w)} on={k === focus} isLater={isLater} onPick={() => onPick(k)} />;
+      return <RailRow key={k} k={k} waiting={w} project={projectOf(w)} answer={answerOf(w)} on={k === focus} held={k === held} isLater={isLater} onPick={() => onPick(k)} />;
     });
   // The card with the keys shows, even past the first few.
   const at = (ws: Waiting[]) => ws.findIndex((w) => keyOf(w) === focus);
   return (
     <nav className="inbox-rail" ref={rail} aria-label="Waiting threads">
       <ListMotion attr="key" />
-      {open.length + putOff.length > 0 && (
+      {(recommendable > 0 || ready > 0 || sendingAll) && (
         <div className="inbox-rail-actions">
-          <button
-            className="btn btn-sm"
-            disabled={!recommendable}
-            onClick={onPickRecommended}
-            title="On every card you haven't started, pick what its reply recommends (⇧R). Nothing is sent until you send it"
-          >
-            Pick recommended{recommendable ? ` · ${recommendable}` : ""}
-          </button>
-          <button className="btn btn-sm btn-primary" disabled={!ready || sendingAll} onClick={onSendAll} title="Send every card's answer at once (⇧↵)">
-            {sendingAll ? "Sending…" : ready > 1 ? `Send ${ready}` : "Send all"}
-          </button>
+          {recommendable > 0 && (
+            <button
+              className="btn btn-sm"
+              onClick={onPickRecommended}
+              title="On every card you haven't started, pick what its reply recommends (⇧R). Nothing is sent until you send it"
+            >
+              Pick recommended · {recommendable}
+            </button>
+          )}
+          {(ready > 0 || sendingAll) && (
+            <button className="btn btn-sm btn-primary" disabled={sendingAll} onClick={onSendAll} title="Send every card's answer at once (⇧↵)">
+              {sendingAll ? "Sending…" : `Send ${ready} ${ready === 1 ? "answer" : "answers"}`}
+            </button>
+          )}
         </div>
       )}
       {open.length > 0 && (
@@ -105,6 +112,7 @@ function RailRow({
   project,
   answer,
   on,
+  held,
   isLater,
   onPick,
 }: {
@@ -113,16 +121,21 @@ function RailRow({
   project: string;
   answer: Answer;
   on: boolean;
+  held: boolean;
   isLater: boolean;
   onPick: () => void;
 }) {
   const { agent, card, prompt } = waiting;
   const q = firstQuestion(card);
-  const said = prompt ? "" : pickedWords(card, dropStale(answer, staleIn(card, waiting.n, answer)));
+  // Words for a question it no longer asks are no answer to this one.
+  const old = !prompt && draftStale(card, waiting.n, answer);
+  const said = prompt ? "" : pickedWords(card, { ...dropStale(answer, staleIn(card, waiting.n, answer)), ...(old ? { draft: "" } : {}) });
   const asks = card?.asks.length ?? 0;
   const about = useMemo(() => (prompt ? promptLine(waiting.said, waiting.asked) : ""), [prompt, waiting.said, waiting.asked]);
+  // The command or file it asks about, once its screen is read.
+  const ask = useTerminalAsk(agent, prompt && !held);
   const line = prompt
-    ? about
+    ? (ask ?? about)
     : q
       ? q.text
       : waiting.earlier.length
@@ -147,8 +160,12 @@ function RailRow({
       {said && <span className="inbox-row-said" aria-label={`Your answer: ${said}`}>→ {said}</span>}
       <span className="inbox-row-meta">
         {project && <span>{project}</span>}
-        {prompt ? (
-          <span className="inbox-row-tag is-prompt">terminal</span>
+        {held ? (
+          <span className="inbox-row-tag">moved on</span>
+        ) : prompt ? (
+          line.endsWith("in its terminal") ? null : <span className="inbox-row-tag is-prompt">terminal</span>
+        ) : old ? (
+          <span className="inbox-row-tag" title="What you wrote was for an earlier question. It's still in its box">earlier draft</span>
         ) : said ? null : asks > 1 ? (
           <span className="inbox-row-tag">{asks} decisions</span>
         ) : null}

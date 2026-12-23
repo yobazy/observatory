@@ -56,12 +56,13 @@ test('pricing accepts dated snapshots without guessing rates for other variants'
   assert.equal(totalTokens(tokens), 170);
 });
 
-test('project filters do not alter the all-project chart; future and old usage stay out of totals', () => {
+test('a project filter narrows the chart and totals, not the project list or the 5-hour window; future and old usage stay out of totals', () => {
   const data = report(bucket(), bucket({ cwd: '/outside', session: 'outside' }), bucket({ hour: now + 3600 }), bucket({ hour: now - 40 * 86400 }));
   const sum = summarize(data, state, { days: 7, project: 'p', now });
   assert.equal(sum.range.tokens, 170);
   assert.equal(sum.projects.length, 2);
-  assert.equal(sum.daily.at(-1).tokens, 340);
+  assert.equal(sum.daily.at(-1).tokens, 170);
+  assert.equal(summarize(data, state, { days: 7, now }).daily.at(-1).tokens, 340);
   assert.equal(sum.block.tokens, 340);
 });
 
@@ -92,4 +93,11 @@ test('a family alias or a versioned name not in the table takes the latest known
   // Not a known family: still unpriced, not guessed.
   assert.equal(costOf(million, 'claude-future-model'), null);
   assert.equal(costOf(million, 'claude-haikus'), null);
+});
+
+test('the project picked stays listed and named with nothing in the range, and the days follow the range', () => {
+  const sum = summarize(report(bucket({ hour: now - 3 * 86400 })), state, { days: 1, project: 'p', now });
+  assert.deepEqual(sum.projects.map((p) => [p.label, p.cost]), [['Project', 0]]);
+  assert.equal(summarize(report(), state, { days: 1, project: 'cwd:/x/notes', now }).projects[0].label, 'notes');
+  assert.deepEqual([1, 7, 30].map((days) => summarize(report(), state, { days, now }).daily.length), [7, 7, 30]);
 });

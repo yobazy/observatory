@@ -1,14 +1,19 @@
 // Desktop › Metrics (S79): how you use Observatory on the desktop, the web and
-// the phone, as pc counted it (metrics/report.rs): top workflows, the two
-// funnels, time to answer, terminal fallbacks, errors and failed steps,
+// the phone, as pc counted it (metrics/report.rs): what you do most, how much
+// of what you open you finish, time to answer, terminal fallbacks, errors and failed steps,
 // reconnects and screens, for 7 or 30 days, by app and machine. In the Usage
 // view's style: its tiles, cards, ranked bars and day bars.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { setState, useAppState } from "../nebula/store";
 import { metricsHub, metricsOn, metricsSummary } from "../nebula/metricsDesktop";
-import { durationText, words, type MetricsSummary } from "../nebula/metricsSchema";
+import { durationText, type MetricsSummary } from "../nebula/metricsSchema";
+import { nameOf } from "../nebula/metricsWords";
+import { changes, type Changes } from "../nebula/metricsChange";
 import { Empty } from "./Marks";
+import { RefreshButton } from "./RefreshButton";
+import { useKept } from "./useKept";
+import "./metrics.css";
 
 const RANGES = [
   { days: 7, label: "7 days" },
@@ -21,31 +26,61 @@ const APPS = [
   { value: "phone", label: "Phone" },
 ] as const;
 
-/** Events by app, the machines summed: "web 28 · phone 40". */
-const byApp = (s: MetricsSummary) =>
-  ["desktop", "web", "phone"].flatMap((app) => {
-    const n = s.apps.filter((a) => a.app === app).reduce((t, a) => t + a.events, 0);
-    return n ? [`${app} ${n}`] : [];
-  });
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "–");
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function MetricsView() {
   const { prefs } = useAppState();
-  const [days, setDays] = useState<number>(7);
-  const [app, setApp] = useState("");
-  const [machine, setMachine] = useState("");
-  const [summary, setSummary] = useState<MetricsSummary | null>(null);
+  // Kept while the app runs: coming back finds the filters you picked.
+  const [days, setDays] = useKept<number>("metrics.days", 7);
+  const [app, setApp] = useKept("metrics.app", "");
+  const [machine, setMachine] = useKept("metrics.machine", "");
+  // The last count that came back, with what it was asked for: another range
+  // or filter's numbers never pass for the ones picked.
+  const [got, setGot] = useState<{ asked: string; summary: MetricsSummary } | null>(null);
+  // This period and the one before together, for the tiles' change.
+  const [both, setBoth] = useState<{ asked: string; summary: MetricsSummary } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
+  const [reading, setReading] = useState(true);
+  // Every machine seen while this is open: a count for one names only that one.
+  const [machines, setMachines] = useState<string[]>(machine ? [machine] : []);
   const title = useRef<HTMLHeadingElement>(null);
   useOverlayKeys(title);
   const hub = metricsHub(prefs);
-  const load = useCallback(() => {
+  const asked = `${days}:${app}:${machine}`;
+  useEffect(() => {
+    let current = true;
     setError(null);
-    metricsSummary(days, { app: app || null, machine: machine || null }).then(setSummary, (e) => setError(errText(e)));
-  }, [days, app, machine]);
-  useEffect(load, [load, hub?.url]);
-  const machines = [...new Set((summary?.apps ?? []).map((a) => a.machine).filter((m): m is string => !!m))];
+    setReading(true);
+    metricsSummary(days, { app: app || null, machine: machine || null }).then(
+      (summary) => {
+        if (!current) return;
+        setReading(false);
+        setGot({ asked, summary });
+        setMachines((m) => [...new Set([...m, ...summary.apps.flatMap((a) => a.machine ?? [])])]);
+        // After, so the page never waits for it; without it the tiles say less.
+        metricsSummary(days * 2, { app: app || null, machine: machine || null }).then(
+          (summary) => current && setBoth({ asked, summary }),
+          () => {},
+        );
+      },
+      (e) => {
+        if (!current) return;
+        setReading(false);
+        setError(errText(e));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [asked, days, app, machine, hub?.url, round]);
+  const counting = got !== null && got.asked !== asked;
+  // The numbers before stay, dimmed, while the ones asked for are counted; not once that fails.
+  const summary = got && !(counting && error) ? got.summary : null;
+  const change = got && both?.asked === got.asked ? changes(got.summary, both.summary) : null;
+  const again = () => setRound((n) => n + 1);
+  const check = hub ? `Check that ${hub.name} is on and connected, then try again.` : "Try again; if it keeps failing, reopen Observatory.";
 
   return (
     <section className="usage metrics" aria-labelledby="metrics-title">
@@ -54,7 +89,11 @@ export function MetricsView() {
           <h1 id="metrics-title" ref={title} tabIndex={-1} title="How you use Observatory on the desktop, the web and the phone, to know what to improve.">
             Metrics
           </h1>
-          {summary && <p className="usage-sub">{summary.source === "hub" && hub ? `Counted on ${hub.name}` : "This machine's own"}</p>}
+          {summary && (
+            <p className="usage-sub">
+              {summary.events.toLocaleString()} events in {summary.sessions} {summary.sessions === 1 ? "session" : "sessions"} · {summary.source === "hub" && hub ? `counted on ${hub.name}` : "this machine's own"}
+            </p>
+          )}
         </div>
         <div className="usage-controls">
           <select aria-label="Filter by app" value={app} onChange={(e) => setApp(e.target.value)}>
@@ -66,7 +105,7 @@ export function MetricsView() {
           </select>
           <select aria-label="Filter by machine" value={machine} onChange={(e) => setMachine(e.target.value)}>
             <option value="">All machines</option>
-            {[...new Set([...machines, machine].filter(Boolean))].map((m) => (
+            {machines.map((m) => (
               <option key={m} value={m}>
                 {m}
               </option>
@@ -79,122 +118,136 @@ export function MetricsView() {
               </button>
             ))}
           </div>
-          <button className="btn btn-sm" onClick={load}>
-            Refresh
-          </button>
+          <RefreshButton busy={reading} says="Counting…" onClick={again} />
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
             Done
           </button>
         </div>
       </header>
       {!summary ? (
-        <p className="usage-empty">{error ? `Couldn't read the metrics: ${error}` : "Counting…"}</p>
+        error ? (
+          <p className="usage-empty" role="alert">
+            Couldn&apos;t read the metrics: {error.replace(/\.$/, "")}. {check}{" "}
+            <button className="link-btn" onClick={again}>
+              Try again
+            </button>
+          </p>
+        ) : (
+          <p className="usage-empty">Counting…</p>
+        )
       ) : (
-        <div className="usage-body">
-          {!metricsOn(prefs) && <p className="usage-note">Workflow metrics are off on this machine (Settings › Privacy): nothing new is noted here.</p>}
-          {summary.hubError && (
+        <div className={`usage-body${counting ? " is-counting" : ""}`} aria-busy={counting}>
+          {error && (
             <p className="usage-empty" role="alert">
-              Couldn&apos;t reach {hub?.name ?? "pc"} ({summary.hubError}): showing this machine&apos;s own.
+              Couldn&apos;t refresh: {error.replace(/\.$/, "")}. Showing the last count. {check}{" "}
+              <button className="link-btn" onClick={again}>
+                Try again
+              </button>
             </p>
           )}
-          {summary.events === 0 ? <Empty icon="gauge" line={`Nothing noted in these ${days} days yet. Tasks and answers get counted as you work.`} action={days === 7 ? { label: "Show 30 days", run: () => setDays(30) } : undefined} /> : <Body s={summary} />}
+          {!metricsOn(prefs) && <p className="usage-note">Off on this machine (Settings › Privacy), so nothing new is counted here.</p>}
+          {summary.hubError && (
+            <p className="usage-empty" role="alert">
+              Couldn&apos;t reach {hub?.name ?? "pc"} ({summary.hubError}): showing this machine&apos;s own. Refresh tries it again.
+            </p>
+          )}
+          {summary.events === 0 ? <Empty icon="gauge" line={`Nothing noted in these ${days} days yet. Tasks and answers get counted as you work.`} action={days === 7 ? { label: "Show 30 days", run: () => setDays(30) } : undefined} /> : <Body s={summary} change={change} />}
         </div>
       )}
     </section>
   );
 }
 
-function Body({ s }: { s: MetricsSummary }) {
+function Body({ s, change }: { s: MetricsSummary; change: Changes | null }) {
   const [newTask, needsYou] = ["new_task", "needs_you"].map((n) => s.funnels.find((f) => f.name === n)?.steps ?? []);
+  // What else you open and may not finish, without steps of its own.
+  const others = s.abandoned.filter((a) => a.path !== "new_task" && a.path !== "needs_you");
+  // Time to answer has its tile.
+  const slowest = s.slowest.filter((t) => t.name !== "needs_you.answered");
+  const wrong = s.errors.length + s.failedSteps.length + s.retries.length;
   const fallbacks = s.fallbacks.reduce((n, f) => n + f.count, 0);
   return (
     <>
       <div className="tiles">
         <div className="tile">
-          <span className="tile-label">Last {s.days} days</span>
-          <span className="tile-value">{s.events}</span>
-          <span className="tile-note">
-            events in {s.sessions} sessions · {byApp(s).join(" · ")}
-          </span>
-        </div>
-        <div className="tile">
           <span className="tile-label">Time to answer</span>
           <span className="tile-value">{durationText(s.answer.medianMs)}</span>
           <span className="tile-note">
-            median of {s.answer.count}, p90 {durationText(s.answer.p90Ms)}
+            {s.answer.count ? `half of ${s.answer.count} were quicker; 9 in 10 within ${durationText(s.answer.p90Ms)}` : "nothing answered yet"}
           </span>
+          <Change text={change?.answer} />
+          {s.answer.byVia.length > 1 && <span className="tile-note">{s.answer.byVia.map((v) => `${durationText(v.medianMs)} in the ${v.via}`).join(", ")}</span>}
         </div>
         <div className="tile">
-          <span className="tile-label">New task → thread</span>
-          <span className="tile-value">{pct(newTask[2]?.count ?? 0, newTask[0]?.count ?? 0)}</span>
+          <span className="tile-label">New tasks you started</span>
+          <span className="tile-value">{pct(newTask[1]?.count ?? 0, newTask[0]?.count ?? 0)}</span>
           <span className="tile-note">
-            {newTask[0]?.count ?? 0} opened, {newTask[1]?.count ?? 0} started
+            {newTask[1]?.count ?? 0} of the {newTask[0]?.count ?? 0} times you opened New task
           </span>
+          <Change text={change?.started} />
         </div>
-        <div className="tile">
-          <span className="tile-label">Terminal fallbacks</span>
+        <div className="tile" title={s.fallbacks.map((f) => `${f.app}, from the ${nameOf(f.from).toLowerCase()}: ${f.count}`).join("\n")}>
+          <span className="tile-label">Went to the terminal instead</span>
           <span className="tile-value">{fallbacks}</span>
           <span className="tile-note">{s.fallbacks.reduce((n, f) => n + f.waiting, 0)} while it waited on you</span>
+          <Change text={change?.terminal} />
         </div>
       </div>
 
-      <div className="usage-grid">
-        <Card id="m-workflows" title="Top workflows" note="what you do most, failed in the bar's note">
-          <Ranked rows={s.workflows.slice(0, 10).map((w) => ({ key: `${w.app}:${w.name}`, label: `${words(w.name)}`, tag: w.app, value: w.count, note: w.failed ? `${w.failed} failed` : "" }))} />
-        </Card>
-        <Card id="m-days" title="Per day" note="events, by app">
-          <DayBars daily={s.daily} />
-        </Card>
-      </div>
-
-      <div className="usage-grid">
-        <Card id="m-funnels" title="Funnels">
-          <Funnel title="New task" steps={newTask} />
-          <Funnel title="Needs you" steps={needsYou} />
-        </Card>
-        <Card id="m-answer" title="Time to answer" note="a thread starting to wait → your first key to it">
-          <Table
-            head={["From", "Answers", "Median"]}
-            rows={s.answer.byVia.map((v) => [v.via, v.count, durationText(v.medianMs)])}
-          />
-          <Table head={["App", "Slowest", "Median", "p90", "Count"]} rows={s.slowest.map((t) => [t.app, words(t.name), durationText(t.medianMs), durationText(s.timings.find((x) => x.app === t.app && x.name === t.name)?.p90Ms), t.count])} />
-        </Card>
-      </div>
-
-      <div className="usage-grid">
-        <Card id="m-fallbacks" title="Terminal fallbacks" note="the raw terminal opened from a reader">
-          <Table head={["App", "From", "Count", "Waiting on you"]} rows={s.fallbacks.map((f) => [f.app, f.from, f.count, f.waiting])} />
-        </Card>
-        <Card id="m-abandoned" title="Most abandoned" note="opened, then left without finishing">
-          <Table head={["Path", "Opened", "Finished", "Left"]} rows={s.abandoned.map((a) => [words(a.path), a.opened, a.finished, pct(a.opened - a.finished, a.opened)])} />
-        </Card>
-      </div>
-
-      <div className="usage-grid">
-        <Card id="m-errors" title="Errors and failed steps">
-          <Table head={["App", "Where", "Kind", "Count"]} rows={s.errors.map((e) => [e.app, e.name, e.kind ?? "–", e.count])} />
-          <Table head={["App", "Action", "Failed at", "Count"]} rows={s.failedSteps.map((f) => [f.app, words(f.name), f.step, f.count])} />
-          {s.retries.length > 0 && (
-            <p className="usage-note">Tried again within 5 minutes: {s.retries.map((r) => `${r.app} ${words(r.name)} ${r.count}`).join(" · ")}</p>
+      {/* Two columns, each closing up, so no card stretches to match the one beside it. */}
+      <div className="usage-grid metrics-grid">
+        <div>
+          <Card id="m-workflows" title="What you do most">
+            <Ranked rows={s.workflows.slice(0, 10).map((w) => ({ key: `${w.app}:${w.name}`, label: nameOf(w.name), tag: w.app, value: w.count, note: w.failed ? `${w.failed} failed` : "" }))} />
+          </Card>
+          {wrong > 0 && (
+            <Card id="m-errors" title="Errors and failed steps">
+              {s.errors.length > 0 && <Table nums={1} head={["App", "Error", "Count"]} rows={s.errors.map((e) => [e.app, nameOf(e.kind ?? e.name), e.count])} />}
+              {s.failedSteps.length > 0 && <Table nums={1} head={["App", "Action", "Failed at", "Count"]} rows={s.failedSteps.map((f) => [f.app, nameOf(f.name), nameOf(f.step), f.count])} />}
+              {s.retries.length > 0 && (
+                <p className="usage-note">Tried again within 5 minutes: {s.retries.map((r) => `${r.app} ${nameOf(r.name)} ${r.count}`).join(" · ")}</p>
+              )}
+            </Card>
           )}
-        </Card>
-        <Card id="m-reconnects" title="Reconnects">
-          {s.reconnects.count ? (
-            <p className="usage-note">
-              {s.reconnects.count} reconnects, {durationText(s.reconnects.offlineMs)} offline in all (median {durationText(s.reconnects.medianMs)}):{" "}
-              {s.reconnects.byMachine.map((m) => `${m.machine} ${m.count}`).join(" · ")}
-            </p>
-          ) : (
-            <p className="usage-empty">None.</p>
-          )}
-        </Card>
+          <Card id="m-screens" title="Screens" note="opens and time on each">
+            <Table nums={3} head={["App", "Screen", "Opens", "Median", "Total"]} rows={s.screens.map((x) => [x.app, nameOf(x.name), x.opens, durationText(x.medianMs), durationText(x.totalMs)])} />
+          </Card>
+        </div>
+        <div>
+          <Card id="m-days" title="Per day" note="events">
+            <DayBars daily={s.daily} />
+          </Card>
+          <Card id="m-slowest" title="What you wait for">
+            <Table nums={3} head={["App", "Wait", "Median", "9 in 10", "Count"]} rows={slowest.map((t) => [t.app, nameOf(t.name), durationText(t.medianMs), durationText(s.timings.find((x) => x.app === t.app && x.name === t.name)?.p90Ms), t.count])} />
+          </Card>
+          <Card id="m-funnels" title="Opened, then finished">
+            <Funnel title="New task" steps={newTask} />
+            <Funnel title="Needs you" steps={needsYou} />
+            {others.map((a) => (
+              <Funnel key={a.path} title={nameOf(a.path)} steps={[{ name: "opened", count: a.opened }, { name: "finished", count: a.finished }]} />
+            ))}
+          </Card>
+        </div>
       </div>
 
-      <Card id="m-screens" title="Screens" note="opens and time on each">
-        <Table head={["App", "Screen", "Opens", "Median", "Total"]} rows={s.screens.map((x) => [x.app, words(x.name), x.opens, durationText(x.medianMs), durationText(x.totalMs)])} />
-      </Card>
+      {/* What takes a line gets a line, not a card. */}
+      <p className="metrics-rest">
+        {[
+          s.reconnects.count
+            ? `${s.reconnects.count} ${s.reconnects.count === 1 ? "reconnect" : "reconnects"}, ${durationText(s.reconnects.offlineMs)} offline in all: ${s.reconnects.byMachine.map((m) => `${m.machine} ${m.count}`).join(", ")}`
+            : "No reconnects",
+          !wrong && "no errors or failed steps",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
     </>
   );
+}
+
+/** Against the period before; nothing while there's none to compare. */
+function Change({ text }: { text: string | null | undefined }) {
+  return text ? <span className="tile-note metrics-change">{text}</span> : null;
 }
 
 function Card({ id, title, note, children }: { id: string; title: string; note?: string; children: React.ReactNode }) {
@@ -209,14 +262,18 @@ function Card({ id, title, note, children }: { id: string; title: string; note?:
   );
 }
 
-function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
+/** `nums`: how many of the last columns are numbers, set to the right. */
+function Table({ head, rows, nums }: { head: string[]; rows: (string | number)[][]; nums: number }) {
+  const num = (i: number) => (i >= head.length - nums ? "num" : undefined);
   if (!rows.length) return <p className="usage-empty">None.</p>;
   return (
     <table className="task-table">
       <thead>
         <tr>
-          {head.map((h) => (
-            <th key={h}>{h}</th>
+          {head.map((h, i) => (
+            <th key={h} scope="col" className={num(i)}>
+              {h}
+            </th>
           ))}
         </tr>
       </thead>
@@ -224,7 +281,9 @@ function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) 
         {rows.map((r, i) => (
           <tr key={i}>
             {r.map((c, j) => (
-              <td key={j}>{c}</td>
+              <td key={j} className={num(j)}>
+                {c}
+              </td>
             ))}
           </tr>
         ))}
@@ -241,10 +300,10 @@ function Ranked({ rows }: { rows: { key: string; label: string; tag: string; val
     <ul className="pbars">
       {rows.map((r) => (
         <li key={r.key}>
-          <div className="pbar" title={`${r.tag}: ${r.label}, ${r.value}${r.note ? `, ${r.note}` : ""}`}>
+          <div className="pbar" title={`${r.tag ? `${r.tag}: ` : ""}${r.label}, ${r.value}${r.note ? `, ${r.note}` : ""}`}>
             <span className="pbar-label">
               {r.label}
-              <span className="pbar-tag">{r.tag}</span>
+              {r.tag && <span className="pbar-tag">{r.tag}</span>}
             </span>
             <span className="pbar-value">
               {r.value}
@@ -268,8 +327,8 @@ function Funnel({ title, steps }: { title: string; steps: { name: string; count:
       <Ranked
         rows={steps.map((st, i) => ({
           key: st.name,
-          label: words(st.name),
-          tag: i ? pct(st.count, steps[i - 1].count) : "",
+          label: nameOf(st.name),
+          tag: "",
           value: st.count,
           note: i ? `${pct(st.count, first)} of opened` : "",
         }))}
@@ -295,7 +354,7 @@ function DayBars({ daily }: { daily: MetricsSummary["daily"] }) {
           desktop {shown.desktop} · web {shown.web} · phone {shown.phone}
         </span>
       </p>
-      <div className="dbars" role="list" aria-label="Events per day" onMouseLeave={() => setHover(null)}>
+      <div className="dbars" role="list" aria-label="Events per day" style={{ gridTemplateColumns: `repeat(${daily.length}, 1fr)` }} onMouseLeave={() => setHover(null)}>
         {daily.map((d, i) => (
           <div
             key={d.day}

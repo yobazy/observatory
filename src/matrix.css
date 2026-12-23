@@ -27,8 +27,10 @@
   .mx-body {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* What to do next comes first; the chart is a scroll away. */
   .mx-left {
     position: static;
+    order: 1;
     max-width: 560px;
   }
 }
@@ -105,6 +107,9 @@
   font-size: 11px;
   font-weight: 700;
   pointer-events: none;
+}
+:root[data-mode="light"] .mx-dot.is-unsorted:not(.is-suggested) text {
+  fill: var(--night);
 }
 .mx-dot.is-suggested circle {
   fill: color-mix(in srgb, var(--pc-ink) 28%, var(--night));
@@ -256,78 +261,12 @@
   border: 1.5px dashed var(--muted);
   background: color-mix(in srgb, var(--muted) 28%, var(--night));
 }
-/* A row's four scores wait for the pointer; its score chip says the sum.
-   Hidden in place, so the row doesn't move when they show. */
+/* A row's score chip says the sum of its four fields, and its hover how;
+   clicking the row shows them. A phone has no hover, so they show there. */
 @media (hover: hover) {
-  .mx-row:not(:hover, :focus-within, .is-cursor) .rice-sum {
-    visibility: hidden;
+  .mx-row .rice-sum {
+    display: none;
   }
-}
-
-/* The selected idea (else the top one) worked out, under the chart. */
-.mx-focus {
-  display: grid;
-  gap: 6px;
-  margin-top: 14px;
-  padding: 12px 14px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-}
-.mx-focus-head {
-  color: var(--faint);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-.mx-focus-text {
-  font-weight: 600;
-  line-height: 1.35;
-}
-.mx-focus-none {
-  color: var(--faint);
-  font-size: 12px;
-}
-.rice-breakdown {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin-top: 2px;
-}
-.rice-breakdown > i {
-  color: var(--faint);
-  font-style: normal;
-  font-size: 13px;
-}
-.rice-factor {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  min-width: 46px;
-  padding: 4px 7px 5px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--night);
-}
-.rice-factor.is-soft {
-  border-style: dashed;
-  border-color: var(--faint);
-}
-.rice-factor b {
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.25;
-}
-.rice-factor-label {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-.rice-factor.is-total {
-  border-color: color-mix(in srgb, var(--st-done) 50%, var(--line));
-  background: color-mix(in srgb, var(--st-done) 12%, var(--night));
 }
 
 /* ---- Do next and Unscored ---- */
@@ -591,6 +530,10 @@
   font-variant-numeric: tabular-nums;
   line-height: 18px;
   cursor: default;
+}
+/* By day the tint takes more of the ink's weight, to read at this size. */
+:root[data-mode="light"] .rice-score {
+  color: color-mix(in srgb, var(--tone) 50%, var(--text));
 }
 .rice-score.q-quick { --tone: var(--st-done); }
 .rice-score.q-bet { --tone: var(--st-running); }

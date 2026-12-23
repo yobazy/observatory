@@ -24,6 +24,8 @@ export interface Idea {
   /** A parked thread's brief (moveBrief), for Start fresh: what was asked,
    *  where it got to, what it changed. */
   brief?: string;
+  /** The question it answers, when it was written from one (ideaSparks.ts). */
+  question?: string;
   /** Done by hand, ms. */
   doneAt?: number | null;
   /** Started as a task: the agent's id, or "dispatch" when sent there. */
@@ -61,14 +63,35 @@ export function isOpen(i: Idea): boolean {
   return !i.doneAt && !i.startedAs;
 }
 
-/** Ideas sent to Dispatch whose task has its thread now. `as` is null for one
- *  you've marked done or reopened since: it's let go rather than changed. An
- *  idea not in the list (the prefs may still be loading) is left for later. */
-export function becameThreads<T extends { ideaId?: string; agentId?: string; state: string }>(tasks: T[], ideas: Idea[]): { task: T; idea: string; as: string | null }[] {
+/** The ideas a task was started from, until they say which thread they became
+ *  (`becameThreads`). */
+export interface StartsIdeas {
+  ideaId?: string;
+  ideaIds?: string[];
+  /** It never started and left the board, so its ideas are back to start. */
+  ideasBack?: boolean;
+}
+
+/** Ideas sent to Dispatch whose task has its thread now, or is over without
+ *  one: cancelled, or failed or blocked and its batch taken off the board (`as` is
+ *  "open": back to start). A failure can come back with Undo or Retry, and
+ *  its ideas with it ("dispatch"). `as` is null for one you've marked done or
+ *  reopened since: it's let go rather than changed. An idea not in the list
+ *  (the prefs may still be loading) is left for later. */
+export function becameThreads<T extends StartsIdeas & { agentId?: string; state: string; dismissed?: boolean }>(
+  tasks: T[],
+  ideas: Idea[],
+): { task: T; idea: string; as: string | null }[] {
+  const has = (t: T, id: string) => t.ideaId === id || !!t.ideaIds?.includes(id);
+  const over = (t: T) => t.state === "cancelled" || (!!t.dismissed && (t.state === "failed" || t.state === "blocked"));
   return tasks.flatMap((task) => {
-    if (!task.ideaId || !task.agentId || task.state !== "launched") return [];
-    const idea = ideas.find((i) => i.id === task.ideaId);
-    return idea ? [{ task, idea: idea.id, as: idea.startedAs === "dispatch" && !idea.doneAt ? task.agentId : null }] : [];
+    const mine = ideas.filter((i) => has(task, i.id));
+    if (task.ideasBack) return over(task) ? [] : mine.map((i) => ({ task, idea: i.id, as: isOpen(i) ? "dispatch" : null }));
+    const now = over(task) ? "open" : task.state === "launched" ? task.agentId : null;
+    if (!now) return [];
+    // One in two tasks isn't back to start while the other still goes.
+    const goes = (id: string) => now === "open" && tasks.some((t) => !over(t) && has(t, id));
+    return mine.map((i) => ({ task, idea: i.id, as: i.startedAs === "dispatch" && !i.doneAt && !goes(i.id) ? now : null }));
   });
 }
 

@@ -16,10 +16,12 @@ export interface Step {
 
 /** The open card: `want`, the one you moved to, while it's in the list.
  *  Once it's gone (sent, put off), the one that took its place at `was`,
- *  or the last when it was the last. */
-export function stepIn(keys: readonly string[], want: string | null, was: number): Step {
+ *  or the last when it was the last. The first `open` cards aren't put off:
+ *  one of those takes its place while there is one, since a card put off
+ *  with Later only comes up again when you go to it. */
+export function stepIn(keys: readonly string[], want: string | null, was: number, open = keys.length): Step {
   const found = want === null ? -1 : keys.indexOf(want);
-  const at = found >= 0 ? found : keys.length ? Math.min(Math.max(was, 0), keys.length - 1) : -1;
+  const at = found >= 0 ? found : keys.length ? Math.min(Math.max(was, 0), (open || keys.length) - 1) : -1;
   return {
     key: at >= 0 ? keys[at] : null,
     at,
@@ -56,11 +58,11 @@ export class OpenCard {
   /** The question its terminal shows, once read. */
   private ask: string | null = null;
 
-  /** Where it stands in the list as it is now. */
-  in(keys: readonly string[], now = Date.now()): Step {
+  /** Where it stands in the list as it is now; `open` as in stepIn. */
+  in(keys: readonly string[], now = Date.now(), open = keys.length): Step {
     const held = this.key;
     const want = held === null || keys.includes(held) ? held : (keys.find((k) => threadOf(k) === threadOf(held)) ?? held);
-    const step = stepIn(keys, want, this.at);
+    const step = stepIn(keys, want, this.at, open);
     if (step.key !== held) {
       this.show(step.key, false);
       this.wait(now);
@@ -76,6 +78,12 @@ export class OpenCard {
     this.show(key, waitFrom === undefined);
     this.until = -Infinity;
     if (waitFrom !== undefined) this.wait(waitFrom);
+  }
+
+  /** Decisions opened again: on the card you left, new to your eyes. */
+  back(now = Date.now()) {
+    this.show(this.key, false);
+    this.wait(now);
   }
 
   /** Put off with Later: on to the one that takes its place. */
@@ -138,3 +146,44 @@ export class TypingGuard {
     return true;
   }
 }
+
+/** A key took you off the page, to a thread and its terminal: what's typed on
+ *  without a pause was still for the page ("ok 1" on a permission: `o` opens
+ *  it, and the 1 would answer it there), so it goes nowhere. A click, or a
+ *  pause, and the keys are the thread's; ⌘ shortcuts always work. `onLost` is
+ *  called once, when there were any. */
+export function dropTypedOn(on: EventTarget, onLost: () => void, now: () => number = Date.now) {
+  const guard = new TypingGuard();
+  guard.lost(now());
+  let said = false;
+  const off = () => {
+    on.removeEventListener("keydown", onKey, true);
+    on.removeEventListener("pointerdown", off, true);
+  };
+  const onKey = (ev: Event) => {
+    const e = ev as KeyboardEvent;
+    if (e.metaKey) return;
+    if (!guard.takes(now())) return off();
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (said || e.repeat || ([...e.key].length !== 1 && e.key !== "Enter")) return;
+    said = true;
+    onLost();
+  };
+  on.addEventListener("keydown", onKey, true);
+  on.addEventListener("pointerdown", off, true);
+}
+
+/** The list with the card you're typing in back at its place `at`, when it
+ *  left by itself. A newer card of its thread's takes over instead, so the
+ *  words go on in that one's box. */
+export function withHeld<T>(list: readonly T[], held: { card: T; at: number } | null, keyOf: (card: T) => string, sameBox: (a: T, b: T) => boolean): { list: T[]; held: boolean } {
+  if (!held || list.some((c) => keyOf(c) === keyOf(held.card) || sameBox(c, held.card))) return { list: [...list], held: false };
+  const out = [...list];
+  out.splice(Math.min(held.at, out.length), 0, held.card);
+  return { list: out, held: true };
+}
+
+/** The header's count: "11 waiting on you · 3 in their terminal · 1 for later". */
+export const waitingLine = (all: number, terminal: number, later: number) =>
+  [`${all} waiting on you`, terminal && `${terminal} in ${terminal === 1 ? "its" : "their"} terminal`, later && `${later} for later`].filter(Boolean).join(" · ");

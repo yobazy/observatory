@@ -1,43 +1,64 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PRIORITIES, PRIORITY_LABEL, type Idea, type Priority } from "../nebula/ideaList";
 import { addIdea } from "../nebula/ideas";
 import { sparks, type Spark } from "../nebula/ideaSparks";
+import { useKept } from "./useKept";
 
 type ProjectLite = { id: string; name: string; repo_path: string };
 
 /** The big box at the top of Ideas for writing one down, with a few
  *  questions under it to start from: pick one and it sits over the box,
  *  and what you write goes under its project. Return saves; ⇧Return is a
- *  new line. */
+ *  new line. What's half written waits while you look at something else. */
 export function IdeaComposer({
   ideas,
   projects,
   focus,
   hueFor,
+  onAdded,
 }: {
   ideas: Idea[];
   projects: ProjectLite[];
   /** The project in view: a repo path, null for Unsorted, undefined for all. */
   focus: string | null | undefined;
   hueFor: (repo: string | null) => number | null;
+  onAdded: (idea: Idea) => void;
 }) {
-  const [text, setText] = useState("");
-  const [project, setProject] = useState<string>(focus ?? "");
-  const [priority, setPriority] = useState<Priority | "">("");
-  const [deadline, setDeadline] = useState("");
-  const [spark, setSpark] = useState<Spark | null>(null);
+  const [text, setText] = useKept("ideas.text", "");
+  const [project, setProject] = useKept<string>("ideas.project", focus ?? "");
+  const [priority, setPriority] = useKept<Priority | "">("ideas.priority", "");
+  const [deadline, setDeadline] = useKept("ideas.deadline", "");
+  const [spark, setSpark] = useKept<Spark | null>("ideas.spark", null);
   const [round, setRound] = useState(0);
+  // With ideas on the page the questions wait behind one line.
+  const [asking, setAsking] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const offered = useMemo(() => sparks(ideas, projects, round, 3, focus), [ideas, projects, round, focus]);
   const hue = hueFor(project || null);
 
+  // With nothing written, a new idea is for the project in view, or Unsorted
+  // with every one: what was picked before was for the words that went.
+  useLayoutEffect(() => {
+    if (!text.trim()) setProject(spark?.project ?? focus ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
+
+  useLayoutEffect(() => {
+    if (text.trim()) return;
+    setPriority("");
+    setDeadline("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const add = async () => {
     if (!text.trim()) return;
-    const made = await addIdea(text, project || null, { kind: "ideas" }, { priority: priority || null, deadline: deadline || null });
+    const made = await addIdea(text, project || null, { kind: "ideas" }, { priority: priority || null, deadline: deadline || null, ...(spark ? { question: spark.prompt } : {}) });
     if (!made) return;
+    onAdded(made);
     setText("");
     setDeadline("");
     setPriority("");
+    setProject(focus ?? "");
     if (spark) {
       setSpark(null);
       setRound((r) => r + 1);
@@ -123,7 +144,14 @@ export function IdeaComposer({
           </button>
         </div>
       </form>
-      {offered.length > 0 && (
+      {offered.length > 0 && ideas.length > 0 && !asking && !spark && (
+        <div className="ideas-sparks">
+          <button type="button" className="link-btn ideas-sparks-open" onClick={() => setAsking(true)} title="Questions about your projects and ideas, to answer in the box above">
+            Stuck? Start from a question
+          </button>
+        </div>
+      )}
+      {offered.length > 0 && (!ideas.length || asking || spark) && (
         <div className="ideas-sparks" aria-label="Questions to start from">
           <span className="ideas-sparks-label">Stuck? Start from one</span>
           {offered.map((s) => (
