@@ -11,10 +11,15 @@ use crate::lead_record::{now, off_main, read, write, Shown};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
 /// A copy that hasn't said it's still checking for this long has stopped
 /// (reviewShared.ts LEASE_MS).
 const LEASE_MS: u64 = 60_000;
+/// How often a claim is said again while its check runs here (BEAT_MS there).
+const BEAT: Duration = Duration::from_secs(15);
 
 fn dir() -> Result<PathBuf, String> {
     let key = lease::daemon_key(&nebula_core::paths::socket_path());
@@ -89,6 +94,57 @@ pub fn claimed(agent: Option<&str>, copy: Option<&str>) -> bool {
     dir().is_ok_and(|d| claimed_in(&d, agent, copy, now()))
 }
 
+/// Say `copy` is still checking `agent`; false once the thread isn't its.
+fn beat(dir: &Path, agent: &str, copy: &str, now: u64) -> bool {
+    let Ok(Shown {
+        rev, mut record, ..
+    }) = read(dir, agent, now)
+    else {
+        return false;
+    };
+    if record["doing"]["copy"].as_str() != Some(copy) {
+        return false;
+    }
+    record["doing"]["at"] = now.into();
+    // Changed under it: looked at again at the next beat.
+    let _ = write(dir, agent, rev, record, now);
+    true
+}
+
+/// Keeps a claim alive until it's dropped.
+pub struct Kept(Arc<AtomicBool>);
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// While a check or a reviewer runs on this machine, say here that its
+/// copy is still at it: the copy itself may be an app on a Mac that went
+/// to sleep, and nothing may start beside what still runs.
+pub fn keep(agent: Option<String>, copy: Option<String>) -> Kept {
+    let over = Arc::new(AtomicBool::new(false));
+    if let (Some(agent), Some(copy), Ok(dir)) = (agent, copy, dir()) {
+        let over = over.clone();
+        std::thread::spawn(move || {
+            let step = Duration::from_millis(250);
+            let mut waited = Duration::ZERO;
+            while !over.load(Ordering::Relaxed) {
+                std::thread::sleep(step);
+                waited += step;
+                if waited >= BEAT {
+                    waited = Duration::ZERO;
+                    if !beat(&dir, &agent, &copy, now()) {
+                        break;
+                    }
+                }
+            }
+        });
+    }
+    Kept(over)
+}
+
 #[tauri::command]
 pub async fn review_record_read(agent: String) -> Result<Shown, String> {
     off_main(move || read(&dir()?, &agent, now())).await
@@ -144,6 +200,24 @@ mod tests {
         let rev = read(&d.0, "A", 0).unwrap().rev;
         assert!(write(&d.0, "A", rev, json!({ "settled": 900 }), 2_000).unwrap());
         assert!(!claimed_in(&d.0, Some("A"), Some("mac"), 2_000));
+    }
+
+    #[test]
+    fn a_claim_is_said_again_for_its_copy_and_no_other() {
+        let d = Dir::new("beat");
+        let doing = json!({ "rec": { "state": "passed" }, "doing": { "copy": "mac", "since": 900, "at": 1_000 } });
+        assert!(write(&d.0, "A", 0, doing, 1_000).unwrap());
+        assert!(beat(&d.0, "A", "mac", 50_000));
+        assert_eq!(
+            read(&d.0, "A", 0).unwrap().record,
+            json!({ "rec": { "state": "passed" }, "doing": { "copy": "mac", "since": 900, "at": 50_000 } })
+        );
+        assert!(claimed_in(&d.0, Some("A"), Some("mac"), 100_000));
+        // Taken by another copy, or settled: left as it is.
+        assert!(!beat(&d.0, "A", "pc", 60_000));
+        assert!(!beat(&d.0, "B", "mac", 60_000));
+        assert_eq!(read(&d.0, "A", 0).unwrap().record["doing"]["at"], 50_000);
+        assert_eq!(read(&d.0, "B", 0).unwrap().rev, 0);
     }
 
     #[test]

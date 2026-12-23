@@ -47,8 +47,8 @@ function noteFor(s: State, machine: string, prefs: DesktopPrefs, now: number): O
   const was = all[machine] ?? { leads: {} };
   const cards = Object.fromEntries(Object.entries(allCards()).filter(([id]) => s.projects[id] && (s.machineOf[id] ?? HERE) === machine));
   const { leads, known: next } = noteLeads(cards, was.leads, now, leadActs().levels, !all[machine]);
-  // The check before done is said either way: off here isn't "ask the machine's own file".
-  const mine = { ...Object.fromEntries(HAND_PREFS.flatMap((k) => (prefs[k] === undefined ? [] : [[k, prefs[k]]]))), reviewOn: prefs.reviewOn === true } as Partial<DesktopPrefs>;
+  // The check before done and its reviewer are said either way: off, or the usual reviewer, isn't "ask the machine's own file".
+  const mine = { ...Object.fromEntries(HAND_PREFS.flatMap((k) => (prefs[k] === undefined ? [] : [[k, prefs[k]]]))), reviewOn: prefs.reviewOn === true, reviewCommand: prefs.reviewCommand ?? "" } as Partial<DesktopPrefs>;
   const kept = stamp(mine, was.prefs, now);
   localStorage.setItem(KEY, JSON.stringify({ ...all, [machine]: { leads: next, prefs: kept } }));
   const ids = leads.flatMap((l) => (l.card?.lead ? [l.card.lead.agentId] : []));

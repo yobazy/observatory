@@ -47,7 +47,7 @@ function machine() {
     }
     if (cmd === 'review_task') {
       may(cmd, a);
-      pc.reviews.push(`${who}: ${a.command ?? 'the default'}`);
+      pc.reviews.push(`${who}: ${a.command || 'the default'}`);
       // A reviewer that never comes back, for the copy that dies meanwhile.
       if (pc.stuck-- > 0) return new Promise(() => {});
       // Or one that takes its time.
@@ -76,21 +76,22 @@ const ends = async (...copies) => {
   for (const c of copies) c.put('a1', { status: 'finished', status_changed_at: at });
   await settled();
 };
-/** Past the wait after a turn ends, then past a look at what the others found. */
+/** Past the wait after a turn ends (a server's is longer: an open app goes
+ *  first), then past a look at what the others found. */
 const looks = async (copy) => {
-  await copy.later(11_000);
+  await copy.later(31_000);
   await copy.later(16_000);
 };
 const state = (copy) => copy.m.loadReviews().a1?.state;
 const typed = (...copies) => copies.flatMap((x) => [...x.went('send_input').map((a) => a.data), ...Object.values(x.m.getState().queue).flatMap((q) => q.map((i) => i.text))]).join('\n');
 const count = (text, part) => text.split(part).length - 1;
 
-test("a thread's turn that the app and its machine's server both saw end is checked once, there, and both show what was found", async () => {
+test("a thread's turn that the app and its machine's server both saw end is checked once, there, by the app that's open, and both show what was found", async () => {
   const { pc, mac, hand } = await both();
   await ends(hand, mac);
   await looks(hand);
   await looks(mac);
-  assert.deepEqual([pc.checks, pc.reviews], [['pc: npm test'], ['pc: the default']]);
+  assert.deepEqual([pc.checks, pc.reviews], [['mac: npm test'], ['mac: the default']]);
   assert.deepEqual([state(hand), state(mac)], ['passed', 'passed']);
   assert.equal(pc.record().doing, undefined);
   assert.deepEqual(pc.refused, []);
@@ -100,11 +101,31 @@ test('while one copy is checking a thread, another starts nothing and shows it a
   const { pc, mac, hand } = await both();
   pc.stuck = 1;
   await ends(hand, mac);
-  await hand.later(11_000);
-  await mac.later(11_000);
-  assert.deepEqual([pc.checks, pc.reviews], [['pc: npm test'], ['pc: the default']]);
-  assert.equal(mac.m.useReviews().checking.has('a1'), true);
-  assert.equal(state(mac), undefined);
+  await hand.later(31_000);
+  assert.deepEqual([pc.checks, pc.reviews], [['mac: npm test'], ['mac: the default']]);
+  assert.equal(hand.m.useReviews().checking.has('a1'), true);
+  assert.equal(state(hand), undefined);
+});
+
+test("a server switched off halfway through a check says it still has one under way, so it's let finish", async () => {
+  const { pc, serve, mac, hand } = await both();
+  mac.dies();
+  pc.stuck = 1;
+  await ends(hand);
+  await hand.later(31_000);
+  assert.deepEqual(pc.reviews, ['pc: the default']);
+  serve.on = false;
+  await hand.later(6_000);
+  assert.equal(serve.beat.left, 1);
+});
+
+test('the server leaves a thread alone while words of yours wait for it in an app', async () => {
+  const { pc, serve, mac, hand } = await both();
+  serve.holds = [{ agent: 'a1', why: 'draft' }];
+  mac.dies();
+  await ends(hand);
+  await looks(hand);
+  assert.deepEqual([pc.checks, pc.reviews, pc.record()], [[], [], undefined]);
 });
 
 test('with every app closed, the server checks by the card and the reviewer the app told it, and an app opened later shows the result', async () => {
@@ -148,21 +169,26 @@ test("the server checks nothing in a project the apps didn't tell it of, even fo
   const pc = machine();
   const other = { worktrees: { ...FIX, w2: { id: 'w2', project_id: 'q', path: '/q', branch: 'main', is_main: true } }, agents: { ...fixer(), a2: { ...fixer().a1, id: 'a2', worktree_id: 'w2', session_id: 's2' } }, state: { projects: { p: { id: 'p', name: 'shop', repo_path: '/r' }, q: { id: 'q', name: 'notes', repo_path: '/q' } } } };
   const mac = await start({ serve: pcServe(), review: true, machine: pc.as('mac'), ...other, state: { ...other.state, prefs: { careLevels: { a1: 'careful', a2: 'careful' } } } });
+  mac.m.saveCard('p', { ...mac.m.allCards().p, checks: [] });
   await mac.m.tellHands();
   const hand = await start({ beside: mac, hand: true, review: true, machine: pc.as('pc'), storage: new Map(), ...other });
   mac.dies();
   const at = Date.now();
   for (const id of ['a1', 'a2']) hand.put(id, { status: 'finished', status_changed_at: at });
   await looks(hand);
-  // The one in its lead's project is read by the reviewer, with no checks saved; the other is left alone.
+  // The one in its lead's project is read by the reviewer, its card saying there's nothing to run; the other is left alone.
   assert.deepEqual([pc.checks, pc.reviews, [...pc.disk.keys()]], [['pc: '], ['pc: the default'], ['a1']]);
 });
 
 test('a server that stops halfway through a check: an app that saw the turn end takes it over after a minute, once, and the server started again runs nothing', async () => {
   const { pc, mac, hand } = await both();
   pc.stuck = 1;
-  await ends(hand, mac);
-  await hand.later(11_000);
+  // The app sees the end late (its machine was out of reach a while), so the server has it first.
+  const at = Date.now();
+  hand.put('a1', { status: 'finished', status_changed_at: at });
+  await hand.later(31_000);
+  assert.deepEqual(pc.reviews, ['pc: the default']);
+  mac.put('a1', { status: 'finished', status_changed_at: at });
   await mac.later(11_000);
   hand.dies();
   await mac.later(30_000);
@@ -205,9 +231,12 @@ test("an app cut off from the thread's machine mid-check: the server takes the t
 test('a fail goes back to the thread once, and its next fail is the second whichever copy saw the first', async () => {
   const { pc, mac, hand } = await both();
   pc.reply = FAIL;
-  await ends(hand, mac);
+  const at = Date.now();
+  hand.put('a1', { status: 'finished', status_changed_at: at });
   await looks(hand);
+  mac.put('a1', { status: 'finished', status_changed_at: at });
   await looks(mac);
+  assert.deepEqual(pc.reviews, ['pc: the default']);
   assert.equal(count(typed(hand, mac), FIXING), 1);
   assert.deepEqual([mac.m.loadReviews().a1.state, mac.m.loadReviews().a1.fails], ['failed', 1]);
   // Its fix changes the checkout and fails again, with the server gone.

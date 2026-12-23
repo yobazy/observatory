@@ -12,7 +12,9 @@
 //! whichever of an app and this machine's server gets to it. A copy that
 //! isn't this machine's app (serve/review.rs: an app on another machine, or
 //! the server by itself) says for itself whether the check is on, and which
-//! reviewer to run: your settings are in your apps.
+//! reviewer to run: your settings are in your apps. While a check or a
+//! reviewer runs here its claim is kept alive here, so a copy that asked and
+//! then slept isn't taken for gone, and nothing starts beside what's running.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -230,6 +232,7 @@ pub async fn checks_run(
     claim: Option<String>,
 ) -> Result<Vec<CheckResult>, String> {
     may_run(agent.as_deref(), on, claim.as_deref())?;
+    let _still = crate::review_record::keep(agent, claim);
     tauri::async_runtime::spawn_blocking(move || {
         checks
             .iter()
@@ -254,7 +257,8 @@ pub async fn review_task(
 }
 
 /// `review_task` for any copy: `on` as for `checks_run`, and `command` the
-/// reviewer it has set, before this machine's own.
+/// reviewer it has set: empty for the usual one, and only a copy that says
+/// nothing of it gets this machine's own.
 pub async fn task_run(
     path: PathBuf,
     prompt: String,
@@ -263,14 +267,15 @@ pub async fn task_run(
     claim: Option<String>,
     command: Option<String>,
 ) -> Result<String, String> {
-    let command = command
-        .map(|c| c.trim().to_string())
-        .filter(|c| !c.is_empty())
-        .or_else(|| configured("reviewCommand"));
+    let command = match command {
+        Some(c) => Some(c.trim().to_string()).filter(|c| !c.is_empty()),
+        None => configured("reviewCommand"),
+    };
     let on = review_on(agent.as_deref(), on);
     // Off, it says so whatever else is wrong.
     let words = review_words(on, command.as_deref())?;
     may_run(agent.as_deref(), on, claim.as_deref())?;
+    let _still = crate::review_record::keep(agent, claim);
     tauri::async_runtime::spawn_blocking(move || {
         run(&words, prompt, &path, login_path(), REVIEW_TIMEOUT)
     })

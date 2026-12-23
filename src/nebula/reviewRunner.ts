@@ -46,6 +46,11 @@ import type { Agent } from "./types";
 /** After a turn ends, wait for the burst of status changes and the git
  *  poll before looking. */
 const SETTLE = 10_000;
+/** A server's own copy waits this much longer: an open app knows more (your
+ *  drafts, the checks it drafts for a card without any), so it gets there
+ *  first. And longer where the app triages first, which is a model call. */
+const AFTER_APPS = 20_000;
+const AFTER_TRIAGE = 60_000;
 /** How often what the other copies found is taken in. */
 const SYNC_MS = 15_000;
 
@@ -77,12 +82,13 @@ async function firstPrompt(a: Agent): Promise<string> {
 
 /** The card's checks, drafted from the checkout's files when the card has
  *  none saved yet (or there's no card). */
-async function checksFor(projectId: string, path: string): Promise<{ checks: string[]; off: boolean }> {
+async function checksFor(projectId: string, path: string): Promise<{ checks: string[]; off: boolean } | null> {
   const card = cardFor(projectId);
   if (card?.checks) return { checks: card.checks, off: card.reviewOff === true };
   // A server by itself runs the checks you saved on the card, and no others:
-  // nothing it reads in a checkout becomes a command with nobody there.
-  if (handNow()) return { checks: [], off: card?.reviewOff === true };
+  // nothing it reads in a checkout becomes a command with nobody there. A
+  // card with none saved yet is left for an app, which drafts them.
+  if (handNow()) return null;
   const sources = await readCardSources(path).catch(() => null);
   return { checks: sources ? draftChecks(sources.files) : [], off: card?.reviewOff === true };
 }
@@ -128,7 +134,11 @@ async function review(agentId: string) {
   const key = reviewKey(g, content);
   const rec = loadReviews()[a.id];
   const fresh = freshRound(rec, a.recent_prompts);
-  const { checks, off } = await checksFor(project.id, wt.path);
+  const card = await checksFor(project.id, wt.path);
+  // Nor does a server type into a thread that words of yours wait for in an app.
+  const yours = hand?.holds(a.id);
+  if (!card || yours?.has("draft") || yours?.has("queued")) return;
+  const { checks, off } = card;
   const label = a.status === "needs_feedback" || s.limits[a.id] ? "decision" : loadTriage()[a.id]?.label;
   const start = starts.get(a.id);
   if (!promptedTurn(a.recent_prompts, start?.at)) return;
@@ -167,7 +177,7 @@ async function review(agentId: string) {
       runReviewer: (prompt) => runReviewer(wt.path, prompt, a.id, careful, () => previewReviewReply(prompt)),
       busy: () => getState().agents[a.id]?.status === "running",
       send: async (text) => {
-        if (!(await shared)) throw new Error("another copy of Observatory took this thread's check over");
+        if (!(await shared)) throw new Error("this thread's check isn't this copy's any more");
         return enqueue(getState().agents[a.id] ?? a, text, { stay: true });
       },
       save,
@@ -176,8 +186,8 @@ async function review(agentId: string) {
     save({ state: "error", key, failures: [], error: errText(e), fails: failsSoFar(rec, fresh), at: Date.now() });
   } finally {
     await shared;
-    await settleReview(a.id);
     setChecking(a.id, false);
+    await settleReview(a.id);
     const { agents, hubs, loaded } = getState();
     // Not while another machine's threads are still to come: theirs would go.
     if (loaded && Object.values(hubs).every((h) => h.loaded)) pruneReviews((id) => !!agents[id]);
@@ -193,7 +203,7 @@ function schedule(agentId: string) {
     setTimeout(() => {
       waiting.delete(agentId);
       chain = chain.then(() => review(agentId)).catch(() => null);
-    }, SETTLE),
+    }, SETTLE + (handNow() ? AFTER_APPS + (getState().prefs.triageOn === true ? AFTER_TRIAGE : 0) : 0)),
   );
 }
 

@@ -19,7 +19,7 @@ const HERE = "";
 
 /** This copy's word on your settings, for a machine that has its own: whether
  *  the check is on, and the reviewer you set. */
-const said = () => ({ on: getState().prefs.reviewOn === true, command: getState().prefs.reviewCommand ?? null });
+const said = () => ({ on: getState().prefs.reviewOn === true, command: getState().prefs.reviewCommand ?? "" });
 
 /** A checkout's git state, its card's checks run there, and one read-only
  *  reviewer call there, each on the thread's machine. The last two are
@@ -58,6 +58,8 @@ async function update(agent: string, f: (r: SharedReview, now: number) => Shared
 
 /** Threads this copy is checking, and the timer that says so. */
 const mine = new Map<string, ReturnType<typeof setInterval>>();
+/** How many checks this copy has under way: a server switched off finishes them first. */
+export const reviewsUnderWay = () => mine.size;
 /** Threads another copy is checking, and until when (this clock) it counts as there. */
 const others = new Map<string, number>();
 /** Threads this copy wanted to check while another had them. */
@@ -130,13 +132,20 @@ export async function settleReview(agent: string): Promise<void> {
   mine.delete(agent);
   // Taken over meanwhile: what that copy found is what counts. Not told: read it all again.
   if (got && !got.changed) adopt(agent, got.record, got.now);
-  if (!got) read.clear();
+  if (!got) whole.clear();
 }
 
 // ---- what the other copies found ----
 
-/** How far each machine's records were read. Starts over with the app. */
+/** How far each machine's records were read, and when all of them last
+ *  were. Starts over with the app. */
 const read = new Map<string, number>();
+const whole = new Map<string, number>();
+/** Asked for again from this far back: a record being written as the last
+ *  look was taken isn't passed over. And all of them now and then, for a
+ *  clock that was put back. */
+const AGAIN_MS = 60_000;
+const WHOLE_MS = 10 * 60_000;
 /** Machines whose server is from before records, and when to ask again. */
 const old = new Map<string, number>();
 const TOO_OLD = /not available on the web yet/;
@@ -152,7 +161,10 @@ export async function syncReviews(): Promise<void> {
     machines.map(async (m) => {
       if ((old.get(m) ?? 0) > Date.now()) return;
       try {
-        const got = await invokeOn<{ now: number; records: { agent: string; rev: number; record: unknown }[] }>(m || null, "review_records", { since: read.get(m) ?? 0 });
+        const all = Date.now() - (whole.get(m) ?? 0) > WHOLE_MS;
+        const since = all ? 0 : Math.max(0, (read.get(m) ?? 0) - AGAIN_MS);
+        const got = await invokeOn<{ now: number; records: { agent: string; rev: number; record: unknown }[] }>(m || null, "review_records", { since });
+        if (all) whole.set(m, Date.now());
         for (const x of got.records) {
           const now = getState();
           if (now.agents[x.agent] && (now.machineOf[x.agent] ?? HERE) === m) adopt(x.agent, parseShared(x.record), got.now);

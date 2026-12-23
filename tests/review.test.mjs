@@ -189,9 +189,15 @@ test('S10: a fail sends the builder one follow-up listing the failures (queued w
   // The builder's fix, then a second fail at its new state.
   const fixedKey = reviewKey(git({ unstaged: 3, insertions: 12 }));
   assert.equal(freshRound(first, [{ text: first.sent, submitted_at: NOW + 1000 }]), false, 'our follow-up is not a new round');
-  // As nebula lists it: on one line.
+  // As nebula lists it: on one line, and a long one cut at 200 characters.
   assert.equal(first.sent.includes('\n'), true);
   assert.equal(freshRound(first, [{ text: first.sent.replace(/\s+/g, ' '), submitted_at: NOW + 1000 }]), false, 'nor is it with its line breaks gone');
+  const long = { ...first, sent: `A read-only review of your changes found a problem:\n- ${'the total is wrong in the cart header '.repeat(6)}\n\nFix them.` };
+  const listed = `${long.sent.replace(/\s+/g, ' ').slice(0, 199)}…`;
+  assert.equal(listed.length, 200);
+  assert.equal(freshRound(long, [{ text: listed, submitted_at: NOW + 1000 }]), false, 'nor cut short');
+  assert.equal(freshRound(long, [{ text: 'A read-only review of your changes found nothing, go on…', submitted_at: NOW + 1000 }]), true, 'words of your own that only start alike are yours');
+  assert.equal(freshRound(long, [{ text: 'A read…', submitted_at: NOW + 1000 }]), true);
   assert.equal(needsReview({ changed: true, label: 'review', checks: ['npm test'], key: fixedKey, rec: first, fresh: false }), true);
   const w2 = world({ reply: JSON.stringify({ pass: false, failures: ['still broken'] }) });
   const second = await reviewPass(w2.deps({ prev: first, fails: failsSoFar(first, false), key: fixedKey }));

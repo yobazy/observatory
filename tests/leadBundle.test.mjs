@@ -144,12 +144,12 @@ test("the bundled rules check a finished thread in a lead's project themselves, 
   on = false;
   await new Promise((f) => setTimeout(f, 3_000));
   ends(Date.now());
-  await new Promise((f) => setTimeout(f, 12_000));
+  await new Promise((f) => setTimeout(f, 33_000));
   assert.deepEqual([ran, disk.size], [[], 0]);
   on = true;
   await new Promise((f) => setTimeout(f, 3_000));
   ends(Date.now());
-  await r.until('the thread was never checked', () => disk.get(B)?.record.settled, 40_000);
+  await r.until('the thread was never checked', () => disk.get(B)?.record.settled, 60_000);
   assert.deepEqual(ran, [
     ['run_checks', B, ['npm test'], true, true],
     ['review_task', B, 'stand-in review', true, true],

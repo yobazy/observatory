@@ -537,16 +537,22 @@ the thread runs on, in its checkout there: an app asks that machine's serve (`re
 its leads' projects.
 
 - **Once per finished turn.** Each thread has a record on its machine (`reviews-<daemon>/<thread>.json`).
-  A copy claims the thread there before it checks, and says every 15 s that it's still at it; a copy
-  quiet for a minute has stopped, and another that saw the turn end takes it. A turn that ended before
-  a settled claim was taken is never checked again. The serve refuses `run_checks` and `review_task`
-  for a copy that doesn't hold the claim, so an app from before this runs nothing there.
+  A copy claims the thread there before it checks, and says every 15 s that it's still at it; while a
+  check or the reviewer runs, the serve running it says so too, so an app that asked and then slept
+  isn't taken for gone. A copy quiet for a minute has stopped, and another that saw the turn end takes
+  the thread. A turn that ended before a settled claim was taken is never checked again. The serve
+  refuses `run_checks` and `review_task` for a copy that doesn't hold the claim, so an app from before
+  this runs nothing there.
 - **By your settings.** An app says whether Check before done is on and which Review command you set;
   the project's checks, its switch and its care level come from its card. The serve by itself goes by
-  what the apps last told it, so it checks only in projects it has a lead's card for, runs only the
-  checks saved on that card (none are drafted from the checkout's files), and starts nothing while
-  its switch in Settings › Machines is off. A turn that ended on a question is still checked by it:
-  only an app runs the triage pass that tells.
+  what the apps last told it, so it checks only in projects it has a lead's card for, and starts
+  nothing while its switch in Settings › Machines is off (a check under way is finished first).
+- **An open app goes first.** The serve's own rules wait 20 s longer after a turn ends (80 s where
+  the app triages first), since an app knows more: it drafts checks for a card that has none saved,
+  and its triage pass tells a turn that ended on a question. The serve by itself drafts no checks
+  from a checkout's files and leaves a card without saved checks to an app; it leaves a thread alone
+  while a draft or a queued message of yours waits for it in an app; and with no app open it still
+  checks a turn that ended on a question.
 - **What it found** is in the record, and every copy that can reach the machine shows it.
 
 ## The assistant (S97)
