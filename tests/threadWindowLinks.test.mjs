@@ -6,7 +6,7 @@ import { registerHooks } from 'node:module';
 
 const w = (globalThis.__windows = { who: null, listeners: [], sides: {}, invoked: [], opened: [], closedEditors: [] });
 for (const who of ['main', 'thread'])
-  w.sides[who] = { state: { view: 'sessions', selectedSession: { Agent: 'T1' }, agents: { T1: {}, T2: {} }, terminals: {}, queue: {} }, subs: new Set() };
+  w.sides[who] = { state: { view: 'sessions', selectedSession: { Agent: 'T1' }, agents: { T1: {}, T2: {} }, worktrees: {}, terminals: {}, queue: {} }, subs: new Set() };
 
 const G = 'const w = globalThis.__windows;';
 const STUBS = {
@@ -16,7 +16,7 @@ const STUBS = {
   '@tauri-apps/api/event': `${G} export const emit = async (event, payload) => w.listeners.forEach((l) => l.event === event && l.fn({ payload }));
     export const emitTo = (_label, event, payload) => emit(event, payload);
     export const listen = async (event, fn) => (w.listeners.push({ event, fn }), () => {});`,
-  './client': 'export const IS_WEB = false; export const isPreview = () => false;',
+  './client': 'export const IS_WEB = false; export const isPreview = () => false; export const statusChanged = () => {};',
   './queue': `${G} export const windowClosed = (label) => void w.closedEditors.push(label);
     export const adoptQueueChange = () => {}, noteTyped = () => {}, onQueueChange = () => () => {}, onThreadTyped = () => () => {};`,
   './threadTabsStore': `${G} export const openTab = (key) => void w.opened.push(key);`,
@@ -58,6 +58,15 @@ test('a thread or terminal picked in a thread window opens in the main one, and 
   set(main, { terminals: { R1: {} } });
   set(main, {});
   assert.deepEqual(w.opened, ['a:T2', 't:R1']);
+});
+
+test('a thread window is in its thread\'s project, and another picked there shows in the main one', () => {
+  set(thread, { agents: { T1: { worktree_id: 'W1' }, T2: {} }, worktrees: { W1: { project_id: 'P1' } }, selectedProject: 'P0' });
+  assert.equal(thread.state.selectedProject, 'P1');
+  assert.equal(main.state.selectedProject, undefined);
+  set(thread, { selectedProject: 'P2' });
+  assert.equal(thread.state.selectedProject, 'P1');
+  assert.equal(main.state.selectedProject, 'P2');
 });
 
 test('a page asked for in a thread window opens in the main one', () => {

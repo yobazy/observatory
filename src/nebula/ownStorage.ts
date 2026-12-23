@@ -23,6 +23,7 @@ export const SHARED: ReadonlySet<string> = new Set([
   "observatory.leadChat.seen",
   "observatory.marks",
   "observatory.reminders",
+  "observatory.checkins",
   "observatory.answered",
   "observatory.decisions.resolved",
   "observatory.decisions.putAway",

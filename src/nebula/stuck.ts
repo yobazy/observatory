@@ -15,6 +15,7 @@
 // `StuckEntry` per agent id, and `stuckNeed()` its reason while it's up.
 import { useSyncExternalStore } from "react";
 import { dollars } from "./budgetHold.ts";
+import { onOtherWindow } from "./ownStorage.ts";
 import { costOf, type Tokens, type UsageReport } from "./usageData.ts";
 import type { Batch } from "./batch.ts";
 import type { Step, Turn } from "./turnsummary.ts";
@@ -459,12 +460,15 @@ export function saveSent(keep: (id: string) => boolean) {
   write(SENT_KEY, [...sent]);
 }
 
-/** Drop what's in memory and read from storage again (tests, mostly). */
+/** Drop what's in memory and read from storage again. */
 export function reloadStuck() {
   entries = null;
   sent = null;
   listeners.forEach((l) => l());
 }
+
+// A thread's window shows the flags the main one sets.
+onOtherWindow(KEY, reloadStuck);
 
 function subscribe(l: () => void) {
   listeners.add(l);

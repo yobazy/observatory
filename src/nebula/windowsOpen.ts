@@ -15,6 +15,8 @@ const open = new Map<string, ThreadWindowState>();
 export const heardWindow = (w: ThreadWindowState) => void open.set(w.label, w);
 export const windowGone = (label: string) => void open.delete(label);
 
+/** Whether any is open. */
+export const anyWindow = () => open.size > 0;
 /** Whether a thread window shows `agent`. */
 export const inWindow = (agent: string) => [...open.values()].some((w) => w.thread === agent);
 /** Whether you're in a thread window: on `agent`, when one is given. */

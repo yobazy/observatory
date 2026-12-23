@@ -56,6 +56,22 @@ test("a reminder set in a thread's window is the main window's to fire, and one 
   assert.equal(thread((m) => m.isReminder('b', 60)), true);
 });
 
+test("check-ins turned off in a thread's window are off for the main one, which sends them, and stay off", async () => {
+  const [main, thread] = await inBoth('checkinStore');
+  main((m) => m.putCheckIn('a', { on: true, sent: 1 }));
+  thread((m) => m.putCheckIn('a', { on: false }));
+  assert.deepEqual(main((m) => m.checkIns()), { a: { on: false } });
+  main((m) => m.putCheckIn('b', { count: 1 }));
+  assert.deepEqual(thread((m) => m.checkIns()), { a: { on: false }, b: { count: 1 } });
+});
+
+test("a thread flagged stuck by the main window shows it in its own", async () => {
+  const [main, thread] = await inBoth('stuck');
+  assert.deepEqual(thread((m) => m.loadStuck()), {});
+  main((m) => m.saveStuck({ a: { flags: [] } }));
+  assert.deepEqual(thread((m) => m.loadStuck()), { a: { flags: [] } });
+});
+
 test("a lead's ask answered in its window isn't still open in the main one", async () => {
   const [main, thread] = await inBoth('leadActions');
   main((m) => m.markActed('lead', 1));

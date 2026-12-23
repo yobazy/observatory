@@ -1,27 +1,35 @@
 // A thread in a window of its own (threadWindows.ts, thread_window.rs): its
 // pane as the main window shows it, with the inspector and the preview. The
 // app's own work (the queue, notifications, leads, clean-up) stays in the
-// main window, so none of App.tsx's runners are here.
+// main window, so none of App.tsx's runners are here: only what reads for
+// this thread, and changes nothing. What the main window's work out, it
+// sends (mainShows.ts); what only it has opens there (mainOnly.ts).
 import { useEffect, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useMinuteClock } from "../appHooks";
 import { isPreview, onAgentStatus, start } from "../nebula/client";
+import { useFileDrop } from "../nebula/dropfiles";
 import { refreshGit } from "../nebula/git";
+import { useHealthWatch } from "../nebula/healthLoad";
 import { startHubs } from "../nebula/hubs";
+import { useProjectLogos } from "../nebula/icons";
 import { toggleInspector, toggleInspectorTab } from "../nebula/inspectorStore";
 import { allLanded } from "../nebula/landed";
 import { useChatLead } from "../nebula/leadCalls";
 import { OWN_THREAD } from "../nebula/ownThread";
 import { besideThread, usePreviewEvents } from "../nebula/preview";
 import { refreshPrs } from "../nebula/prs";
+import { useRunWatch, useServingWatch } from "../nebula/runs";
 import { useShelf } from "../nebula/shelf";
-import { flash, getState, useAppState } from "../nebula/store";
+import { getState, useAppState } from "../nebula/store";
 import { useTheme } from "../nebula/theme";
-import { useMainWindow } from "../nebula/threadWindows";
+import { useWaitWatch } from "../nebula/waitWatch";
+import { followMainWindow, useMainWindow } from "../nebula/threadWindows";
 import { NARROW_BELOW } from "./Canvas";
 import { DaemonGate } from "./DaemonGate";
 import { HoverCard } from "./FileHoverCard";
 import { InspectorHost, useInspectorBeside } from "./Inspector";
+import { newTask } from "./Marks";
 import { MarkupHost } from "./Markup";
 import { Notice } from "./Notice";
 import { PreviewHost, usePreviewSlot } from "./PreviewHost";
@@ -71,6 +79,7 @@ function useCloseWithThread() {
 
 export function ThreadWindow() {
   useEffect(() => {
+    followMainWindow();
     void start();
     startHubs();
   }, []);
@@ -79,6 +88,13 @@ export function ThreadWindow() {
   useMinuteClock();
   usePreviewEvents();
   useShelf();
+  useFileDrop();
+  useHealthWatch();
+  useRunWatch();
+  useServingWatch();
+  useProjectLogos();
+  // The browser preview has no main window to say which waits are real.
+  useWaitWatch(isPreview());
   useCloseWithThread();
   const state = useAppState();
   const { preview, prefs, selectedSession: sel } = state;
@@ -113,7 +129,7 @@ export function ThreadWindow() {
       <div className={`column column-terminal${beside ? " has-preview-beside" : ""}${inspector ? " has-inspector" : ""}`}>
         {agent ? (
           <>
-            {chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => flash("Start one from the main window")} narrow={width < NARROW_BELOW} />}
+            {chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={newTask} narrow={width < NARROW_BELOW} />}
             {!chatLead && <InspectorHost paneWidth={width} windowWidth={width} phone={false} />}
             <PreviewHost />
           </>
