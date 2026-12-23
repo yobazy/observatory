@@ -68,6 +68,14 @@ fn a_limit_line_says_when_it_resets() {
         parse_reset("5-hour limit reached ∙ resets Sep 30, 9am", sep29, &ny),
         Some(1_790_758_800_000)
     );
+    // Codex 0.180's own, for a reset on another day.
+    let later = "You’ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 27th, 2026 5:21 PM.";
+    assert_eq!(parse_reset(later, seen, &ny), Some(1_798_392_060_000));
+    for (th, day) in [("21st", 21), ("22nd", 22), ("23rd", 23)] {
+        let line = format!("try again at Dec {th}, 2026 5:21 PM");
+        let want = 1_798_392_060_000 - (27 - day) * 86_400_000;
+        assert_eq!(parse_reset(&line, seen, &ny), Some(want), "{th}");
+    }
     assert_eq!(
         parse_reset("the build failed: rate limit on the registry", seen, &ny),
         None

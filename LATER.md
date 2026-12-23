@@ -65,6 +65,7 @@
 - Decisions round 1 (phone): check on an iPhone the swipe right against the list's scroll, the Undo bar on the native driver, holding a chip, the haptics and Older opening with LayoutAnimation; the web build can't show them.
 - S85: a 1M-context Claude thread reads against 200k until it passes 200k or its model (or Claude Code's settings) says `[1m]`; the TUI's log doesn't say the window. Read it from somewhere that does (a status-line hook's `context_window`) if the early meter matters.
 - S167: a thread whose window reset before the plan was next read (within 5 minutes of the stop) stays "not known" and isn't continued, as nothing shows which window it was. Reading the plan at once for a new stop, past the gap, would close it.
+- S167: a thread that stopped with auto-continue off isn't looked up in the plan until it's back on; after its session has reset, that's too late to learn the time. Look while it's off too.
 - S167: a Claude thread switched to Fable whose very first request there is refused, in words that don't name Fable, is taken to be on its last model, so Fable's week isn't counted.
 - S85: idle compaction leaves a thread nebula put to sleep alone (Orca wakes it to compact, then lets it go); revisit if long idle threads are usually reaped before 54 minutes.
 - Decisions round 2 (phone): the tab's header counts what's listed (Older too) while the badge counts Waiting now, so they can differ (16 against 8 in the sandbox); show the header as "8 now · 16" if that reads as a mismatch.

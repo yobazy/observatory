@@ -174,7 +174,8 @@ pub fn continuation(
         Says::Resets { read, at }
             if known.is_some() || empty_at.is_none() || read - stop.at <= COUNTED_BY =>
         {
-            Some(at)
+            // Once known it only moves later: a longer window filled too.
+            Some(known.map_or(at, |k| at.max(k)))
         }
         Says::NotFull { read } if known.is_none() && read >= stop.at => {
             empty_at.get_or_insert(read);

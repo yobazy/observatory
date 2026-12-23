@@ -355,6 +355,18 @@ fn a_reset_once_known_is_kept_when_the_plan_reads_empty_and_sent_once() {
 }
 
 #[test]
+fn a_reset_once_known_only_moves_later() {
+    let mut store = Store::default();
+    let (rec, _) = at(&store, TEN_10S, Some(&claude(40.0, 100.0, 0.0)), "opus");
+    assert_eq!(state(&rec), ("scheduled", FRIDAY, FRIDAY + MINUTE));
+    store.continues.insert("a1".into(), rec.unwrap());
+    // The week reads a hair under full, and the session full.
+    let session = claude(100.0, 99.4, 0.0);
+    let (rec, _) = at(&store, TEN_10S + 6 * MINUTE, Some(&session), "opus");
+    assert_eq!(state(&rec), ("scheduled", FRIDAY, FRIDAY + MINUTE));
+}
+
+#[test]
 fn a_restart_past_the_reset_still_continues_once_from_the_file() {
     let dir = std::env::temp_dir().join(format!("obs-plan-reset-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
