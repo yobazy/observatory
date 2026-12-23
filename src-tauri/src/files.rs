@@ -15,7 +15,6 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Runtime, State};
 
 /// Never listed, even when nothing ignores them: tools' own state.
 const SKIP_DIRS: &[&str] = &[
@@ -39,10 +38,9 @@ type Listing = (Instant, std::sync::Arc<Vec<String>>);
 #[derive(Default)]
 pub struct FilesState {
     listings: Mutex<HashMap<PathBuf, Listing>>,
-    watchers: Mutex<HashMap<PathBuf, notify::RecommendedWatcher>>,
 }
 
-fn skipped(name: &str) -> bool {
+pub(crate) fn skipped(name: &str) -> bool {
     SKIP_DIRS.contains(&name)
 }
 
@@ -79,7 +77,7 @@ fn list(root: &Path) -> Vec<String> {
     files
 }
 
-fn checkout(root: &str) -> Result<PathBuf, String> {
+pub(crate) fn checkout(root: &str) -> Result<PathBuf, String> {
     let root = std::fs::canonicalize(root).map_err(|e| format!("{root}: {e}"))?;
     if !root.is_dir() {
         return Err(format!("{} isn't a folder", root.display()));
@@ -93,7 +91,7 @@ fn checkout(root: &str) -> Result<PathBuf, String> {
 }
 
 impl FilesState {
-    fn forget(&self, root: &Path) {
+    pub(crate) fn forget(&self, root: &Path) {
         self.listings.lock().unwrap().remove(root);
     }
 }
@@ -467,73 +465,6 @@ pub async fn file_statuses(root: String) -> Result<HashMap<String, &'static str>
         return Ok(HashMap::new());
     }
     Ok(statuses(&String::from_utf8_lossy(&out.stdout)))
-}
-
-#[derive(Serialize, Clone)]
-struct Changed {
-    root: String,
-}
-
-/// Watch `root`: "files-changed" goes to the window a moment after files
-/// there change, once per burst.
-#[tauri::command]
-pub fn watch_files<R: Runtime>(
-    app: AppHandle<R>,
-    root: String,
-    state: State<'_, FilesState>,
-) -> Result<(), String> {
-    use notify::{RecursiveMode, Watcher};
-    // Said back as it was asked for, so the app can tell which it is.
-    let asked = root.clone();
-    let root = checkout(&root)?;
-    let mut watchers = state.watchers.lock().unwrap();
-    if watchers.contains_key(&root) {
-        return Ok(());
-    }
-    let (tx, rx) = std::sync::mpsc::channel::<()>();
-    let skip = root.clone();
-    let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-        let Ok(event) = res else { return };
-        // node_modules churning isn't news; .git/index is (a commit, a stage).
-        let news = event.paths.iter().any(|p| {
-            let rel = p.strip_prefix(&skip).unwrap_or(p);
-            let mut parts = rel.components().map(|c| c.as_os_str().to_string_lossy());
-            match parts.next().as_deref() {
-                Some(".git") => rel.ends_with("index") || rel.ends_with("HEAD"),
-                Some(first) => !skipped(first) && !parts.any(|p| skipped(&p)),
-                None => false,
-            }
-        });
-        if news {
-            let _ = tx.send(());
-        }
-    })
-    .map_err(|e| e.to_string())?;
-    watcher
-        .watch(&root, RecursiveMode::Recursive)
-        .map_err(|e| e.to_string())?;
-    watchers.insert(root.clone(), watcher);
-    let name = asked;
-    let watched = root.clone();
-    std::thread::spawn(move || {
-        // Ends when the watcher is dropped and the sender with it.
-        while rx.recv().is_ok() {
-            std::thread::sleep(Duration::from_millis(250));
-            while rx.try_recv().is_ok() {}
-            use tauri::Manager;
-            app.state::<FilesState>().forget(&watched);
-            let _ = app.emit_to("main", "files-changed", Changed { root: name.clone() });
-        }
-    });
-    Ok(())
-}
-
-#[tauri::command]
-pub fn unwatch_files(root: String, state: State<'_, FilesState>) {
-    if let Ok(root) = std::fs::canonicalize(&root) {
-        state.watchers.lock().unwrap().remove(&root);
-        state.forget(&root);
-    }
 }
 
 #[cfg(test)]

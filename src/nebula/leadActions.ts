@@ -14,6 +14,7 @@ import { LINE_PREFIX, MAX_LINE } from "./lead.ts";
 import { overLevel, type LeadLevel, type LeadPower } from "./leadLevel.ts";
 import { reportRefusal, reportedLine, type ReportTo } from "./leadReport.ts";
 import { findWorktree, type WorktreeFacts } from "./leadWorktrees.ts";
+import { onOtherWindow } from "./ownStorage.ts";
 export { archiveRefusal } from "./leadReport.ts";
 export { ARRIVAL_MS, startedState, type StartedState } from "./leadTaskState.ts";
 export { decidePass, passLine, runPasses, type PassTarget } from "./leadPass.ts";
@@ -514,6 +515,9 @@ export function reloadLeadActs() {
   state = load();
   listeners.forEach((l) => l());
 }
+
+// An ask answered in another window is answered here too.
+onOtherWindow(KEY, reloadLeadActs);
 
 /** `asIs`: another copy's word, with the times it gave. */
 export function updateLeadActs(f: (s: LeadActs) => Partial<LeadActs>, opts: { asIs?: boolean } = {}) {

@@ -3,6 +3,8 @@
 // your own notes on this device, by thread and entry, and never go to the
 // agent. Free of the app, so the store's tests run under plain Node.
 
+import { onOtherWindow } from "./ownStorage.ts";
+
 export const MARKS = ["✓", "👍", "❤️", "👀", "❓"] as const;
 export type Mark = (typeof MARKS)[number];
 
@@ -29,6 +31,13 @@ function load(): Saved {
     return {};
   }
 }
+
+// Set in another window (a thread's own): take it up.
+onOtherWindow(KEY, () => {
+  all = load();
+  version++;
+  listeners.forEach((l) => l());
+});
 
 function write(next: Saved) {
   all = next;
