@@ -304,9 +304,19 @@ test('a list written any wrong way is refused, never dropped without a word; a s
     '**ARCHIVE a1, a2**',
   ])
     assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: list(line.replace(/^[\d.* ]+/, '').split(' ')[0]) }], line);
-  // More of the list after the reason: none of it is carried out, and the lead hears.
-  for (const line of ['MERGE #1, #2: ok, #3: ok', 'ARCHIVE a1, a2: merged, a3: merged', 'MERGE #1, #2, #3: ok, #4: ok', 'REMOVE feat-a, feat-b: merged, feat-c: stale', 'MERGE #1, #2: ok; #3: ok', 'MERGE #1, #2: ok and #3: ok', 'MERGE #1, #2: green, and #3: green', 'ARCHIVE a1, a2: merged, and a3: superseded', 'REMOVE fix-a, fix-b: merged, and fix-c: abandoned', 'MERGE #1, #2: green; and #3: green', 'MERGE #1, #2: ok — #3: ok', 'ARCHIVE a1, a2: ok (a3: gone)', 'MERGE #1, #2: ok #3: ok', 'MERGE #1, #2: ok,  #3: ok', 'MERGE #1, #2: ok,#3: ok', 'MERGE #1,#2: green,#3: green', 'MERGE #1, #2: ok;#3: ok', 'MERGE #1, #2: ok.#3: ok', 'REMOVE feat-a,feat-b: merged,feat-c: stale', 'ARCHIVE a1,a2: merged,a3: merged', 'MERGE #1, #2: ok, (#3): ok', 'MERGE #1, #2: ok, `#3`: ok', 'MERGE #1, #2: ok, **#3**: ok', 'MERGE #1, #2: ok, PR#3: ok', 'MERGE #1, #2: ok —#3: ok'])
-    assert.deepEqual(parseActions(line).map((g) => [g.kind, g.line, g.why.startsWith('write it as ')]), [['unread', line, true]], line);
+  // A colon in a list's reason could set off more of the list, in any wrapping: none of it is carried out, and the lead hears why.
+  for (const line of [
+    'MERGE #1, #2: ok, #3: ok', 'ARCHIVE a1, a2: merged, a3: merged', 'MERGE #1, #2, #3: ok, #4: ok', 'REMOVE feat-a, feat-b: merged, feat-c: stale', 'MERGE #1, #2: ok; #3: ok', 'MERGE #1, #2: ok and #3: ok',
+    'MERGE #1, #2: green, and #3: green', 'MERGE #1, #2: ok — #3: ok', 'ARCHIVE a1, a2: ok (a3: gone)', 'MERGE #1, #2: ok #3: ok', 'MERGE #1, #2: ok,#3: ok', 'MERGE #1,#2: green,#3: green', 'MERGE #1, #2: ok.#3: ok',
+    'MERGE #1, #2: ok, (#3): ok', 'MERGE #1, #2: ok, `#3`: ok', 'MERGE #1, #2: ok, “#3”: ok', 'MERGE #1, #2: ok, __#3__: ok', 'MERGE #1, #2: ok,\t#3:\tok', 'MERGE #1, #2: ok, #3:', 'MERGE #1, #2: #3: ok',
+    'REMOVE feat-a, feat-b: merged, ~/w/feat-c: x', 'MERGE #1, #2: green: all checks passed',
+  ]) {
+    assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: 'give a list one reason with no colon in it, or write a line for each' }], line);
+  }
+  // Refused, and still in the lead's words.
+  for (const line of ['MERGE #1, #2: ok, #3: ok', 'ARCHIVE a1, a2: merged, “a3”: gone']) assert.equal(withoutActions(`Tidying.\n${line}`), `Tidying.\n${line}`);
+  // A colon inside a word of the reason sets nothing off.
+  assert.equal(parseActions('MERGE #1, #2: green at 12:30, see https://ci.example/run/7').length, 2);
   for (const line of ['1. ARCHIVE a1, a2: merged', '**ARCHIVE a1, a2: merged**', '2) MERGE #7, #8: green'])
     assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: 'write it at the start of its line, with no number or bold' }], line);
   // The chat leaves out what's carried out; a list that is neither carried out nor refused stays in the lead's words.
@@ -318,10 +328,6 @@ test('a list written any wrong way is refused, never dropped without a word; a s
   assert.equal(withoutActions('Tidying.\nMERGE #7, #07: green\nARCHIVE a1, a1: merged'), 'Tidying.');
   // A sentence about a worktree, not a list of them.
   for (const line of ['REMOVE done, worktree gone', 'REMOVE failed, branch unmerged']) assert.deepEqual(parseActions(line), [], line);
-  assert.deepEqual(parseActions('MERGE #1, #2: ok. #3: ok').map((g) => g.kind), ['unread']);
-  // A reason with a colon of its own, about nothing the list could name, is a reason.
-  assert.deepEqual(parseActions('MERGE #1, #2: green: all checks passed, review: approved'), [{ kind: 'merge', pr: 1, why: 'green: all checks passed, review: approved' }, { kind: 'merge', pr: 2, why: 'green: all checks passed, review: approved' }]);
-  assert.equal(parseActions('ARCHIVE a1, a2: merged, note: both said safe to close').length, 2);
   // In a code block that never closes, a list is refused as one line is.
   assert.deepEqual(parseActions('```\nARCHIVE a1, a2: merged'), [{ kind: 'unread', line: 'ARCHIVE a1, a2: merged', why: 'write it outside a code block (one above it never closes)' }]);
   for (const line of [
@@ -353,8 +359,9 @@ test('a list written any wrong way is refused, never dropped without a word; a s
   assert.equal(parseActions(`REMOVE x ${'and '.repeat(20_000)}`).length <= 1, true);
   assert.deepEqual(parseActions(`MERGE x${' '.repeat(40_000)}y, z`), []);
   assert.equal(parseActions(`MERGE #1, #2: ${'a'.repeat(200_000)}`).length, 2);
-  assert.equal(parseActions(`MERGE #1, #2: ok ${'a: '.repeat(50_000)}`).length, 2);
-  assert.equal(withoutActions(`MERGE #1, #2: ${'a:'.repeat(100_000)} b`), '');
+  assert.equal(parseActions(`MERGE #1, #2: ok ${'a: '.repeat(50_000)}`).length, 1);
+  assert.equal(parseActions(`MERGE #1, #2: ok ${')'.repeat(100_000)}x: y`).length, 1);
+  assert.equal(withoutActions(`MERGE #1, #2: ${'a:'.repeat(100_000)}b`), '');
   assert.ok(performance.now() - t < 500);
   // Numbers too long to count aren't taken for one another: refused.
   assert.deepEqual(parseActions('MERGE #9007199254740993, #9007199254740992: ok').map((g) => g.kind), ['unread']);

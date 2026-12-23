@@ -69,6 +69,8 @@ function readLine(line: string): LeadAction | null {
   return null;
 }
 
+/** A colon that could set off something more: before a space of any kind, or at the end. */
+const COLON = /:(?:\s|$)/;
 // One line for several, when the reason is one: "ARCHIVE a1, a2: merged".
 const SEVERAL = /^(ARCHIVE|MERGE|REMOVE) ([^:]+?): (\S.*)$/;
 const ONE = { ARCHIVE: /^[\w-]+$/, MERGE: /^#\d+$/, REMOVE: /^[^\s,~/][^\s,]*$/ };
@@ -80,9 +82,10 @@ function each(line: string): string[] {
   const m = line.match(SEVERAL);
   const items = m?.[2].split(/,\s*/) ?? [];
   if (!m || items.length < 2 || !items.every((x) => ONE[m[1] as keyof typeof ONE].test(x))) return [line];
-  // More of the list after the reason, however it's joined on ("MERGE #1,
-  // #2: ok, and #3: ok"): not one list, and none of it is carried out.
-  if (listedIn(m[3], TARGET[m[1] as keyof typeof TARGET], m[1] === "REMOVE")) return [line];
+  // One reason for all of them, with no colon in it: after another colon
+  // could come more of the list ("MERGE #1, #2: ok, #3: ok"), in any
+  // wrapping, and a list is carried out whole or not at all.
+  if (COLON.test(m[3])) return [line];
   // Named twice, done once: #7 and #07 are one PR.
   const once = new Map(items.map((x) => [x.replace(/^#0+(?=\d)/, "#"), x]));
   const lines = [...once.values()].map((x) => `${m[1]} ${x}: ${m[3]}`);
@@ -96,23 +99,6 @@ const TARGET = {
   MERGE: (x: string) => /^#?\d+$/.test(x),
   REMOVE: (x: string) => validBranch(x),
 };
-const WRAP = /^(?:[("'`[<*—–-]|PR(?=#?\d))+|[)"'`\]>*]+$/gi;
-
-/** Whether a reason names, past its first word, something `is` a target
- *  for, with a colon and a space after it, wrapped or glued to the
- *  punctuation before it ("ok,#3: ok", "ok (#3): ok"). */
-function listedIn(reason: string, is: (x: string) => boolean, dots: boolean): boolean {
-  for (let at = reason.indexOf(": "); at >= 0; at = reason.indexOf(": ", at + 2)) {
-    const from = reason.lastIndexOf(" ", at) + 1;
-    const word = reason.slice(from, at).replace(WRAP, "");
-    // A branch may hold dots; a number or an id doesn't.
-    const tail = word.slice(Math.max(word.lastIndexOf(","), word.lastIndexOf(";"), dots ? -1 : word.lastIndexOf(".")) + 1).replace(WRAP, "");
-    // The reason's own first word may be anything ("#3: …" opens a reason).
-    if (from ? is(word) || is(tail) : tail !== word && is(tail)) return true;
-  }
-  return false;
-}
-
 /** Where a list ends: at its reason, however that was set off. */
 const LIST_END = /:|\s[-–—]\s|\s\(/;
 
@@ -159,6 +145,10 @@ const MEANT = /^(?:\s*(?:\S+ ){0,2}[^\s:]*:(?:\s|$)|\s+\S+$|\s+#?\S+\s+(?:[-–�
 /** How a line meant as an action should have been written, or null for
  *  plain words. */
 function unreadable(line: string): string | null {
+  // A list in every other way, but for a colon in its reason.
+  const m = line.match(SEVERAL);
+  const clean = m && `${m[1]} ${m[2]}: x`;
+  if (m && clean && COLON.test(m[3]) && each(clean)[0] !== clean) return "give a list one reason with no colon in it, or write a line for each";
   const form = FORMS.find(([k]) => line.startsWith(k) && MEANT.test(line.slice(k.length)) && !/^\w/.test(line.slice(k.length)))?.[1];
   if (form) return `write it as ${form}`;
   const several = (v: string) => `write it as ${FORMS.find(([k]) => k === v)![1]}, or with several between commas and nothing else`;
