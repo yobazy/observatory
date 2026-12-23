@@ -209,14 +209,21 @@ async function quickDo<C>(send: QuickSend, sent: Action, app: QuickApp<C>): Prom
   return { id: send.id, ok: r.ok, note: quickNote(action, { ok: r.ok, note: r.note ?? heard.last }, world) };
 }
 
+/** The reads of what went before, which the next send waits for. */
+let before: Promise<unknown> = Promise.resolve();
+
 /** Have the pet bring back the answer to what the box sent `agent`, once it's
  *  gone. Its place in the log is read before it goes, for a quick answer; a
  *  slow read isn't waited on, and it's found by its time then. The pet's own
- *  sends (no id) it keeps itself. */
+ *  sends (no id) it keeps itself. Two close together go in the order you
+ *  sent them, however long each read takes. */
 async function asking(send: QuickSend, agent: Agent): Promise<() => void> {
   if (!send.id || !petListens()) return () => {};
   const at = Date.now();
-  const log = await Promise.race([readLog(agent).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
+  const read = Promise.race([readLog(agent).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
+  const turn = before.then(() => read);
+  before = turn;
+  const log = await turn;
   const asked = { agentId: agent.id, machine: getState().machineOf[agent.id] ?? null, text: send.text.trim(), at, after: log?.entries[log.entries.length - 1]?.n ?? -1 };
   return () => tellPet(asked);
 }

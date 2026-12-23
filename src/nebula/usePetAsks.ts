@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { withoutActions } from "./leadActions";
 import { latestReply, readLog, useReplyChanges } from "./leadCalls";
-import { answerTo, keepAsks, loadAsks, settle, tuck, withAsk, type Asked } from "./petAsks";
+import { answerTo, heard, keepAsks, loadAsks, settle, tuck, withAsk, type Asked } from "./petAsks";
 import { petHears } from "./petHeard";
 import { useAppState } from "./store";
 
@@ -54,7 +54,7 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
   const calls = useReplyChanges();
   const now = useMemo(() => settle(asks, latestReply), [asks, calls]);
   const ask = useCallback((a: Asked, on?: { asked: Asked; picks: string }) => setAsks((list) => withAsk(settle(list, latestReply), a, on)), []);
-  useEffect(() => petHears(ask), [ask]);
+  useEffect(() => petHears((a) => setAsks((list) => heard(settle(list, latestReply), a))), []);
   return {
     asks: now,
     ask,

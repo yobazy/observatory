@@ -220,7 +220,7 @@ export function QuickEntry() {
       <div className="qe-foot">
         <div className="qe-picks" role="listbox" aria-label={query !== null ? "Projects matching" : "Targets"}>
           {query === null && (
-            <button type="button" role="option" aria-selected={target.kind === "assistant"} className="qe-pick" onClick={() => pick({ kind: "assistant" })}>
+            <button type="button" role="option" aria-selected={goes.kind === "assistant"} className="qe-pick" onClick={() => pick({ kind: "assistant" })}>
               <kbd>{CMD}0</kbd> {t.assistant ?? "Assistant"}
             </button>
           )}
@@ -229,7 +229,7 @@ export function QuickEntry() {
               type="button"
               role="option"
               key={p.id}
-              aria-selected={query !== null ? i === 0 : target.kind === "project" && target.id === p.id}
+              aria-selected={query !== null ? i === 0 : goes.kind === "project" && goes.id === p.id}
               className="qe-pick"
               onClick={() => pick({ kind: "project", id: p.id })}
             >

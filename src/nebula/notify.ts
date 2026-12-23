@@ -99,6 +99,8 @@ export async function onStatusChanged(agent: Agent, from: AgentStatus) {
 
   // The assistant's is its answer, not that it read a file to get there.
   const answer = agent.status === "finished" && isAssistant(projectOfWorktree(getState(), agent.worktree_id) ?? undefined) ? await answered(agent) : null;
+  // You may have come back while it was read.
+  if (agent.status === "finished" && (document.hasFocus() || isWatching(agent) || isQuietNow())) return;
   if (answer) return sendNotification({ title: `${agent.name} answered`, body: answer });
   const said = await what(agent);
   const place = where(agent);
