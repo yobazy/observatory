@@ -5,7 +5,7 @@
 
 import type { Words } from "./replyWords.ts";
 import { withoutActions } from "./leadActions.ts";
-import { changedTo, corrects, HOLDS, saidLoosely } from "./petWords.ts";
+import { changeTo, HOLDS } from "./petWords.ts";
 import { answersIn, answerText, DECLINE, onlyAnswers, readCard, replyQuote, typedAnswers } from "./replycard.ts";
 
 export interface Asked {
@@ -68,15 +68,12 @@ export const openIn = (a: Pick<Asked, "answer" | "given" | "past">) => (a.answer
  *  you said it, or an option's own words ("yes") when only one decision has them. */
 export function pickIn(a: Pick<Asked, "answer" | "given" | "past" | "fix">, text: string, words: Words = true): string | null {
   const asks = openIn(a);
-  const fixing = a.fix ? asks.find((x) => x.n === a.fix) : undefined;
-  const to = fixing && changedTo(fixing, text);
-  if (to) return `${a.fix} ${to}`;
+  const to = a.fix ? changeTo(text) : null;
+  if (to && asks.some((x) => x.n === a.fix && x.options.some((o) => o.letter === to))) return `${a.fix} ${to}`;
   const { picks, rest } = typedAnswers({ asks }, text, words);
   // Said by letter it goes as you said it; in words, as its letters, as the thread may have said more since.
   if (Object.keys(picks).length) return Object.keys(answersIn(text)).length ? text.trim() : [answerText(picks, "") || text.trim(), rest.trim()].filter(Boolean).join(", ");
   if (words !== true || text.includes("?")) return null;
-  const loose = saidLoosely(a.answer ?? "", asks, text);
-  if (loose) return pickIn(a, loose);
   const said = plain(text).replace(/ (?:please|thanks|thank you)$/, "");
   if (!said) return null;
   const options = asks.flatMap((a) => a.options.map((o) => ({ n: a.n, letter: o.letter, label: plain(o.label) })));
@@ -162,21 +159,16 @@ export const tuck = (list: readonly Asked[], agentId: string, now = Date.now()):
 
 const lastAsked = (asks: readonly Asked[]) => asks.filter((x) => !x.missed).reduce<Asked | null>((m, x) => (!m || x.at >= m.at ? x : m), null);
 
-/** The answer you've only just given, when `text` changes it with no number:
- *  "no, make that B" is about that one, never an older question still open.
- *  What came back may ask something of its own, which a mere "no, B" is to. */
-function changesLast(asks: readonly Asked[], text: string): Asked | null {
-  const how = corrects(text);
-  const last = lastAsked(asks);
-  return how && last?.to && (how === "outright" || !openIn(last).length) ? last : null;
-}
+/** The answer you've only just given, when `text` changes it with no number
+ *  ("no, make that B") and nothing has been asked since that it could be to. */
 function justChanged(asks: readonly Asked[], text: string): { a: Asked; n: number } | null {
-  const last = changesLast(asks, text);
-  if (!last) return null;
+  const to = changeTo(text);
+  const last = to ? lastAsked(asks) : null;
+  if (!last?.to || last.answer?.includes("?") || openIn(last).length || Date.now() - last.at > TALK_MS) return null;
   const a = [...asks].reverse().find((x) => x.answer === last.to);
   const n = a?.just?.length === 1 ? a.just[0] : undefined;
   const asked = a && n !== undefined && answeredHere(a).some((x) => x.n === n) ? readCard(a.answer!).asks.find((x) => x.n === n) : undefined;
-  return a && n !== undefined && asked && changedTo(asked, text) ? { a, n } : null;
+  return a && n !== undefined && asked?.options.some((o) => o.letter === to) ? { a, n } : null;
 }
 
 /** `asks` with a decision you answered here open again: the one you asked to
@@ -200,8 +192,9 @@ export function reopened(asks: readonly Asked[], text: string, again: { at: numb
  *  thing its thread said, which only a card that asks can take. */
 export const answeredBy = (asks: readonly Asked[], text: string): Asked | null => {
   const open = [...asks].reverse().filter((a) => openIn(a).length).sort((a, b) => Number(!!b.redo) - Number(!!a.redo));
-  // "No, make that C" to an answer that had no C, or that was two at once, isn't for an older question.
-  if (!open.some((a) => a.redo) && !Object.keys(answersIn(text)).length && changesLast(asks, text)) return null;
+  // "No, make that B" that changes none is for what was asked last, or nobody: never an older question.
+  const last = changeTo(text) && !open.some((a) => a.redo) ? lastAsked(asks) : null;
+  if (last?.to) return openIn(last).length && pickIn(last, text) ? last : null;
   return open.find((a, i) => pickIn(a, text, i || (!a.redo && movedOn(asks, a)) ? "own" : true)) ?? null;
 };
 
