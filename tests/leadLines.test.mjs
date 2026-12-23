@@ -273,3 +273,24 @@ test('a list with something in it that the app can\'t read is refused, however l
   for (const line of ['ARCHIVE the old ones, then the new ones: that is the plan', 'MERGE went fine this time, thanks to you: all good', 'REMOVE is refused, as before, for anything dirty: fine'])
     assert.deepEqual(parseActions(line), [], line);
 });
+
+test('a list written any wrong way is refused, never dropped without a word; a sentence that only starts like one stays words', () => {
+  const list = (verb) => `write it as ${{ ARCHIVE: 'ARCHIVE <agent id>: <why>', MERGE: 'MERGE #<number>: <why>', REMOVE: 'REMOVE <branch or worktree path>: <why>' }[verb]}, or with several between commas and nothing else`;
+  for (const line of ['MERGE 12, 13, 14, 15: all green', 'ARCHIVE `a1`, `a2`, `a3`, `a4`: merged', 'REMOVE feat..a, b, c, d: merged', 'ARCHIVE a1, a2:merged', 'ARCHIVE a1, a2', 'MERGE #7, #8, #9, #10', 'ARCHIVE a1, a2 — merged', 'ARCHIVE a1, a2, a3 and a4: merged'])
+    assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: list(line.split(' ')[0]) }], line);
+  for (const line of ['1. ARCHIVE a1, a2: merged', '**ARCHIVE a1, a2: merged**', '2) MERGE #7, #8: green'])
+    assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: 'write it at the start of its line, with no number or bold' }], line);
+  for (const line of [
+    'MERGE #12, then archive its threads once it lands: that is the order',
+    'REMOVE main, of course, is never allowed: it is the main checkout',
+    'ARCHIVE the old ones, then the new ones: that is the plan',
+    'MERGE is what I would do next, once the checks are green',
+    'ARCHIVE nothing yet, the user is still reading them all',
+  ])
+    assert.deepEqual(parseActions(line), [], line);
+  // And as fast as any line, with no colon to end on.
+  const t = performance.now();
+  assert.deepEqual(parseActions(`MERGE ${'12, '.repeat(20_000)}and so on for a long while`), []);
+  assert.deepEqual(parseActions(`ARCHIVE ${'a,'.repeat(20_000)} b c`), []);
+  assert.ok(performance.now() - t < 500);
+});

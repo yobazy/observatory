@@ -68,6 +68,8 @@ function readLine(line: string): LeadAction | null {
 
 // One line for several, when the reason is one: "ARCHIVE a1, a2: merged".
 const SEVERAL = /^(ARCHIVE|MERGE|REMOVE) ([^:]+?): (\S.*)$/;
+/** Single words between commas after the keyword, then a colon, a dash or nothing. */
+const LISTED = /^(ARCHIVE|MERGE|REMOVE) ([^\s,:]+(?:,\s*[^\s,:]+)+)\s*(?::|[-–—]|$)/;
 const ONE = { ARCHIVE: /^[\w-]+$/, MERGE: /^#\d+$/, REMOVE: /^[^\s,~/][^\s,]*$/ };
 
 /** A line that names several threads, PRs or branches, as a line for each;
@@ -109,13 +111,16 @@ const MEANT = /^(?:\s*(?:\S+ ){0,2}[^\s:]*:(?:\s|$)|\s+\S+$|\s+#?\S+\s+(?:[-–�
 function unreadable(line: string): string | null {
   const form = FORMS.find(([k]) => line.startsWith(k) && MEANT.test(line.slice(k.length)) && !/^\w/.test(line.slice(k.length)))?.[1];
   if (form) return `write it as ${form}`;
-  // A list that opens with one of them and has something else further on,
-  // however long: meant as one, and none of it was carried out.
-  const m = line.match(SEVERAL);
-  const first = m?.[2].split(/,\s*/);
-  if (m && first!.length > 1 && readLine(`${m[1]} ${first![0]}: ${m[3]}`)) return `write it as ${FORMS.find(([k]) => k === m[1])![1]}, or with several between commas and nothing else`;
+  // A list that wasn't read, however long: single words between commas up
+  // to a colon, a dash or the line's end ("MERGE 12, 13, 14: green"), or one
+  // that opens with two of them and has something else further on. Meant as
+  // an action, and none of it was carried out.
+  const list = line.match(LISTED) ?? line.match(SEVERAL);
+  const items = list?.[2].split(/,\s*/) ?? [];
+  if (list && items.length > 1 && (list[3] === undefined || items.slice(0, 2).every((x) => readLine(`${list[1]} ${x}: ${list[3]}`))))
+    return `write it as ${FORMS.find(([k]) => k === list[1])![1]}, or with several between commas and nothing else`;
   const bare = line.replace(/^\d+[.)]\s+/, "").replace(/\*\*|__/g, "");
-  return bare !== line && readLine(bare) ? "write it at the start of its line, with no number or bold" : null;
+  return bare !== line && each(bare).every(readLine) ? "write it at the start of its line, with no number or bold" : null;
 }
 
 /** Every action line in a reply, in order: anywhere in it, outside code

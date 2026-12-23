@@ -236,4 +236,10 @@ test("a turn from before a failure isn't said after it, and what was done twice 
   const again = [`${P}nudged a1`, `${P}finished: ${A}: looked at it`, `${P}nudged a1`, `${P}nudged a2`];
   assert.deepEqual(digest(again), [`${P}nudged a1, a2`, `${P}finished: ${A}: looked at it`, `${P}nudged a1`]);
   assert.deepEqual(digest(digest(again)), digest(again));
+  // The same thing said again and again with no turn between is said once, however it's digested.
+  const same = `${P}refused ARCHIVE a1: that thread is archived`;
+  assert.deepEqual(digest([same, same, `${P}nudged a2`, same, `${P}nudged a2`]), [same, `${P}nudged a2`]);
+  let queued = '';
+  for (let i = 0; i < 6; i++) queued = digestText(queued ? `${queued}\n${same}` : same);
+  assert.equal(queued, same);
 });
