@@ -17,6 +17,7 @@ import type { Agent, AgentKind } from "./types";
 import type { NewTask } from "./newTask.ts";
 import { occupies } from "./launchOrder.ts";
 import { ideasOf } from "./ideaDispatch.ts";
+import type { StartsIdeas } from "./ideaList.ts";
 import { buildStartingPrompt } from "./startingPrompt.ts";
 export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPrompt.ts";
 
@@ -31,7 +32,7 @@ export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPr
  *  - failed: the launch was refused or cut short (`note`); not retried. */
 export type TaskState = "pending" | "launching" | "launched" | "listed" | "cancelled" | "blocked" | "failed";
 
-export interface BatchTask extends Omit<PlanTask, "needsChoice"> {
+export interface BatchTask extends Omit<PlanTask, "needsChoice">, StartsIdeas {
   /** The source items' detail lines, as they were when dispatched. */
   context: string[];
   state: TaskState;
@@ -80,9 +81,6 @@ export interface BatchTask extends Omit<PlanTask, "needsChoice"> {
   /** Who it's started for (lineage.ts): a lead's START or RELEASE says the
    *  lead. Unset is you. */
   origin?: Origin;
-  /** The ideas it was started from, until they say which thread they became (ideaList.ts's `becameThreads`). */
-  ideaId?: string;
-  ideaIds?: string[];
 }
 
 export interface Batch {

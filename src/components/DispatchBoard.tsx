@@ -192,11 +192,14 @@ export function DispatchBoard({ onOpenList }: { onOpenList: () => void }) {
   const clearDone = () => {
     const ids = [...clearable];
     ids.forEach(dismissBatch);
+    // Its ideas are back to start at once, not at the next sweep.
+    kickBatches();
     const n = rows.filter((r) => ids.includes(r.batchId)).length;
     flash(`Cleared ${plural(n, "done task")}`, 6000, {
       label: "Undo",
       run: () => {
         ids.forEach(undismissBatch);
+        kickBatches();
         focusLater(() => document.getElementById("board-title"));
       },
     });
@@ -279,10 +282,12 @@ function Batches({ batches, rows, urgent }: { batches: Batch[]; rows: Row[]; urg
   if (!batches.length) return null;
   const dismiss = (b: Batch, hid: string) => {
     dismissBatch(b.id);
+    kickBatches();
     flash(`Dismissed a batch of ${b.tasks.length}${hid ? `: ${hid}` : ""}`, 6000, {
       label: "Undo",
       run: () => {
         undismissBatch(b.id);
+        kickBatches();
         focusLater(() => document.getElementById("board-title"));
       },
     });

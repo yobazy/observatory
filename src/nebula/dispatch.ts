@@ -105,7 +105,9 @@ export function useDispatchItems(): DispatchItem[] {
 }
 
 /** Add a pasted list's items after those already there, each with what
- *  `from` says of it. Returns how many were added. */
+ *  `from` says of it. An idea sent again takes the place of its old line,
+ *  which would be offered twice once the batch it went out in is cleared.
+ *  Returns how many were added. */
 export function pasteList(text: string, from: (items: ParsedItem[]) => Pick<DispatchItem, "ideaId" | "project">[] = () => []): number {
   const parsed = parseList(text);
   if (!parsed.length) return 0;
@@ -119,7 +121,8 @@ export function pasteList(text: string, from: (items: ParsedItem[]) => Pick<Disp
     checked: false,
     at,
   }));
-  write([...dispatchItems(), ...added]);
+  const again = new Set(added.flatMap((i) => i.ideaId ?? []));
+  write([...dispatchItems().filter((i) => i.checked || !i.ideaId || !again.has(i.ideaId)), ...added]);
   return added.length;
 }
 

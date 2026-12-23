@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { answer, findQuestion, lastRows, looksLikePicker, readScreen, type Choice, type Question } from "../nebula/screen";
 import { deliverPrompt } from "../nebula/actions";
 import { AskDetail } from "./AskDetail";
 import { ChoiceText } from "./AskStrip";
-import { flash } from "../nebula/store";
+import { flash, getState, useAppState } from "../nebula/store";
+import { NO_REPLY, onEnter, putBack, replyStale, typedOn, UNTOLD, type KeptReply } from "../nebula/keptReply";
 import { askKey } from "../nebula/question";
 import type { Agent } from "../nebula/types";
 import { useKept } from "./useKept";
@@ -41,7 +42,12 @@ export function QuickAnswer({
   // terminal to read.
   const [screen, setScreen] = useState<string[] | null | undefined>(undefined);
   // Half written, it waits for you: the card can go, or change, under it.
-  const [reply, setReply] = useKept(`quick.reply.${agent.id}`, "");
+  const [reply, setReply] = useKept<KeptReply>(`quick.reply.${agent.id}`, NO_REPLY);
+  // Which question is up, from the thread itself: a card held for your words
+  // still has the thread as it was.
+  const asking = (useAppState().agents[agent.id] ?? agent).status_changed_at;
+  const old = replyStale(reply, asking);
+  const told = useRef(UNTOLD);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -82,26 +88,41 @@ export function QuickAnswer({
   };
 
   const send = async () => {
-    const text = reply.trim();
-    if (!text || busy) return;
+    if (busy) return;
+    const does = onEnter(reply, asking, told.current, Date.now());
+    if (does === "ask") {
+      told.current = { at: Date.now(), on: asking };
+      flash("You wrote this for an earlier question. Send again to answer this one with it.", 6000);
+    }
+    if (does !== "send") return;
+    const text = reply.text.trim();
+    // Sent again after being told, they're this question's now.
+    let mine: KeptReply = { text, on: asking };
     setBusy(true);
     // The box stays open for what you type next: closing it for the send
     // would hand those letters to the page.
-    setReply("");
+    setReply(NO_REPLY);
     try {
       // A menu may have come up since its screen was last read, and Return
       // would pick its highlighted row unseen.
       const now = await readScreen(agent, undefined, { unwrap: compact }).catch(() => null);
       if (now && (findQuestion(now) || looksLikePicker(now))) {
         setScreen(now);
+        mine = { text, on: null };
         throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
+      }
+      const askingNow = getState().agents[agent.id]?.status_changed_at ?? asking;
+      if (askingNow !== asking) {
+        if (now) setScreen(now);
+        told.current = { at: Date.now(), on: askingNow };
+        throw new Error(`${agent.name} moved on before your reply went. Read what it says now, then send again.`);
       }
       onReply?.(true);
       await deliverPrompt(agent, text);
       flash(`Replied to ${agent.name}`);
     } catch (e) {
       onReply?.(false);
-      setReply((next) => (next ? `${text} ${next}` : text));
+      setReply((next) => putBack(mine, next));
       flash(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -115,6 +136,15 @@ export function QuickAnswer({
     // Only when what it asks changes, not for a new callback.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask]);
+  // A menu came up over the words: whatever is asked in words after it is
+  // another question, even where the thread never stopped waiting between.
+  const menu = !!screen && (!!q || looksLikePicker(screen));
+  useEffect(() => {
+    if (!menu) return;
+    told.current = UNTOLD;
+    setReply((r) => (r.text && r.on !== null ? { ...r, on: null } : r));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menu]);
 
   if (screen === undefined) return <div className="qa qa-muted">Reading its screen…</div>;
   if (screen === null)
@@ -229,6 +259,11 @@ export function QuickAnswer({
   return (
     <div className={`qa${compact ? " qa-compact" : ""}`} role="group" aria-label={`Reply to ${agent.name}`}>
       {!compact && <pre className="qa-tail">{lastRows(screen, 5).join("\n")}</pre>}
+      {old && (
+        <p className="qa-old" role="status">
+          You wrote this for an earlier question
+        </p>
+      )}
       <form
         className="qa-reply"
         onSubmit={(e) => {
@@ -237,13 +272,13 @@ export function QuickAnswer({
         }}
       >
         <input
-          value={reply}
-          onChange={(e) => setReply(e.target.value)}
+          value={reply.text}
+          onChange={(e) => setReply((r) => typedOn(r, e.target.value, asking))}
           placeholder="Reply…"
           aria-label={`Reply to ${agent.name}`}
           spellCheck={false}
         />
-        <button className="btn btn-sm" type="submit" disabled={busy || !reply.trim()} title="Type this into its terminal and press Return">
+        <button className="btn btn-sm" type="submit" disabled={busy || !reply.text.trim()} title="Type this into its terminal and press Return">
           Send
         </button>
       </form>

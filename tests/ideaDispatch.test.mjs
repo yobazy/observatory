@@ -24,10 +24,10 @@ registerHooks({
 const kept = new Map();
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) };
 
-const { dispatchItems, parseList, pasteList } = await import('../src/nebula/dispatch.ts');
+const { dispatchItems, parseList, pasteList, reloadItems } = await import('../src/nebula/dispatch.ts');
 const { alreadyStarted, fromIdeas, ideaLines, inOwnProjects, notListed } = await import('../src/nebula/ideaDispatch.ts');
 const { becameThreads } = await import('../src/nebula/ideaList.ts');
-const { makeBatch } = await import('../src/nebula/batch.ts');
+const { allBatches, cancelPendingTask, dismissBatch, dispatchPlan, makeBatch, routableItems, undismissBatch } = await import('../src/nebula/batch.ts');
 const { addIdea } = await import('../src/nebula/ideas.ts');
 
 const idea = (id, text, project = null, o = {}) => ({ id, text, project, createdAt: 0, ...o });
@@ -78,6 +78,43 @@ test('a dispatched idea becomes its thread, and is back to start if its task was
     sent,
   );
   assert.deepEqual(got.map((g) => [g.idea, g.as]), [['i1', 'a1'], ['i2', 'open'], ['i3', null]]);
+});
+
+test("an idea whose task failed is back to start once its batch is dismissed, and taken back if it's retried", () => {
+  const failed = { ideaIds: ['i1'], state: 'failed' };
+  const at = (tasks, startedAs) => becameThreads(tasks, [idea('i1', 'x', null, { startedAs })]).map((g) => g.as);
+  // On the board it can still be retried, so its idea is still out.
+  assert.deepEqual(at([failed], 'dispatch'), []);
+  assert.deepEqual(at([{ ...failed, dismissed: true }], 'dispatch'), ['open']);
+  // Not while another task has it.
+  assert.deepEqual(at([{ ...failed, dismissed: true }, { ideaIds: ['i1'], state: 'pending' }], 'dispatch'), [null]);
+  // Said once: sent again since, it's that task's to say.
+  const back = { ...failed, dismissed: true, ideasBack: true };
+  assert.deepEqual(at([back], 'dispatch'), []);
+  // Undo puts the batch back, or Retry sends it: out again, unless it became a thread.
+  assert.deepEqual(at([{ ...back, dismissed: false }], null), ['dispatch']);
+  assert.deepEqual(at([{ ...back, dismissed: false, state: 'pending' }], 'a9'), [null]);
+});
+
+test('a cancelled idea sent again is on the list once, also after its old batch is cleared', () => {
+  localStorage.removeItem('observatory.dispatch');
+  reloadItems();
+  const send = () => {
+    const sent = notListed([ideas[1]], routableItems(dispatchItems(), allBatches()));
+    pasteList(ideaLines(sent), (items) => fromIdeas(items, sent));
+  };
+  pasteList('Buy milk');
+  send();
+  const [, line] = dispatchItems();
+  const plan = { tasks: [{ id: 't1', sourceItemIds: [line.id], text: 'x', target: 'project', projectId: 'p1', confidence: 1, planCheckpoint: false }], at: 0 };
+  const batch = dispatchPlan(plan, dispatchItems(), {});
+  assert.equal(cancelPendingTask(batch.id, batch.tasks[0].id), true);
+  send();
+  dismissBatch(batch.id);
+  assert.deepEqual(routableItems(dispatchItems(), allBatches()).map((i) => i.text), ['Buy milk', 'Write the release notes']);
+  // Undo doesn't bring the old line back, nor take the new one.
+  undismissBatch(batch.id);
+  assert.equal(routableItems(dispatchItems(), allBatches()).length, 2);
 });
 
 test("an idea that couldn't be saved isn't left behind, so trying again adds one", async () => {

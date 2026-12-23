@@ -169,9 +169,10 @@ function summarize(now: number) {
 /** Ideas sent to Dispatch say which thread they became. Read off the board each
  *  pass, so a launch found again after a quit counts too. */
 function linkIdeas() {
-  const tasks = allBatches().flatMap((b) => b.tasks.filter((t) => t.ideaId || t.ideaIds?.length).map((t) => ({ ...t, batchId: b.id })));
+  const tasks = allBatches().flatMap((b) => b.tasks.filter((t) => t.ideaId || t.ideaIds?.length).map((t) => ({ ...t, batchId: b.id, dismissed: b.dismissed })));
   for (const { task, idea, as } of becameThreads(tasks, getState().prefs.ideas ?? [])) {
-    updateTask(task.batchId, task.id, { ideaId: undefined, ideaIds: undefined });
+    // A failed one keeps its ideas, for when it's retried after all.
+    updateTask(task.batchId, task.id, task.ideasBack || task.state === "failed" ? { ideasBack: !task.ideasBack } : { ideaId: undefined, ideaIds: undefined });
     if (as) void (as === "open" ? setDone([idea], false) : markStarted([idea], as));
   }
 }
