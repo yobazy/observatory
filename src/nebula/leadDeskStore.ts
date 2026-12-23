@@ -4,7 +4,7 @@
 // wake, to show; whether it's been told of the desk; and what it did, for the log.
 import { useSyncExternalStore } from "react";
 import { EMPTY_DESK, openQuestions, readDesk, type Desk, type DeskEntry, type DeskQuestion, wordingOf } from "./leadDesk.ts";
-import { deskRulesLine } from "./leadDeskRules.ts";
+import { deskRulesLine, RULES_NEWS, RULES_VERSION } from "./leadDeskRules.ts";
 
 /** One thing the lead did or was told, as its [observatory] line. */
 export interface DeskDid {
@@ -23,6 +23,8 @@ export interface DeskRecord {
   did: DeskDid[];
   /** It knows the desk's lines: from its starting prompt, or sent since. */
   told: boolean;
+  /** Which telling of them it had (RULES_VERSION); unset is the first. */
+  rules?: number;
   /** What you just said to a question, by its wording (wordingOf()), until
    *  the lead's transcript has it. */
   sent: Record<string, { words: string | null; at: number }>;
@@ -50,6 +52,7 @@ function load(): All {
         held: [],
         did: Array.isArray(r.did) ? r.did.filter((d) => d && typeof d.line === "string" && typeof d.at === "number") : [],
         told: r.told === true,
+        ...(typeof r.rules === "number" ? { rules: r.rules } : {}),
         sent: r.sent && typeof r.sent === "object" ? r.sent : {},
       };
     }
@@ -99,9 +102,14 @@ export function showHeld(leadId: string, held: string[]) {
   if (JSON.stringify(deskRecord(leadId).held) !== JSON.stringify(held)) patch(leadId, { held });
 }
 
-/** The desk's rules, for a lead that hasn't had them. */
-export const rulesOwed = (leadId: string): string[] => (deskRecord(leadId).told ? [] : [deskRulesLine()]);
-export const rulesTold = (leadId: string) => patch(leadId, { told: true });
+/** The desk's rules, for a lead that hasn't had them; what changed in them
+ *  since, for one that had an earlier telling. */
+export function rulesOwed(leadId: string): string[] {
+  const r = deskRecord(leadId);
+  if (!r.told) return [deskRulesLine()];
+  return (r.rules ?? 1) < RULES_VERSION ? [RULES_NEWS] : [];
+}
+export const rulesTold = (leadId: string, version = RULES_VERSION) => patch(leadId, { told: true, rules: Math.min(version, RULES_VERSION) });
 
 /** This machine's name, for the log. */
 let here: () => string | undefined = () => undefined;
@@ -122,7 +130,7 @@ export const adoptDid = (leadId: string, did: DeskDid[]) => {
 export function handOver(from: string | undefined, to: string) {
   const r = from ? deskRecord(from) : NONE;
   // Its NOW line was the old session's; the new one says its own.
-  patch(to, { desk: { now: null, questions: r.desk.questions.filter((q) => !q.listed) }, did: r.did, told: true });
+  patch(to, { desk: { now: null, questions: r.desk.questions.filter((q) => !q.listed) }, did: r.did, told: true, rules: RULES_VERSION });
 }
 
 /** You said `words` to a question (null: that you don't follow it); undefined
