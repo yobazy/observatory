@@ -32,6 +32,12 @@ export function ReplyBox(p: {
     if (!el || text || !p.composer || !p.suggestion) return;
     let width = 0;
     const measure = () => {
+      // Phone hints stay on one line with an ellipsis (web/chat.css).
+      if (el.closest(".app.is-phone")) {
+        width = 0;
+        el.style.height = "";
+        return;
+      }
       if (width === el.offsetWidth) return;
       width = el.offsetWidth;
       const probe = el.cloneNode(false) as HTMLTextAreaElement;
