@@ -176,7 +176,7 @@ function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectRea
               />
             ))}
             <span className="mx-keys">
-              {keyField ? `${FIELD_LABEL[keyField]}: press 1 to ${keyField === "reach" ? 4 : keyField === "confidence" ? 3 : 5}` : "R I C E, then a digit · ↵ starts"}
+              {keyField ? `${FIELD_LABEL[keyField]}: press a chip's number` : "R I C E, then a digit · ↵ starts"}
             </span>
           </div>
         )}

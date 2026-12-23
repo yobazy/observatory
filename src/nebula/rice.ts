@@ -25,35 +25,38 @@ export interface Step {
   value: number;
   /** As a chip shows it. */
   chip: string;
+  /** The digit that picks it once its field's letter is pressed: the chip's
+   *  own number where it has one. */
+  key: string;
   /** What it means, on hover and in the prompt. */
   words: string;
 }
 
 export const SCALES: Record<Field, Step[]> = {
   reach: [
-    { value: 1, chip: "1", words: "just me" },
-    { value: 2, chip: "2", words: "a few people" },
-    { value: 5, chip: "5", words: "a client or my users" },
-    { value: 10, chip: "10", words: "many users or income" },
+    { value: 1, chip: "1", key: "1", words: "just me" },
+    { value: 2, chip: "2", key: "2", words: "a few people" },
+    { value: 5, chip: "5", key: "5", words: "a client or my users" },
+    { value: 10, chip: "10", key: "0", words: "many users or income" },
   ],
   impact: [
-    { value: 0.25, chip: "¼", words: "minimal" },
-    { value: 0.5, chip: "½", words: "low" },
-    { value: 1, chip: "1", words: "medium" },
-    { value: 2, chip: "2", words: "high" },
-    { value: 3, chip: "3", words: "massive" },
+    { value: 0.25, chip: "¼", key: "4", words: "minimal" },
+    { value: 0.5, chip: "½", key: "5", words: "low" },
+    { value: 1, chip: "1", key: "1", words: "medium" },
+    { value: 2, chip: "2", key: "2", words: "high" },
+    { value: 3, chip: "3", key: "3", words: "massive" },
   ],
   confidence: [
-    { value: 0.5, chip: "50%", words: "a hunch" },
-    { value: 0.8, chip: "80%", words: "fairly sure" },
-    { value: 1, chip: "100%", words: "sure" },
+    { value: 0.5, chip: "50%", key: "5", words: "a hunch" },
+    { value: 0.8, chip: "80%", key: "8", words: "fairly sure" },
+    { value: 1, chip: "100%", key: "1", words: "sure" },
   ],
   effort: [
-    { value: 0.25, chip: "15m", words: "15 minutes" },
-    { value: 0.5, chip: "30m", words: "30 minutes" },
-    { value: 1, chip: "1–2h", words: "an hour or two" },
-    { value: 2, chip: "½d", words: "half a day" },
-    { value: 4, chip: "1d+", words: "a day or more" },
+    { value: 0.25, chip: "15m", key: "1", words: "15 minutes" },
+    { value: 0.5, chip: "30m", key: "2", words: "30 minutes" },
+    { value: 1, chip: "1–2h", key: "3", words: "an hour or two" },
+    { value: 2, chip: "½d", key: "4", words: "half a day" },
+    { value: 4, chip: "1d+", key: "5", words: "a day or more" },
   ],
 };
 
@@ -76,6 +79,17 @@ export function snap(field: Field, v: number): number {
   let best = SCALES[field][0].value;
   for (const s of SCALES[field]) if (Math.abs(s.value - v) < Math.abs(best - v) - 1e-9) best = s.value;
   return best;
+}
+
+/** The step a digit picks in a field, by its chip's own number: 5 is Reach 5. */
+export const stepByKey = (field: Field, key: string): Step | undefined => SCALES[field].find((s) => s.key === key);
+
+/** Where the matrix's effort line is drawn: past the last step still at or
+ *  below the split, midway to the next, so no dot sits on it. */
+export function effortLine(effort: number): number {
+  const steps = SCALES.effort.map((s) => s.value);
+  const last = steps.filter((v) => v <= effort).pop() ?? steps[0];
+  return last * Math.SQRT2;
 }
 
 /** A step's chip and words, for a stored value. */
