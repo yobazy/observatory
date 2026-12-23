@@ -116,7 +116,7 @@ export async function send(leadId: string, all: LeadEvent[]) {
   // Only good news: it waits a moment for the rest of its burst (leadSettle.ts).
   const waits = going.length > 0 && going.every((i) => i.soft);
   // Held with a wake of their own, kept in the lead's record beside them.
-  await holdLines(leadId, mine.filter((i) => waits || !i.now).map((i) => i.line), waits);
+  await holdLines(leadId, mine.filter((i) => waits || !i.now).map((i) => i.line), waits ? going.map((i) => i.line) : []);
   if (!going.length || waits) return true;
   try {
     return await withHeldLines(leadId, async (first) => {

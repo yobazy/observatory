@@ -49,18 +49,21 @@ export function validBranch(b: string): boolean {
 
 const isPath = (s: string) => /^~?\//.test(s);
 
+/** A PR's number: one that can be counted, so two aren't taken for one. */
+const pr = (digits: string) => Number(digits) > 0 && Number.isSafeInteger(Number(digits));
+
 /** A whole, well-formed action line, or null. */
 function readLine(line: string): LeadAction | null {
   let m: RegExpMatchArray | null;
   if ((m = line.match(START))) return validBranch(m[1]) ? { kind: "start", branch: m[1], brief: m[2].trim() } : null;
   if ((m = line.match(NUDGE))) return { kind: "nudge", agentId: m[1], message: m[2].trim() };
   if ((m = line.match(REPLY))) return { kind: "reply", agentId: m[1], answer: m[2].trim() };
-  if ((m = line.match(ASK_MERGE))) return Number(m[1]) > 0 ? { kind: "ask", what: "merge", pr: Number(m[1]), why: m[2].trim() } : null;
+  if ((m = line.match(ASK_MERGE))) return pr(m[1]) ? { kind: "ask", what: "merge", pr: Number(m[1]), why: m[2].trim() } : null;
   if ((m = line.match(ASK_ARCHIVE))) return { kind: "ask", what: "archive", agentId: m[1], why: m[2].trim() };
   if ((m = line.match(PASS))) return { kind: "pass", project: m[1].trim(), brief: m[2].trim() };
   if ((m = line.match(ARCHIVE))) return { kind: "archive", agentId: m[1], why: m[2].trim() };
   if ((m = line.match(REMOVE))) return validBranch(m[1]) || isPath(m[1]) ? { kind: "remove", branch: m[1], why: m[2].trim() } : null;
-  if ((m = line.match(MERGE))) return Number(m[1]) > 0 ? { kind: "merge", pr: Number(m[1]), why: m[2].trim() } : null;
+  if ((m = line.match(MERGE))) return pr(m[1]) ? { kind: "merge", pr: Number(m[1]), why: m[2].trim() } : null;
   if ((m = line.match(RELEASE))) return validBranch(m[1]) ? { kind: "release", branch: m[1], brief: m[2].trim() } : null;
   if ((m = line.match(REPORT))) return { kind: "report", text: m[1].trim() };
   return null;
@@ -78,7 +81,7 @@ function each(line: string): string[] {
   const items = m?.[2].split(/,\s*/) ?? [];
   if (!m || items.length < 2 || !items.every((x) => ONE[m[1] as keyof typeof ONE].test(x))) return [line];
   // More of the list after the reason ("MERGE #1, #2: ok, #3: ok"): not one list.
-  if (m[3].split(/[,;] ?| and /).some((x, i) => i > 0 && /^\S+: /.test(x) && TARGET[m[1] as keyof typeof TARGET](x.slice(0, x.indexOf(":"))))) return [line];
+  if (m[3].split(/[,;.] ?| and /).some((x, i) => i > 0 && /^\S+: /.test(x) && TARGET[m[1] as keyof typeof TARGET](x.slice(0, x.indexOf(":"))))) return [line];
   // Named twice, done once: #7 and #07 are one PR.
   const once = new Map(items.map((x) => [x.replace(/^#0+(?=\d)/, "#"), x]));
   const lines = [...once.values()].map((x) => `${m[1]} ${x}: ${m[3]}`);
@@ -108,7 +111,7 @@ function meantList(line: string): keyof typeof TARGET | null {
   const end = rest.search(LIST_END);
   const commas = (end < 0 ? rest : rest.slice(0, end)).split(",");
   if (commas.length < 2) return null;
-  const pieces = [...commas.slice(0, -1), ...commas[commas.length - 1].split(/ and | ?& ?/)].map((x) => x.replace(/[`"'“”‘’<>[\]]|\*\*|__/g, "").trim().replace(/^(?:PRs?|threads?|agents?|worktrees?|branch(?:es)?) ?(?=\S)/i, ""));
+  const pieces = [...commas.slice(0, -1), ...commas[commas.length - 1].split(/ and | ?& ?/)].map((x, i) => x.replace(/[`"'“”‘’<>[\]]|\*\*|__/g, "").trim().replace(i ? /^PR ?(?=#?\d)/i : /^(?:PRs? ?(?=#?\d)|(?:PRs|threads|agents|worktrees|branches) (?=\S))/i, ""));
   const is = (i: number) => pieces[i] !== undefined && TARGET[verb](pieces[i]);
   return pieces[0] && !pieces[0].includes(" ") && is(1) && (is(0) || is(2)) ? verb : null;
 }
@@ -185,7 +188,7 @@ export function parseActions(text: string): LeadAction[] {
 /** Whether a line (outside a code fence) is an action line parseActions()
  *  would read, well-formed or not: the chat (S29) leaves them out of the
  *  lead's words. */
-const ACTION_LINE = /^(?:(?:START \S+|NUDGE \S+|REPLY \S+|ASK (?:merge|archive) \S+|PASS [^:]+|ARCHIVE [^\s,:]+(?:,\s*[^\s,:]+)*|REMOVE (?:[^\s,:]+(?:,\s*[^\s,:]+)*|~?\/[^:]+)|MERGE [^\s,:]+(?:,\s*[^\s,:]+)*|RELEASE \S+):|REPORT:?\s+\S|NOW: |SETTLED \S)/;
+const ACTION_LINE = /^(?:(?:START \S+|NUDGE \S+|REPLY \S+|ASK (?:merge|archive) \S+|PASS [^:]+|ARCHIVE \S+|REMOVE (?:\S+|~?\/[^:]+)|MERGE \S+|RELEASE \S+):|REPORT:?\s+\S|NOW: |SETTLED \S)/;
 
 /** A reply without its action lines, for the chat's bubble: the lines a
  *  code fence holds stay, as parseActions() leaves them too. */
@@ -193,7 +196,9 @@ export function withoutActions(text: string): string {
   const out: string[] = [];
   const at = fences();
   for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
-    if (at(raw) === "out" && ACTION_LINE.test(raw.replace(LEAD_IN, ""))) continue;
+    const line = raw.replace(LEAD_IN, "");
+    // And a list that's carried out; one that isn't stays in the lead's words.
+    if (at(raw) === "out" && (ACTION_LINE.test(line) || each(line.trimEnd()).length > 1)) continue;
     out.push(raw);
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();

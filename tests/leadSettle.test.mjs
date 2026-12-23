@@ -219,8 +219,17 @@ test("the wait is kept with the held lines: the first good news sets it, what's 
   assert.equal(safe.wake, 121_000);
   const own = addHeld(safe, 'c2', [`${P}archived a1`, `${P}removed the worktree on fix`]);
   assert.deepEqual([own.held, own.wake, 'wake' in own], [[`${P}archived a1`, `${P}removed the worktree on fix`], undefined, false]);
-  // Another thread's turn among them is: the wait stands.
-  assert.equal(addHeld(safe, 'c3', [`${P}archived a1`, `${P}needs you: Other on other (agent a2): Which way?`]).wake, 121_000);
+  // Nor is a routine line about another thread, held before or after.
+  assert.equal(addHeld(safe, 'c3', [`${P}archived a1`, `${P}needs you: Other on other (agent a2): Which way?`]).wake, undefined);
+  const beside = addHeld(addHeld(newRecord(1_000, true), 'd1', [`${P}finished: Other on other (agent a2)`]), 'd2', [`${P}safe to close: Fix on fix (agent a1): Merged`], 121_000);
+  assert.deepEqual([beside.wake, beside.waking], [121_000, [`${P}safe to close: Fix on fix (agent a1): Merged`]]);
+  assert.equal(addHeld(beside, 'd3', [`${P}archived a1`]).wake, undefined);
+  // What the same thread or PR did next is: the wait stands, for that.
+  assert.equal(addHeld(safe, 'c4', [`${P}needs you: Fix on fix (agent a1): Which way?`]).wake, 121_000);
+  assert.equal(addHeld(addHeld(newRecord(1_000, true), 'e1', [`${P}CI passed #12: Fix on fix (agent a1): every check passed`], 121_000), 'e2', [`${P}PR opened #12: Fix on fix (agent r1)`, `${P}archived a1`]).wake, 121_000);
+  // Only the good news of a batch counts, not the routine lines held with it.
+  const mixed = addHeld(newRecord(1_000, true), 'f1', [`${P}finished: Other on other (agent a2)`, `${P}safe to close: Fix on fix (agent a1)`], 121_000, [`${P}safe to close: Fix on fix (agent a1)`]);
+  assert.equal(addHeld(mixed, 'f2', [`${P}archived a1`]).wake, undefined);
   // A wait left behind with nothing held (an older copy took the lines) doesn't wake it for routine lines.
   assert.equal(addHeld({ ...went, wake: 5 }, 'b7', [A]).wake, undefined);
   assert.equal(wakeDue({ held: [], wake: 5 }, 10), false);

@@ -36,6 +36,9 @@ export interface LeadRecord {
    *  good news is among it, waiting for the rest of its burst (leadSettle.ts).
    *  Kept here, so whichever copy holds the lead then wakes it. */
   wake?: number;
+  /** The good news that wait is for, so it ends once none of it, and
+   *  nothing since about the same thread or PR, is held any more. */
+  waking?: string[];
   /** Held lines on their way to the lead: taken off `held` first, so no
    *  other copy sends them, and off here once they've gone. */
   sending: Sending[];
@@ -56,6 +59,7 @@ export interface Sending {
   lines: string[];
   /** The wake these lines were waiting for, if they don't go after all. */
   wake?: number;
+  waking?: string[];
 }
 
 /** A reply's ASK lines, with what else came of it (leadActions.ts Outcome). */
@@ -108,7 +112,7 @@ export function parseRecord(raw: unknown): LeadRecord | null {
     doing: doing && { copy: doing.copy as string, id: doing.id as string, names: strings(doing.names) },
     held: strings(r.held),
     batches: strings(r.batches),
-    ...(typeof r.wake === "number" ? { wake: r.wake } : {}),
+    ...(typeof r.wake === "number" ? { wake: r.wake, waking: Array.isArray(r.waking) ? strings(r.waking) : strings(r.held) } : {}),
     sending: list(r.sending).filter((s) => typeof s.id === "string" && Array.isArray(s.lines)) as unknown as Sending[],
     told: list(r.told).filter((t) => typeof t.key === "string" && typeof t.at === "number") as LeadRecord["told"],
     asks: list(r.asks).filter((o) => typeof o.n === "number" && Array.isArray(o.asks) && Array.isArray(o.lines)) as unknown as Asked[],
@@ -174,25 +178,35 @@ export const answerDone = (r: LeadRecord, key: string): LeadRecord => ({
 /** What the app did with the lead's own action lines: never news to it. */
 const OWN = /^\[observatory\] (?:started|queued|nudged|archived|merged|removed the worktrees?|sent your answer to|reported the bug to|passed to|refused) /;
 
-/** `r` with its lines waking the lead at `wake`, or not by themselves: so
- *  too once all that's left of them is what the lead did itself (it archived
- *  the thread whose "safe to close" was waiting). */
-function wakingAt({ wake: _, ...r }: LeadRecord, wake: number | undefined): LeadRecord {
-  return wake === undefined || r.held.every((l) => OWN.test(l)) ? r : { ...r, wake };
+/** The threads and PRs a line names. */
+const named = (line: string) => line.match(/\(agent [\w-]+\)|#\d+\b/g) ?? [];
+
+/** `r` with what's held waking the lead at `wake` for the good news
+ *  `waking`, or not by itself: so too once none of that news is held any
+ *  more and nothing that came since is about its thread or PR (the lead
+ *  archived the thread whose "safe to close" was waiting: its own doing, and
+ *  routine lines about other threads, are no reason to wake it). */
+function wakingAt({ wake: _, waking: __, ...r }: LeadRecord, wake: number | undefined, waking: readonly string[] = []): LeadRecord {
+  if (wake === undefined) return r;
+  const news = r.held.filter((l) => !OWN.test(l)).flatMap(named);
+  const still = waking.filter((w) => r.held.includes(w) || named(w).some((n) => news.includes(n)));
+  return still.length ? { ...r, wake, waking: still.slice(-KEEP_ASKS) } : r;
 }
 
 /** A batch of lines held, once however often it's tried. One that wakes the
- *  lead (`wake`: when) joins a wait already under way: the first counts. */
-export function addHeld(r: LeadRecord, id: string, lines: readonly string[], wake?: number): LeadRecord {
+ *  lead (`wake`: when, for which of its lines: all, unless `news` says)
+ *  joins a wait already under way: the first counts. */
+export function addHeld(r: LeadRecord, id: string, lines: readonly string[], wake?: number, news: readonly string[] = lines): LeadRecord {
   if (r.batches.includes(id)) return r;
   // A wait with nothing left to wake for is over.
   const waiting = r.held.length ? r.wake : undefined;
-  return wakingAt({ ...r, held: hold(r.held, lines), batches: [...r.batches, id].slice(-KEEP_TOLD) }, waiting ?? wake);
+  const waking = [...(waiting === undefined ? [] : (r.waking ?? [])), ...(wake === undefined ? [] : news)];
+  return wakingAt({ ...r, held: hold(r.held, lines), batches: [...r.batches, id].slice(-KEEP_TOLD) }, waiting ?? wake, waking);
 }
 /** What's held, on its way with a message, and so with no wake of its own
  *  left to wait for; null when nothing is. */
 export const takeHeld = (r: LeadRecord, me: string, now: number, id: string): LeadRecord | null =>
-  r.held.length ? wakingAt({ ...r, held: [], sending: [...r.sending, { id, copy: me, at: now, lines: r.held, ...(r.wake === undefined ? {} : { wake: r.wake }) }] }, undefined) : null;
+  r.held.length ? wakingAt({ ...r, held: [], sending: [...r.sending, { id, copy: me, at: now, lines: r.held, ...(r.wake === undefined ? {} : { wake: r.wake, waking: r.waking ?? [] }) }] }, undefined) : null;
 /** That message went, or it didn't: then its lines go before any held since,
  *  and a wake they were waiting for is tried again, no sooner than `again`. */
 export function sentHeld(r: LeadRecord, id: string, went: boolean, again = 0): LeadRecord | null {
@@ -200,8 +214,10 @@ export function sentHeld(r: LeadRecord, id: string, went: boolean, again = 0): L
   if (!s) return null;
   const rest = { ...r, sending: r.sending.filter((x) => x !== s) };
   if (went) return rest;
-  const wakes = [r.held.length ? r.wake : undefined, typeof s.wake === "number" ? Math.max(s.wake, again) : undefined].filter((w): w is number => w !== undefined);
-  return wakingAt({ ...rest, held: hold(s.lines, r.held) }, wakes.length ? Math.min(...wakes) : undefined);
+  const since = r.held.length ? r.wake : undefined;
+  const wakes = [since, typeof s.wake === "number" ? Math.max(s.wake, again) : undefined].filter((w): w is number => w !== undefined);
+  const waking = [...(typeof s.wake === "number" ? (s.waking ?? s.lines) : []), ...(since === undefined ? [] : (r.waking ?? []))];
+  return wakingAt({ ...rest, held: hold(s.lines, r.held) }, wakes.length ? Math.min(...wakes) : undefined, waking);
 }
 
 /** Whether what's held for a lead is due to wake it, at `now` by its machine's clock. */
@@ -221,7 +237,8 @@ export function tidy(r: LeadRecord, me: string, now: number, mine: Mine): LeadRe
     else if (left(s)) {
       const doubt = `${LINE_PREFIX}Observatory quit while sending you ${s.lines.length} routine ${s.lines.length === 1 ? "update" : "updates"}, and can't tell whether you got them: look at your threads and PRs as they are now`;
       // A wake that may never have reached it: it hears of the doubt now.
-      out = wakingAt({ ...sentHeld(out, s.id, true)!, held: hold(out.held, [doubt]) }, typeof s.wake === "number" ? now : out.held.length ? out.wake : undefined);
+      const was = out.held.length ? out.wake : undefined;
+      out = wakingAt({ ...sentHeld(out, s.id, true)!, held: hold(out.held, [doubt]) }, typeof s.wake === "number" ? now : was, [...(was === undefined ? [] : (out.waking ?? [])), ...(typeof s.wake === "number" ? [doubt] : [])]);
     }
   }
   for (const a of r.answering) {

@@ -184,8 +184,8 @@ export async function answerShared<T>(leadId: string, key: string, go: () => Pro
 /** Held here, on their way to the record: kept over a restart, for a machine
  *  that's out of reach. A batch that got there after all isn't added twice. */
 const WAITING = "observatory.heldWaiting";
-/** `wake`: good news is among them, and wakes the lead once it has waited (leadSettle.ts). */
-type Batch = { id: string; lines: string[]; wake?: boolean };
+/** `wake`: the good news among them, which wakes the lead once it has waited (leadSettle.ts). */
+type Batch = { id: string; lines: string[]; wake?: string[] };
 const waiting = new Map<string, Batch[]>(loadWaiting());
 const flushing = new Map<string, Promise<unknown>>();
 
@@ -207,13 +207,16 @@ function setWaiting(leadId: string, batches: Batch[]) {
   }
 }
 
+/** The lines of a batch that wake the lead: all of it, in one kept from before they were listed. */
+const news = (h: Batch) => (Array.isArray(h.wake) ? h.wake : h.lines);
+
 function flush(leadId: string): Promise<unknown> {
   const next = (flushing.get(leadId) ?? Promise.resolve()).then(async () => {
     const all = waiting.get(leadId);
     if (!all?.length) return;
     // A record that can't be reached gets them at a later beat.
     // The wait starts when they reach the record, by its machine's clock.
-    const went = await update(leadId, (r, now) => all.reduce((x, h) => addHeld(x, h.id, h.lines, h.wake ? now + SETTLE_MS : undefined), r)).catch(() => false);
+    const went = await update(leadId, (r, now) => all.reduce((x, h) => addHeld(x, h.id, h.lines, h.wake ? now + SETTLE_MS : undefined, news(h)), r)).catch(() => false);
     if (went) setWaiting(leadId, (waiting.get(leadId) ?? []).filter((h) => !all.includes(h)));
   });
   flushing.set(leadId, next);
@@ -221,11 +224,11 @@ function flush(leadId: string): Promise<unknown> {
 }
 
 /** Lines a lead needn't be woken for now: they go with the next thing it's
- *  sent. With `wake`, good news is among them: once it has waited for the
+ *  sent. `wake` is the good news among them: once it has waited for the
  *  rest of its burst, what's held then wakes the lead by itself. */
-export function holdLines(leadId: string, lines: readonly string[], wake = false): Promise<unknown> {
+export function holdLines(leadId: string, lines: readonly string[], wake: readonly string[] = []): Promise<unknown> {
   if (!lines.length) return Promise.resolve();
-  setWaiting(leadId, [...(waiting.get(leadId) ?? []), { id: crypto.randomUUID(), lines: [...lines], ...(wake ? { wake } : {}) }]);
+  setWaiting(leadId, [...(waiting.get(leadId) ?? []), { id: crypto.randomUUID(), lines: [...lines], ...(wake.length ? { wake: [...wake] } : {}) }]);
   return flush(leadId);
 }
 
@@ -329,7 +332,7 @@ async function move(m: Move) {
     const late = waiting.get(from) ?? [];
     let lines: string[] = [];
     // Good news among them was waiting to wake the lead: it wakes the new one.
-    let wake = false;
+    let wake: string[] | null = null;
     // A message to it still on its way, or an answer being acted on: what
     // comes of that is held for it after this, so there's another move to make.
     let more = false;
@@ -337,12 +340,12 @@ async function move(m: Move) {
       // Marked by this move before the app quit: still whole, so not in doubt.
       const own = r.sending.find((s) => s.id === id);
       const rest = own ? { ...r, sending: r.sending.filter((s) => s !== own) } : r;
-      const all = late.reduce((x, h) => addHeld(x, h.id, h.lines, h.wake ? now : undefined), settled(rest, now));
+      const all = late.reduce((x, h) => addHeld(x, h.id, h.lines, h.wake ? now : undefined, news(h)), settled(rest, now));
       more = all.sending.length > 0 || all.answering.length > 0 || (!!own && all.held.length > 0);
       const out = own ? { ...all, sending: [...all.sending, own] } : takeHeld(all, ME, now, id);
       const going = out?.sending.find((s) => s.id === id);
       lines = going?.lines ?? [];
-      wake = typeof going?.wake === "number";
+      wake = typeof going?.wake === "number" ? (going.waking ?? lines) : null;
       return out ?? (all === r ? null : all);
     });
     const to = leadOf(project);

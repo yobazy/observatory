@@ -309,6 +309,15 @@ test('a list written any wrong way is refused, never dropped without a word; a s
     assert.deepEqual(parseActions(line).map((g) => [g.kind, g.line, g.why.startsWith('write it as ')]), [['unread', line, true]], line);
   for (const line of ['1. ARCHIVE a1, a2: merged', '**ARCHIVE a1, a2: merged**', '2) MERGE #7, #8: green'])
     assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: 'write it at the start of its line, with no number or bold' }], line);
+  // The chat leaves out what's carried out; a list that is neither carried out nor refused stays in the lead's words.
+  for (const line of ['MERGE feat-a, feat-b, feat-c, feat-d: all green', 'ARCHIVE feat/a, feat/b, feat/c, feat/d: merged', 'MERGE PR#3,  a1:all green']) {
+    assert.deepEqual(parseActions(line), [], line);
+    assert.equal(withoutActions(`Tidying.\n${line}`), `Tidying.\n${line}`);
+  }
+  assert.equal(withoutActions('Tidying.\n- ARCHIVE a1, a2: merged\nMERGE #1,#2: green'), 'Tidying.');
+  // A sentence about a worktree, not a list of them.
+  for (const line of ['REMOVE done, worktree gone', 'REMOVE failed, branch unmerged']) assert.deepEqual(parseActions(line), [], line);
+  assert.deepEqual(parseActions('MERGE #1, #2: ok. #3: ok').map((g) => g.kind), ['unread']);
   // In a code block that never closes, a list is refused as one line is.
   assert.deepEqual(parseActions('```\nARCHIVE a1, a2: merged'), [{ kind: 'unread', line: 'ARCHIVE a1, a2: merged', why: 'write it outside a code block (one above it never closes)' }]);
   for (const line of [
@@ -340,6 +349,7 @@ test('a list written any wrong way is refused, never dropped without a word; a s
   assert.equal(parseActions(`REMOVE x ${'and '.repeat(20_000)}`).length <= 1, true);
   assert.deepEqual(parseActions(`MERGE x${' '.repeat(40_000)}y, z`), []);
   assert.ok(performance.now() - t < 500);
-  // Numbers too long to count are still told apart.
-  assert.equal(parseActions('MERGE #9007199254740993, #9007199254740992: ok').length, 2);
+  // Numbers too long to count aren't taken for one another: refused.
+  assert.deepEqual(parseActions('MERGE #9007199254740993, #9007199254740992: ok').map((g) => g.kind), ['unread']);
+  assert.deepEqual(parseActions('MERGE #9007199254740993: ok').map((g) => g.kind), ['unread']);
 });
