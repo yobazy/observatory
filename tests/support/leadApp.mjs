@@ -24,7 +24,9 @@ writeFileSync(
     ['prs', 'refreshPrs'],
     ['cleanupRunner', 'gitKeeps'],
     ['cards', 'saveCard, allCards'],
-    ['leadActions', 'leadActs'],
+    ['leadActions', 'leadActs, updateLeadActs'],
+    ['leadActRunner', 'startedTasks'],
+    ['batch', 'queueNewTask, cancelPendingTask'],
     ['leadDeskStore', 'deskRecord'],
     ['leadDeskActions', 'sayToLead'],
   ]

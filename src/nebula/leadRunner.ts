@@ -340,9 +340,10 @@ function followStarts() {
     if (!task) {
       mark({});
       void tellReports(rec.leadId, [{ kind: "refused", action: { kind: "start", branch: rec.branch, brief: "" }, reason: "it was taken off the Dispatch board" }]);
-    } else if (task.state === "failed") {
+    } else if (task.state === "failed" || task.state === "cancelled") {
       mark({});
-      void tellReports(rec.leadId, [{ kind: "refused", action: { kind: "start", branch: rec.branch, brief: "" }, reason: task.note ?? "its launch failed" }]);
+      const reason = task.state === "cancelled" ? "cancelled on the Dispatch board before launch" : task.note ?? "its launch failed";
+      void tellReports(rec.leadId, [{ kind: "refused", action: { kind: "start", branch: rec.branch, brief: "" }, reason }]);
     } else if (task.state === "launched" && task.agentId) {
       const agent = s.agents[task.agentId];
       // The branch it got: a name already taken gets a suffix.
