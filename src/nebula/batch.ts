@@ -25,10 +25,9 @@ export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPr
  *    second tick, or a restart, doesn't launch it again.
  *  - launched: it has a session (`agentId`).
  *  - listed: a `you` task with nothing to book it; it stays on the list.
- *  - cancelled: withdrawn from the queue before launch.
  *  - blocked: can't start until something changes (`note` says what).
  *  - failed: the launch was refused or cut short (`note`); not retried. */
-export type TaskState = "pending" | "launching" | "launched" | "listed" | "cancelled" | "blocked" | "failed";
+export type TaskState = "pending" | "launching" | "launched" | "listed" | "blocked" | "failed";
 
 export interface BatchTask extends Omit<PlanTask, "needsChoice"> {
   /** The source items' detail lines, as they were when dispatched. */
@@ -485,13 +484,6 @@ export function retryTask(batchId: string, taskId: string): boolean {
     launchingAt: undefined,
     launchedAt: undefined,
   });
-  return true;
-}
-
-/** Recheck the stored state in case the runner already claimed this row. */
-export function cancelPendingTask(batchId: string, taskId: string): boolean {
-  if (findTask(batchId, taskId)?.state !== "pending") return false;
-  updateTask(batchId, taskId, { state: "cancelled" });
   return true;
 }
 

@@ -264,15 +264,14 @@ async function carryOut(leadId: string, projectId: string, turn: Pick<ToAct, "n"
     // Read for each action: its level may be lowered, or the lead
     // replaced, while the one before it is carried out.
     const card = allCards()[projectId]?.lead;
-    const started = startedTasks(projectId, s);
-    const waiting = started.filter((t) => !t.rec.told && t.label !== "cancelled").map((t) => t.rec.branch);
+    const waiting = tasksOf(projectId).filter((t) => !t.told).map((t) => t.branch);
     const here = Object.values(s.worktrees).filter((w) => w.project_id === projectId);
     return {
       level: card?.agentId === leadId ? levelOf(card) : 1,
       top: false,
       leadId,
       projectId,
-      running: started.filter((t) => t.busy).length,
+      running: startedTasks(projectId, s).filter((t) => t.busy).length,
       maxTasks: card?.maxTasks ?? DEFAULT_MAX_TASKS,
       hold: actions.some((a) => a.kind === "start") ? holdNow(projectId) : null,
       branches: new Set([...here.map((w) => worktreeName(w)), ...waiting]),

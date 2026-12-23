@@ -4,14 +4,14 @@
 // over by the holder, so a START left in an app that's closed goes all the
 // same; both sides ask the lead's shared notes first (leadShared.ts), so no
 // task starts twice.
-import { addBatch, allBatches, cancelPendingTask, dropBatch, newTaskBatch, type BatchTask } from "./batch";
+import { addBatch, allBatches, dropBatch, newTaskBatch, type BatchTask } from "./batch";
 import { allCards } from "./cards";
 import { LINE_PREFIX } from "./lead";
 import { leadActs, reportLine, updateLeadActs, type LeadTask, type Report } from "./leadActions";
 import { isMine } from "./leadBook";
 import { noteDid } from "./leadDeskStore";
 import { handNow } from "./leadHandNow";
-import { CANCELLED_START, canTakeOver, claimLaunch, QUEUED_MS, STARTING_MS, takeOver } from "./leadShared";
+import { canTakeOver, claimLaunch, QUEUED_MS, STARTING_MS, takeOver } from "./leadShared";
 import { HOST, patchTask, syncActs } from "./leadSharedBook";
 import { tellNews } from "./leadTell";
 import { byLead } from "./lineage";
@@ -27,28 +27,6 @@ const once = (id: string, go: () => Promise<unknown>) => {
 };
 
 const batchTask = (rec: LeadTask) => allBatches().find((b) => b.id === rec.batchId)?.tasks.find((t) => t.id === rec.taskId);
-const cancelling = new Set<string>();
-export const cancellingStart = (id: string) => cancelling.has(id);
-
-/** Win against launch and takeover in the shared record before showing
- *  Cancelled locally. The app may quit before the next runner tick. */
-export async function cancelQueuedTask(batchId: string, taskId: string): Promise<boolean> {
-  const rec = leadActs().tasks.find((t) => t.taskId === taskId && t.batchId === batchId);
-  if (!rec) return cancelPendingTask(batchId, taskId);
-  if (batchTask(rec)?.state !== "pending" || cancelling.has(taskId)) return false;
-  cancelling.add(taskId);
-  try {
-    const won = await syncActs(rec.leadId, (s) => {
-      const t = s.tasks.find((x) => x.taskId === taskId);
-      if (!t || t.host !== HOST || t.launching || t.agentId || t.told || t.failed !== undefined) return null;
-      return { ...s, tasks: s.tasks.map((x) => (x === t ? { ...t, failed: CANCELLED_START } : x)) };
-    });
-    return won && cancelPendingTask(batchId, taskId);
-  } finally {
-    cancelling.delete(taskId);
-  }
-}
-
 /** Whether Dispatch may start this task now: another copy may have taken a
  *  lead's over, or be starting it. Throws when that can't be told: it waits. */
 export async function mayLaunch(t: Pick<BatchTask, "id">, batchId: string): Promise<boolean> {
@@ -103,8 +81,8 @@ function noteOwn(rec: LeadTask) {
   const task = batchTask(rec);
   const p: Partial<LeadTask> | null = !task
     ? { failed: "it was taken off the Dispatch board" }
-    : task.state === "failed" || task.state === "cancelled"
-      ? { failed: task.state === "cancelled" ? CANCELLED_START : task.note ?? "its launch failed" }
+    : task.state === "failed"
+      ? { failed: task.note ?? "its launch failed" }
       : task.state === "launched" && task.agentId
         ? { agentId: task.agentId }
         : null;

@@ -147,13 +147,10 @@ export function merge(a: Shared, b: Shared, now: number): Shared {
 
 export const sameShared = (a: Shared, b: Shared) => text(a) === text(b);
 
-export const CANCELLED_START = "cancelled on the Dispatch board before launch";
-
 /** Where a task in another copy's line is, by what that copy has said of it:
  *  the Dispatch board that has it isn't here. */
-export function taskAt(t: LeadTask, now: number): { state: "pending" | "cancelled" | "launched" | "failed"; agentId?: string; launchedAt?: number } {
+export function taskAt(t: LeadTask, now: number): { state: "pending" | "launched" | "failed"; agentId?: string; launchedAt?: number } {
   if (t.agentId) return { state: "launched", agentId: t.agentId, launchedAt: t.mod ?? t.at };
-  if (t.failed === CANCELLED_START) return { state: "cancelled" };
   return { state: t.told || t.failed !== undefined || now - t.at > QUEUED_MS ? "failed" : "pending" };
 }
 
