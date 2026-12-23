@@ -190,3 +190,16 @@ test('with no other machine, nothing is looked at', () => {
   assert.equal(i.ids.size, 0);
   assert.equal(routeOf('send_input', { session: { Agent: 'a9' } }, i), null);
 });
+
+test("a pc thread's check before done is asked of pc: its checkout's state, its checks, its reviewer and its record", () => {
+  const i = routeIndex(both());
+  const path = '/home/me/code/shop';
+  assert.deepEqual(routeOf('review_state', { path, agent: 'a9' }, i), { machine: 'pc' });
+  assert.deepEqual(routeOf('run_checks', { path, checks: ['npm test'], agent: 'a9', careful: false, on: true, claim: 'c' }, i), { machine: 'pc' });
+  assert.deepEqual(routeOf('review_task', { path, prompt: 'p', agent: 'a9', careful: false, on: true, command: null, claim: 'c' }, i), { machine: 'pc' });
+  assert.deepEqual(routeOf('review_record_read', { agent: 'a9' }, i), { machine: 'pc' });
+  assert.deepEqual(routeOf('review_record_write', { agent: 'a9', rev: 0, record: {} }, i), { machine: 'pc' });
+  // This Mac's own stay here.
+  assert.equal(routeOf('review_state', { path: '/Users/me/code/shop', agent: 'a1' }, i), null);
+  assert.equal(routeOf('review_record_write', { agent: 'a1', rev: 0, record: {} }, i), null);
+});

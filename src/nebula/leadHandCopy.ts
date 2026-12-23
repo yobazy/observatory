@@ -11,6 +11,7 @@ import { leadsFrom, limitsFrom, prefsFrom, wordsWaiting, type HandNote } from ".
 import { setHand } from "./leadHandNow";
 import { laterUnderWay } from "./leadLater";
 import { levelOf } from "./leadLevel";
+import { reviewsUnderWay } from "./reviewBook";
 import { underWay } from "./leadRunner";
 import { tellingNow } from "./leadTell";
 import { getState, setState, subscribe } from "./store";
@@ -53,7 +54,10 @@ const waiting = () => allBatches().flatMap((b) => b.tasks).filter((t) => t.state
 function apply() {
   const s = getState();
   if (!got || !s.loaded) return;
-  const prefs = { ...own, ...prefsFrom(got.notes) };
+  const told = prefsFrom(got.notes);
+  // A thread marked on this machine keeps its level beside those the apps marked.
+  // Check before done is on once an app of yours says so: this machine's own file, or an app from before it said, doesn't turn it on.
+  const prefs = { ...own, ...told, reviewOn: told.reviewOn === true, ...(told.careLevels ? { careLevels: { ...own.careLevels, ...told.careLevels } } : {}) };
   if (JSON.stringify(prefs) !== JSON.stringify(s.prefs)) setState({ prefs });
   const leads = got.on ? leadsFrom(got.notes, s.agents) : {};
   const cards = Object.fromEntries(Object.entries(leads).flatMap(([id, l]) => (s.projects[id] && l.card.lead!.agentId !== prefs.topLead?.agentId ? [[id, atLevel(l.card, l.levelAt)]] : [])));
@@ -83,7 +87,7 @@ async function beat() {
   // Off, it starts no more of them.
   const starting = waiting().filter((t) => got!.on || t.state === "launching").length;
   // Switched off, it's only stopped once none of this is left (lead_hand/host.rs).
-  const left = Object.values(s.queue).reduce((n, q) => n + q.length, starting + underWay() + laterUnderWay() + tellingNow());
+  const left = Object.values(s.queue).reduce((n, q) => n + q.length, starting + underWay() + laterUnderWay() + tellingNow() + reviewsUnderWay());
   await invoke("lead_hand_beat", { beat: { leads, left } });
 }
 

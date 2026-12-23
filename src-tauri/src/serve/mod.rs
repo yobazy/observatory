@@ -36,6 +36,7 @@ mod pairing;
 mod pipelines;
 pub(crate) mod push;
 mod pusher;
+mod review;
 pub(crate) mod schedule;
 pub(crate) mod spawn;
 mod transcribe;

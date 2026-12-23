@@ -4,7 +4,7 @@
 // the repos in a folder, then adding through nebula's AddProject and
 // opening what was added.
 import { inspectFolder, isPreview, pickFolder, readCardSources, type FolderInfo } from "./client";
-import { cardFor, draftCard, saveCard, type PermissionLevel } from "./cards";
+import { cardFor, draftCard, saveCard, type PermissionLevel, type CardSources } from "./cards";
 import { addedCard } from "./permissions";
 import { addProjectOn, homeFolderOn, invokeOn } from "./hubs";
 import { flash, getState, setState, subscribe } from "./store";
@@ -110,7 +110,8 @@ export function projectAt(machine: string | null, path: string, exact = false): 
  *  on its card, and on another machine in that machine's nebula settings
  *  too, where its serve reads it (permission_serve.rs). */
 async function keepLevel(machine: string | null, id: string, repo: string, level: PermissionLevel): Promise<void> {
-  const sources = machine ? null : await readCardSources(repo).catch(() => null);
+  // Read where the folder is: a card drafted from nothing has no checks, and its threads would never be checked.
+  const sources = await (machine ? invokeOn<CardSources>(machine, "read_card_sources", { path: repo }) : readCardSources(repo)).catch(() => null);
   saveCard(id, addedCard(cardFor(id), draftCard(sources ?? { files: [], isGitRepo: true }), level));
   if (machine) await invokeOn(machine, "write_project_setting", { repo, field: "permissions", value: level }).catch(() => {});
 }
