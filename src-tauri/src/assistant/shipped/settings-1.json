@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(nebula orchestrator spawn:*)",
+      "Bash(nebula orchestrator list:*)",
+      "Bash(nebula orchestrator read:*)",
+      "Read(./context.md)"
+    ]
+  }
+}
