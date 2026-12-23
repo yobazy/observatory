@@ -171,6 +171,15 @@ function justChanged(asks: readonly Asked[], text: string): { a: Asked; n: numbe
   return a && n !== undefined && asked?.options.some((o) => o.letter === to) ? { a, n } : null;
 }
 
+/** The asks with one you made elsewhere (Quick entry), the box shut: an
+ *  answer you haven't seen stays as it is, where the box's own ask would
+ *  move it back, having shown it. */
+export function heard(asks: readonly Asked[], a: Asked): Asked[] {
+  const waits = (x: Asked) => !!x.answer && !x.seen && !x.past && x.at !== a.at;
+  const next = withAsk(asks, a);
+  return [...asks.flatMap((x) => (waits(x) ? [x] : next.filter((o) => o.at === x.at && o.at !== a.at))), a];
+}
+
 /** `asks` with a decision you answered here open again: the one you asked to
  *  change (`again`), or the newest card's that `text` ("1 B") gives anew. */
 export function reopened(asks: readonly Asked[], text: string, again: { at: number; n: number } | null): Asked[] {

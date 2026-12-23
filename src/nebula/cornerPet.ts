@@ -177,6 +177,9 @@ function inProject(text: string, projects: QuickTargets["projects"], lead = fals
   return null;
 }
 
+/** The project `text` opens with ("in storefront, fix the badge"), and what's asked there. */
+export const opensIn = (text: string, projects: QuickTargets["projects"]) => inProject(text.trim(), projects, true);
+
 /** Where `text` goes. A target picked by hand wins; else a command ⌘K would
  *  run, else a project it names, else a question to the assistant when one
  *  runs, else it's a new idea. `talking`: who you're talking with here, so
