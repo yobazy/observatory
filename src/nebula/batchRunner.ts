@@ -25,6 +25,8 @@ import { notify } from "./notify";
 import { play } from "./delight";
 import {
   allBatches,
+  dismissBatch,
+  undismissBatch,
   batchCounts,
   homeSignature,
   launchTask,
@@ -253,4 +255,16 @@ export function useBatchRunner() {
 /** Start launching right away, e.g. just after Dispatch was pressed. */
 export function kickBatches() {
   setTimeout(tick, 0);
+}
+
+/** Take batches off the board, their unstarted ideas back to start at once
+ *  rather than at the next sweep; and Undo. */
+export function takeOffBoard(ids: string[]) {
+  ids.forEach(dismissBatch);
+  kickBatches();
+}
+
+export function putBackOnBoard(ids: string[]) {
+  ids.forEach(undismissBatch);
+  kickBatches();
 }
