@@ -15,6 +15,8 @@ import { isPreview } from "./client";
 import { summarize, type Turn } from "./turnsummary";
 import type { Agent, AgentStatus } from "./types";
 import { noteTurnNumber } from "./turnCount";
+import { isAssistant } from "./assistant";
+import { answerIn, SAID_BY_MS } from "./answerBanner";
 
 let permitted: boolean | null = null;
 
@@ -68,6 +70,17 @@ export async function what(agent: Agent): Promise<string | null> {
   return Promise.race([read().catch(() => null), late]);
 }
 
+/** What it answered, in a line. Its last words can reach the log a little
+ *  after its turn shows finished, so it's read again until they have. */
+async function answered(agent: Agent): Promise<string | null> {
+  const { readLog } = await import("./leadCalls");
+  for (const until = Date.now() + SAID_BY_MS; ; await new Promise((r) => setTimeout(r, 1000))) {
+    const log = await Promise.race([readLog(agent).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
+    const said = answerIn(log);
+    if (said || Date.now() > until) return said;
+  }
+}
+
 export async function onStatusChanged(agent: Agent, from: AgentStatus) {
   updateBadge();
   if (agent.archived || isWatching(agent) || isQuietNow()) return;
@@ -84,6 +97,11 @@ export async function onStatusChanged(agent: Agent, from: AgentStatus) {
   else if (agent.status === "terminated") title = `${agent.name} stopped with an error`;
   if (!title || !(await canNotify())) return;
 
+  // The assistant's is its answer, not that it read a file to get there.
+  const answer = agent.status === "finished" && isAssistant(projectOfWorktree(getState(), agent.worktree_id) ?? undefined) ? await answered(agent) : null;
+  // You may have come back while it was read.
+  if (agent.status === "finished" && (document.hasFocus() || isWatching(agent) || isQuietNow())) return;
+  if (answer) return sendNotification({ title: `${agent.name} answered`, body: answer });
   const said = await what(agent);
   const place = where(agent);
   sendNotification({ title, body: said ? (place ? `${said}\n${place}` : said) : place });
