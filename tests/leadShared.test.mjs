@@ -163,3 +163,13 @@ test('a lead started where an app has looked before counts from then; one on its
   assert.equal(later.leads[0].at, NOW);
   assert.equal(noteLeads({ p: card(4) }, {}, NOW).leads[0].at, 0);
 });
+
+test("which telling of the desk's rules a lead has had is shared: the latest of two, and one that doesn't say had the first", () => {
+  const told = (rulesAt) => ({ ...EMPTY_SHARED, rules: ['L'], ...(rulesAt === undefined ? {} : { rulesAt }) });
+  assert.equal(merge(told(1), told(2), 0).rulesAt, 2);
+  assert.equal(merge(told(2), told(), 0).rulesAt, 2);
+  // A copy from before the tellings were counted says nothing of it, and stays that way.
+  assert.equal('rulesAt' in merge(told(), told(), 0), false);
+  assert.equal(parseShared({ rules: ['L'], rulesAt: 2 }).rulesAt, 2);
+  assert.equal('rulesAt' in parseShared({ rules: ['L'], rulesAt: 'x' }), false);
+});

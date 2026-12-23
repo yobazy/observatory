@@ -109,7 +109,7 @@ export function rulesOwed(leadId: string): string[] {
   if (!r.told) return [deskRulesLine()];
   return (r.rules ?? 1) < RULES_VERSION ? [RULES_NEWS] : [];
 }
-export const rulesTold = (leadId: string) => patch(leadId, { told: true, rules: RULES_VERSION });
+export const rulesTold = (leadId: string, version = RULES_VERSION) => patch(leadId, { told: true, rules: Math.min(version, RULES_VERSION) });
 
 /** This machine's name, for the log. */
 let here: () => string | undefined = () => undefined;
