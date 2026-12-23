@@ -252,7 +252,8 @@ export function Sidebar({
           // It leaves the page over the threads (appHooks.ts): a field being
           // typed in there saves first, as it does when you click away.
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-          setState({ selectedProject: p.id });
+          // Settings covers the list: the project you're already in leaves it too.
+          setState((s) => ({ selectedProject: p.id, ...(s.view === "settings" ? { view: "sessions" as const } : {}) }));
         }
       }
     };

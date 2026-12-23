@@ -3,7 +3,7 @@
 import { useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { chosenEditor, useEditors } from "./Editor";
-import { Group, Setting, Switch } from "./SettingsKit";
+import { Group, More, Setting, Switch } from "./SettingsKit";
 
 const PLACEMENTS = [
   { id: undefined, label: "Auto" },
@@ -29,7 +29,7 @@ export function Previews() {
             Open previews
           </span>
           <span className="setting-hint">
-            Auto opens desktop images beside the thread and other previews over it. A picture in a reply enlarges where it is.
+            Auto puts desktop images beside the thread, the rest over it. <More>A picture in a reply enlarges where it is.</More>
           </span>
         </div>
         <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="preview-place-label">
@@ -80,8 +80,8 @@ export function Previews() {
             Open dev servers here
           </label>
           <span className="setting-hint">
-            A dev server's address opens in the preview, with its errors a click from the agent. Off, it opens in
-            your browser.
+            A dev server&apos;s address opens in the preview. Off, it opens in your browser.{" "}
+            <More>In the preview, its errors are a click from the agent.</More>
           </span>
         </div>
         <Switch

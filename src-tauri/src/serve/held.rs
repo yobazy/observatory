@@ -258,13 +258,16 @@ impl Book {
     }
 
     /// As a restart finds it: what was being typed may or may not have gone.
-    fn restarted(&mut self) {
+    fn restarted(&mut self) -> bool {
+        let mut caught = false;
         for m in &mut self.messages {
             if m.state == State::Typing {
                 m.state = State::Failed;
                 m.error = Some("The machine restarted as it was typed, so it may be in its terminal's input. Check, then Retry or Edit.".into());
+                caught = true;
             }
         }
+        caught
     }
 
     /// Let go of what's done and old, and of messages whose files never came.
@@ -310,7 +313,10 @@ impl Held {
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default();
-        book.restarted();
+        // Written at once: auto-clean reads the file (`waiting_for`).
+        if book.restarted() {
+            let _ = write(&path, &book);
+        }
         Held {
             path,
             book: Mutex::new(book),
