@@ -75,7 +75,9 @@ export const times = (s: Stamps): Record<string, number> => Object.fromEntries(O
  *  telling which is newer, the one that lets it do less counts. */
 function reach(field: string, v: unknown): number | null {
   if (field === "lead.level") return levelOf({ level: v });
-  if (field === "leadDecides" || field === "reviewOn") return v ? 1 : 0;
+  if (field === "leadDecides") return v ? 1 : 0;
+  // Not limits: a check that some app of yours has on is on, and a reviewer you set is the one to run.
+  if (field === "reviewOn" || field === "reviewCommand") return v ? 0 : 1;
   if (["lead.maxTasks", "concurrency", "dailyBudget", "weeklyBudget", "taskBudget", "dispatchCap"].includes(field)) return typeof v === "number" && v > 0 ? v : Infinity;
   return null;
 }
@@ -174,10 +176,14 @@ export function limitsFrom(notes: readonly HandNote[], projectId: string): Proje
   return card as ProjectCard;
 }
 
-/** Your prefs, each as the app that changed it last has it. */
+/** Your prefs, each as the app that changed it last has it. Threads' care
+ *  levels are each app's own marks, so they're put together: a thread
+ *  marked in two has the level of the app that marked one last. */
 export function prefsFrom(notes: readonly HandNote[]): Partial<DesktopPrefs> {
   const said = notes.filter((n) => n.prefs).sort((a, b) => b.at - a.at);
-  return together(said.map((n): Said => ({ o: n.prefs as Record<string, unknown>, at: (k) => n.prefsAt?.[k] ?? -1 })));
+  const prefs: Partial<DesktopPrefs> = together(said.map((n): Said => ({ o: n.prefs as Record<string, unknown>, at: (k) => n.prefsAt?.[k] ?? -1 })));
+  const marks = said.filter((n) => n.prefs!.careLevels).sort((a, b) => (a.prefsAt?.careLevels ?? -1) - (b.prefsAt?.careLevels ?? -1) || a.at - b.at);
+  return marks.length ? { ...prefs, careLevels: Object.assign({}, ...marks.map((n) => n.prefs!.careLevels)) } : prefs;
 }
 
 /** How long words waiting in an app that's no longer heard from still hold its lead. */

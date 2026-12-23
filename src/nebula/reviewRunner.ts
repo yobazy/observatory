@@ -38,6 +38,7 @@ import {
   type ReviewRecord,
 } from "./review";
 import { claimReview, machineNow, onReviewFree, passReview, readShared, reviewState, runChecks, runReviewer, settleReview, shareReview, syncReviews, toldReview } from "./reviewBook";
+import { turnMs } from "./reviewShared";
 import { getState, projectOfWorktree, subscribe } from "./store";
 import type { Transcript } from "./transcript";
 import { loadTriage } from "./triage";
@@ -58,8 +59,12 @@ const SYNC_MS = 15_000;
 /** HEAD when each watched thread's turn started, so new commits count as
  *  changes, and when it started. Lost on quit. */
 const starts = new Map<string, { head: string | null; at: number }>();
-/** When each watched thread's last turn ended, as nebula timed it. */
+/** When each watched thread's last turn ended, and when this copy saw it
+ *  begin, by its machine's clock (ms). */
 const ends = new Map<string, number>();
+const ran = new Map<string, number>();
+/** Nebula's time for each thread's last end seen here. */
+const stamps = new Map<string, number>();
 const waiting = new Map<string, ReturnType<typeof setTimeout>>();
 let chain: Promise<unknown> = Promise.resolve();
 
@@ -136,11 +141,11 @@ async function review(agentId: string) {
   const rec = loadReviews()[a.id];
   const fresh = freshRound(rec, a.recent_prompts);
   const card = await checksFor(project.id, wt.path);
-  // Nor does a server type into a thread that words of yours wait for in an app.
-  const yours = hand?.holds(a.id);
-  if (!card || yours?.has("draft") || yours?.has("queued")) return;
+  if (!card) return;
   const { checks, off } = card;
-  const label = a.status === "needs_feedback" || s.limits[a.id] ? "decision" : loadTriage()[a.id]?.label;
+  const triaged = loadTriage()[a.id];
+  const waits = a.status === "needs_feedback" || !!s.limits[a.id];
+  const label = waits ? "decision" : triaged?.label;
   const start = starts.get(a.id);
   if (!promptedTurn(a.recent_prompts, start?.at)) return;
   const changed = hasChanges(g, start?.head);
@@ -150,8 +155,10 @@ async function review(agentId: string) {
   const turn = ends.get(a.id) ?? a.status_changed_at;
   if (!needsReview({ changed, label, checks, off, key, rec, fresh, lead, careful: carefulChecked(care, off) })) {
     // A turn that waits on you is nobody's to check: said for its machine's
-    // server, which has no triage to tell. Any other no is this copy's own.
-    if (!hand && changed && label === "decision") await passReview(a.id, turn);
+    // server, which has no triage to tell, when the label is this turn's.
+    // Any other no is this copy's own.
+    const thisTurn = waits || !!triaged?.key.startsWith(`${a.status}|${a.status_changed_at}|`);
+    if (!hand && changed && label === "decision" && thisTurn) await passReview(a.id, turn);
     return;
   }
   const claimed = await claimReview(a.id, turn);
@@ -233,11 +240,16 @@ function changed(agent: Agent, from: Agent["status"]) {
   if (agent.status === "running") {
     const g = getState().git[agent.worktree_id];
     starts.set(agent.id, { head: g && !("error" in g) ? g.head : null, at: Date.now() });
+    ran.set(agent.id, machineNow(agent.id));
     const t = waiting.get(agent.id);
     if (t) clearTimeout(t);
     waiting.delete(agent.id);
   } else if (from === "running") {
-    ends.set(agent.id, agent.status_changed_at);
+    // Nebula's time for the end. Where it missed an end, its time stays as
+    // it was for the turn before: then, when this copy saw the turn begin.
+    const at = turnMs(agent.status_changed_at);
+    ends.set(agent.id, stamps.get(agent.id) === at ? Math.max(at, ran.get(agent.id) ?? 0) : at);
+    stamps.set(agent.id, at);
     if (wanted(agent.id)) schedule(agent.id);
   }
 }

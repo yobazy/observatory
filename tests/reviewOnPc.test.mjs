@@ -189,13 +189,31 @@ test('a server that dies after finding a fail, and the checkout changes before a
   assert.deepEqual([pc.record().rec.fails, pc.record().unsent, pc.record().doing], [1, undefined, undefined]);
 });
 
-test('the server leaves a thread alone while words of yours wait for it in an app', async () => {
+test('the server still checks a thread a draft of yours waits for in an app, and types no follow-up into it', async () => {
   const { pc, serve, mac, hand } = await both();
   serve.holds = [{ agent: 'a1', why: 'draft' }];
   mac.dies();
+  pc.reply = FAIL;
   await ends(hand);
   await looks(hand);
-  assert.deepEqual([pc.checks, pc.reviews, pc.record()], [[], [], undefined]);
+  assert.deepEqual([pc.checks, pc.reviews, count(typed(hand), FIXING)], [['pc: npm test'], ['pc: the default'], 0]);
+  assert.match(pc.record().rec.error, /a message of yours waits for the thread/);
+});
+
+test("turns that end under one time from nebula (it missed an end) are each checked", async () => {
+  const { pc, mac, hand } = await both();
+  hand.dies();
+  const at = Date.now();
+  mac.put('a1', { status: 'finished', status_changed_at: at });
+  await looks(mac);
+  assert.deepEqual(pc.reviews, ['mac: the default']);
+  // The thread runs again and ends, and nebula's time for it hasn't moved.
+  mac.put('a1', { status: 'running', recent_prompts: [...fixer().a1.recent_prompts, { text: 'And round it', submitted_at: Date.now() }] });
+  await mac.later(2_000);
+  pc.state = 'h1|fix|02| M cart.ts';
+  mac.put('a1', { status: 'finished' });
+  await looks(mac);
+  assert.deepEqual(pc.reviews, ['mac: the default', 'mac: the default']);
 });
 
 test('with every app closed, the server checks by the card and the reviewer the app told it, and an app opened later shows the result', async () => {

@@ -543,7 +543,8 @@ its leads' projects.
   the thread. A turn that ended before a settled claim was taken is never checked again. The serve
   refuses `run_checks` and `review_task` for a copy that doesn't hold the claim, so an app from before
   this runs nothing there.
-- **By your settings.** An app says whether Check before done is on and which Review command you set;
+- **By your settings.** An app says whether Check before done is on and which Review command you set
+  (of several apps, the one that changed it last; before any did, on if one has it on);
   the project's checks, its switch and its care level come from its card. The serve by itself goes by
   what the apps last told it (and by its own machine's settings file for what no app has said, such
   as an app from before this), so it checks only in projects it has a card for: its leads', and one
@@ -557,8 +558,9 @@ its leads' projects.
 - **What the serve runs by itself** are the checks on the card as an app saved them. An app may have
   drafted those from the repo's `CLAUDE.md` or `package.json` when the project was added, so read a
   card's checks before leaving its project to a lead. The serve drafts none itself: nothing it reads
-  in a thread's checkout becomes a command, and a card without checks is left to an app. It types no
-  follow-up into a thread while a draft or a queued message of yours waits for it in an app.
+  in a thread's checkout becomes a command, and a card without checks is left to an app. It still
+  checks a thread that a draft or a queued message of yours waits for in an app, but types no
+  follow-up into it: the row says the failures couldn't be sent.
 - **One at a time in a checkout.** A machine runs one check or reviewer in a checkout at a time, for
   whichever threads and copies ask.
 - **What it found** is in the record, and every copy that can reach the machine shows it.
