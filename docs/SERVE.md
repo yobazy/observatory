@@ -344,7 +344,7 @@ and the commands answer "… is not available on the web."
 
 Not yet (later stories):
 
-- The app's brain (check-ins, auto close, leads, the triage and tagging passes, reviews, push after
+- The app's brain (check-ins, auto close, leads, the triage and tagging passes, push after
   a turn, dispatch's queue) doesn't run in the web app; the Mac app keeps running it against its
   own daemon. S43 moves it onto the hub.
 - Queues, tags, active marks, decisions and lead cards are kept per device. S42 moves them onto the
@@ -528,6 +528,26 @@ answering, waiting longer each time up to a limit.
   another machine wait for an app.
 
 A build without `npm run build` first has no rules in it, and says so.
+
+### The check before done, where the thread runs
+
+Check before done (docs/FEATURES.md) runs a thread's checks and its read-only reviewer on the machine
+the thread runs on, in its checkout there: an app asks that machine's serve (`review_state`,
+`run_checks`, `review_task`), and with every app closed the serve's own rules do it for the threads in
+its leads' projects.
+
+- **Once per finished turn.** Each thread has a record on its machine (`reviews-<daemon>/<thread>.json`).
+  A copy claims the thread there before it checks, and says every 15 s that it's still at it; a copy
+  quiet for a minute has stopped, and another that saw the turn end takes it. A turn that ended before
+  a settled claim was taken is never checked again. The serve refuses `run_checks` and `review_task`
+  for a copy that doesn't hold the claim, so an app from before this runs nothing there.
+- **By your settings.** An app says whether Check before done is on and which Review command you set;
+  the project's checks, its switch and its care level come from its card. The serve by itself goes by
+  what the apps last told it, so it checks only in projects it has a lead's card for, runs only the
+  checks saved on that card (none are drafted from the checkout's files), and starts nothing while
+  its switch in Settings › Machines is off. A turn that ended on a question is still checked by it:
+  only an app runs the triage pass that tells.
+- **What it found** is in the record, and every copy that can reach the machine shows it.
 
 ## The assistant (S97)
 

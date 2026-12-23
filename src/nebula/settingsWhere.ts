@@ -31,8 +31,6 @@ export const WHERE: Record<string, Where> = {
   // Kept by each machine, and done by its own app or server (health/store.rs).
   "idle-compaction": "own",
   "auto-continue": "own",
-  // The reviewer reads the checkout through a command other machines' servers don't answer (reviewRunner.ts).
-  "review-on": "here",
   // launchd's jobs on this machine.
   "automation-labels": "here",
   "projects-folder": "here",

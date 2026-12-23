@@ -14,7 +14,8 @@ process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 writeFileSync(
   join(dir, 'entry.ts'),
   [
-    ['review', 'saveReview'],
+    ['review', 'saveReview, loadReviews, useReviews'],
+    ['reviewRunner', 'useReviewRunner'],
     ['leadRunner', 'useLeadRunner, setLeadLevel, setLeadMaxTasks, answerLeadAsk, startProjectLead'],
     ['leadCalls', 'useLeadCallRunner, noteReply'],
     ['store', 'getState, setState'],
@@ -133,8 +134,10 @@ export const HEAD = 'a'.repeat(40);
  *  of the app that's open at the same time, whose lead and clock this one
  *  shares. `serve`, the lead's machine's server (`pcServe`): with it an app
  *  tells it of its leads and asks whether it acts; `hand` starts the server's
- *  own copy of the rules instead of an app. `dispatch` runs its Dispatch. */
-export async function start({ hand = false, dispatch = false, level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, leadId = 'L', beside = null, serve = beside?.serve ?? null } = {}) {
+ *  own copy of the rules instead of an app. `dispatch` runs its Dispatch.
+ *  `review` runs its check before done; `machine(cmd, args, app)` answers a
+ *  command first, unless it gives undefined. */
+export async function start({ hand = false, dispatch = false, review = false, machine = () => undefined, level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, leadId = 'L', beside = null, serve = beside?.serve ?? null } = {}) {
   const clock = beside?.clock ?? { ahead: 0 };
   if (!beside) waits = new Set();
   Date.now = () => realNow() + clock.ahead;
@@ -147,6 +150,8 @@ export async function start({ hand = false, dispatch = false, level = 4, storage
   const app = { storage, log, sent, gate: null, github, records, clock, serve, every: [], dead: false, away: null, onRecord: null };
   globalThis.leadAppInvoke = async (cmd, args) => {
     if (app.dead) return new Promise(() => {});
+    const own = machine(cmd, args, app);
+    if (own !== undefined) return own;
     // The lead's machine's disk (lead_record.rs).
     if (cmd === 'lead_record_read' || cmd === 'lead_record_write') {
       if (app.away) throw new Error(app.away);
@@ -195,6 +200,7 @@ export async function start({ hand = false, dispatch = false, level = 4, storage
     await m.tellHands();
   }
   if (dispatch) m.useBatchRunner();
+  if (review) m.useReviewRunner();
   m.useLeadCallRunner();
   m.useLeadRunner();
   await settled();
@@ -222,7 +228,7 @@ export async function start({ hand = false, dispatch = false, level = 4, storage
       }
       clock.ahead += Math.max(0, end - Date.now());
       // What it does every few seconds, where a test has a server or Dispatch.
-      if (!app.dead && (serve || dispatch)) for (const f of app.every) f();
+      if (!app.dead && (serve || dispatch || review)) for (const f of app.every) f();
       await settled();
       m.setState({});
       await settled();

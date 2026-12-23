@@ -4,10 +4,13 @@
 // reviewed. Off unless `reviewOn`, or the thread is Careful (its own level,
 // else its project's or the app's default), and
 // never for a Quick one (care.ts). Each review runs its card's checks in
-// the checkout and makes one reviewer call; one review at a time.
+// the checkout and makes one reviewer call; one review at a time. All of it
+// happens on the thread's machine, and the thread's record there
+// (reviewBook.ts) is claimed first, so of the copies that saw the turn end,
+// apps and that machine's server (src/headless/leads.ts), one checks it.
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { isPreview, readCardSources, reviewState, runChecks, runReviewer } from "./client";
+import { isPreview, readCardSources } from "./client";
 import { allBatches } from "./batch";
 import { allCards, cardFor, draftChecks } from "./cards";
 import { carefulChecked, reviewWanted } from "./care";
@@ -15,6 +18,7 @@ import { threadCare } from "./threadCare";
 import { leadIds } from "./lead";
 import { baseBranch, loadDiff } from "./diff";
 import { refreshGit } from "./git";
+import { handNow, looksAfter } from "./leadHandNow";
 import { enqueue } from "./queue";
 import {
   criteriaFor,
@@ -30,7 +34,9 @@ import {
   reviewPass,
   saveReview,
   setChecking,
+  type ReviewRecord,
 } from "./review";
+import { claimReview, onReviewFree, readShared, reviewState, runChecks, runReviewer, settleReview, shareReview, syncReviews } from "./reviewBook";
 import { getState, projectOfWorktree, subscribe } from "./store";
 import type { Transcript } from "./transcript";
 import { loadTriage } from "./triage";
@@ -40,10 +46,14 @@ import type { Agent } from "./types";
 /** After a turn ends, wait for the burst of status changes and the git
  *  poll before looking. */
 const SETTLE = 10_000;
+/** How often what the other copies found is taken in. */
+const SYNC_MS = 15_000;
 
 /** HEAD when each watched thread's turn started, so new commits count as
  *  changes, and when it started. Lost on quit. */
 const starts = new Map<string, { head: string | null; at: number }>();
+/** When each watched thread's last turn ended, as nebula timed it. */
+const ends = new Map<string, number>();
 const waiting = new Map<string, ReturnType<typeof setTimeout>>();
 let chain: Promise<unknown> = Promise.resolve();
 
@@ -70,6 +80,9 @@ async function firstPrompt(a: Agent): Promise<string> {
 async function checksFor(projectId: string, path: string): Promise<{ checks: string[]; off: boolean }> {
   const card = cardFor(projectId);
   if (card?.checks) return { checks: card.checks, off: card.reviewOff === true };
+  // A server by itself runs the checks you saved on the card, and no others:
+  // nothing it reads in a checkout becomes a command with nobody there.
+  if (handNow()) return { checks: [], off: card?.reviewOff === true };
   const sources = await readCardSources(path).catch(() => null);
   return { checks: sources ? draftChecks(sources.files) : [], off: card?.reviewOff === true };
 }
@@ -87,15 +100,20 @@ function wanted(agentId: string): boolean {
 }
 
 async function review(agentId: string) {
+  // A server's own copy goes by what the apps say now, and starts nothing
+  // while it's switched off or can't tell.
+  const hand = handNow();
+  if (hand && !(await hand.refresh().then(() => hand.on(), () => false))) return;
   let s = getState();
   const a0 = s.agents[agentId];
   // A project's lead, or the top lead, isn't reviewed: nothing is triaged or checked for it.
   if (!a0 || !wanted(a0.id) || leadIds(allCards(), getState().prefs.topLead).has(agentId)) return;
   const wt = s.worktrees[a0.worktree_id];
   const project = projectOfWorktree(s, a0.worktree_id);
-  if (!wt || !project) return;
-  // Triage first, so a turn that ended on a question isn't reviewed.
-  if (s.prefs.triageOn === true) await triageNow().catch(() => null);
+  // Nor in a project it wasn't told of.
+  if (!wt || !project || !looksAfter(project.id)) return;
+  // Triage first, so a turn that ended on a question isn't reviewed. Only an app can.
+  if (!hand && s.prefs.triageOn === true) await triageNow().catch(() => null);
   await refreshGit([wt.id]);
   s = getState();
   const a = s.agents[agentId];
@@ -103,8 +121,10 @@ async function review(agentId: string) {
   if (!a || a.archived || a.status === "running" || !g || "error" in g) return;
   // The content, not just the counts: a fix on the same line as the break
   // changes no count, and must still get its second review.
-  const content = await reviewState(wt.path).catch(() => null);
+  const content = await reviewState(wt.path, a.id).catch(() => null);
   if (content === null) return;
+  // What another copy made of its turns so far counts here too.
+  if (!(await readShared(a.id))) return;
   const key = reviewKey(g, content);
   const rec = loadReviews()[a.id];
   const fresh = freshRound(rec, a.recent_prompts);
@@ -117,7 +137,14 @@ async function review(agentId: string) {
   const care = threadCare(s, a.id);
   const careful = care.level === "careful";
   if (!needsReview({ changed, label, checks, off, key, rec, fresh, lead, careful: carefulChecked(care, off) })) return;
+  if (!(await claimReview(a.id, ends.get(a.id) ?? a.status_changed_at))) return;
   setChecking(a.id, true);
+  // What it finds is in the thread's record before anything is done about it.
+  let shared = Promise.resolve(true);
+  const save = (r: ReviewRecord) => {
+    saveReview(a.id, r);
+    shared = shared.then(() => shareReview(a.id, r));
+  };
   try {
     await reviewPass({
       on: true,
@@ -135,19 +162,25 @@ async function review(agentId: string) {
           truncated: diff?.truncated,
         };
       },
-      snapshot: () => reviewState(wt.path),
+      snapshot: () => reviewState(wt.path, a.id),
       runChecks: (c) => runChecks(wt.path, c, a.id, careful),
       runReviewer: (prompt) => runReviewer(wt.path, prompt, a.id, careful, () => previewReviewReply(prompt)),
       busy: () => getState().agents[a.id]?.status === "running",
-      send: (text) => enqueue(getState().agents[a.id] ?? a, text, { stay: true }),
-      save: (r) => saveReview(a.id, r),
+      send: async (text) => {
+        if (!(await shared)) throw new Error("another copy of Observatory took this thread's check over");
+        return enqueue(getState().agents[a.id] ?? a, text, { stay: true });
+      },
+      save,
     });
   } catch (e) {
-    saveReview(a.id, { state: "error", key, failures: [], error: errText(e), fails: failsSoFar(rec, fresh), at: Date.now() });
+    save({ state: "error", key, failures: [], error: errText(e), fails: failsSoFar(rec, fresh), at: Date.now() });
   } finally {
+    await shared;
+    await settleReview(a.id);
     setChecking(a.id, false);
-    const agents = getState().agents;
-    if (getState().loaded) pruneReviews((id) => !!agents[id]);
+    const { agents, hubs, loaded } = getState();
+    // Not while another machine's threads are still to come: theirs would go.
+    if (loaded && Object.values(hubs).every((h) => h.loaded)) pruneReviews((id) => !!agents[id]);
   }
 }
 
@@ -173,7 +206,10 @@ function changed(agent: Agent, from: Agent["status"]) {
     const t = waiting.get(agent.id);
     if (t) clearTimeout(t);
     waiting.delete(agent.id);
-  } else if (from === "running" && wanted(agent.id)) schedule(agent.id);
+  } else if (from === "running") {
+    ends.set(agent.id, agent.status_changed_at);
+    if (wanted(agent.id)) schedule(agent.id);
+  }
 }
 
 /** Mount once. Watches the store's statuses rather than the daemon's
@@ -199,8 +235,13 @@ export function useReviewRunner() {
     };
     const off = subscribe(check);
     check();
+    // A thread another copy had is looked at again once that copy is done, or gone.
+    onReviewFree((id) => void (chain = chain.then(() => review(id)).catch(() => null)));
+    const sync = setInterval(() => void syncReviews(), SYNC_MS);
+    void syncReviews();
     return () => {
       off();
+      clearInterval(sync);
       waiting.forEach((t) => clearTimeout(t));
       waiting.clear();
     };

@@ -53,7 +53,9 @@ const waiting = () => allBatches().flatMap((b) => b.tasks).filter((t) => t.state
 function apply() {
   const s = getState();
   if (!got || !s.loaded) return;
-  const prefs = { ...own, ...prefsFrom(got.notes) };
+  const told = prefsFrom(got.notes);
+  // A thread marked on this machine keeps its level beside those the apps marked.
+  const prefs = { ...own, ...told, ...(told.careLevels ? { careLevels: { ...own.careLevels, ...told.careLevels } } : {}) };
   if (JSON.stringify(prefs) !== JSON.stringify(s.prefs)) setState({ prefs });
   const leads = got.on ? leadsFrom(got.notes, s.agents) : {};
   const cards = Object.fromEntries(Object.entries(leads).flatMap(([id, l]) => (s.projects[id] && l.card.lead!.agentId !== prefs.topLead?.agentId ? [[id, atLevel(l.card, l.levelAt)]] : [])));

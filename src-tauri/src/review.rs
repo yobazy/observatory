@@ -7,6 +7,12 @@
 //! care.ts), or by its project's or the app's default, which the app
 //! resolves from the project cards this side can't read and passes as
 //! `careful`. A review is a model call and the checks can take minutes.
+//! Both are refused too unless the copy asking has claimed the thread in its
+//! record here (review_record.rs), so one finished turn is checked once,
+//! whichever of an app and this machine's server gets to it. A copy that
+//! isn't this machine's app (serve/review.rs: an app on another machine, or
+//! the server by itself) says for itself whether the check is on, and which
+//! reviewer to run: your settings are in your apps.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -33,6 +39,7 @@ const CHECK_OUTPUT: usize = 8000;
 /// More than any check's useful output; the rest is drained unread.
 const MAX_CHECK_READ: u64 = 4 * 1024 * 1024;
 const OFF: &str = "The check before done is off";
+const NOT_CLAIMED: &str = "Another copy of Observatory has this thread's check, or none took it";
 
 fn review_on(agent: Option<&str>, careful: bool) -> bool {
     careful || allowed(&crate::settings::read_desktop_prefs(), agent)
@@ -53,6 +60,18 @@ fn allowed(prefs: &Value, agent: Option<&str>) -> bool {
             == Some("careful")
     });
     on || careful
+}
+
+/// Whether a check or a reviewer may run for `agent` now: `on` as
+/// `review_on` reads it, and `claim` the copy that's checking it.
+fn may_run(agent: Option<&str>, on: bool, claim: Option<&str>) -> Result<(), String> {
+    if !review_on(agent, on) {
+        return Err(OFF.into());
+    }
+    if !crate::review_record::claimed(agent, claim) {
+        return Err(NOT_CLAIMED.into());
+    }
+    Ok(())
 }
 
 /// The reviewer command as words: Err unless reviews are turned on; Claude
@@ -197,10 +216,20 @@ pub async fn run_checks(
     checks: Vec<String>,
     agent: Option<String>,
     careful: Option<bool>,
+    claim: Option<String>,
 ) -> Result<Vec<CheckResult>, String> {
-    if !review_on(agent.as_deref(), careful == Some(true)) {
-        return Err(OFF.into());
-    }
+    checks_run(path, checks, agent, careful == Some(true), claim).await
+}
+
+/// `run_checks` for any copy: `on` is `careful`, or its word that the check is on.
+pub async fn checks_run(
+    path: PathBuf,
+    checks: Vec<String>,
+    agent: Option<String>,
+    on: bool,
+    claim: Option<String>,
+) -> Result<Vec<CheckResult>, String> {
+    may_run(agent.as_deref(), on, claim.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         checks
             .iter()
@@ -219,11 +248,29 @@ pub async fn review_task(
     prompt: String,
     agent: Option<String>,
     careful: Option<bool>,
+    claim: Option<String>,
 ) -> Result<String, String> {
-    let words = review_words(
-        review_on(agent.as_deref(), careful == Some(true)),
-        configured("reviewCommand").as_deref(),
-    )?;
+    task_run(path, prompt, agent, careful == Some(true), claim, None).await
+}
+
+/// `review_task` for any copy: `on` as for `checks_run`, and `command` the
+/// reviewer it has set, before this machine's own.
+pub async fn task_run(
+    path: PathBuf,
+    prompt: String,
+    agent: Option<String>,
+    on: bool,
+    claim: Option<String>,
+    command: Option<String>,
+) -> Result<String, String> {
+    let command = command
+        .map(|c| c.trim().to_string())
+        .filter(|c| !c.is_empty())
+        .or_else(|| configured("reviewCommand"));
+    let on = review_on(agent.as_deref(), on);
+    // Off, it says so whatever else is wrong.
+    let words = review_words(on, command.as_deref())?;
+    may_run(agent.as_deref(), on, claim.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         run(&words, prompt, &path, login_path(), REVIEW_TIMEOUT)
     })

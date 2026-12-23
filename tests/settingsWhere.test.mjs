@@ -10,9 +10,11 @@ test('with no other machine listed, no row says where it applies', () => {
 });
 
 test('a row that covers this machine alone says so, by the name Settings gives it', () => {
-  assert.equal(whereLabel('review-on', 'This Mac', ['pc']), 'This Mac only');
+  assert.equal(whereLabel('status-hooks', 'This Mac', ['pc']), 'This Mac only');
   assert.equal(whereLabel('cleanup', 'This Mac', ['pc']), 'This Mac only');
-  assert.equal(whereLabel('review-on', 'studio', ['pc', 'mini']), 'studio only');
+  assert.equal(whereLabel('status-hooks', 'studio', ['pc', 'mini']), 'studio only');
+  // The check before done runs where each thread does, by this app's switch.
+  assert.equal(whereLabel('review-on', 'This Mac', ['pc']), null);
 });
 
 test('a value each machine keeps for itself names the other machine, or says each when there are several', () => {

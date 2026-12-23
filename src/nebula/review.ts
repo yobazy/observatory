@@ -10,6 +10,8 @@
 // parser, the label rule and a pass given its effects; reviewRunner.ts wires
 // that to the app. Off unless `reviewOn`, since each review is a model call;
 // a thread's care level (care.ts) can turn it on or off for that thread.
+// The checks and the reviewer run on the thread's machine, once per turn
+// whichever copy of the app saw it end (reviewShared.ts, reviewBook.ts).
 // Value imports name their .ts files so the tests run under plain Node.
 //
 // Later stories read the results: `loadReviews()` / `useReviews()` give a

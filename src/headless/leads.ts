@@ -1,8 +1,9 @@
 // The lead rules without a window: the app's own runners, started by
 // `observatory serve` (lead_hand/host.rs) so what a project's lead asks for
 // is carried out with every app closed. Bundled into the binary by
-// scripts/build-leads.mjs. Only what a lead's work goes by runs here; the
-// rest of the app's brain (brain.ts) stays with the app.
+// scripts/build-leads.mjs. Only what a lead's work goes by runs here, and the
+// check before "done" for the threads in its leads' projects
+// (reviewRunner.ts); the rest of the app's brain (brain.ts) stays with the app.
 import { useBatchRunner } from "../nebula/batchRunner";
 import { start } from "../nebula/client";
 import { useCodexSessionWatch } from "../nebula/codexSessionWatch";
@@ -16,6 +17,7 @@ import { useLineageRunner } from "../nebula/lineageRunner";
 import { useProgramStatusWatch } from "../nebula/programStatusWatch";
 import { usePrPolling } from "../nebula/prs";
 import { useQueueRunner } from "../nebula/queue";
+import { useReviewRunner } from "../nebula/reviewRunner";
 import { useStallWatch } from "../nebula/stallWatch";
 import { useStatusHooks } from "../nebula/statusHooksRunner";
 import { getState } from "../nebula/store";
@@ -43,6 +45,7 @@ useLineageRunner();
 useLeadCallRunner();
 useLeadRunner();
 useBatchRunner();
+useReviewRunner();
 // In an app this comes with the triage pass.
 setInterval(() => {
   if (getState().loaded && getState().prefs.triageOn === true) void runStuckCheck(() => false).catch(() => {});
