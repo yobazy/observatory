@@ -9,9 +9,10 @@ use nebula_core::codec::{read_frame, write_frame};
 use nebula_core::{paths, ClientRequest, ServerEvent, SessionRef, PROTOCOL_VERSION};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, Webview};
 use tokio::net::UnixStream;
 use tokio::sync::{mpsc, Mutex};
 
@@ -54,6 +55,24 @@ impl DaemonState {
     }
 }
 
+/// Each window's own connection, by its label: the main window's, and one
+/// for every thread in a window of its own (thread_window.rs).
+#[derive(Default)]
+pub struct Links(std::sync::Mutex<HashMap<String, Arc<DaemonState>>>);
+
+impl Links {
+    fn of(&self, label: &str) -> Arc<DaemonState> {
+        let mut links = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        links.entry(label.to_string()).or_default().clone()
+    }
+
+    /// The connection of a window that's gone, to close.
+    pub fn take(&self, label: &str) -> Option<Arc<DaemonState>> {
+        let mut links = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        links.remove(label)
+    }
+}
+
 #[derive(Clone, Serialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
 enum LinkState {
@@ -77,11 +96,21 @@ struct PtyChunk {
 /// subscribing again on the same connection would send every delta twice.
 #[tauri::command]
 pub async fn connect(
-    app: AppHandle,
-    state: State<'_, DaemonState>,
+    webview: Webview,
+    links: State<'_, Links>,
     replace: Option<bool>,
 ) -> Result<u32, String> {
-    open(Arc::new(app), &state, replace.unwrap_or(false)).await
+    let app = webview.app_handle().clone();
+    let label = webview.label();
+    let sink: Arc<dyn Sink> = if crate::thread_window::is_one(label) {
+        Arc::new(crate::thread_window::WindowSink {
+            app,
+            label: label.to_string(),
+        })
+    } else {
+        Arc::new(app)
+    };
+    open(sink, &links.of(label), replace.unwrap_or(false)).await
 }
 
 /// What `connect` does, with the events going to `sink`.
@@ -222,8 +251,8 @@ async fn sender(state: &DaemonState) -> Result<mpsc::Sender<ClientRequest>, Stri
 /// Any `ClientRequest`, in serde's externally tagged JSON shape
 /// (`{"CreateAgent": {...}}`, `"Subscribe"`).
 #[tauri::command]
-pub async fn send(request: Value, state: State<'_, DaemonState>) -> Result<(), String> {
-    send_to(&state, request).await
+pub async fn send(webview: Webview, request: Value, links: State<'_, Links>) -> Result<(), String> {
+    send_to(&links.of(webview.label()), request).await
 }
 
 pub async fn send_to(state: &DaemonState, request: Value) -> Result<(), String> {
@@ -239,11 +268,12 @@ pub async fn send_to(state: &DaemonState, request: Value) -> Result<(), String> 
 /// Keystrokes for an attached session, as the text xterm.js produced.
 #[tauri::command]
 pub async fn send_input(
+    webview: Webview,
     session: SessionRef,
     data: String,
-    state: State<'_, DaemonState>,
+    links: State<'_, Links>,
 ) -> Result<(), String> {
-    input_to(&state, session, data).await
+    input_to(&links.of(webview.label()), session, data).await
 }
 
 pub async fn input_to(

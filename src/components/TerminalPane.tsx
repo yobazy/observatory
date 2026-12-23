@@ -25,6 +25,7 @@ import { openView, splitAt, useArrangement } from "../nebula/splitsStore";
 import { currentWell, onWellChange } from "../nebula/sky";
 import { DEFAULT_LOOK, lookOf, mixHex, paletteOf, type Shade } from "../nebula/palettes";
 import { ThreadBand } from "./ThreadBand";
+import { ThreadTabs } from "./ThreadTabs";
 import { QuickButton } from "./QuickMenu";
 import { ContinueStrip } from "./Continue";
 import { useIsPhone } from "../web/phone";
@@ -441,6 +442,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
 
   return (
     <section className="pane" aria-label="Terminal">
+      <ThreadTabs />
       <ThreadBand
         agent={agent}
         tab={tab}

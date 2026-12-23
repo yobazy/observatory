@@ -198,3 +198,9 @@
 ## Words kept for a terminal's question
 
 - Keep what you've half typed to a thread waiting at its terminal when its card goes or you look elsewhere, as reply cards do. #517 tried it and took it out after four reviews: a thread's status, its terminal's drawing and our reads of the screen come in any order, so words written for one question could answer the next with one Enter. It needs something that says which question is on the screen (an id from nebula with each stop and with the output it was drawn in), not times. The tries and the scripts that broke them are in #517's reviews.
+
+## Tabs and thread windows (S169, S170)
+
+- ⌘W closes the open tab when there's more than one: it's the Mac menu's Close Window today.
+- Thread windows come back after an update's relaunch, where they were.
+- Drag a tab along the strip to reorder it, or out of the window to open it in one of its own.

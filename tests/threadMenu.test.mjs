@@ -11,6 +11,7 @@ const base = {
   otherPins: false,
   checkout: { branch: 'cart-sync', main: false, machine: null, running: false, note: undefined, clean: false },
   web: false,
+  apart: { tab: false, window: false },
   hasIssue: false,
   priority: null,
   care: 'Default (Standard)',
@@ -216,4 +217,14 @@ test("a key held down, one with ⌘, ⌃ or ⌥, or one typed into something ins
   assert.equal(threadRowAct(press('f', { ctrlKey: true }), false), null);
   assert.equal(threadRowAct(press('p', { altKey: true }), false), null);
   assert.equal(threadRowAct(press('a', { target: {} }), false), null, "a rename box inside the row gets its own a's");
+});
+
+test('opening it apart comes first, where it can', () => {
+  assert.deepEqual(lines({ apart: { tab: true, window: true } }).slice(0, 4), [
+    'Open in new tab [⌥ click] <tab>',
+    'Open in new window <window>',
+    '---',
+    'Send a prompt… <prompt>',
+  ]);
+  assert.equal(lines({ apart: { tab: true, window: false } })[1], '---');
 });

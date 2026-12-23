@@ -141,7 +141,7 @@ function SaidRow({ agent, hit, inProject, onMenu }: { agent: Agent; hit: ConvoHi
   const project = inProject ? undefined : projectOfWorktree(state, agent.worktree_id);
   const { lead } = itemOf(state, agent);
   return (
-    <button className="side-row found-said" onClick={(e) => activeClick(e, agent) || openThread(agent, hit.matched, hit.at)} onContextMenu={(e) => onMenu(e, { Agent: agent })} onKeyDown={(e) => void threadRowKey(e, agent)}>
+    <button className="side-row found-said" data-agent={agent.id} onClick={(e) => activeClick(e, agent) || openThread(agent, hit.matched, hit.at)} onContextMenu={(e) => onMenu(e, { Agent: agent })} onKeyDown={(e) => void threadRowKey(e, agent)}>
       <span className="side-row-name">
         <StatusDot look={statusLook(agent, statusReason(agent))} /> {lead.name}
         {lead.id !== agent.id && <span className="found-review">, its review</span>}

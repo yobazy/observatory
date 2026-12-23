@@ -1,7 +1,10 @@
 // App-wide hooks App.tsx mounts once: what the main column shows, and
 // keeping the clock and the overlay views in step with the store.
 import { useEffect, useState } from "react";
+import { trackRecent } from "./nebula/recentThreads";
 import { getState, setState, subscribe } from "./nebula/store";
+import { useTabKeys } from "./nebula/threadTabsStore";
+import { useThreadWindows } from "./nebula/threadWindows";
 
 export type ColumnMode = "single" | "grid" | "map";
 
@@ -26,6 +29,14 @@ export function useColumnMode(): [ColumnMode, (v: ColumnMode | ((m: ColumnMode) 
     }
   }, [mode]);
   return [mode, setMode];
+}
+
+/** The threads you go between: the ones open before (⌘[), the tabs, and
+ *  those in windows of their own. */
+export function useOpenThreads() {
+  useEffect(trackRecent, []);
+  useTabKeys();
+  useThreadWindows();
 }
 
 /** Keeps `state.minute` current, for views that expire with the clock. */

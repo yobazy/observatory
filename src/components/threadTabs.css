@@ -1,0 +1,90 @@
+/* The open threads as tabs (ThreadTabs.tsx), over the thread's band. This row
+   clears what floats at the column's top left, so the band under it needn't. */
+.thread-tabs.top-band {
+  gap: 0;
+  padding: 0 10px 0 calc(10px + var(--reveal-pad, 0px));
+}
+.thread-tabs ~ * {
+  --reveal-pad: 0px;
+}
+.thread-tabs-row {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.thread-tab {
+  display: flex;
+  align-items: center;
+  flex: 0 1 220px;
+  min-width: 96px;
+  height: 26px;
+  border-radius: var(--r-md);
+  color: var(--muted);
+  transition:
+    background var(--t-micro) var(--ease-smooth),
+    color var(--t-micro) var(--ease-smooth);
+}
+.thread-tab:hover {
+  color: var(--text);
+}
+.thread-tab.is-on {
+  background: var(--raised);
+  color: var(--text);
+}
+.thread-tab-open {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 7px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 2px 0 9px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.thread-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-tab-x {
+  flex: none;
+  width: 22px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
+}
+.thread-tab.is-on .thread-tab-x,
+.thread-tab:hover .thread-tab-x,
+.thread-tab-x:focus-visible {
+  opacity: 0.6;
+}
+.thread-tab .thread-tab-x:hover {
+  opacity: 1;
+}
+
+/* A thread's own window (ThreadWindow.tsx): the thread column, and nothing else. */
+.app.is-thread-window {
+  --w-rail: 0px;
+  --w-sidebar: 0px;
+  --w-sessions: 0px;
+}
+.thread-window-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: var(--muted);
+}
