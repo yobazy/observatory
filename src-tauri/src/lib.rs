@@ -19,6 +19,7 @@ mod codex_models;
 mod control;
 mod convo_search;
 mod daemon;
+mod decisions_away;
 mod dock;
 mod drafting;
 mod editor;
@@ -285,6 +286,7 @@ pub fn run() {
             traffic::traffic_read,
             team::team_read,
             traffic::traffic_write,
+            decisions_away::decisions_put_away,
             lead_hand::lead_hand_state,
             lead_hand::lead_hand_set,
             lead_hand::lead_hand_note,

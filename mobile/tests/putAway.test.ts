@@ -63,4 +63,34 @@ describe("decisions put away on the phone", () => {
     await reloaded.load();
     expect([...reloaded.current]).toEqual(["pc/agent-1:4"]);
   });
+
+  it("what a machine hasn't been told waits, over a reload, until it takes it; everything from before machines kept them does", async () => {
+    const kv = storage({ [PUT_AWAY_KEY]: '["pc/agent-1:4","mac/agent-1:2"]' });
+    const away = new PutAway(kv);
+    await away.load();
+    expect(away.unsent("pc")).toEqual({ away: ["agent-1:4"], back: [] });
+    await away.took("pc", ["agent-1:4"], true);
+    await away.add(["pc/agent-3:9"]);
+    await away.remove(["pc/agent-1:4"]);
+    const reloaded = new PutAway(kv);
+    await reloaded.load();
+    expect(reloaded.unsent("pc")).toEqual({ away: ["agent-3:9"], back: ["agent-1:4"] });
+    expect(reloaded.unsent("mac")).toEqual({ away: ["agent-1:2"], back: [] });
+    // Put away and brought back while it was being told: it hears both.
+    await reloaded.remove(["pc/agent-3:9"]);
+    await reloaded.took("pc", ["agent-3:9"], true);
+    expect(reloaded.unsent("pc")).toEqual({ away: [], back: ["agent-3:9", "agent-1:4"] });
+  });
+
+  it("a machine's list takes the place of its own only, less what it hasn't been told", async () => {
+    const away = new PutAway(storage({ [PUT_AWAY_KEY]: '["pc/agent-1:4","mac/agent-1:2"]' }));
+    await away.load();
+    await away.took("pc", ["agent-1:4"], true);
+    await away.add(["pc/agent-3:9"]);
+    await away.heard("pc", ["agent-5:1", "agent-6:1"]);
+    expect([...away.current].sort()).toEqual(["mac/agent-1:2", "pc/agent-3:9", "pc/agent-5:1", "pc/agent-6:1"]);
+    await away.remove(["pc/agent-6:1"]);
+    await away.heard("pc", ["agent-5:1", "agent-6:1"]);
+    expect([...away.current].sort()).toEqual(["mac/agent-1:2", "pc/agent-3:9", "pc/agent-5:1"]);
+  });
 });

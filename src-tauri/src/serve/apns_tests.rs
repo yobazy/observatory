@@ -118,7 +118,7 @@ fn the_provider_token_is_kept_fifty_minutes_then_made_again() {
 #[test]
 fn a_waiting_note_carries_its_category_group_badge_and_link() {
     assert_eq!(
-        payload(&waiting_note(), "pc"),
+        payload(&waiting_note(), "pc", Some(2)),
         json!({
             "aps": {
                 "alert": { "title": "agent-1 is waiting on you", "body": "demo-api on fix-login" },
@@ -142,7 +142,7 @@ fn a_finished_note_has_no_category_and_a_test_no_thread() {
         open: None,
         ..waiting_note()
     };
-    let p = payload(&finished, "pc");
+    let p = payload(&finished, "pc", Some(1));
     assert_eq!(p["aps"].get("category"), None);
     assert_eq!(p["aps"]["thread-id"], "p1");
     let test = Note {
@@ -155,9 +155,9 @@ fn a_finished_note_has_no_category_and_a_test_no_thread() {
         open: None,
     };
     assert_eq!(
-        payload(&test, "pc"),
+        payload(&test, "pc", None),
         json!({
-            "aps": { "alert": { "title": "Observatory on pc" }, "sound": "default", "badge": 0, "thread-id": "observatory" },
+            "aps": { "alert": { "title": "Observatory on pc" }, "sound": "default", "thread-id": "observatory" },
             "machine": "pc",
         })
     );
@@ -248,7 +248,12 @@ fn a_push_goes_with_its_token_topic_and_payload() {
     let (a, _) = apns(&url);
     let device = "ab".repeat(32);
     assert_eq!(
-        a.send_one(&device, None, &waiting_note(), "pc", 1_000),
+        a.send_one(
+            &device,
+            None,
+            &Push::note(&waiting_note(), "pc", Some(2)),
+            1_000
+        ),
         Sent::Delivered
     );
     let (head, body) = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
@@ -263,7 +268,7 @@ fn a_push_goes_with_its_token_topic_and_payload() {
     assert!(lower.contains("apns-push-type: alert\r\n"));
     assert!(lower.contains("apns-collapse-id: a1\r\n"));
     let sent: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(sent, payload(&waiting_note(), "pc"));
+    assert_eq!(sent, payload(&waiting_note(), "pc", Some(2)));
 }
 
 #[tokio::test]
@@ -282,7 +287,12 @@ async fn a_token_apns_says_is_gone_is_dropped_from_its_device() {
     devices
         .set_apns(&phone.id, Some("ab".repeat(32)), None)
         .unwrap();
-    send_all(Arc::new(a), devices.clone(), waiting_note(), "pc".into()).await;
+    let to = Phones {
+        apns: Arc::new(a),
+        devices: devices.clone(),
+        icon: Arc::new(Icon::open(&dir)),
+    };
+    send_all(to, waiting_note(), "pc".into()).await;
     // One push: the device without a token gets none.
     rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
     assert!(rx
