@@ -5,16 +5,19 @@
 import { allCards, type CardLead } from "./cards";
 import { deliver, type LeadEvent, type LeadQueue } from "./lead";
 import { leadActs, tasksOf } from "./leadActions";
-import { claimEvents, holdLines, holdOnce, isMine, unclaimEvents, withHeldLines, yields } from "./leadBook";
+import { claimEvents, holdLines, holdOnce, isMine, machineNow, onRecord, recordOf, refreshRecord, unclaimEvents, withHeldLines, yields } from "./leadBook";
+import { digestText } from "./leadDigest";
 import { lineFor } from "./leadEventLine";
 import { reallyFinished } from "./leadFinishedRunner";
 import { handNow } from "./leadHandNow";
-import { LEASE_MS } from "./leadRecord";
+import { LEASE_MS, wakeDue } from "./leadRecord";
+import { lookAgain, settles, watchWake } from "./leadSettle";
 import { keepUntold, untoldFrom } from "./leadSnapshot";
 import { oncePerPr, wakes, type Minding } from "./leadWake";
 import { editQueued, enqueue } from "./queue";
 import { flash, getState, type State } from "./store";
-import { deliverLogged } from "./traffic";
+import { rulesOwed } from "./leadDeskStore";
+import { deliverLogged, writeTraffic } from "./traffic";
 import type { Agent } from "./types";
 
 /** How long after a nudge a lead still waits to hear from the thread. */
@@ -44,8 +47,10 @@ export function leadQueue(leadId: string, lead: Agent): LeadQueue {
       const q = getState().queue[leadId] ?? [];
       return q[q.length - 1] ?? null;
     },
-    enqueue: (text) => enqueue(getState().agents[leadId] ?? lead, text, { stay: true }),
-    edit: (id, text) => editQueued(leadId, id, text),
+    // Digested as they go (leadDigest.ts), with what already waits there:
+    // one line per thread, however many piled up while it was busy.
+    enqueue: (text) => enqueue(getState().agents[leadId] ?? lead, digestText(text), { stay: true }),
+    edit: (id, text) => editQueued(leadId, id, digestText(text)),
   };
 }
 
@@ -141,7 +146,7 @@ async function sendNow(leadId: string, all: LeadEvent[], elsewhere: boolean): Pr
   };
   const events = oncePerPr(await reallyFinished(all));
   const lines = await Promise.all(events.map((e) => lineFor(e).catch(() => null)));
-  const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i], now: wakes(e, minding), key: keyOf(e), ago: e.at === undefined ? Infinity : Date.now() - e.at }] : []));
+  const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i], now: wakes(e, minding), soft: settles(e.kind), key: keyOf(e), ago: e.at === undefined ? Infinity : Date.now() - e.at }] : []));
   const lead = getState().agents[leadId];
   // Stopped meanwhile: nothing goes.
   if (!lead || lead.archived) return false;
@@ -159,9 +164,15 @@ async function sendNow(leadId: string, all: LeadEvent[], elsewhere: boolean): Pr
   }
   const mine = items.filter((i) => fresh.has(i.key));
   // What the desk already shows waits for the next line it must act on (S150).
-  await holdLines(leadId, mine.filter((i) => !i.now).map((i) => i.line));
   const going = mine.filter((i) => i.now);
-  if (!going.length) return true;
+  // Only good news: it waits a moment for the rest of its burst (leadSettle.ts).
+  const waits = going.length > 0 && going.every((i) => i.soft);
+  // Held with a wake of their own, kept in the lead's record beside them.
+  await holdLines(leadId, mine.filter((i) => waits || !i.now).map((i) => i.line), waits ? going.map((i) => i.line) : []);
+  // Good news goes at the end of its wait, or sooner with something else, from
+  // whichever copy has the lead then: it's in the traffic log (S39) from here, once.
+  if (waits) await Promise.all(going.map((i) => writeTraffic({ from: i.from, to: leadId, kind: "update", text: i.line })));
+  if (!going.length || waits) return true;
   try {
     return await withHeldLines(leadId, async (first) => {
       if (!running(leadId)) return false;
@@ -178,6 +189,39 @@ async function sendNow(leadId: string, all: LeadEvent[], elsewhere: boolean): Pr
 }
 
 const running = (leadId: string) => getState().agents[leadId]?.archived === false;
+
+/** Wake a lead with what's held for it, the wait of the good news among it
+ *  being over (leadSettle.ts), unless it has gone since with something else
+ *  it was sent. Only from the copy that holds the lead, by the record as it
+ *  is now; one that can't go yet is looked at again. */
+function wakeForHeld(leadId: string) {
+  // Stopped for good: what's held goes to the lead it's restarted as (leadBook.ts move()).
+  const gone = () => getState().loaded && getState().agents[leadId]?.archived !== false;
+  void inTurn(leadId, async () => {
+    const lead = getState().agents[leadId];
+    if (!getState().loaded || !lead || lead.archived || !isMine(leadId)) return;
+    // Out of reach: not a failure to flash, it's tried again.
+    if (!(await refreshRecord(leadId))) return;
+    if (!isMine(leadId) || !wakeDue(recordOf(leadId), machineNow(leadId))) return;
+    // The desk's rules it's owed go along, and are no reason to wake it alone.
+    const owed = rulesOwed(leadId).length;
+    await withHeldLines(leadId, async (first) => {
+      if (!running(leadId) || first.length <= owed) return false;
+      await deliver(first, leadQueue(leadId, lead));
+      return true;
+    });
+  }).then(() => gone() || lookAgain(leadId, recordOf(leadId), machineNow(leadId), wakeForHeld));
+}
+let wakesWatched = false;
+/** Start waking leads for what's held once its wait is over: each time a
+ *  lead's record is read, here or for anything else. Part of the lead runner
+ *  (leadRunner.ts), so a serve's copy of the rules (src/headless/leads.ts)
+ *  does it as an app does. */
+export function watchHeldWakes() {
+  if (wakesWatched) return;
+  wakesWatched = true;
+  onRecord((leadId, record) => watchWake(leadId, record, machineNow(leadId), wakeForHeld));
+}
 
 /** Send lines to a lead, batched with its other [observatory] lines and,
  *  for a project's lead, whatever was held for its next wake (S150). True

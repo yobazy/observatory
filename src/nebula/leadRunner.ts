@@ -66,7 +66,7 @@ import { watchLeadCalls } from "./leadCalls";
 import { act, actLeft, claimNames, mayStill, refuseOvertaken, tellCutShort, wordsQueued } from "./leadActRunner";
 import { answerShared, claimTurn, endTurn, handOverHeld, isMine, keepLead, noteStarted, recordOf, stillMine, yields } from "./leadBook";
 import type { LeadRecord } from "./leadRecord";
-import { appsOwn, inTurn, leadQueue, markOf, missedEvents, missEvents, newsFor, newsLeft, othersTold, projectLead, send, tell, tellNews } from "./leadTell";
+import { appsOwn, inTurn, leadQueue, markOf, missedEvents, missEvents, newsFor, newsLeft, othersTold, projectLead, send, tell, tellNews, watchHeldWakes } from "./leadTell";
 import { mergeAsked } from "./leadMergeRunner";
 import { OVERTAKEN, turnOf, type ToAct } from "./leadTurns";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
@@ -479,6 +479,8 @@ export function useLeadRunner() {
     let before: Snapshot | null = kept?.threads ?? null;
     let since = kept?.at;
     newsLeft();
+    // Good news that waited out its two minutes wakes the lead (leadSettle.ts).
+    watchHeldWakes();
     let seen: { agents: State["agents"]; prs: State["prs"]; stuck: StuckEntries; reviews: ReviewRecords; verdicts: number } | null = null;
     // Bumped when a verdict is read, which the store doesn't signal.
     let verdicts = 0;

@@ -34,8 +34,9 @@ import {
   type LeadTask,
   type Report,
 } from "./leadActions";
-import { clearClaim, endedHere, holdLines, noteEnded, shareAsks, stillMine, isMine } from "./leadBook";
-import { noteDid } from "./leadDeskStore";
+import { clearClaim, endedHere, holdLines, isMine, noteEnded, recordOf, shareAsks, stillMine } from "./leadBook";
+import { deskRecord, noteDid } from "./leadDeskStore";
+import { namedIn } from "./leadQuiet";
 import type { Doing } from "./leadRecord";
 import { levelOf } from "./leadLevel";
 import { askableForLead, mergeForLead } from "./leadMergeRunner";
@@ -59,7 +60,10 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function tellReports(leadId: string, reports: Report[], quiet = false) {
   const lines = reports.map(reportLine);
   noteDid(leadId, lines);
-  if (!quiet && reports.some(reportWakes)) return tell(leadId, lines);
+  // Gone, not mistyped: a thread or a branch its own lines name, or a task it started.
+  const named = namedIn([...deskRecord(leadId).did.map((d) => d.line), ...(recordOf(leadId)?.held ?? [])]);
+  const knew = { thread: (id: string) => named.threads.has(id) || leadActs().tasks.some((t) => t.leadId === leadId && t.agentId === id), branch: (b: string) => named.branches.has(b) };
+  if (!quiet && reports.some((r) => reportWakes(r, knew))) return tell(leadId, lines);
   return holdLines(leadId, lines);
 }
 
