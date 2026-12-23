@@ -30,11 +30,12 @@ import { isPreview, readSettings } from "./client";
 import { takenBranches } from "./fanout";
 import { sidebarList } from "./hiddenProjects";
 import { withAskLine } from "./leadAsk";
-import { openLeadChat } from "./leadCalls";
+import { openLeadChat, readLog } from "./leadCalls";
 import { sayToLead } from "./leadDeskActions";
 import { askLineNow } from "./leadRunner";
 import { machineList } from "./machines";
 import { trackStart } from "./metricsDesktop";
+import { petListens, tellPet } from "./petHeard";
 import { enqueue } from "./queue";
 import { defaultMachine, rememberMachine, runOnChoices } from "./runOn";
 import { workBase } from "./startFrom";
@@ -208,6 +209,18 @@ async function quickDo<C>(send: QuickSend, sent: Action, app: QuickApp<C>): Prom
   return { id: send.id, ok: r.ok, note: quickNote(action, { ok: r.ok, note: r.note ?? heard.last }, world) };
 }
 
+/** Have the pet bring back the answer to what the box sent `agent`, once it's
+ *  gone. Its place in the log is read before it goes, for a quick answer; a
+ *  slow read isn't waited on, and it's found by its time then. The pet's own
+ *  sends (no id) it keeps itself. */
+async function asking(send: QuickSend, agent: Agent): Promise<() => void> {
+  if (!send.id || !petListens()) return () => {};
+  const at = Date.now();
+  const log = await Promise.race([readLog(agent).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
+  const asked = { agentId: agent.id, machine: getState().machineOf[agent.id] ?? null, text: send.text.trim(), at, after: log?.entries[log.entries.length - 1]?.n ?? -1 };
+  return () => tellPet(asked);
+}
+
 /** Do what the box sent, and say how it went. */
 export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<QuickResult> {
   if (send.palette) {
@@ -229,7 +242,9 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
     if (route.to === "lead") {
       const lead = topLeadAgent();
       if (!lead) throw new Error("The top lead isn't running.");
+      const heard = await asking(send, lead);
       const how = await sayToLead(lead, send.text);
+      heard();
       if (send.open) {
         openAssistant(lead.id);
         showMain();
@@ -239,14 +254,16 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
     if (route.to === "assistant") {
       const to = assistantAgent();
       if (!to) throw new Error("The assistant stopped. Send it again to start a task instead.");
+      const heard = await asking(send, to.agent);
       const how = await enqueue(to.agent, send.text, { stay: true });
+      heard();
       if (send.open) {
         openAssistant(to.agent.id);
         void invoke("show_main_window").catch(() => {});
       }
       return { id: send.id, ok: true, note: how === "queued" ? waitsFor(to.name, to.agent) : `Sent to ${to.name}.` };
     }
-    const started = await startIn(route.id, send.text);
+    const started = await startIn(route.id, route.text ?? send.text);
     try {
       localStorage.setItem(LAST_KEY, route.id);
     } catch {

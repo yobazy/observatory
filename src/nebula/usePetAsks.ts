@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { withoutActions } from "./leadActions";
 import { latestReply, readLog, useReplyChanges } from "./leadCalls";
 import { answerTo, keepAsks, loadAsks, settle, tuck, withAsk, type Asked } from "./petAsks";
+import { petHears } from "./petHeard";
 import { useAppState } from "./store";
 
 export function usePetAsks(onAnswer: (asked: Asked) => void) {
@@ -52,9 +53,11 @@ export function usePetAsks(onAnswer: (asked: Asked) => void) {
   // An answer given in the chat counts here too.
   const calls = useReplyChanges();
   const now = useMemo(() => settle(asks, latestReply), [asks, calls]);
+  const ask = useCallback((a: Asked, on?: { asked: Asked; picks: string }) => setAsks((list) => withAsk(settle(list, latestReply), a, on)), []);
+  useEffect(() => petHears(ask), [ask]);
   return {
     asks: now,
-    ask: useCallback((a: Asked, on?: { asked: Asked; picks: string }) => setAsks((list) => withAsk(settle(list, latestReply), a, on)), []),
+    ask,
     drop: useCallback((at: number) => setAsks((list) => list.filter((a) => a.at !== at)), []),
     seeAll: useCallback(() => setAsks((list) => (list.some((a) => a.answer && !a.seen) ? list.map((a) => (a.answer ? { ...a, seen: true } : a)) : list)), []),
   };
