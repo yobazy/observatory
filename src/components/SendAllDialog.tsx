@@ -1,0 +1,75 @@
+// What Send all is about to say, thread by thread, before it goes: most of
+// the cards aren't on screen, and an answer sent can't be taken back.
+import { useEffect, useRef, useState } from "react";
+import { Scrim } from "./Scrim";
+import { useEscape } from "./Dialogs";
+import type { SaidLine } from "../nebula/bulkAnswers";
+import "./sendAll.css";
+
+export interface AboutToGo {
+  key: string;
+  name: string;
+  project: string;
+  lines: SaidLine[];
+  /** It changed, or its thread went on, while you read this. */
+  gone: boolean;
+}
+
+export function SendAllDialog({ rows, onSend, onClose }: { rows: AboutToGo[]; onSend: (keys: string[]) => void; onClose: () => void }) {
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  const send = useRef<HTMLButtonElement>(null);
+  useEscape(onClose, false);
+  useEffect(() => send.current?.focus(), []);
+  const going = rows.filter((r) => !r.gone && !left.has(r.key)).map((r) => r.key);
+  const toggle = (k: string) =>
+    setLeft((s) => {
+      const next = new Set(s);
+      if (!next.delete(k)) next.add(k);
+      return next;
+    });
+  return (
+    <Scrim returnFocus onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        className="dialog send-all"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="send-all-title"
+        // The ⇧↵ that opened this, still held down, mustn't press Send too.
+        onKeyDown={(e) => e.key === "Enter" && e.repeat && e.preventDefault()}
+      >
+        <h2 id="send-all-title">{rows.length === 1 ? "Send this answer?" : `Send these ${rows.length} answers?`}</h2>
+        <ul className="send-all-list" tabIndex={-1}>
+          {rows.map((r) => (
+            <li key={r.key}>
+              <label className={`send-all-row${r.gone || left.has(r.key) ? " is-out" : ""}`}>
+                <input type="checkbox" checked={!r.gone && !left.has(r.key)} disabled={r.gone} onChange={() => toggle(r.key)} />
+                <span className="send-all-text">
+                  <span className="send-all-top">
+                    <b>{r.name}</b>
+                    {r.project && <span>{r.project}</span>}
+                    {r.gone && <span className="send-all-gone">changed just now, stays here</span>}
+                  </span>
+                  {r.lines.map((l, i) => (
+                    <span key={i} className="send-all-line">
+                      {l.asked && <span className="send-all-asked">{l.asked} </span>}
+                      <span className="send-all-said">→ {l.said}</span>
+                    </span>
+                  ))}
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        <footer className="dialog-foot">
+          <span className="hint">Untick one to leave it here</span>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button ref={send} type="button" className="btn btn-primary" disabled={!going.length} onClick={() => onSend(going)}>
+            {going.length === 1 ? "Send 1 answer" : `Send ${going.length} answers`}
+          </button>
+        </footer>
+      </div>
+    </Scrim>
+  );
+}
