@@ -6,7 +6,7 @@
 import { Terminal } from "@xterm/xterm";
 import { promptAnswered, sendInput, tailOutput } from "./client";
 import type { Agent, SessionRef } from "./types";
-import { findQuestion, type Choice, type Question } from "./question";
+import { findQuestion, stillThere, type Choice, type Question } from "./question";
 import { replayScreen } from "./replay";
 
 export { findQuestion, lastRows, looksLikePicker, type Choice, type Question } from "./question";
@@ -48,11 +48,9 @@ export async function readScreen(
  *  may have moved on (or you answered in the terminal) since it was read. */
 export async function answer(agent: Agent, q: Question, choice: Choice, opts: { unwrap?: boolean } = {}): Promise<void> {
   const lines = await readScreen(agent, undefined, opts);
-  const now = lines && findQuestion(lines);
   // The fresh copy, since a row choice's arrow keys count from wherever the
   // mark is now.
-  const same =
-    now && now.prompt === q.prompt && now.about === q.about && now.choices.find((c) => c.key === choice.key && c.label === choice.label);
+  const same = stillThere(lines && findQuestion(lines), q, choice);
   if (!same) throw new Error(`${agent.name} isn't asking that any more`);
   await sendChoice({ Agent: agent.id }, same);
   if (!same.stays) promptAnswered(agent);
