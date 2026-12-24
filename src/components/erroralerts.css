@@ -37,3 +37,7 @@
 .home-in > .error-alerts:not(.is-empty) {
   margin-top: 18px;
 }
+/* None: no gap for them either. */
+.usage-body > .error-alerts.is-empty {
+  margin-bottom: -16px;
+}
