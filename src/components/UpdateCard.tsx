@@ -5,6 +5,7 @@
 // Inc.): src/renderer/src/components/maintenance/update-card/.
 import { useState } from "react";
 import { dismissUpdate, downloadUpdate, restartToUpdate, useUpdateOffer } from "../nebula/updates";
+import { UpdateBar } from "./UpdateBar";
 import "./updateCard.css";
 
 export function UpdateCard() {
@@ -44,9 +45,7 @@ export function UpdateCard() {
     return (
       <aside className="update-card" aria-label="Downloading update" role="status">
         <p className="update-card-title">Downloading {update.version}</p>
-        <div className="update-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined} aria-label="Download progress">
-          <span className={pct == null ? "update-progress-fill is-unknown" : "update-progress-fill"} style={pct == null ? undefined : { transform: `scaleX(${pct / 100})` }} />
-        </div>
+        <UpdateBar percent={pct} label="Download progress" />
         <p className="update-card-line is-faint">{pct == null ? "Downloading…" : `Downloading… ${pct}%`}</p>
         {notes}
       </aside>

@@ -22,7 +22,8 @@ Codex, Pi and OpenCode you have installed (only those) with their newest release
 is behind, a small card above the status bar says so ("Claude Code 2.1.341 is out (you have
 2.1.340)") with **Update**, which runs the command that matches how it was installed: `npm install
 -g`, pnpm, bun, `brew upgrade`, or the CLI's own (`claude update`, `codex update`, `opencode
-upgrade`). The card follows its output while it runs. Running threads keep the version they
+upgrade`). The card follows its output while it runs, under a progress bar that fills when the
+command prints a percentage and sweeps when it doesn't. Running threads keep the version they
 started with; new threads use the new one. If it fails, a red **Update failed** chip opens the
 command and what it printed, with **Try again**. Where the app can't run the update itself (Pi
 installed some other way, a Codex too old for `codex update`), the card shows the command to copy.
