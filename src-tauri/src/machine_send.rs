@@ -103,13 +103,8 @@ mod tests {
     /// from the app's page, and answers with what it was sent.
     async fn there() -> String {
         let app = axum::Router::new().fallback(|req: Request| async move {
-            let head = |n: &str| {
-                req.headers()
-                    .get(n)
-                    .and_then(|v| v.to_str().ok())
-                    .unwrap_or("")
-                    .to_string()
-            };
+            let headers = req.headers().clone();
+            let head = |n| headers.get(n).map_or("", |v| v.to_str().unwrap());
             let (auth, origin) = (head("authorization"), head("origin"));
             if !auth.is_empty() && auth != "Bearer good" {
                 return (StatusCode::UNAUTHORIZED, "not paired").into_response();
