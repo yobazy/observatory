@@ -10,7 +10,7 @@ use super::word::Word;
 const NEEDS: &str = "needs something from you";
 const CHOOSE: &str = "asked you to choose";
 
-fn words(s: &str) -> Vec<String> {
+pub(super) fn words(s: &str) -> Vec<String> {
     s.to_lowercase()
         .replace('’', "'")
         .split(|c: char| !(c.is_alphanumeric() || c == '#' || c == '\''))
@@ -125,6 +125,18 @@ fn posted(s: &str) -> bool {
     )
 }
 
+/// "Also run the migration", "2) Restart it", "Don't archive this".
+fn an_order(s: &str) -> bool {
+    let w = words(s);
+    let w: Vec<&str> = w.iter().map(String::as_str).collect();
+    let number = |w: &str| w.chars().all(|c| c.is_ascii_digit());
+    let Some(at) = w.iter().position(|w| !BEFORE_IT.contains(w) && !number(w)) else {
+        return false;
+    };
+    let of_it = w.get(at + 1).is_some_and(|w| OF_IT.contains(w));
+    DO_THIS.contains(&w[at]) || OR_A_THING.contains(&w[at]) && of_it
+}
+
 /// Whether a reply that doesn't say it's done with may be asking something
 /// all the same: a word of `MAY_ASK`, a sentence that tells you to do
 /// something, a question mark of another script, a language those words
@@ -148,16 +160,11 @@ fn may_ask(reply: &str, merged: &[u64], in_main: &[u64]) -> bool {
         let told = lower
             .split([':', ';', ',', '—', '–', '(', '|'])
             .flat_map(|p| p.split(" - "))
-            .any(|p| {
-                let w = words(p);
-                let w = w
-                    .iter()
-                    .find(|w| !["and", "then", "now", "next"].contains(&w.as_str()));
-                w.is_some_and(|w| DO_THIS.contains(&w.as_str())) && !posted(p)
-            });
+            .any(|p| an_order(p) && !posted(p));
+        let row = format!(" {} ", w.join(" "));
         let said = told
             || w.iter().any(|w| MAY_ASK.contains(&w.as_str()))
-            || MAY_ASK_IN.iter().any(|a| lower.contains(a));
+            || MAY_ASK_IN.iter().any(|a| row.contains(&format!(" {a} ")));
         said && !only_merge(&line, merged) && !merged_since(&line, in_main)
     };
     // A sentence each: one that only waits for a merge may follow another.

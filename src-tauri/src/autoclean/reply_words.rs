@@ -80,12 +80,19 @@ pub(super) const MAY_ASK: &[&str] = &[
     "manual",
     "manually",
     "someone",
-    "go-ahead",
-    "sign-in",
-    "sign-off",
+    "somebody",
+    "owner",
+    "question",
+    "questions",
+    "must",
+    "signoff",
+    "i'll",
+    "i'd",
+    "we'll",
     "credentials",
     "login",
 ];
+/// Words in a row, as `words` splits them: "go ahead" is "go-ahead" too.
 pub(super) const MAY_ASK_IN: &[&str] = &[
     "i need",
     "i still need",
@@ -111,12 +118,35 @@ pub(super) const MAY_ASK_IN: &[&str] = &[
     "sign in",
     "log in",
     "go or no",
-    "still needs a ",
+    "still needs a",
     "left to do",
     "step left",
     "steps left",
     "keep this open",
     "keep this thread",
+    "go ahead",
+    "sign off",
+    "i will",
+    "i can",
+    "i could",
+    "we can",
+    "we could",
+    "once approved",
+    "if approved",
+    "when approved",
+    "until approved",
+    "unless approved",
+    "be approved",
+    "not approved",
+    "needs to",
+    "need to",
+    "has to",
+    "have to",
+    "ready to",
+    "ready for",
+    "next step",
+    "next steps",
+    "to do",
 ];
 
 /// All the words of a sentence that only says nothing is wanted of you.
@@ -272,16 +302,57 @@ pub(super) const NOT_NAMES: &[&str] = &[
 /// Words a sentence that tells you to do something begins with. What Codex did
 /// it says in the past: "Merged", "Checked".
 pub(super) const DO_THIS: &[&str] = &[
-    "add", "allow", "answer", "ask", "call", "check", "choose", "click", "close", "confirm",
-    "connect", "copy", "create", "decide", "delete", "deploy", "enable", "enter", "give", "go",
-    "grant", "install", "log", "merge", "open", "paste", "pick", "press", "provide", "publish",
-    "push", "reply", "restart", "review", "run", "say", "select", "send", "set", "share", "sign",
-    "start", "tap", "tell", "test", "try", "turn", "type", "update", "upload", "use", "wait",
-    "write",
+    "add", "allow", "answer", "archive", "ask", "avoid", "be", "bring", "call", "check", "choose",
+    "clear", "click", "close", "confirm", "connect", "consider", "contact", "copy", "create",
+    "decide", "delete", "deploy", "do", "don't", "download", "edit", "email", "enable", "ensure",
+    "enter", "find", "follow", "get", "give", "go", "grant", "increase", "install", "keep", "kill",
+    "leave", "let", "log", "make", "merge", "move", "never", "notify", "open", "paste", "pick",
+    "ping", "press", "provide", "publish", "pull", "push", "put", "read", "rebuild", "redeploy",
+    "refresh", "relaunch", "reload", "remember", "remove", "rename", "replace", "reply", "rerun",
+    "reset", "restart", "review", "run", "say", "see", "select", "send", "set", "share", "sign",
+    "start", "stop", "submit", "switch", "take", "tap", "tell", "test", "try", "turn", "type",
+    "update", "upload", "use", "verify", "visit", "wait", "write",
 ];
 
 /// Any reply in English has one of these.
 pub(super) const ENGLISH: &[&str] = &[
     "a", "all", "and", "are", "by", "for", "is", "it", "merged", "no", "nothing", "of", "passed",
     "the", "this", "to", "with",
+];
+
+/// What an order may begin with before its verb.
+pub(super) const BEFORE_IT: &[&str] = &[
+    "afterwards",
+    "also",
+    "and",
+    "but",
+    "finally",
+    "first",
+    "instead",
+    "just",
+    "last",
+    "lastly",
+    "later",
+    "next",
+    "now",
+    "only",
+    "please",
+    "re",
+    "second",
+    "simply",
+    "so",
+    "still",
+    "then",
+    "third",
+];
+
+/// Verbs that are as often the thing itself ("Build passed", "Commit 59464"):
+/// an order only with one of `OF_IT` after them.
+pub(super) const OR_A_THING: &[&str] = &[
+    "build", "change", "commit", "debug", "export", "finish", "fix", "hold", "look", "message",
+    "note", "schedule", "watch",
+];
+pub(super) const OF_IT: &[&str] = &[
+    "a", "again", "all", "an", "any", "at", "both", "each", "every", "it", "that", "the", "them",
+    "these", "this", "those",
 ];

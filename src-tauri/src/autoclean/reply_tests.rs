@@ -306,6 +306,7 @@ fn codex_needs_no_verdict_and_stays_when_it_may_be_asking() {
         "Neither hold was user-requested. #536 is ready for you to merge once CI finishes.",
         "The PR remains open for you to merge.",
         "Merged and tidy.",
+        "Build, formatting and Clippy passed. Commit `5946422`. No edits, pushes, or merge.",
         "**PASS** — [Review posted on GitHub](https://github.com/a/b/pull/530) for `4e4da180`.",
     ] {
         assert_eq!(asks(done), None, "{done}");
@@ -331,6 +332,24 @@ fn codex_needs_no_verdict_and_stays_when_it_may_be_asking() {
         "I couldn't sign in, so I can't continue.",
         "Reply go to publish.",
         "All built. Review posted drafts.",
+        "The deploy needs a go-ahead.",
+        "Ready to publish. Needs a go-ahead first.",
+        "The release needs sign-off before publishing.",
+        "This still needs the owner's sign-off.",
+        "Publishing needs sign-in on the Mac.",
+        "Also run `scripts/release.sh publish` on the Mac.",
+        "All checks passed. Just restart pc's server to pick it up.",
+        "1) Run the migration on the Mac",
+        "Once approved, I'll deploy it.",
+        "Once approved, the deploy goes out.",
+        "If this looks right, I'll publish the release.",
+        "Do not archive this thread.",
+        "Don’t close this thread.",
+        "The backup must run before the deploy.",
+        "The token has to be renewed by Friday.",
+        "Re-run the import on the Mac.",
+        "Build the app on the Mac.",
+        "I can publish it from here.",
         "Respond with yes and I'll push the release.",
         "All built. Send go to continue.",
         "Type yes to run the migration on production.",
@@ -550,4 +569,25 @@ fn a_wakeup_outlasts_your_next_message_until_its_time() {
         "is set to carry on by itself later"
     );
     assert!(read("after", &talk("10:20:00")).is_ok());
+}
+
+/// One that `words` would split, or never makes, could never match.
+#[test]
+fn every_word_listed_can_match() {
+    use super::reply::words;
+    use super::reply_words as r;
+    let lists = [
+        r::MAY_ASK,
+        r::DO_THIS,
+        r::BEFORE_IT,
+        r::OR_A_THING,
+        r::OF_IT,
+        r::ENGLISH,
+    ];
+    for w in lists.concat() {
+        assert_eq!(words(w), [w]);
+    }
+    for p in r::MAY_ASK_IN {
+        assert_eq!(words(p).join(" "), *p);
+    }
 }
