@@ -126,6 +126,8 @@ function Gone({ row, name, onNext }: { row: Pick<Row, "w" | "project">; name: st
   const state = useAppState();
   const id = row.w.agent.id;
   const a = state.agents[id];
+  const last = outgoing.use()[id];
+  const unsure = last?.phase === "unknown" && last.shown.n === row.w.n;
   const machine = state.machineOf[id];
   const away = !a || state.link.state !== "connected" || (machine && state.hubs[machine]?.state !== "connected");
   const why = away
@@ -141,7 +143,9 @@ function Gone({ row, name, onNext }: { row: Pick<Row, "w" | "project">; name: st
       <h2 className="hub-q" tabIndex={-1} data-hub-focus>
         {away ? "This one is out of reach" : "This one is settled"}
       </h2>
-      <p className="hub-say">{why} Nothing more was sent from here, and anything you wrote is kept.</p>
+      <p className="hub-say">
+        {why} {unsure ? "Your answer from here was typed, but couldn't be confirmed." : "Nothing more was sent from here."} Anything you wrote is kept.
+      </p>
       <div className="hub-actions">
         <button className="btn btn-primary" onClick={onNext}>
           Next

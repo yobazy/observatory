@@ -1,5 +1,5 @@
 import { useAnswers } from "./useAnswers";
-import { homeHolds } from "../nebula/home/send";
+import { homeHolds, stuckAtPrompt } from "../nebula/home/send";
 import { claimSend, releaseSend } from "../nebula/sendClaims";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
@@ -202,7 +202,7 @@ export function InboxView() {
     const got = await Promise.all(
       go.map(({ w, a, text }) =>
         changedSince(w, a)
-          .then((stale) => {
+          .then(async (stale) => {
             if (stale === "moved") {
               movedOn(w);
               return "moved" as const;
@@ -211,6 +211,8 @@ export function InboxView() {
               heldBack(w, stale === "words" ? [] : stale);
               return "held" as const;
             }
+            // One from Home sits at its prompt: this would land on top of it.
+            if (await stuckAtPrompt(w.agent.id)) return null;
             return enqueue(w.agent, text, { stay: true }).then(
               (how) => {
                 answered(w, how === "queued", answerOf(w));

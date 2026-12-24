@@ -2,12 +2,14 @@
 // thread shows it. Once typed, it's never called "not sent" on a guess.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { afterRestart, AT_PROMPT, handOff, lastSaid, lookAgain, promptHolds, traceOf } from '../src/nebula/home/handoff.ts';
+import { afterRestart, AT_PROMPT, handOff, lastSaid, lookAgain, promptHolds, stillThere, STUCK, traceOf } from '../src/nebula/home/handoff.ts';
 import { NotNow } from '../src/nebula/sendClaims.ts';
 
 const TEXT = '1 B. tighten the hero';
 const shown = (over = {}) => ({ of: 'q1', n: 3, asks: [], pics: {}, ...over });
 const h = (over = {}) => ({ id: 'h1', key: 'a|q1', agent: 'a', text: TEXT, shown: shown(), phase: 'checking', at: 1000, ...over });
+/** What the app remembers of one that was typed and not confirmed. */
+const typedOf = (x) => ({ text: x.text, n: x.shown.n, before: x.before });
 const you = (n, text) => ({ n, kind: 'you', text });
 /** A thread that logs what's typed, unless told otherwise. */
 function rig(over = {}) {
@@ -65,9 +67,21 @@ test('the same answer said earlier is no proof of this one, and hides neither it
   r.io.send = async (a, text) => (await type(a, text), (r.thread.prompt = ['> ' + text]));
   const got = await handOff(h({ text: '1 B' }), r.io);
   assert.deepEqual([got.phase, got.why], ['unknown', AT_PROMPT]);
-  // Even once you say to answer again, it isn't typed on top.
-  assert.equal((await handOff({ ...got, phase: 'failed' }, r.io)).phase, 'unknown');
+  // Once you say to answer again, nothing is typed on top: not the same, not
+  // another pick, not with a comment, not for a later question.
+  const prior = typedOf(got);
+  assert.equal(stillThere(prior, await r.io.look('a', prior.text)), true);
+  for (const over of [{ text: '1 B' }, { text: '1 A' }, { text: '1 B. smaller' }, { text: '2 A', shown: shown({ n: 9 }) }]) {
+    r.io.asks = async () => ({ state: 'asks', shown: over.shown ?? shown() });
+    const again = await handOff(h({ ...over, prior }), r.io);
+    assert.deepEqual([again.phase, again.why], ['failed', STUCK]);
+  }
   assert.equal(r.log.sends.length, 1);
+  // Cleared there, it can go.
+  r.io.asks = async () => ({ state: 'asks', shown: shown() });
+  Object.assign(r.thread, { prompt: ['> '], takes: true });
+  r.io.send = type;
+  assert.equal((await handOff(h({ text: '1 A', prior }), r.io)).phase, 'sent');
   // The log keeps its newest entries: the old one drops off as this one lands.
   r.thread.entries = [{ n: 2, kind: 'claude', text: 'And now?' }, you(3, '1 B')];
   assert.equal((await lookAgain(got, r.io)).phase, 'sent');
@@ -136,7 +150,10 @@ test('answering again looks for the first try before typing it twice', async () 
   r.thread.takes = false;
   const got = await handOff(h(), r.io);
   r.thread.entries = [...r.thread.entries, you(3, TEXT)];
-  assert.equal((await handOff({ ...got, phase: 'failed' }, r.io)).phase, 'sent');
+  const prior = typedOf(got);
+  assert.equal((await handOff(h({ prior }), r.io)).phase, 'sent');
+  // Changed since, it's no answer to a question that has one.
+  assert.equal((await handOff(h({ text: '1 A', prior }), r.io)).phase, 'elsewhere');
   assert.equal(r.log.sends.length, 1);
 });
 

@@ -8,12 +8,12 @@ import { recordRow } from "../resolvedStore";
 import { claimSend, releaseSend } from "../sendClaims";
 import { readScreen } from "../screen";
 import { flash, getState, setState, subscribe } from "../store";
-import { promptRows } from "../termDraft";
+import { inputBox } from "../termDraft";
 import type { Answer } from "../inboxAnswers";
-import { answerOf, forgetAnswer } from "../../components/useAnswers";
+import { answerOf, forgetAnswer, setAnswer } from "../../components/useAnswers";
 import { counts } from "./counts";
 import { chooseMode, forgetLook, getDesk, looked, setDesk } from "./desk";
-import { afterRestart, handOff, lookAgain, NO_TRACE, traceOf, underWay, type Handoff, type Ports } from "./handoff";
+import { afterRestart, handOff, lookAgain, NO_TRACE, stillThere, traceOf, underWay, type Handoff, type Ports, type Typed } from "./handoff";
 import { Kept, record } from "./kept";
 import { contentOf } from "./queue";
 import { shownOf, type Shown } from "./words";
@@ -27,12 +27,29 @@ export interface Outgoing extends Handoff {
   /** Your answer in words. */
   said: string;
   answer: Answer;
+  /** What of it wasn't in the message, to keep once that arrives. */
+  left?: Answer;
 }
 
 /** By thread: one at a time each. Gone from here once sent. */
 export const outgoing = new Kept<Record<string, Outgoing>>("observatory.home.out", (raw) =>
   Object.fromEntries(Object.entries(record<Outgoing>((h) => typeof h.text === "string" && !!h.shown)(raw)).map(([id, h]) => [id, afterRestart(h) as Outgoing])),
 );
+
+/** By thread, what was typed there and never confirmed (handoff.ts Typed). */
+const typed = new Kept<Record<string, Typed>>("observatory.home.typed", record<Typed>((t) => typeof t.text === "string" && !!t.before));
+const setTyped = (agent: string, t: Typed | undefined) =>
+  typed.set((s) => {
+    const { [agent]: _, ...rest } = s;
+    return t ? { ...rest, [agent]: t } : rest;
+  });
+
+/** Whether an answer typed from Home still sits at `agent`'s prompt, where
+ *  another would land on top of it. */
+export async function stuckAtPrompt(agent: string): Promise<boolean> {
+  const t = typed.get()[agent];
+  return !!t && stillThere(t, await ports.look(agent, t.text));
+}
 
 /** Questions answered from here, as thread:reply, so one isn't shown again
  *  in the moment before its thread moves. */
@@ -79,7 +96,7 @@ const ports: Ports = {
     // Asleep, it has no prompt to hold anything.
     const rows = agent.alive ? await readScreen(agent).catch(() => null) : [];
     const a = getState().agents[id];
-    return traceOf(text, log && { session: agent.session_id ?? null, entries: log.entries }, rows && promptRows(rows), a ? { status: a.status, at: a.status_changed_at } : null);
+    return traceOf(text, log && { session: agent.session_id ?? null, entries: log.entries }, rows && (agent.alive ? inputBox(rows) : []), a ? { status: a.status, at: a.status_changed_at } : null);
   },
   claim: claimSend,
   release: releaseSend,
@@ -92,7 +109,11 @@ function put(h: Handoff) {
   const was = outgoing.get()[h.agent];
   if (!was || was.id !== h.id) return;
   const now: Outgoing = { ...was, ...h };
-  if (h.phase === "sent" && was.phase !== "sent") arrived(now);
+  if (h.phase === "sending" && h.before) setTyped(h.agent, { text: h.text, n: h.shown.n, before: h.before });
+  // Nothing was typed after all: what was there before still stands.
+  if (h.phase === "failed" && was.phase === "sending") setTyped(h.agent, h.prior);
+  if (h.phase === "sent") setTyped(h.agent, undefined);
+  if (h.phase === "sent" && was.phase !== "sent") arrived(now, was.phase === "unknown");
   if (h.phase === "failed") counts.note("home.send", { ok: false, step: was.phase === "checking" ? "check" : "deliver" });
   if (h.phase === "unknown" && was.phase !== "unknown") counts.note("home.send", { ok: false, step: "confirm" });
   if (h.phase === "changed" || h.phase === "elsewhere") recheck([h.agent]);
@@ -102,15 +123,19 @@ function put(h: Handoff) {
   });
 }
 
-function arrived(h: Outgoing) {
+/** `late`: counted already, as one that couldn't be confirmed. */
+function arrived(h: Outgoing, late: boolean) {
   answered.add(replyKey(h.agent, h.shown.n));
   recordRow({ id: h.agent, name: h.name, question: h.question, said: h.said, at: Date.now() });
   // Not words written since for something else.
-  if (JSON.stringify(answerOf(h.agent)) === JSON.stringify(h.answer)) forgetAnswer(h.agent);
+  if (JSON.stringify(answerOf(h.agent)) === JSON.stringify(h.answer)) {
+    if (h.left) setAnswer(h.agent, () => h.left!);
+    else forgetAnswer(h.agent);
+  }
   if (looked.get()[h.agent]?.of === h.shown.of) forgetLook(h.agent);
   counts.thread(h.key, inWindow(h.agent) ? Date.now() : (opened.get(h.agent) ?? 0));
   counts.sent(h.key);
-  counts.note("home.send");
+  if (!late) counts.note("home.send");
   const { run } = getDesk();
   setDesk({ run: { ...run, sent: run.sent + 1 } });
 }
@@ -120,9 +145,7 @@ export async function sendAnswer(o: Omit<Outgoing, "id" | "phase" | "at">) {
   const was = outgoing.get()[o.agent];
   // One that may have arrived is looked for first, never sent over.
   if (was && (underWay(was.phase) || (was.phase === "unknown" && wasFor(was, o.key, o.shown.n)))) return;
-  // The same words again: what was seen of the first try is looked at first.
-  const tried = was?.key === o.key && was.text === o.text ? { typedAt: was.typedAt, before: was.before } : {};
-  const h: Outgoing = { ...o, ...tried, id: `${o.agent}-${Date.now()}`, phase: "checking", at: Date.now() };
+  const h: Outgoing = { ...o, prior: typed.get()[o.agent], id: `${o.agent}-${Date.now()}`, phase: "checking", at: Date.now() };
   outgoing.set((s) => ({ ...s, [o.agent]: h }));
   const got = await handOff(h, ports);
   // Another page had this thread's answer on its way: nothing of ours went.

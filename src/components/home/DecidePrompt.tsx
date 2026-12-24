@@ -1,6 +1,6 @@
 // A thread stopped on a choice in its terminal (a permission, a question), on
 // Decide: the choice as buttons, answered in the terminal as Decisions does.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { getDesk, setDesk } from "../../nebula/home/desk";
 import { counts } from "../../nebula/home/counts";
 import type { Row } from "../../nebula/home/queue";
@@ -14,8 +14,12 @@ export function DecidePrompt({ row, name, place, onLater, onDone }: { row: Pick<
   const { agent, said, asked } = row.w;
   // Answered in its terminal: no review of its own to time.
   useEffect(() => counts.show(null, null), [agent.id]);
+  const up = useRef(true);
+  useEffect(() => ((up.current = true), () => void (up.current = false)), []);
   const went = () => {
     answered(row.w);
+    // You went on while it was on its way: the card up now is another.
+    if (!up.current) return;
     const { run } = getDesk();
     setDesk({ run: { ...run, sent: run.sent + 1 } });
     onDone();

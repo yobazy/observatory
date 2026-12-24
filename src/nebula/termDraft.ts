@@ -25,6 +25,17 @@ export function promptRows(screen: string[]): string[] {
   return screen.slice(rules[1] + 1, rules[0]);
 }
 
+/** promptRows, or null when this screen's input box can't be told: between
+ *  its rules, else from the last row that opens like a prompt. */
+export function inputBox(screen: string[]): string[] | null {
+  if (screen.filter((r) => RULE.test(r)).length >= 2) return promptRows(screen);
+  for (const mark of [/^\s*│?\s*[›❯](\s|$)/, /^\s*│?\s*>(\s|$)/]) {
+    const at = screen.map((r) => mark.test(r)).lastIndexOf(true);
+    if (at >= 0) return screen.slice(at);
+  }
+  return null;
+}
+
 /** Whether `text` holds a folded paste or picture the box can't take. */
 export function holdsFolded(text: string): boolean {
   return FOLDED.test(text);

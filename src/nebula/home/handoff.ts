@@ -40,8 +40,19 @@ export interface Handoff {
   why?: string;
   /** Its thread's log just before it was typed: which, and its last entry. */
   before?: { session: string | null; n: number };
+  /** What Home last typed into this thread that was never confirmed. */
+  prior?: Typed;
   /** It's been looked for since, and still isn't confirmed. */
   checked?: boolean;
+}
+
+/** Words typed into a thread and not seen to arrive: kept whatever becomes of
+ *  the card, so nothing is typed on top of them. */
+export interface Typed {
+  text: string;
+  /** The reply they answered. */
+  n: number;
+  before: { session: string | null; n: number };
 }
 
 /** The thread's last look: what it asks now. */
@@ -85,7 +96,7 @@ export const underWay = (p: Phase) => p === "checking" || p === "sending" || p =
 
 /** Its log has gained the message since it was typed: the one proof that
  *  lasts. Another log than before may be a copy, so that one proves nothing. */
-const inLog = (h: Handoff, t: Trace) => t.logged !== null && !!h.before && t.end.session === h.before.session && t.logged > h.before.n;
+const inLog = (h: Pick<Handoff, "before">, t: Trace) => t.logged !== null && !!h.before && t.end.session === h.before.session && t.logged > h.before.n;
 /** Its turn began right after typing. For a log that can't be read, and only
  *  in the moments after: a turn can be about anything. */
 const began = (h: Handoff, t: Trace) =>
@@ -112,10 +123,15 @@ export async function handOff(h: Handoff, io: Ports): Promise<Handoff> {
     const cantNow = io.cant(h.agent);
     if (cantNow) return to("failed", { why: cantNow });
     if (seen.logged === null) return to("failed", { why: "The thread couldn't be read, so there'd be no telling if it arrived" });
-    // Tried before: that one may have made it since, or still sit there.
-    if (h.typedAt !== undefined) {
-      if (inLog(h, seen)) return to("sent");
-      if (seen.atPrompt) return to("unknown", { why: AT_PROMPT });
+    // One from before may have made it since, or still sit at the prompt,
+    // whatever this one says.
+    if (h.prior) {
+      const was = h.prior.text === h.text ? seen : await io.look(h.agent, h.prior.text);
+      if (inLog(h.prior, was)) {
+        if (h.prior.n === h.shown.n) return to(h.prior.text === h.text ? "sent" : "elsewhere");
+      } else if (was.atPrompt) return to("failed", { why: STUCK });
+      const cantStill = io.cant(h.agent);
+      if (cantStill) return to("failed", { why: cantStill });
     }
     to("sending", { typedAt: io.now(), before: seen.end });
     try {
@@ -141,6 +157,9 @@ export async function handOff(h: Handoff, io: Ports): Promise<Handoff> {
 }
 
 export const NO_TRACE: Trace = { logged: null, end: { session: null, n: -1 }, atPrompt: null, status: null };
+export const STUCK = "An earlier answer is still typed at the thread's prompt. Send it or clear it there first";
+/** Whether `p` still sits at its thread's prompt. */
+export const stillThere = (p: Typed, t: Trace) => t.atPrompt === true && !inLog(p, t);
 export const AT_PROMPT = "It's typed at the thread's prompt, and not sent";
 
 /** A picture's file was written again since `a`. */
@@ -205,10 +224,12 @@ export function lastSaid(entries: readonly Said[], text: string): number {
 /** Shorter than any CLI folds. */
 const FOLDS_FROM = 200;
 
-/** Whether `rows`, a thread's prompt line, hold the start of `text`, or the
+/** Whether `rows`, a thread's prompt line, hold the start or end of `text`, or the
  *  "[Pasted text …]" a CLI shows for a long one or one of several lines. */
 export function promptHolds(rows: readonly string[], text: string): boolean {
   if ((text.includes("\n") || text.length > FOLDS_FROM) && /\[Pasted\b/i.test(rows.join(" "))) return true;
-  const start = squashed(text).slice(0, 24);
-  return start.length > 0 && squashed(rows.join("").replace(/[│❯>|]/g, "")).includes(start.replace(/[│❯>|]/g, ""));
+  const bare = (s: string) => squashed(s).replace(/[│❯›>|]/g, "");
+  const said = bare(text);
+  const there = bare(rows.join(""));
+  return said.length > 0 && (there.includes(said.slice(0, 24)) || there.includes(said.slice(-24)));
 }

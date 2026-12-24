@@ -182,6 +182,8 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
       text: changes ? changesText(card, draft) : textOf(w.earlier, mine),
       said: changes ? `Asked for changes · “${words}”` : pickedWords(card, mine),
       answer: kept,
+      // Asking for changes says none of what you picked or wrote on the rest.
+      left: changes && (Object.keys(kept.back).length || Object.keys(written(kept.picks)).length) ? { ...kept, draft: "", wrote: undefined, picks: written(kept.picks) } : undefined,
     });
   };
   const go = () => {
