@@ -1,4 +1,5 @@
-import { useKept } from "./useKept";
+import { useAnswers } from "./useAnswers";
+import { claimSend, releaseSend } from "../nebula/sendClaims";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { clearNotice } from "../nebula/notices";
@@ -78,7 +79,7 @@ export function InboxView() {
   // Each thread's picks and typing, so moving away keeps them. Kept by
   // thread rather than by card: a newer reply landing under your picks
   // shows them as changed instead of dropping them unseen.
-  const [answers, setAnswers] = useKept<Record<string, Answer>>("decisions", {});
+  const [answers, setAnswers] = useAnswers();
   const answerOf = (w: Waiting) => answers[w.agent.id] ?? NO_ANSWER;
   const setAnswer = (k: string, f: (a: Answer) => Answer) => setAnswers((s) => ({ ...s, [k]: f(s[k] ?? NO_ANSWER) }));
   const forget = (w: Waiting) => setAnswers(({ [w.agent.id]: _, ...rest }) => rest);
@@ -120,11 +121,12 @@ export function InboxView() {
   // again while the first is still out.
   const inFlight = useRef(new Set<string>());
   const claim = (k: string) => {
-    if (inFlight.current.has(k)) return false;
+    // Home may be sending this thread's answer too.
+    if (inFlight.current.has(k) || !claimSend(k.slice(0, k.lastIndexOf(":")))) return false;
     inFlight.current.add(k);
     return true;
   };
-  const release = (k: string) => inFlight.current.delete(k);
+  const release = (k: string) => inFlight.current.delete(k) && releaseSend(k.slice(0, k.lastIndexOf(":")));
   // Cards with an answer ready to go, for sending together. Not the ones put
   // off with Later: that's what Later is for.
   const started = list.flatMap((w) => {
