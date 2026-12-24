@@ -661,6 +661,9 @@ search, ⌘K and the phone.
   the task. Configure the command with read-only access.
 - Optional project leads can start tasks and receive their reports, within the level you set.
   A top lead can coordinate across projects.
+  **All projects** (the top lead) and **Assistant** open on what you two said last, with a desk beside
+  the chat: each project's lead and what it asks you, the threads waiting on you and what's running.
+  The top lead's also has what it handed over and whether that went; the assistant's, the tasks it started.
 - **Threads can work with other agents.** Off until you turn on **Let threads work with other
   agents** in Settings › Agents. Then ask any thread to bring in another agent ("get Codex to review
   this"): it starts a teammate on Claude Code, Codex, Cursor, Pi or OpenCode as a thread of its own,

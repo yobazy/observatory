@@ -61,6 +61,8 @@ export function TalkSide({ lead, entries = NO_ENTRIES }: { lead: LeadEntry; entr
     () => (assistant ? startedHere({ agents, projects, worktrees, machineOf }, lead.machine, entries).reverse() : []),
     [assistant, entries, lead.machine, agents, projects, worktrees, machineOf],
   );
+  // One it started is under its tasks already.
+  const others = useMemo(() => working.filter((a) => !started.some((x) => x.agent?.id === a.id)), [working, started]);
   // Those that ask you first, then those at work, the rest by name.
   const inOrder = useMemo(() => {
     const at = new Map(asking.map((x, i) => [x.lead.agentId, i - asking.length]));
@@ -143,8 +145,8 @@ export function TalkSide({ lead, entries = NO_ENTRIES }: { lead: LeadEntry; entr
             </button>
           </>
         )}
-        {working.length > 0 && (
-          <Group id="talk.working" title="Working" items={working} limit={5} className="desk-lane">
+        {others.length > 0 && (
+          <Group id="talk.working" title="Working" items={others} limit={5} className="desk-lane">
             {(shown) => shown.map((a) => threadRow(a, where(a)))}
           </Group>
         )}
