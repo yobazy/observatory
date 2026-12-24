@@ -390,3 +390,32 @@ fn codex_s_agents_md_message_is_neither_found_nor_the_first_prompt() {
         Some("Fire the kiln, then update AGENTS.md")
     );
 }
+
+#[test]
+fn what_you_typed_is_read_only_from_the_folders_asked_for() {
+    let home = Home::new("typed");
+    let at = |m: u32| format!("2026-12-23T10:{m:02}:00Z");
+    let (a, b) = ("/r/a", "/r/a-b");
+    home.claude(
+        a,
+        "s1",
+        &[
+            you(a, &at(0), "build the thing"),
+            reply(a, &at(1), "Done."),
+            you(a, &at(2), "no, blue"),
+            you("/r/b", &at(3), "elsewhere now"),
+        ],
+    );
+    home.claude(b, "s2", &[you(b, &at(0), "secret"), you(b, &at(1), "more")]);
+    let inner = "/r/a/inner";
+    home.claude(
+        inner,
+        "s3",
+        &[you(inner, &at(0), "x"), you(inner, &at(1), "inner")],
+    );
+    let dirs = |d: &[&str]| d.iter().map(|d| d.to_string()).collect::<Vec<_>>();
+    let typed = typed_under(&home.roots(), &dirs(&[a]), &dirs(&[inner]), 0);
+    let got: Vec<_> = typed.iter().map(|t| (t.text.as_str(), t.first)).collect();
+    assert_eq!(got, [("build the thing", true), ("no, blue", false)]);
+    assert!(typed_under(&home.roots(), &[], &[], 0).is_empty());
+}

@@ -66,6 +66,27 @@ pub(crate) fn settings(prefs: &Value) -> (bool, Option<String>) {
     (on, hub.map(|p| p.url))
 }
 
+/// The checkouts of the projects nebula has here, for the weekly review.
+static PROJECTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn know(world: &Mutex<World>) {
+    if let (Ok(w), Ok(mut all)) = (world.lock(), PROJECTS.lock()) {
+        let paths = w.projects.values().map(|p| &p.repo_path);
+        *all = paths.map(|p| p.to_string_lossy().into_owned()).collect();
+        all.sort();
+    }
+}
+
+/// What was sent to threads for you, as far as there's a record of it.
+pub fn sends() -> Sends {
+    let key = lease::daemon_key(&nebula_core::paths::socket_path());
+    Sends::read(&dir().join(format!("leads-{key}")))
+}
+
+pub fn projects() -> Vec<String> {
+    PROJECTS.lock().map(|p| p.clone()).unwrap_or_default()
+}
+
 /// The worktrees and their threads, as the book reads them. `who` says which
 /// messages are yours.
 fn seen(w: &World, who: &Sends) -> Vec<Seen> {
@@ -291,6 +312,9 @@ pub async fn run(role: Role) {
                     _ = every.tick() => {
                         let heard = world.lock().is_ok_and(|w| w.heard);
                         let mine = held.tick(now());
+                        if heard {
+                            know(&world);
+                        }
                         if !heard || !mine {
                             // Another process has it: its file is read afresh next time.
                             watch = None;

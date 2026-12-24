@@ -34,10 +34,15 @@
 .error-alert .btn {
   flex: none;
 }
-.home-in > .error-alerts:not(.is-empty) {
-  margin-top: 18px;
-}
 /* None: no gap for them either. */
 .usage-body > .error-alerts.is-empty {
   margin-bottom: -16px;
+}
+/* On Home the space above stays, so the last one leaves from its place, and is
+   taken back under it. */
+.home-in > .error-alerts {
+  margin-top: 18px;
+}
+.home-in > .error-alerts.is-empty {
+  margin-bottom: -28px;
 }

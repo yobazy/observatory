@@ -440,6 +440,19 @@ fn answer(ask: Ask, prompt: String, thread: &Thread, places: &Places) -> Result<
     run(&words, prompt, places, TIMEOUT, &[])
 }
 
+/// Whether a project's own settings may put its Claude threads on another
+/// provider than the user's.
+pub(crate) fn claude_goes_elsewhere(folder: &Path) -> bool {
+    folder_goes_elsewhere(&Ask::Claude, folder)
+}
+
+/// Ask the user's own Claude, on the model it's set to, with no tools (the
+/// weekly review, week/).
+pub(crate) fn ask_claude(prompt: String, timeout: Duration) -> Result<String, String> {
+    let words = router::split_command(&CLAUDE.replace(" --model haiku", ""))?;
+    run(&words, prompt, &places(&Ask::Claude)?, timeout, &[])
+}
+
 /// Suggest next prompts: the suggestions prompt (nextprompts.ts) to the
 /// thread's own agent, or the `suggestCommand` CLI, its reply back as text.
 /// `kind`, `session` and `folder` are the thread's.
