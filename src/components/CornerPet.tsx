@@ -363,7 +363,7 @@ function PetBox<C>({ app, asks, held, question, onHide, onAsk, onDrop, onClose, 
         <div className="cpet-foot">
           <span className="cpet-line" id="cpet-line" role="status">
             {(route.to === "assistant" || route.to === "lead") && <LeadAvatar pet={route.to === "lead" || targets.assistant === TOP_LEAD ? petOf(state.prefs.topLead, null) : ASSISTANT_PET} size={16} />}
-            {busy ? (route.to === "assistant" || route.to === "lead" ? "Sending…" : "Starting…") : stopped ? "Stopped. Your question waits until it restarts" : wrong ? wrong : answering && (route.to === "assistant" || route.to === "lead") ? `Answers: ${pickedWords(answering, picked)}${noteIn(answering, text) ? " + your note" : ""}` : route.to === "away" && route.keep && !later ? `${MOST_HELD} already wait for ${route.machine}` : petLine(route, targets, true)}
+            {busy ? (route.to === "assistant" || route.to === "lead" || route.to === "projectLead" ? "Sending…" : "Starting…") : stopped ? "Stopped. Your question waits until it restarts" : wrong ? wrong : answering && (route.to === "assistant" || route.to === "lead") ? `Answers: ${pickedWords(answering, picked)}${noteIn(answering, text) ? " + your note" : ""}` : route.to === "away" && route.keep && !later ? `${MOST_HELD} already wait for ${route.machine}` : petLine(route, targets, true)}
             {route.to === "assistant" && answers && !stopped && !answering && !wrong ? ` · ${runsOn(answers.agent)}` : ""}
           </span>
           {starts && (

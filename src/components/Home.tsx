@@ -191,6 +191,7 @@ export function Home<C>({
     // A question is a conversation: go on with it in its chat.
     const chat = !r.ok ? null : route.to === "assistant" ? assistantAgent()?.agent : route.to === "lead" ? topLeadAgent() : null;
     if (chat) openAssistant(chat.id);
+    else if (r.ok && route.to === "projectLead") openAssistant(route.agentId);
   }
 
   function choose(id: string) {
@@ -238,7 +239,7 @@ export function Home<C>({
       run: () => setByHand((b) => ({ ...b, where: { to: "project" as const, id: p.id } })),
     })),
   ];
-  const label = SEND[route.to] ?? "Send";
+  const label = route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
 
   return (
     <section className="usage home" aria-labelledby="home-title">
@@ -348,7 +349,7 @@ export function Home<C>({
   );
 }
 
-const SEND: Partial<Record<HomeRoute["to"], string>> = { project: "Start", pick: "Start", nothing: "Start", list: "Open in Dispatch", assistant: "Ask", away: "Ask", nobody: "Ask", lead: "Ask", empty: "Add a project" };
+const SEND: Partial<Record<HomeRoute["to"], string>> = { project: "Start", pick: "Start", nothing: "Start", list: "Open in Dispatch", assistant: "Ask", away: "Ask", nobody: "Ask", lead: "Ask", projectLead: "Ask", empty: "Add a project" };
 
 const cantSend = (r: HomeRoute) => r.to === "nothing" || r.to === "away" || r.to === "nobody";
 
@@ -364,7 +365,8 @@ function lineOf(r: HomeRoute, targets: ReturnType<typeof quickTargets>): string 
     case "empty":
       return "Add a project to start tasks in";
     case "assistant":
-      return `${petLine(r, targets)}, and opens its chat`;
+    case "projectLead":
+      return "open" in r && r.open ? petLine(r, targets) : `${petLine(r, targets)}, and opens its chat`;
     default:
       return r.to === "project" ? "" : petLine(r, targets);
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { homeRoute } from "@shared/nebula/homeRoute";
 import type { Agent, Project, Worktree } from "@shared/nebula/types";
-import { homeProjects, homeTargets, listAsk } from "@/nebula/homeGuess";
+import { homeLeads, homeProjects, homeTargets, listAsk } from "@/nebula/homeGuess";
 import type { ProjectGroup } from "@/nebula/projectGroups";
 
 const NOW = 1_800_000_000_000;
@@ -52,6 +52,19 @@ describe("the phone's Home", () => {
     const targets = homeTargets(projects, { assistant: true, away: null, connecting: false });
     expect(homeRoute("fix the tests", targets, projects, null, [], NOW).to).toBe("pick");
     expect(homeRoute("fix the storefront tests", targets, projects, null, [], NOW)).toMatchObject({ to: "project", id: "storefront" });
+  });
+
+  it("asks the lead on a machine that's reached, and says where the only one is when it isn't", () => {
+    const g = group("storefront", [
+      ["ma", "p1"],
+      ["mb", "p2"],
+    ]);
+    const leads = { ma: [{ agentId: "L1", projectId: "p1" }], mb: [{ agentId: "L2", projectId: "p2" }] };
+    expect(homeLeads([g], leads)[0].agentId).toBe("ma/L1");
+    g.locations[0].online = false;
+    expect(homeLeads([g], leads)).toEqual([{ id: "storefront", name: "storefront", agentId: "mb/L2" }]);
+    expect(homeLeads([g], { ma: leads.ma })).toEqual([{ id: "storefront", name: "storefront", agentId: "ma/L1", away: "ma" }]);
+    expect(homeLeads([g], {})).toEqual([]);
   });
 
   it("hands a list over whole", () => {
