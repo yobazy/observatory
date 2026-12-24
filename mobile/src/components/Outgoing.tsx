@@ -14,9 +14,11 @@ import { haptic } from "@/lib/haptics";
 import { Appear } from "./Motion";
 import { SentBubble } from "./SendMorph";
 import { takeFrom } from "@/lib/morph";
-import { C } from "@/theme";
+import { C, T, SLOP } from "@/theme";
 import { wordsOf } from "@/lib/media";
 import { MediaHost } from "./mediaHost";
+import { Fade } from "./Arrival";
+import { MORPH_MS } from "@shared/nebula/motion";
 
 export { outWords };
 
@@ -34,7 +36,7 @@ function useStuck(item: OutItem): boolean {
 
 function Act({ label, hint, onPress }: { label: string; hint: string; onPress(): void }) {
   return (
-    <Pressable hitSlop={8} onPress={onPress} accessibilityRole="button" accessibilityLabel={hint}>
+    <Pressable hitSlop={SLOP} onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.5 }} accessibilityRole="button" accessibilityLabel={hint}>
       <Text style={styles.act}>{label}</Text>
     </Pressable>
   );
@@ -80,7 +82,6 @@ export function OutNote({ item }: { item: OutItem }) {
     return (
       <View style={styles.going}>
         <Text style={[styles.note, item.state === "sent" && styles.sent]} accessibilityLiveRegion="polite">
-          {item.state === "sent" ? "✓ " : ""}
           {words}
         </Text>
         <StuckActs item={item} />
@@ -133,7 +134,10 @@ export function OutBubble({ item, tint }: { item: OutItem; tint?: string }) {
           </View>
         ) : null}
       </View>
-      <OutNote item={item} />
+      {/* Once the bubble's over it: it would sit on top of it on its way. */}
+      <Fade on={!!from} delay={MORPH_MS}>
+        <OutNote item={item} />
+      </Fade>
     </>
   );
   return from ? <View style={styles.wrap}>{body}</View> : <Appear style={styles.wrap}>{body}</Appear>;
@@ -144,13 +148,13 @@ const styles = StyleSheet.create({
   full: { alignSelf: "stretch", gap: 4 },
   media: { alignSelf: "flex-end" },
   dim: { opacity: 0.7 },
-  note: { color: C.faint, fontSize: 12, textAlign: "right" },
+  note: { color: C.faint, fontSize: T.caption, textAlign: "right" },
   sent: { color: C.done },
   going: { alignItems: "flex-end", gap: 2 },
   failed: { alignItems: "flex-end", gap: 2, maxWidth: "88%" },
-  error: { color: C.error, fontSize: 12, fontWeight: "600", textAlign: "right" },
+  error: { color: C.error, fontSize: T.caption, fontWeight: "600", textAlign: "right" },
   why: { color: C.muted, fontWeight: "400" },
   acts: { flexDirection: "row", gap: 6 },
-  act: { color: C.accent, fontSize: 13, fontWeight: "700" },
-  dot: { color: C.faint, fontSize: 13 },
+  act: { color: C.accent, fontSize: T.note, fontWeight: "700" },
+  dot: { color: C.faint, fontSize: T.note },
 });
