@@ -1,7 +1,7 @@
 // A card's one main button and its held answer (Decisions round 2), shared
 // by the Decisions cards (DecisionReply.tsx) and the reader's reply card
 // (ReplyCard.tsx): the button says what it sends ("Send ★ 1 A · 2 C",
-// "Send 1 A · 2 B", "Fill ★ 2 of 3"), and an answer held a moment shows
+// "Send 1 A · 2 B", "Use its 2 ★ picks"), and an answer held a moment shows
 // "Sending 1 B · 2 A…" with a bar running out, a tap to send it now, and Undo.
 // Round 3: at large text the button takes the row's width and two lines
 // rather than cut "Send ★ 1 B · 2 A + note" short; the held row says
