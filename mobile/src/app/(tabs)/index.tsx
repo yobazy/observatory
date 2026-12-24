@@ -25,7 +25,7 @@ import { homeOut, homeShowing, setHomeDraft, undoHome, useHomeDraft, useHomeOut,
 import { leadDeliver } from "@/nebula/leadOutbox";
 import { kindsOffered } from "@/nebula/newTask";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
-import { channelHref, threadHref } from "@/nebula/routes";
+import { leadChatHref, threadHref } from "@/nebula/routes";
 import { getApp, useApp } from "@/nebula/store";
 import { habitOf, placeFor } from "@/nebula/taskMemory";
 import { useTaskMemory } from "@/nebula/useTaskMemory";
@@ -166,7 +166,7 @@ export default function Home() {
       }
       Keyboard.dismiss();
       clear();
-      return router.push(channelHref(leads.find((l) => l.agentId === route.agentId)!.id, "chat"));
+      return router.push(leadChatHref(leads.find((l) => l.agentId === route.agentId)!.id, route.agentId));
     }
     if (asks && assistant) {
       haptic.press();

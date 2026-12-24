@@ -6,7 +6,7 @@
 // anything is sent, so a wrong guess is seen and not acted on.
 import { parseIntent, type Action } from "./intent.ts";
 import { helperSaid, NO_THANKS } from "./paletteAsk.ts";
-import { leadNamed, noLead, spoken } from "./leadNamed.ts";
+import { leadAway, leadNamed, noLead, spoken } from "./leadNamed.ts";
 import { changesByLetter } from "./petWords.ts";
 import type { QuickTargets } from "./quickEntry.ts";
 import { answersIn } from "./replycard.ts";
@@ -250,6 +250,7 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   const minder = t.leads && leadNamed(rest, t.projects);
   if (minder) {
     const l = t.leads!.find((x) => x.id === minder.project.id);
+    if (l?.away) return { to: "nobody", line: leadAway(l), quiet: true };
     return l ? { to: "projectLead", name: l.name, agentId: l.agentId, text: said, ...(minder.open ? { open: true } : {}) } : { to: "nobody", line: noLead(minder.project.name), quiet: true };
   }
   if (t.world && !rest.includes("\n")) {

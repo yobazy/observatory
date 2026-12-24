@@ -43,21 +43,22 @@ const COLOR: Record<Exclude<TaskState, "next">, string> = { ready: C.waiting, wo
 const RESOLVED_SHOWN = 10;
 
 export default function Channel() {
-  const { key, tab } = useLocalSearchParams<{ key: string; tab?: View3 }>();
+  const { key, tab, lead: asked } = useLocalSearchParams<{ key: string; tab?: View3; lead?: string }>();
   const group = useProjectGroups().find((g) => g.key === key);
   const [view, setView] = useState<View3>(tab === "tasks" || tab === "notes" ? tab : "chat");
   const leads = useLeadsAcross();
   const agentsOf = useApp((s) => s.live);
   const insets = useSafeAreaInsets();
-  // Its lead's chat, on the first machine that has one.
+  // Its lead's chat: the one you came for, else on the first machine that has one.
   const lead = useMemo(() => {
-    for (const l of group?.locations ?? []) {
+    const at = [...(group?.locations ?? [])].sort((a, b) => Number(asked?.startsWith(`${b.hostId}/`) ?? 0) - Number(asked?.startsWith(`${a.hostId}/`) ?? 0));
+    for (const l of at) {
       const x = (leads[l.hostId] ?? []).find((e) => e.projectId === l.projectId);
       const agent = x && agentsOf[l.hostId]?.world.agents[x.agentId];
       if (x && agent) return { hostId: l.hostId, lead: x, agent };
     }
     return null;
-  }, [group, leads, agentsOf]);
+  }, [group, leads, agentsOf, asked]);
 
   if (!group) return <Empty title="Not found" body="That project isn't on a paired machine any more." />;
   const places = group.locations.map((l) => ({ hostId: l.hostId, path: l.path }));

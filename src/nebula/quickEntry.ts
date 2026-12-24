@@ -13,7 +13,7 @@
 // S144: text that reads as a command (S142's parser, against the world the
 // main window sends) shows a Do line instead of where it goes, and Enter has
 // the main window run it; ⌥Enter sends it as a message all the same.
-import { leadNamed, noLead, type NamedLead } from "./leadNamed.ts";
+import { leadAway, leadNamed, noLead, type NamedLead } from "./leadNamed.ts";
 import { isQuestion, opensIn } from "./cornerPet.ts";
 import { helperSaid, NO_THANKS } from "./paletteAsk.ts";
 import { actionLine, armedLine, confirmStep, parseIntent, type Action, type Intent, type World } from "./intent.ts";
@@ -274,6 +274,7 @@ export function routeOf(target: Target, t: QuickTargets, text = ""): Route {
   const minder = t.leads && leadNamed(text, t.projects);
   if (minder) {
     const l = t.leads!.find((x) => x.id === minder.project.id);
+    if (l?.away) return { to: "nowhere", line: leadAway(l) };
     return l ? { to: "projectLead", name: l.name, agentId: l.agentId, ...(minder.open ? { line: `Opens ${l.name}'s lead.`, open: true } : { line: `Sends to ${l.name}'s lead.` }) } : { to: "nowhere", line: noLead(minder.project.name) };
   }
   // As the pet has it: "in storefront, fix the badge" is a task there.
@@ -314,8 +315,8 @@ const NONE: Intent = { kind: "none" };
  *  being typed. */
 export function quickIntent(d: Draft, t: QuickTargets): Intent {
   const text = d.text.trim();
-  // The assistant and the lead by name are no thread's or page's.
-  if (d.target.kind === "assistant" && helperSaid(text)) return NONE;
+  // The assistant and the leads by name are no thread's or page's.
+  if (d.target.kind === "assistant" && (helperSaid(text) || (t.leads && leadNamed(text, t.projects)))) return NONE;
   if (!t.world || !text || text.includes("\n") || text.startsWith("@")) return NONE;
   return parseIntent(text, t.world);
 }

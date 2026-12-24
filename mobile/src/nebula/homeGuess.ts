@@ -40,14 +40,15 @@ export function homeProjects(groups: readonly ProjectGroup[], machines: readonly
 }
 
 /** Each project's running lead, asked by the project's name: on its first
- *  machine that's reached and has one. */
+ *  machine that's reached and has one, else the first that has one, away. */
 export function homeLeads(groups: readonly ProjectGroup[], leads: Record<string, readonly { agentId: string; projectId: string | null }[]>): NamedLead[] {
   return groups.flatMap((g) => {
-    for (const l of g.locations) {
-      const lead = l.online ? leads[l.hostId]?.find((x) => x.projectId === l.projectId) : undefined;
-      if (lead) return [{ id: g.key, name: g.name, agentId: `${l.hostId}/${lead.agentId}` }];
-    }
-    return [];
+    const all = g.locations.flatMap((l) => {
+      const lead = leads[l.hostId]?.find((x) => x.projectId === l.projectId);
+      return lead ? [{ id: g.key, name: g.name, agentId: `${l.hostId}/${lead.agentId}`, ...(l.online ? {} : { away: l.hostName }) }] : [];
+    });
+    const lead = all.find((x) => !x.away) ?? all[0];
+    return lead ? [lead] : [];
   });
 }
 
