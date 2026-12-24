@@ -3,6 +3,7 @@
 // part a menu to change it (homeRoute.ts guesses the project). ↵ starts it
 // after a few seconds with Undo (homeOut.ts); ⌘↵ starts it now and opens it.
 // It greets each launch of the app; picking a thread anywhere leaves it.
+import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { defaultKind, enabledKinds } from "../nebula/actions";
 import { useCards } from "../nebula/cards";
@@ -339,6 +340,7 @@ export function Home<C>({
           <Sent onUndo={(id) => (undoHome(id), box.current?.focus())} />
           <ErrorAlerts onFix={onMore} />
           <WeekNote />
+          <Continuity />
           <Below />
         </div>
       </div>
