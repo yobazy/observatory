@@ -112,11 +112,6 @@ export interface StartWith {
   launch?: Picked & { kind: AgentKind };
   /** In its main checkout, whatever Settings say: an idea's has no branch. */
   inMain?: boolean;
-  /** Home's picks (S172): the machine (null: this Mac), a new worktree or
-   *  the main checkout, and the settings of where it runs. */
-  machine?: string | null;
-  fresh?: boolean;
-  settings?: Record<string, unknown>;
 }
 
 /** New task's start in `projectId` with its defaults: the agent's id, or
@@ -126,16 +121,16 @@ export async function startIn(projectId: string, text: string, how: StartWith = 
   const s = getState();
   const project = s.projects[projectId];
   if (!project) throw new Error("That project is gone.");
-  const settings = how.settings ?? (await readSettings().catch(() => ({}) as Record<string, unknown>));
+  const settings = await readSettings().catch(() => ({}) as Record<string, unknown>);
   const kind = how.launch?.kind ?? defaultKind(settings);
   // The machine New task would pick: where it ran last, else Settings'.
   const choices = runOnChoices(s, projectId, machineList(s.prefs).map((p) => p.name));
-  const machine = how.machine !== undefined ? how.machine : defaultMachine(s.prefs, project.repo_path, choices).machine;
+  const { machine } = defaultMachine(s.prefs, project.repo_path, choices);
   const chosen = choices.find((c) => c.machine === machine);
   const runProject = chosen?.projectId;
   if (!runProject) throw new Error(`${project.name} isn't set up on ${chosen?.label ?? "that machine"} yet.`);
   if (!chosen.ready) throw new Error(`${chosen.label} can't be reached, so nothing can start there now.`);
-  const fresh = !how.inMain && (how.fresh ?? settings.quick_prompt_new_worktree === true);
+  const fresh = !how.inMain && settings.quick_prompt_new_worktree === true;
   // No room there: it waits in Dispatch's line, as New task's Enter has it.
   const canWait = !how.inMain && !isPicked(how.launch);
   if (canWait) await readLoad(s.machineOf[runProject] ?? null, 10_000);
