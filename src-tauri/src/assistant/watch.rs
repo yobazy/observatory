@@ -357,7 +357,7 @@ async fn this_machine(
     asking.catch_up(d.finished(&w, folder), now).await;
     let open = desks.catch_up(d.leads(&w, folder)).await;
     let name = crate::serve::machines::here();
-    let mut m = context::here(&w, &name, folder, &asking.now(), &open);
+    let mut m = context::here(&w, &name, folder, &asking.now(), &asking.headlines(), &open);
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     m.top = crate::serve::brief::top_idea(&crate::settings::read_desktop_prefs(), &today);
     m

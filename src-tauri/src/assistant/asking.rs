@@ -6,7 +6,7 @@
 //! here, so it still counts.
 
 use crate::autoclean::{reply::asks_you, word::last_word};
-use crate::serve::answer::questions_in;
+use crate::serve::answer::{clip, first_sentence, questions_in};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -30,25 +30,51 @@ pub struct Finished {
     pub at: i64,
 }
 
-/// What each asked, by thread, with when it had finished as it was read;
-/// none for nothing.
+/// What a finished thread's last reply says.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Said {
+    /// What it asks you ("" when it isn't one sentence), none for nothing.
+    asks: Option<String>,
+    /// Its headline, and what it marks as broken or left.
+    headline: String,
+}
+
+/// What each said, by thread, with when it had finished as it was read.
 #[derive(Default)]
 pub struct Asking {
-    read: HashMap<String, (i64, Option<String>)>,
+    read: HashMap<String, (i64, Said)>,
+}
+
+/// What a reply reports: its first sentence, then what it marks as broken or
+/// left (🔴, 🟠), so a failing check isn't passed over for a good headline.
+fn reported(reply: &str) -> String {
+    let mut out = first_sentence(reply, 160);
+    let marks = reply.lines().flat_map(|l| l.split('·')).filter_map(|s| {
+        let s = s.trim().trim_matches('*').trim();
+        s.starts_with(['🔴', '🟠']).then(|| s.replace("**", ""))
+    });
+    for m in marks {
+        if !out.contains(&m) {
+            out = format!("{out} · {m}");
+        }
+    }
+    clip(&out, 240)
 }
 
 /// What the thread whose log this is asks you ("" when it isn't one
 /// sentence), none for nothing; or the log has no clear end.
-fn asked(log: &Path, codex: bool) -> Result<Option<String>, String> {
+fn asked(log: &Path, codex: bool) -> Result<Said, String> {
     let word = last_word(log, codex)?;
-    Ok(asks_you(&word).then(|| {
+    let headline = reported(&word.reply);
+    let asks = asks_you(&word).then(|| {
         let q = questions_in(&word.reply, 200);
         if q.ends_with('?') {
             q
         } else {
             String::new()
         }
-    }))
+    });
+    Ok(Said { asks, headline })
 }
 
 impl Asking {
@@ -88,7 +114,7 @@ impl Asking {
         .unwrap_or_default();
         for (f, got) in got {
             if got.is_ok() || now - f.at >= SETTLE_MS {
-                self.read.insert(f.agent, (f.at, got.unwrap_or(None)));
+                self.read.insert(f.agent, (f.at, got.unwrap_or_default()));
             }
         }
     }
@@ -97,7 +123,16 @@ impl Asking {
     pub fn now(&self) -> HashMap<String, String> {
         self.read
             .iter()
-            .filter_map(|(id, (_, q))| Some((id.clone(), q.clone()?)))
+            .filter_map(|(id, (_, s))| Some((id.clone(), s.asks.clone()?)))
+            .collect()
+    }
+
+    /// What each finished thread reported, in a sentence.
+    pub fn headlines(&self) -> HashMap<String, String> {
+        self.read
+            .iter()
+            .filter(|(_, (_, s))| !s.headline.is_empty())
+            .map(|(id, (_, s))| (id.clone(), s.headline.clone()))
             .collect()
     }
 }
@@ -200,6 +235,18 @@ mod tests {
                 pair("two", "Which wins? Sync on mobile data?"),
             ]
         );
+        let said = a.headlines();
+        assert_eq!((said["done"].as_str(), said.len()), ("Built", 6));
+    }
+
+    #[test]
+    fn a_report_keeps_what_it_marks_as_broken_beside_its_headline() {
+        let card = "**Import is live**\n✅ merged · 🔴 e2e failing on main\n\nDetails.\n\n**🟠 Keep open: CI is red**";
+        assert_eq!(
+            reported(card),
+            "Import is live · 🔴 e2e failing on main · 🟠 Keep open: CI is red"
+        );
+        assert_eq!(reported("Fixed it. Tests pass."), "Fixed it.");
     }
 
     #[test]

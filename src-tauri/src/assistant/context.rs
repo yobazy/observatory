@@ -22,6 +22,9 @@ pub const MAX_PROJECTS: usize = 200;
 /// The most a thread's, branch's or project's name says, and a question.
 const MAX_NAME: usize = 80;
 const MAX_ASKS: usize = 200;
+/// And what one that finished reported.
+const MAX_SAID: usize = 240;
+const DAY_MS: i64 = 24 * 3_600_000;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -45,6 +48,9 @@ pub struct ThreadLine {
     /// What a waiting one asks, when it's known.
     #[serde(default)]
     pub asks: Option<String>,
+    /// What one that finished reported, in a sentence, when it's known.
+    #[serde(default)]
+    pub said: Option<String>,
     /// Its agent id, on this machine: for the morning brief, not the file.
     #[serde(skip)]
     pub agent: Option<String>,
@@ -161,6 +167,7 @@ fn lead_line(p: &Proj, a: &Thread, open: Option<&Asked>) -> Option<ThreadLine> {
         branch: None,
         since: Some(since),
         asks: open.map(|o| o.asks.clone()).filter(|q| !q.is_empty()),
+        said: None,
         agent: Some(a.id.clone()),
     })
 }
@@ -169,12 +176,14 @@ fn lead_line(p: &Proj, a: &Thread, open: Option<&Asked>) -> Option<ThreadLine> {
 /// assistant's own, each thread under its state, newest first. `asking`:
 /// the finished threads whose last reply asks you something, by id, with the
 /// question ("" when it isn't one sentence): they wait on you, read or not.
-/// `desks`: what each lead has open, by its thread.
+/// `said`: what each finished one reported. `desks`: what each lead has
+/// open, by its thread.
 pub fn here(
     w: &World,
     name: &str,
     folder: &Path,
     asking: &HashMap<String, String>,
+    said: &HashMap<String, String>,
     desks: &HashMap<String, Asked>,
 ) -> Machine {
     let mine = super::plan::project_of(w, folder).map(|p| p.id.as_str());
@@ -208,6 +217,7 @@ pub fn here(
                                 branch: (!t.is_main).then(|| t.branch.clone()),
                                 since: Some(a.status_changed_at),
                                 asks: asks.filter(|q| !q.is_empty()).cloned(),
+                                said: said.get(&a.id).filter(|_| a.status == "finished").cloned(),
                                 agent: Some(a.id.clone()),
                             })
                         }),
@@ -330,6 +340,58 @@ fn section(out: &mut String, title: &str, rows: &[Row], keep: usize, asks: bool,
     }
 }
 
+/// What finished or stopped in the last day, newest first, with what each
+/// reported: for "what happened overnight?".
+fn last_day(out: &mut String, machines: &[Machine], keep: usize, words: bool, now: i64) {
+    let mut rows: Vec<(i64, Row)> = machines
+        .iter()
+        .flat_map(|m| m.projects.iter().map(move |p| (m, p)))
+        .flat_map(|(m, p)| {
+            p.threads.iter().filter_map(move |t| {
+                let over = matches!(t.state, State::Ready | State::Done | State::Stopped);
+                let at = t.since.filter(|at| over && now - at < DAY_MS)?;
+                Some((
+                    at,
+                    Row {
+                        machine: &m.name,
+                        project: &p.name,
+                        t,
+                    },
+                ))
+            })
+        })
+        .collect();
+    if rows.is_empty() || keep == 0 {
+        return;
+    }
+    rows.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    out.push_str("\n## In the last day\n\n");
+    for (at, r) in rows.iter().take(keep) {
+        let how = match r.t.state {
+            State::Stopped => "stopped",
+            _ => "finished",
+        };
+        let when = match age(*at, now) {
+            a if a == "just now" => a,
+            a => format!("{a} ago"),
+        };
+        out.push_str(&format!(
+            "- {} · {} on {} · {how} {when}",
+            named(r.t),
+            clip(r.project, MAX_NAME),
+            r.machine
+        ));
+        if let Some(s) = r.t.said.as_deref().filter(|_| words) {
+            out.push_str(&format!(" · says: {}", clip(s, MAX_SAID)));
+        }
+        out.push('\n');
+    }
+    let more = rows.len().saturating_sub(keep);
+    if more > 0 {
+        out.push_str(&format!("- And {more} more.\n"));
+    }
+}
+
 /// A project's name, with its folder when another on `m` is called the same.
 fn told_apart(m: &Machine, p: &Project) -> String {
     let name = clip(&p.name, MAX_NAME);
@@ -430,6 +492,7 @@ fn render_with(machines: &[Machine], now: i64, at: &dyn Fn(i64) -> String, cut: 
     let mut ready = rows(State::Ready);
     ready.sort_by_key(|r| std::cmp::Reverse(r.t.since));
     section(&mut out, "Ready for me", &ready, cut.ready, false, now);
+    last_day(&mut out, machines, cut.ready, cut.asks, now);
     let tops: Vec<String> = machines
         .iter()
         .filter_map(|m| {

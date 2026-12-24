@@ -51,6 +51,7 @@ const CLAUDE_MD_BEFORE: &[&str] = &[
     include_str!("shipped/CLAUDE-1.md"),
     include_str!("shipped/CLAUDE-2.md"),
     include_str!("shipped/CLAUDE-3.md"),
+    include_str!("shipped/CLAUDE-4.md"),
 ];
 /// Its permissions, written beside CLAUDE.md: the orchestrator
 /// commands it starts and reads tasks with, and its own notes, without a

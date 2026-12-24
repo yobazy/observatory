@@ -253,6 +253,7 @@ mod tests {
                         branch: None,
                         since: None,
                         asks: None,
+                        said: None,
                         agent: None,
                     })
                     .collect(),

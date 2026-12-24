@@ -19,6 +19,7 @@ fn thread(name: &str, state: State) -> ThreadLine {
         branch: None,
         since: None,
         asks: None,
+        said: None,
         agent: None,
     }
 }
@@ -102,7 +103,10 @@ fn it_opens_with_what_waits_on_you_everywhere_then_each_machine() {
                     asks: Some("Ship today?\n A today · B Monday".into()),
                     ..ago("Sync config", State::Waiting, 3 * 24 * 60)
                 },
-                ago("Docs pass", State::Ready, 0),
+                ThreadLine {
+                    said: Some("Docs match the app · 🔴 one link is dead".into()),
+                    ..ago("Docs pass", State::Ready, 0)
+                },
             ],
         )],
     );
@@ -118,6 +122,9 @@ fn it_opens_with_what_waits_on_you_everywhere_then_each_machine() {
          \n## Ready for me\n\n\
          - Docs pass · site on mac · just now\n\
          - Release notes · garden on pc · 3h\n\
+         \n## In the last day\n\n\
+         - Docs pass · site on mac · finished just now · says: Docs match the app · 🔴 one link is dead\n\
+         - Release notes · garden on pc · finished 3h ago\n\
          \n## Top idea\n\n\
          - Cache the plant images · garden on pc\n\
          - Write the post · mac\n\
@@ -271,7 +278,14 @@ fn told(w: &World, asking: &[(&str, &str)]) -> Vec<(String, State, Option<String
         .iter()
         .map(|(id, q)| (id.to_string(), q.to_string()))
         .collect();
-    let m = context::here(w, "pc", Path::new(FOLDER), &asking, &HashMap::new());
+    let m = context::here(
+        w,
+        "pc",
+        Path::new(FOLDER),
+        &asking,
+        &HashMap::new(),
+        &HashMap::new(),
+    );
     assert_eq!(m.projects.len(), 1);
     let threads = m.projects.into_iter().flat_map(|p| p.threads);
     threads.map(|t| (t.name, t.state, t.asks)).collect()
@@ -289,7 +303,14 @@ fn this_machines_threads_come_from_its_world_without_the_assistants_own() {
             ("a9", "w9", "Assistant", "running", false, false),
         ],
     );
-    let m = context::here(&w, "pc", folder, &HashMap::new(), &HashMap::new());
+    let m = context::here(
+        &w,
+        "pc",
+        folder,
+        &HashMap::new(),
+        &HashMap::new(),
+        &HashMap::new(),
+    );
     assert_eq!(m.projects.len(), 1);
     let since = |id: &str, t: ThreadLine| ThreadLine {
         since: Some(7),
@@ -349,7 +370,14 @@ fn a_lead_is_told_of_only_while_it_needs_something_from_you() {
         HashMap::from([(id.to_string(), asked)])
     };
     let lines = |desks| {
-        let m = context::here(&w, "pc", Path::new(FOLDER), &HashMap::new(), &desks);
+        let m = context::here(
+            &w,
+            "pc",
+            Path::new(FOLDER),
+            &HashMap::new(),
+            &HashMap::new(),
+            &desks,
+        );
         let threads = m.projects.into_iter().flat_map(|p| p.threads);
         let waiting = threads.filter(|t| t.state == State::Waiting);
         waiting
