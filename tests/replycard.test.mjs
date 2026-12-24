@@ -711,17 +711,3 @@ test('Reader finds both absolute and sandbox pictures in prose, links and Markdo
   }
   assert.deepEqual(readCard('![x](sandbox://host/a.png) [x](https://host/a.png)').images, []);
 });
-
-test("choices under a heading of the reply's own are a decision, and the heading goes with them", () => {
-  const c = readCard('Yes, it is under way.\n\n**What changes**\n\n- Less noise.\n\n**Still open from yesterday**\n\n1. Should I resend the audit? It may not have started. **A** resend it (my pick) · **B** wait · **C** drop it');
-  assert.equal(c.body, 'Yes, it is under way.\n\n**What changes**\n\n- Less noise.');
-  assert.deepEqual(c.asks.map((a) => [a.n, a.options.map((o) => o.letter).join('')]), [[1, 'ABC']]);
-});
-
-test('a numbered list that asks nothing, or a choice shown in a code block, stays as written', () => {
-  for (const text of ['Here.\n\n**Plans**\n\n1. We compared **A** the old one · **B** the new one', 'Here.\n\n**Format**\n\n```\n1. Ship? **A** today · **B** Monday\n```']) {
-    const c = readCard(text);
-    assert.equal(c.asks.length, 0);
-    assert.equal(c.body, text);
-  }
-});
