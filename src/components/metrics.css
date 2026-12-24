@@ -14,3 +14,46 @@
   gap: 16px;
   min-width: 0;
 }
+.metrics-under {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  /* Where and which version: read whole, not cut like a table's cells. */
+  white-space: normal;
+}
+/* Two narrow columns, or a long name: words wrap, so the counts stay in the
+   card. */
+.metrics .task-table td:not(.num) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.metrics .task-table td:first-child {
+  overflow-wrap: normal;
+}
+/* How the tasks went: a line each, its number to the right. */
+.metrics-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+.metrics-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.metrics-facts dt {
+  color: var(--muted);
+}
+.metrics-facts dd {
+  margin: 0;
+  text-align: right;
+}
+.metrics-facts dd b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.metrics-facts dd span {
+  color: var(--faint);
+  font-size: 12px;
+}

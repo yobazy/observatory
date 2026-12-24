@@ -13,7 +13,6 @@ function stubStorage() {
 globalThis.localStorage = stubStorage();
 
 const {
-  changeLeadModel,
   checkFollowUp,
   defaultNotes,
   deliver,
@@ -30,11 +29,9 @@ const {
   runningLeads,
   startLead,
   startLeadThread,
-  DEFAULT_LEAD_MODEL,
-  LEAD_MODELS,
-  leadModelOptions,
   MAX_LINE,
 } = await import('../src/nebula/lead.ts');
+const { changeLeadRun, DEFAULT_LEAD_MODEL } = await import('../src/nebula/leadModel.ts');
 const { topLeadPrompt } = await import('../src/nebula/leadAsk.ts');
 const { cardFor, draftCard, reloadCards, saveLead } = await import('../src/nebula/cards.ts');
 const { parseFollowUp, linkAction } = await import('../src/nebula/handoff.ts');
@@ -217,24 +214,29 @@ test('Given "Start a lead" with model haiku, a thread starts with the lead promp
   reloadCards();
   assert.equal(cardFor('p1').lead.agentId, 'lead-1');
 
-  // A running lead on a new model: restarted on it (Restart archives the old thread).
+  // A running lead on something else: restarted on it (Restart archives the old thread).
   const restarts = [];
-  const restart = async (model) => {
-    restarts.push(model);
-    return startLead({ project: 'observatory', path: '/repo/observatory', notes, model }, deps);
+  const restart = async (run) => {
+    restarts.push(run);
+    return startLead({ project: 'observatory', path: '/repo/observatory', notes, ...run }, deps);
   };
-  const changed = await changeLeadModel(lead, 'sonnet', true, { save: deps.save, restart });
-  assert.deepEqual(restarts, ['sonnet']);
+  const sonnet = { kind: 'claude', model: 'sonnet' };
+  const changed = await changeLeadRun(lead, sonnet, true, { save: deps.save, restart });
+  assert.deepEqual(restarts, [sonnet]);
   assert.equal(calls[1][0], 'create');
   assert.equal(calls[1][2], 'sonnet');
-  assert.deepEqual(changed, { agentId: 'lead-2', model: 'sonnet', notes });
+  assert.deepEqual(changed, { agentId: 'lead-2', ...sonnet, notes });
   assert.deepEqual(cardFor('p1').lead, changed);
-  // The same model again does nothing; a stopped lead just saves it.
-  await changeLeadModel(changed, 'sonnet', true, { save: deps.save, restart });
-  await changeLeadModel(changed, 'opus', false, { save: deps.save, restart });
-  assert.deepEqual(restarts, ['sonnet']);
-  assert.equal(cardFor('p1').lead.model, 'opus');
-  assert.equal(cardFor('p1').lead.agentId, 'lead-2');
+  // The same again does nothing; a stopped lead just saves it, effort and all.
+  await changeLeadRun(changed, sonnet, true, { save: deps.save, restart });
+  const astra = { kind: 'codex', model: 'gpt-6.3-astra', effort: 'high' };
+  await changeLeadRun(changed, astra, false, { save: deps.save, restart });
+  assert.deepEqual(restarts, [sonnet]);
+  reloadCards();
+  assert.deepEqual(cardFor('p1').lead, { agentId: 'lead-2', ...astra, notes });
+  // Back on Claude, Codex's effort doesn't stay behind.
+  await changeLeadRun(cardFor('p1').lead, sonnet, false, { save: deps.save, restart });
+  assert.deepEqual(cardFor('p1').lead, { agentId: 'lead-2', ...sonnet, notes });
   assert.ok(!calls.some((c) => c[0] === 'send'), 'nothing is typed into a lead to set its model');
 
   await assert.rejects(startLead({ project: 'x', path: '/x', notes, model: 'haiku' }, { ...deps, create: async () => null }));
@@ -433,37 +435,14 @@ test('A PR opened line names the PR by number with its link, and both survive cl
   assert.ok(longTitle.includes('#42') && longTitle.endsWith(`(agent a1) ${pr.url}`));
 });
 
-test('The lead model picker offers Haiku (cheapest), Sonnet (balanced) and Opus (strongest, costs most), stored as the CLI aliases', () => {
-  assert.deepEqual(
-    leadModelOptions('sonnet').map((o) => [o.value, o.label, o.hint]),
-    [
-      ['haiku', 'Haiku', 'cheapest'],
-      ['sonnet', 'Sonnet', 'balanced'],
-      ['opus', 'Opus', 'strongest, costs most'],
-    ],
-  );
-  assert.deepEqual(LEAD_MODELS.map((m) => m.value), ['haiku', 'sonnet', 'opus']);
-  // Each of the three is chosen as itself, with nothing added.
-  for (const m of ['haiku', 'sonnet', 'opus']) assert.equal(leadModelOptions(m).length, 3);
-});
-
-test('A saved model that is not one of the three still shows, as "Custom: <value>", and keeps its value', () => {
-  const options = leadModelOptions('claude-opus-4-8');
-  assert.equal(options.length, 4);
-  assert.deepEqual(options[3], { value: 'claude-opus-4-8', label: 'Custom: claude-opus-4-8', hint: '' });
-  assert.equal(leadModelOptions('  claude-opus-4-8 ')[3].value, 'claude-opus-4-8');
-  // Empty adds nothing.
-  assert.equal(leadModelOptions('').length, 3);
-});
-
-test('Project leads start on sonnet by default', async () => {
-  assert.equal(DEFAULT_LEAD_MODEL, 'sonnet');
+test('Project leads start on opus by default', async () => {
+  assert.equal(DEFAULT_LEAD_MODEL, 'opus');
   const models = [];
   const saved = await startLeadThread('prompt', { model: '', notes: 'n.md' }, {
     create: async (_prompt, model) => (models.push(model), 'lead-9'),
     send: async () => {},
     save: () => {},
   });
-  assert.deepEqual(models, ['sonnet']);
-  assert.equal(saved.model, 'sonnet');
+  assert.deepEqual(models, ['opus']);
+  assert.equal(saved.model, 'opus');
 });

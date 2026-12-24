@@ -29,6 +29,7 @@ import { Sheet } from "@/components/Sheet";
 import { AppUpdate } from "@/components/AppUpdate";
 import { reportBug } from "@/components/BugReport";
 import { MetricsSetting } from "@/components/MetricsSetting";
+import { WeekRow } from "@/components/WeekLine";
 import { CelebrationsSetting } from "@/components/CelebrationsSetting";
 import { UsageRow } from "@/components/UsageLine";
 import { SessionsSetting } from "@/components/Health";
@@ -180,6 +181,8 @@ export default function Hosts() {
         <AppUpdate />
         <IconLine />
         <MetricsSetting />
+        <IconLine />
+        <WeekRow />
         <IconLine />
         <CelebrationsSetting />
         <IconLine />

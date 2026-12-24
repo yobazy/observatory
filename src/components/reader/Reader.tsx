@@ -137,7 +137,8 @@ export function Reader({
   const { draft, setDraft } = d;
   // Its pastes, history, steering and permission prompts (useReply.ts).
   const reply = useReply({ agent, thread, entries, d, box, question, onPick, atPrompt, queue });
-  const waiting = agent.status === "needs_feedback";
+  // At a usage limit you can still write: the queue holds it until there's room.
+  const waiting = agent.status === "needs_feedback" && !(s.limited && !question);
   const dec = useDecisions(entries, thread, draft, setDraft, queue, prefs.preselectRecommended === true);
   const { latest, latestCard } = dec;
   // A command run outside any turn: the status won't say, so this does.
@@ -229,7 +230,7 @@ export function Reader({
   const markAt = mark ? (shown.find((e) => e.n >= mark.n && !going.has(e.n))?.n ?? null) : null;
   useEffect(scroll.findActiveTurn, [t?.entries, folded, foldTo]);
   // What you might send next, offered as chips under the latest reply.
-  const next = useSuggestions(agent, thread, dec.latestEntry, entries, prefs);
+  const next = useSuggestions(agent, rootPath, thread, dec.latestEntry, entries, prefs);
   const ship = useShip(s.git, s.wt, agent, turnEndedAt);
   const showReply = (n: number, which = ".rd-reply") => {
     if (foldTo !== null && n < foldTo) setUnfolded(true);

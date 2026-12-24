@@ -186,6 +186,39 @@ without it; two builds sharing it wait for each other; and nothing removes a fin
 share, so delete the folder now and then. sccache wasn't measured: it isn't installed, and it would
 keep a full `target` per worktree, which is where the disk goes.
 
+## What a finished worktree leaves
+
+A merged worktree is removed by itself only when nothing in it could be the only copy, so a file git
+ignores keeps it. Folders that common tools make (`node_modules`, `dist`, `target`, `.expo` and so
+on) don't. A project names any others in `.rebuildable` at its root, one exact path a line, a
+folder's with `/` at its end:
+
+```
+.sandbox/
+mobile/src/terminal/xterm.generated.ts
+```
+
+The list is read from the default branch on GitHub as last fetched, so it counts once it's merged.
+A named folder keeps the worktree all the same while it has a `.env` in it. Anything else in it goes
+too, so keep no notes there.
+
+In the project's own worktree folder, a sandbox still running is stopped just before the worktree
+goes, if one of the worktree's own threads started it, its data is in the named folder, all of it
+works inside the worktree, and nobody is connected to it. Otherwise it's left running, and the
+worktree stays and says its PID. Elsewhere (`/data2/build`, `.claude/worktrees`) any process keeps
+the worktree. Only Linux tells who is
+connected, so on a Mac this stops nothing (`scripts/sandbox.sh stop` in that worktree does).
+
+A worktree made elsewhere also stays while a thread may come back to it (`autoclean/named.rs`). A
+thread is tied to a folder by its path in the thread's log, however it's written or put together in a
+shell. The folder's bare name isn't enough, since `usage` is a word in nearly every log, unless a
+program made the name up (`agent-a5dab5da4fc370713`). A log that can't be found or read counts only
+while its thread is at work, waiting on you, or changed in the last 30 minutes.
+
+A commit that was never pushed keeps a worktree, but for a merge that adds nothing
+(`test_merge.rs`): when `git show --remerge-diff` has nothing to show, both sides of it have to have
+landed instead.
+
 ## Layout
 
 - `src-tauri/src/daemon.rs`: the socket connection. It forwards daemon events to the webview,

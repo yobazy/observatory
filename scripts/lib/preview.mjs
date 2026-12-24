@@ -49,7 +49,7 @@ export async function startPreview({ phone = false } = {}) {
   // The plates are WebGL: on Linux, ask for the graphics card.
   const gpu = process.platform === "linux" ? ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=vulkan", "--enable-features=Vulkan"] : [];
   let browser = null;
-  async function open({ storage = {}, settle = 6000, film = null, pictures = null, ...options } = {}) {
+  async function open({ storage = {}, settle = 6000, home = false, film = null, pictures = null, ...options } = {}) {
     // A browser each time: a second window in one browser stops drawing, and
     // a click waits on it forever.
     await browser?.close();
@@ -92,6 +92,8 @@ export async function startPreview({ phone = false } = {}) {
     await page.goto(url);
     // The telescope splash, then the sand plates settling.
     await page.waitForTimeout(settle);
+    // Home greets a launch: past it, to the threads.
+    if (!home) await page.locator(".app-rail").getByRole("button", { name: /^Threads:/ }).click();
     return page;
   }
   const close = async () => {

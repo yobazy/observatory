@@ -105,7 +105,7 @@ pub(crate) fn agent_body(ask: &Ask, worktree: &str, name: &str, settings: &Value
         "effort": launch(&ask.effort, "effort"),
         "auto_title": true,
         "cloud_prompt": null,
-        "starting_prompt": ask.task.trim(),
+        "starting_prompt": crate::close_line::with_close_line(ask.task.trim(), &ask.kind),
         "issue_url": null,
     })
 }

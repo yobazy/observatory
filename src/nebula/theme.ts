@@ -2,6 +2,7 @@
 // picks the surfaces, text and its own accent; a desktop-only mode picks its
 // shade; and nebula's shared `theme` setting can swap the accent (the same
 // ten names the TUI cycles, so changing it in either app changes both).
+import type { AgentKind } from "./types";
 import { notePrefsIn } from "./landed";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -184,8 +185,8 @@ export interface DesktopPrefs
   tagCommandKept?: string;
   /** Next-prompt suggestions in the Read view; on unless false (2026-12-21, as Orca has them). */
   suggestNext?: boolean;
-  /** The agent CLI that suggests them; unset is a cheap model, "off" is off
-   *  (nextprompts.ts). */
+  /** A command that suggests them for every thread; unset is each thread's
+   *  own agent, "off" is off (nextprompts.ts). */
   suggestCommand?: string;
   /** The triage queue's model pass (triage.ts); off unless true, since each
    *  pass over changed threads is a model call. */
@@ -269,7 +270,9 @@ export interface DesktopPrefs
 
 export interface TopLead {
   agentId: string;
+  kind?: AgentKind;
   model: string;
+  effort?: string;
   notes: string;
   path?: string;
   /** Its pixel-pets animal (S27, leadChat.ts); unset is the jaguar. */

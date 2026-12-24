@@ -6,7 +6,9 @@
 // anything is sent, so a wrong guess is seen and not acted on.
 import { parseIntent, type Action } from "./intent.ts";
 import { helperSaid, NO_THANKS } from "./paletteAsk.ts";
+import { changesByLetter } from "./petWords.ts";
 import type { QuickTargets } from "./quickEntry.ts";
+import { answersIn } from "./replycard.ts";
 import type { AgentKind } from "./types";
 
 // ---- which model ----
@@ -111,8 +113,9 @@ export type PetRoute =
   | { to: "assistant"; text: string; answers?: true }
   /** The top lead, asked for by name. */
   | { to: "lead"; text: string; answers?: true }
-  /** The assistant's machine can't be reached: nothing is sent. */
-  | { to: "away"; machine: string }
+  /** The assistant's machine can't be reached. `keep`: it stands on its own,
+   *  so the pet's box can have it wait and go when it's back. */
+  | { to: "away"; machine: string; keep?: true }
   /** Nobody runs who could answer: nothing is sent. */
   | { to: "nobody"; line: string; settings?: true; quiet?: true }
   /** The chat of one of them. */
@@ -146,6 +149,18 @@ const IDEA_SHAPED = /^(?:(?:an?|another|new|some)\s|(?:my\s+)?ideas?\b|(?:i have
 const ERRAND = /^(?:i (?:really |probably )?(?:should|must|need to|have to|ought to) |(?:set |make |add )?(?:me )?an? (?:reminder|note) (?:to |that i (?:should|need to) ))(?:call|phone|ring|text|email|e-mail|message|book|pay|buy|renew|cancel|chase|reply to|get back to|pick up|collect|post)\s(?!.*\b(?:app|game|tracker|widget|website|web|site|page|tool)\b)|^the \w+ should (?:go out|be (?:sent|paid|posted|renewed|booked)) (?:\w+ )?(?:today|tonight|tomorrow|next week|\w+day)[\s.!]*$|^(?:make|write) (?:me )?(?:a|my) (?:(?:to-?do|shopping) list|plan for (?:today|tonight|tomorrow|the (?:day|week|weekend)|\w+day))[\s.!]*$/i;
 const IDEA = /^(what if|(?:how|what) about (?=(?:an?|another|some|making|building|adding)\b)|(an?\s+)?idea\b)/i;
 
+/** Whether `s` still means what it did hours later: a question, or an order
+ *  or a sentence that says what it's about. "B", "yes please" and "the second
+ *  one" are to something. Only so they aren't kept for nothing: what's
+ *  kept answers no card, whatever it says (wroteBefore in heldAsks.ts). */
+export function standsAlone(s: string): boolean {
+  if (ANSWER.test(s) || changesByLetter(s) || /^\W*\d{1,2}\s*[a-z]\b/i.test(s) || Object.keys(answersIn(s)).length) return false;
+  if (/\?\W*$/.test(s)) return true;
+  if (YES_NO.test(s)) return false;
+  if (s.split(/\s+/).length > 4) return true;
+  return (isQuestion(s) || isOrder(s)) && !/\b(?:it|that|this|them|those|these|one|both)\b/i.test(s) && /\s/.test(s);
+}
+
 /** Something to do about work there already is: "merge the login fix". */
 export const isOrder = (text: string) => COMMAND.test(text.trim().replace(OPENER, ""));
 
@@ -154,6 +169,12 @@ export const isQuestion = (text: string) => {
   const t = text.trim().replace(OPENER, "");
   return !IDEA.test(t) && (QUESTION.test(t) || helperSaid(t)?.kind === "ask" || /\?["')\]]*$/.test(t));
 };
+
+/** Work asked for as a question: "can you fix the login?". */
+export const isRequest = (text: string) => REQUEST.test(text.trim().replace(OPENER, ""));
+
+/** Only an answer to something: "1 A, 2 B", "yes". */
+export const isAnswer = (text: string) => ANSWER.test(text.trim());
 
 /** A project's name as it may be typed or dictated: "link-app", "link app". */
 const spoken = (name: string) =>
@@ -179,6 +200,20 @@ function inProject(text: string, projects: QuickTargets["projects"], lead = fals
   return null;
 }
 
+/** Every project `text` names, the longest names first, so "link app" isn't
+ *  "link" too. "A storefront for my mum" names none. */
+export function inProjects(text: string, projects: readonly { id: string; name: string }[]): string[] {
+  let left = text;
+  const out: string[] = [];
+  for (const p of [...projects].filter((x) => spoken(x.name)).sort((a, b) => b.name.length - a.name.length)) {
+    const name = new RegExp(`(?<![\\w-])(?<!\\b(?:an?|another|new|my|like)\\s+)${spoken(p.name)}(?![\\w-])`, "gi");
+    if (!name.test(left)) continue;
+    out.push(p.id);
+    left = left.replace(name, " ");
+  }
+  return out;
+}
+
 /** The project `text` opens with ("in storefront, fix the badge"), and what's asked there. */
 export const opensIn = (text: string, projects: QuickTargets["projects"]) => inProject(text.trim(), projects, true);
 
@@ -190,7 +225,8 @@ export const opensIn = (text: string, projects: QuickTargets["projects"]) => inP
  *  `asking`: who has a question open, for a bare "1 A" or "yes".
  *  `answering`: it picks an option that's up, whatever else it says. */
 export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null, codex: readonly CodexModel[] = [], talking: "assistant" | "lead" | null = null, asking: "assistant" | "lead" | null = null, answering = false): PetRoute {
-  const ask = (words: string): PetRoute | null => (t.away ? { to: "away", machine: t.away } : t.assistant ? { to: "assistant", text: words } : null);
+  const ask = (words: string): PetRoute | null => (t.away ? { to: "away", machine: t.away, ...(canWait(text.trim()) ? { keep: true as const } : {}) } : t.assistant ? { to: "assistant", text: words } : null);
+  const canWait = (s: string) => !answering && standsAlone(s);
   const nobody = (): PetRoute => ({ to: "nobody", line: t.starting ? `The assistant isn't up yet. ${t.starting}` : "No assistant is on to answer" });
   const said = text.trim();
   if (!said) return { to: "nothing" };
@@ -240,8 +276,9 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   return to === "lead" && t.lead ? { to: "lead", text: said } : (ask(said) ?? nobody());
 }
 
-/** Where it goes, in the line under the box. */
-export function petLine(r: PetRoute, t: QuickTargets): string {
+/** Where it goes, in the line under the box. `waits`: this box has what the
+ *  assistant can't be told now wait for it (the pet's does). */
+export function petLine(r: PetRoute, t: QuickTargets, waits = false): string {
   switch (r.to) {
     case "nothing":
       return "";
@@ -254,7 +291,11 @@ export function petLine(r: PetRoute, t: QuickTargets): string {
     case "lead":
       return r.answers ? "Answers the top lead" : "Asks the top lead";
     case "away":
-      return t.connecting ? `Connecting to ${r.machine}…` : `${r.machine} can't be reached, so the assistant can't answer`;
+      return t.connecting
+        ? `Connecting to ${r.machine}…${r.keep && waits ? " This goes once it is" : ""}`
+        : r.keep && waits
+          ? `${r.machine} can't be reached. This goes to the assistant when it's back`
+          : `${r.machine} can't be reached, so the assistant can't answer`;
     case "open":
       return r.who === "lead" ? "Opens the top lead's chat" : "Opens the assistant's chat";
     case "nobody":

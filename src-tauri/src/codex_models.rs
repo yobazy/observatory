@@ -41,15 +41,24 @@ fn parse(text: &str) -> Vec<CodexModel> {
         .collect()
 }
 
+/// Codex's own folder.
+pub(crate) fn home() -> Option<std::path::PathBuf> {
+    std::env::var_os("CODEX_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| dirs::home_dir().map(|h| h.join(".codex")))
+}
+
+/// The models listed in Codex's folder `home`.
+pub(crate) fn listed(home: &std::path::Path) -> Vec<CodexModel> {
+    std::fs::read_to_string(home.join("models_cache.json"))
+        .map(|t| parse(&t))
+        .unwrap_or_default()
+}
+
 /// Codex's models here; empty when it isn't installed or hasn't run yet.
 #[tauri::command]
 pub fn codex_models() -> Vec<CodexModel> {
-    let home = std::env::var_os("CODEX_HOME")
-        .map(std::path::PathBuf::from)
-        .or_else(|| dirs::home_dir().map(|h| h.join(".codex")));
-    home.and_then(|h| std::fs::read_to_string(h.join("models_cache.json")).ok())
-        .map(|t| parse(&t))
-        .unwrap_or_default()
+    home().map(|h| listed(&h)).unwrap_or_default()
 }
 
 #[cfg(test)]

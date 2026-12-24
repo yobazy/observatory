@@ -7,22 +7,27 @@
 
 use super::context::{self, Scan, Stop};
 use super::lease::{Lease, Role};
+use super::limit_menu::{limit_menu, Menu};
+use super::limit_open::Opened;
+use super::limit_stop::{self, Left, LimitStop};
 use super::plan::{self, Thread};
 use super::rules::{self, Verdict, CONTINUE_TEXT};
-use super::{global, screen, Health};
-use crate::daemon::{self, DaemonState, Sink};
-use nebula_core::{Agent, ClientRequest, Entity, EntityId, ServerEvent, SessionRef};
-use serde_json::Value;
+use super::terminal::Terminals;
+use super::{global, screen, Health, Stopped};
+use crate::daemon;
+use crate::limits::{self, full};
+use nebula_core::{ClientRequest, SessionRef};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{mpsc, oneshot};
 
 const TICK: Duration = Duration::from_secs(15);
 const RECONNECT: Duration = Duration::from_secs(5);
 /// How long a thread asleep gets to come up before "Continue…" is typed.
 const WAKE: Duration = Duration::from_secs(20);
+/// The least time between two looks at a plan for a stop with no reset time,
+/// ms. The limits cache decides whether a look reads anything (limits/).
+const LOOK: i64 = 60_000;
 
 /// How far ahead idle compaction's clock runs, ms: `OBSERVATORY_HEALTH_SKEW_S`,
 /// for the sandbox to show a reply just logged as an hour-old cache without
@@ -36,148 +41,25 @@ fn skew() -> i64 {
         * 1000
 }
 
-type Tails = Arc<Mutex<HashMap<u64, oneshot::Sender<Option<screen::Tail>>>>>;
-
-/// The daemon's events, as the threads they describe and the tails asked for.
-struct Events {
-    threads: Arc<Mutex<HashMap<String, Agent>>>,
-    tails: Tails,
-    gone: mpsc::UnboundedSender<()>,
-}
-
-impl Sink for Events {
-    fn emit(&self, event: &str, payload: Value) {
-        if event == daemon::LINK {
-            if payload.get("state").and_then(Value::as_str) == Some("disconnected") {
-                let _ = self.gone.send(());
-            }
-            return;
-        }
-        if event != daemon::EVENT {
-            return;
-        }
-        if let Some(t) = payload.get("OutputTail") {
-            let id = t.get("req_id").and_then(Value::as_u64).unwrap_or(0);
-            if let Some(tx) = self.tails.lock().ok().and_then(|mut m| m.remove(&id)) {
-                let _ = tx.send(screen::Tail::of(t));
-            }
-            return;
-        }
-        let Ok(ev) = serde_json::from_value::<ServerEvent>(payload) else {
-            return;
-        };
-        let Ok(mut threads) = self.threads.lock() else {
-            return;
-        };
-        match ev {
-            ServerEvent::Snapshot { agents, .. } => {
-                *threads = agents.into_iter().map(|a| (a.id.0.clone(), a)).collect();
-            }
-            ServerEvent::EntityUpserted {
-                entity: Entity::Agent(a),
-            } => drop(threads.insert(a.id.0.clone(), a)),
-            ServerEvent::EntityRemoved {
-                id: EntityId::Agent(a),
-            } => drop(threads.remove(&a.0)),
-            ServerEvent::StatusChanged { agent, status, .. } => {
-                if let Some(a) = threads.get_mut(&agent.0) {
-                    a.status = status;
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
-fn thread_of(a: &Agent) -> Thread {
-    let kind = serde_json::to_value(a.kind)
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
-        .unwrap_or_default();
-    Thread {
-        id: a.id.0.clone(),
-        name: a.name.clone(),
-        kind,
-        session: a.session_id.clone(),
-        model: a.model.clone(),
-        archived: a.archived,
-        alive: a.alive,
-        status: a.status.as_str().to_string(),
-        status_changed_at: a.status_changed_at,
-        last_prompt_at: a
-            .recent_prompts
-            .iter()
-            .map(|p| p.submitted_at)
-            .max()
-            .unwrap_or(0),
-    }
-}
-
 /// One daemon connection's worth of watching.
 struct Watcher {
-    state: DaemonState,
-    threads: Arc<Mutex<HashMap<String, Agent>>>,
-    tails: Tails,
-    req: AtomicU64,
+    term: Arc<Terminals>,
     scans: HashMap<String, Scan>,
     /// When a thread's log was last looked for and not found.
     missing: HashMap<String, i64>,
-    /// Codex threads' limit lines, from their screens.
-    codex_stops: HashMap<String, Stop>,
+    /// When each provider's plan was last looked at.
+    looked: HashMap<String, i64>,
+    /// Why each thread's continue last didn't go.
+    unsent: HashMap<String, String>,
 }
 
 impl Watcher {
-    fn threads(&self) -> Vec<Thread> {
-        self.threads
-            .lock()
-            .map(|t| t.values().map(thread_of).collect())
-            .unwrap_or_default()
-    }
-
-    fn alive(&self, id: &str) -> bool {
-        self.threads
-            .lock()
-            .ok()
-            .and_then(|t| t.get(id).map(|a| a.alive))
-            .unwrap_or(false)
-    }
-
-    /// The end of a thread's terminal, or None.
-    async fn tail(&self, id: &str, max_bytes: u32) -> Option<screen::Tail> {
-        let req_id = self.req.fetch_add(1, Ordering::Relaxed);
-        let (tx, rx) = oneshot::channel();
-        self.tails.lock().ok()?.insert(req_id, tx);
-        let req = ClientRequest::TailOutput {
-            req_id,
-            session: SessionRef::Agent(nebula_core::AgentId(id.to_string())),
-            max_bytes,
-            after_seq: None,
-        };
-        let sent = daemon::send_to(&self.state, serde_json::to_value(req).ok()?).await;
-        if sent.is_err() {
-            self.tails.lock().ok()?.remove(&req_id);
-            return None;
-        }
-        let got = tokio::time::timeout(Duration::from_secs(5), rx).await;
-        if got.is_err() {
-            self.tails.lock().ok()?.remove(&req_id);
-        }
-        got.ok()?.ok()?
-    }
-
-    /// Type `text` and then Enter, a moment apart, as the apps' replies do.
-    async fn type_line(&self, id: &str, text: &str) -> Result<(), String> {
-        let session = SessionRef::Agent(nebula_core::AgentId(id.to_string()));
-        daemon::input_to(&self.state, session.clone(), text.to_string()).await?;
-        tokio::time::sleep(Duration::from_millis(150)).await;
-        daemon::input_to(&self.state, session, "\r".into()).await
-    }
-
     /// "Continue…", waking a thread nebula put to sleep first: it stopped
     /// at a limit, often hours ago, and you asked for it to go on.
-    async fn continue_thread(&self, id: &str) -> Result<(), String> {
+    /// One at its limit menu has that closed first (limit_open.rs).
+    async fn continue_thread(&self, g: &Health, id: &str, kind: &str) -> Result<(), String> {
         let session = SessionRef::Agent(nebula_core::AgentId(id.to_string()));
-        let woke = !self.alive(id);
+        let woke = !self.term.alive(id);
         if woke {
             let attach = ClientRequest::Attach {
                 session: session.clone(),
@@ -186,12 +68,12 @@ impl Watcher {
                 rows: 40,
             };
             daemon::send_to(
-                &self.state,
+                &self.term.state,
                 serde_json::to_value(attach).unwrap_or_default(),
             )
             .await?;
             let until = tokio::time::Instant::now() + WAKE;
-            while !self.alive(id) {
+            while !self.term.alive(id) {
                 if tokio::time::Instant::now() > until {
                     return Err("it didn't start".into());
                 }
@@ -199,11 +81,15 @@ impl Watcher {
             }
             tokio::time::sleep(Duration::from_millis(2_500)).await;
         }
-        let typed = self.type_line(id, CONTINUE_TEXT).await;
+        let typed = match g.open_menu(&self.term, id, Left::Room).await {
+            Opened::None | Opened::Open => self.term.type_line(id, kind, CONTINUE_TEXT).await,
+            Opened::Odd { why } => Err(why),
+            Opened::Full { .. } | Opened::Busy => Err("something else is at it".into()),
+        };
         if woke {
             let detach = ClientRequest::Detach { session };
             let _ = daemon::send_to(
-                &self.state,
+                &self.term.state,
                 serde_json::to_value(detach).unwrap_or_default(),
             )
             .await;
@@ -238,11 +124,54 @@ impl Watcher {
         Some(scan)
     }
 
+    /// Read `kind`'s plan where the limits cache allows, beside the tick, which
+    /// doesn't wait for it: a later one finds the answer in the cache.
+    fn look(&mut self, kind: &str, now: i64, every: i64) {
+        if self.looked.get(kind).is_some_and(|at| now - at < every) {
+            return;
+        }
+        self.looked.insert(kind.to_string(), now);
+        let kind = kind.to_string();
+        tokio::spawn(async move { limits::look(&kind, limits::shared()).await });
+    }
+
+    /// `t` as it's stopped at a usage limit, if its log ends on one: what its
+    /// plan has left, and whether its menu is up.
+    async fn stopped(&mut self, t: &Thread, setting: Option<&str>, now: i64) -> Option<Stopped> {
+        let scan = self.scans.get(&t.id).filter(|s| s.whole && !t.archived)?;
+        let stop = scan.stop.clone()?;
+        let model = scan.usage.as_ref().and_then(|u| u.model.as_deref());
+        let on_fable = full::on_fable(&stop.text, model.or(setting));
+        let mut it = Stopped {
+            kind: t.kind.clone(),
+            printed: rules::parse_reset(&stop.text, stop.at, &rules::system_offset),
+            on_fable,
+            full_at: None,
+            shown: LimitStop {
+                at: stop.at,
+                text: stop.text,
+                ..LimitStop::default()
+            },
+        };
+        if limit_stop::may_have_menu(t) {
+            let tail = self.term.tail(&t.id, screen::TAIL_BYTES).await;
+            let menu = tail.map_or(Menu::Gone, |t| limit_menu(&t));
+            it.shown.menu = menu != Menu::Gone;
+            if let Menu::Odd(why) = menu {
+                it.shown.odd = Some(why.into());
+            }
+        }
+        if now - stop.at <= full::LONGEST {
+            self.look(&t.kind, now, limit_stop::LOOK_EVERY);
+        }
+        Some(it)
+    }
+
     async fn tick(&mut self, g: &Health, lease: &mut Lease) {
         let now = chrono::Utc::now().timestamp_millis();
         let cache_now = now + skew();
         let acting = lease.tick(now);
-        let threads = self.threads();
+        let threads = self.term.threads();
         let settings_model = context::claude_settings_model();
         let auto_compact_on = context::claude_auto_compact_on();
         let mut store = g.store();
@@ -257,15 +186,20 @@ impl Watcher {
             };
             let setting = t.model.as_deref().or(settings_model.as_deref());
             g.set_context(&t.id, context::context_of(scan, setting));
-            if !acting || t.archived {
+            let whole = scan.whole;
+            let stopped = self.stopped(t, setting, now).await;
+            g.set_stopped(&t.id, stopped, &store, now);
+            if !acting || t.archived || !whole {
                 continue;
             }
+            let scan = &self.scans[&t.id];
             let before = store.clone();
             plan::settle(&mut store, &t.id, scan, now);
             // Idle compaction.
             let mut verdict = plan::compaction(&store, t, scan, auto_compact_on, None, cache_now);
             if verdict == Verdict::Look {
                 let shown = self
+                    .term
                     .tail(&t.id, screen::TAIL_BYTES)
                     .await
                     .map(|t| screen::prompt_now(&t));
@@ -278,7 +212,7 @@ impl Watcher {
                 };
             }
             if verdict == Verdict::Send {
-                match self.type_line(&t.id, "/compact").await {
+                match self.term.type_line(&t.id, &t.kind, "/compact").await {
                     Ok(()) => {
                         println!("session health: compacting {} while idle", t.name);
                         plan::compacted(&mut store, &t.id, &self.scans[&t.id], now);
@@ -287,14 +221,15 @@ impl Watcher {
                 }
             }
             // Auto-continue after a usage limit.
-            let (stop, log_prompt_at) = if t.kind == "codex" {
-                (
-                    self.codex_stop(t, &store, now).await,
-                    self.scans[&t.id].last_prompt_at,
-                )
-            } else {
-                let s = &self.scans[&t.id];
-                (s.stop.clone(), s.last_prompt_at)
+            let s = &self.scans[&t.id];
+            let (stop, log_prompt_at) = (s.stop.clone(), s.last_prompt_at);
+            // For a line with no time: the plan's, on this machine's login.
+            let used = self.scans[&t.id].usage.as_ref();
+            let model = used.and_then(|u| u.model.as_deref()).or(setting);
+            let plan_says = |stop: &Stop| {
+                limits::known(&t.kind, limits::shared()).map_or(full::Says::Unknown, |plan| {
+                    full::says(&plan, stop.at, full::on_fable(&stop.text, model))
+                })
             };
             let (record, send) = plan::continuation(
                 &store,
@@ -303,16 +238,34 @@ impl Watcher {
                 log_prompt_at,
                 now,
                 &rules::system_offset,
+                &plan_says,
             );
+            if record.as_ref().is_some_and(|r| plan::look_again(r, now)) {
+                self.look(&t.kind, now, LOOK);
+            }
+            // As the plan reads now: not while it's full, and sooner when it
+            // reset sooner than the message said.
+            let (record, send) = match record {
+                Some(r) => {
+                    let room = g.room(&t.id);
+                    let prev = store.continues.get(&t.id);
+                    let (r, send) = limit_stop::by_plan(prev, r, send, room, now);
+                    (Some(r), send)
+                }
+                None => (None, false),
+            };
             let record = match (send, record) {
-                (true, sent) => match self.continue_thread(&t.id).await {
+                (true, sent) => match self.continue_thread(g, &t.id, &t.kind).await {
                     Ok(()) => {
                         println!("session health: continued {} after its usage limit", t.name);
                         sent
                     }
                     // Not sent: as it was, to try again next tick.
                     Err(e) => {
-                        eprintln!("session health: couldn't continue {}: {e}", t.name);
+                        // Once for each reason: it's tried at every tick.
+                        if self.unsent.insert(t.id.clone(), e.clone()).as_ref() != Some(&e) {
+                            eprintln!("session health: couldn't continue {}: {e}", t.name);
+                        }
                         store.continues.get(&t.id).cloned()
                     }
                 },
@@ -349,38 +302,6 @@ impl Watcher {
             g.say(&t.id, &store);
         }
     }
-
-    /// A Codex thread's limit line, read off its screen: Codex logs none.
-    async fn codex_stop(
-        &mut self,
-        t: &Thread,
-        store: &super::store::Store,
-        now: i64,
-    ) -> Option<Stop> {
-        if !t.alive {
-            return plan::asleep_codex_stop(
-                self.codex_stops.get(&t.id),
-                store.continues.get(&t.id),
-            );
-        }
-        let line = self
-            .tail(&t.id, 6_000)
-            .await
-            .and_then(|t| screen::limit_line(&t.data));
-        let Some(text) = line else {
-            self.codex_stops.remove(&t.id);
-            return None;
-        };
-        // Seen before (here, or by the process that held the lease): since then.
-        let at = match (self.codex_stops.get(&t.id), store.continues.get(&t.id)) {
-            (Some(s), _) if s.text == text => s.at,
-            (_, Some(c)) if c.text == text => c.stop_at,
-            _ => now,
-        };
-        let stop = Stop { at, text };
-        self.codex_stops.insert(t.id.clone(), stop.clone());
-        Some(stop)
-    }
 }
 
 /// Watch for as long as the process runs, reconnecting when the daemon goes.
@@ -388,25 +309,16 @@ pub async fn run(role: Role) {
     let g = global();
     let mut lease = Lease::new(&g.dir, &g.key, role);
     loop {
-        let (gone_tx, mut gone) = mpsc::unbounded_channel();
-        let threads = Arc::new(Mutex::new(HashMap::new()));
-        let tails: Tails = Arc::new(Mutex::new(HashMap::new()));
-        let sink = Arc::new(Events {
-            threads: threads.clone(),
-            tails: tails.clone(),
-            gone: gone_tx,
-        });
-        let state = DaemonState::default();
-        if daemon::open(sink, &state, false).await.is_ok() {
+        if let Some((term, mut gone)) = Terminals::open().await {
+            let term = Arc::new(term);
             let mut w = Watcher {
-                state,
-                threads,
-                tails,
-                req: AtomicU64::new(1 << 40),
+                term: term.clone(),
                 scans: HashMap::new(),
                 missing: HashMap::new(),
-                codex_stops: HashMap::new(),
+                looked: HashMap::new(),
+                unsent: HashMap::new(),
             };
+            g.lend(Some(term));
             // A moment for the Snapshot, then every tick.
             tokio::time::sleep(Duration::from_secs(2)).await;
             let mut tick = tokio::time::interval(TICK);
@@ -416,7 +328,8 @@ pub async fn run(role: Role) {
                     _ = gone.recv() => break,
                 }
             }
-            w.state.close().await;
+            g.lend(None);
+            w.term.state.close().await;
         }
         lease.release();
         tokio::time::sleep(RECONNECT).await;

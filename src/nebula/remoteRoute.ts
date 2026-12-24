@@ -65,7 +65,7 @@ const HERE_ONLY = new Set([
 ]);
 
 /** Never routed: the connection to this Mac's own daemon and the app's own state. */
-const OWN = new Set(["connect", "start_daemon", "stale_daemon", "restart_daemon", "nebula_status", "install_nebula", "read_desktop_prefs", "write_desktop_prefs", "debug_log"]);
+const OWN = new Set(["connect", "start_daemon", "stale_daemon", "restart_daemon", "nebula_status", "install_nebula", "read_desktop_prefs", "write_desktop_prefs", "debug_log", "send_file_over"]);
 
 export type Route = { machine: string } | { refuse: string } | null;
 
@@ -108,8 +108,11 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
   // (moments.ts `sendMoment`): it goes where the project is.
   // A thread's team is kept where the thread runs (team/).
   // And its check before done, with the record every copy shares (reviewBook.ts).
+  // And its session health: Don't auto-continue (health/).
   // And what you put away of what it asks (tellAway.ts), which your phone goes by.
-  if (cmd === "decisions_put_away" || cmd === "team_read" || cmd === "review_record_read" || cmd === "review_record_write") {
+  // Its next prompts are suggested by its own agent, whose login is there
+  // (nextprompts.ts).
+  if (cmd === "suggest_prompts" || cmd === "thread_health" || cmd === "set_thread_health" || cmd === "open_limit_menu" || cmd === "decisions_put_away" || cmd === "team_read" || cmd === "review_record_read" || cmd === "review_record_write") {
     byId(args.agent);
     return out;
   }

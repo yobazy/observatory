@@ -14,7 +14,8 @@ import { useEffect } from "react";
 import { isAttached, isPreview, sendInput, statusChanged, tailOutput } from "./client";
 import { onAnyInput, onAnyPty } from "./taps";
 import { readScreen } from "./screen";
-import { getState, setState, type StatusOverride } from "./store";
+import { getState, setState } from "./store";
+import type { StatusOverride } from "./programStatus";
 import {
   createScanner,
   INTERRUPT_SETTLE_MS,
@@ -228,7 +229,7 @@ function settleOne(a: Agent, now: number): boolean {
   const s = getState();
   // Held at a usage limit or a stall (limits.ts, stallWatch.ts): those
   // know better, and two holds would fight.
-  if (a.archived || s.limits[a.id] || s.stalls[a.id]) return false;
+  if (a.archived || s.limits[a.id] || s.stalls[a.id] || s.asks[a.id]) return false;
   const o = s.overrides[a.id];
   // The status the daemon has, under any override.
   const daemon = o ? { ...a, status: o.from } : a;

@@ -36,11 +36,19 @@ export function limitStop(logged: TLimit | null | undefined, shown: { text: stri
 }
 
 /** The machine's auto-continue for this stop (health/), while it hasn't
- *  gone: one from an older stop isn't this one's. */
-export function autoFor(stop: LimitStop, auto: AutoContinue | null | undefined): AutoContinue | null {
+ *  gone: one from an older stop isn't this one's. A stop read off the screen
+ *  (`onScreen`) is timed from when this app first saw it, so there the same
+ *  line is enough: its first row, as the screen wraps it. */
+export function autoFor(stop: LimitStop, auto: AutoContinue | null | undefined, onScreen = false): AutoContinue | null {
   if (!auto || auto.state === "sent") return null;
+  if (onScreen && auto.text.startsWith(stop.text)) return auto;
   return Math.abs(auto.stopAt - stop.at) < 10 * 60_000 ? auto : null;
 }
+
+/** When the limit resets, ms: as the machine reads the plan once it has seen
+ *  it full (a plan can reset sooner than the line says), else as the line
+ *  says; null when neither knows. */
+export const resetOf = (stop: LimitStop, auto: AutoContinue | null): number | null => (auto?.fullAt && auto.resetAt > 0 ? auto.resetAt : stop.resetAt) ?? (auto && auto.resetAt > 0 ? auto.resetAt : null);
 
 /** "3:00 PM". */
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -56,10 +64,10 @@ export function when(ms: number, now: number): string {
 }
 
 /** The card's line: "Limit reached. Resets at 3:00 PM", "Limit reached.
- *  Resets Mon 3:00 PM", "Limit reached." when the line doesn't say, and
- *  "The limit has reset." once it has. */
-export function limitTitle(resetAt: number | null, now: number): string {
-  if (resetAt === null) return "Limit reached.";
+ *  Resets Mon 3:00 PM", "Limit reached." when nobody knows (saying so when
+ *  the machine doesn't either), and "The limit has reset." once it has. */
+export function limitTitle(resetAt: number | null, now: number, unknown = false): string {
+  if (resetAt === null) return unknown ? "Limit reached. Reset time not known." : "Limit reached.";
   return resetAt <= now ? "The limit has reset." : `Limit reached. Resets ${when(resetAt, now)}`;
 }
 

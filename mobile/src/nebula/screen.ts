@@ -10,7 +10,10 @@ import { promptKeys, stopKeys } from "@shared/nebula/typed";
 import { findQuestion, type Choice, type Question } from "@shared/nebula/question";
 import { SCROLLBACK, screenStart } from "@shared/nebula/tallPrompt";
 import { markPicked } from "@shared/nebula/openCodeAsk";
+import { markStep } from "@shared/nebula/claudeAsk";
 import { conn } from "./client";
+import { heldError } from "@shared/nebula/limitGate";
+import { limitBlocks } from "./limitMenu";
 import { getApp, liveOf } from "./store";
 import { guessSize, listed } from "./terminalAsk";
 import { sizeFor } from "./termSize";
@@ -42,7 +45,7 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = 48_000
       lines.push(markPicked(line?.translateToString(true) ?? "", (col) => line?.getCell(col)));
     }
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-    return lines.slice(screenStart(lines, rows));
+    return markStep(lines, (row, col) => buf.getLine(row)?.getCell(col)).slice(screenStart(lines, rows));
   } finally {
     term.dispose();
   }
@@ -99,8 +102,11 @@ async function pressKeys(hostId: string, ref: SessionRef, keys: string[]): Promi
 export async function deliverPrompt(hostId: string, agent: Agent, prompt: string) {
   const session = { Agent: agent.id };
   const c = conn(hostId);
+  const why = await limitBlocks(hostId, agent);
+  if (why) throw new Error(heldError(agent.name, why));
   await c.sendInput(session, promptKeys(agent.kind, prompt));
   await new Promise((r) => setTimeout(r, 150));
+  if (await limitBlocks(hostId, agent, true)) throw new Error(`${agent.name} reached its usage limit as this was typed. It wasn't sent`);
   await c.sendInput(session, "\r");
 }
 

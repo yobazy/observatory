@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanEvent, durationText, makeEvent, token } from '../src/nebula/metricsSchema.ts';
 import { MetricsQueue } from '../src/nebula/metricsQueue.ts';
+import { taskLines } from '../src/nebula/metricsRows.ts';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
 const DAY = 86_400_000;
@@ -323,4 +324,40 @@ test('the Metrics tiles compare with the period before only when there is one', 
   // Counting had only just begun, or the two were counted in different places.
   assert.deepEqual(changes(now, s(14, [...Array(5).fill(day(0)), day(3), day(3), ...week], 30, 18, 13, 120_000, 50)), none);
   assert.deepEqual(changes(now, { ...s(14, [...week, ...week], 30, 18, 13, 120_000, 50), source: 'local' }), none);
+});
+
+test('a screen is one line whatever it is opened on, and an error says where and when', async () => {
+  const { screenLines, errorPlace, lastDay } = await import('../src/nebula/metricsRows.ts');
+  const row = (app, name, opens, medianMs, totalMs) => ({ app, name, opens, medianMs, totalMs });
+  const lines = screenLines([row('phone', 'inbox', 5, 90_000, 400), row('desktop', 'usage', 6, null, 50), row('desktop', 'inbox', 9, 12_000, 600)]);
+  assert.deepEqual(lines.map((l) => [l.name, l.opens, l.totalMs, l.median, l.apps.map((a) => a.app).join()]), [
+    ['inbox', 14, 1000, '12s to 1m 30s', 'desktop,phone'],
+    ['usage', 6, 50, '–', 'desktop'],
+  ]);
+  const e = { app: 'desktop', name: 'js', kind: 'rejection', count: 12 };
+  assert.equal(errorPlace({ ...e, version: '0.28.0', screens: [{ name: 'inbox', count: 9 }, { name: 'usage', count: 1 }] }), 'On Decisions (9), Usage (1) · last in 0.28.0');
+  assert.equal(errorPlace({ ...e, version: '0.28.0', screens: [] }), 'Last in 0.28.0');
+  // Counted by an older server.
+  assert.equal(errorPlace(e), null);
+  const now = new Date(2026, 2, 1, 0, 30).getTime();
+  assert.match(lastDay(new Date(2026, 2, 1, 0, 5).getTime(), now), /12:05/);
+  assert.equal(lastDay(new Date(2026, 1, 28, 23, 50).getTime(), now), 'Yesterday');
+  assert.equal(lastDay(new Date(2026, 1, 27, 23, 50).getTime(), now), 'Feb 27');
+});
+
+test("the tasks' lines say only what there is something to say about", () => {
+  const none = { merged: 0, closed: 0, noPr: 0, undone: 0, leadMs: null, satMs: null, reviewed: 0, failedReview: 0, checked: 0, failedChecks: 0, reruns: 0, watched: 0, waited: 0, waitMs: null, back: 0, nudged: 0, agents: [] };
+  assert.deepEqual(taskLines(none), []);
+  const t = { ...none, merged: 4, leadMs: 7_200_000, satMs: 600_000, reviewed: 3, failedReview: 1, checked: 4, failedChecks: 2, reruns: 3, watched: 2, waited: 1, waitMs: 300_000 };
+  assert.deepEqual(
+    taskLines(t).map((l) => `${l.what}: ${l.value} ${l.of}`),
+    [
+      'Start to merge: 2h half were quicker',
+      'Finished, waiting to merge: 10m half waited less',
+      'Failed a review: 1 of 3 reviewed',
+      'Failed a check: 2 of 4 checked, 3 run again',
+      'Waited on you: 1 of 2 watched, 5m in the middle one',
+      'You wrote again once it was up for review: 0 of 2 watched',
+    ],
+  );
 });

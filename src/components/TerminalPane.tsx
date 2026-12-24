@@ -14,6 +14,7 @@ import { noteTyped, unqueue } from "../nebula/queue";
 import { findQuestion, noteSize, sendChoice, type Choice, type Question } from "../nebula/screen";
 import { hasLog } from "./TurnStrip";
 import { AskStrip } from "./AskStrip";
+import { markStep } from "../nebula/claudeAsk";
 import { ShelfStrip } from "./Files";
 import { termFont, whenLoaded } from "../nebula/termfont";
 import { linkPaths, osc8Links } from "../nebula/termpaths";
@@ -28,6 +29,7 @@ import { ThreadBand } from "./ThreadBand";
 import { ThreadTabs } from "./ThreadTabs";
 import { QuickButton } from "./QuickMenu";
 import { ContinueStrip } from "./Continue";
+import { PausedStrip } from "./PausedStrip";
 import { useIsPhone } from "../web/phone";
 import { TermKeys, ctrlTyped, useTermScale } from "../web/TermKeys";
 import { keyBytes, scaledSize } from "../web/termKeyBytes";
@@ -335,7 +337,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
         const b = t.buffer.active;
         const lines: string[] = [];
         for (let y = b.baseY; y < b.baseY + t.rows; y++) lines.push(b.getLine(y)?.translateToString(true) ?? "");
-        const next = findQuestion(lines);
+        const next = findQuestion(markStep(lines, (row, col) => b.getLine(b.baseY + row)?.getCell(col)));
         setMenu((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       }, 120);
     };
@@ -459,6 +461,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
       />
 
       {agent && !phone && <StageBar agent={agent} />}
+      {agent && <PausedStrip agent={agent} />}
       {agent && <ContinueStrip key={agent.id} agent={agent} />}
       {asking && !reading && <AskStrip question={asking} onPick={answer} />}
       {agent && <QueueStrip agent={agent} queued={state.queue[agent.id]} />}

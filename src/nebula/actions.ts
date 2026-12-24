@@ -12,8 +12,10 @@ import { createAgentFields } from "./launch.ts";
 import { launchFor, type Picked } from "./startModel.ts";
 import { adoptWorktreeOf, preflightTrust } from "./worktrees";
 import { recordStart, type Origin } from "./lineage";
+import { beforeEnter, clearLimitMenu } from "./limitMenu";
 import type { Agent, AgentKind, AgentPreset } from "./types";
 import { withCareLine, type CareDefault } from "./care";
+import { withCloseLine } from "./closeLine";
 import { newThreadCareLine } from "./threadCare";
 
 type Settings = Record<string, unknown>;
@@ -74,7 +76,8 @@ export async function createAgent(opts: {
     model: fields.model,
     effort: fields.effort,
     auto_title: !opts.name?.trim(),
-    starting_prompt: composed || null,
+    // A lead is a chat that stays, so it isn't asked when it can close.
+    starting_prompt: (preset?.name === "Lead" ? composed : withCloseLine(composed, kind)) || null,
   };
 
   const created = pr
@@ -91,11 +94,14 @@ export async function createAgent(opts: {
 
 /** Type `prompt` into a live agent and submit it: the keys its CLI takes
  *  as a prompt line (promptKeys), then Enter as its own write, once the
- *  text has landed. */
+ *  text has landed. One stopped at a usage limit is brought out of its menu
+ *  first, or HeldAtLimit is thrown and nothing typed (limitMenu.ts). */
 export async function deliverPrompt(agent: Agent, prompt: string) {
   const session = { Agent: agent.id };
+  await clearLimitMenu(agent);
   await sendInput(session, promptKeys(agent.kind, prompt));
   await new Promise((r) => setTimeout(r, 150));
+  await beforeEnter(agent);
   await sendInput(session, "\r");
 }
 

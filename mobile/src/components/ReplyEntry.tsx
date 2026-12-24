@@ -4,8 +4,8 @@
 // "✓ Sent …" for a moment. S84: a quick answer is taken at the tap.
 // Decisions round 2: the card's main button, "Send ★ 1 B · 2 A" held a
 // moment with Undo (the same hold as the Decisions tab's, by the same id,
-// sending only the picks: what's in the reply box stays there), or "Fill ★
-// 2 of 3". Round 3: a tap on an option while its picks are held stops
+// sending only the picks: what's in the reply box stays there), or "Use its
+// 2 ★ picks". Round 3: a tap on an option while its picks are held stops
 // them going and changes them (`tapOption`, as the Decisions card does);
 // held when the app was closed, the card says it wasn't sent. S105: in the
 // reader, what it said sits in a grey bubble (`bubble`), its thinking line

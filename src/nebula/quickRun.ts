@@ -10,7 +10,8 @@ import { paneMode, setPaneMode, stoodIn } from "./pane";
 import { savePrefs } from "./theme";
 import { quickCommands, quickFor, quickRoute, type QuickCommand, type QuickSession } from "./quickCommands";
 import { promptKeys } from "./typed";
-import type { Agent, AgentKind, SessionRef } from "./types";
+import { beforeEnter, clearLimitMenu } from "./limitMenu";
+import type { Agent, SessionRef } from "./types";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -35,11 +36,14 @@ export function useQuickFor(ref: SessionRef | null) {
 }
 
 /** Type `text` into a session's terminal as the queue does (deliverPrompt):
- *  the keys `kind`'s CLI takes as a prompt line, then Enter on its own. */
-async function typeInto(ref: SessionRef, kind: AgentKind | undefined, text: string, enter: boolean) {
-  await sendInput(ref, promptKeys(kind, text));
+ *  the keys its CLI takes as a prompt line, then Enter on its own, and
+ *  nothing at all under a usage limit's menu. */
+async function typeInto(ref: SessionRef, agent: Agent | null | undefined, text: string, enter: boolean) {
+  if (agent) await clearLimitMenu(agent);
+  await sendInput(ref, promptKeys(agent?.kind, text));
   if (!enter) return;
   await new Promise((r) => setTimeout(r, 150));
+  if (agent) await beforeEnter(agent);
   await sendInput(ref, "\r");
 }
 
@@ -66,7 +70,7 @@ export async function runQuick(cmd: QuickCommand, ref: SessionRef, reading?: boo
       addToDraft(a.id, cmd.text);
       if (paneMode() !== "read") setPaneMode("read");
       flash(`“${cmd.name}” is in the reply box`);
-    } else if (route.to === "type") await typeInto(ref, a?.kind, cmd.text, route.enter);
+    } else if (route.to === "type") await typeInto(ref, a, cmd.text, route.enter);
   } catch (e) {
     flash(`Couldn't send “${cmd.name}” to ${t.name}: ${errText(e)}`, 6000);
   }

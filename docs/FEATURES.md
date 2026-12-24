@@ -74,7 +74,7 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
 ![Sessions in the night-blue look: projects on the left with what's waiting on you and what finished while you were away, a project's branches and threads in the middle, and on the right the selected thread's terminal under the Live strip of sand plates, with its permission prompt as buttons](screenshots/sessions.jpg)
 
 - **App rail**: a thin column of icons down the window's left edge holds the app's pages:
-  **Threads** shows the projects sidebar. **Inbox** shows the feed (`⇧⌘S` switches between
+  **Home** opens with the app. **Threads** shows the projects sidebar. **Inbox** shows the feed (`⇧⌘S` switches between
   them). Hover a page for its name and shortcut. **Settings** is at the foot.
 - **All threads** opens the Threads page across projects and machines. **Active** means every
   unarchived thread here. **Needs you** includes failed pipelines. **Working** shows turns in
@@ -109,8 +109,9 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   permission prompt's choices show as buttons above the terminal, so you can answer without
   reaching for the keyboard. **Decisions** (`⌥⌘J`) lists every open question in one place:
   a queue on the left, one card at a time on the right. Your picks stay as you move between
-  cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, and **Send**
-  (`⇧↵`) answers them all at once. `↵` on a card you haven't started picks its defaults (after a
+  cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, with an Undo, and
+  **Send** (`⇧↵`) answers them all at once, after listing what each thread is about to be told; untick
+  one to leave it. `↵` on a card you haven't started picks its defaults (after a
   decision's number, just that one's).
 
   ![Decisions, with three threads waiting and answers picked for two questions about a Lighthouse score](screenshots/decisions.jpg)
@@ -239,6 +240,11 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   another machine. Leave the task empty to start idle. Drop files into the task. The box keeps an
   unfinished draft. **More options** lets you name the thread, leave a branch note, skip setup or
   keep the dialog open for another task.
+  When the box opens on Claude or Codex and its plan on this Mac is nearly full with room on the
+  other's, or full with the other's not, a line under the run line says what each has left and when
+  it resets, with **Use Codex for this task** (or Claude). With both full it only says so. Codex is
+  spared sooner, since its plan runs by the week. It changes this start only (**Start another** goes
+  back to the first agent), and an agent you pick yourself stands.
 - **Start from a GitHub issue or PR**: in New task, paste its link, type `#123`, or `#` and a few
   words (`#` alone lists the latest), and the project's matching open issues and pull requests show
   under the box (`↑` `↓` and `↵` pick, `esc` closes the list). Picking one fills the task with its
@@ -262,6 +268,15 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   A local model can read what the parser can't. It's off until you turn it on in Settings › Shortcuts and enter
   the address of your own Ollama or another OpenAI-compatible server. Your words and your project and thread names
   then go to that address only; nothing is sent while it's off or the address is empty.
+- **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to: one box, whichever
+  project it's for. The line in the box says where your words will go before you send them, going by
+  each project's name and what its threads have been on; click any part of it to change the project,
+  checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
+  starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
+  guessing. A question goes to the assistant or your top lead and opens that chat; a pasted list goes
+  to Dispatch. Under the box, what needs you and the threads you had open last. The iPhone app opens
+  to the same page: putting the phone away starts what's held, and a list goes to the assistant.
+- **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
 - **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
@@ -321,8 +336,18 @@ search, ⌘K and the phone.
   **Normal** folds the work. **Thinking** opens recorded thinking too. **Verbose** opens each
   step with its output. Expand earlier steps, inspect failures and interruptions separately
   and follow a pull request the turn opened. Open a subagent to read its work.
-- **Catch me up** asks the agent where things stand and what still needs an answer. Optional
-  next-prompt suggestions use a headless CLI. Type `/` for commands and skills or `@` for files.
+- **Catch me up** asks the agent where things stand and what still needs an answer. Type `/` for commands and skills or `@` for files.
+- **Next-prompt suggestions** (on unless turned off in Settings) come from the thread's own agent,
+  on a small model and the machine the thread runs on. Claude Code uses Haiku. Codex uses the newest
+  Luna its login lists. OpenCode uses its `small_model` when that's from the provider the thread is
+  on, or else a light model that provider has; a local model needs `small_model` set. The question
+  has no working tools and isn't saved as a conversation. No other agent or provider is asked
+  instead, so there are no suggestions when the agent isn't installed or signed in, when it's
+  Cursor, Pi, Muse or Grok, when Codex is on a provider other than OpenAI, or when the project's own
+  Claude Code or OpenCode settings name a provider. Your shell's startup files count as they do for
+  a thread. When the CLI's name is a shell function or an alias for something else, or nebula's
+  settings start another program for the agent, or your shell isn't bash, zsh or sh, there are no
+  suggestions. A **Suggestions command** in Settings is used for every thread.
 - **Hover a message** to react, quote it with **Reply** or copy it. Reactions stay on this
   device. The question mark flags the thread for follow-up. **…** has **Save as note**
   (set a notes folder first), **Point at this** and a link to the thread.
@@ -379,6 +404,10 @@ search, ⌘K and the phone.
 - **Close thread**: when a reply ends with "Safe to close", one click archives the thread and takes
   you back to the one before, with **Undo**. "Keep open" or "Don't close" shows its reason in the
   top band instead.
+  Codex threads give no such verdict by themselves, so a new one's first prompt asks for it, in a
+  line the reader leaves out. It's added wherever Observatory starts the thread: on the Mac, the
+  phone, a schedule, or for another thread. One you start with `nebula spawn` or in a terminal isn't
+  asked.
 - **Your reply shows at once** as a bubble at the end of the thread, with **Sending…**, or
   **Waking…** while a sleeping thread starts up to take it.
 - **Queue or steer**: mid-turn, `↵` queues your reply until the agent's turn ends. `⌥↵` steers
@@ -423,7 +452,15 @@ search, ⌘K and the phone.
   "continue" for a minute after, which you can cancel from the card. **Continue with…** carries on
   now in an agent from another CLI. When the machine's own
   auto-continue is on, the card says when it goes, with **Don't**, and **Auto-continue** to turn it
-  back on for the thread. The card fades once the thread is working again.
+  back on for the thread. When the limit's message has no time, the machine the thread runs on takes
+  the reset of the plan's full window (the latest, if several are full; Fable's own week only for a
+  thread on Fable). While that can't be read, or nothing is full, the card says the reset time isn't
+  known, nothing is sent, and the machine looks again while that could still tell. The card fades once the thread is working
+  again.
+- **A message to a thread at its limit waits for it.** A Claude thread stopped at a limit is listed
+  as Needs you, not working. What you send from its reply box, a queue or your phone, or a lead sends, is held, saying till when, and goes by itself
+  once the plan has room, even if that's sooner than the thread said. A lead whose nudge is held is
+  told so. Observatory never picks usage credits or an upgrade: those are only in the thread's terminal.
 - **Continue after a stop**: when you stopped a turn and haven't sent anything since, a quiet
   **Continue** chip over the reply box picks it up, asking the agent to check whether its last step
   finished first.
@@ -496,12 +533,16 @@ search, ⌘K and the phone.
   threads are archived, the worktree is removed and its branch goes. Each machine does its own on a
   timer: pc's `observatory serve` needs no Mac, no open window and no lead, and only one copy of
   Observatory cleans a machine at a time. Worktrees made elsewhere for the project count too, in its
-  `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`), once nothing has
-  changed there for 30 minutes, no process is in them and every thread that names them is done too.
+  `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once
+  nothing has changed there for 30 minutes, no process is in them and every thread whose conversation
+  has the folder's path is done too. A thread at work whose conversation can't be read holds them all; one
+  at rest doesn't. A reviewer's copy that only merged main into a pull request to try it goes once
+  that pull request has merged, though its merge was never pushed.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
   when anything is uncommitted, unpushed or newer than what merged; when git ignores a file there
-  that the main checkout doesn't have; when a thread is pinned, flagged, at work, open in front of
-  you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
+  that the main checkout doesn't have and that isn't build output (a project names its own in
+  `.rebuildable`, [DEVELOPING.md](DEVELOPING.md#what-a-finished-worktree-leaves)); when a sandbox
+  someone may be using still runs in it; when a thread is pinned, flagged, at work, open in front of you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
   queued message, a reminder or a note there; when a thread left a job running in the background; and
   when a last reply asks something, or doesn't say it's done ("Safe to close", a clean `DONE` report,
   a reviewer's `VERDICT: PASS`, or only waiting for its own PR to merge). A PR merged into another
@@ -544,9 +585,13 @@ search, ⌘K and the phone.
   that asks for a new window gets a tab beside its page, and open tabs come back after an update.
 - **Browser** has find and a console. Send errors or a screenshot with your marks to the
   agent working on the page.
-- **Activity** (`⌥⌘U`) shows what's running in each project: processes, CPU, memory and the ports
-  they serve, with a tag on dev servers and test browsers left running. Stop or force quit one from
-  there.
+- **Activity** (`⌥⌘U`) ranks local threads and terminals by CPU or memory. Each row includes
+  child processes such as builds and browsers. Use the latest prompt and branch to identify a
+  thread, then click its name to open it. Pause suspends the session and its current children
+  while keeping memory allocated. Resume continues them. Stop asks them to quit.
+  Expand a project to see individual processes, ports and tools that may have been left running.
+  You can pause, resume, stop or force quit a single process there. A process that has detached
+  from its parent may only appear under its project.
 - **Automations** (on the rail) lists your launchd jobs with their last run, schedule,
   and whether they're stale or failing. Run one now or open its log. **Fix with an agent** starts a task with the job details
   and log in the project you pick. A job that starts failing
@@ -561,7 +606,7 @@ search, ⌘K and the phone.
   starts once if it's under 12 hours late.
 - Automations groups jobs under **Running**, **Scheduled** and **Not running**.
 - **Pipelines** needs an n8n address and API key in Settings › n8n. Open a workflow for
-  recent runs and links to n8n. Turn it on or off, use **Run now** where supported or
+  recent runs and links to n8n. Turn it on or off, use **Run now** (it asks before a workflow's first run) where supported or
   **Retry** a failure with the current workflow. Failures appear in Inbox and Needs you.
   Dismiss one there. A newly failed run can push to the phone.
 
@@ -594,7 +639,7 @@ search, ⌘K and the phone.
   Unsorted, with a priority and a deadline if you want. `⇧⌘I` shows them all as a wall of cards in
   their projects' colors, under a big box to write in. Stuck? Questions under the box, about your
   projects and open ideas, give you somewhere to start; pick one and your answer goes under its
-  project.
+  project. Press **overdue** or **due soon** by the title to see only those.
 - **Matrix** (`⇧⌘R`): what to do next, across projects. Score an idea by Reach (who it helps, set
   once per project), Impact, Confidence and Effort (your own time, not the agent's), and it lands
   on a value-against-effort chart split into Quick wins, Big bets, Fill-ins and Time sinks, beside
@@ -615,6 +660,17 @@ search, ⌘K and the phone.
   plate, the PR's number and checks, and how long ago something happened; click it to open the
   thread. Merged cards offer **Clean up** when the worktree cleanup policy would remove them, or
   say why they stay. Narrow the board to one project or one tag.
+- **Task board** (in Stages, or ⌘K) is for a task that's partly an agent's and partly yours: a line
+  of steps, each with an owner, on a card in the column of its next one (Backlog, Agent working,
+  Agent verifying, Needs you, Done). Write the steps, use **Just me**, or have the Dispatch router
+  draft them. A new plan ends with your own check unless you say otherwise, per project.
+  **My Tasks** has only the steps waiting on you, and Stages' button counts them.
+  Open a card to start an agent on its next steps, on any machine that has the project, or to send
+  them to an idle thread or link one that's under way. A turn gets the earlier results and stops at
+  your next step. The agent's step reports move the card (Claude and Codex); a thread that asks
+  something, never starts, stops without a report, is cut off or is gone puts it under Needs you.
+  **Request changes** adds a revision and a recheck before your sign-off, and **Later** puts a task back in Backlog. Reading a thread
+  never signs a task off. The board is kept in this app, on this Mac.
 - **Quick capture**: a hotkey that works from any app (`⌃⌥N` by default) starts a task, saves an
   idea, or pastes a list into Dispatch. Observatory can keep running in the menu bar when you
   close its window, with a count of what's waiting on you.
@@ -738,6 +794,11 @@ that machine (S44):
   reason if reached another way.
 - If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
   since 14:02" with **Retry**; the reply box waits for the machine. It reconnects on its own too.
+- What you ask the assistant from the pet's box while its machine is away waits there, up to five,
+  and goes when it's back. It waits only while Observatory stays open: quitting or restarting the app
+  drops it. **Take back** puts the words in the box again. After 12 hours, or if it couldn't be sent,
+  it asks before sending. A message that waited never picks a lettered answer. A question asked only
+  in words leaves the lists when it lands, as after any message.
 - New task (`⌘N`) says the machine first in its run line ("On pc"): it picks **This Mac** or
   **pc** before the checkout, and the worktrees listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
   Dispatch's queue are all made on the machine picked. The default is where the project's last
@@ -1003,8 +1064,42 @@ code editor or notes folder) open its row.
 
 **Metrics** in Settings › Privacy can record workflow counts, time to answer and terminal
 fallbacks without message text. Check **Kept on** for where the records go, including a configured pc.
-Read the report there with `observatory metrics`. This is separate
-from the local usage log.
+The Metrics page (from Usage, Settings or `⌘K`) shows them, and says when each error last happened, on
+which screens and in which version. Read the report in a terminal with `observatory metrics`. This is
+separate from the local usage log.
+
+**How tasks went**, on the same page: of the tasks that merged, how long they took from start to merge, how
+long they sat finished before that, how many failed a review or a check, how many waited on you or had you
+write again once they were up for review, and the same by agent and model. Each machine works it out for its
+own threads from what nebula and GitHub say, app open or closed on a machine that serves the phone. A task is
+a worktree's threads up to their pull request merging or closing. Only counts, times, the agent, its model,
+the pull request's number and a code in place of the project are kept, never a name, a title or a message.
+Tasks under way when it starts are left out of the counts that need a whole view of them. It goes off with
+"Note how I use Observatory".
+
+**One alert when errors jump.** When the desktop app, the web page or the phone app fails far more in a day
+than it usually does (ten times or more, and three times its usual), or an error not seen in two weeks
+happens five times, Observatory says so once: a notification (after the quiet hours), and a card on Home, at
+the top of Metrics and at the top of the phone's Tasks. It says how many, what's usual, on which screens and
+in which version. **Start a fix** opens New task with that filled in, when you have Observatory's own project;
+nothing starts by itself. × puts it away on every device. The same error isn't told again unless it stopped
+for a week, or a later version has it three times as much. It needs three days of use to know what's usual.
+
+**Your week**, the other page of Metrics and a page on the phone (from its Home or Settings), is a week in
+two minutes: what got worse or better, and at most three things worth fixing. It's off until you turn on
+**Suggest what to fix, once a week** in Settings › Privacy. On Monday mornings, or when you press **Review
+now**, your own Claude on the machine that keeps your metrics is handed the numbers, the errors and the notes
+of the moments you marked, on that machine and on a Mac that sends its metrics there. It has no tools and starts nothing. Each suggestion says what it rests on, what
+you'd gain, and one number it should move, counted by Observatory. **Start this fix** opens New task filled
+in; **Not this one** keeps it from being suggested again. When nothing stands out, or too little happened,
+nobody is asked and it says so. Home tells you of a review you haven't seen.
+
+**Read what I wrote, in projects I pick**, a second switch, also hands it your messages in the threads of the
+projects you tick, after each conversation's first, and those projects' CLAUDE.md with your own. No other
+project's threads are read. It can then suggest a change to your CLAUDE.md, shown as what goes and what comes
+in: the file changes only when you press **Approve this change**, and not if it changed meanwhile. A
+project's own is changed by a task there. What it's handed goes to whoever runs your Claude, and none of it
+into the metrics.
 
 The error screen lets you copy details of where the app failed.
 

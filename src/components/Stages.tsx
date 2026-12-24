@@ -3,6 +3,8 @@
 // per branch opens its thread; Merged cards offer the cleanup the policy in
 // Settings › Old worktrees would do (cleanupPolicy.ts).
 import { useMemo, useRef, useState } from "react";
+import { SharedBoard } from "./SharedBoard";
+import { useWaitingTasks } from "../nebula/sharedTaskStore";
 import { needsForce } from "../nebula/actions";
 import { holdsPrWork } from "../nebula/autoclean";
 import { useAutoclean } from "../nebula/autocleanNote";
@@ -56,7 +58,13 @@ async function cleanUpMerged(ids: string[], force: boolean) {
 
 const ALL = "";
 
+/** Stages: the branches, or the task board beside them. */
 export function StagesView() {
+  const { stagePage } = useAppState();
+  return stagePage === "tasks" || stagePage === "mine" ? <SharedBoard mine={stagePage === "mine"} /> : <Branches />;
+}
+
+function Branches() {
   const state = useAppState();
   const [project, setProject] = useState(ALL);
   const [lane, setLane] = useState("");
@@ -121,6 +129,9 @@ export function StagesView() {
           <p className="usage-sub">{sub}</p>
         </div>
         <div className="usage-controls">
+          <button className="btn btn-sm" onClick={() => setState({ stagePage: "tasks" })} title="Tasks as steps, an agent's or yours">
+            Task board
+          </button>
           <select value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project" title="Show one project's branches, or every project's">
             <option value={ALL}>Every project</option>
             {projects.map((p) => (
@@ -256,6 +267,7 @@ function Card({ card, state, now, verdict, onCleanUp }: { card: StageCard; state
 }
 
 export function StagesRailButton() {
+  const mine = useWaitingTasks();
   const state = useAppState();
   const now = state.minute * 60_000 || Date.now();
   const cards = useMemo(() => cardsOf(state, now), [state, now]);
@@ -264,11 +276,12 @@ export function StagesRailButton() {
   return (
     <RailButton
       label="Stages"
+      count={mine}
       keys="⇧⌘L"
       aria="Shift+Meta+L"
       detail={
-        ready || quiet
-          ? [ready && `${ready} ready to merge`, quiet && `${quiet} gone quiet`].filter(Boolean).join(", ") + "."
+        ready || quiet || mine
+          ? [mine && `${mine} of your tasks ${mine === 1 ? "needs" : "need"} you`, ready && `${ready} ready to merge`, quiet && `${quiet} gone quiet`].filter(Boolean).join(", ") + "."
           : "Every branch by where it is: working, needs you, in review, ready, merged, quiet."
       }
       on={state.view === "stages"}

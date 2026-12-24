@@ -11,11 +11,9 @@ import { newWorktree, worktreeRow } from "../nebula/worktrees";
 import { track, trackStart, useMetricsScreen } from "../nebula/metricsDesktop";
 import { askLineNow } from "../nebula/leadRunner";
 import { kickBatches } from "../nebula/batchRunner";
-import { allCards } from "../nebula/cards";
 import { careOf, type CareLevel } from "../nebula/care";
-import { useCards } from "../nebula/cards";
+import { allCards, useCards } from "../nebula/cards";
 import { newThreadCare } from "../nebula/threadCare";
-import { setThreadCare } from "../nebula/organize";
 import type { AgentKind, AgentPreset } from "../nebula/types";
 import type { Origin } from "../nebula/lineage";
 import { Scrim } from "./Scrim";
@@ -31,6 +29,7 @@ import { StartModel } from "./StartModel";
 import { isPicked, type Picked } from "../nebula/startModel";
 import { RunLine } from "./launch/RunLine";
 import { useGrow } from "./launch/useGrow";
+import { useTaskDrop } from "./launch/useTaskDrop";
 import { tabLoop } from "./launch/useTabLoop";
 import { LaunchFoot } from "./launch/LaunchFoot";
 import { FAN_OUT, NEW_WORKTREE } from "../nebula/runLine";
@@ -38,12 +37,11 @@ import { lastUsed, openingKind, opensFresh, picked as pickedHere, rememberUsed }
 import { repoKey } from "../nebula/remote";
 import { KIND_LABEL } from "../nebula/status";
 import { AlreadyOn, CaptureLinks, NO_EXTRAS, TaskMore, type Extras } from "./TaskMore";
-import { draftFor, threadOnIssue, withDropped } from "../nebula/taskExtras";
+import { draftFor, threadOnIssue } from "../nebula/taskExtras";
 import { useTaskDraft } from "./useTaskDraft";
 import { useTopEscape } from "./useTopEscape";
-import { TASK_DROP } from "../nebula/dropfiles";
 import { hasSetup } from "../nebula/workspaceHooks";
-import { setBranchNote } from "../nebula/organize";
+import { setBranchNote, setThreadCare } from "../nebula/organize";
 
 const MAX_ATTEMPTS = 6;
 
@@ -125,6 +123,8 @@ export function LaunchDialog({
   const [branch, setBranch] = useState("");
   const [branchTouched, setBranchTouched] = useState(false);
   const [kindRaw, setKind] = useState<AgentKind>(seed?.kind ?? "claude");
+  // The agent it was on before taking the one offered (LimitSuggestion.tsx).
+  const routedFrom = useRef<AgentKind>(undefined);
   const [kindsRaw, setKinds] = useState<AgentKind[]>([]);
   // One picked for another machine and off on this one falls back to the default.
   const offHere = (k: AgentKind) => loaded && k !== seed?.kind && k !== defaultKind(settings) && !enabled.includes(k);
@@ -191,7 +191,7 @@ export function LaunchDialog({
     const last = p ? lastUsed(repoKey(p.repo_path)) : null;
     const opens = seed?.kind ?? openingKind(last, enabledKinds(s), defaultKind(s));
     // What's been picked in the box already stays picked.
-    if (!hand.current.kind) (setKind(opens), whereRaw !== FAN_OUT && setKinds([opens]));
+    if (!hand.current.kind) ((routedFrom.current = undefined), setKind(opens), whereRaw !== FAN_OUT && setKinds([opens]));
     if (!kindOnly && !initialWorktree && !hand.current.where) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
   }
 
@@ -211,12 +211,7 @@ export function LaunchDialog({
 
   useTopEscape(() => !busy && dismiss());
 
-  // Files dropped on the task box: their paths go in it (dropfiles.ts).
-  useEffect(() => {
-    const onDrop = (e: Event) => setTask((t) => withDropped(t, (e as CustomEvent<string[]>).detail));
-    window.addEventListener(TASK_DROP, onDrop);
-    return () => window.removeEventListener(TASK_DROP, onDrop);
-  }, []);
+  useTaskDrop(setTask);
 
   /** Closed unstarted: what was typed is kept for next time, unless it came from elsewhere. */
   function dismiss() {
@@ -224,9 +219,9 @@ export function LaunchDialog({
     onClose();
   }
 
-  /** The idea this starts, until something has: "Start another" is a task of its own. */
+  /** The idea this starts ("" for Home's words), until something has: "Start another" is a task of its own. */
   const idea = useRef(initial?.ideaId);
-  const tellIdea = (as: string | null) => idea.current && onStarted?.(as);
+  const tellIdea = (as: string | null) => idea.current !== undefined && onStarted?.(as);
 
   /** Started: forget the draft, and close, or clear for the next one. */
   function started() {
@@ -234,6 +229,8 @@ export function LaunchDialog({
     idea.current = undefined;
     if (!extras.another) return onClose();
     setTask("");
+    // Back to the agent it was on before the offer, once: a later pick here stays.
+    if (routedFrom.current && !byHand.kind) (setKind(routedFrom.current), setPicked({}), (routedFrom.current = undefined));
     // The next one isn't about this one's issue, nor on its pull request.
     issue.unlink();
     from.field.pick("base");
@@ -250,9 +247,7 @@ export function LaunchDialog({
   const startKind = chosenPreset?.kind ?? kind;
   const launchPick: Picked = picked.kind === startKind ? picked : {};
   const fanning = where === FAN_OUT;
-  // The branch a new worktree gets unless one is typed: from the linked
-  // issue, else the task's words, else when it opened. Never empty, so
-  // Start doesn't stop to ask for a name.
+  // A new worktree's branch unless typed: the issue, the words, or the time. Never empty.
   const taken = useTaken(runProject, worktrees);
   const suggested = issue.linked ? issueBranch(issue.linked) : taskBranch(task, taken, fanning ? undefined : openedAt) || (fanning ? "attempt" : "");
   const effectiveBranch = branchTouched && branch.trim() ? branch : suggested;
@@ -332,6 +327,7 @@ export function LaunchDialog({
         runOn.remember();
         if (failed.length) flash(`Started ${group.worktrees.length} of ${attempts.length}. ${failed.join("; ")}`);
         draft.used();
+        if (!idea.current) tellIdea(null); // Home's words have started.
         onClose();
         if (group.worktrees.length > 1) openCompare(group.id); else setState({ view: "sessions" });
         return;
@@ -507,6 +503,7 @@ export function LaunchDialog({
           kind={kind}
           kindPicked={byHand.kind}
           onKind={(k) => (setKind(k), setByHand((b) => ({ ...b, kind: true })))}
+          onRoute={loaded && !seed && !moving && !picked.kind ? (k) => (setKind(k), (routedFrom.current ??= kind), taskBox.current?.focus()) : undefined}
           presets={presets}
           preset={preset}
           onPreset={setPreset}

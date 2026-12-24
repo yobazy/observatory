@@ -140,8 +140,8 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "triage-on", label: "Triage queue", hint: "A cheap model reads the end of each open thread that changed and says in one line what it needs from you.", keywords: ["⌘J"] },
     { id: "triage-command", label: "Triage command", hint: "The command that reads the threads. Empty uses Haiku with no tools.", parent: "triage-on" },
     { id: "tagger", label: "Thread tagging", hint: "Tags untagged threads from their project's tags, every 10 minutes.", keywords: ["tags"] },
-    { id: "suggest-on", label: "Next-prompt suggestions", hint: "A few things you might send next, under a reply. Each one is a model call." },
-    { id: "suggest-command", label: "Suggestions command", hint: "The command the suggestions come from. Empty uses Haiku.", parent: "suggest-on" },
+    { id: "suggest-on", label: "Next-prompt suggestions", hint: "A few things you might send next, under a reply. The thread's own agent suggests them, on a small model." },
+    { id: "suggest-command", label: "Suggestions command", hint: "One command for every thread. Empty asks each thread's own agent: Haiku, Codex Luna or OpenCode's small model.", parent: "suggest-on" },
   ]),
   ...rows("Dispatch & automations", "Finished work", [
     { id: "review-on", label: "Check before done", hint: "When a thread's turn ends with changes, the app runs the project's checks and a read-only reviewer.", keywords: ["review"] },
@@ -293,6 +293,11 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "metrics", label: "Note how I use Observatory", hint: "The views you open, what you start, answer and try again, terminal fallbacks and errors by kind, for the Metrics view. Never what you type.", keywords: ["metrics", "analytics", "workflows", "telemetry"] },
     { id: "metrics-to", label: "Kept on", hint: "This machine, and the machine they're sent to (pc).", keywords: ["metrics"] },
     { id: "metrics-view", label: "Metrics", hint: "Top workflows, funnels, time to answer, terminal fallbacks and errors.", keywords: ["metrics", "report"] },
+  ]),
+  ...rows("Privacy", "Weekly review", [
+    { id: "week-review", label: "Suggest what to fix, once a week", hint: "Your own Claude reads what was counted and the moments you marked, and suggests at most three things. It starts nothing.", keywords: ["weekly", "review", "suggestions", "learning", "improve"] },
+    { id: "week-talk", label: "Read what I wrote, in projects I pick", hint: "Your messages that week, to find why things went wrong. No other project's threads are read.", parent: "week-review", keywords: ["conversations", "messages", "threads"] },
+    { id: "week-projects", label: "Projects it may read", hint: "Only the ones ticked.", parent: "week-review" },
   ]),
   ...rows("Privacy", "Usage log", [
     { id: "use-log", label: "Keep a usage log", hint: "Notes what you click, the views and dialogs you open, the shortcuts you press and the errors you hit." },

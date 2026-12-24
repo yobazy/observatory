@@ -11,6 +11,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use crate::usage::{logs_root, parse_time};
 
@@ -154,29 +155,115 @@ fn logs_of(main: &Path, session: &str) -> Vec<PathBuf> {
     logs
 }
 
-/// Whether the session's logs, its subagents' too, have `path` in them; one
-/// whose log can't be found or read may.
-pub(crate) fn log_names(session: &str, kind: &str, path: &str) -> bool {
-    use std::io::{BufRead, BufReader};
-    let Some(main) = thread_log_path(session.into(), Some(kind.into())) else {
-        return true;
-    };
-    logs_of(Path::new(&main), session).iter().any(|log| {
-        let Ok(file) = std::fs::File::open(log) else {
-            return true;
+/// Whether a line of the session's logs, its subagents' too, is one `has`
+/// looks for. None when none is and not all of them can be found and read.
+pub(crate) fn log_names(session: &str, kind: &str, has: impl Fn(&str) -> bool) -> Option<bool> {
+    match thread_log_path(session.into(), Some(kind.into())) {
+        Some(main) => named_in(Path::new(&main), session, &has),
+        // Its own is gone; what its subagents wrote may still be there.
+        None => {
+            let root = logs_root().filter(|_| kind == "claude" && plain_id(session))?;
+            lost_names(&root, session, &has)
+        }
+    }
+}
+
+fn named_in(main: &Path, session: &str, has: &dyn Fn(&str) -> bool) -> Option<bool> {
+    any_known(
+        std::iter::once(has_line(main, has)).chain(match agent_logs(main, session) {
+            Some(all) => all.iter().map(|log| has_line(log, has)).collect(),
+            None => vec![None],
+        }),
+    )
+}
+
+fn lost_names(root: &Path, session: &str, has: &dyn Fn(&str) -> bool) -> Option<bool> {
+    let folders = std::fs::read_dir(root).ok()?.flatten();
+    folders
+        .filter_map(|e| agent_logs(&e.path().join("lost"), session))
+        .flatten()
+        .any(|log| has_line(&log, has) == Some(true))
+        .then_some(true)
+}
+
+/// Yes when any is; else no, unless one isn't known.
+fn any_known(all: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
+    let mut known = Some(false);
+    for one in all {
+        match one {
+            Some(true) => return one,
+            Some(false) => {}
+            None => known = None,
+        }
+    }
+    known
+}
+
+/// Every log of the session's subagents, those a workflow started too, which
+/// are in folders of their own. None when one can't be looked into.
+fn agent_logs(main: &Path, session: &str) -> Option<Vec<PathBuf>> {
+    let mut todo = vec![main.parent()?.join(session).join("subagents")];
+    let mut out = Vec::new();
+    while let Some(dir) = todo.pop() {
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(all) => all,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return None,
         };
-        let mut from = BufReader::new(file);
-        let mut line = Vec::new();
-        loop {
-            line.clear();
-            match from.read_until(b'\n', &mut line) {
-                Ok(0) => return false,
-                Ok(_) if String::from_utf8_lossy(&line).contains(path) => return true,
-                Ok(_) => {}
-                Err(_) => return true,
+        for e in entries {
+            let e = e.ok()?;
+            if e.file_type().ok()?.is_dir() {
+                todo.push(e.path());
+            } else if e.path().extension().is_some_and(|x| x == "jsonl") {
+                out.push(e.path());
             }
         }
-    })
+    }
+    Some(out)
+}
+
+/// Whether a line of the log is one `has` looks for, or None when it can't
+/// all be read.
+fn has_line(log: &Path, has: &dyn Fn(&str) -> bool) -> Option<bool> {
+    use std::io::{BufRead, BufReader};
+    let mut from = BufReader::new(std::fs::File::open(log).ok()?);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        match from.read_until(b'\n', &mut line).ok()? {
+            0 => return Some(false),
+            _ if has(&String::from_utf8_lossy(&line)) => return Some(true),
+            _ => {}
+        }
+    }
+}
+
+/// Whether a subagent of the session with such a line in its log wrote to it
+/// less than `within` ago, so it may still be at work there. None when the
+/// session's log can't be found, or one of theirs can't be read.
+pub(crate) fn subagent_names(
+    session: &str,
+    kind: &str,
+    has: impl Fn(&str) -> bool,
+    within: Duration,
+) -> Option<bool> {
+    let main = thread_log_path(session.into(), Some(kind.into()))?;
+    subagent_at(Path::new(&main), session, &has, within)
+}
+
+fn subagent_at(
+    main: &Path,
+    session: &str,
+    has: &dyn Fn(&str) -> bool,
+    within: Duration,
+) -> Option<bool> {
+    any_known(agent_logs(main, session)?.iter().map(|log| {
+        let at = std::fs::metadata(log).and_then(|m| m.modified()).ok()?;
+        match at.elapsed().unwrap_or_default() < within {
+            true => has_line(log, has),
+            false => Some(false),
+        }
+    }))
 }
 
 /// Read what `path` gained since the last call into `files`.
@@ -290,6 +377,55 @@ mod tests {
                 ("/repo/n.ipynb".to_string(), at)
             ]
         );
+    }
+
+    #[test]
+    fn only_a_subagent_that_wrote_lately_may_be_at_work_somewhere() {
+        let dir = std::env::temp_dir().join(format!("obs-subagent-{}", std::process::id()));
+        let main = dir.join("s1.jsonl");
+        std::fs::create_dir_all(dir.join("s1/subagents")).unwrap();
+        std::fs::write(&main, "agent-1 is done\n").unwrap();
+        let half = Duration::from_secs(1800);
+        let at = |name: &str| subagent_at(&main, "s1", &|l| l.contains(name), half).unwrap();
+        // Named by the thread itself only, as a lead writes of its agents.
+        assert!(!at("agent-1"));
+        let log = dir.join("s1/subagents/agent-1.jsonl");
+        std::fs::write(&log, "{\"cwd\":\"/repo/.claude/worktrees/agent-1\"}\n").unwrap();
+        assert!(at("agent-1") && !at("agent-2"));
+        let rested = std::time::SystemTime::now() - Duration::from_secs(1900);
+        let file = File::options().write(true).open(&log).unwrap();
+        file.set_modified(rested).unwrap();
+        assert!(!at("agent-1"));
+        // One a workflow started.
+        let flow = dir.join("s1/subagents/workflows/wf_1");
+        std::fs::create_dir_all(&flow).unwrap();
+        std::fs::write(flow.join("agent-2.jsonl"), "in agent-1\n").unwrap();
+        assert!(at("agent-1") && !at("agent-3"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_log_that_cant_be_read_is_told_from_one_without_the_name() {
+        let root = std::env::temp_dir().join(format!("obs-lost-log-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let main = root.join("-code-shop/s1.jsonl");
+        std::fs::create_dir_all(main.parent().unwrap()).unwrap();
+        let has = |l: &str| l.contains("/tmp/wt");
+        assert_eq!(named_in(&main, "s1", &has), None);
+        assert_eq!(lost_names(&root, "s1", &has), None);
+        std::fs::write(&main, "nothing of it\n").unwrap();
+        assert_eq!(named_in(&main, "s1", &has), Some(false));
+        std::fs::write(&main, "in /tmp/wt\n").unwrap();
+        assert_eq!(named_in(&main, "s1", &has), Some(true));
+        // Only what its subagents wrote is left.
+        std::fs::remove_file(&main).unwrap();
+        let agents = main.with_extension("").join("subagents");
+        std::fs::create_dir_all(&agents).unwrap();
+        std::fs::write(agents.join("agent-1.jsonl"), "elsewhere\n").unwrap();
+        assert_eq!(lost_names(&root, "s1", &has), None);
+        std::fs::write(agents.join("agent-2.jsonl"), "in /tmp/wt\n").unwrap();
+        assert_eq!(lost_names(&root, "s1", &has), Some(true));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

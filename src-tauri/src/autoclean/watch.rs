@@ -2,6 +2,7 @@
 //! (schedules/watch.rs), and once a minute, while this process holds the
 //! machine's `autoclean` lease, one look over its worktrees (run.rs).
 
+use super::named::{tie, Folder, User};
 use super::rules::{Thread, Tree, REST_MS};
 use super::run::{tick, Landed, Machine};
 use super::store::{Hold, Script};
@@ -59,6 +60,20 @@ pub(super) fn own_prefs(prefs: &Value) -> Vec<Hold> {
         .filter(|a| own_flag(a))
         .map(|a| hold(a, "flagged"));
     pins.chain(flags).collect()
+}
+
+/// The leads here: those the desktop app lists for the project guard, and,
+/// on a machine without one, those with a record (lead_record.rs).
+fn leads() -> Vec<String> {
+    let roster = crate::serve::leads::lead_roster();
+    let listed = roster["leads"].as_array().into_iter().flatten();
+    let mut out: Vec<String> = listed
+        .filter_map(|l| Some(l["id"].as_str()?.to_string()))
+        .chain(crate::lead_record::led_here())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// This machine, as run.rs acts on it.
@@ -127,6 +142,20 @@ impl Here {
         got
     }
 
+    /// What its threads left running, once it's gone or about to be.
+    fn gone(&self, tree: &Tree) -> crate::load::sweep::Sweep {
+        let others = self.trees().into_iter().filter(|t| t.id != tree.id);
+        crate::load::sweep::Sweep {
+            worktree: PathBuf::from(&tree.path),
+            repo: PathBuf::from(&tree.repo),
+            roots: Vec::new(),
+            head: None,
+            agents: tree.threads.iter().map(|t| t.id.clone()).collect(),
+            others: others.map(|t| PathBuf::from(t.path)).collect(),
+            gone: true,
+        }
+    }
+
     /// The session a thread is in: nebula's word, or for Codex the one noted
     /// for sure (codex_find.rs).
     async fn session(&self, tree: &Tree, t: &Thread) -> Option<String> {
@@ -151,6 +180,46 @@ impl Here {
     }
 }
 
+impl Here {
+    /// Whether the thread's log has the folder (named.rs), or for a lead, the
+    /// log of an agent of its at work; None when that can't be read.
+    async fn names(
+        &self,
+        home: &Tree,
+        t: &Thread,
+        tree: &Tree,
+        folder: &Folder,
+        lead: bool,
+    ) -> Result<Option<bool>, String> {
+        use crate::thread_edits::{log_names, subagent_names};
+        // Its log says no more once it has rested.
+        let what = (t.id.clone(), t.changed_at, tree.path.clone());
+        let rested = !lead && t.status == "finished" && now() - t.changed_at >= REST_MS;
+        let known = self.named.lock().ok().and_then(|m| m.get(&what).copied());
+        if let Some(n) = known.filter(|_| rested) {
+            return Ok(Some(n));
+        }
+        let Some(session) = self.session(home, t).await else {
+            return Ok(None);
+        };
+        let (kind, folder) = (t.kind.clone(), folder.clone());
+        let within = Duration::from_millis(REST_MS as u64);
+        let names = off(move || {
+            let has = |line: &str| folder.in_line(line);
+            match lead {
+                true => subagent_names(&session, &kind, has, within),
+                false => log_names(&session, &kind, has),
+            }
+        })
+        .await?;
+        if let (Some(n), Ok(mut m)) = (names, self.named.lock()) {
+            m.retain(|(id, at, _), _| *id != t.id || *at == t.changed_at);
+            m.insert(what, n);
+        }
+        Ok(names)
+    }
+}
+
 impl Machine for Here {
     fn trees(&self) -> Vec<Tree> {
         self.world.lock().map(|w| trees_of(&w)).unwrap_or_default()
@@ -163,9 +232,7 @@ impl Machine for Here {
             why: why.into(),
             ..Hold::default()
         };
-        let roster = crate::serve::leads::lead_roster();
-        let leads = roster["leads"].as_array().into_iter().flatten();
-        out.extend(leads.filter_map(|l| Some(agent(l["id"].as_str()?, "lead"))));
+        out.extend(leads().iter().map(|id| agent(id, "lead")));
         out.extend(crate::team::unread_for()?.iter().map(|a| agent(a, "mail")));
         // A message from the phone is on its way to it (serve/held.rs).
         let coming = crate::serve::held::waiting_for();
@@ -209,46 +276,23 @@ impl Machine for Here {
         Ok(got)
     }
 
-    /// By name or by its folder's, as a path may be put together in a shell.
-    /// A lead writes of worktrees it doesn't work in.
-    async fn named_by(&self, tree: &Tree) -> Result<Vec<(Tree, Thread)>, String> {
-        let roster = crate::serve::leads::lead_roster();
-        let leads: Vec<&str> = roster["leads"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|l| l["id"].as_str())
-            .collect();
-        let name = Path::new(&tree.path).file_name().unwrap_or_default();
-        let name = name.to_string_lossy().into_owned();
+    /// A lead writes of worktrees it doesn't work in, and is hardly ever done:
+    /// only an agent it started, still writing its own log, counts.
+    async fn named_by(&self, tree: &Tree) -> Result<Vec<User>, String> {
+        let leads = off(leads).await?;
+        let (path, repo) = (PathBuf::from(&tree.path), PathBuf::from(&tree.repo));
+        let folder = off(move || Folder::new(&path, &repo, &crate::scope_guard::home())).await?;
         let mut out = Vec::new();
         for home in self.trees() {
             if home.repo != tree.repo || home.id == tree.id {
                 continue;
             }
-            let open = home.open().filter(|t| t.status != "fresh");
-            for t in open.filter(|t| !leads.contains(&t.id.as_str())) {
-                // Its log says no more once it has rested.
-                let what = (t.id.clone(), t.changed_at, name.clone());
-                let rested = t.status == "finished" && now() - t.changed_at >= REST_MS;
-                let known = self.named.lock().ok().and_then(|m| m.get(&what).copied());
-                let named = match known.filter(|_| rested) {
-                    Some(n) => n,
-                    None => match self.session(&home, t).await {
-                        None => true,
-                        Some(session) => {
-                            let (kind, name) = (t.kind.clone(), name.clone());
-                            let read = crate::thread_edits::log_names;
-                            off(move || read(&session, &kind, &name)).await?
-                        }
-                    },
-                };
-                if let Ok(mut m) = self.named.lock() {
-                    m.retain(|(id, at, _), _| *id != t.id || *at == t.changed_at);
-                    m.insert(what, named);
-                }
-                if named {
-                    out.push((home.clone(), t.clone()));
+            for t in home.open().filter(|t| t.status != "fresh") {
+                let lead = leads.contains(&t.id);
+                let names = self.names(&home, t, tree, &folder, lead).await?;
+                if let Some(tie) = tie(&home, t, &tree.path, names, lead, now()) {
+                    let (home, thread) = (home.clone(), t.clone());
+                    out.push(User { home, thread, tie });
                 }
             }
         }
@@ -354,18 +398,27 @@ impl Machine for Here {
         off(move || checks::drop_branch(&repo, &branch, &head)).await?
     }
 
+    async fn leftover(&self, tree: &Tree, stop: bool) -> Result<(), String> {
+        use crate::{load::leftover::leftover, load::sweep::daemon_pid, rebuildable};
+        let ask = self.gone(tree);
+        let limit = stop.then_some(Duration::from_secs(3));
+        off(move || {
+            let folders = rebuildable::folders(&ask.worktree, &rebuildable::named(&ask.repo));
+            match leftover(&ask, &folders, daemon_pid(), limit)? {
+                n if n > 0 && stop => println!(
+                    "autoclean: stopped {n} its threads left running in {}",
+                    ask.worktree.display()
+                ),
+                _ => {}
+            }
+            Ok(())
+        })
+        .await?
+    }
+
     async fn sweep(&self, tree: &Tree) {
-        use crate::load::sweep::{daemon_pid, sweep, Sweep};
-        let others = self.trees().into_iter().filter(|t| t.id != tree.id);
-        let ask = Sweep {
-            worktree: PathBuf::from(&tree.path),
-            repo: PathBuf::from(&tree.repo),
-            roots: Vec::new(),
-            head: None,
-            agents: tree.threads.iter().map(|t| t.id.clone()).collect(),
-            others: others.map(|t| PathBuf::from(t.path)).collect(),
-            gone: true,
-        };
+        use crate::load::sweep::{daemon_pid, sweep};
+        let ask = self.gone(tree);
         let home = crate::scope_guard::home();
         let _ = off(move || sweep(&ask, &home, daemon_pid(), Duration::from_secs(3))).await;
     }

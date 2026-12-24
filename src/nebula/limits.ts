@@ -3,15 +3,21 @@
 // parks at its input box while the daemon keeps the row "running" for good.
 // So their screens are read here instead, and an agent stopped at a limit is
 // held as waiting on you (store `limits`, client.ts `held`) until the screen
-// moves on or the daemon reports a status of its own.
+// moves on or the daemon reports a status of its own. So is a Claude thread,
+// by what its machine says of it.
 import { useEffect } from "react";
 import { statusChanged, tailOutput } from "./client";
 import { getState, setState } from "./store";
+import { healthOf } from "./healthLoad";
 import { lastRows, readScreen } from "./screen";
 import type { Agent, AgentKind } from "./types";
 
-/** The harnesses whose limit stops go unreported. Claude's hooks cover it. */
+/** The harnesses whose limit stops go unreported, read off their screens. */
 const KINDS = new Set<AgentKind>(["codex", "cursor"]);
+/** Claude Code reports one, but no hook says its turn is over, and its menu
+ *  then stays up until it's answered. Its machine reads its log and that menu
+ *  (src-tauri health/), so what it says is taken here. */
+const CLAUDE = "claude";
 
 /** What the CLIs print when they stop at a limit: Codex's "■ You've hit your
  *  usage limit. Upgrade to Pro … or try again in 2 hours" and "Quota
@@ -48,6 +54,48 @@ const seen = new Map<string, number>();
 /** Agents with a read still out, so a slow one isn't stacked on. */
 const busy = new Set<string>();
 
+/** `a` stopped at a limit at `at`: held as waiting on you. */
+function hold(a: Agent, message: string, at: number) {
+  const next: Agent = { ...a, status: "needs_feedback" };
+  setState((s) => ({
+    limits: { ...s.limits, [a.id]: { message, since: a.status_changed_at, seenAt: at } },
+    agents: { ...s.agents, [a.id]: next },
+  }));
+  statusChanged(next, "running");
+}
+
+/** Sent another prompt, or the limit reset and it carried on. */
+function letGo(a: Agent) {
+  const next: Agent = { ...a, status: "running" };
+  setState((s) => {
+    const limits = { ...s.limits };
+    delete limits[a.id];
+    return { limits, agents: { ...s.agents, [a.id]: next } };
+  });
+  statusChanged(next, "needs_feedback");
+}
+
+/** The stop each Claude thread was brought on from by a message this app
+ *  typed: its machine says it a few seconds longer. */
+const wentOn = new Map<string, number>();
+
+/** A message this app typed went into `id`: it isn't stopped any more. */
+export function wentOnFrom(id: string) {
+  const { limits, agents } = getState();
+  const held = limits[id];
+  if (!held || agents[id]?.kind !== CLAUDE) return;
+  wentOn.set(id, held.seenAt ?? 0);
+  letGo(agents[id]);
+}
+
+function checkClaude(a: Agent) {
+  const stop = healthOf(a.id)?.limit;
+  const held = !!getState().limits[a.id];
+  if (!stop) return held ? letGo(a) : undefined;
+  // One from before it was last set to work isn't what it's at now.
+  if (!held && a.status === "running" && wentOn.get(a.id) !== stop.at && stop.at >= a.status_changed_at) hold(a, stop.text, stop.at);
+}
+
 async function check(a: Agent) {
   const held = !!getState().limits[a.id];
   // One byte is enough to learn where the ring has got to.
@@ -62,26 +110,14 @@ async function check(a: Agent) {
   const now = getState().agents[a.id];
   if (!now) return;
   if (message && !held && now.status === "running") {
-    const next: Agent = { ...now, status: "needs_feedback" };
-    setState((s) => ({
-      limits: { ...s.limits, [a.id]: { message, since: now.status_changed_at, seenAt: Date.now() } },
-      agents: { ...s.agents, [a.id]: next },
-    }));
-    statusChanged(next, "running");
+    hold(now, message, Date.now());
   } else if (!message && held && getState().limits[a.id]) {
-    // Sent another prompt, or the limit reset and it carried on.
-    const next: Agent = { ...now, status: "running" };
-    setState((s) => {
-      const limits = { ...s.limits };
-      delete limits[a.id];
-      return { limits, agents: { ...s.agents, [a.id]: next } };
-    });
-    statusChanged(next, "needs_feedback");
+    letGo(now);
   }
 }
 
 /** Mount once: reads the screens of Codex and Cursor agents the daemon has
- *  running, and of those held at a limit. */
+ *  running, and of those held at a limit, and what's said of Claude's. */
 export function useLimitWatch() {
   useEffect(() => {
     const t = setInterval(() => {
@@ -89,6 +125,7 @@ export function useLimitWatch() {
       const watched = Object.values(s.agents).filter(
         (a) => KINDS.has(a.kind) && a.alive && !a.archived && (a.status === "running" || s.limits[a.id]),
       );
+      for (const a of Object.values(s.agents)) if (a.kind === CLAUDE && a.alive && !a.archived && (a.status === "running" || s.limits[a.id])) checkClaude(a);
       for (const id of seen.keys()) if (!watched.some((a) => a.id === id)) seen.delete(id);
       for (const a of watched) {
         if (busy.has(a.id)) continue;

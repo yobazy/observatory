@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { agentName, baseFor, checkouts, createAgentBody, createTerminalBody, createWorktreeBody, defaultKind, freeBranch, kindsOffered, wantedBranch } from "@/nebula/newTask";
+import { CLOSE_LINE } from "@shared/nebula/closeLine";
 import { worktree } from "./fixtures";
 
 describe("starting a task from the phone", () => {
@@ -16,7 +17,7 @@ describe("starting a task from the phone", () => {
       effort: "high",
       auto_title: true,
       cloud_prompt: null,
-      starting_prompt: "fix the build",
+      starting_prompt: `fix the build\n\n${CLOSE_LINE}`,
       issue_url: null,
     });
   });

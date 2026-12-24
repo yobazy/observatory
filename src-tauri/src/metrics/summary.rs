@@ -10,6 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 struct Ev {
     t: i64,
     app: String,
+    #[serde(default)]
+    v: Option<String>,
     sid: String,
     #[serde(default)]
     m: Option<String>,
@@ -35,6 +37,8 @@ const RETRY_MS: i64 = 5 * 60_000;
 const START_GRACE_MS: i64 = 5_000;
 const OPENED_GRACE_MS: i64 = 120_000;
 const ANSWER_WITHIN_MS: i64 = 30 * 60_000;
+/// How many of the screens an error happens on are named.
+const ERROR_SCREENS: usize = 3;
 
 pub use super::rows::*;
 
@@ -358,11 +362,30 @@ pub fn summarize(
         (e.app.clone(), e.n.clone(), e.kind.clone())
     })
     .into_iter()
-    .map(|((app, name, kind), rows)| ErrorRow {
-        app,
-        name,
-        kind,
-        count: rows.len(),
+    .map(|((app, name, kind), rows)| {
+        let newest = rows.iter().max_by_key(|e| e.t);
+        let mut on: BTreeMap<&str, usize> = BTreeMap::new();
+        for from in rows.iter().filter_map(|e| e.from.as_deref()) {
+            *on.entry(from).or_default() += 1;
+        }
+        let mut screens: Vec<Step> = on
+            .into_iter()
+            .map(|(name, count)| Step {
+                name: name.into(),
+                count,
+            })
+            .collect();
+        by_count(&mut screens, |s| s.count);
+        screens.truncate(ERROR_SCREENS);
+        ErrorRow {
+            app,
+            name,
+            kind,
+            count: rows.len(),
+            last: newest.map_or(0, |e| e.t),
+            version: newest.and_then(|e| e.v.clone()),
+            screens,
+        }
     })
     .collect();
     by_count(&mut errors, |e| e.count);
@@ -383,6 +406,7 @@ pub fn summarize(
         name,
         step,
         count: rows.len(),
+        last: rows.iter().map(|e| e.t).max().unwrap_or(0),
     })
     .collect();
     by_count(&mut failed_steps, |f| f.count);
@@ -446,5 +470,6 @@ pub fn summarize(
         failed_steps,
         retries,
         reconnects,
+        tasks: None,
     }
 }

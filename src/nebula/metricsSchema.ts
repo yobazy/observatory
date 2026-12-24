@@ -132,10 +132,37 @@ export interface MetricsSummary {
   screens: { app: MetricApp; name: string; opens: number; medianMs: number | null; totalMs: number }[];
   abandoned: { path: string; opened: number; finished: number }[];
   fallbacks: { app: MetricApp; from: string; count: number; waiting: number }[];
-  errors: { app: MetricApp; name: string; kind: string | null; count: number }[];
-  failedSteps: { app: MetricApp; name: string; step: string; count: number }[];
+  /** `last` (epoch ms), its app's `version` then and the `screens` it happens
+   *  on most: missing from a server older than they are. */
+  errors: { app: MetricApp; name: string; kind: string | null; count: number; last?: number; version?: string | null; screens?: { name: string; count: number }[] }[];
+  failedSteps: { app: MetricApp; name: string; step: string; count: number; last?: number }[];
   retries: { app: MetricApp; name: string; count: number }[];
   reconnects: { count: number; offlineMs: number; medianMs: number | null; byMachine: { machine: string; count: number; offlineMs: number }[] };
+  /** What became of the tasks (S179); missing from an older server, and when
+   *  one app is picked: a task is no app's. */
+  tasks?: MetricsTasks;
+}
+
+/** Of the merged tasks, but for `closed` and `noPr`; `waited`, `waitMs`,
+ *  `back` and `nudged` only of the `watched`, seen from their start. */
+export interface MetricsTasks {
+  merged: number;
+  closed: number;
+  noPr: number;
+  undone: number;
+  leadMs: number | null;
+  satMs: number | null;
+  reviewed: number;
+  failedReview: number;
+  checked: number;
+  failedChecks: number;
+  reruns: number;
+  watched: number;
+  waited: number;
+  waitMs: number | null;
+  back: number;
+  nudged: number;
+  agents: { agent: string; model: string | null; merged: number; leadMs: number | null; reviewed: number; failedReview: number }[];
 }
 
 /** A duration as the report says it: 850ms, 12s, 1m 20s, 4m, 1h 5m. */

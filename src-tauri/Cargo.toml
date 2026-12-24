@@ -75,7 +75,7 @@ strip = true
 # AppKit types it uses.
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSBitmapImageRep", "NSImage", "NSImageRep", "NSResponder"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSDictionary", "NSError"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSDictionary", "NSError", "NSValue"] }
 # Shows a full-size window once it has its size (window_place.rs), after what
 # Tauri queued there. Already in the tree through it.
 dispatch2 = { version = "0.3", default-features = false, features = ["std"] }

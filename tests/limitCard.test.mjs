@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autoFor, canContinue, continueAt, continuesLine, limitStop, limitTitle, offersAnother, offersContinue, when } from '../src/nebula/limitCard.ts';
+import { autoFor, canContinue, continueAt, continuesLine, limitStop, limitTitle, offersAnother, offersContinue, resetOf, when } from '../src/nebula/limitCard.ts';
 import { due } from '../src/nebula/queuegate.ts';
 
 // Local times, so the words don't depend on the machine's zone.
@@ -17,6 +17,7 @@ test('the card says when the limit resets, or that it has', () => {
   assert.equal(limitTitle(AT_3PM, NOON), 'Limit reached. Resets at 3:00 PM');
   assert.equal(limitTitle(new Date(2026, 11, 15, 15, 0).getTime(), NOON), 'Limit reached. Resets Tue 3:00 PM');
   assert.equal(limitTitle(null, NOON), 'Limit reached.', 'a line that says no time');
+  assert.equal(limitTitle(null, NOON, true), 'Limit reached. Reset time not known.', "the machine doesn't know either");
   assert.equal(limitTitle(AT_3PM, AT_3PM + 1), 'The limit has reset.');
 });
 
@@ -46,6 +47,25 @@ test("the machine's auto-continue counts only for this stop, until it's sent", (
   assert.equal(autoFor(stop, { ...auto, state: 'sent' }), null);
   assert.equal(autoFor(stop, { ...auto, stopAt: NOON - 86_400_000 }), null, "yesterday's stop");
   assert.equal(autoFor(stop, null), null);
+});
+
+test("a line with no time shows the plan's reset once the machine knows it, and its own time first", () => {
+  const stop = { text: 'Usage limit reached', at: NOON, resetAt: null };
+  const auto = { stopAt: NOON, text: 'Usage limit reached', resetAt: AT_3PM, at: AT_3PM + 60_000, state: 'scheduled' };
+  assert.equal(resetOf(stop, auto), AT_3PM);
+  assert.equal(resetOf(stop, { ...auto, resetAt: 0, at: 0, state: 'unknown' }), null);
+  assert.equal(resetOf(stop, null), null);
+  assert.equal(resetOf({ ...stop, resetAt: NOON + 60_000 }, auto), NOON + 60_000);
+});
+
+test("a stop read off the screen is the machine's when the line is, whenever this app first saw it", () => {
+  const stop = { text: 'Usage limit reached', at: NOON, resetAt: null };
+  const auto = { stopAt: NOON - 3 * 3_600_000, text: 'Usage limit reached', resetAt: AT_3PM, at: AT_3PM + 60_000, state: 'scheduled' };
+  assert.equal(autoFor(stop, auto, true), auto);
+  assert.equal(autoFor(stop, { ...auto, text: 'Another line' }, true), null);
+  const whole = { ...auto, text: 'Usage limit reached. Visit the settings or try again later.' };
+  assert.equal(autoFor(stop, whole, true), whole, "the log's whole message, of which the screen shows the first row");
+  assert.equal(autoFor(stop, auto), null, 'one from the log has its own time');
 });
 
 test('a continue queued for the reset waits for it, and a plain queued prompt never does', () => {
