@@ -3,7 +3,7 @@
 // it, or type the address and code. The token the machine gives back goes
 // into the keychain.
 import { useEffect, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { cleanCode, formatAddress, parseAddress, pasted, shortName } from "@/api/address";
@@ -12,7 +12,9 @@ import { addHost, newHostId, type Host } from "@/api/hosts";
 import { hostsChanged, usedHost } from "@/nebula/boot";
 import { errText } from "@/nebula/client";
 import { haptic } from "@/lib/haptics";
-import { C, MONO, R, SLOP } from "@/theme";
+import { C, MONO, R, T } from "@/theme";
+import { Button } from "@/components/Button";
+import { EDGE } from "@/lib/edge";
 
 const DEVICE_NAME = Platform.OS === "ios" ? "iPhone" : "Phone";
 
@@ -76,9 +78,7 @@ export default function Pair() {
           On the machine, run <Text style={styles.mono}>observatory pair</Text>. Open the link it shows on this phone, or enter its address and code.
         </Text>
 
-        <Pressable onPress={() => void paste()} hitSlop={SLOP} style={({ pressed }) => [styles.paste, pressed && { opacity: 0.8 }]} accessibilityRole="button">
-          <Text style={styles.pasteText}>Paste link or code</Text>
-        </Pressable>
+        <Button kind="line" small label="Paste link or code" onPress={() => void paste()} style={styles.paste} />
 
         <View style={styles.group}>
           <Field label="Address" value={address} onChange={setAddress} placeholder="pc.tailnet.ts.net:7443" keyboard="url" />
@@ -95,15 +95,7 @@ export default function Pair() {
           </Text>
         ) : null}
 
-        <Pressable
-          disabled={!ready}
-          onPress={() => void submit()}
-          style={({ pressed }) => [styles.go, !ready && { opacity: 0.4 }, pressed && { opacity: 0.85 }]}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !ready, busy }}
-        >
-          {busy ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.goText}>Pair</Text>}
-        </Pressable>
+        <Button label="Pair" disabled={!ready} busy={busy} busyLabel="Pairing…" onPress={() => void submit()} style={styles.go} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -144,17 +136,15 @@ function Field({
 
 const styles = StyleSheet.create({
   wrap: { padding: 20, gap: 14 },
-  lead: { color: C.muted, fontSize: 16, lineHeight: 22 },
+  lead: { color: C.muted, fontSize: T.body, lineHeight: 22 },
   mono: { fontFamily: MONO, color: C.text },
-  paste: { alignSelf: "flex-start", borderRadius: R.pill, borderWidth: 1, borderColor: C.accent, paddingHorizontal: 16, paddingVertical: 9 },
-  pasteText: { color: C.accent, fontSize: 15, fontWeight: "600" },
-  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  paste: { alignSelf: "flex-start" },
+  group: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   field: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, minHeight: 50, gap: 12 },
-  label: { color: C.text, fontSize: 16, width: 92 },
-  input: { flex: 1, color: C.text, fontSize: 16, paddingVertical: 12 },
+  label: { color: C.text, fontSize: T.body, width: 92 },
+  input: { flex: 1, color: C.text, fontSize: T.body, paddingVertical: 12 },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
-  hint: { color: C.faint, fontSize: 13, lineHeight: 18, paddingHorizontal: 4 },
-  error: { color: C.error, fontSize: 15, lineHeight: 21, paddingHorizontal: 4 },
-  go: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: 50, marginTop: 6 },
-  goText: { color: C.accentInk, fontSize: 17, fontWeight: "700" },
+  hint: { color: C.faint, fontSize: T.note, lineHeight: 18, paddingHorizontal: 4 },
+  error: { color: C.error, fontSize: T.label, lineHeight: 21, paddingHorizontal: 4 },
+  go: { marginTop: 6 },
 });

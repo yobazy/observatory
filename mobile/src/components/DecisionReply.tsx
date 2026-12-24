@@ -99,7 +99,7 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
     ) : (
       <View style={styles.goingRow}>
         <Text style={[going.text, out.state === "sent" && { color: C.done }]} accessibilityLiveRegion="polite">
-          {out.state === "sent" ? `✓ Sent ${out.label ?? ""}` : `Sending ${out.label ?? ""}…${outWords(out, host?.name).replace(/^Sending…/, "")}`}
+          {out.state === "sent" ? `Sent ${out.label ?? ""}` : `Sending ${out.label ?? ""}…${outWords(out, host?.name).replace(/^Sending…/, "")}`}
         </Text>
         <StuckActs item={out} />
       </View>

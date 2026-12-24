@@ -6,7 +6,7 @@
 // iOS and Android 14 on (expo-screen-capture); the picture is the app's own
 // window (react-native-view-shot), so no photo access is asked for.
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
 import * as ScreenCapture from "expo-screen-capture";
 import * as Updates from "expo-updates";
@@ -26,7 +26,8 @@ import { describeRunning } from "@/lib/appUpdate";
 import { updatesOn } from "@/lib/updater";
 import { haptic } from "@/lib/haptics";
 import { Sheet } from "./Sheet";
-import { C, LH, R, T, TAP } from "@/theme";
+import { C, LH, R, T } from "@/theme";
+import { Button } from "@/components/Button";
 
 /** iOS, and Android 14 (API 34) on, say when a screenshot is taken. */
 const noticesScreenshots = Platform.OS === "ios" || (Platform.OS === "android" && Number(Platform.Version) >= 34);
@@ -166,18 +167,8 @@ function BugSheet() {
         </Text>
       ) : null}
       <View style={styles.buttons}>
-        <Pressable accessibilityRole="button" onPress={() => closeBugReport()} disabled={busy} style={({ pressed }) => [styles.button, styles.dismiss, pressed && { backgroundColor: C.press }]}>
-          <Text style={styles.dismissText}>Dismiss</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !to || busy, busy }}
-          onPress={() => void send()}
-          disabled={!to || busy}
-          style={({ pressed }) => [styles.button, styles.send, (!to || busy) && { opacity: 0.5 }, pressed && { opacity: 0.8 }]}
-        >
-          {busy ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.sendText}>Send</Text>}
-        </Pressable>
+        <Button kind="plain" label="Dismiss" onPress={() => closeBugReport()} disabled={busy} style={styles.button} />
+        <Button label="Send" onPress={() => void send()} disabled={!to} busy={busy} busyLabel="Sending…" style={styles.button} />
       </View>
     </Sheet>
   );
@@ -201,9 +192,5 @@ const styles = StyleSheet.create({
   where: { color: C.faint, fontSize: T.note, lineHeight: LH.note, marginTop: 8, marginHorizontal: 4 },
   error: { color: C.error, fontSize: T.note, lineHeight: LH.note, marginTop: 6, marginHorizontal: 4 },
   buttons: { flexDirection: "row", gap: 10, marginTop: 12, marginBottom: 4 },
-  button: { flex: 1, minHeight: TAP + 6, borderRadius: R.card, alignItems: "center", justifyContent: "center" },
-  dismiss: { backgroundColor: C.raised },
-  dismissText: { color: C.text, fontSize: 17, fontWeight: "600" },
-  send: { backgroundColor: C.accent },
-  sendText: { color: C.accentInk, fontSize: 17, fontWeight: "600" },
+  button: { flex: 1 },
 });

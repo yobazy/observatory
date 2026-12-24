@@ -4,7 +4,7 @@
 // row under it. Attached while shown, sized to the phone; the Mac's own
 // terminal sizes it back when it looks. A tab's ⋯ closes it.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -22,8 +22,10 @@ import type { FromPage } from "@/terminal/page";
 import { TermKeys } from "@/components/TermKeys";
 import { OfflineBar } from "@/components/OfflineBar";
 import { useHeaderOffset } from "@/lib/keyboard";
-import { C } from "@/theme";
+import { C, T } from "@/theme";
 import { Mic, useDictation } from "@/components/Mic";
+import { MoreButton } from "@/components/MoreButton";
+import { Reaching } from "@/components/Reaching";
 
 const BASE_FONT = 12;
 const SCALE_KEY = "observatory.termScale";
@@ -38,6 +40,9 @@ export default function Terminal() {
   const name = tab ? (shellPlace(world, world.terminals[id]) ?? world.terminals[id]?.name) : world.agents[id]?.name;
   const [menu, setMenu] = useState(false);
   const up = socket === "up" && world.loaded && world.link.state === "connected";
+  // What it last showed stays when the line drops; before that, why there's nothing.
+  const [everUp, setEverUp] = useState(up);
+  if (up && !everUp) setEverUp(true);
   const insets = useSafeAreaInsets();
   const headerOffset = useHeaderOffset();
   const term = useRef<TerminalHandle>(null);
@@ -142,20 +147,26 @@ export default function Terminal() {
           headerStyle: { backgroundColor: C.term },
           headerRight: tab
             ? () => (
-                <Pressable onPress={() => setMenu(true)} hitSlop={10} accessibilityLabel="Terminal: actions" style={styles.more}>
-                  <Text style={styles.moreText}>⋯</Text>
-                </Pressable>
+                <MoreButton label="Terminal: actions" onPress={() => setMenu(true)} />
               )
             : undefined,
         }}
       />
       <Sheet open={menu} title={name ?? "Terminal"} onClose={() => setMenu(false)} groups={[[{ label: "Close terminal", destructive: true, onPress: () => void close() }]]} />
-      <OfflineBar hosts={[hostId]} />
+      <OfflineBar hosts={[hostId]} said={!everUp} />
       {ended !== undefined && (
         <Text style={styles.ended}>{`The session ended${ended === null ? "" : ` (exit ${ended})`}.${tab ? "" : " Send a reply to start it again."}`}</Text>
       )}
-      {scale === null ? <View style={{ flex: 1 }} /> : <TerminalView ref={term} fontSize={scaledSize(BASE_FONT, scale)} onMessage={onMessage} />}
-      <View style={{ paddingBottom: keyboard ? 0 : insets.bottom, backgroundColor: C.panel, flexDirection: "row", alignItems: "center" }}>
+      <View style={{ flex: 1 }}>
+        {scale === null ? null : <TerminalView ref={term} fontSize={scaledSize(BASE_FONT, scale)} onMessage={onMessage} />}
+        {/* Over it, never in its place: the page under it is what says its size. */}
+        {everUp ? null : (
+          <View style={styles.reaching}>
+            <Reaching hosts={[hostId]} rows={6} label="Connecting" />
+          </View>
+        )}
+      </View>
+      <View pointerEvents={up ? "auto" : "none"} accessibilityElementsHidden={!up} style={{ opacity: up ? 1 : 0.4, paddingBottom: keyboard ? 0 : insets.bottom, backgroundColor: C.panel, flexDirection: "row", alignItems: "center" }}>
         {dictation && (
           <View style={{ paddingLeft: 8 }}>
             {/* What's said is typed into the terminal, not sent: ⏎ sends it. */}
@@ -183,7 +194,6 @@ export default function Terminal() {
 }
 
 const styles = StyleSheet.create({
-  more: { paddingHorizontal: 6 },
-  moreText: { color: C.muted, fontSize: 22 },
-  ended: { color: C.muted, fontSize: 13, padding: 10, backgroundColor: C.panel, textAlign: "center" },
+  reaching: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: C.term, padding: 16 },
+  ended: { color: C.muted, fontSize: T.note, padding: 10, backgroundColor: C.panel, textAlign: "center" },
 });
