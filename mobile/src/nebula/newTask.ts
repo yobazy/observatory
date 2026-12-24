@@ -8,6 +8,7 @@ import type { AgentKind, Worktree } from "@shared/nebula/types";
 import { createAgentFields } from "@shared/nebula/launch";
 import { defaultKind, enabledKinds, launchSetting } from "@shared/nebula/harnesses";
 import { freeName, suggestBranch } from "@shared/nebula/branches";
+import { withCloseLine } from "@shared/nebula/closeLine";
 
 type Settings = Record<string, unknown>;
 
@@ -75,7 +76,7 @@ export function createAgentBody(o: { worktree: string; kind: AgentKind; settings
     effort: fields.effort,
     auto_title: true,
     cloud_prompt: null,
-    starting_prompt: o.prompt.trim() || null,
+    starting_prompt: withCloseLine(o.prompt.trim(), o.kind) || null,
     issue_url: null,
   };
 }

@@ -18,6 +18,14 @@
   color: var(--muted);
   font-size: 12.5px;
 }
+/* What the picked agent's plan has left, when that's little (LimitSuggestion.tsx). */
+.limit-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-variant-numeric: tabular-nums;
+}
 .task-run-pair {
   display: inline-flex;
   align-items: center;

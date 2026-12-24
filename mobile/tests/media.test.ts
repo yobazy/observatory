@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withCloseLine } from "@shared/nebula/closeLine";
 import { kindOf, percent, refusal, sizeWords, uploadName, wordsOf } from "@/lib/media";
 
 describe("a photo or video going into a reply", () => {
@@ -39,5 +40,9 @@ describe("a photo or video going into a reply", () => {
     expect(wordsOf("/tmp/observatory-uploads/a1/x-IMG_1.jpg")).toBe("");
     // Other paths stay: only pictures and videos show as such.
     expect(wordsOf("read /src/app.ts")).toBe("read /src/app.ts");
+    // Held until its files came in, so their paths follow the line it was sent with (closeLine.ts).
+    const sent = withCloseLine("fix this", "codex");
+    expect(wordsOf(sent)).toBe("fix this");
+    expect(wordsOf(`${sent} /tmp/observatory-uploads/a1/x-IMG_1.jpg '/tmp/u/b c.mov'`)).toBe("fix this");
   });
 });

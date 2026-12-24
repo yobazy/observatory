@@ -15,6 +15,7 @@ import type { Agent } from "@shared/nebula/types";
 import { stopTurn } from "@/nebula/screen";
 import { errText } from "@/nebula/client";
 import { sendFromBox } from "@/nebula/outbox";
+import { replyHint } from "@/nebula/threadWords";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { C, R } from "@/theme";
@@ -40,6 +41,7 @@ export function Composer({
   after,
   onWriting,
   asking,
+  sending = false,
 }: {
   hostId: string;
   agent: Agent;
@@ -49,6 +51,8 @@ export function Composer({
   onWriting?(on: boolean): void;
   /** What waits for the box to be put down, in words. */
   asking?: string | null;
+  /** Your last message is on its way: the next one follows it. */
+  sending?: boolean;
 }) {
   const [text, setText] = useDraft(draftKey(hostId, agent.id));
   const running = agent.status === "running";
@@ -58,7 +62,7 @@ export function Composer({
   const canSend = (!!text.trim() || going) && !agent.archived;
   const dictation = useDictation(hostId) && !agent.archived;
   // On the keyboard the home indicator's room isn't there.
-  const keyboard = useKeyboardUp();
+  const keyboard = useKeyboardUp(true);
   // The button drawn at first is simply there; one swapped in fades in.
   const opened = useRef(false);
   const box = useRef<ComponentRef<typeof TextInput>>(null);
@@ -115,7 +119,7 @@ export function Composer({
         onChangeText={setText}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        placeholder={agent.archived ? "Archived" : running ? "Queue a follow-up…" : "Reply…"}
+        placeholder={replyHint(agent.archived, running || sending)}
         placeholderTextColor={C.faint}
         multiline
         editable={!agent.archived}

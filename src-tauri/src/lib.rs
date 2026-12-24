@@ -12,6 +12,7 @@ mod cards;
 mod claude_models;
 mod cleanup;
 mod cli_files;
+mod close_line;
 mod codex_find;
 mod codex_launch;
 mod codex_log;

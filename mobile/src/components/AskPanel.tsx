@@ -16,8 +16,10 @@
 // what the panel is; the key row and the line to type on sit behind Keys
 // (open at once only where typing is the answer, in the reader); a list
 // ticked with space stays up after a tick; key hints are left out of the
-// rows shown.
-import { useEffect, useRef, useState } from "react";
+// rows shown. An answered question says Sent on the choice you tapped and
+// takes no more taps until another is up (answerGate.ts); only a card, which
+// leaves, says it in a toast, as over the panel it covered the choices.
+import { useEffect, useReducer, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
@@ -26,7 +28,8 @@ import { answer, readScreen } from "@/nebula/screen";
 import { readAsk, shownDetail, shownTail, type TerminalAsk } from "@/nebula/terminalAsk";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
-import { toast } from "@/nebula/toast";
+import { announce, toast } from "@/nebula/toast";
+import { askId, gateOf } from "@/nebula/answerGate";
 import { haptic } from "@/lib/haptics";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C, LH, MONO, R, SLOP, T, TAP } from "@/theme";
@@ -60,8 +63,22 @@ export function AskPanel({
   bottom?: number;
   compact?: boolean;
 }) {
-  const [sending, setSending] = useState(false);
-  const busy = sending || !fresh;
+  const gate = gateOf(hostId, agent.id);
+  const id = askId(ask);
+  // Not from a screen kept under another: that question may be long gone.
+  if (fresh) gate.see(id);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  // S84: the tapped choice says Sending… at once.
+  const [going, setGoing] = useState<string | null>(null);
+  const held = gate.held(id, Date.now());
+  const done = gate.answered(id, Date.now());
+  const busy = going !== null || held || !fresh;
+  // Still up after its answer had time to land: it may be tried again.
+  useEffect(() => {
+    if (!held) return;
+    const t = setTimeout(redraw, gate.left(Date.now()) + 20);
+    return () => clearTimeout(t);
+  }, [held, id, gate]);
   // The keys and the line to type on: open for a prompt only a typed line
   // answers (not on a card, where Keys opens them), or once you ask for
   // them, or once a choice opens a line.
@@ -75,37 +92,35 @@ export function AskPanel({
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   useEffect(() => setTicked({}), [ask]);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const keyboard = useKeyboardUp();
+  const keyboard = useKeyboardUp(true);
   useEffect(() => {
     if ((ask.kind === "text" && !compact) || ask.kind === "menu") setTyping(true);
   }, [ask.kind, compact]);
   // A prompt a typed line answers says so on its button.
   const reply = ask.kind === "text";
 
-  // S84: the tapped choice says Sending… at once, and a second tap before
-  // the first is through does nothing.
-  const [going, setGoing] = useState<string | null>(null);
-  const once = useRef(false);
-  const run = async (label: string, go: () => Promise<void>, after?: () => void) => {
-    if (once.current) return;
-    once.current = true;
-    setSending(true);
+  /** Answered: a card goes and leaves a toast; here the choice says Sent. */
+  const leave = (label: string) => {
+    if (!onAnswered) return announce(`Answered: ${label}`);
+    toast(`Answered: ${label}`);
+    onAnswered();
+  };
+  /** `stays`: the question is still up after it (a tick, a line to type on). */
+  const run = async (label: string, go: () => Promise<void>, after: () => void, stays = false) => {
+    if (!gate.begin(id, Date.now())) return;
     setGoing(label);
     haptic.press();
     try {
       await go();
+      gate.went(id, label, Date.now(), stays);
       haptic.ok();
-      toast(`Answered: ${label}`);
-      after?.();
+      after();
     } catch (e) {
+      gate.failed();
       haptic.warn();
       toast(errText(e));
     } finally {
       setGoing(null);
-      setTimeout(() => {
-        once.current = false;
-        setSending(false);
-      }, 800);
     }
   };
 
@@ -121,8 +136,10 @@ export function AskPanel({
           setTyping(true);
           setTimeout(() => input.current?.focus(), 100);
           // A tick, or another step of the same form: it's still asking.
-        } else if (!c.stays) onAnswered?.();
+        } else if (c.stays) announce(`Answered: ${c.label}`);
+        else leave(c.label);
       },
+      c.checked !== undefined || !!c.typed,
     );
 
   const leaving = ask.kind === "question" ? leavingProject(ask.q) : null;
@@ -150,13 +167,13 @@ export function AskPanel({
                   compact && styles.choiceSmall,
                   c.selected && styles.current,
                   pressed && { backgroundColor: C.press },
-                  busy && going !== c.label && { opacity: 0.5 },
+                  busy && going !== c.label && done !== c.label && { opacity: 0.5 },
                 ]}
               >
                 {c.checked === undefined ? <Text style={styles.key}>{c.keys ? "" : c.key}</Text> : <Tick on={ticked[c.label] ?? c.checked} />}
                 <View style={{ flex: 1 }}>
                   <Text style={styles.label}>{c.label}</Text>
-                  {going === c.label ? <Text style={styles.note}>Sending…</Text> : c.note ? <Text style={styles.note}>{c.note}</Text> : null}
+                  {going === c.label ? <Text style={styles.note}>Sending…</Text> : done === c.label ? <Text style={[styles.note, styles.sent]}>✓ Sent</Text> : c.note ? <Text style={styles.note}>{c.note}</Text> : null}
                 </View>
               </Pressable>
             ))}
@@ -169,19 +186,19 @@ export function AskPanel({
             <View style={styles.row}>
               <Pressable
                 disabled={busy}
-                onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes), onAnswered)}
+                onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes), () => leave("Yes"))}
                 accessibilityRole="button"
                 style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}
               >
-                <Text style={[styles.btnText, { color: C.accentInk }]}>{going === "Yes" ? "Sending…" : "Yes"}</Text>
+                <Text style={[styles.btnText, { color: C.accentInk }]}>{going === "Yes" ? "Sending…" : done === "Yes" ? "✓ Sent" : "Yes"}</Text>
               </Pressable>
               <Pressable
                 disabled={busy}
-                onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no), onAnswered)}
+                onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no), () => leave("No"))}
                 accessibilityRole="button"
                 style={[styles.btn, busy && { opacity: 0.5 }]}
               >
-                <Text style={styles.btnText}>{going === "No" ? "Sending…" : "No"}</Text>
+                <Text style={styles.btnText}>{going === "No" ? "Sending…" : done === "No" ? "✓ Sent" : "No"}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -257,6 +274,7 @@ const styles = StyleSheet.create({
   key: { color: C.faint, fontFamily: MONO, fontSize: T.small, width: 18 },
   label: { color: C.text, fontSize: T.body },
   note: { color: C.faint, fontSize: T.note, marginTop: 2 },
+  sent: { color: C.done, fontWeight: "600" },
   tail: { fontFamily: MONO, fontSize: T.caption, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
   row: { flexDirection: "row", gap: 8 },
   btn: { borderRadius: R.pill, paddingHorizontal: 22, minHeight: TAP, justifyContent: "center", backgroundColor: C.raised },

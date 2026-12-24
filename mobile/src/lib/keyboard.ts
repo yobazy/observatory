@@ -2,19 +2,26 @@
 // panel at a screen's foot drops the home indicator's room while it sits on
 // the keyboard instead.
 import { use, useEffect, useState } from "react";
-import { Keyboard, Platform } from "react-native";
+import { Keyboard, Platform, type KeyboardEvent } from "react-native";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 
-export function useKeyboardUp(): boolean {
+/** `along`: what changes size for it (a reply box dropping the home
+ *  indicator's room) does so on the keyboard's own curve, as the screen's
+ *  KeyboardAvoidingView does, instead of jumping before it. */
+export function useKeyboardUp(along = false): boolean {
   const [up, setUp] = useState(() => Keyboard.isVisible());
   useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setUp(true));
-    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setUp(false));
+    const move = (to: boolean, e: KeyboardEvent) => {
+      if (along && Platform.OS === "ios") Keyboard.scheduleLayoutAnimation(e);
+      setUp(to);
+    };
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (e) => move(true, e));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", (e) => move(false, e));
     return () => {
       show.remove();
       hide.remove();
     };
-  }, []);
+  }, [along]);
   return up;
 }
 

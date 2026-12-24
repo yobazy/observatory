@@ -24,6 +24,7 @@ import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { threadActions } from "@/nebula/threadActions";
 import { AskPanel } from "@/components/AskPanel";
 import { useHeaderOffset } from "@/lib/keyboard";
+import { useLayoutOnChange } from "@/lib/motion";
 import { Composer } from "@/components/Composer";
 import { StatusDot } from "@/components/StatusDot";
 import { OfflineBar } from "@/components/OfflineBar";
@@ -168,6 +169,12 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
     track("action", "live_line.seen", {}, hostId);
   }, [hostId]);
 
+  // What's at its foot: its question, a card's Send, or the reply box. One
+  // taking another's place moves the conversation once, not in a jump.
+  const answering = !!cards.card && agent?.status !== "running" && !hold;
+  const foot = ask && !writing ? "ask" : answering ? "answer" : "reply";
+  useLayoutOnChange(foot, transcript !== undefined);
+
   if (!agent)
     return (
       <>
@@ -267,9 +274,9 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
       {transcript === null ? null : (
         <ThreadChat hostId={hostId} agent={agent} transcript={transcript} out={out} cards={cards} files={files} tint={tint} hue={hue} live={live} onLiveSeen={onLiveSeen} />
       )}
-      {ask && !writing ? (
+      {foot === "ask" && ask ? (
         <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={askFresh} bottom={insets.bottom} />
-      ) : cards.card && agent.status !== "running" && !hold ? (
+      ) : foot === "answer" && cards.card ? (
         // S80: the latest reply asks you to decide: Send 1 A · 2 B.
         <AnswerBar hostId={hostId} agent={agent} at={{ n: cards.live, card: cards.card }} bottom={insets.bottom} deliver={typeInto(hostId, agent)} />
       ) : (
@@ -279,6 +286,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           bottom={insets.bottom}
           after={lastN}
           onWriting={setWriting}
+          sending={out.length > 0 && out[out.length - 1].state !== "failed"}
           asking={ask ? "It's asking you something" : cards.card && agent.status !== "running" ? "It has questions for you" : null}
         />
       )}

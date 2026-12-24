@@ -4,6 +4,7 @@
 // pipelines, which need you beside them: the shared pipelineFailures.ts
 // rule over the machine's `n8n_snapshot`, less what it has dismissed
 // (`n8n_dismissed`). Pure, so its tests run under Node.
+import { withoutAddedLine } from "@shared/nebula/addedLines";
 import type { Agent, AgentStatus, Project, Worktree } from "@shared/nebula/types";
 import { threadOrder } from "@shared/nebula/threadOrder";
 import { byPriority, rank } from "@shared/nebula/priority";
@@ -69,7 +70,7 @@ const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 export function matches(row: ThreadRow, query: string): boolean {
   const ws = words(query);
   if (!ws.length) return true;
-  const last = row.agent.recent_prompts[row.agent.recent_prompts.length - 1]?.text ?? "";
+  const last = withoutAddedLine(row.agent.recent_prompts[row.agent.recent_prompts.length - 1]?.text ?? "");
   const hay = [row.agent.name, row.project?.name, row.worktree?.branch, last].filter(Boolean).join(" ").toLowerCase();
   return ws.every((w) => hay.includes(w));
 }

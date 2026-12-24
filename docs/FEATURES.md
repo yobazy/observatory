@@ -207,6 +207,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   another machine. Leave the task empty to start idle. Drop files into the task. The box keeps an
   unfinished draft. **More options** lets you name the thread, leave a branch note, skip setup or
   keep the dialog open for another task.
+  When the box opens on Claude or Codex and its plan on this Mac is nearly full with room on the
+  other's, or full with the other's not, a line under the run line says what each has left and when
+  it resets, with **Use Codex for this task** (or Claude). With both full it only says so. Codex is
+  spared sooner, since its plan runs by the week. It changes this start only (**Start another** goes
+  back to the first agent), and an agent you pick yourself stands.
 - **Start from a GitHub issue or PR**: in New task, paste its link, type `#123`, or `#` and a few
   words (`#` alone lists the latest), and the project's matching open issues and pull requests show
   under the box (`↑` `↓` and `↵` pick, `esc` closes the list). Picking one fills the task with its
@@ -363,6 +368,10 @@ search, ⌘K and the phone.
 - **Close thread**: when a reply ends with "Safe to close", one click archives the thread and takes
   you back to the one before, with **Undo**. "Keep open" or "Don't close" shows its reason in the
   top band instead.
+  Codex threads give no such verdict by themselves, so a new one's first prompt asks for it, in a
+  line the reader leaves out. It's added wherever Observatory starts the thread: on the Mac, the
+  phone, a schedule, or for another thread. One you start with `nebula spawn` or in a terminal isn't
+  asked.
 - **Your reply shows at once** as a bubble at the end of the thread, with **Sending…**, or
   **Waking…** while a sleeping thread starts up to take it.
 - **Queue or steer**: mid-turn, `↵` queues your reply until the agent's turn ends. `⌥↵` steers
