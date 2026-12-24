@@ -79,7 +79,7 @@ async function respond(r: Notifications.NotificationResponse) {
   if (intent) return act(intent);
   // A check-in opens Tasks; the morning brief, Chat, where its card is (S98).
   const screen = screenOf(data, payloadOf(r.notification));
-  if (screen) router.navigate(screen === "tasks" ? "/tasks" : "/");
+  if (screen) router.navigate(screen === "tasks" ? "/tasks" : "/chat");
 }
 
 /** Open the thread on the machine the note came from (and send the typed
