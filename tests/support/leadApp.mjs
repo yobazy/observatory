@@ -80,6 +80,7 @@ Object.assign(globalThis, {
   addEventListener: none,
   removeEventListener: none,
   matchMedia: () => ({ matches: false, addEventListener: none }),
+  Notification: { permission: 'denied' },
   location: { search: '', href: 'http://x/', hash: '' },
   document: { ...el(), documentElement: el(), body: el(), head: el(), createElement: el, hidden: false, hasFocus: () => true },
 });
