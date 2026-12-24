@@ -2762,4 +2762,101 @@ Acceptance criteria:
 - Given before and after with enough cases, a change within the noise, or too few, then the verdict is helped or didn't, didn't, and can't be told yet (unit tests).
 - Given a rejected suggestion, then the same one is dropped unless its number got clearly worse (unit test).
 
-Status: todo
+Status: in review
+
+## Reviews stay with the agents that asked for them (S188)
+
+Asked 2026-12-24: "I'm seeing a lot of the review threads. It's not even meant for my review. Those are subagents, I think, or other agents sending it back to the main thread, but I'm seeing it in my inbox. It's distracting me."
+
+### S188: A review that finished for another agent isn't news to you
+Type: fix · Risk: medium (a review could be hidden that was meant for you) · Blocked by: S161
+As a user, I want agents' reviews to go back to the agent that asked, so that my Inbox only has what's mine.
+
+Notes:
+- `reviewsForAgents()` in `workItems.ts`. A review is an agent's when a thread or a lead started it by the record (`lineage.ts`), or, where no record says, when it shares a branch with an open thread doing the work. pc keeps no record of what its threads start, so there it goes by the branch.
+- It's yours when you started it in the Mac app (from now on the record keeps that), wrote to it, or flagged it.
+- Finished, it stays out of the Inbox, Decisions, banners, the phone's Ready for you and the icon's number, and it no longer makes its builder's row ask for you. This replaces S161's "a review that ended saying something's left asks it of you" for these.
+- Waiting on a prompt, or stopped by an error, it shows as before: its agent can't clear that.
+- What clears finished threads away still knows such a review left something open.
+
+Acceptance criteria:
+- Given a finished review by an agent, on its builder's branch or about another branch's pull request, then it asks nothing of you; given one waiting on a prompt or failed, then it does (unit tests).
+- Given one you started or wrote to, one on the main checkout with no record, or one with nobody left at work there, then it shows (unit tests).
+- Given the phone's Decisions and Tasks, then the same (unit tests).
+
+Status: in review
+
+## Home helps you finish and restart (S189 to S193)
+
+Asked 2026-12-24: one place to finish a decision or pick a piece of work back up. The test: choose a homepage direction, comment on it, hand it back to the right agent without opening a thread, and stop without losing your place. Left for later: opening a preview exactly where you left it, what changed since, comments pinned to a spot, before and after, and suggesting which project to explore.
+
+### S189: One question at a time on Home
+Type: feature · Risk: medium (an answer could go to the wrong question) · Blocked by: S172
+As a user, I want Home to show me one question with what I need to answer it, so that I don't open threads to decide.
+
+Notes:
+- The same questions Decisions lists, answered through the same code and drafts, so the two always agree. A lead's questions aren't there, so they aren't here either.
+- What blocks a thread comes first, then the oldest; the project you're on is finished before the next. The card on screen never changes because something new came in.
+- What a reply recommends is said under More context, never picked.
+
+Acceptance criteria:
+- Given questions from two projects, then they come in that order (unit test).
+- Given a reply that doesn't say which picture is whose, then none is shown as an option's, and the card links to the thread (unit test).
+- Given More context and the thread and back, then the pick and the comment are still there (preview).
+
+Status: in review
+
+### S190: Compare, choose and hand it back
+Type: feature · Risk: high (a wrong, second or stale send) · Blocked by: S189
+As a user, I want to compare mockups, choose one and send it with a comment, so that the agent carries on with what I meant.
+
+Notes:
+- Pictures big, at the same zoom and place; looking never picks.
+- Right before sending, the question and its pictures are read again. Changed: nothing goes, it says how it changed, the comment stays and the pick is asked for again.
+- "Sent" waits for the thread's own log to show the message. No sign of it: "Couldn't confirm", and it's looked for again before a resend is offered.
+- Request changes declines every option in words, so it can't be read as approval.
+
+Acceptance criteria:
+- Given a question that changed, was answered elsewhere, failed to send or left no trace, then each does the above, and no message goes twice, also after a restart (unit tests).
+
+Status: in review
+
+### S191: Later, Sent and a place to stop
+Type: feature · Risk: medium (a lost draft) · Blocked by: S189
+As a user, I want to put a question off and see what I sent, so that I can stop without losing anything.
+
+Notes:
+- Later takes it off Home only, until an hour, tomorrow or Monday at 9 by this machine's clock. Decisions keeps it and says when it's back. A question that changes comes back at once.
+- After the last one: "2 sent · 1 saved for tomorrow", with Resume work or Finish. Nothing opens by itself.
+
+Acceptance criteria:
+- Given a question put off, a relaunch and its time come, then it's back with its pick and comment (unit test, sandbox).
+
+Status: in review
+
+### S192: How deciding on Home goes, in Metrics
+Type: feature · Risk: low · Blocked by: S189, S190, S191, S193
+As a user, I want to see whether Home helps me decide, so that I know what to fix.
+
+Notes:
+- Time to the first pick and until it arrived, share answered with no thread opened, More context, put off and back, previews missing, sends failed, Resume opens: over 7 or 30 days, each with how many it's from.
+- Your time counts only while the question is on screen and you're there; the rest is told apart as waiting. Each question counts once, across restarts.
+- Counts and times only, under the same switch as the rest.
+
+Acceptance criteria:
+- Given the switch off, then nothing is noted or kept (unit test); given a question shown twice, then it counts once (unit test).
+
+Status: in review
+
+### S193: Pick up one piece of work
+Type: feature · Risk: low · Blocked by: S172
+As a user, I want the last thing I looked at, with its next step, so that I can carry on without searching.
+
+Notes:
+- The next step is one the thread wrote down, else what you last asked for. An answer ("1 B") isn't that.
+- The button says where it goes. A preview that's gone says so and offers its thread.
+
+Acceptance criteria:
+- Given a file that's gone, no next step or no history, then it says so, shows what you last asked, or offers New task (unit tests, preview).
+
+Status: in review

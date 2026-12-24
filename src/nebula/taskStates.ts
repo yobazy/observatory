@@ -10,7 +10,7 @@
 // what needs you, and a usage limit is the thread's, not the daemon's
 // status. Pure, so its tests run under Node; the phone imports it.
 import type { Agent, Project } from "./types";
-import { rowOf, type HostThread, type ThreadMachine } from "./projectThreads.ts";
+import { reviewsAway, rowOf, type HostThread, type ThreadMachine } from "./projectThreads.ts";
 import { rank, type Score } from "./rice.ts";
 import type { Idea } from "./ideaList.ts";
 import { isAssistant } from "./assistant.ts";
@@ -86,7 +86,8 @@ export function tasksAcross(i: TaskInput): Task[] {
     for (const a of Object.values(m.world.agents)) {
       const row = rowOf(m, a);
       if (i.hide?.has(row.key) || isAssistant(row.project)) continue;
-      const s = stateOf(a, row.key, by);
+      // A review that finished for another agent has nothing for you to read.
+      const s = stateOf(a.unseen && reviewsAway(m.world, a) ? { ...a, unseen: false } : a, row.key, by);
       if (s) out.push({ ...row, ...s, order: s.why === "decide" ? (listed.get(row.key) ?? 0) : at });
     }
   });

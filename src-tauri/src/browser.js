@@ -110,6 +110,18 @@
   addEventListener("message", (e) => {
     const d = e.data;
     if (e.source !== window || !d || d.observatory !== true) return;
+    if (d.type === "design-target" && typeof d.target === "string" && d.target.length <= 400) {
+      const previous = events.findIndex(event => event.type === d.type);
+      if (previous >= 0) events.splice(previous, 1);
+      events.push({ type: d.type, target: d.target });
+    }
+    if (d.type === "design-change" && [1, 2, 3].includes(d.index) &&
+        Array.isArray(d.changes) && d.changes.length <= 30 &&
+        d.changes.every(line => typeof line === "string" && line.length <= 4096)) {
+      const previous = events.findIndex(event => event.type === d.type && event.index === d.index);
+      if (previous >= 0) events.splice(previous, 1);
+      events.push({ type: d.type, index: d.index, count: d.changes.length });
+    }
     if (d.type === "pick" || d.type === "escape" || d.type === "ready") events.push(d);
   });
 

@@ -473,3 +473,7 @@
   align-items: center;
   padding: 0;
 }
+.hub-alerts {
+  width: min(720px, 100%);
+  margin: 0 auto;
+}

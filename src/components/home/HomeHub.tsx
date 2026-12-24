@@ -12,6 +12,7 @@ import { chooseMode, getDesk, newRun, setDesk, useDesk, type Mode } from "../../
 import { watchOutgoing } from "../../nebula/home/send";
 import { ErrorAlerts } from "../ErrorAlerts";
 import { Home } from "../Home";
+import { WeekNote } from "../WeekNote";
 import { editable } from "../useTyping";
 import { Decide } from "./Decide";
 import { Resume } from "./Resume";
@@ -79,7 +80,12 @@ export function HomeHub<C>(props: ComponentProps<typeof Home<C>>) {
               Reading your threads…
             </p>
           )}
-          {mode && <div className="hub-alerts"><ErrorAlerts onFix={props.onMore} /></div>}
+          {mode && (
+            <div className="hub-alerts">
+              <ErrorAlerts onFix={props.onMore} />
+              <WeekNote />
+            </div>
+          )}
         </div>
       )}
     </section>

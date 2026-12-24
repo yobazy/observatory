@@ -151,8 +151,9 @@ export const dropOutgoing = (agent: string) =>
   outgoing.set((s) => (s[agent] && !["checking", "sending", "confirming", "unknown", "queued"].includes(s[agent].phase) ? Object.fromEntries(Object.entries(s).filter(([id]) => id !== agent)) : s));
 
 let watching = false;
-/** From the first time Home is up: one that waited in the queue is followed until its thread has
- *  it, and an unconfirmed one looked for when its thread moves. */
+/** From the first time Home is up: one that waited in the queue is followed
+ *  until its thread has it, and an unconfirmed one looked for when its
+ *  thread moves. */
 export function watchOutgoing() {
   if (watching) return;
   watching = true;

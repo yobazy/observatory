@@ -235,13 +235,24 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   A local model can read what the parser can't. It's off until you turn it on in Settings › Shortcuts and enter
   the address of your own Ollama or another OpenAI-compatible server. Your words and your project and thread names
   then go to that address only; nothing is sent while it's off or the address is empty.
-- **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to: one box, whichever
+- **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to, in three views. It opens on Decide
+  when a question waits, else on Resume; once you pick a view, new questions don't take you off it.
+  - **Decide** shows one question at a time from the threads waiting on you, with its goal and its options' pictures.
+    Click a picture to look closer: `A`, `B` and the arrows switch between them at the same zoom and spot, and
+    Choose picks. On the card a letter picks, `⌘↵` sends and goes on to the next. The answer goes only if the
+    question is still what you saw, and counts as sent once the thread has it. **More context** has what you asked,
+    your last decision there and **Request changes**, for when none of them is right. **Later** takes a question off
+    Home until a time you pick, with your pick and comment kept; it stays in Decisions.
+  - **Resume** shows the last file of a project's you looked at and the next step its thread wrote down.
+  - **New task** is described next.
+- **New task on Home** is one box, whichever
   project it's for. The line in the box says where your words will go before you send them, going by
   each project's name and what its threads have been on; click any part of it to change the project,
   checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
-  guessing. A question goes to the assistant or your top lead and opens that chat; a pasted list goes
-  to Dispatch. Under the box, what needs you and the threads you had open last. The iPhone app opens
+  guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
+  storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
+  pasted list goes to Dispatch. Under the box, what needs you and the threads you had open last. The iPhone app opens
   to the same page: putting the phone away starts what's held, and a list goes to the assistant.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
@@ -278,6 +289,11 @@ search, ⌘K and the phone.
   **Review** to open the review, or use Builder and Review under an open thread's header.
 - **If either one needs you, the row does.** It says "from its review" when that's who is asking,
   and a click opens the thread that asked.
+- **A review another agent asked for is that agent's to read.** When it finishes it stays out of
+  the Inbox, Decisions, notifications and the phone's Ready for you, whatever its verdict. You
+  still see it if it stops on a prompt or an error, if you flag it, if you wrote to it, or if you
+  started it yourself in the Mac app. One on the main checkout, or with nobody at work on its
+  branch, is hidden only when the app knows an agent started it.
 - **Counts are of work, not threads.** "2 working" is two pieces of work.
 - **Archive, Close and Done take the whole row**, with one Undo. If a
   review in it is still at work or wants you, the row stays and says so, with **Archive anyway**. A
@@ -548,6 +564,16 @@ search, ⌘K and the phone.
   that asks for a new window gets a tab beside its page, and open tabs come back after an update.
 - **Browser** has find and a console. Send errors or a screenshot with your marks to the
   agent working on the page.
+- **Design** in the Mac browser lets you click an element to style it, double-click plain text
+  to rewrite it and switch between the original and three drafts. **Try 3 styles** uses local
+  presets. **Generate** sends the selected element’s selector and your goal to a project task.
+  Review its suggestions before applying them. **Save drafts** keeps one local checkpoint for
+  the page. **Restore** brings it back after a reload if the same elements are present.
+- In **Preview**, **Set baseline** captures a screenshot for comparison and **Pin view** saves
+  one to a local canvas. Arrange screenshots and notes together. **Review** shows the exact
+  changes before you send them to a task. Leave the browser tab open on Original to compare
+  visible pixels once the task finishes. **Comment** also supports dragging over a region
+  and holding Option while moving between elements to measure the gap.
 - **Activity** (`⌥⌘U`) ranks local threads and terminals by CPU or memory. Each row includes
   child processes such as builds and browsers. Use the latest prompt and branch to identify a
   thread, then click its name to open it. Pause suspends the session and its current children
@@ -1040,6 +1066,11 @@ the pull request's number and a code in place of the project are kept, never a n
 Tasks under way when it starts are left out of the counts that need a whole view of them. It goes off with
 "Note how I use Observatory".
 
+**Deciding on Home**, on the same page: how long you took to a first pick and until your answer arrived, how
+many you answered without opening the thread, and what got in the way (previews missing, sends that failed), by
+the day or the week. The times are yours with the question on screen; time it waited while you were elsewhere is
+told apart. Opening something from Resume is counted, but doesn't prove work went on.
+
 **One alert when errors jump.** When the desktop app, the web page or the phone app fails far more in a day
 than it usually does (ten times or more, and three times its usual), or an error not seen in two weeks
 happens five times, Observatory says so once: a notification (after the quiet hours), and a card on Home, at
@@ -1063,6 +1094,16 @@ project's threads are read. It can then suggest a change to your CLAUDE.md, show
 in: the file changes only when you press **Approve this change**, and not if it changed meanwhile. A
 project's own is changed by a task there. What it's handed goes to whoever runs your Claude, and none of it
 into the metrics.
+
+**Fixes you picked** says whether they helped. A fix is in from the day its pull request merges (its task is
+told to put a `Weekly review:` line in the description), from when you approve a change to your CLAUDE.md, or
+from when you press **It's in**. A week later, with two days more for what a Mac that was away sends (two weeks for merges
+undone), its number for the week before is held against the week after:
+it helped, it didn't, or too little happened to tell, and then it looks again with a week more on each side,
+up to four. It's before and after, not proof: something else may have moved the number too. For one that
+didn't help, **Undo or rethink it** opens a task about it, and **Undo the change** puts your CLAUDE.md back.
+**Earlier weeks** keeps every suggestion, what you chose and what came of it. One you turned down isn't
+suggested again unless its number has got clearly worse since.
 
 The error screen lets you copy details of where the app failed.
 
