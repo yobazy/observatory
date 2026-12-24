@@ -6,7 +6,7 @@ const REVIEW = (n) => `Review PR #${n} (https://github.com/acme/shop/pull/${n}) 
 /** A thread; `m` is the minute it was started, and its first prompt's time. */
 const t = (id, m, prompt, over = {}) => ({ id, worktree_id: 'w1', name: id, status: 'finished', unseen: false, archived: false, status_changed_at: m, recent_prompts: prompt === null ? [] : [{ text: prompt, submitted_at: m }], ...over });
 const trees = { w1: { id: 'w1', project_id: 'p', is_main: false }, w2: { id: 'w2', project_id: 'p', is_main: false }, main: { id: 'main', project_id: 'p', is_main: true } };
-const facts = (over = {}) => ({ worktrees: trees, prOf: (w) => ({ w1: 12, w2: 13 })[w] ?? null, ...over });
+const facts = (over = {}) => ({ worktrees: trees, prOf: (w) => ({ w1: 12, w2: 13 })[w] ?? null, byYou: () => false, ...over });
 /** The groups as [builder, ...reviewers], in the threads' order. */
 const grouped = (threads, over) => [...new Set(workGroups(threads, facts(over)).values())].map((g) => [g.builder, ...g.reviewers]);
 const items = (threads, asks, over) => itemsOf(threads, workGroups(threads, facts(over)), asks);
@@ -142,6 +142,8 @@ test('a review another agent asked for only asks something of you when it is stu
   assert.deepEqual(asks(rev({ status: 'needs_feedback' })), ['waiting']);
   assert.deepEqual(asks(rev({ status: 'terminated' })), ['failed']);
   assert.deepEqual(asks(rev(), { byYou: (id) => id === 'rev' }), ['asks']);
+  // On the phone nothing says which you started, so none is hidden.
+  assert.deepEqual(asks(rev(), { byYou: undefined }), ['asks']);
 });
 
 test('whose a review is: the record says, else the open work beside it, else you (S188)', () => {
@@ -153,13 +155,15 @@ test('whose a review is: the record says, else the open work beside it, else you
   // Nobody at work there to read it, or on the main checkout, where anyone's threads are.
   assert.deepEqual(forAgents([rev]), []);
   assert.deepEqual(forAgents([{ ...build, archived: true }, rev]), []);
+  assert.deepEqual(forAgents([{ ...build, status: 'terminated' }, rev]), []);
+  assert.deepEqual(forAgents([t('late', 9, 'Fix the cart'), rev]), []);
   const main = { worktree_id: 'main' };
   assert.deepEqual(forAgents([{ ...build, ...main }, { ...rev, ...main }]), []);
   assert.deepEqual(forAgents([{ ...build, ...main }, { ...rev, ...main }], { startedBy: () => 'lead' }), ['rev']);
   // Another thread's messages leave it that agent's; yours make it yours.
   const then = (text) => ({ ...rev, recent_prompts: [...rev.recent_prompts, { text, submitted_at: 6 }] });
   assert.deepEqual(forAgents([build, then('<pasted_content id="85ab"> [question from session "Fix Cart"] Is it done?')]), ['rev']);
-  assert.deepEqual(forAgents([build, then('Re-review PR #12 at 1a2b3c')]), ['rev']);
+  assert.deepEqual(forAgents([build, then('Re-review the diff, it changed')]), []);
   assert.deepEqual(forAgents([build, then('what about the empty cart?')]), []);
   // Work isn't a review, whoever started it.
   assert.deepEqual(forAgents([build, t('tests', 5, 'Write the tests')], { startedBy: () => 'build' }), []);

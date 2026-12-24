@@ -251,3 +251,11 @@ test('Given storage that was saved, then lineageOf() reads it from memory after 
   assert.equal(lineageOf('nope'), null);
   assert.ok(lineageRecord().entries.z1);
 });
+
+test("Given a machine whose threads aren't in yet, then what's kept of them stays (S188)", () => {
+  const mine = { id: 'pc1', parent: 'pc0', startedBy: 'you', at: 1, sure: true };
+  const rec = { ...EMPTY_LINEAGE, since: 1, entries: { pc1: mine } };
+  const look = (partial) => reconcile(rec, [{ id: 'mac1', worktreeId: 'w', projectId: 'p' }], [], { now: 1e9, seenAt: () => 1, partial }).entries;
+  assert.deepEqual(look(true).pc1, mine);
+  assert.equal(look(false).pc1, undefined);
+});
