@@ -755,8 +755,8 @@ that machine (S44):
 - What you ask the assistant from the pet's box while its machine is away waits there, up to five,
   and goes when it's back. It waits only while Observatory stays open: quitting or restarting the app
   drops it. **Take back** puts the words in the box again. After 12 hours, or if it couldn't be sent,
-  it asks before sending. A message that waited never counts as an answer to a question. Short replies
-  ("1 A", "yes please") are refused, as they'd do nothing.
+  it asks before sending. A message that waited never picks a lettered answer. A question asked only
+  in words leaves the lists when it lands, as after any message.
 - New task (`⌘N`) says the machine first in its run line ("On pc"): it picks **This Mac** or
   **pc** before the checkout, and the worktrees listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
   Dispatch's queue are all made on the machine picked. The default is where the project's last
