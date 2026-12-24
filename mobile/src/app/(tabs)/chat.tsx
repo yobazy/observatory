@@ -67,7 +67,7 @@ export default function Chat() {
   };
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
-      <OfflineBar />
+      <OfflineBar said={!known.length} />
       <View style={styles.head}>
         <TabHeader title="Chat" right={<GoToButton from="chat" />} />
       </View>

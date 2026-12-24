@@ -371,7 +371,7 @@ export default function NewTask() {
 
   // Start is in the header, and on iOS on a bar over the keyboard too.
   const startButton = (
-    <Pressable disabled={!ready} onPress={() => void start()} hitSlop={SLOP} accessibilityRole="button" accessibilityLabel={busy ? "Starting" : "Start"}>
+    <Pressable disabled={!ready} onPress={() => void start()} hitSlop={SLOP} accessibilityRole="button" accessibilityLabel={busy ? "Starting" : "Start"} style={({ pressed }) => pressed && { opacity: 0.6 }}>
       {busy ? <ActivityIndicator color={C.accent} style={styles.headBusy} /> : <Text style={[styles.headStart, !ready && { color: C.faint }]}>Start</Text>}
     </Pressable>
   );

@@ -58,11 +58,13 @@ describe("a sheet closing", () => {
     expect(r.toJSON()).toBeNull();
   });
 
-  it("goes at once under Reduce Motion", () => {
+  it("fades, never cuts, under Reduce Motion", () => {
     m.still = true;
     let r!: ReactTestRenderer;
     act(() => void (r = create(at(true, "Search"))));
     act(() => r.update(at(false)));
+    expect(said(r)).toContain("Archive Search");
+    act(() => m.ends.at(-1)!());
     expect(r.toJSON()).toBeNull();
   });
 });

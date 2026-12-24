@@ -15,6 +15,7 @@ import { haptic } from "@/lib/haptics";
 import { C, LH, R, SECTION, T, TAP } from "@/theme";
 import { Button } from "./Button";
 import { Toggle } from "./Toggle";
+import { EDGE } from "@/lib/edge";
 
 export { Toggle };
 
@@ -372,7 +373,7 @@ export function Segments({ choices, current, label, onPick, disabled }: { choice
             }}
             accessibilityRole="radio"
             accessibilityState={{ checked: on, disabled }}
-            style={[styles.segment, on && styles.segmentOn, disabled && styles.off]}
+            style={({ pressed }) => [styles.segment, pressed && { backgroundColor: C.press }, on && styles.segmentOn, disabled && styles.off]}
           >
             <Text style={[styles.segmentText, on && styles.segmentTextOn]}>{c.label}</Text>
           </Pressable>
@@ -399,7 +400,7 @@ const styles = StyleSheet.create({
   pageNote: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 4, minHeight: TAP, paddingVertical: 10 },
   pageNoteText: { flex: 1, color: C.muted, fontSize: T.small, lineHeight: LH.small },
   section: { ...SECTION, paddingHorizontal: 4 },
-  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  group: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
   row: { minHeight: TAP + 16, paddingHorizontal: 16, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 12 },
   text: { flex: 1, gap: 2 },

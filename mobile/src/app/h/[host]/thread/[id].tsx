@@ -53,7 +53,6 @@ import { LiveLine } from "@/components/LiveLine";
 import { useReadIn } from "@/nebula/useTaskMemory";
 import { track } from "@/metrics/track";
 // S85: how full its context is, idle compactions, auto-continue.
-import { ContextMeter } from "@/components/Health";
 // S96: where its work stands, folded over the conversation.
 import { Progress } from "@/components/Progress";
 // S107: the next thread waiting on you, from the header.
@@ -302,7 +301,6 @@ const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh, on
                 {where}
               </Text>
             ) : null}
-            <ContextMeter hostId={hostId} agentId={id} />
           </View>
         ),
         headerRight: () => (

@@ -48,12 +48,11 @@ import { Chevron } from "@/components/icons/Chevron";
 import { WhereFilter } from "@/components/WhereFilter";
 import { listStyles } from "@/components/ProjectList";
 import { layoutNext, useLayoutOnChange } from "@/lib/motion";
+import { useMinute } from "@/lib/useMinute";
 import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { C, LH, R, SLOP, T, TAP } from "@/theme";
 
-/** While the tab is open, the waits' ages move on this often. */
-const AGES_MS = 60_000;
 
 type Row = { kind: "card"; d: Decision } | { kind: "older"; count: number; day: number };
 
@@ -64,7 +63,7 @@ export default function Decisions() {
   const focused = useIsFocused();
   const [pulling, setPulling] = useState(false);
   const [held, setHeld] = useState<Decision | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const now = useMinute(focused);
   /** What's older is worked out from this: on coming here and on a pull. */
   const { cut, stay } = useCut();
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
@@ -78,13 +77,8 @@ export default function Decisions() {
     if (!focused) return;
     setShown(true);
     recheck();
-    setNow(Date.now());
     recut();
-    const t = setInterval(() => setNow(Date.now()), AGES_MS);
-    return () => {
-      setShown(false);
-      clearInterval(t);
-    };
+    return () => setShown(false);
   }, [focused]);
 
   // How long the tab takes to show its first card (or to say none wait),
@@ -157,10 +151,9 @@ export default function Decisions() {
   };
 
   const filtering = !!(live.project || live.hostId);
-  return (
-    <View style={{ flex: 1, paddingTop: insets.top }}>
-      <OfflineBar />
-      <ToTop list={cards} />
+  // Kept while what it shows is, as Tasks' is.
+  const shownList = useMemo(
+    () => (
       <FlatList
         ref={cards}
         data={rows}
@@ -241,6 +234,16 @@ export default function Decisions() {
           )
         }
       />
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, now, pulling, onRefresh, list.length, shown.length, fresh.length, older.length, day, machines, projects, live, filtering, reached, ready, pet, olderOpen, many, placesOf, hosts.length],
+  );
+
+  return (
+    <View style={{ flex: 1, paddingTop: insets.top }}>
+      <OfflineBar said={!list.length && !ready} />
+      <ToTop list={cards} />
+      {shownList}
       <Sheet
         open={!!held}
         title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
@@ -294,7 +297,7 @@ const styles = StyleSheet.create({
   count: { color: C.waiting, fontSize: T.title, fontWeight: "700", fontVariant: ["tabular-nums"] },
   countOf: { color: C.muted, fontSize: T.small, fontVariant: ["tabular-nums"] },
   nothingNew: { color: C.muted, fontSize: T.small, paddingHorizontal: 4 },
-  older: { marginHorizontal: 12, marginTop: 8, marginBottom: 10, gap: 6 },
+  older: { marginHorizontal: 16, marginTop: 8, marginBottom: 10, gap: 6 },
   // A quiet row that says it opens, lighter than the cards under it.
   olderHead: {
     flexDirection: "row",

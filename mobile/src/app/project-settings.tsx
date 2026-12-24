@@ -55,7 +55,9 @@ export default function ProjectSettings() {
 
   // Some machine still to answer may have it.
   const loaded = useApp((s) => s.hosts.every((h) => s.live[h.id]?.world.loaded));
-  if (!group || !at) return loaded ? <Empty title="Not found" body="That project isn't on a paired machine any more." /> : <Reaching rows={5} label="Connecting" />;
+  // Its name by the link, till a machine says more.
+  const named = <Stack.Screen options={{ title: key?.split(/[/:]/).pop() || "Project" }} />;
+  if (!group || !at) return <>{named}{loaded ? <Empty title="Not found" body="That project isn't on a paired machine any more." /> : <Reaching rows={5} label="Connecting" />}</>;
   const hosts = [...new Map(group.locations.map((l) => [l.hostId, l])).values()];
   const ready = reached && !!m;
   const v = (id: string) => (m ? projectValue(id, m, repo) : null);

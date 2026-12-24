@@ -79,8 +79,7 @@ export function Glyph({ id, color, size = 16, bg = C.panel }: { id: GlyphId; col
     case "bubble":
       return (
         <View style={box}>
-          <View style={{ width: s * 0.9, height: s * 0.68, borderRadius: s * 0.3, backgroundColor: color, marginTop: -s * 0.1 }} />
-          <View style={{ position: "absolute", left: s * 0.18, bottom: s * 0.08, width: s * 0.26, height: s * 0.26, backgroundColor: color, transform: [{ rotate: "45deg" }] }} />
+          <View style={{ width: s * 0.9, height: s * 0.74, borderRadius: s * 0.32, borderBottomLeftRadius: s * 0.06, backgroundColor: color }} />
         </View>
       );
     case "list":

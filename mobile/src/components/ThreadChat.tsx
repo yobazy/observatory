@@ -7,7 +7,7 @@
 // S111, as Duet moves: the rows glide to their place on a spring (Glide),
 // Seen comes SEEN_DELAY_MS after the send and fades when the next goes,
 // "• • •" waits where the reply will go and widens into it.
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { MORPH_MS, SWEEP_MS } from "@shared/nebula/motion";
@@ -32,6 +32,7 @@ import { AutoContinueCard, IdleDivider } from "./Health";
 import { Skeleton } from "./Motion";
 import { TimeDivider } from "./Bubble";
 import { ARRIVE, ArrivalPill, Fade, Seen, pillWord, useSeenAfter } from "./Arrival";
+import { useLinger } from "@/lib/linger";
 import { GlideBase, GlideRow, useGlide } from "./Glide";
 import { DOTS_SIZE, WaitingBubble, type Size } from "./Waiting";
 import { C, T } from "@/theme";
@@ -67,7 +68,11 @@ export const ThreadChat = memo(function ThreadChat({
 }) {
   const list = transcript?.entries;
   const lastN = list?.length ? list[list.length - 1].n : -1;
-  const rows = useMemo((): Row[] => [...out.map((o): Row => ({ out: o })).reverse(), ...[...(list ?? [])].reverse()], [list, out]);
+  // By which messages are on their way, not how far each is: a send takes
+  // half a dozen steps, and its own bubble alone says them (OutRow).
+  const sending = out.map((o) => o.id).join("\n");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const rows = useMemo((): Row[] => [...out.map((o): Row => ({ out: o })).reverse(), ...[...(list ?? [])].reverse()], [list, sending]);
   const times = useMemo(() => entryDividers(list ?? []), [list]);
   const { arrival, going, fresh } = useArrival(agent, list, transcript?.turnEndedAt, out);
 
@@ -88,16 +93,23 @@ export const ThreadChat = memo(function ThreadChat({
   const seenOn = useSeenAfter(arrival.seen, arrival.since) ? arrival.message : null;
   const leaving = useLeaving(seenOn);
   // The waiting bubble, and its size for the reply that grows out of it.
-  const dots = going && waitingDots(arrival, list ?? []);
+  const dots = useLinger(going && waitingDots(arrival, list ?? []), lastN);
   const dotsSize = useRef<Size>(DOTS_SIZE);
   const { glider, Provider } = useGlide();
+  const frameAt = useCallback((n: unknown) => glider.frame(n as Parameters<typeof glider.frame>[0]), [glider]);
   // Your message's own copy takes the place of the one on its way.
   const outWas = useRef(out);
   const went = outWas.current.filter((o) => !out.some((x) => x.id === o.id));
   const sentOne = out[out.length - 1] ?? went[went.length - 1];
   if (sentOne && arrival.message !== null) glider.alias(String(arrival.message), sentOne.id);
   outWas.current = out;
-  const deliver = useMemo(() => typeInto(hostId, agent), [hostId, agent]);
+  // The thread as the rows go by it: its status moving is only a card still
+  // to answer's business (`alike`), and mustn't draw the list again.
+  const asks = !!cards.card;
+  const held = useRef(agent);
+  if (asks || held.current.id !== agent.id) held.current = agent;
+  const rowAgent = held.current;
+  const deliver = useMemo(() => typeInto(hostId, rowAgent), [hostId, rowAgent]);
   // Each row is handed only what it shows, so one whose words, answer and
   // files are as they were isn't drawn again (ChatRow, ReplyEntry).
   const freshRef = useRef(fresh);
@@ -106,12 +118,12 @@ export const ThreadChat = memo(function ThreadChat({
     ({ item }: { item: Row }) =>
       "out" in item ? (
         <GlideRow id={item.out.id} own={MORPH_MS}>
-          <OutBubble item={item.out} tint={tint} />
+          <OutRow item={item.out} tint={tint} />
         </GlideRow>
       ) : (
         <ChatRow
           hostId={hostId}
-          agent={agent}
+          agent={rowAgent}
           e={item}
           last={item.n === lastN}
           tint={tint}
@@ -126,72 +138,126 @@ export const ThreadChat = memo(function ThreadChat({
           dotsSize={dotsSize}
         />
       ),
-    [hostId, agent, lastN, tint, times, seenOn, leaving, cards, files, deliver],
+    [hostId, rowAgent, lastN, tint, times, seenOn, leaving, cards, files, deliver],
+  );
+
+  // Kept while its rows are: the pill's every word would otherwise draw the
+  // list and each row's wrapping again. What moves under them has its own way
+  // in (FootContext).
+  const unread = transcript === undefined;
+  const shownList = useMemo(
+    () => (
+      <FlatList
+        inverted
+        data={rows}
+        keyExtractor={rowKey}
+        // A screenful at once, then a few at a time either side, so a long
+        // thread opens and scrolls without drawing all of it.
+        initialNumToRender={8}
+        maxToRenderPerBatch={4}
+        updateCellsBatchingPeriod={32}
+        windowSize={7}
+        renderItem={renderItem}
+        contentContainerStyle={styles.list}
+        ItemSeparatorComponent={Gap}
+        // Any drag on the conversation puts the keyboard away.
+        keyboardDismissMode="on-drag"
+        ListHeaderComponent={FOOT}
+        ListEmptyComponent={unread ? <View><Skeleton rows={4} kind="bubbles" label="Reading" /></View> : <Text style={styles.state}>Nothing said yet.</Text>}
+      />
+    ),
+    [rows, renderItem, unread],
+  );
+  const onSize = useCallback((size: Size) => (dotsSize.current = size), []);
+  const since = arrival.since ?? agent.status_changed_at;
+  const word = pillWord(arrival, doing);
+  const foot = useMemo<FootSays>(
+    () => ({ hostId, agentId: agent.id, status: agent.status, going, dots, word, since, hue, printed, late: opened.current, onSize }),
+    [hostId, agent.id, agent.status, going, dots, word, since, hue, printed, onSize],
   );
 
   return (
     <Provider value={glider}>
-    <View style={styles.frame} ref={(n: unknown) => glider.frame(n as Parameters<typeof glider.frame>[0])}>
-    <FlatList
-      inverted
-      data={rows}
-      keyExtractor={rowKey}
-      // A screenful at once, then a few at a time either side, so a long
-      // thread opens and scrolls without drawing all of it.
-      initialNumToRender={8}
-      maxToRenderPerBatch={4}
-      updateCellsBatchingPeriod={32}
-      windowSize={9}
-      renderItem={renderItem}
-      contentContainerStyle={styles.list}
-      ItemSeparatorComponent={Gap}
-      // Any drag on the conversation puts the keyboard away.
-      keyboardDismissMode="on-drag"
-      ListHeaderComponent={
-        <View>
-        <GlideRow id="foot">
-          <AutoContinueCard hostId={hostId} agentId={agent.id} />
-          {/* The dots and what it's doing are one line, not two. The status
-              takes that line's place, so the pill fades out over it. */}
-          <View style={styles.working}>
-            {going ? null : (
-              <View style={styles.rest}>
-                <Fade on={opened.current} delay={ARRIVE.fade}>
-                  <Text style={styles.state}>{statusWord(agent.status)}</Text>
-                </Fade>
-              </View>
-            )}
-            {dots ? (
-              <View style={styles.dots}>
-                <WaitingBubble onSize={(size) => (dotsSize.current = size)} />
-              </View>
-            ) : null}
-            <ArrivalPill
-              show={going}
-              word={pillWord(arrival, doing)}
-              since={arrival.since ?? agent.status_changed_at}
-              hue={hue}
-              printed={printed}
-              beside={dots}
-              onPress={() => {
-                haptic.tap();
-                track("action", "live_line.open", {}, hostId);
-                router.push(terminalHref(hostId, agent.id));
-              }}
-            />
+      <OutContext.Provider value={out}>
+        <FootContext.Provider value={foot}>
+          <View style={styles.frame} ref={frameAt}>
+            {shownList}
           </View>
-        </GlideRow>
-        {/* Outside the row, which glides itself: the mark never does. */}
-        <GlideBase />
-        </View>
-      }
-      ListEmptyComponent={transcript === undefined ? <View><Skeleton rows={4} kind="bubbles" label="Reading" /></View> : <Text style={styles.state}>Nothing said yet.</Text>}
-    />
-    </View>
+        </FootContext.Provider>
+      </OutContext.Provider>
     </Provider>
   );
 });
 
+const OutContext = createContext<OutItem[]>([]);
+
+/** A message on its way, as it stands now. */
+function OutRow({ item, tint }: { item: OutItem; tint: string }) {
+  const now = useContext(OutContext).find((o) => o.id === item.id) ?? item;
+  return <OutBubble item={now} tint={tint} />;
+}
+
+/** What the line under the conversation says. */
+interface FootSays {
+  hostId: string;
+  agentId: string;
+  status: Agent["status"];
+  going: boolean;
+  dots: boolean;
+  word: string;
+  since: number;
+  hue: number | null;
+  printed: string | null;
+  /** The thread was already open: the status line fades in. */
+  late: boolean;
+  onSize(s: Size): void;
+}
+const FootContext = createContext<FootSays | null>(null);
+
+function Foot() {
+  const f = useContext(FootContext)!;
+  const { hostId, agentId, going, dots } = f;
+  return (
+    <View>
+      <GlideRow id="foot">
+        <AutoContinueCard hostId={hostId} agentId={agentId} />
+        {/* The dots and what it's doing are one line, not two. The status
+            takes that line's place, so the pill fades out over it. */}
+        <View style={styles.working}>
+          {going || dots ? null : (
+            <View style={styles.rest}>
+              <Fade on={f.late} delay={ARRIVE.fade}>
+                <Text style={styles.state}>{statusWord(f.status)}</Text>
+              </Fade>
+            </View>
+          )}
+          {dots ? (
+            <View style={styles.dots}>
+              <WaitingBubble onSize={f.onSize} />
+            </View>
+          ) : null}
+          <ArrivalPill
+            show={going}
+            word={f.word}
+            since={f.since}
+            hue={f.hue}
+            printed={f.printed}
+            beside={dots}
+            onPress={() => {
+              haptic.tap();
+              track("action", "live_line.open", {}, hostId);
+              router.push(terminalHref(hostId, agentId));
+            }}
+          />
+        </View>
+      </GlideRow>
+      {/* Outside the row, which glides itself: the mark never does. */}
+      <GlideBase />
+    </View>
+  );
+}
+
+const FOOT = <Foot />;
 const rowKey = (e: Row) => ("out" in e ? e.out.id : String(e.n));
 
 interface ChatRowProps {

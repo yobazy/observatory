@@ -106,7 +106,7 @@ Declined: a partly answered decision still clears its card (behaviour), and six 
 
 ## Round 2
 
-A sent message no longer crosses the rows above it, and a reply grows out of its bubble. Sheets fit the screen and scroll. A thread's mark says why it waits, the same one everywhere. A conversation that can't be read says so, with a way on. Switches slide, small targets are 44 pt, a tap on the tab you're on goes to the top.
+A sent message no longer crosses the rows above it on the web (the simulator still showed it, fixed in round 3), and a reply grows out of its bubble. Sheets fit the screen and scroll. A thread's mark says why it waits, the same one everywhere. A conversation that can't be read says so, with a way on. Switches slide, small targets are 44 pt, a tap on the tab you're on goes to the top.
 
 Dropped frames and the worst frame, two runs each:
 
@@ -126,3 +126,38 @@ Dropped frames and the worst frame, two runs each:
 Not better: Decisions, Settings and going back. The first seconds after launch varied too much to call.
 
 [Dark](ui-rounds/smooth-2-dark.webp) · [Light](ui-rounds/smooth-2-light.webp) · [Sending, frame by frame](ui-rounds/smooth-2-send.webp)
+
+|Area|Round 1|Round 2|
+|---|---|---|
+|Smoothness|8|7.5|
+|Visual hierarchy|7.5|8|
+|Typography|8|8.5|
+|Colour and contrast|7.5|7.5|
+|Consistency|7|8|
+|Touch and gestures|7|8|
+|States|6.5|7.5|
+|Transitions|6.5|6|
+|Micro-interactions|8|8|
+|Native polish|7|7.5|
+
+## Round 3
+
+On iOS, rows still crossed while a message went out: a moving row was measured where it had been drawn, not where it stood. Each row is now measured on a wrapper that never moves, and the dots stay until the reply comes out of them.
+
+A conversation, Tasks, Decisions and Settings draw their list again only when a row changes, not on every word of the status line, step of a send or tab switch. A machine whose nebula never answers says so after eight seconds. Every pressable shows it's pressed, light bubbles stand off the page, and Reduce Motion fades sheets instead of cutting.
+
+|Flow|Main|Round 2|Round 3|
+|---|---|---|---|
+|Sending, and its reply|84, 85 (560 ms)|37, 36 (240 ms)|22, 21 (119 ms)|
+|Opening a running thread|43, 43 (337 ms)|21, 21 (234 ms)|13, 14 (224 ms)|
+|To Tasks|31, 32 (260 ms)|14, 16 (148 ms)|8, 8 (121 ms)|
+|To Decisions|15, 15 (152 ms)|15, 12 (140 ms)|7, 7 (114 ms)|
+|To Settings|12, 10 (202 ms)|9, 10 (141 ms)|6, 6 (98 ms)|
+|Projects, another machine busy|91, 93 (292 ms)|26, 25 (53 ms)|31, 30 (49 ms)|
+|Projects, its own threads busy|88, 96 (203 ms)|37, 34 (48 ms)|35, 25 (48 ms)|
+|Thread open, another machine busy|252, 256 (4,289 ms)|0, 10 (31 ms)|1, 3 (26 ms)|
+|Going back|7, 7 (128 ms)|8, 8 (142 ms)|8, 8 (150 ms)|
+
+Not better: going back, and Projects while a machine is busy since round 2.
+
+[Dark](ui-rounds/smooth-3-dark.webp) · [Light](ui-rounds/smooth-3-light.webp) · [Sending on iOS, frame by frame](ui-rounds/smooth-3-send.webp)

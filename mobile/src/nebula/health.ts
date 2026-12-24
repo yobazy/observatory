@@ -5,10 +5,11 @@
 // serve, with the laptop closed too); the phone shows it and passes the
 // switches on. Keyed by machine, as thread ids mean something only on their
 // own. Free of React Native's views, so the shapes stay testable.
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import { threadKey } from "@shared/nebula/projectThreads";
 import type { FleetSocket } from "@shared/hub/fleet";
 import { HEALTH_EVENT, withHealth, type HealthSettings, type ThreadHealth } from "@shared/nebula/sessionHealth";
+import { useGated } from "./asleep";
 
 /** What a machine answers with (HostClient's, or a fake's). */
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -52,12 +53,12 @@ const listen = (f: () => void) => {
   subs.add(f);
   return () => void subs.delete(f);
 };
-const useAll = () => useSyncExternalStore(listen, () => byHost);
+const useAll = () => useGated(listen, () => byHost);
 
 export const useThreadHealth = (hostId: string, agentId: string | undefined): ThreadHealth | null => {
   // Only this thread's: another's context growing draws nothing here.
   const pick = () => (agentId ? (byHost[hostId]?.threads[agentId] ?? null) : null);
-  return useSyncExternalStore(listen, pick, pick);
+  return useGated(listen, pick);
 };
 
 /** Threads stopped at a usage limit on every machine, by threadKey: those
@@ -68,7 +69,7 @@ export function useLimited(): ReadonlySet<string> {
     Object.entries(byHost)
       .flatMap(([hostId, h]) => Object.values(h.threads).flatMap((t) => (t.continue && t.continue.state !== "sent" ? [threadKey(hostId, t.agent)] : [])))
       .join("\n");
-  const keys = useSyncExternalStore(listen, pick, pick);
+  const keys = useGated(listen, pick);
   return useMemo(() => new Set(keys ? keys.split("\n") : []), [keys]);
 }
 
@@ -78,7 +79,7 @@ export function useAtLimit(hostId: string | undefined, agentId: string): boolean
     const c = hostId ? byHost[hostId]?.threads[agentId]?.continue : null;
     return !!c && c.state !== "sent";
   };
-  return useSyncExternalStore(listen, pick, pick);
+  return useGated(listen, pick);
 }
 
 /** Each machine's switches, by host id (null until it says). */

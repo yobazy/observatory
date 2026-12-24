@@ -178,11 +178,11 @@ function Glyph({ id, color, on }: { id: TabId; color: string; on: boolean }) {
       </View>
     );
   if (id === "chat")
-    // A speech bubble, its tail at the lower left: the assistant's chat.
+    // A speech bubble, its tail one square corner (a turned one has a ragged
+    // edge on iOS): the assistant's chat.
     return (
       <View style={{ width: 24, height: 24 }}>
         <View style={[styles.bubble, line, fill]} />
-        <View style={[styles.tail, { borderColor: color }, on ? { backgroundColor: color } : { backgroundColor: C.night }]} />
       </View>
     );
   if (id === "projects")
@@ -260,8 +260,7 @@ const styles = StyleSheet.create({
   fab: { width: FAB, height: FAB, borderRadius: FAB / 2, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   plusH: { position: "absolute", width: 22, height: 2.6, borderRadius: 1.3, backgroundColor: C.accentInk },
   plusV: { position: "absolute", width: 2.6, height: 22, borderRadius: 1.3, backgroundColor: C.accentInk },
-  bubble: { position: "absolute", left: 1, top: 3, width: 22, height: 15, borderRadius: 7 },
-  tail: { position: "absolute", left: 5, top: 15, width: 6, height: 6, borderLeftWidth: 1.6, borderBottomWidth: 1.6, transform: [{ rotate: "-20deg" }] },
+  bubble: { position: "absolute", left: 1, top: 3, width: 22, height: 17, borderRadius: 8, borderBottomLeftRadius: 1.5 },
   cardBack: { position: "absolute", left: 5, top: 2, width: 17, height: 14, borderRadius: 3 },
   cardFront: { position: "absolute", left: 1, top: 7, width: 17, height: 14, borderRadius: 3 },
 });

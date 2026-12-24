@@ -35,6 +35,7 @@ import { native, useReduceMotion } from "@/lib/motion";
 import { useTween } from "@/components/Motion";
 import { ReadNotice } from "@/components/ReadNotice";
 import { C, LEVEL_COLOR, R, T } from "@/theme";
+import { EDGE } from "@/lib/edge";
 
 export default function Usage() {
   useLimitsWatch();
@@ -139,7 +140,7 @@ const styles = StyleSheet.create({
   page: { padding: 16, gap: 18 },
   machine: { gap: 10 },
   lead: { color: C.faint, fontSize: T.small, paddingHorizontal: 4 },
-  card: { backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 14 },
+  card: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 14 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
   name: { color: C.text, fontSize: T.title, fontWeight: "700" },
   plan: { color: C.muted, fontSize: T.caption, fontWeight: "600", backgroundColor: C.raised, borderRadius: R.pill, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 2 },

@@ -252,7 +252,7 @@ function PromptBody({ d, onAnswered }: { d: Decision; onAnswered(): void }) {
 
 const styles = StyleSheet.create({
   // 12 between cards: more than the gaps inside one, so each reads as one.
-  slot: { marginHorizontal: 12, marginBottom: 12 },
+  slot: { marginHorizontal: 16, marginBottom: 12 },
   under: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: R.card, justifyContent: "center" },
   underLeft: { backgroundColor: C.raised, alignItems: "flex-end", paddingRight: 22 },
   underRight: { backgroundColor: C.accent, alignItems: "flex-start", paddingLeft: 22 },

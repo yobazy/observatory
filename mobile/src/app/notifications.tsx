@@ -151,7 +151,7 @@ export default function Notifications() {
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: p.quietDays[d], disabled: !ready || !p.quietOn }}
                 accessibilityLabel={`${DAY_NAMES[d]} night`}
-                style={[styles.chip, p.quietDays[d] && styles.chipOn]}
+                style={({ pressed }) => [styles.chip, p.quietDays[d] && styles.chipOn, pressed && { opacity: 0.7 }]}
               >
                 <Text style={[styles.chipText, p.quietDays[d] && styles.chipTextOn]} maxFontSizeMultiplier={1.2}>
                   {DAY_SHORT[d].slice(0, 2)}

@@ -13,6 +13,7 @@ import { checkoutSet, childPath, crumbs, parentPath, quickPlaces } from "@shared
 import { Glyph } from "./icons";
 import { haptic } from "@/lib/haptics";
 import { C, R, SLOP, T } from "@/theme";
+import { EDGE } from "@/lib/edge";
 
 export function FolderBrowser({
   hostId,
@@ -203,14 +204,14 @@ const styles = StyleSheet.create({
   crumbText: { color: C.muted, fontSize: T.body },
   crumbHere: { color: C.text, fontWeight: "700" },
   mark: { flexShrink: 0, fontSize: T.caption, fontWeight: "700", borderWidth: 1, borderRadius: 6, paddingHorizontal: 5, overflow: "hidden", marginLeft: 4 },
-  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  group: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 48 },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   name: { color: C.text, fontSize: T.body, flex: 1 },
   skelIcon: { width: 18, height: 14, borderRadius: 3, backgroundColor: C.raised },
   skel: { height: 12, borderRadius: 4, backgroundColor: C.raised },
   none: { color: C.faint, fontSize: T.small, padding: 14 },
-  error: { backgroundColor: C.panel, borderRadius: R.card, padding: 16, gap: 6 },
+  error: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, padding: 16, gap: 6 },
   errorTitle: { color: C.text, fontSize: T.body, fontWeight: "600" },
   errorWhy: { color: C.faint, fontSize: T.small, lineHeight: 19 },
   errorActs: { flexDirection: "row", gap: 8, marginTop: 6 },

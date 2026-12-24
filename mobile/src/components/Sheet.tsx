@@ -2,8 +2,8 @@
 // big enough for a thumb in rounded groups, anything destructive in red at
 // the bottom, and Cancel. A tap above it or Cancel closes it. S82: the dim
 // fades while the sheet slides up and settles, and back down on closing
-// (interruptible: opened again mid-way, it turns round); at once under
-// Reduce Motion. Its grabber drags it: let go far enough down, or flung, it
+// (interruptible: opened again mid-way, it turns round); under Reduce
+// Motion it fades in place. Its grabber drags it: let go far enough down, or flung, it
 // goes on down from the finger's speed; else it springs back up.
 // Closed, it draws nothing: a list with five sheets pays for none of them
 // when something comes in. Closing, it keeps what it said (the caller may
@@ -33,6 +33,9 @@ export interface SheetAction {
   destructive?: boolean;
   onPress(): void;
 }
+
+/** Reduce Motion: a short fade where it would slide. */
+const FADE_MS = 150;
 
 interface SheetProps {
   open: boolean;
@@ -69,7 +72,7 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
   const still = useReduceMotion();
   const { height: screen } = useWindowDimensions();
   // 1 in place, 0 below the edge, where it starts.
-  const t = useRef(new Animated.Value(still ? 1 : 0)).current;
+  const t = useRef(new Animated.Value(0)).current;
   // Not known until it's laid out, and it waits below the edge till then.
   const [height, setHeight] = useState(0);
   const measured = height > 0;
@@ -115,13 +118,10 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
     if (open) {
       if (!measured) return;
       drag.setValue(0);
-      if (still) t.setValue(1);
+      if (still) Animated.timing(t, { toValue: 1, duration: FADE_MS, useNativeDriver: native }).start();
       else Animated.spring(t, { toValue: 1, ...SPRING.sheet, useNativeDriver: native }).start();
-    } else if (still) {
-      t.setValue(0);
-      onGone();
     } else {
-      Animated.timing(t, { toValue: 0, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && onGone());
+      Animated.timing(t, { toValue: 0, duration: still ? FADE_MS : DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && onGone());
     }
   }, [open, measured, still, t, drag, onGone]);
   const bottom = keyboard ? keyboard + 12 : Math.max(insets.bottom, 12);
@@ -134,7 +134,7 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
       <View style={{ flex: 1 }} pointerEvents="box-none" />
       <Animated.View
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-        style={[styles.sheet, { maxHeight: screen - insets.top - 12, paddingBottom: bottom, transform: [{ translateY: Animated.add(y, drag) }] }]}
+        style={[styles.sheet, { maxHeight: screen - insets.top - 12, paddingBottom: bottom, ...(still ? { opacity: t } : null), transform: [{ translateY: still ? drag : Animated.add(y, drag) }] }]}
         accessibilityViewIsModal
       >
         <View style={styles.handle} {...grab.panHandlers}>

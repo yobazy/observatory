@@ -12,9 +12,9 @@ import { C, T, TAP } from "@/theme";
 import { mix } from "@/lib/colors";
 import { haptic } from "@/lib/haptics";
 
-export const OfflineBar = memo(function OfflineBar({ hosts: only }: { hosts?: string[] }) {
+export const OfflineBar = memo(function OfflineBar({ hosts: only, said = false }: { hosts?: string[]; /** The page has nothing else to show, and says it itself (Reaching). */ said?: boolean }) {
   const { away, noDaemon } = useAway(only);
-  if (!away.length && !noDaemon.length) return null;
+  if (said || (!away.length && !noDaemon.length)) return null;
   const text = away.length
     ? `Can't reach ${namesOf(away.map((h) => h.name))} · Retrying`
     : `${namesOf(noDaemon.map((h) => h.name))}: nebula isn't answering`;

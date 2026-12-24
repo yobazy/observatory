@@ -19,9 +19,9 @@
 // Animated, read with getBoundingClientRect (the new architecture's
 // synchronous layout, and the DOM's on the web).
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { Animated, Dimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Dimensions, View } from "react-native";
 import { MORPH_MS, SPRING } from "@shared/nebula/motion";
-import { followOffsets, glideOffsets, offsetNow, springConfig, springEase, type Run } from "@/lib/glide";
+import { followOffsets, glideOffsets, springConfig, springEase, type Run } from "@/lib/glide";
 import { native, useReduceMotion } from "@/lib/motion";
 
 interface Box {
@@ -71,9 +71,8 @@ const rectOf = (n: Box | null) => (n && typeof n.getBoundingClientRect === "func
 const EASE = springEase();
 
 /** One chat's rows and their glides. `still`: Reduce Motion, nothing glides.
- *  `rectMoves`: a row's rect includes its glide (the DOM's does; the native
- *  driver's glide isn't in the layout React Native reads). */
-export function makeGlider(still: () => boolean, now: () => number = Date.now, rectMoves = !native): Glider {
+ *  A row's node is laid out where it belongs: its glide is on a view inside. */
+export function makeGlider(still: () => boolean, now: () => number = Date.now): Glider {
   const rows = new Map<string, Row>();
   const aliases = new Map<string, string>();
   let frameNode: Box | null = null;
@@ -90,15 +89,14 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
     const foot = b ? b.top + b.height : f.top + f.height;
     return { foot, view: { top: f.top - foot, bottom: f.top + f.height - foot }, screen };
   };
-  const laid = (r: Row, at: number, foot: number) => {
+  const laid = (r: Row, foot: number) => {
     const rect = rectOf(r.node);
-    return rect ? { top: rect.top - foot - (rectMoves ? offsetNow(r.run, at) : 0), height: rect.height } : null;
+    return rect ? { top: rect.top - foot, height: rect.height } : null;
   };
   const rebase = () => {
-    const at = now();
     const { foot } = reference();
     for (const r of rows.values()) {
-      const is = laid(r, at, foot);
+      const is = laid(r, foot);
       if (is) [r.top, r.height] = [is.top, is.height];
     }
   };
@@ -121,7 +119,7 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
       const come: string[] = [];
       let ms: number | undefined;
       for (const [id, r] of rows) {
-        const is = laid(r, at, foot);
+        const is = laid(r, foot);
         const was = aliases.get(id);
         const old = r.top === null && was !== undefined ? rows.get(was) : undefined;
         // Its bubble where the row it replaces had it, whatever's over or under either.
@@ -140,12 +138,16 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
       for (const id of gone) if (!rows.get(id)?.node) rows.delete(id);
       gone.clear();
       const moves = glideOffsets(before, after, view, at, runs, screen * JUMP);
-      for (const [id, from] of followOffsets(come, after, moves)) {
+      const follow = followOffsets(come, after, moves);
+      const glides = new Map([...moves, ...follow]);
+      for (const [id, from] of follow) {
         moves.set(id, from);
         const { o } = rows.get(id)!;
         o.setValue(0);
-        // Where a reply comes with it, once it's clear of that.
-        Animated.timing(o, { toValue: 1, duration: MORPH_MS, delay: ms ? ms / 3 : 0, useNativeDriver: native }).start();
+        // Once it's clear of a reply coming with it, or of a row under it that
+        // doesn't move as far (the dots), which it starts out over.
+        const under = [...after].some(([other, a]) => a.top > after.get(id)!.top && Math.abs((glides.get(other) ?? 0) - from) > 1);
+        Animated.timing(o, { toValue: 1, duration: MORPH_MS, delay: ms ? ms / 3 : under ? MORPH_MS / 2 : 0, useNativeDriver: native }).start();
       }
       for (const [id, from] of moves) {
         const r = rows.get(id)!;
@@ -208,7 +210,7 @@ export function GlideBase() {
 const BASE = { height: 0 };
 
 /** A row of the chat that glides to its new place. */
-export function GlideRow({ id, above, own = null, children, style }: { id: string; /** What stands over it: the time. */ above?: ReactNode; /** It comes in its own way, in this long (ms). */ own?: number | null; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function GlideRow({ id, above, own = null, children }: { id: string; /** What stands over it: the time. */ above?: ReactNode; /** It comes in its own way, in this long (ms). */ own?: number | null; children: ReactNode }) {
   const glider = useContext(Ctx);
   const still = useReduceMotion();
   const r = glider?.row(id);
@@ -232,12 +234,13 @@ export function GlideRow({ id, above, own = null, children, style }: { id: strin
       </>
     );
   return (
-    <Animated.View
-      ref={at}
-      style={[style, still ? null : { opacity: r.o, transform: [{ translateY: r.y }] }]}
-    >
-      {top}
-      {children}
-    </Animated.View>
+    // Measured apart from what glides: on the phone a rect takes in whatever
+    // glide React Native last drew the view with, which isn't where it is.
+    <View ref={at} collapsable={false}>
+      <Animated.View style={still ? null : { opacity: r.o, transform: [{ translateY: r.y }] }}>
+        {top}
+        {children}
+      </Animated.View>
+    </View>
   );
 }

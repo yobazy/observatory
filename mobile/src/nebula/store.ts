@@ -2,13 +2,13 @@
 // socket's state, what it said at /hello and its desktop's prefs (S75: all
 // of them at once, no "current machine"), the machine list, and the
 // origins S69 groups projects by. React reads it with useApp().
-import { useCallback, useContext, useMemo, useRef, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import type { Host } from "@/api/hosts";
 import type { Hello } from "@/api/api";
 import { BLANK, isOnline, type Live } from "@shared/hub/fleet";
 import type { Prefs } from "./home";
 import type { Origin } from "./projectGroups";
-import { GateContext, through } from "./asleep";
+import { useGated } from "./asleep";
 
 /** One machine, as the phone knows it now. */
 export interface HostLive extends Live {
@@ -55,11 +55,7 @@ export function subscribe(fn: () => void): () => void {
 
 /** In a tab that's out of sight, what it was when it last was in sight (asleep.ts). */
 export function useApp<T>(pick: (s: AppState) => T): T {
-  const gate = useContext(GateContext);
-  const last = useRef<{ v: T } | null>(null);
-  const hear = useCallback((fn: () => void) => (gate ? gate.hear(subscribe, fn) : subscribe(fn)), [gate]);
-  const read = () => through(gate, last, () => pick(state));
-  return useSyncExternalStore(hear, read, read);
+  return useGated(subscribe, () => pick(state));
 }
 
 /** One machine's state; a blank one for a machine not (yet) known. */

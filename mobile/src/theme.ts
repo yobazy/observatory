@@ -43,10 +43,17 @@ export function colorsFor(look: string, shade: Shade) {
   const light = shade === "light";
   // Raised is the least contrasting surface. Keep passing colors intact
   // and nudge only as far toward the theme's ink as small text needs.
+  // A reply's bubble (S105): the desktop's `--bubble`; on light, where that's
+  // lost against the page behind it, what's raised, a step darker.
+  let bubble = p.bubble;
+  if (light) for (let step = 0; step < 40; step++) {
+    bubble = mixHex(p.text, p.raised, step / 100);
+    if (contrast(bubble, p.night) >= 1.22) break;
+  }
   const readable = (color: string) => {
     for (let step = 0; step < 50; step++) {
       const candidate = mixHex(p.text, color, step / 50);
-      if (contrast(candidate, p.raised) >= 4.5) return candidate;
+      if (contrast(candidate, p.raised) >= 4.5 && contrast(candidate, bubble) >= 4.5) return candidate;
     }
     return p.text;
   };
@@ -66,9 +73,7 @@ export function colorsFor(look: string, shade: Shade) {
      *  light one's deep accent. */
     accentInk: light ? "#ffffff" : p.panel,
     ...status,
-    /** A reply's bubble in a chat (S105): the desktop's `--bubble`; on light,
-     *  where that's a shade off the page behind it, what's raised. */
-    bubble: light ? p.raised : p.bubble,
+    bubble,
     /** A row's pressed state: halfway from a panel to what's raised. */
     press: mixHex(p.raised, p.panel, 0.5),
     scrim: shade === "black" ? "rgba(0, 0, 0, 0.7)" : light ? "rgba(18, 23, 38, 0.3)" : "rgba(4, 6, 12, 0.6)",

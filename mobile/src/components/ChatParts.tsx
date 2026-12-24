@@ -78,7 +78,7 @@ export function Question({ lead, first, text, onAnswer }: { lead: LeadEntry; fir
       <Text style={styles.qLabel}>{onAnswer ? "Asks you" : "Asked you"}</Text>
       <Markdown text={text} />
       {onAnswer ? (
-        <Pressable onPress={onAnswer} accessibilityRole="button" style={[styles.small, { backgroundColor: solid }]}>
+        <Pressable onPress={onAnswer} accessibilityRole="button" style={({ pressed }) => [styles.small, { backgroundColor: solid }, pressed && { opacity: 0.75 }]}>
           <Text style={[styles.smallText, { color: inkOn(solid) }]}>Answer</Text>
         </Pressable>
       ) : null}
@@ -176,10 +176,10 @@ export function AskRow({
       <Text style={styles.askWhy}>{done ?? ask.why}</Text>
       {!done ? (
         <View style={styles.askBtns}>
-          <Pressable disabled={busy} onPress={() => press(true)} accessibilityRole="button" style={[styles.btn, { backgroundColor: solid }, busy && { opacity: 0.5 }]}>
+          <Pressable disabled={busy} onPress={() => press(true)} accessibilityRole="button" style={({ pressed }) => [styles.btn, { backgroundColor: solid }, (busy || pressed) && { opacity: busy ? 0.5 : 0.75 }]}>
             <Text style={[styles.btnText, { color: inkOn(solid) }]}>Yes, {ask.what}</Text>
           </Pressable>
-          <Pressable disabled={busy} onPress={() => press(false)} accessibilityRole="button" style={[styles.btn, styles.no, busy && { opacity: 0.5 }]}>
+          <Pressable disabled={busy} onPress={() => press(false)} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.no, pressed && { backgroundColor: C.press }, busy && { opacity: 0.5 }]}>
             <Text style={styles.btnText}>No</Text>
           </Pressable>
         </View>

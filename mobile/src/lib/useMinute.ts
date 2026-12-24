@@ -10,7 +10,8 @@ export function useMinute(on: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!on) return;
-    const tick = () => setNow(Date.now());
+    // Back within half a minute: every age still reads as it did.
+    const tick = () => setNow((was) => (Date.now() - was < MINUTE / 2 ? was : Date.now()));
     tick();
     const t = setInterval(tick, MINUTE);
     const app = AppState.addEventListener("change", (s) => s === "active" && tick());

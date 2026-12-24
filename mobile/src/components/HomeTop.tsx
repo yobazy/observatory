@@ -17,9 +17,10 @@ import { HomeMoments } from "./Moments";
 import { RollingCount } from "./Motion";
 import { haptic } from "@/lib/haptics";
 import { track } from "@/metrics/track";
-import { C, T } from "@/theme";
+import { C, T, TAP } from "@/theme";
 import { mix } from "@/lib/colors";
 import { Glyph } from "@/components/icons";
+import { EDGE } from "@/lib/edge";
 
 export const HomeTop = memo(function HomeTop() {
   const hosts = useApp((s) => s.hosts);
@@ -27,7 +28,9 @@ export const HomeTop = memo(function HomeTop() {
   const leads = useLeadsAcross();
   const tops = hosts.flatMap((h) => (leads[h.id] ?? []).filter((l) => l.projectId === null).map((l) => ({ host: h, lead: l })));
   const decisions = useWaitingNow(); // Waiting now only (Decisions round 2)
-  const revoked = hosts.filter((h) => sockets[h.id] === "revoked");
+  // All of them, and the page under this says it itself.
+  const gone = hosts.filter((h) => sockets[h.id] === "revoked");
+  const revoked = gone.length < hosts.length ? gone : [];
   return (
     <View style={styles.wrap}>
       <UpdateCard />
@@ -68,10 +71,10 @@ export const HomeTop = memo(function HomeTop() {
 
 const styles = StyleSheet.create({
   wrap: { gap: 10 },
-  decisions: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.panel, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12 },
+  decisions: { ...EDGE, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.panel, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12 },
   decisionsCount: { color: C.waiting, fontSize: T.title, fontWeight: "800", fontVariant: ["tabular-nums"] },
   decisionsText: { color: C.text, fontSize: T.body, fontWeight: "600", flex: 1 },
-  revoked: { backgroundColor: mix(C.error, C.panel, 0.2), borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
+  revoked: { backgroundColor: mix(C.error, C.panel, 0.2), borderRadius: 10, minHeight: TAP, justifyContent: "center", paddingHorizontal: 12, paddingVertical: 9 },
   revokedText: { color: C.waiting, fontSize: T.small },
   // The header's padding is the row's own margin.
   topChat: { marginHorizontal: -16 },

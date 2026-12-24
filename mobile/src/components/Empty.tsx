@@ -4,7 +4,6 @@ import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { C, LH, T } from "@/theme";
 import { haptic } from "@/lib/haptics";
-import { REVOKED_REASON } from "@/api/socket";
 import { Button } from "./Button";
 import { Glyph, type GlyphId } from "./icons";
 
@@ -32,7 +31,7 @@ export function Empty({ glyph = "machine", title, body, action, onAction }: { gl
 
 /** The current machine refused this phone's token. */
 export function Unpaired() {
-  return <Empty glyph="machine" title="Pair again" body={REVOKED_REASON} action="Pair" onAction={() => router.push("/pair")} />;
+  return <Empty glyph="machine" title="Pair again" body="It was removed from your machines. A new code from one brings your threads back." action="Pair" onAction={() => router.push("/pair")} />;
 }
 
 const styles = StyleSheet.create({

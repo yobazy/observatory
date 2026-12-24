@@ -2,7 +2,7 @@
 // doesn't listen to the store: it keeps what it showed, and catches up in
 // one go as it comes back. Every machine's every event would otherwise be
 // drawn by each tab opened so far, behind the one being scrolled.
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useRef, useSyncExternalStore } from "react";
 
 export interface Gate {
   awake(): boolean;
@@ -51,6 +51,15 @@ export function through<T>(gate: Gate | null, last: { current: { v: T } | null }
 
 /** The gate of the tab this is drawn in; none anywhere else. */
 export const GateContext = createContext<Gate | null>(null);
+
+/** A store read through the tab's gate, for a hook of any store's. */
+export function useGated<T>(subscribe: (fn: () => void) => () => void, read: () => T): T {
+  const gate = useContext(GateContext);
+  const last = useRef<{ v: T } | null>(null);
+  const hear = useCallback((fn: () => void) => (gate ? gate.hear(subscribe, fn) : subscribe(fn)), [gate, subscribe]);
+  const now = () => through(gate, last, read);
+  return useSyncExternalStore(hear, now, now);
+}
 
 const never = () => () => {};
 const yes = () => true;

@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { Host } from "@/api/hosts";
 import { useApp, useSockets } from "@/nebula/store";
 import { haptic } from "@/lib/haptics";
-import { C, R, T } from "@/theme";
+import { C, R, T, TAP } from "@/theme";
 
 export function MachinePick({ value, onPick }: { value: string | null; onPick(host: Host): void }) {
   const hosts = useApp((s) => s.hosts);
@@ -26,7 +26,7 @@ export function MachinePick({ value, onPick }: { value: string | null; onPick(ho
               haptic.tap();
               onPick(h);
             }}
-            style={[styles.chip, on && styles.on]}
+            style={({ pressed }) => [styles.chip, pressed && { backgroundColor: C.press }, on && styles.on]}
           >
             <View style={[styles.dot, { backgroundColor: dot }]} />
             <Text style={[styles.label, on && { color: C.accentInk }]} numberOfLines={1}>
@@ -41,7 +41,7 @@ export function MachinePick({ value, onPick }: { value: string | null; onPick(ho
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 7, borderRadius: R.pill, backgroundColor: C.raised, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, maxWidth: "100%" },
+  chip: { flexDirection: "row", alignItems: "center", gap: 7, borderRadius: R.pill, backgroundColor: C.raised, paddingHorizontal: 14, paddingVertical: 8, minHeight: TAP, maxWidth: "100%" },
   on: { backgroundColor: C.accent },
   dot: { width: 7, height: 7, borderRadius: 4 },
   label: { color: C.text, fontSize: T.label, flexShrink: 1 },

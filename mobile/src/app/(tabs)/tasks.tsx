@@ -23,7 +23,7 @@ import { refreshHost } from "@/nebula/client";
 import { useProjectGroups } from "@/nebula/fleet";
 import { useTasks, useLiveLines } from "@/nebula/useTasks";
 import { ideaHref, type LineParts } from "@/nebula/taskView";
-import { lastReplyOf, recheck, useReadTick } from "@/nebula/decisions";
+import { lastReplyOf, recheck, useLastReply } from "@/nebula/decisions";
 import { facetsFor, filtered, NO_FILTER, type Filter } from "@/nebula/decisionView";
 import { threadActions } from "@/nebula/threadActions";
 import { threadHref } from "@/nebula/routes";
@@ -49,12 +49,11 @@ import { TaskGlyph } from "@/components/icons";
 import { RowCard } from "@/components/RowCard";
 import { sameProps } from "@/lib/same";
 import { layoutNext, useLayoutOnChange } from "@/lib/motion";
+import { useMinute } from "@/lib/useMinute";
 import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { C, LH, SECTION, T, TAP } from "@/theme";
 
-/** While the tab is open, the ages move on this often. */
-const AGES_MS = 60_000;
 /** Resolved, opened, shows this many; Projects has every thread. */
 const RESOLVED_SHOWN = 40;
 
@@ -62,7 +61,7 @@ type Item = { kind: "task"; t: Task } | { kind: "idea"; n: NextIdea };
 type Section = { key: TaskState; title: string; count: number; data: Item[] };
 
 const TITLE: Record<TaskState, string> = { ready: "Ready for you", working: "Working", stopped: "Stopped", next: "Up next", resolved: "Resolved" };
-const COLOR: Record<TaskState, string> = { ready: C.waiting, working: C.running, stopped: C.amber, next: C.accent, resolved: C.done };
+const COLOR: Record<TaskState, string> = { ready: C.waiting, working: C.running, stopped: C.amber, next: C.idle, resolved: C.done };
 const ORDER: TaskState[] = ["ready", "working", "stopped", "next", "resolved"];
 /** A state's pill: short. */
 const SHORT: Record<TaskState, string> = { ready: "Ready", working: "Working", stopped: "Stopped", next: "Up next", resolved: "Resolved" };
@@ -74,7 +73,7 @@ export default function TasksTab() {
   // The morning brief (S98) shows here only while Chat has no assistant to show it on.
   const { at: assistantAt, home } = useAssistant();
   const brief = useBrief(!assistantAt && home ? home.hostId : null, focused);
-  const [now, setNow] = useState(() => Date.now());
+  const now = useMinute(focused);
   const [active, setActive] = useState(AppState.currentState === "active");
   const [pulling, setPulling] = useState(false);
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
@@ -88,15 +87,7 @@ export default function TasksTab() {
     const sub = AppState.addEventListener("change", (st) => setActive(st === "active"));
     return () => sub.remove();
   }, []);
-  useEffect(() => {
-    if (!focused) return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), AGES_MS);
-    return () => clearInterval(t);
-  }, [focused]);
-
   const tasks = useTasks(now);
-  const readTick = useReadTick();
   const live = useLiveLines(tasks.by.working, focused && active);
 
   const groups = useProjectGroups();
@@ -200,17 +191,10 @@ export default function TasksTab() {
     track("action", "tasks.only", { kind: key ?? "all" });
   };
 
-  if (!hosts.length)
-    return (
-      <View style={{ flex: 1, paddingTop: insets.top }}>
-        <Empty glyph="list" title="Pair a machine" body="See what your agents are doing." action="Pair" onAction={() => router.push("/pair")} />
-      </View>
-    );
-
-  return (
-    <View style={{ flex: 1, paddingTop: insets.top }}>
-      <OfflineBar />
-      <ToTop list={list} />
+  // Kept while what it shows is: coming to the tab, a sheet or a machine's
+  // news that changes no row leaves it be.
+  const shownList = useMemo(
+    () => (
       <SectionList
         ref={list}
         sections={sections}
@@ -280,8 +264,6 @@ export default function TasksTab() {
               machine={machineOf(t)}
               live={live[t.key] ?? null}
               waiting={tasks.decisions.get(t.key)?.w ?? null}
-              // readTick: a reply read since the last render.
-              reply={readTick >= 0 ? lastReplyOf(t.key) : null}
               onOpen={openTask}
               onHold={holdTask}
             />
@@ -289,6 +271,23 @@ export default function TasksTab() {
         }}
         ListEmptyComponent={tasks.loaded ? undefined : <Reaching rows={4} label="Connecting" />}
       />
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sections, now, live, pulling, onRefresh, machines, projects, f, brief.brief, home?.hostId, tasks, pipes, only, resolvedOpen, placeOf, machineOf],
+  );
+
+  if (!hosts.length)
+    return (
+      <View style={{ flex: 1, paddingTop: insets.top }}>
+        <Empty glyph="list" title="Pair a machine" body="See what your agents are doing." action="Pair" onAction={() => router.push("/pair")} />
+      </View>
+    );
+
+  return (
+    <View style={{ flex: 1, paddingTop: insets.top }}>
+      <OfflineBar said={!tasks.loaded} />
+      <ToTop list={list} />
+      {shownList}
       <Sheet
         open={!!held}
         title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
@@ -311,7 +310,6 @@ const TaskLine = memo(function TaskLine({
   machine,
   live,
   waiting,
-  reply,
   onOpen,
   onHold,
 }: {
@@ -325,7 +323,8 @@ const TaskLine = memo(function TaskLine({
   machine?: string;
   onOpen(t: Task): void;
   onHold(t: Task): void;
-} & Omit<LineParts, "limit" | "now">) {
+} & Omit<LineParts, "limit" | "now" | "reply">) {
+  const reply = useLastReply(task.key);
   return (
     <RowCard first={first} last={last} inset={46}>
       <TaskRow

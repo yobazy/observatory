@@ -18,7 +18,7 @@ import type { AgentKind } from "@shared/nebula/types";
 import type { Task } from "@shared/nebula/taskStates";
 import { useAssistant } from "@/nebula/assistant";
 import { conn } from "@/nebula/client";
-import { lastReplyOf, useReadTick } from "@/nebula/decisions";
+import { useLastReply } from "@/nebula/decisions";
 import { defaultHost, useMachines, useProjectGroups } from "@/nebula/fleet";
 import { homeProjects, homeTargets, listAsk } from "@/nebula/homeGuess";
 import { homeOut, homeShowing, setHomeDraft, undoHome, useHomeDraft, useHomeOut, type HomeHow } from "@/nebula/homeDesk";
@@ -46,6 +46,7 @@ import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { TabHeader } from "@/components/TabHeader";
 import { TaskRow } from "@/components/TaskRow";
 import { withHeard } from "@/lib/dictation";
+import { useMinute } from "@/lib/useMinute";
 import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
@@ -54,7 +55,6 @@ import { C, LH, R, SECTION, SLOP, T, TAP } from "@/theme";
 
 const NEEDS = 3;
 const RECENT = 4;
-const AGES_MS = 30_000;
 type Row = "project" | "machine" | "where" | "agent";
 
 /** What's been picked by hand for the words in the box. */
@@ -72,6 +72,7 @@ export default function Home() {
   const hosts = useApp((s) => s.hosts);
   const sockets = useSockets();
   const booted = useApp((s) => s.booted);
+  const anyLoaded = useApp((a) => a.hosts.some((h) => a.live[h.id]?.world.loaded));
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   useEffect(() => {
@@ -218,7 +219,7 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
-      <OfflineBar />
+      <OfflineBar said={!anyLoaded} />
       <ToTop list={page} />
       <ScrollView ref={page} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <TabHeader title="Home" right={<GoToButton from="home" />} />
@@ -420,12 +421,12 @@ interface HomeRowProps {
   places?: ReturnType<typeof marks>;
   machine?: string;
   waiting: ComponentProps<typeof TaskRow>["parts"]["waiting"];
-  reply: ComponentProps<typeof TaskRow>["parts"]["reply"];
   first: boolean;
   last: boolean;
 }
 
-const HomeRow = memo(function HomeRow({ task, now, name, places, machine, waiting, reply, first, last }: HomeRowProps) {
+const HomeRow = memo(function HomeRow({ task, now, name, places, machine, waiting, first, last }: HomeRowProps) {
+  const reply = useLastReply(task.key);
   return (
     <RowCard first={first} last={last} inset={46}>
       <TaskRow
@@ -447,15 +448,8 @@ const HomeRow = memo(function HomeRow({ task, now, name, places, machine, waitin
  *  typed in the box above draws none of it. */
 const Below = memo(function Below({ hosts, groups }: { hosts: number; groups: ProjectGroup[] }) {
   const focused = useIsFocused();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!focused) return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), AGES_MS);
-    return () => clearInterval(t);
-  }, [focused]);
+  const now = useMinute(focused);
   const tasks = useTasks(now);
-  useReadTick();
   const needs = tasks.by.ready.filter((t) => t.why !== "unread").slice(0, NEEDS);
   const recent = [...tasks.all]
     .filter((t) => !needs.includes(t))
@@ -478,7 +472,6 @@ const Below = memo(function Below({ hosts, groups }: { hosts: number; groups: Pr
               places={g && marks(g)}
               machine={(g ? g.locations.length : hosts) > 1 ? t.hostName : undefined}
               waiting={tasks.decisions.get(t.key)?.w ?? null}
-              reply={lastReplyOf(t.key)}
               first={i === 0}
               last={i === rows.length - 1}
             />

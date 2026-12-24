@@ -5,7 +5,7 @@
 // stands. Notes is what its project page says it holds (S95's description)
 // and the notes on its branches (S94), from every machine it's on.
 import { useFoldRows, useItemPrs } from "@/nebula/items";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,7 +17,7 @@ import { useProjectGroups, useMachines } from "@/nebula/fleet";
 import { useApp } from "@/nebula/store";
 import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
 import { useTasks } from "@/nebula/useTasks";
-import { lastReplyOf, useReadTick } from "@/nebula/decisions";
+import { useLastReply } from "@/nebula/decisions";
 import { loadMachines, useMachineSettings } from "@/nebula/machineSettings";
 import { channelHref, projectSettingsHref, threadHref } from "@/nebula/routes";
 import { LeadChat } from "@/components/LeadChat";
@@ -33,6 +33,7 @@ import { haptic } from "@/lib/haptics";
 import { Button } from "@/components/Button";
 import { C, LH, R, SECTION, T, TAP } from "@/theme";
 import { Reaching } from "@/components/Reaching";
+import { EDGE } from "@/lib/edge";
 
 type View3 = "chat" | "tasks" | "notes";
 const VIEWS: { id: View3; label: string }[] = [
@@ -59,7 +60,9 @@ export default function Channel() {
 
   // Some machine still to answer may have it.
   const loaded = useApp((s) => s.hosts.every((h) => s.live[h.id]?.world.loaded));
-  if (!group) return loaded ? <Empty title="Not found" body="That project isn't on a paired machine any more." /> : <Reaching rows={5} label="Connecting" />;
+  // Its name by the link, till a machine says more.
+  const named = <Stack.Screen options={{ title: key?.split(/[/:]/).pop() || "Project" }} />;
+  if (!group) return <>{named}{loaded ? <Empty title="Not found" body="That project isn't on a paired machine any more." /> : <Reaching rows={5} label="Connecting" />}</>;
   const places = group.locations.map((l) => ({ hostId: l.hostId, path: l.path }));
 
   return (
@@ -168,7 +171,6 @@ function ChannelTasks({ locations, bottom }: { locations: Place[]; bottom: numbe
     return () => clearInterval(t);
   }, []);
   const tasks = useTasks(now);
-  const readTick = useReadTick();
   const here = useMemo(() => new Set(locations.map((l) => `${l.hostId}\n${l.projectId}`)), [locations]);
   const by = useMemo(() => byState(tasks.all.filter((t) => t.project && here.has(`${t.hostId}\n${t.project.id}`))), [tasks.all, here]);
   const many = new Set(locations.map((l) => l.hostId)).size > 1;
@@ -196,19 +198,18 @@ function ChannelTasks({ locations, bottom }: { locations: Place[]; bottom: numbe
           </View>
           {s.rows.map((t, i) => (
             <RowCard key={t.key} first={i === 0} last={i === s.rows.length - 1} inset={46}>
-              <TaskRow
-                task={t}
-                now={now}
-                machine={many ? t.hostName : undefined}
-                parts={{ live: null, waiting: tasks.decisions.get(t.key)?.w ?? null, reply: readTick >= 0 ? lastReplyOf(t.key) : null }}
-                onPress={() => open(t)}
-              />
+              <ChannelTask t={t} now={now} machine={many ? t.hostName : undefined} waiting={tasks.decisions.get(t.key)?.w ?? null} onPress={() => open(t)} />
             </RowCard>
           ))}
         </View>
       ))}
     </ScrollView>
   );
+}
+
+function ChannelTask({ t, now, machine, waiting, onPress }: { t: Task; now: number; machine?: string; waiting: ComponentProps<typeof TaskRow>["parts"]["waiting"]; onPress(): void }) {
+  const reply = useLastReply(t.key);
+  return <TaskRow task={t} now={now} machine={machine} parts={{ live: null, waiting, reply }} onPress={onPress} />;
 }
 
 /** What it holds and the notes on its branches, from each machine it's on. */
@@ -289,7 +290,7 @@ const styles = StyleSheet.create({
   write: { alignSelf: "flex-start", minHeight: TAP, justifyContent: "center", backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 18 },
   btn: { alignSelf: "flex-start", marginHorizontal: 16, marginTop: 14 },
   btnText: { color: C.accent, fontSize: T.body, fontWeight: "600" },
-  calm: { margin: 16, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 16, paddingVertical: 18, gap: 4, alignItems: "center" },
+  calm: { ...EDGE, margin: 16, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 16, paddingVertical: 18, gap: 4, alignItems: "center" },
   calmTitle: { color: C.text, fontSize: T.heading, lineHeight: LH.heading, fontWeight: "600" },
   calmBody: { color: C.muted, fontSize: T.small, lineHeight: LH.small, textAlign: "center" },
   sectionHead: { flexDirection: "row", alignItems: "baseline", gap: 7, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 6 },
@@ -297,7 +298,7 @@ const styles = StyleSheet.create({
   count: { color: C.faint, fontVariant: ["tabular-nums"] },
   notes: { paddingHorizontal: 16, paddingTop: 4, gap: 8 },
   label: { ...SECTION, paddingHorizontal: 4, paddingTop: 12 },
-  note: { backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
+  note: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
   noteText: { color: C.text, fontSize: T.body, lineHeight: LH.body },
   noteFaint: { color: C.faint, fontSize: T.small, lineHeight: LH.small },
   noteWhere: { color: C.faint, fontSize: T.small },

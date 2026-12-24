@@ -1,7 +1,7 @@
 // A thread's Progress strip (S96), over its conversation, folded by default:
 // one row of where its work stands, its todo list done of all, the files
-// its branch has changed, its PR and checks. Its context meter (S85) is in
-// the header, so it's not said again here.
+// its branch has changed, its PR and checks, and at its end how much context
+// is left (S85).
 // Where the thread is part of a piece of work with a stage (S161), that
 // leads the row and stands for the PR's word. Unfolded, the todo list itself, the changes (they open), the PR (it
 // opens on GitHub) with its failed checks named, and the context in
@@ -27,6 +27,7 @@ import { Glyph } from "./icons";
 import { Chevron } from "./icons/Chevron";
 import { StatusDot } from "./StatusDot";
 import { C, LH, R, T, TAP } from "@/theme";
+import { ContextMeter } from "./Health";
 
 type Files = { count: number; plus: number; minus: number; more: boolean };
 
@@ -63,7 +64,7 @@ export const Progress = memo(function Progress({ hostId, agent, worktree, entrie
   const prLine = pr ? `#${pr.number} ${prWord(pr)}` : null;
   const stageWords = stage?.words ?? null;
   const parts = [stage ? `${STAGE_LABEL[stage.stage]}${stageWords ? ` ${stageWords}` : ""}` : null, done, filesWord, stage ? null : prLine].filter(Boolean) as string[];
-  if (!parts.length) return null;
+  if (!parts.length && !context) return null;
 
   const toggle = () => {
     haptic.tap();
@@ -83,6 +84,7 @@ export const Progress = memo(function Progress({ hostId, agent, worktree, entrie
           {filesWord && prLine && !stage ? <Text style={styles.dot}> · </Text> : null}
           {pr && prLine && !stage ? <Text style={{ color: prColor(pr) }}>{prLine}</Text> : null}
         </Text>
+        <ContextMeter hostId={hostId} agentId={agent.id} />
         <Chevron open={open} color={C.accent} />
       </Pressable>
       {open ? (

@@ -157,7 +157,7 @@ export function SessionsSetting() {
 const styles = StyleSheet.create({
   track: { height: 4, borderRadius: 2, backgroundColor: C.raised, overflow: "hidden" },
   fill: { height: 4, borderRadius: 2 },
-  meter: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
+  meter: { flexDirection: "row", alignItems: "center", gap: 5 },
   meterText: { fontSize: T.tiny, fontVariant: ["tabular-nums"] },
   strong: { fontWeight: "700" },
   rowMark: { justifyContent: "center", height: 16 },

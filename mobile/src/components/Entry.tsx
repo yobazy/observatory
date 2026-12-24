@@ -24,7 +24,7 @@ function Steps({ steps, live }: { steps: TStep[]; live: boolean }) {
           haptic.tap();
           setOpen(!open);
         }}
-        style={styles.stepsHead}
+        style={({ pressed }) => [styles.stepsHead, pressed && { backgroundColor: C.press }]}
       >
         <Chevron open={open} />
         <Text style={styles.stepsLine} numberOfLines={open ? undefined : 1}>

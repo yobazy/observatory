@@ -21,6 +21,7 @@ import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
 import { ReadNotice } from "@/components/ReadNotice";
 import { C, MONO, R, T } from "@/theme";
+import { EDGE } from "@/lib/edge";
 
 const STATUS: Record<DiffFile["status"], [string, string]> = {
   added: ["A", C.done],
@@ -200,7 +201,7 @@ const styles = StyleSheet.create({
   meta: { color: C.faint, fontSize: T.note },
   count: { color: C.muted, fontSize: T.small, fontWeight: "600" },
   none: { color: C.faint, fontSize: T.small, padding: 12 },
-  file: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  file: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   fileHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 54 },
   letter: { fontFamily: MONO, fontSize: T.small, fontWeight: "700", width: 14 },
   name: { color: C.text, fontSize: T.label, fontWeight: "600" },

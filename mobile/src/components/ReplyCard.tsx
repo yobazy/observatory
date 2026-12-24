@@ -129,7 +129,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
               layoutNext();
               setDetails(!details);
             }}
-            style={styles.fold}
+            style={({ pressed }) => [styles.fold, pressed && { opacity: 0.6 }]}
             accessibilityRole="button"
             accessibilityState={{ expanded: details }}
           >

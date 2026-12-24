@@ -14,6 +14,7 @@ import { errText } from "@/nebula/client";
 import { haptic } from "@/lib/haptics";
 import { C, MONO, R, T } from "@/theme";
 import { Button } from "@/components/Button";
+import { EDGE } from "@/lib/edge";
 
 const DEVICE_NAME = Platform.OS === "ios" ? "iPhone" : "Phone";
 
@@ -138,7 +139,7 @@ const styles = StyleSheet.create({
   lead: { color: C.muted, fontSize: T.body, lineHeight: 22 },
   mono: { fontFamily: MONO, color: C.text },
   paste: { alignSelf: "flex-start" },
-  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  group: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   field: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, minHeight: 50, gap: 12 },
   label: { color: C.text, fontSize: T.body, width: 92 },
   input: { flex: 1, color: C.text, fontSize: T.body, paddingVertical: 12 },

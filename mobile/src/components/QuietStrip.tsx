@@ -12,6 +12,7 @@ import { clock24, clockWords, dragTo, hourLabels, nightBands, nudge, STARS, stri
 import { haptic } from "@/lib/haptics";
 import { native, useReduceMotion } from "@/lib/motion";
 import { C, LH, R, T } from "@/theme";
+import { EDGE } from "@/lib/edge";
 
 type Edge = "from" | "to";
 type Edges = Record<Edge, number>;
@@ -324,7 +325,7 @@ function Handle(props: HandleProps) {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: C.panel, borderRadius: R.card, padding: 16, gap: 14 },
+  card: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, padding: 16, gap: 14 },
   off: { opacity: 0.45 },
   summary: { color: C.text, fontSize: T.label, lineHeight: LH.label, fontWeight: "600" },
   strip: { height: SKY + GROUND, marginTop: 4 },

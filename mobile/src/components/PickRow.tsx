@@ -8,6 +8,7 @@ import { haptic } from "@/lib/haptics";
 import { C, R, T, TAP } from "@/theme";
 import { Chevron } from "@/components/icons/Chevron";
 import { Glyph } from "@/components/icons";
+import { EDGE } from "@/lib/edge";
 
 export function PickGroup({ children }: { children: ReactNode }) {
   return <View style={styles.group}>{children}</View>;
@@ -104,7 +105,7 @@ export function Option({
 }
 
 const styles = StyleSheet.create({
-  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  group: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   sep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   row: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 14, gap: 10 },
   label: { color: C.text, fontSize: T.body },

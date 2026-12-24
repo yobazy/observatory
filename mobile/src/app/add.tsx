@@ -25,7 +25,8 @@ import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { C, MONO, R, SECTION, T } from "@/theme";
 import { Button } from "@/components/Button";
-import { Skeleton } from "@/components/Motion";
+import { EDGE } from "@/lib/edge";
+import { Reaching } from "@/components/Reaching";
 
 type Mode = "folder" | "clone" | "new";
 type Ask = { kind: "init" | "create"; path: string };
@@ -40,6 +41,9 @@ export default function AddProject() {
   const params = useLocalSearchParams<{ clone?: string; host?: string }>();
   const cloneFrom = params.clone;
   const [hostId, setHostId] = useState(() => defaultHost(getApp(), params.host));
+  // Opened by a link, before the paired machines are read: picked once they are.
+  const first = useApp((s) => (hostId ? null : defaultHost(s, params.host)));
+  if (!hostId && first) setHostId(first);
   const host = useApp((s) => s.hosts.find((h) => h.id === hostId) ?? null);
   const live = useLive(hostId);
   const up = live.socket === "up";
@@ -214,8 +218,7 @@ export default function AddProject() {
           </View>
         ) : !home ? (
           <View style={styles.wait}>
-            <Text style={styles.muted}>{up ? "Reading its folders…" : `Connecting to ${host?.name ?? "the machine"}…`}</Text>
-            <Skeleton rows={5} label="Reading its folders" />
+            <Reaching hosts={hostId ? [hostId] : undefined} rows={5} label={up ? "Reading its folders" : `Connecting to ${host?.name ?? "the machine"}`} />
           </View>
         ) : mode === "folder" || picking ? (
           <FolderBrowser
@@ -323,11 +326,11 @@ const styles = StyleSheet.create({
   label: { ...SECTION, marginTop: 4 },
   muted: { color: C.faint, fontSize: T.note, lineHeight: 18 },
   wait: { gap: 4, paddingTop: 8 },
-  homeError: { backgroundColor: C.panel, borderRadius: R.card, padding: 16, gap: 6 },
+  homeError: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, padding: 16, gap: 6 },
   homeErrorTitle: { color: C.text, fontSize: T.body, fontWeight: "600" },
   retry: { alignSelf: "flex-start", marginTop: 6 },
-  input: { color: C.text, fontSize: T.body, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
-  parent: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
+  input: { ...EDGE, color: C.text, fontSize: T.body, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
+  parent: { ...EDGE, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
   path: { color: C.text, fontFamily: MONO, fontSize: T.small, flex: 1 },
   change: { color: C.accent, fontSize: T.label },
   progress: { gap: 8, paddingVertical: 4 },

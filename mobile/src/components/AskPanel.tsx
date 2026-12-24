@@ -172,7 +172,7 @@ export function AskPanel({
                 disabled={busy}
                 onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes), onAnswered)}
                 accessibilityRole="button"
-                style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}
+                style={({ pressed }) => [styles.btn, styles.yes, (busy || pressed) && { opacity: busy ? 0.5 : 0.75 }]}
               >
                 <Text style={[styles.btnText, { color: C.accentInk }]}>{going === "Yes" ? "Sending…" : "Yes"}</Text>
               </Pressable>
@@ -180,7 +180,7 @@ export function AskPanel({
                 disabled={busy}
                 onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no), onAnswered)}
                 accessibilityRole="button"
-                style={[styles.btn, busy && { opacity: 0.5 }]}
+                style={({ pressed }) => [styles.btn, pressed && { backgroundColor: C.press }, busy && { opacity: 0.5 }]}
               >
                 <Text style={styles.btnText}>{going === "No" ? "Sending…" : "No"}</Text>
               </Pressable>

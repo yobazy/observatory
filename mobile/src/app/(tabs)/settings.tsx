@@ -15,7 +15,7 @@
 // Settings draws them, each with a small coloured tile (icons/), what
 // they're set to on the right, and no sentence under each: a machine's
 // address is in its sheet, what a switch does behind its (i).
-import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { memo, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TabHeader } from "@/components/TabHeader";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
@@ -49,8 +49,15 @@ import type { SheetAction } from "@/components/Sheet";
 import { C, LH, R, SECTION, T, TAP } from "@/theme";
 import { Glyph } from "@/components/icons";
 import { Button } from "@/components/Button";
+import { EDGE } from "@/lib/edge";
 
-export default function Hosts() {
+/** The router hands a tab new props whenever which one is in front moves:
+ *  nothing here goes by them, so none of the page is drawn again for it. */
+export default function SettingsTab() {
+  return <Hosts />;
+}
+
+const Hosts = memo(function Hosts() {
   const hosts = useApp((s) => s.hosts);
   // How each machine is reached, and nothing else it sends.
   const says = useApp((s) => JSON.stringify(s.hosts.map((h) => [h.id, s.live[h.id] ? { socket: s.live[h.id].socket, link: s.live[h.id].world.link.state, hello: s.live[h.id].hello } : null])));
@@ -253,7 +260,7 @@ export default function Hosts() {
       {editing && <EditHost host={editing} onClose={() => setEditing(null)} />}
     </ScrollView>
   );
-}
+});
 
 /** A heading and its card of rows. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -313,7 +320,7 @@ const styles = StyleSheet.create({
   // The title sits where the other tabs have it.
   head: { marginBottom: -8 },
   wrap: { paddingHorizontal: 16, gap: 14 },
-  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  group: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   state: { flexDirection: "row", alignItems: "center", gap: 7, flexShrink: 1 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   stateText: { color: C.muted, fontSize: T.label, flexShrink: 1 },
