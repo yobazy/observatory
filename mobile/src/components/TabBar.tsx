@@ -1,12 +1,12 @@
 // The tab bar (S75), as Orca's mobile Home's (MobileHomeTabBar, MobileHomeFab):
-// six tabs (Home, Chat, Tasks, Decisions, Projects, Settings; S83 put Decisions
-// where Usage was, S96 put Tasks second, S97 made Home the assistant's Chat, S172 put a Home before it) with drawn glyphs (no icon library: lucide needs
+// five tabs (Chat, Tasks, Decisions, Projects, Settings; S83 put Decisions
+// where Usage was, S96 put Tasks second, S97 made Home the assistant's Chat) with drawn glyphs (no icon library: lucide needs
 // react-native-svg, a native module), outlined when idle and filled when
 // on, Decisions badged with the open decisions and Settings with the
 // machines not reached and an update ready; and the tab's one creating
 // action floating above it, ＋: New task, Add project or a terminal on
 // Tasks and Projects, none on Settings (its Machines card pairs) or Decisions (its cards' Sends are
-// at the foot) or Home and Chat (their boxes are).
+// at the foot) or Chat (its reply box is).
 // Both step aside while the keyboard is up. S82: a tab's icon springs as it's
 // chosen, and ＋ gives under the finger.
 import { useEffect, useRef, useState } from "react";
@@ -26,8 +26,8 @@ import { useUpdateReady } from "@/lib/updater";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C, T, TAP } from "@/theme";
 
-type TabId = "index" | "chat" | "tasks" | "decisions" | "projects" | "settings";
-const LABEL: Record<TabId, string> = { index: "Home", chat: "Chat", tasks: "Tasks", decisions: "Decisions", projects: "Projects", settings: "Settings" };
+type TabId = "index" | "tasks" | "decisions" | "projects" | "settings";
+const LABEL: Record<TabId, string> = { index: "Chat", tasks: "Tasks", decisions: "Decisions", projects: "Projects", settings: "Settings" };
 export const TAB_BAR_HEIGHT = 52;
 /** The tab bar's height over the screen's foot, its safe area included. */
 export const tabBarTop = (insetBottom: number) => TAB_BAR_HEIGHT + Math.max(insetBottom, 12);
@@ -67,7 +67,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
     })),
   ];
   // None on Settings: its Machines card has Pair a machine (calm-down round 2).
-  const fab = !hosts.length || active === "settings" || active === "decisions" || active === "index" || active === "chat" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
+  const fab = !hosts.length || active === "settings" || active === "decisions" || active === "index" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
 
   if (keyboard) return null;
   return (
@@ -167,17 +167,6 @@ function Glyph({ id, color, on }: { id: TabId; color: string; on: boolean }) {
   const line = { borderColor: color, borderWidth: 1.6 };
   const fill = on ? { backgroundColor: color } : null;
   if (id === "index")
-    // A house: a square on its corner for the roof, cut off at the walls.
-    return (
-      <View style={{ width: 24, height: 24, alignItems: "center" }}>
-        <View style={{ position: "absolute", top: 1, width: 24, height: 11, overflow: "hidden", alignItems: "center" }}>
-          <View style={[{ position: "absolute", top: 3, width: 15, height: 15, borderRadius: 2, transform: [{ rotate: "45deg" }] }, line, fill]} />
-        </View>
-        <View style={[{ position: "absolute", top: 11, width: 16, height: 11, borderBottomLeftRadius: 3, borderBottomRightRadius: 3 }, line, { borderTopWidth: 0 }, fill]} />
-        <View style={{ position: "absolute", top: 15, width: 4, height: 6, borderRadius: 1, backgroundColor: on ? C.night : color }} />
-      </View>
-    );
-  if (id === "chat")
     // A speech bubble, its tail at the lower left: the assistant's chat.
     return (
       <View style={{ width: 24, height: 24 }}>

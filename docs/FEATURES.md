@@ -44,7 +44,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 ![Sessions in the night-blue look: projects on the left with what's waiting on you and what finished while you were away, a project's branches and threads in the middle, and on the right the selected thread's terminal under the Live strip of sand plates, with its permission prompt as buttons](screenshots/sessions.jpg)
 
 - **App rail**: a thin column of icons down the window's left edge holds the app's pages:
-  **Home** opens with the app. **Threads** shows the projects sidebar. **Inbox** shows the feed (`⇧⌘S` switches between
+  **Threads** shows the projects sidebar. **Inbox** shows the feed (`⇧⌘S` switches between
   them). Hover a page for its name and shortcut. **Settings** is at the foot.
 - **All threads** opens the Threads page across projects and machines. **Active** means every
   unarchived thread here. **Needs you** includes failed pipelines. **Working** shows turns in
@@ -230,14 +230,6 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   A local model can read what the parser can't. It's off until you turn it on in Settings › Shortcuts and enter
   the address of your own Ollama or another OpenAI-compatible server. Your words and your project and thread names
   then go to that address only; nothing is sent while it's off or the address is empty.
-- **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to: one box, whichever
-  project it's for. The line in the box says where your words will go before you send them, going by
-  each project's name and what its threads have been on; click any part of it to change the project,
-  checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
-  starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
-  guessing. A question goes to the assistant or your top lead and opens that chat; a pasted list goes
-  to Dispatch. Under the box, what needs you and the threads you had open last. The iPhone app opens
-  to the same page: putting the phone away starts what's held, and a list goes to the assistant.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
 - **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
