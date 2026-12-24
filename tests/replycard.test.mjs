@@ -712,9 +712,9 @@ test('Reader finds both absolute and sandbox pictures in prose, links and Markdo
   assert.deepEqual(readCard('![x](sandbox://host/a.png) [x](https://host/a.png)').images, []);
 });
 
-test("choices under a heading of the reply's own are a decision, and the heading goes with them", () => {
+test("choices under a heading of the reply's own are a decision, and the heading stays over them", () => {
   const c = readCard('Yes, it is under way.\n\n**What changes**\n\n- Less noise.\n\n**Still open from yesterday**\n\n1. Should I resend the audit? It may not have started. **A** resend it (my pick) · **B** wait · **C** drop it');
-  assert.equal(c.body, 'Yes, it is under way.\n\n**What changes**\n\n- Less noise.');
+  assert.equal(c.body, 'Yes, it is under way.\n\n**What changes**\n\n- Less noise.\n\n**Still open from yesterday**');
   assert.deepEqual(c.asks.map((a) => [a.n, a.options.map((o) => o.letter).join('')]), [[1, 'ABC']]);
 });
 
@@ -724,4 +724,26 @@ test('a numbered list that asks nothing, or a choice shown in a code block, stay
     assert.equal(c.asks.length, 0);
     assert.equal(c.body, text);
   }
+});
+
+test("a reply's own headline stays when only choices follow it", () => {
+  const c = readCard("**The audit didn't go out**\n\n1. Should I resend it? It may not have started. **A** resend it · **B** drop it");
+  assert.equal(c.headline, "The audit didn't go out");
+  assert.equal(c.asks.length, 1);
+});
+
+test('choices numbered 1 twice, or with more said after them, stay as written', () => {
+  const shop = '**Shop**\n\n1. Ship it? Tests pass. **A** today · **B** Monday';
+  for (const after of ['**Billing**\n\n1. Retry it? It failed twice. **A** retry · **B** drop it', '1. Retry it? It failed twice. **A** retry · **B** drop it', 'The rest is done.']) {
+    const c = readCard(`Two things.\n\n${shop}\n\n${after}`);
+    assert.equal(c.asks.length, 0);
+    assert.equal(c.body, `Two things.\n\n${shop}\n\n${after}`);
+  }
+});
+
+test('a line indented under a choice goes with its question', () => {
+  const c = readCard('Here.\n\n**Open**\n\n1. Ship it? Tests pass. **A** today · **B** Monday\n   B waits for the review.\n2. Tell them? They asked. **A** yes · **B** no');
+  assert.equal(c.body, 'Here.\n\n**Open**');
+  assert.deepEqual(c.asks.map((a) => a.n), [1, 2]);
+  assert.match(c.asks[0].text, /B waits for the review\./);
 });

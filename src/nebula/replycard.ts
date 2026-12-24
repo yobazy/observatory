@@ -223,13 +223,12 @@ function bareAsks(lines: string[]): string[] {
   return [SECTION_START, ...lines.splice(from, to - from + 1)];
 }
 
-/** A heading, or a line all in bold. */
-const HEADING = /^\s*(?:#{1,6}\s|(\*\*|__)[^*_]+\1[:.]?\s*$)/;
-
-/** Choices numbered under a heading of the reply's own ("Still open from
- *  yesterday"), their letters in bold: "1. Resend it? It's the last night.
- *  **A** resend (my pick) · **B** drop it". Taken out of `lines`, with the
- *  heading when nothing else is under it. */
+/** Choices numbered at the end of a longer reply, under a heading of its own
+ *  ("Still open from yesterday"), their letters in bold: "1. Resend it? It's
+ *  the last night. **A** resend (my pick) · **B** drop it". Taken out of
+ *  `lines` with what's indented under them; the heading stays, as it can say
+ *  something. Left as prose where a tap couldn't tell two apart, or where
+ *  more follows that the heading would then seem to lead into. */
 function boldAsks(lines: string[]): string[] {
   let fenced = false;
   const asks = lines.map((l) => {
@@ -238,19 +237,11 @@ function boldAsks(lines: string[]): string[] {
     const m = fence || fenced || /^\s{4,}/.test(l) ? null : ITEM.exec(l);
     return !!m && /\?.*\s\*\*A\*\*\s.*\s·\s+\*\*B\*\*\s/.test(m[3]) && readAsk(0, m[3]).options.length > 1;
   });
-  if (!asks.includes(true)) return [];
-  const drop = new Set(asks.flatMap((a, i) => (a ? [i] : [])));
-  lines.forEach((l, i) => {
-    if (!HEADING.test(l)) return;
-    let j = i + 1;
-    let any = false;
-    while (j < lines.length && (drop.has(j) || !lines[j].trim())) any = drop.has(j++) || any;
-    if (any && (j === lines.length || HEADING.test(lines[j]))) drop.add(i);
-  });
-  const out = lines.filter((_, i) => asks[i]);
-  const left = lines.filter((_, i) => !drop.has(i));
-  lines.splice(0, lines.length, ...left);
-  return [SECTION_START, ...out];
+  const from = asks.indexOf(true);
+  if (from < 0 || lines.some((l, i) => i > from && !asks[i] && !/^(?:\s*$|\s{2,}\S)/.test(l))) return [];
+  const numbers = lines.flatMap((l, i) => (asks[i] ? splitAsks(l).map((a) => ITEM.exec(a)?.[2]) : []));
+  if (new Set(numbers).size < numbers.length) return [];
+  return [SECTION_START, ...lines.splice(from)];
 }
 
 /** `text` read as a card, once per text (textCache): the Read view asks on

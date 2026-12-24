@@ -39,3 +39,8 @@ test("what was handed over says whether it went, the latest for each project, an
     [['shop', 'And by price.', null, undefined], ['api', 'Retry in batches.', false, 'api has no running lead']],
   );
 });
+
+test('work passed on hours apart stays on lines of its own', () => {
+  const e = log(['you', '[observatory] passed to Lead shop'], ['claude', 'PASS api: Retry in batches.', S + 72000], ['you', '[observatory] passed to Lead api', S + 72001]);
+  assert.deepEqual(shape(rowsOf(e)), ['event: Passed to Lead shop', 'event: Passed to Lead api']);
+});
