@@ -22,8 +22,7 @@ import type { Live, Reason } from "./programStatus";
 import { HERE, onMachine, twins, type HubLink, type RepoOf } from "./remote.ts";
 import { clearNotice, flash, holdNotice } from "./notices.ts";
 import { needsYou } from "./inboxFeed.ts";
-import { OWN_THREAD } from "./ownThread.ts";
-import { IS_WEB } from "../web/platform.ts";
+import { OPENS_TO } from "./ownThread.ts";
 
 /** A status shown over the daemon's (programStatusWatch.ts). */
 export interface StatusOverride {
@@ -219,8 +218,7 @@ let state: State = {
   notice: null,
   noticeAction: null,
   git: {},
-  // Home greets each launch of the app; a thread's own window and the web phone have none.
-  view: OWN_THREAD || IS_WEB ? "sessions" : "home",
+  view: OPENS_TO,
   review: null,
   reviewFrom: null,
   fanouts: loadFanOuts(),
