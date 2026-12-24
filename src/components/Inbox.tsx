@@ -233,12 +233,14 @@ export function InboxView() {
     const failed = go.length - ok.length - held - moved;
     const left = `${failed === 1 ? "its answer is" : "their answers are"} still here`;
     const changed = held ? `. ${held === 1 ? "1 card" : `${held} cards`} changed before ${held === 1 ? "its answer" : "their answers"} went: look again there` : "";
+    const kept = those.length - go.length;
+    const waits = kept ? `. ${kept === 1 ? "1 waits" : `${kept} wait`} on an answer already on its way` : "";
     const went = moved ? `. ${moved === 1 ? "1 thread" : `${moved} threads`} had moved on, so ${moved === 1 ? "its answer" : "their answers"} didn't go` : "";
     flash(
       !ok.length && !held && !moved
         ? `Couldn't send ${failed === 1 ? "the answer" : `any of the ${failed} answers`}; ${left}`
-        : `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}${changed}${went}${failed ? `. ${failed} couldn't go; ${left}` : ""}`,
-      failed || held || moved ? 6000 : undefined,
+        : `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}${changed}${went}${waits}${failed ? `. ${failed} couldn't go; ${left}` : ""}`,
+      failed || held || moved || kept ? 6000 : undefined,
     );
   };
   useEffect(() => {

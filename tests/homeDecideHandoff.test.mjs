@@ -2,7 +2,7 @@
 // thread shows it. Every way it goes wrong keeps the answer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { afterRestart, AT_PROMPT, handOff, lookAgain, promptHolds, timesSaid } from '../src/nebula/home/handoff.ts';
+import { afterRestart, AT_PROMPT, handOff, lookAgain, promptHolds, timesSaid, traceOf } from '../src/nebula/home/handoff.ts';
 import { NotNow } from '../src/nebula/sendClaims.ts';
 
 const shown = (over = {}) => ({ of: 'q1', n: 3, asks: [], pics: {}, ...over });
@@ -137,6 +137,28 @@ test('a thread that cannot take it now gets nothing, and it is not left to go la
 test('a turn about something else within the wait is no proof when the log can be read', async () => {
   const { io } = rig({ look: async () => ({ logged: 0, atPrompt: false, status: { status: 'running', at: 6000 } }) });
   assert.equal((await handOff(h(), io)).phase, 'unknown');
+});
+
+test('the same answer sent before does not hide one stuck at the prompt, so it is typed once', async () => {
+  const entries = [{ kind: 'you', text: '1 B' }];
+  let prompt = '> ';
+  const { io, log } = rig({ look: async (_, text) => traceOf(text, entries, [prompt], { status: 'finished', at: 500 }) });
+  // Enter is swallowed: the words stay at the prompt.
+  io.send = async (agent, text) => { log.sends.push(text); prompt += text; };
+  const got = await handOff(h({ text: '1 B' }), io);
+  assert.deepEqual([got.phase, got.why], ['unknown', AT_PROMPT]);
+  assert.equal((await lookAgain(got, io)).phase, 'unknown');
+  assert.equal((await handOff(got, io)).phase, 'unknown');
+  assert.deepEqual(log.sends, ['1 B']);
+  // You press Enter there yourself.
+  prompt = '> ';
+  entries.push({ kind: 'you', text: '1 B' });
+  assert.equal((await lookAgain(got, io)).phase, 'sent');
+});
+
+test('a message longer than a log keeps is known by its start', () => {
+  const long = 'word '.repeat(2000).trim();
+  assert.equal(timesSaid([{ kind: 'you', text: long.slice(0, 8000) + '…' }], long), 1);
 });
 
 test('a screen that cannot be read is no proof it was not typed', async () => {

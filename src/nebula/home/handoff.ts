@@ -178,11 +178,24 @@ export function afterRestart(h: Handoff): Handoff {
 /** `text` as a terminal or a log may reflow it. */
 export const squashed = (s: string) => s.replace(/\s+/g, "");
 
+/** A look at a thread, from what could be read of it: its log and its prompt
+ *  are each told on their own, as an answer like "1 B" may be in the log
+ *  from before and sit unsent at the prompt too. */
+export const traceOf = (text: string, entries: readonly { kind: string; text: string }[] | null, rows: readonly string[] | null, status: Trace["status"]): Trace => ({
+  logged: entries && timesSaid(entries, text),
+  atPrompt: rows && promptHolds(rows, text),
+  status,
+});
+
+/** Past this a log may clip your message (transcript.rs keeps 8,000). */
+const LOGS_KEEP = 7_000;
+
 /** How many of your messages in `entries` say `text`, as words of their own:
  *  "1 B" isn't in "v1 Beta". */
 export function timesSaid(entries: readonly { kind: string; text: string }[], text: string): number {
-  const words = text.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const said = new RegExp(`(?<![\\p{L}\\p{N}])${words.join("\\s*")}(?![\\p{L}\\p{N}])`, "u");
+  const long = text.length > LOGS_KEEP;
+  const words = text.trim().slice(0, LOGS_KEEP).split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const said = new RegExp(`(?<![\\p{L}\\p{N}])${words.join("\\s*")}${long ? "" : "(?![\\p{L}\\p{N}])"}`, "u");
   return entries.filter((e) => e.kind === "you" && said.test(e.text)).length;
 }
 

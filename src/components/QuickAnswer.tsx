@@ -10,6 +10,8 @@ import { askKey } from "../nebula/question";
 import type { Agent } from "../nebula/types";
 
 const POLL_MS = 1_500;
+/** What's typed to each thread and not sent, kept while you look elsewhere. */
+const unsent = new Map<string, string>();
 
 /** Answer a waiting agent without opening its terminal: its numbered
  *  choices as buttons when it's showing some (a permission prompt), else
@@ -38,7 +40,11 @@ export function QuickAnswer({
   // undefined while the first read is out; null when there's no live
   // terminal to read.
   const [screen, setScreen] = useState<string[] | null | undefined>(undefined);
-  const [reply, setReply] = useState("");
+  const [reply, setReplyNow] = useState(() => unsent.get(agent.id) ?? "");
+  const setReply = (text: string) => {
+    unsent.set(agent.id, text);
+    setReplyNow(text);
+  };
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -100,7 +106,8 @@ export function QuickAnswer({
       await deliverPrompt(agent, text);
       flash(`Replied to ${agent.name}`);
     } catch (e) {
-      setReply((next) => (next ? `${text} ${next}` : text));
+      const next = unsent.get(agent.id);
+      setReply(next ? `${text} ${next}` : text);
       flash(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);

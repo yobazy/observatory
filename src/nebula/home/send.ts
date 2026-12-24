@@ -13,7 +13,7 @@ import type { Answer } from "../inboxAnswers";
 import { answerOf, forgetAnswer } from "../../components/useAnswers";
 import { counts } from "./counts";
 import { forgetLook, getDesk, setDesk } from "./desk";
-import { afterRestart, handOff, lookAgain, promptHolds, timesSaid, underWay, type Handoff, type Ports } from "./handoff";
+import { afterRestart, handOff, lookAgain, traceOf, underWay, type Handoff, type Ports } from "./handoff";
 import { Kept, record } from "./kept";
 import { contentOf } from "./queue";
 import { shownOf, type Shown } from "./words";
@@ -76,16 +76,10 @@ const ports: Ports = {
     const agent = getState().agents[id];
     if (!agent) return { logged: null, atPrompt: null, status: null };
     const log = await transcriptOf(agent);
-    const logged = log && timesSaid(log.entries, text);
-    // Only when its log hasn't got it is its screen worth reading.
-    const rows = logged || !agent.alive ? [] : await readScreen(agent).catch(() => null);
-    const now = getState();
-    const a = now.agents[id];
-    return {
-      logged,
-      atPrompt: rows && promptHolds(promptRows(rows), text),
-      status: a ? { status: a.status, at: a.status_changed_at } : null,
-    };
+    // Asleep, it has no prompt to hold anything.
+    const rows = agent.alive ? await readScreen(agent).catch(() => null) : [];
+    const a = getState().agents[id];
+    return traceOf(text, log?.entries ?? null, rows && promptRows(rows), a ? { status: a.status, at: a.status_changed_at } : null);
   },
   claim: claimSend,
   release: releaseSend,

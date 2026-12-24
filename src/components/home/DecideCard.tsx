@@ -69,7 +69,9 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
   const fresh = (a: Answer): Answer => keepWritten(a, staleIn(card, w.n, a));
   const all = fresh(kept);
   const seen = looked.use()[id];
-  const out = outgoing.use()[id];
+  const last = outgoing.use()[id];
+  // One that surely didn't go says so only on the question it was for.
+  const out = last && last.key !== key && (last.phase === "failed" || last.phase === "elsewhere") ? undefined : last;
   const busy = !!out && underWay(out.phase);
 
   // Every option's pictures, and which of them are there.
