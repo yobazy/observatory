@@ -33,6 +33,8 @@ export default function YourWeek() {
       return true;
     } catch (e) {
       toast(`Couldn't do that: ${e instanceof Error ? e.message : String(e)}`);
+      // Refused, this page may be behind another's.
+      void readWeekAgain();
       return false;
     } finally {
       setBusy(false);

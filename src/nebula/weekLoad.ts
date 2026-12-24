@@ -61,10 +61,9 @@ async function ask(body: WeekDo | null): Promise<void> {
     set({ week, error: null });
   } catch (e) {
     // Not saved, so not shown as if it were; then as it is there.
-    if (body?.do === "set") {
-      if (from === hub && now.week && saved) set({ ...now, week: { ...now.week, settings: saved } });
-      readWeekAgain();
-    }
+    if (body?.do === "set" && from === hub && now.week && saved) set({ ...now, week: { ...now.week, settings: saved } });
+    // Refused, this page may be behind another's.
+    if (body) readWeekAgain();
     throw e;
   }
 }

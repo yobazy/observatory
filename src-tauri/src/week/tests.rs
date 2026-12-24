@@ -430,8 +430,10 @@ fn a_change_is_put_back_only_where_its_still_as_it_was_made() {
         let mut s = suggestion("a");
         s.change = instruct::check(&raw, &files);
         assert!(s.change.is_some());
-        let mut k = Kept::default();
-        k.reviews = vec![review_of(NOW, End::Read, vec![s])];
+        let mut k = Kept {
+            reviews: vec![review_of(NOW, End::Read, vec![s])],
+            ..Kept::default()
+        };
         instruct::apply(&mut k, "a", NOW).unwrap();
         std::fs::write(&file, edit(is())).unwrap();
         let edited = is();

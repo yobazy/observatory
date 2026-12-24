@@ -152,7 +152,7 @@ function Chosen({ s, week, act, onFix, busy }: Parts & { s: WeekSuggestion }) {
       )}
       {applied && doing("Undo the change", { do: "revert", id: s.id }, "Puts the words back as they were")}
       {!s.change?.applied && !s.shipped && doing("Undo", { do: "choose", id: s.id, choice: null })}
-      {s.chose === "picked" && !s.shipped && doing("It's in", { do: "shipped", id: s.id }, "Checked a week from now. Its pull request merging says so by itself")}
+      {s.chose === "picked" && !s.shipped && doing("It's in", { do: "shipped", id: s.id }, "It's looked at in a week or two. Its pull request merging says so by itself")}
     </div>
   );
 }
