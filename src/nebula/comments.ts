@@ -60,12 +60,12 @@ export async function sendComments(path: string, kind: CommentKind, agent: Agent
 /** Who comments on a file can go to: the agent that showed it first, then
  *  the other live tasks in its project (or the open one's, if it came from
  *  nowhere in particular). */
-export function recipients(from: string | undefined): Agent[] {
+export function recipients(from: string | undefined, owner?: string): Agent[] {
   const s = getState();
   const source = from ? s.agents[from] : undefined;
   const sel = s.selectedSession;
-  const anchor = source ?? (sel && "Agent" in sel ? s.agents[sel.Agent] : undefined);
-  const project = anchor ? s.worktrees[anchor.worktree_id]?.project_id : s.selectedProject;
+  const anchor = source ?? (!owner && sel && "Agent" in sel ? s.agents[sel.Agent] : undefined);
+  const project = anchor ? s.worktrees[anchor.worktree_id]?.project_id : owner ?? s.selectedProject;
   const inProject = Object.values(s.agents).filter(
     (a) => !a.archived && s.worktrees[a.worktree_id]?.project_id === project,
   );

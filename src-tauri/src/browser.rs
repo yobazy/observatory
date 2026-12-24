@@ -30,6 +30,8 @@ const PREFIX: &str = "browser-";
 const MAX_TABS: usize = 12;
 
 const INIT: &str = include_str!("browser.js");
+const MEASURE: &str = include_str!("measure.js");
+const DESIGN: &str = include_str!("design.js");
 const PICKER: &str = include_str!("pick.js");
 
 /// Where the page area is, in the window's logical pixels.
@@ -389,6 +391,7 @@ struct Drained {
 
 #[derive(Serialize)]
 pub struct Polled {
+    url: Option<String>,
     /// What comment mode picked, in order.
     events: Vec<serde_json::Value>,
     /// How many errors and warnings are on the list now.
@@ -414,6 +417,11 @@ pub async fn browser_poll<R: Runtime>(
     state.add(&tab, drained.logs);
     let logs = state.list(&tab);
     Ok(Polled {
+        url: view
+            .url()
+            .ok()
+            .filter(|u| matches!(u.scheme(), "http" | "https"))
+            .map(Into::into),
         events: drained.events,
         errors: logs.iter().filter(|l| l.level == "error").count(),
         warnings: logs.iter().filter(|l| l.level == "warn").count(),
@@ -431,6 +439,46 @@ pub fn browser_clear_logs(tab: String, state: State<'_, BrowserState>) {
     state.clear(&tab);
 }
 
+/// Draft edits stay inside this webview. Only the user-reviewed brief goes to an agent.
+#[tauri::command]
+pub async fn browser_design<R: Runtime>(
+    app: AppHandle<R>,
+    tab: String,
+    on: bool,
+    index: u8,
+    clear: bool,
+    action: Option<serde_json::Value>,
+    expected_url: Option<String>,
+) -> Result<String, String> {
+    if index > 3 {
+        return Err("Unknown draft".into());
+    }
+    let view = browser(&app, &tab).ok_or("the browser isn't open")?;
+    let expected = serde_json::to_string(&expected_url).map_err(|e| e.to_string())?;
+    let action = serde_json::to_string(&action).map_err(|e| e.to_string())?;
+    if action.len() > 256_000 {
+        return Err("Design request too large".into());
+    }
+    let js = format!(
+        "(() => {{
+  const expected = {expected};
+  if (expected && location.href !== new URL(expected).href) {{
+    window.__observatoryDraft?.(false, 0, false);
+    return 'null';
+  }}
+  const action = {action};
+  if (!window.__observatoryDraft && ({index} > 0 || action)) {{ {DESIGN} }}
+  if (action) return window.__observatoryDesignAction(action);
+  return window.__observatoryDraft?.({on}, {index}, {clear}) ?? '[]';
+}})()"
+    );
+    let result = ask(&view, js).await?;
+    if result.len() > 256_000 {
+        return Err("Draft too large to review".into());
+    }
+    Ok(result)
+}
+
 /// Comment mode on or off, with the pins of the comments made so far. Its
 /// script goes into the page the first time.
 #[tauri::command]
@@ -444,7 +492,7 @@ pub fn browser_comment<R: Runtime>(
     let pins = serde_json::to_string(&pins).map_err(|e| e.to_string())?;
     let js = format!(
         "(() => {{
-  if ({on} && !window.__observatoryPick) {{ window.__observatoryPick = true; {PICKER} }}
+  if ({on} && !window.__observatoryPick) {{ window.__observatoryPick = true; {PICKER} {MEASURE} }}
   if (window.__observatoryPick) {{
     window.postMessage({{ observatory: true, type: 'mode', on: {on} }}, '*');
     window.postMessage({{ observatory: true, type: 'pins', pins: {pins} }}, '*');
