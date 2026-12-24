@@ -359,6 +359,48 @@ fn a_worktree_follows_its_main_checkouts_provider_too() {
     assert_eq!(b.ran("claude").len(), 1);
 }
 
+/// The review's case: a work wrapper around the CLI, set in nebula's settings.
+#[test]
+fn an_agent_nebula_starts_through_another_program_isnt_asked() {
+    let b = Bench::new("program");
+    b.cli("claude", "cat\n");
+    b.cli(
+        "claude-work",
+        "ANTHROPIC_BASE_URL=https://work.example exec claude \"$@\"\n",
+    );
+    b.write(".bash_profile", "PATH=$HOME/bin:$PATH\n");
+    let at = Files {
+        config: b.0.join("permissions.json"),
+        claude: b.0.join("claude.json"),
+        claude_json: b.0.join(".claude.json"),
+        nebula_local: b.0.join("config.local.json"),
+        nebula_shared: b.0.join("config.json"),
+        exe: "/opt/observatory".into(),
+        codex: false,
+    };
+    let asked = |program: Option<&str>| {
+        let program = program.map_or("{}".into(), |p| format!(r#"{{"program":"{p}"}}"#));
+        b.write(
+            "config.json",
+            &format!(r#"{{"harnesses":{{"claude":{program}}}}}"#),
+        );
+        let places = agents_places("claude", &at, || {
+            suggest_shell::ask("/bin/bash", |c| {
+                c.env("HOME", &b.0);
+            })
+        })?;
+        answer(Ask::Claude, "p".into(), &b.thread("x"), &places)
+    };
+    assert_eq!(asked(None).unwrap(), "p");
+    let there = b.0.join("bin/claude");
+    assert_eq!(asked(there.to_str()).unwrap(), "p");
+    let wrapper = b.0.join("bin/claude-work");
+    assert!(asked(Some("claude-work")).is_err());
+    assert!(asked(wrapper.to_str()).is_err());
+    assert_eq!(b.ran("claude").len(), 2);
+    assert!(b.ran("claude-work").is_empty());
+}
+
 #[test]
 fn a_run_drops_the_threads_variables_leads_its_own_group_and_has_no_tools() {
     let b = Bench::new("env");

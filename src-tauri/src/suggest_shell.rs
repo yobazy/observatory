@@ -126,9 +126,10 @@ const HARMLESS: [&str; 5] = [
 ];
 
 impl Shell {
-    /// The program `cli` is in a thread, when nebula starts it as `set`. Err when that isn't plainly the CLI
-    /// itself: a function, or an alias for a wrapper or with other settings
-    /// can take a thread to another provider, and the run wouldn't follow.
+    /// The program `cli` is in a thread, when nebula starts it as `set`. Err
+    /// when that isn't plainly the CLI itself: a function, or an alias for a
+    /// wrapper or with other settings can take a thread to another provider,
+    /// and the run wouldn't follow.
     pub(crate) fn runs(&self, cli: &str, set: &str) -> Result<String, String> {
         let own = || format!("{cli} isn't here, or is the shell's own");
         let means = |name: &str| self.means.get(name).cloned().unwrap_or_default();

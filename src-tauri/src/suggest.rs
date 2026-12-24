@@ -15,6 +15,7 @@
 //! the thread's environment, so nebula doesn't take it for the thread.
 
 use crate::permission_hooks::Files;
+use crate::suggest_shell::Shell;
 use crate::{codex_log, codex_models, opencode_log, router, run_free_launch, suggest_shell};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -324,8 +325,7 @@ struct Places {
     opencode: Option<PathBuf>,
 }
 
-/// Where a run of `ask` finds things: for an agent, as the user's shell gives
-/// them to a thread, and an error when its CLI isn't the same one there.
+/// Where a run of `ask` finds things.
 fn places(ask: &Ask) -> Result<Places, String> {
     let cli = match ask {
         // The user's own command runs as it always has.
@@ -339,8 +339,19 @@ fn places(ask: &Ask) -> Result<Places, String> {
         Ask::Codex => "codex",
         Ask::OpenCode => "opencode",
     };
-    let shell = suggest_shell::threads_shell()?;
-    let set = run_free_launch::threads_program(&Files::here()?, cli)?;
+    agents_places(cli, &Files::here()?, suggest_shell::threads_shell)
+}
+
+/// One rule for every agent: it's asked only when nebula would start its
+/// plain CLI. That's nebula's own setting first, then what the user's shell
+/// makes of the name. Anything else could be on another provider.
+fn agents_places(
+    cli: &str,
+    at: &Files,
+    shell: impl FnOnce() -> Result<Shell, String>,
+) -> Result<Places, String> {
+    let set = run_free_launch::threads_program(at, cli)?;
+    let shell = shell()?;
     let program = Some(shell.runs(cli, &set)?);
     let codex = shell.env.get("CODEX_HOME").map(PathBuf::from);
     Ok(Places {
