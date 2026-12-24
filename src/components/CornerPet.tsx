@@ -30,13 +30,12 @@ import { openSettings, useAppState } from "../nebula/store";
 import type { Agent, AgentKind } from "../nebula/types";
 import { usePetAsks } from "../nebula/usePetAsks";
 import { nameOf, useCurrent, usePetQuestion, useQuestion } from "../nebula/usePetQuestion";
-import { AgentIcon } from "./AgentIcon";
+import { AgentModel } from "./AgentModel";
 import { LeadAvatar } from "./LeadAvatar";
 import { paletteOf, PixelSprite } from "./Pet";
 import { PetHeld } from "./PetHeld";
 import { PetTalk } from "./PetTalk";
 import { QuickAnswer } from "./QuickAnswer";
-import { StartModel } from "./StartModel";
 import { POP_EXIT, useExit } from "./useExit";
 import { useTopEscape } from "./useTopEscape";
 import "./cornerPet.css";
@@ -369,22 +368,7 @@ function PetBox<C>({ app, asks, held, question, onHide, onAsk, onDrop, onClose, 
             {route.to === "assistant" && answers && !stopped && !answering && !wrong ? ` · ${runsOn(answers.agent)}` : ""}
           </span>
           {starts && (
-            <span className="cpet-runs">
-              <span className="cpet-agent">
-                <AgentIcon agent={{ kind, custom_harness: null }} size={14} />
-                <select aria-label="Agent" value={kind} onChange={(e) => setByHand({ kind: e.target.value as AgentKind })} disabled={busy}>
-                  {kinds.map((k) => (
-                    <option key={k} value={k}>
-                      {KIND_LABEL[k]}
-                    </option>
-                  ))}
-                </select>
-                <span className="start-model-caret" aria-hidden>
-                  ▾
-                </span>
-              </span>
-              <StartModel kind={kind} settings={settings} picked={launch ?? {}} onPick={(p) => setByHand({ ...p, kind })} disabled={busy} />
-            </span>
+            <AgentModel kind={kind} kinds={kinds} onKind={(k) => setByHand({ kind: k })} settings={settings} picked={launch ?? {}} onPick={(p) => setByHand({ ...p, kind })} disabled={busy} />
           )}
           {stopped && (
             <button type="button" className="btn" onClick={() => void restartAssistant(stopped.id)}>
