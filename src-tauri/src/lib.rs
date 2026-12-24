@@ -80,6 +80,7 @@ mod state_commands;
 mod status_hooks;
 mod step_output;
 mod suggest;
+mod suggest_shell;
 mod sync;
 mod team;
 mod thread_edits;

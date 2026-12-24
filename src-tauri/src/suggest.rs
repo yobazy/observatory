@@ -14,8 +14,9 @@
 //! none of the user's hooks or MCP servers, in an empty folder, and outside
 //! the thread's environment, so nebula doesn't take it for the thread.
 
-use crate::{codex_log, codex_models, opencode_log, router};
+use crate::{codex_log, codex_models, opencode_log, router, suggest_shell};
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -105,22 +106,30 @@ fn names_a_thread(var: &str) -> bool {
     PREFIXES.iter().any(|p| var.starts_with(p)) || NAMES.contains(&var)
 }
 
-/// Run `words` as nobody's thread, with `env` set.
+/// Have `c` run as nobody's thread, in a process group of its own.
+pub(crate) fn apart(c: &mut Command) {
+    for (var, _) in std::env::vars_os() {
+        if names_a_thread(&var.to_string_lossy()) {
+            c.env_remove(&var);
+        }
+    }
+    c.process_group(0);
+}
+
+/// Run `words` as nobody's thread, with the environment of `places` and then
+/// `env`.
 fn run(
     words: &[String],
     input: String,
-    path: &str,
+    places: &Places,
     timeout: Duration,
     env: &[(&str, String)],
 ) -> Result<String, String> {
     let dir = router::neutral_dir();
-    router::run_with(words, input, &dir, path, timeout, |c: &mut Command| {
-        for (var, _) in std::env::vars_os() {
-            if names_a_thread(&var.to_string_lossy()) {
-                c.env_remove(&var);
-            }
-        }
-        c.envs(env.iter().map(|(k, v)| (k, v))).process_group(0);
+    router::run_with(words, input, &dir, &places.path, timeout, |c| {
+        let theirs = places.env.iter().filter(|(k, _)| !names_a_thread(k));
+        c.envs(theirs).envs(env.iter().map(|(k, v)| (k, v)));
+        apart(c);
     })
 }
 
@@ -259,7 +268,7 @@ fn opencode_config(config: &Value) -> Value {
 /// Ask OpenCode, on a model of the thread's own provider: `small_model` when
 /// it's one of those, else the provider's light one. Another provider's
 /// `small_model` isn't used, as the thread's words would go there. The conversation is kept in memory.
-fn ask_opencode(prompt: String, provider: &str, path: &str) -> Result<String, String> {
+fn ask_opencode(prompt: String, provider: &str, places: &Places) -> Result<String, String> {
     let base = [
         ("OPENCODE_DB", ":memory:".to_string()),
         ("OPENCODE_DISABLE_PROJECT_CONFIG", "1".to_string()),
@@ -268,7 +277,7 @@ fn ask_opencode(prompt: String, provider: &str, path: &str) -> Result<String, St
         run(
             &on_model(line, last),
             String::new(),
-            path,
+            places,
             LOOK_TIMEOUT,
             &base,
         )
@@ -292,14 +301,43 @@ fn ask_opencode(prompt: String, provider: &str, path: &str) -> Result<String, St
         "OPENCODE_CONFIG_CONTENT",
         opencode_config(&config).to_string(),
     ));
-    run(&on_model(OPENCODE, &model), prompt, path, TIMEOUT, &env)
+    run(&on_model(OPENCODE, &model), prompt, places, TIMEOUT, &env)
 }
 
 /// Where the agents keep their things on this machine.
+#[derive(Default)]
 struct Places {
     path: String,
+    /// What a thread's CLI has in its environment, over the app's own.
+    env: HashMap<String, String>,
     codex: Option<PathBuf>,
     opencode: Option<PathBuf>,
+}
+
+/// Where a run of `ask` finds things: for an agent, as the user's shell gives
+/// them to a thread, and an error when its CLI isn't the same one there.
+fn places(ask: &Ask) -> Result<Places, String> {
+    let cli = match ask {
+        // The user's own command runs as it always has.
+        Ask::Own(_) => {
+            return Ok(Places {
+                path: router::login_path().to_string(),
+                ..Places::default()
+            });
+        }
+        Ask::Claude => "claude",
+        Ask::Codex => "codex",
+        Ask::OpenCode => "opencode",
+    };
+    let shell = suggest_shell::threads_shell()?;
+    shell.plain(cli)?;
+    let codex = shell.env.get("CODEX_HOME").map(PathBuf::from);
+    Ok(Places {
+        path: shell.env.get("PATH").cloned().unwrap_or_default(),
+        codex: codex.or_else(codex_models::home),
+        opencode: opencode_log::database(),
+        env: shell.env,
+    })
 }
 
 /// The thread asked for.
@@ -372,10 +410,10 @@ fn answer(ask: Ask, prompt: String, thread: &Thread, places: &Places) -> Result<
             let provider = opencode_log::provider(db, session.unwrap_or_default())
                 .map_err(|e| e.to_string())?
                 .ok_or("This thread's provider isn't known")?;
-            return ask_opencode(prompt, &provider, &places.path);
+            return ask_opencode(prompt, &provider, places);
         }
     };
-    run(&words, prompt, &places.path, TIMEOUT, &[])
+    run(&words, prompt, places, TIMEOUT, &[])
 }
 
 /// Suggest next prompts: the suggestions prompt (nextprompts.ts) to the
@@ -399,11 +437,7 @@ pub async fn suggest_prompts(
         kind.as_deref(),
     )?;
     tauri::async_runtime::spawn_blocking(move || {
-        let places = Places {
-            path: router::login_path().to_string(),
-            codex: codex_models::home(),
-            opencode: opencode_log::database(),
-        };
+        let places = places(&ask)?;
         answer(ask, prompt, &Thread { session, folder }, &places)
     })
     .await

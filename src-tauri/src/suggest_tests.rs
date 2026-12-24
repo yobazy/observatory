@@ -38,6 +38,10 @@ impl Bench {
             path: format!("{}:/bin:/usr/bin", self.0.join("bin").display()),
             codex: Some(self.0.clone()),
             opencode: Some(self.0.join("opencode.db")),
+            env: HashMap::from([
+                ("ANTHROPIC_BASE_URL".into(), "https://proxy.example".into()),
+                ("NEBULA_FROM_SHELL".into(), "a thread".into()),
+            ]),
         }
     }
 
@@ -360,13 +364,15 @@ fn a_run_drops_the_threads_variables_leads_its_own_group_and_has_no_tools() {
     std::env::set_var("NEBULA_SUGGEST_TEST", "a thread");
     b.cli(
         "claude",
-        "cat >/dev/null; echo \"${NEBULA_SUGGEST_TEST:-unset} $$ $(ps -o pgid= -p $$ | tr -d ' ')\"\n",
+        "cat >/dev/null; echo \"${NEBULA_SUGGEST_TEST:-unset}${NEBULA_FROM_SHELL:-} $$ $(ps -o pgid= -p $$ | tr -d ' ') $ANTHROPIC_BASE_URL\"\n",
     );
     let out = answer(Ask::Claude, "p".into(), &b.thread("x"), &b.places()).unwrap();
     std::env::remove_var("NEBULA_SUGGEST_TEST");
     let said: Vec<&str> = out.split_whitespace().collect();
     assert_eq!(said[0], "unset");
     assert_eq!(said[1], said[2]);
+    // The provider the user's shell gives a thread is the run's too.
+    assert_eq!(said[3], "https://proxy.example");
     // `--tools ""` is every tool off; it's last, so the empty word ends it.
     let ran = b.ran("claude").remove(0);
     for flag in [
@@ -427,11 +433,6 @@ fn a_run_belongs_to_no_thread_and_keeps_the_login() {
 #[test]
 #[ignore]
 fn suggest_smoke() {
-    let places = Places {
-        path: router::login_path().to_string(),
-        codex: codex_models::home(),
-        opencode: opencode_log::database(),
-    };
     let prompt = "Suggest two short things a developer might say next to an agent that wrote: \
         \"Done, tests pass. Should I open a PR?\" Answer with JSON only: {\"prompts\": [\"...\"]}";
     for (ask, id) in [
@@ -445,6 +446,7 @@ fn suggest_smoke() {
             folder: Some(router::neutral_dir()),
         };
         let started = std::time::Instant::now();
+        let places = places(&ask).unwrap();
         let out = answer(ask, prompt.into(), &thread, &places);
         println!("{name} in {:?}: {out:?}", started.elapsed());
         assert!(out.unwrap().contains("prompts"), "{name}");
