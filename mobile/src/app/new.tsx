@@ -31,7 +31,7 @@ import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { AgentKind } from "@shared/nebula/types";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
-import { getApp, liveOf, useApp } from "@/nebula/store";
+import { getApp, useApp } from "@/nebula/store";
 import { conn, errText, whenReady } from "@/nebula/client";
 import { toast } from "@/nebula/toast";
 import { usedHost } from "@/nebula/boot";
@@ -40,7 +40,8 @@ import { terminalHref, threadHref } from "@/nebula/routes";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { baseFor, checkouts, freeBranch, kindsOffered, wantedBranch } from "@/nebula/newTask";
 import { startTask, StartError, type StartWhat } from "@/nebula/startTask";
-import { newWorktree } from "@/nebula/worktrees";
+import { startDeps } from "@/nebula/startDeps";
+import { setHomeDraft } from "@/nebula/homeDesk";
 import { afterStart, draftOf, habitOf, openOn, placeFor, runFor, type At, type DraftText } from "@/nebula/taskMemory";
 import { flushDraft, keepDraft, updateTaskMemory, useTaskMemory } from "@/nebula/useTaskMemory";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
@@ -69,7 +70,7 @@ const placeOf = (l: At): At => ({ hostId: l.hostId, projectId: l.projectId });
 
 export default function NewTask() {
   // S96: Tasks' Up next opens it with an idea written in (`task`).
-  const params = useLocalSearchParams<{ project?: string; host?: string; task?: string }>();
+  const params = useLocalSearchParams<{ project?: string; host?: string; task?: string; home?: string }>();
   const insets = useSafeAreaInsets();
   const groups = useProjectGroups();
   const machines = useMachines();
@@ -307,16 +308,7 @@ export default function NewTask() {
             };
           },
         },
-        {
-          whenReady: (id) => whenReady(id),
-          read: (cmd, args) => conn(at.hostId).invoke(cmd, args),
-          newWorktree: (project, branch, base) => newWorktree(at.hostId, project, branch, base),
-          request: (variant, body) => conn(at.hostId).request(variant, body),
-          namesIn: (w) =>
-            Object.values(liveOf(getApp(), at.hostId).world.agents)
-              .filter((a) => a.worktree_id === w)
-              .map((a) => a.name),
-        },
+        startDeps(at.hostId),
       );
       if (ids.length && "thread" in started) {
         if (later) {
@@ -326,6 +318,8 @@ export default function NewTask() {
         } else release(ids);
       }
       haptic.ok();
+      // Home's words, opened here for more options: they've started.
+      if (params.home) setHomeDraft("");
       usedHost(at.hostId);
       // Next time in this project: this machine, this kind of place, this agent.
       void updateTaskMemory((m) => afterStart(m, place, { where: checkout?.is_main ? "main" : "new", run: started.run }, Date.now()));
@@ -552,7 +546,10 @@ export default function NewTask() {
 
       {problem ? <Text style={styles.error}>{problem}</Text> : null}
       {Platform.OS === "ios" ? (
-        <InputAccessoryView nativeID={KEYS_BAR} backgroundColor={C.panel}>
+        // Its placeholder in the form is meant to stay hidden, but React Native
+        // shows a reused one (the form's second opening on), painted over the
+        // Project row. The bar itself is drawn apart, so this doesn't fade it.
+        <InputAccessoryView nativeID={KEYS_BAR} backgroundColor={C.panel} style={styles.keysPlaceholder}>
           <View style={styles.keysBar}>
             {/* A failed Start says why here too: the form's own line is under the keyboard. */}
             {problem ? (
@@ -601,6 +598,7 @@ const styles = StyleSheet.create({
   headBusy: { paddingHorizontal: 12 },
   muted: { color: C.faint, fontSize: T.small, lineHeight: 20 },
   error: { color: C.error, fontSize: T.label, lineHeight: 21 },
+  keysPlaceholder: { opacity: 0 },
   keysBar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   keysSummary: { flex: 1, color: C.muted, fontSize: T.small },
   keysError: { color: C.error },

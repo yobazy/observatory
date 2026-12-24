@@ -105,7 +105,7 @@ fn the_checkout_is_judged_as_it_is_now_not_as_last_polled() {
     std::fs::create_dir_all(wt.join(".observatory")).unwrap();
     std::fs::write(wt.join(".observatory/setup.log"), "ok").unwrap();
     assert_eq!(state_refusal(&wt, Some(&head), true).unwrap(), None);
-    assert_eq!(local_files(&wt, 5).unwrap(), Vec::<String>::new());
+    assert_eq!(local_files(&wt, &[], 5).unwrap(), Vec::<String>::new());
     // Never pushed and not merged: kept.
     assert_eq!(
         state_refusal(&wt, Some(&head), false).unwrap().as_deref(),
@@ -300,4 +300,23 @@ fn where_the_others_are_doesnt_move_the_projects_folder() {
     assert!(keep(&tmp.join("photos"), false).is_some());
     assert!(keep(&repo, false).is_some() && keep(&home, false).is_some());
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn the_pcs_build_folder_is_for_temporary_checkouts_and_the_rest_of_its_disk_isnt() {
+    let here = Places::here();
+    let repo = Path::new("/data/repos/shop");
+    let may = |at: &str| {
+        let roots = here.for_removal(Path::new(at), repo, true);
+        path_refusal(Path::new(at), repo, &here.home, &roots).is_none()
+    };
+    assert!(may("/data2/build/fix") && may("/data2/build/later/tidy"));
+    for at in [
+        "/data2/build",
+        "/data2/build-kept/fix",
+        "/data2/models/fix",
+        "/data2/build/overnight-2026-12-01/fix",
+    ] {
+        assert!(!may(at), "{at}");
+    }
 }

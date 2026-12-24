@@ -53,16 +53,19 @@ export function useMinuteClock() {
 }
 
 /** Picking a project or session anywhere (the sidebar, ⌘J, a new task, a
- *  notification) means you want to see it: leave usage or settings. */
+ *  notification) means you want to see it: leave usage or settings. One that
+ *  moved as a machine's list landed wasn't picked: nebula no longer had it. */
 export function useLeaveUsageOnSelect() {
   useEffect(() => {
-    let { selectedProject, selectedSession } = getState();
+    let { selectedProject, selectedSession, snapshots } = getState();
     return subscribe(() => {
       const s = getState();
+      const landed = s.snapshots !== snapshots;
+      snapshots = s.snapshots;
       if (s.selectedProject !== selectedProject || s.selectedSession !== selectedSession) {
         selectedProject = s.selectedProject;
         selectedSession = s.selectedSession;
-        if (s.view !== "sessions") setState({ view: "sessions" });
+        if (s.view !== "sessions" && !landed) setState({ view: "sessions" });
       }
     });
   }, []);
