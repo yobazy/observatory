@@ -13719,9 +13719,6 @@ button.care-mark.is-inherited {
   padding: 0 5px;
   font-size: 10px;
 }
-.card-cap.lead-model-pick select.lead-model {
-  max-width: 240px;
-}
 .card-cap.lead-notes {
   display: flex;
 }
@@ -13880,6 +13877,13 @@ button.care-mark.is-inherited {
   align-items: center;
   gap: 8px;
   font-size: 12px;
+}
+.top-lead-fields .agent-model {
+  justify-self: start;
+}
+.top-lead-fields .lead-run-note {
+  grid-column: 1;
+  padding-left: 80px;
 }
 .top-lead-fields .lead-pet-pick {
   grid-template-columns: 72px auto minmax(0, 1fr);

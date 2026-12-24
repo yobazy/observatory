@@ -8,6 +8,8 @@
 // Cards are keyed by project id. Home, where errands and scheduling run, can
 // be a project's card flagged `isHome`, or a plain folder that isn't a nebula
 // project: that card is keyed `folder:<path>` and exists only while it's Home.
+import { canLead } from "./leadModel.ts";
+import type { AgentKind } from "./types";
 import { useSyncExternalStore } from "react";
 import type { LeadLevel } from "./leadLevel";
 import { careDefaultOf, type CareDefault } from "./care.ts";
@@ -95,7 +97,12 @@ export interface ProjectCard {
  *  the notes file it keeps (outside the repo). */
 export interface CardLead {
   agentId: string;
+  /** The agent it runs on; unset is a lead from before that was picked
+   *  (leadModel.ts leadRunOf()). */
+  kind?: AgentKind;
+  /** "" is its agent's default. */
   model: string;
+  effort?: string;
   notes: string;
   /** The pixel-pets animal it is in the sidebar and the dialogue (S27,
    *  leadChat.ts); unset is one picked from the project's name. */
@@ -353,7 +360,9 @@ function leadOf(x: unknown): CardLead | null {
   if (typeof l.agentId !== "string" || !l.agentId) return null;
   return {
     agentId: l.agentId,
+    ...(canLead(l.kind) ? { kind: l.kind } : {}),
     model: typeof l.model === "string" ? l.model : "",
+    ...(typeof l.effort === "string" && l.effort ? { effort: l.effort } : {}),
     notes: typeof l.notes === "string" ? l.notes : "",
     ...(l.pet && typeof l.pet.kind === "string" && typeof l.pet.coat === "string" ? { pet: { kind: l.pet.kind, coat: l.pet.coat } } : {}),
     ...(l.level === 1 || l.level === 2 || l.level === 3 || l.level === 4 ? { level: l.level } : l.acts === true ? { acts: true } : {}),

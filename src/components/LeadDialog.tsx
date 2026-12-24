@@ -3,8 +3,9 @@ import { cardFor, draftCard, saveLead, useCards } from "../nebula/cards";
 import { readCardSources } from "../nebula/client";
 import { dollars } from "../nebula/budgetHold";
 import { useSessionCosts } from "../nebula/budget";
-import { DEFAULT_LEAD_MODEL, defaultNotes, leadModelOptions, leadName, leadState } from "../nebula/lead";
-import { levelFlash, setLeadLevel, setLeadMaxTasks, setLeadModel, startProjectLead } from "../nebula/leadRunner";
+import { defaultNotes, leadName, leadState } from "../nebula/lead";
+import { leadRunOf, leadRunWords, newLeadRun, sameRun, type LeadRun } from "../nebula/leadModel";
+import { levelFlash, setLeadLevel, setLeadMaxTasks, setLeadRun, startProjectLead } from "../nebula/leadRunner";
 import { startedTasks } from "../nebula/leadActRunner";
 import { DEFAULT_LEVEL, LEVELS, levelOf, type LeadLevel } from "../nebula/leadLevel";
 import { DEFAULT_MAX_TASKS, useLeadActs } from "../nebula/leadActions";
@@ -12,9 +13,10 @@ import { mainOnly } from "../nebula/mainOnly";
 import { sessionKey } from "../nebula/usageData";
 import { flash, setState, useAppState } from "../nebula/store";
 import { petOf, type LeadPet } from "../nebula/leadChat";
+import { modelsNow } from "../nebula/models";
 import { openLeadChat } from "../nebula/leadCalls";
 import { LeadAvatar } from "./LeadAvatar";
-import { LeadVoiceFields, ModelPicker, PetPicker } from "./LeadCard";
+import { LeadVoiceFields, PetPicker, RunPicker, useLeadSettings } from "./LeadCard";
 import { Scrim } from "./Scrim";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -71,10 +73,12 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
   const { agents } = app;
   const costs = useSessionCosts();
   const state = leadState(lead, agents);
-  // The model the lead runs on: "" in a lead saved before models were
-  // picked means the default.
-  const savedModel = lead?.model || DEFAULT_LEAD_MODEL;
-  const [model, setModel] = useState(savedModel);
+  const agent = lead ? agents[lead.agentId] : undefined;
+  const machine = app.machineOf[projectId] ?? null;
+  const settings = useLeadSettings(machine);
+  const saved = lead ? leadRunOf(lead, agent?.kind) : newLeadRun(settings);
+  const [picked, setPicked] = useState<LeadRun | null>(null);
+  const run = picked ?? saved;
   const [notes, setNotes] = useState(lead?.notes || defaultNotes(projectName));
   // Picked before the lead starts; a lead's own once it has one.
   const [newLevel, setNewLevel] = useState<LeadLevel>(DEFAULT_LEVEL);
@@ -83,7 +87,6 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
   // Remove, or Restart of a running lead, waiting on a second click.
   const [confirming, setConfirming] = useState<"remove" | "restart" | null>(null);
   const [maxDraft, setMaxDraft] = useState<string | null>(null);
-  const agent = lead ? agents[lead.agentId] : undefined;
   useLeadActs();
   const started = lead ? startedTasks(projectId, app) : [];
   const level = lead ? levelOf(lead) : newLevel;
@@ -95,10 +98,10 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
   const done = useRef<HTMLButtonElement>(null);
   const levelRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // Picked on a running lead, but not restarted on yet.
-  const modelPending = state === "running" && model.trim() !== savedModel;
+  const runPending = state === "running" && !sameRun(run, saved);
   // A lead restarted or switched elsewhere while this is open: show what
   // it runs on now.
-  useEffect(() => setModel(lead?.model || DEFAULT_LEAD_MODEL), [lead?.agentId, lead?.model]);
+  useEffect(() => setPicked(null), [lead?.agentId, lead?.kind, lead?.model, lead?.effort]);
 
   useEffect(() => done.current?.focus(), []);
   // A confirm answered or put away: its buttons are gone, so focus goes to
@@ -137,6 +140,7 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
+  const runName = (r: LeadRun) => leadRunWords(r, modelsNow(r.kind, machine));
   const start = async () => {
     setConfirming(null);
     setBusy(true);
@@ -145,11 +149,11 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
       // with the lead.
       const had = !!cardFor(projectId);
       const base = cardFor(projectId) ?? draftCard(await readCardSources(folder).catch(() => ({ files: [], isGitRepo: false })));
-      await startProjectLead(projectId, { model, notes: notes.trim() || defaultNotes(projectName), base, level: newLevel, pet: newPet });
+      await startProjectLead(projectId, { ...run, notes: notes.trim() || defaultNotes(projectName), base, level: newLevel, pet: newPet });
       flash(
         state === "none"
           ? `Started ${projectName}'s lead as ${name}${had ? "" : ", and drafted the project's card from its files"}`
-          : `Restarted ${name}${model.trim() !== savedModel ? ` on ${model.trim()}` : ""}`,
+          : `Restarted ${name}${sameRun(run, saved) ? "" : ` on ${runName(run)}`}`,
       );
     } catch (e) {
       flash(`Couldn't start the lead: ${errText(e)}`);
@@ -157,12 +161,12 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
       setBusy(false);
     }
   };
-  const pickModel = (next: string) => {
-    setModel(next);
+  const pickRun = (next: LeadRun) => {
+    setPicked(next);
     // A running lead switches on Restart; a stopped one just remembers it.
-    if (!lead || state === "running" || !next.trim() || next.trim() === lead.model) return;
-    setLeadModel(projectId, lead, next)
-      .then(() => flash(`The lead will use ${next.trim()}`))
+    if (!lead || state === "running" || sameRun(next, saved)) return;
+    setLeadRun(projectId, lead, next)
+      .then(() => flash(`The lead will run on ${runName(next)}`))
       .catch((e) => flash(`Couldn't switch the lead's model: ${errText(e)}`));
   };
   const pickLevel = (next: LeadLevel) => {
@@ -192,7 +196,6 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
     levelRefs.current[next]?.focus();
   };
   const cost = agent?.session_id ? (costs.get(sessionKey(agent.kind, agent.session_id)) ?? 0) : 0;
-  const modelLabel = leadModelOptions(model).find((o) => o.value === model.trim())?.label ?? model.trim();
 
   return (
     <Scrim onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -318,7 +321,7 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
 
         <section className="lead-sec" aria-labelledby="lead-sec-run">
           <h3 id="lead-sec-run">Model and notes</h3>
-          <ModelPicker model={model} label="The lead's model" onPick={pickModel} />
+          <RunPicker run={run} settings={settings} machine={machine} label="What the lead runs on" onPick={pickRun} />
           <label className="card-cap lead-notes">
             notes
             <input
@@ -331,9 +334,9 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
               title={notes}
             />
           </label>
-          {modelPending ? (
+          {runPending ? (
             <span className="dialog-note lead-pending">
-              Restart to switch it to {modelLabel}. Until then it stays on {savedModel}.
+              Restart to switch it to {runName(run)}. Until then it stays on {runName(saved)}.
             </span>
           ) : state === "running" ? (
             <span className="dialog-note">Its notes file is set when it starts.</span>
@@ -370,16 +373,16 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
             <>
               <button
                 type="button"
-                className={state === "none" || modelPending ? "btn btn-primary" : "btn"}
+                className={state === "none" || runPending ? "btn btn-primary" : "btn"}
                 disabled={busy}
                 // A running lead's thread is archived on Restart, so it asks
                 // first; a model switch says so on the button already.
-                onClick={() => (state === "running" && !modelPending ? setConfirming("restart") : void start())}
+                onClick={() => (state === "running" && !runPending ? setConfirming("restart") : void start())}
                 title={state === "running" ? "Archive its thread and start a fresh one from its notes" : undefined}
               >
-                {busy ? "Starting…" : state === "none" ? "Start the lead" : modelPending ? `Restart on ${modelLabel}` : "Restart…"}
+                {busy ? "Starting…" : state === "none" ? "Start the lead" : runPending ? `Restart on ${runName(run)}` : "Restart…"}
               </button>
-              <button ref={done} type="button" className={state === "none" || modelPending ? "btn" : "btn btn-primary"} onClick={() => close()}>
+              <button ref={done} type="button" className={state === "none" || runPending ? "btn" : "btn btn-primary"} onClick={() => close()}>
                 {state === "none" ? "Cancel" : "Done"}
               </button>
             </>
