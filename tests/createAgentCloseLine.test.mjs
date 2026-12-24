@@ -18,6 +18,7 @@ const STUBS = {
   './queuegate': 'export const BOOTING_MS = 0;',
   './worktrees': none('adoptWorktreeOf', 'preflightTrust'),
   './lineage': none('recordStart'),
+  './limitMenu': none('beforeEnter', 'clearLimitMenu'),
   './care': 'export const withCareLine = (p) => p;',
   './threadCare': none('newThreadCareLine'),
 };

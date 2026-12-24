@@ -137,7 +137,8 @@ export function Reader({
   const { draft, setDraft } = d;
   // Its pastes, history, steering and permission prompts (useReply.ts).
   const reply = useReply({ agent, thread, entries, d, box, question, onPick, atPrompt, queue });
-  const waiting = agent.status === "needs_feedback";
+  // At a usage limit you can still write: the queue holds it until there's room.
+  const waiting = agent.status === "needs_feedback" && !(s.limited && !question);
   const dec = useDecisions(entries, thread, draft, setDraft, queue, prefs.preselectRecommended === true);
   const { latest, latestCard } = dec;
   // A command run outside any turn: the status won't say, so this does.

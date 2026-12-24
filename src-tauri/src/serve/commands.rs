@@ -467,6 +467,9 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "noCompact")?,
             arg(a, "noContinue")?,
         )),
+        "open_limit_menu" => {
+            res(crate::health::open_limit_menu(arg(a, "agent")?, arg(a, "look")?).await)
+        }
         // Keeping each project's main branch up to date (S87, sync/).
         "sync_project" => res(crate::sync::sync_project(arg(a, "repo")?, arg(a, "why")?).await),
         "sync_status" => ok(crate::sync::sync_status(arg(a, "repos")?)),
@@ -541,6 +544,10 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "metrics_alert_away" => res(super::metrics::alert_away(
             &crate::metrics::default_dir()?,
             a,
+        )),
+        "metrics_week" => res(super::metrics::week(
+            &crate::metrics::default_dir()?,
+            a.get("body").filter(|b| !b.is_null()),
         )),
         "metrics_summary" => res(super::metrics::summary(
             &crate::metrics::default_dir()?,

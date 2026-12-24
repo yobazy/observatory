@@ -2666,6 +2666,28 @@ Acceptance criteria:
 
 Status: in review
 
+## A thread stopped at a usage limit gets going again (S178)
+
+### S178: A message to a thread at its usage-limit menu is held, and goes once there's room
+Type: feature · Risk: high (it presses a key in a menu with rows that cost money) · Blocked by: none
+As a user, I want a Claude thread that stopped at my plan's usage limit to start again on a lead's nudge, a message of mine or by itself, so that a limit that resets overnight doesn't leave every thread sitting on a menu.
+
+Notes:
+- Claude Code draws a menu over its input box at a limit (2.1.358: stop and wait, wait here, usage credits, upgrade). No hook says the turn is over, so nebula keeps the thread at running.
+- Esc closes it, not Return on the marked row: both work, and if the screen changes at the last moment Esc can't buy or approve anything.
+- The thread's own machine reads the screen and presses the key (`health/limit_menu.rs`, `limit_open.rs`), so the app and the server can't both do it, and a thread on pc works the same.
+- Not done: a plan is read at most every 5 minutes, so an early reset is taken up a few minutes late.
+
+Acceptance criteria:
+- Given the menu as recorded (whole, wrapped by a narrow terminal, two or three rows, full screen), then it's known; given another row marked, other rows or order, or only part of it, then nothing is pressed and the thread needs you; given a permission prompt that reads like it, then nothing is pressed (unit tests on recorded screens; the prompt with the real CLI too).
+- Given a full plan, then nothing is typed or pressed, the message is held saying till when, and a lead whose NUDGE it was hears it was held and why, not that it went (unit tests, sandbox).
+- Given room again, sooner than the thread said or not, then the menu is closed, the input box is seen empty, and the message goes once, with the app and the server both running (unit tests; sandbox with the real CLI).
+- Given nobody writes to it, then it continues by itself then, once (unit tests, sandbox).
+- Given the menu comes up under a message being typed, then Enter isn't pressed (unit tests).
+- Given such a thread, then it's listed as Needs you, and no card offers the menu's rows as buttons (unit tests, sandbox).
+
+Status: in review
+
 ## The learning loop (S179 to S182)
 
 Asked 2026-12-24: "the meta-learning aspect and meta-improvement aspect nailed". The metrics held 7,800 events after twelve days, 785 of them desktop errors, and nothing acted on them. Four slices, each useful alone: what became of each task, one alert when errors jump, a weekly review with at most three suggestions, and a check of whether a picked one helped. They extend Metrics; there's no second dashboard. Nothing said in a conversation goes into metrics, the repo, a pull request or an issue: the repo is public.
@@ -2726,7 +2748,7 @@ Acceptance criteria:
 - Given an answer with more than three suggestions, a number not on the list, or evidence that isn't in the week, then those are dropped (unit tests).
 - Given an instruction change, then the file changes only after the diff is approved, and not if the file changed since (unit test).
 
-Status: todo
+Status: in review
 
 ### S182: A week later, it says whether a fix helped
 Type: feature · Risk: low · Blocked by: S181

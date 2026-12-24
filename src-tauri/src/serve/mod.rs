@@ -228,6 +228,8 @@ async fn serve(opts: Options) -> Result<(), String> {
     tokio::spawn(crate::outcomes::watch::run(
         crate::health::lease::Role::Serve,
     ));
+    // The week read once a week, when it's turned on (S181, week/).
+    tokio::spawn(crate::week::watch::run(crate::health::lease::Role::Serve));
     // Its project leads' instructions carried out, with the laptop closed too
     // (S165, lead_hand/).
     tokio::spawn(crate::lead_hand::run());
