@@ -92,6 +92,13 @@ export function askFit(text: string, chars: number): string {
   return both && unmarked(both).length <= chars ? both : q;
 }
 
+/** Past this an option is a sentence, not a word or two. */
+const ROW_CHARS = 18;
+
+/** Whether a question's options take a row each, the card's width, rather
+ *  than sit side by side as chips: once one is long enough to be read. */
+export const asRows = (texts: readonly ChipText[]) => texts.some((t) => t.short.length > ROW_CHARS);
+
 /** About how many characters a question's `lines` hold at `width` points
  *  of text at `scale` (Dynamic Type): its semibold body runs near half an
  *  em a character. */
@@ -202,7 +209,7 @@ const spoken = (line: string) => line.replace(/ · /g, ", ");
 
 /** A card's one main button, saying what it sends (Decisions round 2):
  *  your picks ("Send 1 A · 2 B"), else the reply's when they answer it all
- *  ("Send ★ 1 A · 2 C", held with Undo), else "Fill ★ 2 of 3" when they
+ *  ("Send ★ 1 A · 2 C", held with Undo), else "Use its 2 picks" when they
  *  answer some, else Send for a note alone; null when there's nothing. */
 export function mainOf(
   card: Card,
@@ -218,6 +225,6 @@ export function mainOf(
   if (rec.complete) return { kind: "hold", label: `Send ★ ${recLine}${plus}`, a11y: `Send its picks: ${spoken(recLine)}${withNote}`, picks: rec.picks };
   const n = Object.keys(rec.picks).length;
   const of = card.asks.filter((a) => !a.superseded).length;
-  if (n) return { kind: "fill", label: `Fill ★ ${n} of ${of}`, a11y: `Fill in its picks for ${n} of ${of} decisions: ${spoken(recLine)}`, picks: rec.picks };
+  if (n) return { kind: "fill", label: n === 1 ? "Use its ★ pick" : `Use its ${n} ★ picks`, a11y: `Pick its choices for ${n} of ${of} decisions, without sending: ${spoken(recLine)}`, picks: rec.picks };
   return note ? { kind: "send", label: "Send", a11y: "Send your note", picks } : null;
 }
