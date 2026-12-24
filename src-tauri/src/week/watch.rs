@@ -4,7 +4,7 @@
 
 use super::gather::{self, Moment, Said, Week};
 use super::store::{self, End, Kept, Read, Review, Settings};
-use super::{answer, instruct, moments, Noted, Place, WEEK};
+use super::{answer, check, instruct, moments, Noted, Place, WEEK};
 use crate::convo_search::Typed;
 use crate::health::lease::{self, Lease, Role};
 use crate::metrics;
@@ -150,9 +150,10 @@ pub(super) fn review(
         true => instruct::files(&picked, home),
         false => Vec::new(),
     };
+    let again = |s: &store::Suggestion, then| check::worse_since(&at.metrics, s, then, now);
     let own = read.messages + read.moments > 0 || !files.is_empty();
     let got = ask(answer::prompt(&items, &files, kept))
-        .and_then(|reply| answer::read(&reply, &items, &files, &noted, kept, now));
+        .and_then(|reply| answer::read(&reply, &items, &files, &noted, kept, &again, now));
     match got {
         Ok((mut suggestions, say)) => Review {
             suggestions: {
@@ -177,7 +178,7 @@ fn once(at: &Place, began: i64) -> Result<(), String> {
         }
     }
     let kept = store::read(&at.dir)?;
-    if !due(&kept, Local::now()) {
+    if !kept.settings.on {
         return Ok(());
     }
     // Its numbers are kept here, or on the machine they're sent to: that one
@@ -186,6 +187,10 @@ fn once(at: &Place, began: i64) -> Result<(), String> {
         if kept.asked {
             store::change(&at.dir, |k| k.asked = false)?;
         }
+        return Ok(());
+    }
+    check::run(at, &kept, now)?;
+    if !due(&kept, Local::now()) {
         return Ok(());
     }
     let known = outcomes::projects();
