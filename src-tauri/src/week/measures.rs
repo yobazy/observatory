@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Cases each side needs before a change can be told.
-const ENOUGH: usize = 8;
+const ENOUGH: usize = 6;
 /// The same for one counted per day: a week has seven.
 const ENOUGH_DAYS: usize = 5;
 /// How sure (a one-sided 5% test), and how big, a change has to be.

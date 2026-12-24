@@ -332,7 +332,7 @@ fn the_page_keeps_what_you_set_and_choose() {
 
 #[test]
 fn a_change_within_the_noise_isnt_one() {
-    let few = [1.0; 7];
+    let few = [1.0; 5];
     let day = |v: &[f64]| v.repeat(4);
     let is = |b: &[f64], a: &[f64]| moved(Unit::Time, b, a);
     assert_eq!(is(&few, &day(&[9.0, 8.0])), Moved::TooFew);

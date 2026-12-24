@@ -27,7 +27,8 @@ Rules
 - At most 3 suggestions, the one that saves the most first. Fewer is better. If nothing is clearly worth fixing, answer with none: a made-up problem costs more than a missed one.
 - A suggestion is a cause you can point at and one specific change, not advice to be careful or to look into something. It can be a change to the app, to how work is set up or handed over, or to the instructions agents get.
 - "evidence" is the ids it rests on. At least one must be an s, e, mo or me line; n and u lines are only as usual.
-- "number" is the one number it should move, by the name in the brackets of an n line, and "agent" whose tasks it's of, or null for all.
+- Two things that got worse in the same week aren't cause and effect. Say one causes the other only when a line shows it; else treat them apart, and say what you don't know.
+- "number" is the one number the change itself acts on (for an error in the app, the errors), by the name in the brackets of an n line, and "agent" whose tasks it's of, or null for all.
 - Don't suggest again what was turned down or is already picked, in other words either, unless this week shows something new about it.
 - To change an instruction file, give "change": the file's id, "old", a passage copied exactly from it that occurs once ("" to add at its end), and "new" to put in its place. Only when the evidence shows agents doing what better instructions would prevent. Else null.
 - Write plainly, for the person: no jargon, no ids or bracketed names in the words. Don't quote what they wrote; say what it shows.
