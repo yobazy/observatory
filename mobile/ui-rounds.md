@@ -161,3 +161,45 @@ A conversation, Tasks, Decisions and Settings draw their list again only when a 
 Not better: going back, and Projects while a machine is busy since round 2.
 
 [Dark](ui-rounds/smooth-3-dark.webp) · [Light](ui-rounds/smooth-3-light.webp) · [Sending on iOS, frame by frame](ui-rounds/smooth-3-send.webp)
+
+|Area|Round 1|Round 2|Round 3|
+|---|---|---|---|
+|Smoothness|8|7.5|7|
+|Visual hierarchy|7.5|8|7|
+|Typography|8|8.5|7.5|
+|Colour and contrast|7.5|7.5|8|
+|Consistency|7|8|7|
+|Touch and gestures|7|8|7|
+|States|6.5|7.5|7|
+|Transitions|6.5|6|6.5|
+|Micro-interactions|8|8|7|
+|Native polish|7|7.5|7|
+
+## Where it stopped
+
+No area reached 9. Transitions, consistency, touch and native polish ended round 3 where round 1 had them, so the rounds stopped there. Each was scored by a fresh reviewer who saw no earlier scores, and they differ by about a point: smoothness went down while the dropped frames more than halved.
+
+Round 3's bugs are fixed, but nobody has scored the result: a row or the status words could sit one frame out of place as they began to move, the reply box shrank twice after a send, a sheet dragged shut under Reduce Motion jumped back, and Usage, the assistant's setting and a slow conversation waited without a word. Then main came in, with #570 and #571.
+
+|Flow|Main, before|Round 3|Now, with main|
+|---|---|---|---|
+|Sending, and its reply|84, 85 (560 ms)|22, 21 (119 ms)|17, 18 (90 ms)|
+|Opening a running thread|43, 43 (337 ms)|13, 14 (224 ms)|15, 15 (250 ms)|
+|Opening a finished thread|27, 28 (276 ms)|–|9, 10 (174 ms)|
+|To Tasks|31, 32 (260 ms)|8, 8 (121 ms)|9, 8 (124 ms)|
+|To Decisions|15, 15 (152 ms)|7, 7 (114 ms)|7, 7 (134 ms)|
+|To Settings|12, 10 (202 ms)|6, 6 (98 ms)|5, 5 (77 ms)|
+|Projects, another machine busy|91, 93 (292 ms)|31, 30 (49 ms)|23, 24 (50 ms)|
+|Projects, its own threads busy|88, 96 (203 ms)|35, 25 (48 ms)|22, 33 (44 ms)|
+|Thread open, another machine busy|252, 256 (4,289 ms)|1, 3 (26 ms)|6, 4 (30 ms)|
+|Going back|7, 7 (128 ms)|8, 8 (150 ms)|9, 9 (170 ms)|
+
+What stands between this and a 9:
+
+- Opening a thread, and going back, still has one long frame (130 to 250 ms). What's left is the navigator's own work, which needs a native change.
+- It has only run on a simulator. Frame rate, haptics, swipes, VoiceOver and large text need an iPhone.
+- The same work is counted three ways (decisions, needs you, ready), each meaning something different.
+
+One reviewer saw a thread go blank for a moment before Back, once in two tries. It didn't happen again in 11 recordings, so it's unexplained.
+
+[Dark](ui-rounds/smooth-4-dark.webp) · [Light](ui-rounds/smooth-4-light.webp) · [Sending on iOS, frame by frame](ui-rounds/smooth-4-send.webp)
