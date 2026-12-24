@@ -115,7 +115,7 @@ pub fn page(at: &Place, now: i64) -> Result<Value, String> {
         "lines": lines(&noted, now),
         "settings": kept.settings,
         "projects": crate::outcomes::watch::projects(),
-        "running": kept.running(now),
+        "running": kept.settings.on && (kept.asked || kept.running(now)),
         "reviews": kept.reviews.iter().rev().collect::<Vec<_>>(),
     }))
 }
@@ -130,7 +130,13 @@ pub fn act(at: &Place, body: &Value, now: i64) -> Result<Value, String> {
                 .map_err(|e| format!("Those aren't its settings: {e}"))?;
             store::change(&at.dir, |k| k.settings = settings)?;
         }
-        "run" => store::change(&at.dir, |k| k.asked = true)?,
+        "run" => store::change(&at.dir, |k| match k.settings.on {
+            true => {
+                k.asked = true;
+                Ok(())
+            }
+            false => Err("Turn the weekly review on first."),
+        })??,
         "seen" => store::change(&at.dir, |k| {
             k.reviews.iter_mut().for_each(|r| r.seen = true);
         })?,

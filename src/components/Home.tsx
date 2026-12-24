@@ -36,6 +36,7 @@ import type { MenuItem } from "./Menu";
 import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
 import { SideThreadRow } from "./SideThreadRow";
 import { StartModel } from "./StartModel";
+import { WeekNote } from "./WeekView";
 import "./home.css";
 
 /** Rows under the box: what needs you, and the threads you had open last. */
@@ -337,6 +338,7 @@ export function Home<C>({
           )}
           <Sent onUndo={(id) => (undoHome(id), box.current?.focus())} />
           <ErrorAlerts onFix={onMore} />
+          <WeekNote />
           <Below />
         </div>
       </div>
