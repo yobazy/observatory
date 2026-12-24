@@ -14,6 +14,7 @@ import { answersIn, DECLINE, GOES_ON, leadingAnswers, OPENER, SPOKEN, TAKES_BACK
 import { textCache } from "./textCache.ts";
 import { OPTION, boldWhole, detailUnder, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
 import { imagesIn } from "./replyImages.ts";
+import { FORM_FENCE, shotsIn, withFormsApart, withoutShots } from "./replyBlocks.ts";
 
 export type { Option } from "./askOptions.ts";
 export { readVerdict } from "./verdictLine.ts";
@@ -283,6 +284,9 @@ function parseCard(text: string): Card {
   // A command fenced under a question keeps its lines, so it shows as a
   // block to run or copy rather than run into the question's text.
   let fence: string | null = null;
+  // One with no question over it, or a block of its own (replyBlocks.ts),
+  // is the section's: nothing in it is read as a decision.
+  let apart = false;
   // A numbered list a "Before you sign:" line or a bold heading leads into
   // is that list, not decisions; it stays where it was written, unless an
   // item in it turns out to offer a choice or asks a question.
@@ -295,6 +299,12 @@ function parseCard(text: string): Card {
       continue;
     }
     const fenceLine = /^(\s*)(```|~~~)/.exec(line);
+    if (apart || (fenceLine && fence === null && (!open || /^(?:`{3,}|~{3,})\s*obs-/i.test(line)))) {
+      open = null;
+      note.push(line);
+      if (fenceLine) apart = !apart;
+      continue;
+    }
     if (open && (fence !== null || fenceLine)) {
       const indent = fence ?? fenceLine![1];
       open.text += `\n${line.startsWith(indent) ? line.slice(indent.length) : line.trimStart()}`;
@@ -355,14 +365,17 @@ function parseCard(text: string): Card {
   }
 
   const details = sections.details.join("\n").trim();
-  const images = imagesIn(text);
+  // A block's pictures are named by it, spaces and all.
+  const images = [...new Set([...imagesIn(withoutShots(text)), ...shotsIn(text)])];
+  // A form asks you something wherever it's written, so it's under Needs you.
+  const { rest, forms } = withFormsApart(paras.join("\n\n").trim());
   const videos = [...new Set([...text.matchAll(VIDEO)].map((m) => m[1] ?? m[2]))];
   return {
     headline,
     chips,
-    body: paras.join("\n\n").trim(),
+    body: rest,
     asks,
-    asksNote: note.join("\n").trim(),
+    asksNote: [note.join("\n").trim(), ...forms].filter(Boolean).join("\n\n"),
     details: details || null,
     images,
     videos,
@@ -371,7 +384,7 @@ function parseCard(text: string): Card {
 }
 
 /** Whether there's more to it than prose. */
-export const isCard = (c: Card) => !!(c.headline || c.chips.length || c.asks.length || c.details || c.verdict);
+export const isCard = (c: Card) => !!(c.headline || c.chips.length || c.asks.length || c.details || c.verdict || FORM_FENCE.test(c.asksNote));
 
 /** What tapping answers sends: "1 A, 2 B", then anything typed after it. */
 export function answerText(picks: Record<number, string>, typed: string): string {

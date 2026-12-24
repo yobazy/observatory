@@ -2,6 +2,7 @@
 // and a box to answer in, or a choice a thread stopped on in its terminal.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flash, useAppState } from "../nebula/store";
+import { withParagraph } from "../nebula/drafts";
 import { enqueue } from "../nebula/queue";
 import { keepPutAway, type Waiting } from "../nebula/decisions";
 import { answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
@@ -223,8 +224,8 @@ export function InboxItem({
       <ItemHead agent={agent} project={project} branch={branch} keys={keys} />
       {keys.held && <HeldNote agent={agent} />}
       {asked && <Asked text={asked} />}
-      <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
-        <CardReply card={plain} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
+      <Where.Provider value={{ from: agent.id, thread: `${agent.id}:${agent.session_id}`, root, prUrl: null, turnEndedAt: null }}>
+        <CardReply home={{ id: `${agent.id}:${agent.session_id}:${waiting.n}`, said: null, put: (text) => setDraft(withParagraph(draft, text)) }} card={plain} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
       </Where.Provider>
       {earlier.length > 0 && (
         <EarlierDecisions

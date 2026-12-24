@@ -106,8 +106,9 @@ export function useSend(o: {
     const a = nextUp.agent;
     setState((st) => ({ selectedProject: st.worktrees[a.worktree_id]?.project_id ?? st.selectedProject, selectedSession: { Agent: a.id } }));
   };
-  const send = async (thenNext = false, how?: SendHow) => {
-    const text = o.outgoing;
+  // `block`: what a block in the reply says (a form's answers), after the rest.
+  const send = async (thenNext = false, how?: SendHow, block = "") => {
+    const text = [o.outgoing, block].filter(Boolean).join("\n\n");
     if (sending.current) return text ? flash(`Your last message to ${agent.name} is still going. Press ↵ again once it has.`) : undefined;
     const { stale, latest } = dec;
     // A decision changed after you tapped it: its answer doesn't go, and

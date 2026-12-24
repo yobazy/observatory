@@ -1,0 +1,202 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { alike, answersAsk, partsOf, readBlock, withoutFences } from '../src/nebula/replyBlocks.ts';
+import { formSaid, formText, ticksSaid, ticksText } from '../src/nebula/blockForm.ts';
+import { barAt, ticksOf } from '../src/nebula/blockChart.ts';
+import { withParagraph } from '../src/nebula/drafts.ts';
+import { answersTo, asksYou, isCard, readCard } from '../src/nebula/replycard.ts';
+
+const F = '```';
+const fence = (name, body) => `${F}obs-${name}\n${body}\n${F}`;
+const block = (name, body, how = '') => readBlock(name, body.split('\n'), how);
+
+const COMPARE = `2. Where should the log live?
+A SQLite ★
+  Setup: none
+  Cost: free
+  Address: http://localhost:5432
+B Postgres
+  Setup: a server
+  Cost: free`;
+
+test('a comparison is read as options, a value a trait, and the decision it is about', () => {
+  const c = block('compare', COMPARE);
+  assert.equal(c.title, 'Where should the log live?');
+  assert.equal(c.ask, 2);
+  assert.deepEqual(c.traits, ['Setup', 'Cost', 'Address']);
+  assert.deepEqual(c.options, [
+    { letter: 'A', name: 'SQLite', pick: true, values: ['none', 'free', 'http://localhost:5432'] },
+    { letter: 'B', name: 'Postgres', pick: false, values: ['a server', 'free', ''] },
+  ]);
+  assert.deepEqual(alike(c), [false, true, false]);
+});
+
+test('options without letters keep their names whole', () => {
+  const c = block('compare', 'A new app\n  Cost: 5\nThe old one\n  Cost: 0');
+  assert.deepEqual(c.options.map((o) => [o.letter, o.name]), [[null, 'A new app'], [null, 'The old one']]);
+  assert.equal(c.title, '');
+});
+
+test('a comparison that is not one is refused', () => {
+  assert.equal(block('compare', 'A One\n  Cost: 5'), null);
+  assert.equal(block('compare', 'A One\n  Cost: 5\nB Two\n  just words'), null);
+  assert.equal(block('compare', 'A One\n  Cost: 5\n  Cost: 6\nB Two\n  Cost: 1'), null);
+  assert.equal(block('compare', 'One ★\n  Cost: 5\nTwo ★\n  Cost: 1'), null);
+});
+
+test('a column answers a decision only when both mean the same thing by its letter', () => {
+  const c = block('compare', COMPARE);
+  const ask = (a, b, more = {}) => ({ n: 2, options: [{ letter: 'A', label: a }, { letter: 'B', label: b }], ...more });
+  assert.equal(answersAsk(c, ask('**SQLite**', 'Postgres on pc')), true);
+  assert.equal(answersAsk(c, ask('Postgres', 'SQLite')), false);
+  assert.equal(answersAsk(c, { ...ask('SQLite', 'Postgres'), n: 1 }), false);
+  assert.equal(answersAsk(c, ask('SQLite', 'Postgres', { superseded: true })), false);
+  assert.equal(answersAsk(c, ask('SQL', 'Postgres')), false);
+  assert.equal(answersAsk(c, undefined), false);
+});
+
+test('a checklist has done, open and skipped items', () => {
+  const l = block('checklist', 'Before release\n[x] Tests pass\n- [ ] Try it on the phone\n    with the sound on\n[-] New icon');
+  assert.equal(l.title, 'Before release');
+  assert.deepEqual(l.items, [
+    { state: 'done', text: 'Tests pass' },
+    { state: 'open', text: 'Try it on the phone with the sound on' },
+    { state: 'skipped', text: 'New icon' },
+  ]);
+  assert.equal(block('checklist', 'Title\n[ ] One\nstray'), null);
+  assert.equal(block('checklist', '[ ] One\n[x] One'), null);
+});
+
+test('a chart reads its numbers, unit and series', () => {
+  const c = block('chart', 'Cost by day\nSeries: before, after\nMon 10:30: $1,204.50, $3\nTue: -$2, –');
+  assert.equal(c.as, 'bar');
+  assert.deepEqual(c.series, ['before', 'after']);
+  assert.deepEqual(c.points, [
+    { label: 'Mon 10:30', values: [1204.5, 3], said: ['$1,204.50', '$3'] },
+    { label: 'Tue', values: [-2, null], said: ['−$2', '–'] },
+  ]);
+  assert.equal(block('chart', 'a: 1 ms\nb: 2 ms', 'line').as, 'line');
+});
+
+test('a chart with mixed units, missing numbers or an unknown kind is refused', () => {
+  assert.equal(block('chart', 'a: 10 ms\nb: 2 s'), null);
+  assert.equal(block('chart', 'a: 10, 20\nb: 2, 3'), null);
+  assert.equal(block('chart', 'Series: x, y\na: 10, 20\nb: 2'), null);
+  assert.equal(block('chart', 'a: ten'), null);
+  assert.equal(block('chart', 'a: –'), null);
+  assert.equal(block('chart', 'a: 1\nb: 2', 'pie'), null);
+  assert.equal(block('chart', 'a: 1', 'line'), null);
+});
+
+test('bars share one zero, and a line gets round numbers up its side', () => {
+  const c = block('chart', 'a: 30\nb: -10');
+  assert.deepEqual(barAt(c, 30), { from: 0.25, size: 0.75, zero: 0.25 });
+  assert.deepEqual(barAt(c, -10), { from: 0, size: 0.25, zero: 0.25 });
+  assert.deepEqual(ticksOf(block('chart', 'a: 12\nb: 47', 'line')), { at: [0, 20, 40, 60], decimals: 0 });
+  assert.deepEqual(ticksOf(block('chart', 'a: 0.98\nb: 0.99', 'line')).at, [0.98, 0.9825, 0.985, 0.9875, 0.99]);
+  assert.deepEqual(ticksOf(block('chart', 'a: 0\nb: 0', 'line')).at.length > 1, true);
+  assert.deepEqual(barAt(block('chart', 'a: 0'), 0), { from: 0, size: 0, zero: 0 });
+});
+
+test('pictures are files, never addresses', () => {
+  assert.deepEqual(block('shots', 'The list\nBefore: /tmp/my shots/a.png\nAfter: `~/b.jpg`\nshots/c.webp').shots, [
+    { caption: 'Before', path: '/tmp/my shots/a.png' },
+    { caption: 'After', path: '~/b.jpg' },
+    { caption: '', path: 'shots/c.webp' },
+  ]);
+  for (const bad of ['Look: https://example.com/a.png', '//example.com/a.png', 'Look: file:///a.png', 'Look: /etc/passwd', 'A title'])
+    assert.equal(block('shots', bad), null, bad);
+});
+
+const FORM = 'Invoice details\nDue in: [30] days\nCurrency: (USD) | EUR | GBP\nInclude VAT: yes | no\nNote: [ ]';
+
+test('a form has boxes and choices, with what each starts at', () => {
+  const f = block('form', FORM);
+  assert.equal(f.title, 'Invoice details');
+  assert.deepEqual(f.fields, [
+    { label: 'Due in', kind: 'text', start: '30', unit: 'days' },
+    { label: 'Currency', kind: 'choice', start: 'USD', options: ['USD', 'EUR', 'GBP'] },
+    { label: 'Include VAT', kind: 'choice', start: '', options: ['yes', 'no'] },
+    { label: 'Note', kind: 'text', start: '', unit: '' },
+  ]);
+  assert.equal(block('form', 'Title only'), null);
+  assert.equal(block('form', 'T\nName: Bob'), null);
+  assert.equal(block('form', 'T\nName: [a]\nName: [b]'), null);
+});
+
+test('a form is answered in a message that reads back as the same answers', () => {
+  const f = block('form', FORM);
+  const values = { 'Due in': '14', 'Include VAT': 'no' };
+  const text = formText(f, values);
+  assert.equal(text, 'My answers to “Invoice details”:\n- Due in: 14 days\n- Currency: USD\n- Include VAT: no\n- Note: (left blank)');
+  assert.deepEqual(formSaid(f, `1 A\n\n${text}\n\nThanks`), { 'Due in': '14', Currency: 'USD', 'Include VAT': 'no', Note: '' });
+  assert.equal(formSaid(f, 'go ahead'), null);
+  assert.equal(formSaid(f, null), null);
+});
+
+test('what you typed stays on its line, so it cannot pass for another answer', () => {
+  const f = block('form', 'Name: [ ]\nAge: [ ]');
+  assert.equal(formText(f, { Name: 'Bo\n- Age: 9' }), 'My answers:\n- Name: Bo - Age: 9\n- Age: (left blank)');
+});
+
+test("a form's answers are not taken for a decision's", () => {
+  const { asks } = readCard('**Ship it?**\n\n**Needs you**\n1. Merge it?  A Yes · B No');
+  const said = formText(block('form', FORM), { 'Include VAT': 'yes' });
+  assert.deepEqual(answersTo(asks, said, 'own'), {});
+  assert.deepEqual(answersTo(asks, said), {});
+  assert.deepEqual(answersTo(asks, `1 B\n\n${said}`), { 1: 'B' });
+});
+
+test('ticks go as a list that reads back', () => {
+  const text = ticksText('Before release', ['Try it', 'Sign in']);
+  assert.equal(text, 'I\'ve done these from “Before release”:\n- Try it\n- Sign in');
+  assert.deepEqual(ticksSaid('Before release', ['Sign in', 'Other', 'Try it'], text), ['Sign in', 'Try it']);
+  assert.deepEqual(ticksSaid('Another', ['Sign in'], text), []);
+});
+
+test('a reply is prose and blocks in order; one unknown, broken or left open stays text', () => {
+  const parts = partsOf(`Hi.\n\n${fence('checklist', '[x] One')}\n\nThen this.`);
+  assert.deepEqual(parts.map((p) => ('md' in p ? p.md : p.block.kind)), ['Hi.', 'checklist', 'Then this.']);
+  assert.deepEqual(partsOf(fence('hologram', 'Some text')), [{ md: `${F}\nSome text\n${F}` }]);
+  assert.deepEqual(partsOf(fence('chart', 'a: ten')), [{ md: `${F}\na: ten\n${F}` }]);
+  const open = `Before\n\n${F}obs-checklist\n[x] One`;
+  assert.deepEqual(partsOf(open), [{ md: open }]);
+});
+
+test('a block shown inside another fence is an example, not a block', () => {
+  const text = `~~~~md\n${fence('checklist', '[x] One')}\n~~~~`;
+  assert.deepEqual(partsOf(text), [{ md: text }]);
+});
+
+test('a form is under Needs you wherever it is written, and its lines are not decisions', () => {
+  const loose = readCard(`Tell me these.\n\n${fence('form', FORM)}\n\nThen I'll go on.`);
+  assert.equal(isCard(loose), true);
+  assert.equal(asksYou(loose), true);
+  assert.equal(loose.body, "Tell me these.\n\nThen I'll go on.");
+  assert.deepEqual(partsOf(loose.asksNote).map((p) => p.block?.kind), ['form']);
+
+  const under = readCard(`**Two things**\n\n**Needs you**\n1. Ship it?  A Yes · B No\n\n${fence('form', '2. Which name?\nName: [ ]')}`);
+  assert.deepEqual(under.asks.map((a) => [a.n, a.text]), [[1, 'Ship it?']]);
+  assert.deepEqual(partsOf(under.asksNote).map((p) => p.block?.title), ['2. Which name?']);
+  // One that can't be read is text, and asks nothing.
+  assert.equal(isCard(readCard(fence('form', 'nothing here'))), false);
+});
+
+test('a command fenced under a decision stays with it', () => {
+  const c = readCard(`**X**\n\n**Needs you**\n1. Run this:\n   ${F}sh\n   2. ls\n   ${F}`);
+  assert.deepEqual(c.asks.map((a) => a.text), [`Run this:\n${F}sh\n2. ls\n${F}`]);
+});
+
+test("a block's pictures are the reply's, with spaces in their names", () => {
+  const c = readCard(`**Done**\n\nSee \`/tmp/x.png\`.\n\n${fence('shots', 'Before: /tmp/my a.png')}`);
+  assert.deepEqual(c.images, ['/tmp/x.png', '/tmp/my a.png']);
+});
+
+test('a one-line summary has no fences', () => {
+  assert.equal(withoutFences(fence('form', 'Invoice\nName: [ ]')).split('\n')[0], 'Invoice');
+});
+
+test('answers put in the reply box again take the place of the ones before', () => {
+  assert.equal(withParagraph('', 'My answers:\n- A: 1'), 'My answers:\n- A: 1');
+  assert.equal(withParagraph('Hi\n\nMy answers:\n- A: 1\n\nBye', 'My answers:\n- A: 2'), 'Hi\n\nMy answers:\n- A: 2\n\nBye');
+});

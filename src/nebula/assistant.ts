@@ -7,6 +7,7 @@
 // rows for those tasks finishing or needing you, and each machine's
 // projects and threads by state for its context file. Pure, so its tests
 // run under Node.
+import { withoutFences } from "./replyBlocks.ts";
 import type { Agent, Project, Worktree } from "./types";
 import type { ChatItem, ChatTask } from "./projectChat";
 import { startedState } from "./leadActions.ts";
@@ -253,7 +254,7 @@ const ASKS_MAX = 300;
 export function askedOf(w: Pick<Waiting, "card" | "prompt">): string {
   if (w.prompt || !w.card) return "";
   const asks = w.card.asks.filter((a) => !a.superseded).map((a) => [a.text, a.options.map((o) => `${o.letter} ${o.label}`).join(" · ")].filter(Boolean).join(" "));
-  const line = (asks.length ? asks.join("; ") : w.card.asksNote).replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
+  const line = (asks.length ? asks.join("; ") : withoutFences(w.card.asksNote)).replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
   return line.length > ASKS_MAX ? `${line.slice(0, ASKS_MAX - 1)}…` : line;
 }
 

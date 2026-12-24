@@ -17,7 +17,7 @@ import { Stamp, TimeDivider, WorkedFor } from "../ReaderTime";
 import { Seen as SeenNote } from "../ReaderArrival";
 import { Compacted } from "../HealthParts";
 import { Pictures } from "./Media";
-import { Md } from "./Md";
+import { Md, Where } from "./Md";
 import { SentBody } from "./SentBody";
 import { Reply, Revealed, type CheckInView, type Ship } from "./Cards";
 import { Steps, Thought } from "./Steps";
@@ -32,6 +32,8 @@ import type { Answered } from "../../nebula/approvals";
  *  render (useActions), so passing it doesn't redraw a row. */
 export interface RowActions {
   pick: (n: number, letter: string) => void;
+  /** Sends what a block of the latest reply says, with the picks. */
+  say: (text: string) => void;
   /** Sends the picks on the latest reply: its Confirm. */
   confirm: () => void;
   close: () => void;
@@ -47,6 +49,7 @@ export interface RowActions {
 const nothing = () => {};
 export const Actions = createContext<RowActions>({
   pick: nothing,
+  say: nothing,
   confirm: nothing,
   close: nothing,
   toggleCheckIn: nothing,
@@ -104,6 +107,8 @@ export interface RowProps {
   /** Its turn's work, folded behind "Worked for …" once over. */
   worked?: { line: string; open: boolean } | null;
   // A reply.
+  /** Your message after it, which may answer its blocks. */
+  said?: string | null;
   latest?: boolean;
   live?: boolean;
   sent?: boolean;
@@ -233,10 +238,12 @@ function YouRow({ entry: e, agentId, fresh, bubbles, glide, seen, seenSince, wor
 function ReplyRow(p: RowProps) {
   const act = useContext(Actions);
   const e = p.entry;
+  const { thread } = useContext(Where);
   return (
     <>
       <Revealed data-n={e.n} on={p.fresh} whole={p.bubbles} className={`rd-reply${p.pointed ? " is-pointed" : ""}${p.fresh ? " is-new" : ""}`}>
         <Reply
+          home={{ id: `${thread ?? p.agentId}:${e.n}`, said: p.said ?? null, send: act.say }}
           ship={p.ship}
           text={e.text}
           from={p.agentId}

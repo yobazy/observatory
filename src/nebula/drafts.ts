@@ -149,6 +149,21 @@ export function addToDraft(agentId: string, text: string) {
   listeners.forEach((l) => l(agentId));
 }
 
+/** Add `text` to `agentId`'s draft as a paragraph of its own. */
+export function addParagraph(agentId: string, text: string) {
+  keepDraft(agentId, withParagraph(draftFor(agentId), text));
+  listeners.forEach((l) => l(agentId));
+}
+/** `draft` with `text` at its end, or in the place of the paragraph that
+ *  opens the same way: a form's answers put in again after a change. */
+export function withParagraph(draft: string, text: string): string {
+  if (!draft.trim()) return text;
+  const paras = draft.trimEnd().split(/\n{2,}/);
+  const at = paras.findIndex((p) => p.split("\n")[0] === text.split("\n")[0]);
+  if (at < 0) return [...paras, text].join("\n\n");
+  return paras.map((p, i) => (i === at ? text : p)).join("\n\n");
+}
+
 /** Put files in `agentId`'s draft from outside the box (a drop, the Files
  *  list, a phone's photo): pictures and videos attached, the rest as paths
  *  in its words. One your words name already is left as it is. */
