@@ -4,7 +4,7 @@
 // (components/TabBar.tsx). Each tab is kept once drawn; the ones not seen yet
 // are drawn one at a time once the app has settled, so the first visit to one
 // never opens on a blank page. Each draws its own header.
-import { useEffect, useState, type ReactElement } from "react";
+import { startTransition, useEffect, useState, type ReactElement } from "react";
 import { useIsFocused } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useReduceMotion } from "@/lib/motion";
@@ -15,9 +15,9 @@ import { usePipelinesFeed } from "@/nebula/pipelines";
 import { GateContext, makeGate } from "@/nebula/asleep";
 import { C } from "@/theme";
 
-/** Time for the first tab to be read and drawn, then between the others. */
+/** Drawn as a transition, so a touch or an event goes ahead of it. Time for the first tab to be read and drawn, then between the others. */
 const SETTLE_MS = 1_500;
-const NEXT_MS = 400;
+const NEXT_MS = 600;
 const TABS = [
   { name: "index", title: "Home" },
   { name: "chat", title: "Chat" },
@@ -42,7 +42,7 @@ export default function TabsLayout() {
   const [ready, setReady] = useState(0);
   useEffect(() => {
     if (ready >= TABS.length) return;
-    const t = setTimeout(() => setReady(ready + 1), ready ? NEXT_MS : SETTLE_MS);
+    const t = setTimeout(() => startTransition(() => setReady(ready + 1)), ready ? NEXT_MS : SETTLE_MS);
     return () => clearTimeout(t);
   }, [ready]);
   // Each machine's failing pipelines (S148), for Tasks and Next.
