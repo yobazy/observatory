@@ -1,6 +1,7 @@
 // Where a thread stands, as one mark: the Tasks rows' own (TaskGlyph) on
 // every list and header that names a thread, so a finished one you haven't
 // read, a prompt or a usage limit looks the same wherever it's met.
+import { asShown } from "@shared/nebula/toParent";
 import { memo } from "react";
 import { threadKey } from "@shared/nebula/projectThreads";
 import { stateOf } from "@shared/nebula/taskStates";
@@ -30,5 +31,6 @@ export const ThreadMark = memo(
 /** The same, for a header or a chip that has only the thread's id. */
 export function MarkOf({ hostId, id, size }: { hostId: string; id: string; size?: number }) {
   const agent = useApp((s) => liveOf(s, hostId).world.agents[id]);
-  return agent ? <ThreadMark hostId={hostId} agent={agent} size={size} /> : null;
+  const given = useApp((s) => s.given[hostId]);
+  return agent ? <ThreadMark hostId={hostId} agent={asShown(agent, given)} size={size} /> : null;
 }

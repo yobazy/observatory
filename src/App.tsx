@@ -71,6 +71,7 @@ import { useQueueRunner } from "./nebula/queue";
 import { queueOf } from "./nebula/triageRunner";
 import { useChatLead } from "./nebula/leadCalls";
 import { useBrain } from "./brain";
+import { useGiven } from "./nebula/given";
 import { PhoneBack, usePhone } from "./web/phone";
 import { PhoneTabs } from "./web/PhoneTabs";
 import { ThreadMore } from "./web/ThreadSheet";
@@ -237,6 +238,7 @@ export default function App() {
   useShelf();
   useQueueRunner();
   useBrain();
+  useGiven();
   useReads();
   useN8nFeed();
   usePipelineNotices();

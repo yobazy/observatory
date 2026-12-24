@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { stoodIn } from "./pane";
-import { answersAgent } from "./itemsNow";
+import { answersAgent, learnedMore } from "./given";
 import { getState, subscribe, threadAgents } from "./store";
 import { tellAway } from "./tellAway";
 import { type Card } from "./replycard";
@@ -109,6 +109,8 @@ async function scan() {
       const batch = stale.slice(i, i + 4);
       const got = await Promise.all(batch.map((a) => waitingOn(a).catch(() => null)));
       batch.forEach((a, j) => found.set(a.id, { at: a.status_changed_at, status: a.status, got: got[j] }));
+      // What a reply asks says whose news it is.
+      learnedMore();
       publish(now, i + 4 < stale.length);
     }
     // Kept for a thread that's only cut off for now, so it isn't read again
@@ -134,7 +136,7 @@ function publish(now: Agent[], partial: boolean) {
     return f && f.at === a.status_changed_at && f.status === a.status ? f.got : null;
   };
   const next = now.flatMap((a) => {
-    // A review's verdict for another agent is that agent's to act on (S188).
+    // What went to another agent is that agent's to act on (S194).
     if (answersAgent(getState(), a)) return [];
     const w = fresh(a);
     const shown = w && withoutPutAway({ ...w, agent: agents[a.id] ?? w.agent }, away);

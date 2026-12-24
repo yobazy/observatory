@@ -1,5 +1,5 @@
 //! Who started each thread here, and whether you've written to it since: what
-//! toParent.ts goes by to tell your news from another agent's (S189). A
+//! toParent.ts goes by to tell your news from another agent's (S194). A
 //! thread's `nebula spawn` is in nebula's log with the thread it came from,
 //! as a start from an app is without one; what a lead started is in its
 //! record (leadActions.ts); and which messages are yours is told as Metrics
@@ -223,6 +223,7 @@ mod tests {
     #[test]
     fn each_thread_has_who_started_it_and_whether_you_wrote_to_it() {
         let dir = std::env::temp_dir().join(format!("obs-origins-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
         let p = Places {
             log: dir.join("daemon.log"),
             leads: dir.join("leads"),
