@@ -2892,7 +2892,7 @@ Notes:
 - Once typed, it's never called "Not sent" on its own: a log can lag and not every prompt can be read. Until it's settled, Decisions doesn't answer that reply either.
 - What was typed and not confirmed is remembered by thread. While it sits at the prompt nothing else is typed there, from Home or Decisions, whatever you've changed since.
 - A comment or a written answer for an earlier question, on Home or in Decisions, stays in its box and goes only once you say it's for this one.
-- Request changes declines every option in words, so it can't be read as approval.
+- Request changes declines every option in words, so it can't be read as approval. While one is being written, Decisions doesn't send that card: with a pick it would say the opposite.
 
 Acceptance criteria:
 - Given a question that changed, was answered elsewhere, failed to send or left no trace, then each does the above, and no message goes twice, also after a restart (unit tests).

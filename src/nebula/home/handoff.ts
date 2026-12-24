@@ -112,6 +112,10 @@ export async function handOff(h: Handoff, io: Ports): Promise<Handoff> {
   if (!io.claim(h.agent)) return h;
   try {
     to("checking");
+    // One from before may have made it since: that settles it, whatever the
+    // thread is doing with it now.
+    if (h.prior && h.prior.n === h.shown.n && inLog(h.prior, await io.look(h.agent, h.prior.text).catch(() => NO_TRACE)))
+      return to(h.prior.text === h.text ? "sent" : "elsewhere");
     const cant = io.cant(h.agent);
     if (cant) return to("failed", { why: cant });
     const now = await io.asks(h.agent);
@@ -123,13 +127,9 @@ export async function handOff(h: Handoff, io: Ports): Promise<Handoff> {
     const cantNow = io.cant(h.agent);
     if (cantNow) return to("failed", { why: cantNow });
     if (seen.logged === null) return to("failed", { why: "The thread couldn't be read, so there'd be no telling if it arrived" });
-    // One from before may have made it since, or still sit at the prompt,
-    // whatever this one says.
+    // Or it still sits at the prompt: nothing goes on top, whatever this one says.
     if (h.prior) {
-      const was = h.prior.text === h.text ? seen : await io.look(h.agent, h.prior.text);
-      if (inLog(h.prior, was)) {
-        if (h.prior.n === h.shown.n) return to(h.prior.text === h.text ? "sent" : "elsewhere");
-      } else if (was.atPrompt) return to("failed", { why: STUCK });
+      if (stillThere(h.prior, await io.look(h.agent, h.prior.text))) return to("failed", { why: STUCK });
       const cantStill = io.cant(h.agent);
       if (cantStill) return to("failed", { why: cantStill });
     }
@@ -228,7 +228,7 @@ const FOLDS_FROM = 200;
  *  "[Pasted text …]" a CLI shows for a long one or one of several lines. */
 export function promptHolds(rows: readonly string[], text: string): boolean {
   if ((text.includes("\n") || text.length > FOLDS_FROM) && /\[Pasted\b/i.test(rows.join(" "))) return true;
-  const bare = (s: string) => squashed(s).replace(/[│❯›>|]/g, "");
+  const bare = (s: string) => squashed(s).replace(/[│┃❯›>|]/g, "");
   const said = bare(text);
   const there = bare(rows.join(""));
   return said.length > 0 && (there.includes(said.slice(0, 24)) || there.includes(said.slice(-24)));

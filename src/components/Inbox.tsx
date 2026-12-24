@@ -1,5 +1,5 @@
 import { useAnswers } from "./useAnswers";
-import { homeHolds, stuckAtPrompt } from "../nebula/home/send";
+import { homeHolds, stuckAtPrompt, wantsChanges } from "../nebula/home/send";
 import { claimSend, releaseSend } from "../nebula/sendClaims";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
@@ -132,7 +132,7 @@ export function InboxView() {
   // Cards with an answer ready to go, for sending together. Not the ones put
   // off with Later: that's what Later is for.
   const started = list.flatMap((w) => {
-    if (keyOf(w) === heldKey || leaving.some((l) => keyOf(l.w) === keyOf(w)) || inFlight.current.has(keyOf(w))) return [];
+    if (keyOf(w) === heldKey || leaving.some((l) => keyOf(l.w) === keyOf(w)) || inFlight.current.has(keyOf(w)) || wantsChanges(w.agent.id, w.n)) return [];
     // Not one with a pick made, or words written, for a version of its card that's gone.
     if (w.prompt || staleIn(w.card, w.n, answerOf(w)).length || draftStale(w.card, w.n, answerOf(w)) || !outgoing(w.earlier, answerOf(w))) return [];
     // As its card shows it, what's picked for you too.
@@ -212,7 +212,7 @@ export function InboxView() {
               return "held" as const;
             }
             // One from Home sits at its prompt: this would land on top of it.
-            if (await stuckAtPrompt(w.agent.id)) return null;
+            if (await stuckAtPrompt(w.agent.id)) return "stuck" as const;
             return enqueue(w.agent, text, { stay: true }).then(
               (how) => {
                 answered(w, how === "queued", answerOf(w));
@@ -226,7 +226,7 @@ export function InboxView() {
       ),
     );
     setSendingAll(false);
-    const ok = got.filter((k): k is string => !!k && k !== "held" && k !== "moved");
+    const ok = got.filter((k): k is string => !!k && k !== "held" && k !== "moved" && k !== "stuck");
     const held = got.filter((k) => k === "held").length;
     setSent((s) => new Set([...s, ...ok]));
     const moved = got.filter((k) => k === "moved").length;
@@ -234,7 +234,8 @@ export function InboxView() {
     const left = `${failed === 1 ? "its answer is" : "their answers are"} still here`;
     const changed = held ? `. ${held === 1 ? "1 card" : `${held} cards`} changed before ${held === 1 ? "its answer" : "their answers"} went: look again there` : "";
     const kept = those.length - go.length;
-    const waits = kept ? `. ${kept === 1 ? "1 waits" : `${kept} wait`} on an answer already on its way` : "";
+    const stuck = got.filter((k) => k === "stuck").length;
+    const waits = (stuck ? `. ${stuck === 1 ? "1 has" : `${stuck} have`} an earlier answer still typed at the prompt: send it or clear it there first` : "") + (kept ? `. ${kept === 1 ? "1 waits" : `${kept} wait`} on an answer already on its way` : "");
     const went = moved ? `. ${moved === 1 ? "1 thread" : `${moved} threads`} had moved on, so ${moved === 1 ? "its answer" : "their answers"} didn't go` : "";
     flash(
       !ok.length && !held && !moved

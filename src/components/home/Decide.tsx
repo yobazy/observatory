@@ -30,7 +30,11 @@ export function Decide({ queue, onResume }: { queue: Queue; onResume: () => void
   const nameOf = (r: Pick<Row, "w" | "project">) => [state.projects[r.project]?.name, r.w.agent.name].filter(Boolean).join(" / ");
   const comeUp = (r: Row | undefined) => showCard(r ?? null, r ? `${nameOf(r)}. ${r.w.prompt ? "Waiting in its terminal" : plain(firstQuestion(r.w.card)?.text ?? "Waits on your reply")}` : "No more questions");
   /** On to the next, not back to this one. */
-  const next = () => comeUp(due.find((r) => r.w.agent.id !== getDesk().current?.w.agent.id));
+  const next = () => {
+    const was = getDesk().current?.w;
+    // Its thread may have stopped on another prompt since.
+    comeUp(due.find((r) => r.w.agent.id !== was?.agent.id || (r.w.prompt && !!was && contentOf(r.w) !== contentOf(was))));
+  };
 
   // The card's thread as it is now. A prompt that's gone is another question.
   const found = current ? due.find((r) => r.w.agent.id === current.w.agent.id && r.w.prompt === current.w.prompt) : undefined;

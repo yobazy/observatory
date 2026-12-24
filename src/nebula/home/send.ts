@@ -113,7 +113,7 @@ function put(h: Handoff) {
   // Nothing was typed after all: what was there before still stands.
   if (h.phase === "failed" && was.phase === "sending") setTyped(h.agent, h.prior);
   if (h.phase === "sent") setTyped(h.agent, undefined);
-  if (h.phase === "sent" && was.phase !== "sent") arrived(now, was.phase === "unknown");
+  if (h.phase === "sent" && was.phase !== "sent") arrived(now, was.phase === "unknown" || was.phase === "checking");
   if (h.phase === "failed") counts.note("home.send", { ok: false, step: was.phase === "checking" ? "check" : "deliver" });
   if (h.phase === "unknown" && was.phase !== "unknown") counts.note("home.send", { ok: false, step: "confirm" });
   if (h.phase === "changed" || h.phase === "elsewhere") recheck([h.agent]);
@@ -175,15 +175,27 @@ export function notThere(agent: string) {
   if (h?.phase === "unknown" && h.checked) outgoing.set((s) => ({ ...s, [agent]: { ...h, phase: "failed", why: "You looked, and it isn't in the thread" } }));
 }
 
+/** What's written for reply `n` on Home asks for changes, so with a pick, or
+ *  one filled in for you, it would say the opposite. */
+export const wantsChanges = (agent: string, n: number) => {
+  const l = looked.get()[agent];
+  return !!l?.changes && l.n === n && !!answerOf(agent).draft.trim();
+};
+
 /** Whether Decisions must leave reply `n` of `agent` alone, and says so: an
  *  answer to it from Home is on its way, or may have arrived. */
 export function homeHolds(agent: string, n: number): boolean {
+  const home = { label: "Home", run: () => (chooseMode("decide"), setState({ view: "home" })) };
+  if (wantsChanges(agent, n)) {
+    flash("You're asking for changes to this on Home. Send that there, or go back to its options", 8000, home);
+    return true;
+  }
   const h = outgoing.get()[agent];
   if (!h || (!underWay(h.phase) && (h.phase !== "unknown" || h.shown.n !== n))) return false;
   if (underWay(h.phase)) flash("Your answer from Home is on its way to this thread");
   else {
     void checkAgain(agent);
-    flash("Your answer from Home may have arrived. Check it there before it goes again", 8000, { label: "Home", run: () => (chooseMode("decide"), setState({ view: "home" })) });
+    flash("Your answer from Home may have arrived. Check it there before it goes again", 8000, home);
   }
   return true;
 }

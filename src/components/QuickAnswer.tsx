@@ -4,6 +4,8 @@ import { deliverPrompt } from "../nebula/actions";
 import { AskDetail, AskSteps } from "./AskDetail";
 import { ChoiceText } from "./AskStrip";
 import { looksLikeMenu } from "../nebula/limitGate";
+import { STUCK } from "../nebula/home/handoff";
+import { stuckAtPrompt } from "../nebula/home/send";
 import { enqueue } from "../nebula/queue";
 import { flash } from "../nebula/store";
 import { askKey } from "../nebula/question";
@@ -108,6 +110,7 @@ export function QuickAnswer({
         setScreen(now);
         throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
       }
+      if (await stuckAtPrompt(agent.id)) throw new Error(STUCK);
       await deliverPrompt(agent, text);
       onReplied?.();
       flash(`Replied to ${agent.name}`);
