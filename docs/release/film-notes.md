@@ -75,6 +75,5 @@ Scores are picture, pace, muted, captions, features, distinct, README, would dow
 - The first caption was one any similar app could use. It names the thing ours is for.
 - Scenes dip through black. A melt put two screens of text on top of each other.
 - The README says Dispatch needs Claude Code, and which agents' choices show up by themselves.
-- Left for the app: on a phone, New task covers the end of the icon strip.
 - Lesson for the process: scores stayed near 6 to 8 while the complaints got smaller, as each reviewer
   is new and strict. Go by what they'd hold the release for: five things, then five, mostly cheap.
