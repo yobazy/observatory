@@ -2592,3 +2592,31 @@ Acceptance criteria:
 - Given a Mac: the traffic lights sit clear of the thread's name, and the window goes to another display (by hand; not checked yet).
 
 Status: in review
+
+## Home: say what needs doing, and it finds the project (S172)
+
+The user, 2026-12-23: "we don't really have a main area where you can ask questions, kind of like how chat and claude all have main areas where you can just start prompting and it selects the projects". Decided the same day: it shows when the app opens, a confident guess starts right away with a few seconds to undo, and the Mac and the phone get it together.
+
+### S172: One box that works out where a task goes
+Type: feature · Risk: medium (starts threads from a guess, and changes what the app opens to) · Blocked by: none
+As a user, I want one page to type any task or question into, so that I don't have to find its project first.
+
+Notes:
+- `homeRoute.ts` decides where words go, for the Mac and the phone. It's worked out on the device, on every key, from each project's name and its threads' names and prompts: nothing is sent to a model. A named project wins. Otherwise a project is taken only when it's well ahead of the next, on two words or more; dates and words every project uses don't count.
+- On 95 real prompts from the user's own threads (2026-12-23), it was sure on about 7 in 10 and right on 92 to 96% of those; most were one busy project's. Everyday words don't count (`plainWords.ts`): before that they pulled small projects' prompts to the busiest one. That's why the box names the project before you send and holds the task after.
+- `homeOut.ts` holds a sent task for five seconds. Leaving the page doesn't stop it. Its words are kept until the thread exists, so a quit or a failure puts them back in the box, and nothing kept starts by itself.
+- Putting the phone away starts what's held, since iOS stops the app's timers. The sockets stay open until it has started, for four seconds at most (`beforeAway.ts`).
+- The phone's Chat moved to a tab after Home. What it told the assistant about the other machines is told from every tab now (`AssistantNotes.tsx`).
+- The phone has no Dispatch, so a pasted list goes to the assistant.
+
+Acceptance criteria:
+- Given the app opens, then Home shows with the cursor in the box (the phone: Home is the first tab), and a thread's own window doesn't.
+- Given a task that names a project, or matches one clearly, then the box says the project, checkout and agent, and Return starts it there after five seconds unless Undo is pressed, which puts the words back.
+- Given a task that isn't clear, then Return starts nothing, and up to three projects are offered; picking one starts it.
+- Given a question, then the box says who it goes to, and Return sends it and opens that chat. With no one to ask, it says so and keeps the words.
+- Given a pasted list, then the Mac opens Dispatch with it, and the phone asks the assistant to start each.
+- Given the page is left, or the phone put away, while a task is held, then it still starts once.
+- Given a start that fails, or a quit before it, then the words are kept: on its row with Edit, or back in the box after a quit.
+- Given a Mac and an iPhone, then both look right there (by hand; not checked yet).
+
+Status: in review

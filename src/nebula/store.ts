@@ -22,6 +22,7 @@ import type { Live, Reason } from "./programStatus";
 import { HERE, onMachine, twins, type HubLink, type RepoOf } from "./remote.ts";
 import { clearNotice, flash, holdNotice } from "./notices.ts";
 import { needsYou } from "./inboxFeed.ts";
+import { OPENS_TO } from "./ownThread.ts";
 
 /** A status shown over the daemon's (programStatusWatch.ts). */
 export interface StatusOverride {
@@ -60,7 +61,7 @@ export interface State {
   /** Git state per worktree id, from `useGitPolling`. */
   git: Record<string, GitState>;
   /** Which main view fills the space right of the sidebar. */
-  view: "sessions" | "usage" | "activity" | "automations" | "pipelines" | "ideas" | "settings" | "review" | "compare" | "dispatch" | "uncommitted" | "inbox" | "metrics" | "matrix" | "stages" | "threads";
+  view: "home" | "sessions" | "usage" | "activity" | "automations" | "pipelines" | "ideas" | "settings" | "review" | "compare" | "dispatch" | "uncommitted" | "inbox" | "metrics" | "matrix" | "stages" | "threads";
   /** The checkout the review view shows (Review.tsx). */
   review: string | null;
   /** The thread a review was opened from, whose turn tops it. */
@@ -217,7 +218,7 @@ let state: State = {
   notice: null,
   noticeAction: null,
   git: {},
-  view: "sessions",
+  view: OPENS_TO,
   review: null,
   reviewFrom: null,
   fanouts: loadFanOuts(),
