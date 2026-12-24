@@ -92,7 +92,11 @@ export function AskPanel({
   /** Rows ticked or unticked here, shown at once until the screen is read
    *  again, so a second quick tap doesn't take the tick back. */
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
+  const tickedAt = useRef(0);
   useEffect(() => setTicked({}), [ask]);
+  // A read since the tick is what counts, even one that says what the last
+  // did and so hands over no new ask: unticked again, or a key that got lost.
+  useEffect(() => gate.watch((asked) => asked >= tickedAt.current && setTicked((t) => (Object.keys(t).length ? {} : t))), [gate]);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const keyboard = useKeyboardUp(true);
   useEffect(() => {
@@ -126,13 +130,17 @@ export function AskPanel({
     }
   };
 
-  const pick = (q: Question, c: Choice) =>
-    run(
+  const pick = (q: Question, c: Choice) => {
+    const to = !(ticked[c.label] ?? c.checked);
+    return run(
       c.label,
       () => answer(hostId, agent, q, c),
       () => {
         // Its own answer goes on a line it opened: type it here.
-        if (c.checked !== undefined) setTicked((t) => ({ ...t, [c.label]: !c.checked }));
+        if (c.checked !== undefined) {
+          tickedAt.current = Date.now();
+          setTicked((t) => ({ ...t, [c.label]: to }));
+        }
         if (c.typed) {
           setOwnAnswer({ stays: !!c.stays });
           setTyping(true);
@@ -143,6 +151,7 @@ export function AskPanel({
       },
       c.checked !== undefined || !!c.typed,
     );
+  };
 
   const leaving = ask.kind === "question" ? leavingProject(ask.q) : null;
   return (

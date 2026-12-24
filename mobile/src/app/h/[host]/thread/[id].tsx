@@ -248,6 +248,12 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
         <View style={styles.unread}>
           <ReadNotice subject="its conversation" error={unread} hint={null} onAgain={again} />
           <Button kind="plain" label="Open the terminal" onPress={() => router.push(terminalHref(hostId, agent.id))} />
+          {/* What you send meanwhile, and whether it got there. */}
+          <View style={[styles.fill, styles.outAlone, { padding: 0 }]}>
+            {out.map((o) => (
+              <OutBubble key={o.id} item={o} tint={tint} />
+            ))}
+          </View>
         </View>
       ) : transcript === null ? null : (
         <ThreadChat hostId={hostId} agent={agent} transcript={transcript} out={out} cards={cards} files={files} tint={tint} hue={hue} live={live} onLiveSeen={onLiveSeen} />

@@ -160,6 +160,8 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
                       accessibilityRole="button"
                       accessibilityState={a.on === undefined ? undefined : { selected: a.on }}
                       onPress={() => {
+                        // Still in sight as it closes: a second tap isn't another pick.
+                        if (!open) return;
                         haptic.tap();
                         onClose();
                         a.onPress();

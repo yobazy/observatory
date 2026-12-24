@@ -58,6 +58,18 @@ describe("a sheet closing", () => {
     expect(r.toJSON()).toBeNull();
   });
 
+  it("takes no tap on a row while it slides away", () => {
+    const run = vi.fn();
+    const sheet = (open: boolean) => createElement(Sheet, { open, groups: open ? [[{ label: "Remove", onPress: run }]] : [], onClose() {} });
+    const tap = (r: ReactTestRenderer) => r.root.findAll((n) => typeof n.props.onPress === "function" && JSON.stringify(n.findAll((x) => x.props.children === "Remove").length) !== "0").at(-1)!.props.onPress();
+    let r!: ReactTestRenderer;
+    act(() => void (r = create(sheet(true))));
+    act(() => tap(r));
+    act(() => r.update(sheet(false)));
+    act(() => tap(r));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("fades, never cuts, under Reduce Motion", () => {
     m.still = true;
     let r!: ReactTestRenderer;

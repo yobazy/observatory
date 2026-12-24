@@ -42,10 +42,11 @@ export function useScreen<T>(hostId: string, agent: Agent | undefined, on: boole
     let live = true;
     let t: ReturnType<typeof setTimeout>;
     const look = async () => {
+      const asked = Date.now();
       const lines = AppState.currentState === "active" ? await readScreen(hostId, agent).catch(() => null) : undefined;
       if (!live) return;
       if (lines !== undefined) {
-        observeScreen(hostId, agent.id, lines);
+        observeScreen(hostId, agent.id, lines, asked);
         const was = last.current?.key === key ? last.current : undefined;
         const now = { key, visit: n, lines: lines && reader.current(lines, was?.lines ?? null) };
         // It says what it said: nothing to draw again.
