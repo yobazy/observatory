@@ -35,6 +35,15 @@ describe("a working thread's live line, read off its terminal", () => {
     expect(readLive([long, "✻ Thinking…"])).toEqual({ busy: "Thinking…", took: null, line: `${"x".repeat(159)}…` });
   });
 
+  it("a menu's rows are never what it printed: while it's up, with its mark lost, or left above a spinner", () => {
+    const menu = ["  ⎿  You've hit your session limit · resets 3pm", "", " What do you want to do?", "", " ❯ 1. Stop and wait for limit to reset", "   2. Switch to extra usage", "   3. Switch models", "   4. Upgrade your plan"];
+    expect(readLive([...menu, "", " Enter to confirm · Esc to cancel"]).line).toBeNull();
+    expect(readLive([...menu.map((l) => l.replace("❯", " ")), "", ...box]).line).toBeNull();
+    expect(readLive([...menu, "", "✻ Thinking… (2s · esc to interrupt)", "", ...box])).toEqual({ busy: "Thinking…", took: "2s", line: null });
+    // A numbered list it printed is no menu.
+    expect(readLive(["● Steps:", "  1. Read the router", "  2. Add the check", "", ...box]).line).toBe("2. Add the check");
+  });
+
   it("a screen with only the input box says nothing", () => {
     expect(readLive(["", ...box, "  ? for shortcuts", ""])).toEqual({ busy: null, took: null, line: null });
     expect(readLive([])).toEqual({ busy: null, took: null, line: null });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readCard } from "@shared/nebula/replycard";
 import { waitingFrom, type Decision } from "@shared/nebula/waiting";
-import { askFit, askLine, lineChars, chipText, chipTexts, optionText, facetsFor, facetsOf, filtered, mainOf, nextStay, olderThanDay, recommendedOf, swipeAct, triage, DAY_MS, OLDER_MS, SWIPE } from "@/nebula/decisionView";
+import { asRows, askFit, askLine, lineChars, chipText, chipTexts, optionText, facetsFor, facetsOf, filtered, mainOf, nextStay, olderThanDay, recommendedOf, swipeAct, triage, DAY_MS, OLDER_MS, SWIPE } from "@/nebula/decisionView";
 import { agent } from "./fixtures";
 
 import m1028 from "../../tests/fixtures/moments/2026-10-28T03-25-11-311Z.json";
@@ -88,13 +88,20 @@ describe("two options whose chips would read the same", () => {
   });
 });
 
+describe("how a question's options sit", () => {
+  it("words sit side by side; a sentence among them gives each a row", () => {
+    expect(asRows(chipTexts(["today", "Monday"]))).toBe(false);
+    expect(asRows(chipTexts(["today", "after the release notes are written"]))).toBe(true);
+  });
+});
+
 describe("a card's main button says what it sends", () => {
   const three = readCard("**Needs you**\n1. Ship?  A today · B Monday (recommended)\n2. Post?  A blog (my pick) · B changelog\n3. Tag?  A yes · B no");
   const two = readCard("**Needs you**\n1. Ship?  A today · B Monday (recommended)\n2. Post?  A blog (my pick) · B changelog");
-  it("your picks, else the reply's when they answer it all (held), else Fill with how many, else a note alone", () => {
+  it("your picks, else the reply's when they answer it all (held), else Use its picks with how many, else a note alone", () => {
     expect(mainOf(two, { 1: "A" }, true)).toMatchObject({ kind: "send", label: "Send 1 A + note", a11y: "Send 1 A with your note" });
     expect(mainOf(two, {}, false)).toMatchObject({ kind: "hold", label: "Send ★ 1 B · 2 A", a11y: "Send its picks: 1 B, 2 A", picks: { 1: "B", 2: "A" } });
-    expect(mainOf(three, {}, false)).toMatchObject({ kind: "fill", label: "Fill ★ 2 of 3", picks: { 1: "B", 2: "A" } });
+    expect(mainOf(three, {}, false)).toMatchObject({ kind: "fill", label: "Use its 2 ★ picks", picks: { 1: "B", 2: "A" } });
     expect(mainOf(readCard("**Needs you**\n1. Ship?  A today · B Monday"), {}, true)).toMatchObject({ kind: "send", label: "Send" });
     expect(mainOf(readCard("**Needs you**\n1. Ship?  A today · B Monday"), {}, false)).toBeNull();
   });
