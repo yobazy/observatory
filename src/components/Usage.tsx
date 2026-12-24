@@ -107,7 +107,7 @@ export function UsageView() {
   }, [gone, setProject]);
 
   return (
-    <section className="usage" aria-labelledby="usage-title">
+    <section className="usage usage-page" aria-labelledby="usage-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1
