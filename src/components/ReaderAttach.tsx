@@ -4,10 +4,11 @@
 // thread runs on, and its path goes in the reply the same way; a mic beside
 // it dictates (web/Dictation.tsx).
 import { PreviewImage } from "./PreviewImage";
-import { useEffect, useRef, useState } from "react";
-import { IS_WEB } from "../nebula/client";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { IS_WEB, isPreview } from "../nebula/client";
 import { VIDEO, attachToDraft, picturesIn } from "../nebula/drafts";
 import { baseName, describe, openPreview, previewUrl, type PreviewFile } from "../nebula/preview";
+import { copyingFor, dropCopying, onCopying } from "../nebula/sendFiles";
 import { flash, useStore } from "../nebula/store";
 import { resolve } from "../nebula/termpaths";
 import { upload } from "../web/uploads";
@@ -66,7 +67,8 @@ async function resolveNamed(paths: string[], root: string | null): Promise<(stri
 /** The pictures and videos your reply names, shown over the box as
  *  attached. × takes one out. The box doesn't show the path of one in
  *  `files` (drafts.ts), so one that can't be shown is named here instead,
- *  and one its machine doesn't have says so: the agent only gets a path. */
+ *  and one its machine doesn't have says so: the agent only gets a path.
+ *  Files on their way to that machine (sendFiles.ts) are named until they land. */
 export function Attached({ draft, files, from, onRemove }: { draft: string; files: string[]; from: string; onRemove: (token: string) => void }) {
   const named = [...picturesIn(draft), ...picturesIn(draft, VIDEO)];
   const { ready, settled } = useShown(named.map((p) => p.path), from);
@@ -75,12 +77,13 @@ export function Attached({ draft, files, from, onRemove }: { draft: string; file
   const found = named.map((p) => ({ ...p, file: ready.find((r) => r.path === p.path)?.file }));
   const shown = found.flatMap((p) => (p.file ? [{ ...p, src: previewUrl(p.file.path, 0, false, p.file.machine) }] : []));
   const unseen = settled ? found.filter((p) => !p.file && files.includes(p.token)) : [];
-  const elsewhere = machine && connected ? shown.filter((p) => p.file?.machine !== machine) : [];
+  const copying = useSyncExternalStore(onCopying, () => copyingFor(from));
+  const elsewhere = machine && connected && !isPreview() ? shown.filter((p) => p.file?.machine !== machine) : [];
   return (
     <>
       {IS_WEB && <AttachButton agent={from} />}
       {IS_WEB && <MicButton key={from} />}
-      {shown.length + unseen.length > 0 && (
+      {shown.length + unseen.length + copying.length > 0 && (
         <div className="rd-attached" aria-label="Attached pictures and videos">
           {shown.map((p) => (
             <span key={p.path} className="rd-attached-pic">
@@ -101,6 +104,16 @@ export function Attached({ draft, files, from, onRemove }: { draft: string; file
             <span key={p.path} className="rd-picked rd-attached-name" title={p.path}>
               <span className="rd-quote">{baseName(p.path)}</span>
               <button className="link-btn" onClick={() => onRemove(p.token)} aria-label={`Take ${baseName(p.path)} out of the reply`}>
+                ×
+              </button>
+            </span>
+          ))}
+          {copying.map((c) => (
+            <span key={c.id} className="rd-picked rd-attached-name rd-attached-going" role="status">
+              <span className="rd-quote">
+                Copying {c.name} to {c.machine}…
+              </span>
+              <button className="link-btn" onClick={() => dropCopying(from, c.id)} aria-label={`Don't add ${c.name}`}>
                 ×
               </button>
             </span>

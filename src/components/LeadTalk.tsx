@@ -16,6 +16,7 @@ import { keptPicks } from "../nebula/keptPicks";
 import { holdLines } from "../nebula/leadBook";
 import { chatThread, markLeadSeen, noteReply, openLeadTerminal } from "../nebula/leadCalls";
 import type { LeadEntry } from "../nebula/leadChat";
+import { copyingBlock } from "../nebula/sendFiles";
 import { sayToLead } from "../nebula/leadDeskActions";
 import { useDeskRecord } from "../nebula/leadDeskStore";
 import { splitHeld } from "../nebula/leadWake";
@@ -289,7 +290,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       dec.tap(Object.fromEntries(Object.entries(dec.picks).filter(([n]) => !dec.stale.includes(Number(n)))));
       return flash("That decision changed before your answer went. Pick again.", 6000);
     }
-    const wait = pastesBlock(pastes.list);
+    const wait = pastesBlock(pastes.list) ?? copyingBlock(agent.id);
     if (wait) return flash(wait, 4000);
     busy.current = true;
     if (pastes.list.length && !(await pastes.check())) {
