@@ -474,12 +474,13 @@ search, ⌘K and the phone.
   threads are archived, the worktree is removed and its branch goes. Each machine does its own on a
   timer: pc's `observatory serve` needs no Mac, no open window and no lead, and only one copy of
   Observatory cleans a machine at a time. Worktrees made elsewhere for the project count too, in its
-  `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`), once nothing has
-  changed there for 30 minutes, no process is in them and every thread that names them is done too.
+  `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once
+  nothing has changed there for 30 minutes, no process is in them and every thread that names them is done too.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
   when anything is uncommitted, unpushed or newer than what merged; when git ignores a file there
-  that the main checkout doesn't have; when a thread is pinned, flagged, at work, open in front of
-  you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
+  that the main checkout doesn't have and that isn't build output (a project names its own in
+  `.rebuildable`, [DEVELOPING.md](DEVELOPING.md#what-a-finished-worktree-leaves)); when a sandbox
+  someone may be using still runs in it; when a thread is pinned, flagged, at work, open in front of you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
   queued message, a reminder or a note there; when a thread left a job running in the background; and
   when a last reply asks something, or doesn't say it's done ("Safe to close", a clean `DONE` report,
   a reviewer's `VERDICT: PASS`, or only waiting for its own PR to merge). A PR merged into another
@@ -522,9 +523,13 @@ search, ⌘K and the phone.
   that asks for a new window gets a tab beside its page, and open tabs come back after an update.
 - **Browser** has find and a console. Send errors or a screenshot with your marks to the
   agent working on the page.
-- **Activity** (`⌥⌘U`) shows what's running in each project: processes, CPU, memory and the ports
-  they serve, with a tag on dev servers and test browsers left running. Stop or force quit one from
-  there.
+- **Activity** (`⌥⌘U`) ranks local threads and terminals by CPU or memory. Each row includes
+  child processes such as builds and browsers. Use the latest prompt and branch to identify a
+  thread, then click its name to open it. Pause suspends the session and its current children
+  while keeping memory allocated. Resume continues them. Stop asks them to quit.
+  Expand a project to see individual processes, ports and tools that may have been left running.
+  You can pause, resume, stop or force quit a single process there. A process that has detached
+  from its parent may only appear under its project.
 - **Automations** (on the rail) lists your launchd jobs with their last run, schedule,
   and whether they're stale or failing. Run one now or open its log. **Fix with an agent** starts a task with the job details
   and log in the project you pick. A job that starts failing
@@ -981,8 +986,9 @@ code editor or notes folder) open its row.
 
 **Metrics** in Settings › Privacy can record workflow counts, time to answer and terminal
 fallbacks without message text. Check **Kept on** for where the records go, including a configured pc.
-Read the report there with `observatory metrics`. This is separate
-from the local usage log.
+The Metrics page (from Usage, Settings or `⌘K`) shows them, and says when each error last happened, on
+which screens and in which version. Read the report in a terminal with `observatory metrics`. This is
+separate from the local usage log.
 
 The error screen lets you copy details of where the app failed.
 

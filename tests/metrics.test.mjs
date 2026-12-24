@@ -324,3 +324,22 @@ test('the Metrics tiles compare with the period before only when there is one', 
   assert.deepEqual(changes(now, s(14, [...Array(5).fill(day(0)), day(3), day(3), ...week], 30, 18, 13, 120_000, 50)), none);
   assert.deepEqual(changes(now, { ...s(14, [...week, ...week], 30, 18, 13, 120_000, 50), source: 'local' }), none);
 });
+
+test('a screen is one line whatever it is opened on, and an error says where and when', async () => {
+  const { screenLines, errorPlace, lastDay } = await import('../src/nebula/metricsRows.ts');
+  const row = (app, name, opens, medianMs, totalMs) => ({ app, name, opens, medianMs, totalMs });
+  const lines = screenLines([row('phone', 'inbox', 5, 90_000, 400), row('desktop', 'usage', 6, null, 50), row('desktop', 'inbox', 9, 12_000, 600)]);
+  assert.deepEqual(lines.map((l) => [l.name, l.opens, l.totalMs, l.median, l.apps.map((a) => a.app).join()]), [
+    ['inbox', 14, 1000, '12s to 1m 30s', 'desktop,phone'],
+    ['usage', 6, 50, '–', 'desktop'],
+  ]);
+  const e = { app: 'desktop', name: 'js', kind: 'rejection', count: 12 };
+  assert.equal(errorPlace({ ...e, version: '0.28.0', screens: [{ name: 'inbox', count: 9 }, { name: 'usage', count: 1 }] }), 'On Decisions (9), Usage (1) · last in 0.28.0');
+  assert.equal(errorPlace({ ...e, version: '0.28.0', screens: [] }), 'Last in 0.28.0');
+  // Counted by an older server.
+  assert.equal(errorPlace(e), null);
+  const now = new Date(2026, 2, 1, 0, 30).getTime();
+  assert.match(lastDay(new Date(2026, 2, 1, 0, 5).getTime(), now), /12:05/);
+  assert.equal(lastDay(new Date(2026, 1, 28, 23, 50).getTime(), now), 'Yesterday');
+  assert.equal(lastDay(new Date(2026, 1, 27, 23, 50).getTime(), now), 'Feb 27');
+});

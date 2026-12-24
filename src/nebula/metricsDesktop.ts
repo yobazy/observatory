@@ -9,6 +9,7 @@
 // other machines by default) through an outbox. The web build sends them to
 // the server it came from. On unless turned off, which stops it at once.
 import { useEffect } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { getState, subscribe, type State } from "./store.ts";
 import type { DesktopPrefs } from "./theme.ts";
@@ -16,13 +17,13 @@ import { IS_WEB } from "../web/platform.ts";
 import { onAnyInput } from "./taps.ts";
 import { onPaneMode, shownMode } from "./pane.ts";
 import { parsePeers, type Peer } from "./machines.ts";
-import { makeEvent, sessionId, type MetricFields, type MetricKind, type MetricsSummary } from "./metricsSchema.ts";
+import { makeEvent, sessionId, token, type MetricFields, type MetricKind, type MetricsSummary } from "./metricsSchema.ts";
 import { MetricsQueue } from "./metricsQueue.ts";
 import { Signals, type ThreadSeen } from "./metricsSignals.ts";
 import type { Agent } from "./types.ts";
 
 const FLUSH_MS = 30_000;
-const base = { app: IS_WEB ? ("web" as const) : ("desktop" as const), sid: sessionId() };
+const base = { app: IS_WEB ? ("web" as const) : ("desktop" as const), sid: sessionId(), v: null as string | null };
 
 export const metricsOn = (prefs: DesktopPrefs) => prefs.keepMetrics !== false;
 
@@ -94,6 +95,11 @@ export function startMetrics(): () => void {
   let wasOn = metricsOn(getState().prefs);
   let connected = false;
   queue.setOn(wasOn);
+  // What's noted before it answers goes without a version.
+  void getVersion().then(
+    (v) => void (base.v = token(v)),
+    () => {},
+  );
   sync = () => {
     const s = getState();
     const next = focused ? screenOf(s) : null;
@@ -139,8 +145,10 @@ export function startMetrics(): () => void {
     flush();
   };
   const onHidden = () => document.visibilityState === "hidden" && onBlur();
-  const onError = () => track("error", "js", { kind: "uncaught" });
-  const onRejection = () => track("error", "js", { kind: "rejection" });
+  // The screen that's up, its window in front or not.
+  const failed = (kind: string) => track("error", "js", { kind, from: screenOf(getState()) });
+  const onError = () => failed("uncaught");
+  const onRejection = () => failed("rejection");
   window.addEventListener("focus", onFocus);
   window.addEventListener("blur", onBlur);
   document.addEventListener("visibilitychange", onHidden);

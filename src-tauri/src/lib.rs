@@ -59,6 +59,7 @@ mod preview;
 mod project_add;
 mod quick_entry;
 mod reader_extras;
+mod rebuildable;
 mod relaunch;
 mod relocate;
 mod review;
