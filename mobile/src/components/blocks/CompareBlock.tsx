@@ -13,8 +13,8 @@ import { Press } from "../Motion";
 import { useBlockHome } from "./context";
 import { Frame, Words } from "./Words";
 
-/** A column's width once they no longer fit side by side. */
-const COLUMN = 136;
+/** A column's width once they no longer fit side by side: the third shows its edge. */
+const COLUMN = 118;
 
 export function CompareBlock({ c }: { c: Compare }) {
   const home = useBlockHome();
