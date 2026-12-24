@@ -27,6 +27,10 @@ export function alongWith(id: string, card: Card, note: string, all = false): Al
   return !text || (!all && text === leftOut(id)) ? NOTHING : { text, names: said.map((b) => b.name) };
 }
 
+/** The note that goes in the same message: with `all` (a form's own button)
+ *  a command stays in its box, as it only works alone. */
+export const noteBeside = (typed: string, all: boolean): string => (all && isCommand(typed) ? "" : typed);
+
 /** Whether it has a form, which no tap on an option can answer. */
 export const hasForm = (card: Card): boolean => askingIn(card).some(({ block }) => block.kind === "form");
 

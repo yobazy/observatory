@@ -1,5 +1,6 @@
 // Options side by side: each trait's name over its row of values, so a
-// phone's width goes to the words. Three or more scroll sideways. A column's
+// phone's width goes to the words. Three or more scroll sideways, each value
+// with its trait's name, so it's there wherever you've scrolled. A column's
 // Pick answers the decision it's about, as its row under Needs you does.
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -63,10 +64,11 @@ export function CompareBlock({ c }: { c: Compare }) {
       {c.traits.map((t, i) =>
         differs && same[i] ? null : (
           <View key={t} style={styles.trait}>
-            <Words text={t} links style={styles.traitName} />
+            {wide ? null : <Words text={t} links style={styles.traitName} />}
             <View style={styles.row}>
               {c.options.map((o) => (
                 <View key={o.name} style={col} accessible accessibilityLabel={`${saidPlainly(o.name)}, ${saidPlainly(t)}: ${saidPlainly(o.values[i]) || "not said"}`}>
+                  {wide ? <Words text={t} links style={styles.traitName} /> : null}
                   <Words text={o.values[i] || "–"} links style={[styles.value, same[i] && styles.faint]} />
                 </View>
               ))}

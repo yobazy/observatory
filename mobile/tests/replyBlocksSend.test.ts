@@ -20,7 +20,8 @@ import { draftOf, setDraft } from "@/nebula/drafts";
 import { keepNow, startKeeping } from "@/nebula/keep";
 import { laterOf, sendNow, undoLater } from "@/nebula/laterSend";
 import { editBack, outboxOf, replyDeliver, retry } from "@/nebula/outbox";
-import { alongWith, blocksId } from "@/nebula/replyBlocks";
+import { mainOf } from "@/nebula/decisionView";
+import { alongWith, blocksId, noteBeside } from "@/nebula/replyBlocks";
 import { agent } from "./fixtures";
 import { machines, said } from "./hostSim";
 
@@ -129,6 +130,19 @@ it("a one-tap answer takes what's ticked with it, and names it", async () => {
 });
 
 describe("a Decisions card", () => {
+  it("with a form and a command in its note says what it sends: the picks and the form", async () => {
+    await up(FORM);
+    const d = decision(FORM);
+    setTaps(key, 3, { 1: "A" });
+    setDraft(noteKey(d), "/compact");
+    const beside = noteBeside(draftOf(noteKey(d)), true);
+    const { names } = alongWith(blocksId("pc", a, 3), readCard(FORM), beside, true);
+    expect(mainOf(readCard(FORM), { 1: "A" }, !!beside.trim(), names)).toMatchObject({ label: "Send 1 A · Invoice" });
+    sendCard(d, true);
+    expect(texts()).toEqual([[`1 A\n\n${ANSWERS.replace("14", "30")}`, "sending"]]);
+    expect(draftOf(noteKey(d))).toBe("/compact");
+  });
+
   it("with a form isn't sent by a swipe; opened, it sends the form as it stands", async () => {
     await up(FORM);
     const d = decision(FORM);

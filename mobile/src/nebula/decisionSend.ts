@@ -13,8 +13,7 @@
 // waits longer while a screen reader is on; the held row says "+ note".
 import type { Agent } from "@shared/nebula/types";
 import { picksLine, type Picks } from "./replyCards";
-import { alongWith, blocksId, hasForm } from "./replyBlocks";
-import { isCommand } from "@shared/nebula/steer";
+import { alongWith, blocksId, hasForm, noteBeside } from "./replyBlocks";
 import { answering, pick, sendPicks, setTaps, tapsOf, clearTaps } from "./cardPicks";
 import { draftOf, setDraft } from "./drafts";
 import { replyDeliver, type Deliver } from "./outbox";
@@ -57,7 +56,7 @@ export function sendCard(d: Decision, all = false): boolean {
   const picked = now?.n === d.w.n ? now.picks : {};
   const box = noteKey(d);
   const typed = draftOf(box);
-  const text = all && isCommand(typed) ? "" : typed;
+  const text = noteBeside(typed, all);
   const along = alongWith(blocksId(d.hostId, d.agent, d.w.n), card, text, all);
   const said = [picksLine(picked), ...along.names].filter(Boolean).join(" · ");
   if (!said && !text.trim()) return false;

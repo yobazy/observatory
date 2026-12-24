@@ -32,7 +32,7 @@ import { Inline, ReplyCard } from "./ReplyCard";
 import { DecisionChips } from "./DecisionChips";
 import { going, HeldRow, MainButton } from "./CardSend";
 import { OutNote, outWords, StuckActs } from "./Outgoing";
-import { alongWith, blocksId, formName, hasForm } from "@/nebula/replyBlocks";
+import { alongWith, blocksId, formName, hasForm, noteBeside } from "@/nebula/replyBlocks";
 import { heldChanges, onHeld } from "@shared/nebula/blockHeld";
 import { BlockHomeContext, type BlockHome } from "./blocks/context";
 import { ReplyMd } from "./blocks/ReplyMd";
@@ -92,7 +92,8 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
 
   // The one main button, saying what it sends.
   // A form goes from the opened card, whole and in view; folded, it says there's one.
-  const main = form && !open ? null : mainOf(card, picks, !!note.trim(), alongWith(id, card, note, form).names);
+  const beside = noteBeside(note, form);
+  const main = form && !open ? null : mainOf(card, picks, !!beside.trim(), alongWith(id, card, beside, form).names);
   const home: BlockHome = { hostId: d.hostId, agentId: d.agent.id, id, live: !out, waits: out?.state === "failed", asks: card.asks, picks: shown, pick: onPick, said: out?.text ?? null };
   const onMain = () => {
     if (!main) return;
