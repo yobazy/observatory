@@ -1,0 +1,57 @@
+/* AgentModel.tsx. The select's rules outweigh the ones a form it sits in
+   has for its own selects. */
+/* The agent, with its mark, and its model: one selector in two halves. */
+.agent-model {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  height: 28px;
+  padding: 1px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  color: var(--muted);
+}
+.agent-model-kind {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-sm);
+}
+/* The select fills its half, so a click on the mark or the caret opens it. */
+.agent-model-kind .agent-icon,
+.agent-model-kind .start-model-caret {
+  position: absolute;
+  pointer-events: none;
+}
+.agent-model-kind .agent-icon {
+  left: 7px;
+}
+.agent-model-kind .start-model-caret {
+  right: 7px;
+}
+.agent-model .agent-model-kind select {
+  appearance: none;
+  width: auto;
+  max-width: none;
+  height: 24px;
+  padding: 0 20px 0 27px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: inherit;
+  font: 12px/1 var(--ui);
+  cursor: pointer;
+}
+.agent-model .agent-model-kind:hover select:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.agent-model .start-model {
+  margin-left: 1px;
+  padding-left: 1px;
+  border-left: 1px solid var(--line);
+}
+.agent-model .agent-model-kind select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
