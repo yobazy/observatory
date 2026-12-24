@@ -118,16 +118,18 @@ const SENT_BY_AGENT = /^\[(?:question|message|reply|answer|mail|observatory)\b/i
 
 /** The reviews whose verdict goes to another agent, not to you: one a thread
  *  or a lead started, or, where nothing on record says who did, one sharing a
- *  branch with an open thread doing the work. One you started, or wrote to
- *  since, is yours. On a main checkout only the record tells. */
+ *  branch with an open thread that was doing the work before it. One you
+ *  started, or wrote anything to since, is yours. On a main checkout only the
+ *  record tells. */
 export function reviewsForAgents(threads: readonly WorkThread[], f: WorkFacts): Set<string> {
   const found = threads.filter((t) => reviews(t, f));
   const is = new Set(found.map((t) => t.id));
-  const worked = new Set(threads.filter((t) => !t.archived && !is.has(t.id) && f.worktrees[t.worktree_id]?.is_main === false).map((t) => t.worktree_id));
+  const workers = threads.filter((t) => !t.archived && t.status !== "terminated" && !is.has(t.id) && f.worktrees[t.worktree_id]?.is_main === false);
+  const worked = (t: WorkThread) => workers.some((w) => w.worktree_id === t.worktree_id && after(t, w));
   // nebula keeps the last few prompts: with the first gone, all of them are later ones.
   const wroteTo = (t: WorkThread) =>
-    t.recent_prompts.slice(t.recent_prompts.length < PROMPTS_KEPT ? 1 : 0).some((p) => !SENT_BY_AGENT.test(plain(p.text)) && !asksReview(p.text));
-  return new Set(found.filter((t) => !f.byYou?.(t.id) && !wroteTo(t) && (!!f.startedBy?.(t.id) || worked.has(t.worktree_id))).map((t) => t.id));
+    t.recent_prompts.slice(t.recent_prompts.length < PROMPTS_KEPT ? 1 : 0).some((p) => !SENT_BY_AGENT.test(plain(p.text)));
+  return new Set(found.filter((t) => !f.byYou?.(t.id) && !wroteTo(t) && (!!f.startedBy?.(t.id) || worked(t))).map((t) => t.id));
 }
 
 // ---- the rule ----
@@ -201,7 +203,9 @@ export function workGroups(threads: readonly WorkThread[], f: WorkFacts): Map<st
     }
     groups.set(t.id, g);
   }
-  const forAgents = reviewsForAgents(threads, f);
+  // Only where it's known which you started: anywhere else a review of yours
+  // could be taken for an agent's.
+  const forAgents = f.byYou ? reviewsForAgents(threads, f) : new Set<string>();
   for (const g of groups.values()) if (g.reviewers.some((id) => forAgents.has(id))) g.forAgents = forAgents;
   return groups;
 }

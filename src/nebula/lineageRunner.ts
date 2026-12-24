@@ -5,6 +5,7 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
+import { allLanded } from "./landed";
 import { lineageRecord, needsLog, parseSpawnLog, reconcile, reloadLineage, sameRecord, saveLineage, SETTLE_MS, type LineageAgent, type SpawnLine } from "./lineage";
 import { getState, subscribe, type State } from "./store";
 
@@ -55,7 +56,7 @@ export function useLineageRunner() {
         reloadLineage();
         const rec = lineageRecord();
         const lines = needsLog(rec, agents) ? await spawnLines() : null;
-        const next = reconcile(lineageRecord(), agents, lines, { now: Date.now(), seenAt: (id) => seen.get(id) ?? now });
+        const next = reconcile(lineageRecord(), agents, lines, { now: Date.now(), seenAt: (id) => seen.get(id) ?? now, partial: !allLanded(getState()) });
         if (!sameRecord(next, lineageRecord())) saveLineage(next);
         // A new agent left to settle: look again once it has.
         if (needsLog(next, agents) && !retry)

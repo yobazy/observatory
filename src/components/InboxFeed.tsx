@@ -40,7 +40,7 @@ function useInboxFeed() {
   return useMemo(
     () => {
       const away = awayAgents(threadAgents(state), since).filter((a) => !answersAgent(state, a));
-      const flagged = followUpAgents(state).filter(({ agent }) => !isAutoFollowUp(state, agent.id) || !answersAgent(state, agent));
+      const flagged = followUpAgents(state).filter(({ agent }) => !answersAgent(state, agent));
       return feedItems(inboxFeed(waitingAgents(state), away, flagged), (a) => itemOf(state, a).key);
     },
     [state, since],
