@@ -14,7 +14,7 @@
 // says it wasn't sent. Calm-down round 2: a long ask shows two lines with
 // "more"; "Keep open: waiting on 1 to 3" is left out under a Needs you box
 // that already says so.
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { suggested, type Ask, type Card, type Tone } from "@shared/nebula/replycard";
 import { parseInline } from "@/lib/markdown";
@@ -23,6 +23,11 @@ import { mainOf } from "@/nebula/decisionView";
 import type { Later } from "@/nebula/laterSend";
 import { alpha } from "@/lib/colors";
 import { layoutNext } from "@/lib/motion";
+import { ReplyMd } from "./blocks/ReplyMd";
+import { useBlockHome } from "./blocks/context";
+import { alongWith } from "@/nebula/replyBlocks";
+import { onHeld } from "@shared/nebula/blockHeld";
+import { partsOf, withoutFences } from "@shared/nebula/replyBlocks";
 import { Markdown } from "./Markdown";
 import { Press } from "./Motion";
 import { Options } from "./DecisionChips";
@@ -74,7 +79,10 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
   const recommended = useMemo(() => suggested(card), [card]);
   const quick = useMemo(() => (live && !answered ? quickReplies(card) : []), [card, live, answered]);
   const canTap = live && !answered && !!p.onPick;
-  const main = canTap && p.hold && !Object.keys(picks).length ? mainOf(card, {}, false) : null;
+  // With something put in its forms or lists, the bar under the thread sends it all.
+  const { id } = useBlockHome();
+  const filled = useSyncExternalStore(onHeld, () => canTap && !!alongWith(id, card, "").text);
+  const main = canTap && p.hold && !Object.keys(picks).length && !filled ? mainOf(card, {}, false) : null;
   const needs = card.asks.length > 0 || !!card.asksNote;
   return (
     <View style={styles.card}>
@@ -91,7 +99,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
           ))}
         </View>
       )}
-      {!compact && card.body ? <Markdown text={card.body} /> : null}
+      {!compact && card.body ? <ReplyMd text={card.body} /> : null}
       {needs && (
         <Land on={!!p.land} delay={chipDelay(card.chips.length)}>
         <View style={[styles.needs, compact && styles.needsCompact]} accessibilityLabel="Needs you">
@@ -99,7 +107,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
           {card.asks.map((a) => (
             <AskView key={a.n} ask={a} pick={picks[a.n]} def={recommended[a.n]} canTap={canTap} answered={answered} onPick={p.onPick} small={compact} />
           ))}
-          {quick.length > 0 && !compact && card.asksNote ? <Markdown text={card.asksNote} /> : null}
+          {quick.length > 0 && !compact && card.asksNote ? <ReplyMd text={card.asksNote} /> : null}
           {quick.length > 0 && p.onQuick && (
             <View style={styles.opts}>
               {quick.map((q, i) => (
@@ -118,7 +126,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
               <MainButton main={main} onPress={() => p.hold!.onMain(main)} />
             </View>
           ) : null}
-          {!compact && card.asksNote && !quick.length ? <Markdown text={card.asksNote} /> : null}
+          {!compact && card.asksNote && !quick.length ? <ReplyMd text={card.asksNote} /> : null}
         </View>
         </Land>
       )}
@@ -136,7 +144,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
             <Chevron open={details} color={C.muted} />
             <Text style={styles.foldText}>Details</Text>
           </Pressable>
-          {details ? <Markdown text={card.details} /> : null}
+          {details ? <ReplyMd text={card.details} /> : null}
         </View>
       ) : null}
       {!compact && card.verdict && !(needs && card.verdict.tone === "wait") ? (
@@ -169,7 +177,7 @@ function AskView({
   if (ask.superseded)
     return (
       <Text style={[styles.askText, { color: C.faint }]}>
-        {ask.n}. {ask.text.split("\n")[0]} <Text style={{ fontStyle: "italic" }}>(asked again later)</Text>
+        {ask.n}. {withoutFences(ask.text).split("\n")[0]} <Text style={{ fontStyle: "italic" }}>(asked again later)</Text>
       </Text>
     );
   return (
@@ -190,6 +198,8 @@ function AskView({
 const LONG = 110;
 function AskText({ text }: { text: string }) {
   const [all, setAll] = useState(false);
+  // A block in it is drawn, never folded to a line of its text.
+  if (partsOf(text).some((x) => "block" in x)) return <ReplyMd text={text} />;
   const long = text.length > LONG || text.trim().includes("\n");
   if (!long || all) return <Markdown text={text} />;
   return (

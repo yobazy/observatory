@@ -8,6 +8,7 @@ import { startTask, type StartDeps, type StartPlan } from "@/nebula/startTask";
 import { listen } from "@/metrics/track";
 import { pick, sendQuick } from "@/nebula/cardPicks";
 import { addComment, sendComments } from "@/nebula/previewComments";
+import { readCard } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
 import type { Deliver, OutItem } from "@/nebula/outbox";
 
@@ -91,17 +92,18 @@ describe("Start, as the metrics see it", () => {
 
 describe("cards and comments, as the metrics see them", () => {
   const agent = { id: "agent-2", name: "agent-2" } as Agent;
+  const card = readCard("Shall I?");
 
   it("a tap, and a quick answer from Home or from the thread, each say where", async () => {
     const home = noted("home");
     pick("pc/agent-2", 4, 1, "B");
-    sendQuick("pc", agent, 4, "Go ahead", went);
+    sendQuick("pc", agent, { n: 4, card }, "Go ahead", went);
     expect(home).toEqual([
       ["action", "card.option", { from: "home" }, "pc"],
       ["action", "home.quick", { ok: true, from: "home" }, "pc"],
     ]);
     const thread = noted("thread");
-    sendQuick("pc", agent, 4, "Yes", went);
+    sendQuick("pc", agent, { n: 4, card }, "Yes", went);
     expect(thread).toEqual([["action", "card.quick", { ok: true, from: "thread" }, "pc"]]);
   });
 
