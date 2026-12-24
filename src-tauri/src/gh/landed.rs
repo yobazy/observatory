@@ -170,7 +170,7 @@ fn landed_in(f: &Landed, head: &str) -> Result<Vec<u64>, String> {
 
 /// Where a commit's work is, for a machine's clean up (autoclean/).
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Fate {
+pub enum Fate {
     /// In main, by these merged pull requests or by none.
     Landed(Vec<u64>),
     /// Its branch or the commit has an open pull request: why it stays.
