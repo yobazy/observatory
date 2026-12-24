@@ -4,7 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { claudeAsk } from '../src/nebula/claudeAsk.ts';
+import xterm from '@xterm/xterm';
+import { claudeAsk, stepLine } from '../src/nebula/claudeAsk.ts';
+import { replayScreen } from '../src/nebula/replay.ts';
 import { askedYou } from '../src/nebula/approvals.ts';
 import { findQuestion, looksLikePicker } from '../src/nebula/question.ts';
 import { asksWhileWorking, stillAsks } from '../src/nebula/waitCheck.ts';
@@ -12,12 +14,16 @@ import { asksWhileWorking, stillAsks } from '../src/nebula/waitCheck.ts';
 const screen = (name) => readFileSync(new URL(`./fixtures/claude-ask/${name}.txt`, import.meta.url), 'utf8').split('\n');
 const [UP, DOWN] = ['\x1b[A', '\x1b[B'];
 const labels = (q) => q.choices.map((c) => c.label);
+const names = (q) => q.steps.map((s) => s.label);
 const keys = (q) => q.choices.map((c) => c.keys ?? [c.key]);
 
 test('a question among several has its notes apart, and each answer leads on', () => {
   const q = findQuestion(['● I have two questions.', '', ...screen('several')]);
   assert.equal(q.prompt, 'Which would you pick?');
-  assert.deepEqual(q.detail, ['Two years · Trade-offs · Submit']);
+  assert.equal(q.detail, undefined);
+  assert.deepEqual(names(q), ['Two years', 'Trade-offs', 'Submit']);
+  // Which one is on screen is only in its colours.
+  assert.equal(stepLine(q.steps), '2 questions');
   assert.deepEqual(labels(q), ['Creative builder', 'Trusted expert', 'Type something else']);
   assert.match(q.choices[0].note, /^Known for making .* it swings\.$/);
   assert.ok(q.choices.every((c) => c.stays));
@@ -26,6 +32,7 @@ test('a question among several has its notes apart, and each answer leads on', (
 
 test('one question is over once answered', () => {
   const q = findQuestion(screen('one'));
+  assert.equal(q.steps, undefined);
   assert.equal(q.detail, undefined);
   assert.deepEqual(q.choices.map((c) => !!c.stays), [false, false, true]);
 });
@@ -48,7 +55,8 @@ test('with the mark on Next or Submit, where digits do nothing, boxes tick by ar
 test('the review step shows your answers', () => {
   const q = findQuestion(screen('review'));
   assert.deepEqual(labels(q), ['Submit answers', 'Cancel']);
-  assert.ok(q.detail.includes('Trade-offs:  Contract'));
+  assert.equal(q.detail.at(-1), 'Trade-offs:  Contract');
+  assert.deepEqual(names(q), ['Two years', 'Trade-offs', 'Submit']);
   assert.ok(!q.choices.some((c) => c.stays));
   assert.equal(findQuestion(screen('narrow-review')).choices.length, 2);
 });
@@ -56,7 +64,7 @@ test('the review step shows your answers', () => {
 test('a narrow terminal wraps the names, the question and your own words', () => {
   const q = findQuestion(screen('narrow'));
   assert.equal(q.prompt, 'Which would you pick if you could only have one of these two years from now?');
-  assert.deepEqual(q.detail, ['Two years out · Trade-offs · What blocks it · Submit']);
+  assert.deepEqual(names(q), ['Two years out', 'Trade-offs', 'What blocks it', 'Submit']);
   assert.equal(findQuestion(screen('narrow-next')).choices[2].label, 'my own words here that go on for more than one row');
 });
 
@@ -100,4 +108,31 @@ test('a working thread asks with a question or a permission prompt, not a menu y
   const model = [' Select model', '', ' ❯ 1. Default', '   2. Haiku', '', ' ↑/↓ to navigate · enter to save · esc to cancel'];
   assert.equal(asksWhileWorking(model), false);
   assert.ok(stillAsks(model));
+});
+
+test('the current question is told by its colours, and the answered ones by their ticks', async () => {
+  const bytes = readFileSync(new URL('./fixtures/claude-ask/colours-112x40.bin', import.meta.url));
+  const q = findQuestion(await replayScreen((o) => new xterm.Terminal(o), bytes, { cols: 112, rows: 40 }));
+  assert.deepEqual(q.steps, [
+    { label: 'Runway', answered: true, now: false },
+    { label: 'Extras', answered: false, now: true },
+    { label: 'Finish', answered: false, now: false },
+    { label: 'Submit', answered: false, now: false },
+  ]);
+  assert.equal(stepLine(q.steps), 'Question 2 of 3');
+});
+
+test('the first and the last page are told too, once marked', () => {
+  const at = (from, to) => stepLine(findQuestion(screen('review').map((l) => (l.includes('Ask') ? l.replace(from, to) : l))).steps);
+  assert.equal(at(/Ask {2}/, 'Ask ▸'), 'Question 1 of 2');
+  assert.equal(at(' Submit', '▸Submit'), 'Check your answers');
+});
+
+test("a number in a note is no choice, nor is a short terminal's count of rows above", () => {
+  const q = findQuestion([
+    '─'.repeat(60), '  Ask · Pick', '', '  Which?', '  ❯ 1. Web', '       2. in its note.', '    2. App', '    3. Type something else',
+    ' ↑ 3 more lines', '  enter to select · esc to cancel',
+  ]);
+  assert.deepEqual(labels(q), ['Web', 'App', 'Type something else']);
+  assert.equal(q.choices[0].note, '2. in its note.');
 });
