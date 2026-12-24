@@ -1,7 +1,7 @@
 //! named.rs: what in a log means a folder, and what ties a thread to it.
 
-use super::named::{tie, Folder, Tie};
-use super::tests::{thread, tree, MIN, NOW};
+use super::super::tests::{thread, tree, MIN, NOW};
+use super::{tie, Folder, Tie};
 use std::path::Path;
 
 fn folder(path: &str) -> Folder {

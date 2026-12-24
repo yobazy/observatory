@@ -2,7 +2,8 @@
 //! project's own folder, by what its log has of that folder. Pure, but for
 //! asking the system what the folder's real path is; watch.rs reads the logs.
 
-use super::rules::{Thread, Tree, REST_MS};
+use super::rules::{held, unfinished, Thread, Tree, REST_MS};
+use super::store::Hold;
 use std::path::Path;
 
 /// What ties a thread to a folder it isn't listed in.
@@ -24,6 +25,38 @@ pub struct User {
     pub home: Tree,
     pub thread: Thread,
     pub tie: Tie,
+}
+
+impl User {
+    /// What it's at, or why it isn't done with, by what's known without its
+    /// last reply.
+    pub fn busy(&self, holds: &[Hold], now: i64) -> Option<String> {
+        let t = &self.thread;
+        let hold = || holds.iter().find(|h| h.agent.as_deref() == Some(&t.id));
+        if let Some(at) = unfinished(t) {
+            return Some(format!("it {at}"));
+        }
+        if now - t.changed_at < REST_MS {
+            return Some("it finished less than 30 minutes ago".into());
+        }
+        hold().map(|h| held(&h.why, "it"))
+    }
+
+    /// It, in "… may be using it", with what it's at and what ties it there.
+    pub fn who(&self, at: &str) -> String {
+        let name = &self.thread.name;
+        let tie = match self.tie {
+            Tie::Agent => {
+                return format!(
+                    "an agent {name} started, which wrote of this folder in the last 30 minutes,"
+                )
+            }
+            Tie::Inside => "it works in this folder",
+            Tie::Named => "its conversation has this folder in it",
+            Tie::Unread => "its conversation can't be read",
+        };
+        format!("{name} ({at}, and {tie})")
+    }
 }
 
 /// What ties the thread to the folder, or none. `names`: whether its log has
@@ -172,3 +205,7 @@ impl Folder {
             || (parents().any(|(before, _)| from_there(before)) && alone())
     }
 }
+
+#[cfg(test)]
+#[path = "named_tests.rs"]
+mod tests;

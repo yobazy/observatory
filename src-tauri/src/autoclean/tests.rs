@@ -1,7 +1,6 @@
 //! One look with a stand-in for nebula, git, GitHub and the logs (run.rs): the order things go in, and
 //! what happens when something changes, or nebula goes away, halfway.
 
-use super::named::{Tie, User};
 use super::rules::{Thread, Tree};
 use super::run::{tick, Landed, Machine};
 use super::store::{self, Hold, Note, Script};
@@ -55,13 +54,15 @@ struct Fake {
     word: Result<Word, String>,
     remove: Result<(), String>,
     branch: Result<(), String>,
-    /// The threads elsewhere that something ties to it.
-    named_by: Vec<(Thread, Tie)>,
+    /// The threads elsewhere that name it.
+    named_by: Vec<Thread>,
     typed: bool,
     /// What a sandbox there says of a look, and of being stopped.
     left: [Result<(), String>; 2],
     /// nebula has gone away.
     gone: Mutex<bool>,
+    /// What ties the threads elsewhere to it.
+    tie: super::named::Tie,
     /// Done as soon as a call of this name starts.
     #[allow(clippy::type_complexity)]
     on: (&'static str, Option<Box<dyn Fn(&Fake) + Send + Sync>>),
@@ -85,6 +86,7 @@ impl Fake {
             typed: false,
             left: [Ok(()), Ok(())],
             gone: Mutex::new(false),
+            tie: super::named::Tie::Named,
             on: ("", None),
         }
     }
@@ -146,11 +148,11 @@ impl Machine for Fake {
     async fn last_word(&self, _: &Tree, _: &Thread) -> Result<Word, String> {
         self.word.clone()
     }
-    async fn named_by(&self, _: &Tree) -> Result<Vec<User>, String> {
-        let user = |(t, tie): &(Thread, Tie)| User {
+    async fn named_by(&self, _: &Tree) -> Result<Vec<super::named::User>, String> {
+        let user = |t: &Thread| super::named::User {
             home: tree(),
             thread: t.clone(),
-            tie: *tie,
+            tie: self.tie,
         };
         Ok(self.named_by.iter().map(user).collect())
     }

@@ -97,7 +97,44 @@ fn contains(status: &str) -> bool {
 
 /// The facts about the commit checked out at `path`.
 fn look(path: &Path) -> Result<Landed, String> {
-    look_at(path, git(path, &["rev-parse", "HEAD"])?.trim())
+    let head = git(path, &["rev-parse", "HEAD"])?;
+    let merge = |c: &str| test_merge::merge(path, c);
+    let look = |c: &str| look_at(path, c);
+    past_merges(look(head.trim())?, test_merge::DEEP, &merge, &look)
+}
+
+/// The same facts, but for a merge that was never pushed and adds nothing of
+/// its own, as a reviewer merges main into a pull request to try the two
+/// together: it has landed when both sides have, and else it's where the side
+/// that hasn't is.
+fn past_merges(
+    mut f: Landed,
+    deep: usize,
+    merge: &dyn Fn(&str) -> Result<Merge, String>,
+    look: &dyn Fn(&str) -> Result<Landed, String>,
+) -> Result<Landed, String> {
+    if f.known || deep == 0 {
+        return Ok(f);
+    }
+    // One git can't make again is taken to have work of its own.
+    let Ok(Merge::Plain(sides)) = merge(&f.head) else {
+        return Ok(f);
+    };
+    let mut prs: Vec<Pr> = Vec::new();
+    for side in &sides {
+        let s = past_merges(look(side)?, deep - 1, merge, look)?;
+        let Ok(merged) = landed_in(&s, side) else {
+            (f.known, f.in_main, f.prs) = (s.known, false, s.prs);
+            return Ok(f);
+        };
+        for p in s.prs {
+            if merged.contains(&p.number) && prs.iter().all(|q| q.number != p.number) {
+                prs.push(p);
+            }
+        }
+    }
+    (f.known, f.in_main, f.prs) = (true, prs.is_empty(), prs);
+    Ok(f)
 }
 
 fn look_at(path: &Path, head: &str) -> Result<Landed, String> {
@@ -133,12 +170,12 @@ fn look_at(path: &Path, head: &str) -> Result<Landed, String> {
 
 /// Why the commit isn't known to have landed, or the merged pull requests that have it: none when the
 /// default branch does without one. One merged into another branch hasn't
-/// landed yet: its work is still on its way. `which`: "its last commit".
-fn landed_in(f: &Landed, head: &str, which: &str) -> Result<Vec<u64>, String> {
+/// landed yet: its work is still on its way.
+fn landed_in(f: &Landed, head: &str) -> Result<Vec<u64>, String> {
     if f.head != head {
         return Err("it has new commits since it was checked".into());
     }
-    let commit = format!("{which} ({})", &head[..head.len().min(7)]);
+    let commit = format!("its last commit ({})", &head[..head.len().min(7)]);
     if !f.known {
         return Err(format!("{commit} isn't on GitHub"));
     }
@@ -173,55 +210,11 @@ fn landed_in(f: &Landed, head: &str, which: &str) -> Result<Vec<u64>, String> {
     })
 }
 
-/// `landed_in`, seeing past a merge that was never pushed and adds nothing of
-/// its own, as a reviewer merges main into a pull request to try the two
-/// together: nothing is lost with it once both sides have landed.
-fn settled(
-    f: &Landed,
-    head: &str,
-    which: &str,
-    deep: usize,
-    merge: &dyn Fn(&str) -> Result<Merge, String>,
-    look: &dyn Fn(&str) -> Result<Landed, String>,
-) -> Result<Vec<u64>, String> {
-    let said = landed_in(f, head, which);
-    let Err(why) = &said else { return said };
-    if f.head != head || f.known || deep == 0 {
-        return said;
-    }
-    match merge(head).map_err(|e| format!("couldn't ask git: {e}"))? {
-        Merge::No => said,
-        Merge::Own => Err(format!("{why}, and it's a merge with changes of its own")),
-        Merge::Plain(sides) => {
-            let mut prs = Vec::new();
-            for side in &sides {
-                let f = look(side).map_err(unasked)?;
-                let which = "a commit merged there to try it";
-                for n in settled(&f, side, which, deep - 1, merge, look)? {
-                    if !prs.contains(&n) {
-                        prs.push(n);
-                    }
-                }
-            }
-            Ok(prs)
-        }
-    }
-}
-
-fn unasked(e: String) -> String {
-    format!("GitHub couldn't be asked: {e}")
-}
-
-fn settled_at(path: &Path, f: &Landed, head: &str) -> Result<Vec<u64>, String> {
-    let merge = |c: &str| test_merge::merge(path, c);
-    let look = |c: &str| look_at(path, c);
-    settled(f, head, "its last commit", test_merge::DEEP, &merge, &look)
-}
-
 /// The merged pull requests that have `head`, the commit checked out at
 /// `path`, or why it isn't known to have landed (autoclean/).
 pub(crate) fn landed(path: &Path, head: &str) -> Result<Vec<u64>, String> {
-    settled_at(path, &look(path).map_err(unasked)?, head)
+    let facts = look(path).map_err(|e| format!("GitHub couldn't be asked: {e}"))?;
+    landed_in(&facts, head)
 }
 
 /// What a lead's REMOVE hears.
@@ -238,7 +231,7 @@ pub async fn gh_worktree_landed(path: PathBuf) -> Result<Answer, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let facts = look(&path)?;
         Ok(Answer {
-            refusal: settled_at(&path, &facts, &facts.head).err(),
+            refusal: landed_in(&facts, &facts.head).err(),
             head: facts.head,
         })
     })
@@ -321,7 +314,7 @@ mod tests {
                 })
                 .collect(),
         };
-        let ask = |f: Landed| landed_in(&f, "c123456789", "its last commit");
+        let ask = |f: Landed| landed_in(&f, "c123456789");
         assert_eq!(
             ask(facts(true, false, &[(12, "MERGED", true)])),
             Ok(vec![12])
@@ -350,7 +343,7 @@ mod tests {
             "its last commit (c123456) is in #14, which merged into a branch that isn't main"
         );
         assert_eq!(ask(facts(true, true, &[(14, "MERGED", true)])), Ok(vec![]));
-        assert!(landed_in(&facts(true, true, &[]), "c2", "its last commit").is_err());
+        assert!(landed_in(&facts(true, true, &[]), "c2").is_err());
     }
 
     #[test]
@@ -362,69 +355,49 @@ mod tests {
         assert!(!contains("behind") && !contains("diverged") && !contains(""));
     }
 
-    /// GitHub, as the test below has it: `m1` and `m2` are unknown to it.
+    /// GitHub, as the test below has it: `m1`, `m2` and `mine` were never pushed.
     fn github(c: &str) -> Result<Landed, String> {
-        let pr = |number, state: &str| Pr {
-            number,
-            state: state.into(),
-            holds: true,
-            into_main: true,
-        };
-        let (known, in_main, prs) = match c {
-            "main1" => (true, true, vec![]),
-            "head12" => (true, false, vec![pr(12, "MERGED")]),
-            "head13" => (true, false, vec![pr(13, "OPEN")]),
+        let prs = match c {
+            "main1" => vec![],
+            "head12" => vec![pr(12, "MERGED", c, "acme/shop")],
+            "head13" => vec![pr(13, "OPEN", c, "acme/shop")],
             "off" => return Err("no network".into()),
-            _ => (false, false, vec![]),
+            _ => return facts(&answer(json!(null), vec![]), c, |_| Ok(false)),
         };
-        Ok(Landed {
-            head: c.into(),
-            known,
-            in_main,
-            prs,
-        })
+        let object = json!({"oid": c, "associatedPullRequests": {"nodes": prs}});
+        facts(&answer(object, vec![]), c, |_| Ok(c == "main1"))
     }
 
     #[test]
     fn a_merge_never_pushed_goes_by_what_it_merged() {
-        let ask = |head: &str, made: &[(&str, Merge)]| {
+        let ask = |head: &str, made: &[(&str, Option<[&str; 2]>)]| {
             let merge = |c: &str| {
-                let m = made.iter().find(|(m, _)| *m == c).map(|(_, m)| m);
-                Ok(match m {
-                    Some(Merge::Plain(p)) => Merge::Plain(p.clone()),
-                    Some(Merge::Own) => Merge::Own,
-                    _ => Merge::No,
+                Ok(match made.iter().find(|(m, _)| *m == c) {
+                    Some((_, Some(p))) => Merge::Plain(p.map(String::from)),
+                    Some((_, None)) => Merge::Own,
+                    None => Merge::No,
                 })
             };
-            let f = github(head).unwrap();
-            settled(&f, head, "its last commit", 8, &merge, &github)
+            landed_in(&past_merges(github(head)?, 8, &merge, &github)?, head)
         };
-        let of = |a: &str, b: &str| Merge::Plain([a.into(), b.into()]);
-        assert_eq!(ask("m1", &[("m1", of("head12", "main1"))]), Ok(vec![12]));
-        assert_eq!(ask("m1", &[("m1", of("main1", "main1"))]), Ok(vec![]));
+        let one = |a, b| ask("m1", &[("m1", Some([a, b]))]);
+        assert_eq!(one("head12", "main1"), Ok(vec![12]));
+        assert_eq!(one("main1", "main1"), Ok(vec![]));
         // main merged in a second time.
-        let twice = [("m2", of("m1", "main1")), ("m1", of("head12", "main1"))];
-        assert_eq!(ask("m2", &twice), Ok(vec![12]));
-        let no = |head, made: &[(&str, Merge)]| ask(head, made).unwrap_err();
-        assert_eq!(no("m1", &[]), "its last commit (m1) isn't on GitHub");
+        let first = ("m1", Some(["head12", "main1"]));
+        let twice = ("m2", Some(["m1", "main1"]));
+        assert_eq!(ask("m2", &[twice, first]), Ok(vec![12]));
+        // Work of its own in the merge, in the one before, or in a side of it.
+        let unpushed = |c: &str| Err(format!("its last commit ({c}) isn't on GitHub"));
+        assert_eq!(ask("m1", &[]), unpushed("m1"));
+        assert_eq!(ask("m1", &[("m1", None)]), unpushed("m1"));
+        assert_eq!(ask("m2", &[twice, ("m1", None)]), unpushed("m2"));
+        assert_eq!(one("mine", "main1"), unpushed("m1"));
+        assert_eq!(one("head12", "mine"), unpushed("m1"));
         assert_eq!(
-            no("m1", &[("m1", Merge::Own)]),
-            "its last commit (m1) isn't on GitHub, and it's a merge with changes of its own"
+            one("head13", "main1").unwrap_err(),
+            "its last commit (m1) is in #13, which is still open"
         );
-        assert_eq!(
-            no("m1", &[("m1", of("head13", "main1"))]),
-            "a commit merged there to try it (head13) is in #13, which is still open"
-        );
-        // Work of its own below the merge.
-        assert_eq!(
-            no("m1", &[("m1", of("mine", "main1"))]),
-            "a commit merged there to try it (mine) isn't on GitHub"
-        );
-        let below = [("m2", of("m1", "main1")), ("m1", Merge::Own)];
-        assert!(no("m2", &below).ends_with("a merge with changes of its own"));
-        assert_eq!(
-            no("m1", &[("m1", of("head12", "off"))]),
-            "GitHub couldn't be asked: no network"
-        );
+        assert_eq!(one("head12", "off"), Err("no network".into()));
     }
 }
