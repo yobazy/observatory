@@ -174,7 +174,7 @@ async function cut() {
   const log = readFileSync(join(base, "log.json"), "utf8");
   const { length } = JSON.parse(log);
   copyFileSync(join(root, "node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2"), join(base, "geist.woff2"));
-  writeFileSync(join(base, "log.js"), `window.LOG = ${log};\n`);
+  writeFileSync(join(base, "log.js"), `window.LOG = ${log};\nwindow.LOG.first = ${name === scenes.FILM[0]};\n`);
   copyFileSync(join(root, "scripts/demo/film.html"), join(base, "film.html"));
   const out = join(base, "out");
   mkdirSync(out, { recursive: true });

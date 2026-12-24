@@ -40,7 +40,7 @@ export function film(tree: Tree, thread: Thread): Film | null {
     case "pictures":
       return {
         trees: [tree("wcheckout", "p0", "storefront-worktrees/checkout-layout", "checkout-layout", 1)],
-        threads: [thread("checkout", "wcheckout", "Checkout Layout", "finished", 1, "try two layouts for the checkout page and show me both")],
+        threads: [thread("checkout", "wcheckout", "Checkout Layout", "finished", 1, "put the order summary beside the checkout form, and show me before and after")],
         open: "checkout",
         instead: ["story", "wstory"],
         turn: 2_600,
@@ -48,9 +48,9 @@ export function film(tree: Tree, thread: Thread): Film | null {
       };
     case "review":
       return {
-        trees: [tree("wretries", "p0", "storefront-worktrees/cart-retries", "cart-retries", 1)],
-        threads: [thread("retries", "wretries", "Cart Sync Retries", "finished", 9, "cart sync drops items when the API times out. make it retry, and open a PR")],
-        open: "retries",
+        trees: [tree("wstock", "p0", "storefront-worktrees/stock-badge", "stock-badge", 1)],
+        threads: [thread("stock", "wstock", "Low Stock Badge", "finished", 9, "show how many are left on product pages when stock is low, and open a PR")],
+        open: "stock",
         instead: ["story", "wstory"],
         turn: 3_300,
         looks: [2_300, 3_300, 3_900],
@@ -69,32 +69,28 @@ export function film(tree: Tree, thread: Thread): Film | null {
   }
 }
 
-const LAYOUTS = `**Two checkout layouts are ready to compare.**
+const SHOTS = `${CODE}/storefront-worktrees/checkout-layout/shots`;
+const LAYOUTS = `**The order summary sits beside the form now.**
 
-✅ Both built · 🟠 Not committed
+✅ Tests pass
 
-**Needs you**
-1. Which one should I finish?  A Summary beside the form \`${CODE}/storefront-worktrees/checkout-layout/shots/checkout-side.png\` · B One column \`${CODE}/storefront-worktrees/checkout-layout/shots/checkout-column.png\`
-
-I'd pick **1A**.`;
+![Before](${SHOTS}/checkout-before.png)
+![After](${SHOTS}/checkout-after.png)`;
 
 const REDRAWN = `**The total is on the button now.**
 
 ✅ Tests pass
 
-![The checkout, with the total on the button](${CODE}/storefront-worktrees/checkout-layout/shots/checkout-total.png)`;
+![The checkout, with the total on the button](${SHOTS}/checkout-total.png)`;
 
 const REVIEWED = `**Both comments and the failed check are fixed.**
 
 ✅ Tests pass · ✅ Pushed
 
-Retries stop after five tries, and two updates in one tick go in order. The e2e test was failing for the same reason.`;
+The badge hides once something sells out, and a product with no stock count has a test. The e2e test was failing on a sold-out mug.`;
 
-const CAP = `- while (!(await this.trySend(update))) await sleep(1000);
-+ for (const wait of [1, 2, 4, 8, 16]) {
-+   if (await this.trySend(update)) return;
-+   await sleep(wait * 1000);
-+ }`;
+const BADGE = `- if (left < 5) return <Badge>Only {left} left</Badge>;
++ if (left > 0 && left < 5) return <Badge>Only {left} left</Badge>;`;
 
 /** What a thread's log holds now; undefined for one the scene isn't about. */
 export function filmRead(agent: Agent | undefined, now: number): Transcript | undefined {
@@ -116,17 +112,17 @@ export function filmRead(agent: Agent | undefined, now: number): Transcript | un
     if (ms > 2_500) add("claude", REDRAWN, ms - 2_500);
     return { entries: out, dropped: 0 };
   }
-  if (scene === "review" && agent.id === "retries") {
-    const root = `${CODE}/storefront-worktrees/cart-retries`;
+  if (scene === "review" && agent.id === "stock") {
+    const root = `${CODE}/storefront-worktrees/stock-badge`;
     add("you", asked, 1_500_000);
-    add("steps", "", 1_490_000, [step("Read", `${root}/src/cart/sync.ts`), step("Edit", `${root}/src/cart/sync.ts`), step("Bash", "git push -u origin cart-retries && gh pr create --fill")]);
-    add("claude", "**Failed cart syncs retry now, and #131 is open.**\n\n✅ Pushed · ⚪ Waiting for review", 540_000);
+    add("steps", "", 1_490_000, [step("Read", `${root}/src/product/Product.tsx`), step("Write", `${root}/src/product/StockBadge.tsx`), step("Bash", "git push -u origin stock-badge && gh pr create --fill")]);
+    add("claude", "**Product pages say when fewer than five are left, and #134 is open.**\n\n✅ Pushed · ⚪ Waiting for review", 540_000);
     if (!sent) return { entries: out, dropped: 0 };
     add("you", sent.text, ms);
     if (ms > 400) {
       add("steps", "", ms - 400, [
-        step("Edit", `${root}/src/cart/sync.ts`, ms > 1_100 || null, CAP),
-        ...(ms > 1_100 ? [step("Bash", "npx playwright test cart", ms > 1_900 || null)] : []),
+        step("Edit", `${root}/src/product/StockBadge.tsx`, ms > 1_100 || null, BADGE),
+        ...(ms > 1_100 ? [step("Bash", "npx playwright test product", ms > 1_900 || null)] : []),
         ...(ms > 1_900 ? [step("Bash", "git push", ms > 2_300 || null)] : []),
       ]);
     }
@@ -165,7 +161,7 @@ const comment = (id: string, path: string, line: number, author: string, body: s
   originalLine: line,
   hunk: { nodes: [{ diffHunk }] },
   comments: {
-    nodes: [{ author: { __typename: "User", login: author }, body, url: `https://github.com/acme/storefront/pull/131#discussion_${id}`, createdAt: new Date(Date.now() - 240_000).toISOString() }],
+    nodes: [{ author: { __typename: "User", login: author }, body, url: `https://github.com/acme/storefront/pull/134#discussion_${id}`, createdAt: new Date(Date.now() - 240_000).toISOString() }],
   },
 });
 
@@ -173,8 +169,8 @@ const comments = () =>
   since() > 2_200
     ? []
     : [
-        comment("f1", "src/cart/sync.ts", 42, "maya", "This never gives up. Can it stop after a few tries and tell the shopper?", "@@ -40,2 +40,3 @@\n   async flush(update) {\n+    while (!(await this.trySend(update))) await sleep(1000);"),
-        comment("f2", "src/cart/sync.test.ts", 77, "devon", "Can we cover two updates landing in the same tick?", '@@ -75,2 +75,3 @@\n   it("retries", async () => {\n+    await sync.push(a);'),
+        comment("f1", "src/product/StockBadge.tsx", 12, "maya", 'This says "Only 0 left" once it\'s sold out. Can it hide then?', "@@ -11,1 +11,2 @@\n   const left = product.stock;\n+  if (left < 5) return <Badge>Only {left} left</Badge>;"),
+        comment("f2", "src/product/StockBadge.test.tsx", 20, "devon", "Can we cover a product with no stock count?", '@@ -18,1 +18,2 @@\n   it("shows the badge", () => {\n+    render(<StockBadge product={mug} />);'),
       ];
 
 /** What a thread started in the film calls itself, by what it was asked. */
@@ -182,14 +178,14 @@ export const filmName = (prompt: string): string | null =>
   ([["cart badge", "Cart Badge Count"], ["pricing link", "Pricing Link"], ["dark mode", "Dashboard Dark Mode"], ["Search Synonyms", "Synonym Filter Fix"]] as const).find(([said]) => prompt.includes(said))?.[1] ?? null;
 
 /** The commit the scene's branch is at. */
-export const filmHead = (worktreeId: string): string | null => (name() !== "review" || worktreeId !== "wretries" ? null : since() < 2_200 ? "c4d81f2" : "e07b3aa");
+export const filmHead = (worktreeId: string): string | null => (name() !== "review" || worktreeId !== "wstock" ? null : since() < 2_200 ? "c4d81f2" : "e07b3aa");
 
 /** The open comments on the scene's pull request, for the PR panel. */
 export const filmPanel = () => (name() === "review" ? { pullRequest: { reviewThreads: { nodes: comments() } } } : null);
 
 /** The scene's pull request, as gh would describe it. */
 export function filmPr(worktreeId: string) {
-  if (name() !== "review" || worktreeId !== "wretries") return null;
+  if (name() !== "review" || worktreeId !== "wstock") return null;
   const ms = since();
   const url = "https://github.com/acme/storefront/actions/runs/900/job/901";
   const e2e = ms < 2_200 ? { status: "COMPLETED", conclusion: "FAILURE" } : ms < 3_800 ? { status: "IN_PROGRESS" } : { status: "COMPLETED", conclusion: "SUCCESS" };
@@ -197,9 +193,9 @@ export function filmPr(worktreeId: string) {
   return {
     kind: "found" as const,
     pr: {
-      url: "https://github.com/acme/storefront/pull/131",
-      number: 131,
-      title: "Retry failed cart syncs, then tell the shopper",
+      url: "https://github.com/acme/storefront/pull/134",
+      number: 134,
+      title: "Say when only a few are left",
       state: "OPEN",
       isDraft: false,
       mergeable: "MERGEABLE",
@@ -208,7 +204,7 @@ export function filmPr(worktreeId: string) {
       deletions: 4,
       headRefOid: filmHead(worktreeId),
       statusCheckRollup: [{ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }, { name: "e2e", detailsUrl: url, ...e2e }],
-      review: { autoMergeAllowed: true, pullRequest: { id: "PR_film131", isInMergeQueue: false, isMergeQueueEnabled: false, reviewThreads: { totalCount: open.length, nodes: open } } },
+      review: { autoMergeAllowed: true, pullRequest: { id: "PR_film134", isInMergeQueue: false, isMergeQueueEnabled: false, reviewThreads: { totalCount: open.length, nodes: open } } },
     },
   };
 }

@@ -15,25 +15,27 @@ It's for developers who already use Claude Code, Codex or a similar command-line
 than one or two going at a time. It runs the agents you have installed, on the plans you already pay
 for. They keep working when you close the window.
 
-## Answer every question in one place
+## Answer their questions in one place
 
 Each agent session is a **thread**. When threads stop to ask you something, **Decisions** (`⌥⌘J`)
 puts their questions on one page. Choose an answer for each, and they carry on. That's the clip
-above. [More on decisions](docs/FEATURES.md#sessions)
+above. Choices an agent offers in its terminal show up by themselves. For questions in a written
+reply, tell your agents to list them under "Needs you", with lettered options.
+[More on decisions](docs/FEATURES.md#sessions)
 
 ## Point at what should change
 
 When an agent shows you a mockup or a screenshot, enlarge it right in the conversation. Flip between
-versions, click a spot and say what's wrong with it. The agent gets your note with the place you
-clicked. [More on previews](docs/FEATURES.md#previews)
+before and after, click a spot and say what to change. The agent gets your note with the place you
+clicked. [More on reading a thread](docs/FEATURES.md#reading-a-thread)
 
-<img src="docs/film/pictures.webp" width="100%" alt="An agent shows two checkout layouts. One is enlarged, a click on its button leaves the note 'Put the total on the button', and the agent sends back a new version.">
+<img src="docs/film/pictures.webp" width="100%" alt="An agent shows a checkout page before and after its change. The new one is enlarged, a click on its button leaves the note 'Put the total on the button', and the agent sends back a new version.">
 
 ## Start from a to-do list
 
 Paste a list into **Dispatch** (`⇧⌘N`). It works out which project each item belongs to, and you
-check the plan before anything runs. Then it starts a few agents at a time, each on its own branch in
-its own copy of the repository. [More on Dispatch](docs/FEATURES.md#organizing)
+check that before anything runs. Then it starts a few agents at a time, each on its own branch in its
+own copy of the repository unless you say otherwise. [More on Dispatch](docs/FEATURES.md#organizing)
 
 <img src="docs/film/dispatch.webp" width="100%" alt="A pasted list of four items is sorted into three projects. Three agents start, and 'book the dentist' stays on the list.">
 
@@ -56,12 +58,18 @@ turns and can read the rest. Or have the thread go on by itself when the limit r
 ## Answer from your phone
 
 Run the agents on a computer you leave on, and open the same threads in your phone's browser. Work
-goes on while your Mac sleeps. [Setting that up](docs/SERVE.md)
+goes on while your Mac sleeps. It takes some setting up: you build a small server from source and
+reach it over Tailscale. [The steps](docs/SERVE.md)
 
 <img src="docs/film/phone.webp" width="100%" alt="On a phone, a thread's question is opened and answered, and the agent goes back to work.">
 
-There's more: side-by-side terminals, search across every conversation, what each project costs, ideas
-ranked by value and effort, and a cat. [See all features](docs/FEATURES.md)
+## And the rest
+
+Keep threads in tabs or windows of their own, search what Claude Code and Codex said in any project,
+and see how much of your limits is left. There are also side-by-side terminals, ideas ranked by value
+and effort, and a cat. [See all features](docs/FEATURES.md)
+
+<img src="docs/film/tools.webp" width="100%" alt="Three threads are opened in tabs, a search finds the word 'cache' in two projects, and the usage page shows each plan's limits and an estimated cost.">
 
 ## Install
 
@@ -73,6 +81,7 @@ ranked by value and effort, and a cat. [See all features](docs/FEATURES.md)
 3. Press `⌘O` to add a Git repository, then `⌘N` to start a task.
 
 You need at least one agent installed and signed in: Claude Code, Codex, OpenCode, Pi, Cursor or Muse.
+Claude Code is on from the start; turn the others on in Settings › Agents.
 [What works with each](docs/FEATURES.md#supported-agents). Pull requests need the GitHub CLI, `gh`.
 
 **Before you start:** Claude Code asks for permission as it does in a terminal, unless you change

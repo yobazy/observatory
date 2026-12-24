@@ -355,7 +355,9 @@ search, ⌘K and the phone.
   so a round of answers is Tab, `⌘↵`, Tab, `⌘↵`.
 - **Pictures and videos appear in replies**, from this Mac's threads and from another machine's. A
   reply names one by its path in backticks (spaces and all, `~/`, or from the checkout), as a bare
-  absolute path, or as a Markdown image. Click a picture to step through the gallery. An option
+  absolute path, or as a Markdown image. Click a picture to enlarge it right there: arrow keys flip
+  through the thread's pictures, a corner resizes it, and clicking a spot pins a comment that goes to
+  the thread with the place you clicked. Two pictures named before and after sit side by side. An option
   that names a picture shows it under itself, with the options side by side, so you can pick by
   looking; Decisions shows a reply's pictures small. Hover a public link for a preview card.
 - **Links** open in your browser, and dev servers in a tab here. Settings › Reading & previews ›

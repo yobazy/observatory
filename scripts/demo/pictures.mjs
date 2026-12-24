@@ -29,9 +29,9 @@ const side = (label, below) =>
 const total = text(788, 520, "Total", 20, INK, 700) + text(1116, 520, "$62.00", 20, INK, 700, "end");
 
 const pictures = {
-  "checkout-side.png": side("Place order", total),
+  "checkout-after.png": side("Place order", total),
   "checkout-total.png": side("Pay $62.00", text(952, 540, "You can still change your order after this.", 15, SOFT, 500, "middle")),
-  "checkout-column.png": page(
+  "checkout-before.png": page(
     text(600, 126, "Checkout", 34, INK, 700, "middle") +
       item(330, 156, 540, tee(339, 164, 0.7, "#c96f4a"), "Everyday Tee", "Rust, medium", "$38.00") + item(330, 246, 540, mug(342, 258, 0.75, "#3f6f8f"), "Stoneware Mug", "Harbor blue", "$24.00") +
       `<rect x="330" y="340" width="540" height="1" fill="${LINE}"/>` + field(330, 376, 540, "Email", "sam@example.com") + field(330, 460, 540, "Address", "14 Alder Street") + field(330, 544, 540, "Card number", "4242 4242 4242 4242") +

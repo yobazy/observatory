@@ -32,3 +32,20 @@ have held up go in the first list, so nobody has to read all of it.
 >    are wrong or overstated.
 
 ## Rounds
+
+Scores are picture, pace, muted, captions, features, distinct, README, would download.
+
+### 2026-12, the first film with a scene for each feature
+
+**Round 1: 7, 6, 6, 6, 8, 6, 8, 7.**
+
+- One scene contradicted another: you answered "stop after 5 tries", then a review of the same pull
+  request said it never gives up. The review scene has a feature of its own now.
+- The film didn't say what the app was until the last card. The first caption says it.
+- Three questions in seven seconds were too many to read. Each thread asks one.
+- Sample data gave it away: a project that wasn't in the sidebar, two terminals saying the same
+  thing, threads called "agent-1", a search that only found the open thread.
+- "Every question", "every conversation" and "what it all costs" were more than the app does. The
+  README says what's needed for a question to show up, and that costs are estimates.
+- Lesson for the process: read the scenes against each other as one story before rendering, and
+  rehearse with a fresh build. A failed build left the last one in place and the rehearsal looked fine.

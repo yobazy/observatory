@@ -181,6 +181,12 @@ I'd pick **1A, 2A**.`,
 I'd pick **1B**.`,
 };
 
+/** What they say in the film while they're still at it. */
+const WORKING: Record<string, string> = {
+  a7: "The images are fetched again on every visit. I'll let the browser cache them for a year.",
+  menu: "I'll cache the last 50 orders, so the menu opens at once.",
+};
+
 /** The other threads' conversations: what was asked, and how far it's got. */
 function other(id: string): Transcript | null {
   const a = THREADS.find((t) => t.id === id);
@@ -202,10 +208,15 @@ function other(id: string): Transcript | null {
       entry(2, "steps", "", [step("Edit", `${root}/src/webhooks/seen.ts`), step("Bash", "npm test -- webhooks", null)]),
     ],
   };
-  if (filming && ASKS[id] && !stopped.has(id)) said[id] = [entry(1, "steps", "", [step("Bash", "npm test", null)])];
-  const done = ((scene() === "story-decisions" || filming) && ASKS[id]) || "Done, and the tests pass.";
+  if (filming && ASKS[id] && !stopped.has(id)) said[id] = [entry(1, "claude", WORKING[id]), entry(2, "steps", "", [step("Bash", "npm test", null)])];
+  // The film has time for one question from each.
+  const asks = filming ? ASKS[id]?.replace(/\n2\. .*/, "").replace("1A, 2A", "1A") : ASKS[id];
+  const done = ((scene() === "story-decisions" || filming) && asks) || "Done, and the tests pass.";
   return { entries: [entry(0, "you", asked), ...(said[id] ?? [entry(1, "claude", done)])], dropped: 0 };
 }
+
+/** One of the story's projects, for the usage page's sample costs. */
+export const storyPath = (i: number) => (storyOn() ? PROJECTS[i % PROJECTS.length].repo_path : null);
 
 /** What the thread's log holds now. */
 export function storyRead(id: string): Transcript | null {
@@ -267,7 +278,7 @@ export function storyPr(worktreeId: string) {
 /** Its checkout: edits while it works, nothing left once pushed. */
 export function storyGit(worktreeId: string, base: GitStatus): GitStatus | null {
   const head = storyOn() && filmHead(worktreeId);
-  if (head) return { ...base, upstream: "origin/cart-retries", head, baseAhead: 1 };
+  if (head) return { ...base, upstream: "origin/stock-badge", head, baseAhead: 1 };
   if (!storyOn() || worktreeId !== TREE) return null;
   const ms = since();
   if (ms < AT.edit) return { ...base, upstream: null };
@@ -351,13 +362,8 @@ export function withStory<S extends Send>(handlers: Pty, send: S): S {
       if (String(body!.data).includes("\r")) move(to, "running");
       return null;
     }
-    const made = send(variant, body);
     // A new thread names itself, as agents do.
     const called = filming && variant === "CreateAgent" ? filmName(String(body?.starting_prompt ?? "")) : null;
-    if (called && made && typeof made === "object" && "Agent" in made) {
-      const id = String(made.Agent);
-      setTimeout(() => setState((s) => ({ agents: { ...s.agents, [id]: { ...s.agents[id], name: called } } })), 500);
-    }
-    return made;
+    return send(variant, called ? { ...body, name: called } : body);
   }) as S;
 }
