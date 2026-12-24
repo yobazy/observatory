@@ -2,6 +2,7 @@
 // (LeadTalk.tsx): the log without what the app and other threads put in it,
 // so an update doesn't end the decisions you haven't answered, and how many
 // of those there are. Free of the app, so its tests run under plain Node.
+import { leadAsksOf } from "./assistant.ts";
 import { checkedCommand, isVerdict } from "./leadChecks.ts";
 import { withoutActions } from "./leadActions.ts";
 import { isOpening, threadQuestion } from "./chatAside.ts";
@@ -81,6 +82,17 @@ export function questionsIn(entries: readonly Said[], away: ReadonlySet<number>,
     return e ? [{ text: e.text, at: e.at, open: o.asks.map((a) => a.n) }] : [];
   });
 }
+/** What a chat waits on you for, in one line, and since when (ms); null when
+ *  nothing: its open decisions, else what it asks in words. */
+export function chatAsks(r: { text: string; at: number; open?: number; questions?: readonly Question[] } | null): { since: number; asks: string } | null {
+  if (!r?.open) return null;
+  const plain = (s: string) => s.replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
+  const its = (r.questions ?? []).flatMap((q) => readCard(q.text).asks.filter((a) => q.open.includes(a.n)));
+  const words = its.length < r.open ? splitAsks(r.text).asks.map((text) => ({ text, options: [] })) : [];
+  const said = [...its, ...words].map((a) => ({ text: plain(a.text), options: a.options.map((o) => ({ letter: o.letter, label: plain(o.label) })) }));
+  return { since: Math.min(r.at, ...(r.questions ?? []).map((q) => q.at)) * 1000, asks: leadAsksOf(said) };
+}
+
 export interface Question {
   text: string;
   /** Unix seconds. */
