@@ -6,6 +6,7 @@
 // anything is sent, so a wrong guess is seen and not acted on.
 import { parseIntent, type Action } from "./intent.ts";
 import { helperSaid, NO_THANKS } from "./paletteAsk.ts";
+import { leadAway, leadNamed, noLead, spoken } from "./leadNamed.ts";
 import { changesByLetter } from "./petWords.ts";
 import type { QuickTargets } from "./quickEntry.ts";
 import { answersIn } from "./replycard.ts";
@@ -113,6 +114,8 @@ export type PetRoute =
   | { to: "assistant"; text: string; answers?: true }
   /** The top lead, asked for by name. */
   | { to: "lead"; text: string; answers?: true }
+  /** A project's lead, by its project's name. */
+  | { to: "projectLead"; name: string; agentId: string; text: string; open?: true }
   /** The assistant's machine can't be reached. `keep`: it stands on its own,
    *  so the pet's box can have it wait and go when it's back. */
   | { to: "away"; machine: string; keep?: true }
@@ -175,14 +178,6 @@ export const isRequest = (text: string) => REQUEST.test(text.trim().replace(OPEN
 
 /** Only an answer to something: "1 A, 2 B", "yes". */
 export const isAnswer = (text: string) => ANSWER.test(text.trim());
-
-/** A project's name as it may be typed or dictated: "link-app", "link app". */
-const spoken = (name: string) =>
-  name
-    .split(/[\s_-]+/)
-    .filter(Boolean)
-    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("[\\s_-]*");
 
 /** The project the words name, and the words without its "in storefront,".
  *  `lead`: only when they start with it. */
@@ -252,6 +247,12 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   if (helper?.kind === "open" && (helper.who === "lead" ? t.lead : t.assistant)) return { to: "open", who: helper.who };
   if (helper?.kind === "settings") return { to: "nobody", line: "That's in the assistant's settings", settings: true };
   if (helper?.kind === "ask") return helper.who === "assistant" ? (ask(said) ?? nobody()) : t.lead ? { to: "lead", text: said } : { to: "nobody", line: "The top lead isn't running" };
+  const minder = t.leads && leadNamed(rest, t.projects);
+  if (minder) {
+    const l = t.leads!.find((x) => x.id === minder.project.id);
+    if (l?.away) return { to: "nobody", line: leadAway(l), quiet: true };
+    return l ? { to: "projectLead", name: l.name, agentId: l.agentId, text: said, ...(minder.open ? { open: true } : {}) } : { to: "nobody", line: noLead(minder.project.name), quiet: true };
+  }
   if (t.world && !rest.includes("\n")) {
     // "Will you start a task in storefront to…" is the command it asks for.
     const intent = parseIntent(rest.replace(/^(?:please|(?:can|could|would|will) you(?: please)?)\s+/i, ""), t.world);
@@ -290,6 +291,8 @@ export function petLine(r: PetRoute, t: QuickTargets, waits = false): string {
       return `${r.answers ? "Answers" : "Asks"} ${t.assistant ?? "the assistant"}`;
     case "lead":
       return r.answers ? "Answers the top lead" : "Asks the top lead";
+    case "projectLead":
+      return r.open ? `Opens ${r.name}'s lead` : `Asks ${r.name}'s lead`;
     case "away":
       return t.connecting
         ? `Connecting to ${r.machine}…${r.keep && waits ? " This goes once it is" : ""}`
