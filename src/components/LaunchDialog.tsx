@@ -11,11 +11,9 @@ import { newWorktree, worktreeRow } from "../nebula/worktrees";
 import { track, trackStart, useMetricsScreen } from "../nebula/metricsDesktop";
 import { askLineNow } from "../nebula/leadRunner";
 import { kickBatches } from "../nebula/batchRunner";
-import { allCards } from "../nebula/cards";
 import { careOf, type CareLevel } from "../nebula/care";
-import { useCards } from "../nebula/cards";
+import { allCards, useCards } from "../nebula/cards";
 import { newThreadCare } from "../nebula/threadCare";
-import { setThreadCare } from "../nebula/organize";
 import type { AgentKind, AgentPreset } from "../nebula/types";
 import type { Origin } from "../nebula/lineage";
 import { Scrim } from "./Scrim";
@@ -31,6 +29,7 @@ import { StartModel } from "./StartModel";
 import { isPicked, type Picked } from "../nebula/startModel";
 import { RunLine } from "./launch/RunLine";
 import { useGrow } from "./launch/useGrow";
+import { useTaskDrop } from "./launch/useTaskDrop";
 import { tabLoop } from "./launch/useTabLoop";
 import { LaunchFoot } from "./launch/LaunchFoot";
 import { FAN_OUT, NEW_WORKTREE } from "../nebula/runLine";
@@ -38,12 +37,11 @@ import { lastUsed, openingKind, opensFresh, picked as pickedHere, rememberUsed }
 import { repoKey } from "../nebula/remote";
 import { KIND_LABEL } from "../nebula/status";
 import { AlreadyOn, CaptureLinks, NO_EXTRAS, TaskMore, type Extras } from "./TaskMore";
-import { draftFor, threadOnIssue, withDropped } from "../nebula/taskExtras";
+import { draftFor, threadOnIssue } from "../nebula/taskExtras";
 import { useTaskDraft } from "./useTaskDraft";
 import { useTopEscape } from "./useTopEscape";
-import { TASK_DROP } from "../nebula/dropfiles";
 import { hasSetup } from "../nebula/workspaceHooks";
-import { setBranchNote } from "../nebula/organize";
+import { setBranchNote, setThreadCare } from "../nebula/organize";
 
 const MAX_ATTEMPTS = 6;
 
@@ -125,6 +123,7 @@ export function LaunchDialog({
   const [branch, setBranch] = useState("");
   const [branchTouched, setBranchTouched] = useState(false);
   const [kindRaw, setKind] = useState<AgentKind>(seed?.kind ?? "claude");
+  // The agent it was on before taking the one offered (LimitSuggestion.tsx).
   const routedFrom = useRef<AgentKind>(undefined);
   const [kindsRaw, setKinds] = useState<AgentKind[]>([]);
   // One picked for another machine and off on this one falls back to the default.
@@ -212,12 +211,7 @@ export function LaunchDialog({
 
   useTopEscape(() => !busy && dismiss());
 
-  // Files dropped on the task box: their paths go in it (dropfiles.ts).
-  useEffect(() => {
-    const onDrop = (e: Event) => setTask((t) => withDropped(t, (e as CustomEvent<string[]>).detail));
-    window.addEventListener(TASK_DROP, onDrop);
-    return () => window.removeEventListener(TASK_DROP, onDrop);
-  }, []);
+  useTaskDrop(setTask);
 
   /** Closed unstarted: what was typed is kept for next time, unless it came from elsewhere. */
   function dismiss() {
@@ -235,7 +229,10 @@ export function LaunchDialog({
     idea.current = undefined;
     if (!extras.another) return onClose();
     setTask("");
-    if (routedFrom.current && !byHand.kind) setKind(routedFrom.current);
+    if (routedFrom.current && !byHand.kind) {
+      setKind(routedFrom.current);
+      setPicked({});
+    }
     // The next one isn't about this one's issue, nor on its pull request.
     issue.unlink();
     from.field.pick("base");
@@ -508,7 +505,7 @@ export function LaunchDialog({
           kind={kind}
           kindPicked={byHand.kind}
           onKind={(k) => (setKind(k), setByHand((b) => ({ ...b, kind: true })))}
-          onRoute={loaded && !seed && !moving && !picked.kind ? (k) => (setKind(k), (routedFrom.current = kind), taskBox.current?.focus()) : undefined}
+          onRoute={loaded && !seed && !moving && !picked.kind ? (k) => (setKind(k), (routedFrom.current ??= kind), taskBox.current?.focus()) : undefined}
           presets={presets}
           preset={preset}
           onPreset={setPreset}
