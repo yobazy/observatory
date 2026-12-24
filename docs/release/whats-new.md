@@ -14,11 +14,11 @@
 
 - **The Mac app opens on a new page, Home**, with one box for any task or question. **Esc** or **Threads** on the rail takes you to your threads.
 - **Run free now allows every call**, with no limits of its own. Before, it still stopped for some commands, such as deletes outside the project. If you want those checks, pick **Reviewer approves** for the project.
-- **Merged worktrees clean themselves up.** Half an hour after a change has merged and its threads have finished, the threads are archived, and the worktree and its branch are removed. Anything that may be the only copy keeps it, such as uncommitted work, and so do an open question, an unsent draft or a pinned thread. Each machine has its own switch, under **Clean up merged worktrees on their own** in Settings › Sessions.
-- **Next-prompt suggestions are on**, even if you'd turned them off before. Your likely next prompt waits in the reply box as faint text, and **Tab** or **→** takes it. Each suggestion is a small extra request to the thread's own agent, on a small model: Claude Code, Codex or OpenCode. Other agents' threads get none, unless you set a command of your own. The switch is **Next-prompt suggestions** in Settings › Dispatch & automations.
+- **Merged worktrees clean themselves up.** Half an hour after a change has merged and its threads have finished, the threads are archived, and the worktree and its branch are removed. Each thread's last reply also has to say it's done, such as a last line of "✅ Safe to close". Observatory asks new Codex threads for that line. For Claude Code, ask for it in your `CLAUDE.md`. Anything that may be the only copy keeps it, such as uncommitted work, and so do an open question, an unsent draft or a pinned thread. Each machine has its own switch, under **Clean up merged worktrees on their own** in Settings › Sessions.
+- **Next-prompt suggestions are on**, even if you'd turned them off before. Your likely next prompt waits in the reply box as faint text, and **Tab** or **→** takes it. Each suggestion is a small extra request to the thread's own agent, on a small model: Claude Code, Codex or OpenCode. Other agents' threads get none, unless you set a command of your own. A thread on another machine needs that machine's server on 0.28.0. The switch is **Next-prompt suggestions** in Settings › Dispatch & automations.
 - **⌘K's local model is off until you set it up.** ⌘K does what you type without one. For words it can't read, it can ask a model you run yourself: turn on **Read commands with a local model** in Settings › Shortcuts and enter its address. Nothing is sent until you do.
 - **New project leads start on Opus**, not Sonnet, which uses more of your plan. A lead you already have keeps its model, and Lead settings changes it.
-- **New Codex threads say when they can be closed**, as the last line of each reply. A finished one that says it's safe to close is then archived a day later. To stop that, turn off **Close safe threads after a day** in Settings › Sessions.
+- **New Codex threads are asked to say when they can be closed**, as the last line of each reply. A finished one that says it's safe to close is then archived a day later. To stop that, turn off **Close safe threads after a day** in Settings › Sessions.
 - **Updates ask first.** From this version on, the app offers an update, shows the download, then restarts.
 
 ### Home: say what needs doing
@@ -26,9 +26,9 @@
 ![Home, with a task typed in. The line under it says the task will start in storefront.](docs/release/home.jpg)
 
 - Type a task, and Home works out which project it's for from your projects' names and what their threads have been on. That happens on your Mac or phone, without asking a model.
-- The box says where the task will go before you send it, and you can change the project, checkout, agent or model.
-- **Return** starts it after five seconds, with **Undo**. **⌘↵** starts it at once and opens it. When Home isn't sure, it offers up to three projects instead of guessing.
-- A question goes to your assistant or top lead, if you have one running. A pasted list goes to Dispatch on the Mac, and to the assistant on the iPhone.
+- The box says where the task will go before you send it, and you can change the project, checkout or agent, and on the Mac the model.
+- **Start** begins it after five seconds, with **Undo**. On the Mac, **Return** does the same, and **⌘↵** starts it at once and opens it. When Home isn't sure, it offers up to three projects instead of guessing.
+- A question goes to your assistant, or on the Mac to your top lead when there's no assistant, if one is running. A pasted list goes to Dispatch on the Mac, and to the assistant on the iPhone.
 - **⇧⌘H** opens it any time. On the iPhone, Home is the first tab.
 
 ### Threads in tabs and windows, on the Mac
