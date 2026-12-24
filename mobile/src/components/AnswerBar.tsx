@@ -13,10 +13,10 @@ import { typedAnswers, type Card } from "@shared/nebula/replycard";
 import { heldChanges, leaveOut, onHeld } from "@shared/nebula/blockHeld";
 import type { Agent } from "@shared/nebula/types";
 import { sendAnswer } from "@/nebula/answer";
-import { alongWith, blocksId } from "@/nebula/replyBlocks";
+import { alongWith, blocksId, NOTHING } from "@/nebula/replyBlocks";
 import { draftKey, useDraft } from "@/nebula/drafts";
-import { clearTaps, setTaps, useTaps } from "@/nebula/cardPicks";
-import { sendFromBox, type Deliver } from "@/nebula/outbox";
+import { clearTaps, setTaps, answerFor, useTaps } from "@/nebula/cardPicks";
+import { onOutbox, sendFromBox, type Deliver } from "@/nebula/outbox";
 import { unsentOf, useAttachments } from "@/nebula/attachments";
 import { Attached } from "./Attach";
 import { picksLine, type Skip } from "@/nebula/replyCards";
@@ -61,7 +61,9 @@ export function AnswerBar({
   // What you've put in its forms and lists goes too, and is named beside the picks.
   const id = blocksId(hostId, agent, at.n);
   useSyncExternalStore(onHeld, heldChanges);
-  const along = alongWith(id, at.card, note);
+  // Not while a message has it already (one that didn't go has Retry and Edit).
+  const has = useSyncExternalStore(onOutbox, () => answerFor(hostId, agent.id, at.n) !== null);
+  const along = has ? NOTHING : alongWith(id, at.card, note);
   const line = [picksLine(picks), ...along.names].filter(Boolean).join(" · ");
   // Photos and videos go with the answer, or are one.
   useAttachments();

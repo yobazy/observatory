@@ -66,11 +66,15 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
   /** One decision, nothing else asked: a tap on a chip answers the card. */
   const single = !form && live.length === 1 && card.asks.filter((a) => !a.superseded).length === 1;
 
+  useSyncExternalStore(onHeld, heldChanges, heldChanges);
+  const id = blocksId(d.hostId, d.agent, d.w.n);
+  /** What you ticked in the thread goes with a one-tap answer, so it's named. */
+  const ticked = alongWith(id, card, "").names;
   const answerQuick = (text: string) => {
     haptic.press();
-    sendQuick(d.hostId, d.agent, d.w.n, text, replyDeliver(d.hostId, d.agent), () => {
+    sendQuick(d.hostId, d.agent, { n: d.w.n, card }, text, replyDeliver(d.hostId, d.agent), () => {
       haptic.ok();
-      sentToast(`Sent ${text}`);
+      sentToast(`Sent ${[text, ...ticked].join(" · ")}`);
       onAnswered();
     });
   };
@@ -88,10 +92,8 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
 
   // The one main button, saying what it sends.
   // A form goes from the opened card, whole and in view; folded, it says there's one.
-  useSyncExternalStore(onHeld, heldChanges, heldChanges);
-  const id = blocksId(d.hostId, d.agent, d.w.n);
   const main = form && !open ? null : mainOf(card, picks, !!note.trim(), alongWith(id, card, note, form).names);
-  const home: BlockHome = { hostId: d.hostId, agentId: d.agent.id, id, live: !out, asks: card.asks, picks: shown, pick: onPick, said: (out && sent?.n === d.w.n && sent.text) || null };
+  const home: BlockHome = { hostId: d.hostId, agentId: d.agent.id, id, live: !out, waits: out?.state === "failed", asks: card.asks, picks: shown, pick: onPick, said: out?.text ?? null };
   const onMain = () => {
     if (!main) return;
     if (main.kind === "send") sendCard(d, form);
@@ -122,6 +124,7 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
       <View style={styles.body}>
         {card.headline ? <Inline text={card.headline} style={styles.headline} lines={open ? undefined : 2} /> : null}
         {noteText && !card.asks.length ? <Inline text={withoutFences(noteText).replace(/\s*\n\s*/g, " ")} style={styles.q} lines={3} /> : null}
+        {!status && ticked.length ? <Text style={styles.with}>With {ticked.join(" · ")}</Text> : null}
         {status ?? (
           <View style={styles.quickRow}>
             {quick.map((q, i) => (
@@ -228,6 +231,7 @@ const styles = StyleSheet.create({
     paddingTop: 11,
     paddingBottom: 10,
   },
+  with: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   fill: { minHeight: TAP, paddingHorizontal: 16, paddingVertical: 8, borderRadius: R.row, borderWidth: 1, borderColor: C.accent, alignItems: "center", justifyContent: "center" },
   fillText: { color: C.accent, fontSize: T.label, fontWeight: "700" },
   unsent: { color: C.amber, fontSize: T.small, lineHeight: LH.small },

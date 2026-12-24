@@ -14,6 +14,7 @@
 import type { Agent } from "@shared/nebula/types";
 import { picksLine, type Picks } from "./replyCards";
 import { alongWith, blocksId, hasForm } from "./replyBlocks";
+import { isCommand } from "@shared/nebula/steer";
 import { answering, pick, sendPicks, setTaps, tapsOf, clearTaps } from "./cardPicks";
 import { draftOf, setDraft } from "./drafts";
 import { replyDeliver, type Deliver } from "./outbox";
@@ -55,12 +56,13 @@ export function sendCard(d: Decision, all = false): boolean {
   const now = tapsOf(d.key);
   const picked = now?.n === d.w.n ? now.picks : {};
   const box = noteKey(d);
-  const text = draftOf(box);
+  const typed = draftOf(box);
+  const text = all && isCommand(typed) ? "" : typed;
   const along = alongWith(blocksId(d.hostId, d.agent, d.w.n), card, text, all);
   const said = [picksLine(picked), ...along.names].filter(Boolean).join(" · ");
   if (!said && !text.trim()) return false;
   haptic.press();
-  setDraft(box, "");
+  if (text === typed) setDraft(box, "");
   const deliver: Deliver = (words, opts) => replyDeliver(d.hostId, d.agent)(words, { ...opts, box });
   sendPicks(d.hostId, d.agent, { n: d.w.n, card }, picked, text, deliver, undefined, () => {
     haptic.ok();
@@ -90,7 +92,7 @@ export function holdPicks(
   send: () => void,
   via: "button" | "swipe" | "chip" | "reader",
   recommended: boolean,
-  opts: { before?: Picks | null; note?: boolean } = {},
+  opts: { before?: Picks | null; note?: boolean; names?: readonly string[] } = {},
 ): boolean {
   if (answering(at.hostId, at.agent.id, at.n)) return false;
   const key = `${at.hostId}/${at.agent.id}`;
@@ -101,7 +103,7 @@ export function holdPicks(
     // Sent meanwhile some other way (the reader's Send, Retry): not twice.
     if (!answering(at.hostId, at.agent.id, at.n)) send();
   };
-  const label = `${picksLine(picks)}${opts.note ? " + note" : ""}`;
+  const label = `${[picksLine(picks), ...(opts.names ?? [])].join(" · ")}${opts.note ? " + note" : ""}`;
   // VoiceOver can't see the bar run out: it's told, and given longer.
   const ms = screenReaderOn() ? UNDO_READER_MS : UNDO_MS;
   if (!sendLater(at.id, label, go, ms, Date.now(), restore, { key, n: at.n, picks })) return false;
@@ -136,8 +138,11 @@ const holdOf = (d: Decision): HoldAt => ({ id: d.id, hostId: d.hostId, agent: d.
 /** Hold `picks` for a Decisions card, then send them with its note:
  *  "Send ★ its picks", a swipe right, or a tap completing a one-decision card. */
 export function sendSoon(d: Decision, picks: Picks, via: "button" | "swipe" | "chip", recommended: boolean, before?: Picks | null): boolean {
-  return holdPicks(holdOf(d), picks, () => sendCard(d), via, recommended, { before, note: !!draftOf(noteKey(d)).trim() });
+  return holdPicks(holdOf(d), picks, () => sendCard(d), via, recommended, { before, note: !!draftOf(noteKey(d)).trim(), names: namesOf(d) });
 }
+
+/** The forms and lists that go with its answer, by name. */
+const namesOf = (d: Decision) => (d.w.card ? alongWith(blocksId(d.hostId, d.agent, d.w.n), d.w.card, draftOf(noteKey(d))).names : []);
 
 /** A tap on a Decisions card's chip. On a folded one-decision card
  *  (`answers`) a pick is the answer, held with Undo; the same chip again
@@ -177,7 +182,7 @@ export function swipeSend(d: Decision, picks: Picks): { label: string; go(): voi
   // A form is filled in and sent from the opened card, in full view.
   if (hasForm(d.w.card)) return null;
   const line = picksLine(picks);
-  const plus = draftOf(noteKey(d)).trim() ? " + note" : "";
+  const plus = `${namesOf(d).map((n) => ` · ${n}`).join("")}${draftOf(noteKey(d)).trim() ? " + note" : ""}`;
   if (line) return { label: `Send ${line}${plus}`, go: () => sendSoon(d, picks, "swipe", false) };
   const rec = recommendedOf(d.w.card);
   return rec.complete ? { label: `Send ★ ${picksLine(rec.picks)}${plus}`, go: () => sendSoon(d, rec.picks, "swipe", true) } : null;

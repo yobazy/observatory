@@ -8,7 +8,7 @@ import { readCard, type Card } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
 import { liveReply, picksLine, replyFor, sameAsks, togglePick, type Picks, type Skip } from "./replyCards";
 import { outboxOf, type Deliver, type OutItem } from "./outbox";
-import { NOTHING, sameBlocks, type Along } from "./replyBlocks";
+import { alongWith, blocksId, NOTHING, sameBlocks, type Along } from "./replyBlocks";
 import { conn } from "./conns";
 import type { HostClient } from "./hostClient";
 import { getApp, liveOf } from "./store";
@@ -44,6 +44,11 @@ export const sentOf = (agentId: string): Sent | null => sent.get(agentId) ?? nul
 export function answering(hostId: string, agentId: string, n: number): boolean {
   return outboxOf(hostId, agentId).some((i) => i.card === n) || sentOf(`${hostId}/${agentId}`)?.n === n;
 }
+
+/** The message answering reply `n`, on its way or Not sent (waiting on Retry
+ *  or Edit): what you'd put in the reply is in it, and goes with it or not
+ *  at all, so it isn't offered a second time. */
+export const answerFor = (hostId: string, agentId: string, n: number): OutItem | null => outboxOf(hostId, agentId).find((i) => i.card === n) ?? null;
 
 export const useTaps = (agentId: string) => useSyncExternalStore(listen, () => tapsOf(agentId), () => tapsOf(agentId));
 export const useSent = (agentId: string) => useSyncExternalStore(listen, () => sentOf(agentId), () => sentOf(agentId));
@@ -137,18 +142,27 @@ export function sendPicks(
   });
 }
 
-/** Send a quick answer ("Go ahead") to the card at `n`, taken at the tap. */
-export function sendQuick(hostId: string, agent: Agent, n: number, text: string, deliver: Deliver, onSent?: () => void): OutItem {
+/** What you've ticked goes with a quick answer too, unless a message that
+ *  didn't go has it. */
+export const alongQuick = (hostId: string, agent: Agent, at: { n: number; card: Card }): Along =>
+  answering(hostId, agent.id, at.n) ? NOTHING : alongWith(blocksId(hostId, agent, at.n), at.card, "");
+
+/** Send a quick answer ("Go ahead") to the card at `at`, taken at the tap,
+ *  with what you've ticked in it: answered, it takes no other. */
+export function sendQuick(hostId: string, agent: Agent, at: { n: number; card: Card }, words: string, deliver: Deliver, onSent?: () => void): OutItem {
+  const { n } = at;
+  const along = alongQuick(hostId, agent, at);
+  const text = [words, along.text].filter(Boolean).join("\n\n");
   // Go ahead or Yes from Home's row is its own workflow.
   const from = where();
   const key = `${hostId}/${agent.id}`;
-  sent.set(key, { n, picks: {}, said: text });
+  sent.set(key, { n, picks: {}, said: words, text });
   taps.delete(key);
   changed();
   return deliver(text, {
     after: n,
     card: n,
-    label: text,
+    label: [words, ...along.names].join(" · "),
     via: from === "home" ? "home" : undefined,
     onSent: () => {
       track("action", from === "home" ? "home.quick" : "card.quick", { ok: true, from: from ?? undefined }, hostId);

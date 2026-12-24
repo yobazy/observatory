@@ -165,7 +165,9 @@ Home and Settings say to pair it again.
 - A comparison, checklist, chart, pictures or form in a reply is drawn with the phone's own
   controls (`components/blocks/`, read by the desktop's `replyBlocks.ts`; what they are:
   [docs/INTELLIGENT-UI.md](../docs/INTELLIGENT-UI.md)). What you fill in or tick is kept with your
-  drafts and goes with your next answer, named on the line over Send; × leaves it out
+  drafts and goes with your next answer, named on the line over Send; × leaves it out,
+  and a one-tap answer (Go ahead) takes it too. In a message that didn't go it stays there, locked, until
+  Retry or Edit
   (`nebula/replyBlocks.ts`, `answer.ts`). A card with a form is never answered by a swipe or one tap.
 - What a thread made opens full screen at `h/[host]/preview` (`components/Previewer.tsx`,
   `PreviewBody.tsx`, `PageView.tsx`, `FileChips.tsx`): pictures with Before / After from git

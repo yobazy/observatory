@@ -20,6 +20,8 @@ export interface BlockHome {
   pick?(n: number, letter: string): void;
   /** Your message after it, or on its way. */
   said: string | null;
+  /** `said` is in a message that didn't go, waiting on Retry or Edit. */
+  waits?: boolean;
   /** Sends every form as it stands, with the picks and the note. Without
    *  one the card's own button does (the Decisions tab). */
   send?(): void;

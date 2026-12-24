@@ -11,7 +11,7 @@ import { useBlockHome, useHeld } from "./context";
 import { Frame, Words } from "./Words";
 
 export function FormBlock({ form, raw }: { form: Form; raw: string }) {
-  const { live: takes, said, send } = useBlockHome();
+  const { live: takes, said, waits, send } = useBlockHome();
   const [kept, setKept] = useHeld(raw);
   const told = formSaid(form, said);
   const live = takes && !told;
@@ -27,7 +27,7 @@ export function FormBlock({ form, raw }: { form: Form; raw: string }) {
           <Text style={styles.sendText}>Send answers</Text>
         </Press>
       ) : null}
-      {told || unsent ? <Text style={styles.told}>{told ? "You answered this" : "These answers didn't go"}</Text> : null}
+      {told || unsent ? <Text style={[styles.told, waits && { color: C.muted }]}>{told ? (waits ? "Not sent yet. Retry or Edit your message." : "You answered this") : "These answers didn't go"}</Text> : null}
     </Frame>
   );
 }

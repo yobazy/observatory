@@ -14,7 +14,7 @@
 // says it wasn't sent. Calm-down round 2: a long ask shows two lines with
 // "more"; "Keep open: waiting on 1 to 3" is left out under a Needs you box
 // that already says so.
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { suggested, type Ask, type Card, type Tone } from "@shared/nebula/replycard";
 import { parseInline } from "@/lib/markdown";
@@ -26,6 +26,7 @@ import { layoutNext } from "@/lib/motion";
 import { ReplyMd } from "./blocks/ReplyMd";
 import { useBlockHome } from "./blocks/context";
 import { alongWith } from "@/nebula/replyBlocks";
+import { onHeld } from "@shared/nebula/blockHeld";
 import { partsOf, withoutFences } from "@shared/nebula/replyBlocks";
 import { Markdown } from "./Markdown";
 import { Press } from "./Motion";
@@ -80,7 +81,8 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
   const canTap = live && !answered && !!p.onPick;
   // With something put in its forms or lists, the bar under the thread sends it all.
   const { id } = useBlockHome();
-  const main = canTap && p.hold && !Object.keys(picks).length && !alongWith(id, card, "").text ? mainOf(card, {}, false) : null;
+  const filled = useSyncExternalStore(onHeld, () => canTap && !!alongWith(id, card, "").text);
+  const main = canTap && p.hold && !Object.keys(picks).length && !filled ? mainOf(card, {}, false) : null;
   const needs = card.asks.length > 0 || !!card.asksNote;
   return (
     <View style={styles.card}>

@@ -13,7 +13,7 @@
 // S106: a reply just in (`land`) has its chips follow it in, 60 ms apart.
 // S111: in the reader, a reply just in grows out of the waiting bubble
 // (`grow`, its size) with its text swept in, and its chips follow that.
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { isCard, readCard } from "@shared/nebula/replycard";
 import { thoughtLine, type Entry } from "@shared/nebula/transcript";
@@ -21,18 +21,18 @@ import type { Agent } from "@shared/nebula/types";
 import { threadKey } from "@shared/nebula/projectThreads";
 import { decisionKey } from "@shared/nebula/waiting";
 import type { Card } from "@shared/nebula/replycard";
-import { sendPicks, sendQuick, setTaps, tapsOf, useTaps } from "@/nebula/cardPicks";
+import { alongQuick, answering, sendPicks, sendQuick, setTaps, tapsOf, answerFor, useTaps } from "@/nebula/cardPicks";
 import { picksLine, type Picks, type Skip } from "@/nebula/replyCards";
 import { holdPicks, tapOption, undoSoon } from "@/nebula/decisionSend";
 import { sendNow, useLater, useUnsent } from "@/nebula/laterSend";
 import type { Main } from "./CardSend";
-import { replyDeliver, type Deliver } from "@/nebula/outbox";
+import { onOutbox, replyDeliver, type Deliver } from "@/nebula/outbox";
 import { sent as sentToast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { same } from "@/lib/same";
 import { shotsIn } from "@shared/nebula/replyBlocks";
 import { sendAnswer } from "@/nebula/answer";
-import { alongWith, blocksId } from "@/nebula/replyBlocks";
+import { alongWith, blocksId, NOTHING } from "@/nebula/replyBlocks";
 import { BlockHomeContext, type BlockHome } from "./blocks/context";
 import { ReplyMd } from "./blocks/ReplyMd";
 import { ReplyCard } from "./ReplyCard";
@@ -52,7 +52,7 @@ export const typeInto = replyDeliver;
 function sendHeld(hostId: string, agent: Agent, at: { n: number; card: Card }, deliver: Deliver, skip?: Skip) {
   const t = tapsOf(threadKey(hostId, agent.id));
   const picked = t?.n === at.n ? t.picks : {};
-  const along = alongWith(blocksId(hostId, agent, at.n), at.card, "");
+  const along = answering(hostId, agent.id, at.n) ? NOTHING : alongWith(blocksId(hostId, agent, at.n), at.card, "");
   const said = [picksLine(picked), ...along.names].filter(Boolean).join(" · ");
   if (!said) return;
   sendPicks(hostId, agent, at, picked, "", deliver, skip, () => {
@@ -62,11 +62,12 @@ function sendHeld(hostId: string, agent: Agent, at: { n: number; card: Card }, d
 }
 
 /** Go ahead, Yes…: taken at the tap, its row or card answered at once. */
-function quick(hostId: string, agent: Agent, n: number, text: string, deliver: Deliver) {
+function quick(hostId: string, agent: Agent, at: { n: number; card: Card }, text: string, deliver: Deliver) {
   haptic.press();
-  sendQuick(hostId, agent, n, text, deliver, () => {
+  const { names } = alongQuick(hostId, agent, at);
+  sendQuick(hostId, agent, at, text, deliver, () => {
     haptic.ok();
-    sentToast(`Sent ${text}`);
+    sentToast(`Sent ${[text, ...names].join(" · ")}`);
   });
 }
 
@@ -128,15 +129,18 @@ export const ReplyEntry = memo(function ReplyEntry({
   const rest = files?.filter((f) => !drawn.some((p) => f === p || f.endsWith(p.startsWith("/") ? p : `/${p}`)));
   const picks = answered ?? (live && taps?.n === e.n ? taps.picks : {});
   const onPick = (n: number, letter: string) => void tapOption(held.id, key, e.n, n, letter);
+  // What you'd put in is in the message answering it, sent or to Retry or Edit.
+  const out = useSyncExternalStore(onOutbox, () => answerFor(hostId, agent.id, e.n));
   const home: BlockHome = {
     hostId,
     agentId: agent.id,
     id: blocksId(hostId, agent, e.n),
-    live: live && !answered,
+    live: live && !answered && !out,
+    waits: out?.state === "failed",
     asks: card.asks,
     picks,
     pick: onPick,
-    said: after ?? null,
+    said: out?.text ?? after ?? null,
     send: () => void sendAnswer(hostId, agent, { n: e.n, card }, deliver, { skip, all: true }),
   };
   const chips = rest?.length ? (
@@ -168,11 +172,11 @@ export const ReplyEntry = memo(function ReplyEntry({
         hold={{
           later,
           unsent,
-          onMain: (m: Main) => (m.kind === "hold" ? holdPicks(held, m.picks, () => sendHeld(hostId, agent, { n: e.n, card }, deliver, skip), "reader", true) : setTaps(key, e.n, { ...(taps?.n === e.n ? taps.picks : {}), ...m.picks })),
+          onMain: (m: Main) => (m.kind === "hold" ? holdPicks(held, m.picks, () => sendHeld(hostId, agent, { n: e.n, card }, deliver, skip), "reader", true, { names: alongQuick(hostId, agent, { n: e.n, card }).names }) : setTaps(key, e.n, { ...(taps?.n === e.n ? taps.picks : {}), ...m.picks })),
           onNow: () => sendNow(held.id),
           onUndo: () => undoSoon(held),
         }}
-        onQuick={(text) => quick(hostId, agent, e.n, text, deliver)}
+        onQuick={(text) => quick(hostId, agent, { n: e.n, card }, text, deliver)}
       />,
       )}
       {chips}
