@@ -30,6 +30,7 @@ import { Land } from "./Arrival";
 import { chipDelay } from "@/lib/glide";
 import { HeldRow, MainButton, type Main } from "./CardSend";
 import { C, LH, MONO, R, T, TAP } from "@/theme";
+import { Chevron } from "@/components/icons/Chevron";
 
 export const TONE_COLOR: Record<Tone, string> = { done: C.done, wait: C.amber, bad: C.error, idle: C.idle };
 
@@ -128,11 +129,12 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
               layoutNext();
               setDetails(!details);
             }}
-            style={styles.fold}
+            style={({ pressed }) => [styles.fold, pressed && { opacity: 0.6 }]}
             accessibilityRole="button"
             accessibilityState={{ expanded: details }}
           >
-            <Text style={styles.foldText}>{details ? "▾" : "▸"} Details</Text>
+            <Chevron open={details} color={C.muted} />
+            <Text style={styles.foldText}>Details</Text>
           </Pressable>
           {details ? <Markdown text={card.details} /> : null}
         </View>
@@ -216,7 +218,7 @@ const styles = StyleSheet.create({
   chipText: { color: C.text, fontSize: T.note, lineHeight: LH.note },
   needs: { gap: 12, backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: alpha(C.waiting, 0.35), padding: 12 },
   needsCompact: { backgroundColor: "transparent", borderWidth: 0, padding: 0, gap: 10 },
-  needsTitle: { color: C.waiting, fontSize: T.caption, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+  needsTitle: { color: C.waiting, fontSize: T.label, fontWeight: "600" },
   ask: { gap: 8 },
   askHead: { flexDirection: "row", gap: 6 },
   // LH.title is Markdown's paragraph line height (16/23): the number sits
@@ -233,7 +235,7 @@ const styles = StyleSheet.create({
   mainRow: { flexDirection: "row" },
   saidLine: { color: C.done, fontSize: T.small, lineHeight: LH.small },
   unsent: { color: C.amber, fontSize: T.small, lineHeight: LH.small },
-  fold: { paddingVertical: 6 },
+  fold: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: TAP },
   foldText: { color: C.muted, fontSize: T.small, fontWeight: "600" },
   verdict: { flexDirection: "row", alignItems: "center", gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, paddingTop: 10 },
   verdictText: { fontSize: T.label, lineHeight: LH.label, fontWeight: "600", flexShrink: 1 },
