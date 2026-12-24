@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../nebula/client";
 import { overlaps, type Box } from "../nebula/browserText";
+import { standIn, type StandIn } from "../nebula/standIn";
 
 /** Anything drawn over the app that the webview, drawn above the app, would hide. */
 const OVERLAYS =
@@ -59,6 +60,20 @@ export function useNativeView(stage: React.RefObject<HTMLDivElement | null>, vie
       return url;
     });
   }, []);
+  const picture = useRef<StandIn | null>(null);
+  picture.current ??= standIn(
+    () => invoke<ArrayBuffer>("snapshot", { label, rect: null, quick: true }).catch(() => null),
+    async (jpeg, current) => {
+      const url = URL.createObjectURL(new Blob([jpeg], { type: "image/jpeg" }));
+      // Decoded and drawn before the page under it goes.
+      const img = new Image();
+      img.src = url;
+      await img.decode().catch(() => {});
+      if (!current()) return URL.revokeObjectURL(url);
+      freeze(url);
+      await new Promise((done) => setTimeout(done, 32));
+    },
+  );
 
   const place = useCallback(async () => {
     const el = stage.current;
@@ -69,17 +84,18 @@ export function useNativeView(stage: React.RefObject<HTMLDivElement | null>, vie
     if (covered && !covering.current) {
       // Freeze it as it is, then hide the live page under the picture.
       covering.current = true;
-      freezing.current = Promise.race([
-        invoke<ArrayBuffer>("snapshot", { label, rect: null }).catch(() => null),
-        new Promise<null>((done) => setTimeout(() => done(null), 160)),
-      ]).then((png) => {
-        if (png && covering.current) freeze(URL.createObjectURL(new Blob([png], { type: "image/png" })));
-        freezing.current = null;
+      const up = picture.current!.cover().then(() => {
+        if (freezing.current === up) freezing.current = null;
       });
+      freezing.current = up;
     } else if (!covered && covering.current) {
       covering.current = false;
+      freezing.current = null;
+      picture.current!.uncover();
     }
     if (freezing.current) await freezing.current;
+    // It closed, or something else opened, while the picture was coming.
+    if (covered !== covering.current) return;
     const key = JSON.stringify({ bounds, visible });
     if (key === last.current) return;
     last.current = key;
@@ -131,6 +147,7 @@ export function useNativeView(stage: React.RefObject<HTMLDivElement | null>, vie
   useEffect(
     () => () => {
       last.current = "";
+      picture.current?.uncover();
       freeze(null);
       if (!isPreview()) void invoke(placeCmd, { ...args.current, bounds: { x: 0, y: 0, w: 1, h: 1 }, visible: false }).catch(() => {});
     },

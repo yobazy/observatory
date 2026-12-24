@@ -2,6 +2,7 @@
 // picks the surfaces, text and its own accent; a desktop-only mode picks its
 // shade; and nebula's shared `theme` setting can swap the accent (the same
 // ten names the TUI cycles, so changing it in either app changes both).
+import type { AgentKind } from "./types";
 import { notePrefsIn } from "./landed";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -269,7 +270,9 @@ export interface DesktopPrefs
 
 export interface TopLead {
   agentId: string;
+  kind?: AgentKind;
   model: string;
+  effort?: string;
   notes: string;
   path?: string;
   /** Its pixel-pets animal (S27, leadChat.ts); unset is the jaguar. */

@@ -5,14 +5,16 @@ import { writeClipboard } from "../nebula/clipboard";
 import { useCards } from "../nebula/cards";
 import { pickFolder } from "../nebula/client";
 import { leadState } from "../nebula/lead";
-import { ASK_LINE_TEMPLATE, countsText, DEFAULT_TOP_MODEL, TOP_LEAD_NAME, TOP_NOTES, type LogCounts } from "../nebula/leadAsk";
+import { ASK_LINE_TEMPLATE, countsText, TOP_LEAD_NAME, TOP_NOTES, type LogCounts } from "../nebula/leadAsk";
 import { openLeadChat } from "../nebula/leadCalls";
+import { leadRunOf, leadRunWords, newLeadRun, sameRun, type LeadRun } from "../nebula/leadModel";
+import { modelsNow } from "../nebula/models";
 import { petOf } from "../nebula/leadChat";
 import { levelOf } from "../nebula/leadLevel";
-import { answerCounts, defaultTopFolder, levelFlash, openAnswersLog, removeTopLead, setLeadLevel, setTopLeadModel, setTopLeadPet, startTopLead } from "../nebula/leadRunner";
+import { answerCounts, defaultTopFolder, levelFlash, openAnswersLog, removeTopLead, setLeadLevel, setTopLeadPet, setTopLeadRun, startTopLead } from "../nebula/leadRunner";
 import { flash, useAppState } from "../nebula/store";
 import { LeadAvatar } from "./LeadAvatar";
-import { LevelPicker, ModelPicker, PetPicker } from "./LeadCard";
+import { LevelPicker, PetPicker, RunPicker, useLeadSettings } from "./LeadCard";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { ContextMenu } from "./Menu";
 import { isAssistant } from "../nebula/assistant";
@@ -104,17 +106,25 @@ function ProjectLeadsList() {
 /** The top lead over every project, today's answers from the leads, and
  *  the ask line for a CLAUDE.md (leadAsk.ts). */
 export function LeadsSettings() {
-  const { prefs, agents } = useAppState();
+  const { prefs, agents, worktrees, machineOf } = useAppState();
   const top = prefs.topLead;
   const state = leadState(top, agents);
   const [folder, setFolder] = useState(top?.path ?? "");
-  const [model, setModel] = useState(top?.model || DEFAULT_TOP_MODEL);
   const [notes, setNotes] = useState(top?.notes || TOP_NOTES);
   const [busy, setBusy] = useState(false);
   const [counts, setCounts] = useState<LogCounts | null>(null);
   const [copied, setCopied] = useState(false);
   const [removing, setRemoving] = useState(false);
   const agent = top ? agents[top.agentId] : undefined;
+  const machine = machineOf[worktrees[agent?.worktree_id ?? ""]?.project_id ?? ""] ?? null;
+  const settings = useLeadSettings(machine);
+  const saved = top ? leadRunOf(top, agent?.kind) : newLeadRun(settings);
+  const [picked, setPicked] = useState<LeadRun | null>(null);
+  const run = picked ?? saved;
+  const runName = (r: LeadRun) => leadRunWords(r, modelsNow(r.kind, machine));
+  // Picked on a running top lead, but not restarted on yet.
+  const runPending = state === "running" && !sameRun(run, saved);
+  useEffect(() => setPicked(null), [top?.agentId, top?.kind, top?.model, top?.effort]);
   const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
   useEffect(() => {
@@ -133,16 +143,17 @@ export function LeadsSettings() {
   const start = () => {
     if (!folder.trim()) return flash("Pick the folder the top lead runs in.");
     setBusy(true);
-    startTopLead({ path: folder.trim(), model, notes: notes.trim() || TOP_NOTES })
+    startTopLead({ path: folder.trim(), ...run, notes: notes.trim() || TOP_NOTES })
       .then(() => flash("Started the top lead"))
       .catch((e) => flash(`Couldn't start the top lead: ${errText(e)}`, 6000))
       .finally(() => setBusy(false));
   };
-  const pickModel = (next: string) => {
-    setModel(next);
-    if (!top || !next.trim() || next.trim() === top.model) return;
-    setTopLeadModel(top, next)
-      .then(() => flash(state === "running" ? `Restarted the top lead on ${next.trim()}` : `The top lead will use ${next.trim()}`))
+  const pickRun = (next: LeadRun) => {
+    setPicked(next);
+    // A running one switches on Restart; a stopped one just remembers it.
+    if (!top || state === "running" || sameRun(next, saved)) return;
+    setTopLeadRun(top, next)
+      .then(() => flash(`The top lead will run on ${runName(next)}`))
       .catch((e) => flash(`Couldn't switch the top lead's model: ${errText(e)}`));
   };
 
@@ -206,7 +217,7 @@ export function LeadsSettings() {
                 aria-label="The top lead's notes file"
               />
             </label>
-            <ModelPicker cap="Model" model={model} label="The top lead's model" onPick={pickModel} />
+            <RunPicker cap="Model" run={run} settings={settings} machine={machine} label="What the top lead runs on" onPick={pickRun} />
             {top && (
               <PetPicker
                 cap="Looks like"
@@ -216,6 +227,11 @@ export function LeadsSettings() {
               />
             )}
           </div>
+          {runPending && (
+            <span className="dialog-note lead-pending">
+              Restart to switch it to {runName(run)}. Until then it stays on {runName(saved)}.
+            </span>
+          )}
           <div className="setting-inline">
             {state === "running" && agent && (
               <button
@@ -226,12 +242,12 @@ export function LeadsSettings() {
               </button>
             )}
             <button
-              className="btn"
+              className={runPending ? "btn btn-primary" : "btn"}
               disabled={busy}
               onClick={start}
               title={state === "running" ? "Archive its thread and start a fresh one from its notes" : undefined}
             >
-              {busy ? "Starting…" : state === "none" ? "Start the top lead" : "Restart"}
+              {busy ? "Starting…" : state === "none" ? "Start the top lead" : runPending ? `Restart on ${runName(run)}` : "Restart"}
             </button>
             {state !== "none" &&
               (removing ? (
