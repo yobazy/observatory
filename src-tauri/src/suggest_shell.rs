@@ -58,10 +58,13 @@ fn read(out: &str) -> Option<Shell> {
         if let Some((_, name)) = line.split_once(MARK) {
             part = name;
         } else if part == "env" {
-            let var = line.split_once('=').filter(|(name, _)| {
-                !name.is_empty() && name.chars().all(|c| c == '_' || c.is_ascii_alphanumeric())
-            });
+            let var = line
+                .split_once('=')
+                .filter(|(name, _)| !name.is_empty() && !name.contains(char::is_whitespace));
             match var {
+                // A function bash exports, `BASH_FUNC_name%%`: the lines
+                // after are its body, and nothing before it is unfinished.
+                Some((name, _)) if name.contains('%') => last = None,
                 Some((name, value)) => {
                     shell.env.insert(name.into(), value.into());
                     last = Some(name.into());
@@ -137,6 +140,16 @@ mod tests {
         assert!(!is("alias claude='CLAUDE_CODE_USE_BEDROCK=1 claude'"));
         assert!(!is("alias claude='claude --settings work.json'"));
         assert!(!Shell::default().plain("claude").is_ok());
+    }
+
+    #[test]
+    fn a_function_bash_exports_takes_no_variable_with_it() {
+        let out = format!(
+            "{MARK}env\nPATH=/bin\nBASH_FUNC_nvm%%=() {{  local a=1;\n echo $a\n}}\nCERT=one\ntwo\nHOME=/h\n{MARK}end\n"
+        );
+        let env = read(&out).unwrap().env;
+        let kept = [("PATH", "/bin"), ("HOME", "/h")];
+        assert_eq!(env, kept.map(|(k, v)| (k.into(), v.into())).into());
     }
 
     #[test]
