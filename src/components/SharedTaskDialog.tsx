@@ -174,7 +174,7 @@ function StepRow({ step, index, active, project }: { step: Step; index: number; 
       </button>}
     </div>
     <p>{step.text}</p>
-    {step.note && <p className="sb-note">{step.note}</p>}
+    {(step.failed || step.note) && <p className="sb-note">{step.failed ? "Failed: " + step.failed : step.note}</p>}
   </div>;
 }
 
@@ -230,7 +230,7 @@ function AgentStep({ task, attempt, finish }: {
     {task.run ? <>
       <p className="sb-note">{held ? agentOpen ? "Open the thread above to see where it is." : "" : "Waiting for a step report."} Stop tracking to send the step again; the thread is left as it is.</p>
       <button className="btn" onClick={() => attempt(() => finish({ ...task, run: undefined,
-        steps: task.steps.map(s => s.done ? s : { ...s, thread: undefined }) }))}>Stop tracking this turn</button>
+        steps: task.steps.map(s => s.done ? s : { ...s, thread: undefined, failed: undefined }) }))}>Stop tracking this turn</button>
     </> : <>
       <select value={thread} onChange={e => choose(e.target.value)} aria-label="Agent thread">
         <option value="">New thread</option>

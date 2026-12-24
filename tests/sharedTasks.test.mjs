@@ -9,10 +9,10 @@ test('only successful, ordered reports for this run move the board, up to the hu
   assert.equal(lane(task()), 'backlog');
   const t = start(task());
   assert.equal(lane(t), 'working');
-  assert.equal(reported(t, 'TASK-other 1 done\nTASK-abc 2 premature\nTASK-abc 1 '), t);
-  const check = reported(t, 'TASK-abc 1 implemented');
+  assert.equal(reported(t, 'TASK-other 1 done: x\nTASK-abc 2 done: premature\nTASK-abc 1 '), t);
+  const check = reported(t, 'TASK-abc 1 done: implemented');
   assert.equal(lane(check), 'review');
-  const mine = reported(check, 'TASK-abc 1 implemented\nTASK-abc 2 30 tests passed\nTASK-abc 3 approved');
+  const mine = reported(check, 'TASK-abc 1 done: implemented\nTASK-abc 2 done: 30 tests passed\nTASK-abc 3 done: approved');
   assert.equal(lane(mine), 'needs');
   assert.equal(mine.steps[1].note, '30 tests passed');
   assert.equal(mine.run, undefined);
@@ -101,18 +101,66 @@ test('a thread that never starts, or stops with an error, waits on you', () => {
   assert.equal(heldUp(sent(HOUR), thread('terminated', 30_000), NOW), 'Its thread stopped without reporting this step');
 });
 
-test('a report counts however the agent dresses the line up', () => {
-  for (const line of ['TASK-abc 1: did it', '- TASK-abc 1 did it', '**TASK-abc 1** did it', '`TASK-abc 1 did it`', '**TASK-abc 1 — did it**', '1. TASK-abc 1 did it', '• TASK-abc: 1 did it', 'TASK-abc step 1 did it', '### TASK-abc 1 did it', '- [x] TASK-abc 1 did it', '✅ TASK-abc 1 did it', '- 1. TASK-abc 1 did it'])
+test('a report in the form asked for counts, whatever Markdown is around it', () => {
+  for (const line of ['TASK-abc 1 done: did it', 'TASK-abc 1 Done: did it', '- TASK-abc 1 done: did it', '**TASK-abc 1 done:** did it', '**TASK-abc 1** done: did it', '`TASK-abc 1 done: did it`', '**TASK-abc 1 done: did it**', '1. TASK-abc 1 done: did it', '### TASK-abc 1 done: did it', '- [x] TASK-abc 1 done: did it', '✅ TASK-abc 1 done: did it'])
     assert.equal(reported(start(task()), line).steps[0].note, 'did it', line);
-  for (const line of ['TASK-abc 1 passed `npm test`', '* TASK-abc 1 passed `npm test`', '**TASK-abc 1** passed `npm test`', '`TASK-abc 1` passed `npm test`'])
+  for (const line of ['TASK-abc 1 done: passed `npm test`', '* TASK-abc 1 done: passed `npm test`', '**TASK-abc 1 done:** passed `npm test`', '`TASK-abc 1 done:` passed `npm test`'])
     assert.equal(reported(start(task()), line).steps[0].note, 'passed `npm test`', line);
-  for (const line of ['- [ ] TASK-abc 1 not run', '❌ TASK-abc 1 tests failed', '- ✗ TASK-abc 1 failed', 'TASK-abc 1:', 'TASK-abcd 1 did it', 'TASK-abc 12 did it', 'see TASK-abc 1 did it'])
-    assert.equal(reported(start(task()), line).steps[0].done, undefined, line);
+});
+
+test('a report in any other words, or with a mark that says otherwise, leaves the step as it was', () => {
+  const t = start(task());
+  for (const line of ['TASK-abc 1 ⚠️ blocked', 'TASK-abc 1 ⚠️ done: half of it', 'TASK-abc 1 ☐ tests', 'TASK-abc 1 ❌ build broke', 'TASK-abc 1 blocked: no npm', 'TASK-abc 1 not done: no npm', 'TASK-abc 1 did it', 'TASK-abc 1: did it', 'TASK-abc 1 done', 'TASK-abc 1 done:', '**TASK-abc 1 done:**', 'TASK-abc 1 done with errors: 3',
+    '⚠️ TASK-abc 1 done: half of it', '☐ TASK-abc 1 done: tests', '- [ ] TASK-abc 1 done: tests', '❌ TASK-abc 1 done: tests', '[-] TASK-abc 1 done: tests', 'TASK-abcd 1 done: did it', 'TASK-abc 12 done: did it', 'see TASK-abc 1 done: did it', 'TASK-abcd 1 failed: no npm', 'TASK-abc 2 failed: no npm'])
+    assert.equal(reported(t, line), t, line);
+});
+
+test('a step reported failed stays open, says why and waits on you', () => {
+  for (const line of ['TASK-abc 1 failed: no npm', '- **TASK-abc 1 failed:** no npm', '❌ TASK-abc 1 failed: no npm', '- [ ] TASK-abc 1 failed: no npm']) {
+    const t = reported(sent(), line);
+    assert.equal(t.steps[0].failed, 'no npm', line);
+    assert.equal(t.steps[0].done, undefined, line);
+    assert.equal(heldUp(t, thread('running', 0), NOW), 'Its thread reported this step failed', line);
+    // Read again, it's the same task: nothing to save.
+    assert.equal(reported(t, line), t, line);
+  }
+  assert.equal(reported(sent(), 'TASK-abc 1 failed').steps[0].failed, 'No reason given');
+});
+
+test('a plan with no check by you never reaches Done on failures', () => {
+  const t = start(task(template(false)));
+  for (const text of ['TASK-abc 1 failed: no npm\nTASK-abc 2 failed: no npm', 'TASK-abc 1 ❌ build broke\nTASK-abc 2 ⚠️ blocked', 'TASK-abc 1 failed: no npm\nTASK-abc 2 done: checked'])
+    assert.equal(current(reported(t, text)), 0, text);
+  const half = reported(t, 'TASK-abc 1 done: built\nTASK-abc 2 failed: 3 tests fail');
+  assert.equal(lane(half), 'review');
+  assert.equal(half.steps[1].failed, '3 tests fail');
+});
+
+test('the last word on a step counts: a failure put right completes it, and a report taken back does not', () => {
+  const failed = reported(start(task()), 'TASK-abc 1 failed: no npm');
+  for (const t of [reported(failed, 'TASK-abc 1 done: built'), reported(start(task()), 'TASK-abc 1 failed: no npm\nTASK-abc 1 done: built')]) {
+    assert.equal(t.steps[0].note, 'built');
+    assert.equal(t.steps[0].failed, undefined);
+  }
+  assert.equal(current(reported(start(task()), 'TASK-abc 1 done: built\nTASK-abc 2 done: checked\nTASK-abc 1 failed: it broke')), 0);
+  assert.equal(markDone(failed).steps[0].failed, undefined);
+});
+
+test('the turn is told the exact lines that count, and they do', () => {
+  const lines = assignment(task(), 'abc').prompt.split('\n');
+  assert.ok(lines.includes('TASK-abc <step number> done: <short result>'));
+  assert.ok(lines.includes('TASK-abc <step number> failed: <why>'));
+  // Quoted back unfilled, they're no report.
+  const t = start(task());
+  assert.equal(reported(t, lines.join('\n')), t);
+  const filled = (word) => lines.find(l => l.includes(` ${word}: <`)).replace('<step number>', '1');
+  assert.equal(reported(t, filled('done')).steps[0].done, true);
+  assert.equal(reported(t, filled('failed')).steps[0].failed, '<why>');
 });
 
 test('a step you mark done leaves the rest of its turn able to report', () => {
   const next = markDone(start(task()));
-  assert.equal(reported(next, 'TASK-abc 1 built\nTASK-abc 2 checked').steps[1].note, 'checked');
+  assert.equal(reported(next, 'TASK-abc 1 done: built\nTASK-abc 2 done: checked').steps[1].note, 'checked');
   assert.equal(markDone(next).run, undefined);
 });
 
