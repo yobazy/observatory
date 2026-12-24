@@ -5,6 +5,7 @@ import { mapPictures, pagesIn } from '../src/nebula/home/pictures.ts';
 import { goalOf, lastDecision, nextStep, recommendedIn, shownOf, whatChanged } from '../src/nebula/home/words.ts';
 import { readCard } from '../src/nebula/replycard.ts';
 import { changesText } from '../src/nebula/home/reply.ts';
+import { draftStale, keepWritten, NO_ANSWER, staleIn, withPicks } from '../src/nebula/inboxAnswers.ts';
 import { answersGiven } from '../src/nebula/openDecisions.ts';
 
 const needs = (q) => `\n\n**Needs you**\n1. ${q}`;
@@ -102,4 +103,17 @@ test('asking for changes declines every decision and approves nothing', () => {
   assert.ok(text.endsWith('What to change: B is close, but the hero is too tall'));
   const e = say(['you', 'go'], ['claude', reply], ['you', text]);
   assert.deepEqual(answersGiven(e), { 1: { 1: 'decline' } });
+});
+
+test('a written answer outlives its question changing: it waits in the box as words for an earlier one', () => {
+  const card = readCard('**Done.**\n\n**Needs you**\n1. Which one?  A Left · B Right\n2. What should it say?\n\n**🟠 Keep open:** waiting.');
+  const a = withPicks({ ...NO_ANSWER, draft: 'and soon' }, card, 5, { 1: 'B', 2: 'Welcome back' });
+  assert.deepEqual(staleIn(card, 5, a), []);
+  const later = keepWritten(a, staleIn(card, 7, a));
+  assert.deepEqual(later.picks, {});
+  assert.equal(later.draft, 'and soon\nWelcome back');
+  assert.equal(draftStale(card, 7, later), true);
+  // Letters alone leave nothing behind, and nothing stale changes nothing.
+  assert.equal(keepWritten(withPicks(NO_ANSWER, card, 5, { 1: 'B' }), [1]).draft, '');
+  assert.equal(keepWritten(a, []), a);
 });

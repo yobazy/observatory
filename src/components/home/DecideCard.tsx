@@ -7,9 +7,9 @@ import { modifiedAt } from "../../nebula/preview";
 import { setState, useAppState } from "../../nebula/store";
 import { openThread } from "../../nebula/miniBoardBridge";
 import { modalOpen } from "../../nebula/reducedMotion";
-import { backLines, draftStale, dropStale, firstQuestion, NO_ANSWER, outgoing as textOf, pickedWords, staleIn, withDraft, withPicks, type Answer } from "../../nebula/inboxAnswers";
+import { backLines, draftStale, firstQuestion, keepWritten, NO_ANSWER, outgoing as textOf, pickedWords, staleIn, withDraft, withPicks, type Answer } from "../../nebula/inboxAnswers";
 import { SETTLE_MS } from "../../nebula/decisionStep";
-import type { Card } from "../../nebula/replycard";
+import { DECLINE, type Card } from "../../nebula/replycard";
 import { counts } from "../../nebula/home/counts";
 import { getDesk, look, looked, setDesk, type Desk } from "../../nebula/home/desk";
 import { redrawn, sameQuestion, underWay } from "../../nebula/home/handoff";
@@ -63,7 +63,11 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
   const key = questionKey(w);
   const root = state.worktrees[agent.worktree_id]?.path ?? "";
   const machine = state.machineOf[id];
-  const all = useAnswers()[0][id] ?? NO_ANSWER;
+  const kept = useAnswers()[0][id] ?? NO_ANSWER;
+  // Picks made on another version of the card don't count; words written as
+  // an answer to one wait in the comment box.
+  const fresh = (a: Answer): Answer => keepWritten(a, staleIn(card, w.n, a));
+  const all = fresh(kept);
   const seen = looked.use()[id];
   const out = outgoing.use()[id];
   const busy = !!out && underWay(out.phase);
@@ -73,7 +77,10 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
   const maps = useMemo(() => asks.map((a) => mapPictures(card, a)), [card]);
   const paths = useMemo(() => [...new Set(maps.flatMap((m) => Object.values(m.by).flat()))], [maps]);
   const { ready, settled } = useShown(paths, id, root || null);
-  const now = shownNow(w, Object.fromEntries(ready.map((r) => [r.file.path, r.file.modified])));
+  const up = shownNow(w, Object.fromEntries(ready.map((r) => [r.file.path, r.file.modified])));
+  // A picture that can't be read this moment is still the one you last saw,
+  // so one redrawn meanwhile is caught in the check before sending.
+  const now = { ...up, pics: { ...(seen?.of === up.of ? seen.pics : {}), ...up.pics } };
   const [broken, setBroken] = useState<readonly string[]>([]);
   useEffect(() => {
     if (!ready.length) return;
@@ -93,15 +100,16 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
     if (settled && !differs) look(id, { ...now, changes: seen?.of === now.of ? seen.changes : undefined });
   }, [settled, differs, now.of, now.n, JSON.stringify(now.pics)]);
 
-  // Picks made on what's up now; the others don't count.
-  const picks: Record<number, string> = differs ? {} : dropStale(all, staleIn(card, w.n, all)).picks;
+  // The letters go when what they stood for changed; what you wrote stays.
+  const written = (p: Record<number, string>) => Object.fromEntries(Object.entries(p).filter(([, l]) => l && !/^[A-Z]$/.test(l) && l !== DECLINE));
+  const picks: Record<number, string> = differs ? written(all.picks) : all.picks;
   const draft = all.draft;
   const changes = !!seen?.changes && !differs;
   const askFor = (on: boolean) => looked.set((s) => ({ ...s, [id]: { ...(s[id] ?? now), changes: on } }));
   // Words written for an earlier question, on Home or in Decisions: they
   // don't go with this one until you say they're for it.
   const old = draftStale(card, w.n, all);
-  const settle = (a: Answer): Answer => ({ ...a, picks: {}, seen: {}, changed: [] });
+  const settle = (a: Answer): Answer => ({ ...fresh(a), picks: written(fresh(a).picks), changed: [] });
   /** You've seen it as it is now; what you wrote still waits for a yes. */
   const seenIt = () => {
     dropOutgoing(id);
@@ -111,21 +119,21 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
   };
   const keepWords = () => {
     if (differs) seenIt();
-    setAnswer(id, (a) => withDraft(a, card, w.n, a.draft, true));
+    setAnswer(id, (a) => withDraft(fresh(a), card, w.n, fresh(a).draft, true));
   };
   const pick = (n: number, to: string) => {
     if (busy || out?.phase === "unknown") return;
     if (differs) seenIt();
     dropOutgoing(id);
     setAnswer(id, (a) => {
-      const base = differs ? settle(a) : a;
-      return withPicks(base, card, w.n, { ...dropStale(base, staleIn(card, w.n, base)).picks, [n]: to });
+      const base = differs ? settle(a) : fresh(a);
+      return withPicks(base, card, w.n, { ...base.picks, [n]: to });
     });
     if (/^[A-Z]$/.test(to)) counts.picked(key);
   };
   const write = (text: string) => {
     dropOutgoing(id);
-    setAnswer(id, (a) => withDraft(a, card, w.n, text));
+    setAnswer(id, (a) => withDraft(fresh(a), card, w.n, text));
   };
 
   // One question at a time, and one reply once each has its answer.
@@ -157,7 +165,7 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
   }, [settled, key, missing.length, unmapped, elsewhere]);
 
   const words = draft.trim();
-  const canSend = !elsewhere && !differs && !old && !busy && out?.phase !== "unknown" && (changes || wordsOnly ? !!words : !left.length);
+  const canSend = settled && !elsewhere && !differs && !old && !busy && out?.phase !== "unknown" && (changes || wordsOnly ? !!words : !left.length);
   const send = () => {
     if (!canSend || Date.now() - getDesk().current!.since < SETTLE_MS) return;
     const mine: Answer = { ...all, picks };
@@ -170,7 +178,7 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
       question: firstQuestion(card)?.text ?? plain(card.asksNote.split("\n").find((l) => l.trim()) ?? "Waits on your reply"),
       text: changes ? changesText(card, draft) : textOf(w.earlier, mine),
       said: changes ? `Asked for changes · “${words}”` : pickedWords(card, mine),
-      answer: all,
+      answer: kept,
     });
   };
   const go = () => {
@@ -215,7 +223,7 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
   };
   const back = backLines(w.earlier, all);
   const letters = asks.filter((a) => done(a.n)).map((a) => (several ? `${a.n} ${/^[A-Z]$/.test(picks[a.n]) ? picks[a.n] : "…"}` : /^[A-Z]$/.test(picks[a.n]) ? picks[a.n] : "answer")).join(", ");
-  const label = old && !differs ? "Keep or clear your comment first" : changes ? "Send feedback" : wordsOnly ? "Send answer & continue" : several && left.length ? (done(ask.n) ? "Next question" : "Pick one to go on") : letters ? `Send ${letters} & continue` : "Pick one to send";
+  const label = !settled ? "Loading the pictures…" : old && !differs ? "Keep or clear your comment first" : changes ? "Send feedback" : wordsOnly ? "Send answer & continue" : several && left.length ? (done(ask.n) ? "Next question" : "Pick one to go on") : letters ? `Send ${letters} & continue` : "Pick one to send";
   return (
     <article className="hub-card" aria-busy={busy || undefined}>
       <div className="hub-top">

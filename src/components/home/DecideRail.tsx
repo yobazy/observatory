@@ -78,7 +78,6 @@ function Fold({ title, count, narrow, empty, children }: { title: string; count:
 /** "Working" only once its thread says so, after the answer went. */
 function standing(s: State, r: Resolved, out: Outgoing | undefined): { word: string; tone: string } {
   const mine = out && Math.abs((out.typedAt ?? out.at) - r.at) < 60_000 ? out : undefined;
-  if (mine?.phase === "queued") return { word: "Queued", tone: "wait" };
   if (mine?.phase === "unknown") return { word: "Not confirmed", tone: "bad" };
   if (mine?.phase === "failed") return { word: "Not sent", tone: "bad" };
   const a = s.agents[r.id];

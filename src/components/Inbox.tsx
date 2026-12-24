@@ -9,7 +9,7 @@ import { askingNow, recheck, useWaiting, type Waiting } from "../nebula/decision
 import { suggested, type Card } from "../nebula/replycard";
 import { useOverlayKeys } from "./Overlay";
 import { InboxItem, PromptItem } from "./InboxItem";
-import { NO_ANSWER, draftStale, dropStale, outgoing, recommendedFor, staleIn, standing, unanswered, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { NO_ANSWER, draftStale, keepWritten, outgoing, recommendedFor, staleIn, standing, unanswered, withPicks, type Answer } from "../nebula/inboxAnswers";
 import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
@@ -171,7 +171,7 @@ export function InboxView() {
   // Held back: the picks it changed under go, and the card shows what's
   // there now, marked, for picking again.
   const heldBack = (w: Waiting, stale: number[]) => {
-    setAnswer(w.agent.id, (a) => dropStale(a, stale));
+    setAnswer(w.agent.id, (a) => keepWritten(a, stale));
     recheck([w.agent.id]);
   };
   // Its thread went on first: the open card stays, marked, with what you picked.
@@ -192,6 +192,8 @@ export function InboxView() {
     if (sendingAll) return;
     const go = those.filter(({ w }) => claim(keyOf(w)));
     if (!go.length) {
+      // One held back has just said why.
+      if (those.length) return;
       if (started.length) flash(started.length === 1 ? `${started[0].w.agent.name} still has a decision unanswered` : `${started.length} cards still have a decision unanswered`);
       else if (oldWords.length) flash(`What you wrote for ${oldWords[0].agent.name} was for an earlier question. Send it from its card.`, 6000);
       return;

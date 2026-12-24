@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { afterRestart, AT_PROMPT, handOff, lookAgain, promptHolds, timesSaid } from '../src/nebula/home/handoff.ts';
+import { NotNow } from '../src/nebula/sendClaims.ts';
 
 const shown = (over = {}) => ({ of: 'q1', n: 3, asks: [], pics: {}, ...over });
 const h = (over = {}) => ({ id: 'h1', key: 'a|q1', agent: 'a', text: '1 B. tighten the hero', shown: shown(), phase: 'checking', at: 1000, ...over });
@@ -13,7 +14,7 @@ function rig(over = {}) {
     asks: async () => ({ state: 'asks', shown: shown() }),
     cant: () => null,
     send: async (agent, text) => (log.sends.push([agent, text]), 'sent'),
-    look: async () => ({ logged: log.sends.length, atPrompt: false, status: { status: 'finished', at: 500 }, queued: false }),
+    look: async () => ({ logged: log.sends.length, atPrompt: false, status: { status: 'finished', at: 500 } }),
     claim: (a) => !log.claims.has(a) && !!log.claims.add(a),
     release: (a) => void log.claims.delete(a),
     now: () => t,
@@ -33,29 +34,30 @@ test('it goes once, to its own thread, and is sent once the log has it', async (
 });
 
 test('a turn that starts after typing confirms it too; one from before does not', async () => {
-  const look = (at) => async () => ({ logged: null, atPrompt: false, status: { status: 'running', at }, queued: false });
+  const look = (at) => async () => ({ logged: null, atPrompt: false, status: { status: 'running', at } });
   assert.equal((await handOff(h(), rig({ look: look(1000) }).io)).phase, 'sent');
   assert.equal((await handOff(h(), rig({ look: look(900) }).io)).phase, 'unknown');
   // Not while the words still sit at its prompt.
-  const sits = async () => ({ logged: 0, atPrompt: true, status: { status: 'running', at: 1000 }, queued: false });
+  const sits = async () => ({ logged: 0, atPrompt: true, status: { status: 'running', at: 1000 } });
   assert.deepEqual([(await handOff(h(), rig({ look: sits }).io)).why], [AT_PROMPT]);
 });
 
 test('a turn about something else, later, never passes for its arrival', async () => {
   // You cleared the prompt and typed something else, or took it off the queue.
-  for (const phase of ['unknown', 'queued']) {
-    const { io } = rig({ look: async () => ({ logged: 0, atPrompt: false, status: { status: 'running', at: 9000 }, queued: false }) });
+  {
+    const phase = 'unknown';
+    const { io } = rig({ look: async () => ({ logged: 0, atPrompt: false, status: { status: 'running', at: 9000 } }) });
     assert.equal((await lookAgain(h({ phase, typedAt: 1000, before: 0 }), io)).phase, 'failed');
     // Its log can't say: no telling, not sent.
-    const blind = rig({ look: async () => ({ logged: null, atPrompt: false, status: { status: 'running', at: 9000 }, queued: false }) });
+    const blind = rig({ look: async () => ({ logged: null, atPrompt: false, status: { status: 'running', at: 9000 } }) });
     assert.equal((await lookAgain(h({ phase, typedAt: 1000 }), blind.io)).phase, 'unknown');
   }
 });
 
-test('one between the queue and its thread is not called failed: not there has to hold', async () => {
+test('one its log is a moment behind on is not called failed: not there has to hold', async () => {
   let looks = 0;
-  const { io, log } = rig({ look: async () => ({ logged: looks++ ? 1 : 0, atPrompt: false, status: null, queued: false }) });
-  assert.equal((await lookAgain(h({ phase: 'queued' }), io)).phase, 'sent');
+  const { io, log } = rig({ look: async () => ({ logged: looks++ ? 1 : 0, atPrompt: false, status: null }) });
+  assert.equal((await lookAgain(h({ phase: 'unknown' }), io)).phase, 'sent');
   assert.deepEqual(log.phases, ['sent']);
 });
 
@@ -64,16 +66,15 @@ test('trying again looks for the first try before typing it twice', async () => 
   for (const [seen, phase] of [
     [{ logged: 1 }, 'sent'],
     [{ atPrompt: true }, 'unknown'],
-    [{ queued: true }, 'queued'],
   ]) {
-    const { io, log } = rig({ look: async () => ({ logged: 0, atPrompt: false, status: null, queued: false, ...seen }) });
+    const { io, log } = rig({ look: async () => ({ logged: 0, atPrompt: false, status: null, ...seen }) });
     assert.equal((await handOff(tried, io)).phase, phase);
     assert.deepEqual(log.sends, []);
   }
 });
 
 test('the same answer said earlier in the thread is no proof of this one', async () => {
-  const r = rig({ look: async () => ({ logged: 1, atPrompt: false, status: null, queued: false }) });
+  const r = rig({ look: async () => ({ logged: 1, atPrompt: false, status: null }) });
   assert.equal((await handOff(h(), r.io)).phase, 'unknown');
 });
 
@@ -109,7 +110,7 @@ test('a send that fails is called failed only when the thread surely lacks it', 
   const send = async () => {
     throw new Error('link dropped');
   };
-  const look = (over) => async () => ({ logged: 0, atPrompt: false, status: null, queued: false, ...over });
+  const look = (over) => async () => ({ logged: 0, atPrompt: false, status: null, ...over });
   const gone = await handOff(h(), rig({ send, look: look() }).io);
   assert.deepEqual([gone.phase, gone.why], ['failed', 'link dropped']);
   assert.equal((await handOff(h(), rig({ send, look: look({ logged: null }) }).io)).phase, 'unknown');
@@ -118,17 +119,29 @@ test('a send that fails is called failed only when the thread surely lacks it', 
 });
 
 test('no sign of it in time is unknown, and looking again settles it without sending', async () => {
-  const { io, log } = rig({ look: async () => ({ logged: 0, atPrompt: false, status: null, queued: false }) });
+  const { io, log } = rig({ look: async () => ({ logged: 0, atPrompt: false, status: null }) });
   const lost = await handOff(h(), io);
   assert.equal(lost.phase, 'unknown');
   assert.equal((await lookAgain(lost, io)).phase, 'failed');
-  assert.equal((await lookAgain(lost, { ...io, look: async () => ({ logged: 1, atPrompt: false, status: null, queued: false }) })).phase, 'sent');
+  assert.equal((await lookAgain(lost, { ...io, look: async () => ({ logged: 1, atPrompt: false, status: null }) })).phase, 'sent');
   assert.equal((await lookAgain(lost, { ...io, look: async () => { throw new Error(); } })).phase, 'unknown');
   assert.equal(log.sends.length, 1);
 });
 
-test('one queued here says so, and is not called sent', async () => {
-  assert.equal((await handOff(h(), rig({ send: async () => 'queued' }).io)).phase, 'queued');
+test('a thread that cannot take it now gets nothing, and it is not left to go later', async () => {
+  const { io } = rig({ send: async () => { throw new NotNow('The thread is stopped at its usage limit'); } });
+  const got = await handOff(h(), io);
+  assert.deepEqual([got.phase, got.why, io.now()], ['failed', 'The thread is stopped at its usage limit', 1000]);
+});
+
+test('a turn about something else within the wait is no proof when the log can be read', async () => {
+  const { io } = rig({ look: async () => ({ logged: 0, atPrompt: false, status: { status: 'running', at: 6000 } }) });
+  assert.equal((await handOff(h(), io)).phase, 'unknown');
+});
+
+test('a screen that cannot be read is no proof it was not typed', async () => {
+  const { io } = rig({ look: async () => ({ logged: 0, atPrompt: null, status: null }) });
+  assert.equal((await lookAgain(h({ phase: 'unknown' }), io)).phase, 'unknown');
 });
 
 test('after a restart, one that was going may have gone', () => {
@@ -137,6 +150,10 @@ test('after a restart, one that was going may have gone', () => {
 
 test('the message is known through a terminal\'s wrapping, and a prompt line that holds it is seen', () => {
   assert.equal(timesSaid([{ kind: 'you', text: '1 B. tighten\nthe hero' }, { kind: 'claude', text: '1 B. tighten the hero' }], '1 B. tighten the hero'), 1);
+  assert.equal(timesSaid([{ kind: 'you', text: 'ship v1 Beta' }, { kind: 'you', text: '11 B' }], '1 B'), 0);
+  assert.equal(timesSaid([{ kind: 'you', text: '1 B' }, { kind: 'you', text: '1 B. (yes) $5?\n\nAdded line' }], '1 B'), 2);
+  assert.equal(timesSaid([{ kind: 'you', text: '1 B. (yes) $5?' }], '1 B. (yes) $5?'), 1);
+  assert.equal(promptHolds(['> [Pasted Content 900 chars]'], 'x'.repeat(900)), true);
   assert.equal(promptHolds(['│ > 1 B. tighten the', '│ hero            │'], '1 B. tighten the hero'), true);
   assert.equal(promptHolds(['> '], '1 B. tighten the hero'), false);
   assert.equal(promptHolds(['> [Pasted text #1 +3 lines]'], '1 B. tighten\nthe hero'), true);

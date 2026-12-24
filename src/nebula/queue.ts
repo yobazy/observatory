@@ -20,6 +20,7 @@ import { closedEditors, mergeQueue } from "./queueMerge";
 import { moveQueued } from "./steer";
 import { changeIn } from "./stripMenus";
 import { endRun, startRun } from "./shellruns";
+import { NotNow } from "./sendClaims";
 import { flash, getState, setState } from "./store";
 import { isReport, promptKeys } from "./typed";
 import { track } from "./metricsDesktop";
@@ -259,11 +260,12 @@ async function type(agent: Agent, text: string, select: boolean, guarded = false
  *  may have been open for a while. Resolves with what happened. `stay`
  *  keeps you on the view you sent it from. `turnEndedAt` is when the thread's
  *  log says its turn ended (heldAtPrompt): it may still be "running" for its
- *  background subagents, with its CLI reading. */
+ *  background subagents, with its CLI reading. `onlyNow` throws NotNow rather
+ *  than queue it: for an answer to a question that may not be asked later. */
 export async function enqueue(
   agent: Agent,
   text: string,
-  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; by?: "reader"; room?: boolean } = {},
+  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; by?: "reader"; room?: boolean; onlyNow?: boolean } = {},
 ): Promise<"sent" | "queued"> {
   const how = await enqueueAs(agent, text, opts);
   // A reply you typed, for the metrics (S79): sent now or queued.
@@ -274,7 +276,7 @@ export async function enqueue(
 async function enqueueAs(
   agent: Agent,
   text: string,
-  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; room?: boolean },
+  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; room?: boolean; onlyNow?: boolean },
 ): Promise<"sent" | "queued"> {
   const was = getState().agents[agent.id] ?? agent;
   const later = !gate.due(opts, Date.now());
@@ -300,8 +302,10 @@ async function enqueueAs(
     } catch (e) {
       // At a usage limit with no room: it waits in the queue for that.
       if (!(e instanceof HeldAtLimit)) throw e;
+      if (opts.onlyNow) throw new NotNow("The thread is stopped at its usage limit");
     }
   }
+  if (opts.onlyNow) throw new NotNow(first.length ? "Another message is already waiting to go to the thread" : "The thread can't take a message this moment");
   const item: Queued = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, at: Date.now() };
   if (opts.afterAgents) item.afterAgents = true;
   if (opts.room) item.room = true;
@@ -455,11 +459,6 @@ function nextOf(a: Agent | undefined, items: Queued[]): Queued | undefined {
   return yours ?? items[0];
 }
 
-/** The text the queue is typing into each thread: out of its list, and not in
- *  the thread yet, which can take a while when it has to wake. */
-const typingNow = new Map<string, string>();
-export const beingTyped = (agentId: string, text: string) => typingNow.get(agentId) === text;
-
 async function sendNext(agentId: string) {
   const first = getState().agents[agentId];
   const next = nextOf(first, getState().queue[agentId] ?? []);
@@ -498,7 +497,6 @@ async function sendNext(agentId: string) {
   // What it says now: an edit saved before it was marked counts.
   const { sending: _s, ...item } = still;
   sentAt.set(item.id, Date.now());
-  typingNow.set(agentId, item.text);
   write(agentId, rest);
   try {
     await type(now, item.text, false, false, item.room);
@@ -510,8 +508,6 @@ async function sendNext(agentId: string) {
     // Still no room at its usage limit: its row says so, and it's tried again.
     if (e instanceof HeldAtLimit) return;
     flash(`Couldn't send the queued prompt: ${e instanceof Error ? e.message : String(e)}`);
-  } finally {
-    typingNow.delete(agentId);
   }
 }
 

@@ -5,6 +5,7 @@
 // before it offers to send twice. Free of the app, which hands in how to
 // read, send and look (send.ts), so tests/homeDecideHandoff.test.mjs can
 // play every way it goes wrong.
+import { NotNow } from "../sendClaims.ts";
 import type { Shown } from "./words.ts";
 
 export type Phase =
@@ -15,8 +16,6 @@ export type Phase =
   /** Typed; waiting for the thread to show it. */
   | "confirming"
   | "sent"
-  /** In its queue here: goes when the thread can take it. */
-  | "queued"
   /** Not sent, for sure. */
   | "failed"
   /** It may have arrived: look before sending again. */
@@ -50,19 +49,19 @@ export type Asks = { state: "unreadable" } | { state: "nothing" } | { state: "as
 export interface Trace {
   /** How many of your messages in its log are this text; null when it can't be read. */
   logged: number | null;
-  /** Its text sits unsent at the thread's prompt. */
-  atPrompt: boolean;
+  /** Its text sits unsent at the thread's prompt; null when its screen can't be read. */
+  atPrompt: boolean | null;
   /** Its status and when that changed; null when the thread is gone. */
   status: { status: string; at: number } | null;
-  /** It still waits in the queue here. */
-  queued: boolean;
 }
 
 export interface Ports {
   asks(agent: string): Promise<Asks>;
   /** Why it can't take an answer now, in words; null when it can. */
   cant(agent: string): string | null;
-  send(agent: string, text: string): Promise<"sent" | "queued">;
+  /** Types it now, or throws: NotNow when nothing was typed. It never waits
+   *  in a queue, where the thread could ask something else first. */
+  send(agent: string, text: string): Promise<unknown>;
   look(agent: string, text: string): Promise<Trace>;
   /** One answer to a thread at a time, whichever page it's from. */
   claim(agent: string): boolean;
@@ -82,14 +81,13 @@ export const GONE_MS = 8_000;
 
 /** Phases where something is under way. */
 export const underWay = (p: Phase) => p === "checking" || p === "sending" || p === "confirming";
-export const landed = (p: Phase) => p === "sent" || p === "queued";
 
 /** Its log holds the message: the one proof that lasts. */
 const inLog = (h: Handoff, t: Trace) => t.logged !== null && t.logged > (h.before ?? 0);
-/** Its turn began right after typing. Good only in the moments after: later,
- *  a turn can be about anything. */
+/** Its turn began right after typing. For a log that can't be read, and only
+ *  in the moments after: a turn can be about anything. */
 const began = (h: Handoff, t: Trace) =>
-  !t.atPrompt && !!t.status && t.status.at >= (h.typedAt ?? h.at) && (t.status.status === "running" || t.status.status === "needs_feedback");
+  t.logged === null && t.atPrompt === false && !!t.status && t.status.at >= (h.typedAt ?? h.at) && (t.status.status === "running" || t.status.status === "needs_feedback");
 
 /** Send `h`, once. Resolves with where it got to. */
 export async function handOff(h: Handoff, io: Ports): Promise<Handoff> {
@@ -114,25 +112,23 @@ export async function handOff(h: Handoff, io: Ports): Promise<Handoff> {
     // Tried before: that one may have made it since, or still sit there.
     if (h.typedAt !== undefined) {
       if (inLog(h, seen)) return to("sent");
-      if (seen.queued) return to("queued");
       if (seen.atPrompt) return to("unknown", { why: AT_PROMPT });
     }
     to("sending", { typedAt: io.now(), before: seen.logged ?? 0 });
-    let how: "sent" | "queued";
     try {
-      how = await io.send(h.agent, h.text);
+      await io.send(h.agent, h.text);
     } catch (e) {
+      if (e instanceof NotNow) return to("failed", { why: e.message });
       // It can fail after the words were typed, so look before saying they weren't.
       const next = await judged(h, io, e instanceof Error ? e.message : String(e));
       return to(next.phase, { why: next.why });
     }
-    if (how === "queued") return to("queued");
     to("confirming");
     const end = io.now() + CONFIRM_MS;
     for (;;) {
       const t = await io.look(h.agent, h.text).catch(() => NO_TRACE);
-      // A log that can be read has the last word while there's time.
-      if (inLog(h, t) || (began(h, t) && (t.logged === null || io.now() >= end))) return to("sent");
+      // A log that can be read has the last word.
+      if (inLog(h, t) || began(h, t)) return to("sent");
       if (io.now() >= end) return to("unknown", { why: t.atPrompt ? AT_PROMPT : "The thread hasn't shown it yet" });
       await io.wait(LOOK_MS);
     }
@@ -141,7 +137,7 @@ export async function handOff(h: Handoff, io: Ports): Promise<Handoff> {
   }
 }
 
-const NO_TRACE: Trace = { logged: null, atPrompt: false, status: null, queued: false };
+const NO_TRACE: Trace = { logged: null, atPrompt: null, status: null };
 export const AT_PROMPT = "It's typed at the thread's prompt, and not sent";
 
 /** A picture's file was written again since `a`. */
@@ -151,20 +147,19 @@ export const sameQuestion = (a: Shown, b: Shown) => a.of === b.of && a.n === b.n
 
 /** What its thread says about a message that may or may not have gone:
  *  "failed" only when its log can be read and two looks, a while apart, find
- *  it neither there, nor queued, nor at the prompt. */
+ *  it neither there nor at a prompt that can be read too. */
 async function judged(h: Handoff, io: Pick<Ports, "look" | "wait">, why?: string): Promise<{ phase: Phase; why?: string }> {
   for (let again = false; ; again = true) {
     const t = await io.look(h.agent, h.text).catch(() => NO_TRACE);
     if (inLog(h, t)) return { phase: "sent" };
-    if (t.queued) return { phase: "queued" };
     if (t.atPrompt) return { phase: "unknown", why: AT_PROMPT };
-    if (t.logged === null) return { phase: "unknown", why: "The thread can't be read, so there's no telling yet" };
+    if (t.logged === null || t.atPrompt === null) return { phase: "unknown", why: "The thread can't be read, so there's no telling yet" };
     if (again) return { phase: "failed", why: why ?? "It never reached the thread" };
     await io.wait(GONE_MS);
   }
 }
 
-/** Look again for one that's unconfirmed, or that left the queue. Never sends. */
+/** Look again for one that's unconfirmed. Never sends. */
 export async function lookAgain(h: Handoff, io: Pick<Ports, "look" | "put" | "wait">): Promise<Handoff> {
   const next = await judged(h, io);
   const got = { ...h, phase: next.phase, why: next.why };
@@ -183,14 +178,21 @@ export function afterRestart(h: Handoff): Handoff {
 /** `text` as a terminal or a log may reflow it. */
 export const squashed = (s: string) => s.replace(/\s+/g, "");
 
-/** How many of your messages in `entries` say `text`. */
-export const timesSaid = (entries: readonly { kind: string; text: string }[], text: string): number =>
-  entries.filter((e) => e.kind === "you" && squashed(e.text).includes(squashed(text))).length;
+/** How many of your messages in `entries` say `text`, as words of their own:
+ *  "1 B" isn't in "v1 Beta". */
+export function timesSaid(entries: readonly { kind: string; text: string }[], text: string): number {
+  const words = text.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const said = new RegExp(`(?<![\\p{L}\\p{N}])${words.join("\\s*")}(?![\\p{L}\\p{N}])`, "u");
+  return entries.filter((e) => e.kind === "you" && said.test(e.text)).length;
+}
+
+/** Shorter than any CLI folds. */
+const FOLDS_FROM = 200;
 
 /** Whether `rows`, a thread's prompt line, hold the start of `text`, or the
- *  "[Pasted text …]" a CLI shows for one of several lines. */
+ *  "[Pasted text …]" a CLI shows for a long one or one of several lines. */
 export function promptHolds(rows: readonly string[], text: string): boolean {
-  if (text.includes("\n") && /\[Pasted (text|content)/i.test(rows.join(" "))) return true;
+  if ((text.includes("\n") || text.length > FOLDS_FROM) && /\[Pasted (text|content)/i.test(rows.join(" "))) return true;
   const start = squashed(text).slice(0, 24);
   return start.length > 0 && squashed(rows.join("").replace(/[│❯>|]/g, "")).includes(start.replace(/[│❯>|]/g, ""));
 }
