@@ -244,7 +244,6 @@ function PetBox<C>({ app, asks, held, question, onHide, onAsk, onDrop, onClose, 
     if (busy || (!chosen && wrong) || (!on && (to.to === "nothing" || (to.to === "away" && !later) || to.to === "nobody"))) return;
     if (!on && later) {
       if (holdAsk(text.trim())) (type(""), setTarget(null), setByHand(null));
-      else onSaid("Couldn't keep it for later: this app can't save anything now. Your words are still in the box.", false);
       return box.current?.focus();
     }
     setBusy(true);

@@ -2,7 +2,7 @@
 // box: that it goes by itself, or what it waits for you to say.
 import { assistantWhere } from "../nebula/assistantHere";
 import type { Held } from "../nebula/heldAsks";
-import { canSave, sendHeld, stateOf, takeBackHeld } from "../nebula/heldAsksSend";
+import { sendHeld, stateOf, takeBackHeld } from "../nebula/heldAsksSend";
 import { ASSISTANT_PET } from "../nebula/leadChat";
 import { isConnecting } from "../nebula/reach";
 import { useAppState } from "../nebula/store";
@@ -16,19 +16,17 @@ export function PetHeld({ held, onTakeBack }: { held: Held; onTakeBack: (text: s
   const line =
     how === "going"
       ? "Sending…"
-      : how === "unsure"
-        ? "Observatory closed as this was going. Look in its chat before you send it again."
-        : how === "failed"
-          ? `Couldn't send it: ${held.failed}`
-          : how === "old"
-            ? "Written over 12 hours ago, so it won't go by itself."
-            : !canSave()
-              ? "Can't send it now: this app can't save anything, so it could go twice."
-              : where.state === "away" && isConnecting(state.hubs[where.machine])
-              ? `Goes once ${where.machine} is connected.`
-              : `Goes ${back}.`;
+      : how === "failed"
+        ? `Couldn't send it: ${held.failed}`
+        : how === "old"
+          ? "Written over 12 hours ago, so it won't go by itself."
+          : where.state === "away" && isConnecting(state.hubs[where.machine])
+            ? `Goes once ${where.machine} is connected.`
+            : where.state === "on"
+              ? "Goes in a moment."
+              : `Goes ${back}, if Observatory stays open.`;
   const start = held.text.length > 60 ? `${held.text.slice(0, 59)}…` : held.text;
-  const asks = how === "unsure" || how === "failed" || how === "old";
+  const asks = how === "failed" || how === "old";
   return (
     <section className="cpet-talk" aria-label={`Waiting to go to the assistant: ${start}`}>
       <header>

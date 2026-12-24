@@ -151,8 +151,8 @@ const IDEA = /^(what if|(?:how|what) about (?=(?:an?|another|some|making|buildin
 
 /** Whether `s` still means what it did hours later: a question, or an order
  *  or a sentence that says what it's about. "B", "yes please" and "the second
- *  one" are to something. What's kept also says it was written before
- *  (heldAsks.ts), for what gets by this. */
+ *  one" are to something. Only so they aren't kept for nothing: what's
+ *  kept answers no card, whatever it says (wroteBefore in heldAsks.ts). */
 export function standsAlone(s: string): boolean {
   if (ANSWER.test(s) || changesByLetter(s) || /^\W*\d{1,2}\s*[a-z]\b/i.test(s) || Object.keys(answersIn(s)).length) return false;
   if (/\?\W*$/.test(s)) return true;

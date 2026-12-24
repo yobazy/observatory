@@ -503,23 +503,21 @@ test('while its machine is away what stands on its own can wait for the assistan
   assert.equal(petLine(keeps('what failed last night?'), t), "pc can't be reached, so the assistant can't answer");
 });
 
-test('what waits for the assistant goes once, in order, and asks first when it may have gone or is old', async () => {
-  const { cutOffIn, heldState, heldText, nextHeld, readHeld } = await import('../src/nebula/heldAsks.ts');
+test('what waits for the assistant goes in order, asks first when old, and answers no card whatever it says', async () => {
+  const { heldState, heldText, nextHeld, wroteBefore } = await import('../src/nebula/heldAsks.ts');
+  const { answersGiven, openDecisions } = await import('../src/nebula/openDecisions.ts');
   const now = Date.now();
   const h = (id, over = {}) => ({ id, text: `q ${id}`, at: now - 1000, ...over });
-  const [a, b] = [h('a'), h('b')];
-  assert.equal(nextHeld([a, b], 'me', now).id, 'a');
-  // One at a time, whichever window sends it.
-  for (const by of ['me', 'other']) assert.equal(nextHeld([h('a', { going: { by, at: now - 5000 } }), b], 'me', now), null);
-  // Cut off as it went: never sent again by itself, and the next goes once that's known.
-  const cut = h('a', { going: { by: 'before', at: now - 5000 } });
-  assert.equal(cutOffIn([cut, b], 'me', now), 55_000);
-  assert.equal(cutOffIn([a, b], 'me', now), null);
-  assert.equal(heldState(cut, 'me', now + 55_000), 'unsure');
-  assert.equal(heldState(cut, 'me', now - 60_000), 'unsure', 'the clock set back');
-  assert.equal(nextHeld([cut, h('c', { failed: 'no' }), h('d', { at: now - 13 * 3600_000 }), b], 'me', now + 55_000).id, 'b');
-  assert.equal(heldState(h('d', { at: now - 13 * 3600_000 }), 'me', now), 'old');
-  assert.match(heldText(a), /^Written .+, while you couldn't be reached, so it isn't an answer to anything you've asked since:\n\nq a$/);
-  assert.deepEqual(readHeld('{'), []);
-  assert.deepEqual(readHeld(JSON.stringify([a, { id: 1 }, null])), [a]);
+  assert.equal(nextHeld([h('c', { failed: 'no' }), h('d', { at: now - 13 * 3600_000 }), h('a'), h('b')], now).id, 'a');
+  assert.equal(heldState(h('d', { at: now - 13 * 3600_000 }), now), 'old');
+  const card = '**Built.**\n\n**Needs you**\n1. Who should get it? A You · B You and David';
+  for (const text of ['1: why did the build fail?\n2: what is due tonight?', '1: keep it for a week', 'B', 'yes', '1 A', 'go with B\n\n1 A', 'On “Built.”: 1 A']) {
+    const sent = heldText(h('x', { text }));
+    assert.ok(wroteBefore(sent) && !wroteBefore(text), text);
+    const log = [{ n: 0, kind: 'claude', text: card }, { n: 1, kind: 'you', text: sent }, { n: 2, kind: 'claude', text: 'It failed on a type error.' }];
+    assert.deepEqual(answersGiven(log), {}, text);
+    assert.equal(openDecisions(log, 2).length, 1, text);
+    // The next thing you say still answers it.
+    assert.deepEqual(answersGiven([...log, { n: 3, kind: 'you', text: '1 B' }])[0], { 1: 'B' }, text);
+  }
 });

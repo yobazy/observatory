@@ -3,6 +3,7 @@
 // was answered with, taps one per decision, the Send bar's words, a yes/no
 // card's quick buttons, and whether a card is simple enough to answer from
 // Home. Pure, so its tests run under Node.
+import { wroteBefore } from "@shared/nebula/heldAsks";
 import { answersSaid, answerText, asksYou, readCard, type Ask, type Card } from "@shared/nebula/replycard";
 import { optionText } from "@shared/nebula/askOptions";
 
@@ -23,7 +24,7 @@ export function answeredCards(entries: CardEntry[], skip: Skip = () => false): R
   const out: Record<number, Picks> = {};
   let reply = -1;
   for (const e of entries) {
-    if (skip(e)) continue;
+    if (skip(e) || (e.kind === "you" && wroteBefore(e.text))) continue;
     if (e.kind === "claude" && readCard(e.text).asks.length) reply = e.n;
     else if (e.kind === "you" && reply >= 0) {
       const said = answersSaid(e.text);
