@@ -13,6 +13,8 @@ import { codexModels, petSend } from "../nebula/cornerPetSend";
 import { pasteList } from "../nebula/dispatch";
 import { TASK_DROP } from "../nebula/dropfiles";
 import { settingsThere } from "../nebula/harnesses";
+import { MOST_HELD } from "../nebula/heldAsks";
+import { holdAsk, useHeldAsks } from "../nebula/heldAsksSend";
 import { homeLeft, homeOut, homeProjects, setHomeDraft, undoHome, useHomeDraft, useHomeOut } from "../nebula/homeDesk";
 import type { Out } from "../nebula/homeOut";
 import { homeRoute, type HomePick, type HomeRoute } from "../nebula/homeRoute";
@@ -34,6 +36,7 @@ import { ErrorAlerts } from "./ErrorAlerts";
 import { useGrow } from "./launch/useGrow";
 import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
+import { HomeHeld } from "./PetHeld";
 import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
 import { SideThreadRow } from "./SideThreadRow";
 import { StartModel } from "./StartModel";
@@ -77,12 +80,17 @@ export function Home<C>({
   const [asked, setAsked] = useState<"send" | "open" | null>(null);
   const [said, setSaid] = useState<{ note: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const waiting = useHeldAsks().length;
   useGrow(box, text);
 
   const targets = useMemo(() => quickTargets(), [state.agents, state.worktrees, state.projects, state.prefs, state.hubs, state.machineFilter, state.selectedProject]);
   const projects = useMemo(() => homeProjects(state, cards, index), [state.agents, state.worktrees, state.projects, state.prefs, state.machineOf, state.machineFilter, cards, index]);
   const whole = state.loaded && Object.values(state.hubs).every((h) => h.loaded);
   const route = useMemo(() => homeRoute(text, targets, projects, byHand.where ?? null, codex, Date.now(), whole), [text, targets, projects, byHand.where, codex, whole]);
+
+  // Kept, to go when the assistant's machine is back, as in the pet's box.
+  const later = route.to === "away" && !!route.keep && waiting < MOST_HELD;
+  const cant = cantSend(route) && !later;
 
   // The project it goes to, or the one picked before there are words.
   const at = route.to === "project" ? route.id : route.to === "nothing" && byHand.where?.to === "project" ? byHand.where.id : null;
@@ -167,7 +175,8 @@ export function Home<C>({
   }
 
   async function send(open: boolean) {
-    if (busy || cantSend(route)) return;
+    if (busy || cant) return;
+    if (later) return void (holdAsk(text.trim()) && clear());
     if (route.to === "project") {
       if (!runOn.cantRun) start(route.id, route.text, open);
       return;
@@ -301,12 +310,12 @@ export function Home<C>({
                 ) : (
                   <span className="home-says">
                     {route.to !== "empty" && <Part name="Where it goes" words={byHand.where?.to === "assistant" ? "The assistant" : "Any project"} items={whereItems} changed={!!byHand.where} />}
-                    <span>{lineOf(route, targets)}</span>
+                    <span>{route.to === "away" && route.keep && !later ? `${MOST_HELD} already wait for ${route.machine}` : lineOf(route, targets)}</span>
                     <Fix route={route} />
                   </span>
                 )}
               </div>
-              <button type="submit" className="btn btn-primary" disabled={busy || cantSend(route) || (route.to === "project" && !!runOn.cantRun)} title="↵ sends it. ⌘↵ starts it now and opens the thread. ⇧↵ is a new line.">
+              <button type="submit" className="btn btn-primary" disabled={busy || cant || (route.to === "project" && !!runOn.cantRun)} title="↵ sends it. ⌘↵ starts it now and opens the thread. ⇧↵ is a new line.">
                 {label}
               </button>
             </div>
@@ -337,6 +346,7 @@ export function Home<C>({
               {said.note}
             </p>
           )}
+          <HomeHeld onTakeBack={(words) => (type([text.trim(), words].filter(Boolean).join("\n")), box.current?.focus())} />
           <Sent onUndo={(id) => (undoHome(id), box.current?.focus())} />
           <ErrorAlerts onFix={onMore} />
           <WeekNote />
@@ -366,7 +376,7 @@ function lineOf(r: HomeRoute, targets: ReturnType<typeof quickTargets>): string 
     case "assistant":
       return `${petLine(r, targets)}, and opens its chat`;
     default:
-      return r.to === "project" ? "" : petLine(r, targets);
+      return r.to === "project" ? "" : petLine(r, targets, true);
   }
 }
 

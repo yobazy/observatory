@@ -11,6 +11,7 @@ import { DispatchBoard } from "./components/DispatchBoard";
 import { LeadDialogHost } from "./components/LeadDialog";
 import type { Seed } from "./components/RowMenu";
 import { useHandoffLinks, type Handoff } from "./nebula/handoffLinks";
+import { HeldAsksSender } from "./nebula/heldAsksSend";
 import { useMoveRequests } from "./nebula/moveThread";
 import { useNewTaskAsked } from "./components/Marks";
 import type { Origin } from "./nebula/lineage";
@@ -582,6 +583,7 @@ export default function App() {
       {quickOpen === "search" && <FindInFiles onClose={() => setQuickOpen(null)} />}
       {textDialog && <TextDialog d={textDialog} onClose={() => setTextDialog(null)} />}
       {newIdea && <IdeaDialog onClose={() => setNewIdea(false)} />}
+      <HeldAsksSender />
       {!phone.on && prefs.pet !== false && <CornerPet app={quickApp} />}
       {barOn && <StatusBar />}
       {phone.on && <PhoneTabs pane={phone.pane} onNewTask={openCapture} />}

@@ -757,8 +757,8 @@ that machine (S44):
   reason if reached another way.
 - If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
   since 14:02" with **Retry**; the reply box waits for the machine. It reconnects on its own too.
-- What you ask the assistant from the pet's box while its machine is away waits there, up to five,
-  and goes when it's back. It waits only while Observatory stays open: quitting or restarting the app
+- What you ask the assistant from Home or the pet's box while its machine is away waits there, up to five
+  in all, and goes when it's back. It waits only while Observatory stays open: quitting or restarting the app
   drops it. **Take back** puts the words in the box again. After 12 hours, or if it couldn't be sent,
   it asks before sending. A message that waited never picks a lettered answer. A question asked only
   in words leaves the lists when it lands, as after any message.
