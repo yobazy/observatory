@@ -51,7 +51,9 @@ test('the filter keeps open ideas by default, and narrows by project, priority, 
   assert.deepEqual(ids({ project: 'unsorted' }), ['b2']);
   assert.deepEqual(ids({ project: '/r/shop', show: 'all' }), ['a1', 'c3']);
   assert.deepEqual(ids({ priority: 'high' }), ['b2']);
-  assert.deepEqual(ids({ dueOnly: true }), ['d4']);
+  list.push(idea('f6', { deadline: '2026-10-17' }), idea('g7', { deadline: '2020-01-01', doneAt: 5 }));
+  assert.deepEqual(ids({ due: 'overdue' }), ['d4']);
+  assert.deepEqual(ids({ due: 'soon' }), ['f6']);
   assert.deepEqual(ids({ query: 'rss' }), ['d4']);
   assert.deepEqual(ids({ query: '#u' }), ['a1']);
 });
