@@ -69,3 +69,11 @@ export async function copyOver(
   }
   return failed;
 }
+
+/** What to say about the files that didn't make it, or null when all did. */
+export function failedWords(failed: { name: string; why: string }[], machine: string): string | null {
+  if (!failed.length) return null;
+  const same = failed.every((f) => f.why === failed[0].why);
+  const said = same ? `${failed.map((f) => f.name).join(", ")} to ${machine}: ${failed[0].why}` : `${failed.length} files to ${machine}: ${failed.map((f) => `${f.name} (${f.why})`).join(", ")}`;
+  return `Couldn't copy ${said.replace(/\.$/, "")}.`;
+}

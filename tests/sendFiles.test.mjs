@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyOver, copyingBlock, copyingFor, dropCopying, onCopying } from '../src/nebula/sendFiles.ts';
+import { copyOver, copyingBlock, copyingFor, dropCopying, failedWords, onCopying } from '../src/nebula/sendFiles.ts';
 
 test('dropped files are copied in order, and the reply waits for them', async () => {
   const landed = [];
@@ -35,4 +35,11 @@ test("one taken out while it's copied isn't added, and one not begun isn't sent"
   off();
   assert.deepEqual([asked, landed, failed], [['/m/a.png', '/m/c.png'], ['/m/c.png'], []]);
   assert.ok(heard > 0);
+});
+
+test('what could not be copied is said by name, with why', () => {
+  assert.equal(failedWords([], 'linux'), null);
+  assert.equal(failedWords([{ name: 'dir', why: "it's a folder" }], 'linux'), "Couldn't copy dir to linux: it's a folder.");
+  assert.equal(failedWords([{ name: 'a', why: 'No answer.' }, { name: 'b', why: 'No answer.' }], 'linux'), "Couldn't copy a, b to linux: No answer.");
+  assert.equal(failedWords([{ name: 'a', why: "it's a folder" }, { name: 'b', why: "it's over 1 GB" }], 'linux'), "Couldn't copy 2 files to linux: a (it's a folder), b (it's over 1 GB).");
 });
