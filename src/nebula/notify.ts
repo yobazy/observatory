@@ -1,4 +1,4 @@
-import { oneEach } from "./itemsNow";
+import { answersAgent, oneEach } from "./itemsNow";
 import {
   isPermissionGranted,
   requestPermission,
@@ -94,6 +94,9 @@ export async function onStatusChanged(agent: Agent, from: AgentStatus) {
   // A Dispatch batch's sessions report once, as a batch (batchRunner.ts),
   // except when one is waiting on you.
   if (suppressTaskNotification(agent.id, agent.status, allBatches())) return;
+
+  // A review another agent asked for: that agent reads it (S188).
+  if (answersAgent(getState(), agent)) return;
 
   let title: string | null = null;
   if (agent.status === "needs_feedback")
