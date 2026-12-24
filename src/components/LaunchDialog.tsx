@@ -229,10 +229,8 @@ export function LaunchDialog({
     idea.current = undefined;
     if (!extras.another) return onClose();
     setTask("");
-    if (routedFrom.current && !byHand.kind) {
-      setKind(routedFrom.current);
-      setPicked({});
-    }
+    // Back to the agent it was on before the offer, once: a later pick here stays.
+    if (routedFrom.current && !byHand.kind) (setKind(routedFrom.current), setPicked({}), (routedFrom.current = undefined));
     // The next one isn't about this one's issue, nor on its pull request.
     issue.unlink();
     from.field.pick("base");

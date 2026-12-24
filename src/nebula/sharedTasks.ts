@@ -8,7 +8,8 @@ export const owners = {
   provide: "You · Provide", approve: "You · Approve", verify: "You · Verify", do: "You · Do",
 };
 export type Owner = keyof typeof owners;
-export type Step = { owner: Owner; text: string; done?: boolean; note?: string; thread?: string };
+/** `failed` is why its agent says it failed, until it's done or sent again. */
+export type Step = { owner: Owner; text: string; done?: boolean; note?: string; thread?: string; failed?: string };
 export type SharedTask = {
   id: string;
   project: string;
@@ -31,14 +32,15 @@ const REPORT_MS = 30_000;
 /** How long a thread may take to begin a turn: its CLI, and a wait for memory. */
 const START_MS = 5 * 60_000;
 
-/** Why an agent's step is waiting on you all the same: its thread asks
- *  something, is gone, or never began, stopped or was cut off with the step
+/** Why an agent's step is waiting on you all the same: its thread reported it
+ *  failed, asks something, is gone, or never began, stopped or was cut off with the step
  *  still open. Null while it's at work. One that isn't here is only gone once
  *  every machine's threads are in (`landed`), and one reads as cut off while
  *  its machine is away too, so that counts only when it's `reached`. */
 export function heldUp(t: SharedTask, thread: { status: AgentStatus; status_changed_at: number; archived: boolean } | null | undefined, now: number, on = { landed: false, reached: true }): string | null {
   const s = t.steps[current(t)];
   if (!s?.thread || human(s) || t.later) return null;
+  if (s.failed) return "Its thread reported this step failed";
   // One just started may not be listed yet.
   if (!thread) return on.landed && now - (t.run?.at ?? 0) >= REPORT_MS ? "Its thread is gone with this step open" : null;
   if (thread.archived) return "Its thread was archived with this step open";
@@ -81,7 +83,7 @@ export function complete(t: SharedTask, note = ""): SharedTask {
   const i = current(t);
   if (i < 0) return t;
   return { ...t, later: false, run: undefined, steps: t.steps.map((s, n) =>
-    n === i ? { ...s, done: true, note: note.trim() || s.note } : s) };
+    n === i ? { ...s, done: true, note: note.trim() || s.note, failed: undefined } : s) };
 }
 
 /** The current step marked done by you: the rest of the turn sent for it
@@ -131,29 +133,49 @@ export function assignment(t: SharedTask, token: string) {
   const instructions = t.steps.slice(start, end).map((s, n) => `${start + n + 1}. ${s.text}`);
   const prompt = [`Task: ${t.title}`, ...context.map(c => "Completed: " + c),
     "Only do these steps, in order. Stop if blocked or you need a human decision.", ...instructions,
-    `After each successful step report a line TASK-${token} <step number> followed by a short result on that line. Repeat all successful lines in your final reply. Never mark a blocked or failed step successful.`].join("\n");
+    "Report each step on a line of its own, in exactly one of these two forms:",
+    `TASK-${token} <step number> done: <short result>`,
+    `TASK-${token} <step number> failed: <why>`,
+    "Use done only for a step that fully succeeded. For one that failed or is blocked, use failed and stop there. Nothing else completes a step: no other word, and no mark such as ✅ or ❌ in place of done or failed. Repeat every report line in your final reply."].join("\n");
   return { end, prompt };
 }
 
-/** The task after what its thread said: each step reported with this turn's
- *  token, in order, and none past the turn's end. Agents dress a line up, so
- *  a bullet, bold, backticks or a colon around it are let through. */
+/** A line in one of the two forms `assignment` asks for. Agents dress a line
+ *  up, so Markdown around it is let through: a bullet, bold, backticks, a
+ *  ticked box. Any other wording is no report. */
+function report(line: string) {
+  const [, lead, token, n, word, said = ""] =
+    /^((?:\d+[.)]|\[x\]|[^\p{L}\p{N}])*)TASK-([\w-]+)[\s*_`]+(\d+)[\s*_`]+(done|failed)[*_`]*(?::[*_`]*(.*))?$/iu.exec(line.trim()) ?? [];
+  if (!word) return null;
+  // A mark around the whole line goes from its end too, but not one closing words in it.
+  const mark = /(\*\*|__|[*_`])$/.exec(lead)?.[1];
+  const text = (mark && said.endsWith(mark) && said.split(mark).length % 2 === 0 ? said.slice(0, -mark.length) : said).trim();
+  const ok = word.toLowerCase() === "done";
+  // Done needs its result, and nothing before it that may say otherwise: an empty box, a cross, a warning.
+  if (ok && (!text || !/^(?:\d+[.)]|\[x\]|[-+*•#>_`✅\s])*$/iu.test(lead))) return null;
+  return { token, step: Number(n) - 1, ok, text: text || "No reason given" };
+}
+
+/** The task after what its thread said: each step reported done with this
+ *  turn's token, in order, and none past the turn's end. One reported failed
+ *  stays open and says why, unless a later line has it done. */
 export function reported(t: SharedTask, text: string): SharedTask {
   const run = t.run;
   if (!run) return t;
+  const said = text.split("\n").map(report).filter(r => r?.token === run.token).map(r => r!);
+  // Said more than once, the last word on a step counts.
+  const last = new Map(said.map(r => [r.step, r]));
   let next = t;
-  for (const line of text.split("\n")) {
+  for (const { step } of said) {
     const i = current(next);
     if (i < 0 || i >= run.end || human(next.steps[i])) break;
-    const [, lead, token, n, said] = /^((?:\d+[.)]|\[x\]|[^\p{L}\p{N}])*)TASK-([\w-]+)[\s*_`:]+(?:step\s+)?(\d+)[\s*_`:.)–—-]+(.*)$/iu.exec(line.trim()) ?? [];
-    // An empty box or a cross says it wasn't done.
-    if (/\[\s*\]|[❌❎✗✘✖🚫⛔]/u.test(lead ?? "")) continue;
-    // A mark around the whole line goes from its end too, but not one closing words in it.
-    const mark = /(\*\*|__|[*_`])$/.exec(lead ?? "")?.[1];
-    const result = mark && said.endsWith(mark) && said.split(mark).length % 2 === 0 ? said.slice(0, -mark.length) : said;
-    if (token !== run.token || Number(n) !== i + 1 || !result) continue;
-    next = complete(next, result);
-    if (i + 1 < run.end) next.run = run;
+    if (step !== i) continue;
+    const { ok, text: result } = last.get(i)!;
+    if (ok) {
+      next = complete(next, result);
+      if (i + 1 < run.end) next.run = run;
+    } else if (next.steps[i].failed !== result)
+      next = { ...next, steps: next.steps.map((s, n) => n === i ? { ...s, failed: result } : s) };
   }
   return next;
 }
