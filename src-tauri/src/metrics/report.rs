@@ -77,6 +77,58 @@ fn funnel_label(name: &str) -> String {
     }
 }
 
+/// What became of the tasks (S179).
+fn tasks(out: &mut String, t: &super::tasks::Tasks) {
+    section(out, "How tasks went");
+    out.push_str(&format!(
+        "{} merged, {} closed without merging, {} ended with no pull request, {} undone after merging.\n",
+        t.merged, t.closed, t.no_pr, t.undone
+    ));
+    if t.merged == 0 {
+        return;
+    }
+    let of = |n: usize, all: usize| format!("{n} of {all}{}", pct(n, all));
+    out.push_str(&format!(
+        "- Start to merge: median {}. Finished, waiting to merge: median {}.\n",
+        opt(t.lead_ms),
+        opt(t.sat_ms)
+    ));
+    out.push_str(&format!(
+        "- Failed a review: {}. Failed a check: {}; {} runs again.\n",
+        of(t.failed_review, t.reviewed),
+        of(t.failed_checks, t.checked),
+        t.reruns
+    ));
+    out.push_str(&format!(
+        "- Of those watched from their start: waited on you {} (median {}), you wrote again once up for review {}, needed a nudge {}.\n\n",
+        of(t.waited, t.watched),
+        opt(t.wait_ms),
+        of(t.back, t.watched),
+        of(t.nudged, t.watched)
+    ));
+    let rows = t
+        .agents
+        .iter()
+        .map(|a| {
+            vec![
+                a.agent.clone(),
+                a.model.clone().unwrap_or_else(|| "–".into()),
+                a.merged.to_string(),
+                opt(a.lead_ms),
+                of(a.failed_review, a.reviewed),
+            ]
+        })
+        .collect();
+    let head = [
+        "Agent",
+        "Model",
+        "Merged",
+        "Start to merge",
+        "Failed a review",
+    ];
+    table(out, &head, rows);
+}
+
 pub fn markdown(s: &Summary) -> String {
     let mut out = format!("# Observatory metrics: the last {} days\n\n", s.days);
     let apps: Vec<String> = s
@@ -99,6 +151,10 @@ pub fn markdown(s: &Summary) -> String {
             format!(": {}.", apps.join(" · "))
         },
     ));
+
+    if let Some(t) = &s.tasks {
+        tasks(&mut out, t);
+    }
 
     section(&mut out, "Top workflows");
     let rows = s

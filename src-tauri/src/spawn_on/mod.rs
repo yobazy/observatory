@@ -25,7 +25,7 @@
 mod cli;
 mod endpoint;
 mod env_hook;
-mod forward;
+pub(crate) mod forward;
 #[cfg(test)]
 mod launch_tests;
 #[cfg(test)]

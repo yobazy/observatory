@@ -35,6 +35,7 @@ import { ActivityView } from "./components/Activity";
 import { AutomationsView } from "./components/Automations";
 import { PipelinesView } from "./components/Pipelines";
 import { useN8nFeed } from "./nebula/n8nLoad";
+import { useErrorAlertWatch } from "./nebula/errorAlertsLoad";
 import { usePipelineNotices } from "./nebula/pipelineFailuresLoad";
 import { usePipelineActionsFeed } from "./nebula/pipelineActions";
 import { IdeasView } from "./components/Ideas";
@@ -239,6 +240,7 @@ export default function App() {
   useReads();
   useN8nFeed();
   usePipelineNotices();
+  useErrorAlertWatch();
   usePipelineActionsFeed();
   useTheme();
   useRunWatch();
@@ -530,7 +532,7 @@ export default function App() {
         <ViewStage key={view} view={view}>
           {view === "home" && <Home app={quickApp} onDispatch={openDispatch} onMore={(text, project) => startIdea({ id: "", text, project })} onAddProject={openAddProject} />}
           {view === "usage" && <UsageView />}
-          {view === "metrics" && <MetricsView />}
+          {view === "metrics" && <MetricsView onFix={(text, project) => startIdea({ id: "", text, project })} />}
           {view === "activity" && <ActivityView />}
           {view === "automations" && <AutomationsView />}
           {view === "pipelines" && <PipelinesView />}

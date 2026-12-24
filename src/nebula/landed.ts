@@ -8,7 +8,19 @@ import type { State } from "./store";
 
 let prefsIn = false;
 /** The prefs, which name the machines, have been read. */
-export const notePrefsIn = () => void (prefsIn = true);
+export function notePrefsIn() {
+  prefsIn = true;
+  // After the store has them, which is next.
+  for (const f of asked.splice(0)) queueMicrotask(f);
+}
+
+const asked: (() => void)[] = [];
+/** Run `f` once they're in: before, they'd say every setting is at its
+ *  default and no other machine is there. */
+export function whenPrefsIn(f: () => void) {
+  if (prefsIn) f();
+  else asked.push(f);
+}
 
 /** Whether the machine project `projectId` is on has its threads in: that
  *  one alone, when the project is listed, else every one that could have it. */

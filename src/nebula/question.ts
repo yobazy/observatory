@@ -2,7 +2,7 @@
 // permission prompt — read from the screen's plain lines (screen.ts gets
 // them). Kept apart from the reading so it can be tested on its own.
 import { CUT, DASHES, isTall, RULE } from "./tallPrompt.ts";
-import { claudeAsk } from "./claudeAsk.ts";
+import { claudeAsk, type Step } from "./claudeAsk.ts";
 import { openCodeAsk } from "./openCodeAsk.ts";
 
 export interface Choice {
@@ -34,6 +34,8 @@ export interface Question {
   /** What tells it from the next one worded the same, where that's known: a
    *  choice made for one is never sent to another. */
   about?: string;
+  /** The questions of the card it's one of, and its last page, in order. */
+  steps?: Step[];
   choices: Choice[];
 }
 
