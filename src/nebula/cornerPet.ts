@@ -6,7 +6,9 @@
 // anything is sent, so a wrong guess is seen and not acted on.
 import { parseIntent, type Action } from "./intent.ts";
 import { helperSaid, NO_THANKS } from "./paletteAsk.ts";
+import { changesByLetter } from "./petWords.ts";
 import type { QuickTargets } from "./quickEntry.ts";
+import { answersIn } from "./replycard.ts";
 import type { AgentKind } from "./types";
 
 // ---- which model ----
@@ -111,8 +113,9 @@ export type PetRoute =
   | { to: "assistant"; text: string; answers?: true }
   /** The top lead, asked for by name. */
   | { to: "lead"; text: string; answers?: true }
-  /** The assistant's machine can't be reached: nothing is sent. */
-  | { to: "away"; machine: string }
+  /** The assistant's machine can't be reached. `keep`: it can wait here and
+   *  go when it's back, which an answer to something can't. */
+  | { to: "away"; machine: string; keep?: true }
   /** Nobody runs who could answer: nothing is sent. */
   | { to: "nobody"; line: string; settings?: true; quiet?: true }
   /** The chat of one of them. */
@@ -190,7 +193,10 @@ export const opensIn = (text: string, projects: QuickTargets["projects"]) => inP
  *  `asking`: who has a question open, for a bare "1 A" or "yes".
  *  `answering`: it picks an option that's up, whatever else it says. */
 export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null, codex: readonly CodexModel[] = [], talking: "assistant" | "lead" | null = null, asking: "assistant" | "lead" | null = null, answering = false): PetRoute {
-  const ask = (words: string): PetRoute | null => (t.away ? { to: "away", machine: t.away } : t.assistant ? { to: "assistant", text: words } : null);
+  const ask = (words: string): PetRoute | null => (t.away ? { to: "away", machine: t.away, ...(canWait(text.trim()) ? { keep: true as const } : {}) } : t.assistant ? { to: "assistant", text: words } : null);
+  // Hours later "yes", "1 A" or "the second one" could be to something else.
+  const canWait = (s: string) =>
+    !answering && !ANSWER.test(s) && !REPLY.test(s) && !changesByLetter(s) && !Object.keys(answersIn(s)).length && !((asking || talking) && YES_NO.test(s)) && !(asking && s.split(/\s+/).length <= 4);
   const nobody = (): PetRoute => ({ to: "nobody", line: t.starting ? `The assistant isn't up yet. ${t.starting}` : "No assistant is on to answer" });
   const said = text.trim();
   if (!said) return { to: "nothing" };
@@ -254,7 +260,11 @@ export function petLine(r: PetRoute, t: QuickTargets): string {
     case "lead":
       return r.answers ? "Answers the top lead" : "Asks the top lead";
     case "away":
-      return t.connecting ? `Connecting to ${r.machine}…` : `${r.machine} can't be reached, so the assistant can't answer`;
+      return t.connecting
+        ? `Connecting to ${r.machine}…${r.keep ? " This goes once it is" : ""}`
+        : r.keep
+          ? `${r.machine} can't be reached. This goes to the assistant when it's back`
+          : `${r.machine} can't be reached, so the assistant can't answer`;
     case "open":
       return r.who === "lead" ? "Opens the top lead's chat" : "Opens the assistant's chat";
     case "nobody":

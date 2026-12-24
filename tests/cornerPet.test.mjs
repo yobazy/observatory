@@ -93,8 +93,8 @@ test('everyday questions go to the assistant, however they start', () => {
 
 test("with the assistant's machine out of reach a question goes nowhere, not to someone else or an idea", () => {
   const t = targets({ assistant: null, away: 'pc', lead: true });
-  assert.deepEqual(petRoute('what failed last night?', t, null), { to: 'away', machine: 'pc' });
-  assert.deepEqual(petRoute('hello', t, { to: 'assistant' }), { to: 'away', machine: 'pc' });
+  assert.deepEqual(petRoute('what failed last night?', t, null), { to: 'away', machine: 'pc', keep: true });
+  assert.deepEqual(petRoute('hello', t, { to: 'assistant' }), { to: 'away', machine: 'pc', keep: true });
   // The top lead only when it's picked by name.
   assert.deepEqual(petRoute('what failed last night?', t, { to: 'lead' }), { to: 'lead', text: 'what failed last night?' });
 });
@@ -486,4 +486,36 @@ test('a plain errand is the assistant\'s to keep; work in a project and somethin
     for (const at of [t, { ...t, assistant: null, away: 'pc' }]) assert.equal(petRoute(text, at, null).to, 'project', text);
   // Nobody on to keep it: an idea, as before.
   assert.equal(petRoute('I should call mum tonight', { ...t, assistant: null }, null).to, 'idea');
+});
+
+test('while its machine is away a question can wait for the assistant; an answer to something never does', () => {
+  const t = targets({ assistant: null, away: 'pc', lead: true });
+  const keeps = (text, picked = null, talking = null, asking = null, answering = false) => petRoute(text, t, picked, [], talking, asking, answering);
+  for (const text of ['what failed last night?', 'merge the login fix', 'remind me to send the invoices']) assert.equal(keeps(text).keep, true, text);
+  assert.equal(keeps('and what about the invoices?', null, 'assistant').keep, true);
+  const it = { to: 'assistant' };
+  for (const text of ['1 A', 'yes', 'no, make that B', 'actually, 1 B', 'the second one', 'up to you', '1 A, and tell me why']) for (const picked of [null, it]) assert.ok(!keeps(text, picked).keep, text);
+  // With its question up, a few words are for that.
+  assert.ok(!keeps('blue please', it, null, 'assistant').keep);
+  assert.ok(!keeps('merge it?', it, null, null, true).keep);
+  assert.match(petLine(keeps('what failed last night?'), t), /goes to the assistant when it's back/);
+});
+
+test('what waits for the assistant goes once, in order, and asks first when it may have gone or is old', async () => {
+  const { heldState, heldText, nextHeld, readHeld } = await import('../src/nebula/heldAsks.ts');
+  const now = Date.now();
+  const h = (id, over = {}) => ({ id, text: `q ${id}`, at: now - 1000, ...over });
+  const [a, b] = [h('a'), h('b')];
+  assert.equal(nextHeld([a, b], 'me', now).id, 'a');
+  // One at a time, whichever window sends it.
+  for (const by of ['me', 'other']) assert.equal(nextHeld([h('a', { going: { by, at: now - 5000 } }), b], 'me', now), null);
+  // Cut off as it went: never sent again by itself.
+  const cut = h('a', { going: { by: 'before', at: now - 120_000 } });
+  assert.equal(heldState(cut, 'me', now), 'unsure');
+  assert.equal(nextHeld([cut, h('c', { failed: 'no' }), h('d', { at: now - 13 * 3600_000 }), b], 'me', now).id, 'b');
+  assert.equal(heldState(h('d', { at: now - 13 * 3600_000 }), 'me', now), 'old');
+  assert.equal(heldText(a, now), 'q a');
+  assert.match(heldText(h('e', { at: now - 3600_000 }), now), /^Written .+, while you couldn't be reached:\n\nq e$/);
+  assert.deepEqual(readHeld('{'), []);
+  assert.deepEqual(readHeld(JSON.stringify([a, { id: 1 }, null])), [a]);
 });

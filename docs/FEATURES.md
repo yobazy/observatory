@@ -706,6 +706,9 @@ that machine (S44):
   reason if reached another way.
 - If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
   since 14:02" with **Retry**; the reply box waits for the machine. It reconnects on its own too.
+- What you ask the assistant from the pet's box while its machine is away waits there and goes when
+  it's back, over a restart too. **Take back** puts the words in the box again. After 12 hours, or if
+  the app closed as it was going, it asks before sending. An answer ("1 A", "yes") never waits.
 - New task (`⌘N`) says the machine first in its run line ("On pc"): it picks **This Mac** or
   **pc** before the checkout, and the worktrees listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
   Dispatch's queue are all made on the machine picked. The default is where the project's last
