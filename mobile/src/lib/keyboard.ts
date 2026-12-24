@@ -25,17 +25,22 @@ export function useKeyboardUp(along = false): boolean {
   return up;
 }
 
-/** How far the keyboard reaches up the screen, for what must stay above it. */
-export function useKeyboardHeight(): number {
-  const [h, setH] = useState(0);
+/** How far the keyboard reaches up the screen, for what must stay above it.
+ *  `along`: as useKeyboardUp's, and from where the keyboard is already. */
+export function useKeyboardHeight(along = false): number {
+  const [h, setH] = useState(() => (along ? (Keyboard.metrics?.()?.height ?? 0) : 0));
   useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (e) => setH(e.endCoordinates.height));
-    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setH(0));
+    const move = (to: number, e: KeyboardEvent) => {
+      if (along && Platform.OS === "ios") Keyboard.scheduleLayoutAnimation(e);
+      setH(to);
+    };
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (e) => move(e.endCoordinates.height, e));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", (e) => move(0, e));
     return () => {
       show.remove();
       hide.remove();
     };
-  }, []);
+  }, [along]);
   return h;
 }
 
