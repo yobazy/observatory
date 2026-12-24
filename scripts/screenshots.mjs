@@ -70,14 +70,7 @@ async function stills() {
     await budget.last().press("Enter");
     // The notice that a budget is nearly spent.
     await main.waitForTimeout(8000);
-    // Tall enough for the tiles at the top and the budgets under them.
-    await main.setViewportSize({ width: 1280, height: 1190 });
-    await main.evaluate(() => document.querySelectorAll("*").forEach((el) => el.scrollTop && !el.closest(".app-rail") && (el.scrollTop = 0)));
     await still(main, "usage", { pane: true });
-
-    const home = await open({}, { home: true });
-    await home.keyboard.type("In storefront, make cart sync retry when the API times out");
-    await still(home, "home", { dir: "docs/release" });
 
     const story = await open({ "mock.scene": "story", "observatory.paneMode": "read" });
     await story.evaluate(() => dispatchEvent(new Event("story:ask")));

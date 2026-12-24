@@ -166,13 +166,13 @@ function seedLeads() {
   const topLead = { agentId: "leadtop", model: "opus", notes: "~/.config/observatory/leads/top.md", path: "/Users/dev" };
   try {
     const saved = JSON.parse(localStorage.getItem("observatory.prefs") ?? "{}");
-    if (!("topLead" in saved) && !storyOn()) localStorage.setItem("observatory.prefs", JSON.stringify({ ...saved, topLead }));
+    if (!("topLead" in saved)) localStorage.setItem("observatory.prefs", JSON.stringify({ ...saved, topLead }));
   } catch {
     // The preview without storage has no top lead.
   }
   // The prefs may have loaded already, or may load after this.
   const apply = () => {
-    if (!getState().prefs.topLead && !storyOn()) setState((st) => ({ prefs: { ...st.prefs, topLead } }));
+    if (!getState().prefs.topLead) setState((st) => ({ prefs: { ...st.prefs, topLead } }));
   };
   apply();
   setTimeout(apply, 500);
