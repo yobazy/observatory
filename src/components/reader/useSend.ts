@@ -8,6 +8,7 @@ import { flash, getState, setState } from "../../nebula/store";
 import { enqueue, putQueue as setQueue, sendNow as typeNow, sendQueued, unqueue, type Queued } from "../../nebula/queue";
 import { landedAt, letGoStale, onOutbox, outboxOf, putOutbox, type Outbox } from "../../nebula/outbox";
 import { MISSING, pastesBlock } from "../../nebula/pastes";
+import { copyingBlock } from "../../nebula/sendFiles";
 import { draftFor, filesFor } from "../../nebula/drafts";
 import { sendAllText, type SendHow } from "../../nebula/steer";
 import { commandOf } from "../../nebula/command";
@@ -132,8 +133,8 @@ export function useSend(o: {
     // Nothing to send skips to the next, unless you'd pointed at something.
     if (thenNext && !text) return o.pointed ? undefined : goNext();
     if (!text || o.waiting) return;
-    // A paste still saving, or lost since: not yet.
-    const held = pastesBlock(o.pastes.list);
+    // A paste still saving, or lost since, or a file still being copied: not yet.
+    const held = pastesBlock(o.pastes.list) ?? copyingBlock(agent.id);
     if (held) return void flash(held, 4000);
     sending.current = true;
     if (o.pastes.list.length && !(await o.pastes.check())) {
