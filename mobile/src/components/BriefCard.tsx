@@ -16,6 +16,7 @@ import { threadHref } from "@/nebula/routes";
 import { briefHeadline, hostOfItem, type Brief, type BriefItem } from "@/nebula/briefView";
 import { haptic } from "@/lib/haptics";
 import { C, LH, R, SLOP, T, TAP } from "@/theme";
+import { Glyph } from "@/components/icons";
 
 const SHOWN = 4;
 
@@ -69,9 +70,9 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
           }}
           accessibilityRole="button"
           accessibilityLabel="Put the morning brief away for today"
-          style={styles.close}
+          style={({ pressed }) => [styles.close, pressed && { opacity: 0.6 }]}
         >
-          <Text style={styles.closeText}>×</Text>
+          <Glyph id="close" color={C.muted} size={13} />
         </Pressable>
       </View>
       <Text style={styles.headline}>{briefHeadline(brief)}</Text>
@@ -101,11 +102,10 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  card: { marginBottom: 14, backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  kicker: { color: C.accent, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+  kicker: { color: C.accent, fontSize: T.label, fontWeight: "600" },
   close: { minWidth: TAP, minHeight: TAP, alignItems: "flex-end", justifyContent: "center", marginVertical: -12 },
-  closeText: { color: C.faint, fontSize: 22 },
   headline: { color: C.text, fontSize: T.title, lineHeight: LH.title, fontWeight: "700" },
   block: { gap: 2 },
   label: { color: C.muted, fontSize: T.note, lineHeight: LH.note, fontWeight: "600" },

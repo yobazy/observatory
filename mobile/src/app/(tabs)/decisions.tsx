@@ -34,24 +34,26 @@ import { useLeadsAcross } from "@/nebula/useLeads";
 import { threadActions } from "@/nebula/threadActions";
 import { toast } from "@/nebula/toast";
 import { track } from "@/metrics/track";
+import { Reaching } from "@/components/Reaching";
 import { Land } from "@/components/Arrival";
 import { DecisionCard } from "@/components/DecisionCard";
-import { ProjectMark, type MarkPlace } from "@/components/ProjectMark";
+import type { MarkPlace } from "@/components/ProjectMark";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Sheet } from "@/components/Sheet";
 import { TabHeader } from "@/components/TabHeader";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { AllClearMoment } from "@/components/Moments";
-import { RollingCount, Skeleton } from "@/components/Motion";
+import { RollingCount } from "@/components/Motion";
 import { TaskGlyph } from "@/components/icons";
+import { Chevron } from "@/components/icons/Chevron";
 import { WhereFilter } from "@/components/WhereFilter";
 import { listStyles } from "@/components/ProjectList";
 import { layoutNext, useLayoutOnChange } from "@/lib/motion";
+import { useMinute } from "@/lib/useMinute";
+import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { C, LH, R, SLOP, T, TAP } from "@/theme";
 
-/** While the tab is open, the waits' ages move on this often. */
-const AGES_MS = 60_000;
 
 /** How long after a tap on Older its cards come in with a fade; drawn later, by a scroll, they're simply there. */
 const OPENING_MS = 500;
@@ -65,7 +67,7 @@ export default function Decisions() {
   const focused = useIsFocused();
   const [pulling, setPulling] = useState(false);
   const [held, setHeld] = useState<Decision | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const now = useMinute(focused);
   /** What's older is worked out from this: on coming here and on a pull. */
   const { cut, stay } = useCut();
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
@@ -79,18 +81,14 @@ export default function Decisions() {
     if (!focused) return;
     setShown(true);
     recheck();
-    setNow(Date.now());
     recut();
-    const t = setInterval(() => setNow(Date.now()), AGES_MS);
-    return () => {
-      setShown(false);
-      clearInterval(t);
-    };
+    return () => setShown(false);
   }, [focused]);
 
   // How long the tab takes to show its first card (or to say none wait),
   // from coming on screen: no content, only the time.
   const shownAt = useRef<number | null>(null);
+  const cards = useRef<FlatList<Row>>(null);
   useEffect(() => {
     if (focused) shownAt.current = Date.now();
   }, [focused]);
@@ -162,10 +160,11 @@ export default function Decisions() {
   };
 
   const filtering = !!(live.project || live.hostId);
-  return (
-    <View style={{ flex: 1, paddingTop: insets.top }}>
-      <OfflineBar />
+  // Kept while what it shows is, as Tasks' is.
+  const shownList = useMemo(
+    () => (
       <FlatList
+        ref={cards}
         data={rows}
         keyExtractor={(r) => (r.kind === "card" ? r.d.id : "older")}
         initialNumToRender={Platform.OS === "web" ? 1000 : 6}
@@ -217,13 +216,11 @@ export default function Decisions() {
               now={now}
               // The machine only where its project is on more than one (S75's rule).
               machine={many && (p ? p.places.length > 1 : true) ? d.hostName : undefined}
-              mark={p ? <ProjectMark name={p.name} places={p.places} size={20} /> : undefined}
-              onMore={() => {
-                haptic.tap();
-                setHeld(d);
-              }}
-              onAnswered={() => answered(d)}
-              onPutAway={() => putAway(d)}
+              project={p?.name}
+              places={p?.places}
+              onMore={setHeld}
+              onAnswered={answered}
+              onPutAway={putAway}
             />
             </Land>
           );
@@ -245,10 +242,20 @@ export default function Decisions() {
               <Text style={styles.calmTitle}>Nothing waiting on you</Text>
             </View>
           ) : (
-            <Skeleton rows={3} label="Reading what's waiting" />
+            <Reaching rows={3} label="Reading what's waiting" />
           )
         }
       />
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, now, pulling, onRefresh, list.length, shown.length, fresh.length, older.length, day, machines, projects, live, filtering, reached, ready, pet, olderOpen, many, placesOf, hosts.length],
+  );
+
+  return (
+    <View style={{ flex: 1, paddingTop: insets.top }}>
+      <OfflineBar said={!list.length && !ready} />
+      <ToTop list={cards} />
+      {shownList}
       <Sheet
         open={!!held}
         title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
@@ -284,7 +291,8 @@ function OlderHead({ count, day, open, onToggle, onPutAway }: { count: number; d
           <Text style={styles.olderNote}>waiting over {OLDER_MS / 3600_000} hours</Text>
         </View>
         {/* Says it opens: a row of its own with Show / Hide, not a faint label. */}
-        <Text style={styles.olderShow}>{open ? "Hide ▴" : "Show ▾"}</Text>
+        <Text style={styles.olderShow}>{open ? "Hide" : "Show"}</Text>
+        <Chevron open={open} color={C.accent} />
       </Pressable>
       {open && day ? (
         <Pressable onPress={onPutAway} hitSlop={SLOP} style={styles.dayBtn} accessibilityRole="button">
@@ -301,7 +309,7 @@ const styles = StyleSheet.create({
   count: { color: C.waiting, fontSize: T.title, fontWeight: "700", fontVariant: ["tabular-nums"] },
   countOf: { color: C.muted, fontSize: T.small, fontVariant: ["tabular-nums"] },
   nothingNew: { color: C.muted, fontSize: T.small, paddingHorizontal: 4 },
-  older: { marginHorizontal: 12, marginTop: 8, marginBottom: 10, gap: 6 },
+  older: { marginHorizontal: 16, marginTop: 8, marginBottom: 10, gap: 6 },
   // A quiet row that says it opens, lighter than the cards under it.
   olderHead: {
     flexDirection: "row",

@@ -3,7 +3,7 @@ import { EMPTY } from "@shared/hub/world";
 import { tasksAcross, upNext } from "@shared/nebula/taskStates";
 import { waitingFrom } from "@shared/nebula/waiting";
 import { prefsOf } from "@/nebula/conns";
-import { ideaHref, ideaMachinesOf, taskLine } from "@/nebula/taskView";
+import { ideaHref, ideaMachinesOf, NO_TASKS, settleTasks, taskLine } from "@/nebula/taskView";
 import { agent, project, worktree } from "./fixtures";
 
 const scored = (id: string, effort: number, more: Record<string, unknown> = {}) => ({
@@ -102,5 +102,21 @@ describe("a task's line", () => {
     expect(limit.why).toBe("limit");
     expect(taskLine(limit, { now: NOW, limit: { stopAt: 1, text: "limit", resetAt: NOW + 60_000, at: NOW + 120_000, state: "skipped", why: "off for this thread" } })).toBe("Won't auto-continue");
     expect(taskLine(limit, { now: NOW })).toBe("Stopped at a usage limit");
+  });
+});
+
+describe("What a task's row is drawn again by", () => {
+  const at = (now: number, name = "Seeds") =>
+    tasksAcross({ machines: [machine("pc", null, [agent("agent-1", "wg", { name }), agent("agent-2", "wg")])], decisions: [], limited: new Set<string>(), hide: new Set(), now });
+
+  it("keeps each task that says what it said, the same one in every list", () => {
+    const was = settleTasks(NO_TASKS, at(1));
+    expect(was.all).toHaveLength(2);
+    expect(settleTasks(was, at(1))).toBe(was);
+    const now = settleTasks(was, at(1, "Seed list"));
+    const changed = now.all.filter((t) => !was.all.includes(t));
+    expect(changed.map((t) => t.agent.id)).toEqual(["agent-1"]);
+    // Home's Recent leaves out what Needs you lists by this.
+    for (const t of Object.values(now.by).flat()) expect(now.all).toContain(t);
   });
 });
