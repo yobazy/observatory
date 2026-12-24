@@ -507,6 +507,7 @@ export function LaunchDialog({
           kind={kind}
           kindPicked={byHand.kind}
           onKind={(k) => (setKind(k), setByHand((b) => ({ ...b, kind: true })))}
+          onRoute={loaded && !seed && !moving && !picked.kind ? setKind : undefined}
           presets={presets}
           preset={preset}
           onPreset={setPreset}
