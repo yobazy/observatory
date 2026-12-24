@@ -4,7 +4,10 @@
 //! daemon, so another process, or this one started again, goes on from there.
 
 use super::book::{Book, Ended, Seen, SeenThread};
-use super::{github, sent::Sends};
+use super::{
+    github,
+    sent::{command, Sends},
+};
 use crate::autoclean::world::{made_at, now, Events, World};
 use crate::daemon::{self, DaemonState};
 use crate::health::lease::{self, Lease, Role};
@@ -108,6 +111,8 @@ fn seen(w: &World, who: &Sends) -> Vec<Seen> {
             .recent_prompts
             .iter()
             .map(|p| (p.submitted_at, p.text.as_str()))
+            // Neither a message about its work nor a nudge.
+            .filter(|m| !command(m.1))
             .collect();
         sent.sort_by_key(|m| m.0);
         let yours = who.yours(&a.id.0, &sent);

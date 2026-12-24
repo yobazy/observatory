@@ -34,21 +34,46 @@ pub struct Measure {
 }
 
 const fn m(id: &'static str, what: &'static str, unit: Unit, tasks: bool) -> Measure {
-    Measure { id, what, unit, tasks }
+    Measure {
+        id,
+        what,
+        unit,
+        tasks,
+    }
 }
 
 pub const MEASURES: [Measure; 11] = [
     m("lead", "Start to merge", Unit::Time, true),
     m("sat", "Finished work waiting to merge", Unit::Time, true),
     m("waited", "A task waiting on you, in all", Unit::Time, true),
-    m("review_fails", "Tasks that failed a review", Unit::Share, true),
-    m("check_fails", "Tasks that failed a check", Unit::Share, true),
-    m("back", "Tasks you wrote to again once up for review", Unit::Share, true),
+    m(
+        "review_fails",
+        "Tasks that failed a review",
+        Unit::Share,
+        true,
+    ),
+    m(
+        "check_fails",
+        "Tasks that failed a check",
+        Unit::Share,
+        true,
+    ),
+    m(
+        "back",
+        "Tasks you wrote to again once up for review",
+        Unit::Share,
+        true,
+    ),
     m("nudged", "Tasks that needed a nudge", Unit::Share, true),
     m("undone", "Merges undone after", Unit::Share, true),
     m("answer", "Your time to answer", Unit::Time, false),
     m("errors", "Errors in the apps", Unit::PerDay, false),
-    m("terminal", "Went to the terminal instead", Unit::PerDay, false),
+    m(
+        "terminal",
+        "Went to the terminal instead",
+        Unit::PerDay,
+        false,
+    ),
 ];
 
 pub fn of(id: &str) -> Option<&'static Measure> {
@@ -107,7 +132,10 @@ pub fn cases(which: &Which, s: &Span) -> Vec<f64> {
     };
     match which.id.as_str() {
         "lead" => tasks().map(|t| (t.t - t.from) as f64).collect(),
-        "sat" => tasks().filter(|t| t.whole).map(|t| t.sat_ms as f64).collect(),
+        "sat" => tasks()
+            .filter(|t| t.whole)
+            .map(|t| t.sat_ms as f64)
+            .collect(),
         "waited" => tasks()
             .filter(|t| t.whole && t.waits > 0)
             .map(|t| t.wait_ms as f64)

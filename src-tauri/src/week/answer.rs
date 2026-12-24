@@ -160,13 +160,7 @@ pub fn read(
     Ok((out, say))
 }
 
-fn check(
-    raw: &Raw,
-    items: &[Item],
-    files: &[File],
-    noted: &Noted,
-    now: i64,
-) -> Option<Suggestion> {
+fn check(raw: &Raw, items: &[Item], files: &[File], noted: &Noted, now: i64) -> Option<Suggestion> {
     let m = MEASURES.iter().find(|m| m.id == raw.number.trim())?;
     let agent = raw.agent.as_deref().map(str::trim);
     let which = Which {

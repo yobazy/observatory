@@ -93,9 +93,13 @@ fn numbers(noted: &Noted, now: i64) -> (Vec<String>, Vec<String>) {
     let before = noted.span(now - 2 * WEEK, now - WEEK);
     let (mut all, mut out) = (Vec::new(), Vec::new());
     for w in whiches(noted) {
-        let Some(m) = measures::of(&w.id) else { continue };
+        let Some(m) = measures::of(&w.id) else {
+            continue;
+        };
         let (is, was) = (cases(&w, &week), cases(&w, &before));
-        let Some(v) = value(m.unit, &is) else { continue };
+        let Some(v) = value(m.unit, &is) else {
+            continue;
+        };
         let line = format!("{}: {} ({} cases)", of(&w), words(m.unit, v), is.len());
         let (tag, agent) = (&w.id, w.agent.as_deref().unwrap_or("all agents"));
         let last = value(m.unit, &was)
@@ -131,7 +135,8 @@ fn numbers(noted: &Noted, now: i64) -> (Vec<String>, Vec<String>) {
 
 fn errors(noted: &Noted, now: i64) -> Vec<(usize, String)> {
     let s = summary::summarize(&noted.events, 7, now - WEEK, now, None, None);
-    let row = |e: &crate::metrics::rows::ErrorRow| {
+    let row = |i: usize| {
+        let e = &s.errors[i];
         let on: Vec<String> = e
             .screens
             .iter()
@@ -150,7 +155,7 @@ fn errors(noted: &Noted, now: i64) -> Vec<(usize, String)> {
         );
         (e.count, text)
     };
-    s.errors.iter().map(row).collect()
+    (0..s.errors.len()).map(row).collect()
 }
 
 /// The week as evidence, or why nobody is asked about it.
@@ -207,7 +212,11 @@ pub fn gather(
     }
     let mut items = Vec::new();
     let mut add = |kind: &str, texts: Vec<String>| {
-        let letter = &kind[..if kind == "moment" || kind == "message" { 2 } else { 1 }];
+        let letter = &kind[..if kind == "moment" || kind == "message" {
+            2
+        } else {
+            1
+        }];
         for (i, text) in texts.into_iter().enumerate() {
             items.push(Item {
                 id: format!("{letter}{}", i + 1),

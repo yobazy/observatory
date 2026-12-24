@@ -93,16 +93,17 @@ fn inside(others: &[String], picked: &[String]) -> Vec<String> {
 
 /// What you wrote in the projects picked, after each conversation's first
 /// message; nothing without the second switch.
-fn said(settings: &Settings, known: Vec<String>, since: i64) -> Vec<Said> {
+pub(super) fn said(settings: &Settings, known: &[String], since: i64) -> Vec<Said> {
     if !settings.talk || settings.projects.is_empty() {
         return Vec::new();
     }
-    let (picked, others) = split(&settings.projects, &known);
+    let (picked, others) = split(&settings.projects, known);
     if picked.is_empty() {
         return Vec::new();
     }
     let sends = outcomes::sends();
-    let typed = crate::convo_search::typed_in(&folders(&picked), &inside(&others, &picked), since / 1_000);
+    let typed =
+        crate::convo_search::typed_in(&folders(&picked), &inside(&others, &picked), since / 1_000);
     let yours = typed
         .into_iter()
         .filter(|t| !t.first && !sent_for_you(&t.text) && !sends.about(t.at * 1_000));
@@ -116,12 +117,14 @@ fn said(settings: &Settings, known: Vec<String>, since: i64) -> Vec<Said> {
 }
 
 /// One review of the week up to `now`, `ask` the agent.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn review(
     at: &Place,
     kept: &Kept,
     moments: &[Moment],
     said: &[Said],
     home: Option<&Path>,
+    known: &[String],
     now: i64,
     ask: impl FnOnce(String) -> Result<String, String>,
 ) -> Review {
@@ -142,7 +145,7 @@ pub(super) fn review(
         Week::Full(items) => items,
     };
     let files = match kept.settings.talk {
-        true => instruct::files(&kept.settings.projects, home),
+        true => instruct::files(&split(&kept.settings.projects, known).0, home),
         false => Vec::new(),
     };
     let got = ask(answer::prompt(&items, &files, kept))
@@ -179,8 +182,9 @@ fn once(at: &Place) -> Result<(), String> {
         at,
         &kept,
         &moments.unwrap_or_default(),
-        &said(&kept.settings, known, now - WEEK),
+        &said(&kept.settings, &known, now - WEEK),
         dirs::home_dir().as_deref(),
+        &known,
         now,
         |prompt| crate::suggest::ask_claude(prompt, TIMEOUT),
     );
