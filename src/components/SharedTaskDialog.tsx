@@ -227,7 +227,7 @@ function AgentStep({ task, attempt, finish }: {
   return <>
     {held && <p role="status">{held}.</p>}
     {task.run ? <>
-      <p className="sb-note">Waiting for a step report. Open the thread above for questions or failed checks. Stop tracking leaves the thread running.</p>
+      <p className="sb-note">{held ? "Open the thread above to see where it is." : "Waiting for a step report."} Stop tracking to send the step again; the thread is left as it is.</p>
       <button className="btn" onClick={() => attempt(() => finish({ ...task, run: undefined,
         steps: task.steps.map(s => s.done ? s : { ...s, thread: undefined }) }))}>Stop tracking this turn</button>
     </> : <>
