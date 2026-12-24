@@ -270,7 +270,7 @@ export function longThread(root: string, nowSec: number): Entry[] {
   add(
     96,
     "claude",
-    `**Old slugs redirect to the new ones, and the product page reads well on a phone.**\n\n✅ Tests pass · ✅ Redirects work · 🟠 Not committed\n\n\`${p("docs/shots/phone.png")}\`\n\`${p("docs/shots/phone-menu.png")}\`\n\nA screen recording of an old link redirecting: \`${p("docs/shots/redirect.webm")}\`\n\nA request for an old slug looks it up in \`old-slugs.ts\` and answers with a 301 to the new one. A slug nobody ever had is still a 404.\n\n**🟠 Keep open:** commit and push when you're happy with it.`,
+    `**Old slugs redirect to the new ones, and the product page reads well on a phone.**\n\n✅ Tests pass · ✅ Redirects work · 🟠 Not committed\n\n\`${p("docs/shots/phone.png")}\`\n\`${p("docs/shots/phone-menu.png")}\`\n\nA screen recording of an old link redirecting: \`${p("docs/shots/redirect.webm")}\`\n\n[Read the full product brief](sandbox:/mnt/data/Nebula-Attention-Hub.md)\n\nA request for an old slug looks it up in \`old-slugs.ts\` and answers with a 301 to the new one. A slug nobody ever had is still a 404.\n\n**🟠 Keep open:** commit and push when you're happy with it.`,
   );
   return entries;
 }
