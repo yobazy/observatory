@@ -80,6 +80,8 @@ export interface State {
   /** The last usage scan (`usage.ts`), and why the latest one failed. */
   usage: UsageReport | null;
   usageError: string | null;
+  /** The other machines' reports, by name, read while Usage is open (usage.ts refreshElsewhere). */
+  usageElsewhere: Record<string, { report: UsageReport | null; at: number; error: string | null }>;
   /** The last read of background jobs (`automationsLoad.ts`), and why the
    *  latest one failed. */
   automations: AutomationsReport | null;
@@ -255,6 +257,7 @@ let state: State = {
   minute: Math.floor(Date.now() / 60_000),
   usage: null,
   usageError: null,
+  usageElsewhere: {},
   automations: null,
   automationsError: null,
   automationWatch: {},
