@@ -5,6 +5,7 @@ import { alertLine, alertTitle, fixTask } from "../nebula/errorAlerts";
 import { putAlertAway, useErrorAlerts } from "../nebula/errorAlertsLoad";
 import { isObservatory } from "../nebula/lead";
 import { useAppState } from "../nebula/store";
+import { ListMotion } from "./ListMotion";
 import "./erroralerts.css";
 
 export function ErrorAlerts({ onFix }: { onFix: (text: string, repo: string) => void }) {
@@ -12,11 +13,11 @@ export function ErrorAlerts({ onFix }: { onFix: (text: string, repo: string) => 
   const { projects } = useAppState();
   // Without Observatory's own project there's nowhere to fix it.
   const repo = Object.values(projects).find(isObservatory)?.repo_path;
-  if (!alerts.length) return null;
   return (
-    <ul className="error-alerts" aria-label="Errors that jumped" aria-live="polite">
+    <ul className={`error-alerts${alerts.length ? "" : " is-empty"}`} aria-label="Errors that jumped" aria-live="polite">
+      <ListMotion attr="key" highlight={false} />
       {alerts.map((a) => (
-        <li key={a.id} className="error-alert">
+        <li key={a.id} data-key={a.id} className="error-alert">
           <span className="error-alert-text">
             <strong>{alertTitle(a)}</strong>
             <span>{alertLine(a)}</span>

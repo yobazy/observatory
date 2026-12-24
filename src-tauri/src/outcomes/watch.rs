@@ -55,7 +55,7 @@ fn write(file: &Path, book: &Book) -> Result<(), String> {
 
 /// Whether anything is counted here, and the other machine it's sent to, as
 /// metricsDesktop.ts has it: the one named, else the first; "" is none.
-pub(super) fn settings(prefs: &Value) -> (bool, Option<String>) {
+pub(crate) fn settings(prefs: &Value) -> (bool, Option<String>) {
     let on = prefs["keepMetrics"].as_bool() != Some(false);
     let peers = crate::spawn_on::forward::listed(prefs, &[]);
     let hub = match prefs["metricsTo"].as_str() {

@@ -4,7 +4,7 @@
 
 use super::push::Note;
 use super::schedule::PushPrefs;
-use crate::metrics::alerts::{to_push, Alert};
+use crate::metrics::alerts::{to_push, told_here, Alert};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
@@ -43,7 +43,8 @@ fn due() -> Result<Vec<Alert>, String> {
     if off || PushPrefs::read(&prefs).quiet(chrono::Local::now().naive_local()) {
         return Ok(Vec::new());
     }
-    to_push(&crate::metrics::default_dir()?, crate::metrics::now_ms())
+    let all = to_push(&crate::metrics::default_dir()?, crate::metrics::now_ms())?;
+    Ok(told_here(all, &prefs))
 }
 
 /// Look every few minutes for as long as the server runs, and give the

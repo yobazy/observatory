@@ -5,6 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IS_WEB } from "../web/platform";
 import { alertLine, alertTitle, readAlerts, type ErrorAlert } from "./errorAlerts";
+import { whenPrefsIn } from "./landed";
 import { metricsHub, metricsOn } from "./metricsDesktop";
 import { notify } from "./notify";
 import { isQuietNow } from "./quiet";
@@ -12,6 +13,8 @@ import { getState } from "./store";
 
 const EVERY_MS = 5 * 60_000;
 const TOLD = "observatory.alertsTold";
+/** Ids kept of those told of. */
+const KEPT = 50;
 
 let alerts: ErrorAlert[] = [];
 const subs = new Set<() => void>();
@@ -42,29 +45,38 @@ function tell() {
   const before = told();
   for (const a of alerts) if (!before.includes(a.id)) void notify(alertTitle(a), alertLine(a));
   try {
-    // Only the ones still open: the rest won't come back under their id.
-    localStorage.setItem(TOLD, JSON.stringify(alerts.map((a) => a.id)));
+    // One missing from this answer may be back in the next: another machine's.
+    const ids = [...new Set([...before, ...alerts.map((a) => a.id)])];
+    localStorage.setItem(TOLD, JSON.stringify(ids.slice(-KEPT)));
   } catch {
     // Without storage it may be told again after a restart.
   }
 }
 
+let turn = 0;
 async function look() {
+  const mine = ++turn;
   if (!metricsOn(getState().prefs)) return set([]);
   try {
-    set(readAlerts(await invoke<unknown>("metrics_alerts", { hub: hub() })));
+    const got = readAlerts(await invoke<unknown>("metrics_alerts", { hub: hub() }));
+    // Asked again since, maybe of another machine: that answer counts.
+    if (mine !== turn) return;
+    set(got);
     tell();
   } catch {
     // Away, or an older server: what's known stays.
   }
 }
 
+/** Asked once the prefs say which machine has them, and whether to at all. */
+export const lookNow = () => whenPrefsIn(() => void look());
+
 /** Mount once: keeps them read. */
 export function useErrorAlertWatch() {
   useEffect(() => {
     // After the first content: nothing waits for it.
-    const first = setTimeout(look, 10_000);
-    const timer = setInterval(look, EVERY_MS);
+    const first = setTimeout(lookNow, 10_000);
+    const timer = setInterval(lookNow, EVERY_MS);
     return () => {
       clearTimeout(first);
       clearInterval(timer);
@@ -74,7 +86,7 @@ export function useErrorAlertWatch() {
 
 /** The alerts not put away; read again when a page showing them opens. */
 export function useErrorAlerts(): ErrorAlert[] {
-  useEffect(() => void look(), []);
+  useEffect(lookNow, []);
   return useSyncExternalStore(onChange, () => alerts);
 }
 
