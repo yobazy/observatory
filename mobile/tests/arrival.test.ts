@@ -21,7 +21,7 @@ const m = vi.hoisted(() => ({
   taps: 0,
   loops: 0,
   app: "active",
-  timings: [] as { duration?: number; delay?: number; toValue: number }[],
+  timings: [] as { duration?: number; delay?: number; toValue: number; useNativeDriver?: boolean }[],
   springs: [] as { toValue: number; stiffness?: number; damping?: number; mass?: number }[],
 }));
 
@@ -280,7 +280,7 @@ describe("S106: a sequence of thread states", () => {
     expect(m.taps).toBe(1);
   });
 
-  it("waits in a bubble of dots past Getting ready, which widens into the reply as its text sweeps in", () => {
+  it("waits in a bubble of dots past Getting ready, which grows into the reply with its words just behind", () => {
     let r: ReactTestRenderer | null = null;
     const dots: boolean[] = [];
     sequence.slice(0, 6).forEach((s, i) => {
@@ -289,17 +289,20 @@ describe("S106: a sequence of thread states", () => {
     });
     // Reading retry.ts and Thinking: the dots; Getting ready and landed: none.
     expect(dots).toEqual([false, false, false, true, true, false]);
-    // The reply's bubble starts as the dots' and, once laid out, widens to its own size.
+    // The reply's bubble starts as the dots' and, once laid out, grows to its
+    // own size by scale alone: nothing's width or height is animated.
     m.timings = [];
     const grow = r!.root.find((n) => n.props.testID === "reply-grow" && typeof n.type === "string");
-    const shape = grow.findAll((n) => typeof n.props.onLayout === "function")[0];
-    act(() => shape.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 260, height: 70 } } }));
+    act(() => grow.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 260, height: 70 } } }));
+    expect(m.timings.every((t) => t.toValue <= 1 && t.useNativeDriver === false)).toBe(true); // `native` is off here
     const runs = m.timings.map((t) => [t.toValue, t.duration]);
-    expect(runs).toContainEqual([260, WIDEN_MS]);
-    expect(runs).toContainEqual([70, WIDEN_MS]);
-    // The dots fade as it widens; the cover sweeps off left to right.
-    expect(runs).toContainEqual([0, WIDEN_MS]);
     expect(runs).toContainEqual([1, SWEEP_MS]);
+    // The dots fade as it grows; its words follow.
+    expect(runs).toContainEqual([0, WIDEN_MS]);
+    expect(m.timings.filter((t) => (t.delay ?? 0) > 0)).toHaveLength(1);
+    // Laid out again (its text changed): it doesn't grow twice.
+    act(() => grow.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 260, height: 90 } } }));
+    expect(m.timings).toHaveLength(5);
   });
 
   it("taps for none when the app isn't in front", () => {
@@ -340,15 +343,24 @@ describe("S111: the shared timings", () => {
     // Each word fades in on the step after the one before.
     const delays = m.timings.filter((t) => t.toValue === 1 && t.duration === MORPH_MS && t.delay !== undefined).map((t) => t.delay);
     expect(delays).toEqual(expect.arrayContaining([0, WORD_STEP_MS]));
-    // Laid out: the capsule springs to fit "Reading", then, a step on,
-    // "retry.ts" with the time after it (the words sit 8 from the dot).
+    // Beside the dots there's no capsule to fit: its room is simply there.
     m.springs = [];
-    const tail = r.root.find((n) => n.props.testID === "pill-words" && typeof n.type !== "string").findAll((n) => (n.type as unknown) === "View" && typeof n.props.onLayout === "function")[0];
-    act(() => {
-      words[0].props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 56, height: 17 } } });
-      words[1].props.onLayout({ nativeEvent: { layout: { x: 60, y: 0, width: 50, height: 17 } } });
-      tail.props.onLayout({ nativeEvent: { layout: { x: 114, y: 0, width: 40, height: 17 } } });
-    });
+    const lay = (in_: ReactTestRenderer) => {
+      const parts = in_.root.findAll((n) => (n.type as unknown) === "Animated.Text" && typeof n.props.onLayout === "function");
+      const tail = in_.root.find((n) => n.props.testID === "pill-words" && typeof n.type !== "string").findAll((n) => (n.type as unknown) === "View" && typeof n.props.onLayout === "function")[0];
+      act(() => {
+        [...parts, tail].forEach((w, i) => w.props.onLayout({ nativeEvent: { layout: { x: [0, 60, 114][i], y: 0, width: [56, 50, 40][i], height: 17 } } }));
+      });
+    };
+    lay(r);
+    expect(JSON.stringify(r.toJSON())).toContain(`"width":{"v":${8 + 154}}`);
+    expect(m.springs).toEqual([]);
+    // Laid out: the capsule springs to fit "Getting", then, a step on,
+    // "ready" with the time after it (the words sit 8 from the dot).
+    const before = draw(null, sequence[2], 1_000);
+    expect(pill(before)).toEqual(["Getting ready"]);
+    m.springs = [];
+    lay(before);
     expect(m.springs.map((c) => c.toValue)).toEqual([8 + 56]);
     act(() => void vi.advanceTimersByTime(WORD_STEP_MS));
     expect(m.springs.map((c) => c.toValue)).toEqual([8 + 56, 8 + 154]);

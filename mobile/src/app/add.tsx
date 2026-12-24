@@ -7,7 +7,7 @@
 // project is marked on Projects. Projects' "Add to another machine…" opens
 // it with `host` and `clone` set: Clone from URL, its origin filled in.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getApp, liveOf, setApp, useApp, useLive } from "@/nebula/store";
@@ -23,7 +23,9 @@ import { Segmented } from "@/components/Segmented";
 import { Sheet } from "@/components/Sheet";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
-import { C, MONO, R } from "@/theme";
+import { C, MONO, R, SECTION, T } from "@/theme";
+import { Button } from "@/components/Button";
+import { Skeleton } from "@/components/Motion";
 
 type Mode = "folder" | "clone" | "new";
 type Ask = { kind: "init" | "create"; path: string };
@@ -208,14 +210,12 @@ export default function AddProject() {
           <View style={styles.homeError} accessibilityRole="alert">
             <Text style={styles.homeErrorTitle}>Couldn't list the folders on {host?.name ?? "the machine"}.</Text>
             <Text style={styles.muted}>{homeError}</Text>
-            <Pressable onPress={() => setTries((n) => n + 1)} style={({ pressed }) => [styles.retry, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-              <Text style={styles.retryText}>Retry</Text>
-            </Pressable>
+            <Button small label="Retry" onPress={() => setTries((n) => n + 1)} style={styles.retry} />
           </View>
         ) : !home ? (
           <View style={styles.wait}>
-            <ActivityIndicator color={C.muted} />
             <Text style={styles.muted}>{up ? "Reading its folders…" : `Connecting to ${host?.name ?? "the machine"}…`}</Text>
+            <Skeleton rows={5} label="Reading its folders" />
           </View>
         ) : mode === "folder" || picking ? (
           <FolderBrowser
@@ -287,34 +287,24 @@ export default function AddProject() {
       </ScrollView>
       <View style={[styles.foot, { paddingBottom: insets.bottom + 12 }]}>
         {picking && (
-          <Pressable onPress={() => setPicking(false)} style={[styles.go, styles.cancel]} accessibilityRole="button">
-            <Text style={[styles.goText, { color: C.text }]}>Cancel</Text>
-          </Pressable>
+          <Button kind="plain" label="Cancel" onPress={() => setPicking(false)} style={styles.cancel} />
         )}
         {cloning && !picking && (
-          <Pressable onPress={cloning.cancel} style={({ pressed }) => [styles.go, styles.cancel, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Cancel the clone">
-            <Text style={[styles.goText, { color: C.text }]}>Cancel</Text>
-          </Pressable>
+          <Button kind="plain" label="Cancel" a11y="Cancel the clone" onPress={cloning.cancel} style={styles.cancel} />
         )}
-        <Pressable
+        <Button
+          label={label}
+          kind={quiet ? "line" : "accent"}
+          busy={!!busy}
+          busyLabel={busy || undefined}
           disabled={picking ? !here : !can}
           onPress={() => {
             if (!picking) return go();
             setParent(here!.path);
             setPicking(false);
           }}
-          style={[styles.go, quiet && styles.quiet, (picking ? !here : !can) && { opacity: 0.4 }]}
-          accessibilityRole="button"
-        >
-          {busy ? (
-            <View style={styles.busy}>
-              <ActivityIndicator color={quiet ? C.accent : C.accentInk} />
-              <Text style={[styles.goText, quiet && { color: C.accent }]}>{busy}</Text>
-            </View>
-          ) : (
-            <Text style={[styles.goText, quiet && { color: C.accent }]}>{label}</Text>
-          )}
-        </Pressable>
+          style={styles.go}
+        />
       </View>
       <Sheet
         open={!!ask}
@@ -330,27 +320,23 @@ export default function AddProject() {
 
 const styles = StyleSheet.create({
   wrap: { padding: 20, gap: 12, backgroundColor: C.night, flexGrow: 1 },
-  label: { color: C.muted, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, marginTop: 4 },
-  muted: { color: C.faint, fontSize: 13, lineHeight: 18 },
-  wait: { flexDirection: "row", gap: 10, alignItems: "center", paddingVertical: 20 },
+  label: { ...SECTION, marginTop: 4 },
+  muted: { color: C.faint, fontSize: T.note, lineHeight: 18 },
+  wait: { gap: 4, paddingTop: 8 },
   homeError: { backgroundColor: C.panel, borderRadius: R.card, padding: 16, gap: 6 },
-  homeErrorTitle: { color: C.text, fontSize: 16, fontWeight: "600" },
-  retry: { alignSelf: "flex-start", backgroundColor: C.accent, borderRadius: R.pill, paddingHorizontal: 16, paddingVertical: 8, marginTop: 6 },
-  retryText: { color: C.accentInk, fontSize: 15, fontWeight: "600" },
-  input: { color: C.text, fontSize: 16, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
+  homeErrorTitle: { color: C.text, fontSize: T.body, fontWeight: "600" },
+  retry: { alignSelf: "flex-start", marginTop: 6 },
+  input: { color: C.text, fontSize: T.body, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
   parent: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
-  path: { color: C.text, fontFamily: MONO, fontSize: 14, flex: 1 },
-  change: { color: C.accent, fontSize: 15 },
+  path: { color: C.text, fontFamily: MONO, fontSize: T.small, flex: 1 },
+  change: { color: C.accent, fontSize: T.label },
   progress: { gap: 8, paddingVertical: 4 },
-  progressLine: { color: C.text, fontSize: 15, fontVariant: ["tabular-nums"] },
+  progressLine: { color: C.text, fontSize: T.label, fontVariant: ["tabular-nums"] },
   track: { height: 6, borderRadius: 3, backgroundColor: C.raised, overflow: "hidden" },
   fill: { height: 6, borderRadius: 3, backgroundColor: C.accent },
-  error: { color: C.error, fontSize: 15, lineHeight: 20 },
+  error: { color: C.error, fontSize: T.label, lineHeight: 20 },
   foot: { flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 10, backgroundColor: C.night, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  go: { flex: 1, backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: 50 },
-  cancel: { backgroundColor: C.raised, flex: 0.6 },
-  quiet: { backgroundColor: "transparent", borderWidth: 1.5, borderColor: C.accent },
-  busy: { flexDirection: "row", gap: 10, alignItems: "center" },
-  goText: { color: C.accentInk, fontSize: 17, fontWeight: "700" },
-  ask: { color: C.text, fontSize: 16, lineHeight: 22, paddingHorizontal: 6, marginBottom: 14 },
+  go: { flex: 1 },
+  cancel: { flex: 0.6 },
+  ask: { color: C.text, fontSize: T.body, lineHeight: 22, paddingHorizontal: 6, marginBottom: 14 },
 });

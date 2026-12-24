@@ -4,7 +4,7 @@
 // row under it. Attached while shown, sized to the phone; the Mac's own
 // terminal sizes it back when it looks. A tab's ⋯ closes it.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -22,8 +22,9 @@ import type { FromPage } from "@/terminal/page";
 import { TermKeys } from "@/components/TermKeys";
 import { OfflineBar } from "@/components/OfflineBar";
 import { useHeaderOffset } from "@/lib/keyboard";
-import { C } from "@/theme";
+import { C, T } from "@/theme";
 import { Mic, useDictation } from "@/components/Mic";
+import { MoreButton } from "@/components/MoreButton";
 
 const BASE_FONT = 12;
 const SCALE_KEY = "observatory.termScale";
@@ -142,9 +143,7 @@ export default function Terminal() {
           headerStyle: { backgroundColor: C.term },
           headerRight: tab
             ? () => (
-                <Pressable onPress={() => setMenu(true)} hitSlop={10} accessibilityLabel="Terminal: actions" style={styles.more}>
-                  <Text style={styles.moreText}>⋯</Text>
-                </Pressable>
+                <MoreButton label="Terminal: actions" onPress={() => setMenu(true)} />
               )
             : undefined,
         }}
@@ -183,7 +182,5 @@ export default function Terminal() {
 }
 
 const styles = StyleSheet.create({
-  more: { paddingHorizontal: 6 },
-  moreText: { color: C.muted, fontSize: 22 },
-  ended: { color: C.muted, fontSize: 13, padding: 10, backgroundColor: C.panel, textAlign: "center" },
+  ended: { color: C.muted, fontSize: T.note, padding: 10, backgroundColor: C.panel, textAlign: "center" },
 });

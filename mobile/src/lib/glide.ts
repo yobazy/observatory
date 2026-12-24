@@ -50,6 +50,25 @@ export function glideOffsets(
   return out;
 }
 
+/** Where rows that have just come glide from: as far off as the nearest row
+ *  over them, so they come up as one and never pass over each other. None
+ *  where that one isn't moving. */
+export function followOffsets(come: readonly string[], after: ReadonlyMap<string, { top: number; height: number }>, moves: ReadonlyMap<string, number>): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!come.length || !moves.size) return out;
+  const newer = new Set(come);
+  for (const id of come) {
+    const is = after.get(id);
+    if (!is) continue;
+    let near: string | null = null;
+    let top = -Infinity;
+    for (const [other, at] of after) if (!newer.has(other) && at.top < is.top && at.top > top) [near, top] = [other, at.top];
+    const by = near === null ? undefined : moves.get(near);
+    if (by) out.set(id, by);
+  }
+  return out;
+}
+
 /** When each of the pill's `n` words comes in, in ms from the first: one
  *  every WORD_STEP_MS, or all at once under Reduce Motion. */
 export function wordTimes(n: number, still: boolean): number[] {

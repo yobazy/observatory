@@ -13,6 +13,7 @@ import { Animated, Dimensions, Easing, Pressable, StyleSheet, Text, View, type S
 import { arrivalMotion, pillTime, type Arrival } from "@shared/nebula/arrival";
 import { MORPH_MS, SEEN_DELAY_MS, SPRING, SWEEP_MS, WIDEN_MS, WORD_STEP_MS } from "@shared/nebula/motion";
 import { native, useReduceMotion } from "@/lib/motion";
+import { useAwake } from "@/nebula/asleep";
 import { pillWidth, springConfig, wordTimes } from "@/lib/glide";
 import { hslHex } from "@/lib/bubbles";
 import { C, MONO, T } from "@/theme";
@@ -160,7 +161,7 @@ function Words({ text, out, rise, still, tail, onSize, onGone }: { text: string;
 /** The pill's words, which change in place: the old ones fade out where the
  *  new ones build in, the capsule's width springing to fit each word as it
  *  comes (`tail`, the time, is in once they all are). */
-function PillWords({ text, tail, room }: { text: string; tail: ReactNode; room: number }) {
+function PillWords({ text, tail, room, bare }: { text: string; tail: ReactNode; room: number; /** No capsule round it: nothing to fit, so its room is simply there. */ bare?: boolean }) {
   const still = useReduceMotion();
   const { wordRise } = arrivalMoves(still);
   const [groups, setGroups] = useState([{ text, k: 0, out: false, at: Date.now() }]);
@@ -177,7 +178,7 @@ function PillWords({ text, tail, room }: { text: string; tail: ReactNode; room: 
     timers.current.forEach(clearTimeout);
     const most = Dimensions.get("window").width - room;
     const to = (shown: number) => Math.min(most, pillWidth(ends, shown, whole, WORDS_LEFT, 0));
-    if (still) return width.setValue(to(ends.length));
+    if (still || bare) return width.setValue(to(ends.length));
     const spring = (shown: number) => Animated.spring(width, { toValue: to(shown), ...springConfig(SPRING.omega), useNativeDriver: false }).start();
     const since = Date.now() - at;
     wordTimes(ends.length, still).forEach((t, i) => {
@@ -208,7 +209,8 @@ function PillWords({ text, tail, room }: { text: string; tail: ReactNode; room: 
  *  under Reduce Motion). */
 function Dot({ hue }: { hue: number | null }) {
   const still = useReduceMotion();
-  const { pulse } = arrivalMoves(still);
+  const awake = useAwake();
+  const pulse = arrivalMoves(still).pulse && awake;
   const t = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (!pulse) return t.setValue(1);
@@ -266,7 +268,7 @@ export function ArrivalPill({ show, word, since, hue, printed, beside, onPress }
           testID="arrival-pill"
         >
           {p.beside ? null : <Dot hue={hue} />}
-          <PillWords text={p.word} room={p.beside ? BESIDE_ROOM : PILL_ROOM} tail={time ? <Text style={styles.time}>· {time}</Text> : null} />
+          <PillWords text={p.word} bare={p.beside} room={p.beside ? BESIDE_ROOM : PILL_ROOM} tail={time ? <Text style={styles.time}>· {time}</Text> : null} />
         </Pressable>
         {p.printed ? (
           <Text style={[styles.printed, p.beside && styles.besidePrinted]} numberOfLines={1}>
@@ -290,7 +292,7 @@ function useTicking(on: boolean): number {
 }
 
 const styles = StyleSheet.create({
-  seen: { alignSelf: "flex-end", color: C.faint, fontSize: T.caption, fontWeight: "500", marginTop: -4 },
+  seen: { alignSelf: "flex-end", color: C.faint, fontSize: T.caption, fontWeight: "500", marginTop: 6 },
   seenLeaving: { position: "absolute", right: 0, bottom: -17 },
   slot: { flex: 1, paddingTop: 14 },
   // Leaving: no room of its own, it fades where it stood as the reply comes in.

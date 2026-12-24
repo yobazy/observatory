@@ -139,7 +139,7 @@ export default function Notifications() {
           onPress={time("quietTo", "Quiet until", p.quietTo, QUIET_TO, "24-hour, like 08:00. The next morning when it's earlier than From.")}
         />
         <RowLine />
-        <View style={[styles.days, (!ready || !p.quietOn) && { opacity: 0.45 }]}>
+        <View style={[styles.days, (!ready || !p.quietOn) && { opacity: 0.6 }]}>
           <Text style={styles.label}>On these nights</Text>
           <Text style={styles.value}>{daysWords(p.quietDays)}</Text>
           <View style={styles.chips} accessibilityRole="none">
@@ -153,7 +153,9 @@ export default function Notifications() {
                 accessibilityLabel={`${DAY_NAMES[d]} night`}
                 style={[styles.chip, p.quietDays[d] && styles.chipOn]}
               >
-                <Text style={[styles.chipText, p.quietDays[d] && styles.chipTextOn]}>{DAY_SHORT[d]}</Text>
+                <Text style={[styles.chipText, p.quietDays[d] && styles.chipTextOn]} maxFontSizeMultiplier={1.2}>
+                  {DAY_SHORT[d].slice(0, 2)}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -222,8 +224,8 @@ const styles = StyleSheet.create({
   days: { paddingHorizontal: 16, paddingVertical: 12, gap: 4 },
   label: { color: C.text, fontSize: T.title, lineHeight: LH.title },
   value: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
-  chip: { minHeight: TAP, minWidth: TAP, paddingHorizontal: 10, borderRadius: R.pill, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
+  chips: { flexDirection: "row", gap: 4, marginTop: 8, marginHorizontal: -4 },
+  chip: { flex: 1, minHeight: TAP, borderRadius: R.pill, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
   chipOn: { backgroundColor: C.accent },
   chipText: { color: C.text, fontSize: T.label, lineHeight: LH.label },
   chipTextOn: { color: C.accentInk, fontWeight: "700" },

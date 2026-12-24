@@ -3,18 +3,18 @@
 // another is the caller's to act on.
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { Host } from "@/api/hosts";
-import { useApp } from "@/nebula/store";
+import { useApp, useSockets } from "@/nebula/store";
 import { haptic } from "@/lib/haptics";
-import { C, R } from "@/theme";
+import { C, R, T } from "@/theme";
 
 export function MachinePick({ value, onPick }: { value: string | null; onPick(host: Host): void }) {
   const hosts = useApp((s) => s.hosts);
-  const live = useApp((s) => s.live);
+  const sockets = useSockets();
   return (
     <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel="Machine">
       {hosts.map((h) => {
         const on = h.id === value;
-        const st = live[h.id]?.socket;
+        const st = sockets[h.id];
         const dot = st === "up" ? C.done : st === "connecting" ? C.amber : C.error;
         return (
           <Pressable
@@ -44,5 +44,5 @@ const styles = StyleSheet.create({
   chip: { flexDirection: "row", alignItems: "center", gap: 7, borderRadius: R.pill, backgroundColor: C.raised, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, maxWidth: "100%" },
   on: { backgroundColor: C.accent },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  label: { color: C.text, fontSize: 15, flexShrink: 1 },
+  label: { color: C.text, fontSize: T.label, flexShrink: 1 },
 });

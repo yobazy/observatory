@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
-import { useApp } from "@/nebula/store";
+import { useApp, useSockets } from "@/nebula/store";
 import { useWaitingNow } from "@/nebula/decisions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
@@ -38,7 +38,7 @@ const FAB_LIFT = 14;
 export const fabTop = (insetBottom: number) => tabBarTop(insetBottom) + FAB_LIFT + FAB;
 
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
-  const live = useApp((s) => s.live);
+  const sockets = useSockets();
   const hosts = useApp((s) => s.hosts);
   const keyboard = useKeyboardUp();
   const update = useUpdateReady();
@@ -49,7 +49,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
     decisions,
     settings:
       hosts.filter((h) => {
-        const st = live[h.id]?.socket;
+        const st = sockets[h.id];
         return st === "down" || st === "revoked";
       }).length + (update ? 1 : 0),
   };
@@ -62,8 +62,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
     ],
     hosts.map((h) => ({
       label: `Terminal on ${h.name}`,
-      detail: live[h.id]?.socket === "up" ? undefined : "not reached",
-      onPress: () => (live[h.id]?.socket === "up" ? void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }) : toast(`Can't reach ${h.name} now`)),
+      detail: sockets[h.id] === "up" ? undefined : "not reached",
+      onPress: () => (sockets[h.id] === "up" ? void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }) : toast(`Can't reach ${h.name} now`)),
     })),
   ];
   // None on Settings: its Machines card has Pair a machine (calm-down round 2).

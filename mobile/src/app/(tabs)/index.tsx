@@ -14,12 +14,13 @@ import { StyleSheet, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tasksAcross } from "@shared/nebula/taskStates";
-import { useApp } from "@/nebula/store";
+import { useApp, useSockets } from "@/nebula/store";
 import { useDecisions } from "@/nebula/decisions";
 import { useMachines } from "@/nebula/fleet";
 import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
 import { assistantLead, setAssistantHome, useAssistant, useHomeKnown, useNoteMachines } from "@/nebula/assistant";
 import { toast } from "@/nebula/toast";
+import { Reaching } from "@/components/Reaching";
 import { LeadChat } from "@/components/LeadChat";
 import { BriefCard } from "@/components/BriefCard";
 import { useBrief } from "@/nebula/brief";
@@ -27,21 +28,14 @@ import { OfflineBar } from "@/components/OfflineBar";
 import { TabHeader } from "@/components/TabHeader";
 import { GoToButton } from "@/components/GoTo";
 import { Empty, Unpaired } from "@/components/Empty";
-import { Skeleton } from "@/components/Motion";
-import { C, LH, T } from "@/theme";
 
 /** How often the other machines' summary is worked out again. */
 const SUMMARY_MS = 60_000;
 
-export default function Chat() {
-  const hosts = useApp((s) => s.hosts);
-  const live = useApp((s) => s.live);
-  const booted = useApp((s) => s.booted);
-  const insets = useSafeAreaInsets();
-  const focused = useIsFocused();
-  const { at, home, statuses } = useAssistant();
-
-  // The other machines' projects and threads, for the assistant's context.
+/** Tells the assistant's machine what the others have, for its context.
+ *  Draws nothing, and is on its own because every machine's every event is
+ *  its business and not the chat's. */
+function Notes({ homeId, focused }: { homeId: string | null; focused: boolean }) {
   const machines = useMachines();
   const leads = useLeadsAcross();
   const [now, setNow] = useState(() => Date.now());
@@ -53,7 +47,18 @@ export default function Chat() {
   const { list, ready } = useDecisions();
   const each = useMemo(() => tasksAcross({ machines: machines.filter((m) => m.world.loaded), decisions: list.map((d) => d.key), hide: leadKeys(leads), now }), [machines, list, leads, now]);
   const tasks = useFoldTasks(each, machines);
-  useNoteMachines(home?.hostId ?? at?.hostId ?? null, tasks, ready ? list : null, now);
+  useNoteMachines(homeId, tasks, ready ? list : null, now);
+  return null;
+}
+
+export default function Chat() {
+  const hosts = useApp((s) => s.hosts);
+  const sockets = useSockets();
+  const booted = useApp((s) => s.booted);
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const { at, home, statuses } = useAssistant();
+
   useHomeKnown(home, statuses);
   // S98: the morning brief, at the top while it's today's.
   const brief = useBrief(at ? (home?.hostId ?? at.hostId) : null, focused);
@@ -64,14 +69,17 @@ export default function Chat() {
         <Empty glyph="machine" title="Pair a machine" body="Run `observatory pair` where your agents run." action="Pair" onAction={() => router.push("/pair")} />
       </View>
     );
-  if (hosts.length && hosts.every((h) => live[h.id]?.socket === "revoked"))
+  if (hosts.length && hosts.every((h) => sockets[h.id] === "revoked"))
     return (
       <View style={{ flex: 1, paddingTop: insets.top }}>
         <Unpaired />
       </View>
     );
+  const notes = <Notes homeId={home?.hostId ?? at?.hostId ?? null} focused={focused} />;
   if (at)
     return (
+      <>
+      {notes}
       <LeadChat
         key={`${at.hostId}/${at.agent.id}`}
         hostId={at.hostId}
@@ -82,6 +90,7 @@ export default function Chat() {
         tools={<GoToButton from="chat" />}
         above={brief.brief ? <BriefCard brief={brief.brief} homeId={home?.hostId ?? at.hostId} onPutAway={brief.putAway} /> : null}
       />
+      </>
     );
 
   const known = hosts.filter((h) => statuses[h.id] !== undefined);
@@ -92,12 +101,13 @@ export default function Chat() {
   };
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
+      {notes}
       <OfflineBar />
       <View style={styles.head}>
         <TabHeader title="Chat" right={<GoToButton from="chat" />} />
       </View>
       {!known.length ? (
-        <Skeleton rows={3} label="Connecting" />
+        <Reaching rows={3} label="Connecting" />
       ) : home ? (
         <Empty glyph="bubble" title={`Starting on ${home.name}`} body={home.status.why && home.status.why !== "Starting." ? home.status.why : "It opens here in a moment."} />
       ) : newer.length ? (
@@ -117,5 +127,4 @@ export default function Chat() {
 
 const styles = StyleSheet.create({
   head: { paddingHorizontal: 16 },
-  foot: { color: C.faint, fontSize: T.small, lineHeight: LH.small, textAlign: "center", paddingHorizontal: 32, paddingBottom: 24 },
 });

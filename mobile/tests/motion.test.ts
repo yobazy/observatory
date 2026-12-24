@@ -4,7 +4,7 @@
 // word steps, and the reply box's frame kept for your message's bubble.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MORPH_MS, SEEN_DELAY_MS, SPRING, SWEEP_MS, WIDEN_MS, WORD_STEP_MS, springAt, springCss, springSettle } from "@shared/nebula/motion";
-import { chipDelay, glideOffsets, offsetNow, pillWidth, springConfig, springEase, wordTimes } from "@/lib/glide";
+import { chipDelay, glideOffsets, offsetNow, followOffsets, pillWidth, springConfig, springEase, wordTimes } from "@/lib/glide";
 import { keepFrom, takeFrom } from "@/lib/morph";
 
 const m = vi.hoisted(() => ({ springs: [] as { from: number; toValue: number; stiffness: number; damping: number }[] }));
@@ -26,6 +26,7 @@ vi.mock("react-native", () => {
           m.springs.push({ from: v.v, ...c });
         },
       }),
+      timing: () => ({ start() {} }),
     },
     Dimensions: { get: () => ({ width: 390, height: 844 }) },
   };
@@ -157,11 +158,91 @@ describe("the glide", () => {
     g.row("o1").node = box(640, 60);
     g.play();
     g.alias("2", "o1");
+    // The one on its way is gone before the look that places the new one.
     g.row("o1").node = null;
+    g.drop("o1");
     g.row("2").node = box(600, 80);
     g.play();
-    // Bottom to bottom: 700 then, 680 now.
-    expect(m.springs).toEqual([expect.objectContaining({ from: 20 })]);
+    // Top to top, where the bubble is: what's under it (Sending…) isn't there now.
+    expect(m.springs).toEqual([expect.objectContaining({ from: 40 })]);
+  });
+
+  it("goes on from where the one on its way had got to", () => {
+    const g = makeGlider(() => false, () => 1_000);
+    const box = (top: number) => ({ getBoundingClientRect: () => ({ top, height: 60 }) });
+    const out = g.row("o1");
+    out.node = box(640);
+    g.play();
+    out.node = box(600);
+    g.play(); // drawn at 640 still, 40 to go
+    out.node = null;
+    g.alias("2", "o1");
+    g.row("2").node = box(600);
+    m.springs = [];
+    g.row("x").node = box(0);
+    g.play();
+    expect(m.springs).toEqual([]);
+    g.alias("3", "o1");
+    g.row("3").node = box(580);
+    g.play();
+    expect(m.springs).toEqual([expect.objectContaining({ from: 60 })]);
+  });
+
+  it("leaves out the time over it as it takes that place", () => {
+    const g = makeGlider(() => false, () => 1_000);
+    const box = (top: number, height: number) => ({ getBoundingClientRect: () => ({ top, height }) });
+    g.row("o1").node = box(640, 60);
+    g.play();
+    g.alias("2", "o1");
+    g.row("o1").node = null;
+    g.row("2").node = box(580, 90);
+    g.row("2").above = box(580, 30);
+    g.play();
+    // Its bubble was at 640 and is at 610.
+    expect(m.springs).toEqual([expect.objectContaining({ from: 30 })]);
+  });
+
+  it("brings a new row up with the one over it, but not one that comes its own way", () => {
+    const moves = new Map([["a", 70]]);
+    const after = new Map([["a", { top: 400, height: 50 }], ["b", { top: 460, height: 40 }], ["c", { top: 510, height: 40 }], ["foot", { top: 560, height: 30 }]]);
+    expect([...followOffsets(["b", "c"], after, moves)]).toEqual([["b", 70], ["c", 70]]);
+    expect(followOffsets(["b"], after, new Map()).size).toBe(0);
+    expect(followOffsets(["c"], new Map([...after, ["z", { top: 505, height: 2 }]]), moves).size).toBe(0);
+    const g = makeGlider(() => false, () => 1_000);
+    let top = 600;
+    g.row("a").node = { getBoundingClientRect: () => ({ top, height: 50 }) };
+    g.play();
+    top = 540;
+    const own = g.row("b");
+    own.own = true;
+    own.node = { getBoundingClientRect: () => ({ top: 600, height: 50 }) };
+    g.play();
+    expect(m.springs).toHaveLength(1);
+  });
+
+  it("measures from the mark at the foot, so a scroll moves nothing", () => {
+    const g = makeGlider(() => false, () => 1_000);
+    let scrolled = 0;
+    const at = (top: number, height: number) => ({ getBoundingClientRect: () => ({ top: top + scrolled, height }) });
+    g.frame({ getBoundingClientRect: () => ({ top: 100, height: 660 }) });
+    g.base(at(746, 0));
+    g.row("a").node = at(600, 50);
+    g.play();
+    scrolled = 240;
+    g.play();
+    expect(m.springs).toEqual([]);
+  });
+
+  it("looks once for all the rows that ask in one draw", async () => {
+    const g = makeGlider(() => false, () => 1_000);
+    let looks = 0;
+    g.row("a").node = { getBoundingClientRect: () => (looks++, { top: 0, height: 50 }) };
+    g.soon();
+    g.soon();
+    g.soon();
+    expect(looks).toBe(0);
+    await Promise.resolve();
+    expect(looks).toBe(1);
   });
 
   it("only notes new places when the list scrolls", () => {

@@ -18,11 +18,14 @@ import { mix } from "@/lib/colors";
 import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
 import { justMerged } from "@/lib/joy";
-import { celebrate } from "@/lib/motion";
+import { celebrate, native, useReduceMotion } from "@/lib/motion";
+import { useAwake } from "@/nebula/asleep";
 import { Burst } from "./Motion";
+import { Glyph } from "./icons";
+import { Chevron } from "./icons/Chevron";
 import { MediaHost } from "./mediaHost";
 import { ReplyBubble, YouBubble } from "./Bubble";
-import { C, MONO, R, T } from "@/theme";
+import { C, MONO, R, T, TAP } from "@/theme";
 
 const FACE = 30;
 const STEPS = ["Queued", "Running", "PR", "Merged"] as const;
@@ -86,6 +89,8 @@ export function Question({ lead, first, text, onAnswer }: { lead: LeadEntry; fir
 /** One of the app's [observatory] lines; one about a thread opens it. */
 export function EventLine({ hostId, text, thread }: { hostId: string; text: string; thread?: string }) {
   if (!thread) return <Text style={styles.event}>{text}</Text>;
+  // A finished one's tick is drawn, not typed.
+  const done = text.startsWith("✓ ");
   return (
     <Pressable
       onPress={() => {
@@ -93,9 +98,11 @@ export function EventLine({ hostId, text, thread }: { hostId: string; text: stri
         router.push(threadHref(hostId, thread));
       }}
       accessibilityRole="link"
-      style={styles.eventLink}
+      style={({ pressed }) => [styles.eventLink, pressed && { backgroundColor: C.press }]}
     >
-      <Text style={[styles.event, { textDecorationLine: "underline" }]}>{text}</Text>
+      {done ? <Glyph id="check" color={C.done} size={13} /> : null}
+      <Text style={[styles.event, styles.eventText]}>{done ? text.slice(2) : text}</Text>
+      <Chevron color={C.faint} size={11} />
     </Pressable>
   );
 }
@@ -183,12 +190,15 @@ export function AskRow({
 
 /** Three dots in a bubble while the lead works. */
 export function Typing({ lead, first }: { lead: LeadEntry; first: boolean }) {
+  const awake = useAwake();
+  const still = useReduceMotion();
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    const loop = Animated.loop(Animated.sequence([Animated.timing(v, { toValue: 1, duration: 500, useNativeDriver: true }), Animated.timing(v, { toValue: 0, duration: 500, useNativeDriver: true })]));
+    if (still || !awake) return v.setValue(0.5);
+    const loop = Animated.loop(Animated.sequence([Animated.timing(v, { toValue: 1, duration: 500, useNativeDriver: native }), Animated.timing(v, { toValue: 0, duration: 500, useNativeDriver: native })]));
     loop.start();
     return () => loop.stop();
-  }, [v]);
+  }, [v, still, awake]);
   return (
     <Said lead={lead} first={first}>
       <View style={styles.dots} accessibilityLabel={`${lead.title} is working`}>
@@ -201,32 +211,33 @@ export function Typing({ lead, first }: { lead: LeadEntry; first: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  note: { color: C.faint, fontSize: 12 },
+  note: { color: C.faint, fontSize: T.caption },
   saidRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, maxWidth: "92%" },
   said: { flexShrink: 1, maxWidth: "100%", gap: 8 },
-  qLabel: { color: C.waiting, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
+  qLabel: { color: C.waiting, fontSize: T.label, fontWeight: "600" },
   small: { alignSelf: "flex-start", borderRadius: R.pill, paddingHorizontal: 14, paddingVertical: 6 },
-  smallText: { fontSize: 14, fontWeight: "700" },
-  event: { color: C.faint, fontSize: 13, textAlign: "center" },
-  eventLink: { alignSelf: "center", maxWidth: "86%" },
+  smallText: { fontSize: T.small, fontWeight: "700" },
+  event: { color: C.faint, fontSize: T.note, textAlign: "center" },
+  eventLink: { alignSelf: "center", maxWidth: "86%", flexDirection: "row", alignItems: "center", gap: 6, minHeight: TAP, paddingHorizontal: 14, borderRadius: R.pill },
+  eventText: { color: C.muted, flexShrink: 1 },
   task: { marginLeft: FACE + 8, gap: 8, padding: 11, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, backgroundColor: C.night },
   taskLine: { flexDirection: "row", alignItems: "baseline", gap: 6 },
-  taskWord: { color: C.muted, fontSize: 14 },
-  branch: { color: C.text, fontFamily: MONO, fontSize: 13, flexShrink: 1 },
-  taskState: { marginLeft: "auto", fontSize: 12, fontWeight: "700", flexShrink: 0, maxWidth: "55%" },
+  taskWord: { color: C.muted, fontSize: T.small },
+  branch: { color: C.text, fontFamily: MONO, fontSize: T.note, flexShrink: 1 },
+  taskState: { marginLeft: "auto", fontSize: T.caption, fontWeight: "700", flexShrink: 0, maxWidth: "55%" },
   steps: { flexDirection: "row", gap: 4 },
   stepCol: { flex: 1, gap: 3 },
   stepBar: { height: 4, borderRadius: 2, backgroundColor: C.raised },
   stepLabel: { color: C.faint, fontSize: T.tiny },
   open: { alignSelf: "flex-start" },
-  openText: { color: C.accent, fontSize: 14 },
+  openText: { color: C.accent, fontSize: T.small },
   ask: { marginLeft: FACE + 8, gap: 6, padding: 12, borderRadius: R.row, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel },
-  askQ: { color: C.text, fontSize: 16, fontWeight: "600" },
-  askWhy: { color: C.muted, fontSize: 14 },
+  askQ: { color: C.text, fontSize: T.body, fontWeight: "600" },
+  askWhy: { color: C.muted, fontSize: T.small },
   askBtns: { flexDirection: "row", gap: 8, marginTop: 2 },
   btn: { borderRadius: R.pill, paddingHorizontal: 16, paddingVertical: 8 },
   no: { backgroundColor: C.raised },
-  btnText: { color: C.text, fontSize: 15, fontWeight: "700" },
+  btnText: { color: C.text, fontSize: T.label, fontWeight: "700" },
   dots: { flexDirection: "row", gap: 4, paddingVertical: 6 },
   typingDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.muted },
 });

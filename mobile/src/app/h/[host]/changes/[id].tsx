@@ -3,7 +3,7 @@
 // scrolling sideways for long lines. Uncommitted, or the whole branch
 // against main.
 import { useCallback, useEffect, useState, useRef } from "react";
-import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DiffFile } from "@shared/nebula/diffParse";
@@ -13,11 +13,13 @@ import { previewable } from "@/nebula/previewFiles";
 import { errText } from "@/nebula/client";
 import { baseBranch, gitStatus, loadChanges, type Changes, type GitStatus, type Scope } from "@/nebula/changes";
 import { Segmented } from "@/components/Segmented";
-import { CodeLine } from "@/components/CodeLine";
+import { DiffLines } from "@/components/DiffLines";
+import { Chevron } from "@/components/icons/Chevron";
+import { Skeleton } from "@/components/Motion";
 import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
 import { ReadNotice } from "@/components/ReadNotice";
-import { C, MONO, R } from "@/theme";
+import { C, MONO, R, T } from "@/theme";
 
 const STATUS: Record<DiffFile["status"], [string, string]> = {
   added: ["A", C.done],
@@ -128,29 +130,28 @@ export default function ChangesScreen() {
           changes && !error ? (
             <Text style={styles.none}>{scope === "branch" ? `Nothing on this branch that ${base} lacks.` : "Nothing uncommitted."}</Text>
           ) : loading && !error ? (
-            <ReadNotice subject="changes" />
+            <Skeleton rows={4} label="Reading changes" />
           ) : undefined
         }
         renderItem={({ item: f }) => {
           const [letter, color] = STATUS[f.status];
           const shown = open.has(f.path);
-          const lines = f.hunks.flatMap((h) => [{ hunk: h.header }, ...h.lines.map((l) => ({ line: l }))]);
-          const width = String(Math.max(1, ...f.hunks.flatMap((h) => h.lines.map((l) => l.new ?? l.old ?? 0)))).length;
           return (
             <View style={styles.file}>
-              <Pressable onPress={() => toggle(f.path)} style={styles.fileHead} accessibilityRole="button" accessibilityState={{ expanded: shown }}>
+              <Pressable onPress={() => toggle(f.path)} style={({ pressed }) => [styles.fileHead, pressed && { backgroundColor: C.press }]} accessibilityRole="button" accessibilityState={{ expanded: shown }}>
                 <Text style={[styles.letter, { color }]}>{letter}</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name} numberOfLines={1}>
                     {f.path.split("/").pop()}
                   </Text>
                   <Text style={styles.dir} numberOfLines={1}>
-                    {f.oldPath ? `${f.oldPath} → ` : ""}
+                    {f.oldPath ? `was ${f.oldPath}, now ` : ""}
                     {f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : "."}
                   </Text>
                 </View>
                 <Text style={styles.plus}>+{f.insertions}</Text>
                 <Text style={styles.minus}>−{f.deletions}</Text>
+                <Chevron open={shown} />
                 {/* S81: a picture, page or doc opens full screen, a picture with Before / After. */}
                 {previewable(f.path) && f.status !== "deleted" ? (
                   <Pressable
@@ -172,19 +173,7 @@ export default function ChangesScreen() {
                   {f.binary || f.tooBig ? (
                     <Text style={styles.none}>{f.binary ? "A binary file." : "Too big to show."}</Text>
                   ) : (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: "100%" }}>
-                      <View style={{ paddingVertical: 6, flexGrow: 1 }}>
-                        {lines.map((x, i) =>
-                          "hunk" in x ? (
-                            <Text key={i} style={styles.hunk}>
-                              {x.hunk}
-                            </Text>
-                          ) : (
-                            <CodeLine key={i} n={x.line.new ?? x.line.old ?? ""} text={x.line.text} path={f.path} mark={x.line.kind} width={width} />
-                          ),
-                        )}
-                      </View>
-                    </ScrollView>
+                    <DiffLines path={f.path} hunks={f.hunks} />
                   )}
                 </View>
               )}
@@ -198,19 +187,18 @@ export default function ChangesScreen() {
 
 const styles = StyleSheet.create({
   summary: { gap: 3 },
-  branch: { color: C.text, fontSize: 17, fontWeight: "700", fontFamily: MONO },
-  meta: { color: C.faint, fontSize: 13 },
-  count: { color: C.muted, fontSize: 14, fontWeight: "600" },
-  none: { color: C.faint, fontSize: 14, padding: 12 },
+  branch: { color: C.text, fontSize: T.title, fontWeight: "700", fontFamily: MONO },
+  meta: { color: C.faint, fontSize: T.note },
+  count: { color: C.muted, fontSize: T.small, fontWeight: "600" },
+  none: { color: C.faint, fontSize: T.small, padding: 12 },
   file: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   fileHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 54 },
-  letter: { fontFamily: MONO, fontSize: 14, fontWeight: "700", width: 14 },
-  name: { color: C.text, fontSize: 15, fontWeight: "600" },
-  dir: { color: C.faint, fontSize: 12 },
-  plus: { color: C.done, fontSize: 13, fontFamily: MONO },
+  letter: { fontFamily: MONO, fontSize: T.small, fontWeight: "700", width: 14 },
+  name: { color: C.text, fontSize: T.label, fontWeight: "600" },
+  dir: { color: C.faint, fontSize: T.caption },
+  plus: { color: C.done, fontSize: T.note, fontFamily: MONO },
   preview: { marginLeft: 2, paddingHorizontal: 10, paddingVertical: 5, borderRadius: R.pill, backgroundColor: C.raised },
-  previewText: { color: C.accent, fontSize: 13, fontWeight: "600" },
-  minus: { color: C.error, fontSize: 13, fontFamily: MONO },
+  previewText: { color: C.accent, fontSize: T.note, fontWeight: "600" },
+  minus: { color: C.error, fontSize: T.note, fontFamily: MONO },
   diff: { backgroundColor: C.term, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  hunk: { color: C.running, fontFamily: MONO, fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, opacity: 0.8 },
 });

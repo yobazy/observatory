@@ -1,7 +1,7 @@
 // iOS's segmented control, drawn: two or three choices side by side.
 import { Platform, useWindowDimensions, Pressable, StyleSheet, Text, View } from "react-native";
 import { haptic } from "@/lib/haptics";
-import { C } from "@/theme";
+import { C, T } from "@/theme";
 
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { id: T; label: string }[]; onChange(v: T): void }) {
   const { fontScale } = useWindowDimensions();
@@ -36,5 +36,5 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: "row", backgroundColor: C.panel, borderRadius: 9, padding: 2 },
   seg: { minHeight: Platform.OS === "android" ? 48 : 44, alignItems: "center", justifyContent: "center", paddingVertical: 6, borderRadius: 7 },
   on: { backgroundColor: C.raised },
-  label: { textAlign: "center", color: C.muted, fontSize: 14 },
+  label: { textAlign: "center", color: C.muted, fontSize: T.small },
 });

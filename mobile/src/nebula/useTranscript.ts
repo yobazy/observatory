@@ -40,6 +40,8 @@ export function useTranscript(hostId: string, agent: Agent | undefined): Transcr
         setGot((prev) => {
           const entries = from === null || !prev ? t.entries : merge(prev.entries, t.entries, t.dropped);
           last.current = entries.length ? entries[entries.length - 1].n : null;
+          // Nothing new: the same object, so an idle thread draws nothing.
+          if (prev && prev.entries === entries && prev.dropped === t.dropped && prev.turnEndedAt === t.turnEndedAt) return prev;
           return { entries, dropped: t.dropped, turnEndedAt: t.turnEndedAt };
         });
       } catch {

@@ -21,7 +21,7 @@ import { Sheet } from "./Sheet";
 import { ProjectMark } from "./ProjectMark";
 import { StatusDot } from "./StatusDot";
 import { Glyph } from "./icons";
-import { C, LH, R, T, TAP } from "@/theme";
+import { C, LH, R, SECTION, T, TAP } from "@/theme";
 
 /** The button by a tab's title, and its sheet. */
 export function GoToButton({ from }: { from: "chat" | "tasks" }) {
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   input: { flex: 1, color: C.text, fontSize: T.body, paddingVertical: 10 },
-  head: { color: C.muted, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 8, paddingTop: 14, paddingBottom: 6 },
+  head: { ...SECTION, paddingHorizontal: 8, paddingTop: 14, paddingBottom: 6 },
   group: { backgroundColor: C.raised, borderRadius: R.card, overflow: "hidden" },
   row: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 8 },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },

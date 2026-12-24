@@ -17,9 +17,11 @@
 // own project isn't one: it's the Chat tab.
 import type { OfItem } from "@shared/nebula/hostItems";
 import { useFoldRows, useItemPrs } from "@/nebula/items";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isCollapsed, readFolded, setAll, setCollapsed, visibleRows } from "@/nebula/collapse";
+import { Reaching } from "@/components/Reaching";
+import { Empty } from "./Empty";
 import { TabHeader } from "./TabHeader";
 import { layoutNext, useLayoutOnChange } from "@/lib/motion";
 import { useIsFocused } from "expo-router";
@@ -32,19 +34,23 @@ import { forgetOrigins, useMachines, useProjectGroups } from "@/nebula/fleet";
 import { machineBlocks, type MachineBlock } from "@/nebula/machineBlocks";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { matches, needsYou } from "@/nebula/home";
-import { channelHref, projectSettingsHref, threadHref } from "@/nebula/routes";
+import { projectSettingsHref, threadHref } from "@/nebula/routes";
 import { isAssistant } from "@shared/nebula/assistant";
 import { threadActions } from "@/nebula/threadActions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
 import { ThreadRow } from "./ThreadRow";
-import { ProjectMark } from "./ProjectMark";
+import { ProjectHead } from "./ProjectHead";
+import { MoreButton } from "./MoreButton";
+import { RowCard } from "./RowCard";
+import { sameProps } from "@/lib/same";
+import { useMinute } from "@/lib/useMinute";
 import { LeadChatLink } from "./LeadChatLink";
 import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
 import type { LeadEntry } from "@shared/nebula/leadChat";
 import { Sheet, type SheetAction } from "./Sheet";
 import { haptic } from "@/lib/haptics";
-import { C, R, T } from "@/theme";
+import { C, R, T, TAP } from "@/theme";
 
 /** A thread's row, with the piece of work it's of. */
 type Row = HostThread & { item: OfItem };
@@ -98,7 +104,10 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
 
   const leads = useLeadsAcross();
   const foldWork = useFoldRows(machines);
-  useItemPrs(machines, useIsFocused());
+  // On screen: what it only shows there waits until it is.
+  const shown = useIsFocused();
+  const now = useMinute(shown);
+  useItemPrs(machines, shown);
   const sections: Section[] = useMemo(() => {
     const q = query.trim();
     const hide = leadKeys(leads);
@@ -128,7 +137,6 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   // in the list (once its machine's projects have come), mark it a while.
   // A project joining or leaving the list: the rows close up or make room.
   // Not for each keystroke of a search, nor while the tab is out of sight.
-  const shown = useIsFocused();
   useLayoutOnChange(sections.map((x) => `${x.key}:${x.data?.length ?? 0}`).join(" "), !query.trim() && shown);
   const focusAt = focus ? sections.findIndex((x) => x.first && x.group.locations.some((l) => l.hostId === focus.hostId && l.projectId === focus.projectId)) : -1;
   const focusKey = focusAt >= 0 ? sections[focusAt].group.key : null;
@@ -169,7 +177,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
     const others = elsewhere(g);
     return [
       // S95: its settings, on its first machine reached (the page switches).
-      [{ label: "New task here", onPress: () => startIn(g) }, { label: "Settings", detail: "›", onPress: () => router.push(projectSettingsHref(g)) }],
+      [{ label: "New task here", onPress: () => startIn(g) }, { label: "Settings", onPress: () => router.push(projectSettingsHref(g)) }],
       g.locations.map((l) => ({
         label: `Terminal on ${l.hostName}${several(g, l)}`,
         detail: l.online ? undefined : "not reached",
@@ -205,6 +213,17 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
     router.push(threadHref(r.hostId, r.agent.id));
   }, []);
 
+  const onHold = useCallback((r: Row) => {
+    haptic.heavy();
+    setHeld(r);
+  }, []);
+  // Through a ref: folding goes by what's folded now, and the headers keep
+  // the same handler.
+  const foldRef = useRef((_: ProjectGroup, __: boolean) => {});
+  foldRef.current = (g, shut) => fold(setCollapsed(folded, g, shut));
+  const onFold = useCallback((g: ProjectGroup, shut: boolean) => foldRef.current(g, shut), []);
+  const onMenu = useCallback((group: ProjectGroup) => setOpen({ kind: "menu", group }), []);
+
   const away = machines.filter((m) => !m.online);
   const anyLoaded = machines.some((m) => m.world.loaded);
 
@@ -232,9 +251,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
               title={title}
               right={
                 groups.length ? (
-                  <Pressable onPress={() => setAllMenu(true)} hitSlop={12} accessibilityLabel="Projects: actions" style={styles.more}>
-                    <Text style={styles.moreText}>⋯</Text>
-                  </Pressable>
+                  <MoreButton label="Projects: actions" onPress={() => setAllMenu(true)} />
                 ) : null
               }
             />
@@ -253,57 +270,19 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
             />
           </View>
         }
-        renderSectionHeader={({ section }) => {
-          const marked = section.group.key === focusKey;
-          return (
+        renderSectionHeader={({ section }) => (
             <>
             {section.first ? (
-              <Pressable
-                onPress={() => {
-                  haptic.tap();
-                  router.push(channelHref(section.group.key));
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`${section.group.name}, ${section.total} ${section.total === 1 ? "thread" : "threads"}${section.waiting ? `, ${section.waiting} waiting` : ""}. Open its chat, tasks and notes`}
-                // A row held darkens, as the desktop's rows do.
-                style={({ pressed }) => [styles.sectionHead, pressed && { backgroundColor: C.press }]}
-              >
-                <Pressable
-                  onPress={() => {
-                    haptic.tap();
-                    fold(setCollapsed(folded, section.group, !section.folded));
-                  }}
-                  disabled={!!query.trim()}
-                  hitSlop={{ top: 14, bottom: 14, left: 16, right: 8 }}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: !section.folded }}
-                  accessibilityLabel={`${section.folded ? "Expand" : "Collapse"} ${section.group.name}`}
-                >
-                  <Text style={styles.chev}>{section.folded ? "›" : "⌄"}</Text>
-                </Pressable>
-                <ProjectMark name={section.group.name} places={section.group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={30} />
-                <View style={styles.titleCol}>
-                  <View style={styles.titleRow}>
-                    <Text style={[styles.sectionTitle, marked && { color: C.accent }]} numberOfLines={1}>
-                      {section.group.name}
-                    </Text>
-                    {marked && focus ? <Text style={styles.added}>{focus.note}</Text> : null}
-                    {section.waiting ? <Text style={styles.badge}>{section.waiting}</Text> : null}
-                    {section.folded && section.total ? <Text style={styles.count}>{section.total}</Text> : null}
-                  </View>
-                  <Text style={styles.places} numberOfLines={1} accessibilityLabel={`On ${section.group.locations.map((l) => `${l.hostName}${l.online ? "" : ", not reached"}`).join(" and ")}`}>
-                    {section.group.locations.map((l, i) => (
-                      <Text key={`${l.hostId}-${l.projectId}`} style={!l.online && styles.off}>
-                        {i ? " · " : ""}
-                        {l.hostName}
-                      </Text>
-                    ))}
-                  </Text>
-                </View>
-                <Pressable onPress={() => setOpen({ kind: "menu", group: section.group })} hitSlop={12} accessibilityLabel={`${section.group.name}: actions`} style={styles.more}>
-                  <Text style={styles.moreText}>⋯</Text>
-                </Pressable>
-              </Pressable>
+              <ProjectHead
+                group={section.group}
+                folded={section.folded}
+                total={section.total}
+                waiting={section.waiting}
+                fixed={!!query.trim()}
+                note={section.group.key === focusKey && focus ? focus.note : null}
+                onFold={onFold}
+                onMenu={onMenu}
+              />
             ) : null}
             {section.machine ? (
               <Text style={[styles.machine, !section.first && styles.machineNext]} accessibilityRole="header">
@@ -317,23 +296,8 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
               </View>
             ))}
             </>
-          );
-        }}
-        renderItem={({ item, section, index }) => (
-          <View style={[styles.card, index === 0 && styles.cardTop, index === section.data.length - 1 && styles.cardBottom]}>
-            {index > 0 && <View style={styles.sep} />}
-            <ThreadRow
-              row={item}
-              of={item.item}
-              hostId={item.hostId}
-              onPress={() => openThread(item)}
-              onLongPress={() => {
-                haptic.heavy();
-                setHeld(item);
-              }}
-            />
-          </View>
         )}
+        renderItem={({ item, section, index }) => <Line row={item} now={now} first={index === 0} last={index === section.data.length - 1} onOpen={openThread} onHold={onHold} />}
         renderSectionFooter={({ section }) =>
           section.more > 0 ? (
             <Pressable
@@ -364,13 +328,10 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
             <Text style={styles.none}>Nothing matches.</Text>
           ) : anyLoaded ? (
             <View style={styles.noProjects}>
-              <Text style={styles.none}>No projects on your machines yet.</Text>
-              <Pressable onPress={() => router.push("/add")} style={styles.addBtn} accessibilityRole="button">
-                <Text style={styles.addText}>Add a project</Text>
-              </Pressable>
+              <Empty glyph="folder" title="No projects yet" body="Add a folder, clone a repository or start a new one on any of your machines." action="Add a project" onAction={() => router.push("/add")} />
             </View>
           ) : (
-            <Text style={styles.none}>Connecting…</Text>
+            <Reaching rows={6} label="Connecting" />
           )
         }
         ListFooterComponent={
@@ -417,40 +378,32 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   );
 }
 
+/** A thread's row in its project's card. Compared by value: every event
+ *  works the rows out afresh, and most say what they said. */
+const Line = memo(function Line({ row, now, first, last, onOpen, onHold }: { row: Row; now: number; first: boolean; last: boolean; onOpen(r: Row): void; onHold(r: Row): void }) {
+  return (
+    <RowCard first={first} last={last}>
+      <ThreadRow row={row} now={now} of={row.item} hostId={row.hostId} onPress={() => onOpen(row)} onLongPress={() => onHold(row)} />
+    </RowCard>
+  );
+}, sameProps);
+
 export const listStyles = StyleSheet.create({
-  card: { marginHorizontal: 16, backgroundColor: C.panel },
-  cardTop: { borderTopLeftRadius: R.card, borderTopRightRadius: R.card },
-  cardBottom: { borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card, overflow: "hidden" },
-  sep: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 38 },
-  badge: { color: C.accentInk, backgroundColor: C.waiting, fontSize: 12, fontWeight: "700", borderRadius: 9, overflow: "hidden", minWidth: 18, textAlign: "center", paddingHorizontal: 5 },
-  none: { color: C.faint, fontSize: 14, paddingHorizontal: 20, paddingVertical: 8 },
-  search: { backgroundColor: C.raised, color: C.text, borderRadius: 10, paddingHorizontal: 12, minHeight: 38, fontSize: 16 },
+  none: { color: C.faint, fontSize: T.small, paddingHorizontal: 20, paddingVertical: 8 },
+  search: { backgroundColor: C.raised, color: C.text, borderRadius: R.row, paddingHorizontal: 14, minHeight: TAP, fontSize: T.body },
 });
 
 const styles = StyleSheet.create({
   ...listStyles,
   top: { paddingHorizontal: 16, paddingBottom: 6, gap: 10 },
-  sectionHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 8 },
-  titleCol: { flex: 1, gap: 2 },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  sectionTitle: { color: C.text, fontSize: 17, fontWeight: "700", flexShrink: 1 },
-  places: { color: C.muted, fontSize: 13 },
-  off: { color: C.idle, opacity: 0.6 },
-  more: { paddingLeft: 8 },
-  moreText: { color: C.muted, fontSize: 20, lineHeight: 20 },
   machine: { color: C.muted, fontSize: T.note, fontWeight: "700", paddingHorizontal: 20, paddingTop: 2, paddingBottom: 6 },
   machineNext: { paddingTop: 16 },
   machineOff: { color: C.faint, fontWeight: "400" },
   chat: { marginBottom: 8 },
-  chev: { color: C.faint, fontSize: T.chevron, width: 14, textAlign: "center" },
-  count: { color: C.muted, fontSize: 12, fontWeight: "700", backgroundColor: C.raised, borderRadius: 9, overflow: "hidden", minWidth: 18, textAlign: "center", paddingHorizontal: 5 },
   showMore: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
   noneRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 20 },
-  link: { color: C.accent, fontSize: 14 },
-  added: { color: C.accentInk, backgroundColor: C.accent, fontSize: T.tiny, fontWeight: "700", borderRadius: 6, overflow: "hidden", paddingHorizontal: 6, paddingVertical: 1 },
-  noProjects: { alignItems: "flex-start", gap: 6 },
-  addBtn: { marginHorizontal: 20, backgroundColor: C.accent, borderRadius: R.pill, paddingHorizontal: 20, paddingVertical: 10 },
-  addText: { color: C.accentInk, fontSize: 16, fontWeight: "700" },
-  note: { color: C.faint, fontSize: 13, lineHeight: 18, paddingHorizontal: 20, paddingTop: 16 },
-  ask: { color: C.text, fontSize: 16, lineHeight: 22, paddingHorizontal: 6, marginBottom: 14 },
+  link: { color: C.accent, fontSize: T.small },
+  noProjects: { paddingTop: 40 },
+  note: { color: C.faint, fontSize: T.note, lineHeight: 18, paddingHorizontal: 20, paddingTop: 16 },
+  ask: { color: C.text, fontSize: T.body, lineHeight: 22, paddingHorizontal: 6, marginBottom: 14 },
 });

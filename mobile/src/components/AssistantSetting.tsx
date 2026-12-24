@@ -13,6 +13,7 @@ import { toast } from "@/nebula/toast";
 import { IconLine, IconRow } from "./SettingRows";
 import { TINT } from "./icons";
 import { C, LH, T } from "@/theme";
+import { Glyph } from "@/components/icons";
 
 export function AssistantSetting() {
   const hosts = useApp((s) => s.hosts);
@@ -51,7 +52,7 @@ export function AssistantSetting() {
               disabled={busy}
               onPress={() => void pick(r.id)}
               a11y={`${r.label}${line ? `. ${line.text}` : ""}`}
-              right={<Text style={[styles.check, !on && { opacity: 0 }]}>✓</Text>}
+              right={<View style={!on && { opacity: 0 }}><Glyph id="check" color={C.accent} size={16} /></View>}
             />
           </View>
         );
@@ -61,6 +62,5 @@ export function AssistantSetting() {
 }
 
 const styles = StyleSheet.create({
-  check: { color: C.accent, fontSize: T.title, fontWeight: "700", width: 18, textAlign: "center" },
   none: { color: C.faint, fontSize: T.small, lineHeight: LH.small, padding: 16 },
 });

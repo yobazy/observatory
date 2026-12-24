@@ -4,10 +4,11 @@
 // in its colour. A project on two machines takes a pick from either.
 // iPhone can't draw an SVG without a native module, so those are passed
 // over there (the web build draws them).
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { Image, Platform, StyleSheet, Text, View } from "react-native";
 import { groupIcon } from "@shared/nebula/projectIcons";
-import { useApp } from "@/nebula/store";
+import { prefsAcross, useApp } from "@/nebula/store";
+import { sameProps } from "@/lib/same";
 import { askLogo, logoOf, useLogos } from "@/nebula/logos";
 
 const canShow = (url: string) => Platform.OS === "web" || !url.startsWith("data:image/svg");
@@ -18,10 +19,10 @@ export interface MarkPlace {
   path: string;
 }
 
-export function ProjectMark({ name, places, size = 20 }: { name: string; places: MarkPlace[]; size?: number }) {
-  const live = useApp((s) => s.live);
+export const ProjectMark = memo(function ProjectMark({ name, places, size = 20 }: { name: string; places: MarkPlace[]; size?: number }) {
+  const prefs = useApp(prefsAcross);
   useLogos();
-  const want = places.map((p) => `${p.hostId}\n${p.path}\n${live[p.hostId]?.socket === "up"}`).join("|");
+  const want = useApp((s) => places.map((p) => `${p.hostId}\n${p.path}\n${s.live[p.hostId]?.socket === "up"}`).join("|"));
   useEffect(() => {
     for (const p of places) askLogo(p.hostId, p.path);
     // Asked again when a machine comes up.
@@ -30,8 +31,8 @@ export function ProjectMark({ name, places, size = 20 }: { name: string; places:
   const icon = groupIcon(
     name,
     places.map((p) => {
-      const prefs = live[p.hostId]?.prefs;
-      return { repo: p.path, picked: prefs?.projectIcons, colors: prefs?.projectColors, logo: logoOf(p.hostId, p.path) };
+      const at = prefs[p.hostId];
+      return { repo: p.path, picked: at?.projectIcons, colors: at?.projectColors, logo: logoOf(p.hostId, p.path) };
     }),
     canShow,
   );
@@ -48,7 +49,7 @@ export function ProjectMark({ name, places, size = 20 }: { name: string; places:
       <Text style={{ color: `hsl(${icon.hue}, 35%, 80%)`, fontSize: Math.round(size * 0.58), fontWeight: "700" }}>{icon.value}</Text>
     </View>
   );
-}
+}, sameProps);
 
 const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center", overflow: "hidden" },

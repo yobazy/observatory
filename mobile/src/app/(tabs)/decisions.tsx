@@ -34,15 +34,17 @@ import { useLeadsAcross } from "@/nebula/useLeads";
 import { threadActions } from "@/nebula/threadActions";
 import { toast } from "@/nebula/toast";
 import { track } from "@/metrics/track";
+import { Reaching } from "@/components/Reaching";
 import { DecisionCard } from "@/components/DecisionCard";
-import { ProjectMark, type MarkPlace } from "@/components/ProjectMark";
+import type { MarkPlace } from "@/components/ProjectMark";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Sheet } from "@/components/Sheet";
 import { TabHeader } from "@/components/TabHeader";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { AllClearMoment } from "@/components/Moments";
-import { RollingCount, Skeleton } from "@/components/Motion";
+import { RollingCount } from "@/components/Motion";
 import { TaskGlyph } from "@/components/icons";
+import { Chevron } from "@/components/icons/Chevron";
 import { WhereFilter } from "@/components/WhereFilter";
 import { listStyles } from "@/components/ProjectList";
 import { layoutNext, useLayoutOnChange } from "@/lib/motion";
@@ -206,13 +208,11 @@ export default function Decisions() {
               now={now}
               // The machine only where its project is on more than one (S75's rule).
               machine={many && (p ? p.places.length > 1 : true) ? d.hostName : undefined}
-              mark={p ? <ProjectMark name={p.name} places={p.places} size={20} /> : undefined}
-              onMore={() => {
-                haptic.tap();
-                setHeld(d);
-              }}
-              onAnswered={() => answered(d)}
-              onPutAway={() => putAway(d)}
+              project={p?.name}
+              places={p?.places}
+              onMore={setHeld}
+              onAnswered={answered}
+              onPutAway={putAway}
             />
           );
         }}
@@ -233,7 +233,7 @@ export default function Decisions() {
               <Text style={styles.calmTitle}>Nothing waiting on you</Text>
             </View>
           ) : (
-            <Skeleton rows={3} label="Reading what's waiting" />
+            <Reaching rows={3} label="Reading what's waiting" />
           )
         }
       />
@@ -272,7 +272,8 @@ function OlderHead({ count, day, open, onToggle, onPutAway }: { count: number; d
           <Text style={styles.olderNote}>waiting over {OLDER_MS / 3600_000} hours</Text>
         </View>
         {/* Says it opens: a row of its own with Show / Hide, not a faint label. */}
-        <Text style={styles.olderShow}>{open ? "Hide ▴" : "Show ▾"}</Text>
+        <Text style={styles.olderShow}>{open ? "Hide" : "Show"}</Text>
+        <Chevron open={open} color={C.accent} />
       </Pressable>
       {open && day ? (
         <Pressable onPress={onPutAway} hitSlop={SLOP} style={styles.dayBtn} accessibilityRole="button">

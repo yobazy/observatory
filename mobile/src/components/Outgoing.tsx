@@ -14,7 +14,7 @@ import { haptic } from "@/lib/haptics";
 import { Appear } from "./Motion";
 import { SentBubble } from "./SendMorph";
 import { takeFrom } from "@/lib/morph";
-import { C } from "@/theme";
+import { C, T } from "@/theme";
 import { wordsOf } from "@/lib/media";
 import { MediaHost } from "./mediaHost";
 
@@ -80,7 +80,6 @@ export function OutNote({ item }: { item: OutItem }) {
     return (
       <View style={styles.going}>
         <Text style={[styles.note, item.state === "sent" && styles.sent]} accessibilityLiveRegion="polite">
-          {item.state === "sent" ? "✓ " : ""}
           {words}
         </Text>
         <StuckActs item={item} />
@@ -144,13 +143,13 @@ const styles = StyleSheet.create({
   full: { alignSelf: "stretch", gap: 4 },
   media: { alignSelf: "flex-end" },
   dim: { opacity: 0.7 },
-  note: { color: C.faint, fontSize: 12, textAlign: "right" },
+  note: { color: C.faint, fontSize: T.caption, textAlign: "right" },
   sent: { color: C.done },
   going: { alignItems: "flex-end", gap: 2 },
   failed: { alignItems: "flex-end", gap: 2, maxWidth: "88%" },
-  error: { color: C.error, fontSize: 12, fontWeight: "600", textAlign: "right" },
+  error: { color: C.error, fontSize: T.caption, fontWeight: "600", textAlign: "right" },
   why: { color: C.muted, fontWeight: "400" },
   acts: { flexDirection: "row", gap: 6 },
-  act: { color: C.accent, fontSize: 13, fontWeight: "700" },
-  dot: { color: C.faint, fontSize: 13 },
+  act: { color: C.accent, fontSize: T.note, fontWeight: "700" },
+  dot: { color: C.faint, fontSize: T.note },
 });

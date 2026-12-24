@@ -28,7 +28,7 @@ import { FileChips } from "./FileChips";
 import { PageView } from "./PageView";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { CsvView, DocView, ImageView, TextView } from "./PreviewBody";
-import { C, MONO, R, TAP } from "@/theme";
+import { C, MONO, R, T, TAP } from "@/theme";
 
 /** Bigger than this, a picture is left to the Mac. */
 const MAX_PICTURE = 40 * 1024 * 1024;
@@ -350,23 +350,23 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
 }
 
 const styles = StyleSheet.create({
-  headBtn: { color: C.accent, fontSize: 17, fontWeight: "600", paddingHorizontal: 6 },
-  none: { color: C.faint, fontSize: 14, padding: 16, textAlign: "center" },
+  headBtn: { color: C.accent, fontSize: T.title, fontWeight: "600", paddingHorizontal: 6 },
+  none: { color: C.faint, fontSize: T.small, padding: 16, textAlign: "center" },
   seg: { paddingHorizontal: 16, paddingVertical: 8 },
   updated: { position: "absolute", top: 8, alignSelf: "center", zIndex: 2, color: C.accentInk, backgroundColor: C.done, borderRadius: R.pill, overflow: "hidden", paddingHorizontal: 12, paddingVertical: 4, fontWeight: "700" },
   foot: { gap: 10, paddingHorizontal: 12, paddingTop: 10, backgroundColor: C.night, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  hint: { color: C.muted, fontSize: 14 },
-  on: { color: C.faint, fontSize: 13, fontFamily: MONO },
+  hint: { color: C.muted, fontSize: T.small },
+  on: { color: C.faint, fontSize: T.note, fontFamily: MONO },
   noteRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  input: { flex: 1, color: C.text, fontSize: 16, backgroundColor: C.panel, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, paddingHorizontal: 12, paddingVertical: 9, minHeight: 40, maxHeight: 120 },
+  input: { flex: 1, color: C.text, fontSize: T.body, backgroundColor: C.panel, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, paddingHorizontal: 12, paddingVertical: 9, minHeight: 40, maxHeight: 120 },
   btns: { flexDirection: "row", gap: 8, justifyContent: "flex-end" },
   ghost: { minHeight: TAP, paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.raised, justifyContent: "center" },
-  ghostText: { color: C.text, fontSize: 15, fontWeight: "600" },
+  ghostText: { color: C.text, fontSize: T.label, fontWeight: "600" },
   primary: { minHeight: TAP, paddingHorizontal: 18, borderRadius: R.pill, backgroundColor: C.accent, justifyContent: "center", alignItems: "center" },
   sendBtn: { minHeight: TAP },
-  primaryText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
+  primaryText: { color: C.accentInk, fontSize: T.label, fontWeight: "800" },
   comment: { flexDirection: "row", alignItems: "center", gap: 8 },
-  num: { minWidth: 22, height: 22, borderRadius: 11, overflow: "hidden", backgroundColor: C.accent, color: C.accentInk, fontSize: 12, fontWeight: "800", textAlign: "center", lineHeight: 22 },
-  commentText: { flex: 1, color: C.text, fontSize: 14 },
-  remove: { color: C.faint, fontSize: 15, paddingHorizontal: 4 },
+  num: { minWidth: 22, height: 22, borderRadius: 11, overflow: "hidden", backgroundColor: C.accent, color: C.accentInk, fontSize: T.caption, fontWeight: "800", textAlign: "center", lineHeight: 22 },
+  commentText: { flex: 1, color: C.text, fontSize: T.small },
+  remove: { color: C.faint, fontSize: T.label, paddingHorizontal: 4 },
 });

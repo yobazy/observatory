@@ -21,6 +21,8 @@ const H24 = clock24();
 const SKY = 84;
 const GROUND = 20;
 const NIGHT = "#0a0e22";
+/** Moon, stars and handles: ivory over the night, whatever the theme. */
+const MOONLIGHT = "#f4eddd";
 const GROUND_C = "#161c2d";
 /** Day into night over a few slices, as there are no gradients. */
 const DUSK = ["#1b2236", "#161c33", "#11162d", "#0d1228"];
@@ -148,7 +150,7 @@ export function QuietStrip({ p, disabled, h24 = H24, onSave }: { p: PushPrefs; d
         ) : null}
       </View>
       <View style={styles.legend} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Key mark={<Moon size={12} bg={C.panel} />} text="Quiet hours" />
+        <Key mark={<Moon size={12} bg={C.panel} color={C.text} />} text="Quiet hours" />
         <Key mark={<View style={styles.keySun} />} text="Check-ins" />
         <Key mark={<View style={styles.keyRise} />} text="Morning brief" off={t.brief === null} />
       </View>
@@ -203,10 +205,10 @@ function Night({ start, end, edgeL, edgeR, span, width, moon }: { start: number;
 }
 
 /** A crescent: a disc with its shadow cut by one in the sky's colour. */
-function Moon({ size, bg }: { size: number; bg: string }) {
+function Moon({ size, bg, color = MOONLIGHT }: { size: number; bg: string; color?: string }) {
   return (
     <View style={{ width: size, height: size }}>
-      <View style={{ width: size, height: size, borderRadius: size, backgroundColor: C.text }} />
+      <View style={{ width: size, height: size, borderRadius: size, backgroundColor: color }} />
       <View style={{ position: "absolute", top: -size * 0.12, left: size * 0.3, width: size * 0.86, height: size * 0.86, borderRadius: size, backgroundColor: bg }} />
     </View>
   );
@@ -241,7 +243,7 @@ function Sunrise({ x }: { x: number }) {
 
 function Key({ mark, text, off }: { mark: ReactNode; text: string; off?: boolean }) {
   return (
-    <View style={[styles.key, off && { opacity: 0.4 }]}>
+    <View style={[styles.key, off && { opacity: 0.6 }]}>
       {mark}
       <Text style={styles.keyText}>{text}</Text>
     </View>
@@ -329,10 +331,10 @@ const styles = StyleSheet.create({
   sky: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.raised, borderRadius: R.row, overflow: "hidden" },
   night: { position: "absolute", top: 0, bottom: GROUND, backgroundColor: NIGHT, overflow: "hidden" },
   slice: { position: "absolute", top: 0, bottom: GROUND, width: SLICE },
-  star: { position: "absolute", backgroundColor: C.text },
+  star: { position: "absolute", backgroundColor: MOONLIGHT },
   moon: { position: "absolute", top: 8, width: 30, height: 30, alignItems: "center", justifyContent: "center" },
   ground: { position: "absolute", left: 0, right: 0, bottom: 0, height: GROUND, backgroundColor: GROUND_C, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  hour: { position: "absolute", top: 3, color: C.faint, fontSize: T.tiny, lineHeight: 14 },
+  hour: { position: "absolute", top: 3, color: "#a9abb8", fontSize: T.tiny, lineHeight: 14 },
   sunAt: { position: "absolute", top: 8, width: 26, bottom: GROUND, alignItems: "center" },
   sunHalo: { position: "absolute", top: 0, width: 26, height: 26, borderRadius: 13, backgroundColor: C.amber, opacity: 0.14 },
   rayBox: { position: "absolute", top: 0, width: 26, height: 26, alignItems: "center" },
@@ -342,12 +344,12 @@ const styles = StyleSheet.create({
   rise: { position: "absolute", bottom: GROUND - 32, width: 64, height: 64, alignItems: "center", justifyContent: "center" },
   glow: { position: "absolute", borderRadius: 32, backgroundColor: C.accent },
   handle: { position: "absolute", top: -4, bottom: GROUND - 4, width: 44, alignItems: "center", justifyContent: "center" },
-  line: { position: "absolute", top: 4, bottom: 4, width: 2, borderRadius: 1, backgroundColor: C.text, opacity: 0.9 },
+  line: { position: "absolute", top: 4, bottom: 4, width: 2, borderRadius: 1, backgroundColor: MOONLIGHT, opacity: 0.9 },
   knob: {
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: C.text,
+    backgroundColor: MOONLIGHT,
     borderWidth: 3,
     borderColor: NIGHT,
     shadowColor: "#000",

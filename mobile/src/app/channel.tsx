@@ -27,9 +27,11 @@ import { ProjectMark } from "@/components/ProjectMark";
 import { Segmented } from "@/components/Segmented";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Empty } from "@/components/Empty";
-import { listStyles } from "@/components/ProjectList";
+import { RowCard } from "@/components/RowCard";
+import { useMinute } from "@/lib/useMinute";
 import { haptic } from "@/lib/haptics";
-import { C, LH, R, T, TAP } from "@/theme";
+import { Button } from "@/components/Button";
+import { C, LH, R, SECTION, T, TAP } from "@/theme";
 
 type View3 = "chat" | "tasks" | "notes";
 const VIEWS: { id: View3; label: string }[] = [
@@ -47,17 +49,12 @@ export default function Channel() {
   const group = useProjectGroups().find((g) => g.key === key);
   const [view, setView] = useState<View3>(tab === "tasks" || tab === "notes" ? tab : "chat");
   const leads = useLeadsAcross();
-  const agentsOf = useApp((s) => s.live);
   const insets = useSafeAreaInsets();
   // Its lead's chat, on the first machine that has one.
-  const lead = useMemo(() => {
-    for (const l of group?.locations ?? []) {
-      const x = (leads[l.hostId] ?? []).find((e) => e.projectId === l.projectId);
-      const agent = x && agentsOf[l.hostId]?.world.agents[x.agentId];
-      if (x && agent) return { hostId: l.hostId, lead: x, agent };
-    }
-    return null;
-  }, [group, leads, agentsOf]);
+  const entry = useMemo(() => (group?.locations ?? []).flatMap((l) => (leads[l.hostId] ?? []).filter((e) => e.projectId === l.projectId).map((lead) => ({ hostId: l.hostId, lead }))), [group, leads]);
+  const at = useApp((s) => entry.findIndex((e) => s.live[e.hostId]?.world.agents[e.lead.agentId]));
+  const agent = useApp((s) => (at < 0 ? undefined : s.live[entry[at]?.hostId]?.world.agents[entry[at]?.lead.agentId]));
+  const lead = agent && entry[at] ? { ...entry[at], agent } : null;
 
   if (!group) return <Empty title="Not found" body="That project isn't on a paired machine any more." />;
   const places = group.locations.map((l) => ({ hostId: l.hostId, path: l.path }));
@@ -115,7 +112,9 @@ function Threads({ locations }: { locations: Place[] }) {
   const leads = useLeadsAcross();
   const insets = useSafeAreaInsets();
   const fold = useFoldRows(machines);
-  useItemPrs(machines, useIsFocused());
+  const shown = useIsFocused();
+  const now = useMinute(shown);
+  useItemPrs(machines, shown);
   const rows = useMemo(() => {
     const hide = leadKeys(leads);
     return fold(groupThreads(locations, machines).filter((r) => !hide.has(r.key)));
@@ -131,10 +130,10 @@ function Threads({ locations }: { locations: Place[] }) {
       keyExtractor={(r) => r.key}
       contentContainerStyle={{ paddingTop: 6, paddingBottom: insets.bottom + 40 }}
       renderItem={({ item, index }) => (
-        <View style={[listStyles.card, index === 0 && listStyles.cardTop, index === rows.length - 1 && listStyles.cardBottom]}>
-          {index > 0 && <View style={listStyles.sep} />}
+        <RowCard first={index === 0} last={index === rows.length - 1}>
           <ThreadRow
             row={item}
+            now={now}
             of={item.item}
             hostId={item.hostId}
             machine={many ? item.hostName : undefined}
@@ -143,13 +142,16 @@ function Threads({ locations }: { locations: Place[] }) {
               router.push(threadHref(item.hostId, item.agent.id));
             }}
           />
-        </View>
+        </RowCard>
       )}
-      ListEmptyComponent={<Text style={styles.none}>No threads yet.</Text>}
+      ListEmptyComponent={
+        <View style={styles.calm}>
+          <Text style={styles.calmTitle}>No threads yet</Text>
+          <Text style={styles.calmBody}>Start one and it shows here.</Text>
+        </View>
+      }
       ListFooterComponent={
-        <Pressable onPress={start} style={styles.btn} accessibilityRole="button">
-          <Text style={styles.btnText}>New task here</Text>
-        </Pressable>
+        <Button small kind="plain" label="New task here" onPress={start} style={styles.btn} />
       }
     />
   );
@@ -190,8 +192,7 @@ function ChannelTasks({ locations, bottom }: { locations: Place[]; bottom: numbe
             <Text style={[styles.sectionTitle, styles.count]}>{s.count}</Text>
           </View>
           {s.rows.map((t, i) => (
-            <View key={t.key} style={[listStyles.card, i === 0 && listStyles.cardTop, i === s.rows.length - 1 && listStyles.cardBottom]}>
-              {i > 0 && <View style={[listStyles.sep, { marginLeft: 46 }]} />}
+            <RowCard key={t.key} first={i === 0} last={i === s.rows.length - 1} inset={46}>
               <TaskRow
                 task={t}
                 now={now}
@@ -199,7 +200,7 @@ function ChannelTasks({ locations, bottom }: { locations: Place[]; bottom: numbe
                 parts={{ live: null, waiting: tasks.decisions.get(t.key)?.w ?? null, reply: readTick >= 0 ? lastReplyOf(t.key) : null }}
                 onPress={() => open(t)}
               />
-            </View>
+            </RowCard>
           ))}
         </View>
       ))}
@@ -249,7 +250,7 @@ function Notes({ group, bottom }: { group: { key: string; name: string; location
       ) : loaded ? (
         // Written on its settings page.
         <Pressable onPress={() => router.push(projectSettingsHref(group))} style={styles.write} accessibilityRole="button" accessibilityLabel="Write what lives here, on its settings page">
-          <Text style={styles.btnText}>＋ Write what lives here</Text>
+          <Text style={styles.btnText}>Write what lives here</Text>
         </Pressable>
       ) : (
         <View style={styles.note}>
@@ -281,18 +282,17 @@ const styles = StyleSheet.create({
   name: { color: C.text, fontSize: T.body, fontWeight: "700", flexShrink: 1 },
   settings: { color: C.accent, fontSize: T.body, paddingHorizontal: 8 },
   seg: { paddingHorizontal: 16, paddingVertical: 8 },
-  none: { color: C.faint, fontSize: T.small, paddingHorizontal: 20, paddingVertical: 8 },
   write: { alignSelf: "flex-start", minHeight: TAP, justifyContent: "center", backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 18 },
-  btn: { alignSelf: "flex-start", marginHorizontal: 16, marginTop: 14, backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 18, paddingVertical: 10 },
+  btn: { alignSelf: "flex-start", marginHorizontal: 16, marginTop: 14 },
   btnText: { color: C.accent, fontSize: T.body, fontWeight: "600" },
   calm: { margin: 16, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 16, paddingVertical: 18, gap: 4, alignItems: "center" },
   calmTitle: { color: C.text, fontSize: T.heading, lineHeight: LH.heading, fontWeight: "600" },
   calmBody: { color: C.muted, fontSize: T.small, lineHeight: LH.small, textAlign: "center" },
   sectionHead: { flexDirection: "row", alignItems: "baseline", gap: 7, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 6 },
-  sectionTitle: { fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+  sectionTitle: { fontSize: T.label, fontWeight: "600" },
   count: { color: C.faint, fontVariant: ["tabular-nums"] },
   notes: { paddingHorizontal: 16, paddingTop: 4, gap: 8 },
-  label: { color: C.muted, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 4, paddingTop: 12 },
+  label: { ...SECTION, paddingHorizontal: 4, paddingTop: 12 },
   note: { backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
   noteText: { color: C.text, fontSize: T.body, lineHeight: LH.body },
   noteFaint: { color: C.faint, fontSize: T.small, lineHeight: LH.small },

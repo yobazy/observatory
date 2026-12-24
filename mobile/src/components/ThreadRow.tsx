@@ -14,7 +14,7 @@ import { statusWord } from "@/nebula/home";
 import { StatusDot } from "./StatusDot";
 import { useSendMark } from "@/nebula/outbox";
 import { RowMeter } from "./Health";
-import { C, T } from "@/theme";
+import { C, LH, T } from "@/theme";
 
 export const ThreadRow = memo(function ThreadRow({
   row,
@@ -24,6 +24,7 @@ export const ThreadRow = memo(function ThreadRow({
   machine,
   mark,
   hostId,
+  now,
   onPress,
   onLongPress,
 }: {
@@ -32,6 +33,8 @@ export const ThreadRow = memo(function ThreadRow({
   /** The project's icon, before where it is. */
   mark?: ReactNode;
   row: Row;
+  /** For how long it's been as it is. */
+  now: number;
   why?: string;
   /** The piece of work it's of (S161): where that stands is its second line. */
   of?: OfItem;
@@ -65,21 +68,19 @@ export const ThreadRow = memo(function ThreadRow({
             {agent.name}
           </Text>
           <RowMeter hostId={hostId} agentId={agent.id} />
-          {!machine && !sending && <Text style={styles.age}>{relativeTime(agent.status_changed_at)}</Text>}
+          {machine ? (
+            <Text style={styles.machine} numberOfLines={1}>
+              {machine}
+            </Text>
+          ) : null}
+          {!sending && <Text style={styles.age}>{relativeTime(agent.status_changed_at, now)}</Text>}
         </View>
-        {machine || sending ? (
+        {sending ? (
           <View style={styles.details}>
-            {machine ? (
-              <Text style={styles.machine} numberOfLines={1}>
-                {machine}
-              </Text>
-            ) : null}
-            {sending ? (
-              <Text style={[styles.sending, sending === "failed" && { color: C.error }]} accessibilityLabel={sending === "failed" ? "A message not sent" : "A message on its way"}>
-                {delivery}
-              </Text>
-            ) : null}
-            <Text style={styles.age}>{relativeTime(agent.status_changed_at)}</Text>
+            <Text style={[styles.sending, sending === "failed" && { color: C.error }]} accessibilityLabel={sending === "failed" ? "A message not sent" : "A message on its way"}>
+              {delivery}
+            </Text>
+            <Text style={styles.age}>{relativeTime(agent.status_changed_at, now)}</Text>
           </View>
         ) : null}
         {why ? (
@@ -112,7 +113,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, gap: 3 },
   details: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
   top: { flexDirection: "row", alignItems: "center", gap: 8 },
-  name: { color: C.text, fontSize: 16, fontWeight: "500", flexShrink: 1, marginRight: "auto" },
+  name: { color: C.text, fontSize: T.body, fontWeight: "500", flexShrink: 1, marginRight: "auto" },
   machine: {
     color: C.muted,
     fontSize: T.tiny,
@@ -126,10 +127,10 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   unseen: { fontWeight: "700" },
-  sending: { color: C.accent, fontSize: 12, fontWeight: "600" },
-  age: { color: C.faint, fontSize: 13, fontVariant: ["tabular-nums"] },
-  why: { color: C.muted, fontSize: T.small, lineHeight: 19 },
+  sending: { color: C.accent, fontSize: T.caption, fontWeight: "600" },
+  age: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
+  why: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   subRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  sub: { color: C.muted, fontSize: 14, flexShrink: 1 },
+  sub: { color: C.muted, fontSize: T.small, flexShrink: 1 },
   where: { color: C.faint },
 });

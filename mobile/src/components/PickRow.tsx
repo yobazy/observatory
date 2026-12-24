@@ -6,6 +6,8 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { haptic } from "@/lib/haptics";
 import { C, R, T, TAP } from "@/theme";
+import { Chevron } from "@/components/icons/Chevron";
+import { Glyph } from "@/components/icons";
 
 export function PickGroup({ children }: { children: ReactNode }) {
   return <View style={styles.group}>{children}</View>;
@@ -48,7 +50,7 @@ export function PickRow({
           {value}
         </Text>
         {icon}
-        {onPress ? <Text style={styles.chev}>{open ? "⌃" : "›"}</Text> : null}
+        {onPress ? <Chevron open={open} size={13} /> : null}
       </Pressable>
       {open ? <View style={styles.open}>{children}</View> : null}
     </View>
@@ -85,7 +87,7 @@ export function Option({
       accessibilityState={{ selected: !!on, disabled: !!disabled }}
       style={({ pressed }) => [styles.option, pressed && { backgroundColor: C.press }, disabled && { opacity: 0.45 }]}
     >
-      <Text style={styles.check}>{on ? "✓" : ""}</Text>
+      <View style={styles.check}>{on ? <Glyph id="check" color={C.accent} size={15} /> : null}</View>
       {icon ? <View style={styles.icon}>{icon}</View> : null}
       <View style={{ flex: 1 }}>
         <Text style={[styles.optLabel, accent && { color: C.accent }]} numberOfLines={1}>
@@ -105,13 +107,12 @@ const styles = StyleSheet.create({
   group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   sep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   row: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 14, gap: 10 },
-  label: { color: C.text, fontSize: 16 },
-  value: { flex: 1, color: C.muted, fontSize: 16, textAlign: "right" },
-  chev: { color: C.faint, fontSize: T.chevron, width: 14, textAlign: "center" },
+  label: { color: C.text, fontSize: T.body },
+  value: { flex: 1, color: C.muted, fontSize: T.body, textAlign: "right" },
   open: { backgroundColor: C.night, paddingVertical: 4 },
   option: { flexDirection: "row", alignItems: "center", minHeight: TAP, paddingRight: 14, paddingVertical: 6 },
-  check: { color: C.accent, fontSize: 16, width: 36, textAlign: "center" },
+  check: { width: 36, alignItems: "center" },
   icon: { marginRight: 10 },
-  optLabel: { color: C.text, fontSize: 16 },
-  optDetail: { color: C.faint, fontSize: 13, marginTop: 1 },
+  optLabel: { color: C.text, fontSize: T.body },
+  optDetail: { color: C.faint, fontSize: T.note, marginTop: 1 },
 });

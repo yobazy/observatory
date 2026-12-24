@@ -14,11 +14,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, LH, R, T, TAP } from "@/theme";
 import { haptic } from "@/lib/haptics";
 import { useKeyboardHeight } from "@/lib/keyboard";
+import { Glyph } from "@/components/icons";
 
 export interface SheetAction {
   label: string;
-  /** A word or two at the row's end: ✓, a count, where it opens. */
+  /** A word or two at the row's end: a count, where it opens. */
   detail?: string;
+  /** Opens more rows: a chevron at its end. */
+  more?: boolean;
+  /** The one picked: ticked. */
+  on?: boolean;
   /** What it does, in a few words, under the label. */
   note?: string;
   destructive?: boolean;
@@ -137,6 +142,7 @@ export function Sheet({
                 <Pressable
                   key={a.label}
                   accessibilityRole="button"
+                  accessibilityState={a.on === undefined ? undefined : { selected: a.on }}
                   onPress={() => {
                     haptic.tap();
                     onClose();
@@ -153,6 +159,8 @@ export function Sheet({
                       {a.detail}
                     </Text>
                   ) : null}
+                  {a.more ? <Glyph id="right" color={C.faint} size={13} /> : null}
+                  {a.on ? <Glyph id="check" color={C.accent} size={15} /> : null}
                 </Pressable>
               ))}
             </View>
@@ -188,10 +196,10 @@ const styles = StyleSheet.create({
   title: { color: C.muted, fontSize: T.note, textAlign: "center", fontWeight: "600" },
   group: { backgroundColor: C.raised, borderRadius: R.card, overflow: "hidden", marginBottom: 10 },
   row: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 8, gap: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  words: { flexShrink: 1 },
+  words: { flex: 1 },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  label: { color: C.text, fontSize: 17 },
+  label: { color: C.text, fontSize: T.title },
   note: { color: C.faint, fontSize: T.note, lineHeight: LH.note, marginTop: 1 },
-  detail: { color: C.faint, fontSize: 15, flexShrink: 1 },
+  detail: { color: C.faint, fontSize: T.label, flexShrink: 1, fontVariant: ["tabular-nums"] },
   cancel: { justifyContent: "center" },
 });

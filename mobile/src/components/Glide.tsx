@@ -6,17 +6,20 @@
 // list adds rows in renders of its own), each row that moved is put back
 // where it was and let go on the spring. Scrolling only notes the new places
 // (`rebase`); a drag stops whatever is gliding. Rows off screen don't move.
-// Places are measured from the foot of the list's frame, where the newest
-// row sits, so the keyboard coming or going, the reply box growing a line or
-// the screen sliding in moves no row: only rows that moved within the list
-// glide. A move longer than JUMP of the screen just takes its place.
+// Places are measured from the foot of what the list holds (`base`, a mark
+// after the newest row), so neither a scroll nor the keyboard, the reply box
+// growing a line or the screen sliding in moves a row, and nothing is
+// measured as you scroll: only rows that moved within the list glide. A move longer than JUMP of the screen just takes its place.
+// A row that's new comes up with the one over it as it fades in, so nothing
+// passes over anything; one that comes in its own way (`own`: your message
+// out of the box, a reply out of the waiting bubble) takes its place at once.
 // Under Reduce Motion rows simply take their place. JS only: React Native's
 // Animated, read with getBoundingClientRect (the new architecture's
 // synchronous layout, and the DOM's on the web).
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { Animated, Dimensions, type StyleProp, type ViewStyle } from "react-native";
-import { SPRING } from "@shared/nebula/motion";
-import { glideOffsets, offsetNow, springConfig, type Run } from "@/lib/glide";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Animated, Dimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { MORPH_MS, SPRING } from "@shared/nebula/motion";
+import { followOffsets, glideOffsets, offsetNow, springConfig, type Run } from "@/lib/glide";
 import { native, useReduceMotion } from "@/lib/motion";
 
 interface Box {
@@ -29,7 +32,12 @@ export const JUMP = 0.3;
 
 interface Row {
   node: Box | null;
+  /** What stands over it in the row (the time), left out as it takes another's place. */
+  above: Box | null;
+  /** It comes in its own way. */
+  own: boolean;
   y: Animated.Value;
+  o: Animated.Value;
   run: Run | null;
   /** Where it was laid out last, its glide left out, and how tall. */
   top: number | null;
@@ -39,7 +47,10 @@ interface Row {
 export interface Glider {
   /** After a change lays out: glide each row that moved from where it was. */
   play(): void;
-  /** Note where the rows are now without moving them (the list scrolled). */
+  /** `play`, once, when what's being drawn now is all in: every row that
+   *  comes asks, and one look at them does for all. */
+  soon(): void;
+  /** Note where the rows are now without moving them. */
   rebase(): void;
   /** Stop every glide where it is (a drag on the list). */
   cancel(): void;
@@ -48,8 +59,11 @@ export interface Glider {
   alias(id: string, was: string): void;
   row(id: string): Row;
   drop(id: string): void;
-  /** The list's frame, whose foot rows are measured from. */
+  /** The list's frame: what of it shows. */
   frame(node: Box | null): void;
+  /** The mark at the foot of what it holds, which rows are measured from;
+   *  the frame's foot without one. */
+  base(node: Box | null): void;
 }
 
 const rectOf = (n: Box | null) => (n && typeof n.getBoundingClientRect === "function" ? n.getBoundingClientRect() : null);
@@ -61,12 +75,18 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
   const rows = new Map<string, Row>();
   const aliases = new Map<string, string>();
   let frameNode: Box | null = null;
+  let baseNode: Box | null = null;
+  let asked = false;
+  const gone = new Set<string>();
   // The frame's foot on screen and what of it shows, in the same terms as
   // the rows: the screen's own when there's no frame.
   const reference = () => {
     const f = rectOf(frameNode);
     const screen = Dimensions.get("window").height;
-    return f ? { foot: f.top + f.height, view: { top: -f.height, bottom: 0 }, screen } : { foot: 0, view: { top: 0, bottom: screen }, screen };
+    if (!f) return { foot: 0, view: { top: 0, bottom: screen }, screen };
+    const b = rectOf(baseNode);
+    const foot = b ? b.top + b.height : f.top + f.height;
+    return { foot, view: { top: f.top - foot, bottom: f.top + f.height - foot }, screen };
   };
   const laid = (r: Row, at: number, foot: number) => {
     const rect = rectOf(r.node);
@@ -80,7 +100,15 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
       if (is) [r.top, r.height] = [is.top, is.height];
     }
   };
-  return {
+  const glider: Glider = {
+    soon() {
+      if (asked) return;
+      asked = true;
+      queueMicrotask(() => {
+        asked = false;
+        glider.play();
+      });
+    },
     play() {
       if (still()) return rebase();
       const at = now();
@@ -88,20 +116,32 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
       const before = new Map<string, number>();
       const after = new Map<string, { top: number; height: number }>();
       const runs = new Map<string, Run>();
+      const come: string[] = [];
       for (const [id, r] of rows) {
         const is = laid(r, at, foot);
         const was = aliases.get(id);
         const old = r.top === null && was !== undefined ? rows.get(was) : undefined;
-        // Bottom to bottom with the row it replaces.
-        if (old && old.top !== null && is) before.set(id, old.top + old.height - is.height);
+        // Its bubble where the row it replaces had it, whatever's over or under either.
+        if (old && old.top !== null && is) before.set(id, old.top - (rectOf(r.above)?.height ?? 0));
+        else if (r.top === null && is && !r.own) come.push(id);
         if (r.top !== null) before.set(id, r.top);
         if (is) after.set(id, is);
-        if (r.run) runs.set(id, r.run);
+        // Still on its way there itself: the new one goes on from where it had got to.
+        const run = r.run ?? (is && old?.top != null ? old.run : null);
+        if (run) runs.set(id, run);
         // A row between mounts (the list redrawing its cell) keeps where it was.
         if (is) [r.top, r.height] = [is.top, is.height];
         if (is) aliases.delete(id);
       }
+      for (const id of gone) if (!rows.get(id)?.node) rows.delete(id);
+      gone.clear();
       const moves = glideOffsets(before, after, view, at, runs, screen * JUMP);
+      for (const [id, from] of followOffsets(come, after, moves)) {
+        moves.set(id, from);
+        const { o } = rows.get(id)!;
+        o.setValue(0);
+        Animated.timing(o, { toValue: 1, duration: MORPH_MS, useNativeDriver: native }).start();
+      }
       for (const [id, from] of moves) {
         const r = rows.get(id)!;
         r.y.stopAnimation();
@@ -121,23 +161,29 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
         if (!r.run) continue;
         r.y.stopAnimation();
         r.y.setValue(0);
+        r.o.setValue(1);
         r.run = null;
       }
       rebase();
     },
     row(id) {
       let r = rows.get(id);
-      if (!r) rows.set(id, (r = { node: null, y: new Animated.Value(0), run: null, top: null, height: 0 }));
+      if (!r) rows.set(id, (r = { node: null, above: null, own: false, y: new Animated.Value(0), o: new Animated.Value(1), run: null, top: null, height: 0 }));
       return r;
     },
     frame(node) {
       frameNode = node;
     },
+    base(node) {
+      baseNode = node;
+    },
     drop(id) {
-      // Only once nothing shows it: a cell drawn anew goes on with the same row.
-      if (!rows.get(id)?.node) rows.delete(id);
+      // Only once nothing shows it (a cell drawn anew goes on with the same
+      // row), and after the next look, where another may take its place.
+      gone.add(id);
     },
   };
+  return glider;
 }
 
 const Ctx = createContext<Glider | null>(null);
@@ -149,26 +195,50 @@ export function useGlide(): { glider: Glider; Provider: typeof Ctx.Provider } {
   stillRef.current = still;
   const glider = useRef<Glider | null>(null);
   glider.current ??= makeGlider(() => stillRef.current);
-  useLayoutEffect(() => glider.current!.play());
+  useLayoutEffect(() => glider.current!.soon());
   return { glider: glider.current, Provider: Ctx.Provider };
 }
 
+/** The mark rows are measured from: last in the list's foot. */
+export function GlideBase() {
+  const glider = useContext(Ctx);
+  const at = useCallback((n: unknown) => glider?.base(n as Box | null), [glider]);
+  // Never flattened away: it's there to be measured.
+  return <View ref={at} collapsable={false} style={BASE} />;
+}
+
+const BASE = { height: 0 };
+
 /** A row of the chat that glides to its new place. */
-export function GlideRow({ id, children, style }: { id: string; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function GlideRow({ id, above, own = false, children, style }: { id: string; /** What stands over it: the time. */ above?: ReactNode; /** It comes in its own way. */ own?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const glider = useContext(Ctx);
   const still = useReduceMotion();
   const r = glider?.row(id);
+  if (r) r.own = own;
   // The list may add a row in a render of its own: the rest make way for it.
-  useLayoutEffect(() => glider?.play(), [glider]);
+  useLayoutEffect(() => glider?.soon(), [glider]);
   useEffect(() => () => glider?.drop(id), [glider, id]);
-  if (!r) return <>{children}</>;
+  // One ref for the row's life, so a redraw doesn't detach and attach it.
+  const at = useCallback((n: unknown) => void (r && (r.node = n as Box | null)), [r]);
+  const over = useCallback((n: unknown) => void (r && (r.above = n as Box | null)), [r]);
+  const top = above ? (
+    <View ref={over} collapsable={false}>
+      {above}
+    </View>
+  ) : null;
+  if (!r)
+    return (
+      <>
+        {top}
+        {children}
+      </>
+    );
   return (
     <Animated.View
-      ref={(n: unknown) => {
-        r.node = n as Box | null;
-      }}
-      style={[style, still ? null : { transform: [{ translateY: r.y }] }]}
+      ref={at}
+      style={[style, still ? null : { opacity: r.o, transform: [{ translateY: r.y }] }]}
     >
+      {top}
       {children}
     </Animated.View>
   );

@@ -7,8 +7,10 @@ import { stepCounts, stepsSentence, stepTook, thoughtLine, type Entry, type TSte
 import { Markdown } from "./Markdown";
 import { YouBubble } from "./Bubble";
 import { MediaHost } from "./mediaHost";
-import { C, MONO, R } from "@/theme";
+import { C, LH, MONO, R, T, TAP } from "@/theme";
 import { haptic } from "@/lib/haptics";
+import { Glyph } from "@/components/icons";
+import { Chevron } from "@/components/icons/Chevron";
 
 function Steps({ steps, live }: { steps: TStep[]; live: boolean }) {
   const [open, setOpen] = useState(false);
@@ -24,7 +26,7 @@ function Steps({ steps, live }: { steps: TStep[]; live: boolean }) {
         }}
         style={styles.stepsHead}
       >
-        <Text style={styles.chev}>{open ? "▾" : "▸"}</Text>
+        <Chevron open={open} />
         <Text style={styles.stepsLine} numberOfLines={open ? undefined : 1}>
           {stepsSentence(steps, live)}
         </Text>
@@ -33,9 +35,9 @@ function Steps({ steps, live }: { steps: TStep[]; live: boolean }) {
       {open &&
         steps.map((s, i) => (
           <View key={i} style={styles.step}>
-            <Text style={[styles.mark, { color: s.ok === false ? C.error : s.ok === null ? C.running : C.done }]}>
-              {s.ok === false ? "✕" : s.ok === null ? "…" : "✓"}
-            </Text>
+            <View style={styles.mark} accessibilityLabel={s.ok === false ? "Failed" : s.ok === null ? "Running" : "Done"}>
+              <Glyph id={s.ok === false ? "close" : s.ok === null ? "more" : "check"} color={s.ok === false ? C.error : s.ok === null ? C.running : C.done} size={11} />
+            </View>
             <Text style={styles.stepText} numberOfLines={3}>
               <Text style={{ color: C.muted }}>{s.tool} </Text>
               {s.target.split("\n")[0]}
@@ -65,13 +67,12 @@ export const EntryView = memo(function EntryView({ e, last, tint }: { e: Entry; 
 });
 
 const styles = StyleSheet.create({
-  note: { color: C.faint, fontSize: 13, fontStyle: "italic" },
+  note: { color: C.faint, fontSize: T.note, fontStyle: "italic" },
   steps: { borderRadius: R.row, backgroundColor: C.panel, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, overflow: "hidden" },
-  stepsHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, minHeight: 40 },
-  chev: { color: C.faint, fontSize: 12, width: 10 },
-  stepsLine: { color: C.muted, fontSize: 14, flex: 1 },
-  failed: { color: C.error, fontSize: 13, fontWeight: "600" },
+  stepsHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, minHeight: TAP },
+  stepsLine: { color: C.muted, fontSize: T.small, flex: 1 },
+  failed: { color: C.error, fontSize: T.note, fontWeight: "600" },
   step: { flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  mark: { fontSize: 13, width: 14, fontFamily: MONO },
-  stepText: { color: C.text, fontSize: 13, flex: 1, fontFamily: MONO },
+  mark: { width: 14, height: LH.note, alignItems: "center", justifyContent: "center" },
+  stepText: { color: C.text, fontSize: T.note, lineHeight: LH.note, flex: 1, fontFamily: MONO },
 });

@@ -2,14 +2,14 @@ import { StyleSheet, Text, View } from "react-native";
 import { C, LH, R, T } from "@/theme";
 
 /** For lists with pull-to-refresh. Keep the machine's own explanation visible. */
-export function ReadNotice({ subject, error }: { subject: string; error?: string | null }) {
+export function ReadNotice({ subject, error, hint = "Pull down to try again." }: { subject: string; error?: string | null; /** What to do about it, if there's something here. */ hint?: string | null }) {
   return (
-    <View style={styles.card}>
+    <View style={styles.card} accessibilityRole={error ? "alert" : undefined}>
       <Text style={styles.title}>{error ? `Couldn’t load ${subject}` : `Reading ${subject}…`}</Text>
       {error ? (
         <>
           <Text style={styles.reason}>{error}</Text>
-          <Text style={styles.hint}>Pull down to try again.</Text>
+          {hint ? <Text style={styles.hint}>{hint}</Text> : null}
         </>
       ) : null}
     </View>

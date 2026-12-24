@@ -116,8 +116,7 @@ export const TAP = 44;
  *  line gives 14 above and below; 10 either side. */
 export const SLOP = { top: 14, bottom: 14, left: 10, right: 10 };
 
-/** Text sizes, smallest first. Use these in new and touched code; most of
- *  the app still says its sizes inline. */
+/** Text sizes, smallest first: the only ones the app uses. */
 export const T = {
   /** Badges, counts. */
   tiny: 11,
@@ -137,7 +136,12 @@ export const T = {
   chevron: 18,
   /** An empty screen's heading. */
   heading: 20,
+  /** A tab's own title. */
+  large: 32,
 };
+
+/** The words over a group of rows, everywhere there is one. */
+export const SECTION = { color: C.muted, fontSize: T.label, fontWeight: "600" } as const;
 
 /** Line heights for the sizes in T that wrap, about 1.35 of each (the
  *  Decisions cards and the reader's reply card use these). */

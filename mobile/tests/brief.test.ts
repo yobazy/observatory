@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Outside a component a hook reads its store's snapshot (the toast's, here).
-vi.mock("react", () => ({ useSyncExternalStore: (_sub: unknown, get: () => unknown) => get() }));
+vi.mock("react", () => ({ createContext: () => null, useContext: () => null, useCallback: (f: unknown) => f, useRef: (v: unknown) => ({ current: v }), useSyncExternalStore: (_sub: unknown, get: () => unknown) => get() }));
 
 import { readPushPrefs } from "@shared/nebula/pushPrefs";
 import { changePush, loadMachines, machineOf, resetMachineSettings } from "@/nebula/machineSettings";

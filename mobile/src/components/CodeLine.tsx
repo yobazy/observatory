@@ -2,7 +2,7 @@
 import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { tokenize, type TokKind } from "@/lib/syntax";
-import { C, MONO } from "@/theme";
+import { C, MONO, T } from "@/theme";
 import { alpha } from "@/lib/colors";
 
 // A changed line's wash, in the theme's own added and removed colors.
@@ -43,7 +43,7 @@ export const CodeLine = memo(function CodeLine({
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", paddingRight: 16 },
-  num: { color: C.faint, fontFamily: MONO, fontSize: 12, lineHeight: 19, textAlign: "right", marginRight: 10, opacity: 0.7 },
-  sign: { fontFamily: MONO, fontSize: 12.5, lineHeight: 19, width: 12 },
-  code: { fontFamily: MONO, fontSize: 12.5, lineHeight: 19, color: C.text },
+  num: { color: C.faint, fontFamily: MONO, fontSize: T.caption, lineHeight: 19, textAlign: "right", marginRight: 10, opacity: 0.7 },
+  sign: { fontFamily: MONO, fontSize: T.caption, lineHeight: 19, width: 12 },
+  code: { fontFamily: MONO, fontSize: T.caption, lineHeight: 19, color: C.text },
 });
