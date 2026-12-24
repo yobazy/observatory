@@ -19,7 +19,7 @@ const YES = /^(?:yes|allow|accept|approve|always allow)\b/i;
 const FOR_SESSION = /don'?t ask again|for this session|always/i;
 
 /** Whether `q` is a question the agent asked you, not a permission prompt. */
-function askedYou(q: Question): boolean {
+export function askedYou(q: Question): boolean {
   return q.choices.some((c) => c.typed || c.checked !== undefined) || /^chat about this$/i.test(q.choices[q.choices.length - 1]?.label ?? "");
 }
 

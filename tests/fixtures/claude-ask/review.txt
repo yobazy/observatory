@@ -1,0 +1,10 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Two years ✔   Trade-offs ✔   Submit
+
+  Two years:   Trusted expert
+  Trade-offs:  Contract
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

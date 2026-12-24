@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { askKey, findQuestion, looksLikePicker, stillThere } from '../src/nebula/question.ts';
+import { asksWhileWorking } from '../src/nebula/waitCheck.ts';
 
 const claudeEdit = [
   '⏺ Update(src/cart/sync.ts)',
@@ -497,6 +498,8 @@ test("a usage limit's menu is no question to answer from a card: two of its rows
   assert.equal(findQuestion(menu(all)), null);
   assert.equal(findQuestion(menu(all, 2)), null);
   assert.equal(findQuestion(menu(['Add funds to continue with usage credits', 'Upgrade your plan'])), null);
+  // Nor does it hold the thread as asking you something (askHold.ts).
+  assert.equal(asksWhileWorking(menu(all)), false);
   // It is still a menu, so nothing is typed at it.
   assert.equal(looksLikePicker(menu(all)), true);
   // An agent's own question in the same words is one.
