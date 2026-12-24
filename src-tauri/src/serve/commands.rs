@@ -125,7 +125,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "stale_daemon" => ok(stale::stale_daemon()),
         "restart_daemon" => res(stale::restart_daemon(arg(a, "pid")?).await),
         "nebula_status" => ok(nebula_setup::nebula_status().await),
-        "read_settings" => ok(daemon::read_settings()),
+        "read_settings" => res(super::agents::read_settings().await),
         "read_presets" => ok(daemon::read_presets()),
         "debug_log" => {
             daemon::debug_log(arg(a, "msg")?);
