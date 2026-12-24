@@ -25,6 +25,9 @@ export interface Lineage {
   /** Already there when the record began: isLeadThread() may still go by
    *  its name and prompts. */
   before?: true;
+  /** You started it, in the app: not only taken for yours because nothing
+   *  says otherwise. */
+  sure?: true;
 }
 
 /** What a start path says about the thread it's starting. */
@@ -237,10 +240,16 @@ export function allLineage(): Readonly<Record<string, Lineage>> {
   return lineageRecord().entries;
 }
 
+/** Whether a thread's news is for you by the record: you started it in the
+ *  app, or an automation of yours did. */
+export const startedForYou = (e: Lineage | undefined): boolean => !!e && (e.startedBy === "automation" || e.sure === true);
+
 /** Record a thread the app just started (createAgent()); no origin is
  *  you. Read afresh from storage first, so another window's writes aren't
  *  lost. */
 export function recordStart(id: string, origin: Origin = byYou(), now = Date.now()) {
   reloadLineage();
-  saveLineage(withStart(lineageRecord(), id, origin, now));
+  const rec = withStart(lineageRecord(), id, origin, now);
+  if (origin.startedBy === "you") rec.entries[id] = { ...rec.entries[id], sure: true };
+  saveLineage(rec);
 }

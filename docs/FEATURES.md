@@ -278,6 +278,11 @@ search, ⌘K and the phone.
   **Review** to open the review, or use Builder and Review under an open thread's header.
 - **If either one needs you, the row does.** It says "from its review" when that's who is asking,
   and a click opens the thread that asked.
+- **A review another agent asked for is that agent's to read.** When it finishes it stays out of
+  the Inbox, Decisions, notifications and the phone's Ready for you, whatever its verdict. You
+  still see it if it stops on a prompt or an error, if you flag it, if you wrote to it, or if you
+  started it yourself in the Mac app. One on the main checkout, or with nobody at work on its
+  branch, is hidden only when the app knows an agent started it.
 - **Counts are of work, not threads.** "2 working" is two pieces of work.
 - **Archive, Close and Done take the whole row**, with one Undo. If a
   review in it is still at work or wants you, the row stays and says so, with **Archive anyway**. A
@@ -548,6 +553,16 @@ search, ⌘K and the phone.
   that asks for a new window gets a tab beside its page, and open tabs come back after an update.
 - **Browser** has find and a console. Send errors or a screenshot with your marks to the
   agent working on the page.
+- **Design** in the Mac browser lets you click an element to style it, double-click plain text
+  to rewrite it and switch between the original and three drafts. **Try 3 styles** uses local
+  presets. **Generate** sends the selected element’s selector and your goal to a project task.
+  Review its suggestions before applying them. **Save drafts** keeps one local checkpoint for
+  the page. **Restore** brings it back after a reload if the same elements are present.
+- In **Preview**, **Set baseline** captures a screenshot for comparison and **Pin view** saves
+  one to a local canvas. Arrange screenshots and notes together. **Review** shows the exact
+  changes before you send them to a task. Leave the browser tab open on Original to compare
+  visible pixels once the task finishes. **Comment** also supports dragging over a region
+  and holding Option while moving between elements to measure the gap.
 - **Activity** (`⌥⌘U`) ranks local threads and terminals by CPU or memory. Each row includes
   child processes such as builds and browsers. Use the latest prompt and branch to identify a
   thread, then click its name to open it. Pause suspends the session and its current children
