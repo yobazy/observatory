@@ -2,6 +2,7 @@
 // permission prompt — read from the screen's plain lines (screen.ts gets
 // them). Kept apart from the reading so it can be tested on its own.
 import { CUT, DASHES, isTall, RULE } from "./tallPrompt.ts";
+import { claudeAsk } from "./claudeAsk.ts";
 import { openCodeAsk } from "./openCodeAsk.ts";
 
 export interface Choice {
@@ -76,6 +77,8 @@ function upToText(lines: string[]): string[] {
  *  a run numbered 1, 2, 3… in the last rows counts, so a numbered list in
  *  the agent's prose above doesn't. */
 export function findQuestion(screen: string[]): Question | null {
+  const card = claudeAsk(screen);
+  if (card !== undefined) return card;
   return openCodeAsk(screen) ?? previewed(screen) ?? numbered(screen) ?? inRow(screen) ?? stacked(screen);
 }
 
@@ -372,7 +375,7 @@ function formAbove(lines: string[], rows: string[], end: number): { fields: stri
 }
 
 /** The footer under a picker whose rows have no numbers. */
-const CONFIRM = /^Enter to (?:confirm|select)\b/;
+const CONFIRM = /^Enter to (?:confirm|select)\b/i;
 
 /** Choices stacked one per row with no numbers, the current one marked, and
  *  "Enter to confirm" under them, as Claude Code asks whether to trust a
@@ -464,6 +467,7 @@ export function looksLikePicker(lines: string[]): boolean {
   // a numbered list, where sending you to the terminal is the safe miss.
   // Choices on one row, like an MCP server's "❯ Accept    Decline", count
   // too: a mark on one of several words spaced apart.
+  if (claudeAsk(lines) !== undefined) return true;
   const rows = upToText(lines).slice(-10).map((l) => l.replace(EDGE, ""));
   return (
     rows.some((l) => /^[❯›▶>]\s*\d{1,2}[.)]\s/.test(l)) ||
