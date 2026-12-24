@@ -339,6 +339,10 @@
 .idea-prio.is-medium {
   color: var(--amber);
 }
+/* By day amber alone is too light for words. */
+:root[data-mode="light"] .idea-prio.is-medium {
+  color: color-mix(in srgb, var(--amber) 78%, var(--text));
+}
 .idea-prio.is-low {
   color: var(--muted);
 }
@@ -445,4 +449,28 @@
 .idea-delete {
   margin-left: auto;
   color: var(--st-waiting);
+}
+
+/* "4 overdue" by the title: press it for only those. */
+.ideas-only {
+  padding: 1px 6px;
+  margin: 0 -2px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.ideas-only.is-overdue {
+  color: var(--st-waiting);
+}
+.ideas-only:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.ideas-only.is-on {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+/* A notice stands over the bar of what's selected, not on its buttons. */
+.app.app:has(.ideas-bar) .notices {
+  bottom: 84px;
 }
