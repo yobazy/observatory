@@ -125,6 +125,21 @@ fn posted(s: &str) -> bool {
     )
 }
 
+/// Whether something is still to come: "The key is still needed". Not "No push
+/// needed", nor "All required checks passed".
+fn wants(w: &[String]) -> bool {
+    let checks = |i: usize| {
+        let after = w.iter().skip(i + 1).take(2);
+        let is = |w: &String| w == "checks" || w == "ci";
+        after.into_iter().any(is)
+    };
+    w.iter().enumerate().any(|(i, word)| match word.as_str() {
+        "needed" => w[0] != "no",
+        "required" => w[0] != "no" && !checks(i),
+        other => WANTS.contains(&other),
+    })
+}
+
 /// Whether a sentence tells how something went or is, or what a pull request,
 /// merged by now, needed before that. A request in words `MAY_ASK` and
 /// `DO_THIS` don't have is hardly ever one: "Off to you", "Needs testing".
@@ -134,8 +149,7 @@ fn reports(s: &str) -> bool {
     let tells = |w: &String| did(w) || REPORTS.contains(&w.as_str());
     w.is_empty()
         || w.ends_with(&["before".into(), "merging".into()])
-        || !w.iter().any(|w| WANTS.contains(&w.as_str()))
-            && (ABOUT.contains(&w[0].as_str()) || w.iter().any(tells))
+        || !wants(&w) && (ABOUT.contains(&w[0].as_str()) || w.iter().any(tells))
 }
 
 /// "BLOCKED - PR #532 review posted": the verdict on one that's since merged.
@@ -146,7 +160,9 @@ fn old_verdict(s: &str, merged: &[u64], in_main: &[u64]) -> bool {
         let n = n.strip_prefix('#').and_then(|n| n.parse().ok());
         n.is_some_and(|n| merged.contains(&n) || in_main.contains(&n))
     };
-    matches!(w[..], ["blocked", "pr", n, "review", "posted", ..] if landed(n))
+    !s.contains([';', ','])
+        && !s.contains(": ")
+        && matches!(w[..], ["blocked", "pr", n, "review", "posted", ..] if landed(n))
         && w.iter().filter(|w| MAY_ASK.contains(w)).count() == 1
 }
 
