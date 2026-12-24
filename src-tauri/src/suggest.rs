@@ -14,7 +14,7 @@
 //! none of the user's hooks or MCP servers, in an empty folder, and outside
 //! the thread's environment, so nebula doesn't take it for the thread.
 
-use crate::{codex_models, opencode_log, router};
+use crate::{codex_log, codex_models, opencode_log, router};
 use serde_json::{json, Map, Value};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -155,7 +155,16 @@ fn codex_goes_elsewhere(config: &str) -> bool {
     })
 }
 
-fn codex_words(home: &Path) -> Result<Vec<String>, String> {
+/// The run for the Codex conversation `session`, which has to be on OpenAI
+/// itself: a profile or a launch flag can put one thread on another provider
+/// than the config does.
+fn codex_words(home: &Path, session: Option<&str>) -> Result<Vec<String>, String> {
+    let on = session
+        .and_then(|s| codex_log::log_in(&home.join("sessions"), s))
+        .and_then(|log| codex_log::provider(&log));
+    if on.as_deref() != Some("openai") {
+        return Err("This thread isn't known to be on OpenAI".into());
+    }
     let config = match std::fs::read_to_string(home.join("config.toml")) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -236,8 +245,9 @@ fn opencode_config(config: &Value) -> Value {
     })
 }
 
-/// Ask OpenCode, on `small_model` when its config has one, else on a light
-/// model of the thread's own provider. Its conversation is kept in memory.
+/// Ask OpenCode, on a model of the thread's own provider: `small_model` when
+/// it's one of those, else the provider's light one. Another provider's
+/// `small_model` isn't used, as the thread's words would go there. The conversation is kept in memory.
 fn ask_opencode(prompt: String, provider: &str, path: &str) -> Result<String, String> {
     let base = [
         ("OPENCODE_DB", ":memory:".to_string()),
@@ -256,10 +266,8 @@ fn ask_opencode(prompt: String, provider: &str, path: &str) -> Result<String, St
     let config: Value = serde_json::from_str(&look("opencode --pure debug", "config")?)
         .map_err(|_| "OpenCode's config can't be read")?;
     let small = config["small_model"].as_str();
-    let from = small
-        .and_then(|m| m.split_once('/'))
-        .map_or(provider, |(p, _)| p);
-    let models = opencode_models(&look("opencode models --pure --verbose", from)?);
+    let small = small.filter(|m| m.split_once('/').is_some_and(|(p, _)| p == provider));
+    let models = opencode_models(&look("opencode models --pure --verbose", provider)?);
     let model = match small {
         Some(small) => models
             .iter()
@@ -283,18 +291,56 @@ struct Places {
     opencode: Option<PathBuf>,
 }
 
+/// The thread asked for.
+#[derive(Default)]
+struct Thread {
+    session: Option<String>,
+    /// Its checkout.
+    folder: Option<PathBuf>,
+}
+
+/// Whether the checkout's own settings may put its threads on another
+/// provider than the user's. The run is outside the checkout, so it wouldn't
+/// follow them there. Codex's rollout says where it is instead.
+fn folder_goes_elsewhere(ask: &Ask, folder: &Path) -> bool {
+    let (files, marks): (&[&str], &[&str]) = match ask {
+        Ask::Claude => (
+            &[".claude/settings.json", ".claude/settings.local.json"],
+            &["CLAUDE_CODE_USE_", "_BASE_URL"],
+        ),
+        Ask::OpenCode => (
+            &[
+                "opencode.json",
+                "opencode.jsonc",
+                ".opencode/opencode.json",
+                ".opencode/opencode.jsonc",
+            ],
+            &["\"provider\""],
+        ),
+        Ask::Own(_) | Ask::Codex => return false,
+    };
+    files
+        .iter()
+        .any(|f| match std::fs::read_to_string(folder.join(f)) {
+            Ok(text) => marks.iter().any(|m| text.contains(m)),
+            Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+        })
+}
+
 /// `ask`'s answer to the suggestions prompt. An error means no suggestions:
 /// nobody else is asked.
-fn answer(
-    ask: Ask,
-    prompt: String,
-    session: Option<&str>,
-    places: &Places,
-) -> Result<String, String> {
+fn answer(ask: Ask, prompt: String, thread: &Thread, places: &Places) -> Result<String, String> {
+    if !matches!(ask, Ask::Own(_)) {
+        let folder = thread.folder.as_deref().ok_or("Its checkout isn't known")?;
+        if folder_goes_elsewhere(&ask, folder) {
+            return Err("The project has a provider of its own".into());
+        }
+    }
+    let session = thread.session.as_deref();
     let words = match ask {
         Ask::Own(words) => words,
         Ask::Claude => router::split_command(CLAUDE)?,
-        Ask::Codex => codex_words(places.codex.as_deref().ok_or("Codex isn't here")?)?,
+        Ask::Codex => codex_words(places.codex.as_deref().ok_or("Codex isn't here")?, session)?,
         Ask::OpenCode => {
             let db = places.opencode.as_deref().ok_or("OpenCode isn't here")?;
             let provider = opencode_log::provider(db, session.unwrap_or_default())
@@ -308,12 +354,13 @@ fn answer(
 
 /// Suggest next prompts: the suggestions prompt (nextprompts.ts) to the
 /// thread's own agent, or the `suggestCommand` CLI, its reply back as text.
-/// `kind` and `session` are the thread's.
+/// `kind`, `session` and `folder` are the thread's.
 #[tauri::command]
 pub async fn suggest_prompts(
     prompt: String,
     kind: Option<String>,
     session: Option<String>,
+    folder: Option<PathBuf>,
 ) -> Result<String, String> {
     let on = crate::settings::read_desktop_prefs()
         .get("suggestNext")
@@ -331,7 +378,7 @@ pub async fn suggest_prompts(
             codex: codex_models::home(),
             opencode: opencode_log::database(),
         };
-        answer(ask, prompt, session.as_deref(), &places)
+        answer(ask, prompt, &Thread { session, folder }, &places)
     })
     .await
     .map_err(|e| e.to_string())?

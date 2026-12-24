@@ -23,7 +23,7 @@ const MAX_YOURS = 1200;
 
 /** The agents that can be asked with no tools, on a small model of the
  *  thread's login: Claude Code on Haiku, Codex on its Luna, OpenCode on its
- *  `small_model` or a light one of the thread's provider. The others get no
+ *  `small_model` or a light one, from the thread's provider. The others get no
  *  suggestions: Cursor, Pi, Muse and Grok have no way that's been tried
  *  against a login. */
 const SUGGESTS: readonly AgentKind[] = ["claude", "codex", "open_code"];
@@ -42,13 +42,15 @@ export interface SuggestAsk {
   agent?: string;
   kind?: AgentKind;
   session?: string | null;
+  /** Its checkout, whose settings may put it on a provider of its own. */
+  folder?: string;
 }
 
 /** Who's asked, as `suggest_prompts` takes it (suggest.rs): the thread's own
  *  agent, never another. A command set in Settings is this machine's, so it
  *  runs here and nothing says whose thread it is. */
-export function suggestAsk(agent: Pick<Agent, "id" | "kind" | "session_id">, command: string | undefined): SuggestAsk {
-  return command?.trim() ? {} : { agent: agent.id, kind: agent.kind, session: agent.session_id };
+export function suggestAsk(agent: Pick<Agent, "id" | "kind" | "session_id">, folder: string, command: string | undefined): SuggestAsk {
+  return command?.trim() ? {} : { agent: agent.id, kind: agent.kind, session: agent.session_id, folder };
 }
 
 const end = (text: string, max: number) => (text.length > max ? `…${text.slice(-max)}` : text);

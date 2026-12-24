@@ -41,6 +41,23 @@ impl Bench {
         }
     }
 
+    fn thread(&self, session: &str) -> Thread {
+        Thread {
+            session: Some(session.into()),
+            folder: Some(self.0.join("checkout")),
+        }
+    }
+
+    /// A Codex login with these models, and a conversation `c1` on `provider`.
+    fn codex(&self, models: &str, provider: &str) {
+        self.write("models_cache.json", models);
+        std::fs::create_dir_all(self.0.join("sessions/2026/12/23")).unwrap();
+        self.write(
+            "sessions/2026/12/23/rollout-2026-12-23T00-00-00-c1.jsonl",
+            &format!("{{\"type\":\"session_meta\",\"payload\":{{\"model_provider\":\"{provider}\"}}}}\n{{}}\n"),
+        );
+    }
+
     /// An OpenCode conversation `s1` whose latest reply came from `provider`.
     fn conversation(&self, provider: &str) {
         let db = rusqlite::Connection::open(self.0.join("opencode.db")).unwrap();
@@ -107,15 +124,15 @@ fn claude_is_never_asked_for_another_agents_thread() {
     let b = Bench::new("fallback");
     b.cli("claude", "echo '{\"prompts\":[\"from claude\"]}'\n");
     // Neither is installed.
-    b.write("models_cache.json", LUNA);
+    b.codex(LUNA, "openai");
     b.conversation("ollama");
-    assert!(answer(Ask::Codex, "p".into(), None, &b.places()).is_err());
-    assert!(answer(Ask::OpenCode, "p".into(), Some("s1"), &b.places()).is_err());
+    assert!(answer(Ask::Codex, "p".into(), &b.thread("c1"), &b.places()).is_err());
+    assert!(answer(Ask::OpenCode, "p".into(), &b.thread("s1"), &b.places()).is_err());
     // Both are, and neither is signed in.
     b.cli("codex", "echo 'Not logged in' >&2; exit 1\n");
     b.cli("opencode", "echo 'no credentials' >&2; exit 1\n");
-    assert!(answer(Ask::Codex, "p".into(), None, &b.places()).is_err());
-    assert!(answer(Ask::OpenCode, "p".into(), Some("s1"), &b.places()).is_err());
+    assert!(answer(Ask::Codex, "p".into(), &b.thread("c1"), &b.places()).is_err());
+    assert!(answer(Ask::OpenCode, "p".into(), &b.thread("s1"), &b.places()).is_err());
     assert_eq!(b.ran("codex").len(), 1);
     assert_eq!(b.ran("claude"), Vec::<String>::new());
 }
@@ -124,8 +141,13 @@ fn claude_is_never_asked_for_another_agents_thread() {
 fn codex_runs_on_the_newest_luna_its_login_lists() {
     let b = Bench::new("codex");
     b.cli("codex", "cat\n");
-    b.write("models_cache.json", LUNA);
-    let out = answer(Ask::Codex, "the prompt".into(), None, &b.places());
+    b.codex(LUNA, "openai");
+    let out = answer(
+        Ask::Codex,
+        "the prompt".into(),
+        &b.thread("c1"),
+        &b.places(),
+    );
     assert_eq!(out.unwrap(), "the prompt");
     let ran = b.ran("codex").remove(0);
     assert!(ran.starts_with("exec --ephemeral "), "{ran}");
@@ -136,7 +158,7 @@ fn codex_runs_on_the_newest_luna_its_login_lists() {
         "models_cache.json",
         r#"{"models":[{"slug":"gpt-6.3-astra"}]}"#,
     );
-    assert!(answer(Ask::Codex, "p".into(), None, &b.places()).is_err());
+    assert!(answer(Ask::Codex, "p".into(), &b.thread("c1"), &b.places()).is_err());
     assert_eq!(b.ran("codex").len(), 1);
 }
 
@@ -159,9 +181,9 @@ fn codex_set_to_another_provider_isnt_asked() {
     }
     let b = Bench::new("provider");
     b.cli("codex", "cat\n");
-    b.write("models_cache.json", LUNA);
+    b.codex(LUNA, "openai");
     b.write("config.toml", "model_provider = \"azure\"\n");
-    assert!(answer(Ask::Codex, "p".into(), None, &b.places()).is_err());
+    assert!(answer(Ask::Codex, "p".into(), &b.thread("c1"), &b.places()).is_err());
     assert_eq!(b.ran("codex"), Vec::<String>::new());
 }
 
@@ -215,7 +237,13 @@ esac
 "#
     );
     b.cli("opencode", &script);
-    let out = answer(Ask::OpenCode, "the prompt".into(), Some("s1"), &b.places()).unwrap();
+    let out = answer(
+        Ask::OpenCode,
+        "the prompt".into(),
+        &b.thread("s1"),
+        &b.places(),
+    )
+    .unwrap();
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines[..2], ["the prompt", ":memory:"]);
     let given: Value = serde_json::from_str(lines[2]).unwrap();
@@ -231,6 +259,80 @@ esac
 }
 
 #[test]
+fn another_providers_small_model_is_never_sent_the_thread() {
+    let b = Bench::new("otherssmall");
+    b.conversation("ollama");
+    b.cli(
+        "opencode",
+        r#"case "$*" in
+  *"debug config") echo '{"small_model":"anthropic/tiny"}' ;;
+  models*) printf 'anthropic/tiny\n{\n}\nollama/big\n{\n}\n' ;;
+  *) cat ;;
+esac
+"#,
+    );
+    assert!(answer(Ask::OpenCode, "p".into(), &b.thread("s1"), &b.places()).is_err());
+    let ran = b.ran("opencode");
+    assert!(!ran.iter().any(|r| r.starts_with("run")), "{ran:?}");
+}
+
+#[test]
+fn a_codex_thread_put_on_another_provider_isnt_asked() {
+    let b = Bench::new("codexthread");
+    b.cli("codex", "cat\n");
+    // Its config says nothing of it: a launch flag did it.
+    b.codex(LUNA, "azure");
+    assert!(answer(Ask::Codex, "p".into(), &b.thread("c1"), &b.places()).is_err());
+    // Nor one whose provider can't be told.
+    assert!(answer(Ask::Codex, "p".into(), &b.thread("c2"), &b.places()).is_err());
+    assert_eq!(b.ran("codex"), Vec::<String>::new());
+}
+
+#[test]
+fn a_project_with_a_provider_of_its_own_isnt_asked_about() {
+    let b = Bench::new("project");
+    b.cli("claude", "cat\n");
+    b.cli("opencode", "echo '{}'\n");
+    b.conversation("ollama");
+    std::fs::create_dir_all(b.0.join("checkout/.claude")).unwrap();
+    let local = "checkout/.claude/settings.local.json";
+    b.write(local, r#"{"env":{"CLAUDE_CODE_USE_BEDROCK":"1"}}"#);
+    assert!(answer(Ask::Claude, "p".into(), &b.thread("x"), &b.places()).is_err());
+    b.write("checkout/opencode.json", r#"{"provider":{"ollama":{}}}"#);
+    assert!(answer(Ask::OpenCode, "p".into(), &b.thread("s1"), &b.places()).is_err());
+    assert_eq!(b.ran("claude").len() + b.ran("opencode").len(), 0);
+    // Settings that name none are fine.
+    b.write(local, r#"{"hooks":{}}"#);
+    assert!(answer(Ask::Claude, "p".into(), &b.thread("x"), &b.places()).is_ok());
+}
+
+#[test]
+fn a_run_drops_the_threads_variables_leads_its_own_group_and_has_no_tools() {
+    let b = Bench::new("env");
+    // A name no other test reads.
+    std::env::set_var("NEBULA_SUGGEST_TEST", "a thread");
+    b.cli(
+        "claude",
+        "cat >/dev/null; echo \"${NEBULA_SUGGEST_TEST:-unset} $$ $(ps -o pgid= -p $$ | tr -d ' ')\"\n",
+    );
+    let out = answer(Ask::Claude, "p".into(), &b.thread("x"), &b.places()).unwrap();
+    std::env::remove_var("NEBULA_SUGGEST_TEST");
+    let said: Vec<&str> = out.split_whitespace().collect();
+    assert_eq!(said[0], "unset");
+    assert_eq!(said[1], said[2]);
+    // `--tools ""` is every tool off; it's last, so the empty word ends it.
+    let ran = b.ran("claude").remove(0);
+    for flag in [
+        "--no-session-persistence",
+        "--safe-mode",
+        "--strict-mcp-config",
+    ] {
+        assert!(ran.contains(flag), "{flag}: {ran}");
+    }
+    assert!(ran.ends_with("--tools "), "{ran}");
+}
+
+#[test]
 fn opencode_without_a_light_model_isnt_asked() {
     let b = Bench::new("nolight");
     b.conversation("ollama");
@@ -242,9 +344,9 @@ fn opencode_without_a_light_model_isnt_asked() {
 esac
 "#,
     );
-    assert!(answer(Ask::OpenCode, "p".into(), Some("s1"), &b.places()).is_err());
+    assert!(answer(Ask::OpenCode, "p".into(), &b.thread("s1"), &b.places()).is_err());
     // A conversation it doesn't have: whose provider it is can't be told.
-    assert!(answer(Ask::OpenCode, "p".into(), Some("s2"), &b.places()).is_err());
+    assert!(answer(Ask::OpenCode, "p".into(), &b.thread("s2"), &b.places()).is_err());
     assert_eq!(b.ran("opencode").len(), 2);
 }
 
@@ -272,8 +374,9 @@ fn a_run_belongs_to_no_thread_and_keeps_the_login() {
     }
 }
 
-/// Real CLIs on this machine's own logins, each asked once:
-/// `SUGGEST_SESSION=<an OpenCode session> cargo test -- --ignored suggest_smoke --nocapture`.
+/// Real CLIs on this machine's own logins, each asked once. Needs a real
+/// conversation of Codex's and of OpenCode's:
+/// `SUGGEST_CODEX=<id> SUGGEST_OPENCODE=<id> cargo test -- --ignored suggest_smoke --nocapture`.
 #[test]
 #[ignore]
 fn suggest_smoke() {
@@ -282,13 +385,20 @@ fn suggest_smoke() {
         codex: codex_models::home(),
         opencode: opencode_log::database(),
     };
-    let session = std::env::var("SUGGEST_SESSION").ok();
     let prompt = "Suggest two short things a developer might say next to an agent that wrote: \
         \"Done, tests pass. Should I open a PR?\" Answer with JSON only: {\"prompts\": [\"...\"]}";
-    for ask in [Ask::Claude, Ask::Codex, Ask::OpenCode] {
+    for (ask, id) in [
+        (Ask::Claude, ""),
+        (Ask::Codex, "SUGGEST_CODEX"),
+        (Ask::OpenCode, "SUGGEST_OPENCODE"),
+    ] {
         let name = format!("{ask:?}");
+        let thread = Thread {
+            session: std::env::var_os(id).and_then(|v| v.into_string().ok()),
+            folder: Some(router::neutral_dir()),
+        };
         let started = std::time::Instant::now();
-        let out = answer(ask, prompt.into(), session.as_deref(), &places);
+        let out = answer(ask, prompt.into(), &thread, &places);
         println!("{name} in {:?}: {out:?}", started.elapsed());
         assert!(out.unwrap().contains("prompts"), "{name}");
     }

@@ -236,12 +236,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "moves")?,
         )),
         "save_note" => res(notes::save_note(arg(a, "name")?, arg(a, "text")?)),
-        "suggest_prompts" => {
-            res(
-                suggest::suggest_prompts(arg(a, "prompt")?, arg(a, "kind")?, arg(a, "session")?)
-                    .await,
-            )
-        }
+        "suggest_prompts" => res(suggest::suggest_prompts(
+            arg(a, "prompt")?,
+            arg(a, "kind")?,
+            arg(a, "session")?,
+            arg(a, "folder")?,
+        )
+        .await),
         "score_ideas" => res(router::score_ideas(arg(a, "prompt")?).await),
 
         // Git and pull requests on a thread's checkout.

@@ -22,9 +22,9 @@ test('suggestions are on for the agents with a safe way to ask, and off means of
 
 test("a thread's own agent is asked where the thread runs; a command of yours runs here", () => {
   const agent = { id: 'a9', kind: 'codex', session_id: 's9' };
-  assert.deepEqual(suggestAsk(agent, undefined), { agent: 'a9', kind: 'codex', session: 's9' });
-  assert.deepEqual(suggestAsk(agent, ' '), { agent: 'a9', kind: 'codex', session: 's9' });
-  assert.deepEqual(suggestAsk(agent, 'my-cli --ask'), {});
+  assert.deepEqual(suggestAsk(agent, '/r', undefined), { agent: 'a9', kind: 'codex', session: 's9', folder: '/r' });
+  assert.deepEqual(suggestAsk(agent, '/r', ' '), { agent: 'a9', kind: 'codex', session: 's9', folder: '/r' });
+  assert.deepEqual(suggestAsk(agent, '/r', 'my-cli --ask'), {});
 });
 
 test('only a reply new to you gets suggestions, not an old thread opened to read', () => {

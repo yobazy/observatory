@@ -291,11 +291,13 @@ search, ⌘K and the phone.
 - **Catch me up** asks the agent where things stand and what still needs an answer. Type `/` for commands and skills or `@` for files.
 - **Next-prompt suggestions** (on unless turned off in Settings) come from the thread's own agent,
   on a small model and the machine the thread runs on. Claude Code uses Haiku. Codex uses the newest
-  Luna its login lists. OpenCode uses its `small_model`, or else a light model from the provider the
-  thread is on. The question has no working tools and isn't saved as a conversation. No other agent
-  is asked instead, so there are no suggestions when the agent isn't installed, isn't signed in, or
-  is Cursor, Pi, Muse or Grok, nor for Codex set to a provider other than OpenAI. A **Suggestions
-  command** in Settings is used for every thread.
+  Luna its login lists. OpenCode uses its `small_model` when that's from the provider the thread is
+  on, or else a light model that provider has; a local model needs `small_model` set. The question
+  has no working tools and isn't saved as a conversation. No other agent or provider is asked
+  instead, so there are no suggestions when the agent isn't installed or signed in, when it's Cursor,
+  Pi, Muse or Grok, when Codex is on a provider other than OpenAI, or when the project's own Claude
+  Code or OpenCode settings name a provider. A **Suggestions command** in Settings is used for every
+  thread.
 - **Hover a message** to react, quote it with **Reply** or copy it. Reactions stay on this
   device. The question mark flags the thread for follow-up. **…** has **Save as note**
   (set a notes folder first), **Point at this** and a link to the thread.

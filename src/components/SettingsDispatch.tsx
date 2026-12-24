@@ -193,7 +193,7 @@ export function DispatchSettings() {
               What you might send next, in the reply box: Tab takes it. From the thread&apos;s own agent.{" "}
               <More>
                 Each is a small model call, only after a reply that finished while you watched, or that you haven&apos;t seen yet. Claude Code uses Haiku. Codex uses
-                its newest Luna. OpenCode uses its small_model, or a light model from the provider the thread is on. It runs where the
+                its newest Luna. OpenCode uses its small_model, or another light model, from the provider the thread is on. It runs where the
                 thread does, and no other agent is asked instead: Cursor, Pi, Muse and Grok threads get none.
               </More>
             </span>
@@ -219,7 +219,7 @@ export function DispatchSettings() {
                 id="set-suggest"
                 value={prefs.suggestCommand ?? ""}
                 placeholder="The thread's own agent"
-                suggestions={['claude -p --model haiku --no-session-persistence --tools ""', "codex exec --ephemeral --skip-git-repo-check"]}
+                suggestions={['claude -p --model haiku --no-session-persistence --tools ""', "codex exec --ephemeral --skip-git-repo-check --sandbox read-only"]}
                 onCommit={(v) => void savePrefs({ ...prefs, suggestCommand: v || undefined })}
               />
             </Setting>

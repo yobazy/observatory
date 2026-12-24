@@ -19,7 +19,26 @@ pub(crate) fn sessions_root() -> Option<PathBuf> {
 /// The rollout whose name ends in `session`, newest day first: a thread is
 /// usually recent, and the folders are dated.
 pub(crate) fn find_log(session: &str) -> Option<PathBuf> {
-    find_in(&sessions_root()?, &format!("-{session}.jsonl"), 3)
+    log_in(&sessions_root()?, session)
+}
+
+/// `session`'s rollout among those in `root`.
+pub(crate) fn log_in(root: &Path, session: &str) -> Option<PathBuf> {
+    find_in(root, &format!("-{session}.jsonl"), 3)
+}
+
+/// The provider a rollout says its conversation is on ("openai").
+pub(crate) fn provider(log: &Path) -> Option<String> {
+    let mut first = String::new();
+    std::io::BufRead::read_line(
+        &mut std::io::BufReader::new(std::fs::File::open(log).ok()?),
+        &mut first,
+    )
+    .ok()?;
+    let meta: Value = serde_json::from_str(&first).ok()?;
+    meta["payload"]["model_provider"]
+        .as_str()
+        .map(str::to_string)
 }
 
 fn find_in(dir: &Path, suffix: &str, depth: u8) -> Option<PathBuf> {
