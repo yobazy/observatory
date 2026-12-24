@@ -1,6 +1,7 @@
 import { useKept } from "./useKept";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
+import { clearNotice } from "../nebula/notices";
 import { enqueue } from "../nebula/queue";
 import { askingNow, recheck, useWaiting, type Waiting } from "../nebula/decisions";
 import { suggested, type Card } from "../nebula/replycard";
@@ -17,6 +18,8 @@ import type { KeyHandler, Keys } from "./InboxHead";
 import { InboxRail, keyOf } from "./InboxRail";
 import { answered, Moving } from "./InboxMoving";
 import { editable, typingIn, useTyping } from "./useTyping";
+import { SendAllDialog } from "./SendAllDialog";
+import { saidLines, takeBack } from "../nebula/bulkAnswers";
 export { ForkGlyph } from "./InboxKeys";
 
 /** Cards put off with Later, until their thread moves on; kept while the
@@ -129,8 +132,11 @@ export function InboxView() {
     // Not one with a pick made, or words written, for a version of its card that's gone.
     if (w.prompt || staleIn(w.card, w.n, answerOf(w)).length || draftStale(w.card, w.n, answerOf(w)) || !outgoing(w.earlier, answerOf(w))) return [];
     // As its card shows it, what's picked for you too.
-    const a = w.card ? { ...answerOf(w), picks: withPreselect(answerOf(w).picks, suggested(w.card), state.prefs.preselectRecommended === true) } : answerOf(w);
-    return [{ w, a, text: outgoing(w.earlier, a), left: unanswered(w.card, w.earlier, a).length > 0 }];
+    // Each of those is for the version of its question that's up now.
+    const picks = withPreselect(answerOf(w).picks, w.card ? suggested(w.card) : {}, state.prefs.preselectRecommended === true);
+    const filled = Object.fromEntries(Object.entries(picks).filter(([n]) => !(n in answerOf(w).picks)));
+    const a = w.card ? { ...withPicks(answerOf(w), w.card, w.n, filled), picks } : answerOf(w);
+    return [{ w, a, text: outgoing(w.earlier, a), left: unanswered(w.card, w.earlier, a).length > 0, lines: saidLines(w.card, w.earlier, a) }];
   });
   // Nor one with a decision still unanswered: that goes only from its card.
   const ready = started.filter((r) => !r.left);
@@ -139,13 +145,17 @@ export function InboxView() {
   const recommendable = list.filter(
     (w) => !w.prompt && w.card && keyOf(w) !== heldKey && !leaving.some((l) => keyOf(l.w) === keyOf(w)) && Object.keys(recommendedFor(w.card, answerOf(w))).length,
   );
+  const pickedNote = useRef<string | null>(null);
   const pickRecommended = () => {
-    for (const w of recommendable)
-      setAnswer(w.agent.id, (a) => {
-        const rec = recommendedFor(w.card!, a);
-        return Object.keys(rec).length ? withPicks(a, w.card!, w.n, rec) : a;
-      });
-    flash(recommendable.length === 1 ? "Picked what 1 thread recommends" : `Picked what ${recommendable.length} threads recommend`);
+    const made: Record<string, Answer> = {};
+    for (const w of recommendable) made[w.agent.id] = withPicks(answerOf(w), w.card!, w.n, recommendedFor(w.card!, answerOf(w)));
+    const before = answers;
+    setAnswers((s) => ({ ...s, ...made }));
+    pickedNote.current = recommendable.length === 1 ? "Picked what 1 thread recommends" : `Picked what ${recommendable.length} threads recommend`;
+    flash(pickedNote.current, 8000, {
+      label: "Undo",
+      run: () => setAnswers((s) => takeBack(s, made, before)),
+    });
   };
   const [sendingAll, setSendingAll] = useState(false);
   // An answer goes only to the version of each decision you picked on: the
@@ -163,14 +173,25 @@ export function InboxView() {
     if (keyOf(w) === focus) hold.current = keyOf(w);
     recheck([w.agent.id]);
   };
-  const sendAll = async () => {
+  // Send all lists what's about to go first, but for the one card on screen.
+  // By card, with the words listed: only those go.
+  const [listed, setListed] = useState<typeof ready | null>(null);
+  const still = (r: (typeof ready)[number]) => ready.some((x) => keyOf(x.w) === keyOf(r.w) && x.text === r.text && JSON.stringify(x.lines) === JSON.stringify(r.lines));
+  const askSendAll = () => {
+    if (sendingAll || listed) return;
+    if (ready.length > 1 || (ready.length === 1 && keyOf(ready[0].w) !== focus)) setListed(ready);
+    else void sendAll(ready);
+  };
+  const sendAll = async (those: typeof ready) => {
     if (sendingAll) return;
-    const go = ready.filter(({ w }) => claim(keyOf(w)));
+    const go = those.filter(({ w }) => claim(keyOf(w)));
     if (!go.length) {
       if (started.length) flash(started.length === 1 ? `${started[0].w.agent.name} still has a decision unanswered` : `${started.length} cards still have a decision unanswered`);
       else if (oldWords.length) flash(`What you wrote for ${oldWords[0].agent.name} was for an earlier question. Send it from its card.`, 6000);
       return;
     }
+    // Its Undo is done with, and would keep what was sent from showing.
+    if (state.noticeAction && state.notice === pickedNote.current) clearNotice();
     setSendingAll(true);
     const got = await Promise.all(
       go.map(({ w, a, text }) =>
@@ -232,7 +253,7 @@ export function InboxView() {
         const to = e.key === "j" || e.key === "ArrowDown" ? step.next : step.prev;
         if (to) moveTo(to);
       } else if (e.key === "Enter" && e.shiftKey) {
-        void sendAll();
+        askSendAll();
       } else if (e.key === "R" && e.shiftKey) {
         if (recommendable.length) pickRecommended();
       } else if (e.repeat || (/^([1-9a-z]|Enter)$/i.test(e.key) && opened.takes())) {
@@ -301,7 +322,7 @@ export function InboxView() {
             onPickRecommended={pickRecommended}
             ready={ready.length}
             sendingAll={sendingAll}
-            onSendAll={() => void sendAll()}
+            onSendAll={askSendAll}
           />
         )}
         <div className="inbox-pane" ref={pane}>
@@ -336,7 +357,7 @@ export function InboxView() {
                 onMovedOn={() => movedOn(w)}
                 claim={() => claim(k)}
                 release={() => release(k)}
-                onSendAll={() => void sendAll()}
+                onSendAll={askSendAll}
                 onSent={(animate) => {
                   const idx = all.findIndex((x) => keyOf(x) === k);
                   if (animate) setLeaving((ls) => [...ls, { w, at: idx }]);
@@ -357,6 +378,22 @@ export function InboxView() {
           {found !== null && !live.length && <InboxEmpty />}
         </div>
       </div>
+      {listed && (
+        <SendAllDialog
+          rows={listed.map((r) => ({
+            key: keyOf(r.w),
+            name: r.w.agent.name,
+            project: state.projects[state.worktrees[r.w.agent.worktree_id]?.project_id ?? ""]?.name ?? "",
+            lines: r.lines,
+            gone: !still(r),
+          }))}
+          onClose={() => setListed(null)}
+          onSend={(keys) => {
+            setListed(null);
+            void sendAll(listed.filter((r) => still(r) && keys.includes(keyOf(r.w))));
+          }}
+        />
+      )}
     </section>
   );
 }

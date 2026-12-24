@@ -79,8 +79,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   permission prompt's choices show as buttons above the terminal, so you can answer without
   reaching for the keyboard. **Decisions** (`⌥⌘J`) lists every open question in one place:
   a queue on the left, one card at a time on the right. Your picks stay as you move between
-  cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, and **Send**
-  (`⇧↵`) answers them all at once. `↵` on a card you haven't started picks its defaults (after a
+  cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, with an Undo, and
+  **Send** (`⇧↵`) answers them all at once, after listing what each thread is about to be told; untick
+  one to leave it. `↵` on a card you haven't started picks its defaults (after a
   decision's number, just that one's).
 - **Resolved** keeps answers sent from Decisions or the thread itself. Step between cards with
   the arrows by the count. Groups fold up and long lists show the first five with a way to see all.
@@ -564,7 +565,7 @@ search, ⌘K and the phone.
   Unsorted, with a priority and a deadline if you want. `⇧⌘I` shows them all as a wall of cards in
   their projects' colors, under a big box to write in. Stuck? Questions under the box, about your
   projects and open ideas, give you somewhere to start; pick one and your answer goes under its
-  project.
+  project. Press **overdue** or **due soon** by the title to see only those.
 - **Matrix** (`⇧⌘R`): what to do next, across projects. Score an idea by Reach (who it helps, set
   once per project), Impact, Confidence and Effort (your own time, not the agent's), and it lands
   on a value-against-effort chart split into Quick wins, Big bets, Fill-ins and Time sinks, beside
