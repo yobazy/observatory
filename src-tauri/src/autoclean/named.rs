@@ -217,7 +217,7 @@ fn goes_to(before: &str) -> bool {
     ["cd", "pushd", "-C", "cwd", "workdir"]
         .iter()
         .filter_map(|w| before.strip_suffix(w))
-        .any(|b| ends_apart(b))
+        .any(ends_apart)
 }
 
 /// Whether a word could start here: a log written as JSON has a new line as
