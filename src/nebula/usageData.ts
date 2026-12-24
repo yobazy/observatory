@@ -20,6 +20,8 @@ export interface UsageBucket extends Tokens {
   cwd: string;
   model: string;
   responses: number;
+  /** Another machine's, by name; this one's have none. */
+  machine?: string;
 }
 
 export interface UsageReport {
@@ -37,6 +39,33 @@ export interface UsageSource {
   files: number;
   status: "available" | "empty" | "error" | "unsupported";
   detail?: string | null;
+}
+
+const RANK: UsageSource["status"][] = ["available", "error", "empty", "unsupported"];
+
+/** Several machines' reports as one (null: this machine's), each bucket
+ *  saying whose it is. An agent is as readable as where it reads best. */
+export function mergeReports(all: readonly { machine: string | null; report: UsageReport }[]): UsageReport {
+  if (all.length === 1 && all[0].machine === null) return all[0].report;
+  const sources = new Map<AgentKind, UsageSource>();
+  for (const { machine, report } of all)
+    for (const s of report.sources) {
+      const its = machine ? { ...s, roots: s.roots.map((r) => `${machine}: ${r}`), detail: s.detail && `${machine}: ${s.detail}` } : s;
+      const was = sources.get(s.source);
+      sources.set(s.source, !was ? its : {
+        source: s.source,
+        files: was.files + s.files,
+        roots: [...was.roots, ...its.roots],
+        status: RANK.find((r) => r === was.status || r === s.status)!,
+        detail: [was.detail, its.detail].filter(Boolean).join("\n") || null,
+      });
+    }
+  return {
+    sources: [...sources.values()],
+    files: all.reduce((n, a) => n + a.report.files, 0),
+    buckets: all.flatMap(({ machine, report }) => (machine ? report.buckets.map((b) => ({ ...b, machine })) : report.buckets)),
+    rateLimits: all.find((a) => a.machine === null)?.report.rateLimits,
+  };
 }
 
 export const sessionKey = (source: AgentKind, session: string) => `${source}:${session}`;
@@ -166,6 +195,10 @@ export interface UsageSummary {
   block: Block | null;
   today: Tally;
   range: Tally;
+  /** Yesterday up to this hour, and the range's own length just before it,
+   *  up to the same hour: what today and the range are fairly set against. */
+  yesterday: Tally;
+  before: Tally;
   projects: ProjectRow[];
   tasks: TaskRow[];
   /** One entry per day, oldest first, ending today (local time). */
@@ -184,16 +217,19 @@ function locator(s: State) {
   const repos = Object.values(s.projects).sort((a, b) => b.repo_path.length - a.repo_path.length);
   const agents = new Map<string, Agent>();
   for (const a of Object.values(s.agents)) if (a.session_id) agents.set(sessionKey(a.kind, a.session_id), a);
+  // Two machines can have the same path: a log's is its own machine's.
+  const on = (id: string, machine: string | undefined) => (s.machineOf?.[id] ?? undefined) === machine;
   const cache = new Map<string, Worktree | null>();
-  const worktreeAt = (cwd: string) => {
-    if (!cache.has(cwd)) cache.set(cwd, trees.find((w) => within(cwd, w.path)) ?? null);
-    return cache.get(cwd)!;
+  const worktreeAt = (cwd: string, machine: string | undefined) => {
+    const key = `${machine ?? ""}\n${cwd}`;
+    if (!cache.has(key)) cache.set(key, trees.find((w) => within(cwd, w.path) && on(w.id, machine)) ?? null);
+    return cache.get(key)!;
   };
-  const place = (cwd: string, session: string): { wt: Worktree | null; project: Project | null } => {
+  const place = (cwd: string, session: string, machine?: string): { wt: Worktree | null; project: Project | null } => {
     const agent = agents.get(session);
-    const wt = worktreeAt(cwd) ?? (agent ? (s.worktrees[agent.worktree_id] ?? null) : null);
+    const wt = worktreeAt(cwd, machine) ?? (agent ? (s.worktrees[agent.worktree_id] ?? null) : null);
     if (wt) return { wt, project: s.projects[wt.project_id] ?? null };
-    return { wt: null, project: repos.find((p) => within(cwd, p.repo_path)) ?? null };
+    return { wt: null, project: repos.find((p) => within(cwd, p.repo_path) && on(p.id, machine)) ?? null };
   };
   return { place, agents };
 }
@@ -230,7 +266,14 @@ function daysBefore(t: number, n: number): number {
 export function summarize(
   report: UsageReport,
   s: State,
-  opts: { days: number; project?: string | null; source?: AgentKind | null; now?: number },
+  opts: {
+    days: number;
+    project?: string | null;
+    source?: AgentKind | null;
+    now?: number;
+    /** The project one is listed under (store.ts `listedProject`): another machine's clone counts with this one's. */
+    listed?: (projectId: string) => string;
+  },
 ): UsageSummary {
   const now = opts.now ?? Date.now() / 1000;
   const since = daysBefore(now, opts.days - 1);
@@ -241,6 +284,11 @@ export function summarize(
   const tasks = new Map<string, TaskRow>();
   const range = zero();
   const todayT = zero();
+  const yesterday = zero();
+  const before = zero();
+  const hourNow = Math.floor(now / 3600) * 3600;
+  /** The `n` days before the last `n`, up to this hour. */
+  const back = (b: UsageBucket, n: number) => b.hour >= daysBefore(now, 2 * n - 1) && b.hour < daysBefore(now, n) + (hourNow - today);
   // The range's own days; a week for today, which alone is no chart.
   const dailyDays = opts.days > 1 ? opts.days : 7;
   const dailyFrom = daysBefore(now, dailyDays - 1);
@@ -250,8 +298,9 @@ export function summarize(
   for (const b of buckets) {
     const cost = costOf(b, b.model);
     const day = startOfDay(b.hour);
-    const { wt, project } = place(b.cwd, sessionKey(b.source, b.session));
-    const pKey = project ? project.id : `cwd:${b.cwd}`;
+    const { wt, project: own } = place(b.cwd, sessionKey(b.source, b.session), b.machine);
+    const project = own && ((opts.listed && s.projects[opts.listed(own.id)]) || own);
+    const pKey = project ? project.id : `cwd:${b.machine ? `${b.machine}:` : ""}${b.cwd}`;
     const left = !!opts.project && pKey !== opts.project;
     if (day >= dailyFrom && !left) {
       const d = daily.get(day) ?? { cost: 0, tokens: 0, unpricedTokens: 0 };
@@ -260,6 +309,8 @@ export function summarize(
       d.tokens += totalTokens(b);
       daily.set(day, d);
     }
+    if (!left && back(b, 1)) addTo(yesterday, b, cost);
+    if (!left && back(b, opts.days)) addTo(before, b, cost);
     if (b.hour + 3600 <= since) continue;
 
     // The project list always shows every project, so a filter picked from
@@ -285,7 +336,7 @@ export function summarize(
         key,
         source: b.source,
         label: agent?.name ?? `Session ${b.session.slice(0, 8)}`,
-        where: `${project?.name ?? basename(b.cwd)}${branch}`,
+        where: `${project?.name ?? basename(b.cwd)}${branch}${b.machine ? ` · ${b.machine}` : ""}`,
         agent,
         models: [],
       };
@@ -306,6 +357,8 @@ export function summarize(
     block: currentBlock(buckets, now),
     today: todayT,
     range,
+    yesterday,
+    before,
     projects: [...projects.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens),
     tasks: [...tasks.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens),
     daily: Array.from({ length: dailyDays }, (_, i) => {
