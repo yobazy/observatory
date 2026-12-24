@@ -18,7 +18,7 @@ import { questionKey, type Row } from "../../nebula/home/queue";
 import { changesText } from "../../nebula/home/reply";
 import { openArtifact } from "../../nebula/home/openArtifact";
 import { noteReviewed } from "../../nebula/home/resume";
-import { checkAgain, dropOutgoing, outgoing, sendAnswer, shownNow } from "../../nebula/home/send";
+import { checkAgain, dropOutgoing, outgoing, notThere, sendAnswer, shownNow, wasFor } from "../../nebula/home/send";
 import { goalOf, plain, whatChanged } from "../../nebula/home/words";
 import { toHtml } from "../reader";
 import { useShown } from "../ReaderAttach";
@@ -70,8 +70,9 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
   const all = fresh(kept);
   const seen = looked.use()[id];
   const last = outgoing.use()[id];
-  // One that surely didn't go says so only on the question it was for.
-  const out = last && last.key !== key && (last.phase === "failed" || last.phase === "elsewhere") ? undefined : last;
+  // What became of it is said only on the question it was for, and "changed"
+  // until you've seen the new one.
+  const out = last && (underWay(last.phase) || wasFor(last, key, w.n) || (last.phase === "changed" && seen?.of === last.shown.of)) ? last : undefined;
   const busy = !!out && underWay(out.phase);
 
   // Every option's pictures, and which of them are there.
@@ -336,7 +337,21 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
       )}
       {out?.phase === "unknown" && (
         <p className="hub-note is-bad" role="alert">
-          Couldn&apos;t confirm it arrived. {out.why}. Check before sending it again, so it doesn&apos;t go twice.
+          Couldn&apos;t confirm it arrived. {out.why}. Your answer is kept here.{" "}
+          {out.checked ? (
+            <>
+              <button className="link-btn" onClick={viewThread}>
+                Look in the thread
+              </button>
+              , at its prompt too. If it isn&apos;t there,{" "}
+              <button className="link-btn" onClick={() => notThere(id)}>
+                answer again
+              </button>
+              .
+            </>
+          ) : (
+            "Check before it goes again, so it doesn't go twice."
+          )}
         </p>
       )}
       <div className="hub-actions">

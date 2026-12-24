@@ -14,6 +14,12 @@ export function DecidePrompt({ row, name, place, onLater, onDone }: { row: Pick<
   const { agent, said, asked } = row.w;
   // Answered in its terminal: no review of its own to time.
   useEffect(() => counts.show(null, null), [agent.id]);
+  const went = () => {
+    answered(row.w);
+    const { run } = getDesk();
+    setDesk({ run: { ...run, sent: run.sent + 1 } });
+    onDone();
+  };
   return (
     <article className="hub-card">
       <div className="hub-top">
@@ -28,12 +34,8 @@ export function DecidePrompt({ row, name, place, onLater, onDone }: { row: Pick<
         agent={agent}
         onOpen={() => openThread(agent.id)}
         every={3000}
-        onPicked={() => {
-          answered(row.w);
-          const { run } = getDesk();
-          setDesk({ run: { ...run, sent: run.sent + 1 } });
-          onDone();
-        }}
+        onPicked={went}
+        onReplied={went}
       />
       <div className="hub-actions">
         <LaterButton onLater={onLater} />

@@ -10,7 +10,8 @@ import { askKey } from "../nebula/question";
 import type { Agent } from "../nebula/types";
 
 const POLL_MS = 1_500;
-/** What's typed to each thread and not sent, kept while you look elsewhere. */
+/** What's typed at each prompt and not sent, kept while you look elsewhere:
+ *  by thread and when it stopped, so it never waits on a later prompt. */
 const unsent = new Map<string, string>();
 
 /** Answer a waiting agent without opening its terminal: its numbered
@@ -20,6 +21,7 @@ export function QuickAnswer({
   agent,
   onOpen,
   onPicked,
+  onReplied,
   onAsk,
   every = POLL_MS,
   compact = false,
@@ -28,6 +30,8 @@ export function QuickAnswer({
   onOpen: () => void;
   /** A choice went to its terminal. */
   onPicked?: () => void;
+  /** What you typed went to its terminal. */
+  onReplied?: () => void;
   /** Its screen has been read and asks something else than before: what, or
    *  "" with no choices to pick. */
   onAsk?: (ask: string) => void;
@@ -40,9 +44,10 @@ export function QuickAnswer({
   // undefined while the first read is out; null when there's no live
   // terminal to read.
   const [screen, setScreen] = useState<string[] | null | undefined>(undefined);
-  const [reply, setReplyNow] = useState(() => unsent.get(agent.id) ?? "");
+  const at = `${agent.id}:${agent.status_changed_at}`;
+  const [reply, setReplyNow] = useState(() => unsent.get(at) ?? "");
   const setReply = (text: string) => {
-    unsent.set(agent.id, text);
+    unsent.set(at, text);
     setReplyNow(text);
   };
   const [busy, setBusy] = useState(false);
@@ -104,9 +109,10 @@ export function QuickAnswer({
         throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
       }
       await deliverPrompt(agent, text);
+      onReplied?.();
       flash(`Replied to ${agent.name}`);
     } catch (e) {
-      const next = unsent.get(agent.id);
+      const next = unsent.get(at);
       setReply(next ? `${text} ${next}` : text);
       flash(e instanceof Error ? e.message : String(e));
     } finally {

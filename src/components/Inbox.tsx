@@ -124,9 +124,7 @@ export function InboxView() {
   const claim = (k: string) => {
     const agent = k.slice(0, k.lastIndexOf(":"));
     // Home may be sending this thread's answer too, or not know yet if it did.
-    const held = homeHolds(agent);
-    if (held) flash(held);
-    if (held || inFlight.current.has(k) || !claimSend(agent)) return false;
+    if (homeHolds(agent, Number(k.slice(agent.length + 1))) || inFlight.current.has(k) || !claimSend(agent)) return false;
     inFlight.current.add(k);
     return true;
   };
@@ -238,7 +236,7 @@ export function InboxView() {
     const went = moved ? `. ${moved === 1 ? "1 thread" : `${moved} threads`} had moved on, so ${moved === 1 ? "its answer" : "their answers"} didn't go` : "";
     flash(
       !ok.length && !held && !moved
-        ? `Couldn't send ${failed === 1 ? "the answer" : `any of the ${failed} answers`}; ${left}`
+        ? `Couldn't send ${failed === 1 ? "the answer" : `any of the ${failed} answers`}; ${left}${waits}`
         : `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}${changed}${went}${waits}${failed ? `. ${failed} couldn't go; ${left}` : ""}`,
       failed || held || moved || kept ? 6000 : undefined,
     );

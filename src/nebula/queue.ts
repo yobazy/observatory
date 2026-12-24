@@ -305,7 +305,7 @@ async function enqueueAs(
       if (opts.onlyNow) throw new NotNow("The thread is stopped at its usage limit");
     }
   }
-  if (opts.onlyNow) throw new NotNow(first.length ? "Another message is already waiting to go to the thread" : "The thread can't take a message this moment");
+  if (opts.onlyNow) throw new NotNow(first.length ? "Another message is already waiting to go to the thread" : "The thread may still be taking the last message. Try again in a minute");
   const item: Queued = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, at: Date.now() };
   if (opts.afterAgents) item.afterAgents = true;
   if (opts.room) item.room = true;

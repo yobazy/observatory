@@ -38,8 +38,10 @@ export interface Handoff {
   at: number;
   typedAt?: number;
   why?: string;
-  /** Its thread's log had the text when it was typed: this many times. */
-  before?: number;
+  /** Its thread's log just before it was typed: which, and its last entry. */
+  before?: { session: string | null; n: number };
+  /** It's been looked for since, and still isn't confirmed. */
+  checked?: boolean;
 }
 
 /** The thread's last look: what it asks now. */
@@ -47,8 +49,11 @@ export type Asks = { state: "unreadable" } | { state: "nothing" } | { state: "as
 
 /** Where to look for the message once it's typed. */
 export interface Trace {
-  /** How many of your messages in its log are this text; null when it can't be read. */
+  /** The newest of your messages in its log that is this text, by number: -1
+   *  for none, null when the log can't be read. */
   logged: number | null;
+  /** Which log that is, and its last entry. */
+  end: { session: string | null; n: number };
   /** Its text sits unsent at the thread's prompt; null when its screen can't be read. */
   atPrompt: boolean | null;
   /** Its status and when that changed; null when the thread is gone. */
@@ -75,15 +80,12 @@ export interface Ports {
 /** How long a thread gets to show the message before it's called unconfirmed. */
 export const CONFIRM_MS = 12_000;
 const LOOK_MS = 700;
-/** Not there has to hold this long before it's called not sent: the thread
- *  may be waking, or its log a moment behind. */
-export const GONE_MS = 8_000;
-
 /** Phases where something is under way. */
 export const underWay = (p: Phase) => p === "checking" || p === "sending" || p === "confirming";
 
-/** Its log holds the message: the one proof that lasts. */
-const inLog = (h: Handoff, t: Trace) => t.logged !== null && t.logged > (h.before ?? 0);
+/** Its log has gained the message since it was typed: the one proof that
+ *  lasts. Another log than before may be a copy, so that one proves nothing. */
+const inLog = (h: Handoff, t: Trace) => t.logged !== null && !!h.before && t.end.session === h.before.session && t.logged > h.before.n;
 /** Its turn began right after typing. For a log that can't be read, and only
  *  in the moments after: a turn can be about anything. */
 const began = (h: Handoff, t: Trace) =>
@@ -109,18 +111,19 @@ export async function handOff(h: Handoff, io: Ports): Promise<Handoff> {
     // The reads took a moment, and the thread may have gone on or away in it.
     const cantNow = io.cant(h.agent);
     if (cantNow) return to("failed", { why: cantNow });
+    if (seen.logged === null) return to("failed", { why: "The thread couldn't be read, so there'd be no telling if it arrived" });
     // Tried before: that one may have made it since, or still sit there.
     if (h.typedAt !== undefined) {
       if (inLog(h, seen)) return to("sent");
       if (seen.atPrompt) return to("unknown", { why: AT_PROMPT });
     }
-    to("sending", { typedAt: io.now(), before: seen.logged ?? 0 });
+    to("sending", { typedAt: io.now(), before: seen.end });
     try {
       await io.send(h.agent, h.text);
     } catch (e) {
       if (e instanceof NotNow) return to("failed", { why: e.message });
-      // It can fail after the words were typed, so look before saying they weren't.
-      const next = await judged(h, io, e instanceof Error ? e.message : String(e));
+      // It can fail after the words were typed, so there's no telling.
+      const next = judged(h, await io.look(h.agent, h.text).catch(() => NO_TRACE), e instanceof Error ? e.message : String(e));
       return to(next.phase, { why: next.why });
     }
     to("confirming");
@@ -129,7 +132,7 @@ export async function handOff(h: Handoff, io: Ports): Promise<Handoff> {
       const t = await io.look(h.agent, h.text).catch(() => NO_TRACE);
       // A log that can be read has the last word.
       if (inLog(h, t) || began(h, t)) return to("sent");
-      if (io.now() >= end) return to("unknown", { why: t.atPrompt ? AT_PROMPT : "The thread hasn't shown it yet" });
+      if (io.now() >= end) return to("unknown", { why: judged(h, t).why });
       await io.wait(LOOK_MS);
     }
   } finally {
@@ -137,7 +140,7 @@ export async function handOff(h: Handoff, io: Ports): Promise<Handoff> {
   }
 }
 
-const NO_TRACE: Trace = { logged: null, atPrompt: null, status: null };
+export const NO_TRACE: Trace = { logged: null, end: { session: null, n: -1 }, atPrompt: null, status: null };
 export const AT_PROMPT = "It's typed at the thread's prompt, and not sent";
 
 /** A picture's file was written again since `a`. */
@@ -145,24 +148,18 @@ export const redrawn = (a: Shown, b: Shown) => Object.entries(b.pics).some(([p, 
 
 export const sameQuestion = (a: Shown, b: Shown) => a.of === b.of && a.n === b.n && !redrawn(a, b);
 
-/** What its thread says about a message that may or may not have gone:
- *  "failed" only when its log can be read and two looks, a while apart, find
- *  it neither there nor at a prompt that can be read too. */
-async function judged(h: Handoff, io: Pick<Ports, "look" | "wait">, why?: string): Promise<{ phase: Phase; why?: string }> {
-  for (let again = false; ; again = true) {
-    const t = await io.look(h.agent, h.text).catch(() => NO_TRACE);
-    if (inLog(h, t)) return { phase: "sent" };
-    if (t.atPrompt) return { phase: "unknown", why: AT_PROMPT };
-    if (t.logged === null || t.atPrompt === null) return { phase: "unknown", why: "The thread can't be read, so there's no telling yet" };
-    if (again) return { phase: "failed", why: why ?? "It never reached the thread" };
-    await io.wait(GONE_MS);
-  }
+/** What its thread says about a message that was typed: it has it, or there's
+ *  no telling. Never "not sent": a log can lag, a CLI can hold a message, and
+ *  not every prompt can be read, so whether it goes again is yours to say. */
+function judged(h: Handoff, t: Trace, why?: string): { phase: "sent" | "unknown"; why?: string } {
+  if (inLog(h, t)) return { phase: "sent" };
+  if (t.atPrompt) return { phase: "unknown", why: AT_PROMPT };
+  return { phase: "unknown", why: why ?? (t.logged === null ? "The thread can't be read right now" : "It isn't in the thread's log yet") };
 }
 
 /** Look again for one that's unconfirmed. Never sends. */
-export async function lookAgain(h: Handoff, io: Pick<Ports, "look" | "put" | "wait">): Promise<Handoff> {
-  const next = await judged(h, io);
-  const got = { ...h, phase: next.phase, why: next.why };
+export async function lookAgain(h: Handoff, io: Pick<Ports, "look" | "put">): Promise<Handoff> {
+  const got: Handoff = { ...h, ...judged(h, await io.look(h.agent, h.text).catch(() => NO_TRACE)), checked: true };
   io.put(got);
   return got;
 }
@@ -181,22 +178,28 @@ export const squashed = (s: string) => s.replace(/\s+/g, "");
 /** A look at a thread, from what could be read of it: its log and its prompt
  *  are each told on their own, as an answer like "1 B" may be in the log
  *  from before and sit unsent at the prompt too. */
-export const traceOf = (text: string, entries: readonly { kind: string; text: string }[] | null, rows: readonly string[] | null, status: Trace["status"]): Trace => ({
-  logged: entries && timesSaid(entries, text),
+export const traceOf = (text: string, log: { session: string | null; entries: readonly Said[] } | null, rows: readonly string[] | null, status: Trace["status"]): Trace => ({
+  logged: log && lastSaid(log.entries, text),
+  end: { session: log?.session ?? null, n: log?.entries[log.entries.length - 1]?.n ?? -1 },
   atPrompt: rows && promptHolds(rows, text),
   status,
 });
+interface Said {
+  n: number;
+  kind: string;
+  text: string;
+}
 
 /** Past this a log may clip your message (transcript.rs keeps 8,000). */
 const LOGS_KEEP = 7_000;
 
-/** How many of your messages in `entries` say `text`, as words of their own:
- *  "1 B" isn't in "v1 Beta". */
-export function timesSaid(entries: readonly { kind: string; text: string }[], text: string): number {
+/** The newest of your messages in `entries` that says `text`, as words of
+ *  their own ("1 B" isn't in "v1 Beta"), by number; -1 for none. */
+export function lastSaid(entries: readonly Said[], text: string): number {
   const long = text.length > LOGS_KEEP;
   const words = text.trim().slice(0, LOGS_KEEP).split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const said = new RegExp(`(?<![\\p{L}\\p{N}])${words.join("\\s*")}${long ? "" : "(?![\\p{L}\\p{N}])"}`, "u");
-  return entries.filter((e) => e.kind === "you" && said.test(e.text)).length;
+  return entries.filter((e) => e.kind === "you" && said.test(e.text)).pop()?.n ?? -1;
 }
 
 /** Shorter than any CLI folds. */
@@ -205,7 +208,7 @@ const FOLDS_FROM = 200;
 /** Whether `rows`, a thread's prompt line, hold the start of `text`, or the
  *  "[Pasted text …]" a CLI shows for a long one or one of several lines. */
 export function promptHolds(rows: readonly string[], text: string): boolean {
-  if ((text.includes("\n") || text.length > FOLDS_FROM) && /\[Pasted (text|content)/i.test(rows.join(" "))) return true;
+  if ((text.includes("\n") || text.length > FOLDS_FROM) && /\[Pasted\b/i.test(rows.join(" "))) return true;
   const start = squashed(text).slice(0, 24);
   return start.length > 0 && squashed(rows.join("").replace(/[│❯>|]/g, "")).includes(start.replace(/[│❯>|]/g, ""));
 }

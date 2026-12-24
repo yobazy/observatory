@@ -7,13 +7,13 @@ import { describe } from "../preview";
 import { recordRow } from "../resolvedStore";
 import { claimSend, releaseSend } from "../sendClaims";
 import { readScreen } from "../screen";
-import { getState, subscribe } from "../store";
+import { flash, getState, setState, subscribe } from "../store";
 import { promptRows } from "../termDraft";
 import type { Answer } from "../inboxAnswers";
 import { answerOf, forgetAnswer } from "../../components/useAnswers";
 import { counts } from "./counts";
-import { forgetLook, getDesk, setDesk } from "./desk";
-import { afterRestart, handOff, lookAgain, traceOf, underWay, type Handoff, type Ports } from "./handoff";
+import { chooseMode, forgetLook, getDesk, looked, setDesk } from "./desk";
+import { afterRestart, handOff, lookAgain, NO_TRACE, traceOf, underWay, type Handoff, type Ports } from "./handoff";
 import { Kept, record } from "./kept";
 import { contentOf } from "./queue";
 import { shownOf, type Shown } from "./words";
@@ -74,12 +74,12 @@ const ports: Ports = {
   },
   async look(id, text) {
     const agent = getState().agents[id];
-    if (!agent) return { logged: null, atPrompt: null, status: null };
+    if (!agent) return NO_TRACE;
     const log = await transcriptOf(agent);
     // Asleep, it has no prompt to hold anything.
     const rows = agent.alive ? await readScreen(agent).catch(() => null) : [];
     const a = getState().agents[id];
-    return traceOf(text, log?.entries ?? null, rows && promptRows(rows), a ? { status: a.status, at: a.status_changed_at } : null);
+    return traceOf(text, log && { session: agent.session_id ?? null, entries: log.entries }, rows && promptRows(rows), a ? { status: a.status, at: a.status_changed_at } : null);
   },
   claim: claimSend,
   release: releaseSend,
@@ -93,7 +93,7 @@ function put(h: Handoff) {
   if (!was || was.id !== h.id) return;
   const now: Outgoing = { ...was, ...h };
   if (h.phase === "sent" && was.phase !== "sent") arrived(now);
-  if (h.phase === "failed" && was.phase !== "failed") counts.note("home.send", { ok: false, step: was.phase === "checking" ? "check" : "deliver" });
+  if (h.phase === "failed") counts.note("home.send", { ok: false, step: was.phase === "checking" ? "check" : "deliver" });
   if (h.phase === "unknown" && was.phase !== "unknown") counts.note("home.send", { ok: false, step: "confirm" });
   if (h.phase === "changed" || h.phase === "elsewhere") recheck([h.agent]);
   outgoing.set((s) => {
@@ -107,7 +107,7 @@ function arrived(h: Outgoing) {
   recordRow({ id: h.agent, name: h.name, question: h.question, said: h.said, at: Date.now() });
   // Not words written since for something else.
   if (JSON.stringify(answerOf(h.agent)) === JSON.stringify(h.answer)) forgetAnswer(h.agent);
-  forgetLook(h.agent);
+  if (looked.get()[h.agent]?.of === h.shown.of) forgetLook(h.agent);
   counts.thread(h.key, inWindow(h.agent) ? Date.now() : (opened.get(h.agent) ?? 0));
   counts.sent(h.key);
   counts.note("home.send");
@@ -119,7 +119,7 @@ function arrived(h: Outgoing) {
 export async function sendAnswer(o: Omit<Outgoing, "id" | "phase" | "at">) {
   const was = outgoing.get()[o.agent];
   // One that may have arrived is looked for first, never sent over.
-  if (was && (underWay(was.phase) || was.phase === "unknown")) return;
+  if (was && (underWay(was.phase) || (was.phase === "unknown" && wasFor(was, o.key, o.shown.n)))) return;
   // The same words again: what was seen of the first try is looked at first.
   const tried = was?.key === o.key && was.text === o.text ? { typedAt: was.typedAt, before: was.before } : {};
   const h: Outgoing = { ...o, ...tried, id: `${o.agent}-${Date.now()}`, phase: "checking", at: Date.now() };
@@ -136,21 +136,33 @@ export async function checkAgain(agent: string) {
   if (h?.phase !== "unknown" || looking.has(h.id)) return;
   looking.add(h.id);
   try {
-    put({ ...h, why: "Looking for it in the thread" });
     await lookAgain(h, ports);
   } finally {
     looking.delete(h.id);
   }
 }
 
-/** Why Decisions can't send to `agent` yet: an answer from Home is on its way
- *  or may have arrived. Null when it can. */
-export function homeHolds(agent: string): string | null {
-  const phase = outgoing.get()[agent]?.phase;
-  if (phase && underWay(phase)) return "Your answer from Home is on its way to this thread";
-  if (phase !== "unknown") return null;
-  void checkAgain(agent);
-  return "Your answer from Home may have arrived. Checking the thread before it can go again";
+/** Whether `h` answered this very asking: once the thread has replied again,
+ *  what became of it no longer stands in the way. */
+export const wasFor = (h: Outgoing, key: string, n: number) => h.key === key && h.shown.n === n;
+
+/** You've looked in the thread and it isn't there: it can be answered again. */
+export function notThere(agent: string) {
+  const h = outgoing.get()[agent];
+  if (h?.phase === "unknown" && h.checked) outgoing.set((s) => ({ ...s, [agent]: { ...h, phase: "failed", why: "You looked, and it isn't in the thread" } }));
+}
+
+/** Whether Decisions must leave reply `n` of `agent` alone, and says so: an
+ *  answer to it from Home is on its way, or may have arrived. */
+export function homeHolds(agent: string, n: number): boolean {
+  const h = outgoing.get()[agent];
+  if (!h || (!underWay(h.phase) && (h.phase !== "unknown" || h.shown.n !== n))) return false;
+  if (underWay(h.phase)) flash("Your answer from Home is on its way to this thread");
+  else {
+    void checkAgain(agent);
+    flash("Your answer from Home may have arrived. Check it there before it goes again", 8000, { label: "Home", run: () => (chooseMode("decide"), setState({ view: "home" })) });
+  }
+  return true;
 }
 
 /** Its card is done with (the question changed, or it was put off). */

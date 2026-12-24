@@ -1,6 +1,6 @@
 // Home's usage counts (clock.ts) wired to the app: noted as any workflow
 // metric is, so Settings › Privacy turns them off with the rest.
-import { getState } from "../store";
+import { getState, subscribe } from "../store";
 import { metricsOn, track } from "../metricsDesktop";
 import { HubClock } from "./clock";
 
@@ -24,6 +24,9 @@ export const counts = new HubClock({
     }
   },
 });
+
+// Turned off, what was kept goes at once.
+subscribe(() => void counts.allowed());
 
 /** While Home is up: whether you're there, by the window and your hands. */
 export function watchPresence(): () => void {

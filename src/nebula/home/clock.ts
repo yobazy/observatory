@@ -138,7 +138,7 @@ export class HubClock {
   private of = (key: string) => (this.allowed() ? this.all[scrambled(key)] : undefined);
 
   /** Turned off, what was kept goes too: half a question's time is no count. */
-  private allowed(): boolean {
+  allowed(): boolean {
     if (this.io.on()) return true;
     if (this.at || Object.keys(this.all).length) {
       this.all = {};
