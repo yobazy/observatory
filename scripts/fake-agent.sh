@@ -201,6 +201,35 @@ reply() { # $1 = a prompt, typed or given at start
       printf '\e[15A\e[J%s\n←  ☒ Bus  ☒ Food  ✔ Submit  →\n\nReview your answers\n\n ● Do you want the shuttle from the hotel?\n   → Yes\n\nReady to submit your answers?\n\n❯ 1. Submit answers\n  2. Cancel\n' "$rule"
       read -rsn1 _
       printf '\e[12A\e[J  ⎿  answered\n'; sleep 2; echo "done."; hook Stop ;;
+    # The same as Claude Code 2.1.358 draws it, from the screens recorded for
+    # tests/claudeAsk.test.mjs, with a subagent out: its next tool call has
+    # nebula set the thread back to running, with the question still up. A
+    # digit ticks a box unless the mark is on Next, which arrows reach.
+    card*)
+      hook UserPromptSubmit "$line"
+      log_prompt "$line"
+      hook SubagentStart
+      cards="$(dirname "$0")/../tests/fixtures/claude-ask"
+      cat "$cards/several.txt"
+      hook PermissionRequest
+      sleep 1
+      hook PostToolUse
+      read -rsn1 _
+      printf '\e[%dA\e[J' "$(wc -l <"$cards/several.txt")"
+      box=' '; at=1
+      while :; do
+        sed "s/❯ 1\. \[ \]/  1. [$box]/" "$cards/several-boxes.txt" | awk -v at="$at" '/^ +[123]\. |^ +Next$/ && ++n == at { sub(/^   /, "  ❯") } 1'
+        IFS= read -rsn1 k
+        [ "$k" = $'\e' ] && read -rsn2 k && case "$k" in '[B') [ $at -lt 4 ] && at=$((at + 1)) ;; '[A') [ $at -gt 1 ] && at=$((at - 1)) ;; esac
+        [ "$k" = 1 ] && [ $at -lt 4 ] && { [ "$box" = ' ' ] && box=✔ || box=' '; }
+        printf '\e[%dA\e[J' "$(wc -l <"$cards/several-boxes.txt")"
+        [ -z "$k" ] && [ $at = 4 ] && break
+      done
+      cat "$cards/review.txt"
+      read -rsn1 _
+      printf '\e[%dA\e[J  ⎿  answered\n' "$(wc -l <"$cards/review.txt")"
+      log_turn_end "Thanks, that settles the plan."
+      hook Stop ;;
     # A command run outside any turn, as Claude Code does "! cmd": no hooks,
     # so the status doesn't move. Slept on, never run: it may be a replay's.
     '! '*) echo "running: ${line#! }"; sleep "${FAKE_RUN_SECONDS:-20}"; echo "done." ;;

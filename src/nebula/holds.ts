@@ -85,6 +85,12 @@ export function waitSeen(id: string, since: number) {
   if (w?.since === since) w.seen = true;
 }
 
+/** Whether nebula itself has `a` waiting on you as it stands, and it was seen. */
+export function seenWait(a: Agent): boolean {
+  const w = waits.get(a.id);
+  return w?.since === a.status_changed_at && w.seen;
+}
+
 /** You answered the prompt `a` is waiting on: it shows as working until
  *  the daemon has status news of its own. */
 export function promptAnswered(a: Agent) {
@@ -99,16 +105,18 @@ export function promptAnswered(a: Agent) {
     delete live[a.id];
     const overrides = { ...s.overrides };
     delete overrides[a.id];
+    const asks = { ...s.asks };
+    delete asks[a.id];
     const agent = s.agents[a.id];
-    return { live, overrides, agents: agent ? { ...s.agents, [a.id]: { ...agent, status: "running" } } : s.agents };
+    return { live, overrides, asks, agents: agent ? { ...s.agents, [a.id]: { ...agent, status: "running" } } : s.agents };
   });
 }
 
 /** An agent row from the daemon, kept waiting on you while limits.ts holds
- *  it at a usage limit, finished while stallWatch.ts holds it stopped at
- *  its prompt, or working once you've answered its prompt or while its
- *  wait on you hasn't shown on its screen: until
- *  the daemon has status news of its own. */
+ *  it at a usage limit or askHold.ts has its question on screen, finished
+ *  while stallWatch.ts holds it stopped at its prompt, or working once
+ *  you've answered its prompt or while its wait on you hasn't shown on its
+ *  screen: until the daemon has status news of its own. */
 export function held(a: Agent): Agent {
   if (told) return asMainShows(a, told);
   // A status shown over these (programStatusWatch.ts) was set against the
@@ -140,6 +148,14 @@ function holds(a: Agent): Agent {
     if (w?.since !== a.status_changed_at) waits.set(a.id, (w = { since: a.status_changed_at, seen: false }));
     if (!w.seen) a = { ...a, status: "running" };
   } else waits.delete(a.id);
+  if (getState().asks[a.id]) {
+    if (a.alive && (a.status === "running" || a.status === "needs_feedback")) return { ...a, status: "needs_feedback" };
+    setState((s) => {
+      const asks = { ...s.asks };
+      delete asks[a.id];
+      return { asks };
+    });
+  }
   const stall = getState().stalls[a.id];
   if (stall) {
     if (a.status === "running" && a.status_changed_at === stall.since) return { ...a, status: "finished" };
