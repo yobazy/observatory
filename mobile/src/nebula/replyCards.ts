@@ -5,6 +5,8 @@
 // Home. Pure, so its tests run under Node.
 import { wroteBefore } from "@shared/nebula/heldAsks";
 import { answersSaid, answerText, asksYou, readCard, type Ask, type Card } from "@shared/nebula/replycard";
+import { withoutFences } from "@shared/nebula/replyBlocks";
+import { formName, hasForm } from "./replyBlocks";
 import { optionText } from "@shared/nebula/askOptions";
 
 export type CardEntry = { n: number; kind: string; text: string };
@@ -79,7 +81,7 @@ export interface Quick {
 function soleQuestion(card: Card): string | null {
   if (card.asks.some((a) => a.options.length)) return null;
   if (card.asks.length > 1) return null;
-  const text = (card.asks[0]?.text ?? card.asksNote).replace(/\*\*|__|`/g, "").trim();
+  const text = withoutFences(card.asks[0]?.text ?? card.asksNote).replace(/\*\*|__|`/g, "").trim();
   if (!text || text.includes("\n\n")) return null;
   // One question, ending the note: "Merge #12?" or "Shall I push it?"
   const marks = text.split("?").length - 1;
@@ -96,7 +98,7 @@ const YES_NO = /(^|[.:!]\s+|\n)(is|are|was|were|do|does|did|has|have|can|could|w
  *  None when it offers lettered options or asks something open ("which…",
  *  "this or that"). */
 export function quickReplies(card: Card): Quick[] {
-  if (!asksYou(card)) return [];
+  if (!asksYou(card) || hasForm(card)) return [];
   const q = soleQuestion(card);
   if (!q) return [];
   const asked = q.slice(q.lastIndexOf("\n") + 1).replace(/^[-*•\d.)\s]+/, "");
@@ -117,6 +119,7 @@ export const liveAsks = (card: Card): Ask[] => card.asks.filter((a) => a.options
  *  Needs you item without options; or a yes/no question. */
 export function answerableInline(card: Card): boolean {
   if (quickReplies(card).length) return true;
+  if (hasForm(card)) return false;
   const asks = liveAsks(card);
   if (!asks.length || asks.length > 3 || asks.length !== card.asks.filter((a) => !a.superseded).length) return false;
   // Something else to do, listed beside the decisions ("- Restart the plugin").
@@ -139,6 +142,7 @@ export function sameAsks(was: Card, now: Card, picks: Picks): boolean {
 /** What a waiting card says on Home's row: its headline, else its first
  *  decision, else its Needs you note's first line. */
 export function cardWhy(card: Card): string {
-  const first = card.asks[0]?.text ?? card.asksNote.split("\n").find((l) => l.trim()) ?? "";
-  return (card.headline ?? first).replace(/\*\*|__|`/g, "").trim();
+  const form = formName(card);
+  const first = card.asks[0]?.text ?? (form ? `Fill in ${form}` : withoutFences(card.asksNote).split("\n").find((l) => l.trim())) ?? "";
+  return (card.headline ?? withoutFences(first)).replace(/\*\*|__|`/g, "").trim();
 }

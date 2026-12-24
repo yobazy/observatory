@@ -2795,7 +2795,7 @@ Acceptance criteria:
 - Given each block, then the phone shows it natively in light and dark, and a form's or checklist's answers send as they do on the Mac (tests and screenshots).
 - Given a malformed block, then its text shows.
 
-Status: todo
+Status: in review
 
 ### S185: Parts appear as the reply comes in
 Type: feature · Risk: medium · Blocked by: S183

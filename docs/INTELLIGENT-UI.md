@@ -108,6 +108,9 @@ to send. Nothing goes until you send: by the block's button, or with your next r
 filled in goes along with that, named beside the reply box, where `×` leaves it out. In Decisions and a lead's
 chat it's written into the reply box as you go.
 
+On the phone they're drawn with its own controls, and what you've put in is named on the line over Send, with
+the same `×`. In its Decisions tab a card with a form opens to be filled in, and is never sent by a swipe.
+
 ## In the code
 
 | What | Where |
@@ -116,5 +119,6 @@ chat it's written into the reply box as you go.
 | Their words, and what's never shown | `src/nebula/blockText.ts` |
 | What you've put in, and the message it makes | `src/nebula/blockHeld.ts` |
 | Drawing them on the Mac | `src/components/blocks/` |
+| Drawing them on the phone, and what goes along there | `mobile/src/components/blocks/`, `mobile/src/nebula/replyBlocks.ts`, `answer.ts` |
 | Forms moved under Needs you | `withFormsApart`, used by `readCard` in `replycard.ts` |
-| Tests | `tests/replyBlocks.test.mjs` |
+| Tests | `tests/replyBlocks.test.mjs`, `mobile/tests/replyBlocks.test.ts` |

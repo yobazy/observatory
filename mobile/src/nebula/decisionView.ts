@@ -6,6 +6,7 @@
 // under Node.
 import { ENDS_MARKED, MARKED, suggested, type Card } from "@shared/nebula/replycard";
 import { triage, type Decision } from "@shared/nebula/waiting";
+import { hasForm } from "./replyBlocks";
 import { liveAsks, picksLine, type Picks } from "./replyCards";
 
 // Waiting now and Older are shared with the server, which counts the icon.
@@ -113,7 +114,7 @@ export function recommendedOf(card: Card): { picks: Picks; complete: boolean } {
   const picks: Picks = {};
   for (const a of live) if (rec[a.n]) picks[a.n] = rec[a.n];
   const open = card.asks.filter((a) => !a.superseded);
-  const complete = live.length > 0 && live.length === open.length && live.every((a) => picks[a.n]);
+  const complete = live.length > 0 && live.length === open.length && live.every((a) => picks[a.n]) && !hasForm(card);
   return { picks, complete };
 }
 
@@ -215,8 +216,10 @@ export function mainOf(
   card: Card,
   picks: Picks,
   note: boolean,
+  /** The forms and lists that go along, by name. */
+  names: readonly string[] = [],
 ): { kind: "send" | "hold" | "fill"; label: string; a11y: string; picks: Picks } | null {
-  const line = picksLine(picks);
+  const line = [picksLine(picks), ...names].filter(Boolean).join(" · ");
   const plus = note ? " + note" : "";
   const withNote = note ? " with your note" : "";
   if (line) return { kind: "send", label: `Send ${line}${plus}`, a11y: `Send ${spoken(line)}${withNote}`, picks };
