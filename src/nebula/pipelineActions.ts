@@ -68,22 +68,17 @@ export async function retryRun(workflowId: string, executionId: string) {
   }
 }
 
-/** Said yes to since the app opened: Run now doesn't ask about these again. */
+/** Said yes to since the app opened. */
 const agreed = new Set<string>();
 
-/** What to ask before the first Run now of a workflow, null once agreed to:
- *  a run is for real, and nothing here can stop one. */
-export function runAsk(workflowId: string): { title: string; message: string; onConfirm: () => Promise<void> } | null {
-  if (agreed.has(workflowId)) return null;
-  const w = workflowOf(workflowId);
-  return {
-    title: `Run ${nameOf(workflowId)} now?`,
-    message: `${w && !w.on ? "It's off, so only this run starts. " : ""}It runs for real: anything it sends or changes goes out. Once started, it can only be stopped in n8n.`,
-    onConfirm: async () => {
-      agreed.add(workflowId);
-      void runNow(workflowId);
-    },
-  };
+/** Whether Run now asks first: a run is for real, and nothing here can stop
+ *  one, so each workflow's first does. */
+export const asksFirst = (workflowId: string) => !agreed.has(workflowId);
+
+/** You said yes: run it, and don't ask about it again. */
+export function runAgreed(workflowId: string) {
+  agreed.add(workflowId);
+  return runNow(workflowId);
 }
 
 /** Run a workflow now: by n8n's `/run`, else through its webhook. */

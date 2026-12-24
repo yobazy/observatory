@@ -3,14 +3,16 @@
 // words and Run now. Opened, it lists the runs, each a link to that run in
 // n8n's editor, a failed one with the node it stopped at, its error and
 // Retry.
-import { useState, type MouseEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { N8nExecution, N8nWorkflow } from "../nebula/n8nTypes";
 import { editorUrl, failureLine, runLength, runLine, startWords, statusWord, toneOf, workflowUrl } from "../nebula/n8n";
 import { openOutside } from "../nebula/links";
 import { blockedNow, newerUnderWay, pendingRetry, pendingRun, shownOn, type PendingRun } from "../nebula/pendingRuns";
 import { failureOf } from "../nebula/pipelineFailures";
-import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
-import { forgetLate, retryRun, runAsk, runNow, switchOn, usePipelineActions } from "../nebula/pipelineActions";
+import { asksFirst, forgetLate, retryRun, runAgreed, runNow, switchOn, usePipelineActions } from "../nebula/pipelineActions";
+
+/** Clicks this close together are one double-click. */
+const DOUBLE_MS = 500;
 
 const stop = (f: () => void) => (e: MouseEvent) => {
   e.stopPropagation();
@@ -36,11 +38,14 @@ export function PipelineRow({
   refused: string | null;
 }) {
   const acts = usePipelineActions();
-  const [asked, setAsked] = useState<ConfirmDialogSpec | null>(null);
-  const run = () => {
-    const q = runAsk(w.id);
-    if (q) setAsked({ kind: "confirm", confirm: "Run now", safe: true, ...q });
-    else void runNow(w.id);
+  const [asked, setAsked] = useState(false);
+  // The rest of a double-click, on what has just changed under the pointer.
+  const runButton = useRef<HTMLButtonElement>(null);
+  const turned = useRef(0);
+  const settled = () => Date.now() - turned.current > DOUBLE_MS;
+  const ask = (on: boolean) => {
+    turned.current = Date.now();
+    setAsked(on);
   };
   const latest = w.executions[0];
   const dots = [...w.executions].reverse();
@@ -48,6 +53,23 @@ export function PipelineRow({
   const on = shownOn(w, thrown, now);
   const running = acts.asking.includes(`run:${w.id}`) || !!pendingRun(acts.pending, w.id);
   const blocked = blockedNow(acts.blocked[w.id], w);
+  // In its own row, where no click can go through it to another workflow.
+  const asking = asked && !running && !blocked && !refused;
+  // Esc takes back the question, not the page under it.
+  const onKey = (e: KeyboardEvent) => {
+    if (!asking || e.key !== "Escape") return;
+    e.nativeEvent.stopPropagation();
+    ask(false);
+    runButton.current?.focus();
+  };
+  const run = () => {
+    // A click doesn't focus a button in the Mac's WebKit.
+    runButton.current?.focus();
+    if (!settled()) return;
+    if (asking) ask(false);
+    else if (asksFirst(w.id)) ask(true);
+    else void runNow(w.id);
+  };
   // Why it's failing, said without opening it.
   const failing = failureOf(w);
   const failedRun = failing && w.executions.find((e) => e.id === failing.latestId);
@@ -57,7 +79,7 @@ export function PipelineRow({
   const late = acts.late.filter((p) => p.workflowId === w.id);
   return (
     <li className={`pipe-row${open ? " is-open" : ""}`}>
-      <div className="pipe-head" onClick={onToggle}>
+      <div className={`pipe-head${asking ? " is-asking" : ""}`} onClick={() => settled() && onToggle()} onKeyDown={onKey}>
         <button className="pipe-toggle" onClick={stop(onToggle)} aria-expanded={open} title={open ? "Hide its runs" : "Show its runs"}>
           <span className="act-chev" aria-hidden>
             {open ? "▾" : "▸"}
@@ -91,17 +113,27 @@ export function PipelineRow({
             <span className="pipe-when">No runs yet</span>
           )}
         </span>
+        {asking && (
+          <RunAsk
+            name={w.name}
+            on={on}
+            onYes={() => {
+              ask(false);
+              void runAgreed(w.id);
+            }}
+          />
+        )}
         <button
           className="btn btn-sm pipe-run-now"
+          ref={runButton}
           onClick={stop(run)}
           disabled={running || !!blocked || !!refused}
           aria-busy={running}
-          title={refused ?? blocked ?? "Run it now, as its trigger would"}
+          title={refused ?? blocked ?? (asking ? "Don't run it" : "Run it now, as its trigger would")}
         >
-          {running ? "Running…" : "Run now"}
+          {running ? "Running…" : asking ? "Cancel" : "Run now"}
         </button>
       </div>
-      {asked && <ConfirmDialog d={asked} onClose={() => setAsked(null)} />}
       {!open && failure && failedRun && (
         <div className="pipe-failure">
           <p className="pipe-note is-bad" title={failure}>
@@ -123,6 +155,21 @@ export function PipelineRow({
         </ul>
       )}
     </li>
+  );
+}
+
+/** Before a workflow's first Run now, over its last run. Its Cancel is Run
+ *  now's own button, which keeps the keys, so ↵ again runs nothing. */
+function RunAsk({ name, on, onYes }: { name: string; on: boolean; onYes: () => void }) {
+  return (
+    <span className="pipe-ask" onClick={(e) => e.stopPropagation()}>
+      <span className="pipe-ask-text" role="alert">
+        {on ? "This is a real run." : "It's off: one real run."} Only n8n can stop it.
+      </span>
+      <button type="button" className="btn btn-sm btn-primary" aria-label={`Run ${name}`} onClick={onYes}>
+        Run it
+      </button>
+    </span>
   );
 }
 
