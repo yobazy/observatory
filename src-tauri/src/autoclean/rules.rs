@@ -60,7 +60,7 @@ pub fn holds(notes: &[Note], own: &[Hold], now: i64) -> Vec<Hold> {
         .collect()
 }
 
-fn held(why: &str, name: &str) -> String {
+pub(super) fn held(why: &str, name: &str) -> String {
     match why {
         "pinned" => format!("{name} is pinned"),
         "flagged" => format!("{name} is flagged to follow up"),
@@ -74,6 +74,17 @@ fn held(why: &str, name: &str) -> String {
         "note" => "you left a note on it".into(),
         "schedule" => "a scheduled task works in it".into(),
         _ => format!("the app is holding {name}"),
+    }
+}
+
+/// What a thread that isn't done is at, or none.
+pub(super) fn unfinished(t: &Thread) -> Option<&'static str> {
+    match t.status.as_str() {
+        "finished" => None,
+        "running" => Some("is working"),
+        "needs_feedback" => Some("is waiting on your answer"),
+        "fresh" => Some("hasn't started"),
+        _ => Some("stopped before it finished"),
     }
 }
 
@@ -101,12 +112,8 @@ pub fn stays(tree: &Tree, holds: &[Hold], now: i64) -> Option<String> {
         if t.special {
             return Some(format!("{name} isn't an ordinary thread"));
         }
-        match t.status.as_str() {
-            "finished" => {}
-            "running" => return Some(format!("{name} is working")),
-            "needs_feedback" => return Some(format!("{name} is waiting on your answer")),
-            "fresh" => return Some(format!("{name} hasn't started")),
-            _ => return Some(format!("{name} stopped before it finished")),
+        if let Some(at) = unfinished(t) {
+            return Some(format!("{name} {at}"));
         }
     }
     if tree.terminal {

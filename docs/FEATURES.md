@@ -492,7 +492,10 @@ search, ⌘K and the phone.
   timer: pc's `observatory serve` needs no Mac, no open window and no lead, and only one copy of
   Observatory cleans a machine at a time. Worktrees made elsewhere for the project count too, in its
   `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once
-  nothing has changed there for 30 minutes, no process is in them and every thread that names them is done too.
+  nothing has changed there for 30 minutes, no process is in them and every thread whose conversation
+  has the folder's path is done too. A thread at work whose conversation can't be read holds them all; one
+  at rest doesn't. A reviewer's copy that only merged main into a pull request to try it goes once
+  that pull request has merged, though its merge was never pushed.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
   when anything is uncommitted, unpushed or newer than what merged; when git ignores a file there
   that the main checkout doesn't have and that isn't build output (a project names its own in
@@ -749,6 +752,11 @@ that machine (S44):
   reason if reached another way.
 - If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
   since 14:02" with **Retry**; the reply box waits for the machine. It reconnects on its own too.
+- What you ask the assistant from the pet's box while its machine is away waits there, up to five,
+  and goes when it's back. It waits only while Observatory stays open: quitting or restarting the app
+  drops it. **Take back** puts the words in the box again. After 12 hours, or if it couldn't be sent,
+  it asks before sending. A message that waited never picks a lettered answer. A question asked only
+  in words leaves the lists when it lands, as after any message.
 - New task (`⌘N`) says the machine first in its run line ("On pc"): it picks **This Mac** or
   **pc** before the checkout, and the worktrees listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
   Dispatch's queue are all made on the machine picked. The default is where the project's last
