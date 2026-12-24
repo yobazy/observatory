@@ -1043,6 +1043,22 @@ in which version. **Start a fix** opens New task with that filled in, when you h
 nothing starts by itself. × puts it away on every device. The same error isn't told again unless it stopped
 for a week, or a later version has it three times as much. It needs three days of use to know what's usual.
 
+**Your week**, the other page of Metrics and a page on the phone (from its Home or Settings), is a week in
+two minutes: what got worse or better, and at most three things worth fixing. It's off until you turn on
+**Suggest what to fix, once a week** in Settings › Privacy. On Monday mornings, or when you press **Review
+now**, your own Claude on the machine that keeps your metrics is handed the numbers, the errors and the notes
+of the moments you marked. It has no tools and starts nothing. Each suggestion says what it rests on, what
+you'd gain, and one number it should move, counted by Observatory. **Start this fix** opens New task filled
+in; **Not this one** keeps it from being suggested again. When nothing stands out, or too little happened,
+nobody is asked and it says so. Home tells you of a review you haven't seen.
+
+**Read what I wrote, in projects I pick**, a second switch, also hands it your messages in the threads of the
+projects you tick, after each conversation's first, and those projects' CLAUDE.md with your own. No other
+project's threads are read. It can then suggest a change to your CLAUDE.md, shown as what goes and what comes
+in: the file changes only when you press **Approve this change**, and not if it changed meanwhile. A
+project's own is changed by a task there. What it's handed goes to whoever runs your Claude, and none of it
+into the metrics.
+
 The error screen lets you copy details of where the app failed.
 
 **Usage log** (Settings › Privacy, off unless you turn it on): notes what you click, the views

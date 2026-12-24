@@ -40,6 +40,7 @@ test('the task it starts has the numbers, and nothing you wrote', () => {
   assert.match(t, /What sat, Codex's tasks: 9h 10m that week/);
   assert.match(t, /- It went up/);
   assert.doesNotMatch(t, /my own words|my note/);
+  assert.match(t, /don't copy its words/);
   const c = weekTask(s({ change: { file: '/r/a/CLAUDE.md', old: 'x', new: 'y', project: '/r/a', applied: null } }), []);
   assert.match(c, /change to a\/CLAUDE\.md[\s\S]*> x[\s\S]*> y/);
   assert.equal(targetText(s(), []), 'sat: 33000000 a day that week');

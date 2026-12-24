@@ -2726,7 +2726,7 @@ Acceptance criteria:
 - Given an answer with more than three suggestions, a number not on the list, or evidence that isn't in the week, then those are dropped (unit tests).
 - Given an instruction change, then the file changes only after the diff is approved, and not if the file changed since (unit test).
 
-Status: todo
+Status: in review
 
 ### S182: A week later, it says whether a fix helped
 Type: feature · Risk: low · Blocked by: S181

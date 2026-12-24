@@ -50,6 +50,8 @@ export const weekDo = (body: WeekDo) => ask(body);
 /** The week while `on`, read again as the app comes back and as a review runs. */
 export function useWeek(on: boolean): WeekNow {
   const w = useSyncExternalStore(onChange, () => now);
+  // Opened from a link, the machines are read after the page shows.
+  useApp((s) => s.hosts);
   const host = metricsHost();
   const reached = useApp((s) => !!host && isOnline(s.live[host]));
   const running = w.week?.running ?? false;

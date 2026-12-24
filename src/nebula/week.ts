@@ -146,6 +146,7 @@ export const projectName = (path: string) => path.replace(/\/+$/, "").split("/")
  *  it: a repo can be public. */
 export function weekTask(s: WeekSuggestion, lines: WeekLine[]): string {
   const facts = s.evidence.filter((e) => e.kind !== "message" && e.kind !== "moment").map((e) => `- ${e.text}`);
+  const own = facts.length < s.evidence.length ? "\n\nPart of this rests on what the user wrote in private: don't copy its words into a commit, a pull request or an issue." : "";
   const c = s.change;
   const change = c ? `\n\nThe change to ${fileName(c.file)}, already approved:\n\n${c.old ? `Replace:\n\n${quote(c.old)}\n\nwith:\n\n${quote(c.new)}` : `Add at its end:\n\n${quote(c.new)}`}` : "";
   return `${s.title}
@@ -154,7 +155,7 @@ ${s.why}
 
 The number it should move: ${targetText(s, lines)}.${facts.length ? `\n\nWhat was counted:\n${facts.join("\n")}` : ""}${change}
 
-This comes from Observatory's weekly review. Check that the cause is right before fixing it, and say so if it isn't.`;
+This comes from Observatory's weekly review. Check that the cause is right before fixing it, and say so if it isn't.${own}`;
 }
 
 const quote = (t: string) =>

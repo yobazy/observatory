@@ -513,6 +513,16 @@ sends its metrics to another leaves its desktop app's alerts to that one. `GET /
 not put away and `POST /metrics/alerts/away {id}` puts one away (the socket's `metrics_alerts` and
 `metrics_alert_away`).
 
+Once a week, from Monday at 7, and only when it's turned on in Settings › Privacy, the server reviews the week
+(S181, `src-tauri/src/week/`). It hands `claude -p`, with no tools and the login's own model, the numbers, the
+errors by kind and the notes of marked moments; with the second switch on, also what you wrote in the ticked
+projects' threads on this machine and those projects' CLAUDE.md with yours. A quiet week or one with too little in
+it asks nobody. The answer is JSON: a suggestion with evidence that isn't in the week, or a number there are too
+few cases of, is dropped, and the numbers shown are counted here. It's kept in `week.json` beside the prefs, for
+this user only. `GET /metrics/week` is the page; `POST /metrics/week {do, …}` sets it, runs it, notes a choice or
+makes an approved change to your own CLAUDE.md (the socket's `metrics_week`). Whoever may use this server may do
+those.
+
 ## Session health (S85)
 
 `observatory serve` also looks after its machine's threads, with no page open (`src-tauri/src/health/`):
