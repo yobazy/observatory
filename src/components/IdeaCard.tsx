@@ -6,7 +6,7 @@ import { setDone, updateIdea } from "../nebula/ideas";
 import type { Score } from "../nebula/rice";
 import { ScoreChip } from "./RiceFields";
 import { relativeTime } from "../nebula/status";
-import { getState, setState } from "../nebula/store";
+import { flash, getState, setState } from "../nebula/store";
 import { isParked } from "../nebula/park";
 import { resumeIdea } from "../nebula/parkRunner";
 
@@ -65,6 +65,27 @@ export function IdeaCard({
     setEdited(null);
     requestAnimationFrame(() => words.current?.focus());
   };
+  /** Closed without saving. What you'd changed can be had back. */
+  const drop = () => {
+    const was = edited;
+    shut();
+    if (!was || (was.text === idea.text && was.tags === (idea.tags ?? []).join(", "))) return;
+    flash("Put the idea back as it was", 8000, {
+      label: "Undo",
+      run: () => {
+        setOpening(true);
+        // Opened again and written in since: those words stay.
+        const saved = getState().prefs.ideas?.find((i) => i.id === idea.id) ?? idea;
+        setEdited((now) => (now && (now.text !== saved.text || now.tags !== (saved.tags ?? []).join(", ")) ? now : was));
+        // The caret goes back in, wherever its card is now: Esc from outside would leave the page.
+        requestAnimationFrame(() => {
+          const box = document.querySelector<HTMLTextAreaElement>(`.ideas [data-idea="${CSS.escape(idea.id)}"] .idea-edit textarea`);
+          box?.focus();
+          box?.setSelectionRange(box.value.length, box.value.length);
+        });
+      },
+    });
+  };
   /** The idea as saved; null when it couldn't be: what you wrote is still there to save again. */
   const save = async (): Promise<Idea | null> => {
     if (!edited) return idea;
@@ -87,12 +108,13 @@ export function IdeaCard({
     if (e.key === "Enter" && e.metaKey) saveAndShut();
     if (e.key === "Escape") {
       e.stopPropagation();
-      shut();
+      drop();
     }
   };
 
   return (
     <li
+      data-idea={idea.id}
       className={`idea idea-card${selected ? " is-selected" : ""}${open ? "" : " is-done"}${idea.priority ? ` is-${idea.priority}` : ""}${hue === null ? "" : " has-color"}${idea.text.length < 60 ? " is-short" : ""}${edited ? " is-editing" : ""}`}
       style={hue === null ? undefined : ({ "--pc": hue } as React.CSSProperties)}
     >
@@ -139,7 +161,7 @@ export function IdeaCard({
             <button className="btn btn-sm btn-primary" onClick={saveAndShut} title="Save the changes (⌘↵)">
               Save
             </button>
-            <button className="btn btn-sm" onClick={shut} title="Leave it as it was (Esc)">
+            <button className="btn btn-sm" onClick={drop} title="Leave it as it was (Esc)">
               Cancel
             </button>
             <button className="link-btn idea-delete" onClick={onDelete}>
