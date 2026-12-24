@@ -50,6 +50,16 @@ pub struct Change {
     /// Put back as it was.
     #[serde(default)]
     pub reverted: Option<i64>,
+    /// Where in the file it was made.
+    #[serde(default)]
+    pub around: Option<Around>,
+}
+
+/// The text right before and after a change that was made.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Around {
+    pub before: String,
+    pub after: String,
 }
 
 /// Its number before it shipped and after, as many weeks each.
@@ -181,11 +191,14 @@ impl Kept {
         self.settings = settings;
     }
 
-    /// `None` takes a choice back.
+    /// `None` takes a choice back. One that's in is past choosing: a page that
+    /// was open since before would lose what came of it.
     pub fn choose(&mut self, id: &str, chose: Option<Chose>, now: i64) -> Result<(), String> {
         let s = self.suggestion(id)?;
+        if s.shipped.is_some() {
+            return Err("That one is in already. Look again for what you can do.".into());
+        }
         (s.chose, s.chose_at) = (chose, chose.map(|_| now));
-        (s.shipped, s.pr, s.check) = (None, None, None);
         Ok(())
     }
 
@@ -202,7 +215,14 @@ impl Kept {
 pub fn read(dir: &Path) -> Result<Kept, String> {
     match std::fs::read(dir.join(FILE)) {
         Ok(text) => {
-            serde_json::from_slice(&text).map_err(|e| format!("Couldn't make out {FILE}: {e}"))
+            let mut kept: Kept = serde_json::from_slice(&text)
+                .map_err(|e| format!("Couldn't make out {FILE}: {e}"))?;
+            // A change approved before S182 didn't say it was in.
+            for s in kept.reviews.iter_mut().flat_map(|r| &mut r.suggestions) {
+                let applied = s.change.as_ref().and_then(|c| c.applied);
+                s.shipped = s.shipped.or(applied);
+            }
+            Ok(kept)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Kept::default()),
         Err(e) => Err(format!("Couldn't read {FILE}: {e}")),

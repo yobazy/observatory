@@ -13,10 +13,10 @@ use std::path::Path;
 /// among them.
 const QUERY: &str = "query($owner: String!, $repo: String!) {
   repository(owner: $owner, name: $repo) {
-    nameWithOwner
+    nameWithOwner defaultBranchRef { name }
     pullRequests(first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes {
       number state headRefName isCrossRepository createdAt mergedAt closedAt
-      mergeCommit { oid } body
+      mergeCommit { oid } body baseRefName
       reviews(last: 30) { nodes { authorAssociation state submittedAt } }
       comments(last: 40) { nodes { authorAssociation createdAt body } }
     } }
@@ -119,9 +119,16 @@ pub fn pulls(repo: &Path) -> Result<Pulls, String> {
         &[],
     )?;
     let got = repository(&answer)?;
+    // Merged into another branch, a fix isn't in yet.
+    let main = got["defaultBranchRef"]["name"].as_str();
+    let one = |v: &Value| {
+        let mut p = pull(v)?;
+        p.fixes = p.fixes.filter(|_| v["baseRefName"].as_str() == main);
+        Some(p)
+    };
     Ok(Pulls {
         name: format!("{host}/{owner}/{name}"),
-        pulls: nodes(&got["pullRequests"]).filter_map(pull).collect(),
+        pulls: nodes(&got["pullRequests"]).filter_map(one).collect(),
     })
 }
 

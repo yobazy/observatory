@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { againTask, failed, fateText, fixesUnderWay, movedText, outcomeText, readWeek, tallyText, targetText, unseen, valueText, weekLines, weekNews, weekTask } from '../src/nebula/week.ts';
+import { againTask, failed, fateText, fixesUnderWay, movedText, outcomeText, readWeek, tallyText, targetText, triesText, unseen, valueText, weekLines, weekNews, weekTask } from '../src/nebula/week.ts';
 
 const line = (id, moved, more = {}) => ({ id, what: `What ${id}`, unit: 'time', value: 33_000_000, before: 2_000_000, cases: 28, moved, ...more });
 const s = (more = {}) => ({ id: 'a', title: 'Merge what passed', why: 'It waits.', gain: 'Hours.', which: { id: 'sat', agent: null }, was: 33_000_000, cases: 28, evidence: [{ id: 's1', kind: 'signal', text: 'It went up' }, { id: 'me1', kind: 'message', text: 'my own words' }, { id: 'mo1', kind: 'moment', text: 'my note' }], change: null, chose: null, ...more });
@@ -60,12 +60,15 @@ test('a picked fix says whether it helped, with both numbers', () => {
   const say = (x) => fateText(x, names);
   assert.equal(say(s({ chose: 'rejected' })), 'Not this one');
   assert.equal(say(s({ chose: 'picked' })), 'Picked');
-  assert.match(say(picked()), /^In since .*1.*\. Checked from .*8/);
+  assert.match(say(picked()), /^In since .*1.*\. Checked on .*10$/);
   assert.equal(say(picked({ check: check('better') })), 'It helped: 9h 10m the week before, 33m 20s the week after');
   assert.match(say(picked({ check: check('same') })), /^It didn't clearly help: /);
   assert.match(say(picked({ check: check('worse', { weeks: 2 }) })), /got worse: 9h 10m 2 weeks before/);
-  assert.match(say(picked({ check: check('tooFew') })), /looks again from .*15/);
+  assert.match(say(picked({ check: check('tooFew') })), /looks again on .*17$/);
   assert.match(say(picked({ check: check('tooFew', { weeks: 4 }) })), /4 weeks to tell/);
+  assert.match(fateText(picked(), { ...names, settings: { on: false } }), /once the weekly review is on again/);
+  assert.match(say(picked({ which: { id: 'undone', agent: null } })), /Checked on .*22$/);
+  assert.deepEqual(triesText(picked({ tries: [check('same')] }), names), ["An earlier try: It didn't clearly help: 9h 10m the week before, 33m 20s the week after"]);
   const undone = picked({ check: check('same'), change: { file: '/a/b', old: '', new: 'x', project: null, applied: T, reverted: T } });
   assert.match(say(undone), /^Undone on/);
   assert.equal(failed(undone), false);

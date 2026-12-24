@@ -7,7 +7,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "r
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isObservatory } from "@shared/nebula/lead";
-import { againTask, daysRead, failed, fateText, fileName, fixesUnderWay, movedText, outcomeText, readText, tallyText, targetText, valueText, weekLines, weekNews, weekTask, type Week, type WeekDo, type WeekReview, type WeekSuggestion } from "@shared/nebula/week";
+import { againTask, daysRead, failed, fateText, fileName, fixesUnderWay, triesText, movedText, outcomeText, readText, tallyText, targetText, valueText, weekLines, weekNews, weekTask, type Week, type WeekDo, type WeekReview, type WeekSuggestion } from "@shared/nebula/week";
 import { readWeekAgain, useWeek, weekDo } from "@/metrics/week";
 import { metricsHost } from "@/metrics/phone";
 import { useApp } from "@/nebula/store";
@@ -143,7 +143,7 @@ function Chosen({ s, week, act, busy, host }: Parts & { s: WeekSuggestion }) {
   const doing = (label: string, d: WeekDo) => <Button label={label} quiet disabled={busy} onPress={() => void act(d)} />;
   return (
     <>
-      <Text style={styles.note}>{fateText(s, week)}</Text>
+      <Text style={styles.note}>{[fateText(s, week), ...triesText(s, week)].join("\n")}</Text>
       <View style={styles.acts}>
         {failed(s) && !!project && !!host && <Button label="Undo or rethink it" quiet onPress={() => router.push({ pathname: "/new", params: { task: againTask(s, week), host, project } })} />}
         {!!s.change?.applied && !s.change.reverted && doing("Undo the change", { do: "revert", id: s.id })}

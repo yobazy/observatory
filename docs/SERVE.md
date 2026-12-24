@@ -524,8 +524,8 @@ makes an approved change to your own CLAUDE.md (the socket's `metrics_week`). A 
 sends the week's marked moments' notes, once an hour and only while the review is on here.
 
 A merged pull request with a line `Weekly review: <id>` in its description says that suggestion is in use
-(S182, `week/check.rs`; the watcher of outcomes sees it, on whichever machine has the project). From a week later
-the server compares its number before and after, and keeps the result in `week.json`. Whoever may use this server may do
+(S182, `week/check.rs`; the watcher of outcomes sees it, on whichever machine has the project). From nine days
+later the server compares its number for a week before and after, and keeps the result in `week.json`. Whoever may use this server may do
 those.
 
 ## Session health (S85)

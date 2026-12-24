@@ -159,21 +159,32 @@ const numberName = (s: WeekSuggestion, w: Known) => `${known(s, w)?.what ?? s.wh
 const WEEK_MS = 7 * 86_400_000;
 /** After as many with too few cases, it can't be told (week/check.rs). */
 const WEEKS = 4;
+/** When it's looked at after so many weeks: what a Mac that was away noted is
+ *  waited for, and a merge has two weeks to be undone in. */
+const lookAt = (s: WeekSuggestion, weeks: number) => day((s.shipped ?? 0) + weeks * WEEK_MS + (s.which.id === "undone" ? 14 : 2) * 86_400_000);
 
 /** What became of an answered suggestion, in a line. */
-export function fateText(s: WeekSuggestion, w: Known): string {
+export function fateText(s: WeekSuggestion, w: Known & Partial<Pick<Week, "settings">>): string {
   if (s.chose === "rejected") return "Not this one";
   if (s.change?.reverted) return `Undone on ${day(s.change.reverted)}`;
   if (!s.shipped) return "Picked";
   const c = s.check;
   const since = `In since ${day(s.shipped)}`;
-  if (!c) return `${since}. Checked from ${day(s.shipped + WEEK_MS)}`;
-  if (c.moved === "tooFew") return c.weeks >= WEEKS ? `${since}. Too little happened in ${WEEKS} weeks to tell if it helped` : `${since}. Too little so far to tell; it looks again from ${day(s.shipped + (c.weeks + 1) * WEEK_MS)}`;
+  const off = w.settings?.on === false ? `${since}. It's checked once the weekly review is on again` : null;
+  if (!c) return off ?? `${since}. Checked on ${lookAt(s, 1)}`;
+  if (c.moved === "tooFew") return c.weeks >= WEEKS ? `${since}. Too little happened in ${WEEKS} weeks to tell if it helped` : (off ?? `${since}. Too little so far to tell; it looks again on ${lookAt(s, c.weeks + 1)}`);
+  return checkText(s, c, w);
+}
+
+function checkText(s: WeekSuggestion, c: WeekCheck, w: Known): string {
   const [was, is] = [valueText(unitOf(s, w), c.was), valueText(unitOf(s, w), c.is)];
   const over = c.weeks > 1 ? `${c.weeks} weeks` : "the week";
   const verdict = c.moved === "better" ? "It helped" : c.moved === "worse" ? "It didn't help, and it got worse" : "It didn't clearly help";
   return `${verdict}: ${was} ${over} before, ${is} ${over} after`;
 }
+
+/** What came of the tries before this one, the latest first. */
+export const triesText = (s: WeekSuggestion, w: Known) => [...(s.tries ?? [])].reverse().map((c) => (c.moved === "tooFew" ? "An earlier try: too little happened to tell" : `An earlier try: ${checkText(s, c, w)}`));
 
 /** Checked, and it didn't do what it was for. */
 export const failed = (s: WeekSuggestion) => !s.change?.reverted && (s.check?.moved === "worse" || s.check?.moved === "same");
@@ -248,6 +259,8 @@ ${s.why}
 It should have moved this: ${numberName(s, w)}. ${fateText(s, w)}. In since ${day(s.shipped ?? 0)}.${change}
 
 Find out why, then say which is better, undoing it or another way to fix it, and wait for my answer.${s.own ? OWN : ""}
+
+Only if it's fixed another way, not undone:
 
 ${mark(s)}`;
 }

@@ -5,10 +5,19 @@
 use super::measures::{self, cases, moved, value, Moved, Which};
 use super::store::{Check, Chose, Kept, Suggestion};
 use super::{Noted, Place, WEEK};
+use crate::metrics::DAY_MS;
 use std::path::Path;
 
 /// After as many weeks with too few cases, it can't be told.
 pub const WEEKS: i64 = 4;
+/// How long after a week it's looked at: a Mac that was asleep or away sends
+/// what it noted then. A merge is looked at for two weeks for one undoing it.
+fn wait(which: &Which) -> i64 {
+    match which.id.as_str() {
+        "undone" => 14 * DAY_MS,
+        _ => 2 * DAY_MS,
+    }
+}
 /// What the task's pull request says, so its merge is known as the fix.
 const MARK: &str = "Weekly review:";
 
@@ -24,7 +33,10 @@ pub fn named(body: &str) -> Option<String> {
 /// One that ships after the last was checked is a new try at it.
 pub fn shipped(kept: &mut Kept, id: &str, at: i64, pr: Option<u64>) {
     let Ok(s) = kept.suggestion(id) else { return };
-    let applied = s.change.as_ref().is_some_and(|c| c.applied.is_some());
+    // A change you approved is in by itself; a later merge is another try at
+    // it, once it's known what came of the change.
+    let known = s.check.as_ref().is_some_and(settled);
+    let applied = s.change.as_ref().is_some_and(|c| c.applied.is_some()) && !known;
     if s.chose != Some(Chose::Picked) || applied || s.shipped.is_some_and(|t| t >= at) {
         return;
     }
@@ -49,7 +61,7 @@ fn due(s: &Suggestion, now: i64) -> Option<i64> {
     if s.chose != Some(Chose::Picked) || undone || s.check.as_ref().is_some_and(settled) {
         return None;
     }
-    let weeks = ((now - s.shipped?) / WEEK).min(WEEKS);
+    let weeks = ((now - s.shipped? - wait(&s.which)) / WEEK).min(WEEKS);
     (weeks > s.check.as_ref().map_or(0, |c| c.weeks)).then_some(weeks)
 }
 
@@ -101,10 +113,15 @@ pub(super) fn run(at: &Place, kept: &Kept, now: i64) -> Result<(), String> {
 /// Whether an idea that was answered may come back: only once its number is
 /// clearly worse than it was then, and not while a fix for it is under way.
 pub(super) fn worse_since(metrics: &Path, s: &Suggestion, reviewed: i64, now: i64) -> bool {
+    let undone = s.change.as_ref().and_then(|c| c.reverted);
     let then = match (s.chose, &s.check) {
         (Some(Chose::Rejected), _) => reviewed,
         (_, Some(c)) if settled(c) => c.at,
-        _ => return false,
+        // Put back before it was known: as open as one turned down.
+        _ => match undone {
+            Some(at) => at,
+            None => return false,
+        },
     };
     let Some(m) = measures::of(&s.which.id) else {
         return false;

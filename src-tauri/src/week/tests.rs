@@ -209,6 +209,14 @@ fn one_turned_down_isnt_shown_again_and_one_left_open_may_be() {
     assert_eq!(kept_of(again(), &noted, &[], &kept).len(), 1);
     kept.choose("a", Some(Chose::Rejected), NOW).unwrap();
     assert!(kept_of(again(), &noted, &[], &kept).is_empty());
+    // Back only when its number got worse since.
+    let reply = json!({ "suggestions": again() }).to_string();
+    let with = |worse: bool| {
+        let since = move |_: &Suggestion, _: i64| worse;
+        let got = answer::read(&reply, &full(&noted), &[], &noted, &kept, &since, NOW);
+        got.unwrap().0.len()
+    };
+    assert_eq!((with(false), with(true)), (0, 1));
     let other = vec![one(json!({ "title": "Tell the phone when checks finish" }))];
     assert_eq!(kept_of(other, &noted, &[], &kept).len(), 1);
 }
@@ -402,6 +410,62 @@ fn an_instruction_changes_only_once_approved_and_only_as_it_was_read() {
     let theirs = change("f1", "", "Keep it small.");
     keep(theirs.clone());
     assert!(act(json!({ "do": "apply", "id": theirs[0].id })).is_err());
+}
+
+#[test]
+fn a_change_is_put_back_only_where_its_still_as_it_was_made() {
+    let dir = Dir::new("undo");
+    let file = dir.0.join(".claude/CLAUDE.md");
+    std::fs::create_dir_all(dir.0.join(".claude")).unwrap();
+    let is = || std::fs::read_to_string(&file).unwrap();
+    // Approve `old` to `new` in `text`, edit what's there, undo.
+    let undo = |text: &str, old: &str, new: &str, edit: &dyn Fn(String) -> String| {
+        std::fs::write(&file, text).unwrap();
+        let files = instruct::files(&[], Some(&dir.0));
+        let raw = answer::RawChange {
+            file: "f1".into(),
+            old: old.into(),
+            new: new.into(),
+        };
+        let mut s = suggestion("a");
+        s.change = instruct::check(&raw, &files);
+        assert!(s.change.is_some());
+        let mut k = Kept::default();
+        k.reviews = vec![review_of(NOW, End::Read, vec![s])];
+        instruct::apply(&mut k, "a", NOW).unwrap();
+        std::fs::write(&file, edit(is())).unwrap();
+        let edited = is();
+        let done = instruct::revert(&mut k, "a", NOW);
+        // Refused, it's left alone.
+        assert!(done.is_ok() || is() == edited);
+        done.is_ok()
+    };
+    let same = |t: String| t;
+    let text = "- One.\n- Run tests and lint.\n- Two.\n";
+    assert!(undo(text, "- Run tests and lint.", "- Run tests", &same));
+    assert_eq!(is(), text);
+    // Shortened, then put back by hand.
+    let by_hand = |t: String| t.replace("- Run tests\n", "- Run tests and lint.\n");
+    assert!(!undo(
+        text,
+        "- Run tests and lint.",
+        "- Run tests",
+        &by_hand
+    ));
+    // Taken out.
+    assert!(undo(text, "- Run tests and lint.\n", "", &same));
+    assert_eq!(is(), text);
+    // Added, then written on; and with more under it.
+    let on = |t: String| t.replace("Use tabs", "Use tabs only in Makefiles");
+    assert!(!undo(text, "", "- Use tabs", &on));
+    let under = |t: String| t + "\n# More\n";
+    assert!(undo(text, "", "- Use tabs", &under));
+    assert_eq!(is(), format!("{text}\n# More\n"));
+    // An edit elsewhere is nothing to it.
+    let long = format!("# Top\n\n\n\n{text}");
+    let top = |t: String| t.replace("# Top", "# Mine");
+    assert!(undo(&long, "- Two.", "- Three.", &top));
+    assert_eq!(is(), long.replace("# Top", "# Mine"));
 }
 
 #[test]

@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { isObservatory } from "../nebula/lead";
 import { flash, openSettings, setState, useAppState } from "../nebula/store";
-import { againTask, daysRead, failed, fateText, fileName, fixesUnderWay, movedText, outcomeText, readText, tallyText, targetText, valueText, weekLines, weekNews, weekTask, type Week, type WeekDo, type WeekReview, type WeekSuggestion } from "../nebula/week";
+import { againTask, daysRead, failed, fateText, fileName, fixesUnderWay, triesText, movedText, outcomeText, readText, tallyText, targetText, valueText, weekLines, weekNews, weekTask, type Week, type WeekDo, type WeekReview, type WeekSuggestion } from "../nebula/week";
 import { useWeek, weekDo, readWeekAgain } from "../nebula/weekLoad";
 import { keep } from "./useKept";
 import "./week.css";
@@ -139,7 +139,12 @@ function Chosen({ s, week, act, onFix, busy }: Parts & { s: WeekSuggestion }) {
   const applied = s.change?.applied && !s.change.reverted;
   return (
     <div className="week-acts">
-      <span className="week-chose">{fateText(s, week)}</span>
+      <span className="week-chose">
+        {fateText(s, week)}
+        {triesText(s, week).map((t, i) => (
+          <small key={i}>{t}</small>
+        ))}
+      </span>
       {failed(s) && repo && (
         <button className="btn btn-sm" onClick={() => onFix(againTask(s, week), repo)} title="Opens New task with it filled in">
           Undo or rethink it
