@@ -257,6 +257,8 @@ fn two_that_merged_between_asks_are_two_tasks() {
     let got = ask(&mut b, &[three, one, two], T + 9 * MIN);
     let is: Vec<_> = got.iter().map(|e| (e.row.pr, e.row.from)).collect();
     assert_eq!(is, [(Some(9), T + 2 * MIN), (Some(11), T + 6 * MIN)]);
+    // Whose work was which isn't known, so only one counts as watched.
+    assert_eq!((got[0].row.whole, got[1].row.whole), (true, false));
 }
 
 #[test]
