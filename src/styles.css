@@ -2379,6 +2379,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 }
 .dialog h2 {
   font-size: 16px;
+  overflow-wrap: anywhere;
   font-weight: 650;
   letter-spacing: -0.01em;
 }

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { DOUBLE_MS, hushClicks } from "./hushClicks";
 import { Scrim } from "./Scrim";
 import { useTopEscape } from "./useTopEscape";
 
@@ -126,6 +127,17 @@ export function ConfirmDialog({ d, onClose }: { d: ConfirmDialogSpec; onClose: (
   const [ticked, setTicked] = useState(d.tick?.on ?? false);
   const [error, setError] = useState<string | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  // Still the click that opened it, when that was a double one: not yet an
+  // answer, nor a click outside. A follow-up question starts over.
+  const since = useRef(0);
+  useLayoutEffect(() => {
+    since.current = Date.now();
+  }, [d]);
+  const tooSoon = (e: MouseEvent) => e.detail > 0 && Date.now() - since.current < DOUBLE_MS;
+  const answered = (e: MouseEvent) => {
+    if (e.detail > 0) hushClicks(e);
+    onClose();
+  };
   useEscape(onClose, busy);
   // Focus lands on Cancel: Enter on a destructive dialog shouldn't delete.
   // Again for a follow-up question, once its buttons are live.
@@ -134,7 +146,7 @@ export function ConfirmDialog({ d, onClose }: { d: ConfirmDialogSpec; onClose: (
   }, [d, busy]);
 
   return (
-    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && !tooSoon(e) && onClose()}>
       <div className="dialog dialog-narrow" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
         <h2 id="confirm-title">{d.title}</h2>
         <p id="confirm-body" className="dialog-body">
@@ -153,17 +165,18 @@ export function ConfirmDialog({ d, onClose }: { d: ConfirmDialogSpec; onClose: (
         )}
         <footer className="dialog-foot">
           <span className="hint" />
-          <button ref={cancel} type="button" className="btn" onClick={onClose} disabled={busy}>
+          <button ref={cancel} type="button" className="btn" onClick={(e) => !tooSoon(e) && answered(e)} disabled={busy}>
             Cancel
           </button>
           <button
             type="button"
             className={`btn ${d.safe ? "btn-primary" : "btn-danger"}`}
             disabled={busy}
-            onClick={async () => {
+            onClick={async (e) => {
+              if (tooSoon(e)) return;
               setBusy(true);
               try {
-                if ((await d.onConfirm(ticked)) !== false) return onClose();
+                if ((await d.onConfirm(ticked)) !== false) return answered(e);
                 // It put up another question in this same dialog, which
                 // must answer to Cancel and Escape like the first did.
                 setError(null);
