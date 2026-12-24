@@ -28,6 +28,14 @@
   .pipe-list {
     --pipe-cols: minmax(0, 1fr) 34px 60px minmax(0, 1fr) auto;
   }
+  /* A long name takes a second line before it's cut. */
+  .pipe-name.pipe-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 .pipe-row {
   border-bottom: 1px solid var(--line);

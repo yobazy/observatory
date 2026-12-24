@@ -3,13 +3,14 @@
 // words and Run now. Opened, it lists the runs, each a link to that run in
 // n8n's editor, a failed one with the node it stopped at, its error and
 // Retry.
-import type { MouseEvent } from "react";
+import { useState, type MouseEvent } from "react";
 import type { N8nExecution, N8nWorkflow } from "../nebula/n8nTypes";
 import { editorUrl, failureLine, runLength, runLine, startWords, statusWord, toneOf, workflowUrl } from "../nebula/n8n";
 import { openOutside } from "../nebula/links";
 import { blockedNow, newerUnderWay, pendingRetry, pendingRun, shownOn, type PendingRun } from "../nebula/pendingRuns";
 import { failureOf } from "../nebula/pipelineFailures";
-import { forgetLate, retryRun, runNow, switchOn, usePipelineActions } from "../nebula/pipelineActions";
+import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
+import { forgetLate, retryRun, runAsk, runNow, switchOn, usePipelineActions } from "../nebula/pipelineActions";
 
 const stop = (f: () => void) => (e: MouseEvent) => {
   e.stopPropagation();
@@ -35,6 +36,12 @@ export function PipelineRow({
   refused: string | null;
 }) {
   const acts = usePipelineActions();
+  const [asked, setAsked] = useState<ConfirmDialogSpec | null>(null);
+  const run = () => {
+    const q = runAsk(w.id);
+    if (q) setAsked({ kind: "confirm", confirm: "Run now", safe: true, ...q });
+    else void runNow(w.id);
+  };
   const latest = w.executions[0];
   const dots = [...w.executions].reverse();
   const thrown = acts.throws[w.id];
@@ -55,7 +62,7 @@ export function PipelineRow({
           <span className="act-chev" aria-hidden>
             {open ? "▾" : "▸"}
           </span>
-          <span className="pipe-name">{w.name}</span>
+          <span className="pipe-name" title={w.name}>{w.name}</span>
         </button>
         <button
           type="button"
@@ -69,7 +76,7 @@ export function PipelineRow({
         >
           <span className="switch-knob" aria-hidden />
         </button>
-        <span className="pipe-dots" aria-label={`Last ${dots.length} runs: ${dots.map((e) => statusWord(e.status)).join(", ")}`}>
+        <span className="pipe-dots" role={dots.length ? "img" : undefined} aria-label={!dots.length ? undefined : `${dots.length === 1 ? "Last run" : `Last ${dots.length} runs, oldest first`}: ${dots.map((e) => statusWord(e.status)).join(", ")}`}>
           {dots.map((e) => (
             <span key={e.id} className={`pipe-dot is-${toneOf(e.status)}`} title={runLine(e, now, h24)} />
           ))}
@@ -86,7 +93,7 @@ export function PipelineRow({
         </span>
         <button
           className="btn btn-sm pipe-run-now"
-          onClick={stop(() => void runNow(w.id))}
+          onClick={stop(run)}
           disabled={running || !!blocked || !!refused}
           aria-busy={running}
           title={refused ?? blocked ?? "Run it now, as its trigger would"}
@@ -94,6 +101,7 @@ export function PipelineRow({
           {running ? "Running…" : "Run now"}
         </button>
       </div>
+      {asked && <ConfirmDialog d={asked} onClose={() => setAsked(null)} />}
       {!open && failure && failedRun && (
         <div className="pipe-failure">
           <p className="pipe-note is-bad" title={failure}>
