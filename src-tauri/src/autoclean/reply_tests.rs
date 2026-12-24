@@ -306,6 +306,7 @@ fn codex_needs_no_verdict_and_stays_when_it_may_be_asking() {
         "Neither hold was user-requested. #536 is ready for you to merge once CI finishes.",
         "The PR remains open for you to merge.",
         "Merged and tidy.",
+        "**PASS** — [Review posted on GitHub](https://github.com/a/b/pull/530) for `4e4da180`.",
     ] {
         assert_eq!(asks(done), None, "{done}");
     }
@@ -328,6 +329,25 @@ fn codex_needs_no_verdict_and_stays_when_it_may_be_asking() {
         "**Needs you**\n- Sign in on pc",
         "🟠 Keep open: the email still has to go out",
         "I couldn't sign in, so I can't continue.",
+        "Reply go to publish.",
+        "All built. Review posted drafts.",
+        "Respond with yes and I'll push the release.",
+        "All built. Send go to continue.",
+        "Type yes to run the migration on production.",
+        "The release is built. Publishing it still needs a human: run `scripts/release.sh publish` on the Mac.",
+        "Stopped before the database migration. Action required: sign in with `gh auth login`.",
+        "Manual step left: add the API key in Settings, then the sync will work.",
+        "Go or no-go on the deploy.",
+        "No, your input is needed",
+        "No further issues; your input is needed.",
+        "Nothing here: your action is needed.",
+        "Nothing here your action is needed.",
+        "#500 production data wipe waits for approval.",
+        "#532 production data wipe waits for you to merge.",
+        "Bitte bestätigen Sie den Deploy.",
+        "Bitte den Deploy freigeben.",
+        "```\nnpm test\n````\n~~~\nPlease approve the deploy.",
+        "```\n~~~\n```\nPlease approve the deploy.",
     ] {
         assert!(asks(waits).is_some(), "{waits}");
     }
@@ -347,6 +367,18 @@ fn a_needs_you_section_of_bold_items_or_more_than_nothing_counts() {
     }
     let next = "**Needs you**\nNothing.\n\n**Details**\n- one\n\n✅ Safe to close";
     assert_eq!(asks(next), None);
+}
+
+#[test]
+fn nothing_needed_is_only_that_and_not_the_opposite() {
+    let done = "DONE done: pushed | evidence: #55 | blockers: none";
+    assert_eq!(asks(&format!("{done}\nNothing needs your input.")), None);
+    for wants in [
+        "No further issues, needs your input.",
+        "Needs you: finish the review.",
+    ] {
+        assert!(asks(&format!("{done}\n{wants}")).is_some(), "{wants}");
+    }
 }
 
 #[test]

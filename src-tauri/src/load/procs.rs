@@ -251,6 +251,25 @@ mod system {
         }))
     }
 
+    /// Whether a TCP connection of these processes is up, either way. None when
+    /// it can't be told.
+    pub fn talking(pids: &[u32]) -> Option<bool> {
+        let open: HashSet<PathBuf> = pids.iter().flat_map(|p| fds(*p)).collect();
+        let up = |l: &str| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            f.len() > 9 && f[3] == "01" && open.contains(Path::new(&format!("socket:[{}]", f[9])))
+        };
+        let four = fs::read_to_string("/proc/net/tcp").ok()?;
+        // No such file where IPv6 is off.
+        let six = fs::read_to_string("/proc/net/tcp6").unwrap_or_default();
+        Some(four.lines().chain(six.lines()).any(up))
+    }
+
+    /// A variable the process was started with.
+    pub fn started_with(pid: u32, name: &str) -> Option<String> {
+        env_value(&fs::read(format!("/proc/{pid}/environ")).ok()?, name)
+    }
+
     /// The processes of this user's that have anything inside `dir` open, run
     /// from it, or work in it.
     pub fn users_of(dir: &Path) -> Result<Vec<u32>, String> {
@@ -407,9 +426,16 @@ mod system {
             .collect())
     }
 
-    /// Not to be had here.
+    /// Not to be had here, nor the next.
     pub fn connected(_: &[u32]) -> Option<bool> {
         None
+    }
+    pub fn talking(_: &[u32]) -> Option<bool> {
+        None
+    }
+
+    pub fn started_with(pid: u32, name: &str) -> Option<String> {
+        env_value(env_of(&procargs(pid)), name)
     }
 
     pub fn users_of(dir: &Path) -> Result<Vec<u32>, String> {
@@ -462,7 +488,10 @@ fn procargs_parts(buf: &[u8]) -> Option<(&[u8], &[u8])> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-pub use system::{agent_of, all, args_of, children, connected, started, started_ms, users_of};
+pub use system::{
+    agent_of, all, args_of, children, connected, started, started_ms, started_with, talking,
+    users_of,
+};
 #[cfg(all(test, target_os = "linux"))]
 pub use system::{parse_listeners, parse_stat};
 
@@ -477,6 +506,12 @@ mod elsewhere {
         Err(NO.into())
     }
     pub fn connected(_: &[u32]) -> Option<bool> {
+        None
+    }
+    pub fn talking(_: &[u32]) -> Option<bool> {
+        None
+    }
+    pub fn started_with(_: u32, _: &str) -> Option<String> {
         None
     }
     pub fn started(_: u32) -> Option<String> {
@@ -496,4 +531,7 @@ mod elsewhere {
     }
 }
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub use elsewhere::{agent_of, all, args_of, children, connected, started, started_ms, users_of};
+pub use elsewhere::{
+    agent_of, all, args_of, children, connected, started, started_ms, started_with, talking,
+    users_of,
+};

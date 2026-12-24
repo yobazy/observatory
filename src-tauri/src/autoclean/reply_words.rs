@@ -75,6 +75,16 @@ pub(super) const MAY_ASK: &[&str] = &[
     "awaiting",
     "waiting",
     "paused",
+    "respond",
+    "human",
+    "manual",
+    "manually",
+    "someone",
+    "go-ahead",
+    "sign-in",
+    "sign-off",
+    "credentials",
+    "login",
 ];
 pub(super) const MAY_ASK_IN: &[&str] = &[
     "i need",
@@ -94,6 +104,17 @@ pub(super) const MAY_ASK_IN: &[&str] = &[
     "unable to proceed",
     "blocked on",
     "blocked until",
+    "action required",
+    "action needed",
+    "input needed",
+    "input required",
+    "sign in",
+    "log in",
+    "go or no",
+    "still needs a ",
+    "left to do",
+    "step left",
+    "steps left",
     "keep this open",
     "keep this thread",
 ];
@@ -161,8 +182,6 @@ pub(super) const MERGE_WORDS: &[&str] = &[
     "close",
     "don't",
     "else",
-    "finish",
-    "finishes",
     "for",
     "from",
     "github",
@@ -212,7 +231,6 @@ pub(super) const MERGE_WORDS: &[&str] = &[
     "pr",
     "pull",
     "ready",
-    "remains",
     "request",
     "review",
     "reviewed",
@@ -249,4 +267,21 @@ pub(super) const NOT_NAMES: &[&str] = &[
     "you", "your", "need", "needs", "pick", "choose", "decide", "decision", "sign", "try", "test",
     "check", "confirm", "answer", "say", "tell", "run", "approve", "after", "then", "before",
     "failed", "failing", "blocked", "broken", "key", "password", "login", "not", "but", "and",
+];
+
+/// Words a sentence that tells you to do something begins with. What Codex did
+/// it says in the past: "Merged", "Checked".
+pub(super) const DO_THIS: &[&str] = &[
+    "add", "allow", "answer", "ask", "call", "check", "choose", "click", "close", "confirm",
+    "connect", "copy", "create", "decide", "delete", "deploy", "enable", "enter", "give", "go",
+    "grant", "install", "log", "merge", "open", "paste", "pick", "press", "provide", "publish",
+    "push", "reply", "restart", "review", "run", "say", "select", "send", "set", "share", "sign",
+    "start", "tap", "tell", "test", "try", "turn", "type", "update", "upload", "use", "wait",
+    "write",
+];
+
+/// Any reply in English has one of these.
+pub(super) const ENGLISH: &[&str] = &[
+    "a", "all", "and", "are", "by", "for", "is", "it", "merged", "no", "nothing", "of", "passed",
+    "the", "this", "to", "with",
 ];

@@ -77,34 +77,97 @@ fn says_nothing(s: &str) -> bool {
             .any(|w| ["but", "unless", "except", "until"].contains(&w.as_str()))
 }
 
-/// The line without its sentences that only say nothing is wanted of you:
-/// "No action needed from you.", "Nothing needs your intervention."
-fn wanted_of_you(line: &str) -> String {
-    let unneeded = |s: &&str| {
-        let w = words(s);
-        let no = |w: &String| ["no", "nothing", "none"].contains(&w.as_str());
-        w.first().is_some_and(no) && w.iter().all(|w| UNNEEDED.contains(&w.as_str()))
+/// "No action needed from you", "Nothing needs your intervention": a sentence
+/// of just that shape, where you come only after the need that isn't there.
+fn unneeded(s: &str) -> bool {
+    let w = words(s);
+    let need = |w: &String| ["needed", "required", "needs", "requires"].contains(&w.as_str());
+    let you = |w: &String| w == "you" || w == "your";
+    let Some(at) = w.iter().position(need) else {
+        return false;
     };
+    let shape = match w[0].as_str() {
+        "no" => ["needed", "required"].contains(&w[at].as_str()),
+        "nothing" | "none" => true,
+        _ => false,
+    };
+    shape
+        && !s.contains([',', ';', ':', '—', '–', '(', '/'])
+        && w.iter().filter(|w| need(w)).count() == 1
+        && !w[..at].iter().any(you)
+        && w.iter().all(|w| UNNEEDED.contains(&w.as_str()))
+}
+
+/// The line without its sentences that only say nothing is wanted of you.
+fn wanted_of_you(line: &str) -> String {
     let left: Vec<&str> = line.split(". ").filter(|s| !unneeded(s)).collect();
     left.join(". ")
 }
 
+/// "The PR remains open for you to merge", when `in_main` has every pull
+/// request it names: nothing but that merge, with no name or work beside it.
+fn merged_since(s: &str, in_main: &[u64]) -> bool {
+    let w = words(s);
+    let known = |w: &String| match w.strip_prefix('#') {
+        Some(n) => n.parse().is_ok_and(|n| in_main.contains(&n)),
+        None => MERGE_WORDS.contains(&w.as_str()) || w == "remains" || w == "finishes",
+    };
+    w.iter().any(|w| w.starts_with("merg")) && w.iter().all(known)
+}
+
+/// "Review posted on GitHub": what it did, not a review for you to do.
+fn posted(s: &str) -> bool {
+    let w = words(s);
+    let w: Vec<&str> = w.iter().map(String::as_str).collect();
+    matches!(
+        w[..],
+        ["review", "posted"] | ["review", "posted", "on" | "at" | "as", ..]
+    )
+}
+
 /// Whether a reply that doesn't say it's done with may be asking something
-/// all the same: `MAY_ASK`, a question mark of another script, or a language
-/// those words aren't in.
-fn may_ask(reply: &str, merged: &[u64]) -> bool {
-    let foreign = |c: char| c.is_alphabetic() && c as u32 > 0x24f;
-    let lines: Vec<String> = prose(reply).iter().map(|l| plain(l)).collect();
-    // A sentence each: one that only waits for a merge may follow another.
-    lines.iter().flat_map(|l| l.split(". ")).any(|line| {
+/// all the same: a word of `MAY_ASK`, a sentence that tells you to do
+/// something, a question mark of another script, a language those words
+/// aren't in, or a code block with no end, which may hide any of it.
+fn may_ask(reply: &str, merged: &[u64], in_main: &[u64]) -> bool {
+    let (lines, whole) = outside_code(reply);
+    let lines: Vec<String> = lines.iter().map(|l| plain(l)).collect();
+    let foreign = |c: char| c.is_alphabetic() && !c.is_ascii();
+    let english = lines
+        .iter()
+        .flat_map(|l| words(l))
+        .any(|w| ENGLISH.contains(&w.as_str()));
+    let asks = |line: &str| {
         let line = wanted_of_you(line);
+        if line.contains(['？', '؟', '¿']) || line.contains(foreign) {
+            return true;
+        }
         let lower = line.to_lowercase().replace('’', "'");
-        let said = words(&line).iter().any(|w| MAY_ASK.contains(&w.as_str()))
+        let w = words(&line);
+        // A sentence may follow "Action:" or "Built;", or "then".
+        let told = lower
+            .split([':', ';', ',', '—', '–', '(', '|'])
+            .flat_map(|p| p.split(" - "))
+            .any(|p| {
+                let w = words(p);
+                let w = w
+                    .iter()
+                    .find(|w| !["and", "then", "now", "next"].contains(&w.as_str()));
+                w.is_some_and(|w| DO_THIS.contains(&w.as_str())) && !posted(p)
+            });
+        let said = told
+            || w.iter().any(|w| MAY_ASK.contains(&w.as_str()))
             || MAY_ASK_IN.iter().any(|a| lower.contains(a));
-        line.contains(['？', '؟', '¿'])
-            || line.contains(foreign)
-            || said && !only_merge(&line, merged)
-    })
+        said && !only_merge(&line, merged) && !merged_since(&line, in_main)
+    };
+    // A sentence each: one that only waits for a merge may follow another.
+    !whole
+        || !english
+        || lines
+            .iter()
+            .flat_map(|l| l.split(". "))
+            .flat_map(|s| s.split("! "))
+            .any(asks)
 }
 
 /// A line without its list mark, quote mark and emphasis. The `#` of "#12"
@@ -122,20 +185,29 @@ fn plain(line: &str) -> String {
         .to_string()
 }
 
-/// The lines outside code fences.
-fn prose(reply: &str) -> Vec<&str> {
-    let mut fenced = false;
-    reply
-        .lines()
-        .filter(|l| {
-            let t = l.trim_start();
-            if t.starts_with("```") || t.starts_with("~~~") {
-                fenced = !fenced;
-                return false;
+/// The lines outside code fences, and whether every fence was closed: by one
+/// of the same mark, at least as long, with nothing after it.
+fn outside_code(reply: &str) -> (Vec<&str>, bool) {
+    let mut fence: Option<(char, usize)> = None;
+    let mut out = Vec::new();
+    for l in reply.lines() {
+        let t = l.trim();
+        let mark = t.chars().next().filter(|c| "`~".contains(*c));
+        let long = mark.map_or(0, |m| t.chars().take_while(|c| *c == m).count());
+        match (fence, mark) {
+            (None, Some(m)) if long >= 3 => fence = Some((m, long)),
+            (None, _) => out.push(l),
+            (Some((m, n)), Some(is)) if is == m && long >= n && t.chars().all(|c| c == m) => {
+                fence = None
             }
-            !fenced
-        })
-        .collect()
+            _ => {}
+        }
+    }
+    (out, fence.is_none())
+}
+
+fn prose(reply: &str) -> Vec<&str> {
+    outside_code(reply).0
 }
 
 /// "2. Ship today?  A today · B Monday": lettered choices, on one line or a
@@ -282,7 +354,7 @@ pub fn open_question(w: &Word, merged: &[u64], unsaid: Option<&[u64]>) -> Option
         let Some(in_main) = unsaid else {
             return Some("didn't say it's done with".into());
         };
-        if may_ask(&w.reply, &[merged, in_main].concat()) {
+        if may_ask(&w.reply, merged, in_main) {
             return Some("may be waiting on you".into());
         }
     }

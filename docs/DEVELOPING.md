@@ -197,9 +197,11 @@ The list is read from the default branch on GitHub as last fetched, so it counts
 A named folder keeps the worktree all the same while it has a `.env` in it. Anything else in it goes
 too, so keep no notes there.
 
-A sandbox still running there is stopped just before the worktree goes, if one of the worktree's own
-threads started it, all of it works inside the worktree, and nobody is connected to its socket.
-Otherwise it's left running, and the worktree stays and says its PID. Only Linux tells who is
+In the project's own worktree folder, a sandbox still running is stopped just before the worktree
+goes, if one of the worktree's own threads started it, its data is in the named folder, all of it
+works inside the worktree, and nobody is connected to it. Otherwise it's left running, and the
+worktree stays and says its PID. Elsewhere (`/data2/build`, `.claude/worktrees`) any process keeps
+the worktree. Only Linux tells who is
 connected, so on a Mac this stops nothing (`scripts/sandbox.sh stop` in that worktree does).
 
 ## Layout

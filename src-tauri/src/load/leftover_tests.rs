@@ -24,12 +24,13 @@ impl Place {
     /// A process of `agent`'s in `cwd` with the sandbox's database open, and
     /// its PID. In a session of its own, as a command a thread runs is.
     fn job(&mut self, agent: &str, cwd: &str) -> u32 {
-        self.job_with(agent, cwd, "wt/.sandbox/data/x.db")
+        self.job_with(agent, cwd, "wt/.sandbox/data/x.db", "wt/.sandbox/data")
     }
-    fn job_with(&mut self, agent: &str, cwd: &str, open: &str) -> u32 {
+    fn job_with(&mut self, agent: &str, cwd: &str, open: &str, data: &str) -> u32 {
         let kid = Command::new("setsid")
             .args(["sleep", "60"])
             .env(AGENT_VAR, agent)
+            .env(nebula_core::env::DATA_DIR, self.dir.join(data))
             .current_dir(self.dir.join(cwd))
             .stdin(std::fs::File::open(self.dir.join(open)).unwrap())
             .spawn()
@@ -85,20 +86,32 @@ fn a_command_its_cli_still_runs_is_told_from_what_was_left_behind() {
         agent: Some(agent.into()).filter(|a: &String| !a.is_empty()),
         ..Proc::default()
     };
+    let none = |_| false;
     // nebula, a thread's CLI with a helper in its session, a sandbox it left.
     let mut all = vec![
         p(100, 1, 100, ""),
         p(200, 100, 200, "a1"),
         p(201, 200, 200, "a1"),
-        p(300, 1, 299, "a1"),
+        Proc {
+            ports: vec![4477],
+            ..p(300, 1, 299, "a1")
+        },
+        p(301, 300, 299, "a1"),
         p(400, 100, 400, "b7"),
         p(401, 400, 401, "b7"),
     ];
-    assert_eq!(command_of(&all, "a1", 100), None);
-    assert_eq!(command_of(&all, "b7", 100), Some(401));
+    assert_eq!(command_of(&all, "a1", 100, none), None);
+    assert_eq!(command_of(&all, "b7", 100, none), Some(401));
+    // A job it let go of, which serves nothing.
+    all.push(p(500, 1, 499, "a1"));
+    assert_eq!(command_of(&all, "a1", 100, none), Some(500));
+    // But for a sandbox, whose daemon has no port, unless its CLI has it.
+    assert_eq!(command_of(&all, "a1", 100, |pid| pid == 500), None);
+    assert_eq!(command_of(&all, "b7", 100, |pid| pid == 401), Some(401));
+    all.pop();
     // One that dropped its environment is still under the CLI.
     all.push(p(202, 201, 202, ""));
-    assert_eq!(command_of(&all, "a1", 100), Some(202));
+    assert_eq!(command_of(&all, "a1", 100, none), Some(202));
 }
 
 const LIMIT: Option<Duration> = Some(Duration::from_secs(2));
@@ -110,9 +123,10 @@ fn its_own_threads_sandbox_is_stopped_and_only_that() {
     let own = p.job("left-a1", "wt");
     // The same thread's, elsewhere and on nothing here.
     std::fs::write(p.dir.join("other/f"), "x").unwrap();
-    p.job_with("left-a1", "other", "other/f");
+    p.job_with("left-a1", "other", "other/f", "other");
     assert_eq!(p.look(None), Ok(1));
     assert!(runs(&mut p, 0), "looking stops nothing");
+    assert!(data_in(own, &p.dir.join("wt")) && !data_in(own, &p.dir.join("other")));
     // It's this test's child, so it's there until it's waited for.
     let mut kid = p.kids.remove(0);
     let waits = std::thread::spawn(move || kid.wait());
@@ -134,6 +148,33 @@ fn anyone_elses_process_on_the_sandbox_keeps_it_and_runs_on() {
         assert_eq!(p.look(LIMIT), Err(why));
         assert!(runs(&mut p, 0) && runs(&mut p, 1));
     }
+}
+
+#[test]
+fn a_job_of_its_own_that_isnt_a_sandbox_keeps_it_and_runs_on() {
+    let mut p = Place::new("job");
+    let pid = p.job_with("left-a1", "wt", "wt/.sandbox/data/x.db", "other");
+    let why = format!("a process that's still running (PID {pid}) uses its .sandbox/");
+    assert_eq!(p.look(LIMIT), Err(why));
+    assert!(runs(&mut p, 0));
+}
+
+#[test]
+fn a_tcp_connection_counts_as_in_use() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    // Python stands in for a browser on a dev server.
+    let code = "import socket,sys,time\ns=socket.create_connection(('127.0.0.1',int(sys.argv[1])))\ntime.sleep(60)";
+    let port = l.local_addr().unwrap().port().to_string();
+    let mut kid = Command::new("python3")
+        .args(["-c", code, &port])
+        .spawn()
+        .unwrap();
+    let held = l.accept();
+    let up = procs::talking(&[kid.id()]);
+    let _ = kid.kill();
+    let _ = kid.wait();
+    assert!(held.is_ok());
+    assert_eq!((up, procs::talking(&[])), (Some(true), Some(false)));
 }
 
 #[test]

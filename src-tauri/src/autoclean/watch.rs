@@ -326,8 +326,8 @@ impl Machine for Here {
         }
         if t.kind == "codex" {
             use crate::load::{leftover::at_command, sweep::daemon_pid};
-            let id = t.id.clone();
-            if off(move || at_command(&id, daemon_pid())).await? {
+            let (id, path) = (t.id.clone(), PathBuf::from(&tree.path));
+            if off(move || at_command(&id, &path, daemon_pid())).await? {
                 return Err("left something running in the background".into());
             }
         }

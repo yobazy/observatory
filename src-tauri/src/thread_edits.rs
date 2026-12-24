@@ -161,9 +161,32 @@ pub(crate) fn log_names(session: &str, kind: &str, path: &str) -> bool {
     let Some(main) = thread_log_path(session.into(), Some(kind.into())) else {
         return true;
     };
-    logs_of(Path::new(&main), session)
-        .iter()
-        .any(|log| has_line(log, path))
+    let main = Path::new(&main);
+    has_line(main, path)
+        || agent_logs(main, session).is_none_or(|all| all.iter().any(|log| has_line(log, path)))
+}
+
+/// Every log of the session's subagents, those a workflow started too, which
+/// are in folders of their own. None when one can't be looked into.
+fn agent_logs(main: &Path, session: &str) -> Option<Vec<PathBuf>> {
+    let mut todo = vec![main.parent()?.join(session).join("subagents")];
+    let mut out = Vec::new();
+    while let Some(dir) = todo.pop() {
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(all) => all,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        };
+        for e in entries {
+            let e = e.ok()?;
+            if e.file_type().ok()?.is_dir() {
+                todo.push(e.path());
+            } else if e.path().extension().is_some_and(|x| x == "jsonl") {
+                out.push(e.path());
+            }
+        }
+    }
+    Some(out)
 }
 
 /// Whether the log has `text` in it; one that can't be read may.
@@ -200,9 +223,8 @@ fn subagent_at(main: &Path, session: &str, path: &str, within: Duration) -> bool
         let at = std::fs::metadata(log).and_then(|m| m.modified());
         at.map_or(true, |at| at.elapsed().unwrap_or_default() < within)
     };
-    let logs = logs_of(main, session);
-    let mut agents = logs.iter().filter(|log| *log != main);
-    agents.any(|log| lately(log) && has_line(log, path))
+    let named = |log: &PathBuf| lately(log) && has_line(log, path);
+    agent_logs(main, session).is_none_or(|all| all.iter().any(named))
 }
 
 /// Read what `path` gained since the last call into `files`.
@@ -335,6 +357,11 @@ mod tests {
         let file = File::options().write(true).open(&log).unwrap();
         file.set_modified(rested).unwrap();
         assert!(!at("agent-1"));
+        // One a workflow started.
+        let flow = dir.join("s1/subagents/workflows/wf_1");
+        std::fs::create_dir_all(&flow).unwrap();
+        std::fs::write(flow.join("agent-2.jsonl"), "in agent-1\n").unwrap();
+        assert!(at("agent-1") && !at("agent-3"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

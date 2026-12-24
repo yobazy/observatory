@@ -468,7 +468,7 @@ search, ⌘K and the phone.
   queued message, a reminder or a note there; when a thread left a job running in the background; and
   when a last reply asks something, or doesn't say it's done ("Safe to close", a clean `DONE` report,
   a reviewer's `VERDICT: PASS`, or only waiting for its own PR to merge). Codex threads never say
-  that, so theirs may end on anything that can't be said to you, once no command of theirs is
+  that, so theirs may end on anything that doesn't look like a request, once no command of theirs is
   running. A PR merged into another
   branch than main hasn't landed yet. In doubt, it stays. It never uses force, and never touches the main
   checkout or a branch with commits that didn't merge.

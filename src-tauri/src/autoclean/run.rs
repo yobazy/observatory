@@ -27,12 +27,12 @@ pub trait Machine {
     /// The project's threads elsewhere whose logs have a worktree made outside
     /// its own folder in them, each with the worktree it's in.
     async fn named_by(&self, tree: &Tree) -> Result<Vec<(Tree, Thread)>, String>;
-    /// Whether words are typed in its terminal and not sent, or it can't be told.
     /// The pull requests in its project's default branch.
     async fn in_main(&self, tree: &Tree) -> Vec<u64>;
     /// Why something running on a folder that goes with it keeps it, unless
     /// its own threads left it and nobody is connected; `stop` ends that.
     async fn leftover(&self, tree: &Tree, stop: bool) -> Result<(), String>;
+    /// Whether words are typed in its terminal and not sent, or it can't be told.
     async fn typed(&self, thread: &Thread) -> bool;
     async fn last_word(&self, tree: &Tree, thread: &Thread) -> Result<Word, String>;
     async fn archive(&self, thread: &str) -> Result<(), String>;
