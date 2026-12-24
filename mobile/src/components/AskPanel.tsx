@@ -26,6 +26,7 @@ import type { Agent } from "@shared/nebula/types";
 import { leavingProject, type Choice, type Question } from "@shared/nebula/question";
 import { answer, readScreen } from "@/nebula/screen";
 import { readAsk, shownDetail, shownTail, type TerminalAsk } from "@/nebula/terminalAsk";
+import { stepLine } from "@shared/nebula/claudeAsk";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
 import { announce, toast } from "@/nebula/toast";
@@ -149,6 +150,12 @@ export function AskPanel({
       {ask.kind === "question" ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrolled} keyboardShouldPersistTaps="handled">
           {leaving ? <Text style={styles.leaving}>Leaving {leaving}</Text> : null}
+          {ask.q.steps ? (
+            <Text style={styles.steps}>
+              <Text style={styles.stepAt}>{stepLine(ask.q.steps)}</Text>
+              {ask.q.steps.slice(0, -1).map((s) => `   ${s.answered ? "✓ " : ""}${s.label}`).join("")}
+            </Text>
+          ) : null}
           {shownDetail(ask.q.detail ?? [], compact) ? (
             <Text style={styles.detail} numberOfLines={compact ? 5 : 8}>
               {shownDetail(ask.q.detail ?? [], compact)}
@@ -256,6 +263,8 @@ const styles = StyleSheet.create({
   scroll: { maxHeight: 440, flexGrow: 0 },
   scrolled: { gap: 10 },
   leaving: { color: C.amber, fontSize: T.label, fontWeight: "600" },
+  steps: { color: C.muted, fontSize: T.note },
+  stepAt: { color: C.text, fontWeight: "600" },
   detail: { fontFamily: MONO, fontSize: T.note, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
   prompt: { color: C.text, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
   choices: { gap: 8 },

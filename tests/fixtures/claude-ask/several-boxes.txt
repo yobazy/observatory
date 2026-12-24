@@ -1,0 +1,12 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Two years ✔   Trade-offs   Submit
+
+  Which would you accept?
+  ❯ 1. [ ] Contract
+           Six months.
+    2. [ ] On site
+           Four days.
+    3. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel

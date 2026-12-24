@@ -41,6 +41,8 @@ pub struct Ctx {
     pub tick: std::time::Duration,
     /// This machine's n8n reads (S148); none in the tests that don't ask.
     pub n8n: Option<mpsc::UnboundedReceiver<crate::n8n::Snapshot>>,
+    /// An app's errors jumped (S180); none in the tests that don't ask.
+    pub alerts: Option<mpsc::UnboundedReceiver<crate::metrics::alerts::Alert>>,
     /// Works out the icon's number; without it, it's the prompts.
     pub icon: Option<Counter>,
     pub settle: std::time::Duration,
@@ -197,10 +199,8 @@ async fn turn_of(c: &Change, turns: &crate::turns::TurnsState) -> Option<crate::
         .flatten()
 }
 
-/// The next read of n8n, or never without them.
-async fn next_read(
-    reads: &mut Option<mpsc::UnboundedReceiver<crate::n8n::Snapshot>>,
-) -> Option<crate::n8n::Snapshot> {
+/// The next read of n8n, or alert, or never without them.
+async fn next_read<T>(reads: &mut Option<mpsc::UnboundedReceiver<T>>) -> Option<T> {
     if let Some(r) = reads {
         if let Some(snap) = r.recv().await {
             return Some(snap);
@@ -225,6 +225,7 @@ pub async fn watch(targets: Targets) {
         lease: Some(Lease::named(&dir, LEASE, &key, lease::Role::Serve)),
         tick: TICK,
         n8n: Some(crate::n8n::global().listen()),
+        alerts: Some(super::alerts::listen()),
         icon: Some(Counter::new(&dir, &super::shared().transcript)),
         settle: SETTLE,
     };
@@ -256,6 +257,7 @@ async fn recount(
 pub async fn run(targets: Targets, mut ctx: Ctx) {
     let turns = crate::turns::TurnsState::default();
     let mut reads = ctx.n8n.take();
+    let mut alerts = ctx.alerts.take();
     let mut counter = ctx.icon.take();
     let mut away = crate::decisions_away::changes();
     let mut pipelines = super::pipelines::Seen::default();
@@ -309,6 +311,9 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
                         for n in notes {
                             targets.send(n);
                         }
+                    }
+                    Some(a) = next_read(&mut alerts), if threads.loaded() => {
+                        targets.send(super::alerts::note_of(&a, threads.waiting()));
                     }
                     () = icon::MOVED.notified() => {
                         due.get_or_insert(tokio::time::Instant::now() + ctx.settle);

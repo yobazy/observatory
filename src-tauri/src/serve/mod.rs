@@ -15,6 +15,7 @@
 //! (apns.rs) and updates to its code (updates.rs).
 
 mod agents;
+mod alerts;
 pub(crate) mod answer;
 mod apns;
 mod auth;
@@ -221,6 +222,10 @@ async fn serve(opts: Options) -> Result<(), String> {
     // Its merged worktrees clean themselves up, with the laptop closed too
     // (S160, autoclean/).
     tokio::spawn(crate::autoclean::watch::run(
+        crate::health::lease::Role::Serve,
+    ));
+    // What becomes of each task here, for Metrics (S179, outcomes/).
+    tokio::spawn(crate::outcomes::watch::run(
         crate::health::lease::Role::Serve,
     ));
     // Its project leads' instructions carried out, with the laptop closed too
