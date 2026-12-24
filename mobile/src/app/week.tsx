@@ -145,7 +145,7 @@ function Chosen({ s, week, act, busy, host }: Parts & { s: WeekSuggestion }) {
     <>
       <Text style={styles.note}>{fateText(s, week)}</Text>
       <View style={styles.acts}>
-        {failed(s) && !!project && !!host && <Button label="Undo or rethink it" onPress={() => router.push({ pathname: "/new", params: { task: againTask(s, week), host, project } })} />}
+        {failed(s) && !!project && !!host && <Button label="Undo or rethink it" quiet onPress={() => router.push({ pathname: "/new", params: { task: againTask(s, week), host, project } })} />}
         {!!s.change?.applied && !s.change.reverted && doing("Undo the change", { do: "revert", id: s.id })}
         {!s.change?.applied && !s.shipped && doing("Undo", { do: "choose", id: s.id, choice: null })}
         {s.chose === "picked" && !s.shipped && doing("It's in", { do: "shipped", id: s.id })}

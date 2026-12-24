@@ -171,7 +171,7 @@ export function fateText(s: WeekSuggestion, w: Known): string {
   if (c.moved === "tooFew") return c.weeks >= WEEKS ? `${since}. Too little happened in ${WEEKS} weeks to tell if it helped` : `${since}. Too little so far to tell; it looks again from ${day(s.shipped + (c.weeks + 1) * WEEK_MS)}`;
   const [was, is] = [valueText(unitOf(s, w), c.was), valueText(unitOf(s, w), c.is)];
   const over = c.weeks > 1 ? `${c.weeks} weeks` : "the week";
-  const verdict = c.moved === "better" ? "It helped" : c.moved === "worse" ? "It didn't help, and it got worse" : "It didn't help";
+  const verdict = c.moved === "better" ? "It helped" : c.moved === "worse" ? "It didn't help, and it got worse" : "It didn't clearly help";
   return `${verdict}: ${was} ${over} before, ${is} ${over} after`;
 }
 

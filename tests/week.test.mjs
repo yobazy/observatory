@@ -62,7 +62,7 @@ test('a picked fix says whether it helped, with both numbers', () => {
   assert.equal(say(s({ chose: 'picked' })), 'Picked');
   assert.match(say(picked()), /^In since .*1.*\. Checked from .*8/);
   assert.equal(say(picked({ check: check('better') })), 'It helped: 9h 10m the week before, 33m 20s the week after');
-  assert.match(say(picked({ check: check('same') })), /^It didn't help: /);
+  assert.match(say(picked({ check: check('same') })), /^It didn't clearly help: /);
   assert.match(say(picked({ check: check('worse', { weeks: 2 }) })), /got worse: 9h 10m 2 weeks before/);
   assert.match(say(picked({ check: check('tooFew') })), /looks again from .*15/);
   assert.match(say(picked({ check: check('tooFew', { weeks: 4 }) })), /4 weeks to tell/);
