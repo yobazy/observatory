@@ -359,7 +359,8 @@ search, ⌘K and the phone.
   pictures or a short form in a reply, as fenced text that still reads in a terminal
   ([INTELLIGENT-UI.md](INTELLIGENT-UI.md)). **Pick** on a comparison's column answers the decision it's
   about, open checklist items are yours to tick and send, `←`/`→` read a line chart, and a form's
-  answers go as one message with your picks. One written wrong shows as its text.
+  answers go as one message with your picks. One written wrong shows as its text. The iPhone draws
+  the same parts.
 - **Replies written as cards** (a bold headline, status dots, a **Needs you** list, folded
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick
