@@ -298,8 +298,8 @@ search, ⌘K and the phone.
   instead, so there are no suggestions when the agent isn't installed or signed in, when it's Cursor,
   Pi, Muse or Grok, when Codex is on a provider other than OpenAI, or when the project's own Claude
   Code or OpenCode settings name a provider. Your shell's startup files count as they do for a
-  thread, but a shell function named after the CLI, or an alias that changes its settings, means no
-  suggestions. A **Suggestions command** in Settings is used for every
+  thread. When the CLI's name is a shell function or an alias for something else, or your shell isn't
+  bash or zsh, there are no suggestions. A **Suggestions command** in Settings is used for every
   thread.
 - **Hover a message** to react, quote it with **Reply** or copy it. Reactions stay on this
   device. The question mark flags the thread for follow-up. **…** has **Save as note**

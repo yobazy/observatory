@@ -38,6 +38,7 @@ impl Bench {
             path: format!("{}:/bin:/usr/bin", self.0.join("bin").display()),
             codex: Some(self.0.clone()),
             opencode: Some(self.0.join("opencode.db")),
+            program: None,
             env: HashMap::from([
                 ("ANTHROPIC_BASE_URL".into(), "https://proxy.example".into()),
                 ("NEBULA_FROM_SHELL".into(), "a thread".into()),

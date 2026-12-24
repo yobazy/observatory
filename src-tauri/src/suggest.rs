@@ -17,7 +17,6 @@
 use crate::{codex_log, codex_models, opencode_log, router, suggest_shell};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -106,14 +105,13 @@ fn names_a_thread(var: &str) -> bool {
     PREFIXES.iter().any(|p| var.starts_with(p)) || NAMES.contains(&var)
 }
 
-/// Have `c` run as nobody's thread, in a process group of its own.
-pub(crate) fn apart(c: &mut Command) {
+/// Have `c` run as nobody's thread.
+pub(crate) fn no_thread(c: &mut Command) {
     for (var, _) in std::env::vars_os() {
         if names_a_thread(&var.to_string_lossy()) {
             c.env_remove(&var);
         }
     }
-    c.process_group(0);
 }
 
 /// Run `words` as nobody's thread, with the environment of `places` and then
@@ -126,10 +124,14 @@ fn run(
     env: &[(&str, String)],
 ) -> Result<String, String> {
     let dir = router::neutral_dir();
-    router::run_with(words, input, &dir, &places.path, timeout, |c| {
+    let mut words = words.to_vec();
+    if let Some(program) = &places.program {
+        words[0].clone_from(program);
+    }
+    router::run_apart(&words, input, &dir, &places.path, timeout, |c| {
         let theirs = places.env.iter().filter(|(k, _)| !names_a_thread(k));
         c.envs(theirs).envs(env.iter().map(|(k, v)| (k, v)));
-        apart(c);
+        no_thread(c);
     })
 }
 
@@ -308,6 +310,8 @@ fn ask_opencode(prompt: String, provider: &str, places: &Places) -> Result<Strin
 #[derive(Default)]
 struct Places {
     path: String,
+    /// The CLI's own file, when the shell names one.
+    program: Option<String>,
     /// What a thread's CLI has in its environment, over the app's own.
     env: HashMap<String, String>,
     codex: Option<PathBuf>,
@@ -330,12 +334,13 @@ fn places(ask: &Ask) -> Result<Places, String> {
         Ask::OpenCode => "opencode",
     };
     let shell = suggest_shell::threads_shell()?;
-    shell.plain(cli)?;
+    let program = Some(shell.runs(cli)?);
     let codex = shell.env.get("CODEX_HOME").map(PathBuf::from);
     Ok(Places {
         path: shell.env.get("PATH").cloned().unwrap_or_default(),
         codex: codex.or_else(codex_models::home),
         opencode: opencode_log::database(),
+        program,
         env: shell.env,
     })
 }

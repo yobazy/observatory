@@ -7,10 +7,12 @@ use crate::router;
 use std::collections::HashMap;
 use std::process::Command;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Starting a shell with a lot in its startup files can take a while.
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// When a shell that couldn't be asked is asked again.
+const AGAIN: Duration = Duration::from_secs(600);
 const MARK: &str = "__observatory_suggest__";
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -20,21 +22,33 @@ pub(crate) struct Shell {
     pub means: HashMap<String, String>,
 }
 
-/// The user's shell as a thread gets it, asked once and then kept.
+/// The user's shell as a thread gets it, asked once and then kept. One that
+/// couldn't be asked is left for a while, so not every reply waits on it.
 pub(crate) fn threads_shell() -> Result<Shell, String> {
-    static KEPT: Mutex<Option<Shell>> = Mutex::new(None);
+    type Asked = (Instant, Result<Shell, String>);
+    static KEPT: Mutex<Option<Asked>> = Mutex::new(None);
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(shell) = &*kept {
-        return Ok(shell.clone());
+    match &*kept {
+        Some((_, Ok(shell))) => return Ok(shell.clone()),
+        Some((at, Err(e))) if at.elapsed() < AGAIN => return Err(e.clone()),
+        _ => {}
     }
-    let program = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let shell = ask(&program, |_| {})?;
-    *kept = Some(shell.clone());
-    Ok(shell)
+    // As nebula picks it.
+    let shell = ask(
+        &std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()),
+        |_| {},
+    );
+    *kept = Some((Instant::now(), shell.clone()));
+    shell
 }
 
 /// `also` is a last word on the command, for the tests.
 pub(crate) fn ask(program: &str, also: impl FnOnce(&mut Command)) -> Result<Shell, String> {
+    // Others, fish among them, don't tell a function from a program this way.
+    let name = program.rsplit('/').next().unwrap_or_default();
+    if !["bash", "zsh", "sh", "dash"].contains(&name) {
+        return Err(format!("What {name} gives a thread can't be told"));
+    }
     let clis = ["claude", "codex", "opencode"]
         .map(|c| format!("echo {MARK}{c}; command -v {c}; "))
         .concat();
@@ -42,8 +56,8 @@ pub(crate) fn ask(program: &str, also: impl FnOnce(&mut Command)) -> Result<Shel
     let words = [program, "-l", "-i", "-c", &script].map(str::to_string);
     let path = std::env::var("PATH").unwrap_or_default();
     let dir = router::neutral_dir();
-    let out = router::run_with(&words, String::new(), &dir, &path, TIMEOUT, |c| {
-        super::suggest::apart(c);
+    let out = router::run_apart(&words, String::new(), &dir, &path, TIMEOUT, |c| {
+        crate::suggest::no_thread(c);
         also(c);
     })?;
     read(&out).ok_or_else(|| "The shell's environment can't be read".into())
@@ -58,9 +72,12 @@ fn read(out: &str) -> Option<Shell> {
         if let Some((_, name)) = line.split_once(MARK) {
             part = name;
         } else if part == "env" {
-            let var = line
-                .split_once('=')
-                .filter(|(name, _)| !name.is_empty() && !name.contains(char::is_whitespace));
+            let var = line.split_once('=').filter(|(name, _)| {
+                !name.is_empty()
+                    && name
+                        .chars()
+                        .all(|c| "_%".contains(c) || c.is_ascii_alphanumeric())
+            });
             match var {
                 // A function bash exports, `BASH_FUNC_name%%`: the lines
                 // after are its body, and nothing before it is unfinished.
@@ -81,24 +98,36 @@ fn read(out: &str) -> Option<Shell> {
     (part == "end").then_some(shell)
 }
 
+/// What an alias may add and still be the same agent on the same provider.
+const HARMLESS: [&str; 5] = [
+    "--dangerously-skip-permissions",
+    "--allow-dangerously-skip-permissions",
+    "--dangerously-bypass-approvals-and-sandbox",
+    "--yolo",
+    "--verbose",
+];
+
 impl Shell {
-    /// Err when `cli` is something in a thread that the run wouldn't be: a
-    /// function, or an alias that sets a variable or picks other settings.
-    pub(crate) fn plain(&self, cli: &str) -> Result<(), String> {
-        let what = self.means.get(cli).map(String::as_str).unwrap_or(cli);
-        let alias = what.strip_prefix("alias ").unwrap_or(what);
-        let plain = match alias.split_once('=') {
-            Some((_, means)) => {
-                let means = format!(" {} ", means.trim_matches(['\'', '"']));
-                let other = ["=", "settings", "profile", " -c ", " -p ", " --oss "];
-                !other.iter().any(|o| means.contains(o))
-            }
-            None => what.starts_with('/'),
+    /// The program `cli` is in a thread. Err when that isn't plainly the CLI
+    /// itself: a function, or an alias for a wrapper or with other settings
+    /// can take a thread to another provider, and the run wouldn't follow.
+    pub(crate) fn runs(&self, cli: &str) -> Result<String, String> {
+        let what = self.means.get(cli).map(String::as_str).unwrap_or_default();
+        let what = what.strip_prefix("alias ").unwrap_or(what);
+        let words = match what.strip_prefix(&format!("{cli}=")) {
+            Some(alias) => router::split_command(&router::split_command(alias)?.join(" "))?,
+            None if what.starts_with('/') => vec![what.to_string()],
+            None => vec![],
         };
-        if plain {
-            Ok(())
-        } else {
-            Err(format!("{cli} isn't here, or is the shell's own"))
+        match words.split_first() {
+            Some((program, rest))
+                if (program == cli
+                    || program.starts_with('/') && program.ends_with(&format!("/{cli}")))
+                    && rest.iter().all(|w| HARMLESS.contains(&w.as_str())) =>
+            {
+                Ok(program.clone())
+            }
+            _ => Err(format!("{cli} isn't here, or is the shell's own")),
         }
     }
 }
@@ -122,24 +151,63 @@ mod tests {
         let shell = shell.unwrap();
         assert_eq!(shell.env["ANTHROPIC_BASE_URL"], "https://proxy.example");
         assert_eq!(shell.env.get("KEY"), None);
-        assert!(shell.plain("claude").is_err());
-        assert!(shell.plain("codex").is_err());
+        assert!(shell.runs("claude").is_err());
+        assert!(shell.runs("codex").is_err());
     }
 
     #[test]
-    fn an_alias_that_only_adds_a_flag_or_a_path_is_still_the_cli() {
-        let is = |what: &str| {
+    fn only_the_cli_itself_is_asked() {
+        let runs = |what: &str| {
             let means = HashMap::from([("claude".to_string(), what.to_string())]);
             let env = HashMap::new();
-            Shell { env, means }.plain("claude").is_ok()
+            Shell { env, means }.runs("claude").ok()
         };
-        assert!(is("/usr/local/bin/claude"));
-        assert!(is("alias claude='/Users/me/.claude/local/claude'"));
-        assert!(is("alias claude='claude --dangerously-skip-permissions'"));
-        assert!(!is("claude"));
-        assert!(!is("alias claude='CLAUDE_CODE_USE_BEDROCK=1 claude'"));
-        assert!(!is("alias claude='claude --settings work.json'"));
-        assert!(!Shell::default().plain("claude").is_ok());
+        for (what, program) in [
+            ("/usr/local/bin/claude", "/usr/local/bin/claude"),
+            (
+                "alias claude=/Users/me/.claude/local/claude",
+                "/Users/me/.claude/local/claude",
+            ),
+            (
+                "alias claude='claude --dangerously-skip-permissions'",
+                "claude",
+            ),
+        ] {
+            assert_eq!(runs(what).as_deref(), Some(program));
+        }
+        for what in [
+            // A function.
+            "claude",
+            "",
+            "alias claude=claude-work",
+            "alias claude='/opt/work/claude-work'",
+            "alias claude='CLAUDE_CODE_USE_BEDROCK=1 claude'",
+            "alias claude='env X=1 claude'",
+            "alias claude='claude --settings work.json'",
+            "alias claude='claude; true'",
+        ] {
+            assert_eq!(runs(what), None, "{what}");
+        }
+        assert!(Shell::default().runs("claude").is_err());
+    }
+
+    #[test]
+    fn a_shell_whose_functions_cant_be_told_isnt_asked() {
+        assert!(ask("/usr/bin/fish", |_| {}).is_err());
+    }
+
+    #[test]
+    fn a_job_left_running_by_a_startup_file_isnt_waited_for() {
+        let home = std::env::temp_dir().join(format!("obs-suggest-job-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join(".bash_profile"), "sleep 8 &\nexport A=b\n").unwrap();
+        let started = Instant::now();
+        let shell = ask("/bin/bash", |c| {
+            c.env("HOME", &home);
+        });
+        let _ = std::fs::remove_dir_all(&home);
+        assert_eq!(shell.unwrap().env["A"], "b");
+        assert!(started.elapsed() < Duration::from_secs(6));
     }
 
     #[test]

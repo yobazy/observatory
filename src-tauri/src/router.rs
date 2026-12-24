@@ -11,9 +11,10 @@
 
 use serde_json::Value;
 use std::io::{Read, Write};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 /// Plain `claude -p`, minus what a router call doesn't need: no session
@@ -27,6 +28,8 @@ const TRIAGE_COMMAND: &str = r#"claude -p --model haiku --no-session-persistence
 const TIMEOUT: Duration = Duration::from_secs(120);
 /// Far more than any plan; the rest of a runaway reply is dropped.
 const MAX_OUTPUT: u64 = 1024 * 1024;
+/// How long output is still read once a command run apart has ended.
+const LEFT_OPEN: Duration = Duration::from_secs(1);
 /// How much of stderr a failure shows.
 const MAX_ERROR: usize = 600;
 
@@ -143,17 +146,43 @@ pub(crate) fn run(
     path: &str,
     timeout: Duration,
 ) -> Result<String, String> {
-    run_with(words, input, cwd, path, timeout, |_| {})
+    run_in(words, input, cwd, path, timeout, false, |_| {})
 }
 
-/// `run`, with a last word on the command before it starts. A command put in
-/// a process group of its own is stopped with everything it started.
-pub(crate) fn run_with(
+/// `run`, away from the app: in a session of its own, with no terminal to
+/// wait on, and what it leaves running is stopped with it. `prepare` has a
+/// last word on the command.
+pub(crate) fn run_apart(
     words: &[String],
     input: String,
     cwd: &Path,
     path: &str,
     timeout: Duration,
+    prepare: impl FnOnce(&mut Command),
+) -> Result<String, String> {
+    run_in(words, input, cwd, path, timeout, true, |c| {
+        prepare(c);
+        // SAFETY: setsid is async-signal-safe and touches no memory.
+        unsafe {
+            c.pre_exec(|| match setsid() {
+                -1 => Err(std::io::Error::last_os_error()),
+                _ => Ok(()),
+            });
+        }
+    })
+}
+
+extern "C" {
+    fn setsid() -> i32;
+}
+
+fn run_in(
+    words: &[String],
+    input: String,
+    cwd: &Path,
+    path: &str,
+    timeout: Duration,
+    apart: bool,
     prepare: impl FnOnce(&mut Command),
 ) -> Result<String, String> {
     let (program, args) = words.split_first().ok_or("The command is empty")?;
@@ -180,14 +209,31 @@ pub(crate) fn run_with(
         let _ = stdin.write_all(input.as_bytes());
     });
     // Read up to the cap, then keep draining so the child never blocks on a full pipe.
-    let drain = |pipe: Box<dyn Read + Send>| {
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            let mut pipe = pipe;
-            let _ = pipe.by_ref().take(MAX_OUTPUT).read_to_end(&mut buf);
-            let _ = std::io::copy(&mut pipe, &mut std::io::sink());
-            buf
-        })
+    let drain = |mut pipe: Box<dyn Read + Send>| {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let into = kept.clone();
+        let reader = std::thread::spawn(move || {
+            let mut chunk = [0; 8192];
+            while let Ok(n @ 1..) = pipe.read(&mut chunk) {
+                let mut kept = into.lock().unwrap_or_else(|e| e.into_inner());
+                let room = (MAX_OUTPUT as usize).saturating_sub(kept.len());
+                kept.extend_from_slice(&chunk[..n.min(room)]);
+            }
+        });
+        (reader, kept)
+    };
+    // What a pipe gave. Something the command left running can hold it open,
+    // which a command run apart isn't waited for.
+    let said = |(reader, kept): (std::thread::JoinHandle<()>, Arc<Mutex<Vec<u8>>>)| {
+        let until = Instant::now() + LEFT_OPEN;
+        while apart && !reader.is_finished() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if !apart || reader.is_finished() {
+            let _ = reader.join();
+        }
+        let kept = kept.lock().unwrap_or_else(|e| e.into_inner());
+        String::from_utf8_lossy(&kept).into_owned()
     };
     let out = drain(Box::new(child.stdout.take().expect("piped")));
     let err = drain(Box::new(child.stderr.take().expect("piped")));
@@ -196,8 +242,9 @@ pub(crate) fn run_with(
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(status) => break status,
             None if Instant::now() >= deadline => {
-                // Nothing happens when it leads no group.
-                crate::review::kill_group(child.id());
+                if apart {
+                    crate::review::kill_group(child.id());
+                }
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(format!(
@@ -208,9 +255,12 @@ pub(crate) fn run_with(
             None => std::thread::sleep(Duration::from_millis(100)),
         }
     };
-    let stdout = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
+    if apart {
+        crate::review::kill_group(child.id());
+    }
+    let stdout = said(out);
     if !status.success() {
-        let stderr = String::from_utf8_lossy(&err.join().unwrap_or_default()).into_owned();
+        let stderr = said(err);
         let why = if stderr.trim().is_empty() {
             &stdout
         } else {
