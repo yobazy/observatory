@@ -3,13 +3,14 @@
 // health/) when the daemon connects and kept current by the
 // `observatory://health` event; the machine's two switches; and the
 // per-thread "Don't". The machine decides and acts; this only shows it and
-// passes the switches on. The browser preview has none.
+// passes the switches on. Another machine's threads' come over its
+// connection (hubs.ts). The browser preview has none.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isPreview } from "./client";
-import { flash, useAppState } from "./store";
-import { HEALTH_EVENT, gather, withAllHealth, withHealth, type HealthSettings, type ThreadHealth } from "./sessionHealth.ts";
+import { flash, getState, useAppState } from "./store";
+import { HEALTH_EVENT, gather, withAllHealth, withHealth, withMachine, type HealthSettings, type ThreadHealth } from "./sessionHealth.ts";
 
 interface Health {
   threads: Record<string, ThreadHealth>;
@@ -32,7 +33,7 @@ const useHealth = () => useSyncExternalStore(subscribe, () => state);
 /** The machine says each thread on its own, and all of them at once on its
  *  first look after the app opens: one redraw for the lot, not one each. */
 const heard = gather<ThreadHealth>((all) => set({ threads: withAllHealth(state.threads, all) }));
-function hear(h: ThreadHealth) {
+export function hear(h: ThreadHealth) {
   heard.add(h);
 }
 
@@ -42,10 +43,17 @@ async function load() {
     invoke<ThreadHealth[]>("threads_health", { agents: null }).catch(() => null),
     invoke<HealthSettings>("session_health_settings").catch(() => null),
   ]);
-  // What it said before this answer goes in first, so the answer wins.
-  heard.flush();
-  if (all) set({ threads: Object.fromEntries(all.map((h) => [h.agent, h])) });
+  if (all) takeAll(null, all);
   if (settings) set({ settings });
+}
+
+/** Everything a machine says of its threads (null: this one), in place of
+ *  what it said before. */
+export function takeAll(machine: string | null, all: ThreadHealth[]) {
+  // What was said before this answer goes in first, so the answer wins.
+  heard.flush();
+  const { machineOf } = getState();
+  set({ threads: withMachine(state.threads, all, (id) => (machineOf[id] ?? null) === machine) });
 }
 
 /** Mount once: reads everything when the daemon connects, then hears changes. */
