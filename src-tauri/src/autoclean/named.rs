@@ -138,6 +138,9 @@ impl Folder {
         let both = |f: &dyn Fn(&Path) -> Vec<String>| {
             let mut all = f(path);
             all.extend(f(&real));
+            // macOS's /tmp and /var are links into /private, which git names.
+            let short = |p: &String| Some(p.strip_prefix("/private")?.to_string());
+            all.extend(all.iter().filter_map(short).collect::<Vec<_>>());
             all.sort();
             all.dedup();
             all.retain(|p| !p.is_empty());
@@ -164,46 +167,74 @@ impl Folder {
         if self.paths.iter().any(|p| whole(line, p).next().is_some()) {
             return true;
         }
-        // The folder it's in by itself, not on the way to another one there.
-        let parents = || {
-            self.parents
-                .iter()
-                .flat_map(|p| whole(line, p))
-                .filter(|(_, after)| {
-                    !after
-                        .strip_prefix('/')
-                        .is_some_and(|a| a.starts_with(of_name))
-                })
-        };
-        // `B=/data2/build; git -C "$B/usage" …`
-        let joined = || {
-            whole(line, &self.name).any(|(before, _)| {
-                let Some(var) = before.strip_suffix('/') else {
-                    return false;
-                };
-                let var = var.trim_end_matches(QUOTES);
-                let var = var.strip_suffix('}').unwrap_or(var);
-                let start = var.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
-                start.len() < var.len() && (start.ends_with('$') || start.ends_with("${"))
-            })
-        };
-        // `cd /data2/build && git worktree add usage`, or run from there.
-        let from_there = |before: &str| {
-            let before = before.trim_end_matches(|c| c == ' ' || c == ':' || QUOTES.contains(&c));
-            ["cd", "-C", "cwd", "workdir"]
-                .iter()
-                .filter_map(|w| before.strip_suffix(w))
-                .any(|b| !b.ends_with(of_name))
-        };
+        // The folder it's in, and there by itself, not on the way to another.
+        let parents = || self.parents.iter().flat_map(|p| whole(line, p));
         let alone = || {
-            whole(line, &self.name).any(|(before, _)| {
-                let before = before.strip_suffix("./").unwrap_or(before);
-                !before.ends_with(|c| of_name(c) || c == '/' || c == '.' || c == '$')
+            parents().filter(|(_, after)| {
+                !after
+                    .strip_prefix('/')
+                    .is_some_and(|a| a.starts_with(|c| of_name(c) || c == '{'))
             })
         };
-        (parents().next().is_some() && joined())
-            || (parents().any(|(before, _)| from_there(before)) && alone())
+        let name = || whole(line, &self.name);
+        // `B=/data2/build; git -C "$B/usage" …`
+        let joined = |(before, _): (&str, &str)| {
+            let Some(var) = before.strip_suffix('/') else {
+                return false;
+            };
+            let var = var.trim_end_matches(QUOTES);
+            let var = var.strip_suffix('}').unwrap_or(var);
+            let start = var.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
+            start.len() < var.len() && (start.ends_with('$') || start.ends_with("${"))
+        };
+        if alone().next().is_some() && name().any(joined) {
+            return true;
+        }
+        // `rm -r /data2/build/{usage,ideas}`
+        let listed = |(_, after): (&str, &str)| {
+            let list = after.strip_prefix("/{").and_then(|a| a.split('}').next());
+            list.is_some_and(|l| l.split(',').any(|n| n == self.name))
+        };
+        // `git -C ../usage`, run in another folder there.
+        let beside = |(before, _): (&str, &str)| before.strip_suffix("../").is_some_and(goes_to);
+        if parents().any(listed) || (parents().next().is_some() && name().any(beside)) {
+            return true;
+        }
+        // `cd /data2/build && git worktree add usage`, or run from there, or
+        // `B=/data2/build; cd $B && …`.
+        let to_var = || {
+            let vars = line.match_indices('$');
+            alone().any(|(before, _)| before.trim_end_matches(QUOTES).ends_with('='))
+                && vars.into_iter().any(|(at, _)| goes_to(&line[..at]))
+        };
+        (alone().any(|(before, _)| goes_to(before)) || to_var()) && name().any(by_itself)
     }
+}
+
+/// Whether what comes next is where a command goes, or was run.
+fn goes_to(before: &str) -> bool {
+    let before = before.trim_end_matches(|c| c == ' ' || c == ':' || QUOTES.contains(&c));
+    ["cd", "pushd", "-C", "cwd", "workdir"]
+        .iter()
+        .filter_map(|w| before.strip_suffix(w))
+        .any(|b| ends_apart(b))
+}
+
+/// Whether a word could start here: a log written as JSON has a new line as
+/// `\n`, whose letter is no part of the word.
+fn ends_apart(before: &str) -> bool {
+    !before.ends_with(of_name) || before.ends_with("\\n") || before.ends_with("\\t")
+}
+
+/// Whether a name stands there as a word of a command: no part of another
+/// path, nor a key of the log's own, as `"usage":` is in all of Claude's.
+fn by_itself((before, after): (&str, &str)) -> bool {
+    let key = after.trim_start_matches('\\').strip_prefix('"');
+    if key.is_some_and(|a| a.trim_start().starts_with(':')) {
+        return false;
+    }
+    let before = before.strip_suffix("./").unwrap_or(before);
+    ends_apart(before) && !before.ends_with(['/', '.', '$'])
 }
 
 #[cfg(test)]

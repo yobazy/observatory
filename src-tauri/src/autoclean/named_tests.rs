@@ -23,6 +23,13 @@ fn a_folder_named_like_a_word_counts_by_its_path_only() {
         "GET $API/usage",
         "/data2/build is where they go; mind the disk usage",
         "cd /data2/build && ls src/usage",
+        "import { limits } from \"../usage\"; // in /data2/build/ideas",
+        "rm -r /data2/build/{ideas,usage-old}",
+        "B=/data2/build; du -sh $B; echo disk usage",
+        // The log's own key, in all of Claude's replies.
+        r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Bash","input":{"command":"cd /data2/build && ls"}}],"usage":{"input_tokens":5,"output_tokens":9}},"cwd":"/home/me/shop"}"#,
+        r#"{"cwd":"/data2/build","message":{"content":[],"usage":{"input_tokens":5}}}"#,
+        r#"{"output":"{\"cwd\":\"/data2/build\",\"usage\":{}}"}"#,
         // In a folder whose name ends the same.
         r#"{"cwd":"/other/build","text":"the usage"}"#,
     ] {
@@ -39,6 +46,12 @@ fn a_folder_named_like_a_word_counts_by_its_path_only() {
         "cd /data2/build && git worktree add usage origin/x",
         "git -C /data2/build clone ../shop ./usage",
         r#"{"cwd":"/data2/build","command":"git -C usage log"}"#,
+        r#"{"command":"cd /data2/build\n./usage/run.sh"}"#,
+        r#"{"command":"cd /data2/build && ls usage","usage":{"input_tokens":5}}"#,
+        r#"{"cwd":"/data2/build/ideas","command":"git -C ../usage log"}"#,
+        "B=/data2/build; cd $B && git worktree add usage",
+        "pushd /data2/build && cd usage",
+        "rm -rf /data2/build/{usage,ideas}",
         r#"{\"workdir\":\"/data2/build\",\"cmd\":\"rm usage/a\"}"#,
     ] {
         assert!(usage.in_line(yes), "{yes}");
@@ -63,6 +76,20 @@ fn a_path_counts_however_its_written() {
     assert!(agent.in_line("agent-a5dab5da4fc370713 is done"));
     assert!(!agent.in_line("agent-a5dab5da4fc370713b is done"));
     assert!(!folder("/tmp/agent-1").in_line("agent-1 is done"));
+}
+
+#[test]
+fn a_macs_temporary_folder_counts_by_its_short_path_too() {
+    let at = folder("/private/tmp/usage");
+    for yes in [
+        "git -C /private/tmp/usage log",
+        "cd /tmp/usage && npm test",
+        "cd /tmp && git worktree add usage",
+    ] {
+        assert!(at.in_line(yes), "{yes}");
+    }
+    assert!(folder("/private/var/folders/x/T/wt").in_line("cd /var/folders/x/T/wt"));
+    assert!(!at.in_line("/tmp is low; see the usage"));
 }
 
 #[test]
