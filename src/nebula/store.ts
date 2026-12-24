@@ -104,6 +104,9 @@ export interface State {
    *  daemon it ended, by agent id: the daemon's status_changed_at it was read
    *  against (stallWatch.ts). Shown as finished meanwhile. */
   stalls: Record<string, { since: number }>;
+  /** Claude threads with a question on their screen though nebula has them
+   *  working (askHold.ts). Shown as waiting on you meanwhile. */
+  asks: Record<string, true>;
   /** What each agent's CLI last said about itself, by agent id: its terminal's
    *  OSC 7501 report and Observatory's own hook events (programStatus.ts). */
   live: Record<string, { osc?: Live; hook?: Live }>;
@@ -222,6 +225,7 @@ let state: State = {
   machinePorts: {},
   limits: {},
   stalls: {},
+  asks: {},
   live: {},
   overrides: {},
   quiet: {},

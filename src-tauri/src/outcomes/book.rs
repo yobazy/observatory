@@ -10,8 +10,11 @@ use std::collections::BTreeMap;
 
 /// A wait shorter than this was answered by a rule, not by you.
 const LEAST_WAIT_MS: i64 = 10_000;
-/// Stretches of work kept: the latest say when it stopped.
+/// Stretches of work kept: the latest say when it stopped. As many of the
+/// messages that set it going again.
 const SPANS: usize = 60;
+/// Rows kept for a machine that counts but can't be reached.
+const UNSENT: usize = 500;
 /// Merged tasks looked at again for a merge undone, and for how long.
 const UNDO_DAYS: i64 = 14;
 
@@ -25,7 +28,6 @@ pub struct SeenThread {
     pub status: String,
     pub changed: i64,
     pub made: i64,
-    pub archived: bool,
     /// When each message it was sent came, and whether you wrote it.
     pub sent: Vec<(i64, bool)>,
 }
@@ -66,13 +68,15 @@ pub struct Work {
     waits: u32,
     wait_ms: i64,
     said: u32,
-    back: u32,
+    /// When you wrote to it stopped: sent back, if a pull request was up.
+    wrote: Vec<i64>,
     nudged: u32,
-    /// Its pull request, once GitHub has told of one.
-    pr: Option<u64>,
+    /// Its pull requests still open, by number: it may be on another branch
+    /// by the time they merge.
+    open: Vec<u64>,
     /// Those that ended before, in this worktree.
     past: Vec<u64>,
-    /// When its worktree went or its threads were all put away.
+    /// When its worktree went.
     gone: Option<i64>,
 }
 
@@ -155,8 +159,8 @@ impl Work {
             self.had += 1;
             return self.hear(t, false);
         };
-        // Up for review and stopped: what you write next sends it back. An
-        // answer it was waiting on doesn't.
+        // Stopped: what you write next sets it going again. An answer it was
+        // waiting on doesn't.
         let stopped = !["running", "needs_feedback"].contains(&was.status.as_str());
         if was.status != t.status {
             let at = if t.changed > was.since {
@@ -169,29 +173,27 @@ impl Work {
                 (k.status, k.since) = (t.status.clone(), at);
             }
         }
-        self.hear(t, self.pr.is_some() && stopped);
+        self.hear(t, stopped);
     }
 
     /// Count the messages that came since the last look.
-    fn hear(&mut self, t: &SeenThread, back: bool) {
+    fn hear(&mut self, t: &SeenThread, stopped: bool) {
         let Some(k) = self.threads.get_mut(&t.id) else {
             return;
         };
         if k.heard == 0 {
             k.heard = t.sent.iter().map(|m| m.0).min().unwrap_or(0);
         }
-        let new: Vec<bool> = t
-            .sent
-            .iter()
-            .filter(|m| m.0 > k.heard)
-            .map(|m| m.1)
-            .collect();
+        let heard = k.heard;
+        let (yours, others): (Vec<&(i64, bool)>, Vec<_>) =
+            t.sent.iter().filter(|m| m.0 > heard).partition(|m| m.1);
         k.heard = t.sent.iter().map(|m| m.0).max().unwrap_or(0).max(k.heard);
-        let yours = new.iter().filter(|y| **y).count() as u32;
-        self.said += yours;
-        self.nudged += new.len() as u32 - yours;
-        if back && yours > 0 {
-            self.back += 1;
+        self.said += yours.len() as u32;
+        self.nudged += others.len() as u32;
+        if stopped {
+            self.wrote.extend(yours.first().map(|m| m.0));
+            let extra = self.wrote.len().saturating_sub(SPANS);
+            self.wrote.drain(..extra);
         }
     }
 
@@ -207,7 +209,7 @@ impl Work {
         let stops = self.spans.iter().map(|s| s.1);
         let passed = pull.reviews.iter().filter(|r| r.1).map(|r| r.0);
         let last = stops.chain(passed).filter(|t| *t <= end).max();
-        last.map_or(0, |t| end - t)
+        last.map_or(0, |t| end - t.max(self.from))
     }
 
     fn row(&self, id: &str, machine: &str, project: &str, end: &str, at: i64) -> Task {
@@ -217,7 +219,6 @@ impl Work {
             id: hash(&format!("{machine} {id} {}", self.from)),
             m: token(machine).unwrap_or_else(|| "machine".into()),
             p: hash(&project.to_lowercase()),
-            pr: self.pr,
             from: self.from.min(at),
             t: at,
             end: end.into(),
@@ -230,7 +231,6 @@ impl Work {
             waits: self.waits,
             wait_ms: self.wait_ms.min(most),
             said: self.said,
-            back: self.back,
             nudged: self.nudged,
             ..Task::default()
         }
@@ -269,8 +269,17 @@ impl Book {
             for t in &s.threads {
                 w.see(t, now);
             }
-            let away = s.threads.iter().all(|t| t.archived);
-            w.gone = away.then(|| w.gone.unwrap_or(now));
+            // Deleted while others of it stay.
+            let here = |id: &String| s.threads.iter().any(|t| t.id == *id);
+            let deleted: Vec<String> = w.threads.keys().filter(|id| !here(id)).cloned().collect();
+            for was in deleted
+                .iter()
+                .filter_map(|id| w.threads.remove(id))
+                .collect::<Vec<_>>()
+            {
+                w.left(&was, now);
+            }
+            w.gone = None;
         }
         for (id, w) in &mut self.works {
             let here = seen.iter().any(|s| s.id == *id && !s.threads.is_empty());
@@ -308,62 +317,74 @@ impl Book {
             let Some(w) = self.works.get_mut(&id).filter(|w| w.repo == repo) else {
                 continue;
             };
-            let ours = |p: &&Pull| {
-                let before = p.over.is_some_and(|(t, _)| t < w.from);
-                p.branch == w.branch && !before && !w.past.contains(&p.number)
-            };
-            // Closed and opened again as another: the one that's open, or the last.
-            let pull = pulls
+            let mut mine: Vec<&Pull> = pulls
                 .iter()
-                .filter(ours)
-                .max_by_key(|p| (p.over.is_none(), p.number));
-            w.pr = pull.map(|p| p.number).or(w.pr);
-            let ended = match pull {
-                Some(p) => p
-                    .over
-                    .map(|(t, merged)| (t, if merged { "merged" } else { "closed" })),
-                // One GitHub told of before, too old for its list now.
-                None if w.pr.is_some() => None,
-                None => w.gone.filter(|_| w.a_task()).map(|t| (t, "none")),
-            };
-            let Some((at, end)) = ended else {
-                // Gone with its pull request left open, or with nothing done.
-                let old = w.gone.is_some_and(|t| now - t > UNDO_DAYS * DAY_MS);
-                if old || (w.gone.is_some() && w.pr.is_none() && !w.a_task()) {
-                    self.works.remove(&id);
+                .filter(|p| p.branch == w.branch || w.open.contains(&p.number))
+                .filter(|p| !w.past.contains(&p.number))
+                .filter(|p| p.over.is_none_or(|(t, _)| t >= w.from))
+                .collect();
+            // Every one that's over, the first first: two can merge between asks.
+            mine.sort_by_key(|p| (p.over.map_or(i64::MAX, |o| o.0), p.number));
+            let last = mine.iter().map(|p| p.number).max();
+            for p in &mine {
+                let Some((at, merged)) = p.over else { continue };
+                w.past.push(p.number);
+                w.open.retain(|n| *n != p.number);
+                // Closed for another from the same worktree: one task still.
+                if !merged && last > Some(p.number) {
+                    continue;
                 }
-                continue;
-            };
-            let mut row = w.row(&id, machine, name, end, at);
-            if let Some(p) = pull {
-                let before: Vec<_> = p.reviews.iter().filter(|r| r.0 <= at).collect();
-                row.reviews = before.len() as u32;
-                row.fails = before.iter().filter(|r| !r.1).count() as u32;
-                if end == "merged" {
+                let end = if merged { "merged" } else { "closed" };
+                let mut row = w.row(&id, machine, name, end, at);
+                let before = || p.reviews.iter().filter(|r| r.0 <= at);
+                row.pr = Some(p.number);
+                row.reviews = before().count() as u32;
+                row.fails = before().filter(|r| !r.1).count() as u32;
+                row.back = w.wrote.iter().filter(|t| **t > p.made && **t <= at).count() as u32;
+                if merged {
                     row.sat_ms = w.sat(at, p).clamp(0, KEEP_DAYS * DAY_MS);
                 }
+                out.push(Ended {
+                    repo: repo.into(),
+                    pull: Some((*p).clone()),
+                    row,
+                });
+                // What its threads do next is another task.
+                let was = std::mem::take(w);
+                *w = Work {
+                    repo: was.repo,
+                    branch: was.branch,
+                    agent: was.agent,
+                    model: was.model,
+                    effort: was.effort,
+                    had: was.threads.len() as u32,
+                    threads: was.threads,
+                    spans: was.spans,
+                    open: was.open,
+                    past: was.past,
+                    gone: was.gone,
+                    ..Work::begin(at, at >= since)
+                };
             }
-            out.push(Ended {
-                repo: repo.into(),
-                pull: pull.cloned(),
-                row,
-            });
-            match w.gone {
-                Some(_) => drop(self.works.remove(&id)),
-                // Its threads are still there: what they do next is another task.
-                None => {
-                    let mut past = std::mem::take(&mut w.past);
-                    past.extend(w.pr);
-                    let next = Work {
-                        repo: w.repo.clone(),
-                        branch: w.branch.clone(),
-                        had: w.threads.len() as u32,
-                        threads: std::mem::take(&mut w.threads),
-                        past,
-                        ..Work::begin(at, at >= since)
-                    };
-                    *w = next;
+            for p in mine.iter().filter(|p| p.over.is_none()) {
+                if !w.open.contains(&p.number) {
+                    w.open.push(p.number);
                 }
+            }
+            let Some(gone) = w.gone else { continue };
+            if w.open.is_empty() {
+                if w.a_task() {
+                    let row = w.row(&id, machine, name, "none", gone);
+                    out.push(Ended {
+                        repo: repo.into(),
+                        pull: None,
+                        row,
+                    });
+                }
+                self.works.remove(&id);
+            } else if now - gone > UNDO_DAYS * DAY_MS {
+                // Gone with its pull request left open.
+                self.works.remove(&id);
             }
         }
         out
@@ -382,6 +403,8 @@ impl Book {
         self.merged.retain(|m| now - m.row.t < UNDO_DAYS * DAY_MS);
         if sends {
             self.unsent.push(e.row.clone());
+            let extra = self.unsent.len().saturating_sub(UNSENT);
+            self.unsent.drain(..extra);
         }
     }
 }

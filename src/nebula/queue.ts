@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import { createAgent, defaultKind, followUp, stopTurn, takerFor } from "./actions";
 import { isPreview, onAgentStatus, readSettings, sendInput } from "./client";
+import { claudeAsk } from "./claudeAsk.ts";
 import { findQuestion, readScreen } from "./screen";
 import { trackedCommand } from "./command";
 import * as gate from "./queuegate";
@@ -156,7 +157,7 @@ export function noteTyped(agentId: string, data = "") {
 /** Whether `a`'s terminal shows a question with choices right now. */
 async function asking(a: Agent): Promise<boolean> {
   const lines = await readScreen(a).catch(() => null);
-  return !!lines && !!findQuestion(lines);
+  return !!lines && (!!findQuestion(lines) || claudeAsk(lines) !== undefined);
 }
 
 /** Type `text` into a live agent mid-turn, as deliverPrompt does, but

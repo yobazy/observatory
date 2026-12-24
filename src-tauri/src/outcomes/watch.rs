@@ -83,10 +83,13 @@ fn seen(w: &World, who: &Sends) -> Vec<Seen> {
         let Some(s) = out.get_mut(a.worktree_id.0.as_str()).filter(|_| !special) else {
             continue;
         };
-        let sent = a.recent_prompts.iter().map(|p| {
-            let yours = who.yours(&a.id.0, p.submitted_at, &p.text);
-            (p.submitted_at, yours)
-        });
+        let mut sent: Vec<(i64, &str)> = a
+            .recent_prompts
+            .iter()
+            .map(|p| (p.submitted_at, p.text.as_str()))
+            .collect();
+        sent.sort_by_key(|m| m.0);
+        let yours = who.yours(&a.id.0, &sent);
         s.threads.push(SeenThread {
             id: a.id.0.clone(),
             agent: a.kind.as_str().into(),
@@ -100,11 +103,15 @@ fn seen(w: &World, who: &Sends) -> Vec<Seen> {
             status: a.status.as_str().into(),
             changed: a.status_changed_at,
             made: made_at(&a.id.0),
-            archived: a.archived,
-            sent: sent.collect(),
+            sent: sent.iter().map(|m| m.0).zip(yours).collect(),
         });
     }
     out.into_values().collect()
+}
+
+fn note(ended: &[Ended], dir: &Path, now: i64) -> Result<(), String> {
+    let rows: Result<Vec<Value>, _> = ended.iter().map(|e| serde_json::to_value(&e.row)).collect();
+    metrics::tasks::keep(dir, &rows.map_err(|e| e.to_string())?, now).map(|_| ())
 }
 
 struct Watch {
@@ -175,23 +182,22 @@ impl Watch {
         let path = PathBuf::from(&repo);
         let got = off(move || github::pulls(&path)).await??;
         let here = metrics::here();
-        let ended = self.book.pulls(&here, &repo, &got.name, &got.pulls, now);
-        for mut e in ended {
+        let before = self.book.clone();
+        let mut ended = self.book.pulls(&here, &repo, &got.name, &got.pulls, now);
+        for e in &mut ended {
             if let Some(pull) = e.pull.clone() {
                 let path = PathBuf::from(&e.repo);
-                let checks = off(move || github::checks(&path, &pull)).await?;
-                e.row.checks = checks.ok();
+                let checks = off(move || github::checks(&path, &pull)).await;
+                e.row.checks = checks.and_then(|c| c).ok();
             }
-            self.note(&e, dir, hub, now)?;
         }
+        // All or none: what couldn't be written ends again at the next ask.
+        if let Err(e) = note(&ended, dir, now) {
+            self.book = before;
+            return Err(e);
+        }
+        ended.iter().for_each(|e| self.book.ended(e, hub, now));
         self.save()
-    }
-
-    fn note(&mut self, e: &Ended, dir: &Path, hub: bool, now: i64) -> Result<(), String> {
-        let row = serde_json::to_value(&e.row).map_err(|e| e.to_string())?;
-        metrics::tasks::keep(dir, &[row], now)?;
-        self.book.ended(e, hub, now);
-        Ok(())
     }
 
     /// Whether a merge from the last two weeks was undone since.
