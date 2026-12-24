@@ -8,6 +8,7 @@ import { readCard, type Card } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
 import { liveReply, picksLine, replyFor, sameAsks, togglePick, type Picks, type Skip } from "./replyCards";
 import { outboxOf, type Deliver, type OutItem } from "./outbox";
+import { NOTHING, sameBlocks, type Along } from "./replyBlocks";
 import { conn } from "./conns";
 import type { HostClient } from "./hostClient";
 import { getApp, liveOf } from "./store";
@@ -24,6 +25,8 @@ export interface Sent {
   picks: Picks;
   /** What a quick button sent ("Go ahead"), when it wasn't letters. */
   said?: string;
+  /** The message whole, for what its forms and lists were answered with. */
+  text?: string;
 }
 
 const taps = new Map<string, Taps>();
@@ -78,6 +81,8 @@ export function sendPicks(
   deliver: Deliver,
   skip?: Skip,
   onSent?: () => void,
+  /** What goes along from its forms and lists. */
+  along: Along = NOTHING,
 ): OutItem {
   const key = `${hostId}/${agent.id}`;
   const from = where() ?? undefined;
@@ -102,19 +107,21 @@ export function sendPicks(
       throw new Error(`${agent.name} has said more since. Read it and pick again.`);
     }
     const now = t.entries.find((e) => e.n === at.n);
-    if (now && !sameAsks(at.card, readCard(now.text), picks)) {
+    const card = now ? readCard(now.text) : null;
+    if (card && (!sameAsks(at.card, card, picks) || (along.text && !sameBlocks(at.card, card)))) {
       stale("changed");
       changedUnder = true;
       throw new Error("That reply's decisions changed. Pick again.");
     }
   };
-  sent.set(key, { n: at.n, picks });
+  const text = [replyFor(picks, note), along.text].filter(Boolean).join("\n\n");
+  sent.set(key, { n: at.n, picks, text });
   taps.delete(key);
   changed();
-  return deliver(replyFor(picks, note), {
+  return deliver(text, {
     after: at.n,
     card: at.n,
-    label: picksLine(picks),
+    label: [picksLine(picks), ...along.names].filter(Boolean).join(" · "),
     draft: note.trim(),
     check,
     onSent: () => {

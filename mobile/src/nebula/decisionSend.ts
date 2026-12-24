@@ -13,6 +13,7 @@
 // waits longer while a screen reader is on; the held row says "+ note".
 import type { Agent } from "@shared/nebula/types";
 import { picksLine, type Picks } from "./replyCards";
+import { alongWith, blocksId, hasForm } from "./replyBlocks";
 import { answering, pick, sendPicks, setTaps, tapsOf, clearTaps } from "./cardPicks";
 import { draftOf, setDraft } from "./drafts";
 import { replyDeliver, type Deliver } from "./outbox";
@@ -45,16 +46,18 @@ export { answering };
 
 const answeringD = (d: Decision) => answering(d.hostId, d.agent.id, d.w.n);
 
-/** Send the card's picks as tapped now, and the note typed in it: false
+/** Send the card's picks as tapped now, and the note typed in it, with what's
+ *  been put in its forms and lists (`all`: every form as it stands): false
  *  when there's nothing to send, or it's already answered from here. */
-export function sendCard(d: Decision): boolean {
+export function sendCard(d: Decision, all = false): boolean {
   const card = d.w.card;
   if (!card || answeringD(d)) return false;
   const now = tapsOf(d.key);
   const picked = now?.n === d.w.n ? now.picks : {};
-  const said = picksLine(picked);
   const box = noteKey(d);
   const text = draftOf(box);
+  const along = alongWith(blocksId(d.hostId, d.agent, d.w.n), card, text, all);
+  const said = [picksLine(picked), ...along.names].filter(Boolean).join(" · ");
   if (!said && !text.trim()) return false;
   haptic.press();
   setDraft(box, "");
@@ -63,7 +66,7 @@ export function sendCard(d: Decision): boolean {
     haptic.ok();
     sentToast(said ? `Sent ${said}${text.trim() ? " + note" : ""}` : "Sent");
     gone(d);
-  });
+  }, along);
   return true;
 }
 
@@ -171,6 +174,8 @@ export function takePicks(d: Decision, current: Picks, picks: Picks) {
  *  Nothing once it's answered from here or already held. */
 export function swipeSend(d: Decision, picks: Picks): { label: string; go(): void } | null {
   if (!d.w.card || d.w.prompt || answeringD(d) || laterOf(d.id)) return null;
+  // A form is filled in and sent from the opened card, in full view.
+  if (hasForm(d.w.card)) return null;
   const line = picksLine(picks);
   const plus = draftOf(noteKey(d)).trim() ? " + note" : "";
   if (line) return { label: `Send ${line}${plus}`, go: () => sendSoon(d, picks, "swipe", false) };

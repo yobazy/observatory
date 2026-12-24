@@ -7,17 +7,20 @@
 // goes is taken at the tap and shows in the thread at once. Decisions round
 // 2: the card's "Send ★ its picks" held with Undo gives way to this bar's
 // Send (sent now, not again) and to ✕ (not sent).
+import { useSyncExternalStore } from "react";
 import { ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
 import { typedAnswers, type Card } from "@shared/nebula/replycard";
+import { heldChanges, leaveOut, onHeld } from "@shared/nebula/blockHeld";
 import type { Agent } from "@shared/nebula/types";
-import { draftKey, draftOf, useDraft } from "@/nebula/drafts";
-import { clearTaps, sendPicks, setTaps, tapsOf, useTaps } from "@/nebula/cardPicks";
-import { carrying, sendFromBox, type Deliver } from "@/nebula/outbox";
+import { sendAnswer } from "@/nebula/answer";
+import { alongWith, blocksId } from "@/nebula/replyBlocks";
+import { draftKey, useDraft } from "@/nebula/drafts";
+import { clearTaps, setTaps, useTaps } from "@/nebula/cardPicks";
+import { sendFromBox, type Deliver } from "@/nebula/outbox";
 import { unsentOf, useAttachments } from "@/nebula/attachments";
 import { Attached } from "./Attach";
 import { picksLine, type Skip } from "@/nebula/replyCards";
-import { dropLater, undoLater } from "@/nebula/laterSend";
-import { sent } from "@/nebula/toast";
+import { undoLater } from "@/nebula/laterSend";
 import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { ReplyField, RoundButton } from "./ReplyField";
@@ -55,7 +58,11 @@ export function AnswerBar({
   const [note, setNote] = useDraft(key);
   const taps = useTaps(key);
   const picks = taps?.n === at.n ? taps.picks : {};
-  const line = picksLine(picks);
+  // What you've put in its forms and lists goes too, and is named beside the picks.
+  const id = blocksId(hostId, agent, at.n);
+  useSyncExternalStore(onHeld, heldChanges);
+  const along = alongWith(id, at.card, note);
+  const line = [picksLine(picks), ...along.names].filter(Boolean).join(" · ");
   // Photos and videos go with the answer, or are one.
   useAttachments();
   const canSend = !agent.archived && (!!line || !!note.trim() || unsentOf(key).length > 0);
@@ -67,20 +74,8 @@ export function AnswerBar({
   // next is the next message.
   const send = () => {
     if (agent.archived) return;
-    const now = tapsOf(key);
-    const picked = now?.n === at.n ? now.picks : {};
-    const said = picksLine(picked);
-    const went = sendWord === "Send" ? "Sent" : `${sendWord}d`;
-    if (said) {
-      const text = draftOf(key);
-      setNote("");
-      sendPicks(hostId, agent, at, picked, text, carrying(deliver, key), skip, () => {
-        haptic.ok();
-        sent(`${went} ${said}`);
-      });
-      dropLater(heldId);
-    } else if (!sendFromBox(hostId, agent.id, deliver, { after: at.n })) return;
-    haptic.press();
+    if (sendAnswer(hostId, agent, at, deliver, { skip, went: sendWord === "Send" ? "Sent" : `${sendWord}d` })) return;
+    if (sendFromBox(hostId, agent.id, deliver, { after: at.n })) haptic.press();
   };
 
   // "1 a, 2 b, and ship it after" dictated: taps, then the rest as the note.
@@ -107,11 +102,13 @@ export function AnswerBar({
                 haptic.tap();
                 undoLater(heldId);
                 clearTaps(key);
+                // Left in the form, but out of this answer until you change it.
+                if (along.text) leaveOut(id, along.text);
               }}
               hitSlop={8}
               style={styles.clear}
               accessibilityRole="button"
-              accessibilityLabel="Clear the picks"
+              accessibilityLabel="Clear the answers"
             >
               <Glyph id="close" color={C.muted} size={15} />
             </Pressable>
