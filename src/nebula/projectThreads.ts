@@ -6,6 +6,7 @@
 import type { Agent, Project, Worktree } from "./types";
 import { rank } from "./priority.ts";
 import { lastPromptedAt } from "./threadOrder.ts";
+import { reviewsForAgents } from "./workItems.ts";
 
 /** The part of a machine's world these read. */
 export interface ThreadWorld {
@@ -34,6 +35,19 @@ export interface HostThread {
 }
 
 export const threadKey = (hostId: string, agentId: string) => `${hostId}/${agentId}`;
+
+const forAgents = new WeakMap<ThreadWorld["agents"], { trees: unknown; ids: Set<string> }>();
+/** Whether a thread is a review that finished for another agent on its
+ *  machine, which reads it (S188): worked out once per change to the threads. */
+export function reviewsAway(w: ThreadWorld, a: Agent): boolean {
+  if (a.status !== "finished") return false;
+  let had = forAgents.get(w.agents);
+  if (!had || had.trees !== w.worktrees) {
+    had = { trees: w.worktrees, ids: reviewsForAgents(Object.values(w.agents), { worktrees: w.worktrees, prOf: () => null }) };
+    forAgents.set(w.agents, had);
+  }
+  return had.ids.has(a.id);
+}
 
 export function rowOf(m: ThreadMachine, agent: Agent): HostThread {
   const worktree = m.world.worktrees[agent.worktree_id] ?? null;

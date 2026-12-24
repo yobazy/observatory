@@ -125,8 +125,10 @@ test('on the phone a builder and its review are one task, and whatever asks, ask
   assert.deepEqual(tasks([thread('b', 'running'), thread('r', 'needs_feedback')]), [['ready', 'Cart Sync', 'r', true, 'review']]);
   assert.deepEqual(tasks([thread('b', 'running'), thread('r', 'finished')], { decisions: ['pc/r'] }), [['ready', 'Cart Sync', 'r', true, 'building']]);
   assert.deepEqual(tasks([thread('b', 'finished', { unseen: true }), thread('r', 'running')], { limited: ['pc/b'] }), [['stopped', 'Cart Sync', 'b', false, 'review']]);
-  // An unread review is New on its builder's row, and opens itself.
-  assert.deepEqual(tasks([thread('b', 'finished'), thread('r', 'finished', { unseen: true })]).map((t) => t.slice(0, 3)), [['ready', 'Cart Sync', 'r']]);
+  // A review that finished for its builder isn't news (S188); one you wrote to is, and opens itself.
+  assert.deepEqual(tasks([thread('b', 'finished'), thread('r', 'finished', { unseen: true })]).map((t) => t.slice(0, 3)), [['resolved', 'Cart Sync', 'b']]);
+  const yours = [{ text: REVIEW, submitted_at: 1 }, { text: 'and the tests?', submitted_at: 2 }];
+  assert.deepEqual(tasks([thread('b', 'finished'), thread('r', 'finished', { unseen: true, recent_prompts: yours })]).map((t) => t.slice(0, 3)), [['ready', 'Cart Sync', 'r']]);
   // What's put away doesn't list beside what's open.
   assert.deepEqual(tasks([thread('b', 'running'), thread('r', 'finished', { archived: true, archived_at: NOW - 1 })]).length, 1);
   assert.deepEqual(tasks([thread('b', 'finished', { archived: true, archived_at: NOW }), thread('r', 'finished', { archived: true, archived_at: NOW })]).map((t) => t[0]), ['resolved']);

@@ -170,7 +170,7 @@
     (e) => {
       mount();
       const el = e.target;
-      if (!on || !el || ours(el) || el === document.documentElement) return (box.style.display = "none");
+      if (!on || (app === window && e.buttons) || !el || ours(el) || el === document.documentElement) return (box.style.display = "none");
       box.style.display = "block";
       place(box, el);
     },
@@ -219,16 +219,26 @@
   // Pins for the comments made so far: numbered, where each element is.
   let pins = [];
   const drawn = [];
+  function pinRect(pin) {
+    const region = /^@region\((-?\d+),(-?\d+),(\d+),(\d+)\)$/.exec(pin.selector);
+    if (region) {
+      const [, x, y, w, h] = region.map(Number);
+      const right = x + w - scrollX;
+      const top = y - scrollY;
+      if (right < 0 || right - w > innerWidth || top > innerHeight || top + h < 0) return null;
+      return { right, top };
+    }
+    return document.querySelector(pin.selector)?.getBoundingClientRect();
+  }
   function draw() {
     mount();
     drawn.splice(0).forEach((d) => d.remove());
     for (const pin of pins) {
-      let el = null;
+      let r = null;
       try {
-        el = document.querySelector(pin.selector);
+        r = pinRect(pin);
       } catch {}
-      if (!el) continue;
-      const r = el.getBoundingClientRect();
+      if (!r) continue;
       const dot = document.createElement("div");
       dot.textContent = String(pin.n);
       dot.style.cssText =

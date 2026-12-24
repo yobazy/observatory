@@ -35,6 +35,7 @@ const WINDOW_ONLY: &[&str] = &[
     "browser_logs",
     "browser_clear_logs",
     "browser_comment",
+    "browser_design",
     "snapshot",
     "pick_shot",
     "mockup_open",

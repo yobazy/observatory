@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { isObservatory } from "../nebula/lead";
 import { flash, openSettings, setState, useAppState } from "../nebula/store";
-import { daysRead, fileName, movedText, outcomeText, readText, targetText, unseen, valueText, weekLines, weekTask, type Week, type WeekDo, type WeekReview, type WeekSuggestion } from "../nebula/week";
+import { againTask, daysRead, failed, fateText, fileName, fixesUnderWay, triesText, movedText, outcomeText, readText, tallyText, targetText, valueText, weekLines, weekNews, weekTask, type Week, type WeekDo, type WeekReview, type WeekSuggestion } from "../nebula/week";
 import { useWeek, weekDo, readWeekAgain } from "../nebula/weekLoad";
 import { keep } from "./useKept";
 import "./week.css";
@@ -31,7 +31,7 @@ export function WeekView({ onFix }: { onFix: Fix }) {
       setBusy(false);
     }
   };
-  const fresh = !!unseen(week);
+  const fresh = !!weekNews(week);
   useEffect(() => {
     // Home stops telling you of it, on every device.
     if (fresh) void weekDo({ do: "seen" }).catch(() => {});
@@ -75,6 +75,7 @@ export function WeekView({ onFix }: { onFix: Fix }) {
         )}
         {last && <Suggestions r={last} week={week} act={act} onFix={onFix} busy={busy} />}
       </section>
+      <Fixes week={week} act={act} onFix={onFix} busy={busy} />
       <Numbers week={week} />
       {before.length > 0 && <Before reviews={before} week={week} act={act} onFix={onFix} busy={busy} />}
     </div>
@@ -108,6 +109,62 @@ interface Parts {
   busy: boolean;
 }
 
+/** Did they help: what was picked before, until a while after it's known. */
+function Fixes({ week, ...rest }: Parts) {
+  const all = fixesUnderWay(week);
+  if (!all.length) return null;
+  return (
+    <section aria-labelledby="week-fixes">
+      <h3 id="week-fixes">Fixes you picked</h3>
+      <ul className="week-fixes">
+        {all.map((s) => (
+          <li key={s.id}>
+            <b>{s.title}</b>
+            <Chosen s={s} week={week} {...rest} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** What became of one, and what you can still do about it. */
+function Chosen({ s, week, act, onFix, busy }: Parts & { s: WeekSuggestion }) {
+  const repo = useRepo(s);
+  const doing = (label: string, d: WeekDo, title?: string) => (
+    <button className="link-btn" disabled={busy} onClick={() => void act(d)} title={title}>
+      {label}
+    </button>
+  );
+  const applied = s.change?.applied && !s.change.reverted;
+  return (
+    <div className="week-acts">
+      <span className="week-chose">
+        {fateText(s, week)}
+        {triesText(s, week).map((t, i) => (
+          <small key={i}>{t}</small>
+        ))}
+      </span>
+      {failed(s) && repo && (
+        <button className="btn btn-sm" onClick={() => onFix(againTask(s, week), repo)} title="Opens New task with it filled in">
+          Undo or rethink it
+        </button>
+      )}
+      {applied && doing("Undo the change", { do: "revert", id: s.id }, "Puts the words back as they were")}
+      {!s.change?.applied && !s.shipped && doing("Undo", { do: "choose", id: s.id, choice: null })}
+      {s.chose === "picked" && !s.shipped && doing("It's in", { do: "shipped", id: s.id }, "It's looked at in a week or two. Its pull request merging says so by itself")}
+    </div>
+  );
+}
+
+/** Where its fix is worked on: a project's instructions are changed in it,
+ *  the rest is Observatory's. */
+function useRepo(s: WeekSuggestion): string | undefined {
+  const all = Object.values(useAppState().projects);
+  const at = s.change?.project;
+  return (at ? all.find((p) => p.repo_path === at) : all.find(isObservatory))?.repo_path;
+}
+
 function Suggestions({ r, ...rest }: Parts & { r: WeekReview }) {
   if (!r.suggestions.length) return null;
   return (
@@ -120,12 +177,8 @@ function Suggestions({ r, ...rest }: Parts & { r: WeekReview }) {
 }
 
 function Suggestion({ s, week, act, onFix, busy }: Parts & { s: WeekSuggestion }) {
-  const { projects } = useAppState();
-  const all = Object.values(projects);
-  // A project's instructions are changed in it; the rest is Observatory's.
-  const at = s.change?.project;
-  const repo = at ? all.find((p) => p.repo_path === at)?.repo_path : all.find(isObservatory)?.repo_path;
-  const yours = !!s.change && !at;
+  const repo = useRepo(s);
+  const yours = !!s.change && !s.change.project;
   const start = async () => {
     if (await act({ do: "choose", id: s.id, choice: "picked" })) if (repo) onFix(weekTask(s, week), repo);
   };
@@ -168,33 +221,24 @@ function Suggestion({ s, week, act, onFix, busy }: Parts & { s: WeekSuggestion }
           </pre>
         </figure>
       )}
-      <div className="week-acts">
-        {s.chose ? (
-          <>
-            <span className="week-chose">{s.change?.applied ? "Approved, and the file is changed" : s.chose === "picked" ? "Picked" : "Not this one"}</span>
-            {!s.change?.applied && (
-              <button className="link-btn" disabled={busy} onClick={() => void act({ do: "choose", id: s.id, choice: null })}>
-                Undo
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            {yours ? (
-              <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void act({ do: "apply", id: s.id })} title="Changes the file on the machine that keeps your metrics">
-                Approve this change
-              </button>
-            ) : (
-              <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void start()} title={repo ? "Opens New task with it filled in" : "Its project isn't in your list, so it's only noted as picked"}>
-                {repo ? "Start this fix" : "Pick it"}
-              </button>
-            )}
-            <button className="btn btn-sm" disabled={busy} onClick={() => void act({ do: "choose", id: s.id, choice: "rejected" })} title="It isn't suggested again">
-              Not this one
+      {s.chose ? (
+        <Chosen s={s} week={week} act={act} onFix={onFix} busy={busy} />
+      ) : (
+        <div className="week-acts">
+          {yours ? (
+            <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void act({ do: "apply", id: s.id })} title="Changes the file on the machine that keeps your metrics">
+              Approve this change
             </button>
-          </>
-        )}
-      </div>
+          ) : (
+            <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void start()} title={repo ? "Opens New task with it filled in" : "Its project isn't in your list, so it's only noted as picked"}>
+              {repo ? "Start this fix" : "Pick it"}
+            </button>
+          )}
+          <button className="btn btn-sm" disabled={busy} onClick={() => void act({ do: "choose", id: s.id, choice: "rejected" })} title="It isn't suggested again">
+            Not this one
+          </button>
+        </div>
+      )}
     </li>
   );
 }
@@ -206,7 +250,7 @@ function Before({ reviews, ...rest }: Parts & { reviews: WeekReview[] }) {
       {reviews.map((r) => (
         <details key={r.at} className="week-old">
           <summary>
-            <span>{daysRead(r)}</span> {outcomeText(r)}
+            <span>{daysRead(r)}</span> {[outcomeText(r), tallyText(r)].filter(Boolean).join(": ")}
           </summary>
           <Suggestions r={r} {...rest} />
         </details>
@@ -224,12 +268,12 @@ export function openWeek() {
 /** Home's line: a review you haven't seen. */
 export function WeekNote() {
   const { week } = useWeek();
-  const r = unseen(week);
-  if (!r) return null;
+  const news = weekNews(week);
+  if (!news) return null;
   return (
     <button type="button" className="week-home" onClick={openWeek}>
-      <strong>Your week: {outcomeText(r).toLowerCase()}</strong>
-      <span>{r.suggestions[0].title}</span>
+      <strong>{news.title}</strong>
+      <span>{news.line}</span>
     </button>
   );
 }
