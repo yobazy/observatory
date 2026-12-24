@@ -1,7 +1,9 @@
 // Queued follow-ups: prompts that wait for an agent's turn to end and are
 // typed in as soon as it does ("then run the tests", "then commit"). The
 // daemon has no queue of its own, so this app is what sends them: kept in
-// localStorage across launches, and sent only while the app is open.
+// localStorage across launches, and sent only while the app is open. One is
+// sent once its thread has started on it, and goes back if it closed first
+// (queueLanding.ts).
 import { allLanded } from "./landed";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
@@ -16,7 +18,8 @@ import { beforeEnter, clearLimitMenu, limitMenuUp } from "./limitMenu";
 import { wentOnFrom } from "./limits";
 import * as gate from "./queuegate";
 import { WINDOW_LABEL } from "./ownThread";
-import { closedEditors, mergeQueue } from "./queueMerge";
+import { fateOf, Landing, startsTurn, Wakes } from "./queueLanding.ts";
+import { load, save, typedIn, write, type Queued } from "./queueStore";
 import { moveQueued } from "./steer";
 import { changeIn } from "./stripMenus";
 import { endRun, startRun } from "./shellruns";
@@ -25,94 +28,10 @@ import { isReport, promptKeys } from "./typed";
 import { track } from "./metricsDesktop";
 import type { Agent } from "./types";
 import { inWindow } from "./windowsOpen";
+import { IS_HAND } from "../web/platform";
 
-export interface Queued {
-  id: string;
-  text: string;
-  at: number;
-  /** Held until its subagents finish too, not just its turn: for a batch's
-   *  next step. Anything you write goes in when the turn ends, as the
-   *  terminal takes it, background agents or not. */
-  afterAgents?: true;
-  /** Held until then (ms) too: a "continue" for when a usage limit resets. */
-  notBefore?: number;
-  /** Held while its usage limit is used up, though its menu is closed: a
-   *  lead's. What you write yourself goes then, `/model` above all. */
-  room?: true;
-  /** Being typed in now, after the turn ended: it can't move or change. */
-  sending?: true;
-  /** The window it's open to edit in (its label): it waits, and the queue
-   *  behind it. */
-  editing?: string;
-}
-
-const KEY = "observatory.queue";
-
-function load(): Record<string, Queued[]> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    if (!raw || typeof raw !== "object") return {};
-    // What a message was going through when the app went is over.
-    const out: Record<string, Queued[]> = {};
-    for (const [id, items] of Object.entries(raw as Record<string, Queued[]>))
-      if (Array.isArray(items)) out[id] = items.map(({ sending: _s, editing: _e, ...q }) => q);
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function save(queue: Record<string, Queued[]>) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(queue));
-  } catch {
-    // Without storage the queue lasts until the app quits.
-  }
-}
-
-/** One thread's queue changed in its own window. */
-export interface QueueChange {
-  agent: string;
-  before: Queued[];
-  after: Queued[];
-}
-let tellChange: ((c: QueueChange) => void) | null = null;
-let tellTyped: ((agentId: string) => void) | null = null;
-
-/** In a thread's own window: hear its changes to the queue, and its typing,
- *  for the main window, whose queue it is (threadWindows.ts). */
-export function onQueueChange(fn: typeof tellChange): () => void {
-  tellChange = fn;
-  return () => void (tellChange = null);
-}
-export function onThreadTyped(fn: typeof tellTyped): () => void {
-  tellTyped = fn;
-  return () => void (tellTyped = null);
-}
-
-/** In the main window: a change made in a thread's own window. */
-export function adoptQueueChange({ agent, before, after }: QueueChange) {
-  write(agent, mergeQueue(getState().queue[agent] ?? [], before, after));
-}
-
-/** In the main window: a thread's window went, with what it had open to edit. */
-export function windowClosed(label: string) {
-  const queue = closedEditors(getState().queue, label);
-  if (!queue) return;
-  setState({ queue });
-  save(queue);
-}
-
-function write(agentId: string, items: Queued[]) {
-  tellChange?.({ agent: agentId, before: getState().queue[agentId] ?? [], after: items });
-  setState((s) => {
-    const queue = { ...s.queue };
-    if (items.length) queue[agentId] = items;
-    else delete queue[agentId];
-    save(queue);
-    return { queue };
-  });
-}
+export type { Queued, QueueChange } from "./queueStore";
+export { adoptQueueChange, onQueueChange, onThreadTyped, windowClosed } from "./queueStore";
 
 export const isIdle = gate.isIdle;
 
@@ -126,6 +45,51 @@ const lastTyped = new Map<string, number>();
 /** When this app sent each queued prompt, by id, so one gone from the queue
  *  can be told apart from one taken back. */
 const sentAt = new Map<string, number>();
+
+/** Prompts typed or being typed, until their threads start on them. */
+const landing = new Landing<Queued>();
+const wakes = new Wakes();
+/** The thread being woken: one at a time, for a machine short of memory. */
+let waking: string | null = null;
+
+let untaken: (agent: Agent, item: Queued, why: string) => void = () => {};
+/** Called once for a lead's message its thread didn't take, with why. */
+export function onUntaken(fn: typeof untaken) {
+  untaken = fn;
+}
+
+/** Put `item` back at the head of its queue, and tell its lead why, once. */
+function putBack(agent: Agent, item: Queued, why: string | null) {
+  sentAt.delete(item.id);
+  const tells = !!why && !!item.from && !item.said;
+  write(agent.id, [tells ? { ...item, said: true } : item, ...(getState().queue[agent.id] ?? [])]);
+  if (tells) untaken(agent, item, why);
+}
+
+/** Look at each prompt typed: in, back in its queue, or not taken. */
+function lookAtTyped() {
+  for (const g of landing.list()) {
+    const a = getState().agents[g.agent];
+    if (!a && !allLanded(getState())) continue;
+    const fate = fateOf(g, a);
+    if (fate === "going") continue;
+    landing.end(g.item.id);
+    if (fate === "back" && a) {
+      lastSent.delete(a.id);
+      putBack(a, { ...g.item, sent: true }, null);
+    } else if (fate === "silent" && a && g.item.from && !g.item.said && (a.kind === "claude" || a.kind === "codex"))
+      untaken(a, g.item, "it was typed in, but no turn has started since. Check on the thread before you send it again");
+  }
+}
+
+/** Why a message queued for `agentId` waits though the thread isn't at work:
+ *  it's asleep, and others go first. Null when it goes as its turn ends. */
+export function asleepWith(agentId: string): string | null {
+  const a = getState().agents[agentId];
+  const ahead = (getState().queue[agentId]?.length ?? 1) - 1;
+  if (!a || a.alive || !isIdle(a)) return null;
+  return ahead > 0 ? `the thread is asleep with ${ahead} earlier ${ahead === 1 ? "message" : "messages"} waiting; Observatory is starting it, and tells you if it doesn't start` : "the thread is asleep; Observatory is starting it, and tells you if it doesn't start";
+}
 
 /** What the gate (queuegate.ts) needs to know of an agent's sends. */
 const sends = (agentId: string): gate.Sends => ({
@@ -158,7 +122,7 @@ async function turnEndedOf(a: Agent): Promise<number | null> {
 export function noteTyped(agentId: string, data = "") {
   if (isReport(data)) return;
   lastTyped.set(agentId, Date.now());
-  tellTyped?.(agentId);
+  typedIn(agentId);
 }
 
 /** Whether `a`'s terminal shows a question with choices right now. */
@@ -224,13 +188,15 @@ export function onTyped(fn: typeof typed) {
   typed = fn;
 }
 
-async function type(agent: Agent, text: string, select: boolean, guarded = false, room = false) {
+async function type(agent: Agent, item: Queued, select: boolean, guarded = false) {
+  const { text, room } = item;
+  landing.begin(agent.id, item);
   sending.set(agent.id, Date.now());
   // Stamped before typing: a turn that starts and ends before followUp
   // returns still counts as after it.
   const before = lastSent.get(agent.id);
   lastSent.set(agent.id, Date.now());
-  tellTyped?.(agent.id);
+  typedIn(agent.id);
   const unsent = () => void (before === undefined ? lastSent.delete(agent.id) : lastSent.set(agent.id, before));
   const command = trackedCommand(agent.kind, text);
   const run = command === null ? null : startRun(agent.id, command);
@@ -239,12 +205,17 @@ async function type(agent: Agent, text: string, select: boolean, guarded = false
     // Mid-turn, into a live agent: watching for a prompt coming up.
     if (guarded && agent.alive) await deliverGuarded(agent, text);
     else await followUp(agent, text, { select });
+    const now = getState().agents[agent.id];
+    if (now && !guarded && startsTurn(text, now)) landing.typed(item.id, now.status_changed_at);
+    else landing.end(item.id);
+    wakes.clear(agent.id);
     heldAt.delete(agent.id);
     wentOnFrom(agent.id);
     await typed(agent, text);
     // A model or effort switch starts no turn, so nothing waits for one.
     if (changeIn(text)) unsent();
   } catch (e) {
+    landing.end(item.id);
     if (run) endRun(agent.id, run);
     unsent();
     if (e instanceof HeldAtLimit) heldAt.set(agent.id, { at: Date.now(), why: String(e.cause ?? e.message), known: !!healthOf(agent.id)?.limit });
@@ -253,6 +224,8 @@ async function type(agent: Agent, text: string, select: boolean, guarded = false
     sending.delete(agent.id);
   }
 }
+
+const newItem = (text: string): Queued => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, at: Date.now() });
 
 /** Queue `text` for `agent`, or send it now if the agent is idle and
  *  nothing is queued ahead of it. The agent is looked up afresh: a dialog
@@ -263,7 +236,7 @@ async function type(agent: Agent, text: string, select: boolean, guarded = false
 export async function enqueue(
   agent: Agent,
   text: string,
-  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; by?: "reader"; room?: boolean } = {},
+  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; by?: "reader"; room?: boolean; from?: string } = {},
 ): Promise<"sent" | "queued"> {
   const how = await enqueueAs(agent, text, opts);
   // A reply you typed, for the metrics (S79): sent now or queued.
@@ -274,7 +247,7 @@ export async function enqueue(
 async function enqueueAs(
   agent: Agent,
   text: string,
-  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; room?: boolean },
+  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; room?: boolean; from?: string },
 ): Promise<"sent" | "queued"> {
   const was = getState().agents[agent.id] ?? agent;
   const later = !gate.due(opts, Date.now());
@@ -289,12 +262,17 @@ async function enqueueAs(
   // What you write yourself doesn't wait behind a lead's message that's held
   // for room: it may be the `/model` that gets the thread going.
   const first = opts.room ? ahead : ahead.filter((q) => !(q.room && atLimit(now)));
+  const item: Queued = newItem(text);
+  if (opts.afterAgents) item.afterAgents = true;
+  if (opts.room) item.room = true;
+  if (opts.from) item.from = opts.from;
+  if (later) item.notBefore = opts.notBefore;
   if (!later && !first.length && s.link.state === "connected") {
     // Its limit's menu may be up before anyone has said so.
     const goes = reading || gate.readyForNext(now, sends(now.id)) || atLimit(now) || (!opts.afterAgents && now.status === "running" && (await limitMenuUp(now)));
     try {
       if (goes) {
-        await type(now, text, !opts.stay, false, opts.room);
+        await type(now, item, !opts.stay);
         return "sent";
       }
     } catch (e) {
@@ -302,10 +280,6 @@ async function enqueueAs(
       if (!(e instanceof HeldAtLimit)) throw e;
     }
   }
-  const item: Queued = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, at: Date.now() };
-  if (opts.afterAgents) item.afterAgents = true;
-  if (opts.room) item.room = true;
-  if (later) item.notBefore = opts.notBefore;
   write(agent.id, [...(getState().queue[agent.id] ?? []), item]);
   return "queued";
 }
@@ -392,7 +366,7 @@ export async function sendQueued(agent: Agent, id: string, turnEndedAt: number |
   write(agent.id, items.filter((q) => q.id !== id));
   try {
     if (how === "interrupt") await interrupt(now);
-    await type(now, item.text, false, how !== "send");
+    await type(now, { ...item, room: undefined }, false, how !== "send");
   } catch (e) {
     sentAt.delete(id);
     write(agent.id, [item, ...(getState().queue[agent.id] ?? [])]);
@@ -418,7 +392,7 @@ export async function sendNow(agent: Agent, text: string, how: "steer" | "interr
   const now = getState().agents[agent.id] ?? agent;
   if (now.status === "needs_feedback" && !cleared && !atLimit(now)) throw new Error(`${now.name} is waiting on a choice`);
   if (how === "interrupt") await interrupt(now);
-  await type(now, text, false, true);
+  await type(now, newItem(text), false, true);
 }
 
 /** Whether a queued prompt for `a` can go now, by hand: it's at its prompt,
@@ -455,6 +429,11 @@ function nextOf(a: Agent | undefined, items: Queued[]): Queued | undefined {
   return yours ?? items[0];
 }
 
+/** Whether the queue may wake its thread. In a serve, for a lead, or for one
+ *  sent once already, nobody else will: a nudge waited for good behind a
+ *  message to a thread cut off. */
+const wakesFor = (agentId: string) => onScreen(agentId) || IS_HAND || !!getState().queue[agentId]?.some((q) => q.from || q.sent);
+
 async function sendNext(agentId: string) {
   const first = getState().agents[agentId];
   const next = nextOf(first, getState().queue[agentId] ?? []);
@@ -464,8 +443,21 @@ async function sendNext(agentId: string) {
     // You may be answering its menu yourself.
     if (Date.now() - (lastTyped.get(agentId) ?? 0) < gate.TYPING_MS || gate.busy(sends(agentId))) return;
     if (!triesNow(healthOf(agentId)?.limit, holdOf(agentId)?.at)) return;
-  } else if (gate.holdNext(first, sends(agentId), onScreen(agentId), Date.now(), ended)) return;
+  } else if (gate.holdNext(first, sends(agentId), wakesFor(agentId), Date.now(), ended)) return;
   else if (holdOf(agentId) && !triesNow(healthOf(agentId)?.limit, holdOf(agentId)?.at)) return;
+  const asleep = !first.alive;
+  if (asleep) {
+    if (waking || !wakes.due(agentId)) return;
+    waking = agentId;
+  }
+  try {
+    await sendFirst(agentId, first, next);
+  } finally {
+    if (asleep) waking = null;
+  }
+}
+
+async function sendFirst(agentId: string, first: Agent, next: Queued) {
   sending.set(agentId, Date.now());
   // It's going: it can't move or be opened to edit meanwhile.
   mark(agentId, next.id, "sending", true);
@@ -495,16 +487,28 @@ async function sendNext(agentId: string) {
   sentAt.set(item.id, Date.now());
   write(agentId, rest);
   try {
-    await type(now, item.text, false, false, item.room);
+    await type(now, item, false);
     // Its chat shows it go.
     if (!getState().selectedSession || (getState().selectedSession as { Agent?: string }).Agent !== agentId || getState().view !== "sessions") flash(`Sent the queued prompt to ${now.name}`);
   } catch (e) {
-    sentAt.delete(item.id);
-    write(agentId, [item, ...(getState().queue[agentId] ?? [])]);
+    const limit = e instanceof HeldAtLimit;
+    const why = e instanceof Error ? e.message : String(e);
+    if (!limit && !now.alive) wakes.fail(agentId);
+    // Every lead's message waiting there hears why, not only the first.
+    if (!limit) sayAll(now, why);
+    putBack(now, item, limit ? null : `${why}. Observatory tries again by itself, so don't send it again`);
     // Still no room at its usage limit: its row says so, and it's tried again.
-    if (e instanceof HeldAtLimit) return;
-    flash(`Couldn't send the queued prompt: ${e instanceof Error ? e.message : String(e)}`);
+    if (!limit) flash(`Couldn't send the queued prompt: ${why}`);
   }
+}
+
+/** Tell the leads whose messages wait behind the first why they do, once. */
+function sayAll(a: Agent, why: string) {
+  const items = getState().queue[a.id] ?? [];
+  const tells = items.filter((q) => q.from && !q.said);
+  if (!tells.length) return;
+  write(a.id, items.map((q) => (q.from ? { ...q, said: true as const } : q)));
+  for (const q of tells) untaken(a, q, `${why}. Observatory tries again by itself, so don't send it again`);
 }
 
 /** Mount once: loads the queue and sends each agent's next prompt when its
@@ -512,7 +516,10 @@ async function sendNext(agentId: string) {
 export function useQueueRunner() {
   useEffect(() => {
     const stored = load();
+    // What was going in as the app went: it may not have.
+    for (const g of landing.start()) stored[g.agent] = [{ ...g.item, sent: true }, ...(stored[g.agent] ?? []).filter((q) => q.id !== g.item.id)];
     setState({ queue: stored });
+    save(stored);
     const off = onAgentStatus((agent) => {
       if (agent.status === "finished") void sendNext(agent.id);
     });
@@ -523,6 +530,7 @@ export function useQueueRunner() {
     const sweep = setInterval(() => {
       const s = getState();
       if (!s.loaded || s.link.state !== "connected") return;
+      lookAtTyped();
       for (const [id, items] of Object.entries(s.queue)) {
         const a = s.agents[id];
         // On a machine that isn't in yet: not gone, only not here.
