@@ -2592,9 +2592,9 @@ Acceptance criteria:
 
 Status: in review
 
-## Codex threads say when they can be closed (S172)
+## Codex threads say when they can be closed (S174)
 
-### S172: A Codex thread ends its replies on a close verdict
+### S174: A Codex thread ends its replies on a close verdict
 Type: feature · Risk: low · Blocked by: none
 As a user, I want Codex threads to say plainly when they're done with, as Claude Code threads do, so that finished ones close and clear with their worktree, and nothing has to guess it from how a reply is worded.
 
