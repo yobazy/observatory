@@ -1,22 +1,32 @@
 // What the app adds to a prompt it sends for you: the line on asking a lead
-// first (leadAsk.ts), the rule on Needs you reasons (needsYouWhy.ts) and a
-// lead's report rules (workerReport.ts). The agent needs them; you didn't
-// write them, so wherever your message is shown they're left out. Copy
-// still gives the whole text. Pure, so its tests run under Node.
+// first (leadAsk.ts), the rule on Needs you reasons (needsYouWhy.ts), a lead's
+// report rules (workerReport.ts) and Codex's close verdict (closeLine.ts). The
+// agent needs them; you didn't write them, so wherever your message is shown
+// they're left out. Copy still gives the whole text. Pure, so its tests run
+// under Node.
+import { CLOSE_LINE } from "./closeLine.ts";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 import { WORKER_RULES } from "./workerReport.ts";
 
 /** What askLine() writes (leadAsk.ts), whichever lead it names. */
 const ASK_LINE =
   /^Before asking me a question about facts or past decisions, run `nebula ask "[^"\n]+" "<question>" --timeout \d+`(?:; for another project use `[^`\n]+`)?; if the answer starts with ASK_USER, ask me\.$/;
-const RULES = [NEEDS_YOU_REASONS, WORKER_RULES];
+const RULES = [NEEDS_YOU_REASONS, WORKER_RULES, CLOSE_LINE];
 
 /** A sent message without the paragraphs the app added. One that was
  *  nothing else stays whole, so it never shows as empty. */
 export function withoutAdded(text: string): string {
-  const paras = text.split(/\n{2,}/);
-  const kept = paras.filter((p) => !ASK_LINE.test(p.trim()) && !RULES.includes(p.trim()));
-  return kept.length === paras.length ? text : kept.join("\n\n").trim() || text;
+  let added = false;
+  const kept = text.split(/\n{2,}/).flatMap((p) => {
+    const para = p.trim();
+    const rule = RULES.find((r) => para === r || para.startsWith(`${r} `));
+    if (!rule && !ASK_LINE.test(para)) return [p];
+    added = true;
+    // The paths of files sent with a message go at its end, so after the line.
+    const after = rule ? para.slice(rule.length).trim() : "";
+    return after ? [after] : [];
+  });
+  return added ? kept.join("\n\n").trim() || text : text;
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();

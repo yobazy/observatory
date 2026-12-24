@@ -229,7 +229,7 @@ export function Reader({
   const markAt = mark ? (shown.find((e) => e.n >= mark.n && !going.has(e.n))?.n ?? null) : null;
   useEffect(scroll.findActiveTurn, [t?.entries, folded, foldTo]);
   // What you might send next, offered as chips under the latest reply.
-  const next = useSuggestions(agent, thread, dec.latestEntry, entries, prefs);
+  const next = useSuggestions(agent, rootPath, thread, dec.latestEntry, entries, prefs);
   const ship = useShip(s.git, s.wt, agent, turnEndedAt);
   const showReply = (n: number, which = ".rd-reply") => {
     if (foldTo !== null && n < foldTo) setUnfolded(true);

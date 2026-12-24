@@ -18,6 +18,7 @@ import { sessionKey } from "./types";
 import { forgetKeys, noteKeys } from "./typed";
 import { exitTaps, inputTaps, ptyTaps } from "./taps";
 import type { CardSources } from "./cards";
+import type { SuggestAsk } from "./nextprompts";
 import { disconnectedAgents } from "./sessionStatus";
 import { held } from "./holds";
 import { IS_WEB } from "../web/platform";
@@ -253,11 +254,11 @@ export function runTriage(prompt: string, previewReply: () => string): Promise<s
   return invoke("triage_threads", { prompt });
 }
 
-/** The next-prompt suggestions prompt (nextprompts.ts) to the
- *  `suggestCommand` CLI, the same way (router.rs). */
-export function runSuggester(prompt: string, previewReply: () => string): Promise<string> {
+/** The next-prompt suggestions prompt (nextprompts.ts) to the thread's own
+ *  agent, or the `suggestCommand` CLI (suggest.rs). */
+export function runSuggester(prompt: string, ask: SuggestAsk, previewReply: () => string): Promise<string> {
   if (isPreview()) return new Promise((r) => setTimeout(() => r(previewReply()), 900));
-  return invoke("suggest_next", { prompt });
+  return invoke("suggest_prompts", { prompt, ...ask });
 }
 
 /** The native folder picker; null when cancelled. */

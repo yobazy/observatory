@@ -12,6 +12,7 @@ mod cards;
 mod claude_models;
 mod cleanup;
 mod cli_files;
+mod close_line;
 mod codex_find;
 mod codex_launch;
 mod codex_log;
@@ -80,6 +81,8 @@ mod start_points;
 mod state_commands;
 mod status_hooks;
 mod step_output;
+mod suggest;
+mod suggest_shell;
 mod sync;
 mod team;
 mod thread_edits;
@@ -345,7 +348,7 @@ pub fn run() {
             router::route_list,
             router::tag_threads,
             router::triage_threads,
-            router::suggest_next,
+            suggest::suggest_prompts,
             router::score_ideas,
             agent_cli::agent_cli_versions,
             agent_cli::agent_cli_update,

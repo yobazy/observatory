@@ -336,3 +336,14 @@ export function oneLine(msg: string, max = 120): string {
   const s = msg.replace(/\s+/g, " ").trim();
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
+
+/** A status shown over the daemon's (programStatusWatch.ts). */
+export interface StatusOverride {
+  /** The daemon's status and status_changed_at it was set against. */
+  from: AgentStatus;
+  since: number;
+  status: AgentStatus;
+  reason: Reason | null;
+  /** When it was set: activity after this lets a quiet one go. */
+  at: number;
+}

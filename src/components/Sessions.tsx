@@ -9,6 +9,7 @@ import {
   worktreeAgents,
   worktreeTerminals,
 } from "../nebula/store";
+import { withoutAddedLine } from "../nebula/addedLines";
 import { KIND_LABEL } from "../nebula/status";
 import { request } from "../nebula/client";
 import { shipKind } from "../nebula/git";
@@ -63,7 +64,7 @@ function agentMatches(a: Agent, wt: Worktree, f: Filter): boolean {
     a.custom_harness ?? KIND_LABEL[a.kind],
     a.model,
     wt.branch,
-    ...a.recent_prompts.map((p) => p.text),
+    ...a.recent_prompts.map((p) => withoutAddedLine(p.text)),
   ]);
 }
 

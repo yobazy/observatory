@@ -207,6 +207,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   another machine. Leave the task empty to start idle. Drop files into the task. The box keeps an
   unfinished draft. **More options** lets you name the thread, leave a branch note, skip setup or
   keep the dialog open for another task.
+  When the box opens on Claude or Codex and its plan on this Mac is nearly full with room on the
+  other's, or full with the other's not, a line under the run line says what each has left and when
+  it resets, with **Use Codex for this task** (or Claude). With both full it only says so. Codex is
+  spared sooner, since its plan runs by the week. It changes this start only (**Start another** goes
+  back to the first agent), and an agent you pick yourself stands.
 - **Start from a GitHub issue or PR**: in New task, paste its link, type `#123`, or `#` and a few
   words (`#` alone lists the latest), and the project's matching open issues and pull requests show
   under the box (`↑` `↓` and `↵` pick, `esc` closes the list). Picking one fills the task with its
@@ -297,8 +302,18 @@ search, ⌘K and the phone.
   **Normal** folds the work. **Thinking** opens recorded thinking too. **Verbose** opens each
   step with its output. Expand earlier steps, inspect failures and interruptions separately
   and follow a pull request the turn opened. Open a subagent to read its work.
-- **Catch me up** asks the agent where things stand and what still needs an answer. Optional
-  next-prompt suggestions use a headless CLI. Type `/` for commands and skills or `@` for files.
+- **Catch me up** asks the agent where things stand and what still needs an answer. Type `/` for commands and skills or `@` for files.
+- **Next-prompt suggestions** (on unless turned off in Settings) come from the thread's own agent,
+  on a small model and the machine the thread runs on. Claude Code uses Haiku. Codex uses the newest
+  Luna its login lists. OpenCode uses its `small_model` when that's from the provider the thread is
+  on, or else a light model that provider has; a local model needs `small_model` set. The question
+  has no working tools and isn't saved as a conversation. No other agent or provider is asked
+  instead, so there are no suggestions when the agent isn't installed or signed in, when it's
+  Cursor, Pi, Muse or Grok, when Codex is on a provider other than OpenAI, or when the project's own
+  Claude Code or OpenCode settings name a provider. Your shell's startup files count as they do for
+  a thread. When the CLI's name is a shell function or an alias for something else, or nebula's
+  settings start another program for the agent, or your shell isn't bash, zsh or sh, there are no
+  suggestions. A **Suggestions command** in Settings is used for every thread.
 - **Hover a message** to react, quote it with **Reply** or copy it. Reactions stay on this
   device. The question mark flags the thread for follow-up. **…** has **Save as note**
   (set a notes folder first), **Point at this** and a link to the thread.
@@ -353,6 +368,10 @@ search, ⌘K and the phone.
 - **Close thread**: when a reply ends with "Safe to close", one click archives the thread and takes
   you back to the one before, with **Undo**. "Keep open" or "Don't close" shows its reason in the
   top band instead.
+  Codex threads give no such verdict by themselves, so a new one's first prompt asks for it, in a
+  line the reader leaves out. It's added wherever Observatory starts the thread: on the Mac, the
+  phone, a schedule, or for another thread. One you start with `nebula spawn` or in a terminal isn't
+  asked.
 - **Your reply shows at once** as a bubble at the end of the thread, with **Sending…**, or
   **Waking…** while a sleeping thread starts up to take it.
 - **Queue or steer**: mid-turn, `↵` queues your reply until the agent's turn ends. `⌥↵` steers
@@ -596,6 +615,17 @@ search, ⌘K and the phone.
   plate, the PR's number and checks, and how long ago something happened; click it to open the
   thread. Merged cards offer **Clean up** when the worktree cleanup policy would remove them, or
   say why they stay. Narrow the board to one project or one tag.
+- **Task board** (in Stages, or ⌘K) is for a task that's partly an agent's and partly yours: a line
+  of steps, each with an owner, on a card in the column of its next one (Backlog, Agent working,
+  Agent verifying, Needs you, Done). Write the steps, use **Just me**, or have the Dispatch router
+  draft them. A new plan ends with your own check unless you say otherwise, per project.
+  **My Tasks** has only the steps waiting on you, and Stages' button counts them.
+  Open a card to start an agent on its next steps, on any machine that has the project, or to send
+  them to an idle thread or link one that's under way. A turn gets the earlier results and stops at
+  your next step. The agent's step reports move the card (Claude and Codex); a thread that asks
+  something, never starts, stops without a report, is cut off or is gone puts it under Needs you.
+  **Request changes** adds a revision and a recheck before your sign-off, and **Later** puts a task back in Backlog. Reading a thread
+  never signs a task off. The board is kept in this app, on this Mac.
 - **Quick capture**: a hotkey that works from any app (`⌃⌥N` by default) starts a task, saves an
   idea, or pastes a list into Dispatch. Observatory can keep running in the menu bar when you
   close its window, with a count of what's waiting on you.

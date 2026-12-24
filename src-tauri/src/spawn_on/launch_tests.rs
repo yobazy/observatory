@@ -91,3 +91,14 @@ fn an_effort_the_kind_doesnt_take_is_refused_with_its_levels() {
         Err("--model takes one model id, like claude-sonnet-5-5 or sonnet, not -p.".into())
     );
 }
+
+#[test]
+fn a_codex_thread_is_asked_for_its_close_verdict() {
+    let prompt = |line: &str| {
+        let got = sent(line, &json!({})).unwrap();
+        got["starting_prompt"].as_str().unwrap().to_string()
+    };
+    let got = prompt("spawn --on pc --project shop --kind codex say hi");
+    assert_eq!(got, crate::close_line::with_close_line("say hi", "codex"));
+    assert!(got.starts_with("say hi\n\nEnd every reply with a close verdict"));
+}
