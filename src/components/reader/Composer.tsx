@@ -260,6 +260,8 @@ export function Composer(p: {
                           : `Reply to ${agent.name}`
                         : canSend
                           ? `Reply to ${agent.name}. Its agents keep working`
+                          : agent.status === "needs_feedback"
+                            ? "Queue a reply for when its usage limit resets"
                           : p.working
                             ? "Queue a reply, or ⌥↵ to steer it in now"
                             : "Queue a reply for when it's done"

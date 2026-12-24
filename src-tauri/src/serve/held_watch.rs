@@ -158,6 +158,12 @@ impl Watcher {
         daemon::send_to(&self.state, v).await
     }
 
+    async fn at_limit_menu(&self, id: &str) -> bool {
+        use crate::health::limit_open::Opened;
+        let got = crate::health::open_limit_menu(id.to_string(), Some(true)).await;
+        got.is_ok_and(|o| o != Opened::None)
+    }
+
     async fn screen(&self, id: &str) -> Screen {
         let req_id = self.req.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
@@ -233,6 +239,16 @@ impl Watcher {
     async fn type_in(&self, held: &Held, m: &Message, kind: &str) -> Try {
         // What's typed there already would go with it. Only Claude Code's and
         // Codex's boxes can be read; mid-turn only a draft seen holds it.
+        // One stopped at a usage limit has a menu over its box: closed once its
+        // plan has room, and till then the message waits (health/limit_open.rs).
+        if kind == "claude" {
+            use crate::health::limit_open::Opened;
+            match crate::health::open_limit_menu(m.agent.clone(), None).await {
+                Ok(Opened::None | Opened::Open) => {}
+                Ok(Opened::Full { .. } | Opened::Busy) => return Try::Later,
+                Ok(Opened::Odd { .. }) | Err(_) => return Try::Box,
+            }
+        }
         if matches!(kind, "claude" | "codex") {
             match (self.screen(&m.agent).await, self.moment(m)) {
                 (_, Moment::NotNow) => return Try::Later,
@@ -265,6 +281,7 @@ impl Watcher {
         if self
             .agent(&m.agent)
             .is_none_or(|a| status_of(&a) == "needs_feedback")
+            || (kind == "claude" && self.at_limit_menu(&m.agent).await)
         {
             return Try::Failed("Its thread stopped to ask something as it was typed, so it's in its terminal's input. Answer that first.".into());
         }

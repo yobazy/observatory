@@ -6,6 +6,7 @@
 import { useEffect } from "react";
 import { isPreview, sendInput } from "./client";
 import { addToDraft, picturesIn, shellQuote } from "./drafts";
+import { clearLimitMenu } from "./limitMenu";
 import { flash, getState } from "./store";
 import type { SessionRef } from "./types";
 
@@ -66,9 +67,12 @@ export function dropFiles(x: number, y: number, paths: string[]) {
   // typed: a program that never turned bracketed paste on would show
   // the markers as text.
   const data = "Agent" in at ? `\x1b[200~${text}\x1b[201~` : text;
-  void sendInput(at, data)
+  const agent = "Agent" in at ? getState().agents[at.Agent] : undefined;
+  // Under a usage limit's menu it would pick from that (limitMenu.ts).
+  void (agent ? clearLimitMenu(agent) : Promise.resolve())
+    .then(() => sendInput(at, data))
     .then(() => flash(`Added ${files} to ${nameOf(at)}`))
-    .catch((err) => flash(String(err)));
+    .catch((err) => flash(err instanceof Error ? err.message : String(err)));
 }
 
 /** Mount once: highlights the terminal a drag of files is over, and types

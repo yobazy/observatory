@@ -31,7 +31,7 @@ import {
   replyMessage,
   type Looks,
 } from "./workerReport.ts";
-import { enqueue } from "./queue";
+import { enqueue, limitHeld } from "./queue";
 import { stillOpen } from "./leadFinishedRunner";
 
 /** Sessions that ended with an error code, by agent id: when. */
@@ -52,10 +52,11 @@ export function openAsk(leadId: string, agentId: string): boolean {
 }
 
 /** Wake a task with its lead's answer, and close its question: a second
- *  REPLY to it is refused. */
+ *  REPLY to it is refused. Resolves with why it's held at a usage limit, or null. */
 export async function sendReply(leadId: string, agentId: string, answer: string) {
-  await enqueue(getState().agents[agentId], replyMessage(answer), { stay: true });
+  const how = await enqueue(getState().agents[agentId], replyMessage(answer), { stay: true });
   updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.leadId === leadId && t.agentId === agentId ? { ...t, asked: undefined } : t)) }));
+  return how === "queued" ? limitHeld(agentId) : null;
 }
 
 async function lastSaid(agentId: string): Promise<{ text: string; at: number } | null> {

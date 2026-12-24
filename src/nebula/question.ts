@@ -76,8 +76,15 @@ function upToText(lines: string[]): string[] {
  *  a run numbered 1, 2, 3… in the last rows counts, so a numbered list in
  *  the agent's prose above doesn't. */
 export function findQuestion(screen: string[]): Question | null {
-  return openCodeAsk(screen) ?? previewed(screen) ?? numbered(screen) ?? inRow(screen) ?? stacked(screen);
+  const q = openCodeAsk(screen) ?? previewed(screen) ?? numbered(screen) ?? inRow(screen) ?? stacked(screen);
+  return q && atLimit(q) ? null : q;
 }
+
+/** Claude Code's menu at a usage limit. It's no question to answer from a
+ *  card: it closes by itself once there's room (limitGate.ts), and two of its
+ *  rows cost money, so those are picked only in the terminal. */
+const atLimit = (q: Question) =>
+  q.choices.some((c) => /^Stop and wait for\s+limit/.test(c.label)) || (/^[\s▔─]*What do you want to do\?$/.test(q.prompt) && q.choices.some((c) => /usage credits|^Upgrade your plan/.test(c.label)));
 
 function numbered(screen: string[]): Question | null {
   const lines = upToText(screen);

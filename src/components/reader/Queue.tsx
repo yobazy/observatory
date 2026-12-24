@@ -15,8 +15,10 @@ import { editQueued, editingQueued, isIdle, moveInQueue, unqueue, type Queued } 
 import { WINDOW_LABEL } from "../../nebula/ownThread";
 import { due } from "../../nebula/queuegate";
 import { when } from "../../nebula/limitCard";
+import { useThreadHealth } from "../../nebula/healthLoad";
+import { heldLine } from "../../nebula/limitGate";
 import { CARD, cardSend, isCommand, sendAllBlock } from "../../nebula/steer";
-import { flash } from "../../nebula/store";
+import { flash, useStore } from "../../nebula/store";
 import type { Agent } from "../../nebula/types";
 import { useReorder } from "../useReorder";
 import { ReplyBox } from "./ReplyBox";
@@ -46,6 +48,9 @@ export function QueueList(p: {
   }, [queue.length]);
   const editing = queue.find((q) => q.editing)?.id ?? null;
   const reorder = useReorder((id, to) => moveInQueue(agent.id, id, to), !editing);
+  // Stopped at its usage limit: its machine says when a message can go.
+  const limit = useThreadHealth(agent.id)?.limit;
+  const atLimit = useStore((s) => agent.kind === "claude" && !!s.limits[agent.id]);
   if (!queue.length) return null;
   const waiting = agent.status === "needs_feedback";
   const goes = p.atPrompt || isIdle(agent);
@@ -86,6 +91,8 @@ export function QueueList(p: {
               ? `Queued, sent ${when(q.notBefore!, now)} when the limit resets`
               : held >= 0 && held < i
                 ? "Queued, sent after the limit resets"
+                : atLimit
+                  ? heldLine(limit, (ms) => when(ms, now), now)
                 : q.sending
                   ? "Sending…"
                   : q.editing

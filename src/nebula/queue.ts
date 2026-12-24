@@ -9,6 +9,10 @@ import { createAgent, defaultKind, followUp, stopTurn, takerFor } from "./action
 import { isPreview, onAgentStatus, readSettings, sendInput } from "./client";
 import { findQuestion, readScreen } from "./screen";
 import { trackedCommand } from "./command";
+import { healthOf } from "./healthLoad";
+import { HeldAtLimit, limitHolds, triesNow } from "./limitGate";
+import { beforeEnter, clearLimitMenu, limitMenuUp } from "./limitMenu";
+import { wentOnFrom } from "./limits";
 import * as gate from "./queuegate";
 import { WINDOW_LABEL } from "./ownThread";
 import { closedEditors, mergeQueue } from "./queueMerge";
@@ -166,12 +170,28 @@ async function asking(a: Agent): Promise<boolean> {
  *  typed and this throws. */
 async function deliverGuarded(a: Agent, text: string) {
   const asked = () => new Error(`${a.name} just asked you something. Your message wasn't sent.`);
+  await clearLimitMenu(a);
   if (await asking(a)) throw asked();
   const session = { Agent: a.id };
   await sendInput(session, promptKeys(a.kind, text));
   await new Promise((r) => setTimeout(r, 150));
+  await beforeEnter(a);
   if (await asking(a)) throw asked();
   await sendInput(session, "\r");
+}
+
+/** Claude threads whose message was held at a usage limit when it was last
+ *  tried: when that was, and why. */
+const heldAt = new Map<string, { at: number; why: string }>();
+
+/** Whether `a` is a Claude thread shown as stopped at a usage limit: its
+ *  queue may go then, for its machine lets it only once there's room. */
+const atLimit = (a: Agent) => a.kind === "claude" && !!getState().limits[a.id];
+
+/** Why a message for `agentId` waits at a usage limit, or null. */
+export function limitHeld(agentId: string): string | null {
+  const a = getState().agents[agentId];
+  return heldAt.get(agentId)?.why ?? (a && atLimit(a) ? limitHolds(healthOf(agentId)?.limit) : null);
 }
 
 let typed: (agent: Agent, text: string) => Promise<void> = async () => {};
@@ -197,12 +217,15 @@ async function type(agent: Agent, text: string, select: boolean, guarded = false
     // Mid-turn, into a live agent: watching for a prompt coming up.
     if (guarded && agent.alive) await deliverGuarded(agent, text);
     else await followUp(agent, text, { select });
+    heldAt.delete(agent.id);
+    wentOnFrom(agent.id);
     await typed(agent, text);
     // A model or effort switch starts no turn, so nothing waits for one.
     if (changeIn(text)) unsent();
   } catch (e) {
     if (run) endRun(agent.id, run);
     unsent();
+    if (e instanceof HeldAtLimit) heldAt.set(agent.id, { at: Date.now(), why: String(e.cause ?? e.message) });
     throw e;
   } finally {
     sending.delete(agent.id);
@@ -241,14 +264,23 @@ async function enqueueAs(
   const now = s.agents[agent.id] ?? agent;
   const ahead = s.queue[agent.id] ?? [];
   const reading = !opts.afterAgents && gate.reads(now, ended, sends(now.id));
-  if (!later && !ahead.length && s.link.state === "connected" && (reading || gate.readyForNext(now, sends(now.id)))) {
-    await type(now, text, !opts.stay);
-    return "sent";
+  if (!later && !ahead.length && s.link.state === "connected") {
+    // Its limit's menu may be up before anyone has said so.
+    const goes = reading || gate.readyForNext(now, sends(now.id)) || atLimit(now) || (!opts.afterAgents && now.status === "running" && (await limitMenuUp(now)));
+    try {
+      if (goes) {
+        await type(now, text, !opts.stay);
+        return "sent";
+      }
+    } catch (e) {
+      // At a usage limit with no room: it waits in the queue for that.
+      if (!(e instanceof HeldAtLimit)) throw e;
+    }
   }
   const item: Queued = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, at: Date.now() };
   if (opts.afterAgents) item.afterAgents = true;
   if (later) item.notBefore = opts.notBefore;
-  write(agent.id, [...ahead, item]);
+  write(agent.id, [...(getState().queue[agent.id] ?? []), item]);
   return "queued";
 }
 
@@ -328,8 +360,8 @@ export async function sendQueued(agent: Agent, id: string, turnEndedAt: number |
   const now = getState().agents[agent.id] ?? agent;
   if (item.editing) throw new Error("It's open to edit");
   if (!gate.due(item, Date.now())) throw new Error("It's held until the limit resets");
-  if (now.status === "needs_feedback") throw new Error(`${now.name} is waiting on a choice`);
-  if (how === "send" && !canSendQueued(now, turnEndedAt)) throw new Error(`${now.name} isn't at its prompt`);
+  if (now.status === "needs_feedback" && !atLimit(now)) throw new Error(`${now.name} is waiting on a choice`);
+  if (how === "send" && !atLimit(now) && !canSendQueued(now, turnEndedAt)) throw new Error(`${now.name} isn't at its prompt`);
   sentAt.set(id, Date.now());
   write(agent.id, items.filter((q) => q.id !== id));
   try {
@@ -358,7 +390,7 @@ const INTERRUPT_SETTLE_MS = 600;
  *  and shows no choice, though the daemon hasn't said so yet. */
 export async function sendNow(agent: Agent, text: string, how: "steer" | "interrupt", cleared = false) {
   const now = getState().agents[agent.id] ?? agent;
-  if (now.status === "needs_feedback" && !cleared) throw new Error(`${now.name} is waiting on a choice`);
+  if (now.status === "needs_feedback" && !cleared && !atLimit(now)) throw new Error(`${now.name} is waiting on a choice`);
   if (how === "interrupt") await interrupt(now);
   await type(now, text, false, true);
 }
@@ -395,7 +427,11 @@ async function sendNext(agentId: string) {
   const [next] = getState().queue[agentId] ?? [];
   if (!next || !first || !gate.due(next, Date.now()) || next.editing || next.sending) return;
   const ended = await endingFor(first, next);
-  if (gate.holdNext(first, sends(agentId), onScreen(agentId), Date.now(), ended)) return;
+  if (atLimit(first)) {
+    // You may be answering its menu yourself.
+    if (Date.now() - (lastTyped.get(agentId) ?? 0) < gate.TYPING_MS || gate.busy(sends(agentId))) return;
+    if (!triesNow(healthOf(agentId)?.limit, heldAt.get(agentId)?.at)) return;
+  } else if (gate.holdNext(first, sends(agentId), onScreen(agentId), Date.now(), ended)) return;
   sending.set(agentId, Date.now());
   // It's going: it can't move or be opened to edit meanwhile.
   mark(agentId, next.id, "sending", true);
@@ -411,7 +447,7 @@ async function sendNext(agentId: string) {
   const now = getState().agents[agentId];
   const [still, ...rest] = getState().queue[agentId] ?? [];
   const go =
-    !!now && still?.id === next.id && !still.editing && (gate.readyForNext(now, sends(agentId)) || (ending !== undefined && gate.reads(now, ending, sends(agentId))));
+    !!now && still?.id === next.id && !still.editing && (atLimit(now) || gate.readyForNext(now, sends(agentId)) || (ending !== undefined && gate.reads(now, ending, sends(agentId))));
   if (!go || !now) {
     // It started another turn meanwhile, or the item was removed or opened.
     mark(agentId, next.id, "sending", undefined);
@@ -428,6 +464,8 @@ async function sendNext(agentId: string) {
   } catch (e) {
     sentAt.delete(item.id);
     write(agentId, [item, ...(getState().queue[agentId] ?? [])]);
+    // Still no room at its usage limit: its row says so, and it's tried again.
+    if (e instanceof HeldAtLimit) return;
     flash(`Couldn't send the queued prompt: ${e instanceof Error ? e.message : String(e)}`);
   }
 }

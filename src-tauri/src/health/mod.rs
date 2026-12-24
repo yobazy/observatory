@@ -12,14 +12,24 @@
 
 pub mod context;
 pub mod lease;
+pub mod limit_menu;
+pub mod limit_open;
+pub mod limit_stop;
 pub mod plan;
 pub mod rules;
 pub mod screen;
 pub mod store;
+pub mod terminal;
 pub mod watch;
 
 #[cfg(test)]
 mod continue_tests;
+#[cfg(test)]
+mod limit_menu_tests;
+#[cfg(test)]
+mod limit_open_tests;
+#[cfg(test)]
+mod limit_stop_tests;
 #[cfg(test)]
 mod plan_reset_tests;
 #[cfg(test)]
@@ -28,7 +38,10 @@ mod screen_tests;
 mod tests;
 
 use crate::daemon::Sink;
+use crate::limits::{self, full, full::Room};
 use context::ThreadContext;
+use limit_open::{Claims, Opened};
+use limit_stop::{Left, LimitStop};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -36,6 +49,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use store::{Compaction, Continue, Store};
+use terminal::{One, Terminals};
 
 pub const EVENT: &str = "observatory://health";
 
@@ -48,6 +62,8 @@ pub struct ThreadHealth {
     pub compactions: Vec<Compaction>,
     #[serde(rename = "continue")]
     pub cont: Option<Continue>,
+    /// It's stopped at a usage limit, and how that stands now.
+    pub limit: Option<LimitStop>,
     pub no_compact: bool,
     pub no_continue: bool,
 }
@@ -61,12 +77,27 @@ pub struct Settings {
     pub runner: Option<&'static str>,
 }
 
+/// A thread stopped at a limit, with what its plan is read by.
+#[derive(Clone, Debug)]
+pub struct Stopped {
+    pub kind: String,
+    /// The reset its message names, ms.
+    pub printed: Option<i64>,
+    pub on_fable: bool,
+    /// When its plan was last read as full since it stopped.
+    pub full_at: Option<i64>,
+    pub shown: LimitStop,
+}
+
 /// What this process knows: the contexts its watcher read, where the store
 /// is, and who hears changes.
 pub struct Health {
     pub dir: PathBuf,
     pub key: String,
     contexts: Mutex<HashMap<String, ThreadContext>>,
+    stops: Mutex<HashMap<String, Stopped>>,
+    /// The watcher's connection, while it has one.
+    terminals: Mutex<Option<Arc<Terminals>>>,
     sinks: Mutex<Vec<(u64, Arc<dyn Sink>)>>,
     next: AtomicU64,
     /// The store as last read, and the file's stamp then.
@@ -89,6 +120,8 @@ impl Health {
             dir,
             key,
             contexts: Mutex::new(HashMap::new()),
+            stops: Mutex::new(HashMap::new()),
+            terminals: Mutex::new(None),
             sinks: Mutex::new(Vec::new()),
             next: AtomicU64::new(1),
             cached: Mutex::new((None, Store::default())),
@@ -131,6 +164,70 @@ impl Health {
         map.get(agent).cloned()
     }
 
+    pub fn lend(&self, terminals: Option<Arc<Terminals>>) {
+        *self.terminals.lock().unwrap_or_else(|e| e.into_inner()) = terminals;
+    }
+
+    fn stopped(&self, agent: &str) -> Option<Stopped> {
+        let map = self.stops.lock().unwrap_or_else(|e| e.into_inner());
+        map.get(agent).cloned()
+    }
+
+    /// `agent` is stopped at a limit so, or isn't.
+    pub fn set_stopped(&self, agent: &str, it: Option<Stopped>, store: &Store, now: i64) {
+        let Some(mut it) = it else {
+            let mut map = self.stops.lock().unwrap_or_else(|e| e.into_inner());
+            map.remove(agent);
+            return;
+        };
+        let was = self.stopped(agent).filter(|w| w.shown.at == it.shown.at);
+        let kept = store.continues.get(agent);
+        let kept = kept.filter(|c| c.stop_at == it.shown.at);
+        it.full_at = was
+            .and_then(|w| w.full_at)
+            .max(kept.and_then(|c| c.full_at));
+        self.read_plan(&mut it, now);
+        let mut map = self.stops.lock().unwrap_or_else(|e| e.into_inner());
+        map.insert(agent.to_string(), it);
+    }
+
+    /// What `it`'s plan has left, as last read, noted on it.
+    fn read_plan(&self, it: &mut Stopped, now: i64) -> Left {
+        let room = room_of(it);
+        if let Room::Full { read, .. } = room {
+            it.full_at = Some(read);
+        }
+        let left = limit_stop::left(room, it.shown.at, it.printed, it.full_at, now);
+        (it.shown.full, it.shown.until) = match left {
+            Left::Room => (Some(false), None),
+            Left::Full(until) => (Some(true), until),
+            Left::Unknown => (None, None),
+        };
+        left
+    }
+
+    /// How the plan `agent` stopped at reads now.
+    pub fn room(&self, agent: &str) -> Room {
+        self.stopped(agent).map_or(Room::Unknown, |s| room_of(&s))
+    }
+
+    fn left(&self, agent: &str) -> Left {
+        let now = chrono::Utc::now().timestamp_millis();
+        self.stopped(agent)
+            .map_or(Left::Unknown, |mut s| self.read_plan(&mut s, now))
+    }
+
+    /// Close `agent`'s limit menu, with `left` in its plan (limit_open.rs).
+    pub async fn open_menu(&self, term: &Terminals, agent: &str, left: Left) -> Opened {
+        let can = |t| limit_stop::may_have_menu(&t);
+        if !term.thread(agent).is_some_and(can) {
+            return Opened::None;
+        }
+        let claims = Claims::new(&self.dir, &self.key);
+        let stopped = self.stopped(agent).is_some();
+        limit_open::open(&One(term, agent), &claims, agent, left, stopped).await
+    }
+
     pub fn of(&self, agent: &str, store: &Store) -> ThreadHealth {
         let opts = store.opts(agent);
         ThreadHealth {
@@ -138,6 +235,7 @@ impl Health {
             context: self.context(agent),
             compactions: store.compactions.get(agent).cloned().unwrap_or_default(),
             cont: store.continues.get(agent).cloned(),
+            limit: self.stopped(agent).map(|s| s.shown),
             no_compact: opts.no_compact,
             no_continue: opts.no_continue,
         }
@@ -152,6 +250,7 @@ impl Health {
                 .lock()
                 .map(|m| m.keys().cloned().collect())
                 .unwrap_or_default();
+            ids.extend(self.stops.lock().iter().flat_map(|m| m.keys().cloned()));
             ids.extend(store.compactions.keys().cloned());
             ids.extend(store.continues.keys().cloned());
             ids.extend(store.threads.keys().cloned());
@@ -205,6 +304,11 @@ impl Health {
             sink.emit(EVENT, payload.clone());
         }
     }
+}
+
+fn room_of(it: &Stopped) -> Room {
+    limits::known(&it.kind, limits::shared())
+        .map_or(Room::Unknown, |p| full::room(&p, it.shown.at, it.on_fable))
 }
 
 // ---- the commands, for the app (lib.rs) and the serve (serve/commands.rs) ----
@@ -284,4 +388,33 @@ pub fn set_thread_health(
     })?;
     g.say(&agent, &store);
     Ok(g.of(&agent, &store))
+}
+
+/// Before a message is typed into `agent`: close its usage-limit menu if one
+/// is up and its plan has room again. With `look`, only say whether one is up.
+#[tauri::command]
+pub async fn open_limit_menu(agent: String, look: Option<bool>) -> Result<Opened, String> {
+    let g = global();
+    let term = {
+        let lent = g.terminals.lock().unwrap_or_else(|e| e.into_inner());
+        lent.clone()
+            .ok_or("Session health isn't connected to nebula yet.")?
+    };
+    if look == Some(true) {
+        return Ok(match term.at_menu(&agent).await {
+            true => Opened::Full { until: None },
+            false => Opened::None,
+        });
+    }
+    let got = g.open_menu(&term, &agent, g.left(&agent)).await;
+    if !matches!(got, Opened::Full { .. }) {
+        return Ok(got);
+    }
+    // It may have reset since the plan was read: read it again, as often as
+    // its provider lets it be.
+    limits::look("claude", limits::shared()).await;
+    match g.left(&agent) {
+        Left::Room => Ok(g.open_menu(&term, &agent, Left::Room).await),
+        _ => Ok(got),
+    }
 }

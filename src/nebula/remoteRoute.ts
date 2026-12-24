@@ -112,7 +112,7 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
   // And what you put away of what it asks (tellAway.ts), which your phone goes by.
   // Its next prompts are suggested by its own agent, whose login is there
   // (nextprompts.ts).
-  if (cmd === "suggest_prompts" || cmd === "thread_health" || cmd === "set_thread_health" || cmd === "decisions_put_away" || cmd === "team_read" || cmd === "review_record_read" || cmd === "review_record_write") {
+  if (cmd === "suggest_prompts" || cmd === "thread_health" || cmd === "set_thread_health" || cmd === "open_limit_menu" || cmd === "decisions_put_away" || cmd === "team_read" || cmd === "review_record_read" || cmd === "review_record_write") {
     byId(args.agent);
     return out;
   }

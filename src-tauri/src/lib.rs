@@ -402,6 +402,7 @@ pub fn run() {
             health::session_health_settings,
             health::set_session_health,
             health::set_thread_health,
+            health::open_limit_menu,
             sync::sync_project,
             sync::sync_status,
             sync::set_main_sync,

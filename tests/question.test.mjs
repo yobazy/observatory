@@ -490,3 +490,15 @@ test('a Yes is not sent once the same words ask about another command', () => {
   assert.equal(stillThere(null, q, q.choices[0]), null);
   assert.notEqual(askKey(bash('rm -rf dist')), askKey(q));
 });
+
+test("a usage limit's menu is no question to answer from a card: two of its rows cost money", () => {
+  const menu = (rows, mark = 0) => ['─'.repeat(40), '  What do you want to do?', '', ...rows.map((r, i) => `${i === mark ? '  ❯' : '   '} ${i + 1}. ${r}`), '', '  enter to confirm · esc to cancel'];
+  const all = ['Stop and wait for limit to reset', 'Wait here, then continue automatically at Dec 27, 2:39am', 'Switch to usage credits', 'Upgrade your plan'];
+  assert.equal(findQuestion(menu(all)), null);
+  assert.equal(findQuestion(menu(all, 2)), null);
+  assert.equal(findQuestion(menu(['Add funds to continue with usage credits', 'Upgrade your plan'])), null);
+  // It is still a menu, so nothing is typed at it.
+  assert.equal(looksLikePicker(menu(all)), true);
+  // An agent's own question in the same words is one.
+  assert.equal(findQuestion(menu(['Keep the cart', 'Drop it'])).choices.length, 2);
+});

@@ -7,6 +7,7 @@ import { clearShelf, pinOnShelf, removeFromShelf, type ShelfItem } from "../nebu
 import { byRecent, bySource, lastTouched, pickRange, togglePick } from "../nebula/shelfList";
 import { flash, getState, useAppState } from "../nebula/store";
 import { sendInput } from "../nebula/client";
+import { clearLimitMenu } from "../nebula/limitMenu";
 import { shellQuote } from "../nebula/dropfiles";
 import { addToDraft, fileTarget, withPath } from "../nebula/drafts";
 import { setPaneMode } from "../nebula/pane";
@@ -93,6 +94,7 @@ export async function sendFile(agent: Agent, path: string) {
     try {
       // A bracketed paste, as a file dropped on the terminal is: the CLI
       // takes it as pasted text, and nothing goes until you press Enter.
+      await clearLimitMenu(agent);
       await sendInput({ Agent: agent.id }, `\x1b[200~${text} \x1b[201~`);
       document.querySelector<HTMLElement>(".self-term .xterm-helper-textarea")?.focus();
       flash(`Added ${name} to ${agent.name}'s prompt`);

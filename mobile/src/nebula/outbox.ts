@@ -43,6 +43,7 @@ import { errText } from "./hostClient";
 import { getApp, liveOf, online, subscribe } from "./store";
 import { draftOf, putBack, setDraft } from "./drafts";
 import { attachmentsOf, claim, freshId, notUp, onAttachments, release, retryAttachments, unsentOf } from "./attachments";
+import { limitBlocks, mayBeAtLimit } from "./limitMenu";
 import { askHolds, heldNow, hold, holdsMessages, takeBackHeld, type HeldView } from "./held";
 import { mediaIn, wordsOf } from "@/lib/media";
 import { shellQuote, withPath } from "@shared/nebula/drafts";
@@ -58,8 +59,9 @@ export type Policy = "now" | "turn";
 /** Where a sending message is: waiting its turn, its machine out of reach,
  *  its photos going up, its thread at a prompt that typing would answer, a
  *  card read again, the thread waking, its words going in, its Enter; or
- *  held on its machine with its files there, to go when its thread can take it. */
-export type Step = "queued" | "offline" | "upload" | "away" | "prompt" | "check" | "wake" | "type" | "enter";
+ *  held on its machine with its files there, to go when its thread can take
+ *  it; or its thread at a usage limit with no room yet. */
+export type Step = "queued" | "offline" | "upload" | "away" | "prompt" | "check" | "wake" | "limit" | "type" | "enter";
 
 export interface OutItem {
   id: string;
@@ -86,6 +88,8 @@ export interface OutItem {
   /** The connection dropped with this in flight: settled on reconnect. */
   unsure: "type" | "enter" | null;
   error: string | null;
+  /** Why its thread can't take it (step "limit"). */
+  why?: string;
   at: number;
   /** When this try began (the tap, or the last Retry): stuck past STUCK_MS, it offers Cancel and Retry. */
   since: number;
@@ -149,6 +153,12 @@ export const KEY_MS = 15_000;
 export const STUCK_MS = 10_000;
 /** How often a machine is asked about the messages it holds. */
 export const TEND_MS = 1_500;
+
+/** How often a thread at a usage limit is tried again: its machine reads
+ *  the plan again as it answers. */
+export const LIMIT_MS = 60_000;
+/** Until when each such thread is left alone. */
+const limitTill = new Map<string, number>();
 
 const lists = new Map<string, OutItem[]>();
 const hooks = new Map<string, Hooks[]>();
@@ -313,6 +323,7 @@ export function retry(id: string) {
     if (inflight.get(key)?.id === id) inflight.delete(key);
   } else if (it.state !== "failed") return;
   retryAttachments(it.attach);
+  limitTill.delete(keyOf(it.hostId, it.agentId));
   patch(id, { state: "sending", step: "queued", error: null, unsure: null, since: timing.now(), checked: 0 });
   pump();
 }
@@ -502,6 +513,7 @@ function startNext(key: string) {
     if (ahead) return;
   }
   if (next.attach.length && !gathered(next)) return;
+  if (timing.now() < (limitTill.get(key) ?? 0)) return;
   if (!online(getApp(), hostId) || !a) {
     if (next.step !== "offline") patch(next.id, { step: "offline" });
     return;
@@ -781,6 +793,15 @@ async function run(id: string, token: number) {
       }
       // The check or the waking took a while: it may have stopped to ask since.
       if (liveAgent(hostId, agentId)?.status === "needs_feedback") return void patch(id, { step: "prompt" });
+      // At its usage limit, it goes once its machine says there's room.
+      const to = liveAgent(hostId, agentId);
+      const why = to && mayBeAtLimit(hostId, to) ? await within(KEY_MS, limitBlocks(hostId, to)) : null;
+      if (!mine()) return;
+      if (why) {
+        limitTill.set(key, timing.now() + LIMIT_MS);
+        timing.timer(pump, LIMIT_MS + 1);
+        return void patch(id, { step: "limit", why });
+      }
       it = patch(id, { step: "type" })!;
       if (!upNow(hostId)) return void patch(id, { step: "offline" });
       typedAt.set(key, timing.now());
@@ -793,6 +814,9 @@ async function run(id: string, token: number) {
       patch(id, { typed: true });
       // Enter on its own, a moment later, so the CLI reads it as submit.
       await timing.wait(150);
+      // The menu can come up under it, and Enter would pick from that.
+      const now = liveAgent(hostId, agentId);
+      if (now && mayBeAtLimit(hostId, now) && (await within(KEY_MS, limitBlocks(hostId, now, true)))) return fail(id, `${now.name} reached its usage limit as this was typed. It may be in its terminal's input. Check, then Retry or Edit.`);
     }
     patch(id, { step: "enter" });
     if (!upNow(hostId)) return void patch(id, { step: "offline" });
@@ -804,7 +828,8 @@ async function run(id: string, token: number) {
     }
     done(id);
   } catch (e) {
-    if (mine()) fail(id, errText(e));
+    // Asking after its usage limit, the one step with no words of its own.
+    if (mine()) fail(id, e instanceof TimedOut ? `${name} didn't answer. ${find(id)?.typed ? "It may be in its terminal's input. Check, then" : "Nothing was typed."} Retry or Edit.` : errText(e));
   } finally {
     release?.();
   }
@@ -943,6 +968,7 @@ export function resetOutbox() {
   hooks.clear();
   inflight.clear();
   asking.clear();
+  limitTill.clear();
   tending.clear();
   nextTend.clear();
   ended.clear();

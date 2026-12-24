@@ -49,7 +49,7 @@ import { reportWakes, splitHeld } from "./leadWake";
 import { worktreeFacts } from "./leadWorktrees";
 import { byLead } from "./lineage";
 import { readLoad } from "./machineLoadWatch";
-import { enqueue } from "./queue";
+import { enqueue, limitHeld } from "./queue";
 import { getState, type State } from "./store";
 import { openAsk, sendReply } from "./workerReportRunner";
 
@@ -318,7 +318,8 @@ async function carryOut(leadId: string, projectId: string, turn: Pick<ToAct, "n"
       // Counted first, by every copy: one that couldn't be isn't sent.
       updateLeadActs((x) => ({ nudges: [...x.nudges, { leadId, agentId, at: nudgeAt(x.nudges, agentId, Date.now()) }] }));
       if (!(await syncActs(leadId).catch(() => false))) throw new Error(NOT_NOTED);
-      await enqueue(getState().agents[agentId], message, { stay: true });
+      const how = await enqueue(getState().agents[agentId], message, { stay: true });
+      return how === "queued" ? limitHeld(agentId) : null;
     },
     reply: (agentId, answer) => sendReply(leadId, agentId, answer),
     name: (agentId) => getState().agents[agentId]?.name ?? agentId,

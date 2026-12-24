@@ -4,6 +4,7 @@
 import type { Agent } from "@shared/nebula/types";
 import { quickCommands, quickFor, quickRoute, type QuickCommand } from "@shared/nebula/quickCommands";
 import { conn, errText } from "./client";
+import { limitBlocks } from "./limitMenu";
 import { enqueue } from "./outbox";
 import { draftKey, draftOf, setDraft } from "./drafts";
 import { getApp, liveOf } from "./store";
@@ -28,7 +29,11 @@ export async function runQuick(hostId: string, cmd: QuickCommand, agent: Agent) 
       return toast(`“${cmd.name}” is in the reply box`);
     }
     if (route.to === "type") {
+      // Nothing is typed under a usage limit's menu: it would pick from it.
+      const why = await limitBlocks(hostId, agent);
+      if (why) return toast(`${agent.name} is stopped at a usage limit: ${why}`);
       await conn(hostId).sendInput({ Agent: agent.id }, cmd.text);
+      if (route.enter && (await limitBlocks(hostId, agent, true))) return toast(`${agent.name} reached its usage limit as this was typed. It wasn't sent`);
       if (route.enter) await conn(hostId).sendInput({ Agent: agent.id }, "\r");
       return toast(`Typed “${cmd.name}”`);
     }
