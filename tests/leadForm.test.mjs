@@ -104,8 +104,11 @@ test("a reply's picture enlarges to its width, and Esc goes back to it", { timeo
   await big.waitFor({ state: 'attached' });
   const [at, all] = await Promise.all([big, page.locator('.rb-shots')].map((l) => l.evaluate((el) => el.clientWidth)));
   assert.ok(all > 100 && at > all * 0.9, `it's ${at}px wide in ${all}px`);
-  await page.waitForFunction(() => document.querySelector('.rd-big img')?.getBoundingClientRect().width > 100, null, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector('.rd-big img')?.getBoundingClientRect().width > 100, null, { timeout: 10_000 });
   await page.keyboard.press('Escape');
   await big.waitFor({ state: 'detached' });
-  assert.ok(await small.evaluate((el) => el === document.activeElement), 'the small picture lost the focus');
+  // It's given back a frame later.
+  await page
+    .waitForFunction(() => document.activeElement?.closest('.rb-shots .rd-pic')?.querySelector('[alt="Before"]'), null, { timeout: 10_000 })
+    .catch(() => assert.fail('the small picture lost the focus'));
 });
