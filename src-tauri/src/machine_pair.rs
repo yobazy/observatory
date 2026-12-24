@@ -17,7 +17,7 @@ use std::process::{Command, Stdio};
 const TIMEOUT_SECS: u32 = 10;
 
 /// `https://host[:port]`, as S47's machines are written; refused otherwise.
-fn base(url: &str) -> Result<String, String> {
+pub(crate) fn base(url: &str) -> Result<String, String> {
     parse_peer(&format!("machine={url}")).map(|p| p.url)
 }
 
@@ -35,7 +35,12 @@ fn curl_config(url: &str, token: Option<&str>, body: Option<&str>) -> String {
     curl_config_within(url, token, body, TIMEOUT_SECS)
 }
 
-fn curl_config_within(url: &str, token: Option<&str>, body: Option<&str>, secs: u32) -> String {
+pub(crate) fn curl_config_within(
+    url: &str,
+    token: Option<&str>,
+    body: Option<&str>,
+    secs: u32,
+) -> String {
     let proto = if url.starts_with("https://") {
         "=https"
     } else {
@@ -81,6 +86,11 @@ pub(crate) fn fetch_within(
     body: Option<&str>,
     secs: u32,
 ) -> Result<(u16, String), String> {
+    run_curl(&curl_config_within(url, token, body, secs))
+}
+
+/// One request, as `config` says it: its status and body.
+pub(crate) fn run_curl(config: &str) -> Result<(u16, String), String> {
     // -q first: no ~/.curlrc, which could send the token elsewhere.
     let mut child = Command::new("curl")
         .args(["-q", "-K", "-"])
@@ -90,7 +100,7 @@ pub(crate) fn fetch_within(
         .spawn()
         .map_err(|e| format!("Couldn't run curl: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(curl_config_within(url, token, body, secs).as_bytes());
+        let _ = stdin.write_all(config.as_bytes());
     }
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&out.stdout);
