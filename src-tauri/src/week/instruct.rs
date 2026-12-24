@@ -1,0 +1,107 @@
+//! The files agents are instructed by, for the projects you picked: the
+//! project's own CLAUDE.md, and yours for all of them. A change to one is
+//! kept as what goes and what comes in its place, and made only once you
+//! approve it, if the file is still as it was read. One in a project goes
+//! through a task and a pull request there instead, so it's never changed
+//! under a checkout's feet.
+
+use super::answer::RawChange;
+use super::store::{Change, Chose, Kept};
+use std::path::{Path, PathBuf};
+
+/// Longer ones are left out: half a file can't be changed safely.
+const LONGEST: usize = 40_000;
+const PASSAGE: usize = 4_000;
+
+pub struct File {
+    pub id: String,
+    pub path: PathBuf,
+    pub text: String,
+    pub project: Option<String>,
+}
+
+fn hash(text: &str) -> String {
+    let digest = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
+    digest.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+pub fn files(projects: &[String], home: Option<&Path>) -> Vec<File> {
+    let theirs = projects
+        .iter()
+        .map(|p| (Path::new(p).join("CLAUDE.md"), Some(p.clone())));
+    let yours = home.map(|h| (h.join(".claude/CLAUDE.md"), None));
+    let mut out: Vec<File> = Vec::new();
+    for (path, project) in theirs.chain(yours) {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        if !text.trim().is_empty() && text.len() <= LONGEST {
+            let id = format!("f{}", out.len() + 1);
+            out.push(File {
+                id,
+                path,
+                text,
+                project,
+            });
+        }
+    }
+    out
+}
+
+/// `text` with the change made; None when its passage isn't there once.
+fn made(text: &str, old: &str, new: &str) -> Option<String> {
+    if old.is_empty() {
+        return Some(format!("{}\n\n{}\n", text.trim_end(), new.trim()));
+    }
+    (text.matches(old).count() == 1).then(|| text.replacen(old, new, 1))
+}
+
+/// The change as it may be shown; None when it can't be made.
+pub fn check(raw: &RawChange, files: &[File]) -> Option<Change> {
+    let f = files.iter().find(|f| f.id == raw.file.trim())?;
+    let long = raw.old.len().max(raw.new.len()) > PASSAGE;
+    let nothing = raw.old == raw.new || (raw.old.is_empty() && raw.new.trim().is_empty());
+    if long || nothing || raw.new.contains('\0') {
+        return None;
+    }
+    made(&f.text, &raw.old, &raw.new)?;
+    Some(Change {
+        file: f.path.to_string_lossy().into_owned(),
+        old: raw.old.clone(),
+        new: raw.new.clone(),
+        hash: hash(&f.text),
+        project: f.project.clone(),
+        applied: None,
+    })
+}
+
+/// Make suggestion `id`'s change, and count it as picked.
+pub fn apply(kept: &mut Kept, id: &str, now: i64) -> Result<(), String> {
+    let s = kept.suggestion(id)?;
+    let c = s.change.as_mut().ok_or("It changes no file.")?;
+    if c.applied.is_some() {
+        return Err("That change is made already.".into());
+    }
+    if c.project.is_some() {
+        return Err("A project's file is changed by a task in it.".into());
+    }
+    // Through a link, to the file itself.
+    let path = Path::new(&c.file)
+        .canonicalize()
+        .map_err(|e| format!("Couldn't read {}: {e}", c.file))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    if hash(&text) != c.hash {
+        return Err("The file changed since, so it was left as it is.".into());
+    }
+    let new = made(&text, &c.old, &c.new).ok_or("The passage isn't in the file any more.")?;
+    let tmp = path.with_extension("md.observatory-tmp");
+    let write = std::fs::write(&tmp, new)
+        .and_then(|()| std::fs::metadata(&path))
+        .and_then(|m| std::fs::set_permissions(&tmp, m.permissions()))
+        .and_then(|()| std::fs::rename(&tmp, &path));
+    if let Err(e) = write {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("Couldn't write {}: {e}", c.file));
+    }
+    c.applied = Some(now);
+    (s.chose, s.chose_at) = (Some(Chose::Picked), Some(now));
+    Ok(())
+}

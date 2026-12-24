@@ -219,6 +219,12 @@ fn change<T>(dir: &Path, now: i64, f: impl FnOnce(&mut Vec<Alert>) -> T) -> Resu
     })
 }
 
+/// All of them, as last looked at.
+pub fn kept(dir: &Path) -> Vec<Alert> {
+    let text = fs::read(dir.join("alerts.json")).unwrap_or_default();
+    serde_json::from_slice(&text).unwrap_or_default()
+}
+
 /// The ones not put away, the newest first.
 pub fn open(dir: &Path, now: i64) -> Result<Vec<Alert>, String> {
     change(dir, now, |all| {

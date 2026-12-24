@@ -88,6 +88,20 @@ pub fn alert_away(dir: &Path, body: &Value) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
+/// The weekly review's page (week/), after `body` is done when there's one.
+/// What it keeps is beside the metrics folder.
+pub fn week(dir: &Path, body: Option<&Value>) -> Result<Value, String> {
+    let at = crate::week::Place {
+        dir: dir.parent().unwrap_or(dir).to_path_buf(),
+        metrics: dir.to_path_buf(),
+    };
+    let now = crate::metrics::now_ms();
+    match body {
+        Some(body) => crate::week::act(&at, body, now),
+        None => crate::week::page(&at, now),
+    }
+}
+
 fn query(req: &Request, key: &str) -> Option<String> {
     req.uri().query()?.split('&').find_map(|pair| {
         let (k, v) = pair.split_once('=')?;
@@ -98,7 +112,7 @@ fn query(req: &Request, key: &str) -> Option<String> {
 pub async fn route(req: Request, dir: &Path) -> Response {
     let path = req.uri().path().to_string();
     match (req.method().clone(), path.as_str()) {
-        (Method::POST, "/metrics" | "/metrics/tasks" | "/metrics/alerts/away") => {
+        (Method::POST, "/metrics" | "/metrics/tasks" | "/metrics/alerts/away" | "/metrics/week") => {
             let bytes = match axum::body::to_bytes(req.into_body(), MAX_BODY).await {
                 Ok(b) => b,
                 Err(_) => return refuse(StatusCode::PAYLOAD_TOO_LARGE, "Too big a batch."),
@@ -109,6 +123,7 @@ pub async fn route(req: Request, dir: &Path) -> Response {
             let done = match path.as_str() {
                 "/metrics" => append(dir, &body),
                 "/metrics/alerts/away" => alert_away(dir, &body),
+                "/metrics/week" => week(dir, Some(&body)),
                 _ => tasks(dir, &body),
             };
             match done {
@@ -129,13 +144,17 @@ pub async fn route(req: Request, dir: &Path) -> Response {
             Ok(a) => json(StatusCode::OK, a),
             Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
         },
+        (Method::GET, "/metrics/week") => match week(dir, None) {
+            Ok(w) => json(StatusCode::OK, w),
+            Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
+        },
         (
             _,
             "/metrics" | "/metrics/tasks" | "/metrics/summary" | "/metrics/alerts"
-            | "/metrics/alerts/away",
+            | "/metrics/alerts/away" | "/metrics/week",
         ) => refuse(
             StatusCode::METHOD_NOT_ALLOWED,
-            "POST /metrics, /metrics/tasks, /metrics/alerts/away; GET /metrics/summary, /metrics/alerts",
+            "POST /metrics, /metrics/tasks, /metrics/alerts/away, /metrics/week; GET /metrics/summary, /metrics/alerts, /metrics/week",
         ),
         _ => Response::builder()
             .status(StatusCode::NOT_FOUND)

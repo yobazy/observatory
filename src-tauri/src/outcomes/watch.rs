@@ -52,7 +52,7 @@ fn write(file: &Path, book: &Book) -> Result<(), String> {
 
 /// Whether anything is counted here, and the other machine it's sent to, as
 /// metricsDesktop.ts has it: the one named, else the first; "" is none.
-pub(super) fn settings(prefs: &Value) -> (bool, Option<String>) {
+pub(crate) fn settings(prefs: &Value) -> (bool, Option<String>) {
     let on = prefs["keepMetrics"].as_bool() != Some(false);
     let peers = crate::spawn_on::forward::listed(prefs, &[]);
     let hub = match prefs["metricsTo"].as_str() {
@@ -61,6 +61,27 @@ pub(super) fn settings(prefs: &Value) -> (bool, Option<String>) {
         None => peers.into_iter().next(),
     };
     (on, hub.map(|p| p.url))
+}
+
+/// The checkouts of the projects nebula has here, for the weekly review.
+static PROJECTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn know(world: &Mutex<World>) {
+    if let (Ok(w), Ok(mut all)) = (world.lock(), PROJECTS.lock()) {
+        let paths = w.projects.values().map(|p| &p.repo_path);
+        *all = paths.map(|p| p.to_string_lossy().into_owned()).collect();
+        all.sort();
+    }
+}
+
+/// What was sent to threads for you, as far as there's a record of it.
+pub fn sends() -> Sends {
+    let key = lease::daemon_key(&nebula_core::paths::socket_path());
+    Sends::read(&dir().join(format!("leads-{key}")))
+}
+
+pub fn projects() -> Vec<String> {
+    PROJECTS.lock().map(|p| p.clone()).unwrap_or_default()
 }
 
 /// The worktrees and their threads, as the book reads them. `who` says which
@@ -286,6 +307,9 @@ pub async fn run(role: Role) {
                     _ = every.tick() => {
                         let heard = world.lock().is_ok_and(|w| w.heard);
                         let mine = held.tick(now());
+                        if heard {
+                            know(&world);
+                        }
                         if !heard || !mine {
                             // Another process has it: its file is read afresh next time.
                             watch = None;
