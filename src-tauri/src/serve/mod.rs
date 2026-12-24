@@ -15,6 +15,7 @@
 //! (apns.rs) and updates to its code (updates.rs).
 
 mod agents;
+mod alerts;
 pub(crate) mod answer;
 mod apns;
 mod auth;

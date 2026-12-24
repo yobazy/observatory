@@ -328,6 +328,8 @@ pub fn run() {
             metrics::metrics_append,
             metrics::metrics_summary,
             metrics::metrics_off,
+            metrics::metrics_alerts,
+            metrics::metrics_alert_away,
             workspace_hooks::workspace_hook,
             shared_files::shared_file_check,
             shared_files::shared_files_suggest,

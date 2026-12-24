@@ -201,3 +201,53 @@ async fn another_machines_tasks_are_kept_by_the_same_rules() {
     assert_eq!(sum["tasks"]["merged"], 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn an_alert_put_away_on_one_device_is_away_for_all() {
+    let (app, dir) = app("alerts");
+    let now = crate::metrics::now_ms();
+    let day = crate::metrics::DAY_MS;
+    let ev = |t: i64, k: &str| json!({ "t": t, "app": "desktop", "sid": "d1", "k": k, "n": "js" });
+    let mut events: Vec<Value> = (1..5)
+        .map(|d| ev(now - d * day - 60_000, "screen"))
+        .collect();
+    events.extend((0..6).map(|i| ev(now - 1_000 - i, "error")));
+    let head = [LOGIN, HOST];
+    call(
+        &app,
+        "POST",
+        "/metrics",
+        &head,
+        json!({ "batch": "a", "events": events }),
+    )
+    .await;
+    let (status, got) = call(&app, "GET", "/metrics/alerts", &head, Value::Null).await;
+    assert_eq!(
+        (status, got[0]["count"].as_i64()),
+        (StatusCode::OK, Some(6))
+    );
+    let id = got[0]["id"].clone();
+    let away = |headers: Vec<(&'static str, &'static str)>, body: Value| {
+        let app = &app;
+        async move {
+            call(app, "POST", "/metrics/alerts/away", &headers, body)
+                .await
+                .0
+        }
+    };
+    assert_eq!(
+        away(vec![HOST], json!({ "id": id })).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        away(vec![LOGIN, HOST], json!({})).await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        away(vec![LOGIN, HOST], json!({ "id": id })).await,
+        StatusCode::OK
+    );
+    let (_, got) = call(&app, "GET", "/metrics/alerts", &head, Value::Null).await;
+    assert_eq!(got, json!([]));
+    let _ = std::fs::remove_dir_all(&dir);
+}

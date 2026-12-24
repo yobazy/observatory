@@ -1,6 +1,6 @@
 //! The summary's rows (summary.rs), as the Metrics view reads them (camelCase).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -27,7 +27,7 @@ pub struct Workflow {
     pub failed: usize,
 }
 
-#[derive(Debug, Serialize, Clone, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 pub struct Step {
     pub name: String,
     pub count: usize,

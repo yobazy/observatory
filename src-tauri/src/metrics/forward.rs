@@ -183,6 +183,12 @@ pub fn fetch_summary(
     serde_json::from_str(&text).map_err(|e| format!("{hub} didn't answer with a summary: {e}"))
 }
 
+/// What the hub answers at `path`, sent `body` when there's one.
+pub fn fetch(hub: &str, path: &str, body: Option<&str>) -> Result<Value, String> {
+    let text = curl(&format!("{hub}{path}"), body)?;
+    serde_json::from_str(&text).map_err(|e| format!("{hub} answered something else: {e}"))
+}
+
 /// Drop what waits to be sent.
 pub fn forget(dir: &Path) -> Result<(), String> {
     let _file = file_lock();

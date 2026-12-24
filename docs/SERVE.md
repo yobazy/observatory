@@ -506,6 +506,12 @@ is under way is in `outcomes-<daemon>.json` beside the prefs. A Mac sends its ro
 `POST /metrics/tasks {tasks}`, under the same rules as `POST /metrics`. A row sent again replaces the one with
 its id, as when a merge is undone later.
 
+Every five minutes the server looks whether an app's errors jumped (S180, `src-tauri/src/metrics/alerts.rs`):
+the last 24 hours against the median of the days it was used on in the two weeks before. What was told is in
+`metrics/alerts.json`. A new one is pushed once, outside the quiet hours. `GET /metrics/alerts` lists those
+not put away and `POST /metrics/alerts/away {id}` puts one away (the socket's `metrics_alerts` and
+`metrics_alert_away`).
+
 ## Session health (S85)
 
 `observatory serve` also looks after its machine's threads, with no page open (`src-tauri/src/health/`):

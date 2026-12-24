@@ -12,6 +12,7 @@ import { nameOf } from "../nebula/metricsWords";
 import { modelName } from "../nebula/composerStrip";
 import { changes, type Changes } from "../nebula/metricsChange";
 import { errorPlace, lastDay, screenLines, taskLines } from "../nebula/metricsRows";
+import { ErrorAlerts } from "./ErrorAlerts";
 import { Empty } from "./Marks";
 import { RefreshButton } from "./RefreshButton";
 import { useKept } from "./useKept";
@@ -34,7 +35,7 @@ const SCREENS = 10;
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "–");
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function MetricsView() {
+export function MetricsView({ onFix }: { onFix: (text: string, repo: string) => void }) {
   const { prefs } = useAppState();
   // Kept while the app runs: coming back finds the filters you picked.
   const [days, setDays] = useKept<number>("metrics.days", 7);
@@ -150,6 +151,7 @@ export function MetricsView() {
               </button>
             </p>
           )}
+          <ErrorAlerts onFix={onFix} />
           {!metricsOn(prefs) && <p className="usage-note">Off on this machine (Settings › Privacy), so nothing new is counted here.</p>}
           {summary.hubError && (
             <p className="usage-empty" role="alert">
