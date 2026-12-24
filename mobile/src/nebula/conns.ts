@@ -69,7 +69,15 @@ export function createConns(deps: ConnDeps): Conns {
     now: deps.now,
     onChange: (fl: Record<string, Live>) =>
       setApp((a) => ({
-        live: Object.fromEntries(Object.entries(fl).map(([id, l]): [string, HostLive] => [id, { ...liveOf(a, id), ...l }])),
+        // A machine nothing changed on stays the very same object, so only
+        // what shows the one that did draws again.
+        live: Object.fromEntries(
+          Object.entries(fl).map(([id, l]): [string, HostLive] => {
+            const was = a.live[id];
+            const still = was && was.world === l.world && was.socket === l.socket && was.reason === l.reason && was.downSince === l.downSince;
+            return [id, still ? was : { ...liveOf(a, id), ...l }];
+          }),
+        ),
       })),
     wire: (host, s) => {
       const c = clientOf(host.id);

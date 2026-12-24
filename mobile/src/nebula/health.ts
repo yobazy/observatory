@@ -5,10 +5,11 @@
 // serve, with the laptop closed too); the phone shows it and passes the
 // switches on. Keyed by machine, as thread ids mean something only on their
 // own. Free of React Native's views, so the shapes stay testable.
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import { threadKey } from "@shared/nebula/projectThreads";
 import type { FleetSocket } from "@shared/hub/fleet";
 import { HEALTH_EVENT, withHealth, type HealthSettings, type ThreadHealth } from "@shared/nebula/sessionHealth";
+import { useGated } from "./asleep";
 
 /** What a machine answers with (HostClient's, or a fake's). */
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -48,29 +49,37 @@ export function wireHealth(hostId: string, s: FleetSocket, ask: Invoke): () => v
   return s.on(HEALTH_EVENT, (p) => put(hostId, { threads: withHealth(of(hostId).threads, p as ThreadHealth) }));
 }
 
-const useAll = () =>
-  useSyncExternalStore(
-    (f) => {
-      subs.add(f);
-      return () => subs.delete(f);
-    },
-    () => byHost,
-  );
+const listen = (f: () => void) => {
+  subs.add(f);
+  return () => void subs.delete(f);
+};
+const useAll = () => useGated(listen, () => byHost);
 
 export const useThreadHealth = (hostId: string, agentId: string | undefined): ThreadHealth | null => {
-  const all = useAll();
-  return agentId ? (all[hostId]?.threads[agentId] ?? null) : null;
+  // Only this thread's: another's context growing draws nothing here.
+  const pick = () => (agentId ? (byHost[hostId]?.threads[agentId] ?? null) : null);
+  return useGated(listen, pick);
 };
 
 /** Threads stopped at a usage limit on every machine, by threadKey: those
  *  whose auto-continue hasn't gone yet (scheduled, or off). Tasks' Stopped (S96). */
 export function useLimited(): ReadonlySet<string> {
-  const all = useAll();
-  return useMemo(() => {
-    const out = new Set<string>();
-    for (const [hostId, h] of Object.entries(all)) for (const t of Object.values(h.threads)) if (t.continue && t.continue.state !== "sent") out.add(threadKey(hostId, t.agent));
-    return out;
-  }, [all]);
+  // As a string, so it's the same set until a thread joins or leaves it.
+  const pick = () =>
+    Object.entries(byHost)
+      .flatMap(([hostId, h]) => Object.values(h.threads).flatMap((t) => (t.continue && t.continue.state !== "sent" ? [threadKey(hostId, t.agent)] : [])))
+      .join("\n");
+  const keys = useGated(listen, pick);
+  return useMemo(() => new Set(keys ? keys.split("\n") : []), [keys]);
+}
+
+/** One thread is stopped at a usage limit, as useLimited has it. */
+export function useAtLimit(hostId: string | undefined, agentId: string): boolean {
+  const pick = () => {
+    const c = hostId ? byHost[hostId]?.threads[agentId]?.continue : null;
+    return !!c && c.state !== "sent";
+  };
+  return useGated(listen, pick);
 }
 
 /** Each machine's switches, by host id (null until it says). */

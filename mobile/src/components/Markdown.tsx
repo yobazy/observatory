@@ -4,7 +4,7 @@ import { memo, useMemo } from "react";
 import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { parseBlocks, parseInline, type Block, type Span } from "@/lib/markdown";
 import { splitReason } from "@shared/nebula/needsYouWhy";
-import { C, MONO, R } from "@/theme";
+import { C, MONO, R, T } from "@/theme";
 
 function Spans({ spans }: { spans: Span[] }) {
   return (
@@ -108,13 +108,13 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 });
 
 const styles = StyleSheet.create({
-  p: { color: C.text, fontSize: 16, lineHeight: 23 },
+  p: { color: C.text, fontSize: T.body, lineHeight: 23 },
   heading: { fontWeight: "700", marginTop: 4 },
-  h1: { fontSize: 18 },
+  h1: { fontSize: T.chevron },
   bold: { fontWeight: "700" },
   italic: { fontStyle: "italic" },
   strike: { textDecorationLine: "line-through", color: C.muted },
-  inlineCode: { fontFamily: MONO, fontSize: 14, color: C.accent, backgroundColor: C.raised },
+  inlineCode: { fontFamily: MONO, fontSize: T.small, color: C.accent, backgroundColor: C.raised },
   link: { color: C.running, textDecorationLine: "underline" },
   item: { flexDirection: "row", gap: 8 },
   // Its own width first, then what the row leaves: with `flex: 1` it counts as
@@ -125,6 +125,6 @@ const styles = StyleSheet.create({
   // As tall as its lines: a ScrollView grows by default, and in a bubble sized
   // to what's in it that made a table thousands of points tall.
   code: { flexGrow: 0, flexShrink: 0, backgroundColor: C.term, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
-  codeText: { fontFamily: MONO, fontSize: 13, lineHeight: 19, color: C.text },
+  codeText: { fontFamily: MONO, fontSize: T.note, lineHeight: 19, color: C.text },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginVertical: 6 },
 });

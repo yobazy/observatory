@@ -35,6 +35,7 @@ import { haptic } from "@/lib/haptics";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C, LH, MONO, R, SLOP, T, TAP } from "@/theme";
 import { KeyRow, TypeIn } from "./TypeIn";
+import { Glyph } from "@/components/icons";
 
 /** y or n, after checking the same prompt is still up. */
 async function answerYesNo(hostId: string, agent: Agent, prompt: string, word: string) {
@@ -195,7 +196,7 @@ export function AskPanel({
                 disabled={busy}
                 onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes), () => leave("Yes"))}
                 accessibilityRole="button"
-                style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}
+                style={({ pressed }) => [styles.btn, styles.yes, (busy || pressed) && { opacity: busy ? 0.5 : 0.75 }]}
               >
                 <Text style={[styles.btnText, { color: C.accentInk }]}>{going === "Yes" ? "Sending…" : done === "Yes" ? "✓ Sent" : "Yes"}</Text>
               </Pressable>
@@ -203,7 +204,7 @@ export function AskPanel({
                 disabled={busy}
                 onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no), () => leave("No"))}
                 accessibilityRole="button"
-                style={[styles.btn, busy && { opacity: 0.5 }]}
+                style={({ pressed }) => [styles.btn, pressed && { backgroundColor: C.press }, busy && { opacity: 0.5 }]}
               >
                 <Text style={styles.btnText}>{going === "No" ? "Sending…" : done === "No" ? "✓ Sent" : "No"}</Text>
               </Pressable>
@@ -253,7 +254,7 @@ export function AskPanel({
 
 /** A box a list's row is ticked in. */
 function Tick({ on }: { on: boolean }) {
-  return <View style={[styles.tick, on && styles.tickOn]}>{on ? <Text style={styles.tickMark}>✓</Text> : null}</View>;
+  return <View style={[styles.tick, on && styles.tickOn]}>{on ? <Glyph id="check" color={C.accentInk} size={13} /> : null}</View>;
 }
 
 const styles = StyleSheet.create({
@@ -261,7 +262,7 @@ const styles = StyleSheet.create({
   // A long question scrolls; the key row and the line under it stay put.
   scroll: { maxHeight: 440, flexGrow: 0 },
   scrolled: { gap: 10 },
-  leaving: { color: C.amber, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
+  leaving: { color: C.amber, fontSize: T.label, fontWeight: "600" },
   steps: { color: C.muted, fontSize: T.note },
   stepAt: { color: C.text, fontWeight: "600" },
   detail: { fontFamily: MONO, fontSize: T.note, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
@@ -296,7 +297,6 @@ const styles = StyleSheet.create({
   keysText: { color: C.muted, fontSize: T.note, fontWeight: "600" },
   tick: { width: 18, height: 18, borderRadius: 5, borderWidth: 1.6, borderColor: C.muted, alignItems: "center", justifyContent: "center" },
   tickOn: { backgroundColor: C.accent, borderColor: C.accent },
-  tickMark: { color: C.accentInk, fontSize: 12, lineHeight: 14, fontWeight: "800" },
   link: { color: C.accent, fontSize: T.label },
   compact: { gap: 8, paddingVertical: 12 },
   promptSmall: { fontSize: T.label },
