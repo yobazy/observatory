@@ -7,7 +7,7 @@
 // at once. Kept per thread and not in the panel, which goes and comes back
 // when a read fails. Pure, so its tests run under Node.
 import { askKey } from "@shared/nebula/question";
-import type { TerminalAsk } from "./terminalAsk";
+import { readAsk, type TerminalAsk } from "./terminalAsk";
 
 /** How long an answered question waits to go before it can be answered again. */
 export const HOLD_MS = 6_000;
@@ -41,7 +41,7 @@ export class AnswerGate {
   }
 
   /** What's on screen now: another question lets the last one go for good. */
-  see(id: string) {
+  see(id: string | null) {
     if (!this.going && this.sent && this.sent.id !== id) this.sent = null;
   }
 
@@ -68,4 +68,12 @@ export function gateOf(hostId: string, agentId: string): AnswerGate {
   let g = gates.get(key);
   if (!g) gates.set(key, (g = new AnswerGate()));
   return g;
+}
+
+/** Ordinary output separates two identical questions. A failed read doesn't. */
+export function observeScreen(hostId: string, agentId: string, lines: string[] | null) {
+  const gate = gates.get(`${hostId}/${agentId}`);
+  if (!gate || !lines || !gate.left(Date.now())) return;
+  const ask = readAsk(lines);
+  if (!ask || ask.kind === "text") gate.see(null);
 }

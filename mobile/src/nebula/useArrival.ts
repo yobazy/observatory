@@ -29,6 +29,11 @@ const FRESH_MS = 1_200;
 export function followArrival(entries: readonly Entry[], status: string, kept: Sent | null, out: OutItem | undefined, now = Date.now()): { arrival: Arrival; sent: Sent | null } {
   let sent: Sent | null = out ? { after: out.after, at: out.at, delivered: out.state === "sent" } : kept;
   let arrival = arrivalPhase(entries, status, sent);
+  // Edit or Cancel took an undelivered message out before it reached the log.
+  if (!out && sent && !sent.delivered && arrival.message === null) {
+    sent = null;
+    arrival = arrivalPhase(entries, status, null);
+  }
   const lastYou = [...entries].reverse().find((e) => e.kind === "you")?.n;
   if (sent && !out && arrival.message !== null && lastYou !== undefined && lastYou > arrival.message) {
     sent = null;
