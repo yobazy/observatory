@@ -11,6 +11,8 @@ use super::plan::{self, Thread};
 use super::rules::{self, Verdict, CONTINUE_TEXT};
 use super::{global, screen, Health};
 use crate::daemon::{self, DaemonState, Sink};
+use crate::limits::{self, full};
+use crate::serve::held_watch::keys;
 use nebula_core::{Agent, ClientRequest, Entity, EntityId, ServerEvent, SessionRef};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -23,6 +25,9 @@ const TICK: Duration = Duration::from_secs(15);
 const RECONNECT: Duration = Duration::from_secs(5);
 /// How long a thread asleep gets to come up before "Continue…" is typed.
 const WAKE: Duration = Duration::from_secs(20);
+/// The least time between two looks at a plan for a stop with no reset time,
+/// ms. The limits cache decides whether a look reads anything (limits/).
+const LOOK: i64 = 60_000;
 
 /// How far ahead idle compaction's clock runs, ms: `OBSERVATORY_HEALTH_SKEW_S`,
 /// for the sandbox to show a reply just logged as an hour-old cache without
@@ -122,8 +127,8 @@ struct Watcher {
     scans: HashMap<String, Scan>,
     /// When a thread's log was last looked for and not found.
     missing: HashMap<String, i64>,
-    /// Codex threads' limit lines, from their screens.
-    codex_stops: HashMap<String, Stop>,
+    /// When each provider's plan was last looked at.
+    looked: HashMap<String, i64>,
 }
 
 impl Watcher {
@@ -165,17 +170,19 @@ impl Watcher {
         got.ok()?.ok()?
     }
 
-    /// Type `text` and then Enter, a moment apart, as the apps' replies do.
-    async fn type_line(&self, id: &str, text: &str) -> Result<(), String> {
+    /// Type `text` and then Enter, a moment apart, as the apps' replies do:
+    /// pasted into Codex, which takes an Enter right after fast keys for part
+    /// of a paste and doesn't send.
+    async fn type_line(&self, id: &str, kind: &str, text: &str) -> Result<(), String> {
         let session = SessionRef::Agent(nebula_core::AgentId(id.to_string()));
-        daemon::input_to(&self.state, session.clone(), text.to_string()).await?;
+        daemon::input_to(&self.state, session.clone(), keys(kind, text)).await?;
         tokio::time::sleep(Duration::from_millis(150)).await;
         daemon::input_to(&self.state, session, "\r".into()).await
     }
 
     /// "Continue…", waking a thread nebula put to sleep first: it stopped
     /// at a limit, often hours ago, and you asked for it to go on.
-    async fn continue_thread(&self, id: &str) -> Result<(), String> {
+    async fn continue_thread(&self, id: &str, kind: &str) -> Result<(), String> {
         let session = SessionRef::Agent(nebula_core::AgentId(id.to_string()));
         let woke = !self.alive(id);
         if woke {
@@ -199,7 +206,7 @@ impl Watcher {
             }
             tokio::time::sleep(Duration::from_millis(2_500)).await;
         }
-        let typed = self.type_line(id, CONTINUE_TEXT).await;
+        let typed = self.type_line(id, kind, CONTINUE_TEXT).await;
         if woke {
             let detach = ClientRequest::Detach { session };
             let _ = daemon::send_to(
@@ -238,6 +245,17 @@ impl Watcher {
         Some(scan)
     }
 
+    /// Read `kind`'s plan where the limits cache allows, beside the tick, which
+    /// doesn't wait for it: a later one finds the answer in the cache.
+    fn look(&mut self, kind: &str, now: i64) {
+        if self.looked.get(kind).is_some_and(|at| now - at < LOOK) {
+            return;
+        }
+        self.looked.insert(kind.to_string(), now);
+        let kind = kind.to_string();
+        tokio::spawn(async move { limits::look(&kind, limits::shared()).await });
+    }
+
     async fn tick(&mut self, g: &Health, lease: &mut Lease) {
         let now = chrono::Utc::now().timestamp_millis();
         let cache_now = now + skew();
@@ -257,7 +275,7 @@ impl Watcher {
             };
             let setting = t.model.as_deref().or(settings_model.as_deref());
             g.set_context(&t.id, context::context_of(scan, setting));
-            if !acting || t.archived {
+            if !acting || t.archived || !scan.whole {
                 continue;
             }
             let before = store.clone();
@@ -278,7 +296,7 @@ impl Watcher {
                 };
             }
             if verdict == Verdict::Send {
-                match self.type_line(&t.id, "/compact").await {
+                match self.type_line(&t.id, &t.kind, "/compact").await {
                     Ok(()) => {
                         println!("session health: compacting {} while idle", t.name);
                         plan::compacted(&mut store, &t.id, &self.scans[&t.id], now);
@@ -287,14 +305,15 @@ impl Watcher {
                 }
             }
             // Auto-continue after a usage limit.
-            let (stop, log_prompt_at) = if t.kind == "codex" {
-                (
-                    self.codex_stop(t, &store, now).await,
-                    self.scans[&t.id].last_prompt_at,
-                )
-            } else {
-                let s = &self.scans[&t.id];
-                (s.stop.clone(), s.last_prompt_at)
+            let s = &self.scans[&t.id];
+            let (stop, log_prompt_at) = (s.stop.clone(), s.last_prompt_at);
+            // For a line with no time: the plan's, on this machine's login.
+            let used = self.scans[&t.id].usage.as_ref();
+            let model = used.and_then(|u| u.model.as_deref()).or(setting);
+            let plan_says = |stop: &Stop| {
+                limits::known(&t.kind, limits::shared()).map_or(full::Says::Unknown, |plan| {
+                    full::says(&plan, stop.at, full::on_fable(&stop.text, model))
+                })
             };
             let (record, send) = plan::continuation(
                 &store,
@@ -303,9 +322,13 @@ impl Watcher {
                 log_prompt_at,
                 now,
                 &rules::system_offset,
+                &plan_says,
             );
+            if record.as_ref().is_some_and(|r| plan::look_again(r, now)) {
+                self.look(&t.kind, now);
+            }
             let record = match (send, record) {
-                (true, sent) => match self.continue_thread(&t.id).await {
+                (true, sent) => match self.continue_thread(&t.id, &t.kind).await {
                     Ok(()) => {
                         println!("session health: continued {} after its usage limit", t.name);
                         sent
@@ -349,38 +372,6 @@ impl Watcher {
             g.say(&t.id, &store);
         }
     }
-
-    /// A Codex thread's limit line, read off its screen: Codex logs none.
-    async fn codex_stop(
-        &mut self,
-        t: &Thread,
-        store: &super::store::Store,
-        now: i64,
-    ) -> Option<Stop> {
-        if !t.alive {
-            return plan::asleep_codex_stop(
-                self.codex_stops.get(&t.id),
-                store.continues.get(&t.id),
-            );
-        }
-        let line = self
-            .tail(&t.id, 6_000)
-            .await
-            .and_then(|t| screen::limit_line(&t.data));
-        let Some(text) = line else {
-            self.codex_stops.remove(&t.id);
-            return None;
-        };
-        // Seen before (here, or by the process that held the lease): since then.
-        let at = match (self.codex_stops.get(&t.id), store.continues.get(&t.id)) {
-            (Some(s), _) if s.text == text => s.at,
-            (_, Some(c)) if c.text == text => c.stop_at,
-            _ => now,
-        };
-        let stop = Stop { at, text };
-        self.codex_stops.insert(t.id.clone(), stop.clone());
-        Some(stop)
-    }
 }
 
 /// Watch for as long as the process runs, reconnecting when the daemon goes.
@@ -405,7 +396,7 @@ pub async fn run(role: Role) {
                 req: AtomicU64::new(1 << 40),
                 scans: HashMap::new(),
                 missing: HashMap::new(),
-                codex_stops: HashMap::new(),
+                looked: HashMap::new(),
             };
             // A moment for the Snapshot, then every tick.
             tokio::time::sleep(Duration::from_secs(2)).await;
