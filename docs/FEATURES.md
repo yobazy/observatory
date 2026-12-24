@@ -388,7 +388,11 @@ search, ⌘K and the phone.
   "continue" for a minute after, which you can cancel from the card. **Continue with…** carries on
   now in an agent from another CLI. When the machine's own
   auto-continue is on, the card says when it goes, with **Don't**, and **Auto-continue** to turn it
-  back on for the thread. The card fades once the thread is working again.
+  back on for the thread. When the limit's message has no time, the machine the thread runs on takes
+  the reset of the plan's full window (the latest, if several are full; Fable's own week only for a
+  thread on Fable). While that can't be read, or nothing is full, the card says the reset time isn't
+  known, nothing is sent, and the machine looks again while that could still tell. The card fades once the thread is working
+  again.
 - **Continue after a stop**: when you stopped a turn and haven't sent anything since, a quiet
   **Continue** chip over the reply box picks it up, asking the agent to check whether its last step
   finished first.

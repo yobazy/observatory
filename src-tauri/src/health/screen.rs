@@ -1,72 +1,16 @@
 //! A thread's terminal, read from the end of its output ring (nebula's
-//! TailOutput). Faint text is left out either way: the input box's
+//! TailOutput). Faint text is left out: the input box's
 //! placeholder is drawn dim.
 //!
 //! The input box is read off the screen as the bytes leave it, drawn by a
 //! terminal emulator (`prompt_now`): the CLIs redraw only what changed, so a
 //! draft arrives as a few letters written at a place, far from the `❯` they
-//! follow. The limit line is read from the text in the order it was written,
-//! cut at every cursor move (`fragments`).
+//! follow.
 
-use super::context::is_limit_text;
 use super::rules::Screen;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde_json::Value;
-
-/// One thing the terminal was sent.
-enum Tok {
-    Char(char),
-    /// `ESC [`, its parameters and its last letter.
-    Csi(String, char),
-    /// A carriage return or a line feed.
-    Line,
-}
-
-fn tokens(text: &str) -> Vec<Tok> {
-    let mut out = Vec::new();
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\x1b' => match chars.next() {
-                Some('[') => {
-                    let mut params = String::new();
-                    while let Some(p) = chars.next_if(|p| ('\x20'..='\x3f').contains(p)) {
-                        params.push(p);
-                    }
-                    // Cut short (the read began or ended inside it): dropped.
-                    if let Some(end) = chars.next_if(|p| ('\x40'..='\x7e').contains(p)) {
-                        out.push(Tok::Csi(params, end));
-                    }
-                }
-                // OSC and the other strings, to BEL or ST.
-                Some(']' | 'P' | 'X' | '^' | '_') => {
-                    while let Some(p) = chars.next() {
-                        if p == '\x07' || (p == '\x1b' && chars.next_if_eq(&'\\').is_some()) {
-                            break;
-                        }
-                    }
-                }
-                // `ESC ( B` and its kind: the letter is part of it, not text.
-                Some('\x20'..='\x2f') => {
-                    while chars.next_if(|p| ('\x20'..='\x2f').contains(p)).is_some() {}
-                    chars.next();
-                }
-                _ => {}
-            },
-            '\r' | '\n' => out.push(Tok::Line),
-            c if c.is_control() => {}
-            c => out.push(Tok::Char(c)),
-        }
-    }
-    out
-}
-
-/// `ESC [ > 4 ; 2 m` sets a key mode and `ESC [ ? 25 h` a terminal one:
-/// neither is what its letter means without the mark.
-fn private(params: &str) -> bool {
-    params.starts_with(['<', '=', '>', '?']) || params.contains(|c| ('\x20'..='\x2f').contains(&c))
-}
 
 /// The styles `ESC [ params m` sets, each with its own numbers: the 2 in a
 /// colour's `38;2;r;g;b` (or `38:2::r:g:b`, or `38;5;2`) isn't faint.
@@ -89,22 +33,6 @@ fn styles(params: &str) -> Vec<String> {
         out.push(style.join(";"));
     }
     out
-}
-
-/// Whether text is faint after `ESC [ params m`.
-fn faint_after(params: &str, faint: bool) -> bool {
-    if private(params) {
-        return faint;
-    }
-    let codes = styles(params);
-    codes.iter().fold(faint, |was, code| {
-        let head = code.split([';', ':']).next().unwrap_or("");
-        match head.trim_start_matches('0') {
-            "2" => true,
-            "" | "22" => false,
-            _ => was,
-        }
-    })
 }
 
 /// The bytes without underline colours (`58;2;r;g;b`): the emulator doesn't
@@ -134,35 +62,6 @@ fn without_underline_colours(bytes: &[u8]) -> Vec<u8> {
         }
     }
     out.extend_from_slice(rest);
-    out
-}
-
-/// The bytes as fragments of plain text, faint text left out, in the order
-/// they were written: every cursor move or erase starts a new one.
-fn fragments(bytes: &[u8]) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    let mut faint = false;
-    let cut = |cur: &mut String, out: &mut Vec<String>| {
-        if !cur.trim().is_empty() {
-            out.push(std::mem::take(cur));
-        } else {
-            cur.clear();
-        }
-    };
-    for tok in tokens(&String::from_utf8_lossy(bytes)) {
-        match tok {
-            Tok::Csi(params, 'm') => faint = faint_after(&params, faint),
-            Tok::Csi(params, _) if private(&params) => {}
-            Tok::Csi(_, end) if "ABEFHJKfdG".contains(end) => cut(&mut cur, &mut out),
-            // A move right stands for spaces.
-            Tok::Csi(_, 'C') => cur.push(' '),
-            Tok::Line => cut(&mut cur, &mut out),
-            Tok::Char(c) if !faint => cur.push(c),
-            _ => {}
-        }
-    }
-    cut(&mut cur, &mut out);
     out
 }
 
@@ -294,19 +193,4 @@ pub fn prompt_now(tail: &Tail) -> Screen {
         Screen::Idle if more => Screen::Draft,
         s => s,
     }
-}
-
-/// The limit line, when a CLI's last word on screen was a usage limit (as
-/// src/nebula/limits.ts reads Codex's and Cursor's).
-pub fn limit_line(bytes: &[u8]) -> Option<String> {
-    let frags = fragments(bytes);
-    let last: Vec<&String> = frags.iter().rev().take(12).collect();
-    if last.iter().any(|l| busy(l)) {
-        return None;
-    }
-    last.iter().find(|l| is_limit_text(l)).map(|l| {
-        l.trim_start_matches(|c: char| c.is_whitespace() || "■⚠✗×•▪-".contains(c))
-            .trim()
-            .to_string()
-    })
 }
