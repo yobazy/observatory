@@ -165,7 +165,10 @@ const MOCK: CliVersion[] = [
 function mockState(kind: string) {
   const runs: Record<string, CliRun> =
     kind === "running"
-      ? { claude: { kind: "running", line: "Downloading Claude Code 2.1.341…" } }
+      ? {
+          claude: { kind: "running", line: "Downloading Claude Code 2.1.341… 45%" },
+          codex: { kind: "running", line: "==> Downloading Codex CLI" },
+        }
       : kind.startsWith("failed")
         ? {
             codex: {
