@@ -168,7 +168,9 @@ function build(s: State, ctx: PaletteContext): Item[] {
   if (getN8n().available) act("pipelines", "Pipelines: your n8n workflows and their latest runs", () => setState({ view: "pipelines" }));
   act("new-idea", "New idea: write one down for later", ctx.newIdea, "⌘I");
   act("ideas", "Ideas: what you've written down to start later", () => setState({ view: "ideas" }), "⇧⌘I");
-  act("stages", "Stages: every branch by where it is, across projects", () => setState({ view: "stages" }), "⇧⌘L");
+  act("stages", "Stages: every branch by where it is, across projects", () => setState({ view: "stages", stagePage: "branches" }), "⇧⌘L");
+  act("shared-tasks", "Task board · Kanban for agents and people", () => setState({ view: "stages", stagePage: "tasks" }));
+  act("my-tasks", "My Tasks · Steps waiting for me", () => setState({ view: "stages", stagePage: "mine" }));
   act("matrix", "Matrix: what to do next, across projects, by value for your time", () => setState({ view: "matrix" }), "⇧⌘R");
   act("inbox", "Decisions: every thread waiting on you to decide something", () => setState({ view: "inbox" }), "⌥⌘J");
   act("threads", "Threads: every thread across projects and machines", () => openThreads());

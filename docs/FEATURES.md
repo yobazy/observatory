@@ -487,9 +487,13 @@ search, ⌘K and the phone.
   that asks for a new window gets a tab beside its page, and open tabs come back after an update.
 - **Browser** has find and a console. Send errors or a screenshot with your marks to the
   agent working on the page.
-- **Activity** (`⌥⌘U`) shows what's running in each project: processes, CPU, memory and the ports
-  they serve, with a tag on dev servers and test browsers left running. Stop or force quit one from
-  there.
+- **Activity** (`⌥⌘U`) ranks local threads and terminals by CPU or memory. Each row includes
+  child processes such as builds and browsers. Use the latest prompt and branch to identify a
+  thread, then click its name to open it. Pause suspends the session and its current children
+  while keeping memory allocated. Resume continues them. Stop asks them to quit.
+  Expand a project to see individual processes, ports and tools that may have been left running.
+  You can pause, resume, stop or force quit a single process there. A process that has detached
+  from its parent may only appear under its project.
 - **Automations** (on the rail) lists your launchd jobs with their last run, schedule,
   and whether they're stale or failing. Run one now or open its log. **Fix with an agent** starts a task with the job details
   and log in the project you pick. A job that starts failing
@@ -558,6 +562,17 @@ search, ⌘K and the phone.
   plate, the PR's number and checks, and how long ago something happened; click it to open the
   thread. Merged cards offer **Clean up** when the worktree cleanup policy would remove them, or
   say why they stay. Narrow the board to one project or one tag.
+- **Task board** in Stages or ⌘K tracks shared plans across local projects. Add a
+  task and edit the steps, use **Just me**, or ask the Dispatch router to draft a plan.
+  New plans include your final verification by default. Save a different choice per project.
+  **My Tasks** shows only human steps ready now. **Later** moves a task to Backlog until
+  you resume it. **Request changes** inserts a revision and recheck before sign-off.
+  Open a saved card to start a thread in a checkout, send the next agent steps to
+  an idle thread, or link existing work. Sending includes earlier results and stops
+  at the next human step. After a decision, open the card to send the next steps.
+  Claude and Codex step reports advance the card. For linked work or missing reports,
+  mark the current step complete manually. Reading a thread never signs off a task.
+  Plans and responses stay in this desktop's local storage across restarts.
 - **Quick capture**: a hotkey that works from any app (`⌃⌥N` by default) starts a task, saves an
   idea, or pastes a list into Dispatch. Observatory can keep running in the menu bar when you
   close its window, with a count of what's waiting on you.

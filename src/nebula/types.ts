@@ -91,6 +91,7 @@ export type EntityId =
   | { Link: string };
 
 export type ServerEvent =
+  | { Metrics: { req_id: number; snapshot: { sessions: import("./sessionMetrics").SessionMetric[] } } }
   | {
       Snapshot: {
         projects: Project[];

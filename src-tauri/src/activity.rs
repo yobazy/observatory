@@ -16,6 +16,9 @@ use std::sync::{Arc, Mutex};
 pub struct Proc {
     pub pid: u32,
     pub ppid: u32,
+    pub started: String,
+    pub paused: bool,
+    pub session_root: Option<u32>,
     /// The executable's name, as Activity Monitor shows it.
     pub name: String,
     /// The whole command line.
@@ -52,10 +55,13 @@ pub struct ActivityState(Arc<Mutex<Scanned>>);
 #[derive(Default)]
 struct Scanned {
     roots: Vec<String>,
-    commands: HashMap<u32, String>,
+    sessions: Sessions,
+    processes: Vec<Proc>,
 }
 
-/// A row of `ps -axo pid=,ppid=,pcpu=,rss=,etime=,comm=`.
+type Sessions = HashMap<u32, String>;
+
+/// A row of `ps -axo pid=,ppid=,pcpu=,rss=,etime=,state=,lstart=,comm=`.
 #[derive(Debug, Clone, PartialEq)]
 struct Row {
     pid: u32,
@@ -63,6 +69,8 @@ struct Row {
     cpu: f32,
     rss_kb: u64,
     elapsed: u64,
+    started: String,
+    paused: bool,
     comm: String,
 }
 
@@ -75,6 +83,8 @@ fn parse_ps(text: &str) -> Vec<Row> {
             let cpu = f.next()?.parse().ok()?;
             let rss_kb = f.next()?.parse().ok()?;
             let elapsed = parse_etime(f.next()?)?;
+            let paused = f.next()?.starts_with('T');
+            let started = f.by_ref().take(5).collect::<Vec<_>>().join(" ");
             // The rest is the executable's path, which may hold spaces.
             let comm = f.collect::<Vec<_>>().join(" ");
             Some(Row {
@@ -83,6 +93,8 @@ fn parse_ps(text: &str) -> Vec<Row> {
                 cpu,
                 rss_kb,
                 elapsed,
+                paused,
+                started,
                 comm,
             })
         })
@@ -224,17 +236,17 @@ fn base(comm: &str) -> &str {
     comm.rsplit('/').next().unwrap_or(comm)
 }
 
-/// Whether `pid` descends from one of `daemons`.
-fn under(pid: u32, parent: &HashMap<u32, u32>, daemons: &HashSet<u32>) -> bool {
+/// Direct child of the daemon at the head of this process tree.
+fn under(pid: u32, parent: &HashMap<u32, u32>, daemons: &HashSet<u32>) -> Option<u32> {
     let mut at = pid;
     for _ in 0..64 {
         match parent.get(&at) {
-            Some(&p) if daemons.contains(&p) => return true,
+            Some(&p) if daemons.contains(&p) => return Some(at),
             Some(&p) if p > 1 => at = p,
-            _ => return false,
+            _ => return None,
         }
     }
-    false
+    None
 }
 
 /// Everything the scan reads, as text, so the rest can be tested without
@@ -246,7 +258,7 @@ struct Snapshot {
     listening: String,
 }
 
-fn build(snap: &Snapshot, roots: &[String], me: u32) -> Vec<Proc> {
+fn build(snap: &Snapshot, roots: &[String], me: u32, sessions: &Sessions) -> Vec<Proc> {
     let rows = parse_ps(&snap.ps);
     let args = parse_args(&snap.args);
     let cwds: HashMap<u32, String> = parse_lsof(&snap.cwds)
@@ -255,7 +267,7 @@ fn build(snap: &Snapshot, roots: &[String], me: u32) -> Vec<Proc> {
         .collect();
     let daemons: HashSet<u32> = rows
         .iter()
-        .filter(|r| base(&r.comm) == "nebula")
+        .filter(|r| matches!(base(&r.comm), "nebula" | "nebula-daemon"))
         .map(|r| r.pid)
         .collect();
     let mut skip = tree(&rows, me);
@@ -266,7 +278,17 @@ fn build(snap: &Snapshot, roots: &[String], me: u32) -> Vec<Proc> {
     let mut out: Vec<Proc> = rows
         .iter()
         .filter_map(|r| {
-            let (worktree, direct) = owners.get(&r.pid)?.clone();
+            if r.pid <= 1 || skip.contains(&r.pid) {
+                return None;
+            }
+            let session_root = under(r.pid, &parent, &daemons);
+            let owner = owners.get(&r.pid);
+            let worktree = session_root
+                .and_then(|id| sessions.get(&id))
+                .filter(|path| roots.contains(path))
+                .or_else(|| owner.map(|o| &o.0))?
+                .clone();
+            let direct = owner.is_some_and(|o| o.1 && o.0 == worktree);
             let mut p: Vec<u16> = ports
                 .remove(&r.pid)
                 .unwrap_or_default()
@@ -280,12 +302,15 @@ fn build(snap: &Snapshot, roots: &[String], me: u32) -> Vec<Proc> {
                 ppid: r.ppid,
                 name: base(&r.comm).to_string(),
                 command: args.get(&r.pid).cloned().unwrap_or_else(|| r.comm.clone()),
-                cpu: r.cpu,
+                cpu: if r.paused { 0.0 } else { r.cpu },
                 memory: r.rss_kb * 1024,
                 elapsed: r.elapsed,
                 worktree,
                 direct,
-                nebula: under(r.pid, &parent, &daemons),
+                nebula: session_root.is_some(),
+                session_root,
+                started: r.started.clone(),
+                paused: r.paused,
                 ports: p,
             })
         })
@@ -296,9 +321,17 @@ fn build(snap: &Snapshot, roots: &[String], me: u32) -> Vec<Proc> {
 
 fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
     let out = Command::new(cmd)
+        .env("LC_ALL", "C")
         .args(args)
         .output()
         .map_err(|e| format!("couldn't run {cmd}: {e}"))?;
+    if !out.status.success() && (cmd == "/bin/ps" || args.contains(&"cwd") && out.stdout.is_empty())
+    {
+        return Err(format!(
+            "{cmd} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
     // lsof exits 1 when some process couldn't be read; what it did read is
     // still good.
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -306,33 +339,39 @@ fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
 
 fn snapshot() -> Result<Snapshot, String> {
     Ok(Snapshot {
-        ps: run("/bin/ps", &["-axo", "pid=,ppid=,pcpu=,rss=,etime=,comm="])?,
-        args: run("/bin/ps", &["-axo", "pid=,args="])?,
         cwds: run("/usr/sbin/lsof", &["-a", "-d", "cwd", "-n", "-F", "pn"])?,
         listening: run(
             "/usr/sbin/lsof",
             &["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pn"],
         )?,
+        ps: run(
+            "/bin/ps",
+            &[
+                "-axww",
+                "-o",
+                "pid=,ppid=,pcpu=,rss=,etime=,state=,lstart=,comm=",
+            ],
+        )?,
+        args: run("/bin/ps", &["-axww", "-o", "pid=,args="])?,
     })
 }
 
-fn scan(roots: &[String]) -> Result<Vec<Proc>, String> {
-    Ok(build(&snapshot()?, roots, std::process::id()))
+fn scan(roots: &[String], sessions: &Sessions) -> Result<Vec<Proc>, String> {
+    Ok(build(&snapshot()?, roots, std::process::id(), sessions))
 }
 
 /// The processes running in `roots` (checkout paths) and what they started.
 pub async fn activity_report(
     roots: Vec<String>,
+    sessions: Sessions,
     state: &ActivityState,
 ) -> Result<ActivityReport, String> {
     let shared = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let processes = scan(&roots)?;
+        let processes = scan(&roots, &sessions)?;
         let mut last = shared.lock().map_err(|_| "activity scan poisoned")?;
-        last.commands = processes
-            .iter()
-            .map(|p| (p.pid, p.command.clone()))
-            .collect();
+        last.processes = processes.clone();
+        last.sessions = sessions;
         last.roots = roots;
         Ok(ActivityReport { processes })
     })
@@ -340,56 +379,25 @@ pub async fn activity_report(
     .map_err(|e| e.to_string())?
 }
 
-/// Ask `pid` to quit, or with `force` make it. Only a process the last scan
-/// found in a project, and that a fresh scan still finds there running the
-/// same command: a pid can be reused by another program in the meantime.
-pub async fn stop_process(pid: u32, force: bool, state: &ActivityState) -> Result<(), String> {
-    let shared = state.0.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let (roots, command) = {
-            let last = shared.lock().map_err(|_| "activity scan poisoned")?;
-            let command = last
-                .commands
-                .get(&pid)
-                .cloned()
-                .ok_or("that process isn't one of your projects'")?;
-            (last.roots.clone(), command)
-        };
-        let now = scan(&roots)?;
-        if !now.iter().any(|p| p.pid == pid && p.command == command) {
-            return Err("that process has already ended, or isn't the same one any more".into());
-        }
-        let out = Command::new("/bin/kill")
-            .arg(if force { "-KILL" } else { "-TERM" })
-            .arg(pid.to_string())
-            .output()
-            .map_err(|e| format!("couldn't run kill: {e}"))?;
-        if out.status.success() {
-            Ok(())
-        } else {
-            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
+mod control;
+pub use control::{stop_process, Action, Target};
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const PS: &str = "\
-    1     0   0.0  12000 10-01:02:03 /sbin/launchd
-  100     1   0.1   9000    01:00:00 /usr/local/bin/nebula
-  200   100  35.0 400000       12:30 /Users/me/.local/bin/claude
-  201   200  80.5 900000       05:00 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome Helper (Renderer)
-  300     1  12.0 200000    02:00:00 /usr/local/bin/node
-  400     1   0.0   5000       00:10 /bin/zsh
-  500     1   1.0  50000       03:00 /Applications/Observatory.app/Contents/MacOS/observatory
-  501   500   0.5   8000       00:01 /bin/zsh
+    1     0   0.0  12000 10-01:02:03 S Tue Dec 22 09:01:02 2026 /sbin/launchd
+  100     1   0.1   9000    01:00:00 S Tue Dec 22 09:01:02 2026 /usr/local/bin/nebula
+  200   100  35.0 400000       12:30 S Tue Dec 22 09:01:02 2026 /Users/me/.local/bin/claude
+  201   200  80.5 900000       05:00 S Tue Dec 22 09:01:02 2026 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome Helper (Renderer)
+  300     1  12.0 200000    02:00:00 S Tue Dec 22 09:01:02 2026 /usr/local/bin/node
+  400     1   0.0   5000       00:10 S Tue Dec 22 09:01:02 2026 /bin/zsh
+  500     1   1.0  50000       03:00 S Tue Dec 22 09:01:02 2026 /Applications/Observatory.app/Contents/MacOS/observatory
+  501   500   0.5   8000       00:01 S Tue Dec 22 09:01:02 2026 /bin/zsh
 ";
 
-    fn snap(cwds: &str, listening: &str) -> Snapshot {
+    pub(super) fn snap(cwds: &str, listening: &str) -> Snapshot {
         Snapshot {
             ps: PS.into(),
             args: "  200 claude --model opus\n  300 node node_modules/.bin/vite --port 5173\n"
@@ -425,7 +433,12 @@ mod tests {
     #[test]
     fn a_process_belongs_to_its_folder_and_what_it_starts_to_it_too() {
         let cwds = "p200\nn/Users/me/code/shop/.worktrees/cart/src\np201\nn/\np300\nn/private/tmp/scratch\np400\nn/Users/me\n";
-        let got = build(&snap(cwds, "p300\nn*:5173\nn[::1]:5173\n"), &roots(), 500);
+        let got = build(
+            &snap(cwds, "p300\nn*:5173\nn[::1]:5173\n"),
+            &roots(),
+            500,
+            &Sessions::new(),
+        );
         let by: HashMap<u32, &Proc> = got.iter().map(|p| (p.pid, p)).collect();
         // The nested worktree wins over the main checkout it sits in.
         assert_eq!(by[&200].worktree, "/Users/me/code/shop/.worktrees/cart");
@@ -449,6 +462,22 @@ mod tests {
     }
 
     #[test]
+    fn sessions_in_one_checkout_keep_their_own_children_even_after_chdir() {
+        let mut input = snap("p201\nn/private/tmp/scratch\n", "");
+        input.ps.push_str("600 100 4.0 100 00:03 T+ Tue Dec 22 09:01:02 2026 /bin/zsh\n601 600 8.0 100 00:02 S Tue Dec 22 09:01:03 2026 /bin/node\n");
+        let sessions = Sessions::from([(200, roots()[0].clone()), (600, roots()[0].clone())]);
+        let got = build(&input, &roots(), 500, &sessions);
+        let by: HashMap<_, _> = got.iter().map(|p| (p.pid, p)).collect();
+        assert_eq!(by.len(), 4);
+        assert_eq!(by[&201].session_root, Some(200));
+        assert_eq!(by[&601].session_root, Some(600));
+        assert_eq!(by[&201].worktree, by[&601].worktree);
+        assert!(!by[&201].direct);
+        assert!(by[&600].paused);
+        assert_eq!(by[&600].cpu, 0.0);
+    }
+
+    #[test]
     fn a_folder_only_matches_whole_names() {
         let roots = vec!["/Users/me/code/shop".to_string()];
         assert!(root_of("/Users/me/code/shopfront", &roots).is_none());
@@ -469,7 +498,7 @@ mod tests {
             .map(|e| e.path().to_string_lossy().into_owned())
             .collect();
         let started = std::time::Instant::now();
-        let procs = scan(&roots).unwrap();
+        let procs = scan(&roots, &Sessions::new()).unwrap();
         let mut by: HashMap<&str, (usize, f32, u64, usize)> = HashMap::new();
         for p in &procs {
             let e = by.entry(p.worktree.as_str()).or_default();

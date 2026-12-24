@@ -1,0 +1,27 @@
+.shared-board .st-board { grid-template-columns: repeat(5, minmax(168px, 1fr)); }
+.shared-board .is-backlog { --tone: var(--faint); }
+.shared-board .st-open { gap: 7px; padding: 12px; overflow-wrap: anywhere; line-height: 1.4; }
+.shared-board .st-open strong { font-size: 14px; }
+.shared-board .st-cards > li { flex: none; }
+.sb-meta, .sb-note { font-size: 12px; color: var(--muted); }
+.sb-owner { color: color-mix(in srgb, var(--tone) 68%, var(--text)); font-size: 12px; font-weight: 600; }
+.sb-track { display: flex; gap: 3px; width: 100%; }
+.sb-track i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.sb-track .complete { background: var(--st-done); }
+.sb-track .current { background: var(--tone); }
+.sb-mine { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px,100%),1fr)); align-content: start; gap: 12px; padding: 16px; overflow: auto; list-style: none; }
+.sb-dialog { width: min(670px, calc(100vw - 32px)); overflow-wrap: anywhere; }
+.sb-dialog h2, .sb-dialog p { margin: 0; }
+.sb-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sb-line > strong, .sb-line > input:not([type=checkbox]), .sb-line > select:only-child { flex: 1; }
+.sb-dialog :is(input:not([type=checkbox]),select,textarea) {
+  background: var(--night); color: var(--text); border: 1px solid var(--line);
+  border-radius: var(--r-md); padding: 7px; font: inherit; min-width: 0; max-width: 100%;
+}
+.sb-dialog textarea { width: 100%; resize: vertical; }
+.sb-step { padding: 10px 12px; background: var(--night); border-radius: var(--r-md); line-height: 1.5; }
+.sb-step.active { box-shadow: inset 3px 0 var(--accent); }
+.sb-step.finished strong { color: var(--st-done); }
+.sb-step p { white-space: pre-wrap; }
+.sb-dialog fieldset { display: flex; flex-direction: column; gap: 10px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.sb-line .btn:disabled { opacity: .5; }

@@ -213,9 +213,8 @@ export async function deliver(lines: string[], q: LeadQueue): Promise<"sent" | "
 
 // ---- the lead itself ----
 
-/** A project lead is its project's orchestrator and needs the context, so it
- *  starts on the balanced model rather than the cheapest. */
-export const DEFAULT_LEAD_MODEL = "sonnet";
+/** Follow Claude Code’s current Opus release for new project leads. */
+export const DEFAULT_LEAD_MODEL = "opus";
 
 /** The models a lead can be picked on: Claude Code's `--model` aliases. */
 export const LEAD_MODELS = [

@@ -59,6 +59,7 @@ export interface State {
   /** Git state per worktree id, from `useGitPolling`. */
   git: Record<string, GitState>;
   /** Which main view fills the space right of the sidebar. */
+  stagePage?: "branches" | "tasks" | "mine";
   view: "sessions" | "usage" | "activity" | "automations" | "pipelines" | "ideas" | "settings" | "review" | "compare" | "dispatch" | "uncommitted" | "inbox" | "metrics" | "matrix" | "stages" | "threads";
   /** The checkout the review view shows (Review.tsx). */
   review: string | null;

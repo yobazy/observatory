@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LimitSuggestion } from "./launch/LimitSuggestion";
 import { readPresets, readSettings, request } from "../nebula/client";
 import { createAgent, defaultKind, enabledKinds } from "../nebula/actions";
 import { flash, getState, listedProject, setState, sortedProjects, useAppState } from "../nebula/store";
@@ -117,7 +118,6 @@ export function LaunchDialog({
   const enabled = enabledKinds(runSettings);
   const [presets, setPresets] = useState<AgentPreset[]>([]);
   const [whereRaw, setWhere] = useState(initialWorktree ?? "");
-  // A checkout on the machine picked; another machine's falls back to its first.
   const where =
     whereRaw === NEW_WORKTREE || whereRaw === FAN_OUT || worktrees.some((w) => w.id === whereRaw)
       ? whereRaw
@@ -128,7 +128,9 @@ export function LaunchDialog({
   const [kindsRaw, setKinds] = useState<AgentKind[]>([]);
   // One picked for another machine and off on this one falls back to the default.
   const offHere = (k: AgentKind) => loaded && k !== seed?.kind && k !== defaultKind(settings) && !enabled.includes(k);
-  const kind = offHere(kindRaw) ? defaultKind(settings) : kindRaw;
+  const [route, setRoute] = useState<AgentKind | null>(null);
+  const temporary = runOn.machine === null && route && enabled.includes(route) ? route : null;
+  const kind = temporary ?? (offHere(kindRaw) ? defaultKind(settings) : kindRaw);
   const kinds = kindsRaw.filter((k) => !offHere(k));
   const [copies, setCopies] = useState(1);
   const [preset, setPreset] = useState<string>("");
@@ -136,12 +138,10 @@ export function LaunchDialog({
   const [task, setTask] = useState(seed?.task ?? handoff?.prompt ?? initial?.task ?? (projectId && !moving ? draftFor(projectId) : ""));
   const ownWords = !seed && !handoff && !initial && !moving;
   const draft = useTaskDraft(ownWords, projectId, task);
-  // Name, note, skip setup, start another (TaskMore.tsx).
   const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
   const [busy, setBusy] = useState(false);
   // What a Start is doing now, said beside the button.
   const [doing, setDoing] = useState("");
-  // When it opened: a task with no words is named for it (branches.ts).
   const [openedAt] = useState(() => new Date());
   // What was picked here, not opened on: it's what the next task opens on (taskDefaults.ts).
   const [byHand, setByHand] = useState({ kind: false, where: false });
@@ -180,8 +180,6 @@ export function LaunchDialog({
 
   // The project now, which quick capture's picker may have changed meanwhile.
   useEffect(() => void (loaded && openOn(now.current, runSettings)), [loaded]);
-  // Once the machine's own agents are read, the agent alone, which may be one
-  // of them; where it starts stays as it is by now.
   useEffect(() => void (loaded && openOn(now.current, runSettings, true)), [there]);
 
   /** Start where the project's last task did (taskDefaults.ts): its agent,
@@ -233,6 +231,7 @@ export function LaunchDialog({
     draft.used(extras.another);
     idea.current = undefined;
     if (!extras.another) return onClose();
+    setRoute(null);
     setTask("");
     // The next one isn't about this one's issue, nor on its pull request.
     issue.unlink();
@@ -260,8 +259,6 @@ export function LaunchDialog({
   const from = useFrom({ project, card: (projectId && cards[projectId]) || null, settings, worktrees, fanning, linkedPr: issue.linked?.kind === "pr" ? issue.linked.number : null });
   const onPr = !!from.prHead && where === NEW_WORKTREE;
   const attempts = fanning ? attemptBranches(effectiveBranch.trim(), kinds, copies) : [];
-  // No room on its machine: a plain task can wait in Dispatch's line instead,
-  // and start when there is. Fan-outs, presets and moves only start now.
   const full = useWaitFor(runProject);
   // A care level belongs to the thread, which a queued task doesn't have yet,
   // so one set here starts now. So do a linked issue and a picked model.
@@ -505,8 +502,8 @@ export function LaunchDialog({
           }}
           enabled={enabled}
           kind={kind}
-          kindPicked={byHand.kind}
-          onKind={(k) => (setKind(k), setByHand((b) => ({ ...b, kind: true })))}
+          kindPicked={byHand.kind || !!temporary}
+          onKind={(k) => (setRoute(null), setKind(k), setByHand((b) => ({ ...b, kind: true })))}
           presets={presets}
           preset={preset}
           onPreset={setPreset}
@@ -528,6 +525,8 @@ export function LaunchDialog({
             />
           }
         />
+        {loaded && runOn.machine === null && !fanning && !seed && !moving && !preset && !picked.kind && !temporary && !byHand.kind &&
+          <LimitSuggestion kind={kind} enabled={enabled} busy={busy} onPick={setRoute} />}
         {choices.length > 1 && <RunOnOffline choices={choices} wanted={runOn.wanted} />}
         {runOn.chosen?.ready && !runProject && <NotSetUp key={runOn.machine ?? ""} machine={runOn.machine} project={project} />}
 

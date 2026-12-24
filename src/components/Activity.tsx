@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { ActivityThreads } from "./ActivityThreads";
 import { openDevServer } from "../nebula/browser";
 import { useOverlayKeys } from "./Overlay";
 import { useFlip } from "./useFlip";
@@ -13,23 +14,24 @@ import {
   projectLoad,
   refreshActivity,
   sessionOf,
-  stopProcess,
+  controlProcess,
+  localWorktrees,
   uptime,
   useActivity,
   type Proc,
 } from "../nebula/activity";
-import { remember, settle, smooth, type Margin, type Ordering } from "../nebula/calm";
+import { remember, settle, type Margin, type Ordering } from "../nebula/calm";
 import { Empty } from "./Marks";
 
 type Sort = "cpu" | "memory";
 
 /** Too small to list by default: an idle shell, a helper. */
-const small = (p: Proc) => p.cpu < 0.5 && p.memory < 30 * 1024 ** 2 && !p.ports.length;
+const small = (p: Proc) => !p.paused && p.cpu < 0.5 && p.memory < 30 * 1024 ** 2 && !p.ports.length;
 
 /** What it takes to move a row up: CPU in points of one core, memory in bytes. */
 const MARGIN: Record<Sort, Margin> = { cpu: { rel: 0.2, abs: 3 }, memory: { rel: 0.1, abs: 50 * 1024 ** 2 } };
 
-// The view's memory across reads, and across opening it again: smoothed
+// The view's memory across reads, and across opening it again: latest
 // numbers, each list's order, and each project's recent CPU.
 const calm = {
   /** Read this pass, "<at>:<sort>:<paused>", so a re-render doesn't count as a read. */
@@ -67,7 +69,7 @@ interface Group {
 /** Projects and their processes by checkout, as the daemon's worktrees
  *  place them. */
 function grouped(s: State, processes: Proc[]): Map<string, Group> {
-  const byPath = new Map(Object.values(s.worktrees).map((w) => [w.path, w]));
+  const byPath = new Map(localWorktrees(s).map((w) => [w.path, w]));
   const out = new Map<string, Group>();
   for (const p of processes) {
     const wt = byPath.get(p.worktree);
@@ -106,10 +108,10 @@ function Spark({ values }: { values: number[] }) {
 /** What's running in your projects, like Activity Monitor: one row per
  *  project, open to see its processes by checkout, what each costs and
  *  serves, and a way to stop it. Read every few seconds, so the numbers
- *  are smoothed and the order only changes when a row is clearly ahead. */
+ *  are current and the order only changes when a row is clearly ahead. */
 export function ActivityView() {
   const state = useAppState();
-  const { processes, error, at } = useActivity();
+  const { processes, error, at, missingMetrics } = useActivity();
   const [sort, setSort] = useState<Sort>("cpu");
   const [dialog, setDialog] = useState<ConfirmDialogSpec | null>(null);
   const [open, setOpen] = useState<Set<string>>(readOpen);
@@ -122,7 +124,7 @@ export function ActivityView() {
 
   const groups = useMemo(() => grouped(state, processes ?? []), [state, processes]);
 
-  // A new read (or a new sort, or letting go of the list): smooth the
+  // A new read (or a new sort, or letting go of the list): read the
   // numbers, then settle each list's order.
   const read = `${at}:${sort}:${looking}`;
   if (processes && calm.read !== read) {
@@ -139,8 +141,8 @@ export function ActivityView() {
       raw.memory.set(`p:${g.id}`, all.reduce((t, p) => t + p.memory, 0));
     }
     if (fresh) {
-      calm.cpu = smooth(calm.cpu, raw.cpu);
-      calm.memory = smooth(calm.memory, raw.memory);
+      calm.cpu = raw.cpu;
+      calm.memory = raw.memory;
       calm.spark = remember(
         calm.spark,
         new Map([...groups.keys()].map((id) => [id, raw.cpu.get(`p:${id}`) ?? 0])),
@@ -178,15 +180,34 @@ export function ActivityView() {
       return n;
     });
 
-  const confirmStop = (p: Proc, force: boolean) =>
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState("");
+  const pause = async (p: Proc, paused: boolean, tree: boolean) => {
+    setPending(true);
+    setFailure("");
+    try {
+      await controlProcess(p, paused ? "resume" : "pause", tree);
+    } catch (e) {
+      setFailure(String(e));
+    } finally {
+      setPending(false);
+    }
+  };
+  const pauseButton = (p: Proc, paused = p.paused, tree = false) => (
+    <button className="btn btn-sm" disabled={pending || !!error}
+      title={paused ? "Continue paused processes" : "Suspend execution. Memory stays allocated."}
+      onClick={() => void pause(p, paused, tree)}>{paused ? "Resume" : "Pause"}</button>
+  );
+
+  const confirmStop = (p: Proc, force: boolean, treeName?: string) =>
     setDialog({
       kind: "confirm",
-      title: force ? `Force quit ${p.name}?` : `Stop ${p.name}?`,
-      message: force
+      title: force ? `Force quit ${p.name}?` : `Stop ${treeName ?? p.name}?`,
+      message: treeName ? `Ask this session (PID ${p.pid}) and all its current child processes to quit. Unsaved work may be lost.` : force
         ? `It ends at once, without a chance to save anything. ${p.command}`
         : `It's asked to quit, the way closing its terminal would. If it doesn't, Force quit ends it. ${p.command}`,
       confirm: force ? "Force quit" : "Stop",
-      onConfirm: () => stopProcess(p.pid, force),
+      onConfirm: () => controlProcess(p, force ? "force" : "stop", !!treeName),
     });
 
   const portLink = (port: number) => (
@@ -203,7 +224,9 @@ export function ActivityView() {
       <tr key={p.pid} data-flip={`pid:${p.pid}`} className={left ? "is-left" : undefined}>
         <td>
           <div className="act-what">
-            <span className="act-name">{p.name}</span>
+            <span className="act-name" title={p.name}>{p.name}</span>
+            <span className="act-muted">{p.pid}</span>
+            {p.paused && <span className="act-left">Paused</span>}
             <span className="act-cmd" title={p.command}>
               {p.command}
             </span>
@@ -219,15 +242,19 @@ export function ActivityView() {
               <button className="link-btn" onClick={() => selectAgent(session)} title="Open the session that started it">
                 {session.name}
               </button>
+            ) : p.prewarm ? (
+              <span className="act-muted">Prewarmed {p.prewarm.kind}</span>
+            ) : p.terminalId ? (
+              <span className="act-muted">{state.terminals[p.terminalId]?.name ?? "Terminal"}</span>
             ) : p.nebula ? (
-              <span className="act-muted" title="Started by one of this checkout's sessions; there's more than one, so which isn't known">
-                a session
+              <span className="act-muted" title="No matching session ID was available">
+                Unknown session
               </span>
             ) : null}
             {p.ports.map(portLink)}
           </div>
         </td>
-        <td className="num" title="CPU, as a share of one core, smoothed over the last few reads">
+        <td className="num" title="CPU, as a share of one core">
           {percent(cpu(k))}
         </td>
         <td className="num" title="Memory it holds (resident)">
@@ -236,11 +263,12 @@ export function ActivityView() {
         <td className="num act-muted" title="How long it has been running">
           {uptime(p.elapsed)}
         </td>
-        <td className="act-actions">
-          <button className="btn btn-sm" onClick={() => confirmStop(p, false)} title={`Ask ${p.name} to quit (pid ${p.pid})`}>
+        <td className={p.paused ? "act-actions is-paused" : "act-actions"}>
+          {pauseButton(p)}
+          <button className="btn btn-sm" disabled={pending || !!error} onClick={() => confirmStop(p, false)} title={`Ask ${p.name} to quit (pid ${p.pid})`}>
             Stop
           </button>
-          <button className="btn btn-sm btn-rare" onClick={() => confirmStop(p, true)} title={`End ${p.name} at once, without letting it save (pid ${p.pid})`}>
+          <button className="btn btn-sm btn-rare" disabled={pending || !!error} onClick={() => confirmStop(p, true)} title={`End ${p.name} at once, without letting it save (pid ${p.pid})`}>
             Force quit
           </button>
         </td>
@@ -261,7 +289,7 @@ export function ActivityView() {
         </div>
         <div className="usage-controls" ref={controls}>
           <span className={`act-paused${looking ? " is-on" : ""}`} aria-live="polite">
-            {looking ? "Order paused while you look" : ""}
+            {looking ? "Project order held" : ""}
           </span>
           <div className="segmented segmented-sm" role="radiogroup" aria-label="Sort by">
             {(["cpu", "memory"] as const).map((s) => (
@@ -286,11 +314,19 @@ export function ActivityView() {
         </div>
       </header>
 
-      <div className="usage-body" ref={body} onMouseEnter={() => setLooking(true)} onMouseLeave={() => setLooking(false)}>
+      <div className="usage-body" ref={body}>
+        {failure && <p role="alert">{failure}</p>}
+        {missingMetrics && <p role="status">Session details unavailable. Showing project processes only.</p>}
+        {processes && <ActivityThreads key={sort} state={state} processes={processes} sort={sort}
+          controls={(root, name, paused) => <>
+            {pauseButton(root, paused, true)}
+            <button className="btn btn-sm" disabled={pending || !!error} onClick={() => confirmStop(root, false, name)}>Stop</button>
+          </>} />}
+        {projects.length > 0 && <h2 className="act-labels">All project processes</h2>}
         {error && <p className="usage-empty" role="alert">Couldn't read what's running: {error}</p>}
         {processes && !projects.length && <Empty icon="pulse" line="Nothing running in your projects. Dev servers and tools your threads start show here." action={{ label: "Refresh", run: () => void refreshActivity() }} />}
         {projects.length > 0 && (
-          <ul className="act-projects">
+          <ul className="act-projects" onMouseEnter={() => setLooking(true)} onMouseLeave={() => setLooking(false)}>
             {projects.map((g) => {
               const project = state.projects[g.id];
               const key = `p:${g.id}`;
@@ -389,8 +425,8 @@ export function ActivityView() {
         )}
         {at > 0 && (
           <p className="usage-note">
-            Read every few seconds while this is open. Numbers are smoothed, and a row moves up only when it's clearly ahead, so
-            the list stays put while you read it. CPU is a share of one core.
+            Updated {new Date(at).toLocaleTimeString()} · 100% CPU is one core. Memory sums resident sizes and can count shared pages twice.
+            Pausing keeps memory allocated. Session controls include child processes. Project rows list the same processes individually.
           </p>
         )}
       </div>

@@ -474,15 +474,18 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         )),
         "schedules_run_now" => res(crate::schedules::schedules_run_now(arg(a, "id")?)),
         "schedules_delete" => res(crate::schedules::schedules_delete(arg(a, "id")?)),
-        "activity_report" => {
-            res(crate::activity::activity_report(arg(a, "roots")?, &shared.activity).await)
-        }
-        "stop_process" => {
-            res(
-                crate::activity::stop_process(arg(a, "pid")?, arg(a, "force")?, &shared.activity)
-                    .await,
-            )
-        }
+        "activity_report" => res(crate::activity::activity_report(
+            arg(a, "roots")?,
+            arg(a, "sessions")?,
+            &shared.activity,
+        )
+        .await),
+        "stop_process" => res(crate::activity::stop_process(
+            arg(a, "target")?,
+            arg(a, "action")?,
+            &shared.activity,
+        )
+        .await),
         "status_hook_events" => ok(status_hooks::status_hook_events(arg(a, "offset")?).await),
         "spawn_log_tail" => res(spawns::spawn_log_tail(arg(a, "lines")?).await),
         "team_read" => res(crate::team::team_read(arg(a, "agent")?).await),
