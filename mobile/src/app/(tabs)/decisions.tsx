@@ -34,6 +34,7 @@ import { useLeadsAcross } from "@/nebula/useLeads";
 import { threadActions } from "@/nebula/threadActions";
 import { toast } from "@/nebula/toast";
 import { track } from "@/metrics/track";
+import { Land } from "@/components/Arrival";
 import { DecisionCard } from "@/components/DecisionCard";
 import { ProjectMark, type MarkPlace } from "@/components/ProjectMark";
 import { OfflineBar } from "@/components/OfflineBar";
@@ -51,6 +52,9 @@ import { C, LH, R, SLOP, T, TAP } from "@/theme";
 
 /** While the tab is open, the waits' ages move on this often. */
 const AGES_MS = 60_000;
+
+/** How long after a tap on Older its cards come in with a fade; drawn later, by a scroll, they're simply there. */
+const OPENING_MS = 500;
 
 type Row = { kind: "card"; d: Decision } | { kind: "older"; count: number; day: number };
 
@@ -120,7 +124,12 @@ export default function Decisions() {
     ],
     [fresh, older, olderOpen, day.length],
   );
-  useLayoutOnChange(rows.map((r) => (r.kind === "card" ? r.d.id : `older:${r.count}`)).join("\n"));
+  // Opened, Older's cards fade in as the list draws them, a few at a time
+  // and after the tap's own render, so a layout animation would miss most.
+  const openedAt = useRef(0);
+  const opening = Date.now() - openedAt.current < OPENING_MS;
+  useLayoutOnChange(rows.map((r) => (r.kind === "card" ? r.d.id : `older:${r.count}`)).join("\n"), !opening);
+  const freshIds = useMemo(() => new Set(fresh.map((d) => d.id)), [fresh]);
 
   const onRefresh = useCallback(async () => {
     setPulling(true);
@@ -192,8 +201,9 @@ export default function Decisions() {
                 open={olderOpen}
                 onToggle={() => {
                   haptic.tap();
-                  layoutNext();
-                  setOlderOpen((o) => !o);
+                  if (olderOpen) layoutNext();
+                  else openedAt.current = Date.now();
+                  setOlderOpen(!olderOpen);
                 }}
                 onPutAway={putAwayDay}
               />
@@ -201,6 +211,7 @@ export default function Decisions() {
           const d = item.d;
           const p = d.project && placesOf.get(`${d.hostId}\n${d.project.id}`);
           return (
+            <Land on={!freshIds.has(d.id) && Date.now() - openedAt.current < OPENING_MS}>
             <DecisionCard
               d={d}
               now={now}
@@ -214,6 +225,7 @@ export default function Decisions() {
               onAnswered={() => answered(d)}
               onPutAway={() => putAway(d)}
             />
+            </Land>
           );
         }}
         ListEmptyComponent={

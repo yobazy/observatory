@@ -8,6 +8,7 @@ import { AppState } from "react-native";
 import { useIsFocused } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
 import { readScreen } from "./screen";
+import { observeScreen } from "./answerGate";
 import { shownScreen, WAITING_EVERY_MS, type KeptScreen } from "./terminalAsk";
 
 /** `screen`: undefined until the first read; null when it has no live
@@ -15,8 +16,9 @@ import { shownScreen, WAITING_EVERY_MS, type KeptScreen } from "./terminalAsk";
  *  back from the thread's terminal shows its question at once while it's
  *  read again; `fresh` is false until that read lands, and what answers it
  *  waits for it (another question may be up by now). Another thread, or
- *  read or not read now, never shows what was read before (shownScreen). */
-export function useScreen(hostId: string, agent: Agent | undefined, on: boolean, every = WAITING_EVERY_MS): { screen: string[] | null | undefined; fresh: boolean } {
+ *  read or not read now, never shows what was read before (shownScreen).
+ *  `soon`: asked after each read, how soon to read again, or null for `every`. */
+export function useScreen(hostId: string, agent: Agent | undefined, on: boolean, every = WAITING_EVERY_MS, soon?: (lines: string[] | null) => number | null): { screen: string[] | null | undefined; fresh: boolean } {
   const [kept, setKept] = useState<KeptScreen | undefined>(undefined);
   const focused = useIsFocused();
   const reading = on && focused;
@@ -25,6 +27,8 @@ export function useScreen(hostId: string, agent: Agent | undefined, on: boolean,
   const visit = useRef({ n: 0, at: "" });
   const at = reading ? key : "";
   if (visit.current.at !== at) visit.current = { n: visit.current.n + (at ? 1 : 0), at };
+  const next = useRef(soon);
+  next.current = soon;
   useEffect(() => {
     if (!agent || !reading) return;
     const n = visit.current.n;
@@ -33,8 +37,11 @@ export function useScreen(hostId: string, agent: Agent | undefined, on: boolean,
     const read = async () => {
       const lines = AppState.currentState === "active" ? await readScreen(hostId, agent).catch(() => null) : undefined;
       if (!live) return;
-      if (lines !== undefined) setKept({ key, visit: n, lines });
-      t = setTimeout(read, every);
+      if (lines !== undefined) {
+        observeScreen(hostId, agent.id, lines);
+        setKept({ key, visit: n, lines });
+      }
+      t = setTimeout(read, (lines !== undefined ? next.current?.(lines) : null) ?? every);
     };
     void read();
     return () => {

@@ -11,6 +11,7 @@
 //!   running or built, once its PR merged or its worktree went.
 
 mod heavy_cli;
+pub mod leftover;
 pub(crate) mod procs;
 #[cfg(test)]
 mod procs_tests;

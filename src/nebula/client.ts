@@ -1,3 +1,4 @@
+import { readMetrics, receivedMetrics } from "./sessionMetrics";
 import { allLanded } from "./landed";
 import { invoke } from "@tauri-apps/api/core";
 import { whilePicking } from "./nativeDialogs";
@@ -29,6 +30,8 @@ export { promptAnswered } from "./holds";
 // ---- requests ----
 
 let nextReqId = 1;
+/** Each live session's process, for Activity; null when nebula doesn't say. */
+export const sessionMetrics = () => readMetrics(nextReqId++, send);
 /** Long enough for a slow `git worktree add`, short enough to notice a hung daemon. */
 const REQUEST_TIMEOUT_MS = 60_000;
 const pending = new Map<
@@ -374,6 +377,7 @@ function decode(b64: string): Uint8Array {
  *  machine's over its connection (hubs.ts), whose things are kept beside
  *  this Mac's and tagged with it (remote.ts). */
 export function handle(event: ServerEvent, machine: string | null = null) {
+  if ("Metrics" in event) return machine ? undefined : receivedMetrics(event.Metrics);
   if ("Snapshot" in event) {
     const s = event.Snapshot;
     const agents = s.agents.map(held);

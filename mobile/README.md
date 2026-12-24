@@ -115,8 +115,10 @@ Home and Settings say to pair it again.
 
 ## What's in it
 
-- `src/app/`: the screens (expo-router). `(tabs)/` is the tab bar's four (S75, S83): Home (the
-  overview: the usage line, "N decisions waiting", then Working and Recent across machines),
+- `src/app/`: the screens (expo-router). `(tabs)/` is the tab bar's six (S75, S83): Home (S172: one
+  box that works out which project a task is for, `nebula/homeGuess.ts` and `homeDesk.ts` over the
+  desktop's `homeRoute.ts` and `homeOut.ts`, then what needs you and Recent), Chat (the assistant),
+  Tasks,
   Decisions (every open decision on every machine, answered in place card after card: a reply's
   card with its buttons and Send, or a prompt in its terminal; swipe or ⋯ to put one away;
   `nebula/decisions.ts`, `components/DecisionCard.tsx`, the desktop's rules from the shared
@@ -125,7 +127,7 @@ Home and Settings say to pair it again.
   with the reply's pick starred, ★ Send its picks or a swipe right held 4 s with Undo, Waiting
   now and Older, machine and project chips, what each thread waits on kept between launches:
   `components/DecisionReply.tsx`, `DecisionChips.tsx`, `nebula/decisionView.ts`, `laterSend.ts`,
-  `decisionSend.ts`, `foundCache.ts`; round 2: the question leads, the button says what it sends (`Send ★ 1 B · 2 A`, `Fill ★ 2 of 3`), a tap answers a one-decision card with Undo, the badge counts Waiting now; the reader's card shares `Options` and `CardSend.tsx`), Projects (each project once, its threads from every machine it's on,
+  `decisionSend.ts`, `foundCache.ts`; round 2: the question leads, the button says what it sends (`Send ★ 1 B · 2 A`, `Use its 2 ★ picks`), a tap answers a one-decision card with Undo, the badge counts Waiting now; the reader's card shares `Options` and `CardSend.tsx`), Projects (each project once, its threads from every machine it's on,
   `components/ProjectList.tsx`) and Settings (Machines, Notifications per machine, Appearance: the desktop's themes from
   `src/nebula/palettes.ts`, read once at launch from the keychain, `theme.ts`, so picking one restarts
   the app; Usage, App: version, updates). `usage` is the plan limits per machine, one card per account, opened from

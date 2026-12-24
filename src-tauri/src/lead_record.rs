@@ -113,6 +113,29 @@ pub fn write(dir: &Path, lead: &str, rev: u64, record: Value, now: u64) -> Resul
     Ok(true)
 }
 
+/// The threads whose record was written in the last day: a copy of the app has
+/// them as leads, and says so in it every few seconds while it's open. For a
+/// machine where no desktop app runs, whose scopes.json never lists any.
+fn led_lately(dir: &Path) -> Vec<String> {
+    const LATELY: Duration = Duration::from_secs(24 * 60 * 60);
+    let lately = |e: &std::fs::DirEntry| {
+        let at = e.metadata().ok()?.modified().ok()?;
+        // One dated ahead by a clock since put back is as good as now.
+        Some(at.elapsed().unwrap_or_default() < LATELY)
+    };
+    let all = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    all.filter(|e| lately(e) == Some(true))
+        .filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".json")?.to_string()))
+        // `<lead>-acts` is another of the same lead's.
+        .filter(|id| id.chars().all(|c| c.is_ascii_alphanumeric()))
+        .collect()
+}
+
+/// The leads on this machine, by their records.
+pub(crate) fn led_here() -> Vec<String> {
+    dir().map_or_else(|_| Vec::new(), |d| led_lately(&d))
+}
+
 fn dir() -> Result<PathBuf, String> {
     let key = lease::daemon_key(&nebula_core::paths::socket_path());
     Ok(crate::app_dirs::installed_config_dir()?.join(format!("leads-{key}")))
@@ -208,6 +231,22 @@ mod tests {
         std::fs::create_dir_all(d.0.join("L.json")).unwrap();
         assert!(read(&d.0, "L", 0).is_err());
         assert!(write(&d.0, "L", 0, json!({}), 1).is_err());
+    }
+
+    #[test]
+    fn a_lead_is_known_by_its_record_until_a_day_after_its_last() {
+        let d = Dir::new("lately");
+        assert!(led_lately(&d.0).is_empty());
+        for lead in ["L1", "L1-acts", "L2"] {
+            assert!(write(&d.0, lead, 0, json!({}), 1).unwrap());
+        }
+        std::fs::write(d.0.join("rules.mjs"), "").unwrap();
+        let old = std::fs::File::options()
+            .write(true)
+            .open(d.0.join("L2.json"));
+        let then = std::time::SystemTime::now() - Duration::from_secs(25 * 60 * 60);
+        old.unwrap().set_modified(then).unwrap();
+        assert_eq!(led_lately(&d.0), ["L1"]);
     }
 
     #[test]

@@ -14,6 +14,7 @@
 //! stands in for a page's same origin, and can get Apple notifications
 //! (apns.rs) and updates to its code (updates.rs).
 
+mod agents;
 pub(crate) mod answer;
 mod apns;
 mod auth;

@@ -157,7 +157,7 @@ fn signal(p: &Proc, sig: i32) {
 }
 
 /// Ask a job to end, and make what's left after `limit`.
-fn stop(job: &[&Proc], limit: Duration) {
+pub(super) fn stop(job: &[&Proc], limit: Duration) {
     for p in job {
         signal(p, SIGTERM);
     }
@@ -280,7 +280,7 @@ pub fn delete_outputs(ask: &Sweep, home: &Path) -> Result<u64, String> {
 
 /// A path as the system names it, past any links (macOS's /tmp is one): a
 /// folder that's gone is named by the one it was in.
-fn real(path: &Path) -> PathBuf {
+pub(super) fn real(path: &Path) -> PathBuf {
     if let Ok(p) = std::fs::canonicalize(path) {
         return p;
     }
@@ -337,6 +337,12 @@ pub fn sweep(ask: &Sweep, home: &Path, daemon: Option<u32>, limit: Duration) -> 
                 me: std::process::id(),
             };
             for job in jobs_to_stop(&all, &scene) {
+                // A sandbox another checkout's app is using goes on while its
+                // worktree does (leftover.rs keeps that one for it).
+                let pids: Vec<u32> = job.iter().map(|p| p.pid).collect();
+                if !ask.gone && procs::connected(&pids) == Some(true) {
+                    continue;
+                }
                 stop(&job, limit);
                 let serving: Vec<&&Proc> = job.iter().filter(|p| !p.ports.is_empty()).collect();
                 let named = if serving.is_empty() {

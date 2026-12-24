@@ -111,16 +111,17 @@ pub fn read_preview_text(path: String, scope: State<'_, PreviewScope>) -> Result
 #[tauri::command]
 pub async fn activity_report(
     roots: Vec<String>,
+    sessions: HashMap<u32, String>,
     state: State<'_, ActivityState>,
 ) -> Result<ActivityReport, String> {
-    activity::activity_report(roots, &state).await
+    activity::activity_report(roots, sessions, &state).await
 }
 
 #[tauri::command]
 pub async fn stop_process(
-    pid: u32,
-    force: bool,
+    target: activity::Target,
+    action: activity::Action,
     state: State<'_, ActivityState>,
 ) -> Result<(), String> {
-    activity::stop_process(pid, force, &state).await
+    activity::stop_process(target, action, &state).await
 }
