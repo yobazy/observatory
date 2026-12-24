@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { whenPrefsIn } from "./landed";
 import { metricsHub, metricsOn } from "./metricsDesktop";
 import { getState, useAppState } from "./store";
-import { readWeek, type Week, type WeekDo } from "./week";
+import { readWeek, type Week, type WeekDo, type WeekSettings } from "./week";
 
 /** While a review runs, and else: Home stays open for hours. */
 const RUNNING_MS = 5_000;
@@ -21,6 +21,8 @@ let now: WeekNow = NONE;
 let asked = 0;
 /** The machine `now` is of; "" is this one. */
 let from: string | null = null;
+/** The settings it last said it has: what a save that failed goes back to. */
+let saved: WeekSettings | null = null;
 const subs = new Set<() => void>();
 const onChange = (f: () => void) => {
   subs.add(f);
@@ -47,7 +49,6 @@ async function ask(body: WeekDo | null): Promise<void> {
       throw new Error("Your metrics are kept on another machine now. Try again");
     }
   }
-  const was = now.week?.settings;
   // Shown at once: a second one ticked before the answer keeps the first.
   if (body?.do === "set" && now.week) set({ ...now, week: { ...now.week, settings: body.settings } });
   try {
@@ -56,11 +57,12 @@ async function ask(body: WeekDo | null): Promise<void> {
     // One asked for since has what's newer.
     if (turn !== asked) return;
     from = hub;
+    saved = week.settings;
     set({ week, error: null });
   } catch (e) {
     // Not saved, so not shown as if it were; then as it is there.
     if (body?.do === "set") {
-      if (turn === asked && now.week && was) set({ ...now, week: { ...now.week, settings: was } });
+      if (from === hub && now.week && saved) set({ ...now, week: { ...now.week, settings: saved } });
       readWeekAgain();
     }
     throw e;
