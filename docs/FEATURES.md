@@ -206,10 +206,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   another machine. Leave the task empty to start idle. Drop files into the task. The box keeps an
   unfinished draft. **More options** lets you name the thread, leave a branch note, skip setup or
   keep the dialog open for another task.
-  When Claude's or Codex's plan on this Mac is full or nearly, and the other has room, a line
-  under the run line says what each has left and when it resets, with **Use Codex for this task**
-  (or Claude). Codex is spared sooner, since its plan runs by the week. It changes this start only,
-  and an agent you pick yourself stands.
+  When the box opens on Claude or Codex and its plan on this Mac is nearly full with room on the
+  other's, or full with the other's not, a line under the run line says what each has left and when
+  it resets, with **Use Codex for this task** (or Claude). With both full it only says so. Codex is
+  spared sooner, since its plan runs by the week. It changes this start only (**Start another** goes
+  back to the first agent), and an agent you pick yourself stands.
 - **Start from a GitHub issue or PR**: in New task, paste its link, type `#123`, or `#` and a few
   words (`#` alone lists the latest), and the project's matching open issues and pull requests show
   under the box (`↑` `↓` and `↵` pick, `esc` closes the list). Picking one fills the task with its

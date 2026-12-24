@@ -125,6 +125,7 @@ export function LaunchDialog({
   const [branch, setBranch] = useState("");
   const [branchTouched, setBranchTouched] = useState(false);
   const [kindRaw, setKind] = useState<AgentKind>(seed?.kind ?? "claude");
+  const routedFrom = useRef<AgentKind>(undefined);
   const [kindsRaw, setKinds] = useState<AgentKind[]>([]);
   // One picked for another machine and off on this one falls back to the default.
   const offHere = (k: AgentKind) => loaded && k !== seed?.kind && k !== defaultKind(settings) && !enabled.includes(k);
@@ -191,7 +192,7 @@ export function LaunchDialog({
     const last = p ? lastUsed(repoKey(p.repo_path)) : null;
     const opens = seed?.kind ?? openingKind(last, enabledKinds(s), defaultKind(s));
     // What's been picked in the box already stays picked.
-    if (!hand.current.kind) (setKind(opens), whereRaw !== FAN_OUT && setKinds([opens]));
+    if (!hand.current.kind) ((routedFrom.current = undefined), setKind(opens), whereRaw !== FAN_OUT && setKinds([opens]));
     if (!kindOnly && !initialWorktree && !hand.current.where) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
   }
 
@@ -234,6 +235,7 @@ export function LaunchDialog({
     idea.current = undefined;
     if (!extras.another) return onClose();
     setTask("");
+    if (routedFrom.current && !byHand.kind) setKind(routedFrom.current);
     // The next one isn't about this one's issue, nor on its pull request.
     issue.unlink();
     from.field.pick("base");
@@ -250,9 +252,7 @@ export function LaunchDialog({
   const startKind = chosenPreset?.kind ?? kind;
   const launchPick: Picked = picked.kind === startKind ? picked : {};
   const fanning = where === FAN_OUT;
-  // The branch a new worktree gets unless one is typed: from the linked
-  // issue, else the task's words, else when it opened. Never empty, so
-  // Start doesn't stop to ask for a name.
+  // A new worktree's branch unless typed: the issue, the words, or the time. Never empty.
   const taken = useTaken(runProject, worktrees);
   const suggested = issue.linked ? issueBranch(issue.linked) : taskBranch(task, taken, fanning ? undefined : openedAt) || (fanning ? "attempt" : "");
   const effectiveBranch = branchTouched && branch.trim() ? branch : suggested;
@@ -507,7 +507,7 @@ export function LaunchDialog({
           kind={kind}
           kindPicked={byHand.kind}
           onKind={(k) => (setKind(k), setByHand((b) => ({ ...b, kind: true })))}
-          onRoute={loaded && !seed && !moving && !picked.kind ? setKind : undefined}
+          onRoute={loaded && !seed && !moving && !picked.kind ? (k) => (setKind(k), (routedFrom.current = kind), taskBox.current?.focus()) : undefined}
           presets={presets}
           preset={preset}
           onPreset={setPreset}
