@@ -25,7 +25,8 @@ standIn("lead", { entries: [{ n: 0, kind: "you", text: "go", at: 900, steps: [] 
 createRoot(document.getElementById("root")).render(createElement(LeadTalk, { agent, lead: { agentId: "lead", projectId: null, machine: null, pet: { kind: "jaguar", coat: "jaguar" }, name: "Lead", title: "Top lead", model: null, acts: false, level: null, listedAs: null, where: null } }));
 `;
 
-/** The chat's code, and its styles in the order it asks for them. */
+/** The chat's code, and its styles. They load in no fixed order, so the blocks'
+ *  own go last, where one that's too broad wins and shows. */
 async function bundle() {
   const css = [];
   const b = await rolldown({
@@ -38,7 +39,7 @@ async function bundle() {
         name: 'page',
         resolveId: (id) => (id === 'page' ? `${src}page.tsx` : /\?(worker|url|raw)/.test(id) ? `\0none:${id}` : null),
         load(id) {
-          if (id.endsWith('.css')) css.push(readFileSync(id, 'utf8'));
+          if (id.endsWith('.css')) css[id.endsWith('/blocks.css') ? 'push' : 'unshift'](readFileSync(id, 'utf8'));
           return id === `${src}page.tsx` ? PAGE : id.startsWith('\0none:') ? 'export default class {}' : null;
         },
       },
