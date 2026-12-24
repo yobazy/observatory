@@ -1,21 +1,7 @@
-// Keeping a list that's read every few seconds calm: numbers smoothed so
-// they don't flicker, and an order that only changes when it means
-// something. The Activity view uses it for projects and their processes.
+// Keeping a list that's read every few seconds calm: an order that only
+// changes when it means something. The Activity view uses it for threads,
+// projects and their processes.
 // Pure, so its tests run under Node.
-
-/** How far a smoothed value moves toward each new sample. */
-const ALPHA = 0.4;
-
-/** Each key's value, smoothed over the samples so far (an exponential
- *  moving average). Keys not in the latest sample are dropped. */
-export function smooth(prev: Map<string, number>, sample: Map<string, number>): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const [k, v] of sample) {
-    const was = prev.get(k);
-    out.set(k, was === undefined ? v : was + ALPHA * (v - was));
-  }
-  return out;
-}
 
 export interface Margin {
   /** Ahead by this fraction of the other's value… */
@@ -69,6 +55,13 @@ export function settle(prev: Ordering, values: Map<string, number>, margin: Marg
     if (order.indexOf(down) < order.indexOf(up)) ahead.delete(key);
   }
   return { order, ahead };
+}
+
+/** `prev`'s order kept as it is, gone rows dropped and new ones at the end:
+ *  the list while you're looking at it. */
+export function held(prev: Ordering | undefined, keys: string[]): Ordering {
+  const kept = (prev?.order ?? []).filter((k) => keys.includes(k));
+  return { order: [...kept, ...keys.filter((k) => !kept.includes(k))], ahead: prev?.ahead ?? new Map() };
 }
 
 /** The last `n` samples of each key, oldest first, for a sparkline. */
