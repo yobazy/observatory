@@ -7,7 +7,6 @@
 // machine and the daemon come in as `deps`, so the tests run it under Node.
 import type { AgentKind, EntityId } from "@shared/nebula/types";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
-import { NoAnswer } from "@shared/hub/socket";
 import { createAgentBody, createTerminalBody } from "./newTask";
 import { taskStarted, track } from "@/metrics/track";
 
@@ -60,8 +59,6 @@ export class StartError extends Error {
     readonly step: "reach" | "settings" | "branches" | "worktree" | "agent" | "terminal",
     /** A worktree made on the way: pick it for the retry. */
     readonly worktree: string | null,
-    /** The connection went before it said: the thread may be there. */
-    readonly maybe = false,
   ) {
     super(message);
   }
@@ -151,7 +148,6 @@ async function start(plan: StartPlan, deps: StartDeps, decided: (what: StartWhat
     if (!created || !("Agent" in created)) throw new Error("The daemon didn't return the thread.");
     return { thread: created.Agent, name: body.name, worktree, run: kind };
   } catch (e) {
-    if (e instanceof NoAnswer) throw new StartError("The connection went before it said it had started. Look for the thread before starting it again.", "agent", made, true);
     throw new StartError(`${madeNote}start ${KIND_LABEL[kind]}: ${why(e)}`, "agent", made);
   }
 }

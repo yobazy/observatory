@@ -43,9 +43,6 @@ const OPEN = 1;
 
 type Handler = (payload: unknown) => void;
 
-/** Sent, and the connection went before an answer: it may have been done. */
-export class NoAnswer extends Error {}
-
 export class HubSocket {
   private ws: WsLike | null = null;
   private nextId = 1;
@@ -200,7 +197,7 @@ export class HubSocket {
     }
     if (this.pingTimer) this.timers.clearTimeout(this.pingTimer);
     this.pingTimer = null;
-    for (const p of this.pending.values()) p.reject(new NoAnswer(reason));
+    for (const p of this.pending.values()) p.reject(new Error(reason));
     this.pending.clear();
     this.queued = [];
     this.reason = reason;

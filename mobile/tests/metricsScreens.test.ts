@@ -5,7 +5,6 @@ describe("the screen a route is", () => {
   it("is the route's pattern, never its ids", () => {
     expect(screenOf(["(tabs)"])).toBe("home");
     expect(screenOf(["(tabs)", "index"])).toBe("home");
-    expect(screenOf(["(tabs)", "chat"])).toBe("chat");
     expect(screenOf(["(tabs)", "decisions"])).toBe("decisions");
     expect(screenOf(["(tabs)", "projects"])).toBe("projects");
     expect(screenOf(["(tabs)", "settings"])).toBe("settings");

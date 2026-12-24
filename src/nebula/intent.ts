@@ -34,7 +34,7 @@ export interface WorldThread {
 
 /** Where a page opens: a view of its own, a tab of the Threads page, or the map. */
 export type PageGo =
-  | { view: "home" | "matrix" | "inbox" | "stages" | "ideas" | "automations" | "usage" | "activity" | "metrics" | "dispatch" }
+  | { view: "matrix" | "inbox" | "stages" | "ideas" | "automations" | "usage" | "activity" | "metrics" | "dispatch" }
   | { threads: "active" | "needs" | "working" | "done" | "archived" }
   | { map: true };
 
@@ -63,7 +63,6 @@ export const PAGES: Page[] = [
   },
   { id: "done", label: "Threads › Done", words: ["done", "finished", "what's done", "what is done", "what's finished"], go: { threads: "done" } },
   { id: "archived", label: "Threads › Archived", words: ["archived", "archived threads", "the archive"], go: { threads: "archived" } },
-  { id: "home", label: "Home", words: ["home", "home page"], go: { view: "home" } },
   { id: "matrix", label: "Matrix", words: ["matrix", "the matrix"], go: { view: "matrix" } },
   { id: "inbox", label: "Decisions", words: ["decisions", "inbox", "decision"], go: { view: "inbox" } },
   { id: "stages", label: "Stages", words: ["stages"], go: { view: "stages" } },

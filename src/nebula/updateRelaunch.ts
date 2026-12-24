@@ -80,7 +80,6 @@ export interface Checkpoint {
 /** The main views a checkpoint may put back: store.ts's `view`. One this
  *  build doesn't know reads as the threads. */
 const VIEWS = [
-  "home",
   "sessions",
   "usage",
   "activity",

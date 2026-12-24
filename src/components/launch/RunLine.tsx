@@ -24,7 +24,7 @@ const WHERE_HINT: Record<string, string> = {
 };
 
 /** One part of the line: its words, and the menu they open. */
-export function Part({ name, words, items, changed, disabled, note }: { name: string; words: string; items: MenuItem[]; changed?: boolean; disabled?: boolean; note?: string }) {
+function Part({ name, words, items, changed, disabled, note }: { name: string; words: string; items: MenuItem[]; changed?: boolean; disabled?: boolean; note?: string }) {
   const [at, setAt] = useState<DOMRect | null>(null);
   // A press on the button while its menu is open closes it (the menu sees
   // the press first): the click that follows mustn't open it again.
