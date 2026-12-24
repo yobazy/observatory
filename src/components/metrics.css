@@ -30,3 +30,30 @@
 .metrics .task-table td:first-child {
   overflow-wrap: normal;
 }
+/* How the tasks went: a line each, its number to the right. */
+.metrics-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+.metrics-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.metrics-facts dt {
+  color: var(--muted);
+}
+.metrics-facts dd {
+  margin: 0;
+  text-align: right;
+}
+.metrics-facts dd b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.metrics-facts dd span {
+  color: var(--faint);
+  font-size: 12px;
+}
