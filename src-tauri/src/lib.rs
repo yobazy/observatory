@@ -36,6 +36,7 @@ mod limits;
 mod link_preview;
 mod load;
 mod machine_pair;
+mod machine_send;
 mod machine_window;
 mod markup;
 mod metrics;
@@ -319,6 +320,7 @@ pub fn run() {
             machine_pair::pair_machine,
             machine_pair::machine_hello,
             machine_pair::machine_token,
+            machine_send::send_file_over,
             machine_pair::forget_machine,
             phone_serve::phone_serve_status,
             phone_serve::phone_serve_set,

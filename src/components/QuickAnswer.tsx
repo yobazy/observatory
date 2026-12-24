@@ -196,6 +196,7 @@ export function QuickAnswer({
             </button>
           ))}
         </div>
+        {!q.detail && screenBox(lastRows(screen, 12))}
       </div>
     );
   }
