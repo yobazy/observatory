@@ -86,13 +86,9 @@ export function tasksAcross(i: TaskInput): Task[] {
     for (const a of Object.values(m.world.agents)) {
       const row = rowOf(m, a);
       if (i.hide?.has(row.key) || isAssistant(row.project)) continue;
-<<<<<<< HEAD
       // What went to another agent has nothing left for you: not stopped, over.
       const over = a.status === "terminated" && m.given?.has(a.id);
       const s = over ? { state: "resolved" as const, why: "done" as const, since: a.status_changed_at } : stateOf(a, row.key, by);
-=======
-      const s = stateOf(a, row.key, by);
->>>>>>> origin/main
       if (s) out.push({ ...row, ...s, order: s.why === "decide" ? (listed.get(row.key) ?? 0) : at });
     }
   });

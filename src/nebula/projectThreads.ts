@@ -6,10 +6,7 @@
 import type { Agent, Project, Worktree } from "./types";
 import { rank } from "./priority.ts";
 import { lastPromptedAt } from "./threadOrder.ts";
-<<<<<<< HEAD
 import type { Given } from "./toParent.ts";
-=======
->>>>>>> origin/main
 
 /** The part of a machine's world these read. */
 export interface ThreadWorld {
