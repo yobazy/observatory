@@ -42,7 +42,12 @@ export function PipelineRow({
   // The rest of a double-click, on what has just changed under the pointer.
   const runButton = useRef<HTMLButtonElement>(null);
   const turned = useRef(0);
-  const settled = () => Date.now() - turned.current > DOUBLE_MS;
+  // One that's ignored counts as the last, however many come.
+  const settled = () => {
+    if (Date.now() - turned.current > DOUBLE_MS) return true;
+    turned.current = Date.now();
+    return false;
+  };
   const ask = (on: boolean) => {
     turned.current = Date.now();
     setAsked(on);
@@ -54,7 +59,10 @@ export function PipelineRow({
   const running = acts.asking.includes(`run:${w.id}`) || !!pendingRun(acts.pending, w.id);
   const blocked = blockedNow(acts.blocked[w.id], w);
   // In its own row, where no click can go through it to another workflow.
-  const asking = asked && !running && !blocked && !refused;
+  const cant = running || !!blocked || !!refused;
+  const asking = asked && !cant;
+  // It doesn't come back by itself once it can again.
+  if (asked && cant) setAsked(false);
   // Esc takes back the question, not the page under it.
   const onKey = (e: KeyboardEvent) => {
     if (!asking || e.key !== "Escape") return;
@@ -127,8 +135,9 @@ export function PipelineRow({
           className="btn btn-sm pipe-run-now"
           ref={runButton}
           onClick={stop(run)}
-          disabled={running || !!blocked || !!refused}
+          disabled={cant}
           aria-busy={running}
+          aria-label={asking ? `Cancel running ${w.name}` : undefined}
           title={refused ?? blocked ?? (asking ? "Don't run it" : "Run it now, as its trigger would")}
         >
           {running ? "Running…" : asking ? "Cancel" : "Run now"}
@@ -163,8 +172,8 @@ export function PipelineRow({
 function RunAsk({ name, on, onYes }: { name: string; on: boolean; onYes: () => void }) {
   return (
     <span className="pipe-ask" onClick={(e) => e.stopPropagation()}>
-      <span className="pipe-ask-text" role="alert">
-        {on ? "This is a real run." : "It's off: one real run."} Only n8n can stop it.
+      <span className="pipe-ask-text" role="alert" title="Anything it sends or changes goes out">
+        {on ? "This is a real run." : "It's off: one real run."} <span className="pipe-ask-more">Only n8n can stop it.</span>
       </span>
       <button type="button" className="btn btn-sm btn-primary" aria-label={`Run ${name}`} onClick={onYes}>
         Run it

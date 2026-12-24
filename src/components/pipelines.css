@@ -80,6 +80,11 @@
 .pipe-switch:disabled {
   opacity: 0.7;
 }
+@container (max-width: 480px) {
+  .pipe-ask-more {
+    display: none;
+  }
+}
 /* Over the dots and the latest run, which keep the row's height. */
 .pipe-head.is-asking > * {
   grid-row: 1;
@@ -108,8 +113,15 @@
   justify-content: flex-end;
   gap: 10px;
   min-width: 0;
+  /* The row's height is its own, so nothing under it moves. */
+  height: 0;
+  min-height: 100%;
 }
 .pipe-ask-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-size: 12px;
   line-height: 1.3;
   text-wrap: balance;
@@ -119,6 +131,8 @@
 }
 .pipe-run-now {
   justify-self: end;
+  /* As wide when it says Cancel. */
+  min-width: 72px;
   white-space: nowrap;
 }
 /* Why Run now can't, or that a run started here is still going. */
