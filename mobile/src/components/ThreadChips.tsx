@@ -7,7 +7,7 @@ import type { ThreadMention } from "@shared/nebula/threadMentions";
 import { statusWord } from "@/nebula/home";
 import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
-import { StatusDot } from "./StatusDot";
+import { MarkOf } from "./ThreadMark";
 import { C, R, T } from "@/theme";
 
 /** Beside the lead's face: its width and the gap after it (ChatParts.tsx). */
@@ -29,7 +29,7 @@ export function ThreadChips({ threads }: { threads: readonly ThreadMention[] }) 
             accessibilityLabel={`Open ${t.title}${where ? `, in ${where}` : ""}: ${statusWord(t.status)}`}
             style={({ pressed }) => [styles.chip, pressed && { backgroundColor: C.raised }]}
           >
-            <StatusDot status={t.status} size={7} />
+            <MarkOf hostId={t.hostId} id={t.agentId} size={13} />
             <Text style={styles.title} numberOfLines={1}>
               {t.title}
             </Text>

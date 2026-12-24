@@ -1,4 +1,4 @@
-// A thread in a list: its dot, its name, where it runs (and on which
+// A thread in a list: its mark, its name, where it runs (and on which
 // machine, when that needs saying) and what it was last asked, how long it's
 // been as it is, and why it needs you when it does. S84: a small mark while
 // a message you sent it is on its way, or didn't go. S85: a short bar once
@@ -11,7 +11,7 @@ import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { relativeTime } from "@shared/nebula/age";
 import type { ThreadRow as Row } from "@/nebula/home";
 import { statusWord } from "@/nebula/home";
-import { StatusDot } from "./StatusDot";
+import { ThreadMark } from "./ThreadMark";
 import { useSendMark } from "@/nebula/outbox";
 import { RowMeter } from "./Health";
 import { C, LH, T } from "@/theme";
@@ -60,7 +60,7 @@ export const ThreadRow = memo(function ThreadRow({
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
       <View style={styles.dot}>
-        <StatusDot status={agent.status} />
+        <ThreadMark hostId={hostId} agent={agent} />
       </View>
       <View style={styles.body}>
         <View style={styles.top}>

@@ -26,6 +26,7 @@ vi.mock("react-native", () => {
     Platform: phone,
     Pressable: tag("button"),
     StyleSheet: { create: (s: unknown) => s, absoluteFill: {}, hairlineWidth: 1 },
+    useWindowDimensions: () => ({ width: 390, height: 844 }),
     Text: tag("span"),
     TextInput: tag("textarea"),
     View: tag("div"),

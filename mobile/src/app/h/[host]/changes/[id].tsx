@@ -15,7 +15,8 @@ import { baseBranch, gitStatus, loadChanges, type Changes, type GitStatus, type 
 import { Segmented } from "@/components/Segmented";
 import { DiffLines } from "@/components/DiffLines";
 import { Chevron } from "@/components/icons/Chevron";
-import { Skeleton } from "@/components/Motion";
+import { OfflineBar } from "@/components/OfflineBar";
+import { Reaching } from "@/components/Reaching";
 import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
 import { ReadNotice } from "@/components/ReadNotice";
@@ -78,12 +79,20 @@ export default function ChangesScreen() {
     });
   };
 
+  if (!wt && !world.loaded)
+    return (
+      <View style={{ flex: 1 }}>
+        <Stack.Screen options={{ title: "Changes" }} />
+        <Reaching hosts={[hostId]} rows={5} label="Connecting" />
+      </View>
+    );
   if (!wt) return <Empty title="No checkout" body="This thread's checkout isn't on this machine any more." />;
   const total = changes?.files.reduce((a, f) => [a[0] + f.insertions, a[1] + f.deletions], [0, 0]) ?? [0, 0];
 
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ title: "Changes" }} />
+      <OfflineBar hosts={[hostId]} />
       <FlatList
         data={changes?.files ?? []}
         keyExtractor={(f) => f.path}
@@ -129,9 +138,9 @@ export default function ChangesScreen() {
         ListEmptyComponent={
           changes && !error ? (
             <Text style={styles.none}>{scope === "branch" ? `Nothing on this branch that ${base} lacks.` : "Nothing uncommitted."}</Text>
-          ) : loading && !error ? (
-            <Skeleton rows={4} label="Reading changes" />
-          ) : undefined
+          ) : error ? undefined : (
+            <Reaching hosts={[hostId]} rows={4} label="Reading changes" />
+          )
         }
         renderItem={({ item: f }) => {
           const [letter, color] = STATUS[f.status];
@@ -159,8 +168,8 @@ export default function ChangesScreen() {
                       haptic.tap();
                       router.push(previewHref(hostId, `${wt.path}/${f.path}`, id, changes?.against));
                     }}
-                    hitSlop={6}
-                    style={styles.preview}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 14 }}
+                    style={({ pressed }) => [styles.preview, pressed && { opacity: 0.6 }]}
                     accessibilityRole="button"
                     accessibilityLabel={`Preview ${f.path.split("/").pop()}`}
                   >
@@ -197,7 +206,7 @@ const styles = StyleSheet.create({
   name: { color: C.text, fontSize: T.label, fontWeight: "600" },
   dir: { color: C.faint, fontSize: T.caption },
   plus: { color: C.done, fontSize: T.note, fontFamily: MONO },
-  preview: { marginLeft: 2, paddingHorizontal: 10, paddingVertical: 5, borderRadius: R.pill, backgroundColor: C.raised },
+  preview: { marginLeft: 2, paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: R.pill, backgroundColor: C.raised },
   previewText: { color: C.accent, fontSize: T.note, fontWeight: "600" },
   minus: { color: C.error, fontSize: T.note, fontFamily: MONO },
   diff: { backgroundColor: C.term, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },

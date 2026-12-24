@@ -14,25 +14,9 @@ import { Glyph, IconTile, type GlyphId } from "./icons";
 import { haptic } from "@/lib/haptics";
 import { C, LH, R, SECTION, T, TAP } from "@/theme";
 import { Button } from "./Button";
+import { Toggle } from "./Toggle";
 
-export function Toggle({ on, label, onChange, disabled }: { on: boolean; label: string; onChange(v: boolean): void; disabled?: boolean }) {
-  return (
-    <Pressable
-      disabled={disabled}
-      onPress={() => {
-        haptic.tap();
-        onChange(!on);
-      }}
-      hitSlop={7}
-      accessibilityRole="switch"
-      accessibilityState={{ checked: on, disabled }}
-      accessibilityLabel={label}
-      style={[styles.switch, on && styles.switchOn, disabled && styles.off]}
-    >
-      <View style={[styles.knob, on && styles.knobOn]} />
-    </Pressable>
-  );
-}
+export { Toggle };
 
 /** A group of rows on a card, with its heading; its note behind an (i) by
  *  the heading. */
@@ -425,10 +409,6 @@ const styles = StyleSheet.create({
   note2: { color: C.amber, fontSize: T.note, lineHeight: LH.note },
   off: { opacity: 0.6 },
   // Off has its own outlined track, so it reads as a switch on a card or a sheet of any shade.
-  switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: C.raised, borderWidth: 1.5, borderColor: C.idle, padding: 2, justifyContent: "center" },
-  switchOn: { backgroundColor: C.done, borderColor: C.done },
-  knob: { width: 23, height: 23, borderRadius: 11.5, backgroundColor: C.text },
-  knobOn: { alignSelf: "flex-end" },
   input: { color: C.text, fontSize: T.body, lineHeight: LH.body, paddingHorizontal: 16, paddingVertical: 12, minHeight: TAP + 6 },
   acts: { flexDirection: "row", gap: 10, marginTop: 12, marginBottom: 6 },
   segments: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

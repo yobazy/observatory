@@ -17,6 +17,8 @@ import { takeFrom } from "@/lib/morph";
 import { C, T } from "@/theme";
 import { wordsOf } from "@/lib/media";
 import { MediaHost } from "./mediaHost";
+import { Fade } from "./Arrival";
+import { MORPH_MS } from "@shared/nebula/motion";
 
 export { outWords };
 
@@ -132,7 +134,10 @@ export function OutBubble({ item, tint }: { item: OutItem; tint?: string }) {
           </View>
         ) : null}
       </View>
-      <OutNote item={item} />
+      {/* Once the bubble's over it: it would sit on top of it on its way. */}
+      <Fade on={!!from} delay={MORPH_MS}>
+        <OutNote item={item} />
+      </Fade>
     </>
   );
   return from ? <View style={styles.wrap}>{body}</View> : <Appear style={styles.wrap}>{body}</Appear>;

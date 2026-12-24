@@ -48,6 +48,7 @@ import { Chevron } from "@/components/icons/Chevron";
 import { WhereFilter } from "@/components/WhereFilter";
 import { listStyles } from "@/components/ProjectList";
 import { layoutNext, useLayoutOnChange } from "@/lib/motion";
+import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { C, LH, R, SLOP, T, TAP } from "@/theme";
 
@@ -89,6 +90,7 @@ export default function Decisions() {
   // How long the tab takes to show its first card (or to say none wait),
   // from coming on screen: no content, only the time.
   const shownAt = useRef<number | null>(null);
+  const cards = useRef<FlatList<Row>>(null);
   useEffect(() => {
     if (focused) shownAt.current = Date.now();
   }, [focused]);
@@ -158,7 +160,9 @@ export default function Decisions() {
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
       <OfflineBar />
+      <ToTop list={cards} />
       <FlatList
+        ref={cards}
         data={rows}
         keyExtractor={(r) => (r.kind === "card" ? r.d.id : "older")}
         initialNumToRender={Platform.OS === "web" ? 1000 : 6}

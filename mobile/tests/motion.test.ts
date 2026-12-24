@@ -4,7 +4,7 @@
 // word steps, and the reply box's frame kept for your message's bubble.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MORPH_MS, SEEN_DELAY_MS, SPRING, SWEEP_MS, WIDEN_MS, WORD_STEP_MS, springAt, springCss, springSettle } from "@shared/nebula/motion";
-import { chipDelay, glideOffsets, offsetNow, followOffsets, pillWidth, springConfig, springEase, wordTimes } from "@/lib/glide";
+import { chipDelay, glideOffsets, offsetNow, followOffsets, springConfig, springEase, wordTimes } from "@/lib/glide";
 import { keepFrom, takeFrom } from "@/lib/morph";
 
 const m = vi.hoisted(() => ({ springs: [] as { from: number; toValue: number; stiffness: number; damping: number }[] }));
@@ -214,10 +214,20 @@ describe("the glide", () => {
     g.play();
     top = 540;
     const own = g.row("b");
-    own.own = true;
+    own.own = MORPH_MS;
     own.node = { getBoundingClientRect: () => ({ top: 600, height: 50 }) };
     g.play();
-    expect(m.springs).toHaveLength(1);
+    // Its message is in its bubble in MORPH_MS: "a" is off that by then too.
+    expect(m.springs).toEqual([]);
+    expect(g.row("a").run).toEqual({ from: 60, at: 1_000, ms: MORPH_MS });
+    expect(g.row("b").run).toBeNull();
+  });
+
+  it("keeps pace with what it makes way for", () => {
+    const run = { from: 100, at: 0, ms: MORPH_MS };
+    expect(offsetNow(run, 0)).toBe(100);
+    expect(offsetNow(run, MORPH_MS / 2)).toBeCloseTo(100 * (1 - springEase()(0.5)), 5);
+    expect(offsetNow(run, MORPH_MS)).toBe(0);
   });
 
   it("measures from the mark at the foot, so a scroll moves nothing", () => {
@@ -285,34 +295,12 @@ describe("the glide", () => {
     expect(glideOffsets(before, after, view, 0, new Map(), 844 * JUMP).size).toBe(0);
     expect(glideOffsets(before, new Map([["a", { top: 440, height: 50 }]]), view, 0, new Map(), 844 * JUMP).get("a")).toBe(60);
   });
-
-  it("stops where it is when the list is dragged", () => {
-    const g = makeGlider(() => false, () => 1_000);
-    let top = 500;
-    const r = g.row("a");
-    r.node = { getBoundingClientRect: () => ({ top, height: 50 }) };
-    g.play();
-    top = 430;
-    g.play();
-    expect(r.run).not.toBeNull();
-    g.cancel();
-    expect(r.run).toBeNull();
-    expect((r.y as unknown as { v: number }).v).toBe(0);
-  });
 });
 
 describe("the pill and the reply", () => {
   it("brings the pill's words one step apart, or all at once under Reduce Motion", () => {
     expect(wordTimes(3, false)).toEqual([0, WORD_STEP_MS, 2 * WORD_STEP_MS]);
     expect(wordTimes(3, true)).toEqual([0, 0, 0]);
-  });
-
-  it("fits the capsule to the words in so far, just the dot before any", () => {
-    const ends = [56, 80, 130];
-    expect(pillWidth(ends, 0, 170, 8, 0)).toBe(0);
-    expect(pillWidth(ends, 1, 170, 8, 0)).toBe(64);
-    expect(pillWidth(ends, 2, 170, 8, 0)).toBe(88);
-    expect(pillWidth(ends, 3, 170, 8, 0)).toBe(178);
   });
 
   it("follows the sweep with the chips, 60 ms apart", () => {

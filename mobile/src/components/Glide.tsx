@@ -5,21 +5,23 @@
 // chat's on each of its renders, and a row's as it first mounts, since the
 // list adds rows in renders of its own), each row that moved is put back
 // where it was and let go on the spring. Scrolling only notes the new places
-// (`rebase`); a drag stops whatever is gliding. Rows off screen don't move.
+// (`rebase`); a drag leaves them to finish. Rows off screen don't move.
 // Places are measured from the foot of what the list holds (`base`, a mark
 // after the newest row), so neither a scroll nor the keyboard, the reply box
 // growing a line or the screen sliding in moves a row, and nothing is
 // measured as you scroll: only rows that moved within the list glide. A move longer than JUMP of the screen just takes its place.
 // A row that's new comes up with the one over it as it fades in, so nothing
 // passes over anything; one that comes in its own way (`own`: your message
-// out of the box, a reply out of the waiting bubble) takes its place at once.
+// out of the box, a reply out of the waiting bubble) takes its place at once,
+// and the rows over it clear it in the time it takes to come (`own`, in ms),
+// on the same curve: on their own slower spring they'd still be over it.
 // Under Reduce Motion rows simply take their place. JS only: React Native's
 // Animated, read with getBoundingClientRect (the new architecture's
 // synchronous layout, and the DOM's on the web).
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Animated, Dimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { MORPH_MS, SPRING } from "@shared/nebula/motion";
-import { followOffsets, glideOffsets, offsetNow, springConfig, type Run } from "@/lib/glide";
+import { followOffsets, glideOffsets, offsetNow, springConfig, springEase, type Run } from "@/lib/glide";
 import { native, useReduceMotion } from "@/lib/motion";
 
 interface Box {
@@ -34,8 +36,8 @@ interface Row {
   node: Box | null;
   /** What stands over it in the row (the time), left out as it takes another's place. */
   above: Box | null;
-  /** It comes in its own way. */
-  own: boolean;
+  /** It comes in its own way, in this long (ms). */
+  own: number | null;
   y: Animated.Value;
   o: Animated.Value;
   run: Run | null;
@@ -52,8 +54,6 @@ export interface Glider {
   soon(): void;
   /** Note where the rows are now without moving them. */
   rebase(): void;
-  /** Stop every glide where it is (a drag on the list). */
-  cancel(): void;
   /** Row `id`, new, takes the place of row `was`, going (your message on
    *  its way, replaced by the thread's own copy): it glides from there. */
   alias(id: string, was: string): void;
@@ -67,6 +67,8 @@ export interface Glider {
 }
 
 const rectOf = (n: Box | null) => (n && typeof n.getBoundingClientRect === "function" ? n.getBoundingClientRect() : null);
+
+const EASE = springEase();
 
 /** One chat's rows and their glides. `still`: Reduce Motion, nothing glides.
  *  `rectMoves`: a row's rect includes its glide (the DOM's does; the native
@@ -117,13 +119,15 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
       const after = new Map<string, { top: number; height: number }>();
       const runs = new Map<string, Run>();
       const come: string[] = [];
+      let ms: number | undefined;
       for (const [id, r] of rows) {
         const is = laid(r, at, foot);
         const was = aliases.get(id);
         const old = r.top === null && was !== undefined ? rows.get(was) : undefined;
         // Its bubble where the row it replaces had it, whatever's over or under either.
         if (old && old.top !== null && is) before.set(id, old.top - (rectOf(r.above)?.height ?? 0));
-        else if (r.top === null && is && !r.own) come.push(id);
+        else if (r.top === null && is && r.own) ms = Math.max(ms ?? 0, r.own);
+        else if (r.top === null && is) come.push(id);
         if (r.top !== null) before.set(id, r.top);
         if (is) after.set(id, is);
         // Still on its way there itself: the new one goes on from where it had got to.
@@ -140,14 +144,18 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
         moves.set(id, from);
         const { o } = rows.get(id)!;
         o.setValue(0);
-        Animated.timing(o, { toValue: 1, duration: MORPH_MS, useNativeDriver: native }).start();
+        // Where a reply comes with it, once it's clear of that.
+        Animated.timing(o, { toValue: 1, duration: MORPH_MS, delay: ms ? ms / 3 : 0, useNativeDriver: native }).start();
       }
       for (const [id, from] of moves) {
         const r = rows.get(id)!;
         r.y.stopAnimation();
         r.y.setValue(from);
-        r.run = { from, at };
-        Animated.spring(r.y, { toValue: 0, ...springConfig(SPRING.omega), useNativeDriver: native }).start(({ finished }) => {
+        r.run = ms ? { from, at, ms } : { from, at };
+        const go = ms
+          ? Animated.timing(r.y, { toValue: 0, duration: ms, easing: EASE, useNativeDriver: native })
+          : Animated.spring(r.y, { toValue: 0, ...springConfig(SPRING.omega), useNativeDriver: native });
+        go.start(({ finished }) => {
           if (finished && r.run?.at === at) r.run = null;
         });
       }
@@ -156,19 +164,9 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
     alias(id, was) {
       aliases.set(id, was);
     },
-    cancel() {
-      for (const r of rows.values()) {
-        if (!r.run) continue;
-        r.y.stopAnimation();
-        r.y.setValue(0);
-        r.o.setValue(1);
-        r.run = null;
-      }
-      rebase();
-    },
     row(id) {
       let r = rows.get(id);
-      if (!r) rows.set(id, (r = { node: null, above: null, own: false, y: new Animated.Value(0), o: new Animated.Value(1), run: null, top: null, height: 0 }));
+      if (!r) rows.set(id, (r = { node: null, above: null, own: null, y: new Animated.Value(0), o: new Animated.Value(1), run: null, top: null, height: 0 }));
       return r;
     },
     frame(node) {
@@ -210,7 +208,7 @@ export function GlideBase() {
 const BASE = { height: 0 };
 
 /** A row of the chat that glides to its new place. */
-export function GlideRow({ id, above, own = false, children, style }: { id: string; /** What stands over it: the time. */ above?: ReactNode; /** It comes in its own way. */ own?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function GlideRow({ id, above, own = null, children, style }: { id: string; /** What stands over it: the time. */ above?: ReactNode; /** It comes in its own way, in this long (ms). */ own?: number | null; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const glider = useContext(Ctx);
   const still = useReduceMotion();
   const r = glider?.row(id);

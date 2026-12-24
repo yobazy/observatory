@@ -43,7 +43,7 @@ export const CodeLine = memo(function CodeLine({
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", paddingRight: 16 },
-  num: { color: C.faint, fontFamily: MONO, fontSize: T.caption, lineHeight: 19, textAlign: "right", marginRight: 10, opacity: 0.7 },
+  num: { color: C.faint, fontFamily: MONO, fontSize: T.caption, lineHeight: 19, textAlign: "right", marginRight: 10 },
   sign: { fontFamily: MONO, fontSize: T.caption, lineHeight: 19, width: 12 },
   code: { fontFamily: MONO, fontSize: T.caption, lineHeight: 19, color: C.text },
 });

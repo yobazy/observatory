@@ -14,7 +14,7 @@ import { arrivalMotion, pillTime, type Arrival } from "@shared/nebula/arrival";
 import { MORPH_MS, SEEN_DELAY_MS, SPRING, SWEEP_MS, WIDEN_MS, WORD_STEP_MS } from "@shared/nebula/motion";
 import { native, useReduceMotion } from "@/lib/motion";
 import { useAwake } from "@/nebula/asleep";
-import { pillWidth, springConfig, wordTimes } from "@/lib/glide";
+import { springConfig, wordTimes } from "@/lib/glide";
 import { hslHex } from "@/lib/bubbles";
 import { C, MONO, T } from "@/theme";
 
@@ -23,6 +23,13 @@ import { C, MONO, T } from "@/theme";
  *  bubble widening and the reply's sweep, and the step between chips. */
 export const ARRIVE = { fade: MORPH_MS, seenDelay: SEEN_DELAY_MS, wordStep: WORD_STEP_MS, widen: WIDEN_MS, sweep: SWEEP_MS, chipStep: 60 } as const;
 const EASE = Easing.bezier(0.2, 0, 0, 1);
+/** The pill's height, the room at its ends, and its words' left (past the dot). */
+const PILL_HEIGHT = 30;
+const PILL_PAD = 14;
+const PILL_LEFT = PILL_PAD + 6;
+const PILL_END = PILL_HEIGHT / 2;
+/** Longer than any pill. */
+const OUTLINE_LONG = 1400;
 /** The room between the pill's dot and its first word. */
 const WORDS_LEFT = 8;
 /** The screen's width the pill's words never take: its own edges, or the
@@ -109,7 +116,7 @@ function Word({ text, delay, rise, onEnd }: { text: string; delay: number; rise:
 
 /** One label's words, built one at a time; once the next label comes it
  *  fades (and rises) out where it stood. */
-function Words({ text, out, rise, still, tail, onSize, onGone }: { text: string; out: boolean; rise: number; still: boolean; tail: ReactNode; onSize(ends: number[], whole: number): void; onGone(): void }) {
+function Words({ text, out, rise, still, tail, onSize, onGone }: { text: string; out: boolean; rise: number; still: boolean; tail: ReactNode; onSize(whole: number): void; onGone(): void }) {
   const words = text.split(" ").filter(Boolean);
   const times = wordTimes(words.length, still);
   const ends = useRef<number[]>([]);
@@ -117,7 +124,7 @@ function Words({ text, out, rise, still, tail, onSize, onGone }: { text: string;
   const report = () => {
     if (ends.current.filter((x) => x !== undefined).length < words.length) return;
     const all = tail ? whole.current : ends.current[words.length - 1];
-    if (all) onSize([...ends.current], all);
+    if (all) onSize(all);
   };
   const o = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -159,36 +166,39 @@ function Words({ text, out, rise, still, tail, onSize, onGone }: { text: string;
 }
 
 /** The pill's words, which change in place: the old ones fade out where the
- *  new ones build in, the capsule's width springing to fit each word as it
- *  comes (`tail`, the time, is in once they all are). */
+ *  new ones build in, the capsule springing to fit them all (`tail`, the
+ *  time, is in once they are). Only the capsule's outline
+ *  moves: its left end stays, and the rest of it, drawn once at a fixed
+ *  length, slides out from behind that end, so nothing is laid out as it goes. */
 function PillWords({ text, tail, room, bare }: { text: string; tail: ReactNode; room: number; /** No capsule round it: nothing to fit, so its room is simply there. */ bare?: boolean }) {
   const still = useReduceMotion();
   const { wordRise } = arrivalMoves(still);
-  const [groups, setGroups] = useState([{ text, k: 0, out: false, at: Date.now() }]);
+  const [groups, setGroups] = useState([{ text, k: 0, out: false }]);
   const last = groups[groups.length - 1];
   const lastK = useRef(last.k);
   lastK.current = last.k;
   // A new label: the one showing leaves (any older one still leaving goes at once).
-  if (last.text !== text) setGroups([{ ...last, out: true }, { text, k: last.k + 1, out: false, at: Date.now() }]);
+  if (last.text !== text) setGroups([{ ...last, out: true }, { text, k: last.k + 1, out: false }]);
   const width = useRef(new Animated.Value(0)).current;
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
-  const fit = (k: number, at: number, ends: number[], whole: number) => {
+  const fitted = useRef(false);
+  // The room its words take, all of them in.
+  const [wide, setWide] = useState(0);
+  const fit = (k: number, whole: number) => {
     if (k !== lastK.current) return;
-    timers.current.forEach(clearTimeout);
     const most = Dimensions.get("window").width - room;
-    const to = (shown: number) => Math.min(most, pillWidth(ends, shown, whole, WORDS_LEFT, 0));
-    if (still || bare) return width.setValue(to(ends.length));
-    const spring = (shown: number) => Animated.spring(width, { toValue: to(shown), ...springConfig(SPRING.omega), useNativeDriver: false }).start();
-    const since = Date.now() - at;
-    wordTimes(ends.length, still).forEach((t, i) => {
-      const wait = t - since;
-      if (wait <= 0) spring(i + 1);
-      else timers.current.push(setTimeout(() => spring(i + 1), wait));
-    });
+    const to = Math.min(most, WORDS_LEFT + whole);
+    setWide(to);
+    // The first is there whole as the pill fades in; after that it springs.
+    const first = !fitted.current;
+    fitted.current = true;
+    if (still || bare || first) return width.setValue(to);
+    // Ahead of its words, so none of them is ever outside it.
+    Animated.spring(width, { toValue: to, ...springConfig(SPRING.omega), useNativeDriver: native }).start();
   };
   return (
-    <Animated.View style={[styles.clip, { width }]}>
+    <View style={styles.fit}>
+      {bare ? null : <Outline width={width} />}
+      <View style={[styles.clip, { width: wide }]}>
       {groups.map((g) => (
         <Words
           key={g.k}
@@ -197,11 +207,28 @@ function PillWords({ text, tail, room, bare }: { text: string; tail: ReactNode; 
           rise={wordRise}
           still={still}
           tail={g.out ? null : tail}
-          onSize={(ends, whole) => fit(g.k, g.at, ends, whole)}
+          onSize={(whole) => fit(g.k, whole)}
           onGone={() => setGroups((was) => was.filter((x) => x.k !== g.k))}
         />
       ))}
-    </Animated.View>
+      </View>
+    </View>
+  );
+}
+
+/** The capsule round the dot and the words, `width` of them: its left end in
+ *  its place, and the rest of a long one slid along to end where they do. */
+function Outline({ width }: { width: Animated.Value }) {
+  const from = PILL_LEFT + PILL_PAD - PILL_END - OUTLINE_LONG;
+  return (
+    <View style={styles.outline} pointerEvents="none">
+      <View style={styles.outlineEnd}>
+        <View style={styles.outlineBox} />
+      </View>
+      <View style={styles.outlineRest}>
+        <Animated.View style={[styles.outlineBox, { transform: [{ translateX: width.interpolate({ inputRange: [0, 1], outputRange: [from, from + 1] }) }] }]} />
+      </View>
+    </View>
   );
 }
 
@@ -300,12 +327,17 @@ const styles = StyleSheet.create({
   // Where it stood, to the right of the dots it was beside.
   leavingBeside: { left: 70 },
   row: { alignSelf: "flex-start", maxWidth: "100%", gap: 6 },
-  pill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", height: 30, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: C.line, maxWidth: "100%" },
-  besidePill: { height: 44, paddingHorizontal: 0, borderWidth: 0 },
+  pill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", height: PILL_HEIGHT, paddingHorizontal: PILL_PAD, maxWidth: "100%" },
+  besidePill: { height: 44, paddingHorizontal: 0 },
   besidePrinted: { paddingLeft: WORDS_LEFT, marginTop: -10 },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  // The words lay out at their own width inside a clip the capsule's width springs to.
-  clip: { alignSelf: "stretch", overflow: "hidden" },
+  outline: { ...StyleSheet.absoluteFill, left: -PILL_LEFT },
+  outlineEnd: { position: "absolute", left: 0, top: 0, bottom: 0, width: PILL_END, overflow: "hidden" },
+  outlineRest: { position: "absolute", left: PILL_END, top: 0, bottom: 0, width: OUTLINE_LONG, overflow: "hidden" },
+  outlineBox: { width: OUTLINE_LONG, height: PILL_HEIGHT, borderRadius: PILL_END, borderWidth: 1, borderColor: C.line },
+  fit: { alignSelf: "stretch" },
+  // The words lay out at their own width, cut off where there's no room.
+  clip: { flex: 1, overflow: "hidden" },
   words: { position: "absolute", left: WORDS_LEFT, top: 0, bottom: 0, width: 1000, flexDirection: "row", alignItems: "center", gap: 4 },
   word: { color: C.muted, fontSize: T.note, flexShrink: 0 },
   time: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"], marginLeft: 2 },

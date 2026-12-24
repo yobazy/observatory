@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, Text } from "react-native";
 import { namesOf, useAway } from "@/nebula/useAway";
 import { refreshHost, retryNow } from "@/nebula/client";
 import { sameProps } from "@/lib/same";
-import { C, T } from "@/theme";
+import { C, T, TAP } from "@/theme";
 import { mix } from "@/lib/colors";
 import { haptic } from "@/lib/haptics";
 
@@ -27,7 +27,7 @@ export const OfflineBar = memo(function OfflineBar({ hosts: only }: { hosts?: st
         for (const h of away) retryNow(h.id);
         for (const h of noDaemon) void refreshHost(h.id).catch(() => {});
       }}
-      style={styles.bar}
+      style={({ pressed }) => [styles.bar, pressed && styles.held]}
     >
       <Text style={styles.text} numberOfLines={1}>
         {text}
@@ -37,6 +37,7 @@ export const OfflineBar = memo(function OfflineBar({ hosts: only }: { hosts?: st
 }, sameProps);
 
 const styles = StyleSheet.create({
-  bar: { backgroundColor: mix(C.error, C.panel, 0.2), paddingVertical: 7, paddingHorizontal: 14, alignItems: "center" },
+  bar: { backgroundColor: mix(C.error, C.panel, 0.2), minHeight: TAP, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
+  held: { backgroundColor: mix(C.error, C.panel, 0.32) },
   text: { color: C.waiting, fontSize: T.note, fontWeight: "600" },
 });

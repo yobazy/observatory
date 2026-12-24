@@ -13,9 +13,12 @@ export function RowCard({ first, last, inset = 38, children }: { first: boolean;
   );
 }
 
+const EDGE = StyleSheet.hairlineWidth;
+
 const styles = StyleSheet.create({
-  card: { marginHorizontal: 16, backgroundColor: C.panel, overflow: "hidden" },
-  top: { borderTopLeftRadius: R.card, borderTopRightRadius: R.card },
-  bottom: { borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card },
+  // Edged, as a panel is a shade off the night behind it.
+  card: { marginHorizontal: 16, backgroundColor: C.panel, overflow: "hidden", borderColor: C.line, borderLeftWidth: EDGE, borderRightWidth: EDGE },
+  top: { borderTopWidth: EDGE, borderTopLeftRadius: R.card, borderTopRightRadius: R.card },
+  bottom: { borderBottomWidth: EDGE, borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: C.line },
 });

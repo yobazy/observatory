@@ -30,6 +30,7 @@ import { IconLine, IconRow } from "./SettingRows";
 import { TINT } from "./icons";
 import { C, R, T } from "@/theme";
 import { alpha } from "@/lib/colors";
+import { Toggle } from "./Toggle";
 
 const COLOR: Record<ContextLevel, string> = { ok: C.muted, warn: C.amber, high: C.error };
 
@@ -114,23 +115,6 @@ export function AutoContinueCard({ hostId, agentId }: { hostId: string; agentId:
   );
 }
 
-function Toggle({ on, label, onChange }: { on: boolean; label: string; onChange(v: boolean): void }) {
-  return (
-    <Pressable
-      onPress={() => {
-        haptic.tap();
-        onChange(!on);
-      }}
-      accessibilityRole="switch"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel={label}
-      style={[styles.switch, on && styles.switchOn]}
-    >
-      <View style={[styles.knob, on && styles.knobOn]} />
-    </Pressable>
-  );
-}
-
 /** Settings › Sessions: each reached machine's two switches. */
 export function SessionsSetting() {
   const hosts = useApp((s) => s.hosts);
@@ -200,8 +184,4 @@ const styles = StyleSheet.create({
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
   machine: { color: C.faint, fontSize: T.tiny, fontWeight: "600", paddingHorizontal: 16, paddingTop: 10 },
   empty: { color: C.faint, fontSize: T.small, padding: 16 },
-  switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: C.raised, padding: 3, justifyContent: "center" },
-  switchOn: { backgroundColor: C.done },
-  knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.text },
-  knobOn: { alignSelf: "flex-end" },
 });

@@ -12,7 +12,8 @@ import { kindOf } from "@/nebula/previewFiles";
 import { errText } from "@/nebula/client";
 import { listDir, quickOpen } from "@/nebula/changes";
 import { Empty } from "@/components/Empty";
-import { Skeleton } from "@/components/Motion";
+import { OfflineBar } from "@/components/OfflineBar";
+import { Reaching } from "@/components/Reaching";
 import { ReadNotice } from "@/components/ReadNotice";
 import { haptic } from "@/lib/haptics";
 import { C, MONO, R, T, TAP } from "@/theme";
@@ -34,7 +35,7 @@ export default function FilesScreen() {
 
   useEffect(() => {
     if (!root || !up) return;
-    listDir(hostId, root, dir).then(setEntries, (e) => setError(errText(e)));
+    listDir(hostId, root, dir).then((e) => (setEntries(e), setError("")), (e) => setError(errText(e)));
   }, [hostId, root, dir, up]);
 
   useEffect(() => {
@@ -52,6 +53,13 @@ export default function FilesScreen() {
     [entries],
   );
 
+  if (!wt && !world.loaded)
+    return (
+      <View style={{ flex: 1 }}>
+        <Stack.Screen options={{ title: "Files" }} />
+        <Reaching hosts={[hostId]} rows={6} label="Connecting" />
+      </View>
+    );
   if (!wt || !root) return <Empty title="No checkout" body="This thread's checkout isn't on this machine any more." />;
   const openFile = (rel: string) => {
     haptic.tap();
@@ -63,6 +71,7 @@ export default function FilesScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ title: dir ? dir.split("/").pop()! : wt.branch }} />
+      <OfflineBar hosts={[hostId]} />
       <View style={styles.searchWrap}>
         <TextInput
           value={query}
@@ -109,7 +118,7 @@ export default function FilesScreen() {
           data={rows}
           keyExtractor={(e) => e.path}
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 20 }}
-          ListEmptyComponent={entries ? <Text style={styles.none}>An empty folder.</Text> : error ? undefined : <Skeleton rows={6} label="Reading the folder" />}
+          ListEmptyComponent={entries ? <Text style={styles.none}>An empty folder.</Text> : error ? undefined : <Reaching hosts={[hostId]} rows={6} label="Reading the folder" />}
           renderItem={({ item: e, index }) => (
             <Pressable
               onPress={() => (e.dir ? router.push(filesHref(hostId, id, e.path)) : openFile(e.path))}

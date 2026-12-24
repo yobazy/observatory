@@ -2,7 +2,8 @@
 // one row of where its work stands, its todo list done of all, the files
 // its branch has changed, its PR and checks. Its context meter (S85) is in
 // the header, so it's not said again here.
-// Unfolded, the todo list itself, the changes (they open), the PR (it
+// Where the thread is part of a piece of work with a stage (S161), that
+// leads the row and stands for the PR's word. Unfolded, the todo list itself, the changes (they open), the PR (it
 // opens on GitHub) with its failed checks named, and the context in
 // tokens. Shown only when there's something to show. The PR is the thread
 // screen's (it asks gh once per status change); the changes are read here
@@ -13,6 +14,7 @@ import { router } from "expo-router";
 import type { Agent, Worktree } from "@shared/nebula/types";
 import type { Entry } from "@shared/nebula/transcript";
 import { latestTodos, todosDone, type Todo } from "@shared/nebula/readerTodos";
+import { STAGE_LABEL, type StageNow } from "@shared/nebula/workStage";
 import type { PullRequest } from "@shared/nebula/prFold";
 import { prWord } from "@shared/nebula/stages";
 import { contextDetail, contextLabel } from "@shared/nebula/sessionHealth";
@@ -37,7 +39,7 @@ function TodoMark({ status }: { status: Todo["status"] }) {
   return <View style={styles.todoMark}>{status === "completed" ? <Glyph id="check" size={12} color={C.done} /> : status === "in_progress" ? <StatusDot status="running" size={8} /> : <View style={styles.todoRing} />}</View>;
 }
 
-export const Progress = memo(function Progress({ hostId, agent, worktree, entries, pr, up }: { hostId: string; agent: Agent; worktree: Worktree | undefined; entries: Entry[] | undefined; pr: PullRequest | null; up: boolean }) {
+export const Progress = memo(function Progress({ hostId, agent, worktree, entries, pr, up, stage }: { hostId: string; agent: Agent; worktree: Worktree | undefined; entries: Entry[] | undefined; pr: PullRequest | null; up: boolean; /** Where the piece of work it's of stands: that leads, in place of the PR's own word. */ stage?: StageNow | null }) {
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState<Files | null>(null);
   const context = useThreadHealth(hostId, agent.id)?.context ?? null;
@@ -59,7 +61,8 @@ export const Progress = memo(function Progress({ hostId, agent, worktree, entrie
   const done = todos ? todosDone(todos) : null;
   const filesWord = files && files.count ? `${files.count}${files.more ? "+" : ""} ${files.count === 1 ? "file" : "files"}` : null;
   const prLine = pr ? `#${pr.number} ${prWord(pr)}` : null;
-  const parts = [done, filesWord, prLine].filter(Boolean) as string[];
+  const stageWords = stage?.words ?? null;
+  const parts = [stage ? `${STAGE_LABEL[stage.stage]}${stageWords ? ` ${stageWords}` : ""}` : null, done, filesWord, stage ? null : prLine].filter(Boolean) as string[];
   if (!parts.length) return null;
 
   const toggle = () => {
@@ -70,13 +73,15 @@ export const Progress = memo(function Progress({ hostId, agent, worktree, entrie
   return (
     <View style={styles.strip}>
       <Pressable onPress={toggle} style={({ pressed }) => [styles.head, pressed && { backgroundColor: C.press }]} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`Progress: ${parts.join(", ")}. ${open ? "Fold" : "Unfold"}`}>
-        <Text style={styles.label}>Progress</Text>
+        <Text style={[styles.label, stage && { color: C.text }]}>{stage ? STAGE_LABEL[stage.stage] : "Progress"}</Text>
         <Text style={styles.summary} numberOfLines={1}>
+          {stageWords ? <Text>{stageWords}</Text> : null}
+          {stageWords && (done || filesWord) ? <Text style={styles.dot}> · </Text> : null}
           {done ? <Text style={{ color: todos!.every((t) => t.status === "completed") ? C.done : C.running }}>{done} done</Text> : null}
-          {done && (filesWord || prLine) ? <Text style={styles.dot}> · </Text> : null}
+          {done && (filesWord || (prLine && !stage)) ? <Text style={styles.dot}> · </Text> : null}
           {filesWord ? <Text>{filesWord}</Text> : null}
-          {filesWord && prLine ? <Text style={styles.dot}> · </Text> : null}
-          {pr && prLine ? <Text style={{ color: prColor(pr) }}>{prLine}</Text> : null}
+          {filesWord && prLine && !stage ? <Text style={styles.dot}> · </Text> : null}
+          {pr && prLine && !stage ? <Text style={{ color: prColor(pr) }}>{prLine}</Text> : null}
         </Text>
         <Chevron open={open} color={C.accent} />
       </Pressable>

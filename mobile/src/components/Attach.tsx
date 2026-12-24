@@ -217,7 +217,7 @@ const styles = StyleSheet.create({
   face: { width: THUMB, height: THUMB, borderRadius: 12, backgroundColor: C.panel, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   video: { alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 4 },
   play: { color: C.text, fontSize: T.chevron },
-  tileName: { color: C.faint, fontSize: 9, maxWidth: THUMB - 8 },
+  tileName: { color: C.faint, fontSize: T.tiny, maxWidth: THUMB - 8 },
   veil: { ...StyleSheet.absoluteFill, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" },
   veilFailed: { backgroundColor: "rgba(160,20,30,0.55)" },
   veilText: { color: "#fff", fontSize: T.note, fontWeight: "700", fontVariant: ["tabular-nums"], textAlign: "center" },

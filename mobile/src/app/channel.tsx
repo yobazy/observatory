@@ -32,6 +32,7 @@ import { useMinute } from "@/lib/useMinute";
 import { haptic } from "@/lib/haptics";
 import { Button } from "@/components/Button";
 import { C, LH, R, SECTION, T, TAP } from "@/theme";
+import { Reaching } from "@/components/Reaching";
 
 type View3 = "chat" | "tasks" | "notes";
 const VIEWS: { id: View3; label: string }[] = [
@@ -56,7 +57,9 @@ export default function Channel() {
   const agent = useApp((s) => (at < 0 ? undefined : s.live[entry[at]?.hostId]?.world.agents[entry[at]?.lead.agentId]));
   const lead = agent && entry[at] ? { ...entry[at], agent } : null;
 
-  if (!group) return <Empty title="Not found" body="That project isn't on a paired machine any more." />;
+  // Some machine still to answer may have it.
+  const loaded = useApp((s) => s.hosts.every((h) => s.live[h.id]?.world.loaded));
+  if (!group) return loaded ? <Empty title="Not found" body="That project isn't on a paired machine any more." /> : <Reaching rows={5} label="Connecting" />;
   const places = group.locations.map((l) => ({ hostId: l.hostId, path: l.path }));
 
   return (
@@ -72,7 +75,7 @@ export default function Channel() {
             </View>
           ),
           headerRight: () => (
-            <Pressable onPress={() => router.push(projectSettingsHref(group))} hitSlop={10} accessibilityRole="button" accessibilityLabel={`${group.name}: settings`}>
+            <Pressable onPress={() => router.push(projectSettingsHref(group))} hitSlop={{ left: 10, right: 10 }} style={({ pressed }) => [styles.settingsAt, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`${group.name}: settings`}>
               <Text style={styles.settings}>Settings</Text>
             </Pressable>
           ),
@@ -280,6 +283,7 @@ function Notes({ group, bottom }: { group: { key: string; name: string; location
 const styles = StyleSheet.create({
   title: { flexDirection: "row", alignItems: "center", gap: 8, maxWidth: 240 },
   name: { color: C.text, fontSize: T.body, fontWeight: "700", flexShrink: 1 },
+  settingsAt: { minHeight: TAP, justifyContent: "center" },
   settings: { color: C.accent, fontSize: T.body, paddingHorizontal: 8 },
   seg: { paddingHorizontal: 16, paddingVertical: 8 },
   write: { alignSelf: "flex-start", minHeight: TAP, justifyContent: "center", backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 18 },

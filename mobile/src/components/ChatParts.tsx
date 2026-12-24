@@ -140,7 +140,7 @@ export function TaskCard({ hostId, task }: { hostId: string; task: ChatTask }) {
         ))}
       </View>
       {task.agentId ? (
-        <Pressable onPress={() => router.push(threadHref(hostId, task.agentId!))} accessibilityRole="button" hitSlop={8} style={styles.open}>
+        <Pressable onPress={() => router.push(threadHref(hostId, task.agentId!))} accessibilityRole="button" style={({ pressed }) => [styles.open, pressed && { opacity: 0.6 }]}>
           <Text style={styles.openText}>Open its thread</Text>
         </Pressable>
       ) : null}
@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
   stepCol: { flex: 1, gap: 3 },
   stepBar: { height: 4, borderRadius: 2, backgroundColor: C.raised },
   stepLabel: { color: C.faint, fontSize: T.tiny },
-  open: { alignSelf: "flex-start" },
+  open: { alignSelf: "flex-start", minHeight: TAP, justifyContent: "center", marginBottom: -10 },
   openText: { color: C.accent, fontSize: T.small },
   ask: { marginLeft: FACE + 8, gap: 6, padding: 12, borderRadius: R.row, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel },
   askQ: { color: C.text, fontSize: T.body, fontWeight: "600" },

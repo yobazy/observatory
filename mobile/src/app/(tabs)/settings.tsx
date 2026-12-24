@@ -15,7 +15,7 @@
 // Settings draws them, each with a small coloured tile (icons/), what
 // they're set to on the right, and no sentence under each: a machine's
 // address is in its sheet, what a switch does behind its (i).
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TabHeader } from "@/components/TabHeader";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
@@ -34,6 +34,7 @@ import { UsageRow } from "@/components/UsageLine";
 import { SessionsSetting } from "@/components/Health";
 import { AssistantSetting } from "@/components/AssistantSetting";
 import { ThemeSetting } from "@/components/ThemeSetting";
+import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { IconLine, IconRow, Toggle } from "@/components/SettingRows";
 import { TINT } from "@/components/icons";
@@ -62,6 +63,7 @@ export default function Hosts() {
   const shell = useApp((s) => (menu && s.live[menu.id] ? machineShellProject(s.live[menu.id].world) : null));
   const insets = useSafeAreaInsets();
   useRefusals();
+  const page = useRef<ComponentRef<typeof ScrollView>>(null);
 
   /** Terminal, said where it opens. */
   const terminal = (h: Host): SheetAction => {
@@ -76,7 +78,8 @@ export default function Hosts() {
   };
 
   return (
-    <ScrollView style={{ paddingTop: insets.top }} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + 90 }]}>
+    <ScrollView ref={page} style={{ paddingTop: insets.top }} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + 90 }]}>
+      <ToTop list={page} />
       <View style={styles.head}>
         <TabHeader title="Settings" />
       </View>

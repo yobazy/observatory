@@ -37,7 +37,7 @@ test("a stored theme and appearance come back at launch", async () => {
   expect(t.SHADE).toBe("light");
   expect(t.isLight).toBe(true);
   const p = paletteOf("moss", "light");
-  expect(t.C).toMatchObject({ night: p.night, panel: p.panel, text: p.text, bubble: p.bubble });
+  expect(t.C).toMatchObject({ night: p.night, panel: p.panel, text: p.text, bubble: p.raised });
   expect(t.C.accent).not.toBe(p.accent);
   expect(t.C.waiting).toBe("#a5442a");
   expect(t.C.accentInk).toBe("#ffffff");

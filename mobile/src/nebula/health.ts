@@ -72,6 +72,15 @@ export function useLimited(): ReadonlySet<string> {
   return useMemo(() => new Set(keys ? keys.split("\n") : []), [keys]);
 }
 
+/** One thread is stopped at a usage limit, as useLimited has it. */
+export function useAtLimit(hostId: string | undefined, agentId: string): boolean {
+  const pick = () => {
+    const c = hostId ? byHost[hostId]?.threads[agentId]?.continue : null;
+    return !!c && c.state !== "sent";
+  };
+  return useSyncExternalStore(listen, pick, pick);
+}
+
 /** Each machine's switches, by host id (null until it says). */
 export function useHealthSettings(): Record<string, HealthSettings | null> {
   const all = useAll();

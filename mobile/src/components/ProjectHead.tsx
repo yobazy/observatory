@@ -43,7 +43,7 @@ export const ProjectHead = memo(function ProjectHead({
           onFold(group, !folded);
         }}
         disabled={fixed}
-        style={styles.fold}
+        style={({ pressed }) => [styles.fold, pressed && { opacity: 0.5 }]}
         accessibilityRole="button"
         accessibilityState={{ expanded: !folded }}
         accessibilityLabel={`${folded ? "Expand" : "Collapse"} ${name}`}
@@ -88,8 +88,8 @@ export const ProjectHead = memo(function ProjectHead({
 const pill = { fontSize: T.caption, fontWeight: "700", borderRadius: 9, overflow: "hidden", minWidth: 18, textAlign: "center", paddingHorizontal: 5, fontVariant: ["tabular-nums"] } as const;
 const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", paddingLeft: 8, paddingRight: 16, paddingTop: 14, paddingBottom: 4 },
-  fold: { width: 36, height: TAP, alignItems: "center", justifyContent: "center" },
-  main: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minHeight: TAP },
+  fold: { width: TAP, marginLeft: -4, height: TAP, alignItems: "center", justifyContent: "center" },
+  main: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minHeight: TAP, marginLeft: -4 },
   words: { flex: 1, gap: 1 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: { color: C.text, fontSize: T.title, lineHeight: LH.title, fontWeight: "700", flexShrink: 1 },

@@ -10,6 +10,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
+import { MORPH_MS, SWEEP_MS } from "@shared/nebula/motion";
 import { doingLine, liveStep, type Entry, type Transcript } from "@shared/nebula/transcript";
 import type { Agent } from "@shared/nebula/types";
 import type { Deliver, OutItem } from "@/nebula/outbox";
@@ -104,7 +105,7 @@ export const ThreadChat = memo(function ThreadChat({
   const renderItem = useCallback(
     ({ item }: { item: Row }) =>
       "out" in item ? (
-        <GlideRow id={item.out.id} own>
+        <GlideRow id={item.out.id} own={MORPH_MS}>
           <OutBubble item={item.out} tint={tint} />
         </GlideRow>
       ) : (
@@ -133,7 +134,6 @@ export const ThreadChat = memo(function ThreadChat({
     <View style={styles.frame} ref={(n: unknown) => glider.frame(n as Parameters<typeof glider.frame>[0])}>
     <FlatList
       inverted
-      onScrollBeginDrag={glider.cancel}
       data={rows}
       keyExtractor={rowKey}
       // A screenful at once, then a few at a time either side, so a long
@@ -218,7 +218,7 @@ interface ChatRowProps {
  *  entry coming, draws it again only where that changes what it shows. */
 const ChatRow = memo(function ChatRow({ hostId, agent, e, last, tint, time, seen, live, answered, sentWord, files, deliver, fresh, dotsSize }: ChatRowProps) {
   return (
-    <GlideRow id={String(e.n)} own={e.kind === "claude" && fresh} above={time ? <View style={styles.time}><TimeDivider label={time} /></View> : null}>
+    <GlideRow id={String(e.n)} own={e.kind === "claude" && fresh ? SWEEP_MS : null} above={time ? <View style={styles.time}><TimeDivider label={time} /></View> : null}>
       {
         // S80: a reply written as a card reads as one. S106: a reply just in
         // lands, its chips following; S111: growing out of the waiting bubble.

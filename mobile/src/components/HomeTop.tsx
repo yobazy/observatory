@@ -33,7 +33,7 @@ export const HomeTop = memo(function HomeTop() {
       <UpdateCard />
       <UsageLine />
       {revoked.map((h) => (
-        <Pressable key={h.id} onPress={() => router.push("/pair")} style={styles.revoked} accessibilityRole="button">
+        <Pressable key={h.id} onPress={() => router.push("/pair")} style={({ pressed }) => [styles.revoked, pressed && { opacity: 0.7 }]} accessibilityRole="button">
           <Text style={styles.revokedText} numberOfLines={2}>
             {h.name} removed this phone. <Text style={{ color: C.accent }}>Pair again</Text>
           </Text>

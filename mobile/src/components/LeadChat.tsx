@@ -11,7 +11,7 @@
 // row in place of the top bar's), with the tasks its replies name under
 // them and a compact row when one finishes or needs you. Under a reply, a
 // chip for each other thread it names, which opens it.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,7 +23,7 @@ import { useNamed } from "@/nebula/useNamed";
 import { liveOf, useApp } from "@/nebula/store";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
-import { useTranscript } from "@/nebula/useTranscript";
+import { useTranscriptRead } from "@/nebula/useTranscript";
 import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { leadFeed } from "@/nebula/leadFeed";
 import { markSeen, seenKey } from "@/nebula/leadSeen";
@@ -44,7 +44,9 @@ import { LeadRow } from "./LeadRow";
 import type { ReplyInput } from "./ReplyField";
 import { leadRows, type LeadRow as Row } from "@/nebula/leadRows";
 import { Skeleton } from "./Motion";
+import { ToTop } from "@/lib/toTop";
 import { OfflineBar } from "./OfflineBar";
+import { ReadNotice } from "./ReadNotice";
 import { Sheet } from "./Sheet";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { C, LH, R, T, TAP } from "@/theme";
@@ -83,7 +85,7 @@ export function LeadChat({
   const up = useApp((s) => liveOf(s, hostId).socket === "up");
   const insets = useSafeAreaInsets();
   const headerOffset = useHeaderOffset();
-  const t = useTranscript(hostId, agent);
+  const { transcript: t, error: unread, again } = useTranscriptRead(hostId, agent);
   const entries = t?.entries;
   const here = useAnsweredHere(hostId);
   const hostName = useApp((s) => s.hosts.find((h) => h.id === hostId)?.machine ?? s.hosts.find((h) => h.id === hostId)?.name);
@@ -127,7 +129,8 @@ export function LeadChat({
   // so it goes on if you leave the chat).
   const mine = useShownOutbox(hostId, agent.id);
   const lastN = entries?.length ? entries[entries.length - 1].n : -1;
-  useEffect(() => noteTranscript(hostId, agent.id, t === null ? null : entries), [hostId, agent.id, t, entries, mine]);
+  // Before it's drawn: the log's copy and the one on its way are never both there.
+  useLayoutEffect(() => noteTranscript(hostId, agent.id, t === null ? null : entries), [hostId, agent.id, t, entries, mine]);
   const { queued, sent, failed } = useMemo(
     () => ({
       queued: mine.filter((o) => o.state === "held"),
@@ -166,6 +169,7 @@ export function LeadChat({
 
   const [answering, setAnswering] = useState<string | null>(null);
   const input = useRef<ReplyInput>(null);
+  const rowsAt = useRef<FlatList<Row>>(null);
   const media = useMemo(() => ({ hostId, thread: agent.id, Media: SentMedia }), [hostId, agent.id]);
 
   // The project's tint on your bubbles; the assistant's and the top lead's
@@ -212,6 +216,7 @@ export function LeadChat({
   const list = useMemo(
     () => (
       <FlatList
+        ref={rowsAt}
         inverted
         data={rows}
         keyExtractor={rowKey}
@@ -226,7 +231,9 @@ export function LeadChat({
         // Any drag on the conversation puts the keyboard away.
         keyboardDismissMode="on-drag"
         ListEmptyComponent={
-          !read ? (
+          !read && unread ? (
+            <View><ReadNotice subject="the conversation" error={unread} hint={null} onAgain={again} /></View>
+          ) : !read ? (
             <View><Skeleton rows={4} kind="bubbles" label={`Reading ${assistant ? "the assistant's" : "the lead's"} thread`} /></View>
           ) : (
             <View style={styles.empty}>
@@ -238,7 +245,7 @@ export function LeadChat({
         }
       />
     ),
-    [rows, renderItem, read, empty, assistant, lead],
+    [rows, renderItem, read, unread, again, empty, assistant, lead],
   );
 
   const tint = tintOf(lead);
@@ -266,6 +273,7 @@ export function LeadChat({
       )}
       <OfflineBar />
       {above ? <View style={styles.above}>{above}</View> : null}
+      <ToTop list={rowsAt} />
       {list}
       {ask ? (
         <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={fresh} bottom={foot} />

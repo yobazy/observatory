@@ -76,3 +76,53 @@ Typecheck and 389 tests passed. Expo exported the iOS bundle.
 [After dark](ui-rounds/3-dark.webp) · [Light](ui-rounds/3-light.webp) · [Frames](ui-rounds/3-sheet.webp) · [Reduced](ui-rounds/3-still.webp)
 
 Stopped after three rounds at 7 for native polish and micro-interactions. A release build on an iPhone against a scripted mock conversation is needed to judge live feedback, frame pacing and gestures. The first-visit gap is visible in the web export. Lazy loading and data flow remain unchanged.
+
+# Stutter first (December 2026)
+
+Mock machines only: two scripted ones with threads that talk back, so sends, replies and a busy machine can be seen. Pictures and frame strips come from the web export at 390 × 844. Dropped frames come from the iOS simulator with a production bundle, counted on the JS thread (a gap over one 60 Hz frame), main and this branch in turn. A simulator on a shared Mac isn't an iPhone: compare the columns, don't read them as device numbers. Haptics, VoiceOver and swipes weren't tried by hand. Scores are an independent read-only reviewer's.
+
+[Before, dark](ui-rounds/smooth-0-dark.webp)
+
+## Round 1
+
+A machine's every event redrew every list and open tab, on every machine. Data that didn't change now keeps its identity, rows are memoised, and a tab out of sight sleeps. Send, reply and glide motion moved to the native driver.
+
+|Area|Score|
+|---|---|
+|Smoothness|8|
+|Visual hierarchy|7.5|
+|Typography|8|
+|Colour and contrast|7.5|
+|Consistency|7|
+|Touch and gestures|7|
+|States|6.5|
+|Transitions|6.5|
+|Micro-interactions|8|
+|Native polish|7|
+
+[Dark](ui-rounds/smooth-1-dark.webp) · [Light](ui-rounds/smooth-1-light.webp)
+
+Declined: a partly answered decision still clears its card (behaviour), and six tabs stay (decided in #561).
+
+## Round 2
+
+A sent message no longer crosses the rows above it, and a reply grows out of its bubble. Sheets fit the screen and scroll. A thread's mark says why it waits, the same one everywhere. A conversation that can't be read says so, with a way on. Switches slide, small targets are 44 pt, a tap on the tab you're on goes to the top.
+
+Dropped frames and the worst frame, two runs each:
+
+|Flow|Main|Now|
+|---|---|---|
+|Projects, another machine busy|91, 93 (292 ms)|26, 25 (53 ms)|
+|Projects, its own threads busy|88, 96 (203 ms)|37, 34 (48 ms)|
+|Thread open, another machine busy|252, 256 (4,289 ms)|0, 10 (31 ms)|
+|Scrolling a thread|19, 15 (111 ms)|1, 1 (29 ms)|
+|Sending, and its reply|84, 85 (560 ms)|37, 36 (240 ms)|
+|Opening a running thread|43, 43 (337 ms)|21, 21 (234 ms)|
+|To Tasks|31, 32 (260 ms)|14, 16 (148 ms)|
+|To Decisions|15, 15 (152 ms)|15, 12 (140 ms)|
+|To Settings|12, 10 (202 ms)|9, 10 (141 ms)|
+|Going back|7, 7 (128 ms)|8, 8 (142 ms)|
+
+Not better: Decisions, Settings and going back. The first seconds after launch varied too much to call.
+
+[Dark](ui-rounds/smooth-2-dark.webp) · [Light](ui-rounds/smooth-2-light.webp) · [Sending, frame by frame](ui-rounds/smooth-2-send.webp)

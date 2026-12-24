@@ -13,25 +13,24 @@
 import { notePr, useThreadWork } from "@/nebula/items";
 import { Reaching } from "@/components/Reaching";
 import { WorkBar } from "@/components/WorkBar";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp, useHost, useLive } from "@/nebula/store";
 import { conn } from "@/nebula/client";
 import { terminalHref, useHostId } from "@/nebula/routes";
-import { useTranscript } from "@/nebula/useTranscript";
+import { useTranscriptRead } from "@/nebula/useTranscript";
 import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { threadActions } from "@/nebula/threadActions";
 import { AskPanel } from "@/components/AskPanel";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { Composer } from "@/components/Composer";
-import { StatusDot } from "@/components/StatusDot";
+import { MarkOf } from "@/components/ThreadMark";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Sheet } from "@/components/Sheet";
 import { Empty } from "@/components/Empty";
 import { MoreButton } from "@/components/MoreButton";
-import type { AgentStatus } from "@shared/nebula/types";
 import { clearShownThread, setShownThread } from "@/push/push";
 import { quickList, runQuick } from "@/nebula/quick";
 import { LeadChat } from "@/components/LeadChat";
@@ -68,6 +67,8 @@ import { ThreadChat } from "@/components/ThreadChat";
 import { DropZone } from "@/components/DropZone";
 import { MediaHost, SentMedia } from "@/components/Attach";
 import { OutBubble } from "@/components/Outgoing";
+import { Button } from "@/components/Button";
+import { ReadNotice } from "@/components/ReadNotice";
 
 /** A lead's thread is its project's chat (S77), as on the desktop. */
 export default function ThreadScreen() {
@@ -98,7 +99,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const many = useApp((s) => s.hosts.length > 1);
   const insets = useSafeAreaInsets();
   const headerOffset = useHeaderOffset();
-  const transcript = useTranscript(hostId, agent);
+  const { transcript, error: unread, again } = useTranscriptRead(hostId, agent);
   // What its terminal asks while it's on screen (S78): answered here. Read
   // every 2 s while it works, for the live line too (round 1).
   // Not OpenCode's line: it draws the whole screen, with no last line to
@@ -154,7 +155,8 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const media = useMemo(() => ({ hostId, thread: id, Media: SentMedia }), [hostId, id]);
   // S84: what you sent, from the tap until the transcript has its copy.
   const out = useShownOutbox(hostId, id);
-  useEffect(() => noteTranscript(hostId, id, transcript === null ? null : transcript?.entries), [hostId, id, transcript, out]);
+  // Before it's drawn: the log's copy and the one on its way are never both there.
+  useLayoutEffect(() => noteTranscript(hostId, id, transcript === null ? null : transcript?.entries), [hostId, id, transcript, out]);
   const lastN = transcript?.entries.length ? transcript.entries[transcript.entries.length - 1].n : -1;
   // S105: the project's tint (S106: its pill's dot too).
   const hue = useProjectHue(hostId, wt?.project_id);
@@ -194,12 +196,12 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
-      <ThreadHead hostId={hostId} id={id} name={agent.name} status={agent.status} where={where} fresh={fresh} onMenu={openMenu} />
+      <ThreadHead hostId={hostId} id={id} name={agent.name} where={where} fresh={fresh} onMenu={openMenu} />
       <MediaHost.Provider value={media}>
       <DropZone hostId={hostId} agentId={agent.id} off={agent.archived}>
       <OfflineBar hosts={[hostId]} />
-      <WorkBar hostId={hostId} world={world} agent={agent} />
-      <Progress hostId={hostId} agent={agent} worktree={wt} entries={transcript?.entries} pr={pr} up={up} />
+      <WorkBar hostId={hostId} work={work} agent={agent} />
+      <Progress hostId={hostId} agent={agent} worktree={wt} entries={transcript?.entries} pr={pr} up={up} stage={work.stage} />
       {files.all.length ? (
         // S81: the files it made or showed, newest first.
         <View style={styles.strip}>
@@ -236,7 +238,12 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           <LiveLine hostId={hostId} agentId={agent.id} step={null} live={live} onSeen={onLiveSeen} />
         </View>
       ) : null}
-      {transcript === null ? null : (
+      {transcript === undefined && unread ? (
+        <View style={styles.unread}>
+          <ReadNotice subject="its conversation" error={unread} hint={null} onAgain={again} />
+          <Button kind="plain" label="Open the terminal" onPress={() => router.push(terminalHref(hostId, agent.id))} />
+        </View>
+      ) : transcript === null ? null : (
         <ThreadChat hostId={hostId} agent={agent} transcript={transcript} out={out} cards={cards} files={files} tint={tint} hue={hue} live={live} onLiveSeen={onLiveSeen} />
       )}
       {ask && !writing ? (
@@ -275,7 +282,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 }
 
 /** Its top bar: the header is set again only when what it says changes. */
-const ThreadHead = memo(function ThreadHead({ hostId, id, name, status, where, fresh, onMenu }: { hostId: string; id: string; name: string; status: AgentStatus; where: string; fresh: boolean; onMenu(): void }) {
+const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh, onMenu }: { hostId: string; id: string; name: string; where: string; fresh: boolean; onMenu(): void }) {
   return (
     <Stack.Screen
       options={{
@@ -284,7 +291,7 @@ const ThreadHead = memo(function ThreadHead({ hostId, id, name, status, where, f
             <View style={styles.titleRow}>
               <View style={styles.dotAt}>
                 {fresh ? <Ripple size={14} /> : null}
-                <StatusDot status={status} size={8} />
+                <MarkOf hostId={hostId} id={id} size={14} />
               </View>
               <Text style={styles.name} numberOfLines={1}>
                 {name}
@@ -313,7 +320,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   outAlone: { justifyContent: "flex-end", gap: 12, padding: 14 },
   title: { alignItems: "center", maxWidth: 210 },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 2 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  unread: { flex: 1, padding: 16, gap: 12 },
   dotAt: { alignItems: "center", justifyContent: "center" },
   name: { color: C.text, fontSize: T.body, fontWeight: "600", flexShrink: 1 },
   where: { color: C.faint, fontSize: T.caption },

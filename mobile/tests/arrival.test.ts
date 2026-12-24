@@ -302,7 +302,7 @@ describe("S106: a sequence of thread states", () => {
     expect(m.timings.filter((t) => (t.delay ?? 0) > 0)).toHaveLength(1);
     // Laid out again (its text changed): it doesn't grow twice.
     act(() => grow.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 260, height: 90 } } }));
-    expect(m.timings).toHaveLength(5);
+    expect(m.timings).toHaveLength(6);
   });
 
   it("taps for none when the app isn't in front", () => {
@@ -334,7 +334,7 @@ describe("S111: the shared timings", () => {
     expect(lines(r)).toContain("Seen");
   });
 
-  it("brings the pill's words in WORD_STEP_MS apart, its width springing to each on the shared spring", () => {
+  it("brings the pill's words in WORD_STEP_MS apart, its width springing to fit them on the shared spring", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const r = draw(null, sequence[3], 1_000);
     expect(pill(r)).toEqual(["Reading retry.ts"]);
@@ -353,17 +353,19 @@ describe("S111: the shared timings", () => {
       });
     };
     lay(r);
-    expect(JSON.stringify(r.toJSON())).toContain(`"width":{"v":${8 + 154}}`);
+    expect(JSON.stringify(r.toJSON())).toContain(`"width":${8 + 154}`);
     expect(m.springs).toEqual([]);
-    // Laid out: the capsule springs to fit "Getting", then, a step on,
-    // "ready" with the time after it (the words sit 8 from the dot).
+    // Laid out: the capsule fits them all and the time after them, ahead of
+    // the words coming in (they sit 8 from the dot).
     const before = draw(null, sequence[2], 1_000);
     expect(pill(before)).toEqual(["Getting ready"]);
     m.springs = [];
     lay(before);
-    expect(m.springs.map((c) => c.toValue)).toEqual([8 + 56]);
-    act(() => void vi.advanceTimersByTime(WORD_STEP_MS));
-    expect(m.springs.map((c) => c.toValue)).toEqual([8 + 56, 8 + 154]);
+    // The first is there whole, fading in with the pill; from then on it springs.
+    expect(m.springs).toEqual([]);
+    expect(JSON.stringify(before.toJSON())).toContain(`"width":${8 + 154}`);
+    lay(before);
+    expect(new Set(m.springs.map((c) => c.toValue))).toEqual(new Set([8 + 154]));
     for (const c of m.springs) expect(c).toMatchObject({ stiffness: 256, damping: 32, mass: 1 });
   });
 });

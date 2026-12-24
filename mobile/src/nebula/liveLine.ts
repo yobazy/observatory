@@ -63,7 +63,7 @@ function todoRows(rows: string[]): Set<number> {
 
 const tidy = (s: string) =>
   s
-    .replace(/^[⎿●•◦└├│]+\s*/, "")
+    .replace(/^[⎿⏺●•◦└├│]+\s*/, "")
     .replace(/\s+/g, " ")
     .trim();
 

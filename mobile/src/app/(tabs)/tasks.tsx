@@ -49,6 +49,7 @@ import { TaskGlyph } from "@/components/icons";
 import { RowCard } from "@/components/RowCard";
 import { sameProps } from "@/lib/same";
 import { layoutNext, useLayoutOnChange } from "@/lib/motion";
+import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { C, LH, SECTION, T, TAP } from "@/theme";
 
@@ -209,6 +210,7 @@ export default function TasksTab() {
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
       <OfflineBar />
+      <ToTop list={list} />
       <SectionList
         ref={list}
         sections={sections}

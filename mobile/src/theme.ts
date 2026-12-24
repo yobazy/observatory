@@ -66,8 +66,9 @@ export function colorsFor(look: string, shade: Shade) {
      *  light one's deep accent. */
     accentInk: light ? "#ffffff" : p.panel,
     ...status,
-    /** A reply's bubble in a chat (S105): the desktop's `--bubble`. */
-    bubble: p.bubble,
+    /** A reply's bubble in a chat (S105): the desktop's `--bubble`; on light,
+     *  where that's a shade off the page behind it, what's raised. */
+    bubble: light ? p.raised : p.bubble,
     /** A row's pressed state: halfway from a panel to what's raised. */
     press: mixHex(p.raised, p.panel, 0.5),
     scrim: shade === "black" ? "rgba(0, 0, 0, 0.7)" : light ? "rgba(18, 23, 38, 0.3)" : "rgba(4, 6, 12, 0.6)",

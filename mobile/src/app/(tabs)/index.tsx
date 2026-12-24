@@ -6,7 +6,7 @@
 // a few seconds for Undo, then starts it (homeDesk.ts). A question, or a
 // list, goes to the assistant and opens Chat. Under it, what needs you and
 // the threads that moved last, a few of each.
-import { memo, type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ComponentProps, type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,6 +46,7 @@ import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { TabHeader } from "@/components/TabHeader";
 import { TaskRow } from "@/components/TaskRow";
 import { withHeard } from "@/lib/dictation";
+import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
 import { sameProps } from "@/lib/same";
@@ -114,6 +115,7 @@ export default function Home() {
 
   // Emptied, here or by New task starting it: the next words are guessed afresh.
   const had = useRef(false);
+  const page = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     if (had.current && !text) {
       setByHand({});
@@ -200,6 +202,8 @@ export default function Home() {
       case "list":
         return asks ? `${route.count} things: asks the assistant to start each` : "A list needs the assistant. Pick a project to start it as one task";
       case "empty":
+        // None known yet is not none.
+        if (!machines.every((m) => m.world.loaded)) return machines.some((m) => m.online) ? "Finding your projects…" : "Your projects show once a machine answers";
         return "Add a project to start tasks in";
       case "assistant":
         return "Asks the assistant, in Chat";
@@ -215,7 +219,8 @@ export default function Home() {
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
       <OfflineBar />
-      <ScrollView contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ToTop list={page} />
+      <ScrollView ref={page} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <TabHeader title="Home" right={<GoToButton from="home" />} />
         <View style={styles.box}>
           <TextInput
