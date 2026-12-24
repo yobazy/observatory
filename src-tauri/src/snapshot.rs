@@ -7,29 +7,35 @@ use tauri::{AppHandle, Manager, Runtime, Webview};
 
 /// A picture of what a webview shows, as PNG: the browser's page, or part of
 /// the app's own window (`rect`, in its logical pixels) for the preview.
+/// `quick` makes it a JPEG, which a big page is encoded to in a tenth of the
+/// time, for the picture that stands in for a page under a menu.
 #[tauri::command]
 pub async fn snapshot<R: Runtime>(
     app: AppHandle<R>,
     label: String,
     rect: Option<Bounds>,
+    quick: Option<bool>,
 ) -> Result<tauri::ipc::Response, String> {
     let view = app
         .get_webview(&label)
         .ok_or_else(|| format!("no {label} webview"))?;
-    let png = take_snapshot(&view, rect).await?;
-    Ok(tauri::ipc::Response::new(png))
+    let picture = take_snapshot(&view, rect, quick.unwrap_or(false)).await?;
+    Ok(tauri::ipc::Response::new(picture))
 }
 
 #[cfg(target_os = "macos")]
 pub(crate) async fn take_snapshot<R: Runtime>(
     view: &Webview<R>,
     rect: Option<Bounds>,
+    quick: bool,
 ) -> Result<Vec<u8>, String> {
     use block2::RcBlock;
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
+    use objc2_app_kit::{
+        NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSImageCompressionFactor,
+    };
     use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-    use objc2_foundation::{NSDictionary, NSError};
+    use objc2_foundation::{NSDictionary, NSError, NSNumber};
     use objc2_web_kit::{WKSnapshotConfiguration, WKWebView};
     use std::sync::Mutex;
     use std::time::Duration;
@@ -66,17 +72,23 @@ pub(crate) async fn take_snapshot<R: Runtime>(
             let Some(image) = (unsafe { image.as_ref() }) else {
                 return done(Err("WebKit couldn't take the picture".into()));
             };
-            let png = image
+            let (kind, options) = if quick {
+                let quality = NSNumber::new_f64(0.9);
+                // Safety: a string AppKit always has.
+                let key = unsafe { NSImageCompressionFactor };
+                (
+                    NSBitmapImageFileType::JPEG,
+                    NSDictionary::from_slices(&[key], &[quality.as_ref()]),
+                )
+            } else {
+                (NSBitmapImageFileType::PNG, NSDictionary::new())
+            };
+            let picture = image
                 .TIFFRepresentation()
                 .and_then(|tiff| NSBitmapImageRep::imageRepWithData(&tiff))
-                .and_then(|rep| unsafe {
-                    rep.representationUsingType_properties(
-                        NSBitmapImageFileType::PNG,
-                        &NSDictionary::new(),
-                    )
-                })
+                .and_then(|rep| unsafe { rep.representationUsingType_properties(kind, &options) })
                 .map(|data| data.to_vec());
-            done(png.ok_or_else(|| "couldn't make a PNG".into()));
+            done(picture.ok_or_else(|| "couldn't encode the picture".into()));
         });
         unsafe { web.takeSnapshotWithConfiguration_completionHandler(Some(&config), &handler) };
     })
@@ -91,6 +103,7 @@ pub(crate) async fn take_snapshot<R: Runtime>(
 pub(crate) async fn take_snapshot<R: Runtime>(
     _view: &Webview<R>,
     _rect: Option<Bounds>,
+    _quick: bool,
 ) -> Result<Vec<u8>, String> {
     Err("pictures of a page are macOS only".into())
 }
