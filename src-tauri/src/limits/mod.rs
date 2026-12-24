@@ -11,16 +11,18 @@
 //! token changes. A window that has reset since it was read is read again
 //! without the 5-minute wait, and until then answered as started again at
 //! 0. The clients decide when to ask (start, focus, every 15 minutes while
-//! the window shows, and when a reset passes).
+//! the window shows, and when a reset passes); session health asks too, only
+//! while a thread is stopped at a limit whose message has no reset time.
 
 mod claude;
 mod codex;
 mod codex_live;
+pub(crate) mod full;
 #[cfg(test)]
 mod tests;
 
 use serde::Serialize;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The least time between two reads of one provider.
@@ -218,11 +220,20 @@ struct Cache {
     codex: Option<codex::Reading>,
     codex_why: Option<String>,
     codex_gate: Gate,
+    /// Codex's last answer, live or from its logs.
+    codex_said: Option<Provider>,
 }
 
-/// The last read of each provider, shared by every window and phone.
-#[derive(Default)]
+/// The last read of each provider, shared by every window and phone, and by
+/// session health.
+#[derive(Default, Clone)]
 pub struct LimitsState(Arc<tokio::sync::Mutex<Cache>>);
+
+/// This process's one cache, so whoever asks waits behind the same gates.
+pub fn shared() -> &'static LimitsState {
+    static SHARED: OnceLock<LimitsState> = OnceLock::new();
+    SHARED.get_or_init(LimitsState::default)
+}
 
 pub(crate) fn now_ms() -> u64 {
     SystemTime::now()
@@ -261,8 +272,16 @@ pub(crate) fn settle(
 /// Every provider's limits. `refresh` reads afresh where the gate allows;
 /// without it the last read is given back (a first call reads anyway).
 pub async fn plan_limits(refresh: bool, state: &LimitsState) -> Result<Report, String> {
-    let shared = state.0.clone();
-    let mut cache = shared.lock().await;
+    Ok(Report {
+        providers: vec![
+            claude_limits(refresh, state).await?,
+            codex_limits(refresh, state).await?,
+        ],
+    })
+}
+
+async fn claude_limits(refresh: bool, state: &LimitsState) -> Result<Provider, String> {
+    let mut cache = state.0.lock().await;
     if refresh || cache.claude.is_none() {
         let (last, gate) = (cache.claude.take(), std::mem::take(&mut cache.gate));
         let (next, gate) =
@@ -272,6 +291,14 @@ pub async fn plan_limits(refresh: bool, state: &LimitsState) -> Result<Report, S
         cache.claude = Some(next);
         cache.gate = gate;
     }
+    // The cache keeps what was read; the answer is how it stands now.
+    let mut claude = cache.claude.clone().expect("read above");
+    claude.windows = claude.windows.rolled(now_ms());
+    Ok(claude)
+}
+
+async fn codex_limits(refresh: bool, state: &LimitsState) -> Result<Provider, String> {
+    let mut cache = state.0.lock().await;
     if (refresh || cache.codex.is_none()) && cache.codex_gate.due(now_ms(), 0) {
         let asked =
             tauri::async_runtime::spawn_blocking(|| codex_live::ask(crate::router::login_path()))
@@ -295,9 +322,6 @@ pub async fn plan_limits(refresh: bool, state: &LimitsState) -> Result<Report, S
             }
         }
     }
-    // The cache keeps what was read; the answer is how it stands now.
-    let mut claude = cache.claude.clone().expect("read above");
-    claude.windows = claude.windows.rolled(now_ms());
     let (live, why) = (cache.codex.clone(), cache.codex_why.clone());
     drop(cache);
     let codex = tauri::async_runtime::spawn_blocking(move || {
@@ -310,7 +334,29 @@ pub async fn plan_limits(refresh: bool, state: &LimitsState) -> Result<Report, S
     })
     .await
     .map_err(|e| e.to_string())?;
-    Ok(Report {
-        providers: vec![claude, codex],
-    })
+    state.0.lock().await.codex_said = Some(codex.clone());
+    Ok(codex)
+}
+
+/// `provider`'s limits, read afresh where its gate allows (session health's
+/// look for a stopped thread). None for one with no limits to read.
+pub(crate) async fn look(provider: &str, state: &LimitsState) -> Option<Provider> {
+    match provider {
+        "claude" => claude_limits(true, state).await.ok(),
+        "codex" => codex_limits(true, state).await.ok(),
+        _ => None,
+    }
+}
+
+/// `provider`'s limits as last read by anyone, as they stand now; nothing is
+/// read for it. None before the first read, and while one is under way.
+pub(crate) fn known(provider: &str, state: &LimitsState) -> Option<Provider> {
+    let cache = state.0.try_lock().ok()?;
+    let mut last = match provider {
+        "claude" => cache.claude.clone(),
+        "codex" => cache.codex_said.clone(),
+        _ => None,
+    }?;
+    last.windows = last.windows.rolled(now_ms());
+    Some(last)
 }

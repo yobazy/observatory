@@ -10,6 +10,8 @@
 
 use serde::Serialize;
 use serde_json::Value;
+
+use crate::codex_log::is_nested;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
@@ -61,6 +63,9 @@ pub struct Scan {
     /// A line cut off at the end of the last read.
     partial: String,
     pub codex: bool,
+    /// Read to the log's end: until then (a long log takes several goes) a
+    /// stop it shows may be an old one, and none may be one not reached yet.
+    pub whole: bool,
     pub usage: Option<Usage>,
     /// The first request's size: the system prompt and tools, about.
     pub first_tokens: Option<u64>,
@@ -128,7 +133,8 @@ impl Scan {
             let (path, codex) = (std::mem::take(&mut self.path), self.codex);
             *self = Scan::new(path, codex);
         }
-        if len == self.offset {
+        self.whole = len == self.offset;
+        if self.whole {
             return false;
         }
         let Ok(mut f) = std::fs::File::open(&self.path) else {
@@ -140,6 +146,7 @@ impl Scan {
         let mut buf = Vec::new();
         let _ = f.take(MAX_READ).read_to_end(&mut buf);
         self.offset += buf.len() as u64;
+        self.whole = self.offset >= len;
         let text = std::mem::take(&mut self.partial) + &String::from_utf8_lossy(&buf);
         let mut lines: Vec<&str> = text.split('\n').collect();
         let rest = lines.pop().unwrap_or("").to_string();
@@ -183,8 +190,10 @@ impl Scan {
                     || model == Some("<synthetic>");
                 if error {
                     let text = content_text(msg.get("content").unwrap_or(&Value::Null));
-                    let limit = v.get("error").and_then(Value::as_str) == Some("rate_limit")
-                        || is_limit_text(&text);
+                    // A busy server is a rate_limit too, and says it isn't yours.
+                    let limit = (v.get("error").and_then(Value::as_str) == Some("rate_limit")
+                        || is_limit_text(&text))
+                        && !text.contains("not your usage limit");
                     self.stop = limit.then(|| Stop {
                         at,
                         text: text.split_whitespace().collect::<Vec<_>>().join(" "),
@@ -310,6 +319,19 @@ impl Scan {
                 self.last_at = self.last_at.max(at);
                 self.last_prompt_at = self.last_prompt_at.max(at);
                 self.stop = None;
+            }
+            // Each turn's start and end. One that a limit ended says so, in
+            // Codex's whole message (0.178 and 0.180, both recorded).
+            ("event_msg", "task_started" | "task_complete") if is_nested(p) => {}
+            ("event_msg", "task_started") => self.stop = None,
+            ("event_msg", "task_complete") => {
+                let said = |k: &str| p.pointer(k).and_then(Value::as_str);
+                if said("/error/codex_error_info") == Some("usage_limit_exceeded") {
+                    self.stop = said("/error/message").map(|text| Stop {
+                        at,
+                        text: text.to_string(),
+                    });
+                }
             }
             ("event_msg", "error") => {
                 let text = p.get("message").and_then(Value::as_str).unwrap_or("");

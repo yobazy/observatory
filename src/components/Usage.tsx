@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useKept } from "./useKept";
 import { useOverlayKeys } from "./Overlay";
 import { Limits } from "./Limits";
@@ -25,6 +25,7 @@ import {
   type UsageSource,
 } from "../nebula/usage";
 
+import { lastDay } from "../nebula/metricsRows";
 import type { AgentKind } from "../nebula/types";
 import { Empty } from "./Marks";
 
@@ -99,9 +100,14 @@ export function UsageView() {
   // Counted from an earlier read, as it can't be asked now.
   const old = read.filter((name) => (!only || only === name) && (others[name].error || state.hubs[name].state !== "connected"));
   const filtered = project ? summary?.projects.find((p) => p.key === project)?.label : null;
+  // A project picked on a machine that's since been removed is nobody's now.
+  const gone = !!project && !project.startsWith("cwd:") && !!summary && !summary.projects.some((p) => p.key === project && (p.project || p.tokens > 0));
+  useEffect(() => {
+    if (gone) setProject(null);
+  }, [gone, setProject]);
 
   return (
-    <section className="usage" aria-labelledby="usage-title">
+    <section className="usage usage-page" aria-labelledby="usage-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1
@@ -182,7 +188,7 @@ export function UsageView() {
           ) : <Tiles summary={summary} days={days} filtered={filtered ?? null} />}
           {(missing.length > 0 || old.length > 0) && (
             <p className="usage-elsewhere">
-              {[...missing, ...old.map((name) => `${name} can't be read now: its part is from ${new Date(others[name].at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`)].join(" ")}
+              {[...missing, ...old.map((name) => `${name} can't be read now: its part is from ${lastDay(others[name].at, Date.now()).replace("Y", "y")}.`)].join(" ")}
             </p>
           )}
           {summary.range.unpricedTokens > 0 && (

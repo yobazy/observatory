@@ -59,6 +59,7 @@ mod preview;
 mod project_add;
 mod quick_entry;
 mod reader_extras;
+mod rebuildable;
 mod relaunch;
 mod relocate;
 mod review;
@@ -264,7 +265,7 @@ pub fn run() {
         .manage(window_place::Keeper::default())
         .manage(daemon::Links::default())
         .manage(usage::UsageState::default())
-        .manage(limits::LimitsState::default())
+        .manage(limits::shared().clone())
         .manage(activity::ActivityState::default())
         .manage(thread_edits::EditsState::default())
         .manage(turns::TurnsState::default())

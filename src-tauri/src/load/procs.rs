@@ -238,16 +238,49 @@ mod system {
             .collect())
     }
 
-    /// Whether a process of this user's has anything inside `dir` open, runs
-    /// from it, or works in it.
-    pub fn in_use(dir: &Path) -> Result<bool, String> {
-        Ok(pids().into_iter().any(|pid| {
+    /// Whether somebody is connected to a Unix socket these processes listen
+    /// on: the kernel gives each such connection the socket's own path, on the
+    /// side of the one that took it. None when it can't be told.
+    pub fn connected(pids: &[u32]) -> Option<bool> {
+        let table = fs::read_to_string("/proc/net/unix").ok()?;
+        let open: HashSet<PathBuf> = pids.iter().flat_map(|p| fds(*p)).collect();
+        Some(table.lines().skip(1).any(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            let taken = f.get(5) == Some(&"03") && f.len() > 7;
+            taken && open.contains(Path::new(&format!("socket:[{}]", f[6])))
+        }))
+    }
+
+    /// Whether a TCP connection of these processes is up, either way. None when
+    /// it can't be told.
+    pub fn talking(pids: &[u32]) -> Option<bool> {
+        let open: HashSet<PathBuf> = pids.iter().flat_map(|p| fds(*p)).collect();
+        let up = |l: &str| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            f.len() > 9 && f[3] == "01" && open.contains(Path::new(&format!("socket:[{}]", f[9])))
+        };
+        let four = fs::read_to_string("/proc/net/tcp").ok()?;
+        // No such file where IPv6 is off.
+        let six = fs::read_to_string("/proc/net/tcp6").unwrap_or_default();
+        Some(four.lines().chain(six.lines()).any(up))
+    }
+
+    /// A variable the process was started with.
+    pub fn started_with(pid: u32, name: &str) -> Option<String> {
+        env_value(&fs::read(format!("/proc/{pid}/environ")).ok()?, name)
+    }
+
+    /// The processes of this user's that have anything inside `dir` open, run
+    /// from it, or work in it.
+    pub fn users_of(dir: &Path) -> Result<Vec<u32>, String> {
+        let uses = |pid: &u32| {
             ["cwd", "exe"]
                 .iter()
                 .filter_map(|l| fs::read_link(format!("/proc/{pid}/{l}")).ok())
-                .chain(fds(pid))
+                .chain(fds(*pid))
                 .any(|p| p.starts_with(dir))
-        }))
+        };
+        Ok(pids().into_iter().filter(uses).collect())
     }
 }
 
@@ -393,17 +426,36 @@ mod system {
             .collect())
     }
 
-    pub fn in_use(dir: &Path) -> Result<bool, String> {
+    /// Not to be had here, nor the next.
+    pub fn connected(_: &[u32]) -> Option<bool> {
+        None
+    }
+    pub fn talking(_: &[u32]) -> Option<bool> {
+        None
+    }
+
+    pub fn started_with(pid: u32, name: &str) -> Option<String> {
+        env_value(env_of(&procargs(pid)), name)
+    }
+
+    pub fn users_of(dir: &Path) -> Result<Vec<u32>, String> {
         // Every open file of this user's, the programs they run included.
         let names = lsof(&["-n", "-P", "-F", "pn"])?;
         if names.is_empty() {
             return Err("lsof listed nothing".into());
         }
+        let inside = |n: &String| Path::new(n).starts_with(dir);
         Ok(names
-            .values()
-            .flatten()
-            .any(|n| Path::new(n).starts_with(dir)))
+            .iter()
+            .filter(|(_, open)| open.iter().any(inside))
+            .map(|(pid, _)| *pid)
+            .collect())
     }
+}
+
+/// Whether any process does.
+pub fn in_use(dir: &Path) -> Result<bool, String> {
+    Ok(!users_of(dir)?.is_empty())
 }
 
 /// The environment in what KERN_PROCARGS2 gives: how many arguments (an
@@ -436,7 +488,10 @@ fn procargs_parts(buf: &[u8]) -> Option<(&[u8], &[u8])> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-pub use system::{agent_of, all, args_of, children, in_use, started, started_ms};
+pub use system::{
+    agent_of, all, args_of, children, connected, started, started_ms, started_with, talking,
+    users_of,
+};
 #[cfg(all(test, target_os = "linux"))]
 pub use system::{parse_listeners, parse_stat};
 
@@ -447,8 +502,17 @@ mod elsewhere {
     pub fn all() -> Result<Vec<Proc>, String> {
         Err(NO.into())
     }
-    pub fn in_use(_: &Path) -> Result<bool, String> {
+    pub fn users_of(_: &Path) -> Result<Vec<u32>, String> {
         Err(NO.into())
+    }
+    pub fn connected(_: &[u32]) -> Option<bool> {
+        None
+    }
+    pub fn talking(_: &[u32]) -> Option<bool> {
+        None
+    }
+    pub fn started_with(_: u32, _: &str) -> Option<String> {
+        None
     }
     pub fn started(_: u32) -> Option<String> {
         None
@@ -467,4 +531,7 @@ mod elsewhere {
     }
 }
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub use elsewhere::{agent_of, all, args_of, children, in_use, started, started_ms};
+pub use elsewhere::{
+    agent_of, all, args_of, children, connected, started, started_ms, started_with, talking,
+    users_of,
+};

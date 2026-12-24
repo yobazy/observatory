@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { NoAnswer } from "@shared/hub/socket";
 import type { EntityId } from "@shared/nebula/types";
 import { READ_MS, startTask, StartError, type StartDeps, type StartPlan, type StartWhat } from "@/nebula/startTask";
 
@@ -153,4 +154,12 @@ describe("Start on New task", () => {
     expect([e.message, e.step]).toEqual(["Couldn't read Settings › Agents on sandbox-mac: no answer in 8 s", "settings"]);
     expect(asked.map((a) => (a as unknown[])[0])).toEqual(["on", "read_settings"]);
   });
+});
+
+it("says it may have started when the connection went before the answer", async () => {
+  const { deps } = machine();
+  const e = await failure(startTask(plan(), { ...deps, request: () => Promise.reject(new NoAnswer("Closed.")) }));
+  expect(e.maybe).toBe(true);
+  const refused = machine({ CreateAgent: "no such agent" });
+  expect((await failure(startTask(plan(), refused.deps))).maybe).toBe(false);
 });

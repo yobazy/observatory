@@ -90,7 +90,26 @@ export type EntityId =
   | { Terminal: string }
   | { Link: string };
 
+/** One live session's processes, by the one nebula started for it. */
+export interface SessionMetrics {
+  session: SessionRef;
+  pid: number;
+  rss_bytes: number;
+  procs: number;
+  /** An agent started ahead of time, waiting for a new thread to take it. */
+  prewarm: { worktree: string; kind: AgentKind; model: string | null } | null;
+}
+
+export interface MetricsSnapshot {
+  daemon_pid: number;
+  daemon_rss_bytes: number;
+  system_total_bytes: number;
+  sessions: SessionMetrics[];
+}
+
 export type ServerEvent =
+  /** The answer to GetMetrics. */
+  | { Metrics: { req_id: number; snapshot: MetricsSnapshot } }
   | {
       Snapshot: {
         projects: Project[];

@@ -106,6 +106,11 @@ pub struct ErrorRow {
     pub name: String,
     pub kind: Option<String>,
     pub count: usize,
+    /// When it last happened, and the app's version then.
+    pub last: i64,
+    pub version: Option<String>,
+    /// The screens it happens on most, for the events that say.
+    pub screens: Vec<Step>,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -114,6 +119,7 @@ pub struct FailedStep {
     pub name: String,
     pub step: String,
     pub count: usize,
+    pub last: i64,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]

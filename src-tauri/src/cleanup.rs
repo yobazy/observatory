@@ -13,6 +13,7 @@
 //! src/main/workspaces/removal/worktree-removal-home-guard.ts
 
 use crate::git::git;
+use crate::rebuildable;
 use crate::scope_guard::lexical;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -31,6 +32,8 @@ const REGENERABLE: &[&str] = &[
     "__pycache__",
     ".next",
     ".nuxt",
+    ".astro",
+    "expo-env.d.ts",
     ".turbo",
     ".cache",
     ".parcel-cache",
@@ -49,6 +52,16 @@ pub fn own_folder(repo: &Path) -> Option<PathBuf> {
     let name = repo.file_name()?.to_str()?;
     Some(repo.parent()?.join(format!("{name}-worktrees")))
 }
+
+/// Folders for temporary files. The last two are the always-on PC's; in the
+/// very last, threads build and review a change in a checkout of its own.
+const TEMPORARY: &[&str] = &[
+    "/tmp",
+    "/private/tmp",
+    "/var/tmp",
+    "/data/tmp",
+    "/data2/build",
+];
 
 /// Overnight runs keep their worktrees to look back at, in `/data/overnight`
 /// and in dated folders such as `/data/tmp/overnight-2026-10-31`.
@@ -76,10 +89,7 @@ pub struct Places {
 
 impl Places {
     pub fn here() -> Places {
-        let mut temporary: Vec<PathBuf> = ["/tmp", "/private/tmp", "/var/tmp", "/data/tmp"]
-            .iter()
-            .map(PathBuf::from)
-            .collect();
+        let mut temporary: Vec<PathBuf> = TEMPORARY.iter().map(PathBuf::from).collect();
         temporary.push(std::env::temp_dir());
         Places {
             home: crate::scope_guard::home(),
@@ -243,9 +253,14 @@ const IGNORED: &[&str] = &[
     "--no-empty-directory",
 ];
 
-/// Files git ignores in the checkout that aren't regenerable output or the
-/// app's own: what `keepWhen: any-local-files` keeps a worktree for. At most `cap`.
-pub fn local_files(path: &Path, cap: usize) -> Result<Vec<String>, String> {
+/// Files git ignores in the checkout that aren't regenerable output, by name or
+/// by the project's own list (`named`), or the app's own: what
+/// `keepWhen: any-local-files` keeps a worktree for. At most `cap`.
+pub fn local_files(
+    path: &Path,
+    named: &[rebuildable::Named],
+    cap: usize,
+) -> Result<Vec<String>, String> {
     let out = git(path, IGNORED)?;
     let mut files = Vec::new();
     for l in out.lines().filter(|l| !l.is_empty()) {
@@ -278,6 +293,7 @@ pub fn local_files(path: &Path, cap: usize) -> Result<Vec<String>, String> {
                     .trim_end_matches('/')
                     .split('/')
                     .any(|part| REGENERABLE.contains(&part))
+                && !rebuildable::covers(path, l, named)
         })
         .take(cap)
         .collect())
@@ -383,8 +399,12 @@ pub fn check(
             local: Vec::new(),
         };
     }
-    match local_files(path, 5) {
-        Ok(local) if local.is_empty() => Check { keep: None, local },
+    let named = rebuildable::named(repo);
+    match local_files(path, &named, 5) {
+        Ok(local) if local.is_empty() => match rebuildable::in_use(path, &named) {
+            Ok(keep) => Check { keep, local },
+            Err(e) => keep(format!("couldn't tell what's running there: {e}")),
+        },
         Ok(local) => Check {
             keep: Some(format!("it has files git ignores, like {}", local[0])),
             local,
