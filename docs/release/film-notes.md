@@ -62,3 +62,6 @@ Scores are picture, pace, muted, captions, features, distinct, README, would dow
   terminals, and how the phone is really set up (a switch in Settings, not a build).
 - Lesson for the process: rehearsals show the page, not the camera. Look at a finished draft at the
   size people will see it before asking anyone else to.
+- Between rounds 33 changes landed on main. One added a question to the end of the Decisions scene,
+  and the take stopped there without a word. Each scene now says what must be on screen when it ends
+  (`shows`), so a changed app fails the take. Merge main and rehearse every scene before a render.

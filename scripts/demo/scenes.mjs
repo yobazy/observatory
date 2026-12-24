@@ -13,7 +13,7 @@ const PANEL = 1.39;
 export const decisions = {
   storage: story,
   from: { x: 560, y: 470 },
-  async play({ page, hold, glide, click, say, look, stop }) {
+  async play({ shows, page, hold, glide, click, say, look, stop }) {
     const option = (text) => page.locator("button").filter({ hasText: text }).first();
     const pick = (text) => page.locator(".rd-pick").filter({ hasText: text }).first();
     say("Observatory runs your coding agents together");
@@ -40,7 +40,9 @@ export const decisions = {
     await click(pick("CI runs on it"), { inset: 0.3 });
     await hold(0.5);
     await click(page.locator(".inbox-rail-actions .btn-primary"));
-    await hold(0.6);
+    await hold(0.8);
+    await click(page.locator("[role=dialog] button, .dialog button").filter({ hasText: /^Send 2 answers/ }).last(), { takes: 0.4 });
+    await hold(0.5);
     // All three rows, back at work.
     look(1.6, 0, 420, 0.8);
     say("Then they carry on");
@@ -50,6 +52,7 @@ export const decisions = {
       await hold(1 / 60);
     }
     await hold(2);
+    await shows("No thread is waiting");
   },
 };
 
@@ -59,7 +62,7 @@ const about = (film, more = {}) => ({ ...story, "mock.film": film, ...more });
 export const pictures = {
   storage: about("pictures"),
   from: { x: 900, y: 560 },
-  async play({ page, hold, glide, click, say, look, type }) {
+  async play({ shows, page, hold, glide, click, say, look, type }) {
     say("An agent shows you before and after");
     look(PANEL, 1280, 200);
     await hold(1.4);
@@ -93,23 +96,25 @@ export const pictures = {
     say("It comes back changed");
     look(1.8, 820, 300, 1.2);
     await hold(2.4);
+    await shows("The total is on the button now.");
   },
 };
 
 /** A pasted list, sorted into projects, checked, and started. */
 export const dispatch = {
+  home: true,
   storage: { ...story, "observatory.prefs": JSON.stringify({ dispatchCap: 9 }) },
   from: { x: 700, y: 500 },
-  async play({ page, hold, glide, click, say, look }) {
+  async play({ shows, page, hold, glide, click, say, look }) {
     say("Paste your to-do list");
-    await page.keyboard.press("Shift+Meta+n");
-    look(1.3, 640, 250);
-    await hold(0.9);
-    await page.keyboard.insertText("cart badge on storefront shows the wrong count\nfix the pricing link on the marketing site\nadd dark mode to the admin dashboard\nbook the dentist");
+    look(PANEL, 1280, 300);
     await hold(1.1);
-    await page.keyboard.press("Meta+Enter");
-    await hold(0.5);
-    await click(page.locator("button").filter({ hasText: /^Route 4 items/ }).first());
+    await page.keyboard.insertText("- cart badge on storefront shows the wrong count\n- fix the pricing link on the marketing site\n- add dark mode to the admin dashboard\n- book the dentist");
+    await hold(1.1);
+    await click(page.locator("button").filter({ hasText: /^Open in Dispatch/ }).first());
+    await hold(0.6);
+    look(1.3, 640, 300);
+    await click(page.locator("button").filter({ hasText: /^Route 4 items/ }).first(), { takes: 0.45 });
     say("Each item finds its project");
     look(1.3, 640, 400);
     await hold(1.9);
@@ -124,6 +129,7 @@ export const dispatch = {
     say("Dispatch, and the agents start");
     look(PANEL, 1280, 200);
     await hold(3.4);
+    await shows("3 running");
   },
 };
 
@@ -131,7 +137,7 @@ export const dispatch = {
 export const review = {
   storage: { ...about("review"), "observatory.inspector.main": JSON.stringify({ open: false, tab: "pr" }) },
   from: { x: 700, y: 560 },
-  async play({ page, hold, glide, click, say, look }) {
+  async play({ shows, page, hold, glide, click, say, look }) {
     say("Review comments and failed checks, beside the thread");
     await page.keyboard.press("Alt+Meta+i");
     await hold(0.4);
@@ -149,6 +155,7 @@ export const review = {
     await hold(0.5);
     await click(page.locator("[role=dialog] button, .dialog button").filter({ hasText: /^Merge$/ }).last());
     await hold(2);
+    await shows("Merged");
   },
 };
 
@@ -156,7 +163,7 @@ export const review = {
 export const limit = {
   storage: about("limit"),
   from: { x: 700, y: 400 },
-  async play({ page, hold, click, say, look }) {
+  async play({ shows, page, hold, click, say, look }) {
     say("Claude hits its limit");
     look(PANEL, 1280, 520);
     await hold(1.3);
@@ -167,6 +174,7 @@ export const limit = {
     await click(page.locator("[role=dialog] button").filter({ hasText: /^Codex/ }).first());
     look(1.6, 820, 470, 0.9);
     await hold(3.8);
+    await shows("Picking this up from the synonym filter");
   },
 };
 
@@ -174,7 +182,7 @@ export const limit = {
 export const tools = {
   storage: { ...story, "observatory.prefs": JSON.stringify({ searchIndexAsked: true }) },
   from: { x: 900, y: 420 },
-  async play({ page, hold, glide, click, say, look, type }) {
+  async play({ shows, page, hold, glide, click, say, look, type }) {
     say("Keep threads in tabs");
     look(1.3, 640, 0);
     await hold(0.5);
@@ -191,6 +199,7 @@ export const tools = {
     await hold(0.3);
     await type("?cache", 4);
     await hold(2.4);
+    await shows("2 matches");
   },
 };
 
@@ -199,7 +208,7 @@ export const phone = {
   phone: true,
   storage: about("phone", { "observatory.sidebar.layout": JSON.stringify({ expanded: ["p2"] }) }),
   from: { x: 200, y: 400 },
-  async play({ page, hold, click, say, stop }) {
+  async play({ shows, page, hold, click, say, stop }) {
     say("Or answer from your phone");
     await stop("menu");
     await hold(0.7);
@@ -215,6 +224,7 @@ export const phone = {
     await hold(0.4);
     await click(page.locator("button").filter({ hasText: /^Confirm/ }).first());
     await hold(2);
+    await shows("Getting ready");
   },
 };
 

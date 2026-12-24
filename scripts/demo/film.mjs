@@ -48,6 +48,7 @@ async function play(preview, { from, to, dir, density = DENSITY, every }) {
   });
   await page.clock.pauseAt(TIME.getTime() + 10_000);
   const cam = await camera(page, { dir, from, to, density, every });
+  if (scene.home) await page.keyboard.press("Shift+Meta+h");
   for (let i = 0; i < 6 * FPS; i++) await cam.pass();
   const log = { length: 0, cursor: [], clicks: [], keys: [], looks: [], captions: [] };
   let at = scene.from ?? { x: 640, y: 420 };
@@ -93,8 +94,13 @@ async function play(preview, { from, to, dir, density = DENSITY, every }) {
       for (let i = 0; i < each; i++) await frame();
     }
   };
+  /** How a scene must end: the app changes, and a take that stops at a new
+   *  question looks like any other. */
+  const shows = async (text) => {
+    if (!(await page.getByText(text).filter({ visible: true }).count())) throw new Error(`"${text}" isn't on screen`);
+  };
   const played = scene.play({
-    page, type, hold, glide, click,
+    page, type, hold, glide, click, shows,
     say: (text) => log.captions.push({ t: cam.now(), text }),
     look: (zoom, x = 640, y = 360, takes = 1.1) => log.looks.push({ t: cam.now(), zoom, x, y, takes }),
     stop: (id = null) => page.evaluate((detail) => void dispatchEvent(new CustomEvent("story:ask", { detail })), id),
