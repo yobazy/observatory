@@ -68,6 +68,10 @@
   font: inherit;
   text-align: left;
 }
+/* A long name doesn't squeeze it, so the names line up. */
+.pipe-toggle > .act-chev {
+  flex: none;
+}
 .pipe-switch {
   justify-self: start;
   transform: scale(0.85);
