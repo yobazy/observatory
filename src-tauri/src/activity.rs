@@ -345,11 +345,17 @@ fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+const LSOF: &str = if cfg!(target_os = "linux") {
+    "/usr/bin/lsof"
+} else {
+    "/usr/sbin/lsof"
+};
+
 fn snapshot() -> Result<Snapshot, String> {
     Ok(Snapshot {
-        cwds: run("/usr/sbin/lsof", &["-a", "-d", "cwd", "-n", "-F", "pn"])?,
+        cwds: run(LSOF, &["-a", "-d", "cwd", "-n", "-F", "pn"])?,
         listening: run(
-            "/usr/sbin/lsof",
+            LSOF,
             &["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pn"],
         )?,
         ps: run(

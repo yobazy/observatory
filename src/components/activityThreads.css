@@ -9,7 +9,7 @@
   padding: 10px 4px;
 }
 .act-labels {
-  margin: 16px 0 6px;
+  margin: 0 0 -12px;
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
@@ -41,4 +41,6 @@
   .act-table { min-width: 720px; }
   .act-thread { grid-template-columns: minmax(0, 1fr) 60px 64px 128px; gap: 6px; }
   .act-thread > :nth-child(2) { display: none; }
+  .act-head { grid-template-columns: minmax(0, 1fr) auto 60px 64px; }
+  .act-head > :is(.act-trend, .act-bar) { display: none; }
 }
