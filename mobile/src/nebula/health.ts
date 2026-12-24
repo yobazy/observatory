@@ -61,13 +61,16 @@ export const useThreadHealth = (hostId: string, agentId: string | undefined): Th
   return useGated(listen, pick);
 };
 
+const stopped = (t: ThreadHealth | undefined): boolean => !!t && (!!t.limit || (!!t.continue && t.continue.state !== "sent"));
+
 /** Threads stopped at a usage limit on every machine, by threadKey: those
- *  whose auto-continue hasn't gone yet (scheduled, or off). Tasks' Stopped (S96). */
+ *  whose log ends on one, or (an older machine) whose auto-continue hasn't
+ *  gone yet (scheduled, or off). Tasks' Stopped (S96). */
 export function useLimited(): ReadonlySet<string> {
   // As a string, so it's the same set until a thread joins or leaves it.
   const pick = () =>
     Object.entries(byHost)
-      .flatMap(([hostId, h]) => Object.values(h.threads).flatMap((t) => (t.continue && t.continue.state !== "sent" ? [threadKey(hostId, t.agent)] : [])))
+      .flatMap(([hostId, h]) => Object.values(h.threads).flatMap((t) => (stopped(t) ? [threadKey(hostId, t.agent)] : [])))
       .join("\n");
   const keys = useGated(listen, pick);
   return useMemo(() => new Set(keys ? keys.split("\n") : []), [keys]);
@@ -75,10 +78,7 @@ export function useLimited(): ReadonlySet<string> {
 
 /** One thread is stopped at a usage limit, as useLimited has it. */
 export function useAtLimit(hostId: string | undefined, agentId: string): boolean {
-  const pick = () => {
-    const c = hostId ? byHost[hostId]?.threads[agentId]?.continue : null;
-    return !!c && c.state !== "sent";
-  };
+  const pick = () => stopped(hostId ? byHost[hostId]?.threads[agentId] : undefined);
   return useGated(listen, pick);
 }
 

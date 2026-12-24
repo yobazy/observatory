@@ -4,8 +4,12 @@
 // dropped image path into an attachment. Tauri hands the webview the drop
 // (with real paths) as its own event, not as an HTML drop.
 import { useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { isPreview, sendInput } from "./client";
 import { attachToDraft, isMedia, picturesIn, shellQuote } from "./drafts";
+import { clearLimitMenu } from "./limitMenu";
+import { baseName } from "./preview";
+import { copyOver, failedWords } from "./sendFiles";
 import { flash, getState } from "./store";
 import type { SessionRef } from "./types";
 
@@ -52,14 +56,62 @@ export function dropFiles(x: number, y: number, paths: string[]) {
     flash("A dropped file's name has a control character in it, so it wasn't added");
     return;
   }
-  const files = paths.length === 1 ? (picturesIn(shellQuote(paths[0])).length ? "a picture" : "a file") : `${paths.length} files`;
   // On a thread's Read view, into the reply you're writing there, where you
   // can see it and say why; its terminal is hidden behind.
-  if ("Agent" in at && document.elementFromPoint(x, y)?.closest(".reader")) {
+  const reading = "Agent" in at && !!document.elementFromPoint(x, y)?.closest(".reader");
+  const machine = getState().machineOf["Agent" in at ? at.Agent : at.Terminal];
+  if (machine) void dropOver(at, machine, paths, reading);
+  else void putFiles(at, paths, reading).then((said) => said && flash(said));
+}
+
+/** Dropped on another machine's session: copied there first, as nothing
+ *  there can read this Mac's files. */
+async function dropOver(at: SessionRef, machine: string, paths: string[], reading: boolean) {
+  const id = "Agent" in at ? at.Agent : at.Terminal;
+  const link = getState().hubs[machine];
+  const what = paths.length === 1 ? baseName(paths[0]) : `${paths.length} files`;
+  if (link?.state !== "connected") return flash(`${machine} is out of reach, so ${what} couldn't be copied there. Drop ${paths.length === 1 ? "it" : "them"} again once it's back.`, 6000);
+  if (!reading) flash(`Copying ${what} to ${machine}…`);
+  const there: string[] = [];
+  const failed = await copyOver(id, machine, paths, (path) => sendOver(link.url, id, path), (path) => {
+    if ("Agent" in at && reading) attachToDraft(at.Agent, [path]);
+    there.push(path);
+  });
+  // Said in one notice: a second would take the first's place at once.
+  const say = (added: string | null) => {
+    const said = [failedWords(failed, machine), added].filter(Boolean).join(" ");
+    if (said) flash(said, failed.length ? 8000 : undefined);
+  };
+  if (!there.length) return say(null);
+  if (reading) return say(there.every(isMedia) ? null : `Added ${filesWord(there)} to your reply`);
+  // Asked as the copies land, not as you dropped them: a paste could answer
+  // whatever it's asking by now.
+  const agent = "Agent" in at ? getState().agents[at.Agent] : undefined;
+  if (agent?.status === "needs_feedback") {
+    const { hasLog } = await import("../components/TurnStrip");
+    // No log, no reply box to put them in.
+    if (!hasLog(agent)) return say(`${agent.name} is asking you something, so nothing was pasted. Answer it, then drop ${there.length === 1 ? "it" : "them"} again.`);
+    attachToDraft(agent.id, there);
+    return say(`${agent.name} is asking you something, so ${filesWord(there)} went in your reply instead`);
+  }
+  say(await putFiles(at, there, false));
+}
+
+/** Send one file over; its path there. The browser preview makes one up. */
+function sendOver(url: string, thread: string, path: string): Promise<string> {
+  if (!isPreview()) return invoke<string>("send_file_over", { url, thread, path });
+  return new Promise((r) => setTimeout(() => r(`/tmp/observatory-uploads/${thread}/${baseName(path)}`), 1500));
+}
+
+const filesWord = (paths: string[]) => (paths.length === 1 ? (picturesIn(shellQuote(paths[0])).length ? "a picture" : "a file") : `${paths.length} files`);
+
+/** `paths`, on the session's own machine, into its reply or its terminal:
+ *  what to say about it, or null when it shows by itself. */
+async function putFiles(at: SessionRef, paths: string[], reading: boolean): Promise<string | null> {
+  if ("Agent" in at && reading) {
     attachToDraft(at.Agent, paths);
     // Pictures and videos show over the box, which a note would cover.
-    if (!paths.every(isMedia)) flash(`Added ${files} to your reply`);
-    return;
+    return paths.every(isMedia) ? null : `Added ${filesWord(paths)} to your reply`;
   }
   const text = paths.map(shellQuote).join(" ") + " ";
   // Into an agent, a bracketed paste, so its CLI takes it as pasted
@@ -67,9 +119,15 @@ export function dropFiles(x: number, y: number, paths: string[]) {
   // typed: a program that never turned bracketed paste on would show
   // the markers as text.
   const data = "Agent" in at ? `\x1b[200~${text}\x1b[201~` : text;
-  void sendInput(at, data)
-    .then(() => flash(`Added ${files} to ${nameOf(at)}`))
-    .catch((err) => flash(String(err)));
+  const agent = "Agent" in at ? getState().agents[at.Agent] : undefined;
+  try {
+    // Under a usage limit's menu it would pick from that (limitMenu.ts).
+    if (agent) await clearLimitMenu(agent);
+    await sendInput(at, data);
+    return `Added ${filesWord(paths)} to ${nameOf(at)}`;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
 }
 
 /** Mount once: highlights the terminal a drag of files is over, and types
