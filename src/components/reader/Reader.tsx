@@ -15,7 +15,8 @@ import { subagentsRunning, turnStart } from "../../nebula/subagents";
 import { setCheckIn, useCheckIn } from "../../nebula/checkinRunner";
 import { useLanded } from "../../nebula/prwatch";
 import { answerText, pointerText, readCard, replyQuote } from "../../nebula/replycard";
-import { turnsOf } from "../../nebula/replyPassage";
+import { useAlong } from "../blocks/useAlong";
+import { messageAfter, turnsOf } from "../../nebula/replyPassage";
 import { withoutAdded } from "../../nebula/addedLines";
 import { messageQuote, quotedText } from "../../nebula/messageQuote";
 import { readAt, readPlan } from "../../nebula/readmark";
@@ -253,7 +254,11 @@ export function Reader({
   const [pointing, setPointing] = useState<number | null>(null);
   const recommended = !draft && !answerText(dec.picks, "") && !pointed && !dec.showQueued ? answerText(dec.recommended, "") : "";
   const said = withPastes(answerText(dec.picks, draft), reply.pastes.list);
-  const outgoing = pointed && said ? (pointed.passage ? quotedText(pointed.quote, said, pointed.mine) : pointerText(pointed.quote, pointed.shot, said)) : pointed ? "" : said;
+  // What answers the latest reply but isn't in the thread yet: on its way, or queued.
+  const onItsWay = [out.outbox && out.landedN === undefined && out.outbox.after >= dec.latest ? out.outbox.text : "", ...(queue ?? []).map((q) => q.text)].filter(Boolean).join("\n\n") || null;
+  const typed = pointed && said ? (pointed.passage ? quotedText(pointed.quote, said, pointed.mine) : pointerText(pointed.quote, pointed.shot, said)) : pointed ? "" : said;
+  const along = useAlong(`${thread}:${dec.latest}`, dec.latestCard, onItsWay, typed);
+  const outgoing = pointed && !typed ? "" : [typed, along.text].filter(Boolean).join("\n\n");
   const point = async (e: Entry) => {
     if (pointing !== null) return;
     setPointing(e.n);
@@ -278,6 +283,8 @@ export function Reader({
     turnEndedAt,
     waiting,
     outgoing,
+    typed,
+    along,
     d,
     dec,
     pointed,
@@ -325,6 +332,7 @@ export function Reader({
   // What the rows ask of the Read view, as one object that stays put.
   const actions = useActions({
     pick: dec.pick,
+    say: (text: string) => void send(false, undefined, text),
     confirm: () => void send(false),
     close: () => archiveItem(agent, "Closed"),
     toggleCheckIn: () => setCheckIn(agent.id, !checkIn.on),
@@ -335,6 +343,7 @@ export function Reader({
     openAgent: sheets.open,
   });
   const checkInView = useMemo(() => ({ on: checkIn.on, next: checkIn.next, toggle: actions.toggleCheckIn }), [checkIn.on, checkIn.next]);
+  const saidAfter = useMemo(() => messageAfter(entries), [entries]);
   const lastN = entries.length ? entries[entries.length - 1].n : -1;
   // Each row's props, kept to what it shows, so a row that didn't change
   // isn't drawn again (ReaderRows.tsx).
@@ -366,6 +375,8 @@ export function Reader({
       const isLatest = e.n === latest;
       return {
         ...base,
+        said: saidAfter.get(e.n) ?? (isLatest ? onItsWay : null),
+        inBox: isLatest && /My answers/.test(draft) ? draft : "",
         live: isLatest && !waiting,
         sent: !isLatest || dec.showQueued,
         picks: !isLatest ? dec.answered[e.n] : dec.showQueued ? dec.queued.picks : dec.shown,
@@ -546,6 +557,7 @@ export function Reader({
                 pointed={pointed}
                 unpoint={() => setPointed(null)}
                 tappedText={answerText(dec.picks, "")}
+                along={along}
                 clearTaps={() => dec.setTapped(NO_TAPS)}
                 ghost={recommended || offer.ghost}
                 takeGhost={() => (recommended ? dec.tap(dec.recommended) : putNext(offer.ghost))}
