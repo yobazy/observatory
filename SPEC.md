@@ -2605,7 +2605,8 @@ Notes:
 
 Acceptance criteria:
 - Given a Codex thread started with a prompt from the Mac, the phone, a schedule, `observatory spawn` or as a teammate, then the prompt ends with the line, once; given another agent, then it doesn't (unit tests).
-- Given that prompt, then the reader and the thread's row show only what you wrote (unit tests).
+- Given a task sent from the phone before its pictures are up, or a thread moved to another project, then the new thread is asked too (unit tests for the line and the bubble; the phone's form by reading).
+- Given that prompt, then the reader, the thread's row, a Decisions card, the filter and Check before done go by only what you wrote (unit tests, but for the filter).
 - Given a real Codex thread asked this way, then its reply ends on a verdict that both readers take (tried with the Codex CLI).
 
 Status: in review

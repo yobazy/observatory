@@ -49,6 +49,7 @@ import { AttachButton, Attached } from "@/components/Attach";
 import { adopt, allUp, claim, formKey, moveForm, notUp, release, unsentOf, useAttachments } from "@/nebula/attachments";
 import { askHolds } from "@/nebula/held";
 import { enqueue } from "@/nebula/outbox";
+import { withCloseLine } from "@shared/nebula/closeLine";
 import { shellQuote, withPath } from "@shared/nebula/drafts";
 import { Mic, useDictation } from "@/components/Mic";
 import { withHeard } from "@/lib/dictation";
@@ -321,7 +322,7 @@ export default function NewTask() {
         if (later) {
           adopt(ids, started.thread);
           const fresh = { id: started.thread, status: "fresh" as const, archived: false, status_changed_at: Date.now() };
-          claim(ids, enqueue(at.hostId, fresh, task, { policy: "now", via: "new", attach: ids }).id);
+          claim(ids, enqueue(at.hostId, fresh, withCloseLine(task, started.run), { policy: "now", via: "new", attach: ids, draft: task }).id);
         } else release(ids);
       }
       haptic.ok();

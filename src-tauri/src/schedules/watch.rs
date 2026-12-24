@@ -97,6 +97,22 @@ struct Daemon {
     req: AtomicU64,
 }
 
+/// nebula's `CreateAgent` for a run.
+fn agent_body(settings: &Value, worktree: &str, name: &str, kind: &str, prompt: &str) -> Value {
+    json!({
+        "worktree": worktree,
+        "name": name,
+        "kind": kind,
+        "custom_harness": null,
+        "model": launch_setting(settings, kind, "model"),
+        "effort": launch_setting(settings, kind, "effort"),
+        "auto_title": false,
+        "cloud_prompt": null,
+        "starting_prompt": crate::close_line::with_close_line(prompt, kind),
+        "issue_url": null,
+    })
+}
+
 /// The CLI's model or effort as Settings › Agents has it, as New task sends.
 pub(crate) fn launch_setting(settings: &Value, kind: &str, which: &str) -> Value {
     let stem = if kind == "open_code" {
@@ -235,18 +251,7 @@ impl Launcher for Daemon {
         prompt: &str,
     ) -> Result<String, String> {
         let settings = daemon::read_settings();
-        let body = json!({
-            "worktree": worktree,
-            "name": name,
-            "kind": kind,
-            "custom_harness": null,
-            "model": launch_setting(&settings, kind, "model"),
-            "effort": launch_setting(&settings, kind, "effort"),
-            "auto_title": false,
-            "cloud_prompt": null,
-            "starting_prompt": crate::close_line::with_close_line(prompt, kind),
-            "issue_url": null,
-        });
+        let body = agent_body(&settings, worktree, name, kind, prompt);
         match self
             .request("CreateAgent", body, Duration::from_secs(60))
             .await?
@@ -322,5 +327,20 @@ pub async fn run(role: Role) {
         }
         lease.release();
         tokio::time::sleep(RECONNECT).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_codex_run_is_asked_for_its_close_verdict() {
+        let prompt = |kind| {
+            let body = agent_body(&json!({}), "w1", "Nightly", kind, "Check the links.");
+            body["starting_prompt"].as_str().unwrap().to_string()
+        };
+        assert!(prompt("codex").starts_with("Check the links.\n\nEnd every reply with"));
+        assert_eq!(prompt("claude"), "Check the links.");
     }
 }
