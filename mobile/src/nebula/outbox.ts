@@ -982,12 +982,14 @@ export function restoreUnsent(kept: KeptItem[]) {
       lists.set(key, [...listOf(key), { ...back, state: "sending", step: "upload", unsure: null, error: null }]);
       continue;
     }
+    // Not typed yet: what was said since, or before, isn't its copy.
+    const unplaced = !unsure && !k.typed;
     const why =
       error ??
       (unsure || k.typed
         ? "The app closed as it went, so it may be in its terminal's input. Check, then Retry or Edit."
         : `The app closed before it went.${files ? " Attach its photos again." : ""}`);
-    lists.set(key, [...listOf(key), { ...back, state: "failed", step: null, unsure, error: why }]);
+    lists.set(key, [...listOf(key), { ...back, unplaced, state: "failed", step: null, unsure, error: why }]);
   }
   if (lists.size) watch();
   changed();

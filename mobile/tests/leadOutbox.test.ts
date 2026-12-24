@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { flush, noteTurnEnded, sendToLead, waitingFor } from "@/nebula/leadOutbox";
 import { agent } from "./fixtures";
-import { noteTranscript, outboxOf, timing } from "@/nebula/outbox";
+import { noteTranscript, outboxOf, restoreUnsent, retry, timing, unsentItems } from "@/nebula/outbox";
 import { machines, said } from "./hostSim";
 import type { Agent } from "@shared/nebula/types";
 
@@ -56,6 +56,27 @@ describe("talking to a busy lead", () => {
     ]);
     noteTranscript("pc", "lead", [...before, said(5, "how is it going?")]);
     expect(outboxOf("pc", "lead")).toEqual([]);
+  });
+
+  it("asked again while it's busy, the app closed before it went: Retry sends the words and the Enter", async () => {
+    const m = machines("pc");
+    const a = lead("running");
+    await m.up("pc", [a]);
+    const before = [said(3, "how is it going?"), said(4, "Fine.", "claude")];
+    await sendToLead("pc", a, "how is it going?");
+    const kept = unsentItems();
+    const again = machines("pc");
+    restoreUnsent(kept);
+    await again.up("pc", [lead("finished")]);
+    again.transcript("lead", before);
+    const { wait } = timing;
+    timing.wait = async (ms) => (noteTranscript("pc", "lead", before), wait(ms));
+    retry(outboxOf("pc", "lead")[0].id);
+    await again.answer("pc");
+    expect(again.typed("pc")).toEqual([
+      ["lead", "how is it going?"],
+      ["lead", "\r"],
+    ]);
   });
 
   it("while it works, messages wait, and go as one when its turn ends", async () => {
