@@ -30,9 +30,12 @@ export function useInSight() {
     const inner = ref.current?.getInnerViewRef();
     if (Platform.OS !== "ios" || !now || !inner || !tall.current) return;
     now.box.measureLayout(inner, (_x, y, _w, h) => {
-      // Tapped, the cursor is under the finger, and as much further down as
-      // the box has grown since; else it's after the last word.
-      const to = scrollFor(y + (now.tap === null ? h : Math.min(h, now.tap.y + LINE + Math.max(0, h - now.tap.h))), tall.current, at.current);
+      // Tapped in a long draft, the cursor is under the finger, and as much
+      // further down as the box has grown since. Else it's after the last
+      // word: a box that all fit when tapped has grown by typing on.
+      const { tap } = now;
+      const end = tap && tap.h > tall.current ? Math.min(h, tap.y + LINE + Math.max(0, h - tap.h)) : h;
+      const to = scrollFor(y + end, tall.current, at.current);
       if (to !== null) ref.current?.scrollTo({ y: to, animated: !stillNow() });
     });
   };

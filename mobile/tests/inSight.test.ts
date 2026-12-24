@@ -71,7 +71,7 @@ describe("what's being typed, as the keyboard comes up", () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
-  it("tapped, then typed on from, it follows the words down", () => {
+  it("an empty box tapped, then typed in past the page, shows its last words", () => {
     const { sight, tall, size } = form(120);
     sight.task.onFocus();
     tall(300);
@@ -79,8 +79,19 @@ describe("what's being typed, as the keyboard comes up", () => {
     size.h = 900;
     sight.page.onScroll({ nativeEvent: { contentOffset: { y: 400 } } } as never);
     tall(300);
-    // Down by the 780 it grew: 100 + 10 + 14 + 780, and room under it.
-    expect(scrollTo).toHaveBeenLastCalledWith({ y: 620, animated: true });
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 716, animated: true });
+  });
+
+  it("a long draft typed into partway follows the line down as far as it grew", () => {
+    const { sight, tall, size } = form(500);
+    sight.task.onFocus();
+    tall(300);
+    sight.page.onScroll({ nativeEvent: { contentOffset: { y: 0 } } } as never);
+    sight.task.onPressIn({ nativeEvent: { locationY: 50 } } as never);
+    size.h = 800;
+    tall(300);
+    // 100 + 50 + 14, and the 300 it grew, with room under it.
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 180, animated: true });
   });
 
   it("leaves the browser and Android to do it", () => {
