@@ -244,6 +244,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
   pasted list goes to Dispatch. Under the box, what needs you and the threads you had open last. The iPhone app opens
   to the same page: putting the phone away starts what's held, and a list goes to the assistant.
+- **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
 - **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
@@ -422,6 +423,10 @@ search, ⌘K and the phone.
   thread on Fable). While that can't be read, or nothing is full, the card says the reset time isn't
   known, nothing is sent, and the machine looks again while that could still tell. The card fades once the thread is working
   again.
+- **A message to a thread at its limit waits for it.** A Claude thread stopped at a limit is listed
+  as Needs you, not working. What you send from its reply box, a queue or your phone, or a lead sends, is held, saying till when, and goes by itself
+  once the plan has room, even if that's sooner than the thread said. A lead whose nudge is held is
+  told so. Observatory never picks usage credits or an upgrade: those are only in the thread's terminal.
 - **Continue after a stop**: when you stopped a turn and haven't sent anything since, a quiet
   **Continue** chip over the reply box picks it up, asking the agent to check whether its last step
   finished first.

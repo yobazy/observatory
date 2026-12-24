@@ -15,6 +15,8 @@ export function readerState(s: State, agent: Agent) {
     home: projectOfWorktree(s, agent.worktree_id),
     prUrl: pr?.kind === "found" ? pr.pr.url : null,
     queue: s.queue[agent.id],
+    /** Stopped at a usage limit, which holds what you send (limits.ts). */
+    limited: agent.kind === "claude" && !!s.limits[agent.id],
     runs: s.shellRuns[agent.id],
     git: s.git[agent.worktree_id],
     prefs: s.prefs,

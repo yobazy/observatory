@@ -121,35 +121,49 @@ impl Tail {
     }
 }
 
-/// Whether the terminal is at its input box with nothing typed in it, off the
-/// screen as it stands. Whoever types into a thread or archives it asks this
-/// first, so a doubt is never `Idle`. The lowest input line is the box: a
-/// menu's `❯ 1. Yes` reads as typed. Unknown when no box is on screen, and
-/// while the screen says the thread is working.
-pub fn prompt_now(tail: &Tail) -> Screen {
+/// The screen as `tail` leaves it. None for one too small to hold an input
+/// box, or for the emulator to draw on.
+pub(super) fn drawn(tail: &Tail) -> Option<vt100::Parser> {
     let (rows, cols) = (tail.rows, tail.cols);
-    // Too small to hold an input box, or for the emulator to draw on.
     if rows < 3 || cols < 3 {
-        return Screen::Unknown;
+        return None;
     }
     let mut term = vt100::Parser::new(rows, cols, 0);
     // One that draws from where the cursor is was at the bottom by now.
     term.process(format!("\x1b[{rows};1H").as_bytes());
     term.process(&without_underline_colours(&tail.data));
-    let lines: Vec<String> = (0..rows)
+    Some(term)
+}
+
+/// Its rows as text, faint text blanked unless it's asked for.
+pub(super) fn rows_of(term: &vt100::Parser, faint: bool) -> Vec<String> {
+    let (rows, cols) = term.screen().size();
+    (0..rows)
         .map(|r| {
             let cell = |c| term.screen().cell(r, c);
             (0..cols)
                 .filter_map(cell)
                 .filter(|c| !c.is_wide_continuation())
                 .map(|c| match c.contents() {
-                    // Faint is the placeholder.
-                    t if t.is_empty() || c.dim() => " ",
+                    t if t.is_empty() || (c.dim() && !faint) => " ",
                     t => t,
                 })
                 .collect()
         })
-        .collect();
+        .collect()
+}
+
+/// Whether the terminal is at its input box with nothing typed in it, off the
+/// screen as it stands. Whoever types into a thread or archives it asks this
+/// first, so a doubt is never `Idle`. The lowest input line is the box: a
+/// menu's `❯ 1. Yes` reads as typed. Unknown when no box is on screen, and
+/// while the screen says the thread is working.
+pub fn prompt_now(tail: &Tail) -> Screen {
+    let Some(term) = drawn(tail) else {
+        return Screen::Unknown;
+    };
+    // Faint is the placeholder.
+    let lines = rows_of(&term, false);
     let found = |(i, l): (usize, &String)| Some((i, state_of(input_of(l)?)));
     let Some((at, state)) = lines.iter().enumerate().rev().find_map(found) else {
         return Screen::Unknown;

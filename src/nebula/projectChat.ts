@@ -139,6 +139,7 @@ export function eventText(line: string, name: (agentId: string) => string | unde
   // "queued fix-a: 2 running, …" is how it was said before S155.
   if ((m = body.match(/^queued ([^\s,:]+)(,|:) (.*)$/))) return `Queued ${m[1]}${m[2]} ${m[3]}`;
   if ((m = body.match(/^nudged ([\w-]+)$/))) return `Nudged ${thread(m[1])}`;
+  if ((m = body.match(/^held your (nudge|answer) to ([\w-]+), not sent: (.*?)(?:\. Don't send it again: .*)?$/))) return `Held the ${m[1]} to ${thread(m[2])}: ${m[3]}`;
   if ((m = body.match(/^refused (START|NUDGE|REPLY|PASS|ASK merge|ASK archive|ARCHIVE|REMOVE|MERGE|RELEASE) (.+?): (.*)$/))) {
     const [, what, target, why] = m;
     const verb = {
@@ -196,6 +197,7 @@ export function eventThread(line: string): string | null {
     return m[1].match(ABOUT)?.[3] ?? null;
   if ((m = body.match(/^started \S+ \(agent ([\w-]+)\)$/))) return m[1];
   if ((m = body.match(/^(?:nudged|archived) ([\w-]+)$/))) return m[1];
+  if ((m = body.match(/^held your (?:nudge|answer) to ([\w-]+), /))) return m[1];
   if ((m = body.match(/^refused (?:NUDGE|ASK archive|ARCHIVE) ([\w-]+): /))) return m[1];
   if ((m = body.match(/^bug report from Lead .+? \(agent ([\w-]+)\): /))) return m[1];
   if ((m = body.match(/^the user archived (\S+) \(your ASK\)$/))) return m[1];

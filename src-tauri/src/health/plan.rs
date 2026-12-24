@@ -212,6 +212,8 @@ pub fn continuation(
         why: why.map(String::from),
         sent_at,
         empty_at,
+        full_at: prev.and_then(|p| p.full_at),
+        freed_at: prev.and_then(|p| p.freed_at),
     };
     let due = if reset_at > 0 { at } else { i64::MAX };
     match rules::continue_verdict(&facts, due, now) {

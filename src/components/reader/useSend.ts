@@ -5,9 +5,10 @@
 // or all of them as one.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { flash, getState, setState } from "../../nebula/store";
-import { enqueue, putQueue as setQueue, sendNow as typeNow, sendQueued, unqueue, type Queued } from "../../nebula/queue";
+import { enqueue, limitHeld, putQueue as setQueue, sendNow as typeNow, sendQueued, unqueue, type Queued } from "../../nebula/queue";
 import { landedAt, letGoStale, onOutbox, outboxOf, putOutbox, type Outbox } from "../../nebula/outbox";
 import { MISSING, pastesBlock } from "../../nebula/pastes";
+import { copyingBlock } from "../../nebula/sendFiles";
 import { draftFor, filesFor } from "../../nebula/drafts";
 import { sendAllText, type SendHow } from "../../nebula/steer";
 import { commandOf } from "../../nebula/command";
@@ -132,8 +133,8 @@ export function useSend(o: {
     // Nothing to send skips to the next, unless you'd pointed at something.
     if (thenNext && !text) return o.pointed ? undefined : goNext();
     if (!text || o.waiting) return;
-    // A paste still saving, or lost since: not yet.
-    const held = pastesBlock(o.pastes.list);
+    // A paste still saving, or lost since, or a file still being copied: not yet.
+    const held = pastesBlock(o.pastes.list) ?? copyingBlock(agent.id);
     if (held) return void flash(held, 4000);
     sending.current = true;
     if (o.pastes.list.length && !(await o.pastes.check())) {
@@ -158,7 +159,7 @@ export function useSend(o: {
       if (answers) recordResolved({ id: agent.id, name: agent.name, card: dec.latestCard, earlier: dec.undecided, prompt: null }, answers);
       // A queued one shows in the queue instead, a command on the working line.
       setOutbox(went === "queued" || commandOf(text) !== null ? null : { text, after, at, sent: true });
-      if (went === "queued") flash(`Queued for ${agent.name}: sent when its turn ends`);
+      if (went === "queued") flash(`Queued for ${agent.name}: sent when its ${limitHeld(agent.id) ? "usage limit resets" : "turn ends"}`);
       else if (how === "steer") flash(`Steered ${agent.name}: it reads it at its next step`);
       justSent.set(agent.id, agent.status_changed_at);
       sending.current = false;

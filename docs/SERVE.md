@@ -538,6 +538,19 @@ not put away and `POST /metrics/alerts/away {id}` puts one away (the socket's `m
   is sent, and it's read again, unless it was read after the stop with nothing full and 15 minutes
   have gone: a window that fills later isn't what stopped the thread. The same goes for a first reading made after
   the session the thread stopped in has reset. And after a week, when whatever stopped it has reset, the record goes.
+- **A usage limit's menu** (Claude, S178). Claude Code leaves "What do you want to do?" over its
+  input box when a turn hits the limit, and two of its rows cost money, so what's typed then could
+  buy something. Whoever sends to a thread (either app, a lead, a message held for its files,
+  auto-continue) asks its machine first (`open_limit_menu {agent}`, `health/limit_open.rs`). With room
+  in the plan, one Esc closes the menu, only when the screen shows its known rows in their known order
+  with "Stop and wait for limit to reset" marked, and the message goes once the input box is seen
+  empty. With the plan full it's left alone and the message is held. Anything else on it says the
+  thread needs you, and nothing is pressed or typed: a menu in new words, a line already in the
+  input box, or a screen that can't be read. A lead's message also waits for room when the menu was
+  closed by hand; yours goes then, so `/model` still works. One process at a time has a thread's menu
+  (`limit-menu-<daemon>.json`). The plan is read again every 10 minutes while a thread is stopped, and
+  when a held message is tried, behind the same 5-minute gap, so an early reset is taken up then
+  rather than at the time the message named.
 
 Only one process acts on a machine's threads: the holder of a lock in the config folder
 (`session-health-<daemon>.lock`, one per nebula socket). A serve always takes it when it can; the Mac
