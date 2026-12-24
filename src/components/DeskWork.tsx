@@ -94,7 +94,7 @@ export function DeskWork({ projectId, work, lead }: { projectId: string; work: W
       {!work.rows.length && !work.left.length && <p className="desk-none">No work under way. Ask the lead for some, or start a task with ⌘N.</p>}
       <DeskLeft projectId={projectId} lead={lead} rows={work.left} lane="left" />
       {work.quiet > 0 && (
-        <button type="button" className="link-btn desk-quiet" onClick={() => setState({ view: "stages" })} title="Branches with nobody working on them. Opens the stages board.">
+        <button type="button" className="link-btn desk-quiet" onClick={() => setState({ view: "stages", stagePage: "branches" })} title="Branches with nobody working on them. Opens the stages board.">
           {work.quiet} quiet {work.quiet === 1 ? "branch" : "branches"}
         </button>
       )}
