@@ -31,6 +31,7 @@ Rules
 - "number" is the one number the change itself acts on (for an error in the app, the errors), by the name in the brackets of an n line, and "agent" whose tasks it's of, or null for all.
 - Don't suggest again what was turned down or is already picked, in other words either, unless this week shows something new about it.
 - To change an instruction file, give "change": the file's id, "old", a passage copied exactly from it that occurs once ("" to add at its end), and "new" to put in its place. Only when the evidence shows agents doing what better instructions would prevent. Else null.
+- What the lines call the inbox screen, the app calls Decisions.
 - Write plainly, for the person: no jargon, no ids or bracketed names in the words. Don't quote what they wrote; say what it shows.
 
 Answer with JSON only:

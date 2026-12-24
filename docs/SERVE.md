@@ -508,7 +508,8 @@ its id, as when a merge is undone later.
 
 Every five minutes the server looks whether an app's errors jumped (S180, `src-tauri/src/metrics/alerts.rs`):
 the last 24 hours against the median of the days it was used on in the two weeks before. What was told is in
-`metrics/alerts.json`. A new one is pushed once, outside the quiet hours. `GET /metrics/alerts` lists those
+`metrics/alerts.json`. A new one is pushed once, outside the quiet hours. A machine that
+sends its metrics to another leaves its desktop app's alerts to that one. `GET /metrics/alerts` lists those
 not put away and `POST /metrics/alerts/away {id}` puts one away (the socket's `metrics_alerts` and
 `metrics_alert_away`).
 

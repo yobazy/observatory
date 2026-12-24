@@ -145,9 +145,6 @@ pub fn look(told: Vec<Alert>, events: &[Value], now: i64) -> Vec<Alert> {
         let usual = before[before.len() / 2];
         let fresh = before.iter().all(|n| *n == 0);
         let worth = (fresh && count >= NEW) || (count >= JUMP && count >= TIMES * usual.max(1));
-        if !worth {
-            continue;
-        }
         let today: Vec<&Seen> = all.iter().filter(|s| now - s.t < DAY_MS).collect();
         let v = most(today.iter().filter_map(|s| s.v)).into_iter().next();
         let was = out
@@ -166,6 +163,8 @@ pub fn look(told: Vec<Alert>, events: &[Value], now: i64) -> Vec<Alert> {
                 continue;
             }
             out.remove(i);
+        } else if !worth {
+            continue;
         }
         let mut screens = most(today.iter().filter_map(|s| s.from));
         screens.truncate(SCREENS);
@@ -223,6 +222,16 @@ fn change<T>(dir: &Path, now: i64, f: impl FnOnce(&mut Vec<Alert>) -> T) -> Resu
 pub fn kept(dir: &Path) -> Vec<Alert> {
     let text = fs::read(dir.join("alerts.json")).unwrap_or_default();
     serde_json::from_slice(&text).unwrap_or_default()
+}
+
+/// Those this machine tells of. One that sends its desktop app's events to
+/// another leaves the telling of them to that one, or there'd be two of each;
+/// what a phone or a web page sent here is here alone.
+pub fn told_here(mut all: Vec<Alert>, prefs: &Value) -> Vec<Alert> {
+    if crate::outcomes::watch::settings(prefs).1.is_some() {
+        all.retain(|a| a.app != "desktop");
+    }
+    all
 }
 
 /// The ones not put away, the newest first.

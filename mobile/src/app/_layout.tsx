@@ -51,6 +51,7 @@ export default function Layout() {
             <Stack.Screen name="h/[host]/file" options={{ title: "" }} />
             <Stack.Screen name="h/[host]/preview" options={{ title: "" }} />
             <Stack.Screen name="usage" options={{ title: "Usage" }} />
+            <Stack.Screen name="week" options={{ title: "Your week" }} />
             {/* S95: the settings for every thread, a project's, and the list of projects. */}
             <Stack.Screen name="every" options={{ title: "Every thread" }} />
             <Stack.Screen name="projects-settings" options={{ title: "Projects" }} />

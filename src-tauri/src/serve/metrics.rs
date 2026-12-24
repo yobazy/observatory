@@ -77,6 +77,11 @@ fn tasks(dir: &Path, body: &Value) -> Result<Value, String> {
 /// The error alerts not put away.
 pub fn alerts(dir: &Path) -> Result<Value, String> {
     let open = crate::metrics::alerts::open(dir, crate::metrics::now_ms())?;
+    // The settings are beside the metrics' folder.
+    let prefs = dir.with_file_name("desktop.json");
+    let prefs = std::fs::read(prefs).unwrap_or_default();
+    let prefs = serde_json::from_slice(&prefs).unwrap_or_default();
+    let open = crate::metrics::alerts::told_here(open, &prefs);
     serde_json::to_value(open).map_err(|e| e.to_string())
 }
 

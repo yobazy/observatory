@@ -1,10 +1,14 @@
 /* An app's errors jumped (ErrorAlerts.tsx): on Home and Metrics. */
 .error-alerts {
+  position: relative;
   display: grid;
   gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.error-alerts.is-empty {
+  height: 0;
 }
 .error-alert {
   display: flex;
@@ -13,7 +17,6 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  animation: view-in var(--t-ui) var(--ease-snappy);
 }
 .error-alert-text {
   display: grid;
@@ -31,6 +34,10 @@
 .error-alert .btn {
   flex: none;
 }
-.home-in > .error-alerts {
+.home-in > .error-alerts:not(.is-empty) {
   margin-top: 18px;
+}
+/* None: no gap for them either. */
+.usage-body > .error-alerts.is-empty {
+  margin-bottom: -16px;
 }

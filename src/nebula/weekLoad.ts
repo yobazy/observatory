@@ -2,6 +2,7 @@
 // holds the metrics, for Metrics, Home and Settings, which show the same one.
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { whenPrefsIn } from "./landed";
 import { metricsHub, metricsOn } from "./metricsDesktop";
 import { getState } from "./store";
 import { readWeek, type Week, type WeekDo } from "./week";
@@ -39,7 +40,10 @@ async function ask(body: WeekDo | null): Promise<void> {
   if (turn === asked) set({ week, error: null });
 }
 
-export async function readWeekAgain() {
+/** Once the prefs say which machine has it. */
+export const readWeekAgain = () => whenPrefsIn(() => void read());
+
+async function read() {
   if (!metricsOn(getState().prefs)) return set({ week: null, error: null });
   try {
     await ask(null);
@@ -56,10 +60,10 @@ export function useWeek(): WeekNow {
   const w = useSyncExternalStore(onChange, () => now);
   const running = w.week?.running ?? false;
   useEffect(() => {
-    void readWeekAgain();
+    readWeekAgain();
   }, []);
   useEffect(() => {
-    const timer = setInterval(() => void readWeekAgain(), running ? RUNNING_MS : EVERY_MS);
+    const timer = setInterval(readWeekAgain, running ? RUNNING_MS : EVERY_MS);
     return () => clearInterval(timer);
   }, [running]);
   return w;

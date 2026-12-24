@@ -1,4 +1,4 @@
-use super::alerts::{look, open, put_away, to_push, Alert};
+use super::alerts::{look, open, put_away, to_push, told_here, Alert};
 use super::{append, DAY_MS};
 use serde_json::{json, Value};
 
@@ -75,6 +75,13 @@ fn it_isnt_told_again_until_it_was_quiet_for_a_week_or_a_later_version_has_it_fa
     assert_eq!((again.len(), again[0].count), (1, 60));
     assert_ne!(again[0].id, first[0].id);
 
+    // Far more than was told, though the days since were bad too.
+    let mut bad = week(0, &[25, 25, 25]);
+    bad.extend((0..61).map(|i| error(NOW - i, "0.28.1")));
+    let again = look(first.clone(), &bad, NOW + HOUR);
+    assert_eq!((again.len(), again[0].count), (1, 61));
+    assert_ne!(again[0].id, first[0].id);
+
     // Quiet for a week: gone, and told afresh when it's back.
     let on = NOW + 9 * DAY_MS;
     let mut back: Vec<Value> = (1..6).map(|d| used(on - d * DAY_MS - HOUR)).collect();
@@ -82,6 +89,26 @@ fn it_isnt_told_again_until_it_was_quiet_for_a_week_or_a_later_version_has_it_fa
     back.extend((0..5).map(|i| error(on - i, "0.28.0")));
     let again = look(first.clone(), &back, on);
     assert_eq!((again.len(), again[0].count, again[0].at), (1, 5, on));
+}
+
+#[test]
+fn one_that_sends_its_metrics_elsewhere_doesnt_tell_of_its_own_app() {
+    let mut all = told(20, &[0, 0, 0]);
+    all.push(Alert {
+        app: "phone".into(),
+        ..all[0].clone()
+    });
+    let apps = |prefs: Value| {
+        let here = told_here(all.clone(), &prefs);
+        here.into_iter().map(|a| a.app).collect::<Vec<_>>()
+    };
+    let peer = json!([{ "name": "pc", "url": "https://pc.example.ts.net:7420" }]);
+    assert_eq!(apps(json!({ "machineList": peer })), ["phone"]);
+    assert_eq!(
+        apps(json!({ "machineList": peer, "metricsTo": "" })),
+        ["desktop", "phone"]
+    );
+    assert_eq!(apps(json!({})), ["desktop", "phone"]);
 }
 
 #[test]

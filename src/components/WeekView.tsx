@@ -40,7 +40,7 @@ export function WeekView({ onFix }: { onFix: Fix }) {
     return error ? (
       <p className="usage-empty" role="alert">
         Couldn&apos;t read your week: {error.replace(/\.$/, "")}.{" "}
-        <button className="link-btn" onClick={() => void readWeekAgain()}>
+        <button className="link-btn" onClick={readWeekAgain}>
           Try again
         </button>
       </p>
