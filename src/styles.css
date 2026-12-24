@@ -15615,10 +15615,6 @@ button.status-row:focus-visible {
 .app.has-status-bar .notices {
   bottom: 38px;
 }
-/* On Decisions they rise above the reply box. */
-.app.app:has(.inbox-compose) .notices {
-  bottom: 112px;
-}
 
 /* ---------- in-app browser (Browser.tsx) ---------- */
 

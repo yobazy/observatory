@@ -66,9 +66,10 @@ export function SendAllDialog({ rows, onSend, onClose }: { rows: AboutToGo[]; on
         onKeyDown={(e) => {
           tabLoop(e);
           if (e.key !== "Enter") return;
-          if (Date.now() - quietFrom.current < UNREAD_MS) quietFrom.current = Date.now();
-          else if (!e.repeat) quietFrom.current = 0;
-          if (e.repeat || quietFrom.current) return e.preventDefault();
+          if (e.repeat || Date.now() - quietFrom.current < UNREAD_MS) {
+            quietFrom.current = Date.now();
+            return e.preventDefault();
+          }
           // Just ticked or unticked one: ↵ still sends.
           if (e.target instanceof HTMLInputElement && going.length) {
             e.preventDefault();
