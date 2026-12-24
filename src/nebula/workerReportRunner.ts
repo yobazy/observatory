@@ -54,7 +54,7 @@ export function openAsk(leadId: string, agentId: string): boolean {
 /** Wake a task with its lead's answer, and close its question: a second
  *  REPLY to it is refused. Resolves with why it's held at a usage limit, or null. */
 export async function sendReply(leadId: string, agentId: string, answer: string) {
-  const how = await enqueue(getState().agents[agentId], replyMessage(answer), { stay: true });
+  const how = await enqueue(getState().agents[agentId], replyMessage(answer), { stay: true, room: true });
   updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.leadId === leadId && t.agentId === agentId ? { ...t, asked: undefined } : t)) }));
   return how === "queued" ? limitHeld(agentId) : null;
 }

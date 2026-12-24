@@ -12,6 +12,10 @@ import { errText } from "./hostClient";
  *  its message typed the moment it's tapped. */
 export const mayBeAtLimit = (hostId: string, a: Agent) => a.kind === "claude" && (a.status === "running" || !!threadHealthOf(hostId, a.id)?.limit);
 
+/** Whether its machine says `a` is stopped at a usage limit: its turn is over,
+ *  though nebula still has it running. */
+export const stoppedAtLimit = (hostId: string, id: string) => !!threadHealthOf(hostId, id)?.limit;
+
 /** Why a message can't go into `a` now, or null when it can. `look` closes
  *  nothing, and only says whether the menu is up. */
 export async function limitBlocks(hostId: string, a: Agent, look = false): Promise<string | null> {
@@ -19,11 +23,12 @@ export async function limitBlocks(hostId: string, a: Agent, look = false): Promi
   try {
     return heldWhy(await conn(hostId).invoke<Opened>("open_limit_menu", { agent: a.id, look }));
   } catch (e) {
-    // Out of reach: what's sending finds that out by itself.
-    if (!/not available|isn't connected/.test(errText(e))) return null;
+    // Out of reach: nothing is typed, or entered, unseen.
+    if (!/not available|isn't connected/.test(errText(e))) throw e;
     // Loaded only here: it brings React Native, which what sends does without.
     const { readScreen } = await import("./screen");
     const lines = await readScreen(hostId, a);
-    return lines && looksLikeMenu(lines) ? "it's at its usage-limit menu. Answer that in its terminal" : null;
+    if (!lines) return "its screen can't be read";
+    return looksLikeMenu(lines) ? "it's at its usage-limit menu. Answer that in its terminal" : null;
   }
 }

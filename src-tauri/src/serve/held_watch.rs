@@ -161,7 +161,7 @@ impl Watcher {
     async fn at_limit_menu(&self, id: &str) -> bool {
         use crate::health::limit_open::Opened;
         let got = crate::health::open_limit_menu(id.to_string(), Some(true)).await;
-        got.is_ok_and(|o| o != Opened::None)
+        got != Ok(Opened::None)
     }
 
     async fn screen(&self, id: &str) -> Screen {
@@ -191,7 +191,9 @@ impl Watcher {
 
     fn moment(&self, m: &Message) -> Moment {
         self.agent(&m.agent).map_or(Moment::NotNow, |a| {
-            moment(&status_of(&a), held::now() - a.status_changed_at, m.turn)
+            // Stopped at a usage limit its turn is over, though nebula isn't told.
+            let turn = m.turn && !crate::health::global().at_limit(&m.agent);
+            moment(&status_of(&a), held::now() - a.status_changed_at, turn)
         })
     }
 

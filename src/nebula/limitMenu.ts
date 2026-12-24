@@ -19,7 +19,8 @@ async function ask(a: Agent, look: boolean): Promise<Opened> {
     // An older Observatory there, or one still connecting: nothing closes the
     // menu, so nothing may be typed under it.
     const lines = await readScreen(a);
-    return lines && looksLikeMenu(lines) ? { state: "odd", why: "it's at its usage-limit menu, and Observatory on its machine can't close it" } : { state: "none" };
+    if (!lines) return { state: "odd", why: "its screen can't be read" };
+    return looksLikeMenu(lines) ? { state: "odd", why: "it's at its usage-limit menu, and Observatory on its machine can't close it" } : { state: "none" };
   }
 }
 

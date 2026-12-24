@@ -531,7 +531,9 @@ observatory metrics --days 30
   in the plan, one Esc closes the menu, only when the screen shows its known rows in their known order
   with "Stop and wait for limit to reset" marked, and the message goes once the input box is seen
   empty. With the plan full it's left alone and the message is held. Anything else on it says the
-  thread needs you, and nothing is pressed. One process at a time has a thread's menu
+  thread needs you, and nothing is pressed or typed: a menu in new words, a line already in the
+  input box, or a screen that can't be read. A lead's message also waits for room when the menu was
+  closed by hand; yours goes then, so `/model` still works. One process at a time has a thread's menu
   (`limit-menu-<daemon>.json`). The plan is read again every 10 minutes while a thread is stopped, and
   when a held message is tried, behind the same 5-minute gap, so an early reset is taken up then
   rather than at the time the message named.

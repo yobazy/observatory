@@ -318,7 +318,7 @@ async function carryOut(leadId: string, projectId: string, turn: Pick<ToAct, "n"
       // Counted first, by every copy: one that couldn't be isn't sent.
       updateLeadActs((x) => ({ nudges: [...x.nudges, { leadId, agentId, at: nudgeAt(x.nudges, agentId, Date.now()) }] }));
       if (!(await syncActs(leadId).catch(() => false))) throw new Error(NOT_NOTED);
-      const how = await enqueue(getState().agents[agentId], message, { stay: true });
+      const how = await enqueue(getState().agents[agentId], message, { stay: true, room: true });
       return how === "queued" ? limitHeld(agentId) : null;
     },
     reply: (agentId, answer) => sendReply(leadId, agentId, answer),

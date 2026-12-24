@@ -49,6 +49,8 @@ struct Watcher {
     missing: HashMap<String, i64>,
     /// When each provider's plan was last looked at.
     looked: HashMap<String, i64>,
+    /// Why each thread's continue last didn't go.
+    unsent: HashMap<String, String>,
 }
 
 impl Watcher {
@@ -260,7 +262,10 @@ impl Watcher {
                     }
                     // Not sent: as it was, to try again next tick.
                     Err(e) => {
-                        eprintln!("session health: couldn't continue {}: {e}", t.name);
+                        // Once for each reason: it's tried at every tick.
+                        if self.unsent.insert(t.id.clone(), e.clone()).as_ref() != Some(&e) {
+                            eprintln!("session health: couldn't continue {}: {e}", t.name);
+                        }
                         store.continues.get(&t.id).cloned()
                     }
                 },
@@ -311,6 +316,7 @@ pub async fn run(role: Role) {
                 scans: HashMap::new(),
                 missing: HashMap::new(),
                 looked: HashMap::new(),
+                unsent: HashMap::new(),
             };
             g.lend(Some(term));
             // A moment for the Snapshot, then every tick.

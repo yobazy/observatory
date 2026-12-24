@@ -35,6 +35,9 @@ export interface Queued {
   afterAgents?: true;
   /** Held until then (ms) too: a "continue" for when a usage limit resets. */
   notBefore?: number;
+  /** Held while its usage limit is used up, though its menu is closed: a
+   *  lead's. What you write yourself goes then, `/model` above all. */
+  room?: true;
   /** Being typed in now, after the turn ended: it can't move or change. */
   sending?: true;
   /** The window it's open to edit in (its label): it waits, and the queue
@@ -182,7 +185,24 @@ async function deliverGuarded(a: Agent, text: string) {
 
 /** Claude threads whose message was held at a usage limit when it was last
  *  tried: when that was, and why. */
-const heldAt = new Map<string, { at: number; why: string }>();
+const heldAt = new Map<string, { at: number; why: string; known: boolean }>();
+
+/** Its last hold, while that still stands: it may have gone on since, by its
+ *  machine or another copy of the app. */
+function holdOf(id: string) {
+  const h = heldAt.get(id);
+  if (!h || healthOf(id)?.limit) return h;
+  // Held before its machine had said so, it's given a moment to.
+  if (!h.known && Date.now() - h.at < 90_000) return h;
+  heldAt.delete(id);
+  return undefined;
+}
+
+/** Throws HeldAtLimit when `a` has no menu up but its plan has no room. */
+async function needsRoom(a: Agent) {
+  const why = limitHolds(healthOf(a.id)?.limit);
+  if (why && !(await limitMenuUp(a))) throw new HeldAtLimit(`${a.name} is stopped at a usage limit: ${why}`, { cause: why });
+}
 
 /** Whether `a` is a Claude thread shown as stopped at a usage limit: its
  *  queue may go then, for its machine lets it only once there's room. */
@@ -191,7 +211,7 @@ const atLimit = (a: Agent) => a.kind === "claude" && !!getState().limits[a.id];
 /** Why a message for `agentId` waits at a usage limit, or null. */
 export function limitHeld(agentId: string): string | null {
   const a = getState().agents[agentId];
-  return heldAt.get(agentId)?.why ?? (a && atLimit(a) ? limitHolds(healthOf(agentId)?.limit) : null);
+  return holdOf(agentId)?.why ?? (a && atLimit(a) ? limitHolds(healthOf(agentId)?.limit) : null);
 }
 
 let typed: (agent: Agent, text: string) => Promise<void> = async () => {};
@@ -203,7 +223,7 @@ export function onTyped(fn: typeof typed) {
   typed = fn;
 }
 
-async function type(agent: Agent, text: string, select: boolean, guarded = false) {
+async function type(agent: Agent, text: string, select: boolean, guarded = false, room = false) {
   sending.set(agent.id, Date.now());
   // Stamped before typing: a turn that starts and ends before followUp
   // returns still counts as after it.
@@ -214,6 +234,7 @@ async function type(agent: Agent, text: string, select: boolean, guarded = false
   const command = trackedCommand(agent.kind, text);
   const run = command === null ? null : startRun(agent.id, command);
   try {
+    if (room) await needsRoom(agent);
     // Mid-turn, into a live agent: watching for a prompt coming up.
     if (guarded && agent.alive) await deliverGuarded(agent, text);
     else await followUp(agent, text, { select });
@@ -225,7 +246,7 @@ async function type(agent: Agent, text: string, select: boolean, guarded = false
   } catch (e) {
     if (run) endRun(agent.id, run);
     unsent();
-    if (e instanceof HeldAtLimit) heldAt.set(agent.id, { at: Date.now(), why: String(e.cause ?? e.message) });
+    if (e instanceof HeldAtLimit) heldAt.set(agent.id, { at: Date.now(), why: String(e.cause ?? e.message), known: !!healthOf(agent.id)?.limit });
     throw e;
   } finally {
     sending.delete(agent.id);
@@ -241,7 +262,7 @@ async function type(agent: Agent, text: string, select: boolean, guarded = false
 export async function enqueue(
   agent: Agent,
   text: string,
-  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; by?: "reader" } = {},
+  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; by?: "reader"; room?: boolean } = {},
 ): Promise<"sent" | "queued"> {
   const how = await enqueueAs(agent, text, opts);
   // A reply you typed, for the metrics (S79): sent now or queued.
@@ -252,7 +273,7 @@ export async function enqueue(
 async function enqueueAs(
   agent: Agent,
   text: string,
-  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number },
+  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; room?: boolean },
 ): Promise<"sent" | "queued"> {
   const was = getState().agents[agent.id] ?? agent;
   const later = !gate.due(opts, Date.now());
@@ -269,7 +290,7 @@ async function enqueueAs(
     const goes = reading || gate.readyForNext(now, sends(now.id)) || atLimit(now) || (!opts.afterAgents && now.status === "running" && (await limitMenuUp(now)));
     try {
       if (goes) {
-        await type(now, text, !opts.stay);
+        await type(now, text, !opts.stay, false, opts.room);
         return "sent";
       }
     } catch (e) {
@@ -279,6 +300,7 @@ async function enqueueAs(
   }
   const item: Queued = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, at: Date.now() };
   if (opts.afterAgents) item.afterAgents = true;
+  if (opts.room) item.room = true;
   if (later) item.notBefore = opts.notBefore;
   write(agent.id, [...(getState().queue[agent.id] ?? []), item]);
   return "queued";
@@ -430,8 +452,9 @@ async function sendNext(agentId: string) {
   if (atLimit(first)) {
     // You may be answering its menu yourself.
     if (Date.now() - (lastTyped.get(agentId) ?? 0) < gate.TYPING_MS || gate.busy(sends(agentId))) return;
-    if (!triesNow(healthOf(agentId)?.limit, heldAt.get(agentId)?.at)) return;
+    if (!triesNow(healthOf(agentId)?.limit, holdOf(agentId)?.at)) return;
   } else if (gate.holdNext(first, sends(agentId), onScreen(agentId), Date.now(), ended)) return;
+  else if (holdOf(agentId) && !triesNow(healthOf(agentId)?.limit, holdOf(agentId)?.at)) return;
   sending.set(agentId, Date.now());
   // It's going: it can't move or be opened to edit meanwhile.
   mark(agentId, next.id, "sending", true);
@@ -458,7 +481,7 @@ async function sendNext(agentId: string) {
   sentAt.set(item.id, Date.now());
   write(agentId, rest);
   try {
-    await type(now, item.text, false);
+    await type(now, item.text, false, false, item.room);
     // Its chat shows it go.
     if (!getState().selectedSession || (getState().selectedSession as { Agent?: string }).Agent !== agentId || getState().view !== "sessions") flash(`Sent the queued prompt to ${now.name}`);
   } catch (e) {

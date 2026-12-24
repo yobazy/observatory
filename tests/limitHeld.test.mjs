@@ -101,3 +101,40 @@ test('a message straight to its terminal types nothing at the menu, and no Enter
   assert.deepEqual(typed(a), ['3 more things']);
   await settled();
 });
+
+test("with the menu closed by hand and the plan still full, a lead's nudge is held and what you write goes", async () => {
+  const a = await app(() => ({ state: 'none' }));
+  await hear(a, { menu: false });
+  await a.later(5_000);
+  a.says('NUDGE a1: add the test');
+  await a.rests();
+  await until(() => a.did().length);
+  assert.match(a.did()[0], /held your nudge to a1, not sent/);
+  assert.deepEqual([typed(a), queued(a)], [[], ['add the test']]);
+  await a.m.followUp(a.m.getState().agents.a1, '/model opus', { select: false });
+  assert.deepEqual(typed(a), ['/model opus', '\r']);
+  // Room again: the nudge goes by itself, once.
+  await hear(a, { menu: false, full: false });
+  await a.later(5_000);
+  await a.later(70_000);
+  await a.later(5_000);
+  assert.deepEqual([typed(a).filter((t) => t === 'add the test').length, queued(a)], [1, []]);
+});
+
+test('a hold that is over is not given as the reason for a later message that waits', async () => {
+  const a = await app(() => FULL);
+  await hear(a, {});
+  await a.later(5_000);
+  await a.m.enqueue(a.m.getState().agents.a1, 'go on please', { stay: true });
+  assert.match(a.m.limitHeld('a1'), /used up/);
+  // Its machine brought it on: it's at work, with no limit.
+  a.limitMenu = () => ({ state: 'none' });
+  await hear(a, null);
+  assert.equal(a.m.limitHeld('a1'), null);
+});
+
+test("a screen that can't be read gets no Enter", async () => {
+  const a = await app(({ look }) => (look ? { state: 'odd', why: "its screen can't be read" } : { state: 'none' }));
+  await assert.rejects(a.m.followUp(a.m.getState().agents.a1, '3 more', { select: false }));
+  assert.deepEqual(typed(a), ['3 more']);
+});

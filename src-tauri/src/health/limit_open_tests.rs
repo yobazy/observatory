@@ -101,14 +101,20 @@ fn anything_but_the_menu_as_expected_gets_no_key() {
     ));
     assert!(f.pressed().is_empty());
     let f = fake(&[PERMISSION], CLOSED);
-    assert_eq!(run(&f, &claims("permission"), Left::Room), Opened::None);
+    assert!(matches!(
+        run(&f, &claims("permission"), Left::Room),
+        Opened::Odd { .. }
+    ));
     assert!(f.pressed().is_empty());
 }
 
 #[test]
 fn a_screen_that_changed_since_it_was_first_read_gets_no_key() {
     let f = fake(&[MENU, PERMISSION], CLOSED);
-    assert_eq!(run(&f, &claims("changed"), Left::Room), Opened::None);
+    assert!(matches!(
+        run(&f, &claims("changed"), Left::Room),
+        Opened::Odd { .. }
+    ));
     assert!(f.pressed().is_empty());
     let f = fake(&[MENU, THIRD], CLOSED);
     assert!(matches!(
@@ -152,5 +158,54 @@ fn a_stopped_threads_screen_with_no_input_box_is_not_taken_for_one_without_the_m
         run(&f, &claims("cut"), Left::Room),
         Opened::Odd { .. }
     ));
+    assert!(f.pressed().is_empty());
+}
+
+/// `raw` with each word changed, wherever it stands.
+fn said(raw: &[u8], words: &[(&str, &str)]) -> &'static [u8] {
+    let mut s = String::from_utf8_lossy(raw).into_owned();
+    for (from, to) in words {
+        assert!(s.contains(from), "{from}");
+        s = s.replace(from, to);
+    }
+    Box::leak(s.into_bytes().into_boxed_slice())
+}
+
+const REWORDED: &[(&str, &str)] = &[
+    ("Stop and wait", "Take a pause "),
+    ("Wait", "Stay"),
+    ("Upgrade", "Bigger "),
+    ("Switch", "Change"),
+];
+
+#[test]
+fn a_menu_with_every_row_reworded_is_not_typed_into() {
+    let new = said(MENU, REWORDED);
+    // Whether or not its log has been read as stopped yet.
+    for stopped in [true, false] {
+        let f = fake(&[new], CLOSED);
+        let c = claims(&format!("reworded-{stopped}"));
+        let got = tauri::async_runtime::block_on(open(&f, &c, "a1", Left::Room, stopped));
+        assert!(matches!(got, Opened::Odd { .. }), "{got:?}");
+        assert!(f.pressed().is_empty());
+    }
+}
+
+#[test]
+fn what_is_in_the_input_box_is_never_added_to_on_a_second_try_either() {
+    // The menu closes over a line someone had typed.
+    let typed = said(CLOSED, &[("❯ ", "❯ half a line")]);
+    let c = claims("draft");
+    let f = fake(&[MENU], typed);
+    assert!(matches!(run(&f, &c, Left::Room), Opened::Odd { .. }));
+    let again = run(&f, &c, Left::Room);
+    assert!(matches!(again, Opened::Odd { .. }), "{again:?}");
+    assert_eq!(f.pressed().len(), 1);
+}
+
+#[test]
+fn an_empty_box_with_no_menu_takes_the_message() {
+    let f = fake(&[CLOSED], CLOSED);
+    assert_eq!(run(&f, &claims("empty"), Left::Room), Opened::None);
     assert!(f.pressed().is_empty());
 }

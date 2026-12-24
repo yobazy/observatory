@@ -101,11 +101,10 @@ fn odd(why: &str) -> Opened {
     Opened::Odd { why: why.into() }
 }
 
-const UNREAD: &str = "its screen can't be read";
+pub const UNREAD: &str = "its screen can't be read";
 
 /// Close `agent`'s limit menu if it's up and `left` says there's room.
-/// `stopped`: its log says it's at a limit, so a screen with neither the menu
-/// nor an input box on it is one that can't be made out, not one without it.
+/// `stopped`: its log says it's at a limit (`without`).
 pub async fn open(
     term: &impl Terminal,
     claims: &Claims,
@@ -121,8 +120,7 @@ pub async fn open(
         return odd(UNREAD);
     };
     match (limit_menu(&tail), left) {
-        (Menu::Gone, _) if stopped && prompt_now(&tail) == Screen::Unknown => return odd(UNREAD),
-        (Menu::Gone, _) => return Opened::None,
+        (Menu::Gone, _) => return without(&tail, stopped),
         (Menu::Odd(why), _) => return odd(why),
         (Menu::Known, Left::Full(until)) => return Opened::Full { until },
         (Menu::Known, Left::Unknown) => return Opened::Full { until: None },
@@ -131,17 +129,32 @@ pub async fn open(
     if !claims.take(agent, now()) {
         return Opened::Busy;
     }
-    let got = close(term).await;
+    let got = close(term, stopped).await;
     claims.done(agent, now(), got == Opened::Open);
     got
 }
 
+/// No menu known here is up. For a thread stopped at a limit only an empty
+/// input box says so: anything else may be a menu in new words, or what
+/// someone typed, which a message would be added to.
+fn without(tail: &Tail, stopped: bool) -> Opened {
+    match prompt_now(tail) {
+        _ if !stopped => Opened::None,
+        Screen::Idle => Opened::None,
+        Screen::Draft => {
+            odd("there's something in its input box, or a menu Observatory doesn't know")
+        }
+        Screen::Unknown => odd(UNREAD),
+    }
+}
+
 /// The key goes only on a screen read since this one had the menu to itself:
 /// someone may have answered it, and something else come up, meanwhile.
-async fn close(term: &impl Terminal) -> Opened {
-    match term.tail().await.map(|t| limit_menu(&t)) {
+async fn close(term: &impl Terminal, stopped: bool) -> Opened {
+    let shown = term.tail().await;
+    match shown.as_ref().map(limit_menu) {
         Some(Menu::Known) => {}
-        Some(Menu::Gone) => return Opened::None,
+        Some(Menu::Gone) => return shown.map_or(odd(UNREAD), |t| without(&t, stopped)),
         Some(Menu::Odd(why)) => return odd(why),
         None => return odd(UNREAD),
     }

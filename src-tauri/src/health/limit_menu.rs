@@ -112,7 +112,12 @@ pub fn limit_menu(tail: &Tail) -> Menu {
         }
     }
     if !items.iter().any(|i| is_ours(&i.words)) {
-        return Menu::Gone;
+        // The same frame with none of the words: this menu reworded, or
+        // another. Either way what's typed would pick from it.
+        return match top.is_some_and(|t| edge(&rows[t]) == Some('▔')) && !items.is_empty() {
+            true => Menu::Odd("it's at a menu Observatory doesn't know"),
+            false => Menu::Gone,
+        };
     }
     if top.is_none_or(|t| edge(&rows[t]) != Some('▔'))
         || title.join(" ") != TITLE

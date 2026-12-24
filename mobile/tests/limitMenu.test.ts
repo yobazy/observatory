@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cancel, LIMIT_MS, outboxOf, replyDeliver, retry } from "@/nebula/outbox";
+import { cancel, enqueue, LIMIT_MS, outboxOf, replyDeliver, retry } from "@/nebula/outbox";
 import { outWords } from "@/nebula/outWords";
 import { agent } from "./fixtures";
 import { machines, settle } from "./hostSim";
@@ -54,5 +54,17 @@ describe("a message to a thread at its usage-limit menu", () => {
     await m.answer("pc");
     expect(m.typed("pc")).toEqual([["agent-1", "go on"]]);
     expect(only().state).toBe("failed");
+  });
+
+  it("sent for the end of its turn, goes to its machine at once: a limit ended the turn, though nebula has it running", async () => {
+    const m = machines("pc");
+    await m.up("pc", [a1]);
+    m.says("pc", "observatory://health", { agent: "agent-1", context: null, compactions: [], continue: null, noCompact: false, noContinue: false, limit: { at: 1, text: "limit", full: true, until: null, menu: true, odd: null } });
+    await settle();
+    m.limitMenu = () => ({ state: "full", until: null });
+    enqueue("pc", a1, "go on", { policy: "turn" });
+    await m.answer("pc");
+    expect(only().step).toBe("limit");
+    expect(m.typed("pc")).toEqual([]);
   });
 });

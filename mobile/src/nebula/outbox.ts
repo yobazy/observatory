@@ -43,7 +43,7 @@ import { errText } from "./hostClient";
 import { getApp, liveOf, online, subscribe } from "./store";
 import { draftOf, putBack, setDraft } from "./drafts";
 import { attachmentsOf, claim, freshId, notUp, onAttachments, release, retryAttachments, unsentOf } from "./attachments";
-import { limitBlocks, mayBeAtLimit } from "./limitMenu";
+import { limitBlocks, mayBeAtLimit, stoppedAtLimit } from "./limitMenu";
 import { askHolds, heldNow, hold, holdsMessages, takeBackHeld, type HeldView } from "./held";
 import { mediaIn, wordsOf } from "@/lib/media";
 import { shellQuote, withPath } from "@shared/nebula/drafts";
@@ -222,7 +222,7 @@ export const atRest = (hostId: string, a: Pick<Agent, "id" | "status" | "archive
   !a.archived &&
   (a.status !== "fresh" || timing.now() - a.status_changed_at >= BOOTING_MS) &&
   a.status !== "needs_feedback" &&
-  (a.status !== "running" || heldAtPrompt(a, ended.get(keyOf(hostId, a.id)), typedAt.get(keyOf(hostId, a.id)) ?? 0, timing.now()));
+  (a.status !== "running" || stoppedAtLimit(hostId, a.id) || heldAtPrompt(a, ended.get(keyOf(hostId, a.id)), typedAt.get(keyOf(hostId, a.id)) ?? 0, timing.now()));
 
 /** Its log says its turn ended at `at` (ms): what's held may go. */
 export function noteTurnEnded(hostId: string, agentId: string, at: number | null | undefined) {
@@ -829,6 +829,8 @@ async function run(id: string, token: number) {
     done(id);
   } catch (e) {
     // Asking after its usage limit, the one step with no words of its own.
+    // A drop meanwhile: it goes on from where it was once it's back.
+    if (mine() && !(e instanceof TimedOut) && !upNow(hostId)) return find(id)?.typed ? lost(id, "enter", e) : void patch(id, { step: "offline" });
     if (mine()) fail(id, e instanceof TimedOut ? `${name} didn't answer. ${find(id)?.typed ? "It may be in its terminal's input. Check, then" : "Nothing was typed."} Retry or Edit.` : errText(e));
   } finally {
     release?.();

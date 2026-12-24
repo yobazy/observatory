@@ -173,6 +173,11 @@ impl Health {
         map.get(agent).cloned()
     }
 
+    /// Whether `agent`'s log ends on a usage limit: nebula still has it running.
+    pub fn at_limit(&self, agent: &str) -> bool {
+        self.stopped(agent).is_some()
+    }
+
     /// `agent` is stopped at a limit so, or isn't.
     pub fn set_stopped(&self, agent: &str, it: Option<Stopped>, store: &Store, now: i64) {
         let Some(mut it) = it else {
@@ -402,8 +407,11 @@ pub async fn open_limit_menu(agent: String, look: Option<bool>) -> Result<Opened
     };
     if look == Some(true) {
         return Ok(match term.at_menu(&agent).await {
-            true => Opened::Full { until: None },
-            false => Opened::None,
+            Some(true) => Opened::Full { until: None },
+            Some(false) => Opened::None,
+            None => Opened::Odd {
+                why: limit_open::UNREAD.into(),
+            },
         });
     }
     let got = g.open_menu(&term, &agent, g.left(&agent)).await;

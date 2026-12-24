@@ -170,16 +170,17 @@ impl Terminals {
         tokio::time::sleep(Duration::from_millis(150)).await;
         // It can come up a few seconds after the limit is reached, and Enter
         // would pick from it.
-        if kind == "claude" && self.at_menu(id).await {
-            return Err("its usage-limit menu came up".into());
+        if kind == "claude" && self.at_menu(id).await != Some(false) {
+            return Err("its usage-limit menu came up, or its screen can't be read".into());
         }
         daemon::input_to(&self.state, session, "\r".into()).await
     }
 
-    /// Whether anything like its limit menu is up.
-    pub async fn at_menu(&self, id: &str) -> bool {
-        let tail = self.tail(id, screen::TAIL_BYTES).await;
-        tail.is_some_and(|t| limit_menu(&t) != Menu::Gone)
+    /// Whether anything like its limit menu is up; None when its screen can't
+    /// be read, and then nothing may be pressed.
+    pub async fn at_menu(&self, id: &str) -> Option<bool> {
+        let tail = self.tail(id, screen::TAIL_BYTES).await?;
+        Some(limit_menu(&tail) != Menu::Gone)
     }
 
     pub fn thread(&self, id: &str) -> Option<Thread> {
