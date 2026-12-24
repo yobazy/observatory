@@ -64,7 +64,7 @@ A busy lead also reads less: routine updates that pile up come as a line per thr
 
 - **Decisions** lists every answer before it sends several at once, and **Pick recommended** has an Undo. A key you press answers only the card you were looking at, never one that has just come up.
 - **Ideas** can show only what's overdue or due soon. A half-written idea or edit is kept if you leave the page.
-- **Stages has a task board** on the Mac, for work that's partly an agent's and partly yours. A task is a line of steps, and its card moves as Claude Code and Codex threads report theirs done. A step a thread reports as failed stays open, with the reason, under **Needs you**. **My Tasks** has only your steps. The board is kept on this Mac, so the phone doesn't show it.
+- **Stages has a task board** on the Mac, for work that's partly an agent's and partly yours. A task is a line of steps, and its card moves as Claude Code and Codex threads report theirs done. A step a thread reports as failed stays open, with the reason, under **Needs you**. **My Tasks** lists only what's waiting on you. The board is kept on this Mac, so the phone doesn't show it.
 - **Usage counts every connected machine**, together or one at a time, and sets today beside yesterday at the same hour. Budgets still count only the machine you're on.
 - **Metrics** says when an error last happened and in which version, and on which screens for errors from now on. If the counts are kept on another machine, its server needs 0.28.0 for these.
 - **Activity**, for the machine you're on, names the thread behind each process, and can pause, resume or stop a thread with everything it started.
