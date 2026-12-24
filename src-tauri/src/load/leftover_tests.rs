@@ -77,43 +77,6 @@ fn runs(p: &mut Place, i: usize) -> bool {
     p.kids[i].try_wait().unwrap().is_none()
 }
 
-#[test]
-fn a_command_its_cli_still_runs_is_told_from_what_was_left_behind() {
-    let p = |pid, ppid, sid, agent: &str| Proc {
-        pid,
-        ppid,
-        sid,
-        agent: Some(agent.into()).filter(|a: &String| !a.is_empty()),
-        ..Proc::default()
-    };
-    let none = |_| false;
-    // nebula, a thread's CLI with a helper in its session, a sandbox it left.
-    let mut all = vec![
-        p(100, 1, 100, ""),
-        p(200, 100, 200, "a1"),
-        p(201, 200, 200, "a1"),
-        Proc {
-            ports: vec![4477],
-            ..p(300, 1, 299, "a1")
-        },
-        p(301, 300, 299, "a1"),
-        p(400, 100, 400, "b7"),
-        p(401, 400, 401, "b7"),
-    ];
-    assert_eq!(command_of(&all, "a1", 100, none), None);
-    assert_eq!(command_of(&all, "b7", 100, none), Some(401));
-    // A job it let go of, which serves nothing.
-    all.push(p(500, 1, 499, "a1"));
-    assert_eq!(command_of(&all, "a1", 100, none), Some(500));
-    // But for a sandbox, whose daemon has no port, unless its CLI has it.
-    assert_eq!(command_of(&all, "a1", 100, |pid| pid == 500), None);
-    assert_eq!(command_of(&all, "b7", 100, |pid| pid == 401), Some(401));
-    all.pop();
-    // One that dropped its environment is still under the CLI.
-    all.push(p(202, 201, 202, ""));
-    assert_eq!(command_of(&all, "a1", 100, none), Some(202));
-}
-
 const LIMIT: Option<Duration> = Some(Duration::from_secs(2));
 
 #[test]

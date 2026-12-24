@@ -464,18 +464,16 @@ search, ⌘K and the phone.
   threads are archived, the worktree is removed and its branch goes. Each machine does its own on a
   timer: pc's `observatory serve` needs no Mac, no open window and no lead, and only one copy of
   Observatory cleans a machine at a time. Worktrees made elsewhere for the project count too, in its
-  `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once nothing has
-  changed there for 30 minutes, no process is in them and every thread that names them is done too.
+  `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once
+  nothing has changed there for 30 minutes, no process is in them and every thread that names them is done too.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
   when anything is uncommitted, unpushed or newer than what merged; when git ignores a file there
   that the main checkout doesn't have and that isn't build output (a project names its own in
-  `.rebuildable`, [DEVELOPING.md](DEVELOPING.md#what-a-finished-worktree-leaves)); when a sandbox someone may be using still runs in it; when a thread is pinned, flagged, at work, open in front of
-  you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
+  `.rebuildable`, [DEVELOPING.md](DEVELOPING.md#what-a-finished-worktree-leaves)); when a sandbox
+  someone may be using still runs in it; when a thread is pinned, flagged, at work, open in front of you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
   queued message, a reminder or a note there; when a thread left a job running in the background; and
   when a last reply asks something, or doesn't say it's done ("Safe to close", a clean `DONE` report,
-  a reviewer's `VERDICT: PASS`, or only waiting for its own PR to merge). Codex threads never say
-  that, so theirs may end on a plain report with nothing in it that looks like a request, once no command of theirs is
-  running. A PR merged into another
+  a reviewer's `VERDICT: PASS`, or only waiting for its own PR to merge). A PR merged into another
   branch than main hasn't landed yet. In doubt, it stays. It never uses force, and never touches the main
   checkout or a branch with commits that didn't merge.
   A lead's desk, a merged card and **Settings › Sessions** say why one stays; Settings also lists

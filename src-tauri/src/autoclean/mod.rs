@@ -13,7 +13,6 @@
 
 mod checks;
 pub(crate) mod reply;
-mod reply_words;
 mod rules;
 mod run;
 mod store;
@@ -23,8 +22,6 @@ mod world;
 
 #[cfg(test)]
 mod checks_tests;
-#[cfg(test)]
-mod codex_reply_tests;
 #[cfg(test)]
 mod reply_tests;
 #[cfg(test)]

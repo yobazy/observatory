@@ -27,8 +27,6 @@ pub trait Machine {
     /// The project's threads elsewhere whose logs have a worktree made outside
     /// its own folder in them, each with the worktree it's in.
     async fn named_by(&self, tree: &Tree) -> Result<Vec<(Tree, Thread)>, String>;
-    /// The pull requests in its project's default branch.
-    async fn in_main(&self, tree: &Tree) -> Vec<u64>;
     /// Why something running on a folder that goes with it keeps it, unless
     /// its own threads left it and nobody is connected; `stop` ends that.
     async fn leftover(&self, tree: &Tree, stop: bool) -> Result<(), String>;
@@ -90,9 +88,7 @@ async fn wants<M: Machine>(m: &M, tree: &Tree, landed: &Landed) -> Option<String
 
 async fn wanted<M: Machine>(m: &M, tree: &Tree, t: &Thread, landed: &Landed) -> Option<String> {
     let why = match m.last_word(tree, t).await {
-        // Codex isn't told to say when it's done.
-        Ok(w) if t.kind == "codex" => open_question(&w, landed, Some(&m.in_main(tree).await)),
-        Ok(w) => open_question(&w, landed, None),
+        Ok(w) => open_question(&w, landed),
         Err(why) => Some(why),
     };
     match why {

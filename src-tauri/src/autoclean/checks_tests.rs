@@ -240,22 +240,6 @@ fn a_removal_that_was_asked_for_stays_off_a_sandbox_still_running() {
 }
 
 #[test]
-fn the_pull_requests_in_main_are_known_by_their_commits_names() {
-    let r = Repo::new("inmain");
-    for name in [
-        "Add it (#12)",
-        "Merge pull request #7 from a/b",
-        "See #9 (soon)",
-        "Revert it (#12) (#15)",
-    ] {
-        sh(&r.repo, &["commit", "-q", "--allow-empty", "-m", name]);
-    }
-    assert!(super::checks::in_main(&r.repo).is_empty());
-    sh(&r.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    assert_eq!(super::checks::in_main(&r.repo), [15, 7, 12]);
-}
-
-#[test]
 fn what_every_projects_tools_make_and_nebulas_settings_dont_keep_it() {
     let r = ignoring("tools");
     put(

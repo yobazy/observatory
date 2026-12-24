@@ -3,14 +3,175 @@
 //! anything unclear counts as a question: only a reply plainly past asking, or
 //! waiting for nothing but its own pull request to merge, lets it go.
 
-use super::reply_words::*;
 use super::word::Word;
+
+/// Ways of asking without a question mark.
+const ASKING: &[&str] = &[
+    "let me know",
+    "tell me",
+    "say the word",
+    "say so",
+    "your call",
+    "your decision",
+    "your choice",
+    "up to you",
+    "waiting on you",
+    "waiting for you",
+    "waits on you",
+    "waits for you",
+    "need you to",
+    "needs you to",
+    "need your",
+    "needs your",
+    "please confirm",
+    "please check",
+    "please try",
+    "want me to",
+    "if you want",
+    "if you'd like",
+    "if you like",
+    "if you prefer",
+    "which one",
+    "pick one",
+    "reply with",
+    "reply 1",
+    "reply a ",
+    "once you",
+    "when you've",
+    "before i ",
+    // Not a question, but as plain a wish that it stays.
+    "keep this worktree",
+    "keep the worktree",
+    "from this worktree",
+    "leave this worktree",
+    "leave the worktree",
+    "don't remove",
+    "do not remove",
+    "don't delete",
+    "do not delete",
+    "remove it only",
+    "only remove it",
+    "still need this worktree",
+    "still needs this worktree",
+];
 
 /// Two of what `asks` answers, which `asks_you` goes by.
 const NEEDS: &str = "needs something from you";
 const CHOOSE: &str = "asked you to choose";
 
-pub(super) fn words(s: &str) -> Vec<String> {
+/// All the words a line that only waits for a merge is made of.
+const MERGE_WORDS: &[&str] = &[
+    "a",
+    "agent",
+    "all",
+    "an",
+    "and",
+    "approval",
+    "approve",
+    "approves",
+    "are",
+    "auto",
+    "automatically",
+    "be",
+    "before",
+    "being",
+    "branch",
+    "by",
+    "call",
+    "check",
+    "checks",
+    "ci",
+    "close",
+    "don't",
+    "else",
+    "for",
+    "from",
+    "github",
+    "github's",
+    "goes",
+    "going",
+    "green",
+    "has",
+    "have",
+    "here",
+    "in",
+    "into",
+    "is",
+    "it",
+    "it's",
+    "its",
+    "itself",
+    "just",
+    "keep",
+    "land",
+    "landing",
+    "lands",
+    "lead",
+    "lead's",
+    "main",
+    "merge",
+    "merged",
+    "merger",
+    "merges",
+    "merging",
+    "my",
+    "needs",
+    "nothing",
+    "now",
+    "of",
+    "on",
+    "once",
+    "only",
+    "open",
+    "own",
+    "pass",
+    "passes",
+    "passing",
+    "pc",
+    "pc's",
+    "pending",
+    "pr",
+    "pull",
+    "ready",
+    "request",
+    "review",
+    "reviewed",
+    "reviewer",
+    "reviewer's",
+    "reviewing",
+    "reviews",
+    "running",
+    "runs",
+    "still",
+    "that",
+    "the",
+    "this",
+    "to",
+    "until",
+    "wait",
+    "waiting",
+    "waits",
+    "was",
+    "when",
+    "while",
+    "will",
+    "with",
+    "you",
+    "your",
+];
+
+/// Where a pull request's own name ends: "#449 lead desk **is** in review".
+const LINKS: &[&str] = &[
+    "is", "waits", "waiting", "to", "merges", "in", "has", "needs",
+];
+/// Words that ask for something, so they're never part of a name.
+const NOT_NAMES: &[&str] = &[
+    "you", "your", "need", "needs", "pick", "choose", "decide", "decision", "sign", "try", "test",
+    "check", "confirm", "answer", "say", "tell", "run", "approve", "after", "then", "before",
+    "failed", "failing", "blocked", "broken", "key", "password", "login", "not", "but", "and",
+];
+
+fn words(s: &str) -> Vec<String> {
     s.to_lowercase()
         .replace('’', "'")
         .split(|c: char| !(c.is_alphanumeric() || c == '#' || c == '\''))
@@ -77,193 +238,30 @@ fn says_nothing(s: &str) -> bool {
             .any(|w| ["but", "unless", "except", "until"].contains(&w.as_str()))
 }
 
-/// "No action needed from you", "Nothing needs your intervention": a sentence
-/// of just that shape, where you come only after the need that isn't there.
-fn unneeded(s: &str) -> bool {
-    let w = words(s);
-    let need = |w: &String| ["needed", "required", "needs", "requires"].contains(&w.as_str());
-    let you = |w: &String| w == "you" || w == "your";
-    let Some(at) = w.iter().position(need) else {
-        return false;
-    };
-    let shape = match w[0].as_str() {
-        "no" => ["needed", "required"].contains(&w[at].as_str()),
-        "nothing" | "none" => true,
-        _ => false,
-    };
-    shape
-        && !s.contains([',', ';', ':', '—', '–', '(', '/'])
-        && w.iter().filter(|w| need(w)).count() == 1
-        && !w[..at].iter().any(you)
-        && w.iter().all(|w| UNNEEDED.contains(&w.as_str()))
-}
-
-/// The line without its sentences that only say nothing is wanted of you.
-fn wanted_of_you(line: &str) -> String {
-    let left: Vec<&str> = line.split(". ").filter(|s| !unneeded(s)).collect();
-    left.join(". ")
-}
-
-/// "The PR remains open for you to merge", when `in_main` has every pull
-/// request it names: nothing but that merge, with no name or work beside it.
-fn merged_since(s: &str, in_main: &[u64]) -> bool {
-    let w = words(s);
-    let known = |w: &String| match w.strip_prefix('#') {
-        Some(n) => n.parse().is_ok_and(|n| in_main.contains(&n)),
-        None => MERGE_WORDS.contains(&w.as_str()) || w == "remains" || w == "finishes",
-    };
-    w.iter().any(|w| w.starts_with("merg")) && w.iter().all(known)
-}
-
-/// "Review posted on GitHub": what it did, not a review for you to do.
-fn posted(s: &str) -> bool {
-    let w = words(s);
-    let w: Vec<&str> = w.iter().map(String::as_str).collect();
-    matches!(
-        w[..],
-        ["review", "posted"] | ["review", "posted", "on" | "at" | "as", ..]
-    )
-}
-
-/// The parts of a sentence, each of which may say something of its own.
-fn clauses(s: &str) -> impl Iterator<Item = &str> {
-    s.split([':', ';', ',', '—', '–', '(', '|'])
-        .flat_map(|p| p.split(" - "))
-}
-
-/// Whether something is still to come: "No edits, but a restart is needed".
-/// Not "No push needed", nor "All required checks passed".
-fn wants(clause: &str) -> bool {
-    let w = words(clause);
-    let w: Vec<&str> = w.iter().map(String::as_str).collect();
-    w.iter().enumerate().any(|(i, word)| {
-        let it_is = w[..i].iter().any(|w| IT_IS.contains(w));
-        let none = w[0] == "no" && !it_is;
-        let checks = matches!(w[i + 1..], ["checks", ..] | ["github" | "ci", "checks", ..]);
-        match *word {
-            "needed" => !none,
-            "required" => !none && (it_is || !checks),
-            other => WANTS.contains(&other),
-        }
-    })
-}
-
-/// Whether a sentence tells how something went or is, or what a pull request,
-/// merged by now, needed before that. A request in words `MAY_ASK` and
-/// `DO_THIS` don't have is hardly ever one: "Off to you", "Needs testing".
-fn reports(s: &str) -> bool {
-    let w = words(s);
-    let did = |w: &String| w.len() > 3 && w.ends_with("ed") && !NOT_DONE.contains(&w.as_str());
-    let tells = |w: &String| did(w) || REPORTS.contains(&w.as_str());
-    w.is_empty()
-        || w.ends_with(&["before".into(), "merging".into()])
-        || !clauses(s).any(wants) && (ABOUT.contains(&w[0].as_str()) || w.iter().any(tells))
-}
-
-/// "BLOCKED - PR #532 review posted": the verdict on one that's since merged.
-fn old_verdict(s: &str, merged: &[u64], in_main: &[u64]) -> bool {
-    let w = words(s);
-    let w: Vec<&str> = w.iter().map(String::as_str).collect();
-    let landed = |n: &str| {
-        let n = n.strip_prefix('#').and_then(|n| n.parse().ok());
-        n.is_some_and(|n| merged.contains(&n) || in_main.contains(&n))
-    };
-    !s.contains([';', ','])
-        && !s.contains(": ")
-        && matches!(w[..], ["blocked", "pr", n, "review", "posted", ..] if landed(n))
-        && w.iter().filter(|w| MAY_ASK.contains(w)).count() == 1
-}
-
-/// "Also run the migration", "2) Restart it", "Don't archive this".
-fn an_order(s: &str) -> bool {
-    let w = words(s);
-    let w: Vec<&str> = w.iter().map(String::as_str).collect();
-    let number = |w: &str| w.chars().all(|c| c.is_ascii_digit());
-    let Some(at) = w.iter().position(|w| !BEFORE_IT.contains(w) && !number(w)) else {
-        return false;
-    };
-    let of_it = w.get(at + 1).is_some_and(|w| OF_IT.contains(w));
-    DO_THIS.contains(&w[at]) || OR_A_THING.contains(&w[at]) && of_it
-}
-
-/// Whether a reply that doesn't say it's done with may be asking something
-/// all the same: a word of `MAY_ASK`, a sentence that tells you to do
-/// something or doesn't report anything, a question mark of another script, a language those words
-/// aren't in, or a code block with no end, which may hide any of it.
-fn may_ask(reply: &str, merged: &[u64], in_main: &[u64]) -> bool {
-    let (lines, whole) = outside_code(reply);
-    let lines: Vec<String> = lines.iter().map(|l| plain(l)).collect();
-    let foreign = |c: char| c.is_alphabetic() && !c.is_ascii();
-    let english = lines
-        .iter()
-        .flat_map(|l| words(l))
-        .any(|w| ENGLISH.contains(&w.as_str()));
-    let asks = |line: &str| {
-        let line = wanted_of_you(line);
-        if line.contains(['？', '؟', '¿']) || line.contains(foreign) {
-            return true;
-        }
-        let lower = line.to_lowercase().replace('’', "'");
-        let w = words(&line);
-        // A sentence may follow "Action:" or "Built;", or "then".
-        let told = clauses(&lower).any(|p| an_order(p) && !posted(p));
-        let row = format!(" {} ", w.join(" "));
-        let said = told
-            || !reports(&line)
-            || w.iter().any(|w| MAY_ASK.contains(&w.as_str()))
-            || MAY_ASK_IN.iter().any(|a| row.contains(&format!(" {a} ")));
-        said && !only_merge(&line, merged)
-            && !merged_since(&line, in_main)
-            && !old_verdict(&line, merged, in_main)
-    };
-    // A sentence each: one that only waits for a merge may follow another.
-    !whole
-        || !english
-        || lines
-            .iter()
-            .flat_map(|l| l.split(". "))
-            .flat_map(|s| s.split("! "))
-            .any(asks)
-}
-
-/// A line without its list mark, quote mark and emphasis. The `#` of "#12"
-/// is a pull request's, not a heading's.
+/// A line without its list mark, quote mark and emphasis.
 fn plain(line: &str) -> String {
-    let marks = ['-', '*', '•', '>', '#', ' '];
-    let line = line.trim();
-    let bare = line.trim_start_matches(marks);
-    let own = &line[..line.len() - bare.len()];
-    let pr = own.ends_with('#') && bare.starts_with(|c: char| c.is_ascii_digit());
-    line[own.len() - usize::from(pr)..]
+    line.trim()
+        .trim_start_matches(['-', '*', '•', '>', '#', ' '])
         .replace("**", "")
         .replace("__", "")
         .trim()
         .to_string()
 }
 
-/// The lines outside code fences, and whether every fence was closed: by one
-/// of the same mark, at least as long, with nothing after it.
-fn outside_code(reply: &str) -> (Vec<&str>, bool) {
-    let mut fence: Option<(char, usize)> = None;
-    let mut out = Vec::new();
-    for l in reply.lines() {
-        let t = l.trim();
-        let mark = t.chars().next().filter(|c| "`~".contains(*c));
-        let long = mark.map_or(0, |m| t.chars().take_while(|c| *c == m).count());
-        match (fence, mark) {
-            (None, Some(m)) if long >= 3 => fence = Some((m, long)),
-            (None, _) => out.push(l),
-            (Some((m, n)), Some(is)) if is == m && long >= n && t.chars().all(|c| c == m) => {
-                fence = None
-            }
-            _ => {}
-        }
-    }
-    (out, fence.is_none())
-}
-
+/// The lines outside code fences.
 fn prose(reply: &str) -> Vec<&str> {
-    outside_code(reply).0
+    let mut fenced = false;
+    reply
+        .lines()
+        .filter(|l| {
+            let t = l.trim_start();
+            if t.starts_with("```") || t.starts_with("~~~") {
+                fenced = !fenced;
+                return false;
+            }
+            !fenced
+        })
+        .collect()
 }
 
 /// "2. Ship today?  A today · B Monday": lettered choices, on one line or a
@@ -374,8 +372,7 @@ fn asks(text: &str, merged: &[u64], last: bool) -> Option<&'static str> {
         return Some(CHOOSE);
     }
     let asks = |raw: &&str| {
-        let lower = wanted_of_you(&plain(raw));
-        let lower = lower.to_lowercase().replace('’', "'");
+        let lower = raw.to_lowercase().replace('’', "'");
         question_mark(raw)
             || ASKING.iter().any(|a| lower.contains(a)) && !only_merge(&plain(raw), merged)
     };
@@ -398,21 +395,13 @@ fn says_done(reply: &str, merged: &[u64]) -> bool {
 /// What the thread still wants from you, or none. `merged`: the pull requests
 /// that landed what's checked out. There are more ways to ask than anyone can
 /// list, so finding no question isn't enough: it has to have said it's done.
-/// Codex never says so (`unsaid`, with every pull request in the default
-/// branch), so there a reply with nothing in it that may be said to you is
-/// enough.
-pub fn open_question(w: &Word, merged: &[u64], unsaid: Option<&[u64]>) -> Option<String> {
+pub fn open_question(w: &Word, merged: &[u64]) -> Option<String> {
     let before = || w.turn.iter().find_map(|t| asks(t, merged, false));
     if let Some(why) = asks(&w.reply, merged, true).or_else(before) {
         return Some(why.into());
     }
     if !says_done(&w.reply, merged) {
-        let Some(in_main) = unsaid else {
-            return Some("didn't say it's done with".into());
-        };
-        if may_ask(&w.reply, merged, in_main) {
-            return Some("may be waiting on you".into());
-        }
+        return Some("didn't say it's done with".into());
     }
     // One that says it's safe to close has moved past what was asked before.
     if prose(&w.reply).iter().any(|l| safe(l, merged)) {

@@ -153,9 +153,6 @@ impl Machine for Fake {
             .map(|t| (home.clone(), t.clone()))
             .collect())
     }
-    async fn in_main(&self, _: &Tree) -> Vec<u64> {
-        vec![11, 12]
-    }
     async fn leftover(&self, _: &Tree, stop: bool) -> Result<(), String> {
         if stop {
             self.act("stop", "")?;

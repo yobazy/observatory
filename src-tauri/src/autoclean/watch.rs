@@ -324,13 +324,6 @@ impl Machine for Here {
         if t.kind != "claude" && t.kind != "codex" {
             return Err(format!("runs on {}, whose replies can't be read", t.kind));
         }
-        if t.kind == "codex" {
-            use crate::load::{leftover::at_command, sweep::daemon_pid};
-            let (id, path) = (t.id.clone(), PathBuf::from(&tree.path));
-            if off(move || at_command(&id, &path, daemon_pid())).await? {
-                return Err("left something running in the background".into());
-            }
-        }
         let session = self.session(tree, t).await;
         let session = session.ok_or("has no conversation that can be found")?;
         let kind = t.kind.clone();
@@ -391,13 +384,6 @@ impl Machine for Here {
         let (repo, branch) = (PathBuf::from(&tree.repo), tree.branch.clone());
         let head = head.to_string();
         off(move || checks::drop_branch(&repo, &branch, &head)).await?
-    }
-
-    async fn in_main(&self, tree: &Tree) -> Vec<u64> {
-        let repo = PathBuf::from(&tree.repo);
-        off(move || checks::in_main(&repo))
-            .await
-            .unwrap_or_default()
     }
 
     async fn leftover(&self, tree: &Tree, stop: bool) -> Result<(), String> {

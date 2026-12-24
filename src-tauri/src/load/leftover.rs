@@ -9,7 +9,6 @@
 
 use super::procs::{self, Proc};
 use super::sweep::{jobs_to_stop, real, stop, Scene, Sweep};
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -69,46 +68,6 @@ fn holding<'a>(
         Some(false) => Ok(out),
         Some(true) => Err(format!("{}, and something is connected to it", uses(first))),
         None => Err(uses(first)),
-    }
-}
-
-/// Something the thread still has going: a command under its CLI, in a session
-/// of its own as each command it runs is (what only the CLI needs shares the
-/// CLI's), or a job it let go of. But not one that listens on a port, nor a
-/// `sandbox`: a server it left isn't work, and sweep.rs and `leftover` see to
-/// those.
-fn command_of(
-    all: &[Proc],
-    agent: &str,
-    daemon: u32,
-    sandbox: impl Fn(u32) -> bool,
-) -> Option<u32> {
-    let is = |p: &&Proc| p.agent.as_deref() == Some(agent);
-    let clis: Vec<&Proc> = all.iter().filter(is).filter(|p| p.ppid == daemon).collect();
-    let line = |p: &Proc| procs::line_of(all, p.pid);
-    let under = |p: &Proc, line: &HashSet<u32>| {
-        clis.iter().any(|c| line.contains(&c.pid) && p.sid != c.sid)
-    };
-    let own = |p: &Proc| clis.iter().any(|c| p.sid == c.sid);
-    // With what it's under and what's under it, as one job.
-    let serves = |p: &Proc| {
-        let up = line(p);
-        all.iter().any(|o| {
-            !o.ports.is_empty() && is(&o) && (up.contains(&o.pid) || line(o).contains(&p.pid))
-        })
-    };
-    let goes = |p: &&Proc| under(p, &line(p)) || is(p) && !own(p) && !serves(p) && !sandbox(p.pid);
-    all.iter().find(goes).map(|p| p.pid)
-}
-
-/// Whether the thread has a command running, or it can't be told. For Codex,
-/// whose log doesn't say that one goes on after its turn.
-pub fn at_command(agent: &str, worktree: &Path, daemon: Option<u32>) -> bool {
-    match (procs::all(), daemon) {
-        (Ok(all), Some(d)) if all.iter().any(|p| p.pid == d) => {
-            command_of(&all, agent, d, |pid| data_in(pid, worktree)).is_some()
-        }
-        _ => true,
     }
 }
 

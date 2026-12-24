@@ -189,21 +189,6 @@ pub fn local(
         .into())
 }
 
-/// The pull requests in the default branch as last fetched, by the names
-/// GitHub gives their commits: "The subject (#12)", or "Merge pull request #12".
-pub fn in_main(repo: &Path) -> Vec<u64> {
-    let of = |s: &str| {
-        let n = match s.strip_prefix("Merge pull request #") {
-            Some(rest) => rest.split(' ').next()?,
-            None => s.strip_suffix(')')?.rsplit_once("(#")?.1,
-        };
-        n.parse().ok()
-    };
-    let log = ["log", "--format=%s", "refs/remotes/origin/HEAD", "--"];
-    let log = git(repo, &log).unwrap_or_default();
-    log.lines().filter_map(of).collect()
-}
-
 /// Delete the branch the worktree was on, only while its tip is `head`, the
 /// commit that landed: git checks that as it deletes, so a commit made since
 /// keeps it. Never the default branch, nor one checked out elsewhere.
