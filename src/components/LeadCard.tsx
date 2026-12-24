@@ -1,11 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type CardLead } from "../nebula/cards";
-import { leadModelOptions, leadName, leadState, MAX_INSTRUCTIONS, MAX_PERSONALITY } from "../nebula/lead";
+import { readSettings } from "../nebula/client";
+import { KIND_LABEL, settingsThere } from "../nebula/harnesses";
+import { leadName, leadState, MAX_INSTRUCTIONS, MAX_PERSONALITY } from "../nebula/lead";
+import { defaultLeadModel, LEAD_AGENTS, leadAgents, type LeadRun } from "../nebula/leadModel";
 import { setLeadVoice } from "../nebula/leadRunner";
 import { LEVELS, type LeadLevel } from "../nebula/leadLevel";
 import { flash, useAppState } from "../nebula/store";
 import { PET_CHOICES, personalityPresets, petFromKey, petKey, petOf, type LeadPet } from "../nebula/leadChat";
+import { AgentModel } from "./AgentModel";
 import { LeadAvatar } from "./LeadAvatar";
+import { useSettingsOn } from "./RunOnField";
 
 /** A project lead's level (leadLevel.ts), 1 to 4, with what the picked one
  *  lets it do. The app refuses anything above it. */
@@ -32,22 +37,45 @@ export function LevelPicker({ id, level, onPick, compact }: { id: string; level:
   );
 }
 
-/** A lead's model, picked from Haiku, Sonnet and Opus (a saved model that
- *  isn't one of them shows as "Custom: <model>"). What a pick does is the
- *  caller's: the lead dialog waits for Restart, the top lead restarts. */
-export function ModelPicker({ model, label, cap = "model", onPick }: { model: string; label: string; cap?: string; onPick: (model: string) => void }) {
-  const options = leadModelOptions(model);
+/** Settings as the lead's machine has them, for the agents it can run on. */
+export function useLeadSettings(machine: string | null): Record<string, unknown> {
+  const [here, setHere] = useState<Record<string, unknown>>({});
+  useEffect(() => void readSettings().then(setHere, () => {}), []);
+  const there = useSettingsOn(machine);
+  return useMemo(() => settingsThere(here, there), [here, there]);
+}
+
+/** What a lead runs on: Claude or Codex, and any model and effort the agent
+ *  has on the lead's machine. What a pick does is the caller's: a running
+ *  lead waits for Restart. */
+export function RunPicker({ run, settings, machine, label, cap = "model", onPick }: { run: LeadRun; settings: Record<string, unknown>; machine: string | null; label: string; cap?: string; onPick: (run: LeadRun) => void }) {
+  const { kind } = run;
+  const usual = defaultLeadModel(kind);
   return (
-    <label className="card-cap lead-model-pick">
-      {cap}
-      <select className="lead-model" value={model.trim()} onChange={(e) => onPick(e.target.value)} aria-label={label}>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.hint ? `${o.label} · ${o.hint}` : o.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <>
+      <div className="card-cap lead-model-pick" role="group" aria-label={label}>
+        {cap}
+        <AgentModel
+          lead
+          kind={kind}
+          kinds={LEAD_AGENTS.filter((k) => k === kind || leadAgents(settings).includes(k))}
+          label="The lead's agent"
+          hint="A lead can run on Claude or Codex, the agents whose replies Observatory can act on. Settings › Agents turns them on."
+          onKind={(k) => onPick({ kind: k, model: defaultLeadModel(k) })}
+          settings={settings}
+          preset={{ model: usual || null }}
+          picked={{ model: run.model === usual ? null : run.model, effort: run.effort }}
+          onPick={(p) => onPick({ kind, model: p.model || usual, ...(p.effort ? { effort: p.effort } : {}) })}
+          machine={machine}
+        />
+      </div>
+      {kind !== "claude" && (
+        <span className="dialog-note lead-run-note">
+          Its own commands and edits go by {KIND_LABEL[kind]}&apos;s permissions, not the check that keeps a Claude lead to its limits. What it asks Observatory to do is
+          still checked.
+        </span>
+      )}
+    </>
   );
 }
 
