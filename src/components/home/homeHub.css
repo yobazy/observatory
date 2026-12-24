@@ -115,7 +115,7 @@
   gap: 8px;
 }
 .hub-opts.is-pictured {
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
   gap: 14px;
 }
 .hub-opt {
