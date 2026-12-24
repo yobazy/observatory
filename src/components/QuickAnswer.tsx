@@ -15,6 +15,9 @@ const POLL_MS = 1_500;
 /** What's typed at each prompt and not sent, kept while you look elsewhere:
  *  by thread and when it stopped, so it never waits on a later prompt. */
 const unsent = new Map<string, string>();
+const promptOf = (a: Pick<Agent, "id" | "status_changed_at">) => `${a.id}:${a.status_changed_at}`;
+/** What you typed at `a`'s prompt, as it was then, and didn't send. */
+export const leftUnsent = (a: Pick<Agent, "id" | "status_changed_at">) => unsent.get(promptOf(a))?.trim() ?? "";
 
 /** Answer a waiting agent without opening its terminal: its numbered
  *  choices as buttons when it's showing some (a permission prompt), else
@@ -46,7 +49,7 @@ export function QuickAnswer({
   // undefined while the first read is out; null when there's no live
   // terminal to read.
   const [screen, setScreen] = useState<string[] | null | undefined>(undefined);
-  const at = `${agent.id}:${agent.status_changed_at}`;
+  const at = promptOf(agent);
   const [reply, setReplyNow] = useState(() => unsent.get(at) ?? "");
   const setReply = (text: string) => {
     unsent.set(at, text);

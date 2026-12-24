@@ -172,6 +172,10 @@ test('the message is known in a log through wrapping, clipping and added lines, 
 test('a prompt line that holds it is seen, folded too', () => {
   assert.equal(promptHolds(['│ > 1 B. tighten the', '│ hero            │'], TEXT), true);
   assert.equal(promptHolds(['> '], TEXT), false);
+  // A footer under a box with no rules isn't what you typed.
+  const codex = (line) => [line, '', '  gpt default · ~/observatory', '  ← for agents'];
+  assert.deepEqual([promptHolds(codex('› '), 'agents'), promptHolds(codex('› agents'), 'agents'), promptHolds(['  ┃', '  ┃  1 B', '  ┃'], '1 B')], [false, true, true]);
+  assert.equal(promptHolds(['› 1 B', '', '  now', '', '  gpt'], '1 B\n\nnow'), true);
   for (const fold of ['[Pasted text #1 +3 lines]', '[Pasted Content 900 chars]', '[Pasted ~6 lines]']) assert.equal(promptHolds(['> ' + fold], 'x\n'.repeat(6)), true);
   assert.equal(promptHolds(['> [Pasted text #1 +3 lines]'], '1 B'), false);
 });

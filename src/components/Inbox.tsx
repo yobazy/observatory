@@ -230,18 +230,18 @@ export function InboxView() {
     const held = got.filter((k) => k === "held").length;
     setSent((s) => new Set([...s, ...ok]));
     const moved = got.filter((k) => k === "moved").length;
-    const failed = go.length - ok.length - held - moved;
+    const stuck = got.filter((k) => k === "stuck").length;
+    const failed = go.length - ok.length - held - moved - stuck;
     const left = `${failed === 1 ? "its answer is" : "their answers are"} still here`;
     const changed = held ? `. ${held === 1 ? "1 card" : `${held} cards`} changed before ${held === 1 ? "its answer" : "their answers"} went: look again there` : "";
     const kept = those.length - go.length;
-    const stuck = got.filter((k) => k === "stuck").length;
     const waits = (stuck ? `. ${stuck === 1 ? "1 has" : `${stuck} have`} an earlier answer still typed at the prompt: send it or clear it there first` : "") + (kept ? `. ${kept === 1 ? "1 waits" : `${kept} wait`} on an answer already on its way` : "");
     const went = moved ? `. ${moved === 1 ? "1 thread" : `${moved} threads`} had moved on, so ${moved === 1 ? "its answer" : "their answers"} didn't go` : "";
     flash(
-      !ok.length && !held && !moved
+      !ok.length && !held && !moved && failed
         ? `Couldn't send ${failed === 1 ? "the answer" : `any of the ${failed} answers`}; ${left}${waits}`
-        : `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}${changed}${went}${waits}${failed ? `. ${failed} couldn't go; ${left}` : ""}`,
-      failed || held || moved || kept ? 6000 : undefined,
+        : `${ok.length ? `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}` : "Nothing sent"}${changed}${went}${waits}${failed ? `. ${failed} couldn't go; ${left}` : ""}`,
+      failed || held || moved || kept || stuck ? 6000 : undefined,
     );
   };
   useEffect(() => {

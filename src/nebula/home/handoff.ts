@@ -230,6 +230,14 @@ export function promptHolds(rows: readonly string[], text: string): boolean {
   if ((text.includes("\n") || text.length > FOLDS_FROM) && /\[Pasted\b/i.test(rows.join(" "))) return true;
   const bare = (s: string) => squashed(s).replace(/[│┃❯›>|]/g, "");
   const said = bare(text);
-  const there = bare(rows.join(""));
-  return said.length > 0 && (there.includes(said.slice(0, 24)) || there.includes(said.slice(-24)));
+  if (!said) return false;
+  const lines = rows.map(bare);
+  // From its mark, or its first words where a bar draws the box.
+  const top = Math.max(0, rows.findIndex((r) => /[^\s│┃]/.test(r)));
+  const gap = lines.indexOf("", top + 1);
+  // A short one only in the box's first lines: with no rule under the box, the
+  // CLI's own footer follows, and may say the same word.
+  if (said.length < 24) return lines.slice(top, gap < 0 ? undefined : gap).join("").includes(bare(text.trim().split(/\n\s*\n/)[0]));
+  const there = lines.join("");
+  return there.includes(said.slice(0, 24)) || there.includes(said.slice(-24));
 }

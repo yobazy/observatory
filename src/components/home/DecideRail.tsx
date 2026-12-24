@@ -4,10 +4,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { relativeTime } from "../../nebula/status";
 import { getState, useAppState, type State } from "../../nebula/store";
-import { putOffs } from "../../nebula/home/desk";
+import { putOffs, useDesk } from "../../nebula/home/desk";
 import { backWhen } from "../../nebula/home/later";
 import type { Row } from "../../nebula/home/queue";
-import { checkAgain, outgoing, type Outgoing } from "../../nebula/home/send";
+import { checkAgain, outgoing } from "../../nebula/home/send";
 import { plain } from "../../nebula/home/words";
 import { firstQuestion } from "../../nebula/inboxAnswers";
 import { openThread } from "../../nebula/miniBoardBridge";
@@ -17,6 +17,7 @@ import type { Queue } from "./useQueue";
 
 const NARROW = "(max-width: 1040px)";
 const SHOWN = 6;
+const DAY = 86_400_000;
 
 function useNarrow(): boolean {
   const [narrow, set] = useState(() => window.matchMedia(NARROW).matches);
@@ -34,6 +35,10 @@ export function DecideRail({ queue, onReview, nameOf }: { queue: Queue; onReview
   const out = outgoing.use();
   const sent = useResolved();
   const narrow = useNarrow();
+  const card = useDesk().current?.w;
+  // Typed and never seen to arrive: listed for a day, or it would go unsaid
+  // once its card has gone. The card on screen says so itself.
+  const unsure = Object.values(out).filter((h) => h.phase === "unknown" && Date.now() - h.at < DAY && !(card?.agent.id === h.agent && card.n === h.shown.n));
   return (
     <aside className={`hub-rail${narrow ? " is-narrow" : ""}`} aria-label="Put off and sent">
       <Fold title="Later" count={queue.later.length} narrow={narrow} empty="Nothing put off">
@@ -50,9 +55,16 @@ export function DecideRail({ queue, onReview, nameOf }: { queue: Queue; onReview
           </li>
         ))}
       </Fold>
+      {unsure.length > 0 && (
+        <Fold title="Not confirmed" count={unsure.length} narrow={narrow} empty="">
+          {unsure.map((h) => (
+            <SentRow key={h.id} r={{ id: h.agent, name: h.name, question: h.question, said: h.said, at: h.typedAt ?? h.at }} unsure />
+          ))}
+        </Fold>
+      )}
       <Fold title="Sent" count={sent.length} narrow={narrow} empty="Nothing sent today">
         {sent.slice(0, SHOWN).map((r) => (
-          <SentRow key={`${r.id}@${r.at}`} r={r} out={out[r.id]} />
+          <SentRow key={`${r.id}@${r.at}`} r={r} />
         ))}
         {sent.length > SHOWN && <li className="hub-row-more">{sent.length - SHOWN} more in Decisions, under Resolved</li>}
       </Fold>
@@ -76,21 +88,18 @@ function Fold({ title, count, narrow, empty, children }: { title: string; count:
 }
 
 /** "Working" only once its thread says so, after the answer went. */
-function standing(s: State, r: Resolved, out: Outgoing | undefined): { word: string; tone: string } {
-  const mine = out && Math.abs((out.typedAt ?? out.at) - r.at) < 60_000 ? out : undefined;
-  if (mine?.phase === "unknown") return { word: "Not confirmed", tone: "bad" };
-  if (mine?.phase === "failed") return { word: "Not sent", tone: "bad" };
+function standing(s: State, r: Resolved): { word: string; tone: string } {
   const a = s.agents[r.id];
   // Its status can move a moment before the answer is noted as arrived.
   return a?.status === "running" && a.status_changed_at > r.at - 15_000 ? { word: "Working", tone: "run" } : { word: "Sent", tone: "done" };
 }
 
-function SentRow({ r, out }: { r: Resolved; out: Outgoing | undefined }) {
+function SentRow({ r, unsure = false }: { r: Resolved; unsure?: boolean }) {
   const state = useAppState();
   const [open, setOpen] = useState(false);
   const agent = state.agents[r.id];
   const project = agent && state.projects[state.worktrees[agent.worktree_id]?.project_id ?? ""]?.name;
-  const { word, tone } = standing(state, r, out);
+  const { word, tone } = unsure ? { word: "Not confirmed", tone: "bad" } : standing(state, r);
   return (
     <li className={`hub-row${open ? " is-open" : ""}`}>
       <button className="hub-row-main" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -104,7 +113,7 @@ function SentRow({ r, out }: { r: Resolved; out: Outgoing | undefined }) {
       </button>
       {open && (
         <span className="hub-row-foot">
-          {word === "Not confirmed" && (
+          {unsure && (
             <button className="link-btn" onClick={() => void checkAgain(r.id)}>
               Check again
             </button>

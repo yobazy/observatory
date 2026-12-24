@@ -13,6 +13,7 @@ import { checkAgain, isAnswered, outgoing } from "../../nebula/home/send";
 import { plain } from "../../nebula/home/words";
 import { firstQuestion } from "../../nebula/inboxAnswers";
 import { openThread } from "../../nebula/miniBoardBridge";
+import { leftUnsent } from "../QuickAnswer";
 import { DecideCard } from "./DecideCard";
 import { DecidePrompt } from "./DecidePrompt";
 import { DecideRail } from "./DecideRail";
@@ -132,6 +133,7 @@ function Gone({ row, name, onNext }: { row: Pick<Row, "w" | "project">; name: st
   const a = state.agents[id];
   const last = outgoing.use()[id];
   const unsure = last?.phase === "unknown" && last.shown.n === row.w.n;
+  const typed = row.w.prompt ? leftUnsent(row.w.agent) : "";
   const machine = state.machineOf[id];
   const away = !a || state.link.state !== "connected" || (machine && state.hubs[machine]?.state !== "connected");
   const why = away
@@ -148,8 +150,9 @@ function Gone({ row, name, onNext }: { row: Pick<Row, "w" | "project">; name: st
         {away ? "This one is out of reach" : "This one is settled"}
       </h2>
       <p className="hub-say">
-        {why} {unsure ? "Your answer from here was typed, but couldn't be confirmed." : "Nothing more was sent from here."} Anything you wrote is kept.
+        {why} {unsure ? "Your answer from here was typed, but couldn't be confirmed." : "Nothing more was sent from here."} {!row.w.prompt && "Anything you wrote is kept."}
       </p>
+      {typed && <p className="hub-say">You&apos;d typed, and not sent: “{typed}”</p>}
       <div className="hub-actions">
         <button className="btn btn-primary" onClick={onNext}>
           Next

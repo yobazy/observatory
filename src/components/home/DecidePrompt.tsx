@@ -16,8 +16,12 @@ export function DecidePrompt({ row, name, place, onLater, onDone }: { row: Pick<
   useEffect(() => counts.show(null, null), [agent.id]);
   const up = useRef(true);
   useEffect(() => ((up.current = true), () => void (up.current = false)), []);
-  const went = () => {
+  const picked = () => {
     answered(row.w);
+    went();
+  };
+  // Words typed there aren't followed to their log, so they're not listed as sent.
+  const went = () => {
     // You went on while it was on its way: the card up now is another.
     if (!up.current) return;
     const { run } = getDesk();
@@ -38,7 +42,7 @@ export function DecidePrompt({ row, name, place, onLater, onDone }: { row: Pick<
         agent={agent}
         onOpen={() => openThread(agent.id)}
         every={3000}
-        onPicked={went}
+        onPicked={picked}
         onReplied={went}
       />
       <div className="hub-actions">
