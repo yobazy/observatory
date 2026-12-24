@@ -82,7 +82,7 @@ export function HomeHeld({ onTakeBack }: { onTakeBack: (text: string) => void })
 function HomeHeldRow({ held, onTakeBack }: { held: Held; onTakeBack: (text: string) => void }) {
   const { line, asks, going, start, ready, back } = useHeldLine(held);
   return (
-    <li className={`home-out${held.failed ? " is-failed" : ""}`}>
+    <li className={`home-out is-waiting${held.failed ? " is-failed" : ""}`}>
       <LeadAvatar pet={ASSISTANT_PET} size={18} />
       <span className="home-out-text">
         <span title={held.text}>{start}</span>
