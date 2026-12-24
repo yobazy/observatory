@@ -19,7 +19,7 @@ import { ContextMenu, type MenuItem } from "./Menu";
 import { openLink, RunSetupDialog } from "./Run";
 import { openReview } from "../nebula/diff";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
-import { isActive, isFollowUp, isPinned, moveTask, setTaskPriority, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
+import { isActive, isPinned, moveTask, setTaskPriority, showsFlag, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
 import { nothingToReview, threadMenuItems, type ThreadAct, type ThreadFacts } from "../nebula/threadMenu";
 import { writeClipboard } from "../nebula/clipboard";
 import { priorityLabel, type Priority } from "../nebula/priority";
@@ -139,7 +139,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       archived: a.archived,
       cloud: !!a.cloud_session_id,
       active: row.some((t) => isActive(s, t)),
-      flagged: row.some((t) => isFollowUp(s, t.id)),
+      flagged: row.some((t) => showsFlag(s, t)),
       pinned: row.some((t) => isPinned(s, t)),
       otherPins: pins.length > 1 || (pins.length === 1 && !row.some((t) => t.id === pins[0])),
       checkout: wt
@@ -192,7 +192,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       // Arranging it: the desktop app's own marks, kept in its prefs.
       // A mark on one of its reviews shows on its row, and clears from here.
       active: () => void attempt(toggleActive(marked((t) => isActive(s, t)))),
-      flag: () => void attempt(toggleFlag(marked((t) => isFollowUp(s, t.id)))),
+      flag: () => void attempt(toggleFlag(marked((t) => showsFlag(s, t)))),
       pin: () => void attempt(facts.pinned ? unpinTask(marked((t) => isPinned(s, t))) : moveTask(a, 0)),
       unpinAll: () => void attempt(unpinAll(a.worktree_id)),
       rename: () =>
