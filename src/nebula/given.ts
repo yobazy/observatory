@@ -8,7 +8,7 @@ import { invokeOn } from "./hubs";
 import { hushUnseen } from "./holds";
 import { asksNow } from "./decisions";
 import { lineageRecord, startedForYou } from "./lineage";
-import { getState, subscribe, type State } from "./store";
+import { getState, setState, subscribe, type State } from "./store";
 import { givenToParents, joined, NOTHING_GIVEN, OriginsToAsk, readOrigins, TurnsBegan, type Given, type Origins } from "./toParent";
 import type { Agent, AgentStatus } from "./types";
 
@@ -37,7 +37,7 @@ function work(s: GivenState) {
       return { by: e && e.startedBy !== "you" && e.startedBy !== "automation" ? (e.by ?? e.parent) : null, yours: startedForYou(e) || flagged };
     },
     asks: (id) => asksNow(s.agents[id]) === true,
-    stalled: (id) => !!s.stalls[id],
+    stalled: (id) => s.stalls[id] && (s.stalls[id].seenAt ?? s.stalls[id].since),
     began: (id) => turns.read.get(id),
     now: Date.now(),
   });
@@ -51,6 +51,9 @@ export const givenNow = (s: GivenState): Given => (on ? work(s).given : NOTHING_
  *  you. Waiting on a prompt, it's always yours. */
 export const answersAgent = (s: GivenState, a: Agent): boolean => givenNow(s).has(a.id);
 
+const sameGiven = (a: Given, b: Given) => a === b || (a.size === b.size && [...a].every(([id, g]) => b.get(id) === g));
+/** What the lists were last worked out with. */
+let shown: Given = NOTHING_GIVEN;
 let on = false;
 let look: () => void = () => {};
 /** Something it goes by was learned: a thread's reply was read. */
@@ -70,9 +73,12 @@ export const tellIfYours = (a: Agent, from: AgentStatus, tell: Tell) => void wai
 function tellYours(s: State, given: Given) {
   for (const [id, w] of [...waiting]) {
     const a = s.agents[id];
-    if (a?.status_changed_at === w.at && !a.archived && given.has(id)) continue;
+    // Its machine dropped off: it may be back.
+    if (!a) continue;
+    const still = a.status_changed_at === w.at && !a.archived;
+    if (still && given.has(id)) continue;
     waiting.delete(id);
-    if (a?.status_changed_at === w.at && !a.archived) w.tell(a, w.from);
+    if (still) w.tell(a, w.from);
   }
 }
 
@@ -123,8 +129,13 @@ export function startGiven(): () => void {
     try {
       const s = getState();
       turns.look(Object.values(s.agents), last?.given ?? NOTHING_GIVEN);
+      const had = shown;
       const { given, next } = work(s);
+      shown = given;
       hushUnseen(given);
+      // Only read threads' news moved, as with a failure's time over: the
+      // lists are worked out from the threads, so have them look again.
+      if (getState().agents === s.agents && !sameGiven(had, given)) setState((x) => ({ agents: { ...x.agents } }));
       turns.look(Object.values(getState().agents), given);
       tellYours(getState(), given);
       if (timer) clearTimeout(timer);

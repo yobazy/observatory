@@ -121,6 +121,11 @@ const ASKED_BY_AGENT = /^(?:\[question from session\b|Automatic check-in from Ob
 export const wroteTo = (t: WorkThread): boolean =>
   t.recent_prompts.slice(t.recent_prompts.length < PROMPTS_KEPT ? 1 : 0).some((p) => !SENT_BY_AGENT.test(plain(p.text)));
 
+/** Whether another agent or the app told a thread something after `at`, as a
+ *  lead is told of a failure. A question or a check-in tells it nothing. */
+export const toldSince = (t: WorkThread, at: number): boolean =>
+  t.recent_prompts.some((p) => p.submitted_at > at && SENT_BY_AGENT.test(plain(p.text)) && !ASKED_BY_AGENT.test(plain(p.text)));
+
 /** Whether a thread was started to review, by its words alone. */
 export const isReview = (t: WorkThread): boolean => {
   const asked = brief(t);

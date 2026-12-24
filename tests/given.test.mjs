@@ -68,3 +68,18 @@ test("what a thread did for another shows as read, and as it was once it's yours
   assert.equal(kid().unseen, true);
   stop();
 });
+
+test('a failure whose time is over is on the lists at once, though nothing in it was unread', async () => {
+  row('lead', { archived: false, unseen: false, status: 'finished', status_changed_at: NOW - 3_600_000 });
+  row('kid', { status: 'terminated', unseen: false, status_changed_at: Date.now() - 10 * 60_000 + 1_500 });
+  const stop = startGiven();
+  const told = [];
+  assert.equal(answersAgent(getState(), kid()), true);
+  tellIfYours(kid(), 'running', (a) => told.push(a.id));
+  const was = getState().agents;
+  await new Promise((r) => setTimeout(r, 2_000));
+  assert.equal(answersAgent(getState(), kid()), false);
+  assert.notEqual(getState().agents, was);
+  assert.deepEqual(told, ['kid']);
+  stop();
+});

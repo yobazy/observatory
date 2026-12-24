@@ -8,7 +8,7 @@
 // thread is each machine's to say (origins.rs). Pure, so its tests run
 // under Node.
 import type { Agent } from "./types";
-import { after, isReview, onlyAnswers, wroteTo, type WorkThread } from "./workItems.ts";
+import { after, isReview, onlyAnswers, toldSince, wroteTo, type WorkThread } from "./workItems.ts";
 
 /** What a machine knows of a thread's start (origins.rs). */
 export interface Origin {
@@ -100,15 +100,17 @@ export interface ParentFacts {
   record?: (id: string) => { by: string | null; yours: boolean } | null;
   /** Its last reply asks you to decide something. */
   asks?: (id: string) => boolean;
-  /** It stopped at its prompt mid-turn, though it shows as finished. */
-  stalled?: (id: string) => boolean;
+  /** When it was seen stopped at its prompt mid-turn, though it shows as
+   *  finished: its own status is from that turn's start. */
+  stalled?: (id: string) => number | undefined;
   /** When its turn began, had you read its last reply (TurnsBegan). */
   began?: (id: string) => number | undefined;
   now: number;
 }
 
-/** How long an idle parent has to pick up a failure, and one that has been
- *  at work since before it, which can't be told from one that hasn't seen it. */
+/** How long a parent has to pick up a failure: an idle one, and one that has
+ *  been at work since before it. It did once it was told something after it
+ *  (toldSince); a turn that only ended, or a message of yours, doesn't say so. */
 export const FAILED_MS = 10 * 60_000;
 export const FAILED_BUSY_MS = 60 * 60_000;
 
@@ -127,7 +129,8 @@ export function givenToParents(threads: readonly WorkThread[], f: ParentFacts): 
       : null;
   for (const t of threads) {
     if (t.archived || (t.status !== "finished" && t.status !== "terminated")) continue;
-    const failed = t.status === "terminated" || !!f.stalled?.(t.id);
+    const failedAt = t.status === "terminated" ? t.status_changed_at : f.stalled?.(t.id);
+    const failed = failedAt !== undefined;
     const asks = t.status === "finished" && !!f.asks?.(t.id);
     const began = f.began?.(t.id);
     if (!failed && !asks && began !== undefined && onlyAnswers(t, began)) {
@@ -145,8 +148,9 @@ export function givenToParents(threads: readonly WorkThread[], f: ParentFacts): 
     if (!parent || parent === t || parent.archived || parent.status === "terminated") continue;
     // What a review asks is for the work it's of.
     if (asks && !review) continue;
-    if (failed && parent.status_changed_at < t.status_changed_at) {
-      const until = t.status_changed_at + (parent.status === "running" || parent.status === "needs_feedback" ? FAILED_BUSY_MS : FAILED_MS);
+    if (failed && !toldSince(parent, failedAt)) {
+      const busy = (parent.status === "running" || parent.status === "needs_feedback") && parent.status_changed_at <= failedAt;
+      const until = failedAt + (busy ? FAILED_BUSY_MS : FAILED_MS);
       if (f.now >= until) continue;
       if (next === null || until < next) next = until;
     }

@@ -11,7 +11,7 @@
 //! moves, and sent on its own when no push took it along (icon/).
 
 use super::answer::{self, Kind};
-use super::given::{self, Back};
+use super::given;
 use super::icon::{self, count::Counter};
 use super::push::{Change, Events, Note, Targets, Threads};
 use super::schedule::{self, Held, Item, Now, Out, PushPrefs, Role, Route, Schedule};
@@ -270,16 +270,13 @@ async fn recount(
 }
 
 /// Send, hold or gather the pushes that waited and are yours after all.
-fn release(
-    back: &mut Back,
-    threads: &Threads,
-    targets: &Targets,
-    prefs: &Value,
-    at: NaiveDateTime,
-    role: Role,
-) {
+fn release(threads: &Threads, targets: &Targets, prefs: &Value, at: NaiveDateTime, role: Role) {
     let p = PushPrefs::read(prefs);
-    for (c, note) in back.yours(threads) {
+    if !threads.loaded() {
+        return;
+    }
+    for (c, body) in super::brief::with(|s| s.back.yours(threads)) {
+        let note = note_of(&c, body);
         if let Some(n) = super::brief::with(|s| decide(s, &c, note, &p, at, role)) {
             targets.send(n);
         }
@@ -302,7 +299,6 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
             .is_ok()
         {
             let mut threads = Threads::default();
-            let mut back = Back::default();
             let mut tick = tokio::time::interval(ctx.tick);
             // When the icon's number is next worked out.
             let mut due = None;
@@ -337,7 +333,7 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
                         recount(&mut counter, &targets, &mut threads, &prefs, ctx.origins).await;
                         // What it finished with may be another agent's to read.
                         if change.kind != Kind::Waiting && !change.texted && threads.turns.given.contains(&change.agent) {
-                            back.hold(change, note);
+                            super::brief::with(|s| s.back.hold(change, note.body));
                             continue;
                         }
                         if let Some(n) = super::brief::with(|s| decide(s, &change, note, &p, at, role)) {
@@ -368,10 +364,8 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
                         let prefs = (ctx.prefs)();
                         recount(&mut counter, &targets, &mut threads, &prefs, ctx.origins).await;
                         targets.settle();
-                        if !back.is_empty() {
-                            let role = role_of(&prefs, ctx.holds());
-                            release(&mut back, &threads, &targets, &prefs, (ctx.clock)(), role);
-                        }
+                        let role = role_of(&prefs, ctx.holds());
+                        release(&threads, &targets, &prefs, (ctx.clock)(), role);
                     }
                     _ = tick.tick(), if threads.loaded() => {
                         let prefs = (ctx.prefs)();
@@ -381,7 +375,7 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
                         targets.settle();
                         let role = role_of(&prefs, ctx.holds());
                         let (p, at) = (PushPrefs::read(&prefs), (ctx.clock)());
-                        release(&mut back, &threads, &targets, &prefs, at, role);
+                        release(&threads, &targets, &prefs, at, role);
                         let now = Now {
                             at,
                             ms: chrono::Utc::now().timestamp_millis(),

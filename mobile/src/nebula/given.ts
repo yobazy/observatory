@@ -2,8 +2,8 @@
 // agent or a lead started finishes with goes to that one, and isn't on the
 // phone's lists, counts or badge. The desktop's rule (toParent.ts), over
 // every paired machine at once, by what each says of who started its threads
-// (`thread_origins`). A machine too old to say hides nothing. Free of React
-// Native's views; conns.ts's sockets and decisions.ts's reads are handed in.
+// (`thread_origins`). For a machine too old to say, only what
+// answered another agent is left out. Free of React Native's views; conns.ts's sockets and decisions.ts's reads are handed in.
 import { givenToParents, joined, NOTHING_GIVEN, OriginsToAsk, readOrigins, TurnsBegan, type Given, type Origins } from "@shared/nebula/toParent";
 import type { Agent } from "@shared/nebula/types";
 import { getApp, online, setApp, subscribe } from "./store";

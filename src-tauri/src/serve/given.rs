@@ -4,9 +4,10 @@
 //! once the rule says it's yours, as when a failure isn't picked up or its
 //! reply turns out to ask you something, and never once its thread has moved on.
 
-use super::push::{Change, Note, Threads};
+use super::push::{Change, Threads};
 use crate::origins::Asked;
 use nebula_core::Agent;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
 /// What a thread's turn was, for the rule.
@@ -45,22 +46,20 @@ pub fn asks(threads: &Threads) -> Vec<Asked> {
         .collect()
 }
 
-/// The pushes that wait.
-#[derive(Default)]
-pub struct Back(Vec<(Change, Note)>);
+/// The pushes that wait, each a change and what its push says. Kept with the
+/// schedule (schedule.rs), so a restart doesn't lose one.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Back(Vec<(Change, String)>);
 
 impl Back {
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn hold(&mut self, c: Change, n: Note) {
+    pub fn hold(&mut self, c: Change, body: String) {
         self.0.retain(|(was, _)| was.agent != c.agent);
-        self.0.push((c, n));
+        self.0.push((c, body));
     }
 
-    /// Those that are yours now; without those whose threads moved on.
-    pub fn yours(&mut self, threads: &Threads) -> Vec<(Change, Note)> {
+    /// Those that are yours now; without those whose threads moved on. Only
+    /// once the daemon's threads are in.
+    pub fn yours(&mut self, threads: &Threads) -> Vec<(Change, String)> {
         let still = |c: &Change| {
             threads
                 .agent(&c.agent)
@@ -77,6 +76,7 @@ impl Back {
 
 #[cfg(test)]
 mod tests {
+    use super::super::schedule::Schedule;
     use super::*;
     use nebula_core::{AgentId, AgentStatus, Entity, ServerEvent};
     use serde_json::json;
@@ -117,22 +117,31 @@ mod tests {
             let c = t
                 .apply(status(id, AgentStatus::Terminated, at + 1))
                 .unwrap();
-            let n = super::super::pusher::note_of(&c, "It stopped.".into());
-            back.hold(c, n);
+            back.hold(c, "It stopped.".into());
         };
         stop(&mut t, "a", 10);
         stop(&mut t, "b", 20);
         t.turns.given = HashSet::from(["a".into(), "b".into()]);
         assert!(back.yours(&t).is_empty());
+        // The server restarts: they still wait.
+        let s = Schedule {
+            back,
+            ..Default::default()
+        };
+        let kept = serde_json::to_string(&s).unwrap();
+        let mut back = serde_json::from_str::<Schedule>(&kept).unwrap().back;
         t.turns.given.remove("a");
         let sent = back.yours(&t);
         assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].1.thread.as_deref(), Some("a"));
+        assert_eq!(
+            (sent[0].0.agent.as_str(), sent[0].1.as_str()),
+            ("a", "It stopped.")
+        );
         // Restarted meanwhile: nothing is said of the stop.
         t.apply(status("b", AgentStatus::Running, 30));
         t.turns.given.clear();
         assert!(back.yours(&t).is_empty());
-        assert!(back.is_empty());
+        assert_eq!(back, Back::default());
     }
 
     #[test]

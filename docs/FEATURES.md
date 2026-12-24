@@ -289,8 +289,8 @@ search, ⌘K and the phone.
   another agent's question or a check-in, if you had read it before. You still see it when:
   - it stops on a prompt, or its reply asks you to decide something (a review's questions go to
     the thread that asked for the review)
-  - it failed, and the thread that started it hasn't picked that up within 10 minutes, or an hour
-    when that one was already at work
+  - it failed or stalled, and the app hasn't told the thread that started it within 10 minutes, or
+    an hour while that one is still on the turn it was on
   - the thread that started it is gone, archived or has stopped
   - you started it, wrote to it or flagged it
 

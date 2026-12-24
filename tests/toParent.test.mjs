@@ -45,19 +45,32 @@ test('only you can act: a prompt always shows, and a question in its reply', () 
   assert.deepEqual(gave([lead(), { ...rev, status: 'needs_feedback' }], { asks: () => true }), {});
 });
 
-test('a failure is its parent\'s until it has had time to pick it up', () => {
+test("a failure is its parent's until it has had time to pick it up", () => {
   const dead = (ago) => kid({ status: 'terminated', status_changed_at: NOW - ago });
+  const told = (text, ago, over) => lead({ recent_prompts: [{ text, submitted_at: NOW - ago }], status_changed_at: NOW - ago, ...over });
   assert.deepEqual(run([lead(), dead(5 * MIN)]), { given: new Map([['kid', 'work']]), next: NOW + 5 * MIN });
   assert.deepEqual(gave([lead(), dead(FAILED_MS)]), {});
-  // Its parent stirred since: picked up.
-  assert.deepEqual(gave([lead({ status_changed_at: NOW - MIN }), dead(FAILED_MS)]), { kid: 'work' });
+  // Told of it since, as the app tells a lead: picked up, for good.
+  assert.deepEqual(run([told('[observatory] stopped: Kid on cart', FAILED_MS - 1), dead(FAILED_MS)]), { given: new Map([['kid', 'work']]), next: null });
+  // What it was told before, your message, a question or a check-in doesn't say so.
+  assert.deepEqual(gave([told('[observatory] finished: Other', FAILED_MS + 1), dead(FAILED_MS)]), {});
+  for (const text of ['and the footer?', QUESTION, 'Automatic check-in from Observatory: a card, please.']) assert.deepEqual(gave([told(text, MIN), dead(FAILED_MS)]), {}, text);
+  // Nor does its turn ending just after, or one begun since.
+  assert.deepEqual(gave([lead({ status_changed_at: NOW - FAILED_MS + 1000 }), dead(FAILED_MS)]), {});
+  assert.deepEqual(gave([lead({ status: 'running', status_changed_at: NOW - MIN }), dead(FAILED_MS)]), {});
   // At work since before it, it may not have seen it: longer, not for ever.
   assert.deepEqual(gave([lead({ status: 'running' }), dead(FAILED_MS)]), { kid: 'work' });
   assert.deepEqual(gave([lead({ status: 'running', status_changed_at: NOW - 3 * FAILED_BUSY_MS }), dead(FAILED_BUSY_MS)]), {});
-  // Stopped at its prompt mid-turn is a failure too.
-  const quiet = kid({ status_changed_at: NOW - FAILED_MS });
-  assert.deepEqual(gave([lead(), quiet]), { kid: 'work' });
-  assert.deepEqual(gave([lead(), quiet], { stalled: (id) => id === 'kid' }), {});
+});
+
+test('one stopped at its prompt mid-turn failed when that was seen, not when its turn began', () => {
+  // Its lead ended its own turn a minute after starting it, 40 minutes ago.
+  const quiet = kid({ status_changed_at: NOW - 41 * MIN });
+  const parent = lead({ status_changed_at: NOW - 40 * MIN });
+  const at = (seen) => run([parent, quiet], { stalled: (id) => (id === 'kid' ? seen : undefined) });
+  assert.deepEqual(at(NOW - MIN), { given: new Map([['kid', 'work']]), next: NOW - MIN + FAILED_MS });
+  assert.deepEqual(at(NOW - FAILED_MS), { given: new Map(), next: null });
+  assert.deepEqual(gave([parent, quiet]), { kid: 'work' });
 });
 
 test('with its parent gone, archived or stopped, it shows', () => {

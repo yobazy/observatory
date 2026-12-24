@@ -252,6 +252,8 @@ pub enum Out {
 pub struct Schedule {
     pub gathered: Vec<Item>,
     pub held: Vec<Held>,
+    /// Those that wait to see whether they're yours (S194, given.rs).
+    pub back: super::given::Back,
     /// Pipeline failures seen in the quiet hours, for the next brief (S148).
     pub failed: Vec<Item>,
     /// "YYYY-MM-DD HH:MM" of the last check-in time reached.

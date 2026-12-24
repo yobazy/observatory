@@ -349,7 +349,7 @@ impl Threads {
 }
 
 /// A thread's change a push may be about (Threads::apply).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
 pub struct Change {
     pub kind: Kind,
     pub agent: String,
