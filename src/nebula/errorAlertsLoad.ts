@@ -93,6 +93,8 @@ export function useErrorAlerts(): ErrorAlert[] {
 /** Put one away, here at once and on every device. */
 export async function putAlertAway(id: string) {
   const was = alerts;
+  // An answer on its way still has it.
+  turn++;
   set(alerts.filter((a) => a.id !== id));
   try {
     await invoke("metrics_alert_away", { id, hub: hub() });

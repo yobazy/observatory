@@ -403,6 +403,12 @@ pub async fn metrics_summary(
     .map_err(|e| e.to_string())?
 }
 
+/// What the machine at `hub` answers at `path`, given `body` or asked.
+pub fn from_hub(hub: &str, path: &str, body: Option<&Value>) -> Result<Value, String> {
+    let body = body.map(Value::to_string);
+    forward::fetch(&forward::hub_url(hub)?, path, body.as_deref())
+}
+
 /// The error alerts (alerts.rs) of the machine that holds the metrics; none
 /// while it can't be reached, since this one's own wouldn't know what was told.
 #[tauri::command]

@@ -545,6 +545,10 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             &crate::metrics::default_dir()?,
             a,
         )),
+        "metrics_week" => res(super::metrics::week(
+            &crate::metrics::default_dir()?,
+            a.get("body").filter(|b| !b.is_null()),
+        )),
         "metrics_summary" => res(super::metrics::summary(
             &crate::metrics::default_dir()?,
             arg::<Option<i64>>(a, "days")?.unwrap_or(7),

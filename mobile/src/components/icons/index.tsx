@@ -10,7 +10,7 @@ import type { Why } from "@shared/nebula/taskStates";
 import { StatusDot } from "../StatusDot";
 import { C } from "@/theme";
 
-export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone" | "search" | "folder" | "bug";
+export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone" | "search" | "folder" | "file" | "bug" | "up" | "right" | "more" | "check" | "close";
 
 /** A glyph `size` points square, drawn in `color`; `bg` is what it sits on
  *  (the moon's shadow is cut from it). */
@@ -66,11 +66,20 @@ export function Glyph({ id, color, size = 16, bg = C.panel }: { id: GlyphId; col
           <View style={{ width: s * 0.94, height: s * 0.64, marginTop: s * 0.14, borderRadius: s * 0.12, borderWidth: w, borderColor: color, backgroundColor: bg }} />
         </View>
       );
+    case "file":
+      // A page, two lines on it.
+      return (
+        <View style={box}>
+          <View style={{ width: s * 0.66, height: s * 0.86, borderRadius: s * 0.12, borderWidth: w, borderColor: color, alignItems: "center", justifyContent: "center", gap: s * 0.1 }}>
+            <View style={{ width: s * 0.3, height: w * 0.8, borderRadius: w, backgroundColor: color }} />
+            <View style={{ width: s * 0.3, height: w * 0.8, borderRadius: w, backgroundColor: color }} />
+          </View>
+        </View>
+      );
     case "bubble":
       return (
         <View style={box}>
-          <View style={{ width: s * 0.9, height: s * 0.68, borderRadius: s * 0.3, backgroundColor: color, marginTop: -s * 0.1 }} />
-          <View style={{ position: "absolute", left: s * 0.18, bottom: s * 0.08, width: s * 0.26, height: s * 0.26, backgroundColor: color, transform: [{ rotate: "45deg" }] }} />
+          <View style={{ width: s * 0.9, height: s * 0.74, borderRadius: s * 0.32, borderBottomLeftRadius: s * 0.06, backgroundColor: color }} />
         </View>
       );
     case "list":
@@ -126,9 +135,7 @@ export function Glyph({ id, color, size = 16, bg = C.panel }: { id: GlyphId; col
       // Two bars pressed together: compaction.
       return (
         <View style={[box, { gap: s * 0.12 }]}>
-          <Text allowFontScaling={false} style={{ color, fontSize: s * 0.5, lineHeight: s * 0.42, fontWeight: "800" }}>
-            ⌄
-          </Text>
+          <View style={{ width: s * 0.26, height: s * 0.26, marginTop: -s * 0.12, borderBottomWidth: w * 1.2, borderRightWidth: w * 1.2, borderColor: color, transform: [{ rotate: "45deg" }] }} />
           <View style={{ width: s * 0.8, height: w * 1.2, borderRadius: w, backgroundColor: color }} />
           <View style={{ width: s * 0.8, height: w * 1.2, borderRadius: w, backgroundColor: color }} />
         </View>
@@ -150,6 +157,43 @@ export function Glyph({ id, color, size = 16, bg = C.panel }: { id: GlyphId; col
           <View
             style={{ position: "absolute", left: s * 0.6, top: s * 0.7, width: s * 0.34, height: w * 1.4, borderRadius: w, backgroundColor: color, transform: [{ rotate: "45deg" }] }}
           />
+        </View>
+      );
+    case "up":
+      // An arrow: a stem and two strokes meeting at its head.
+      return (
+        <View style={box}>
+          <View style={{ position: "absolute", top: s * 0.14, width: w * 1.3, height: s * 0.76, borderRadius: w, backgroundColor: color }} />
+          <View style={{ position: "absolute", top: s * 0.2, width: s * 0.46, height: s * 0.46, borderTopWidth: w * 1.3, borderLeftWidth: w * 1.3, borderColor: color, borderTopLeftRadius: w * 0.6, transform: [{ rotate: "45deg" }] }} />
+        </View>
+      );
+    case "right":
+      // A chevron, its point a third in from the right.
+      return (
+        <View style={box}>
+          <View style={{ width: s * 0.56, height: s * 0.56, marginLeft: -s * 0.28, borderTopWidth: w * 1.2, borderRightWidth: w * 1.2, borderColor: color, borderTopRightRadius: w * 0.5, transform: [{ rotate: "45deg" }] }} />
+        </View>
+      );
+    case "more":
+      return (
+        <View style={[box, { flexDirection: "row", gap: s * 0.14 }]}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={{ width: s * 0.2, height: s * 0.2, borderRadius: s, backgroundColor: color }} />
+          ))}
+        </View>
+      );
+    case "check":
+      return (
+        <View style={box}>
+          <View style={{ width: s * 0.42, height: s * 0.74, marginTop: -s * 0.16, borderBottomWidth: w * 1.4, borderRightWidth: w * 1.4, borderColor: color, borderBottomRightRadius: w * 0.5, transform: [{ rotate: "42deg" }] }} />
+        </View>
+      );
+    case "close":
+      return (
+        <View style={box}>
+          {["45deg", "-45deg"].map((r) => (
+            <View key={r} style={{ position: "absolute", width: s * 0.86, height: w * 1.3, borderRadius: w, backgroundColor: color, transform: [{ rotate: r }] }} />
+          ))}
         </View>
       );
     case "info":
@@ -208,7 +252,7 @@ export function TaskGlyph({ why, status, size = 16 }: { why: Why; status: AgentS
     case "decide":
       return wrap(disc(C.waiting, ink("?")));
     case "prompt":
-      return wrap(disc(C.waiting, ink("›", 0.9), true));
+      return wrap(disc(C.waiting, <Glyph id="right" color={C.accentInk} size={s * 0.6} />, true));
     case "unread":
       // New, as a mail app's unread dot: not the ✓ of done.
       return wrap(<View style={{ width: s * 0.6, height: s * 0.6, borderRadius: s, backgroundColor: C.accent }} />);
@@ -224,11 +268,7 @@ export function TaskGlyph({ why, status, size = 16 }: { why: Why; status: AgentS
     case "archived":
       return wrap(ring(C.idle));
     case "done":
-      return wrap(
-        <Text allowFontScaling={false} style={{ color: C.done, fontSize: s * 0.8, lineHeight: s, fontWeight: "800" }}>
-          ✓
-        </Text>,
-      );
+      return wrap(<Glyph id="check" color={C.done} size={s * 0.85} />);
   }
 }
 

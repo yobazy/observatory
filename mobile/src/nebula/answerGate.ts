@@ -21,6 +21,7 @@ export const askId = (ask: TerminalAsk): string =>
 
 export class AnswerGate {
   private going = false;
+  private watching = new Set<(asked: number) => void>();
   private sent: { id: string; label: string; until: number; done: boolean } | null = null;
 
   /** Take the question for an answer: false while one is on its way, or it has had its answer. */
@@ -54,6 +55,17 @@ export class AnswerGate {
     return this.held(id, now) && this.sent!.done ? this.sent!.label : null;
   }
 
+  /** Told of every read of its screen, even one that says what the last did
+   *  (which draws nothing), and when it was asked for. */
+  watch(f: (asked: number) => void): () => void {
+    this.watching.add(f);
+    return () => void this.watching.delete(f);
+  }
+
+  looked(asked: number) {
+    for (const f of [...this.watching]) f(asked);
+  }
+
   /** How long until a held question may be answered again. */
   left(now: number): number {
     return this.sent ? Math.max(0, this.sent.until - now) : 0;
@@ -71,9 +83,11 @@ export function gateOf(hostId: string, agentId: string): AnswerGate {
 }
 
 /** Ordinary output separates two identical questions. A failed read doesn't. */
-export function observeScreen(hostId: string, agentId: string, lines: string[] | null) {
+export function observeScreen(hostId: string, agentId: string, lines: string[] | null, asked = Date.now()) {
   const gate = gates.get(`${hostId}/${agentId}`);
-  if (!gate || !lines || !gate.left(Date.now())) return;
+  if (!gate || !lines) return;
+  gate.looked(asked);
+  if (!gate.left(Date.now())) return;
   const ask = readAsk(lines);
   if (!ask || ask.kind === "text") gate.see(null);
 }

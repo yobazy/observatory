@@ -218,6 +218,12 @@ fn change<T>(dir: &Path, now: i64, f: impl FnOnce(&mut Vec<Alert>) -> T) -> Resu
     })
 }
 
+/// All of them, as last looked at.
+pub fn kept(dir: &Path) -> Vec<Alert> {
+    let text = fs::read(dir.join("alerts.json")).unwrap_or_default();
+    serde_json::from_slice(&text).unwrap_or_default()
+}
+
 /// Those this machine tells of. One that sends its desktop app's events to
 /// another leaves the telling of them to that one, or there'd be two of each;
 /// what a phone or a web page sent here is here alone.
