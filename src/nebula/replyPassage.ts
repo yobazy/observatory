@@ -1,5 +1,6 @@
 // A passage of a reply said something about, and the thread's turns for the
 // outline beside it. Pure, as replycard.ts is.
+import { withoutAdded } from "./addedLines.ts";
 import { onlyAnswers, readCard, replyQuote, type Tone } from "./replycard.ts";
 
 /** What "Reply about this" sends: the passage you selected in a reply,
@@ -37,5 +38,5 @@ export function promptContext(entries: { n: number; kind: string; text: string }
   // isn't where it stands now.
   const lastYou = [...entries].reverse().find((e) => e.kind === "you")?.n ?? -1;
   const said = [...entries].reverse().find((e) => e.kind === "claude" && e.n > lastYou);
-  return { asked: asked?.text ?? "", said: said?.text ?? "" };
+  return { asked: withoutAdded(asked?.text ?? ""), said: said?.text ?? "" };
 }

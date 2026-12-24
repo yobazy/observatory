@@ -18,6 +18,7 @@
 // `ReviewRecord` per agent id, whose `state` is "passed", "failed" (with
 // `failures` and `fails` in a row), "error" or "untrusted".
 import { useSyncExternalStore } from "react";
+import { withoutAdded, withoutAddedLine } from "./addedLines.ts";
 import { extractJson } from "./router.ts";
 import { clip, clipEnd, rankQueue, type QueueRow, type TriageLabel } from "./triage.ts";
 import type { DiffFile } from "./diff";
@@ -196,9 +197,9 @@ export function needsReview(t: ReviewTrigger): boolean {
 }
 
 /** The acceptance criteria: the Dispatch task's text, else the thread's
- *  first prompt. */
+ *  first prompt, without what the app added: that isn't the task. */
 export function criteriaFor(taskText: string | null | undefined, firstPrompt: string | null | undefined): string {
-  return (taskText?.trim() || firstPrompt?.trim() || "").slice(0, CRITERIA_CHARS);
+  return (taskText?.trim() || withoutAddedLine(withoutAdded(firstPrompt ?? "")).trim()).slice(0, CRITERIA_CHARS);
 }
 
 // ---- the prompt ----

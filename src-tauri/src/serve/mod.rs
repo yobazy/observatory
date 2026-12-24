@@ -14,6 +14,7 @@
 //! stands in for a page's same origin, and can get Apple notifications
 //! (apns.rs) and updates to its code (updates.rs).
 
+mod agents;
 pub(crate) mod answer;
 mod apns;
 mod auth;
@@ -25,7 +26,7 @@ mod devices;
 mod files;
 mod folders;
 pub(crate) mod held;
-mod held_watch;
+pub(crate) mod held_watch;
 mod icon;
 pub(crate) mod leads;
 pub mod machines;
@@ -75,7 +76,6 @@ struct Shared {
     turns: crate::turns::TurnsState,
     edits: crate::thread_edits::EditsState,
     usage: crate::usage::UsageState,
-    limits: crate::limits::LimitsState,
     files: crate::files::FilesState,
     preview: crate::preview::PreviewScope,
     activity: crate::activity::ActivityState,

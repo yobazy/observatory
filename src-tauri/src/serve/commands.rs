@@ -10,7 +10,7 @@ use super::Session;
 use crate::{
     cards, cleanup, daemon, drafting, files, gh, git, icons, link_preview, nebula_setup, notes,
     preview, reader_extras, relocate, router, serving, settings, shared_files, spawns, stale,
-    status_hooks, title, traffic, trust, uselog, workspace_hooks,
+    status_hooks, suggest, title, traffic, trust, uselog, workspace_hooks,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -125,7 +125,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "stale_daemon" => ok(stale::stale_daemon()),
         "restart_daemon" => res(stale::restart_daemon(arg(a, "pid")?).await),
         "nebula_status" => ok(nebula_setup::nebula_status().await),
-        "read_settings" => ok(daemon::read_settings()),
+        "read_settings" => res(super::agents::read_settings().await),
         "read_presets" => ok(daemon::read_presets()),
         "debug_log" => {
             daemon::debug_log(arg(a, "msg")?);
@@ -236,7 +236,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "moves")?,
         )),
         "save_note" => res(notes::save_note(arg(a, "name")?, arg(a, "text")?)),
-        "suggest_next" => res(router::suggest_next(arg(a, "prompt")?).await),
+        "suggest_prompts" => res(suggest::suggest_prompts(
+            arg(a, "prompt")?,
+            arg(a, "kind")?,
+            arg(a, "session")?,
+            arg(a, "folder")?,
+        )
+        .await),
         "score_ideas" => res(router::score_ideas(arg(a, "prompt")?).await),
 
         // Git and pull requests on a thread's checkout.
@@ -442,7 +448,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "usage_since" => res(crate::usage::usage_since(arg(a, "from")?, &shared.usage).await),
         "plan_limits" => res(crate::limits::plan_limits(
             arg::<Option<bool>>(a, "refresh")?.unwrap_or(false),
-            &shared.limits,
+            crate::limits::shared(),
         )
         .await),
         // Session health (S85): the context meter, idle compaction and
@@ -500,15 +506,18 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         )),
         "schedules_run_now" => res(crate::schedules::schedules_run_now(arg(a, "id")?)),
         "schedules_delete" => res(crate::schedules::schedules_delete(arg(a, "id")?)),
-        "activity_report" => {
-            res(crate::activity::activity_report(arg(a, "roots")?, &shared.activity).await)
-        }
-        "stop_process" => {
-            res(
-                crate::activity::stop_process(arg(a, "pid")?, arg(a, "force")?, &shared.activity)
-                    .await,
-            )
-        }
+        "activity_report" => res(crate::activity::activity_report(
+            arg(a, "roots")?,
+            arg(a, "sessions")?,
+            &shared.activity,
+        )
+        .await),
+        "stop_process" => res(crate::activity::stop_process(
+            arg(a, "target")?,
+            arg(a, "action")?,
+            &shared.activity,
+        )
+        .await),
         "status_hook_events" => ok(status_hooks::status_hook_events(arg(a, "offset")?).await),
         "spawn_log_tail" => res(spawns::spawn_log_tail(arg(a, "lines")?).await),
         "team_read" => res(crate::team::team_read(arg(a, "agent")?).await),

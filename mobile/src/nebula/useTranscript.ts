@@ -40,7 +40,7 @@ export function useTranscript(hostId: string, agent: Agent | undefined): Transcr
         setGot((prev) => {
           const entries = from === null || !prev ? t.entries : merge(prev.entries, t.entries, t.dropped);
           last.current = entries.length ? entries[entries.length - 1].n : null;
-          return { entries, dropped: t.dropped, turnEndedAt: t.turnEndedAt };
+          return { ...t, entries };
         });
       } catch {
         if (live) setGot((prev) => prev ?? null);

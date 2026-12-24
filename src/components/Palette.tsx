@@ -170,6 +170,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("grid", "Watch tasks in a grid", ctx.toggleGrid, "⌘G");
   act("mini-board", "Mini board: a small window on top with what needs you, what's working and what's done", () => void openMiniBoard());
   act("map", "Map: every agent, who started whom, and who's talking", ctx.toggleMap, "⇧⌘G");
+  act("home", "Home: say what needs doing, and it finds the project", () => setState({ view: "home" }), "⇧⌘H");
   act("usage", "Agent usage", () => setState({ view: "usage" }), "⌘U");
   act("activity", "Activity: what's running in your projects", () => setState({ view: "activity" }), "⌥⌘U");
   act("metrics", "Metrics: how you use Observatory, desktop and phone", () => setState({ view: "metrics" }));
@@ -177,7 +178,9 @@ function build(s: State, ctx: PaletteContext): Item[] {
   if (getN8n().available) act("pipelines", "Pipelines: your n8n workflows and their latest runs", () => setState({ view: "pipelines" }));
   act("new-idea", "New idea: write one down for later", ctx.newIdea, "⌘I");
   act("ideas", "Ideas: what you've written down to start later", () => setState({ view: "ideas" }), "⇧⌘I");
-  act("stages", "Stages: every branch by where it is, across projects", () => setState({ view: "stages" }), "⇧⌘L");
+  act("stages", "Stages: every branch by where it is, across projects", () => setState({ view: "stages", stagePage: "branches" }), "⇧⌘L");
+  act("shared-tasks", "Task board: tasks as steps, an agent's or yours", () => setState({ view: "stages", stagePage: "tasks" }));
+  act("my-tasks", "My Tasks: the steps waiting on you", () => setState({ view: "stages", stagePage: "mine" }));
   act("matrix", "Matrix: what to do next, across projects, by value for your time", () => setState({ view: "matrix" }), "⇧⌘R");
   act("inbox", "Decisions: every thread waiting on you to decide something", () => setState({ view: "inbox" }), "⌥⌘J");
   act("threads", "Threads: every thread across projects and machines", () => openThreads());

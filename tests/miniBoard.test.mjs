@@ -78,6 +78,10 @@ test('a limit line says when it resets, in every form the CLIs print', () => {
   // 6am New York (11:00 UTC) has passed: tomorrow.
   assert.equal(parseReset('resets 6am (America/New_York)', NOW), Date.UTC(2026, 11, 1, 11, 0));
   assert.equal(parseReset('resets Dec 2, 10:30am (UTC)', NOW), Date.UTC(2026, 11, 2, 10, 30));
+  // Codex 0.180's own, for a reset on another day.
+  const later = "You’ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 27th, 2026 5:21 PM.";
+  assert.equal(parseReset(later, NOW), new Date(2026, 11, 27, 17, 21).getTime());
+  assert.equal(parseReset('try again at Dec 1st, 2026 9:00 AM', NOW), new Date(2026, 11, 1, 9, 0).getTime());
   assert.equal(parseReset('Quota exceeded', NOW), null);
 });
 

@@ -1,12 +1,16 @@
 // App-wide hooks App.tsx mounts once: what the main column shows, and
 // keeping the clock and the overlay views in step with the store.
 import { useEffect, useState } from "react";
+import { useActivityPolling } from "./nebula/activity";
+import { useAutomationsPolling } from "./nebula/automationsLoad";
 import { trackRecent } from "./nebula/recentThreads";
+import { useTaskReports } from "./nebula/sharedTaskStore";
 import { flash, getState, setState, subscribe } from "./nebula/store";
 import { termFont, zoomed } from "./nebula/termfont";
 import { savePrefs } from "./nebula/theme";
 import { useTabKeys } from "./nebula/threadTabsStore";
 import { useThreadWindows } from "./nebula/threadWindows";
+import { useUsagePolling } from "./nebula/usage";
 
 export type ColumnMode = "single" | "grid" | "map";
 
@@ -53,16 +57,19 @@ export function useMinuteClock() {
 }
 
 /** Picking a project or session anywhere (the sidebar, ⌘J, a new task, a
- *  notification) means you want to see it: leave usage or settings. */
+ *  notification) means you want to see it: leave usage or settings. One that
+ *  moved as a machine's list landed wasn't picked: nebula no longer had it. */
 export function useLeaveUsageOnSelect() {
   useEffect(() => {
-    let { selectedProject, selectedSession } = getState();
+    let { selectedProject, selectedSession, snapshots } = getState();
     return subscribe(() => {
       const s = getState();
+      const landed = s.snapshots !== snapshots;
+      snapshots = s.snapshots;
       if (s.selectedProject !== selectedProject || s.selectedSession !== selectedSession) {
         selectedProject = s.selectedProject;
         selectedSession = s.selectedSession;
-        if (s.view !== "sessions") setState({ view: "sessions" });
+        if (s.view !== "sessions" && !landed) setState({ view: "sessions" });
       }
     });
   }, []);
@@ -78,4 +85,13 @@ export function textSizeKey(e: KeyboardEvent): boolean {
   if (size !== termFont(prefs).size) void savePrefs({ ...prefs, terminalFontSize: size });
   flash(`Terminal text ${size} pt`, 1200);
   return true;
+}
+
+/** What the main window keeps reading for its views: agents' usage,
+ *  automations, what's running, and the task board's step reports. */
+export function useReads() {
+  useUsagePolling();
+  useAutomationsPolling();
+  useActivityPolling();
+  useTaskReports();
 }

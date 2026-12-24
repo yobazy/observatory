@@ -28,7 +28,7 @@ registerHooks({
     const who = /\?(main|thread)$/.exec(ctx.parentURL ?? '')?.[1];
     if (!who) return next(spec, ctx);
     if (spec === './client') return js(client(who));
-    if (/^\.\/ownThread/.test(spec)) return js(`export const OWN_THREAD = ${who === 'thread' ? '"T1"' : 'null'}; export const WINDOW_LABEL = "${who === 'thread' ? 'thread-T1' : 'main'}"; export const daemonEvent = (n) => n;`);
+    if (/^\.\/ownThread/.test(spec)) return js(`export const OWN_THREAD = ${who === 'thread' ? '"T1"' : 'null'}; export const WINDOW_LABEL = "${who === 'thread' ? 'thread-T1' : 'main'}"; export const OPENS_TO = "sessions"; export const daemonEvent = (n) => n;`);
     if (STUBS[spec]) return js(STUBS[spec]);
     if (!spec.startsWith('./')) return next(spec, ctx);
     const r = next(/\.ts$/.test(spec) ? spec : `${spec}.ts`, ctx);

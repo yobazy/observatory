@@ -14,6 +14,7 @@ import { flash } from "../../nebula/store";
 import type { AgentKind, AgentPreset, Worktree } from "../../nebula/types";
 import { ContextMenu, type MenuItem } from "../Menu";
 import { retryMachine, useMachineWord } from "../RunOnField";
+import { LimitSuggestion } from "./LimitSuggestion";
 import "./launch.css";
 
 type Settings = Record<string, unknown>;
@@ -24,7 +25,7 @@ const WHERE_HINT: Record<string, string> = {
 };
 
 /** One part of the line: its words, and the menu they open. */
-function Part({ name, words, items, changed, disabled, note }: { name: string; words: string; items: MenuItem[]; changed?: boolean; disabled?: boolean; note?: string }) {
+export function Part({ name, words, items, changed, disabled, note }: { name: string; words: string; items: MenuItem[]; changed?: boolean; disabled?: boolean; note?: string }) {
   const [at, setAt] = useState<DOMRect | null>(null);
   // A press on the button while its menu is open closes it (the menu sees
   // the press first): the click that follows mustn't open it again.
@@ -84,6 +85,9 @@ export function RunLine(p: {
   /** Picked here, rather than what the box opened on. */
   kindPicked: boolean;
   onKind: (k: AgentKind) => void;
+  /** Takes the agent offered when this one's plan is short, for this task
+   *  only; absent when the agent isn't the box's to suggest. */
+  onRoute?: (k: AgentKind) => void;
   presets: AgentPreset[];
   preset: string;
   onPreset: (name: string) => void;
@@ -142,37 +146,43 @@ export function RunLine(p: {
   const cares: MenuItem[] = careRows(p.inherited).map((c) => ({ label: c.label, hint: c.note, checked: c.id === p.care, run: () => p.onCare(c.id) }));
 
   return (
-    <div className="task-run" role="group" aria-label="Where and how it runs">
-      {/* A word stays with its part when the line wraps. */}
-      {p.choices.length > 1 && (
-        <span className="task-run-pair">
-          <span className="task-run-word">On</span>
-          <Part name="Machine" words={chosen?.label ?? "This Mac"} items={machines} changed={!!chosen && (!chosen.ready || !chosen.projectId)} disabled={p.busy} />
-        </span>
-      )}
-      {p.runProject && (
-        <span className="task-run-pair">
-          <span className="task-run-word">{p.choices.length > 1 ? "in" : "In"}</span>
-          <Part name="Checkout" words={whereWords(p.where, p.worktrees)} items={wheres} disabled={p.busy} note="The checkout it works in: one that's there, or a new worktree on a branch of its own" />
-        </span>
-      )}
-      {!fanning && (
-        <>
+    <>
+      <div className="task-run" role="group" aria-label="Where and how it runs">
+        {/* A word stays with its part when the line wraps. */}
+        {p.choices.length > 1 && (
           <span className="task-run-pair">
-            <span className="task-run-word">with</span>
-            {p.enabled.length > 1 || p.presets.length > 0 ? (
-              <Part name="Agent" words={p.preset || KIND_LABEL[p.kind]} items={agents} changed={!!p.preset || p.kindPicked} disabled={p.busy} />
-            ) : (
-              <span className="task-run-fixed">{KIND_LABEL[p.kind]}</span>
-            )}
+            <span className="task-run-word">On</span>
+            <Part name="Machine" words={chosen?.label ?? "This Mac"} items={machines} changed={!!chosen && (!chosen.ready || !chosen.projectId)} disabled={p.busy} />
           </span>
-          {p.model}
+        )}
+        {p.runProject && (
           <span className="task-run-pair">
-            <span className="task-run-word">care</span>
-            <Part name="Care" words={careWords(p.care, p.inherited)} items={cares} changed={!!p.care} disabled={p.busy} note="How much checking the thread gets before it counts as done" />
+            <span className="task-run-word">{p.choices.length > 1 ? "in" : "In"}</span>
+            <Part name="Checkout" words={whereWords(p.where, p.worktrees)} items={wheres} disabled={p.busy} note="The checkout it works in: one that's there, or a new worktree on a branch of its own" />
           </span>
-        </>
+        )}
+        {!fanning && (
+          <>
+            <span className="task-run-pair">
+              <span className="task-run-word">with</span>
+              {p.enabled.length > 1 || p.presets.length > 0 ? (
+                <Part name="Agent" words={p.preset || KIND_LABEL[p.kind]} items={agents} changed={!!p.preset || p.kindPicked} disabled={p.busy} />
+              ) : (
+                <span className="task-run-fixed">{KIND_LABEL[p.kind]}</span>
+              )}
+            </span>
+            {p.model}
+            <span className="task-run-pair">
+              <span className="task-run-word">care</span>
+              <Part name="Care" words={careWords(p.care, p.inherited)} items={cares} changed={!!p.care} disabled={p.busy} note="How much checking the thread gets before it counts as done" />
+            </span>
+          </>
+        )}
+      </div>
+      {/* The limits read are this machine's, and a pick by hand stands. */}
+      {p.onRoute && !p.machine && !fanning && !p.preset && !p.kindPicked && (
+        <LimitSuggestion kind={p.kind} enabled={p.enabled} busy={p.busy} onPick={p.onRoute} />
       )}
-    </div>
+    </>
   );
 }

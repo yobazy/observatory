@@ -3617,23 +3617,27 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   width: 84px;
 }
 .act-col-actions {
-  width: 160px;
+  width: 225px;
 }
 .act-table td:last-child {
   text-align: right;
 }
 .act-what {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  justify-content: start;
   align-items: baseline;
-  gap: 8px;
+  gap: 3px 6px;
   min-width: 0;
 }
 .act-name {
-  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text);
   font-weight: 550;
 }
 .act-cmd {
+  grid-column: 1 / -1;
   min-width: 0;
   overflow: hidden;
   color: var(--faint);
@@ -3668,11 +3672,13 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   font-weight: 550;
 }
 .act-actions .btn {
+  padding-inline: 6px;
   opacity: 0;
 }
 .act-actions .btn + .btn {
   margin-left: 6px;
 }
+.act-actions.is-paused .btn:first-child,
 .act-table tr:hover .act-actions .btn,
 .act-table tr:focus-within .act-actions .btn {
   opacity: 1;
@@ -3775,6 +3781,13 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 }
 /* A narrow window: the controls go under the title rather than over it. */
 @media (max-width: 1040px) {
+  .usage-controls {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 100%;
+  }
+}
+@media (max-width: 1040px) {
   :is(.usage, .matrix, .pipelines) > .usage-head {
     height: auto;
     padding-block: 5px;
@@ -3783,6 +3796,22 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   }
   .usage-head > div:first-child {
     min-width: min-content;
+  }
+}
+/* Usage and Metrics have a machine menu too, so theirs go under sooner. */
+@media (max-width: 1140px) {
+  :is(.usage-page, .metrics) > .usage-head {
+    height: auto;
+    padding-block: 5px;
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  :is(.usage-page, .metrics) > .usage-head > div:first-child {
+    min-width: min-content;
+  }
+  :is(.usage-page, .metrics) > .usage-head > .usage-controls {
+    flex-wrap: wrap;
+    max-width: 100%;
   }
 }
 .usage-empty {
@@ -4089,6 +4118,21 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 260px;
+}
+/* Usage's own: in a narrow window the task's name gives way, not its cost. */
+.usage-card:has(> .usage-tasks) {
+  container-type: inline-size;
+}
+@container (max-width: 760px) {
+  .usage-tasks .task-model {
+    display: none;
+  }
+  .usage-tasks th:nth-child(3) {
+    display: none;
+  }
+  .usage-tasks td {
+    max-width: 150px;
+  }
 }
 .task-table .num {
   text-align: right;

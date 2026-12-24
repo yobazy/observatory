@@ -22,7 +22,8 @@ Codex, Pi and OpenCode you have installed (only those) with their newest release
 is behind, a small card above the status bar says so ("Claude Code 2.1.341 is out (you have
 2.1.340)") with **Update**, which runs the command that matches how it was installed: `npm install
 -g`, pnpm, bun, `brew upgrade`, or the CLI's own (`claude update`, `codex update`, `opencode
-upgrade`). The card follows its output while it runs. Running threads keep the version they
+upgrade`). The card follows its output while it runs, under a progress bar that fills when the
+command prints a percentage and sweeps when it doesn't. Running threads keep the version they
 started with; new threads use the new one. If it fails, a red **Update failed** chip opens the
 command and what it printed, with **Try again**. Where the app can't run the update itself (Pi
 installed some other way, a Codex too old for `codex update`), the card shows the command to copy.
@@ -43,7 +44,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 ![Sessions in the night-blue look: projects on the left with what's waiting on you and what finished while you were away, a project's branches and threads in the middle, and on the right the selected thread's terminal under the Live strip of sand plates, with its permission prompt as buttons](screenshots/sessions.jpg)
 
 - **App rail**: a thin column of icons down the window's left edge holds the app's pages:
-  **Threads** shows the projects sidebar. **Inbox** shows the feed (`⇧⌘S` switches between
+  **Home** opens with the app. **Threads** shows the projects sidebar. **Inbox** shows the feed (`⇧⌘S` switches between
   them). Hover a page for its name and shortcut. **Settings** is at the foot.
 - **All threads** opens the Threads page across projects and machines. **Active** means every
   unarchived thread here. **Needs you** includes failed pipelines. **Working** shows turns in
@@ -78,8 +79,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   permission prompt's choices show as buttons above the terminal, so you can answer without
   reaching for the keyboard. **Decisions** (`⌥⌘J`) lists every open question in one place:
   a queue on the left, one card at a time on the right. Your picks stay as you move between
-  cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, and **Send**
-  (`⇧↵`) answers them all at once. `↵` on a card you haven't started picks its defaults (after a
+  cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, with an Undo, and
+  **Send** (`⇧↵`) answers them all at once, after listing what each thread is about to be told; untick
+  one to leave it. `↵` on a card you haven't started picks its defaults (after a
   decision's number, just that one's).
 - **Resolved** keeps answers sent from Decisions or the thread itself. Step between cards with
   the arrows by the count. Groups fold up and long lists show the first five with a way to see all.
@@ -205,6 +207,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   another machine. Leave the task empty to start idle. Drop files into the task. The box keeps an
   unfinished draft. **More options** lets you name the thread, leave a branch note, skip setup or
   keep the dialog open for another task.
+  When the box opens on Claude or Codex and its plan on this Mac is nearly full with room on the
+  other's, or full with the other's not, a line under the run line says what each has left and when
+  it resets, with **Use Codex for this task** (or Claude). With both full it only says so. Codex is
+  spared sooner, since its plan runs by the week. It changes this start only (**Start another** goes
+  back to the first agent), and an agent you pick yourself stands.
 - **Start from a GitHub issue or PR**: in New task, paste its link, type `#123`, or `#` and a few
   words (`#` alone lists the latest), and the project's matching open issues and pull requests show
   under the box (`↑` `↓` and `↵` pick, `esc` closes the list). Picking one fills the task with its
@@ -228,6 +235,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   A local model can read what the parser can't. It's off until you turn it on in Settings › Shortcuts and enter
   the address of your own Ollama or another OpenAI-compatible server. Your words and your project and thread names
   then go to that address only; nothing is sent while it's off or the address is empty.
+- **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to: one box, whichever
+  project it's for. The line in the box says where your words will go before you send them, going by
+  each project's name and what its threads have been on; click any part of it to change the project,
+  checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
+  starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
+  guessing. A question goes to the assistant or your top lead and opens that chat; a pasted list goes
+  to Dispatch. Under the box, what needs you and the threads you had open last. The iPhone app opens
+  to the same page: putting the phone away starts what's held, and a list goes to the assistant.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
 - **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
@@ -287,8 +302,18 @@ search, ⌘K and the phone.
   **Normal** folds the work. **Thinking** opens recorded thinking too. **Verbose** opens each
   step with its output. Expand earlier steps, inspect failures and interruptions separately
   and follow a pull request the turn opened. Open a subagent to read its work.
-- **Catch me up** asks the agent where things stand and what still needs an answer. Optional
-  next-prompt suggestions use a headless CLI. Type `/` for commands and skills or `@` for files.
+- **Catch me up** asks the agent where things stand and what still needs an answer. Type `/` for commands and skills or `@` for files.
+- **Next-prompt suggestions** (on unless turned off in Settings) come from the thread's own agent,
+  on a small model and the machine the thread runs on. Claude Code uses Haiku. Codex uses the newest
+  Luna its login lists. OpenCode uses its `small_model` when that's from the provider the thread is
+  on, or else a light model that provider has; a local model needs `small_model` set. The question
+  has no working tools and isn't saved as a conversation. No other agent or provider is asked
+  instead, so there are no suggestions when the agent isn't installed or signed in, when it's
+  Cursor, Pi, Muse or Grok, when Codex is on a provider other than OpenAI, or when the project's own
+  Claude Code or OpenCode settings name a provider. Your shell's startup files count as they do for
+  a thread. When the CLI's name is a shell function or an alias for something else, or nebula's
+  settings start another program for the agent, or your shell isn't bash, zsh or sh, there are no
+  suggestions. A **Suggestions command** in Settings is used for every thread.
 - **Hover a message** to react, quote it with **Reply** or copy it. Reactions stay on this
   device. The question mark flags the thread for follow-up. **…** has **Save as note**
   (set a notes folder first), **Point at this** and a link to the thread.
@@ -343,6 +368,10 @@ search, ⌘K and the phone.
 - **Close thread**: when a reply ends with "Safe to close", one click archives the thread and takes
   you back to the one before, with **Undo**. "Keep open" or "Don't close" shows its reason in the
   top band instead.
+  Codex threads give no such verdict by themselves, so a new one's first prompt asks for it, in a
+  line the reader leaves out. It's added wherever Observatory starts the thread: on the Mac, the
+  phone, a schedule, or for another thread. One you start with `nebula spawn` or in a terminal isn't
+  asked.
 - **Your reply shows at once** as a bubble at the end of the thread, with **Sending…**, or
   **Waking…** while a sleeping thread starts up to take it.
 - **Queue or steer**: mid-turn, `↵` queues your reply until the agent's turn ends. `⌥↵` steers
@@ -387,7 +416,11 @@ search, ⌘K and the phone.
   "continue" for a minute after, which you can cancel from the card. **Continue with…** carries on
   now in an agent from another CLI. When the machine's own
   auto-continue is on, the card says when it goes, with **Don't**, and **Auto-continue** to turn it
-  back on for the thread. The card fades once the thread is working again.
+  back on for the thread. When the limit's message has no time, the machine the thread runs on takes
+  the reset of the plan's full window (the latest, if several are full; Fable's own week only for a
+  thread on Fable). While that can't be read, or nothing is full, the card says the reset time isn't
+  known, nothing is sent, and the machine looks again while that could still tell. The card fades once the thread is working
+  again.
 - **Continue after a stop**: when you stopped a turn and haven't sent anything since, a quiet
   **Continue** chip over the reply box picks it up, asking the agent to check whether its last step
   finished first.
@@ -457,12 +490,13 @@ search, ⌘K and the phone.
   threads are archived, the worktree is removed and its branch goes. Each machine does its own on a
   timer: pc's `observatory serve` needs no Mac, no open window and no lead, and only one copy of
   Observatory cleans a machine at a time. Worktrees made elsewhere for the project count too, in its
-  `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`), once nothing has
-  changed there for 30 minutes, no process is in them and every thread that names them is done too.
+  `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once
+  nothing has changed there for 30 minutes, no process is in them and every thread that names them is done too.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
   when anything is uncommitted, unpushed or newer than what merged; when git ignores a file there
-  that the main checkout doesn't have; when a thread is pinned, flagged, at work, open in front of
-  you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
+  that the main checkout doesn't have and that isn't build output (a project names its own in
+  `.rebuildable`, [DEVELOPING.md](DEVELOPING.md#what-a-finished-worktree-leaves)); when a sandbox
+  someone may be using still runs in it; when a thread is pinned, flagged, at work, open in front of you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
   queued message, a reminder or a note there; when a thread left a job running in the background; and
   when a last reply asks something, or doesn't say it's done ("Safe to close", a clean `DONE` report,
   a reviewer's `VERDICT: PASS`, or only waiting for its own PR to merge). A PR merged into another
@@ -512,9 +546,13 @@ search, ⌘K and the phone.
   that asks for a new window gets a tab beside its page, and open tabs come back after an update.
 - **Browser** has find and a console. Send errors or a screenshot with your marks to the
   agent working on the page.
-- **Activity** (`⌥⌘U`) shows what's running in each project: processes, CPU, memory and the ports
-  they serve, with a tag on dev servers and test browsers left running. Stop or force quit one from
-  there.
+- **Activity** (`⌥⌘U`) ranks local threads and terminals by CPU or memory. Each row includes
+  child processes such as builds and browsers. Use the latest prompt and branch to identify a
+  thread, then click its name to open it. Pause suspends the session and its current children
+  while keeping memory allocated. Resume continues them. Stop asks them to quit.
+  Expand a project to see individual processes, ports and tools that may have been left running.
+  You can pause, resume, stop or force quit a single process there. A process that has detached
+  from its parent may only appear under its project.
 - **Automations** (on the rail) lists your launchd jobs with their last run, schedule,
   and whether they're stale or failing. Run one now or open its log. **Fix with an agent** starts a task with the job details
   and log in the project you pick. A job that starts failing
@@ -562,7 +600,7 @@ search, ⌘K and the phone.
   Unsorted, with a priority and a deadline if you want. `⇧⌘I` shows them all as a wall of cards in
   their projects' colors, under a big box to write in. Stuck? Questions under the box, about your
   projects and open ideas, give you somewhere to start; pick one and your answer goes under its
-  project.
+  project. Press **overdue** or **due soon** by the title to see only those.
 - **Matrix** (`⇧⌘R`): what to do next, across projects. Score an idea by Reach (who it helps, set
   once per project), Impact, Confidence and Effort (your own time, not the agent's), and it lands
   on a value-against-effort chart split into Quick wins, Big bets, Fill-ins and Time sinks, beside
@@ -583,6 +621,17 @@ search, ⌘K and the phone.
   plate, the PR's number and checks, and how long ago something happened; click it to open the
   thread. Merged cards offer **Clean up** when nothing keeps them, or
   say why they stay. Narrow the board to one project or one tag.
+- **Task board** (in Stages, or ⌘K) is for a task that's partly an agent's and partly yours: a line
+  of steps, each with an owner, on a card in the column of its next one (Backlog, Agent working,
+  Agent verifying, Needs you, Done). Write the steps, use **Just me**, or have the Dispatch router
+  draft them. A new plan ends with your own check unless you say otherwise, per project.
+  **My Tasks** has only the steps waiting on you, and Stages' button counts them.
+  Open a card to start an agent on its next steps, on any machine that has the project, or to send
+  them to an idle thread or link one that's under way. A turn gets the earlier results and stops at
+  your next step. The agent's step reports move the card (Claude and Codex); a thread that asks
+  something, never starts, stops without a report, is cut off or is gone puts it under Needs you.
+  **Request changes** adds a revision and a recheck before your sign-off, and **Later** puts a task back in Backlog. Reading a thread
+  never signs a task off. The board is kept in this app, on this Mac.
 - **Quick capture**: a hotkey that works from any app (`⌃⌥N` by default) starts a task, saves an
   idea, or pastes a list into Dispatch. Observatory can keep running in the menu bar when you
   close its window, with a count of what's waiting on you.
@@ -658,8 +707,10 @@ Open it with `⌘U`.
 
 ![Agent usage: recent activity, today and the last 7 days, cost and tokens by agent, budgets, and spend by project and per day](screenshots/usage.jpg)
 
-Usage across Claude Code, Codex, Pi, and OpenCode: today, 7 or 30 days, by agent, project,
-task, and day. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
+Usage across Claude Code, Codex, Pi, and OpenCode, on this machine and every other one that's
+connected: today, 7 or 30 days, by machine, agent, project, task, and day, with today beside
+yesterday by the same hour and 7 days beside the 7 before. A project cloned on two machines is one
+row. Budgets count this machine's agents only. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
 today's known cost across agents, and a dot there means a budget is near or over. Recent activity covers the current hour and the previous four hours;
 it is not a provider's quota window. Set a daily or weekly budget to see how close you are.
 
@@ -969,8 +1020,9 @@ code editor or notes folder) open its row.
 
 **Metrics** in Settings › Privacy can record workflow counts, time to answer and terminal
 fallbacks without message text. Check **Kept on** for where the records go, including a configured pc.
-Read the report there with `observatory metrics`. This is separate
-from the local usage log.
+The Metrics page (from Usage, Settings or `⌘K`) shows them, and says when each error last happened, on
+which screens and in which version. Read the report in a terminal with `observatory metrics`. This is
+separate from the local usage log.
 
 The error screen lets you copy details of where the app failed.
 

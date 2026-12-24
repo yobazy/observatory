@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useKept } from "./useKept";
 import { useOverlayKeys } from "./Overlay";
 import { Limits } from "./Limits";
@@ -9,19 +9,23 @@ import { useMachines } from "../web/machineWatch";
 import { budgetLevel, budgets } from "../nebula/budget";
 import { budgetHold, topLine } from "../nebula/budgetHold";
 import { savePrefs } from "../nebula/theme";
-import { setState, useAppState } from "../nebula/store";
+import { listedProject, setState, threadListedUnder, useAppState } from "../nebula/store";
 import { KIND_LABEL, relativeTime } from "../nebula/status";
 import {
   compact,
+  mergeReports,
   money,
+  refreshElsewhere,
   refreshUsage,
   summarize,
+  useUsageElsewhere,
   type ProjectRow,
   type UsageSummary,
   type UsageReport,
   type UsageSource,
 } from "../nebula/usage";
 
+import { lastDay } from "../nebula/metricsRows";
 import type { AgentKind } from "../nebula/types";
 import { Empty } from "./Marks";
 
@@ -30,6 +34,9 @@ const RANGES = [
   { days: 7, label: "7 days" },
   { days: 30, label: "30 days" },
 ] as const;
+
+/** This machine, in the machine filter: no machine has this name. */
+const HERE = "\n";
 
 /** Known costs and token usage across local agent histories. */
 function spend(t: { cost: number; unpricedTokens: number }): string {
@@ -53,11 +60,23 @@ export function UsageView() {
   const [project, setProject] = useKept<string | null>("usage.project", null);
   const [source, setSource] = useKept<AgentKind | null>("usage.source", null);
   const [reading, setReading] = useState(false);
-  const report = state.usage;
+  // Which machine's: "" all of them, HERE this one, else by name.
+  const [machine, setMachine] = useKept("usage.machine", "");
+  const hubs = Object.entries(state.hubs);
+  useUsageElsewhere(hubs.filter(([, h]) => h.state === "connected").map(([name]) => name).join(" "));
+  const others = state.usageElsewhere;
+  const read = hubs.map(([name]) => name).filter((name) => others[name]?.report);
+  const only = machine === HERE || read.includes(machine) ? machine : "";
+  const report = useMemo(() => {
+    if (!state.usage) return null;
+    const all = [{ machine: null as string | null, report: state.usage }, ...read.map((name) => ({ machine: name, report: others[name].report! }))];
+    return mergeReports(only ? all.filter((r) => (r.machine ?? HERE) === only) : all);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.usage, others, read.join(" "), only]);
   const title = useRef<HTMLHeadingElement>(null);
   useOverlayKeys(title);
   const summary = useMemo(
-    () => (report ? summarize(report, state, { days, project, source }) : null),
+    () => (report ? summarize(report, state, { days, project, source, listed: (id) => listedProject(state, id) }) : null),
     // Worktrees and agents decide attribution, and the minute when a window
     // has run out; git polls and the like don't.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -65,28 +84,50 @@ export function UsageView() {
   );
   const selectedSource = report?.sources.find((s) => s.source === source);
   const unavailable = selectedSource && selectedSource.status !== "available" && !summary?.range.tokens;
-  // Only this machine's history is read: the others' use is missing here.
   const machines = useMachines();
-  const elsewhere = (machines?.peers ?? []).map((m) => m.name).join(" and ");
-  // Which machine the totals are, once there's more than one.
-  const here = machines && elsewhere ? machines.here : null;
+  // Which machines the totals are, once there's more than one.
+  const here = machines?.peers.length ? machines.here : "This machine";
+  const whose = only === HERE ? here : only || [here, ...read].join(" and ");
+  // The ones left out of them, and why.
+  const missing = only
+    ? []
+    : (machines?.peers ?? []).map((m) => m.name).filter((name) => !read.includes(name)).map((name) => {
+        const [link, got] = [state.hubs[name], others[name]];
+        // A web page is one machine's own: it joins no others.
+        if (!link) return `What agents use on ${name} isn't counted here.`;
+        return got?.error ? `${name} couldn't be read, so its agents aren't counted.` : link.state === "connected" ? `Reading ${name}…` : `${name} can't be reached, so its agents aren't counted.`;
+      });
+  // Counted from an earlier read, as it can't be asked now.
+  const old = read.filter((name) => (!only || only === name) && (others[name].error || state.hubs[name].state !== "connected"));
   const filtered = project ? summary?.projects.find((p) => p.key === project)?.label : null;
+  // A project picked on a machine that's since been removed is nobody's now.
+  const gone = !!project && !project.startsWith("cwd:") && !!summary && !summary.projects.some((p) => p.key === project && (p.project || p.tokens > 0));
+  useEffect(() => {
+    if (gone) setProject(null);
+  }, [gone, setProject]);
 
   return (
-    <section className="usage" aria-labelledby="usage-title">
+    <section className="usage usage-page" aria-labelledby="usage-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1
             id="usage-title"
             ref={title}
             tabIndex={-1}
-            title="Tokens used by the agents on this machine, with recorded costs or standard API estimates. Subscription charges and plan limits are separate."
+            title="Tokens used by your agents, with recorded costs or standard API estimates. Subscription charges and plan limits are separate."
           >
             Agent usage
           </h1>
-          <p className="usage-sub">{here ?? "This machine"}&apos;s agents, estimated at API prices: not what you&apos;re billed</p>
+          <p className="usage-sub">{whose}&apos;s agents, estimated at API prices: not what you&apos;re billed</p>
         </div>
         <div className="usage-controls">
+          {read.length > 0 && (
+            <select aria-label="Filter usage by machine" value={only} onChange={(e) => (setMachine(e.target.value), setProject(null))}>
+              <option value="">All machines</option>
+              <option value={HERE}>{here}</option>
+              {read.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          )}
           <select
             aria-label="Filter usage by agent"
             value={source ?? ""}
@@ -119,7 +160,7 @@ export function UsageView() {
             says="Reading…"
             onClick={() => {
               setReading(true);
-              void Promise.all([refreshUsage(), refreshLimits(true)]).finally(() => setReading(false));
+              void Promise.all([refreshUsage(), refreshElsewhere(), refreshLimits(true)]).finally(() => setReading(false));
             }}
           />
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
@@ -130,7 +171,8 @@ export function UsageView() {
 
       {!summary ? (
         <p className="usage-empty">
-          {state.usageError ? `Couldn't read usage: ${state.usageError}` : "Reading local agent usage…"}
+          {state.usageError ? `Couldn't read usage: ${state.usageError} ` : "Reading local agent usage…"}
+          {state.usageError && <button className="link-btn" onClick={() => void refreshUsage()}>Try again</button>}
         </p>
       ) : (
         <div className="usage-body">
@@ -144,7 +186,11 @@ export function UsageView() {
                   : "no local history was found."}
             </p>
           ) : <Tiles summary={summary} days={days} filtered={filtered ?? null} />}
-          {elsewhere && <p className="usage-elsewhere">What agents use on {elsewhere} isn&apos;t counted here.</p>}
+          {(missing.length > 0 || old.length > 0) && (
+            <p className="usage-elsewhere">
+              {[...missing, ...old.map((name) => `${name} can't be read now: its part is from ${lastDay(others[name].at, Date.now()).replace("Y", "y")}.`)].join(" ")}
+            </p>
+          )}
           {summary.range.unpricedTokens > 0 && (
             <p className="usage-note">
               {compact(summary.range.unpricedTokens)} tokens have no known price.
@@ -185,7 +231,7 @@ export function UsageView() {
             </section>
           </div>
 
-          <Budgets />
+          <Budgets here={read.length ? here : null} />
 
           <section className="usage-card" aria-labelledby="by-task">
             <header className="usage-card-head">
@@ -196,7 +242,7 @@ export function UsageView() {
 
           {report && (
             <p className="usage-foot">
-              Read from {report.files.toLocaleString()} history {report.files === 1 ? "file" : "files"} on this machine, at standard model rates. Service tiers and long prompts can
+              Read from {report.files.toLocaleString()} history {report.files === 1 ? "file" : "files"} on {only || !read.length ? (only && only !== HERE ? only : "this machine") : whose}, at standard model rates. Service tiers and long prompts can
               cost more; each provider&apos;s dashboard has the bill.
             </p>
           )}
@@ -260,7 +306,7 @@ function SourceCoverage({ report, days, selected, onSelect }: {
 
 /** Budgets you'd like to stay under, and how close you are: set right
  *  where you look at spend. Saved with the desktop prefs. */
-function Budgets() {
+function Budgets({ here }: { here: string | null }) {
   const state = useAppState();
   const list = useMemo(
     () => budgets(state),
@@ -297,14 +343,14 @@ function Budgets() {
     <section className="usage-card budgets" aria-labelledby="budgets-title">
       <header className="usage-card-head">
         <h2 id="budgets-title">Budgets</h2>
-        <span className="usage-note">all agents · known costs only</span>
+        <span className="usage-note">all agents{here && ` on ${here} only`} · known costs only</span>
       </header>
       <div className="budget-row">
         {field("dailyBudget", "Daily")}
         {field("weeklyBudget", "Last 7 days")}
         <div className="budget-bars">
           {list.length === 0 ? (
-            <p className="usage-note">Set one to see how close you are.</p>
+            <p className="usage-note">Set one to see how close you are. Over it, Dispatch&apos;s waiting tasks hold; running threads go on.</p>
           ) : (
             list.map((b) => (
               <div key={b.kind} className={`budget-bar${b.share >= 1 ? " is-over" : b.share >= 0.8 ? " is-near" : ""}`}>
@@ -334,7 +380,7 @@ function Tiles({ summary, days, filtered }: { summary: UsageSummary; days: numbe
       <div className="tile">
         <span className="tile-label">Today{where}</span>
         <span className="tile-value">{spend(summary.today)}</span>
-        <span className="tile-note">{compact(summary.today.tokens)} tokens</span>
+        <span className="tile-note">{compact(summary.today.tokens)} tokens{summary.yesterday.tokens > 0 && ` · ${spend(summary.yesterday)} by this hour yesterday`}</span>
       </div>
       <div className="tile" title="This hour and the four before it">
         <span className="tile-label">Last 5 hours{filtered ? ", all projects" : ""}</span>
@@ -345,7 +391,8 @@ function Tiles({ summary, days, filtered }: { summary: UsageSummary; days: numbe
         <div className="tile">
           <span className="tile-label">Last {days} days{where}</span>
           <span className="tile-value">{spend(summary.range)}</span>
-          <span className="tile-note">{compact(summary.range.tokens)} tokens</span>
+          {/* The logs are read 30 days back: 30 have nothing to be set against. */}
+          <span className="tile-note">{compact(summary.range.tokens)} tokens{days <= 7 && summary.before.tokens > 0 && ` · ${spend(summary.before)} the ${days} before`}</span>
         </div>
       )}
     </div>
@@ -451,7 +498,7 @@ function TaskTable({ summary }: { summary: UsageSummary }) {
   const rows = summary.tasks.slice(0, 12);
   if (!rows.length) return <Empty icon="gauge" line="No tasks in this range. Each task's tokens and cost list here once it runs." />;
   return (
-    <table className="task-table">
+    <table className="task-table usage-tasks">
       <thead>
         <tr>
           <th scope="col">Task</th>
@@ -473,7 +520,7 @@ function TaskTable({ summary }: { summary: UsageSummary }) {
                     const agent = t.agent!;
                     setState((s) => ({
                       view: "sessions",
-                      selectedProject: s.worktrees[agent.worktree_id]?.project_id ?? s.selectedProject,
+                      selectedProject: threadListedUnder(s, agent) ?? s.selectedProject,
                       selectedSession: { Agent: agent.id },
                     }));
                   }}
@@ -520,7 +567,7 @@ export function UsageRailButton() {
     level && worst
       ? `${Math.round(worst.share * 100)}% of ${worst.kind} budget`
       : today
-        ? `${spend(today)} today`
+        ? `${spend(today)} today${Object.keys(state.hubs).length ? " on this machine" : ""}`
         : state.usage
           ? "No usage today"
           : "";

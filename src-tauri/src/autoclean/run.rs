@@ -32,6 +32,9 @@ pub trait Machine {
     /// The project's threads elsewhere whose logs have a worktree made outside
     /// its own folder in them, each with the worktree it's in.
     async fn named_by(&self, tree: &Tree) -> Result<Vec<(Tree, Thread)>, String>;
+    /// Why something running on a folder that goes with it keeps it, unless
+    /// its own threads left it and nobody is connected; `stop` ends that.
+    async fn leftover(&self, tree: &Tree, stop: bool) -> Result<(), String>;
     /// Whether words are typed in its terminal and not sent, or it can't be told.
     async fn typed(&self, thread: &Thread) -> bool;
     async fn last_word(&self, tree: &Tree, thread: &Thread) -> Result<Word, String>;
@@ -181,6 +184,9 @@ async fn judge<M: Machine>(m: &M, tree: &Tree, s: &Store, now: i64) -> Result<Fo
         None
     };
     let merged = landed.is_some() && open.is_none() && !tree.unused();
+    if merged || quiet.is_some() {
+        m.leftover(tree, false).await?;
+    }
     if tree.unused() {
         why = "no thread has worked in it".into();
     } else if merged {
@@ -324,6 +330,11 @@ async fn clear<M: Machine>(
             notes.extend(m.script(tree, script).await);
             still(file, m, tree, found, now).await?;
         }
+        if let Err(why) = m.leftover(tree, true).await {
+            last_step = true;
+            return Err(why);
+        }
+        still(file, m, tree, found, now).await?;
         last_step = true;
         m.remove(tree).await
     }

@@ -314,7 +314,7 @@ Principles, as above: nothing hardwired (model calls go through CLI commands or 
 
 ### S17: Project lead
 As a user, I want an optional long-lived thread per project that hears about each of the project's tasks as they finish, fail, need me or open a PR, keeps the project's notes, and can follow up or start tasks, so that someone other than me holds the thread of a project across its tasks.
-Notes: a new card field `lead?: {agentId: string; model: string; notes: string}` on `ProjectCard` (`cards.ts`), off by default. "Start a lead" on the card starts a nebula thread in the project's main worktree with a starting prompt that says what it is, where its notes live (`notes`, a file path, by default `~/.config/observatory/leads/<project name>.md`, outside the repo), what event lines look like, and how to act: `observatory://new-task?...` links (`handoff.ts`) to start a task, and a new `observatory://follow-up?agent=<id>&prompt=<text>` link to follow up on one of the project's threads. Both open prefilled for me to send, as handoff links do today. The lead's model is its own setting on the card, picked from a list: Haiku (cheapest), Sonnet (balanced) or Opus (strongest, costs most), stored as the CLI aliases `haiku`, `sonnet` and `opus`; a saved model that isn't one of them shows as "Custom: <model>" and still works. It's `sonnet` by default, since the lead is the project's orchestrator and needs the context. It's passed at launch in `CreateAgent`'s `model` field, never typed as `/model <name>`: Claude Code saves a typed `/model` as the default for every new session, so starting a lead would change your own model. When the setting changes on a running lead, the lead is restarted on the new model (its old thread archived, as Restart does). New `src/nebula/lead.ts` (pure: which changes are events, the event line, batching) and `leadRunner.ts`, which watches the store and sends lines through `enqueue()` in `queue.ts`, so a busy lead gets them when its turn ends. Events: a thread's turn ends (`finished`), S9 flags it `stuck` or S10 fails it (`failed`), its status becomes `needs_feedback` (`needs you`), and `prs.ts` sees a new PR on its branch (`PR opened`). An event line is one line: `[observatory] <event>: <thread title> on <branch> (agent <id>): <S7 need, or the turn summary>`, clipped to 300 characters. A `PR opened` line names the PR, `[observatory] PR opened #<number>: <title> on <branch> (agent <id>) <PR link>: …`, and the need and then the title give way to the limit before the number and link do. Lines that pile up while the lead is busy go as one message. The lead thread itself is left out of triage (S7), parking (S8), stuck checks (S9), review (S10) and its own events. The card and the sidebar project row show a "Lead" mark, and the lead's cost shows on the card from `costBySession()`.
+Notes: a new card field `lead?: {agentId: string; model: string; notes: string}` on `ProjectCard` (`cards.ts`), off by default. "Start a lead" on the card starts a nebula thread in the project's main worktree with a starting prompt that says what it is, where its notes live (`notes`, a file path, by default `~/.config/observatory/leads/<project name>.md`, outside the repo), what event lines look like, and how to act: `observatory://new-task?...` links (`handoff.ts`) to start a task, and a new `observatory://follow-up?agent=<id>&prompt=<text>` link to follow up on one of the project's threads. Both open prefilled for me to send, as handoff links do today. The lead's model is its own setting on the card, picked from a list: Haiku (cheapest), Sonnet (balanced) or Opus (strongest, costs most), stored as the CLI aliases `haiku`, `sonnet` and `opus`; a saved model that isn't one of them shows as "Custom: <model>" and still works. It's `opus` by default for new leads. It's passed at launch in `CreateAgent`'s `model` field, never typed as `/model <name>`: Claude Code saves a typed `/model` as the default for every new session, so starting a lead would change your own model. When the setting changes on a running lead, the lead is restarted on the new model (its old thread archived, as Restart does). New `src/nebula/lead.ts` (pure: which changes are events, the event line, batching) and `leadRunner.ts`, which watches the store and sends lines through `enqueue()` in `queue.ts`, so a busy lead gets them when its turn ends. Events: a thread's turn ends (`finished`), S9 flags it `stuck` or S10 fails it (`failed`), its status becomes `needs_feedback` (`needs you`), and `prs.ts` sees a new PR on its branch (`PR opened`). An event line is one line: `[observatory] <event>: <thread title> on <branch> (agent <id>): <S7 need, or the turn summary>`, clipped to 300 characters. A `PR opened` line names the PR, `[observatory] PR opened #<number>: <title> on <branch> (agent <id>) <PR link>: …`, and the need and then the title give way to the limit before the number and link do. Lines that pile up while the lead is busy go as one message. The lead thread itself is left out of triage (S7), parking (S8), stuck checks (S9), review (S10) and its own events. The card and the sidebar project row show a "Lead" mark, and the lead's cost shows on the card from `costBySession()`.
 Acceptance criteria:
 - Given a project with no lead, then no events are made and nothing is sent, whatever its threads do (unit test on `leadEvents()`).
 - Given a lead and a thread whose status goes from `running` to `finished`, then one `finished` event is made. Given `needs_feedback`, a stuck label from S9, a failed review from S10, or a new PR on the thread's branch, then one event of the matching kind. Given the same state seen again on the next poll, then no new event (unit test on `leadEvents()` with before and after states).
@@ -322,7 +322,7 @@ Acceptance criteria:
 - Given an event, when `eventLine()` runs, then it reads `[observatory] finished: Fix login on fix-login (agent a1): Needs review of the redirect` and is at most 300 characters (unit test).
 - Given 3 events while the lead is running, then the lead gets one message with 3 lines when its turn ends, through `enqueue()` (unit test with a stubbed `queue.ts`).
 - Given "Start a lead" on a card with model `haiku`, then a thread starts in the main worktree with the lead prompt and `haiku` as its launch model, nothing is typed into it, and the card stores its agent id. Given the model is changed to `sonnet` while the lead runs, then the lead restarts on `sonnet` and the card stores the new thread's id; given it's stopped, the model is only saved (unit test with a stubbed `actions.ts`).
-- Given a card with no lead, then the model picker offers Haiku, Sonnet and Opus with Sonnet chosen; given a saved model `claude-opus-4-8`, then it also offers "Custom: claude-opus-4-8", chosen (unit test on `leadModelOptions()`).
+- Given a card with no lead, then the model picker offers Haiku, Sonnet and Opus with Opus chosen; given a saved model `claude-opus-4-8`, then it also offers "Custom: claude-opus-4-8", chosen (unit test on `leadModelOptions()`).
 - Given the lead's thread is archived or deleted, then the card says "Lead stopped" with Restart, and no events are sent (unit test).
 - Given an `observatory://follow-up?agent=<id>&prompt=...` link for a thread in the lead's project, then that thread opens with the prompt in its reply box, unsent. Given a thread in another project, or an unknown id, then the link is refused with a flash (unit test on parsing, plus a manual check).
 - Given the sandbox with a lead on a project and a task that finishes and opens a PR, then the lead gets a `finished` line and a `PR opened` line, writes them to its notes file, and its cost shows on the card (manual check against the sandbox `scripts/sandbox.sh app`).
@@ -2386,6 +2386,7 @@ Notes:
 - What's typed in a terminal is read off the screen the CLI drew (`vt100`), since the CLIs draw only the letters that changed.
 - The last reply is read for a question. There are more ways to ask than can be listed, so it also has to say it's done: safe to close, a clean DONE report, a reviewer's pass, or only waiting for its own merge. It stays with any question mark, lettered choices, "Needs you" with something in it, an orange or red dot, a blocked report. 
 - Never force: git is asked without it, and a branch goes only while its tip is the commit that landed.
+- Ignored files a project can make again don't keep a worktree: those common tools make, and those its `.rebuildable` on the default branch names. A `.env` in a named folder still does, and so does a process using one, unless the worktree's own threads left it and nobody is connected: that's stopped just before the removal (2026-12-23).
 - nebula drops a worktree's threads from its list with the worktree. Their conversations stay on disk, and the log names each thread and its session.
 
 Acceptance criteria:
@@ -2395,7 +2396,7 @@ Acceptance criteria:
 - Given a commit made after the check and before the removal, then nothing is removed and the threads come back (unit test).
 - Given two copies of the app, then one cleans (unit test). Given nebula goes away halfway, then the next look puts the threads back and starts over (unit test).
 - Given only the serve running, with no app and no note, then a merged worktree with two finished threads clears itself (unit test, and a private sandbox run).
-- Given a merged worktree in `.claude/worktrees` or a scratch folder, then it goes once it's quiet, and stays with a process in it, a working thread that names it, a recent change, or another project's git record (unit tests on real git repositories).
+- Given a merged worktree in `.claude/worktrees` or a scratch folder, then it goes once it's quiet, and stays with a process in it, a working thread that names it (for a lead, which names many, an agent of its that does and wrote in the last 30 minutes), a recent change, or another project's git record (unit tests on real git repositories).
 - Given a job left running in the background, then it stays until its end is told; given a removal git refuses, then it isn't tried again at every look (unit tests).
 - Given a project on the Mac and pc, and one worktree made in `/tmp`, then a lead's REMOVE for the others still works: each machine works out the project's folders from its own copy, not from where the worktrees happen to be (tests on both sides).
 - Given the main checkout, a worktree anywhere else, or the default branch, then it's never touched (unit tests on a real git repository).
@@ -2499,6 +2500,27 @@ Acceptance criteria:
 
 Status: in review
 
+## A limit message with no reset time (S167)
+
+### S167: A thread stopped at a limit continues at the plan's own reset when the message has no time
+Type: feature · Risk: medium (types into a thread unattended) · Blocked by: S73, S85
+As a user, I want a thread whose limit message doesn't say when the limit resets to continue by itself at the plan's real reset, so that it doesn't stay stopped until I notice.
+
+Notes: the user decided 2026-12-23 to use the real reset time rather than keep retrying.
+- A time in the message still wins. Without one, the machine the thread runs on takes it from the plan: the latest reset of the windows that are full (a percent that shows as 100%) for that provider, with Fable's own week only for a thread on Fable (the message names it, or its last request ran on it).
+- A full window counts only if one of them had begun when the thread stopped, so an old stop isn't continued by a limit some other thread hit days later. A full window that doesn't say when it resets makes the whole time unknown.
+- Read through the limits cache (S73) that the bottom bar uses, one per process, with its 5-minute gap and backoff, and only while a thread is waiting on it. The watcher doesn't wait for the read.
+- Not known (unreadable, or nothing full): the record's state is `unknown`, nothing is sent, and it looks again when the cache allows, for a week at most. Once the plan has been read after the stop with nothing full, only a reading within 15 minutes of the stop can still name a window (providers count late): one that fills later isn't what stopped the thread. A first reading later than that counts only while the session the thread stopped in goes on; once it has reset, it may have been what stopped it.
+- Codex's stop comes from its log, which says when a limit ended a turn, in its whole message (0.178 and 0.180); its screen isn't read for it any more, as it wraps the time away, repaints old lines and shows replies about limits. One first seen more than a day after its reset is an old thread, and is left alone. "Continue…" is pasted into Codex, as the apps' replies are: it takes an Enter right after fast keys for part of a paste, and doesn't send. A log is read to its end before a thread's record is changed. A time once known is kept in the machine's file, since the plan reads empty again once it comes, and moves later if a reading made for something else (the bar's) shows a longer window full meanwhile.
+- Every S85 rule holds: once per stop, both switches, nothing if you wrote since, kept over a restart.
+- The Mac hears other machines' session health over their connections, so a pc thread's card says the same there as on the phone, and Don't goes to pc. This also gives pc threads their context meter on the Mac.
+
+Acceptance criteria:
+- Given a full session, a full week, both, a full Fable week on and off Fable, a plan that can't be read, one with nothing full, a week that fills long after the stop, a reset that passes, and a restart, then the time, the state and whether it's sent are as above (Rust tests on stand-in limits, `health/plan_reset_tests.rs`).
+- Given a time in the message, then the plan isn't asked (Rust test).
+- Given the record, then both apps show its time as they do one from the message, or say it isn't known, with Don't (unit tests, screenshots in the pull request).
+- Given only pc's server running in a sandbox with a stand-in usage endpoint, then the thread is scheduled and continued once, and the endpoint isn't asked more often than the cache allows.
+
 ## The window opens where you left it (S168)
 
 Chosen 2026-12-23, from LATER.md, where it was noted under S115: the window's size and place came back only after an update's relaunch.
@@ -2595,5 +2617,75 @@ Acceptance criteria:
 - Given Apply when a worktree you weren't shown matches, then nothing changes and it says which (unit test on `go_by()`).
 - Given a rule turned off or a commit made halfway, then the threads come back (unit test).
 - Given a machine on an older Observatory, then it shows the merged switch alone (browser preview).
+
+Status: in review
+
+## Home: say what needs doing, and it finds the project (S172)
+
+The user, 2026-12-23: "we don't really have a main area where you can ask questions, kind of like how chat and claude all have main areas where you can just start prompting and it selects the projects". Decided the same day: it shows when the app opens, a confident guess starts right away with a few seconds to undo, and the Mac and the phone get it together.
+
+### S172: One box that works out where a task goes
+Type: feature · Risk: medium (starts threads from a guess, and changes what the app opens to) · Blocked by: none
+As a user, I want one page to type any task or question into, so that I don't have to find its project first.
+
+Notes:
+- `homeRoute.ts` decides where words go, for the Mac and the phone. It's worked out on the device, on every key, from each project's name and its threads' names and prompts: nothing is sent to a model. A named project wins. Otherwise a project is taken only when it's well ahead of the next, on two words or more; dates and words every project uses don't count.
+- On 95 real prompts from the user's own threads (2026-12-23), it was sure on about 7 in 10 and right on 92 to 96% of those; most were one busy project's. Everyday words don't count (`plainWords.ts`): before that they pulled small projects' prompts to the busiest one. That's why the box names the project before you send and holds the task after.
+- `homeOut.ts` holds a sent task for five seconds. Leaving the page doesn't stop it. Its words are kept until the thread exists, so a quit or a failure puts them back in the box, and nothing kept starts by itself.
+- Putting the phone away starts what's held, since iOS stops the app's timers. The sockets stay open until it has started, for four seconds at most (`beforeAway.ts`).
+- The phone's Chat moved to a tab after Home. What it told the assistant about the other machines is told from every tab now (`AssistantNotes.tsx`).
+- The phone has no Dispatch, so a pasted list goes to the assistant.
+
+Acceptance criteria:
+- Given the app opens, then Home shows with the cursor in the box (the phone: Home is the first tab), and a thread's own window doesn't.
+- Given a task that names a project, or matches one clearly, then the box says the project, checkout and agent, and Return starts it there after five seconds unless Undo is pressed, which puts the words back.
+- Given a task that isn't clear, then Return starts nothing, and up to three projects are offered; picking one starts it.
+- Given a question, then the box says who it goes to, and Return sends it and opens that chat. With no one to ask, it says so and keeps the words.
+- Given a pasted list, then the Mac opens Dispatch with it, and the phone asks the assistant to start each.
+- Given the page is left, or the phone put away, while a task is held, then it still starts once.
+- Given a start that fails, or a quit before it, then the words are kept: on its row with Edit, or back in the box after a quit.
+- Given a Mac and an iPhone, then both look right there (by hand; not checked yet).
+
+Status: in review
+
+## Work shared with an agent (S173)
+
+### S173: A task board of steps, an agent's or yours
+Type: feature · Risk: low (a page of its own; it starts a thread only when asked) · Blocked by: none
+As a user, I want a task as a line of steps, some an agent's and some mine, on a board, so that a task isn't over when an agent stops: my own check is part of it, and I can see it's still to do.
+
+Notes:
+- Asked for 2026-12-22: "a task might have you doing the implementation, and then your verification, and then I have to verify it at the end too … it would be nice to see that visually". Stages keeps showing branches; the board is beside it (`stagePage` in `store.ts`), since a branch's state isn't a task's.
+- `sharedTasks.ts` has the rules: only the first unfinished step can be acted on, and a turn never crosses a step of yours. `sharedTaskStore.ts` keeps the tasks in localStorage, in the main window only; a task changed since you opened it isn't overwritten.
+- The agent reports a step with a line carrying the turn's own token (`TASK-<token> <step> done: <result>`, or `failed: <why>`), read from the thread's log, on any machine. A turn ending, your reading it, or any other wording completes nothing.
+- A thread that asks something, never starts, stops or is cut off with its step open, or is gone puts the card under Needs you (`heldUp`). One whose machine is away doesn't.
+
+Acceptance criteria:
+- Given a turn for steps 1 and 2, then only reports with its token, in order, complete them, and nothing it says completes your step 3 (unit test).
+- Given a step reported `failed:`, then it stays open and its card is under Needs you with why, until a later `done:`; given a report in any other words or with a mark in place of `done:`, then the step stays open (unit tests).
+- Given your decision or an earlier result, then the next turn's prompt has it (unit test).
+- Given changes requested, then a revision and a recheck go in before your sign-off, which stays (unit test).
+- Given a thread that needs you, or that ended 30 s ago with no report, then its card is under Needs you; given one that never started in 5 minutes, was cut off, or was removed, then too; given one just sent, or away, then it isn't (unit tests).
+- Given a drafted plan, then only its owners and words are taken (unit test).
+- Given a task taken from its first step to your sign-off, then its card moves through the columns and is there after a restart (sandbox).
+
+Status: in review
+
+## Codex threads say when they can be closed (S174)
+
+### S174: A Codex thread ends its replies on a close verdict
+Type: feature · Risk: low · Blocked by: none
+As a user, I want Codex threads to say plainly when they're done with, as Claude Code threads do, so that finished ones close and clear with their worktree, and nothing has to guess it from how a reply is worded.
+
+Notes:
+- Claude Code threads give the verdict because the user's own CLAUDE.md asks for it. Codex is asked in its first prompt (`closeLine.ts`, `close_line.rs`), with the other lines the app adds, and the reader leaves it out (`addedLines.ts`).
+- Nothing new reads it: the sidebar, Close thread, closing by itself, a lead's ARCHIVE and the clean up of merged worktrees (S160) already read the verdict from Codex's log. So a Codex thread that says it's safe to close now closes by itself too, unless that's off in Settings.
+- Not asked: a lead (a chat that stays), a thread with no first prompt, a slash command, and one nebula starts by itself (`nebula spawn`). Threads from before stay as they are.
+
+Acceptance criteria:
+- Given a Codex thread started with a prompt from the Mac, the phone, a schedule, `observatory spawn` or as a teammate, then the prompt ends with the line, once; given another agent, then it doesn't (unit tests).
+- Given a task sent from the phone before its pictures are up, or a thread moved to another project, then the new thread is asked too (unit tests for the line and the bubble; the phone's form by reading).
+- Given that prompt, then the reader, the thread's row, a Decisions card, the filter and Check before done go by only what you wrote (unit tests, but for the filter).
+- Given a real Codex thread asked this way, then its reply ends on a verdict that both readers take (tried with the Codex CLI).
 
 Status: in review

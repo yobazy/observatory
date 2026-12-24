@@ -155,6 +155,12 @@ export const isQuestion = (text: string) => {
   return !IDEA.test(t) && (QUESTION.test(t) || helperSaid(t)?.kind === "ask" || /\?["')\]]*$/.test(t));
 };
 
+/** Work asked for as a question: "can you fix the login?". */
+export const isRequest = (text: string) => REQUEST.test(text.trim().replace(OPENER, ""));
+
+/** Only an answer to something: "1 A, 2 B", "yes". */
+export const isAnswer = (text: string) => ANSWER.test(text.trim());
+
 /** A project's name as it may be typed or dictated: "link-app", "link app". */
 const spoken = (name: string) =>
   name
@@ -177,6 +183,20 @@ function inProject(text: string, projects: QuickTargets["projects"], lead = fals
   if (!lead && !IDEA.test(text))
     for (const p of byLength) if (new RegExp(`(?<![\\w-])(?<!\\b(?:an?|another|new|my|like)\\s+)${spoken(p.name)}(?![\\w-])`, "i").test(text)) return { id: p.id, name: p.name, text };
   return null;
+}
+
+/** Every project `text` names, the longest names first, so "link app" isn't
+ *  "link" too. "A storefront for my mum" names none. */
+export function inProjects(text: string, projects: readonly { id: string; name: string }[]): string[] {
+  let left = text;
+  const out: string[] = [];
+  for (const p of [...projects].filter((x) => spoken(x.name)).sort((a, b) => b.name.length - a.name.length)) {
+    const name = new RegExp(`(?<![\\w-])(?<!\\b(?:an?|another|new|my|like)\\s+)${spoken(p.name)}(?![\\w-])`, "gi");
+    if (!name.test(left)) continue;
+    out.push(p.id);
+    left = left.replace(name, " ");
+  }
+  return out;
 }
 
 /** The project `text` opens with ("in storefront, fix the badge"), and what's asked there. */

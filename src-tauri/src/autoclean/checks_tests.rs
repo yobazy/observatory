@@ -141,6 +141,123 @@ fn a_tauri_builds_schemas_dont_keep_it_and_a_phone_project_does() {
     assert_eq!(r.why(&r.wt), "it has a file git ignores, src-tauri/gen/");
 }
 
+/// Write files there, their folders too.
+fn put(at: &Path, files: &[&str]) {
+    for f in files {
+        let f = at.join(f);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(f, "x").unwrap();
+    }
+}
+
+/// `main` with a list of what the project makes again, fetched as origin's.
+fn listed(r: &Repo, list: &str) {
+    std::fs::write(r.repo.join(".rebuildable"), list).unwrap();
+    commit(&r.repo, "second");
+    sh(&r.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+}
+
+const IGNORES: &str = ".env\nnotes/\n.sandbox/\ndist-*/\ngen.ts\ntake/\n.expo/\n.claude/\n";
+
+fn ignoring(name: &str) -> Repo {
+    let r = Repo::new(name);
+    std::fs::write(r.wt.join(".gitignore"), IGNORES).unwrap();
+    // git names a folder with nothing of its own in it, not what's in that.
+    put(&r.wt, &["src/shop.ts", "mobile/app.ts"]);
+    commit(&r.wt, "ignores");
+    r
+}
+
+#[test]
+fn what_the_project_names_as_made_again_doesnt_keep_it() {
+    let r = ignoring("named");
+    let goes = || local(&r.wt, &r.repo, &r.places(), None).is_ok();
+    put(
+        &r.wt,
+        &[".sandbox/repos/demo/.git/HEAD", ".sandbox/data/x.db"],
+    );
+    assert_eq!(r.why(&r.wt), "it has a file git ignores, .sandbox/");
+    // Said by a branch of its own files, it counts for nothing.
+    let list = "# made again\n.sandbox/\ndist-leads/\nsrc/gen.ts\n";
+    std::fs::write(r.wt.join(".rebuildable"), list).unwrap();
+    commit(&r.wt, "third");
+    assert_eq!(r.why(&r.wt), "it has a file git ignores, .sandbox/");
+    listed(&r, list);
+    assert!(goes());
+    put(&r.wt, &["dist-leads/leads.mjs", "src/gen.ts"]);
+    assert!(goes());
+    // What isn't on it stays, a name that only starts the same too.
+    for other in ["dist-leads-old/a", "take/1.png", "notes/plan.md", "gen.ts"] {
+        put(&r.wt, &[other]);
+        let why = r.why(&r.wt);
+        assert!(why.starts_with("it has a file git ignores, "), "{why}");
+        let top = other.split('/').next().unwrap();
+        let at = r.wt.join(top);
+        let _ = std::fs::remove_dir_all(&at).or_else(|_| std::fs::remove_file(&at));
+        assert!(goes(), "{other}");
+    }
+}
+
+#[test]
+fn a_secret_in_a_named_folder_keeps_it() {
+    let r = ignoring("secret");
+    listed(&r, ".sandbox/\n.env\n");
+    put(&r.wt, &[".sandbox/own/.env.example"]);
+    assert!(local(&r.wt, &r.repo, &r.places(), None).is_ok());
+    put(&r.wt, &[".sandbox/own/.env.local"]);
+    assert_eq!(r.why(&r.wt), "it has a file git ignores, .sandbox/");
+    std::fs::remove_dir_all(r.wt.join(".sandbox")).unwrap();
+    // Nor can a list say a .env is made again.
+    put(&r.wt, &[".env"]);
+    assert_eq!(r.why(&r.wt), "it has a file git ignores, .env");
+}
+
+#[test]
+fn a_removal_that_was_asked_for_stays_off_a_sandbox_still_running() {
+    let r = ignoring("running");
+    listed(&r, ".sandbox/\n");
+    put(&r.wt, &[".sandbox/data/x.db"]);
+    let keep = || {
+        let roots = r.places().folders(&r.repo);
+        let merged = crate::cleanup::Expect {
+            head: None,
+            merged: true,
+        };
+        crate::cleanup::check(&r.wt, &r.repo, &r.home, &roots, true, &merged).keep
+    };
+    let open = std::fs::File::open(r.wt.join(".sandbox/data/x.db")).unwrap();
+    let mut job = std::process::Command::new("sleep")
+        .arg("30")
+        .current_dir("/")
+        .stdin(open)
+        .spawn()
+        .unwrap();
+    let why = keep();
+    let runs = job.try_wait().unwrap().is_none();
+    job.kill().unwrap();
+    job.wait().unwrap();
+    let pid = job.id();
+    let uses = format!("a process that's still running (PID {pid}) uses its .sandbox/");
+    assert_eq!((why, runs), (Some(uses), true));
+    assert_eq!(keep(), None);
+}
+
+#[test]
+fn what_every_projects_tools_make_and_nebulas_settings_dont_keep_it() {
+    let r = ignoring("tools");
+    put(
+        &r.wt,
+        &[
+            "dist-web/index.html",
+            "mobile/.expo/README.md",
+            ".claude/settings.local.json",
+        ],
+    );
+    assert!(local(&r.wt, &r.repo, &r.places(), None).is_ok());
+    put(&r.wt, &[".claude/notes.md"]);
+    assert_eq!(r.why(&r.wt), "it has a file git ignores, .claude/notes.md");
+}
+
 #[test]
 fn a_locked_one_and_commits_on_no_branch_stay() {
     let r = Repo::new("detached");
