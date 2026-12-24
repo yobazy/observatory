@@ -157,3 +157,16 @@ test("a machine that can't be asked, with a screen that can't be read either, ge
   await sent;
   assert.deepEqual(typed(a), []);
 });
+
+test("what you wrote while the menu was up goes once you close it, though a lead's is first and still waits for room", async () => {
+  const a = await app(() => FULL);
+  await hear(a, {});
+  await a.later(5_000);
+  await a.m.enqueue(a.m.getState().agents.a1, 'add the test', { stay: true, room: true });
+  await a.m.enqueue(a.m.getState().agents.a1, 'try a smaller model', { stay: true });
+  assert.deepEqual([typed(a), queued(a)], [[], ['add the test', 'try a smaller model']]);
+  a.limitMenu = () => ({ state: 'none' });
+  await hear(a, { menu: false });
+  for (let i = 0; i < 4; i++) await a.later(70_000), await a.later(5_000);
+  assert.deepEqual([typed(a), queued(a)], [['try a smaller model', '\r'], ['add the test']]);
+});

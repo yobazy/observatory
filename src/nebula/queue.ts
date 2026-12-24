@@ -447,9 +447,16 @@ async function endingFor(a: Agent, next: Queued): Promise<number | null | undefi
   return next.afterAgents || a.status !== "running" ? undefined : await turnEndedOf(a);
 }
 
+/** Which of `items` goes next: the first, but at a usage limit what you wrote
+ *  goes before a lead's that waits for room. */
+function nextOf(a: Agent | undefined, items: Queued[]): Queued | undefined {
+  const yours = a && items[0]?.room && !items[0].sending && atLimit(a) ? items.find((q) => !q.room && !q.editing && gate.due(q, Date.now())) : undefined;
+  return yours ?? items[0];
+}
+
 async function sendNext(agentId: string) {
   const first = getState().agents[agentId];
-  const [next] = getState().queue[agentId] ?? [];
+  const next = nextOf(first, getState().queue[agentId] ?? []);
   if (!next || !first || !gate.due(next, Date.now()) || next.editing || next.sending) return;
   const ended = await endingFor(first, next);
   if (atLimit(first)) {
@@ -471,9 +478,12 @@ async function sendNext(agentId: string) {
   // to edit between them and the send; unmarked if it doesn't go after all.
   const ending = await endingFor(getState().agents[agentId] ?? first, next).catch(() => undefined);
   const now = getState().agents[agentId];
-  const [still, ...rest] = getState().queue[agentId] ?? [];
+  const items = getState().queue[agentId] ?? [];
+  // Still first, unless it was one that goes before a lead's.
+  const still = items.find((q) => q.id === next.id && (q === items[0] || (!!now && atLimit(now) && !!items[0].room)));
+  const rest = items.filter((q) => q.id !== next.id);
   const go =
-    !!now && still?.id === next.id && !still.editing && (atLimit(now) || gate.readyForNext(now, sends(agentId)) || (ending !== undefined && gate.reads(now, ending, sends(agentId))));
+    !!now && !!still && !still.editing && (atLimit(now) || gate.readyForNext(now, sends(agentId)) || (ending !== undefined && gate.reads(now, ending, sends(agentId))));
   if (!go || !now) {
     // It started another turn meanwhile, or the item was removed or opened.
     mark(agentId, next.id, "sending", undefined);

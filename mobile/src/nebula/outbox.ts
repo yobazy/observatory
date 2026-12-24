@@ -43,6 +43,7 @@ import { errText } from "./hostClient";
 import { getApp, liveOf, online, subscribe } from "./store";
 import { draftOf, putBack, setDraft } from "./drafts";
 import { attachmentsOf, claim, freshId, notUp, onAttachments, release, retryAttachments, unsentOf } from "./attachments";
+import { heldError } from "@shared/nebula/limitGate";
 import { limitBlocks, mayBeAtLimit, stoppedAtLimit } from "./limitMenu";
 import { askHolds, heldNow, hold, holdsMessages, takeBackHeld, type HeldView } from "./held";
 import { mediaIn, wordsOf } from "@/lib/media";
@@ -818,9 +819,13 @@ async function run(id: string, token: number) {
     // Before every Enter, a Retry's too: a limit's menu can come up under what
     // was typed, and Enter would pick the row that's marked in it.
     const now = liveAgent(hostId, agentId);
-    if (now && mayBeAtLimit(hostId, now) && (await within(KEY_MS, limitBlocks(hostId, now, true))))
-      return mine() ? fail(id, `${now.name} is at its usage limit's menu, so Enter wasn't pressed. This may be in its terminal's input. Check, then Retry or Edit.`) : undefined;
+    const why = now && mayBeAtLimit(hostId, now) ? await within(KEY_MS, limitBlocks(hostId, now, true)) : null;
     if (!mine()) return;
+    const unentered = "Enter wasn't pressed, so this may be in its terminal's input. Check, then Retry or Edit.";
+    if (now && why) return fail(id, `${heldError(now.name, why)}. ${unentered}`);
+    // Nor at a question, a permission prompt above all: Enter would answer it.
+    const asks = liveAgent(hostId, agentId);
+    if (asks?.status === "needs_feedback") return fail(id, `${asks.name} is asking you something. ${unentered}`);
     patch(id, { step: "enter" });
     if (!upNow(hostId)) return void patch(id, { step: "offline" });
     try {
@@ -889,7 +894,7 @@ async function settle(it: OutItem): Promise<boolean> {
   if (it.unsure === "enter") {
     // Working on it: its Enter went. At rest, the words wait in its input.
     // At a usage limit "running" says nothing: nebula has it so for good.
-    if (a && !stoppedAtLimit(it.hostId, a.id) && (a.status === "running" || a.status === "needs_feedback")) {
+    if (a && (a.status === "needs_feedback" || (a.status === "running" && !stoppedAtLimit(it.hostId, a.id)))) {
       done(it.id);
       return true;
     }

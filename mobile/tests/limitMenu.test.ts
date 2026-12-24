@@ -106,4 +106,39 @@ describe("a message to a thread at its usage-limit menu", () => {
     expect(m.typed("pc")).toEqual([["agent-1", "steer this"], ["agent-1", "\r"]]);
     expect(only().state).toBe("sent");
   });
+
+  it("never presses Enter at a permission prompt that came up at the limit, back after a drop or on Retry", async () => {
+    const m = machines("pc");
+    await m.up("pc", [a1]);
+    const asking = { ...a1, status: "needs_feedback" as const };
+    m.says("pc", "observatory://health", { agent: "agent-1", context: null, compactions: [], continue: null, noCompact: false, noContinue: false, limit: { at: 1, text: "limit", full: false, until: null, menu: false, odd: null } });
+    await settle();
+    // Enter is lost with the connection.
+    m.hold("send_input:\r");
+    send("go on");
+    await m.answer("pc");
+    m.drop("pc");
+    await settle();
+    m.release("send_input:\r");
+    await m.back("pc", [asking]);
+    await settle();
+    await m.answer("pc");
+    expect(m.typed("pc")).toEqual([["agent-1", "go on"]]);
+  });
+
+  it("typed, then met by a permission prompt before its Enter, fails with why, and again on Retry", async () => {
+    const m = machines("pc");
+    await m.up("pc", [a1]);
+    m.limitMenu = (a) => {
+      if (a.look) m.world("pc", [{ ...a1, status: "needs_feedback" }]);
+      return { state: "none" };
+    };
+    const it = send("go on");
+    await m.answer("pc");
+    expect(only().error).toMatch(/is asking you something\. Enter wasn't pressed/);
+    retry(it.id);
+    await settle();
+    await m.answer("pc");
+    expect(m.typed("pc")).toEqual([["agent-1", "go on"]]);
+  });
 });
