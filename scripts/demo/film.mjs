@@ -230,13 +230,14 @@ function join_() {
   const sound = join(takes, "music.wav");
   writeFileSync(sound, score({ seconds, clicks: all("clicks"), keys: all("keys") }));
   const files = scenes.FILM.map((f) => join(takes, f, `${f}-4k.mp4`));
-  const chain = files.slice(1).map((_, i) => `[${i ? `v${i}` : "0"}][${i + 1}]xfade=transition=fade:duration=${MELT}:offset=${starts[i + 1].toFixed(4)}[v${i + 1}]`);
+  const chain = files.slice(1).map((_, i) => `[${i ? `v${i}` : "0"}][${i + 1}]xfade=transition=fadeblack:duration=${MELT}:offset=${starts[i + 1].toFixed(4)}[v${i + 1}]`);
   const colour = ["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
   const ff = (...a) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...a], { stdio: "inherit" });
   const whole = join(takes, "film-4k.mp4");
   ff(...files.flatMap((f) => ["-i", f]), "-i", sound, "-filter_complex", chain.join(";"), "-map", `[v${files.length - 1}]`, "-map", `${files.length}:a`,
     "-af", "loudnorm=I=-18:TP=-2:LRA=9", "-ar", "48000", "-c:v", "libx264", "-preset", "medium", "-crf", "17", ...colour, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", whole);
-  ff("-i", whole, "-vf", "scale=1920:1080:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-crf", "20", ...colour, "-c:a", "copy", "-movflags", "+faststart", join(takes, "film.mp4"));
+  // Under 10 MB, the most GitHub takes for a video dragged into the README on a free plan.
+  ff("-i", whole, "-vf", "scale=1920:1080:flags=lanczos", "-c:v", "libx264", "-preset", "veryslow", "-crf", "26", ...colour, "-c:a", "copy", "-movflags", "+faststart", join(takes, "film.mp4"));
   console.log(`  ${seconds.toFixed(1)}s, ${whole}`);
 }
 

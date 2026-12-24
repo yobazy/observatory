@@ -17,7 +17,7 @@ const totals = (x, y, w) =>
   text(x, y, "Subtotal", 16, SOFT) + text(x + w, y, "$62.00", 16, INK, 500, "end") + text(x, y + 30, "Shipping", 16, SOFT) + text(x + w, y + 30, "Free", 16, INK, 500, "end");
 const button = (x, y, w, label) => box(x, y, w, 60, GREEN, GREEN, 12) + text(x + w / 2, y + 38, label, 20, "#fff", 600, "middle");
 
-const side = (label, below) =>
+const side = (label, below = total) =>
   page(
     text(56, 128, "Checkout", 34, INK, 700) +
       field(56, 172, 640, "Email", "sam@example.com") + field(56, 260, 640, "Address", "14 Alder Street") + field(56, 348, 310, "City", "Portland") + field(386, 348, 310, "Postcode", "97205") +
@@ -29,8 +29,8 @@ const side = (label, below) =>
 const total = text(788, 520, "Total", 20, INK, 700) + text(1116, 520, "$62.00", 20, INK, 700, "end");
 
 const pictures = {
-  "checkout-after.png": side("Place order", total),
-  "checkout-total.png": side("Pay $62.00", text(952, 540, "You can still change your order after this.", 15, SOFT, 500, "middle")),
+  "checkout-after.png": side("Place order"),
+  "checkout-total.png": side("Pay $62.00"),
   "checkout-before.png": page(
     text(600, 126, "Checkout", 34, INK, 700, "middle") +
       item(330, 156, 540, tee(339, 164, 0.7, "#c96f4a"), "Everyday Tee", "Rust, medium", "$38.00") + item(330, 246, 540, mug(342, 258, 0.75, "#3f6f8f"), "Stoneware Mug", "Harbor blue", "$24.00") +

@@ -92,6 +92,15 @@ The badge hides once something sells out, and a product with no stock count has 
 const BADGE = `- if (left < 5) return <Badge>Only {left} left</Badge>;
 + if (left > 0 && left < 5) return <Badge>Only {left} left</Badge>;`;
 
+const BADGE_TEST = `  it("shows the badge", () => {
++  it("shows nothing without a stock count", () => {
++    render(<StockBadge product={{ ...mug, stock: undefined }} />);
++    expect(screen.queryByText(/left/)).toBeNull();
++  });`;
+
+/** The film cuts the wait: what takes it seconds took the agent minutes. */
+const CUT = 250_000;
+
 /** What a thread's log holds now; undefined for one the scene isn't about. */
 export function filmRead(agent: Agent | undefined, now: number): Transcript | undefined {
   const scene = name();
@@ -107,7 +116,7 @@ export function filmRead(agent: Agent | undefined, now: number): Transcript | un
     add("steps", "", 290_000, [step("Read", `${root}/src/checkout/Checkout.tsx`), step("Write", `${root}/src/checkout/Side.tsx`), step("Write", `${root}/src/checkout/Column.tsx`)]);
     add("claude", LAYOUTS, 60_000);
     if (!sent) return { entries: out, dropped: 0 };
-    add("you", sent.text, ms);
+    add("you", sent.text, ms + (ms > 2_500 ? CUT : 0));
     if (ms > 500) add("steps", "", ms - 500, [step("Edit", `${root}/src/checkout/Side.tsx`, ms > 1_500 || null), ...(ms > 1_500 ? [step("Bash", "npm test -- checkout", ms > 2_500 || null)] : [])]);
     if (ms > 2_500) add("claude", REDRAWN, ms - 2_500);
     return { entries: out, dropped: 0 };
@@ -118,10 +127,11 @@ export function filmRead(agent: Agent | undefined, now: number): Transcript | un
     add("steps", "", 1_490_000, [step("Read", `${root}/src/product/Product.tsx`), step("Write", `${root}/src/product/StockBadge.tsx`), step("Bash", "git push -u origin stock-badge && gh pr create --fill")]);
     add("claude", "**Product pages say when fewer than five are left, and #134 is open.**\n\n✅ Pushed · ⚪ Waiting for review", 540_000);
     if (!sent) return { entries: out, dropped: 0 };
-    add("you", sent.text, ms);
+    add("you", sent.text, ms + (ms > 3_200 ? CUT : 0));
     if (ms > 400) {
       add("steps", "", ms - 400, [
         step("Edit", `${root}/src/product/StockBadge.tsx`, ms > 1_100 || null, BADGE),
+        step("Edit", `${root}/src/product/StockBadge.test.tsx`, ms > 1_100 || null, BADGE_TEST),
         ...(ms > 1_100 ? [step("Bash", "npx playwright test product", ms > 1_900 || null)] : []),
         ...(ms > 1_900 ? [step("Bash", "git push", ms > 2_300 || null)] : []),
       ]);

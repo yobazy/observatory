@@ -16,7 +16,7 @@ export const decisions = {
   async play({ shows, page, hold, glide, click, say, look, stop }) {
     const option = (text) => page.locator("button").filter({ hasText: text }).first();
     const pick = (text) => page.locator(".rd-pick").filter({ hasText: text }).first();
-    say("Observatory runs your coding agents together");
+    say("Five coding agents, one place to answer them");
     look(1.3, 0, 330);
     await hold(1.9);
     await stop();
@@ -25,8 +25,8 @@ export const decisions = {
     await hold(0.2);
     await stop("menu");
     await hold(0.2);
-    say("Three have a question for you");
     await click(page.locator('.app-rail button[aria-label^="Decisions"]'));
+    say("Three have a question for you");
     look(PANEL, 1280, 230, 0.8);
     await hold(1.6);
     say("Answer them all in one place");
@@ -44,14 +44,14 @@ export const decisions = {
     await click(page.locator("[role=dialog] button, .dialog button").filter({ hasText: /^Send 2 answers/ }).last(), { takes: 0.4 });
     await hold(0.5);
     // All three rows, back at work.
-    look(1.6, 0, 420, 0.8);
+    look(2, 0, 400, 0.8);
     say("Then they carry on");
     await glide({ x: 240, y: 470 }, 0.5);
     for (let i = 0; i < 20; i++) {
       await page.mouse.wheel(0, 8);
       await hold(1 / 60);
     }
-    await hold(2);
+    await hold(1.4);
     await shows("No thread is waiting");
   },
 };
@@ -118,7 +118,7 @@ export const dispatch = {
     look(1.3, 640, 300);
     await click(page.locator("button").filter({ hasText: /^Route 4 items/ }).first(), { takes: 0.45 });
     say("Each item finds its project");
-    look(1.3, 640, 400);
+    look(1.3, 640, 343);
     await hold(1.9);
     // Down to the last one, which isn't a task for an agent.
     await glide({ x: 620, y: 420 }, 0.4);
@@ -149,7 +149,7 @@ export const review = {
     say("Send them all to the agent");
     look(PANEL, 1280, 420, 1);
     await hold(3.4);
-    say("Checks pass, so merge");
+    say("Passing and approved, so merge");
     look(PANEL, 1280, 250);
     await hold(1.2);
     await click(page.locator("button").filter({ hasText: /^Merge$/ }).last());
@@ -158,6 +158,8 @@ export const review = {
     await click(page.locator("[role=dialog] button, .dialog button").filter({ hasText: /^Merge$/ }).last());
     await hold(2);
     await shows("Merged");
+    // The app may offer to clean up here, by when it last read the branch. Not left open.
+    if (await page.getByText("Clean up stock-badge?").count()) throw new Error("it ends on a question");
   },
 };
 
@@ -172,7 +174,7 @@ export const limit = {
     await hold(1.3);
     await click(page.locator("button").filter({ hasText: /^Continue with/ }).first());
     say("Carry on in Codex");
-    look(1.15, 640, 300, 0.8);
+    look(1.7, 640, 200, 0.7);
     await hold(0.7);
     await click(page.locator("[role=dialog] button").filter({ hasText: /^Codex/ }).first());
     look(1.6, 820, 470, 0.9);
@@ -187,18 +189,19 @@ export const tools = {
   from: { x: 900, y: 420 },
   async play({ shows, page, hold, glide, click, say, look, type }) {
     say("Keep threads in tabs");
-    look(1.3, 640, 0);
+    look(1, 640, 360);
     await hold(0.5);
     await page.keyboard.down("Alt");
     await click(page.locator(".sidebar").getByText("Cart Sync Retries", { exact: true }).first());
     await hold(0.25);
     await click(page.locator(".sidebar").getByText("Invoice Webhooks", { exact: true }).first());
     await page.keyboard.up("Alt");
+    look(PANEL, 1280, 0, 0.8);
     await glide({ x: 760, y: 420 }, 0.5);
     await hold(1);
-    say("Search what they said, in every project");
+    say("Search what Claude and Codex have said");
     await page.keyboard.press("Meta+k");
-    look(1.25, 640, 260, 0.8);
+    look(1.7, 640, 200, 0.7);
     await hold(0.3);
     await type("?cache", 4);
     await hold(2.4);

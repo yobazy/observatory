@@ -9,7 +9,7 @@ and which have stopped to ask you something, and you answer, review and merge fr
 
 <a href="docs/film/film.mp4"><img src="docs/film/decisions.webp" width="100%" alt="Five agents are working. Three stop with questions, someone answers all three on one page, and the agents go back to work."></a>
 
-<sub>Observatory's own interface, with made-up data. [Watch the whole film](docs/film/film.mp4) (70 seconds, with music).</sub>
+<sub>Observatory's own interface, with made-up data. [Watch the whole film](docs/film/film.mp4) (just over a minute, with music).</sub>
 
 It's for developers who already use Claude Code, Codex or a similar command-line agent and want more
 than one or two going at a time. It runs the agents you have installed, on the plans you already pay
@@ -21,8 +21,8 @@ across your projects.
 
 Each agent session is a **thread**. When threads stop to ask you something, **Decisions** (`⌥⌘J`)
 puts their questions on one page. Choose an answer for each, and they carry on. That's the clip
-above. Choices an agent offers in its terminal show up by themselves. For questions in a written
-reply, tell your agents to list them under "Needs you", with lettered options.
+above. Choices Claude Code or Codex offers in its terminal show up by themselves. For questions in a
+written reply, tell your agents to list them under "Needs you", with lettered options.
 [More on decisions](docs/FEATURES.md#sessions)
 
 ## Point at what should change
@@ -38,6 +38,7 @@ clicked. [More on reading a thread](docs/FEATURES.md#reading-a-thread)
 The app opens on one box. Type a task and it works out which project it's for. Paste a bulleted list
 and **Dispatch** does that for each item: you check it before anything runs, then it starts a few
 agents at a time, each on its own branch in its own copy of the repository unless you say otherwise.
+Dispatch sorts the list with Claude Code, so it needs that installed.
 [More on Dispatch](docs/FEATURES.md#organizing)
 
 <img src="docs/film/dispatch.webp" width="100%" alt="A list of four items is pasted into the box on Home and sorted into three projects. Three agents start, and 'book the dentist' stays on the list.">
