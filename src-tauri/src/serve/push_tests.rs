@@ -429,6 +429,7 @@ async fn the_server_watches_the_daemon_and_pushes_with_no_page_open() {
             std::env::var("PATH").ok(),
         )),
         settle: std::time::Duration::from_millis(20),
+        origins: |_| Default::default(),
     };
     let watcher = tokio::spawn(super::super::pusher::run(targets, ctx));
     type Got = Arc<Mutex<std::sync::mpsc::Receiver<(String, Vec<u8>)>>>;

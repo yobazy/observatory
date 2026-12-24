@@ -11,11 +11,13 @@
 //! moves, and sent on its own when no push took it along (icon/).
 
 use super::answer::{self, Kind};
+use super::given::{self, Back};
 use super::icon::{self, count::Counter};
 use super::push::{Change, Events, Note, Targets, Threads};
 use super::schedule::{self, Held, Item, Now, Out, PushPrefs, Role, Route, Schedule};
 use crate::daemon::{self, DaemonState};
 use crate::health::lease::{self, Lease};
+use crate::origins::{Asked, Origins};
 use chrono::NaiveDateTime;
 use nebula_core::{AgentStatus, ServerEvent};
 use serde_json::Value;
@@ -46,6 +48,8 @@ pub struct Ctx {
     /// Works out the icon's number; without it, it's the prompts.
     pub icon: Option<Counter>,
     pub settle: std::time::Duration,
+    /// Who started which thread (origins.rs).
+    pub origins: fn(&[Asked]) -> Origins,
 }
 
 impl Ctx {
@@ -228,29 +232,58 @@ pub async fn watch(targets: Targets) {
         alerts: Some(super::alerts::listen()),
         icon: Some(Counter::new(&dir, &super::shared().transcript)),
         settle: SETTLE,
+        origins: crate::origins::of,
     };
     run(targets, ctx).await
 }
 
-/// Count the open decisions here again, for the phones that have an icon.
+/// Count the open decisions here again, for the phones that have an icon, and
+/// see whose news went to another agent. Without an answer it's all yours.
 async fn recount(
     counter: &mut Option<Counter>,
     targets: &Targets,
-    threads: &Threads,
+    threads: &mut Threads,
     prefs: &Value,
+    origins: fn(&[Asked]) -> Origins,
 ) {
-    let (Some(counter), Some(to), true) = (counter, &targets.apns, threads.loaded()) else {
+    let (Some(counter), true) = (counter, threads.loaded()) else {
         return;
     };
-    if !to.devices.list().iter().any(|d| d.apns.is_some()) {
+    let mut phones = targets.apns.iter();
+    let icons = phones.any(|to| to.devices.list().iter().any(|d| d.apns.is_some()));
+    if !icons && targets.web.as_ref().is_none_or(|w| w.list().is_empty()) {
         return;
     }
     let mut world = threads.world();
+    let asked = given::asks(threads);
+    let from = tokio::task::spawn_blocking(move || origins(&asked)).await;
+    world["origins"] = serde_json::json!(from.unwrap_or_default());
     world["roster"] = super::leads::lead_roster();
     world["topLead"] = prefs.get("topLead").cloned().unwrap_or(Value::Null);
     world["away"] = crate::decisions_away::list().into();
     let now = chrono::Utc::now().timestamp_millis();
-    to.icon.set(counter.count(world, now).await);
+    let got = counter.count(world, now).await;
+    if let (Some(to), true) = (&targets.apns, icons) {
+        to.icon.set(got.as_ref().map(|c| c.n));
+    }
+    threads.turns.given = got.map(|c| c.given).unwrap_or_default();
+}
+
+/// Send, hold or gather the pushes that waited and are yours after all.
+fn release(
+    back: &mut Back,
+    threads: &Threads,
+    targets: &Targets,
+    prefs: &Value,
+    at: NaiveDateTime,
+    role: Role,
+) {
+    let p = PushPrefs::read(prefs);
+    for (c, note) in back.yours(threads) {
+        if let Some(n) = super::brief::with(|s| decide(s, &c, note, &p, at, role)) {
+            targets.send(n);
+        }
+    }
 }
 
 /// `watch`, with the prefs, the clock and the lease from `ctx`.
@@ -269,6 +302,7 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
             .is_ok()
         {
             let mut threads = Threads::default();
+            let mut back = Back::default();
             let mut tick = tokio::time::interval(ctx.tick);
             // When the icon's number is next worked out.
             let mut due = None;
@@ -297,8 +331,16 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
                         let prefs = (ctx.prefs)();
                         let role = role_of(&prefs, ctx.holds());
                         let (p, at) = (PushPrefs::read(&prefs), (ctx.clock)());
+                        if schedule::route(&p, at, change.kind, role, change.texted) == Route::Drop {
+                            continue;
+                        }
+                        recount(&mut counter, &targets, &mut threads, &prefs, ctx.origins).await;
+                        // What it finished with may be another agent's to read.
+                        if change.kind != Kind::Waiting && !change.texted && threads.turns.given.contains(&change.agent) {
+                            back.hold(change, note);
+                            continue;
+                        }
                         if let Some(n) = super::brief::with(|s| decide(s, &change, note, &p, at, role)) {
-                            recount(&mut counter, &targets, &threads, &prefs).await;
                             targets.send(n);
                         }
                     }
@@ -323,17 +365,23 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
                     }
                     () = tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)), if due.is_some() => {
                         due = None;
-                        recount(&mut counter, &targets, &threads, &(ctx.prefs)()).await;
+                        let prefs = (ctx.prefs)();
+                        recount(&mut counter, &targets, &mut threads, &prefs, ctx.origins).await;
                         targets.settle();
+                        if !back.is_empty() {
+                            let role = role_of(&prefs, ctx.holds());
+                            release(&mut back, &threads, &targets, &prefs, (ctx.clock)(), role);
+                        }
                     }
                     _ = tick.tick(), if threads.loaded() => {
                         let prefs = (ctx.prefs)();
                         // A card may have gone under Older, or a reply landed
                         // without its thread's status moving.
-                        recount(&mut counter, &targets, &threads, &prefs).await;
+                        recount(&mut counter, &targets, &mut threads, &prefs, ctx.origins).await;
                         targets.settle();
                         let role = role_of(&prefs, ctx.holds());
                         let (p, at) = (PushPrefs::read(&prefs), (ctx.clock)());
+                        release(&mut back, &threads, &targets, &prefs, at, role);
                         let now = Now {
                             at,
                             ms: chrono::Utc::now().timestamp_millis(),
