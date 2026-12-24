@@ -233,7 +233,11 @@ function join_() {
  *  README's clips. A scene's frames go once it's cut: they're 5 GB. */
 function all() {
   for (const f of name ? process.argv.slice(3) : scenes.FILM) {
-    for (const step of scenes[f].card ? ["cut"] : ["shoot", "cut"]) execFileSync(process.execPath, [import.meta.filename, step, f], { stdio: "inherit" });
+    const run = (step) => spawnSync(process.execPath, [import.meta.filename, step, f], { stdio: "inherit" }).status === 0;
+    // A busy machine can make a take miss its button: three goes at each.
+    for (const step of scenes[f].card ? ["cut"] : ["shoot", "cut"]) {
+      if (!run(step) && !run(step) && !run(step)) throw new Error(`${f}: ${step} failed three times`);
+    }
     for (const dir of ["shots", "out"]) rmSync(join(takes, f, dir), { recursive: true, force: true });
   }
   join_();
