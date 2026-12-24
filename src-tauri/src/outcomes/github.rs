@@ -89,14 +89,24 @@ fn pull(v: &Value) -> Option<Pull> {
     })
 }
 
+/// Whether `host` is a GitHub: github.com, or one `gh` is signed in to. An
+/// origin on GitLab looks the same and never answers.
+fn on_github(repo: &Path, host: &str) -> bool {
+    host == "github.com" || gh(repo, &["auth", "token", "--hostname", host]).is_ok()
+}
+
 pub fn pulls(repo: &Path) -> Result<Pulls, String> {
-    let Ok((host, owner, name)) = project_repo(repo) else {
-        // Not on GitHub: its work ends with no pull request.
-        return Ok(Pulls {
-            name: repo.to_string_lossy().into_owned(),
-            pulls: Vec::new(),
-        });
+    // Not on GitHub: its work ends with no pull request.
+    let none = || Pulls {
+        name: repo.to_string_lossy().into_owned(),
+        pulls: Vec::new(),
     };
+    let Ok((host, owner, name)) = project_repo(repo) else {
+        return Ok(none());
+    };
+    if !on_github(repo, &host) {
+        return Ok(none());
+    }
     let url = format!("https://{host}/{owner}/{name}/pull/0");
     let answer = graphql(
         repo,

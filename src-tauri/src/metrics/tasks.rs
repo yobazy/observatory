@@ -227,7 +227,7 @@ pub fn summarize(rows: &[Task]) -> Tasks {
         no_pr: ended("none"),
         undone: count(&merged, |t| t.undone),
         lead_ms: mid(merged.iter().map(|t| t.t - t.from)),
-        sat_ms: mid(merged.iter().map(|t| t.sat_ms)),
+        sat_ms: mid(watched.iter().map(|t| t.sat_ms)),
         reviewed: count(&merged, |t| t.reviews > 0),
         failed_review: count(&merged, |t| t.fails > 0),
         checked: checks().filter(|c| c.runs > 0).count(),

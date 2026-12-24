@@ -2676,17 +2676,18 @@ As a user, I want to see how my tasks end and what held them up, so that what to
 
 Notes:
 - `outcomes/` runs where the clean up (S160) does: in `observatory serve`, or the app where no serve runs, one process per nebula daemon by a lease. It reads nebula's events and GitHub and asks nothing of agents.
-- A task is a worktree's threads up to one pull request merging or closing, or up to the worktree going without one. A worktree used again for another pull request is another task. The main checkout is never a task.
+- A task is a worktree's threads up to one pull request merging or closing, or up to the worktree going without one. A worktree used again for another pull request is another task. Two that merged between looks are two tasks; one closed for another from the same worktree is one. The main checkout is never a task.
 - Kept per task: its first thread's agent, model and effort; when it began and ended, and how; time at work; times it waited on you for 10 seconds or more, and how long; time it sat finished (and passed, once it was) before it merged; reviews and how many failed; check runs, failures and reruns; messages from you after the first, and how many of those came once its pull request was up and it had stopped; nudges by the app or a lead; whether the merge was undone.
 - "Corrected" can't be known without reading what you wrote, so the count says what it is: you wrote again after it was up for review.
-- No content: strings are tokens as in S79, the pull request is its number, and the project is a hash of its GitHub name. A message is told from the app's own by its first characters and the lead's own record; its words aren't kept.
-- One already under way when this starts has `whole: false`, and its waits, messages and time at work aren't counted.
+- No content: strings are tokens as in S79, the pull request is its number, and the project is a hash of its GitHub name. A message is told from the app's own by its first characters and the lead's own record; its words aren't kept. What a lead on another machine sent counts as yours, since its record isn't here.
+- One already under way when this starts has `whole: false`, and its waits, messages, time at work and time finished aren't counted.
 - Off with "Note how I use Observatory".
 
 Acceptance criteria:
 - Given a thread that works, waits on you, is reviewed twice and merges, then its row has those counts and times (unit test through `Book`).
 - Given a worktree removed right after its merge, then GitHub is asked before the task is ended, and it's a merge (unit test); given GitHub can't be reached, then it waits (unit test).
 - Given a nudge, an `[observatory]` line, a limit's continue or the first prompt, then none counts as a message from you (unit test).
+- Given a worktree that stays after its merge, two merges between looks, or a branch switched before the merge, then each merge is told once (unit tests).
 - Given a verdict comment by someone who can't write to the repo, then it isn't a review (unit test).
 - Given a row with a sentence, a path or an unknown field, then it's dropped, by the server too (unit test).
 - Given a sandbox with made-up rows, then Metrics and `observatory metrics` show them (screenshot).

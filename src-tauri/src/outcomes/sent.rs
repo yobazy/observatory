@@ -8,21 +8,40 @@ use crate::health::rules::CONTINUE_TEXT;
 use serde_json::Value;
 use std::path::Path;
 
-/// How far apart a send and its prompt may be: a busy thread takes a while.
+/// How far apart a send and its prompt may be.
 const NEAR_MS: i64 = 2 * 60_000;
+/// What a lead sends a thread at work waits for its turn to end.
+const QUEUED_MS: i64 = 3 * 60 * 60_000;
+/// The prompts nebula keeps of a thread.
+const PROMPTS: usize = 10;
 /// The traffic log's lines looked at, its latest.
 const RECENT: usize = 1_000;
-/// How the app and nebula begin what they send themselves.
-const OURS: [&str; 4] = [
+/// How the app, nebula and a lead begin what they send themselves: the check
+/// before done (review.ts), a lead's answer (workerReport.ts), a check-in
+/// (checkin.ts), a thread cut off (deskLeft.ts), Catch me up (replycard.ts)
+/// and Continue after an interruption (LimitCard.tsx).
+const OURS: [&str; 9] = [
     "[observatory]",
     "[nebula]",
     "[question from session",
-    "/compact",
+    "A read-only review of your changes found ",
+    "Your lead answers: ",
+    "Automatic check-in from Observatory",
+    "You were cut off mid-work: ",
+    "Catch me up: ",
+    "Continue. First check whether your last step finished.",
 ];
+
+/// What something other than you sent a thread, and by when it was there.
+struct Send {
+    to: String,
+    at: i64,
+    within: i64,
+}
 
 /// Messages known to have been sent to a thread by something other than you.
 #[derive(Default)]
-pub struct Sends(Vec<(String, i64)>);
+pub struct Sends(Vec<Send>);
 
 fn ms(v: &Value) -> Option<i64> {
     match v {
@@ -31,7 +50,23 @@ fn ms(v: &Value) -> Option<i64> {
     }
 }
 
+/// Whether its words say it isn't yours. A command to its CLI, and the bare
+/// "continue" a limit's card sends, say nothing about its work.
+fn sent_for_you(text: &str) -> bool {
+    let text = text.trim();
+    OURS.iter().any(|o| text.starts_with(o))
+        || text.starts_with(CONTINUE_TEXT)
+        || text.starts_with(['/', '!'])
+        || text == "continue"
+        || text.starts_with("You have ") && text.contains(" from the agents you work with")
+}
+
 impl Sends {
+    fn add(&mut self, to: &str, at: i64, within: i64) {
+        let to = to.into();
+        self.0.push(Send { to, at, within });
+    }
+
     /// The lines of the traffic log with a thread at their end.
     pub fn add_traffic(&mut self, lines: &[String]) {
         for line in lines {
@@ -39,7 +74,7 @@ impl Sends {
                 continue;
             };
             if let (Some(to), Some(at)) = (v["to"].as_str(), ms(&v["at"])) {
-                self.0.push((to.into(), at));
+                self.add(to, at, NEAR_MS);
             }
         }
     }
@@ -49,7 +84,7 @@ impl Sends {
         let list = |k: &str| record[k].as_array().cloned().unwrap_or_default();
         for n in list("nudges") {
             if let (Some(to), Some(at)) = (n["agentId"].as_str(), ms(&n["at"])) {
-                self.0.push((to.into(), at));
+                self.add(to, at, QUEUED_MS);
             }
         }
         for d in list("did") {
@@ -58,7 +93,7 @@ impl Sends {
             };
             let words = line.split(|c: char| !c.is_ascii_alphanumeric());
             for id in words.filter(|w| w.len() == 26) {
-                self.0.push((id.into(), at));
+                self.add(id, at, QUEUED_MS);
             }
         }
     }
@@ -83,17 +118,27 @@ impl Sends {
         out
     }
 
-    /// Whether you wrote what `thread` was sent at `at`.
-    pub fn yours(&self, thread: &str, at: i64, text: &str) -> bool {
-        let text = text.trim_start();
-        let ours = OURS.iter().any(|o| text.starts_with(o))
-            || text.starts_with(CONTINUE_TEXT)
-            || text.starts_with("You have ") && text.contains(" from the agents you work with");
-        !ours
-            && !self
-                .0
-                .iter()
-                .any(|(to, sent)| to == thread && (sent - at).abs() <= NEAR_MS)
+    /// Which of the messages `thread` was sent, the first first, you wrote.
+    /// Each send known of accounts for one: the nearest to it, or the next
+    /// after it while it waited for the thread's turn to end.
+    pub fn yours(&self, thread: &str, sent: &[(i64, &str)]) -> Vec<bool> {
+        let mut yours: Vec<bool> = sent.iter().map(|m| !sent_for_you(m.1)).collect();
+        // One it accounted for may have dropped off nebula's list.
+        let from = match sent.first() {
+            Some(m) if sent.len() >= PROMPTS => m.0 - NEAR_MS,
+            _ => i64::MIN,
+        };
+        for s in self.0.iter().filter(|s| s.to == thread && s.at >= from) {
+            let open = || (0..sent.len()).filter(|i| yours[*i]);
+            let near = open()
+                .filter(|i| (sent[*i].0 - s.at).abs() <= NEAR_MS)
+                .min_by_key(|i| (sent[*i].0 - s.at).abs());
+            let next = || open().find(|i| (0..=s.within).contains(&(sent[*i].0 - s.at)));
+            if let Some(i) = near.or_else(next) {
+                yours[i] = false;
+            }
+        }
+        yours
     }
 }
 
@@ -103,6 +148,7 @@ mod tests {
     use serde_json::json;
 
     const T: i64 = 1_798_000_000_000;
+    const HOUR: i64 = 3_600_000;
     const ID: &str = "01M9YME9WHJV6H7ZVDEVBSH3WE";
 
     #[test]
@@ -117,18 +163,31 @@ mod tests {
             "did": [{"at": T, "by": "pc", "line": format!("[observatory] sent your answer to {ID}")}],
         }));
         let seven = 1_798_095_600_000;
-        assert!(!s.yours("a1", seven + 30_000, "go on"));
-        assert!(s.yours("a1", seven + 180_000, "go on"));
-        assert!(!s.yours("a2", T - 1_000, "go on"));
-        assert!(!s.yours(ID, T + 1_000, "2 A"));
-        assert!(s.yours("a3", T, "make it blue"));
+        let mine = |to: &str, at: i64, text: &str| s.yours(to, &[(at, text)])[0];
+        assert!(!mine("a1", seven + 30_000, "go on"));
+        assert!(mine("a1", seven + 180_000, "go on"));
+        assert!(!mine("a2", T - 1_000, "go on"));
+        // Queued until its turn ended, with one of yours sent after.
+        assert_eq!(
+            s.yours("a2", &[(T + HOUR, "go on"), (T + 2 * HOUR, "and this")]),
+            [false, true]
+        );
+        assert!(mine("a2", T + 4 * HOUR, "go on"));
+        assert!(!mine(ID, T + 1_000, "2 A"));
+        assert!(mine("a3", T, "make it blue"));
+        assert!(mine("a3", T, "continue with the second one"));
         for ours in [
             "[observatory] CI failed #3",
             "[question from session \"Lead\"] how is it going?",
             "You have 2 messages from the agents you work with. Read with: x",
+            "A read-only review of your changes found 2 problems:\n- x",
+            "Your lead answers: B",
+            "continue",
+            "Continue. First check whether your last step finished.",
+            "/model opus",
             CONTINUE_TEXT,
         ] {
-            assert!(!s.yours("a3", T, ours), "{ours}");
+            assert!(!mine("a3", T, ours), "{ours}");
         }
     }
 }

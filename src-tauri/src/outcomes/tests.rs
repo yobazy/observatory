@@ -17,7 +17,6 @@ fn thread(status: &str, changed: i64, sent: &[(i64, bool)]) -> SeenThread {
         status: status.into(),
         changed,
         made: T,
-        archived: false,
         sent: sent.to_vec(),
     }
 }
@@ -225,4 +224,83 @@ fn it_goes_where_the_metrics_go() {
     assert_eq!(hub(json!({ "machines": two, "metricsTo": "gone" })), None);
     assert!(settings(&json!({})).0);
     assert!(!settings(&json!({ "keepMetrics": false })).0);
+}
+
+#[test]
+fn a_task_ends_once_however_long_its_worktree_stays() {
+    let mut b = book();
+    let still = tree(vec![thread("finished", T + MIN, &[(T, true)])]);
+    b.look(&tree(vec![thread("running", T, &[(T, true)])]), T + 1);
+    b.look(&still, T + MIN);
+    let merged = [pull(7, Some((T + 2 * MIN, true)), &[])];
+    let got = ask(&mut b, &merged, T + 3 * MIN);
+    assert_eq!(got[0].row.work_ms, MIN);
+    for m in [10, 20, 30] {
+        b.look(&still, T + m * MIN);
+        assert!(ask(&mut b, &merged, T + m * MIN).is_empty());
+    }
+    // One with nothing up for review is a task under way until it goes.
+    let mut b = book();
+    b.look(&still, T + MIN);
+    assert!(ask(&mut b, &[], T + 20 * MIN).is_empty());
+}
+
+#[test]
+fn two_that_merged_between_asks_are_two_tasks() {
+    let mut b = book();
+    b.look(&tree(vec![thread("finished", T + MIN, &[])]), T + MIN);
+    let one = pull(7, Some((T + 2 * MIN, true)), &[]);
+    let got = ask(&mut b, &[pull(9, None, &[]), one.clone()], T + 5 * MIN);
+    assert_eq!(got.iter().map(|e| e.row.pr).collect::<Vec<_>>(), [Some(7)]);
+    let two = pull(9, Some((T + 6 * MIN, true)), &[]);
+    let three = pull(11, Some((T + 8 * MIN, true)), &[]);
+    let got = ask(&mut b, &[three, one, two], T + 9 * MIN);
+    let is: Vec<_> = got.iter().map(|e| (e.row.pr, e.row.from)).collect();
+    assert_eq!(is, [(Some(9), T + 2 * MIN), (Some(11), T + 6 * MIN)]);
+}
+
+#[test]
+fn one_closed_for_another_is_the_same_task() {
+    let mut b = book();
+    b.look(&tree(vec![thread("finished", T + MIN, &[])]), T + MIN);
+    let closed = pull(7, Some((T + 2 * MIN, false)), &[]);
+    assert!(ask(&mut b, &[closed.clone(), pull(9, None, &[])], T + 3 * MIN).is_empty());
+    let got = ask(
+        &mut b,
+        &[closed, pull(9, Some((T + 5 * MIN, true)), &[])],
+        T + 6 * MIN,
+    );
+    assert_eq!((got.len(), got[0].row.pr, got[0].row.from), (1, Some(9), T));
+}
+
+#[test]
+fn its_pull_request_is_known_after_it_moves_to_another_branch() {
+    let mut b = book();
+    b.look(&tree(vec![thread("running", T, &[])]), T + 1);
+    ask(&mut b, &[pull(7, None, &[])], T + MIN);
+    let mut moved = tree(vec![thread("finished", T + MIN, &[])]);
+    moved[0].branch = "HEAD".into();
+    b.look(&moved, T + 2 * MIN);
+    let got = ask(
+        &mut b,
+        &[pull(7, Some((T + 3 * MIN, true)), &[])],
+        T + 4 * MIN,
+    );
+    assert_eq!(got[0].row.pr, Some(7));
+}
+
+#[test]
+fn a_thread_deleted_beside_another_stops_there() {
+    let mut b = book();
+    let mut other = thread("running", T, &[]);
+    other.id = "a2".into();
+    let one = || thread("finished", T + MIN, &[]);
+    b.look(&tree(vec![one(), other]), T + MIN);
+    b.look(&tree(vec![one()]), T + 5 * MIN);
+    let got = ask(
+        &mut b,
+        &[pull(7, Some((T + 9 * MIN, true)), &[])],
+        T + 10 * MIN,
+    );
+    assert_eq!((got[0].row.work_ms, got[0].row.sat_ms), (5 * MIN, 4 * MIN));
 }
