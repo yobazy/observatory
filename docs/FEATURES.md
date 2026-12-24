@@ -966,8 +966,9 @@ code editor or notes folder) open its row.
 
 **Metrics** in Settings › Privacy can record workflow counts, time to answer and terminal
 fallbacks without message text. Check **Kept on** for where the records go, including a configured pc.
-Read the report there with `observatory metrics`. This is separate
-from the local usage log.
+The Metrics page (from Usage, Settings or `⌘K`) shows them, and says when each error last happened, on
+which screens and in which version. Read the report in a terminal with `observatory metrics`. This is
+separate from the local usage log.
 
 The error screen lets you copy details of where the app failed.
 

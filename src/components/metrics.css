@@ -14,3 +14,10 @@
   gap: 16px;
   min-width: 0;
 }
+.metrics-under {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  /* Where and which version: read whole, not cut like a table's cells. */
+  white-space: normal;
+}

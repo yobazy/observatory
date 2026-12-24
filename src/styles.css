@@ -3792,6 +3792,22 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
     min-width: min-content;
   }
 }
+/* Usage and Metrics have a machine menu too, so theirs go under sooner. */
+@media (max-width: 1140px) {
+  .usage > .usage-head {
+    height: auto;
+    padding-block: 5px;
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .usage > .usage-head > div:first-child {
+    min-width: min-content;
+  }
+  .usage > .usage-head > .usage-controls {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
 .usage-empty {
   color: var(--faint);
   padding: 24px;
