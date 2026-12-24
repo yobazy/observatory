@@ -27,6 +27,7 @@ const {
   recordStart,
   reloadLineage,
   saveLineage,
+  startedForYou,
   withStart,
 } = await import('../src/nebula/lineage.ts');
 const { launchTask, newTaskBatch } = await import('../src/nebula/batch.ts');
@@ -87,7 +88,7 @@ async function launched(task) {
 test("Given each start path, then the new agent's entry has the right startedBy and parent", async () => {
   fresh();
   // Start task (the New task box) and Dispatch: queued with no origin, so yours.
-  assert.deepEqual(await launched({ text: 'Fix the cart', projectId: 'shop' }), { id: 'new-1', parent: null, startedBy: 'you', at: 1000 });
+  assert.deepEqual(await launched({ text: 'Fix the cart', projectId: 'shop' }), { id: 'new-1', parent: null, startedBy: 'you', at: 1000, sure: true });
   // A lead's START, and its RELEASE (the same start(), leadRunner.ts): under the lead.
   assert.deepEqual(await launched({ text: 'Fix the cart', projectId: 'shop', branch: 'fix-cart', origin: byLead('lead1') }), {
     id: 'new-1',
@@ -103,12 +104,15 @@ test("Given each start path, then the new agent's entry has the right startedBy 
   // A moment task (moments.ts), and an automation's fix (automationsLoad.ts),
   // through createAgent() straight.
   recordStart('m1', byYou(), 5);
-  assert.deepEqual(lineageOf('m1'), { id: 'm1', parent: null, startedBy: 'you', at: 5 });
+  assert.deepEqual(lineageOf('m1'), { id: 'm1', parent: null, startedBy: 'you', at: 5, sure: true });
   recordStart('f1', byAutomation('nightly-backup'), 6);
   assert.deepEqual(lineageOf('f1'), { id: 'f1', parent: null, startedBy: 'automation', by: 'nightly-backup', at: 6 });
   // No origin at all: yours.
   recordStart('d1', undefined, 7);
   assert.equal(lineageOf('d1').startedBy, 'you');
+  // Yours for sure, or your automation's; a lead's isn't, nor one only guessed at.
+  assert.deepEqual(['m1', 'd1', 'f1', 'new-1'].map((id) => startedForYou(lineageOf(id))), [true, true, true, false]);
+  assert.equal(startedForYou({ id: 'x', parent: null, startedBy: 'you', at: 1 }), false);
   // Kept across a reload, and readable all at once.
   reloadLineage();
   assert.deepEqual(Object.keys(allLineage()).sort(), ['d1', 'f1', 'm1', 'new-1']);
