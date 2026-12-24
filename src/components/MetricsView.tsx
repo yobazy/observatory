@@ -16,6 +16,7 @@ import { ErrorAlerts } from "./ErrorAlerts";
 import { Empty } from "./Marks";
 import { RefreshButton } from "./RefreshButton";
 import { useKept } from "./useKept";
+import { PAGE, WeekView } from "./WeekView";
 import "./metrics.css";
 
 const RANGES = [
@@ -29,6 +30,11 @@ const APPS = [
   { value: "phone", label: "Phone" },
 ] as const;
 
+const PAGES = [
+  { value: "numbers", label: "Numbers" },
+  { value: "week", label: "Your week" },
+] as const;
+
 /** Screens listed before "All 15 screens". */
 const SCREENS = 10;
 
@@ -38,6 +44,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function MetricsView({ onFix }: { onFix: (text: string, repo: string) => void }) {
   const { prefs } = useAppState();
   // Kept while the app runs: coming back finds the filters you picked.
+  const [page, setPage] = useKept<"numbers" | "week">(PAGE, "numbers");
   const [days, setDays] = useKept<number>("metrics.days", 7);
   const [app, setApp] = useKept("metrics.app", "");
   const [machine, setMachine] = useKept("metrics.machine", "");
@@ -102,35 +109,51 @@ export function MetricsView({ onFix }: { onFix: (text: string, repo: string) => 
           )}
         </div>
         <div className="usage-controls">
-          <select aria-label="Filter by app" value={app} onChange={(e) => setApp(e.target.value)}>
-            {APPS.map((a) => (
-              <option key={a.value} value={a.value}>
-                {a.label}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Filter by machine" value={machine} onChange={(e) => setMachine(e.target.value)}>
-            <option value="">All machines</option>
-            {machines.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-          <div className="segmented segmented-sm" role="radiogroup" aria-label="Range">
-            {RANGES.map((r) => (
-              <button key={r.days} role="radio" aria-checked={days === r.days} className={days === r.days ? "is-on" : ""} onClick={() => setDays(r.days)}>
-                {r.label}
+          <div className="segmented segmented-sm" role="radiogroup" aria-label="Page">
+            {PAGES.map((p) => (
+              <button key={p.value} role="radio" aria-checked={page === p.value} className={page === p.value ? "is-on" : ""} onClick={() => setPage(p.value)}>
+                {p.label}
               </button>
             ))}
           </div>
-          <RefreshButton busy={reading} says="Counting…" onClick={again} />
+          {page === "numbers" && (
+            <>
+              <select aria-label="Filter by app" value={app} onChange={(e) => setApp(e.target.value)}>
+                {APPS.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+              <select aria-label="Filter by machine" value={machine} onChange={(e) => setMachine(e.target.value)}>
+                <option value="">All machines</option>
+                {machines.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+              <div className="segmented segmented-sm" role="radiogroup" aria-label="Range">
+                {RANGES.map((r) => (
+                  <button key={r.days} role="radio" aria-checked={days === r.days} className={days === r.days ? "is-on" : ""} onClick={() => setDays(r.days)}>
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+              <RefreshButton busy={reading} says="Counting…" onClick={again} />
+            </>
+          )}
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
             Done
           </button>
         </div>
       </header>
-      {!summary ? (
+      {page === "week" ? (
+        <div className="usage-body">
+          <ErrorAlerts onFix={onFix} />
+          <WeekView onFix={onFix} />
+        </div>
+      ) : !summary ? (
         error ? (
           <p className="usage-empty" role="alert">
             Couldn&apos;t read the metrics: {error.replace(/\.$/, "")}. {check}{" "}

@@ -94,7 +94,7 @@ pub fn body(lines: &[String]) -> String {
 /// curl with `body` on its stdin; its stdout when it answered 2xx.
 pub fn curl(url: &str, body: Option<&str>) -> Result<String, String> {
     let mut cmd = Command::new("/usr/bin/curl");
-    cmd.args(["-q", "--silent", "--show-error", "--fail"])
+    cmd.args(["-q", "--silent", "--show-error", "--fail-with-body"])
         .args(["--max-time", TIMEOUT_SECS, "--max-redirs", "0"])
         .args(["--proto", "=http,https"]);
     if body.is_some() {
@@ -126,7 +126,10 @@ pub fn curl(url: &str, body: Option<&str>) -> Result<String, String> {
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        // Its own words say more than curl's "error: 400".
+        let said = serde_json::from_slice::<Value>(&out.stdout).ok();
+        let said = said.and_then(|v| v["error"].as_str().map(String::from));
+        Err(said.unwrap_or_else(|| String::from_utf8_lossy(&out.stderr).trim().to_string()))
     }
 }
 

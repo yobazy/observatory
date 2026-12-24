@@ -45,6 +45,7 @@ import { ProjectMark } from "@/components/ProjectMark";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { TabHeader } from "@/components/TabHeader";
 import { TaskRow } from "@/components/TaskRow";
+import { WeekLine } from "@/components/WeekLine";
 import { withHeard } from "@/lib/dictation";
 import { useMinute } from "@/lib/useMinute";
 import { ToTop } from "@/lib/toTop";
@@ -336,6 +337,7 @@ export default function Home() {
         ) : null}
 
         <Sent />
+        <WeekLine on={focused} />
         <Below hosts={hosts.length} groups={groups} />
       </ScrollView>
     </View>
