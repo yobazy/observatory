@@ -72,7 +72,7 @@ export function Continuity() {
       <strong>{new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</strong>
       {lead && <button className="link-btn" disabled={busy} onClick={brief}>Ask top Lead for briefing</button>}
     </header>
-    <p>{count(0)} waiting · {count(1)} unread · {count(5)} running · {active} active{active > 3 && " — consider focusing on three"}</p>
+    <p>{count(0)} at a prompt · {count(1)} unread · {count(5)} running · {active} active{active > 3 && " — consider focusing on three"}</p>
     {next && <button className="link-btn" onClick={() => openThread(next.agent.id)}>
       {actions[next.rank]} · {next.project.name} / {next.agent.name}
     </button>}

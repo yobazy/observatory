@@ -25,6 +25,8 @@ import { modalOpen } from "../nebula/reducedMotion";
 import { repoKey } from "../nebula/remote";
 import type { Picked } from "../nebula/startModel";
 import { KIND_LABEL } from "../nebula/status";
+import { useWaiting } from "../nebula/decisions";
+import { firstQuestion } from "../nebula/inboxAnswers";
 import { openSettings, setState, useAppState, waitingAgents } from "../nebula/store";
 import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
 import { withDropped } from "../nebula/taskExtras";
@@ -35,13 +37,16 @@ import { useGrow } from "./launch/useGrow";
 import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
 import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
+import { LeadAskRow, useLeadsAsking } from "./LeadAsksRow";
 import { SideThreadRow } from "./SideThreadRow";
 import { StartModel } from "./StartModel";
 import { WeekNote } from "./WeekView";
 import "./home.css";
 
 /** Rows under the box: what needs you, and the threads you had open last. */
-const NEEDS = 3;
+const NEEDS = 5;
+/** Of those, leads asking you: they come first, and leave room for threads. */
+const LEADS = 2;
 const RECENT = 5;
 
 /** What's been picked by hand for the words in the box. */
@@ -475,27 +480,44 @@ function SentRow({ o, onUndo }: { o: Out<unknown>; onUndo: () => void }) {
 function Below() {
   const state = useAppState();
   useItemFacts();
-  const needs = oneEach(state, waitingAgents(state));
+  const waiting = useWaiting();
+  const asking = useLeadsAsking();
+  // A prompt before Decisions has been read; then all it lists: prompts, and
+  // the questions replies ask.
+  const asks = new Map((waiting ?? []).map((w) => [w.agent.id, w.prompt ? "" : (firstQuestion(w.card)?.text ?? "")]));
+  const needs = oneEach(state, waiting?.map((w) => w.agent) ?? waitingAgents(state));
+  const [allLeads, setAllLeads] = useState(false);
+  const leads = allLeads ? asking : asking.slice(0, LEADS);
+  const more = asking.length - leads.length;
+  const room = NEEDS - Math.min(asking.length, LEADS);
   const sel = state.selectedSession;
   const open = sel && "Agent" in sel ? state.agents[sel.Agent] : undefined;
-  const shown = new Set(needs.slice(0, NEEDS).map((a) => a.id));
+  const shown = new Set(needs.slice(0, room).map((a) => a.id));
   const recent = itemsHolding(state, [...(open && !open.archived ? [open] : []), ...recentThreads(state)])
     .filter(({ item }) => !item.threads.some((t) => shown.has(t.id)))
     .slice(0, RECENT);
-  const row = (agent: Agent, item: (typeof recent)[number]["item"], to = agent) => <SideThreadRow key={item.key} agent={agent} item={item} onOpen={() => openThread(to.id)} />;
+  const row = (agent: Agent, item: (typeof recent)[number]["item"], to = agent, text?: string) => <SideThreadRow key={item.key} agent={agent} item={item} text={text} onOpen={() => openThread(to.id)} />;
   return (
     <div className="home-below">
-      {needs.length > 0 && (
+      {needs.length + leads.length > 0 && (
         <section aria-labelledby="home-needs">
           <h3 id="home-needs">
             Needs you
-            {needs.length > NEEDS && (
+            {needs.length > room && (
               <button type="button" className="link-btn" onClick={() => setState({ view: "inbox" })}>
-                All {needs.length}
+                All {waiting?.length ?? needs.length}
               </button>
             )}
           </h3>
-          {itemsHolding(state, needs.slice(0, NEEDS)).map(({ item, found }) => row(found[0], item))}
+          {leads.map((l) => (
+            <LeadAskRow key={l.lead.agentId} row={l} />
+          ))}
+          {more > 0 && (
+            <button type="button" className="link-btn home-more" onClick={() => setAllLeads(true)}>
+              {more} more {more === 1 ? "lead asks" : "leads ask"} you
+            </button>
+          )}
+          {itemsHolding(state, needs.slice(0, room)).map(({ item, found }) => row(found[0], item, found[0], asks.get(found[0].id)))}
         </section>
       )}
       {recent.length > 0 && (

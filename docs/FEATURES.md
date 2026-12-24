@@ -241,7 +241,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
   guessing. A question goes to the assistant or your top lead and opens that chat; a pasted list goes
-  to Dispatch. Under the box, what needs you and the threads you had open last. The iPhone app opens
+  to Dispatch. Under the box, what needs you (the leads with a question open, then the threads in
+  Decisions, each with what it asks) and the threads you had open last. The iPhone app opens
   to the same page: putting the phone away starts what's held, and a list goes to the assistant.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
