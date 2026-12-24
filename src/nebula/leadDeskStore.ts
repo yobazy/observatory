@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from "react";
 import { EMPTY_DESK, openQuestions, readDesk, type Desk, type DeskEntry, type DeskQuestion, wordingOf } from "./leadDesk.ts";
 import { deskRulesLine, RULES_NEWS, RULES_VERSION } from "./leadDeskRules.ts";
+import { onOtherWindow } from "./ownStorage.ts";
 
 /** One thing the lead did or was told, as its [observatory] line. */
 export interface DeskDid {
@@ -73,6 +74,14 @@ export function reloadDesks() {
   all = load();
   listeners.forEach((l) => l());
 }
+
+// Told something in another window: take it up, but for the held lines, which
+// are each window's own reading of the lead's record.
+onOtherWindow(KEY, () => {
+  const held = records();
+  all = Object.fromEntries(Object.entries(load()).map(([id, r]) => [id, { ...r, held: held[id]?.held ?? [] }]));
+  listeners.forEach((l) => l());
+});
 
 function patch(leadId: string, p: Partial<DeskRecord>) {
   all = { ...records(), [leadId]: { ...deskRecord(leadId), ...p } };

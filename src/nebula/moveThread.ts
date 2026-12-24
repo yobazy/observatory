@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { moveBrief } from "./movebrief";
+import { mainOnly } from "./mainOnly";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy";
 import { flash, getState } from "./store";
 import type { Transcript } from "./transcript";
@@ -26,6 +27,7 @@ export interface MoveRequest {
 }
 
 const listeners = new Set<(m: MoveRequest) => void>();
+const askMove = mainOnly("move", (m: MoveRequest) => listeners.forEach((l) => l(m)));
 
 /** Mount once (App): `open` gets each thread asked to move. */
 export function useMoveRequests(open: (m: MoveRequest) => void) {
@@ -61,5 +63,5 @@ export async function moveThread(agent: Agent, to?: { projectId: string; origin?
   const brief = moveBrief({ thread: agent.name, project: project.name, branch: wt.branch, path: wt.path, prompts, entries: t?.entries });
   const prompt = `${brief}\n\n${NEEDS_YOU_REASONS}`;
   const req: MoveRequest = { agent, prompt, from: `Moving ${agent.name} from ${project.name}`, ...(to ?? {}) };
-  listeners.forEach((l) => l(req));
+  askMove(req);
 }

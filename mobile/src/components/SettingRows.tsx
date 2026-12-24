@@ -108,6 +108,7 @@ export function IconRow({
   ink,
   label,
   sub,
+  bad,
   value,
   info,
   tone,
@@ -123,6 +124,8 @@ export function IconRow({
   ink?: string;
   label: string;
   sub?: string | null;
+  /** The line under it says something's wrong. */
+  bad?: boolean;
   value?: string | null;
   info?: string;
   /** The label's colour: an action's accent. */
@@ -141,7 +144,7 @@ export function IconRow({
       {icon && tint ? <IconTile id={icon} tint={tint} ink={ink} /> : null}
       <View style={styles.text}>
         <Text style={[styles.label, tone ? { color: tone } : null]}>{label}</Text>
-        {sub ? <Text style={styles.value}>{sub}</Text> : null}
+        {sub ? <Text style={[styles.value, bad && { color: C.error }]}>{sub}</Text> : null}
       </View>
       {value ? (
         <Text style={styles.side} numberOfLines={2}>

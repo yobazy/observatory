@@ -3,13 +3,16 @@
 // (RowMenu.tsx gives each act its doing). The order is the order of use:
 // say more to it, mark it, change it, the rarely used clusters behind a
 // submenu each, and what puts it away last, with Delete apart at the very
-// end. Opening it isn't here: a click on the row does that in every list.
+// end. Opening it isn't here, since a click on the row does that in every
+// list; opening it apart, in a tab or a window of its own, comes first.
 // Grouping after Orca's worktree menu (a Copy submenu, destructive last).
 import { nextPriority, PRIORITIES, type Priority } from "./priority.ts";
 import { noteLabel } from "./branchNotes.ts";
 
 
 export type ThreadAct =
+  | "tab"
+  | "window"
   | "prompt"
   | "review"
   | "browser"
@@ -67,6 +70,9 @@ export interface ThreadFacts {
   } | null;
   /** The browser build: no Finder to open a folder in, and threads have links. */
   web: boolean;
+  /** Where it can open apart from the open thread: not on the phone, and a
+   *  window only from the app itself. */
+  apart: { tab: boolean; window: boolean };
   hasIssue: boolean;
   priority: Priority | null;
   /** How carefully its work is checked, e.g. "Default (Standard)". */
@@ -193,11 +199,16 @@ export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): 
       ],
     ],
   };
+  const apart: Group = [
+    f.apart.tab && { act: "tab", label: "Open in new tab", keys: "⌥ click" },
+    f.apart.window && { act: "window", label: "Open in new window" },
+  ];
   const away: Group = [{ act: "archive", label: "Archive" }];
 
   if (f.cloud) {
     return build(
       [
+        apart,
         [
           { act: "browser", label: "Open in browser" },
           { act: "cloudSend", label: "Send a message…" },
@@ -213,6 +224,7 @@ export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): 
   }
   return build(
     [
+      apart,
       [
         { act: "prompt", label: "Send a prompt…" },
         co && { act: "review", label: "Review changes", disabled: co.clean ? "none" : undefined },

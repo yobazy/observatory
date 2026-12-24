@@ -56,6 +56,14 @@ export function offerLine(c: CliVersion): string {
   return `${c.name} ${c.latest} is out (you have ${c.installed})`;
 }
 
+/** How far along the update's latest line says it is ("Downloading 45.2%"),
+ *  or null: most updaters name their steps and never give a percentage. */
+export function linePercent(line: string | null): number | null {
+  const last = [...(line ?? "").matchAll(/(?<![\d.])(\d{1,3}(?:\.\d+)?) ?%/g)].at(-1);
+  const percent = last ? Number(last[1]) : null;
+  return percent != null && percent <= 100 ? percent : null;
+}
+
 /** The line a CLI gets in Settings after a check. */
 export function statusLine(c: CliVersion): string {
   if (c.newer && c.latest) return `${c.installed} · ${c.latest} is out`;

@@ -22,7 +22,8 @@ Codex, Pi and OpenCode you have installed (only those) with their newest release
 is behind, a small card above the status bar says so ("Claude Code 2.1.341 is out (you have
 2.1.340)") with **Update**, which runs the command that matches how it was installed: `npm install
 -g`, pnpm, bun, `brew upgrade`, or the CLI's own (`claude update`, `codex update`, `opencode
-upgrade`). The card follows its output while it runs. Running threads keep the version they
+upgrade`). The card follows its output while it runs, under a progress bar that fills when the
+command prints a percentage and sweeps when it doesn't. Running threads keep the version they
 started with; new threads use the new one. If it fails, a red **Update failed** chip opens the
 command and what it printed, with **Try again**. Where the app can't run the update itself (Pi
 installed some other way, a Codex too old for `codex update`), the card shows the command to copy.
@@ -135,6 +136,17 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   them), and drag onto a card to put them there. Click the project to see the thread in the
   sidebar's list, whatever it was filtered to (a narrow band leaves it out). Hover the icon for the project, branch, agent and
   how long it's been as it is.
+- **Tabs**: open threads side by side as tabs, the way a browser does. `⌥`-click or middle-click a
+  thread in any list, pick **Open in new tab** from its menu, or press `⌥↵` in `⌘K`. The tabs show
+  above the thread from the second one on. An ordinary click still opens a thread in the current tab,
+  or goes to its tab if it has one. `⇧⌘[` and `⇧⌘]` go between tabs; × or a middle-click closes one,
+  and the thread carries on. Tabs come back when the app does; an archived thread's goes.
+- **A window of its own**: **Open in new window** in a thread's menu or its tab's, or `⌘↵` in `⌘K`,
+  puts a thread in a second window with its conversation, terminal, files and inspector, on another
+  display if you like. Prompts you queue there wait in the same queue. A page that isn't the thread's
+  (a review, Settings, another thread, a server's terminal) opens in the main window, and links go to
+  your browser. The window closes when its thread is archived, or when the main one closes for good.
+  It doesn't reopen with the app.
 - **Cards side by side**: the pane under the top band holds up to four cards, each showing **Read**,
   **Terminal**, **Browser**, **Preview** or **Files** for the open thread, or another thread's
   terminal or conversation. `⌘D` splits the focused card to the right and `⇧⌘D` downward (also in
@@ -242,7 +254,8 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   fork's fetched from `pull/N/head`). Typing in From filters it; a pull request linked from the task
   box is picked there too.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
-  `⌘[` goes back to the thread you had open before this one.
+  `⌘[` goes back to the thread you had open before this one. On a thread, `⌘↵` opens it in a window
+  of its own and `⌥↵` in a new tab.
 - **Made** in `⌘K` finds files threads produced, including pictures and mockups.
 - **Typed commands** in `⌘K` offer a **Do** row for words like "open the matrix" or "answer 2 A".
   Pick between matches when a name fits several threads. Archive asks for confirmation.
@@ -675,8 +688,10 @@ Open it with `⌘U`.
 
 ![Agent usage: recent activity, today and the last 7 days, cost and tokens by agent, budgets, and spend by project and per day](screenshots/usage.jpg)
 
-Usage across Claude Code, Codex, Pi, and OpenCode: today, 7 or 30 days, by agent, project,
-task, and day. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
+Usage across Claude Code, Codex, Pi, and OpenCode, on this machine and every other one that's
+connected: today, 7 or 30 days, by machine, agent, project, task, and day, with today beside
+yesterday by the same hour and 7 days beside the 7 before. A project cloned on two machines is one
+row. Budgets count this machine's agents only. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
 today's known cost across agents, and a dot there means a budget is near or over. Recent activity covers the current hour and the previous four hours;
 it is not a provider's quota window. Set a daily or weekly budget to see how close you are.
 

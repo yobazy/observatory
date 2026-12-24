@@ -7,6 +7,7 @@
 import { allLanded } from "./landed";
 import { useEffect } from "react";
 import type { Terminal } from "@xterm/xterm";
+import { onOtherWindow } from "./ownStorage";
 import { getState, setState, subscribe } from "./store";
 import { findPaths, logicalLine, rowIn, WORTH, type Row } from "./pathtext";
 import { resolve } from "./termpaths";
@@ -95,6 +96,10 @@ export function removeFromShelf(agentId: string, path: string) {
 export function clearShelf(agentId: string) {
   write(agentId, cleared(getState().shelf[agentId] ?? []));
 }
+
+// Shown, pinned or opened in another window.
+onOtherWindow(KEY, () => setState({ shelf: loadShelf() }));
+onOtherWindow(OPENED_KEY, () => setState({ fileOpened: loadOpened() }));
 
 /** Mount once: loads the shelves, and drops those of agents the daemon no
  *  longer has. */

@@ -3775,6 +3775,13 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 }
 /* A narrow window: the controls go under the title rather than over it. */
 @media (max-width: 1040px) {
+  .usage-controls {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 100%;
+  }
+}
+@media (max-width: 1040px) {
   :is(.usage, .matrix, .pipelines) > .usage-head {
     height: auto;
     padding-block: 5px;
@@ -4089,6 +4096,21 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 260px;
+}
+/* Usage's own: in a narrow window the task's name gives way, not its cost. */
+.usage-card:has(> .usage-tasks) {
+  container-type: inline-size;
+}
+@container (max-width: 760px) {
+  .usage-tasks .task-model {
+    display: none;
+  }
+  .usage-tasks th:nth-child(3) {
+    display: none;
+  }
+  .usage-tasks td {
+    max-width: 150px;
+  }
 }
 .task-table .num {
   text-align: right;
@@ -16033,7 +16055,8 @@ button.status-row:focus-visible {
   top: var(--band-h);
   right: 0;
   bottom: 0;
-  z-index: 6;
+  /* Over the terminal's Quick button (quick.css) too. */
+  z-index: 13;
   box-shadow: var(--shadow-pop);
   transition:
     translate var(--t-ui) var(--ease-snappy),

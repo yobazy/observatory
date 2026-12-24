@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { afterUpdate, cardRows, offerKey, offerLine, runResult, statusLine } from '../src/nebula/agentCliCheck.ts';
+import { afterUpdate, cardRows, linePercent, offerKey, offerLine, runResult, statusLine } from '../src/nebula/agentCliCheck.ts';
 
 const cli = (over) => ({
   id: 'claude',
@@ -61,4 +61,16 @@ test('an update counts as done only with a new version, and a silent failure sti
     command: 'claude update',
     output: 'EACCES',
   });
+});
+
+test("an update's bar fills only when its output gives a percentage", () => {
+  assert.equal(linePercent('Downloading Claude Code 2.1.341… 45%'), 45);
+  assert.equal(linePercent('######                    27.3%'), 27.3);
+  assert.equal(linePercent('codex: 100% · sandbox: 12 %'), 12);
+  // The steps Codex's installer prints, a redraw cut short, and nothing yet.
+  assert.equal(linePercent('==> Downloading Codex CLI'), null);
+  assert.equal(linePercent('==> Updating Codex CLI from 0.179.0 to 0.180.0'), null);
+  assert.equal(linePercent('1250% of what it was'), null);
+  assert.equal(linePercent('140%'), null);
+  assert.equal(linePercent(null), null);
 });

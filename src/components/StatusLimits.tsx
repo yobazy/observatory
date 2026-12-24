@@ -178,7 +178,7 @@ function UsagePop({ state, providers, mode, now, error }: { state: State; provid
       </div>
       <div className="limits-foot">
         <dl className="status-facts">
-          <dt>Today</dt>
+          <dt>Today{Object.keys(state.hubs).length > 0 && ", this machine"}</dt>
           <dd>{today ? `${compact(today.tokens)} tokens · ${spend(today)}` : state.usage ? "No usage today" : "…"}</dd>
         </dl>
         {list.length > 0 && (
