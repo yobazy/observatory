@@ -43,12 +43,12 @@ export function heldUp(t: SharedTask, thread: { status: AgentStatus; status_chan
   if (!thread) return on.landed && now - (t.run?.at ?? 0) >= REPORT_MS ? "Its thread is gone with this step open" : null;
   if (thread.archived) return "Its thread was archived with this step open";
   if (thread.status === "needs_feedback") return "Its thread is waiting on you";
-  // Away, its status may be from before this turn began.
-  if (t.run && !on.reached) return null;
+  // Away, its status is only the last one known.
+  if (!on.reached) return null;
   const since = now - Math.max(t.run?.at ?? 0, thread.status_changed_at);
   if (thread.status === "fresh") return since >= START_MS ? "Its thread hasn't started on this step" : null;
   // The daemon stopped under it: that turn never ends.
-  if (thread.status === "disconnected") return on.reached && since >= REPORT_MS ? "Its thread was cut off with this step open" : null;
+  if (thread.status === "disconnected") return since >= REPORT_MS ? "Its thread was cut off with this step open" : null;
   if (thread.status !== "finished" && thread.status !== "terminated") return null;
   if (!t.run) return "Its thread finished. Look it over, then mark the step complete";
   if (since < REPORT_MS) return null;
@@ -146,6 +146,8 @@ export function reported(t: SharedTask, text: string): SharedTask {
     const i = current(next);
     if (i < 0 || i >= run.end || human(next.steps[i])) break;
     const [, lead, token, n, said] = /^((?:\d+[.)]|\[x\]|[^\p{L}\p{N}])*)TASK-([\w-]+)[\s*_`:]+(?:step\s+)?(\d+)[\s*_`:.)–—-]+(.*)$/iu.exec(line.trim()) ?? [];
+    // An empty box or a cross says it wasn't done.
+    if (/\[\s*\]|[❌❎✗✘✖🚫⛔]/u.test(lead ?? "")) continue;
     // A mark around the whole line goes from its end too, but not one closing words in it.
     const mark = /(\*\*|__|[*_`])$/.exec(lead ?? "")?.[1];
     const result = mark && said.endsWith(mark) && said.split(mark).length % 2 === 0 ? said.slice(0, -mark.length) : said;

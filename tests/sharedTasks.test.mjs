@@ -106,7 +106,7 @@ test('a report counts however the agent dresses the line up', () => {
     assert.equal(reported(start(task()), line).steps[0].note, 'did it', line);
   for (const line of ['TASK-abc 1 passed `npm test`', '* TASK-abc 1 passed `npm test`', '**TASK-abc 1** passed `npm test`', '`TASK-abc 1` passed `npm test`'])
     assert.equal(reported(start(task()), line).steps[0].note, 'passed `npm test`', line);
-  for (const line of ['TASK-abc 1:', 'TASK-abcd 1 did it', 'TASK-abc 12 did it', 'see TASK-abc 1 did it'])
+  for (const line of ['- [ ] TASK-abc 1 not run', '❌ TASK-abc 1 tests failed', '- ✗ TASK-abc 1 failed', 'TASK-abc 1:', 'TASK-abcd 1 did it', 'TASK-abc 12 did it', 'see TASK-abc 1 did it'])
     assert.equal(reported(start(task()), line).steps[0].done, undefined, line);
 });
 
@@ -137,10 +137,13 @@ test('a task changed since you saw it is not written over, and a board that cann
   for (const raw of ['{', '[]', '{"tasks":[{"title":"x","steps":[]}],"verify":{}}']) assert.throws(() => parseBoard(raw));
 });
 
-test("with its machine away, a turn is not called stopped or never started on what was last known", () => {
+test("with its machine away, a thread is not called stopped or never started on what was last known", () => {
   const away = { ...IN, reached: false };
+  const linked = { ...sent(), run: undefined };
   for (const status of ['fresh', 'finished', 'terminated', 'disconnected']) {
     assert.equal(heldUp(sent(3_600_000), thread(status, 86_400_000), NOW, away), null, status);
+    assert.equal(heldUp(linked, thread(status, 86_400_000), NOW, away), null, status);
+    assert.ok(heldUp(linked, thread(status, 86_400_000), NOW, IN), status);
     assert.ok(heldUp(sent(3_600_000), thread(status, 86_400_000), NOW, IN), status);
   }
 });
