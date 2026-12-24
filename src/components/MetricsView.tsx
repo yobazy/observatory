@@ -7,10 +7,11 @@ import { useEffect, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { setState, useAppState } from "../nebula/store";
 import { metricsHub, metricsOn, metricsSummary } from "../nebula/metricsDesktop";
-import { durationText, type MetricsSummary } from "../nebula/metricsSchema";
+import { durationText, type MetricsSummary, type MetricsTasks } from "../nebula/metricsSchema";
 import { nameOf } from "../nebula/metricsWords";
+import { modelName } from "../nebula/composerStrip";
 import { changes, type Changes } from "../nebula/metricsChange";
-import { errorPlace, lastDay, screenLines } from "../nebula/metricsRows";
+import { errorPlace, lastDay, screenLines, taskLines } from "../nebula/metricsRows";
 import { Empty } from "./Marks";
 import { RefreshButton } from "./RefreshButton";
 import { useKept } from "./useKept";
@@ -155,7 +156,7 @@ export function MetricsView() {
               Couldn&apos;t reach {hub?.name ?? "pc"} ({summary.hubError}): showing this machine&apos;s own. Refresh tries it again.
             </p>
           )}
-          {summary.events === 0 ? <Empty icon="gauge" line={`Nothing noted in these ${days} days yet. Tasks and answers get counted as you work.`} action={days === 7 ? { label: "Show 30 days", run: () => setDays(30) } : undefined} /> : <Body s={summary} change={change} />}
+          {summary.events === 0 && !tasksEnded(summary.tasks) ? <Empty icon="gauge" line={`Nothing noted in these ${days} days yet. Tasks and answers get counted as you work.`} action={days === 7 ? { label: "Show 30 days", run: () => setDays(30) } : undefined} /> : <Body s={summary} change={change} />}
         </div>
       )}
     </section>
@@ -205,6 +206,7 @@ function Body({ s, change }: { s: MetricsSummary; change: Changes | null }) {
       {/* Two columns, each closing up, so no card stretches to match the one beside it. */}
       <div className="usage-grid metrics-grid">
         <div>
+          {s.tasks && <TasksCard t={s.tasks} />}
           <Card id="m-workflows" title="What you do most">
             <Ranked rows={s.workflows.slice(0, 10).map((w) => ({ key: `${w.app}:${w.name}`, label: nameOf(w.name), tag: w.app, value: w.count, note: w.failed ? `${w.failed} failed` : "" }))} />
           </Card>
@@ -268,6 +270,37 @@ function Body({ s, change }: { s: MetricsSummary; change: Changes | null }) {
           .join(" · ")}
       </p>
     </>
+  );
+}
+
+const tasksEnded = (t: MetricsTasks | undefined) => (t ? t.merged + t.closed + t.noPr : 0);
+
+/** What became of the tasks (S179). */
+function TasksCard({ t }: { t: MetricsTasks }) {
+  const more = [t.closed && `${t.closed} closed without merging`, t.noPr && `${t.noPr} ended with no pull request`].filter(Boolean);
+  return (
+    <Card id="m-tasks" title="How tasks went" note={`${t.merged} merged`}>
+      {t.merged > 0 && (
+        <>
+          <dl className="metrics-facts">
+            {taskLines(t).map((l) => (
+              <div key={l.what}>
+                <dt>{l.what}</dt>
+                <dd>
+                  <b>{l.value}</b> <span>{l.of}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <Table
+            nums={3}
+            head={["Agent", "Merged", "Start to merge", "Failed a review"]}
+            rows={t.agents.map((a) => [<Noted key="a" text={nameOf(a.agent)} note={a.model && modelName(a.model)} />, a.merged, durationText(a.leadMs), a.reviewed ? `${a.failedReview} of ${a.reviewed}` : "–"])}
+          />
+        </>
+      )}
+      {(more.length > 0 || !t.merged) && <p className="usage-note">{more.join(" · ") || "None ended in these days. Each is counted when its pull request merges or closes."}</p>}
+    </Card>
   );
 }
 

@@ -223,6 +223,10 @@ async fn serve(opts: Options) -> Result<(), String> {
     tokio::spawn(crate::autoclean::watch::run(
         crate::health::lease::Role::Serve,
     ));
+    // What becomes of each task here, for Metrics (S179, outcomes/).
+    tokio::spawn(crate::outcomes::watch::run(
+        crate::health::lease::Role::Serve,
+    ));
     // Its project leads' instructions carried out, with the laptop closed too
     // (S165, lead_hand/).
     tokio::spawn(crate::lead_hand::run());

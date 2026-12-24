@@ -499,6 +499,13 @@ observatory metrics            # the last 7 days, as markdown
 observatory metrics --days 30
 ```
 
+It also notes what became of each task on its machine (S179, `src-tauri/src/outcomes/`), one row a task in
+`metrics/tasks.jsonl`, kept 90 days. It watches nebula's threads and asks GitHub for each project's pull
+requests every ten minutes with `gh`; one process per nebula daemon does it (the `outcomes` lease), and what
+is under way is in `outcomes-<daemon>.json` beside the prefs. A Mac sends its rows here with
+`POST /metrics/tasks {tasks}`, under the same rules as `POST /metrics`. A row sent again replaces the one with
+its id, as when a merge is undone later.
+
 ## Session health (S85)
 
 `observatory serve` also looks after its machine's threads, with no page open (`src-tauri/src/health/`):

@@ -66,6 +66,14 @@ pub fn summary(
     serde_json::to_value(s).map_err(|e| e.to_string())
 }
 
+/// Keep the `{tasks}` another machine sent (outcomes/).
+fn tasks(dir: &Path, body: &Value) -> Result<Value, String> {
+    let rows = body.get("tasks").and_then(Value::as_array);
+    let rows = rows.ok_or("Tasks are {tasks}.")?;
+    let kept = crate::metrics::tasks::keep(dir, rows, crate::metrics::now_ms())?;
+    Ok(serde_json::json!({ "kept": kept, "dropped": rows.len() - kept }))
+}
+
 fn query(req: &Request, key: &str) -> Option<String> {
     req.uri().query()?.split('&').find_map(|pair| {
         let (k, v) = pair.split_once('=')?;
@@ -76,7 +84,7 @@ fn query(req: &Request, key: &str) -> Option<String> {
 pub async fn route(req: Request, dir: &Path) -> Response {
     let path = req.uri().path().to_string();
     match (req.method().clone(), path.as_str()) {
-        (Method::POST, "/metrics") => {
+        (Method::POST, "/metrics" | "/metrics/tasks") => {
             let bytes = match axum::body::to_bytes(req.into_body(), MAX_BODY).await {
                 Ok(b) => b,
                 Err(_) => return refuse(StatusCode::PAYLOAD_TOO_LARGE, "Too big a batch."),
@@ -84,7 +92,11 @@ pub async fn route(req: Request, dir: &Path) -> Response {
             let Ok(body) = serde_json::from_slice::<Value>(&bytes) else {
                 return refuse(StatusCode::BAD_REQUEST, "A batch is JSON.");
             };
-            match append(dir, &body) {
+            let done = match path.as_str() {
+                "/metrics" => append(dir, &body),
+                _ => tasks(dir, &body),
+            };
+            match done {
                 Ok(done) => json(StatusCode::OK, done),
                 Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
             }
@@ -98,9 +110,9 @@ pub async fn route(req: Request, dir: &Path) -> Response {
                 Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
             }
         }
-        (_, "/metrics" | "/metrics/summary") => refuse(
+        (_, "/metrics" | "/metrics/tasks" | "/metrics/summary") => refuse(
             StatusCode::METHOD_NOT_ALLOWED,
-            "POST /metrics, GET /metrics/summary",
+            "POST /metrics, POST /metrics/tasks, GET /metrics/summary",
         ),
         _ => Response::builder()
             .status(StatusCode::NOT_FOUND)

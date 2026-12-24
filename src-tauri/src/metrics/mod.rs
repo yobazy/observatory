@@ -18,6 +18,9 @@ mod rows;
 #[cfg(test)]
 mod store_tests;
 pub mod summary;
+pub mod tasks;
+#[cfg(test)]
+mod tasks_tests;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
@@ -299,7 +302,20 @@ pub fn local_summary(
     let days = days.clamp(1, KEEP_DAYS);
     let since = now - days * DAY_MS;
     let events = read(dir, since, now);
-    summary::summarize(&events, days, since, now, app, machine)
+    let mut s = summary::summarize(&events, days, since, now, app, machine);
+    // A task is no app's: with one picked, they aren't what's asked about.
+    s.tasks = app.is_none().then(|| {
+        let mut rows = tasks::read(dir, since, now);
+        rows.retain(|t| machine.is_none_or(|m| t.m == m));
+        tasks::summarize(&rows)
+    });
+    s
+}
+
+/// Send tasks' rows to the machine that counts them (outcomes/watch.rs).
+pub fn send_tasks(hub: &str, body: &str) -> Result<(), String> {
+    let hub = forward::hub_url(hub)?;
+    forward::curl(&format!("{hub}/metrics/tasks"), Some(body)).map(|_| ())
 }
 
 /// The machine a desktop or web event is noted on: `--name` for a server,

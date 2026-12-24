@@ -92,7 +92,7 @@ pub fn body(lines: &[String]) -> String {
 }
 
 /// curl with `body` on its stdin; its stdout when it answered 2xx.
-fn curl(url: &str, body: Option<&str>) -> Result<String, String> {
+pub fn curl(url: &str, body: Option<&str>) -> Result<String, String> {
     let mut cmd = Command::new("/usr/bin/curl");
     cmd.args(["-q", "--silent", "--show-error", "--fail"])
         .args(["--max-time", TIMEOUT_SECS, "--max-redirs", "0"])

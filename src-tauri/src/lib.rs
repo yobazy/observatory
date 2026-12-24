@@ -46,6 +46,7 @@ mod nebula_setup;
 mod notes;
 mod open_in_app;
 mod opencode_log;
+mod outcomes;
 mod pastes;
 mod permission_claude;
 mod permission_hooks;
@@ -264,6 +265,9 @@ pub fn run() {
             // Merged worktrees clean themselves up (autoclean/), unless a
             // serve does it here.
             tauri::async_runtime::spawn(autoclean::watch::run(health::lease::Role::App));
+            // What becomes of each task here, for Metrics (outcomes/), unless
+            // a serve notes it.
+            tauri::async_runtime::spawn(outcomes::watch::run(health::lease::Role::App));
             Ok(())
         })
         .manage(window_place::Keeper::default())
