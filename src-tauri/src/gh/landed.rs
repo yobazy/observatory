@@ -145,18 +145,22 @@ fn past_merges(
     let mut prs: Vec<Pr> = Vec::new();
     for side in &sides {
         let s = past_merges(look(side)?, deep - 1, merge, look)?;
-        let Ok(merged) = landed_in(&s, side) else {
+        let merged = landed_in(&s, side);
+        f.elsewhere = f.elsewhere.or(s.elsewhere);
+        let Ok(merged) = merged else {
             (f.known, f.in_main, f.prs) = (s.known, false, s.prs);
-            f.elsewhere = f.elsewhere.or(s.elsewhere);
             return Ok(f);
         };
         for p in s.prs {
-            if merged.contains(&p.number) && prs.iter().all(|q| q.number != p.number) {
+            // An open one keeps it from the rules that go by age.
+            let counts = merged.contains(&p.number) || p.state == "OPEN";
+            if counts && prs.iter().all(|q| q.number != p.number) {
                 prs.push(p);
             }
         }
     }
-    (f.known, f.in_main, f.prs) = (true, prs.is_empty(), prs);
+    let in_main = prs.iter().all(|p| p.state != "MERGED");
+    (f.known, f.in_main, f.prs) = (true, in_main, prs);
     Ok(f)
 }
 
@@ -449,6 +453,10 @@ mod tests {
             "main1" => vec![],
             "head12" => vec![pr(12, "MERGED", c, "acme/shop")],
             "head13" => vec![pr(13, "OPEN", c, "acme/shop")],
+            "head14" => vec![
+                pr(14, "MERGED", c, "acme/shop"),
+                pr(15, "OPEN", "c9", "acme/shop"),
+            ],
             "off" => return Err("no network".into()),
             _ => return facts(&answer(json!(null), vec![]), c, |_| Ok(false)),
         };
@@ -487,5 +495,24 @@ mod tests {
             "its last commit (m1) is in #13, which is still open"
         );
         assert_eq!(one("head12", "off"), Err("no network".into()));
+    }
+
+    #[test]
+    fn a_merge_never_pushed_keeps_the_open_pr_of_what_it_merged() {
+        let ask = |side: &str| {
+            let merge = |c: &str| {
+                Ok(match c {
+                    "m1" => Merge::Plain([side.into(), "main1".into()]),
+                    _ => Merge::No,
+                })
+            };
+            let f = past_merges(github("m1").unwrap(), 8, &merge, &github).unwrap();
+            fate_in(&f, "m1").unwrap()
+        };
+        let both = ask("head14");
+        assert_eq!(both.landed, Ok(vec![14]));
+        assert_eq!(both.open.unwrap(), "its branch has #15 open");
+        assert_eq!(ask("head12").open, None);
+        assert_eq!(ask("main1").landed, Ok(vec![]));
     }
 }

@@ -450,8 +450,12 @@ pub async fn tick<M: Machine>(
         let why = if removed.is_some() {
             // Its turn comes at the next look; what's known of it stands.
             matches.extend(s.matches.iter().find(|x| x.worktree == tree.id).cloned());
-            unsure.extend(s.unsure.iter().find(|w| **w == tree.id).cloned());
-            match s.kept.iter().find(|k| k.worktree == tree.id) {
+            let known = s.kept.iter().find(|k| k.worktree == tree.id);
+            // One no look has judged yet isn't on the list either.
+            if s.looked == 0 || known.is_none() || s.unsure.contains(&tree.id) {
+                unsure.push(tree.id.clone());
+            }
+            match known {
                 Some(k) => k.why.clone(),
                 None => continue,
             }

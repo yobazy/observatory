@@ -241,7 +241,7 @@ export function AutoClean() {
         <span className="setting-hint">
           Once its threads have been quiet for half an hour, a finished worktree goes and its threads are archived.{" "}
           <More>
-            A worktree always stays with anything uncommitted, commits that aren&apos;t pushed, an open pull request, a file git ignores that the main checkout doesn&apos;t have (build output aside), a
+            A worktree always stays with anything uncommitted, commits that aren&apos;t pushed, work in an open pull request, a file git ignores that the main checkout doesn&apos;t have (build output aside), a
             pinned or flagged thread, a message you haven&apos;t sent, or a question you haven&apos;t answered. An inactive one that didn&apos;t merge leaves its branch behind. Never the
             main checkout. The conversations stay on disk.
           </More>

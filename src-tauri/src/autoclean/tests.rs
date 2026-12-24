@@ -220,7 +220,7 @@ impl Machine for Fake {
     async fn remove(&self, t: &Tree) -> Result<(), String> {
         self.act("remove", &t.path)?;
         self.remove.clone()?;
-        self.trees.lock().unwrap().clear();
+        self.trees.lock().unwrap().retain(|x| x.id != t.id);
         Ok(())
     }
     async fn drop_branch(&self, t: &Tree, head: &str) -> Result<(), String> {

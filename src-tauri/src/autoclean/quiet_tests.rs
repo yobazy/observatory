@@ -257,3 +257,31 @@ async fn a_list_from_long_ago_isnt_gone_by() {
     // Turning things off is always fine.
     assert!(ask(OFF).is_ok());
 }
+
+#[tokio::test]
+async fn one_the_first_look_didnt_get_to_waits_until_youve_seen_it() {
+    let p = Place::new("q-first");
+    go_by(&p, UNCHANGED);
+    store::change(&p.file(), |s| s.looked = 0).unwrap();
+    // The first goes, which ends that look before the second is judged.
+    let mut m = unchanged(40);
+    let mut second = m.trees.get_mut().unwrap()[0].clone();
+    (second.id, second.path) = ("w2".into(), "/code/shop-worktrees/later".into());
+    second.threads[0].id = "a3".into();
+    second.threads[1].id = "a4".into();
+    m.trees.get_mut().unwrap().push(second);
+    p.look(&m).await;
+    assert_eq!(m.trees.lock().unwrap().len(), 1);
+    assert_eq!(store::read(&p.file()).unwrap().unsure, ["w2"]);
+    // So a change applied now, with it on no list, doesn't take it.
+    let rules = Rules {
+        unchanged: true,
+        ..IDLE
+    };
+    store::change(&p.file(), |s| s.go_by(rules, &[], NOW))
+        .unwrap()
+        .unwrap();
+    let why = p.look(&m).await.unwrap();
+    assert_eq!(why, "it wasn't on the list when you turned the rule on");
+    assert_eq!(m.trees.lock().unwrap().len(), 1);
+}
