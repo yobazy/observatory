@@ -88,7 +88,7 @@ export function LeadChat({
   const insets = useSafeAreaInsets();
   const headerOffset = useHeaderOffset();
   // The reply bar drops the home indicator's room while it sits on the keyboard.
-  const keyboard = useKeyboardUp();
+  const keyboard = useKeyboardUp(true);
   const t = useTranscript(hostId, agent);
   const entries = t?.entries;
   const here = useAnsweredHere(hostId);
