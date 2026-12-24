@@ -1,7 +1,7 @@
 // What you asked the assistant while its machine couldn't be reached: kept
 // here, over a restart too, and sent once when it's back (heldAsksSend.ts).
-// Never an answer ("1 A", "yes"): by then it could be to something else
-// (cornerPet.ts keeps those out). Pure but for where it's kept.
+// Each says it was written before, so it's never taken for an answer to what
+// was asked since; a plain answer isn't kept at all (cornerPet.ts). Pure.
 
 export interface Held {
   id: string;
@@ -18,8 +18,6 @@ export interface Held {
 const FRESH_MS = 12 * 60 * 60_000;
 /** A send this old that never came back was cut off. */
 const GOING_MS = 60_000;
-/** Written this long before it goes, it says when. */
-const DATED_MS = 10 * 60_000;
 /** This many wait at most: more would arrive as a flood. */
 export const MOST_HELD = 5;
 
@@ -28,7 +26,8 @@ export type HeldState = "waits" | "going" | "unsure" | "failed" | "old";
 /** `by` is this window. A send another window or an earlier run began and
  *  didn't finish may have gone, so it's never repeated by itself. */
 export function heldState(h: Held, by: string, now: number): HeldState {
-  if (h.going) return h.going.by === by || now - h.going.at < GOING_MS ? "going" : "unsure";
+  // One begun in the future was begun before the clock was set back.
+  if (h.going) return h.going.by === by || (now >= h.going.at && now - h.going.at < GOING_MS) ? "going" : "unsure";
   if (h.failed) return "failed";
   return now - h.at > FRESH_MS ? "old" : "waits";
 }
@@ -44,9 +43,16 @@ export function nextHeld(list: readonly Held[], by: string, now: number): Held |
   return null;
 }
 
-/** What the assistant is told: "tonight" needs the day it was said. */
-export const heldText = (h: Held, now: number): string =>
-  now - h.at < DATED_MS ? h.text : `Written ${new Date(h.at).toLocaleString([], { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}, while you couldn't be reached:\n\n${h.text}`;
+/** How long until a send begun elsewhere counts as cut off; null for none. */
+export function cutOffIn(list: readonly Held[], by: string, now: number): number | null {
+  const left = list.flatMap((h) => (h.going && heldState(h, by, now) === "going" && h.going.by !== by ? [h.going.at + GOING_MS - now] : []));
+  return left.length ? Math.max(0, Math.min(...left)) : null;
+}
+
+/** What the assistant is told: "tonight" needs the day it was said, and "B"
+ *  is no answer to what it asked since. */
+export const heldText = (h: Held): string =>
+  `Written ${new Date(h.at).toLocaleString([], { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}, while you couldn't be reached, so it isn't an answer to anything you've asked since:\n\n${h.text}`;
 
 export function readHeld(raw: string | null): Held[] {
   try {
