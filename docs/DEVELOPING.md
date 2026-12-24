@@ -210,6 +210,7 @@ keep a full `target` per worktree, which is where the disk goes.
   laptop and book are this app's own, in `src/components/petFrames.ts`.
 - `src-tauri/icons/app-icon.svg`: the icon's source. Regenerate the set with
   `npx tauri icon src-tauri/icons/app-icon.svg`.
+  The phone app's are drawn from it, to all four edges, by `python3 mobile/scripts/icons.py`.
 - `scripts/dmg-background.py`: draws the DMG window's background; the layout is under
   `bundle.macOS.dmg` in `src-tauri/tauri.conf.json`.
 
