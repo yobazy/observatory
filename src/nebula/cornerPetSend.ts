@@ -113,6 +113,12 @@ export async function petSend<C>(route: PetRoute, said: string, launch: SaidLaun
         const how = await sayToLead(lead, route.text);
         return { ok: true, note: how === "queued" ? waitsFor("The top lead", lead) : "Sent to the top lead." };
       }
+      case "projectLead": {
+        const lead = getState().agents[route.agentId];
+        if (!lead || lead.archived) return { ok: false, note: `${route.name}'s lead isn't running.` };
+        const how = await sayToLead(lead, route.text);
+        return { ok: true, agentId: lead.id, note: how === "queued" ? waitsFor(`${route.name}'s lead`, lead) : `Sent to ${route.name}'s lead. It answers in its chat.` };
+      }
       case "project":
         return { ok: true, ...(await startIn(route.id, route.text, { launch })) };
       case "idea": {

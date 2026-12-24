@@ -13,6 +13,7 @@
 // S144: text that reads as a command (S142's parser, against the world the
 // main window sends) shows a Do line instead of where it goes, and Enter has
 // the main window run it; ⌥Enter sends it as a message all the same.
+import { leadNamed, noLead, type NamedLead } from "./leadNamed.ts";
 import { isQuestion, opensIn } from "./cornerPet.ts";
 import { helperSaid, NO_THANKS } from "./paletteAsk.ts";
 import { actionLine, armedLine, confirmStep, parseIntent, type Action, type Intent, type World } from "./intent.ts";
@@ -164,6 +165,8 @@ export interface QuickTargets {
   connecting?: boolean;
   /** The top lead runs too, and can be asked by name (the pet). */
   lead?: boolean;
+  /** The projects' leads that run, each asked by its project's name. */
+  leads?: NamedLead[];
   /** The assistant is on but hasn't come up yet: what it takes. */
   starting?: string;
   /** Where a message to the assistant starts a task when none runs: the last project used. */
@@ -250,6 +253,8 @@ export type Route =
   | { to: "assistant"; line: string }
   /** The top lead, asked for by name. */
   | { to: "lead"; line: string }
+  /** A project's lead, by its project's name. */
+  | { to: "projectLead"; name: string; agentId: string; line: string }
   /** Their chat, or the assistant's settings. */
   | { to: "open"; what: "assistant" | "lead" | "settings"; line: string }
   /** `text`: what to do there, when the words named it first. */
@@ -265,6 +270,11 @@ export function routeOf(target: Target, t: QuickTargets, text = ""): Route {
   if (target.kind === "project") {
     const p = t.projects.find((x) => x.id === target.id);
     return p ? { to: "project", id: p.id, line: `Starts a task in ${p.name}.`, fellBack: false } : { to: "nowhere", line: "That project is gone. Pick another." };
+  }
+  const minder = t.leads && leadNamed(text, t.projects);
+  if (minder) {
+    const l = t.leads!.find((x) => x.id === minder.id);
+    return l ? { to: "projectLead", name: l.name, agentId: l.agentId, line: `Sends to ${l.name}'s lead.` } : { to: "nowhere", line: noLead(minder.name) };
   }
   // As the pet has it: "in storefront, fix the badge" is a task there.
   const there = opensIn(text, t.projects);

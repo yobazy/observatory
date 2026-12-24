@@ -30,7 +30,7 @@ import { isPreview, readSettings } from "./client";
 import { takenBranches } from "./fanout";
 import { sidebarList } from "./hiddenProjects";
 import { withAskLine } from "./leadAsk";
-import { openLeadChat, readLog } from "./leadCalls";
+import { namedLeads, openLeadChat, readLog } from "./leadCalls";
 import { sayToLead } from "./leadDeskActions";
 import { askLineNow } from "./leadRunner";
 import { machineList } from "./machines";
@@ -100,6 +100,7 @@ export function quickTargets(): QuickTargets {
     away: where.state === "away" ? where.machine : null,
     connecting: where.state === "away" && isConnecting(s.hubs[where.machine]),
     lead: !!topLeadAgent(),
+    leads: namedLeads(s),
     starting: where.state !== "none" ? undefined : s.prefs.assistantOn ? STARTS_HERE : s.prefs.assistantHome ? "Try again in a moment" : undefined,
     fallback: fallbackProject({ selected: s.selectedProject, lastQuick, projects }),
     world: intentWorld(s),
@@ -262,6 +263,16 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
         showMain();
       }
       return { id: send.id, ok: true, note: how === "queued" ? waitsFor("The top lead", lead) : "Sent to the top lead." };
+    }
+    if (route.to === "projectLead") {
+      const lead = getState().agents[route.agentId];
+      if (!lead || lead.archived) throw new Error(`${route.name}'s lead isn't running.`);
+      const how = await sayToLead(lead, send.text);
+      if (send.open) {
+        openLeadChat(lead.id);
+        showMain();
+      }
+      return { id: send.id, ok: true, note: how === "queued" ? waitsFor(`${route.name}'s lead`, lead) : `Sent to ${route.name}'s lead.` };
     }
     if (route.to === "assistant") {
       const to = assistantAgent();

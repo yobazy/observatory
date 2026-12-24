@@ -6,6 +6,7 @@ import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { isAssistant } from "@shared/nebula/assistant";
 import { lastPromptedAt } from "@shared/nebula/threadOrder";
 import type { HomeProject } from "@shared/nebula/homeRoute";
+import type { NamedLead } from "@shared/nebula/leadNamed";
 import type { QuickTargets } from "@shared/nebula/quickEntry";
 import type { Machine, ProjectGroup } from "./projectGroups";
 import type { World } from "./reducer";
@@ -38,13 +39,26 @@ export function homeProjects(groups: readonly ProjectGroup[], machines: readonly
   return out;
 }
 
+/** Each project's running lead, asked by the project's name: on its first
+ *  machine that's reached and has one. */
+export function homeLeads(groups: readonly ProjectGroup[], leads: Record<string, readonly { agentId: string; projectId: string | null }[]>): NamedLead[] {
+  return groups.flatMap((g) => {
+    for (const l of g.locations) {
+      const lead = l.online ? leads[l.hostId]?.find((x) => x.projectId === l.projectId) : undefined;
+      if (lead) return [{ id: g.key, name: g.name, agentId: `${l.hostId}/${lead.agentId}` }];
+    }
+    return [];
+  });
+}
+
 /** Who and what the box can send to. `away`: the assistant's machine isn't reached. */
-export const homeTargets = (projects: readonly HomeProject[], o: { assistant: boolean; away: string | null; connecting: boolean }): QuickTargets => ({
+export const homeTargets = (projects: readonly HomeProject[], o: { leads?: NamedLead[]; assistant: boolean; away: string | null; connecting: boolean }): QuickTargets => ({
   projects: projects.map((p) => ({ id: p.id, name: p.name, key: null })),
   assistant: o.assistant && !o.away ? "the assistant" : null,
   away: o.away,
   connecting: o.connecting,
   fallback: null,
+  leads: o.leads,
 });
 
 /** A pasted list, as the assistant is asked to take it: the phone has no Dispatch. */

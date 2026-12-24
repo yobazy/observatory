@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { routeOf } from '../src/nebula/quickEntry.ts';
 import { guessProject, homeRoute, listed } from '../src/nebula/homeRoute.ts';
 
 const NOW = 1_800_000_000_000;
@@ -120,4 +121,20 @@ test('everyday words are not a reason to pick a project', () => {
   const at = Date.now();
   const ps = [{ id: 'busy', name: 'busy', about: '', threads: ["wait, I don't see it, can you look at this one here"], at }, { id: 'quiet', name: 'quiet', about: '', threads: ['Invoice template'], at }];
   assert.equal(guessProject("wait, I don't see it here, look at that one", ps).sure, false);
+});
+
+test("asking a project's lead goes to that lead, or says there is none, and never starts a task", () => {
+  const ps = ['storefront', 'link-app', 'docs'].map((id) => ({ id, name: id, about: '', threads: [], at: 0 }));
+  const t = { projects: ps.map((p) => ({ id: p.id, name: p.name, key: null })), assistant: 'the assistant', lead: true, fallback: null, leads: [{ id: 'storefront', name: 'storefront', agentId: 'L1' }, { id: 'link-app', name: 'link-app', agentId: 'L2' }] };
+  const go = (s) => homeRoute(s, t, ps);
+  for (const s of ['Ask the storefront lead for a status', 'tell the storefront lead to wait', "ask storefront's lead what's left", 'can you ask the storefront project lead about the badge', 'check with the storefront lead'])
+    assert.deepEqual(go(s), { to: 'projectLead', name: 'storefront', agentId: 'L1', text: s }, s);
+  assert.equal(go('message the link app lead: ship it').agentId, 'L2');
+  assert.deepEqual([go('ask the docs lead for a status').to, go('ask the docs lead for a status').quiet], ['nobody', true]);
+  assert.equal(go('ask the top lead for a status').to, 'lead');
+  for (const s of ['tell the storefront lead designer page to load faster', 'ask for a lead email on the storefront signup', 'the storefront lead form is broken']) assert.notEqual(go(s).to, 'projectLead', s);
+  // One picked by hand wins, and the other boxes agree.
+  assert.equal(homeRoute('ask the storefront lead for a status', t, ps, { to: 'project', id: 'docs' }).id, 'docs');
+  assert.equal(routeOf({ kind: 'assistant' }, t, 'ask the storefront lead for a status').agentId, 'L1');
+  assert.equal(routeOf({ kind: 'assistant' }, t, 'ask the docs lead for a status').to, 'nowhere');
 });
