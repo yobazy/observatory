@@ -2,7 +2,7 @@
 // under the status bar.
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { C } from "@/theme";
+import { C, T } from "@/theme";
 
 export function TabHeader({ title, right, children }: { title: string; right?: ReactNode; children?: ReactNode }) {
   return (
@@ -21,5 +21,5 @@ export function TabHeader({ title, right, children }: { title: string; right?: R
 const styles = StyleSheet.create({
   wrap: { paddingTop: 8, paddingBottom: 4, gap: 8 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  title: { color: C.text, fontSize: 32, fontWeight: "700", letterSpacing: 0.2, paddingHorizontal: 4 },
+  title: { color: C.text, fontSize: T.large, fontWeight: "700", letterSpacing: 0.2, paddingHorizontal: 4 },
 });

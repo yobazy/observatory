@@ -19,9 +19,9 @@ import { haptic } from "@/lib/haptics";
 import { useKeyboardHeight } from "@/lib/keyboard";
 import { Sheet } from "./Sheet";
 import { ProjectMark } from "./ProjectMark";
-import { StatusDot } from "./StatusDot";
+import { ThreadMark } from "./ThreadMark";
 import { Glyph } from "./icons";
-import { C, LH, R, T, TAP } from "@/theme";
+import { C, LH, R, SECTION, T, TAP } from "@/theme";
 
 /** The button by a tab's title, and its sheet. */
 export function GoToButton({ from }: { from: "home" | "chat" | "tasks" }) {
@@ -138,8 +138,8 @@ function GoToRowView({ row, many, first, onPress }: { row: GoToRow; many: boolea
       <View style={styles.icon}>
         {row.group ? (
           <ProjectMark name={row.group.name} places={row.group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={24} />
-        ) : row.status ? (
-          <StatusDot status={row.status} size={9} />
+        ) : row.agent ? (
+          <ThreadMark hostId={row.hostId} agent={row.agent} />
         ) : null}
       </View>
       <View style={styles.words}>
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   input: { flex: 1, color: C.text, fontSize: T.body, paddingVertical: 10 },
-  head: { color: C.muted, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 8, paddingTop: 14, paddingBottom: 6 },
+  head: { ...SECTION, paddingHorizontal: 8, paddingTop: 14, paddingBottom: 6 },
   group: { backgroundColor: C.raised, borderRadius: R.card, overflow: "hidden" },
   row: { minHeight: 54, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 8 },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },

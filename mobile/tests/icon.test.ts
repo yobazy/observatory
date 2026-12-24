@@ -12,7 +12,7 @@ vi.mock("@react-native-async-storage/async-storage", () => {
   const disk = new Map<string, string>();
   return { default: { getItem: async (k: string) => disk.get(k) ?? null, setItem: async (k: string, v: string) => void disk.set(k, v), removeItem: async (k: string) => void disk.delete(k) } };
 });
-vi.mock("react", () => ({ useSyncExternalStore: (sub: (f: () => void) => void, get: () => unknown) => (sub(() => {}), get()), useMemo: (f: () => unknown) => f() }));
+vi.mock("react", () => ({ createContext: () => null, useContext: () => null, useCallback: (f: unknown) => f, useRef: (v: unknown) => ({ current: v }), useSyncExternalStore: (sub: (f: () => void) => void, get: () => unknown) => (sub(() => {}), get()), useMemo: (f: () => unknown) => f() }));
 
 import { onWaitingNow, putAway, useDecisions, useWaitingNow, waitingNow } from "@/nebula/decisions";
 import { getApp } from "@/nebula/store";

@@ -204,6 +204,16 @@ worktree stays and says its PID. Elsewhere (`/data2/build`, `.claude/worktrees`)
 the worktree. Only Linux tells who is
 connected, so on a Mac this stops nothing (`scripts/sandbox.sh stop` in that worktree does).
 
+A worktree made elsewhere also stays while a thread may come back to it (`autoclean/named.rs`). A
+thread is tied to a folder by its path in the thread's log, however it's written or put together in a
+shell. The folder's bare name isn't enough, since `usage` is a word in nearly every log, unless a
+program made the name up (`agent-a5dab5da4fc370713`). A log that can't be found or read counts only
+while its thread is at work, waiting on you, or changed in the last 30 minutes.
+
+A commit that was never pushed keeps a worktree, but for a merge that adds nothing
+(`test_merge.rs`): when `git show --remerge-diff` has nothing to show, both sides of it have to have
+landed instead.
+
 ## Layout
 
 - `src-tauri/src/daemon.rs`: the socket connection. It forwards daemon events to the webview,

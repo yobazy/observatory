@@ -61,7 +61,7 @@ export function threadActions(
   const c = conn(hostId);
   const live = !agent.archived;
   const view: SheetAction[] = [];
-  if (live && opts.onQuick) view.push({ label: "Quick commands", detail: "›", onPress: opts.onQuick });
+  if (live && opts.onQuick) view.push({ label: "Quick commands", more: true, onPress: opts.onQuick });
   if (opts.here !== "thread") view.push({ label: "Conversation", onPress: () => router.push(threadHref(hostId, agent.id)) });
   if (opts.here !== "terminal") view.push({ label: "Terminal", onPress: () => router.push(terminalHref(hostId, agent.id)) });
   view.push({ label: "Changes", onPress: () => router.push(changesHref(hostId, agent.id)) });
@@ -86,7 +86,7 @@ export function threadActions(
       ]
     : [{ label: "Unarchive", onPress: () => void unarchiveThread(hostId, agent) }];
   // S95: rename it, its care, don't compact, don't auto-continue.
-  manage.unshift({ label: "Settings", detail: "›", onPress: () => setTimeout(() => openThreadSettings(hostId, agent.id), 350) });
+  manage.unshift({ label: "Settings", more: true, onPress: () => setTimeout(() => openThreadSettings(hostId, agent.id), 350) });
   // Each of its threads at work, stopped by name: never the idle one for the other.
   const stop: SheetAction[] = (opts.whole ?? [agent])
     .filter((t) => !t.archived && t.status === "running")

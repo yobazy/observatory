@@ -6,7 +6,7 @@
 // a few seconds for Undo, then starts it (homeDesk.ts). A question, or a
 // list, goes to the assistant and opens Chat. Under it, what needs you and
 // the threads that moved last, a few of each.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ComponentProps, type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -18,7 +18,7 @@ import type { AgentKind } from "@shared/nebula/types";
 import type { Task } from "@shared/nebula/taskStates";
 import { useAssistant } from "@/nebula/assistant";
 import { conn } from "@/nebula/client";
-import { lastReplyOf, useReadTick } from "@/nebula/decisions";
+import { useLastReply } from "@/nebula/decisions";
 import { defaultHost, useMachines, useProjectGroups } from "@/nebula/fleet";
 import { homeProjects, homeTargets, listAsk } from "@/nebula/homeGuess";
 import { homeOut, homeShowing, setHomeDraft, undoHome, useHomeDraft, useHomeOut, type HomeHow } from "@/nebula/homeDesk";
@@ -26,30 +26,35 @@ import { leadDeliver } from "@/nebula/leadOutbox";
 import { kindsOffered } from "@/nebula/newTask";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { threadHref } from "@/nebula/routes";
-import { getApp, useApp } from "@/nebula/store";
+import { getApp, useApp, useSockets } from "@/nebula/store";
 import { habitOf, placeFor } from "@/nebula/taskMemory";
 import { useTaskMemory } from "@/nebula/useTaskMemory";
 import { useTasks } from "@/nebula/useTasks";
 import { track } from "@/metrics/track";
+import { Button } from "@/components/Button";
 import { Empty, Unpaired } from "@/components/Empty";
+import { Chevron } from "@/components/icons/Chevron";
 import { GoToButton } from "@/components/GoTo";
 import { Mic, useDictation } from "@/components/Mic";
 import { Press } from "@/components/Motion";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
-import { listStyles } from "@/components/ProjectList";
+import { Reaching } from "@/components/Reaching";
+import { RowCard } from "@/components/RowCard";
 import { ProjectMark } from "@/components/ProjectMark";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { TabHeader } from "@/components/TabHeader";
 import { TaskRow } from "@/components/TaskRow";
 import { withHeard } from "@/lib/dictation";
+import { useMinute } from "@/lib/useMinute";
+import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
-import { C, LH, R, SLOP, T, TAP } from "@/theme";
+import { sameProps } from "@/lib/same";
+import { C, LH, R, SECTION, SLOP, T, TAP } from "@/theme";
 
 const NEEDS = 3;
 const RECENT = 4;
-const AGES_MS = 30_000;
 type Row = "project" | "machine" | "where" | "agent";
 
 /** What's been picked by hand for the words in the box. */
@@ -65,8 +70,9 @@ const marks = (g: ProjectGroup) => g.locations.map((l) => ({ hostId: l.hostId, p
 
 export default function Home() {
   const hosts = useApp((s) => s.hosts);
-  const live = useApp((s) => s.live);
+  const sockets = useSockets();
   const booted = useApp((s) => s.booted);
+  const anyLoaded = useApp((a) => a.hosts.some((h) => a.live[h.id]?.world.loaded));
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   useEffect(() => {
@@ -89,8 +95,8 @@ export default function Home() {
   const answersOn = assistant?.hostId ?? home?.hostId;
   const reached = machines.find((m) => m.hostId === answersOn);
   const targets = useMemo(
-    () => homeTargets(projects, { assistant: !!assistant, away: reached && !reached.online ? reached.name : null, connecting: live[answersOn ?? ""]?.socket === "connecting" }),
-    [projects, assistant, reached?.online, reached?.name, answersOn, live],
+    () => homeTargets(projects, { assistant: !!assistant, away: reached && !reached.online ? reached.name : null, connecting: sockets[answersOn ?? ""] === "connecting" }),
+    [projects, assistant, reached?.online, reached?.name, answersOn, sockets],
   );
   const whole = machines.every((m) => m.world.loaded);
   const route = useMemo(() => homeRoute(text, targets, projects, byHand.where ?? null, [], Date.now(), whole), [text, targets, projects, byHand.where, whole]);
@@ -110,6 +116,7 @@ export default function Home() {
 
   // Emptied, here or by New task starting it: the next words are guessed afresh.
   const had = useRef(false);
+  const page = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     if (had.current && !text) {
       setByHand({});
@@ -176,7 +183,7 @@ export default function Home() {
         <Empty glyph="machine" title="Pair a machine" body="Run `observatory pair` where your agents run." action="Pair" onAction={() => router.push("/pair")} />
       </View>
     );
-  if (hosts.length && hosts.every((h) => live[h.id]?.socket === "revoked"))
+  if (hosts.length && hosts.every((h) => sockets[h.id] === "revoked"))
     return (
       <View style={{ flex: 1, paddingTop: insets.top }}>
         <Unpaired />
@@ -196,6 +203,8 @@ export default function Home() {
       case "list":
         return asks ? `${route.count} things: asks the assistant to start each` : "A list needs the assistant. Pick a project to start it as one task";
       case "empty":
+        // None known yet is not none.
+        if (!machines.every((m) => m.world.loaded)) return machines.some((m) => m.online) ? "Finding your projects…" : "Your projects show once a machine answers";
         return "Add a project to start tasks in";
       case "assistant":
         return "Asks the assistant, in Chat";
@@ -210,8 +219,9 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
-      <OfflineBar />
-      <ScrollView contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <OfflineBar said={!anyLoaded} />
+      <ToTop list={page} />
+      <ScrollView ref={page} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <TabHeader title="Home" right={<GoToButton from="home" />} />
         <View style={styles.box}>
           <TextInput
@@ -233,9 +243,7 @@ export default function Home() {
           <View style={styles.foot}>
             {dictation && dictateOn ? <Mic hostId={dictateOn} size={36} onText={(heard) => type(withHeard(text, heard))} /> : null}
             <View style={{ flex: 1 }} />
-            <Press onPress={send} disabled={!goes} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !goes }} style={[styles.send, !goes && { opacity: 0.4 }]}>
-              <Text style={styles.sendText}>{label}</Text>
-            </Press>
+            <Button small label={label} onPress={send} disabled={!goes} />
           </View>
         </View>
 
@@ -247,7 +255,7 @@ export default function Home() {
             setOpen(editing ? null : "project");
           }}
           hitSlop={SLOP}
-          style={styles.line}
+          style={({ pressed }) => [styles.line, pressed && { opacity: 0.6 }]}
           accessibilityRole="button"
           accessibilityState={{ expanded: editing }}
           accessibilityLabel={`${line}. Change where it goes`}
@@ -256,7 +264,7 @@ export default function Home() {
           <Text style={[styles.lineText, group && place?.online ? { color: C.text } : null]} accessibilityLiveRegion="polite">
             {line}
           </Text>
-          <Text style={styles.chev}>{editing ? "⌃" : "›"}</Text>
+          <Chevron open={editing} />
         </Pressable>
         {route.to === "project" && route.because.length ? <Text style={styles.because}>Picked from {route.because.map((w) => `“${w}”`).join(", ")}</Text> : null}
 
@@ -320,6 +328,7 @@ export default function Home() {
           <Pressable
             onPress={() => router.push({ pathname: "/new", params: { project: place.projectId, host: place.hostId, task: route.to === "project" ? route.text : text, home: "1" } })}
             hitSlop={SLOP}
+            style={({ pressed }) => pressed && { opacity: 0.5 }}
             accessibilityRole="button"
           >
             <Text style={styles.link}>More options: photos, branch, terminal</Text>
@@ -377,8 +386,7 @@ function SentRow({ o }: { o: Out<HomeHow> }) {
         layoutNext();
         run();
       }}
-      hitSlop={SLOP}
-      style={styles.act}
+      style={({ pressed }) => [styles.act, pressed && { opacity: 0.6 }]}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
@@ -406,18 +414,43 @@ function SentRow({ o }: { o: Out<HomeHow> }) {
   );
 }
 
-/** What needs you, and the threads that moved last. */
-function Below({ hosts, groups }: { hosts: number; groups: ProjectGroup[] }) {
+interface HomeRowProps {
+  task: Task;
+  now: number;
+  /** Its project's, for the icon. */
+  name?: string;
+  places?: ReturnType<typeof marks>;
+  machine?: string;
+  waiting: ComponentProps<typeof TaskRow>["parts"]["waiting"];
+  first: boolean;
+  last: boolean;
+}
+
+const HomeRow = memo(function HomeRow({ task, now, name, places, machine, waiting, first, last }: HomeRowProps) {
+  const reply = useLastReply(task.key);
+  return (
+    <RowCard first={first} last={last} inset={46}>
+      <TaskRow
+        task={task}
+        now={now}
+        mark={name && places ? <ProjectMark name={name} places={places} size={22} /> : undefined}
+        machine={machine}
+        parts={{ live: null, waiting, reply }}
+        onPress={() => {
+          haptic.tap();
+          router.push(threadHref(task.hostId, task.agent.id));
+        }}
+      />
+    </RowCard>
+  );
+}, sameProps);
+
+/** What needs you, and the threads that moved last. On its own: a letter
+ *  typed in the box above draws none of it. */
+const Below = memo(function Below({ hosts, groups }: { hosts: number; groups: ProjectGroup[] }) {
   const focused = useIsFocused();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!focused) return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), AGES_MS);
-    return () => clearInterval(t);
-  }, [focused]);
+  const now = useMinute(focused);
   const tasks = useTasks(now);
-  useReadTick();
   const needs = tasks.by.ready.filter((t) => t.why !== "unread").slice(0, NEEDS);
   const recent = [...tasks.all]
     .filter((t) => !needs.includes(t))
@@ -432,42 +465,37 @@ function Below({ hosts, groups }: { hosts: number; groups: ProjectGroup[] }) {
         {rows.map((t, i) => {
           const g = groups.find((x) => x.locations.some((l) => l.hostId === t.hostId && l.projectId === t.project?.id));
           return (
-            <View key={t.key} style={[listStyles.card, { marginHorizontal: 0 }, i === 0 && listStyles.cardTop, i === rows.length - 1 && listStyles.cardBottom]}>
-              {i > 0 && <View style={[listStyles.sep, { marginLeft: 46 }]} />}
-              <TaskRow
-                task={t}
-                now={now}
-                mark={g ? <ProjectMark name={g.name} places={marks(g)} size={22} /> : undefined}
-                machine={(g ? g.locations.length : hosts) > 1 ? t.hostName : undefined}
-                parts={{ live: null, waiting: tasks.decisions.get(t.key)?.w ?? null, reply: lastReplyOf(t.key) }}
-                onPress={() => {
-                  haptic.tap();
-                  router.push(threadHref(t.hostId, t.agent.id));
-                }}
-              />
-            </View>
+            <HomeRow
+              key={t.key}
+              task={t}
+              now={now}
+              name={g?.name}
+              places={g && marks(g)}
+              machine={(g ? g.locations.length : hosts) > 1 ? t.hostName : undefined}
+              waiting={tasks.decisions.get(t.key)?.w ?? null}
+              first={i === 0}
+              last={i === rows.length - 1}
+            />
           );
         })}
       </View>
     ) : null;
+  if (!tasks.loaded) return <Reaching rows={4} label="Connecting" />;
   return (
     <View style={styles.below}>
       {list("Needs you", needs)}
       {list("Recent", recent)}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 16, gap: 12 },
   box: { backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
-  input: { color: C.text, fontSize: 17, lineHeight: 24, padding: 14, paddingBottom: 6, minHeight: 104, maxHeight: 260, textAlignVertical: "top" },
+  input: { color: C.text, fontSize: T.title, lineHeight: 24, padding: 14, paddingBottom: 6, minHeight: 104, maxHeight: 260, textAlignVertical: "top" },
   foot: { flexDirection: "row", alignItems: "center", padding: 8 },
-  send: { backgroundColor: C.accent, borderRadius: R.pill, minHeight: 40, minWidth: 76, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
-  sendText: { color: C.accentInk, fontSize: T.body, fontWeight: "700" },
-  line: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4, minHeight: 32 },
+  line: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4, minHeight: TAP },
   lineText: { flex: 1, color: C.muted, fontSize: T.small, lineHeight: LH.small },
-  chev: { color: C.faint, fontSize: T.chevron, width: 14, textAlign: "center" },
   because: { color: C.faint, fontSize: T.note, paddingHorizontal: 4, marginTop: -8 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: TAP, maxWidth: "100%", paddingHorizontal: 14, borderRadius: R.pill, borderWidth: 1, borderColor: C.line, backgroundColor: C.raised },
@@ -478,6 +506,6 @@ const styles = StyleSheet.create({
   outNote: { color: C.muted, fontSize: T.note, lineHeight: LH.note },
   act: { minHeight: TAP, justifyContent: "center", paddingHorizontal: 10 },
   actText: { color: C.accent, fontSize: T.label, fontWeight: "600" },
-  below: { gap: 16, marginTop: 8 },
-  head: { color: C.muted, fontSize: T.note, fontWeight: "600", paddingHorizontal: 4, paddingBottom: 6 },
+  below: { gap: 20, marginTop: 8, marginHorizontal: -16 },
+  head: { ...SECTION, paddingHorizontal: 20, paddingBottom: 8 },
 });
