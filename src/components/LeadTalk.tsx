@@ -475,6 +475,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                     reply={it.kind === "pet" ? replyOf(it.n) : undefined}
                     onAnswer={it.kind === "pet" && it.n === asking ? (q) => (setAnsweringQ(q), box.current?.focus()) : undefined}
                     entries={entries}
+                    yours={{ box: d.draft, going: mine }}
                   />
                 );
               })}

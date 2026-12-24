@@ -341,6 +341,11 @@ search, ⌘K and the phone.
   so the scrollbar runs to the bottom edge. What came in or kept growing while you were away gets
   a small **New** line above it, until you type a reply. A turn that finishes while you watch
   folds its work behind "Worked for" with a short fade instead of a jump.
+- **Parts to use in a reply.** An agent can set a comparison, a checklist, a chart, captioned
+  pictures or a short form in a reply, as fenced text that still reads in a terminal
+  ([INTELLIGENT-UI.md](INTELLIGENT-UI.md)). **Pick** on a comparison's column answers the decision it's
+  about, open checklist items are yours to tick and send, `←`/`→` read a line chart, and a form's
+  answers go as one message with your picks. One written wrong shows as its text.
 - **Replies written as cards** (a bold headline, status dots, a **Needs you** list, folded
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick
