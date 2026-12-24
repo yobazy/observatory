@@ -139,8 +139,9 @@ async function shoot() {
       const own = join(base, `hand-${h}`);
       mkdirSync(own);
       const mine = await play(preview, { from: h * each, to: Math.min(log.length, (h + 1) * each + 1), dir: own });
-      const odd = mine.seen.findIndex((n, i) => n !== log.seen[i]) - 6 * FPS;
-      if (mine.seen.join() !== log.seen.join()) console.log(`  take ${h} had something else on the page at ${(odd / FPS).toFixed(2)}s`);
+      // Not while it settles, before the first frame.
+      const odd = mine.seen.findIndex((n, i) => i >= 6 * FPS && n !== log.seen[i]) - 6 * FPS;
+      if (odd >= 0) console.log(`  take ${h} had something else on the page at ${(odd / FPS).toFixed(2)}s`);
       delete mine.seen;
       const { seen, ...rest } = log;
       if (JSON.stringify(mine) !== JSON.stringify(rest)) throw new Error(`take ${h} went differently`);
