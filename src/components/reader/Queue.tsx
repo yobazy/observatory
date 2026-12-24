@@ -11,7 +11,7 @@
 // src/renderer/src/components/native-chat/queue/editing/NativeChatQueuedMessageComposer.tsx
 import { forgetKept, useKept } from "../useKept";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { editQueued, editingQueued, isIdle, moveInQueue, unqueue, type Queued } from "../../nebula/queue";
+import { editQueued, editingQueued, isIdle, limitHeld, moveInQueue, unqueue, type Queued } from "../../nebula/queue";
 import { WINDOW_LABEL } from "../../nebula/ownThread";
 import { due } from "../../nebula/queuegate";
 import { when } from "../../nebula/limitCard";
@@ -92,7 +92,7 @@ export function QueueList(p: {
               : held >= 0 && held < i
                 ? "Queued, sent after the limit resets"
                 : atLimit
-                  ? heldLine(limit, (ms) => when(ms, now), now)
+                  ? heldLine(limit, (ms) => when(ms, now), now, limitHeld(agent.id))
                 : q.sending
                   ? "Sending…"
                   : q.editing

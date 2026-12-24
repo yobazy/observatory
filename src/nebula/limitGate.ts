@@ -36,6 +36,10 @@ export function heldWhy(o: Opened, now = Date.now()): string | null {
   }
 }
 
+/** The error a sender shows for that: a menu it can't make out may be
+ *  another than the limit's. */
+export const heldError = (name: string, why: string): string => (/^it needs the user/.test(why) ? `${name} can't take a message: ${why}` : `${name} is stopped at a usage limit: ${why}`);
+
 /** The same, from what the machine last said of the thread by itself. */
 export function limitHolds(l: LimitNow | null | undefined, now = Date.now()): string | null {
   if (!l) return null;
@@ -59,7 +63,9 @@ export function triesNow(l: LimitNow | null | undefined, last: number | undefine
 export const looksLikeMenu = (lines: readonly string[]) => /Stop and wait for\s+limit to\s+reset|Wait here, then\s+continue/.test(lines.join(" ").replace(/\s+/g, " "));
 
 /** What the queue's row says of a message held so. */
-export function heldLine(l: LimitNow | null | undefined, when: (ms: number) => string, now = Date.now()): string {
+export function heldLine(l: LimitNow | null | undefined, when: (ms: number) => string, now = Date.now(), why: string | null = null): string {
+  // What stopped its last try, when that wasn't the plan: a line in its box.
+  if (!l?.odd && why && /^it needs the user: /.test(why)) return `Held: ${why.replace(/^it needs the user: /, "")}. See its terminal`;
   if (l?.odd) return "Held: its usage-limit menu needs you. Answer it in the terminal";
   if (l?.full === false) return "Held at a usage limit. There's room again, so it goes in a moment";
   return l?.until && l.until > now ? `Held until the usage limit resets ${when(l.until)}, or sooner if it does` : "Held until the usage limit resets";

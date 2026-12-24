@@ -67,4 +67,43 @@ describe("a message to a thread at its usage-limit menu", () => {
     expect(only().step).toBe("limit");
     expect(m.typed("pc")).toEqual([]);
   });
+
+  it("gets no Enter on Retry either while the menu is up, and gets it once it's closed", async () => {
+    const m = machines("pc");
+    await m.up("pc", [a1]);
+    m.limitMenu = (a) => (a.look ? { state: "odd", why: "another choice is marked" } : { state: "none" });
+    const it = send("go on");
+    await m.answer("pc");
+    retry(it.id);
+    await settle();
+    await m.answer("pc");
+    expect(m.typed("pc")).toEqual([["agent-1", "go on"]]);
+    expect(only().state).toBe("failed");
+    m.limitMenu = () => ({ state: "none" });
+    retry(it.id);
+    await settle();
+    await m.answer("pc");
+    expect(m.typed("pc")).toEqual([["agent-1", "go on"], ["agent-1", "\r"]]);
+    expect(only().state).toBe("sent");
+  });
+
+  it("isn't called sent when the connection dropped before its Enter: that goes when it's back", async () => {
+    const m = machines("pc");
+    await m.up("pc", [a1]);
+    send("steer this");
+    // The first look and the words are answered; the look before Enter isn't.
+    m.limitMenu = () => (m.hold("open_limit_menu"), { state: "none" });
+    await m.answer("pc");
+    m.drop("pc");
+    await settle();
+    m.release("open_limit_menu");
+    m.limitMenu = () => ({ state: "none" });
+    expect(only().state).toBe("sending");
+    expect(m.typed("pc")).toEqual([["agent-1", "steer this"]]);
+    await m.back("pc", [a1]);
+    await settle();
+    await m.answer("pc");
+    expect(m.typed("pc")).toEqual([["agent-1", "steer this"], ["agent-1", "\r"]]);
+    expect(only().state).toBe("sent");
+  });
 });

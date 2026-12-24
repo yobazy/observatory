@@ -285,7 +285,10 @@ async function enqueueAs(
   const now = s.agents[agent.id] ?? agent;
   const ahead = s.queue[agent.id] ?? [];
   const reading = !opts.afterAgents && gate.reads(now, ended, sends(now.id));
-  if (!later && !ahead.length && s.link.state === "connected") {
+  // What you write yourself doesn't wait behind a lead's message that's held
+  // for room: it may be the `/model` that gets the thread going.
+  const first = opts.room ? ahead : ahead.filter((q) => !(q.room && atLimit(now)));
+  if (!later && !first.length && s.link.state === "connected") {
     // Its limit's menu may be up before anyone has said so.
     const goes = reading || gate.readyForNext(now, sends(now.id)) || atLimit(now) || (!opts.afterAgents && now.status === "running" && (await limitMenuUp(now)));
     try {

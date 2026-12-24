@@ -11,6 +11,7 @@ import { findQuestion, type Choice, type Question } from "@shared/nebula/questio
 import { SCROLLBACK, screenStart } from "@shared/nebula/tallPrompt";
 import { markPicked } from "@shared/nebula/openCodeAsk";
 import { conn } from "./client";
+import { heldError } from "@shared/nebula/limitGate";
 import { limitBlocks } from "./limitMenu";
 import { getApp, liveOf } from "./store";
 import { guessSize, listed } from "./terminalAsk";
@@ -101,7 +102,7 @@ export async function deliverPrompt(hostId: string, agent: Agent, prompt: string
   const session = { Agent: agent.id };
   const c = conn(hostId);
   const why = await limitBlocks(hostId, agent);
-  if (why) throw new Error(`${agent.name} is stopped at a usage limit: ${why}`);
+  if (why) throw new Error(heldError(agent.name, why));
   await c.sendInput(session, promptKeys(agent.kind, prompt));
   await new Promise((r) => setTimeout(r, 150));
   if (await limitBlocks(hostId, agent, true)) throw new Error(`${agent.name} reached its usage limit as this was typed. It wasn't sent`);

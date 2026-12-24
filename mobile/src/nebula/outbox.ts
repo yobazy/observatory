@@ -814,10 +814,13 @@ async function run(id: string, token: number) {
       patch(id, { typed: true });
       // Enter on its own, a moment later, so the CLI reads it as submit.
       await timing.wait(150);
-      // The menu can come up under it, and Enter would pick from that.
-      const now = liveAgent(hostId, agentId);
-      if (now && mayBeAtLimit(hostId, now) && (await within(KEY_MS, limitBlocks(hostId, now, true)))) return fail(id, `${now.name} reached its usage limit as this was typed. It may be in its terminal's input. Check, then Retry or Edit.`);
     }
+    // Before every Enter, a Retry's too: a limit's menu can come up under what
+    // was typed, and Enter would pick the row that's marked in it.
+    const now = liveAgent(hostId, agentId);
+    if (now && mayBeAtLimit(hostId, now) && (await within(KEY_MS, limitBlocks(hostId, now, true))))
+      return mine() ? fail(id, `${now.name} is at its usage limit's menu, so Enter wasn't pressed. This may be in its terminal's input. Check, then Retry or Edit.`) : undefined;
+    if (!mine()) return;
     patch(id, { step: "enter" });
     if (!upNow(hostId)) return void patch(id, { step: "offline" });
     try {
@@ -829,8 +832,9 @@ async function run(id: string, token: number) {
     done(id);
   } catch (e) {
     // Asking after its usage limit, the one step with no words of its own.
-    // A drop meanwhile: it goes on from where it was once it's back.
-    if (mine() && !(e instanceof TimedOut) && !upNow(hostId)) return find(id)?.typed ? lost(id, "enter", e) : void patch(id, { step: "offline" });
+    // A drop meanwhile: nothing of its next step went, so it goes on from
+    // there once it's back.
+    if (mine() && !(e instanceof TimedOut) && !upNow(hostId)) return void patch(id, { step: "offline" });
     if (mine()) fail(id, e instanceof TimedOut ? `${name} didn't answer. ${find(id)?.typed ? "It may be in its terminal's input. Check, then" : "Nothing was typed."} Retry or Edit.` : errText(e));
   } finally {
     release?.();
@@ -884,7 +888,8 @@ async function settle(it: OutItem): Promise<boolean> {
   }
   if (it.unsure === "enter") {
     // Working on it: its Enter went. At rest, the words wait in its input.
-    if (a && (a.status === "running" || a.status === "needs_feedback")) {
+    // At a usage limit "running" says nothing: nebula has it so for good.
+    if (a && !stoppedAtLimit(it.hostId, a.id) && (a.status === "running" || a.status === "needs_feedback")) {
       done(it.id);
       return true;
     }

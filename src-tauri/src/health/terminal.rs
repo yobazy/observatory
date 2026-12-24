@@ -170,7 +170,7 @@ impl Terminals {
         tokio::time::sleep(Duration::from_millis(150)).await;
         // It can come up a few seconds after the limit is reached, and Enter
         // would pick from it.
-        if kind == "claude" && self.at_menu(id).await != Some(false) {
+        if kind == "claude" && self.at_menu_for_sure(id).await != Some(false) {
             return Err("its usage-limit menu came up, or its screen can't be read".into());
         }
         daemon::input_to(&self.state, session, "\r".into()).await
@@ -181,6 +181,17 @@ impl Terminals {
     pub async fn at_menu(&self, id: &str) -> Option<bool> {
         let tail = self.tail(id, screen::TAIL_BYTES).await?;
         Some(limit_menu(&tail) != Menu::Gone)
+    }
+
+    /// The same, asked again when a read fails: what's typed is left in the
+    /// input box when Enter doesn't follow it, and holds every later message.
+    async fn at_menu_for_sure(&self, id: &str) -> Option<bool> {
+        for _ in 0..2 {
+            if let Some(up) = self.at_menu(id).await {
+                return Some(up);
+            }
+        }
+        self.at_menu(id).await
     }
 
     pub fn thread(&self, id: &str) -> Option<Thread> {

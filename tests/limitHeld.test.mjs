@@ -138,3 +138,22 @@ test("a screen that can't be read gets no Enter", async () => {
   await assert.rejects(a.m.followUp(a.m.getState().agents.a1, '3 more', { select: false }));
   assert.deepEqual(typed(a), ['3 more']);
 });
+
+test("your own message doesn't wait behind a lead's that's held for room", async () => {
+  const a = await app(() => ({ state: 'none' }));
+  await hear(a, { menu: false });
+  await a.later(5_000);
+  await a.m.enqueue(a.m.getState().agents.a1, 'add the test', { stay: true, room: true });
+  assert.deepEqual([typed(a), queued(a)], [[], ['add the test']]);
+  assert.equal(await a.m.enqueue(a.m.getState().agents.a1, 'try a smaller model', { stay: true }), 'sent');
+  assert.deepEqual([typed(a), queued(a)], [['try a smaller model', '\r'], ['add the test']]);
+});
+
+test("a machine that can't be asked, with a screen that can't be read either, gets nothing typed", async () => {
+  const a = await app(() => { throw new Error('open_limit_menu is not available on the web yet.'); });
+  const sent = assert.rejects(a.m.followUp(a.m.getState().agents.a1, 'go on', { select: false }), /can't be read/);
+  await settled();
+  await a.later(60_000);
+  await sent;
+  assert.deepEqual(typed(a), []);
+});

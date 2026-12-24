@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { heldLine, heldWhy, limitHolds, looksLikeMenu, triesNow } from '../src/nebula/limitGate.ts';
+import { heldError, heldLine, heldWhy, limitHolds, looksLikeMenu, triesNow } from '../src/nebula/limitGate.ts';
 import { autoFor, resetOf } from '../src/nebula/limitCard.ts';
 
 const NOW = new Date(2026, 11, 24, 12, 0).getTime();
@@ -42,6 +42,8 @@ test('its row says how long it is held', () => {
   assert.equal(heldLine(limit(), when, NOW), 'Held until the usage limit resets Sun 1:35 AM, or sooner if it does');
   assert.match(heldLine(limit({ full: false }), when, NOW), /goes in a moment/);
   assert.match(heldLine(limit({ odd: 'x' }), when, NOW), /needs you/);
+  // With room, but a line already in its box, it doesn't promise a moment.
+  assert.equal(heldLine(limit({ full: false }), when, NOW, "it needs the user: there's something in its input box"), "Held: there's something in its input box. See its terminal");
 });
 
 test("once the machine has seen the plan full, its reset is the plan's, sooner than the line said", () => {
@@ -49,4 +51,9 @@ test("once the machine has seen the plan full, its reset is the plan's, sooner t
   const auto = { stopAt: NOW, text: 'limit', resetAt: NOW + 3_600_000, at: NOW + 3_660_000, state: 'scheduled' };
   assert.equal(resetOf(stop, autoFor(stop, auto)), LATER);
   assert.equal(resetOf(stop, autoFor(stop, { ...auto, fullAt: NOW + 60_000 })), NOW + 3_600_000);
+});
+
+test("a menu that may not be the limit's isn't called one", () => {
+  assert.equal(heldError('Fix', "it needs the user: it's at a menu Observatory doesn't know"), "Fix can't take a message: it needs the user: it's at a menu Observatory doesn't know");
+  assert.match(heldError('Fix', "its plan's usage limit is used up"), /is stopped at a usage limit/);
 });

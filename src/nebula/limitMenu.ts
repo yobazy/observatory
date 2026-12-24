@@ -2,7 +2,7 @@
 // message is typed into it (limitGate.ts), for every way this app sends one.
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
-import { HeldAtLimit, heldWhy, looksLikeMenu, type Opened } from "./limitGate";
+import { heldError, HeldAtLimit, heldWhy, looksLikeMenu, type Opened } from "./limitGate";
 import { readScreen } from "./screen";
 import type { Agent } from "./types";
 
@@ -34,7 +34,7 @@ export async function clearLimitMenu(a: Agent): Promise<void> {
     got = await ask(a, false);
   }
   const why = heldWhy(got);
-  if (why) throw new HeldAtLimit(`${a.name} is stopped at a usage limit: ${why}`, { cause: why });
+  if (why) throw new HeldAtLimit(heldError(a.name, why), { cause: why });
 }
 
 /** Whether the menu is up now. It can come a few seconds after the limit is
