@@ -4,6 +4,7 @@ import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { isPreview, IS_WEB } from "../nebula/client";
 import { isTab, newTab, openLink } from "../nebula/browser";
+import { fileKey } from "../nebula/readerFileTabs";
 import { openInApp } from "../nebula/openInApp";
 import { flash, flashSetting, useAppState } from "../nebula/store";
 import {
@@ -110,7 +111,7 @@ export function PreviewPane() {
             const name = isTab(f) ? browserTabName(f.page) : baseName(f.path);
             return (
             <div
-              key={f.path}
+              key={fileKey(f)}
               className={`fpv-tab${i === preview.active ? " is-on" : ""}`}
               title={isTab(f) ? f.page.url || name : f.path}
               // The middle button closes a tab, as in a browser.
@@ -214,7 +215,7 @@ export function PreviewPane() {
           <BrowserView key={file.path} file={file} commenting={commenting} onPick={onPick} onEscape={stopCommenting} />
         ) : (
         <FileView
-          key={file.path}
+          key={fileKey(file)}
           file={file}
           rev={rev}
           steps={steps}
