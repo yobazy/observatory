@@ -6,6 +6,7 @@ import { AppState } from "react-native";
 import { addHost, currentHostId, loadHosts, setCurrentHost, updateHost, type Host } from "@/api/hosts";
 import { DEV_SAME_ORIGIN, authHeaders, hello, socketFor } from "@/api/api";
 import { HubSocket } from "@/api/socket";
+import { back, putAway } from "./beforeAway";
 import { openWs } from "./client";
 import { createConns, useConns } from "./conns";
 import { getApp, setApp } from "./store";
@@ -50,11 +51,13 @@ export async function boot() {
   // Where each machine's projects came from, for grouping (S69).
   startFleet();
   // No sockets held open for a phone in a pocket: they close in the
-  // background and come back with the app, at once ("inactive", the app
+  // background, once what was being started has (beforeAway.ts), and come
+  // back with the app, at once ("inactive", the app
   // switcher passing over it, isn't background).
   AppState.addEventListener("change", (s) => {
-    if (s === "background") conns.pause();
+    if (s === "background") putAway(() => conns.pause());
     else if (s === "active") {
+      back();
       conns.resume();
       conns.retryNow();
     }
