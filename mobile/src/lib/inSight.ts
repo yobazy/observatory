@@ -1,8 +1,10 @@
 // Keeps where you're typing in sight when a bar and the keyboard take their
 // room from a form. iOS does it only against the keyboard's own top, so what
-// it scrolls to would sit under a bar drawn above that.
+// it scrolls to would sit under a bar drawn above that. Android and the
+// browser see to it themselves.
 import { useEffect, useRef } from "react";
-import { Keyboard } from "react-native";
+import { Keyboard, Platform } from "react-native";
+import { stillNow } from "@/lib/motion";
 import type { GestureResponderEvent, LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, ScrollView, TextInput } from "react-native";
 
 type Page = React.ComponentRef<typeof ScrollView>;
@@ -23,11 +25,11 @@ export function useInSight() {
   const show = () => {
     const now = typing.current;
     const inner = ref.current?.getInnerViewRef();
-    if (!now || !inner || !tall.current) return;
+    if (Platform.OS !== "ios" || !now || !inner || !tall.current) return;
     now.box.measureLayout(inner, (_x, y, _w, h) => {
       // Tapped, the cursor is under the finger; else it's after the last word.
       const to = scrollFor(y + (now.tap === null ? h : Math.min(h, now.tap + LINE)), tall.current, at.current);
-      if (to !== null) ref.current?.scrollTo({ y: to });
+      if (to !== null) ref.current?.scrollTo({ y: to, animated: !stillNow() });
     });
   };
   // Once more with the keyboard in place: nothing to do when that was enough.
@@ -39,7 +41,11 @@ export function useInSight() {
   }, []);
   const box = (r: React.RefObject<Box | null>, tap: React.RefObject<number | null>) => ({
     ref: r,
-    onPressIn: (e: GestureResponderEvent) => void (tap.current = e.nativeEvent.locationY),
+    onPressIn: (e: GestureResponderEvent) => {
+      tap.current = e.nativeEvent.locationY;
+      // Already in use: the cursor moves, and no focus says so.
+      if (typing.current && typing.current.box === r.current) typing.current.tap = tap.current;
+    },
     onFocus: () => {
       if (r.current) typing.current = { box: r.current, tap: tap.current };
       show();

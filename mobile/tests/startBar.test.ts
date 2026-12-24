@@ -41,6 +41,8 @@ const open = (more = {}) => {
   act(() => void (r = create(bar(more))));
   return r;
 };
+const room = (r: ReactTestRenderer) => Object.assign({}, ...[(r.toJSON() as unknown as { props: { style: object[] } }).props.style].flat()) as { height?: number; paddingBottom?: number };
+const flat = (r: ReactTestRenderer) => room(r).height === 0;
 const button = (r: ReactTestRenderer) => r.root.find((n) => (n.type as unknown) === "button");
 
 describe("New task's bar over the keyboard", () => {
@@ -52,14 +54,15 @@ describe("New task's bar over the keyboard", () => {
 
   it("comes with the keyboard, on its curve, as far up as it reaches, and goes with it", () => {
     const r = open();
-    expect(r.toJSON()).toBeNull();
+    expect(flat(r)).toBe(true);
     move(336);
     expect(JSON.stringify(r.toJSON())).toContain("garden · new worktree · Claude");
-    expect((r.toJSON() as unknown as { props: { style: { paddingBottom: number } } }).props.style.paddingBottom).toBe(336);
+    expect([flat(r), room(r).paddingBottom]).toEqual([false, 336]);
     act(() => button(r).props.onPress());
     expect(start).toHaveBeenCalledTimes(1);
     move(0);
-    expect(r.toJSON()).toBeNull();
+    // Still there, so it goes down with the keyboard and not at a stroke.
+    expect(flat(r)).toBe(true);
     expect(m.along).toHaveBeenCalledTimes(2);
   });
 
@@ -67,9 +70,18 @@ describe("New task's bar over the keyboard", () => {
     const first = open();
     move(336);
     act(() => first.unmount());
-    expect([...m.on.keyboardWillShow, ...m.on.keyboardWillHide]).toEqual([]);
+    expect(Object.values(m.on).flatMap((s) => [...s])).toEqual([]);
     const again = open();
     expect(button(again).props.a11y).toBe("Start on studio");
+  });
+
+  it("catches up when the keyboard's first word went by, up or down", () => {
+    const r = open();
+    const say = (name: string, height: number) => act(() => [...m.on[name]].forEach((f) => f({ endCoordinates: { height } })));
+    say("keyboardDidShow", 336);
+    expect(room(r).paddingBottom).toBe(336);
+    say("keyboardDidHide", 0);
+    expect(flat(r)).toBe(true);
   });
 
   it("says why Start failed in place of what it will do, and is off when it can't start", () => {

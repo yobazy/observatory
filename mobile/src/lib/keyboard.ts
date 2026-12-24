@@ -36,9 +36,14 @@ export function useKeyboardHeight(along = false): number {
     };
     const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (e) => move(e.endCoordinates.height, e));
     const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", (e) => move(0, e));
+    // It was on its way as this was first drawn, and that word went by.
+    const up = along ? Keyboard.addListener("keyboardDidShow", (e) => setH(e.endCoordinates.height)) : null;
+    const down = along ? Keyboard.addListener("keyboardDidHide", () => setH(0)) : null;
     return () => {
       show.remove();
       hide.remove();
+      up?.remove();
+      down?.remove();
     };
   }, [along]);
   return h;

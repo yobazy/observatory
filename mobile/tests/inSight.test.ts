@@ -3,8 +3,9 @@ import { act, create } from "react-test-renderer";
 import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ did: new Set<() => void>() }));
-vi.mock("react-native", () => ({ Keyboard: { addListener: (_: string, f: () => void) => (m.did.add(f), { remove: () => void m.did.delete(f) }) } }));
+const m = vi.hoisted(() => ({ did: new Set<() => void>(), os: { OS: "ios" } }));
+vi.mock("@/lib/motion", () => ({ stillNow: () => false }));
+vi.mock("react-native", () => ({ Platform: m.os, Keyboard: { addListener: (_: string, f: () => void) => (m.did.add(f), { remove: () => void m.did.delete(f) }) } }));
 
 import { scrollFor, useInSight } from "@/lib/inSight";
 
@@ -27,6 +28,7 @@ describe("what's being typed, as the keyboard comes up", () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     scrollTo.mockClear();
     m.did.clear();
+    m.os.OS = "ios";
     vi.stubGlobal("requestAnimationFrame", (f: () => void) => f());
   });
 
@@ -41,7 +43,7 @@ describe("what's being typed, as the keyboard comes up", () => {
     sight.task.onFocus();
     expect(scrollTo).not.toHaveBeenCalled();
     tall(300);
-    expect(scrollTo).toHaveBeenLastCalledWith({ y: 316 });
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 316, animated: true });
   });
 
   it("tapped partway, it stays by the finger, not the end", () => {
@@ -53,7 +55,27 @@ describe("what's being typed, as the keyboard comes up", () => {
     sight.task.onBlur();
     sight.task.onPressIn({ nativeEvent: { locationY: 300 } } as never);
     sight.task.onFocus();
-    expect(scrollTo).toHaveBeenLastCalledWith({ y: 130 });
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 130, animated: true });
+  });
+
+  it("a line tapped in a box already in use holds as the keyboard changes, not the draft's end", () => {
+    const { sight, tall } = form(500);
+    sight.task.onFocus();
+    tall(300);
+    scrollTo.mockClear();
+    sight.page.onScroll({ nativeEvent: { contentOffset: { y: 0 } } } as never);
+    sight.task.onPressIn({ nativeEvent: { locationY: 50 } } as never);
+    tall(280);
+    for (const f of m.did) f();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("leaves the browser and Android to do it", () => {
+    m.os.OS = "web";
+    const { sight, tall } = form(500);
+    sight.task.onFocus();
+    tall(300);
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it("nothing moves with no box in use", () => {
