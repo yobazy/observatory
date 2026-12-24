@@ -20,7 +20,7 @@ const RECENT: usize = 1_000;
 /// before done (review.ts), a lead's answer (workerReport.ts), a check-in
 /// (checkin.ts), a thread cut off (deskLeft.ts), Catch me up (replycard.ts)
 /// and Continue after an interruption (LimitCard.tsx).
-const OURS: [&str; 9] = [
+const OURS: [&str; 10] = [
     "[observatory]",
     "[nebula]",
     "[question from session",
@@ -29,6 +29,7 @@ const OURS: [&str; 9] = [
     "Automatic check-in from Observatory",
     "You were cut off mid-work: ",
     "Catch me up: ",
+    "Give me a read-only daily briefing across projects",
     "Continue. First check whether your last step finished.",
 ];
 

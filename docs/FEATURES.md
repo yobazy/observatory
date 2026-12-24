@@ -1065,6 +1065,16 @@ in: the file changes only when you press **Approve this change**, and not if it 
 project's own is changed by a task there. What it's handed goes to whoever runs your Claude, and none of it
 into the metrics.
 
+**Fixes you picked** says whether they helped. A fix is in from the day its pull request merges (its task is
+told to put a `Weekly review:` line in the description), from when you approve a change to your CLAUDE.md, or
+from when you press **It's in**. A week later, with two days more for what a Mac that was away sends (two weeks for merges
+undone), its number for the week before is held against the week after:
+it helped, it didn't, or too little happened to tell, and then it looks again with a week more on each side,
+up to four. It's before and after, not proof: something else may have moved the number too. For one that
+didn't help, **Undo or rethink it** opens a task about it, and **Undo the change** puts your CLAUDE.md back.
+**Earlier weeks** keeps every suggestion, what you chose and what came of it. One you turned down isn't
+suggested again unless its number has got clearly worse since.
+
 The error screen lets you copy details of where the app failed.
 
 **Usage log** (Settings › Privacy, off unless you turn it on): notes what you click, the views

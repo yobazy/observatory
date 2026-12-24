@@ -41,6 +41,13 @@ test('a save that failed is put back, and another machine has its own', async ()
   await assert.rejects(save, /down/);
   await settle();
   assert.deepEqual(useWeek().week.settings, on);
+
+  // Nor two of them, with a read begun meanwhile.
+  const saves = [weekDo({ do: 'set', settings: { ...on, talk: false } }), weekDo({ do: 'set', settings: off })];
+  readWeekAgain();
+  await Promise.all(saves.map((s) => assert.rejects(s, /down/)));
+  await settle();
+  assert.deepEqual(useWeek().week.settings, on);
   w.down = false;
 
   // Kept elsewhere now: nothing of the old one's shows or is saved there.
