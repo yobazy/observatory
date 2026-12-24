@@ -3,6 +3,7 @@
 // them). Kept apart from the reading so it can be tested on its own.
 import { CUT, DASHES, isTall, RULE } from "./tallPrompt.ts";
 import { openCodeAsk } from "./openCodeAsk.ts";
+import { askForm, type Step } from "./askForm.ts";
 
 export interface Choice {
   /** What to type to pick it, or its place in a row of choices. */
@@ -33,6 +34,8 @@ export interface Question {
   /** What tells it from the next one worded the same, where that's known: a
    *  choice made for one is never sent to another. */
   about?: string;
+  /** The questions of the form it's one of, and its last page, in order. */
+  steps?: Step[];
   choices: Choice[];
 }
 
@@ -76,6 +79,8 @@ function upToText(lines: string[]): string[] {
  *  a run numbered 1, 2, 3… in the last rows counts, so a numbered list in
  *  the agent's prose above doesn't. */
 export function findQuestion(screen: string[]): Question | null {
+  const form = askForm(screen);
+  if (form !== undefined) return form;
   return openCodeAsk(screen) ?? previewed(screen) ?? numbered(screen) ?? inRow(screen) ?? stacked(screen);
 }
 
@@ -372,7 +377,7 @@ function formAbove(lines: string[], rows: string[], end: number): { fields: stri
 }
 
 /** The footer under a picker whose rows have no numbers. */
-const CONFIRM = /^Enter to (?:confirm|select)\b/;
+const CONFIRM = /^enter to (?:confirm|select)\b/i;
 
 /** Choices stacked one per row with no numbers, the current one marked, and
  *  "Enter to confirm" under them, as Claude Code asks whether to trust a

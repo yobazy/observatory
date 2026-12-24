@@ -1,4 +1,5 @@
 import type { Choice, Question } from "../nebula/screen";
+import { AskSteps } from "./AskDetail";
 
 /** The choices a session is waiting on, as buttons: the same menu its
  *  terminal shows, answered without clicking into it. */
@@ -35,6 +36,7 @@ export function AskChoices({ question, onPick }: { question: Question; onPick: (
 export function AskStrip({ question, onPick }: { question: Question; onPick: (c: Choice) => void }) {
   return (
     <div className="ask-strip" aria-label="Waiting on your choice">
+      {question.steps && <AskSteps steps={question.steps} />}
       {question.prompt && <p className="ask-q">{question.prompt}</p>}
       <AskChoices question={question} onPick={onPick} />
     </div>
