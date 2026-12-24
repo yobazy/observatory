@@ -564,7 +564,7 @@ search, ⌘K and the phone.
   starts once if it's under 12 hours late.
 - Automations groups jobs under **Running**, **Scheduled** and **Not running**.
 - **Pipelines** needs an n8n address and API key in Settings › n8n. Open a workflow for
-  recent runs and links to n8n. Turn it on or off, use **Run now** where supported or
+  recent runs and links to n8n. Turn it on or off, use **Run now** (it asks before a workflow's first run) where supported or
   **Retry** a failure with the current workflow. Failures appear in Inbox and Needs you.
   Dismiss one there. A newly failed run can push to the phone.
 
