@@ -9,5 +9,4 @@ src-tauri/src/transcript.rs	1744
 src-tauri/src/usage_sources.rs	694
 src/components/DispatchBoard.tsx	682
 src/components/MapView.tsx	783
-src/nebula/mock.ts	1029
-src/nebula/router.ts	622
+src/nebula/mock.ts	1028

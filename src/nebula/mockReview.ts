@@ -6,6 +6,7 @@
 // at: "pending" (checks running, so Merge when ready), "auto-off" (the same
 // in a repo with auto-merge off) or "queue" (checks pass, and the base has a
 // merge queue).
+import { filmPanel } from "./mockFilm";
 
 const HUNK = `@@ -30,9 +30,15 @@ export class CartSync {
    private queue = new Map<string, Update>();
@@ -89,7 +90,7 @@ export function withMockReview(pr: Record<string, unknown>): Record<string, unkn
 
 /** gh_pr_threads' answer: every thread, resolved ones too. */
 export function mockPanelThreads(): Record<string, unknown> {
-  return { pullRequest: { reviewThreads: { nodes: THREADS } } };
+  return filmPanel() ?? { pullRequest: { reviewThreads: { nodes: THREADS } } };
 }
 
 /** A reply from the Reply box, kept for the rest of the preview. */

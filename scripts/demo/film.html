@@ -25,10 +25,27 @@
         position: absolute; left: 0; right: 0; top: 40px; text-align: center;
         font: 600 58px/70px "Geist Variable", sans-serif; letter-spacing: -1.6px; color: #f4f0e8;
       }
+      /* A phone, with its caption beside it. */
+      .is-phone #window { left: 1120px; top: 60px; width: 444px; height: 960px; border-radius: 58px; box-shadow: 0 0 0 10px #05070c, 0 0 0 12px #3a4156, 0 30px 80px #0009; }
+      .is-phone #lights { display: none; }
+      .is-phone #caption { left: 200px; right: auto; top: 400px; width: 800px; text-align: left; font-size: 92px; line-height: 104px; letter-spacing: -3px; }
+      #card { display: none; position: absolute; inset: 0; place-content: center; justify-items: center; text-align: center; color: #f4f0e8; font-family: "Geist Variable", sans-serif; }
+      .is-card #window, .is-card #caption { display: none; }
+      .is-card #card { display: grid; }
+      #card img { width: 220px; height: 220px; }
+      #card h1 { margin-top: 28px; font-weight: 650; font-size: 124px; line-height: 136px; letter-spacing: -5px; }
+      #card p { margin-top: 14px; font-weight: 450; font-size: 46px; line-height: 60px; letter-spacing: -1px; color: #b9bdca; }
+      #card p + p { margin-top: 34px; font-size: 36px; color: #f4a58c; }
     </style>
   </head>
   <body>
     <p id="caption"></p>
+    <div id="card">
+      <img id="icon" src="icon.png" alt="" />
+      <h1>Observatory</h1>
+      <p>Run several coding agents at once</p>
+      <p>Free and open source, for Mac</p>
+    </div>
     <div id="window">
       <div id="camera">
         <img id="shot" alt="" />
@@ -40,13 +57,17 @@
       </svg>
     </div>
     <script>
-      const { fps, view, cursor, clicks, looks, captions } = window.LOG;
-      const W = 1600, H = 900, k = W / view.width;
+      const { fps, view, cursor, clicks, looks, captions, card } = window.LOG;
+      const portrait = !card && view.height > view.width;
+      if (card) document.body.className = "is-card";
+      if (portrait) document.body.className = "is-phone";
+      const [W, H] = portrait ? [444, 960.8] : [1600, 900];
+      const k = card ? 1 : W / view.width;
       const $ = (id) => document.getElementById(id);
       const clamp = (v) => Math.min(1, Math.max(0, v));
       const ease = (t) => (t < 0.5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5 / 2);
       const soft = (t) => 1 - (1 - t) ** 3;
-      window.ready = document.fonts.load('600 58px "Geist Variable"');
+      window.ready = Promise.all([document.fonts.load('600 58px "Geist Variable"'), $("icon").decode()]);
 
       /** Each look puts its point in the middle, as far as the edges allow,
        *  setting off from wherever the camera had got to. */
@@ -65,6 +86,14 @@
 
       window.show = async (n) => {
         const t = n / fps;
+        if (card) {
+          [...$("card").children].forEach((el, i) => {
+            const p = soft(clamp((t - 0.15 - i * 0.12) / 0.6));
+            el.style.opacity = p;
+            el.style.transform = `translateY(${(1 - p) * 22}px)`;
+          });
+          return;
+        }
         const src = `shots/${String(n).padStart(5, "0")}.png`;
         const img = $("shot");
         if (!img.src.endsWith(src)) {
@@ -78,6 +107,8 @@
         const since = hit === undefined ? 9 : t - hit;
         const press = since < 0 ? 1 + since / 0.06 : clamp(1 - (since - 0.07) / 0.14);
         $("cursor").style.transform = `translate(${px - 5}px, ${py - 3}px) scale(${1 - 0.14 * press})`;
+        // A finger, not a pointer.
+        if (portrait) $("cursor").style.opacity = 0;
         const r = clamp(since / 0.45);
         // Where the click was, not where the pointer has gone since.
         const spot = cursor[hit === undefined ? n : Math.min(cursor.length - 1, Math.round(hit * fps))];

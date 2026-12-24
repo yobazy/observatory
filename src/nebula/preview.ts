@@ -66,6 +66,9 @@ export function previewUrl(path: string, rev = 0, pick = false, machine?: string
  *  by its name and labeled with it. */
 function demoPicture(path: string): string {
   const name = baseName(path);
+  // The film brings its own (scripts/demo/pictures.mjs).
+  const own = (window as { demoPictures?: Record<string, string> }).demoPictures?.[name];
+  if (own) return own;
   let hue = 0;
   for (const c of name) hue = (hue * 31 + c.charCodeAt(0)) % 360;
   const tall = /phone/.test(name);

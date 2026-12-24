@@ -33,10 +33,40 @@ the app's own updates.
 If you upgrade nebula past the version the app was built for, the start screen says so and offers
 to start a nebula that still speaks this app's protocol, or to update nebula to match.
 
-`./scripts/setup.sh` checks for Xcode's command line tools,
+To build it from source instead:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yobazy/observatory/main/scripts/setup.sh | bash
+```
+
+That's `./scripts/setup.sh`. It checks for Xcode's command line tools,
 Node 20+ and Rust (offering to install what's missing), installs nebula at the pinned version
 (asking before it replaces a different one), builds the app into `/Applications`, and opens it.
 `--check` shows what it would do without changing anything, and `--help` lists the other options.
+
+## Supported agents
+
+| | Terminal | Conversation | Usage |
+| --- | :-: | :-: | :-: |
+| Claude Code | Yes | Yes | Yes |
+| Codex | Yes | Yes | Yes |
+| OpenCode | Yes | Yes | Yes |
+| Pi | Yes | No | Yes |
+| Cursor, Muse | Yes | No | No |
+
+Claude Code is on from the start. Turn on the others in Settings › Agents. Grok and custom agents
+you've set up in nebula show in their terminals too, but you start them from nebula. For Muse, Grok and
+custom agents, Observatory can tell that they're running but not always that they're waiting.
+
+Threads start from Observatory or nebula. A session you started in another terminal won't appear.
+
+### What agents can do without asking
+
+Claude Code asks for permission as it does in a terminal. In each project's [settings](#settings) you
+can keep that, have a second model approve routine requests and pass you the rest, or choose
+**Run free**, which allows everything, including deletes and force pushes.
+
+Codex and Cursor don't ask. By default, nebula starts them with their permission checks off.
 
 ## Sessions
 
@@ -81,6 +111,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, and **Send**
   (`⇧↵`) answers them all at once. `↵` on a card you haven't started picks its defaults (after a
   decision's number, just that one's).
+
+  ![Decisions, with three threads waiting and answers picked for two questions about a Lighthouse score](screenshots/decisions.jpg)
+
 - **Resolved** keeps answers sent from Decisions or the thread itself. Step between cards with
   the arrows by the count. Groups fold up and long lists show the first five with a way to see all.
   A key acts only on the card you're looking at: after an answer the next card takes a fresh press once
@@ -419,6 +452,8 @@ search, ⌘K and the phone.
 - Previews only reach files you open, and pages run sandboxed, away from the app.
 
 ## Git and shipping
+
+![A thread beside its pull request, with review comments and a failed check ticked to send to the agent](screenshots/pull-request.jpg)
 
 - Each band shows where its branch stands: files changed with lines added and removed, commits to
   push, a branch that was never pushed, commits behind, merge conflicts, and a remote branch that's

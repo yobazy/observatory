@@ -1,5 +1,5 @@
-// The browser preview's story, for the demo video and the README's pictures
-// (scripts/showcase): a thread stops with a question, you answer it, it goes
+// The browser preview's story, for the README's film (scripts/demo) and the
+// release cover (scripts/screenshots.mjs): a thread stops with a question, you answer it, it goes
 // back to work, its PR's checks pass and you merge it. On with
 // `localStorage["mock.scene"]="story"`; the recorder starts the question with
 // a "story:ask" event, so it isn't asked before the recording is ready.
@@ -12,6 +12,8 @@ import type { Agent, AgentStatus, Project, SessionRef, Worktree } from "./types"
 import type { Entry, TStep, Transcript } from "./transcript";
 import type { GitStatus } from "./git";
 import { reloadBatches } from "./batch";
+import { draftCard, saveCard } from "./cards";
+import { film, filmHead, filmName, filmPr, filmRead, filmSent } from "./mockFilm";
 
 const HOME = "/Users/dev/code";
 const THREAD = "story";
@@ -131,6 +133,14 @@ const THREADS: Agent[] = [
   thread("menu", "s4", "Orders Command Menu", filming ? "running" : "finished", filming ? 8 : 60 * 3, "add a cmd+k menu for orders"),
 ];
 
+/** The film's scene, when it's about a thread of its own (mockFilm.ts). */
+const shown = filming ? film(tree, thread) : null;
+if (shown) {
+  const gone = <T extends { id: string }>(x: T) => !shown.instead.includes(x.id);
+  TREES.splice(0, TREES.length, ...TREES.filter(gone), ...shown.trees);
+  THREADS.splice(0, THREADS.length, ...shown.threads, ...THREADS.filter(gone));
+}
+
 const DIFF = `- await this.send(update);
 + for (const wait of [1, 2, 4, 8, 16]) {
 +   if (await this.trySend(update)) return;
@@ -200,6 +210,8 @@ function other(id: string): Transcript | null {
 /** What the thread's log holds now. */
 export function storyRead(id: string): Transcript | null {
   if (!storyOn()) return null;
+  const played = filmRead(getState().agents[id], Date.now());
+  if (played) return played;
   if (id !== THREAD) return other(id);
   const entries: Entry[] = [];
   const add = (kind: Entry["kind"], text: string, at: number, steps: TStep[] = []) =>
@@ -229,6 +241,8 @@ export function storyRead(id: string): Transcript | null {
 
 /** Its pull request, as gh would describe it: checks running, then green. */
 export function storyPr(worktreeId: string) {
+  const played = storyOn() && filmPr(worktreeId);
+  if (played) return played;
   if (!storyOn() || worktreeId !== TREE || since() < AT.done) return null;
   const check = (name: string) =>
     since() < AT.checks ? { name, status: "IN_PROGRESS" } : { name, status: "COMPLETED", conclusion: "SUCCESS" };
@@ -252,6 +266,8 @@ export function storyPr(worktreeId: string) {
 
 /** Its checkout: edits while it works, nothing left once pushed. */
 export function storyGit(worktreeId: string, base: GitStatus): GitStatus | null {
+  const head = storyOn() && filmHead(worktreeId);
+  if (head) return { ...base, upstream: "origin/cart-retries", head, baseAhead: 1 };
   if (!storyOn() || worktreeId !== TREE) return null;
   const ms = since();
   if (ms < AT.edit) return { ...base, upstream: null };
@@ -273,7 +289,7 @@ export function withStory<S extends Send>(handlers: Pty, send: S): S {
     worktrees: by(TREES),
     agents: by(THREADS),
     selectedProject: "p0",
-    selectedSession: { Agent: "a1" },
+    selectedSession: { Agent: shown?.open ?? "a1" },
   }));
   const session: SessionRef = { Agent: THREAD };
   const draw = () => handlers.get(`a:${THREAD}`)?.({ session, replay: true, seq: 0, data: "" }, new TextEncoder().encode(`\x1b[2J\x1b[H${screen()}`));
@@ -288,6 +304,8 @@ export function withStory<S extends Send>(handlers: Pty, send: S): S {
     if (getState().prs[TREE]?.kind !== "found" || since() < AT.checks + 1_000) void refreshPrs([TREE]);
     void refreshGit([TREE]);
   };
+  // The films' Dispatch knows what each project is.
+  if (filming) for (const p of PROJECTS) saveCard(p.id, draftCard({ files: [], isGitRepo: true }));
   window.addEventListener("story:ask", (e) => {
     const id = (e as CustomEvent<string | null>).detail;
     if (id) {
@@ -297,6 +315,7 @@ export function withStory<S extends Send>(handlers: Pty, send: S): S {
     asked = true;
     become("needs_feedback");
   });
+  let typed = "";
   return ((variant, body) => {
     const mine = (body?.session as { Agent?: string } | undefined)?.Agent === THREAD;
     if (mine && variant === "TailOutput") {
@@ -318,10 +337,27 @@ export function withStory<S extends Send>(handlers: Pty, send: S): S {
       return null;
     }
     const to = (body?.session as { Agent?: string } | undefined)?.Agent;
+    if (shown?.turn && variant === "SendInput" && to === shown.open) {
+      const said = String(body!.data).replace(/\x1b\[20[01]~/g, "").replace(/\r$/, "");
+      if (said) typed += said;
+      if (!String(body!.data).endsWith("\r")) return null;
+      filmSent(typed);
+      move(to, "running");
+      for (const ms of shown.looks) setTimeout(() => void import("./prs").then((m) => m.refreshPrs(shown.trees.map((t) => t.id))), ms);
+      setTimeout(() => move(to, "finished"), shown.turn);
+      return null;
+    }
     if (filming && variant === "SendInput" && to && stopped.has(to)) {
       if (String(body!.data).includes("\r")) move(to, "running");
       return null;
     }
-    return send(variant, body);
+    const made = send(variant, body);
+    // A new thread names itself, as agents do.
+    const called = filming && variant === "CreateAgent" ? filmName(String(body?.starting_prompt ?? "")) : null;
+    if (called && made && typeof made === "object" && "Agent" in made) {
+      const id = String(made.Agent);
+      setTimeout(() => setState((s) => ({ agents: { ...s.agents, [id]: { ...s.agents[id], name: called } } })), 500);
+    }
+    return made;
   }) as S;
 }

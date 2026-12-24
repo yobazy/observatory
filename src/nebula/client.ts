@@ -41,7 +41,7 @@ let mockSend:
   | null = null;
 
 /** The web build has no Tauri either, but a real hub behind it (src/web/). */
-const PREVIEW = !("__TAURI_INTERNALS__" in window) && !IS_WEB;
+const PREVIEW = !("__TAURI_INTERNALS__" in window) && (!IS_WEB || import.meta.env.VITE_PREVIEW === "1");
 
 /** The browser preview (`npm run dev` outside Tauri), with demo data. */
 export function isPreview(): boolean {

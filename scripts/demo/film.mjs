@@ -1,10 +1,16 @@
 #!/usr/bin/env node
 // Films the browser preview's made-up story a frame at a time.
 //
+//   node scripts/demo/film.mjs try decisions       play it once, a still every half second
 //   node scripts/demo/film.mjs shoot decisions     take its frames
 //   node scripts/demo/film.mjs cut decisions       lay them out and encode
 //   node scripts/demo/film.mjs cut decisions 5.2   one frame, as a still
+//   node scripts/demo/film.mjs all                 all of that for every scene, then docs/film
+//   node scripts/demo/film.mjs join                every scene, with the music: film-4k.mp4
+//                                                  and film.mp4 (1080p)
 //
+// DRAFT=1 films at half the size, for a third of the wait.
+// HANDS=2 uses two browsers, not four.
 // Frames and the finished files go in $FILM_DIR, or scripts/demo/take.
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -12,30 +18,38 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { root, startPreview } from "../lib/preview.mjs";
 import { camera, FPS } from "./frames.mjs";
+import { score } from "./music.mjs";
+import pictures from "./pictures.mjs";
 import * as scenes from "./scenes.mjs";
 
 const [, , verb, name, still] = process.argv;
-const scene = scenes[name];
-if (!scene || !["shoot", "cut"].includes(verb)) throw new Error(`film.mjs shoot|cut ${Object.keys(scenes).join("|")}`);
-const base = join(process.env.FILM_DIR ?? join(root, "scripts/demo/take"), name);
+const scene = ["join", "all"].includes(verb) ? {} : scenes[name];
+if (!scene || !["try", "shoot", "cut", "join", "all"].includes(verb)) throw new Error(`film.mjs all|join, or try|shoot|cut ${scenes.FILM.join("|")}`);
+const takes = process.env.FILM_DIR ?? join(root, "scripts/demo/take");
+const base = join(takes, name ?? "");
+/** What a phone's browser is given, for a scene on one. */
+const HAND = { width: 390, height: 844 };
 /** Four pixels to one, so a close-up is still at full size in 4K. */
 export const VIEW = { width: 1280, height: 720 };
-const DENSITY = Number(process.env.DENSITY ?? 4);
+const DRAFT = !!process.env.DRAFT;
+const DENSITY = DRAFT ? 2 : 4;
+const SHARP = DRAFT ? 1 : 2;
 /** When the film is set: late morning, for the theme that follows the clock. */
 const TIME = new Date("2026-12-22T15:40:00Z");
 
-const HANDS = 4;
+/** Browsers at once. Fewer on a busy machine: each wants about 1 GB. */
+const HANDS = Number(process.env.HANDS ?? 4);
 const spare = (h) => join(base, `join-${h}`);
 
 /** Plays the scene once through, keeping the frames from `from` up to `to`. */
-async function play(preview, { from, to, dir }) {
+async function play(preview, { from, to, dir, density = DENSITY, every }) {
   const page = await preview.open({
-    viewport: VIEW, deviceScaleFactor: DENSITY, timezoneId: "America/New_York", film: TIME, settle: 1500, storage: scene.storage,
+    viewport: scene.phone ? HAND : VIEW, ...(scene.phone ? { isMobile: true, hasTouch: true } : {}), pictures, deviceScaleFactor: density, timezoneId: "America/New_York", film: TIME, settle: 1500, storage: scene.storage,
   });
   await page.clock.pauseAt(TIME.getTime() + 10_000);
-  const cam = await camera(page, { dir, from, to, density: DENSITY });
+  const cam = await camera(page, { dir, from, to, density, every });
   for (let i = 0; i < 6 * FPS; i++) await cam.pass();
-  const log = { length: 0, cursor: [], clicks: [], looks: [], captions: [] };
+  const log = { length: 0, cursor: [], clicks: [], keys: [], looks: [], captions: [] };
   let at = scene.from ?? { x: 640, y: 420 };
   await page.mouse.move(at.x, at.y);
   const frame = async () => {
@@ -71,14 +85,41 @@ async function play(preview, { from, to, dir }) {
     await hold(0.07);
     await page.mouse.up();
   }
-  await scene.play({
-    page, hold, glide, click,
+  /** Typing, a key every few frames. */
+  const type = async (text, each = 2) => {
+    for (const c of text) {
+      log.keys.push(cam.now());
+      await page.keyboard.type(c);
+      for (let i = 0; i < each; i++) await frame();
+    }
+  };
+  const played = scene.play({
+    page, type, hold, glide, click,
     say: (text) => log.captions.push({ t: cam.now(), text }),
     look: (zoom, x = 640, y = 360, takes = 1.1) => log.looks.push({ t: cam.now(), zoom, x, y, takes }),
     stop: (id = null) => page.evaluate((detail) => void dispatchEvent(new CustomEvent("story:ask", { detail })), id),
   });
+  // A rehearsal that trips still leaves its stills.
+  await (every ? played.catch((e) => console.log(`  stopped at ${cam.now().toFixed(1)}s: ${e.message.split("\n")[0]}`)) : played);
   log.length = cam.count();
+  log.seen = cam.seen;
   return log;
+}
+
+/** Played once, for a sheet of small stills to look over. */
+async function rehearse() {
+  const dir = join(base, "try");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const preview = await startPreview({ phone: scene.phone });
+  try {
+    const log = await play(preview, { from: 0, to: Infinity, dir, density: 1, every: FPS / 2 });
+    const wide = scene.phone ? "scale=300:-1,tile=6x3" : "scale=640:-1,tile=4x8";
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-pattern_type", "glob", "-i", join(dir, "*.png"), "-vf", wide, "-frames:v", "1", join(base, "sheet.png")]);
+    console.log(`  ${(log.length / FPS).toFixed(1)}s, ${join(base, "sheet.png")}`);
+  } finally {
+    await preview.close();
+  }
 }
 
 /** Once through for its length, then a few browsers at a time, each keeping
@@ -87,18 +128,22 @@ async function shoot() {
   rmSync(base, { recursive: true, force: true });
   const dir = join(base, "shots");
   mkdirSync(dir, { recursive: true });
-  const previews = [await startPreview()];
+  const previews = [await startPreview({ phone: scene.phone })];
   try {
     const log = await play(previews[0], { from: 0, to: 0, dir });
     console.log(`  ${(log.length / FPS).toFixed(1)}s, ${log.length} frames`);
     process.env.REUSE_BUILD = "1";
-    while (previews.length < HANDS) previews.push(await startPreview());
+    while (previews.length < HANDS) previews.push(await startPreview({ phone: scene.phone }));
     const each = Math.ceil(log.length / HANDS);
     await Promise.all(previews.map(async (preview, h) => {
       const own = join(base, `hand-${h}`);
       mkdirSync(own);
       const mine = await play(preview, { from: h * each, to: Math.min(log.length, (h + 1) * each + 1), dir: own });
-      if (JSON.stringify(mine) !== JSON.stringify(log)) throw new Error(`take ${h} went differently`);
+      const odd = mine.seen.findIndex((n, i) => n !== log.seen[i]) - 6 * FPS;
+      if (mine.seen.join() !== log.seen.join()) console.log(`  take ${h} had something else on the page at ${(odd / FPS).toFixed(2)}s`);
+      delete mine.seen;
+      const { seen, ...rest } = log;
+      if (JSON.stringify(mine) !== JSON.stringify(rest)) throw new Error(`take ${h} went differently`);
     }));
     for (let h = 0; h < HANDS; h++) {
       const own = join(base, `hand-${h}`);
@@ -108,15 +153,23 @@ async function shoot() {
     for (let h = 0; h < HANDS - 1; h++) {
       const next = join(dir, `${String((h + 1) * each).padStart(5, "0")}.png`);
       const { stderr } = spawnSync("ffmpeg", ["-hide_banner", "-i", `${spare(h)}.png`, "-i", next, "-lavfi", "ssim", "-f", "null", "-"], { encoding: "utf8" });
-      console.log(`  join ${h + 1}: ${stderr.match(/All:([\d.]+)/)?.[1]} alike`);
+      const alike = Number(stderr.match(/All:([\d.]+)/)?.[1]);
+      console.log(`  join ${h + 1}: ${alike} alike`);
+      // Under that, something jumps there.
+      if (!(alike > 0.985)) throw new Error("two takes don't meet: shoot it again");
     }
-    writeFileSync(join(base, "log.json"), JSON.stringify({ ...log, view: VIEW, fps: FPS }));
+    writeFileSync(join(base, "log.json"), JSON.stringify({ ...log, view: scene.phone ? HAND : VIEW, fps: FPS }));
   } finally {
     await Promise.all(previews.map((p) => p.close()));
   }
 }
 
 async function cut() {
+  if (scene.card) {
+    mkdirSync(base, { recursive: true });
+    writeFileSync(join(base, "log.json"), JSON.stringify({ card: true, length: scene.card * FPS, clicks: [], fps: FPS }));
+  }
+  copyFileSync(join(root, "src-tauri/icons/icon.png"), join(base, "icon.png"));
   const log = readFileSync(join(base, "log.json"), "utf8");
   const { length } = JSON.parse(log);
   copyFileSync(join(root, "node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2"), join(base, "geist.woff2"));
@@ -127,13 +180,13 @@ async function cut() {
   const gpu = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=vulkan", "--enable-features=Vulkan", "--allow-file-access-from-files"];
   async function lay(frames, file) {
     const browser = await chromium.launch({ channel: "chromium", args: process.platform === "linux" ? gpu : [] });
-    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: SHARP });
     await page.goto(`file://${join(base, "film.html")}`);
     await page.evaluate(() => window.ready);
     const cdp = await page.context().newCDPSession(page);
     for (const f of frames) {
       await page.evaluate((n) => window.show(n), f);
-      const { data } = await cdp.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true, clip: { x: 0, y: 0, width: 1920, height: 1080, scale: 2 } });
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true, clip: { x: 0, y: 0, width: 1920, height: 1080, scale: SHARP } });
       writeFileSync(file(f), Buffer.from(data, "base64"));
     }
     await browser.close();
@@ -150,4 +203,46 @@ async function cut() {
   console.log(`  ${join(base, `${name}-4k.mp4`)}`);
 }
 
-await (verb === "shoot" ? shoot() : cut());
+/** Every scene, each melting into the next, over the music. */
+function join_() {
+  const MELT = 0.3;
+  const logs = scenes.FILM.map((f) => JSON.parse(readFileSync(join(takes, f, "log.json"), "utf8")));
+  const starts = [];
+  let t = 0;
+  for (const log of logs) {
+    starts.push(t);
+    t += log.length / FPS - MELT;
+  }
+  const seconds = t + MELT;
+  const all = (key) => logs.flatMap((log, i) => (log[key] ?? []).map((at) => at + starts[i]));
+  const sound = join(takes, "music.wav");
+  writeFileSync(sound, score({ seconds, clicks: all("clicks"), keys: all("keys") }));
+  const files = scenes.FILM.map((f) => join(takes, f, `${f}-4k.mp4`));
+  const chain = files.slice(1).map((_, i) => `[${i ? `v${i}` : "0"}][${i + 1}]xfade=transition=fade:duration=${MELT}:offset=${starts[i + 1].toFixed(4)}[v${i + 1}]`);
+  const colour = ["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
+  const ff = (...a) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...a], { stdio: "inherit" });
+  const whole = join(takes, "film-4k.mp4");
+  ff(...files.flatMap((f) => ["-i", f]), "-i", sound, "-filter_complex", chain.join(";"), "-map", `[v${files.length - 1}]`, "-map", `${files.length}:a`,
+    "-af", "loudnorm=I=-18:TP=-2:LRA=9", "-ar", "48000", "-c:v", "libx264", "-preset", "medium", "-crf", "17", ...colour, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", whole);
+  ff("-i", whole, "-vf", "scale=1920:1080:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-crf", "20", ...colour, "-c:a", "copy", "-movflags", "+faststart", join(takes, "film.mp4"));
+  console.log(`  ${seconds.toFixed(1)}s, ${whole}`);
+}
+
+/** Every scene (or the ones named), one at a time, then the film and the
+ *  README's clips. A scene's frames go once it's cut: they're 5 GB. */
+function all() {
+  for (const f of name ? process.argv.slice(3) : scenes.FILM) {
+    for (const step of scenes[f].card ? ["cut"] : ["shoot", "cut"]) execFileSync(process.execPath, [import.meta.filename, step, f], { stdio: "inherit" });
+    for (const dir of ["shots", "out"]) rmSync(join(takes, f, dir), { recursive: true, force: true });
+  }
+  join_();
+  const out = DRAFT ? join(takes, "clips") : join(root, "docs/film");
+  mkdirSync(out, { recursive: true });
+  copyFileSync(join(takes, "film.mp4"), join(out, "film.mp4"));
+  // Looping pictures, as GitHub plays no video from a repository's own files.
+  for (const f of scenes.FILM.filter((f) => !scenes[f].card)) {
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", join(takes, f, `${f}-4k.mp4`), "-vf", "fps=20,scale=1280:-1:flags=lanczos", "-c:v", "libwebp_anim", "-q:v", "72", "-compression_level", "4", "-loop", "0", join(out, `${f}.webp`)], { stdio: "inherit" });
+  }
+}
+
+await { try: rehearse, shoot, cut, join: join_, all }[verb]();

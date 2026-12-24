@@ -166,13 +166,13 @@ function seedLeads() {
   const topLead = { agentId: "leadtop", model: "opus", notes: "~/.config/observatory/leads/top.md", path: "/Users/dev" };
   try {
     const saved = JSON.parse(localStorage.getItem("observatory.prefs") ?? "{}");
-    if (!("topLead" in saved)) localStorage.setItem("observatory.prefs", JSON.stringify({ ...saved, topLead }));
+    if (!("topLead" in saved) && !storyOn()) localStorage.setItem("observatory.prefs", JSON.stringify({ ...saved, topLead }));
   } catch {
     // The preview without storage has no top lead.
   }
   // The prefs may have loaded already, or may load after this.
   const apply = () => {
-    if (!getState().prefs.topLead) setState((st) => ({ prefs: { ...st.prefs, topLead } }));
+    if (!getState().prefs.topLead && !storyOn()) setState((st) => ({ prefs: { ...st.prefs, topLead } }));
   };
   apply();
   setTimeout(apply, 500);
@@ -398,12 +398,11 @@ function screenFor(session: SessionRef): string {
   const prompt = agent.recent_prompts[agent.recent_prompts.length - 1]?.text ?? "";
   const box = [
     c(111, "╭──────────────────────────────────────────────╮"),
-    `${c(111, "│")} ${bold("✻ Claude Code")}                                 ${c(111, "│")}`,
+    `${c(111, "│")} ${bold(agent.kind === "codex" ? ">_ OpenAI Codex" : "✻ Claude Code  ")}                               ${c(111, "│")}`,
     `${c(111, "│")}   cwd: ${cwd.padEnd(38).slice(0, 38)} ${c(111, "│")}`,
     c(111, "╰──────────────────────────────────────────────╯"),
     "",
   ];
-  const topic = prompt.split(" ").slice(0, 4).join(" ");
   const body =
     agent.status === "needs_feedback"
       ? [
@@ -423,7 +422,7 @@ function screenFor(session: SessionRef): string {
         ]
       : agent.status === "running"
         ? [
-            `${c(215, "●")} Looking at how ${topic} fits in first.`,
+            `${c(215, "●")} I'll read the code around this first.`,
             "",
             `  ${bold("Search")}(pattern: "export", path: "src")`,
             `  ${c(244, "⎿  Found 14 files")}`,
@@ -434,7 +433,7 @@ function screenFor(session: SessionRef): string {
           ]
         : agent.status === "finished"
           ? [
-              `${c(215, "●")} Done: ${topic}.`,
+              `${c(215, "●")} Done: ${prompt.split(" ").slice(0, 4).join(" ")}.`,
               "",
               `  ${c(114, "✓")} Changes made and tests pass.`,
               `  ${c(114, "✓")} Ready to commit.`,
