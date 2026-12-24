@@ -10,10 +10,8 @@ import { errText } from "@/nebula/client";
 import { readFile } from "@/nebula/changes";
 import { CodeLine } from "@/components/CodeLine";
 import { Markdown } from "@/components/Markdown";
-import { Skeleton } from "@/components/Motion";
-import { ReadNotice } from "@/components/ReadNotice";
 import { Segmented } from "@/components/Segmented";
-import { C, MONO, T } from "@/theme";
+import { C, MONO } from "@/theme";
 
 export default function FileScreen() {
   const { id, path = "" } = useLocalSearchParams<{ id: string; path: string }>();
@@ -51,7 +49,7 @@ export default function FileScreen() {
           <Segmented<"read" | "source"> value={mode} onChange={setMode} options={[{ id: "read", label: "Read" }, { id: "source", label: "Source" }]} />
         </View>
       )}
-      {error ? <View style={{ paddingHorizontal: 16 }}><ReadNotice subject="this file" error={error} hint={null} /></View> : !file ? <Skeleton rows={8} label="Reading the file" /> : null}
+      {error ? <Text style={styles.error}>{error}</Text> : !file ? <Text style={styles.none}>Reading…</Text> : null}
       {file && markdown && mode === "read" ? (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}>
           <Markdown text={file.text} />
@@ -73,5 +71,7 @@ export default function FileScreen() {
 }
 
 const styles = StyleSheet.create({
-  path: { color: C.faint, fontFamily: MONO, fontSize: T.caption, paddingHorizontal: 16, paddingVertical: 8 },
+  path: { color: C.faint, fontFamily: MONO, fontSize: 12, paddingHorizontal: 16, paddingVertical: 8 },
+  error: { color: C.error, fontSize: 14, padding: 16 },
+  none: { color: C.faint, fontSize: 14, padding: 16 },
 });

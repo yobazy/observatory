@@ -8,7 +8,7 @@ import { useHost } from "@/nebula/store";
 import { previewHref } from "@/nebula/routes";
 import { baseName, kindOf, type Kind } from "@/nebula/previewFiles";
 import { haptic } from "@/lib/haptics";
-import { C, MONO, R, T } from "@/theme";
+import { C, MONO, R } from "@/theme";
 
 const BADGE: Record<Kind, string> = { html: "HTML", markdown: "MD", image: "IMG", video: "VIDEO", pdf: "PDF", csv: "CSV", text: "TXT" };
 
@@ -77,6 +77,6 @@ const styles = StyleSheet.create({
   thumbBig: { width: 40, height: 40, borderRadius: 8, backgroundColor: C.panel },
   badge: { minWidth: 28, height: 28, borderRadius: 14, paddingHorizontal: 5, backgroundColor: C.panel, alignItems: "center", justifyContent: "center" },
   badgeBig: { height: 40, minWidth: 40, borderRadius: 8 },
-  badgeText: { color: C.accent, fontSize: T.tiny, fontWeight: "800", fontFamily: MONO },
-  name: { color: C.muted, fontSize: T.small, flexShrink: 1 },
+  badgeText: { color: C.accent, fontSize: 9, fontWeight: "800", fontFamily: MONO },
+  name: { color: C.muted, fontSize: 14, flexShrink: 1 },
 });

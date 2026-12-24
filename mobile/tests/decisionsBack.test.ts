@@ -15,7 +15,7 @@ vi.mock("@react-native-async-storage/async-storage", () => {
   return { default: { getItem: async (k: string) => disk.get(k) ?? null, setItem: async (k: string, v: string) => void disk.set(k, v), removeItem: async (k: string) => void disk.delete(k) } };
 });
 // Outside a component a store's hook subscribes (which starts the list) and reads.
-vi.mock("react", () => ({ createContext: () => null, useContext: () => null, useCallback: (f: unknown) => f, useRef: (v: unknown) => ({ current: v }), useSyncExternalStore: (sub: (f: () => void) => void, get: () => unknown) => (sub(() => {}), get()), useMemo: (f: () => unknown) => f() }));
+vi.mock("react", () => ({ useSyncExternalStore: (sub: (f: () => void) => void, get: () => unknown) => (sub(() => {}), get()), useMemo: (f: () => unknown) => f() }));
 
 import { useDecisions } from "@/nebula/decisions";
 import { BACK_MS, laterOf, sendLater, undoLater, UNDO_MS, UNDO_READER_MS, wasUnsent } from "@/nebula/laterSend";

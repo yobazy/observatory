@@ -12,7 +12,6 @@ import { flushMetrics, track } from "@/metrics/track";
 import { keepNow } from "@/nebula/keep";
 import { toast } from "@/nebula/toast";
 import { RowLine, Segments } from "./SettingRows";
-import { Glyph } from "@/components/icons";
 
 /** Keep the choice and start the app again in it. */
 async function restartInto(key: string, value: string) {
@@ -64,7 +63,7 @@ function LookRow({ look }: { look: Look }) {
         <Text style={styles.label}>{look.label}</Text>
         <Text style={styles.note}>{look.note}</Text>
       </View>
-      {on ? <Glyph id="check" color={C.accent} size={16} /> : null}
+      {on ? <Text style={styles.tick}>✓</Text> : null}
     </Pressable>
   );
 }
@@ -94,6 +93,7 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: 2 },
   label: { color: C.text, fontSize: T.title, lineHeight: LH.title },
   note: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
+  tick: { color: C.accent, fontSize: T.title, fontWeight: "700" },
   window: { width: 46, height: 32, borderRadius: R.row / 2, borderWidth: StyleSheet.hairlineWidth, flexDirection: "row", overflow: "hidden" },
   side: { width: 12 },
   body: { flex: 1, padding: 5, justifyContent: "space-between" },

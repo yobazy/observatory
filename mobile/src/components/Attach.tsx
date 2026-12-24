@@ -21,8 +21,7 @@ import { pickMedia } from "@/lib/pick";
 import { withoutToken } from "@shared/nebula/drafts";
 import { Sheet } from "./Sheet";
 import { MediaHost } from "./mediaHost";
-import { C, R, T } from "@/theme";
-import { Glyph } from "@/components/icons";
+import { C, R } from "@/theme";
 
 const THUMB = 64;
 
@@ -128,7 +127,7 @@ function Going({ a, machine, removable }: { a: Attachment; machine: string; remo
         {a.kind === "video" ? <View style={styles.face} /> : <Face kind={a.kind} source={{ uri: a.uri }} name={a.name} />}
         <View style={[styles.veil, a.state === "failed" && styles.veilFailed]}>
           <Text style={[styles.veilText, a.state === "uploading" && a.total > 0 && styles.veilSize]} numberOfLines={2}>
-            {a.state === "failed" ? "!" : a.state === "waiting" ? "…" : a.state === "done" ? "Up" : sentWords(a.sent, a.total) || percent(a.sent, a.total)}
+            {a.state === "failed" ? "!" : a.state === "waiting" ? "…" : a.state === "done" ? "✓" : sentWords(a.sent, a.total) || percent(a.sent, a.total)}
           </Text>
         </View>
         {a.state === "uploading" ? (
@@ -150,11 +149,11 @@ function Remove({ name, onPress }: { name: string; onPress(): void }) {
         onPress();
       }}
       hitSlop={8}
-      style={({ pressed }) => [styles.x, pressed && { opacity: 0.6 }]}
+      style={styles.x}
       accessibilityRole="button"
       accessibilityLabel={`Take ${name} out of the reply`}
     >
-      <Glyph id="close" color={C.text} size={10} />
+      <Text style={styles.xText}>×</Text>
     </Pressable>
   );
 }
@@ -216,14 +215,15 @@ const styles = StyleSheet.create({
   cell: { width: THUMB, height: THUMB, marginTop: 6, marginRight: 6 },
   face: { width: THUMB, height: THUMB, borderRadius: 12, backgroundColor: C.panel, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   video: { alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 4 },
-  play: { color: C.text, fontSize: T.chevron },
-  tileName: { color: C.faint, fontSize: T.tiny, maxWidth: THUMB - 8 },
+  play: { color: C.text, fontSize: 18 },
+  tileName: { color: C.faint, fontSize: 9, maxWidth: THUMB - 8 },
   veil: { ...StyleSheet.absoluteFill, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" },
   veilFailed: { backgroundColor: "rgba(160,20,30,0.55)" },
-  veilText: { color: "#fff", fontSize: T.note, fontWeight: "700", fontVariant: ["tabular-nums"], textAlign: "center" },
-  veilSize: { fontSize: T.tiny, lineHeight: 14, paddingHorizontal: 6 },
+  veilText: { color: "#fff", fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"], textAlign: "center" },
+  veilSize: { fontSize: 11, lineHeight: 14, paddingHorizontal: 6 },
   track: { position: "absolute", left: 6, right: 6, bottom: 6, height: 3, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.3)", overflow: "hidden" },
   bar: { height: 3, backgroundColor: "#fff" },
   x: { position: "absolute", top: -7, right: -7, width: 22, height: 22, borderRadius: 11, backgroundColor: C.raised, borderWidth: StyleSheet.hairlineWidth, borderColor: C.muted, alignItems: "center", justifyContent: "center" },
+  xText: { color: C.text, fontSize: 15, lineHeight: 17, fontWeight: "700" },
   sent: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 6, maxWidth: THUMB * 3 + 12 },
 });

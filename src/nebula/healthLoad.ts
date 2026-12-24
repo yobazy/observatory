@@ -37,7 +37,7 @@ export function hear(h: ThreadHealth) {
   heard.add(h);
 }
 
-async function load() {
+export async function loadHealth() {
   if (isPreview()) return;
   const [all, settings] = await Promise.all([
     invoke<ThreadHealth[]>("threads_health", { agents: null }).catch(() => null),
@@ -60,7 +60,7 @@ export function takeAll(machine: string | null, all: ThreadHealth[]) {
 export function useHealthWatch() {
   const connected = useAppState().link.state === "connected";
   useEffect(() => {
-    if (connected) void load();
+    if (connected) void loadHealth();
   }, [connected]);
   useEffect(() => {
     if (isPreview()) return;
@@ -68,6 +68,9 @@ export function useHealthWatch() {
     return () => void off.then((f) => f());
   }, []);
 }
+
+/** One thread's now. */
+export const healthOf = (agent: string): ThreadHealth | null => state.threads[agent] ?? null;
 
 /** One thread's; a row redraws only when its own changes. */
 export const useThreadHealth = (agent: string | undefined): ThreadHealth | null =>

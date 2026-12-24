@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, sendInput } from "./client";
 import { attachToDraft, isMedia, picturesIn, shellQuote } from "./drafts";
+import { clearLimitMenu } from "./limitMenu";
 import { baseName } from "./preview";
 import { copyOver, failedWords } from "./sendFiles";
 import { flash, getState } from "./store";
@@ -118,10 +119,15 @@ async function putFiles(at: SessionRef, paths: string[], reading: boolean): Prom
   // typed: a program that never turned bracketed paste on would show
   // the markers as text.
   const data = "Agent" in at ? `\x1b[200~${text}\x1b[201~` : text;
-  return sendInput(at, data).then(
-    () => `Added ${filesWord(paths)} to ${nameOf(at)}`,
-    (err) => String(err),
-  );
+  const agent = "Agent" in at ? getState().agents[at.Agent] : undefined;
+  try {
+    // Under a usage limit's menu it would pick from that (limitMenu.ts).
+    if (agent) await clearLimitMenu(agent);
+    await sendInput(at, data);
+    return `Added ${filesWord(paths)} to ${nameOf(at)}`;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
 }
 
 /** Mount once: highlights the terminal a drag of files is over, and types

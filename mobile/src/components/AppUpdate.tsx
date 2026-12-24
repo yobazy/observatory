@@ -14,7 +14,6 @@ import { haptic } from "@/lib/haptics";
 import { IconLine, IconRow } from "./SettingRows";
 import { TINT } from "./icons";
 import { C, LH, T } from "@/theme";
-import { Chevron } from "@/components/icons/Chevron";
 
 export function AppUpdate() {
   const version = Application.nativeApplicationVersion;
@@ -29,7 +28,7 @@ export function AppUpdate() {
         label="Version"
         value={words}
         onPress={updatesOn ? () => setOpen((o) => !o) : undefined}
-        right={updatesOn ? <Chevron open={open} size={13} /> : undefined}
+        right={updatesOn ? <Text style={styles.chev}>{open ? "⌃" : "⌄"}</Text> : undefined}
         a11y={`Version ${words}. ${open ? "Hide" : "Show"} what's running`}
       />
       {updatesOn && open ? <Running /> : null}
@@ -77,5 +76,6 @@ function UpdateRow() {
 }
 
 const styles = StyleSheet.create({
+  chev: { color: C.faint, fontSize: T.label, width: 14, textAlign: "center" },
   detail: { color: C.faint, fontSize: T.note, lineHeight: LH.note, paddingLeft: 57, paddingRight: 16, paddingBottom: 12, marginTop: -2 },
 });

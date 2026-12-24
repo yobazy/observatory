@@ -10,7 +10,7 @@ import { chatPreview } from "@shared/nebula/projectChat";
 import type { LeadRow } from "@/nebula/useLeads";
 import { LeadFace } from "./LeadFace";
 import { mix } from "@/lib/colors";
-import { C, R, T } from "@/theme";
+import { C, R } from "@/theme";
 
 export const LeadChatRow = memo(function LeadChatRow({ lead, row, onPress }: { lead: LeadEntry; row: LeadRow | undefined; onPress(): void }) {
   const top = lead.projectId === null;
@@ -55,7 +55,7 @@ export const LeadChatRow = memo(function LeadChatRow({ lead, row, onPress }: { l
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 11, marginHorizontal: 16, paddingHorizontal: 12, paddingVertical: 10, borderRadius: R.card, borderWidth: 1 },
   text: { flex: 1, gap: 2 },
-  name: { fontSize: T.body, fontWeight: "600" },
-  sub: { color: C.muted, fontSize: T.small },
-  badge: { minWidth: 20, textAlign: "center", fontSize: T.caption, fontWeight: "700", borderRadius: 10, overflow: "hidden", paddingHorizontal: 6, paddingVertical: 1 },
+  name: { fontSize: 16, fontWeight: "600" },
+  sub: { color: C.muted, fontSize: 14 },
+  badge: { minWidth: 20, textAlign: "center", fontSize: 12, fontWeight: "700", borderRadius: 10, overflow: "hidden", paddingHorizontal: 6, paddingVertical: 1 },
 });

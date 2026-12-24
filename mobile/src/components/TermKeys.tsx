@@ -4,7 +4,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { TERM_KEYS, type TermKeyId } from "@shared/web/termKeyBytes";
 import { haptic } from "@/lib/haptics";
-import { C, MONO, T } from "@/theme";
+import { C, MONO } from "@/theme";
 
 export function TermKeys({
   ctrl,
@@ -52,5 +52,5 @@ const styles = StyleSheet.create({
   row: { gap: 6, paddingHorizontal: 8, paddingVertical: 7 },
   key: { minWidth: 42, minHeight: 40, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
   on: { backgroundColor: C.accent },
-  label: { color: C.text, fontSize: T.label, fontFamily: MONO },
+  label: { color: C.text, fontSize: 15, fontFamily: MONO },
 });

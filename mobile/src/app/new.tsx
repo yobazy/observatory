@@ -44,7 +44,6 @@ import { startDeps } from "@/nebula/startDeps";
 import { setHomeDraft } from "@/nebula/homeDesk";
 import { afterStart, draftOf, habitOf, openOn, placeFor, runFor, type At, type DraftText } from "@/nebula/taskMemory";
 import { flushDraft, keepDraft, updateTaskMemory, useTaskMemory } from "@/nebula/useTaskMemory";
-import { Reaching } from "@/components/Reaching";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
 import { ProjectMark } from "@/components/ProjectMark";
 import { AttachButton, Attached } from "@/components/Attach";
@@ -58,9 +57,6 @@ import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { markStarted } from "@/lib/joy";
 import { C, MONO, R, SLOP, T, TAP } from "@/theme";
-import { Button } from "@/components/Button";
-import { Chevron } from "@/components/icons/Chevron";
-import { Empty } from "@/components/Empty";
 
 type Settings = Record<string, unknown>;
 type Run = AgentKind | "terminal";
@@ -372,8 +368,8 @@ export default function NewTask() {
 
   // Start is in the header, and on iOS on a bar over the keyboard too.
   const startButton = (
-    <Pressable disabled={!ready} onPress={() => void start()} hitSlop={SLOP} accessibilityRole="button" accessibilityLabel={busy ? "Starting" : "Start"} style={({ pressed }) => pressed && { opacity: 0.6 }}>
-      {busy ? <ActivityIndicator color={C.accent} style={styles.headBusy} /> : <Text style={[styles.headStart, !ready && { color: C.faint }]}>Start</Text>}
+    <Pressable disabled={!ready} onPress={() => void start()} hitSlop={SLOP} accessibilityRole="button" accessibilityLabel={busy ? "Starting" : "Start"}>
+      {busy ? <ActivityIndicator color={C.accent} style={styles.headBusy} /> : <Text style={[styles.headStart, !ready && { opacity: 0.4 }]}>Start</Text>}
     </Pressable>
   );
 
@@ -382,9 +378,18 @@ export default function NewTask() {
     return (
       <View style={[styles.wrap, styles.empty]}>
         {reached ? (
-          <Empty glyph="stack" title="No projects yet" body="Add one on any of your machines, then start a task in it." action="Add a project" onAction={() => router.replace("/add")} />
+          <>
+            <Text style={styles.emptyTitle}>No projects yet</Text>
+            <Text style={[styles.muted, { textAlign: "center" }]}>Add one on any of your machines, then start a task in it.</Text>
+            <Pressable onPress={() => router.replace("/add")} style={styles.go} accessibilityRole="button">
+              <Text style={styles.goText}>Add a project</Text>
+            </Pressable>
+          </>
         ) : (
-          <Reaching rows={4} label="Reaching your machines" />
+          <>
+            <ActivityIndicator color={C.muted} />
+            <Text style={styles.muted}>Reaching your machines…</Text>
+          </>
         )}
       </View>
     );
@@ -513,7 +518,7 @@ export default function NewTask() {
                 <Text style={styles.baseValue} numberOfLines={1}>
                   {base ?? defaultBase}
                 </Text>
-                <Chevron open={open === "base"} size={13} />
+                <Text style={styles.chev}>{open === "base" ? "⌃" : "›"}</Text>
               </Pressable>
               {open === "base" ? (
                 <View>
@@ -556,7 +561,9 @@ export default function NewTask() {
                 {summary}
               </Text>
             )}
-            <Button small label="Start" a11y={startLabel} disabled={!ready} busy={busy} onPress={() => void start()} style={styles.keysGo} />
+            <Pressable disabled={!ready} onPress={() => void start()} style={[styles.keysGo, !ready && { opacity: 0.4 }]} accessibilityRole="button" accessibilityLabel={startLabel}>
+              {busy ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.keysGoText}>Start</Text>}
+            </Pressable>
           </View>
         </InputAccessoryView>
       ) : null}
@@ -566,12 +573,14 @@ export default function NewTask() {
 
 const styles = StyleSheet.create({
   wrap: { padding: 16, gap: 12, backgroundColor: C.night, flexGrow: 1 },
-  empty: { gap: 4 },
+  empty: { justifyContent: "center", alignItems: "center", gap: 14, padding: 28 },
+  emptyTitle: { color: C.text, fontSize: T.heading, fontWeight: "600" },
   fields: { paddingLeft: 36, paddingRight: 14, paddingVertical: 6, gap: 6 },
   fieldLabel: { color: C.muted, fontSize: T.note, fontWeight: "600" },
   field: { color: C.text, fontSize: T.body, fontFamily: MONO, backgroundColor: C.panel, borderRadius: R.row, paddingHorizontal: 12, paddingVertical: 10 },
   baseRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: TAP },
   baseValue: { flex: 1, color: C.text, fontSize: T.label, fontFamily: MONO, textAlign: "right" },
+  chev: { color: C.faint, fontSize: T.chevron, width: 14, textAlign: "center" },
   prompt: {
     color: C.text,
     fontSize: T.body,
@@ -593,5 +602,8 @@ const styles = StyleSheet.create({
   keysBar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   keysSummary: { flex: 1, color: C.muted, fontSize: T.small },
   keysError: { color: C.error },
-  keysGo: { minWidth: 88 },
+  keysGo: { backgroundColor: C.accent, borderRadius: R.pill, minHeight: TAP, minWidth: 88, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
+  keysGoText: { color: C.accentInk, fontSize: T.body, fontWeight: "700" },
+  go: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: 50, paddingHorizontal: 24, alignSelf: "stretch" },
+  goText: { color: C.accentInk, fontSize: T.title, fontWeight: "700" },
 });

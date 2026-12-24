@@ -2,12 +2,11 @@
 // and for each one's chat row its latest reply and whether it's calling you,
 // read from its transcript once per change of its status, as the desktop's
 // pets read theirs (leadCalls.ts). Each machine has its own leads (S75).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";
 import { callState, lastReply, QUIET, type Call, type LeadEntry, type LeadReply } from "@shared/nebula/leadChat";
 import { chatItems } from "@shared/nebula/projectChat";
-import { liveOf, useApp, type AppState as Store } from "./store";
-import { keep, keepValues } from "@/lib/same";
+import { liveOf, useApp } from "./store";
 import { findLeads } from "./leads";
 import { leadFeed } from "./leadFeed";
 import { conn } from "./client";
@@ -21,8 +20,7 @@ export function useLeads(hostId: string): LeadEntry[] {
   const projects = useApp((s) => liveOf(s, hostId).world.projects);
   const roster = useApp((s) => liveOf(s, hostId).prefs.leadRoster);
   const top = useApp((s) => liveOf(s, hostId).prefs.topLead);
-  const last = useRef<LeadEntry[] | undefined>(undefined);
-  return useMemo(() => (last.current = keep(last.current, findLeads({ agents, worktrees, projects }, { roster, top }))), [agents, worktrees, projects, roster, top]);
+  return useMemo(() => findLeads({ agents, worktrees, projects }, { roster, top }), [agents, worktrees, projects, roster, top]);
 }
 
 /** The lead whose thread `agentId` is, or null for any other thread. */
@@ -90,23 +88,14 @@ export function useLeadRows(hostId: string, leads: readonly LeadEntry[]): Record
 
 /** Every machine's leads, by host id (Home and Projects list them all). */
 export function useLeadsAcross(): Record<string, LeadEntry[]> {
-  return useApp(leadsAcross);
-}
-
-/** Each machine's leads as last found, by the machine's own state. */
-let found: { live: Store["live"]; leads: Record<string, LeadEntry[]> } = { live: {}, leads: {} };
-/** The same record, and the same list per machine, until a lead changes. */
-function leadsAcross(s: Store): Record<string, LeadEntry[]> {
-  if (found.live === s.live) return found.leads;
-  const now = Object.fromEntries(
-    Object.entries(s.live).map(([id, l]) => {
-      const was = found.live[id];
-      const still = was && was.world === l.world && was.prefs === l.prefs && found.leads[id];
-      return [id, still || findLeads(l.world, { roster: l.prefs.leadRoster, top: l.prefs.topLead })];
-    }),
+  const live = useApp((s) => s.live);
+  return useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(live).map(([id, l]) => [id, findLeads(l.world, { roster: l.prefs.leadRoster, top: l.prefs.topLead })]),
+      ),
+    [live],
   );
-  found = { live: s.live, leads: keepValues(found.leads, now) as Record<string, LeadEntry[]> };
-  return found.leads;
 }
 
 /** The leads' threads as `hostId/agentId`: their projects' chats, kept out

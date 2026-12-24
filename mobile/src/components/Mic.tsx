@@ -11,8 +11,7 @@ import { getApp, hostOf, useApp } from "@/nebula/store";
 import { toast } from "@/nebula/toast";
 import { audioType, recClock } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
-import { C, R, T } from "@/theme";
-import { Glyph } from "@/components/icons";
+import { C, R } from "@/theme";
 
 export function useDictation(hostId: string | null | undefined): boolean {
   return useApp((s) => !!hostId && s.live[hostId]?.hello?.features?.dictation === true);
@@ -89,7 +88,7 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
     return (
       <View style={styles.rec}>
         <Pressable onPress={() => void stop(false)} accessibilityRole="button" accessibilityLabel="Cancel the recording" hitSlop={6}>
-          <Glyph id="close" color={C.muted} size={14} />
+          <Text style={styles.cancel}>✕</Text>
         </Pressable>
         <View style={styles.redDot} />
         <Text style={styles.clock}>{recClock(Date.now() - since)}</Text>
@@ -133,7 +132,8 @@ const styles = StyleSheet.create({
   cup: { width: 14, height: 7, borderBottomLeftRadius: 7, borderBottomRightRadius: 7, borderWidth: 1.6, borderTopWidth: 0, borderColor: C.text, marginTop: -4 },
   stem: { width: 1.6, height: 3, backgroundColor: C.text },
   rec: { flexDirection: "row", alignItems: "center", gap: 8 },
+  cancel: { color: C.muted, fontSize: 16, paddingHorizontal: 4 },
   redDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.error },
-  clock: { color: C.text, fontSize: T.small, fontVariant: ["tabular-nums"], minWidth: 34 },
+  clock: { color: C.text, fontSize: 14, fontVariant: ["tabular-nums"], minWidth: 34 },
   square: { width: 12, height: 12, borderRadius: 2, backgroundColor: C.text },
 });

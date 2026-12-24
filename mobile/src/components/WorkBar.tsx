@@ -1,22 +1,31 @@
-// At the top of a thread that's part of a bigger piece of work (S161): its
-// other threads a tap away, the builder first. Where that work stands is
-// the Progress strip's to say, under it. Nothing for a thread on its own.
+// At the top of a thread that's part of a bigger piece of work (S161): where
+// that work stands, and its other threads a tap away, the builder first.
+// Nothing for a thread on its own with no stage to tell.
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
+import { STAGE_LABEL } from "@shared/nebula/workStage";
 import { statusWord } from "@/nebula/home";
-import type { useThreadWork } from "@/nebula/items";
+import { useThreadWork } from "@/nebula/items";
 import { threadHref } from "@/nebula/routes";
+import type { World } from "@/nebula/reducer";
 import { haptic } from "@/lib/haptics";
-import { ThreadMark } from "./ThreadMark";
+import { StatusDot } from "./StatusDot";
 import { C, R, T, TAP } from "@/theme";
 
-export function WorkBar({ hostId, work, agent }: { hostId: string; work: ReturnType<typeof useThreadWork>; agent: Agent }) {
-  const { builder, reviewers } = work;
+export function WorkBar({ hostId, world, agent }: { hostId: string; world: World; agent: Agent }) {
+  const { stage, builder, reviewers } = useThreadWork(hostId, world, agent.id);
   const all = [...(builder ? [{ t: builder, label: "Builder" }] : []), ...reviewers.map((t, i) => ({ t, label: reviewers.length > 1 ? `Review ${i + 1}` : "Review" }))];
-  if (all.length < 2) return null;
+  if (!stage && all.length < 2) return null;
   return (
     <View style={styles.bar}>
+      {stage ? (
+        <Text style={styles.words} numberOfLines={1}>
+          <Text style={styles.stage}>{STAGE_LABEL[stage.stage]}</Text>
+          {stage.words ? `  ${stage.words}` : ""}
+        </Text>
+      ) : null}
+      {all.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
           {all.map(({ t, label }) => {
             const here = t.id === agent.id;
@@ -33,18 +42,21 @@ export function WorkBar({ hostId, work, agent }: { hostId: string; work: ReturnT
                 accessibilityLabel={`${label}: ${t.name}, ${statusWord(t.status)}${t.unseen ? ", not read" : ""}`}
                 style={({ pressed }) => [styles.tab, here && styles.here, pressed && { opacity: 0.7 }]}
               >
-                <ThreadMark hostId={hostId} agent={t} size={13} />
+                <StatusDot status={t.status} size={7} />
                 <Text style={[styles.label, here && { color: C.text }, t.unseen && styles.unread]}>{label}</Text>
               </Pressable>
             );
           })}
         </ScrollView>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   bar: { paddingHorizontal: 16, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  words: { color: C.muted, fontSize: T.note, paddingVertical: 4 },
+  stage: { color: C.text, fontWeight: "600" },
   tabs: { gap: 6 },
   tab: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: TAP, paddingHorizontal: 12, borderRadius: R.pill },
   here: { backgroundColor: C.raised },

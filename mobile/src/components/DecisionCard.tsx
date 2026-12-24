@@ -16,7 +16,7 @@
 // doing, muted, then the prompt, with no "In its terminal" word.
 import { useWorkName } from "@/nebula/items";
 import { useMachines } from "@/nebula/fleet";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { Decision } from "@/nebula/decisions";
@@ -33,9 +33,6 @@ import { track } from "@/metrics/track";
 import { AskPanel } from "./AskPanel";
 import { DecisionReply } from "./DecisionReply";
 import { Skeleton } from "./Motion";
-import { MoreButton } from "./MoreButton";
-import { ProjectMark, type MarkPlace } from "./ProjectMark";
-import { sameProps } from "@/lib/same";
 import { haptic } from "@/lib/haptics";
 import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
 import { native, stillNow, useReduceMotion } from "@/lib/motion";
@@ -45,8 +42,7 @@ export const DecisionCard = memo(function DecisionCard({
   d,
   now,
   machine,
-  project,
-  places,
+  mark,
   onMore,
   onAnswered,
   onPutAway,
@@ -55,13 +51,12 @@ export const DecisionCard = memo(function DecisionCard({
   now: number;
   /** The machine's name, when there's more than one. */
   machine?: string;
-  /** Its project's name and places, for its icon. */
-  project?: string;
-  places?: MarkPlace[];
-  onMore(d: Decision): void;
+  /** The project's icon. */
+  mark?: ReactNode;
+  onMore(): void;
   /** It went: take it from the list. */
-  onAnswered(d: Decision): void;
-  onPutAway(d: Decision): void;
+  onAnswered(): void;
+  onPutAway(): void;
 }) {
   // A review asks for the work it's of (S161).
   const work = useWorkName(useMachines())(d.hostId, d.agent);
@@ -80,7 +75,7 @@ export const DecisionCard = memo(function DecisionCard({
   const leave = (how: "answered" | "away", vx = 0) => {
     if (going.current) return;
     going.current = true;
-    const done = () => (how === "answered" ? onAnswered(d) : onPutAway(d));
+    const done = how === "answered" ? onAnswered : onPutAway;
     if (still) return done();
     const run =
       how === "answered"
@@ -193,7 +188,7 @@ export const DecisionCard = memo(function DecisionCard({
             }}
           >
             <View style={styles.whereRow}>
-              {project && places ? <ProjectMark name={project} places={places} size={20} /> : null}
+              {mark}
               <Text style={styles.name} numberOfLines={1}>
                 {work.name}
                 {work.review ? <Text style={styles.age}> · its review</Text> : null}
@@ -206,25 +201,23 @@ export const DecisionCard = memo(function DecisionCard({
               <Text style={styles.age}>{age}</Text>
             </View>
           </Pressable>
-          <View style={styles.more}>
-            <MoreButton label={`${agent.name}: more`} onPress={() => onMore(d)} />
-          </View>
+          <Pressable onPress={onMore} hitSlop={12} style={styles.more} accessibilityRole="button" accessibilityLabel={`${agent.name}: more`}>
+            <Text style={styles.moreText}>⋯</Text>
+          </Pressable>
         </View>
         {d.w.prompt ? <PromptBody d={d} onAnswered={() => leave("answered")} /> : <DecisionReply d={d} open={open} onOpen={setOpen} onAnswered={() => leave("answered")} />}
       </Animated.View>
     </View>
   );
-}, sameProps);
-
-const askOf = (lines: string[]) => ({ ask: readAsk(lines) });
+});
 
 /** A prompt in its terminal: what it said before it, then the prompt's own
  *  buttons, read off its screen every moment while it waits. */
 function PromptBody({ d, onAnswered }: { d: Decision; onAnswered(): void }) {
   // As the reader reads it: every moment while it waits, from the screen in front only.
   const every = screenEvery(d.agent, WAITING_EVERY_MS);
-  const { screen, fresh } = useScreen(d.hostId, d.agent, every !== null, every ?? undefined, askOf);
-  const ask = screen?.ask ?? null;
+  const { screen, fresh } = useScreen(d.hostId, d.agent, every !== null, every ?? undefined);
+  const ask = useMemo(() => (screen ? readAsk(screen) : null), [screen]);
   const said = d.w.said
     .trim()
     .split(/\n\s*\n/)
@@ -252,7 +245,7 @@ function PromptBody({ d, onAnswered }: { d: Decision; onAnswered(): void }) {
 
 const styles = StyleSheet.create({
   // 12 between cards: more than the gaps inside one, so each reads as one.
-  slot: { marginHorizontal: 16, marginBottom: 12 },
+  slot: { marginHorizontal: 12, marginBottom: 12 },
   under: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: R.card, justifyContent: "center" },
   underLeft: { backgroundColor: C.raised, alignItems: "flex-end", paddingRight: 22 },
   underRight: { backgroundColor: C.accent, alignItems: "flex-start", paddingLeft: 22 },
@@ -275,7 +268,8 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   age: { color: C.faint, fontSize: T.note, marginLeft: "auto", paddingLeft: 4, fontVariant: ["tabular-nums"] },
-  more: { paddingRight: 8, paddingTop: 5 },
+  more: { paddingHorizontal: 14, paddingTop: 9, paddingBottom: 4 },
+  moreText: { color: C.muted, fontSize: T.heading, lineHeight: LH.heading },
   body: { paddingHorizontal: 14, paddingBottom: 12, gap: 8 },
   said: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   // The panel draws its own band; inside a card it sits flush.

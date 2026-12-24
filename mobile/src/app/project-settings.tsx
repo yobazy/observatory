@@ -19,7 +19,6 @@ import { ChoiceSheet, InfoRow, OpenRow, RowGroup, RowLine, rowStyles, Segments, 
 import { ProjectMark } from "@/components/ProjectMark";
 import { Empty } from "@/components/Empty";
 import { C, LH, T } from "@/theme";
-import { Reaching } from "@/components/Reaching";
 
 export default function ProjectSettings() {
   const { key, host } = useLocalSearchParams<{ key: string; host?: string }>();
@@ -53,11 +52,7 @@ export default function ProjectSettings() {
       .then(setBranches, () => setBranches([]));
   }, [picking?.id, at?.hostId, repo, reached]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Some machine still to answer may have it.
-  const loaded = useApp((s) => s.hosts.every((h) => s.live[h.id]?.world.loaded));
-  // Its name by the link, till a machine says more.
-  const named = <Stack.Screen options={{ title: key?.split(/[/:]/).pop() || "Project" }} />;
-  if (!group || !at) return <>{named}{loaded ? <Empty title="Not found" body="That project isn't on a paired machine any more." /> : <Reaching rows={5} label="Connecting" />}</>;
+  if (!group || !at) return <Empty title="Not found" body="That project isn't on a paired machine any more." />;
   const hosts = [...new Map(group.locations.map((l) => [l.hostId, l])).values()];
   const ready = reached && !!m;
   const v = (id: string) => (m ? projectValue(id, m, repo) : null);

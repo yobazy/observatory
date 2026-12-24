@@ -24,7 +24,6 @@ import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
 import { Inline } from "./ReplyCard";
 import { Press } from "./Motion";
-import { Glyph } from "./icons";
 import { C, LH, MONO, R, T, TAP } from "@/theme";
 
 /** Without markup, for a screen reader. */
@@ -145,8 +144,8 @@ export function Options({
               accessibilityLabel={`${ask.n} ${o.letter}: ${plain(wholeOption(o))}${isStar ? ", its pick" : ""}${on && answered ? ", sent" : ""}`}
               accessibilityHint={texts[i].cut ? "Hold to read all of it" : undefined}
             >
-              {on && answered ? <Glyph id="check" color={C.done} size={13} /> : null}
               <Text style={[styles.letter, on && !answered && styles.onInk]}>
+                {on && answered ? "✓ " : ""}
                 {o.letter}
               </Text>
               {text ? (

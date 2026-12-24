@@ -13,7 +13,7 @@
 // S106: a reply just in (`land`) has its chips follow it in, 60 ms apart.
 // S111: in the reader, a reply just in grows out of the waiting bubble
 // (`grow`, its size) with its text swept in, and its chips follow that.
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { isCard, readCard } from "@shared/nebula/replycard";
 import { thoughtLine, type Entry } from "@shared/nebula/transcript";
@@ -22,14 +22,14 @@ import { threadKey } from "@shared/nebula/projectThreads";
 import { decisionKey } from "@shared/nebula/waiting";
 import type { Card } from "@shared/nebula/replycard";
 import { sendPicks, sendQuick, setTaps, tapsOf, useTaps } from "@/nebula/cardPicks";
-import { picksLine, type Picks, type Skip } from "@/nebula/replyCards";
+import { picksLine, type Skip } from "@/nebula/replyCards";
 import { holdPicks, tapOption, undoSoon } from "@/nebula/decisionSend";
 import { sendNow, useLater, useUnsent } from "@/nebula/laterSend";
 import type { Main } from "./CardSend";
+import type { ThreadCards } from "@/nebula/useCards";
 import { replyDeliver, type Deliver } from "@/nebula/outbox";
 import { sent as sentToast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
-import { same } from "@/lib/same";
 import { Markdown } from "./Markdown";
 import { ReplyCard } from "./ReplyCard";
 import { FileChips } from "./FileChips";
@@ -65,16 +65,22 @@ function quick(hostId: string, agent: Agent, n: number, text: string, deliver: D
   });
 }
 
-interface ReplyProps {
+export const ReplyEntry = memo(function ReplyEntry({
+  hostId,
+  agent,
+  e,
+  cards,
+  deliver,
+  files,
+  skip,
+  bubble,
+  land,
+  grow,
+}: {
   hostId: string;
   agent: Agent;
   e: Entry;
-  /** It's the latest, with a card whose buttons still answer. */
-  live: boolean;
-  /** What its card was answered with. */
-  answered?: Picks;
-  /** The quick answer this phone sent to it. */
-  sentWord?: string;
+  cards: ThreadCards;
   deliver: Deliver;
   /** S81: the files this reply names, to open full screen. */
   files?: string[];
@@ -86,26 +92,7 @@ interface ReplyProps {
   land?: boolean;
   /** Just in, in the reader (S111): grow out of the waiting bubble, this size. */
   grow?: Size;
-}
-
-export const ReplyEntry = memo(function ReplyEntry({
-  hostId,
-  agent,
-  e,
-  live,
-  answered,
-  sentWord,
-  deliver,
-  files,
-  skip,
-  bubble,
-  land: landing,
-  grow: growing,
-}: ReplyProps) {
-  // As it was when first drawn: the time it's new for running out must not
-  // draw its bubble afresh.
-  const [land] = useState(landing);
-  const [grow] = useState(growing);
+}) {
   const card = useMemo(() => readCard(e.text), [e.text]);
   const key = threadKey(hostId, agent.id);
   const taps = useTaps(key);
@@ -129,6 +116,8 @@ export const ReplyEntry = memo(function ReplyEntry({
         {chips}
       </View>
     );
+  const live = cards.live === e.n && !!cards.card;
+  const answered = cards.answered[e.n];
   return (
     <View style={{ gap: 8 }}>
       {thought}
@@ -137,7 +126,7 @@ export const ReplyEntry = memo(function ReplyEntry({
         card={card}
         picks={answered ?? (live && taps?.n === e.n ? taps.picks : {})}
         answered={!!answered}
-        said={sentWord}
+        said={cards.said[e.n]}
         live={live}
         land={land}
         onPick={(n, letter) => void tapOption(held.id, key, e.n, n, letter)}
@@ -154,24 +143,7 @@ export const ReplyEntry = memo(function ReplyEntry({
       {chips}
     </View>
   );
-}, alike);
-
-/** Whether a reply would be drawn just as it is. Only the one still to be
- *  answered goes by its thread's own state and how to reach it. */
-function alike(a: ReplyProps, b: ReplyProps): boolean {
-  return (
-    a.hostId === b.hostId &&
-    a.agent.id === b.agent.id &&
-    a.e === b.e &&
-    a.live === b.live &&
-    a.sentWord === b.sentWord &&
-    a.skip === b.skip &&
-    a.bubble === b.bubble &&
-    same(a.answered, b.answered) &&
-    same(a.files, b.files) &&
-    (!b.live || (a.agent === b.agent && a.deliver === b.deliver))
-  );
-}
+});
 
 const styles = StyleSheet.create({
   note: { color: C.faint, fontSize: T.note, lineHeight: LH.note, fontStyle: "italic" },

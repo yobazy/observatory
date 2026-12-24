@@ -17,8 +17,7 @@ vi.mock("react-native", () => {
   }
   return {
     ActivityIndicator: tag("busy"),
-    Animated: {      createAnimatedComponent: (c: unknown) => c,
- View: tag("div"), Value, add: () => 0 },
+    Animated: { View: tag("div"), Value, add: () => 0 },
     Easing: {},
     Image: tag("picture"),
     Modal: (p: { visible: boolean; children?: ReactNode }) => (p.visible ? createElement("rn-modal", null, p.children) : null),
@@ -26,7 +25,6 @@ vi.mock("react-native", () => {
     Platform: phone,
     Pressable: tag("button"),
     StyleSheet: { create: (s: unknown) => s, absoluteFill: {}, hairlineWidth: 1 },
-    useWindowDimensions: () => ({ width: 390, height: 844 }),
     Text: tag("span"),
     TextInput: tag("textarea"),
     View: tag("div"),
@@ -49,7 +47,7 @@ vi.mock("@/lib/updater", () => ({ updatesOn: false }));
 vi.mock("@/lib/haptics", () => ({ haptic: {} }));
 vi.mock("@/lib/keyboard", () => ({ useKeyboardHeight: () => 0 }));
 vi.mock("@/lib/motion", () => ({ native: true, stillNow: () => true, useReduceMotion: () => true }));
-vi.mock("@/lib/joy", () => ({ DUR: {}, SPRING: {}, PRESS_SCALE: 0.97, releaseVelocity: () => 0 }));
+vi.mock("@/lib/joy", () => ({ DUR: {}, SPRING: {}, releaseVelocity: () => 0 }));
 vi.mock("@/theme", () => ({ C: {}, LH: {}, R: {}, T: {}, TAP: 44 }));
 
 import { BugReport } from "@/components/BugReport";

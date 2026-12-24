@@ -9,7 +9,7 @@ import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
 import { LeadChatRow } from "./LeadChatRow";
 import { useSendMark } from "@/nebula/outbox";
-import { C, T } from "@/theme";
+import { C } from "@/theme";
 
 export function LeadChatLink({ hostId, lead, machine }: { hostId: string; lead: LeadEntry; machine?: string }) {
   const rows = useLeadRows(hostId, [lead]);
@@ -36,5 +36,5 @@ export function LeadChatLink({ hostId, lead, machine }: { hostId: string; lead: 
 }
 
 const styles = StyleSheet.create({
-  machine: { color: C.faint, fontSize: T.caption, paddingHorizontal: 32, marginTop: 4 },
+  machine: { color: C.faint, fontSize: 12, paddingHorizontal: 32, marginTop: 4 },
 });

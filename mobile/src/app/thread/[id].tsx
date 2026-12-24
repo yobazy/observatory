@@ -17,8 +17,9 @@ const WAIT_MS = 15_000;
 export default function OldThreadLink() {
   const { id, machine } = useLocalSearchParams<{ id: string; machine?: string }>();
   const hosts = useApp((s) => s.hosts);
+  const live = useApp((s) => s.live);
   const booted = useApp((s) => s.booted);
-  const to = useApp((s) => (booted ? machineWith(hosts, s.live, id, machine ?? null) : "wait"));
+  const to = booted ? machineWith(hosts, live, id, machine ?? null) : "wait";
 
   useEffect(() => {
     if (to === "wait") return;

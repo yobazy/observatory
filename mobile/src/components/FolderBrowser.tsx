@@ -12,8 +12,7 @@ import { useLive } from "@/nebula/store";
 import { checkoutSet, childPath, crumbs, parentPath, quickPlaces } from "@shared/nebula/folderBrowse";
 import { Glyph } from "./icons";
 import { haptic } from "@/lib/haptics";
-import { C, R, SLOP, T } from "@/theme";
-import { EDGE } from "@/lib/edge";
+import { C, R, SLOP } from "@/theme";
 
 export function FolderBrowser({
   hostId,
@@ -108,7 +107,7 @@ export function FolderBrowser({
           const last = i === trail.length - 1;
           return (
             <View key={c.path} style={styles.crumbSlot}>
-              {i > 0 && <Glyph id="right" color={C.faint} size={10} />}
+              {i > 0 && <Text style={styles.sep}>›</Text>}
               <Pressable
                 onPress={() => !last && tap(c.path)}
                 hitSlop={SLOP}
@@ -188,7 +187,7 @@ function Row({ label, git, project, first, onPress }: { label: string; git: bool
         {label}
       </Text>
       <Mark git={git} project={project} />
-      <Glyph id="right" color={C.faint} size={13} />
+      <Text style={styles.chevron}>›</Text>
     </Pressable>
   );
 }
@@ -197,24 +196,26 @@ const styles = StyleSheet.create({
   places: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   place: { borderRadius: R.pill, backgroundColor: C.raised, paddingHorizontal: 12, paddingVertical: 6 },
   placeOn: { backgroundColor: C.accent },
-  placeText: { color: C.text, fontSize: T.small },
+  placeText: { color: C.text, fontSize: 14 },
   crumbs: { alignItems: "center", gap: 2, paddingRight: 8 },
   crumbSlot: { flexDirection: "row", alignItems: "center", gap: 2 },
   crumb: { borderRadius: 8, paddingHorizontal: 6, paddingVertical: 4 },
-  crumbText: { color: C.muted, fontSize: T.body },
+  crumbText: { color: C.muted, fontSize: 16 },
   crumbHere: { color: C.text, fontWeight: "700" },
-  mark: { flexShrink: 0, fontSize: T.caption, fontWeight: "700", borderWidth: 1, borderRadius: 6, paddingHorizontal: 5, overflow: "hidden", marginLeft: 4 },
-  group: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  sep: { color: C.faint, fontSize: 15 },
+  mark: { flexShrink: 0, fontSize: 12, fontWeight: "700", borderWidth: 1, borderRadius: 6, paddingHorizontal: 5, overflow: "hidden", marginLeft: 4 },
+  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 48 },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  name: { color: C.text, fontSize: T.body, flex: 1 },
+  name: { color: C.text, fontSize: 16, flex: 1 },
+  chevron: { color: C.faint, fontSize: 20, marginLeft: 2 },
   skelIcon: { width: 18, height: 14, borderRadius: 3, backgroundColor: C.raised },
   skel: { height: 12, borderRadius: 4, backgroundColor: C.raised },
-  none: { color: C.faint, fontSize: T.small, padding: 14 },
-  error: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, padding: 16, gap: 6 },
-  errorTitle: { color: C.text, fontSize: T.body, fontWeight: "600" },
-  errorWhy: { color: C.faint, fontSize: T.small, lineHeight: 19 },
+  none: { color: C.faint, fontSize: 14, padding: 14 },
+  error: { backgroundColor: C.panel, borderRadius: R.card, padding: 16, gap: 6 },
+  errorTitle: { color: C.text, fontSize: 16, fontWeight: "600" },
+  errorWhy: { color: C.faint, fontSize: 14, lineHeight: 19 },
   errorActs: { flexDirection: "row", gap: 8, marginTop: 6 },
   small: { borderRadius: R.pill, backgroundColor: C.raised, paddingHorizontal: 16, paddingVertical: 8 },
-  smallText: { color: C.text, fontSize: T.label, fontWeight: "600" },
+  smallText: { color: C.text, fontSize: 15, fontWeight: "600" },
 });

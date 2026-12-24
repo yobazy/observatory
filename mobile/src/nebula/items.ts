@@ -2,7 +2,7 @@
 // (`@shared/nebula/hostItems`) over each machine's world, with the pull
 // request of each branch that has a thread open. Those are asked of the
 // machine, a few at a time, while a list that shows them is on screen.
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { foldPr, type PullRequest } from "@shared/nebula/prFold";
 import type { HostThread } from "@shared/nebula/projectThreads";
@@ -16,7 +16,6 @@ import type { HostMachine } from "./fleet";
 import { getApp, online } from "./store";
 import { inLanes } from "./decisionReads";
 import type { World } from "./reducer";
-import { useGated } from "./asleep";
 
 // ---- pull requests ----
 
@@ -30,7 +29,7 @@ const askedAt = new Map<string, number>();
 const subs = new Set<() => void>();
 const listen = (fn: () => void) => (subs.add(fn), () => void subs.delete(fn));
 const prKey = (hostId: string, worktreeId: string) => `${hostId}\n${worktreeId}`;
-const usePrs = () => useGated(listen, () => prs);
+const usePrs = () => useSyncExternalStore(listen, () => prs, () => prs);
 
 /** Keep what a thread's own screen read, so the lists agree with it. */
 export function notePr(hostId: string, worktreeId: string, pr: PullRequest | null) {

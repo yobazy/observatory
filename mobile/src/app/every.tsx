@@ -5,7 +5,7 @@
 // day, and parking idle ones. One row each: one value when the machines
 // agree, "pc: Careful · Mac: Standard" when not. A change goes to every
 // machine reached; one that isn't says it's out of step.
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -42,9 +42,7 @@ const groupNote = (g: (typeof GROUPS)[number]) =>
 
 export default function EveryThread() {
   const hosts = useApp((s) => s.hosts);
-  // Which are reached, and nothing else a machine sends.
-  const reached = useApp((s) => s.hosts.filter((h) => isOnline(s.live[h.id])).map((h) => h.id).join("\n"));
-  const online = useMemo(() => new Set(reached.split("\n")), [reached]);
+  const live = useApp((s) => s.live);
   const all = useMachineSettings();
   const insets = useSafeAreaInsets();
   const [picking, setPicking] = useState<PageRow | null>(null);
@@ -54,7 +52,7 @@ export default function EveryThread() {
   // Read again whenever a machine comes up: a read before its socket is up
   // gets nothing, and would leave "Couldn't read" standing.
   const up = hosts
-    .filter((h) => online.has(h.id))
+    .filter((h) => isOnline(live[h.id]))
     .map((h) => h.id)
     .join(",");
   const load = useCallback(() => {
@@ -66,7 +64,7 @@ export default function EveryThread() {
       void load();
     }, [load]),
   );
-  const machines = hosts.map((h) => ({ name: h.name, online: online.has(h.id), m: online.has(h.id) ? (all[h.id] ?? null) : null }));
+  const machines = hosts.map((h) => ({ name: h.name, online: isOnline(live[h.id]), m: isOnline(live[h.id]) ? (all[h.id] ?? null) : null }));
   const at = (id: string) => across(id, machines);
   // Said once, at the top: a machine not reached (its socket is down), one
   // whose settings are on their way, one reached that sent none. A machine

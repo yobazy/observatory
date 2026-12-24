@@ -14,7 +14,7 @@ import { ALL_CLEAR_GAP, CLEAR_START, DUR, SPRING, newlyPaired, stepClear } from 
 import { celebrate, layoutNext, native, useCelebrations, useReduceMotion } from "@/lib/motion";
 import { useApp } from "@/nebula/store";
 import { Burst } from "./Motion";
-import { C, R, T } from "@/theme";
+import { C, R } from "@/theme";
 
 type Run = { x: number; y: number; w: number; color: string };
 
@@ -155,8 +155,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   art: { width: FRAME_W * 3, height: FRAME_H * 3, alignItems: "center", justifyContent: "flex-end" },
-  title: { color: C.done, fontSize: T.title, fontWeight: "700" },
-  line: { color: C.muted, fontSize: T.small, lineHeight: 19 },
+  title: { color: C.done, fontSize: 17, fontWeight: "700" },
+  line: { color: C.muted, fontSize: 14, lineHeight: 19 },
 });
 
 /** All clear, decided by lib/joy.ts: when the open decisions (`needs`,

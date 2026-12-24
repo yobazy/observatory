@@ -9,7 +9,7 @@ import { keyBytes, TERM_KEYS, type TermKeyId } from "@shared/web/termKeyBytes";
 import { conn, errText } from "@/nebula/client";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
-import { C, MONO, R, T, TAP } from "@/theme";
+import { C, MONO, R, TAP } from "@/theme";
 
 /** The keys a prompt is answered with; ⇧Tab and ^D stay on the terminal's row. */
 const KEYS = TERM_KEYS.filter((k) => k.id !== "backtab" && k.id !== "ctrlD");
@@ -95,9 +95,9 @@ export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId:
 const styles = StyleSheet.create({
   keys: { gap: 6 },
   key: { minWidth: 40, minHeight: 36, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
-  keyText: { color: C.text, fontSize: T.label, fontFamily: MONO },
+  keyText: { color: C.text, fontSize: 15, fontFamily: MONO },
   line: { flexDirection: "row", gap: 8, alignItems: "center" },
-  input: { flex: 1, color: C.text, fontFamily: MONO, fontSize: T.label, backgroundColor: C.term, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, paddingHorizontal: 12, minHeight: TAP },
+  input: { flex: 1, color: C.text, fontFamily: MONO, fontSize: 15, backgroundColor: C.term, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, paddingHorizontal: 12, minHeight: TAP },
   send: { minHeight: TAP, minWidth: 56, paddingHorizontal: 14, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
-  sendText: { color: C.accentInk, fontSize: T.label, fontWeight: "800" },
+  sendText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
 });

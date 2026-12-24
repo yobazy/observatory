@@ -7,13 +7,12 @@
 // S111, as Duet moves: the rows glide to their place on a spring (Glide),
 // Seen comes SEEN_DELAY_MS after the send and fades when the next goes,
 // "• • •" waits where the reply will go and widens into it.
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import { MORPH_MS, SWEEP_MS } from "@shared/nebula/motion";
 import { doingLine, liveStep, type Entry, type Transcript } from "@shared/nebula/transcript";
 import type { Agent } from "@shared/nebula/types";
-import type { Deliver, OutItem } from "@/nebula/outbox";
+import type { OutItem } from "@/nebula/outbox";
 import type { ThreadCards } from "@/nebula/useCards";
 import type { ThreadFiles } from "@/nebula/previewFiles";
 import type { LiveLine } from "@/nebula/liveLine";
@@ -22,9 +21,7 @@ import { terminalHref } from "@/nebula/routes";
 import { entryDividers } from "@/nebula/chatDividers";
 import { useArrival, waitingDots } from "@/nebula/useArrival";
 import { track } from "@/metrics/track";
-import type { Picks } from "@/nebula/replyCards";
 import { haptic } from "@/lib/haptics";
-import { same } from "@/lib/same";
 import { EntryView } from "./Entry";
 import { ReplyEntry, typeInto } from "./ReplyEntry";
 import { OutBubble } from "./Outgoing";
@@ -32,15 +29,14 @@ import { AutoContinueCard, IdleDivider } from "./Health";
 import { Skeleton } from "./Motion";
 import { TimeDivider } from "./Bubble";
 import { ARRIVE, ArrivalPill, Fade, Seen, pillWord, useSeenAfter } from "./Arrival";
-import { useLinger } from "@/lib/linger";
-import { GlideBase, GlidePlayer, GlideRow, useGlide } from "./Glide";
+import { GlideRow, useGlide } from "./Glide";
 import { DOTS_SIZE, WaitingBubble, type Size } from "./Waiting";
-import { C, T } from "@/theme";
+import { C } from "@/theme";
 
 /** A row of the conversation: an entry of its transcript, or a message of yours on its way (S84). */
 type Row = Entry | { out: OutItem };
 
-export const ThreadChat = memo(function ThreadChat({
+export function ThreadChat({
   hostId,
   agent,
   transcript,
@@ -68,11 +64,7 @@ export const ThreadChat = memo(function ThreadChat({
 }) {
   const list = transcript?.entries;
   const lastN = list?.length ? list[list.length - 1].n : -1;
-  // By which messages are on their way, not how far each is: a send takes
-  // half a dozen steps, and its own bubble alone says them (OutRow).
-  const sending = out.map((o) => o.id).join("\n");
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const rows = useMemo((): Row[] => [...out.map((o): Row => ({ out: o })).reverse(), ...[...(list ?? [])].reverse()], [list, sending]);
+  const rows = useMemo((): Row[] => [...out.map((o): Row => ({ out: o })).reverse(), ...[...(list ?? [])].reverse()], [list, out]);
   const times = useMemo(() => entryDividers(list ?? []), [list]);
   const { arrival, going, fresh } = useArrival(agent, list, transcript?.turnEndedAt, out);
 
@@ -96,239 +88,109 @@ export const ThreadChat = memo(function ThreadChat({
   const seenOn = useSeenAfter(arrival.seen, arrival.since) ? arrival.message : null;
   const leaving = useLeaving(seenOn);
   // The waiting bubble, and its size for the reply that grows out of it.
-  const dots = useLinger(going && waitingDots(arrival, list ?? []), lastN);
+  const dots = going && waitingDots(arrival, list ?? []);
   const dotsSize = useRef<Size>(DOTS_SIZE);
   const { glider, Provider } = useGlide();
-  const frameAt = useCallback((n: unknown) => glider.frame(n as Parameters<typeof glider.frame>[0]), [glider]);
   // Your message's own copy takes the place of the one on its way.
   const outWas = useRef(out);
   const went = outWas.current.filter((o) => !out.some((x) => x.id === o.id));
   const sentOne = out[out.length - 1] ?? went[went.length - 1];
   if (sentOne && arrival.message !== null) glider.alias(String(arrival.message), sentOne.id);
   outWas.current = out;
-  // The thread as the rows go by it: its status moving is only a card still
-  // to answer's business (`alike`), and mustn't draw the list again.
-  const asks = !!cards.card;
-  const held = useRef(agent);
-  if (asks || held.current.id !== agent.id) held.current = agent;
-  const rowAgent = held.current;
-  const deliver = useMemo(() => typeInto(hostId, rowAgent), [hostId, rowAgent]);
-  // Each row is handed only what it shows, so one whose words, answer and
-  // files are as they were isn't drawn again (ChatRow, ReplyEntry).
-  const freshRef = useRef(fresh);
-  freshRef.current = fresh;
-  const renderItem = useCallback(
-    ({ item }: { item: Row }) =>
-      "out" in item ? (
-        <GlideRow id={item.out.id} own={MORPH_MS}>
-          <OutRow item={item.out} tint={tint} />
-        </GlideRow>
-      ) : (
-        <ChatRow
-          hostId={hostId}
-          agent={rowAgent}
-          e={item}
-          last={item.n === lastN}
-          tint={tint}
-          time={times.get(item.n)}
-          seen={item.n === seenOn ? "on" : item.n === leaving ? "leaving" : null}
-          live={cards.live === item.n && !!cards.card}
-          answered={cards.answered[item.n]}
-          sentWord={cards.said[item.n]}
-          files={files.byEntry[item.n]}
-          deliver={deliver}
-          fresh={freshRef.current(item.n)}
-          dotsSize={dotsSize}
-        />
-      ),
-    [hostId, rowAgent, lastN, tint, times, seenOn, leaving, cards, files, deliver],
-  );
-
-  // Kept while its rows are: the pill's every word would otherwise draw the
-  // list and each row's wrapping again. What moves under them has its own way
-  // in (FootContext).
-  const unread = transcript === undefined;
-  const shownList = useMemo(
-    () => (
-      <FlatList
-        inverted
-        data={rows}
-        keyExtractor={rowKey}
-        // A screenful at once, then a few at a time either side, so a long
-        // thread opens and scrolls without drawing all of it.
-        initialNumToRender={8}
-        maxToRenderPerBatch={4}
-        updateCellsBatchingPeriod={32}
-        windowSize={7}
-        renderItem={renderItem}
-        contentContainerStyle={styles.list}
-        ItemSeparatorComponent={Gap}
-        // Any drag on the conversation puts the keyboard away.
-        keyboardDismissMode="on-drag"
-        ListHeaderComponent={FOOT}
-        ListEmptyComponent={unread ? <View><Skeleton rows={4} kind="bubbles" label="Reading" /></View> : <Text style={styles.state}>Nothing said yet.</Text>}
-      />
-    ),
-    [rows, renderItem, unread],
-  );
-  const onSize = useCallback((size: Size) => (dotsSize.current = size), []);
-  const since = arrival.since ?? agent.status_changed_at;
-  const word = pillWord(arrival, doing);
-  const said = !!transcript?.limit;
-  const foot = useMemo<FootSays>(
-    () => ({ hostId, agentId: agent.id, rest, said, going, dots, word, since, hue, printed, late: opened.current, onSize }),
-    [hostId, agent.id, rest, said, going, dots, word, since, hue, printed, onSize],
-  );
+  // What the rows show besides their entry, kept as one value between renders.
+  const extra = useMemo(() => [cards, files, tint, times, arrival, seenOn, leaving], [cards, files, tint, times, arrival, seenOn, leaving]);
 
   return (
     <Provider value={glider}>
-      <OutContext.Provider value={out}>
-        <FootContext.Provider value={foot}>
-          <View style={styles.frame} ref={frameAt}>
-            {shownList}
-          </View>
-          <GlidePlayer />
-        </FootContext.Provider>
-      </OutContext.Provider>
-    </Provider>
-  );
-});
-
-const OutContext = createContext<OutItem[]>([]);
-
-/** A message on its way, as it stands now. */
-function OutRow({ item, tint }: { item: OutItem; tint: string }) {
-  const now = useContext(OutContext).find((o) => o.id === item.id) ?? item;
-  return <OutBubble item={now} tint={tint} />;
-}
-
-/** What the line under the conversation says. */
-interface FootSays {
-  hostId: string;
-  agentId: string;
-  /** The status, or null while your message is on its way. */
-  rest: string | null;
-  /** The reply above says it stopped at a limit. */
-  said: boolean;
-  going: boolean;
-  dots: boolean;
-  word: string;
-  since: number;
-  hue: number | null;
-  printed: string | null;
-  /** The thread was already open: the status line fades in. */
-  late: boolean;
-  onSize(s: Size): void;
-}
-const FootContext = createContext<FootSays | null>(null);
-
-function Foot() {
-  const f = useContext(FootContext)!;
-  const { hostId, agentId, going, dots } = f;
-  return (
-    <View>
-      <GlideRow id="foot">
-        <AutoContinueCard hostId={hostId} agentId={agentId} said={f.said} />
-        {/* The dots and what it's doing are one line, not two. The status
-            takes that line's place, so the pill fades out over it. */}
-        <View style={styles.working}>
-          {going || dots ? null : (
-            <View style={styles.rest}>
-              {/* Its line stays while there's nothing to say, so the conversation doesn't move. */}
-              <Fade key={f.rest ?? ""} on={f.late} delay={ARRIVE.fade}>
-                <Text style={styles.state}>{f.rest ?? " "}</Text>
-              </Fade>
-            </View>
-          )}
-          {dots ? (
-            <View style={styles.dots}>
-              <WaitingBubble onSize={f.onSize} />
-            </View>
-          ) : null}
-          <ArrivalPill
-            show={going}
-            word={f.word}
-            since={f.since}
-            hue={f.hue}
-            printed={f.printed}
-            beside={dots}
-            onPress={() => {
-              haptic.tap();
-              track("action", "live_line.open", {}, hostId);
-              router.push(terminalHref(hostId, agentId));
-            }}
-          />
-        </View>
-      </GlideRow>
-      {/* Outside the row, which glides itself: the mark never does. */}
-      <GlideBase />
-    </View>
-  );
-}
-
-const FOOT = <Foot />;
-const rowKey = (e: Row) => ("out" in e ? e.out.id : String(e.n));
-
-interface ChatRowProps {
-  hostId: string;
-  agent: Agent;
-  e: Entry;
-  /** The newest entry: a tool call still going says so. */
-  last: boolean;
-  tint: string;
-  /** The time over it, where time has passed. */
-  time?: string;
-  seen: "on" | "leaving" | null;
-  live: boolean;
-  answered?: Picks;
-  sentWord?: string;
-  files?: string[];
-  deliver: Deliver;
-  /** Just in: it lands, or grows out of the waiting bubble. */
-  fresh: boolean;
-  dotsSize: { current: Size };
-}
-
-/** An entry of the conversation. Its thread's status moving, or another
- *  entry coming, draws it again only where that changes what it shows. */
-const ChatRow = memo(function ChatRow({ hostId, agent, e, last, tint, time, seen, live, answered, sentWord, files, deliver, fresh, dotsSize }: ChatRowProps) {
-  return (
-    <GlideRow id={String(e.n)} own={e.kind === "claude" && fresh ? SWEEP_MS : null} above={time ? <View style={styles.time}><TimeDivider label={time} /></View> : null}>
-      {
-        // S80: a reply written as a card reads as one. S106: a reply just in
-        // lands, its chips following; S111: growing out of the waiting bubble.
-        e.kind === "claude" ? (
-          <ReplyEntry hostId={hostId} agent={agent} e={e} live={live} answered={answered} sentWord={sentWord} deliver={deliver} files={files} bubble land={fresh} grow={fresh ? dotsSize.current : undefined} />
-        ) : e.kind === "summary" ? (
-          <View>
-            <IdleDivider hostId={hostId} agentId={agent.id} entry={e} />
-            <EntryView e={e} last={last} />
-          </View>
+    <View style={styles.frame} ref={(n: unknown) => glider.frame(n as Parameters<typeof glider.frame>[0])}>
+    <FlatList
+      inverted
+      onScrollBeginDrag={glider.cancel}
+      onScroll={glider.rebase}
+      scrollEventThrottle={16}
+      data={rows}
+      keyExtractor={(e: Row) => ("out" in e ? e.out.id : String(e.n))}
+      extraData={extra}
+      renderItem={({ item }) =>
+        "out" in item ? (
+          <GlideRow id={item.out.id}>
+            <OutBubble item={item.out} tint={tint} />
+          </GlideRow>
         ) : (
-          <EntryView e={e} last={last} tint={tint} />
+          <GlideRow id={String(item.n)} style={styles.row}>
+            {times.has(item.n) ? <TimeDivider label={times.get(item.n)!} /> : null}
+            {
+              // S80: a reply written as a card reads as one. S106: a reply
+              // just in lands, its chips following; S111: growing out of
+              // the waiting bubble.
+              item.kind === "claude" ? (
+                <ReplyEntry
+                  hostId={hostId}
+                  agent={agent}
+                  e={item}
+                  cards={cards}
+                  deliver={typeInto(hostId, agent)}
+                  files={files.byEntry[item.n]}
+                  bubble
+                  land={fresh(item.n)}
+                  grow={fresh(item.n) ? dotsSize.current : undefined}
+                />
+              ) : item.kind === "summary" ? (
+                <View>
+                  <IdleDivider hostId={hostId} agentId={agent.id} entry={item} />
+                  <EntryView e={item} last={item.n === lastN} />
+                </View>
+              ) : (
+                <EntryView e={item} last={item.n === lastN} tint={tint} />
+              )
+            }
+            {item.n === seenOn ? <Seen /> : item.n === leaving ? <Seen leaving /> : null}
+          </GlideRow>
         )
       }
-      {seen ? <Seen leaving={seen === "leaving"} /> : null}
-    </GlideRow>
-  );
-}, alike);
-
-/** Whether a row would be drawn just as it is. `fresh` counts only as it's
- *  first drawn, and its thread's state only for a card still to answer. */
-function alike(a: ChatRowProps, b: ChatRowProps): boolean {
-  return (
-    a.e === b.e &&
-    a.hostId === b.hostId &&
-    a.agent.id === b.agent.id &&
-    a.tint === b.tint &&
-    a.time === b.time &&
-    a.seen === b.seen &&
-    a.live === b.live &&
-    a.sentWord === b.sentWord &&
-    (a.last === b.last || b.e.kind !== "steps") &&
-    same(a.answered, b.answered) &&
-    same(a.files, b.files) &&
-    (!b.live || (a.agent === b.agent && a.deliver === b.deliver))
+      contentContainerStyle={styles.list}
+      ItemSeparatorComponent={Gap}
+      // Any drag on the conversation puts the keyboard away.
+      keyboardDismissMode="on-drag"
+      ListHeaderComponent={
+        <GlideRow id="foot">
+          <AutoContinueCard hostId={hostId} agentId={agent.id} said={!!transcript?.limit} />
+          {/* The dots and what it's doing are one line, not two. The status
+              takes that line's place, so the pill fades out over it. */}
+          <View style={styles.working}>
+            {going ? null : (
+              <View style={styles.rest}>
+                {/* Its line stays while there's nothing to say, so the conversation doesn't move. */}
+                <Fade key={rest ?? ""} on={opened.current} delay={ARRIVE.fade}>
+                  <Text style={styles.state}>{rest ?? " "}</Text>
+                </Fade>
+              </View>
+            )}
+            {dots ? (
+              <View style={styles.dots}>
+                <WaitingBubble onSize={(size) => (dotsSize.current = size)} />
+              </View>
+            ) : null}
+            <ArrivalPill
+              show={going}
+              word={pillWord(arrival, doing)}
+              since={arrival.since ?? agent.status_changed_at}
+              hue={hue}
+              printed={printed}
+              beside={dots}
+              onPress={() => {
+                haptic.tap();
+                track("action", "live_line.open", {}, hostId);
+                router.push(terminalHref(hostId, agent.id));
+              }}
+            />
+          </View>
+        </GlideRow>
+      }
+      ListEmptyComponent={transcript === undefined ? <Skeleton rows={4} kind="bubbles" label="Reading" /> : <Text style={styles.state}>Nothing said yet.</Text>}
+    />
+    </View>
+    </Provider>
   );
 }
 
@@ -357,8 +219,8 @@ const styles = StyleSheet.create({
   frame: { flex: 1 },
   list: { paddingHorizontal: 16, paddingVertical: 14 },
   gap: { height: 14 },
-  time: { paddingBottom: 10 },
-  state: { color: C.faint, fontSize: T.note, marginTop: 12, textAlign: "center" },
+  row: { gap: 10 },
+  state: { color: C.faint, fontSize: 13, marginTop: 12, textAlign: "center" },
   working: { flexDirection: "row", alignItems: "flex-start", gap: 2 },
   rest: { flex: 1 },
   dots: { paddingTop: 14 },
