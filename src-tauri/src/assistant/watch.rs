@@ -420,7 +420,9 @@ pub async fn run() {
                         }
                         super::set_status(status_of(&did, on, &folder));
                         if !matches!(did, Did::Off | Did::NotHeld) {
-                            let mut machines = vec![this_machine(&d, &mut read, &folder, now).await];
+                            let here = this_machine(&d, &mut read, &folder, now).await;
+                            super::set_here(&here);
+                            let mut machines = vec![here];
                             machines.extend(super::others::others());
                             let text = context::render(&machines, now, &local_time);
                             if let Err(e) = super::refresh_context(&folder, &text) {

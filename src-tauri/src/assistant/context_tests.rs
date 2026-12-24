@@ -19,6 +19,7 @@ fn thread(name: &str, state: State) -> ThreadLine {
         branch: None,
         since: None,
         asks: None,
+        agent: None,
     }
 }
 
@@ -290,18 +291,22 @@ fn this_machines_threads_come_from_its_world_without_the_assistants_own() {
     );
     let m = context::here(&w, "pc", folder, &HashMap::new(), &HashMap::new());
     assert_eq!(m.projects.len(), 1);
-    let since = |t: ThreadLine| ThreadLine {
+    let since = |id: &str, t: ThreadLine| ThreadLine {
         since: Some(7),
+        agent: Some(id.into()),
         ..t
     };
     assert_eq!(
         m.projects[0].threads,
         vec![
-            since(thread("Read me", State::Ready)),
-            since(ThreadLine {
-                branch: Some("fix-login".into()),
-                ..thread("Fix login", State::Waiting)
-            }),
+            since("a1", thread("Read me", State::Ready)),
+            since(
+                "a2",
+                ThreadLine {
+                    branch: Some("fix-login".into()),
+                    ..thread("Fix login", State::Waiting)
+                }
+            ),
         ]
     );
 }

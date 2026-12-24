@@ -195,7 +195,16 @@ impl Threads {
         self.projects.get(wt.project_id.as_str())
     }
 
-    /// The threads waiting on you, as a brief lists them.
+    /// Whether it's a lead's thread, as the assistant's file tells them.
+    fn is_lead(&self, a: &Agent) -> bool {
+        let wt = self.worktrees.get(a.worktree_id.as_str());
+        let (Some(wt), Some(p)) = (wt, self.project_of(a)) else {
+            return false;
+        };
+        crate::assistant::context::leads_name(&a.name, wt.is_main, &p.name)
+    }
+
+    /// The threads on a prompt, as a brief lists them.
     pub fn waiting_items(&self) -> Vec<super::schedule::Item> {
         let mut out: Vec<&Agent> = self
             .agents
@@ -324,6 +333,7 @@ impl Threads {
                     texted: project.is_some_and(|p| {
                         crate::assistant::is_its_folder(&p.repo_path.to_string_lossy())
                     }),
+                    lead: self.is_lead(&a),
                     session: a.session_id.clone(),
                     agent_kind: serde_json::to_value(a.kind)
                         .ok()
@@ -347,6 +357,8 @@ pub struct Change {
     pub project_id: Option<String>,
     /// The assistant's own thread (S97): its replies come like texts.
     pub texted: bool,
+    /// A project's lead, or the top lead: its replies are chat, not work.
+    pub lead: bool,
     /// Its session and agent kind, to read its latest turn.
     pub session: Option<String>,
     pub agent_kind: Option<String>,

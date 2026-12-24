@@ -129,21 +129,24 @@ pub fn noted(old: &[Machine], new: &[Machine]) {
 
 /// What waits on you on the other machines, as a phone last noted.
 pub fn waiting_elsewhere(others: &[Machine]) -> Vec<Item> {
-    others
+    others.iter().flat_map(waiting_on).collect()
+}
+
+/// What waits on you on one machine, with what it asks.
+pub fn waiting_on(m: &Machine) -> Vec<Item> {
+    m.projects
         .iter()
-        .flat_map(|m| {
-            m.projects.iter().flat_map(move |p| {
-                p.threads
-                    .iter()
-                    .filter(|t| t.state == State::Waiting)
-                    .map(move |t| Item {
-                        project: p.name.clone(),
-                        thread: t.name.clone(),
-                        agent: None,
-                        machine: Some(m.name.clone()),
-                        said: None,
-                    })
-            })
+        .flat_map(|p| {
+            p.threads
+                .iter()
+                .filter(|t| t.state == State::Waiting)
+                .map(|t| Item {
+                    project: p.name.clone(),
+                    thread: t.name.clone(),
+                    agent: t.agent.clone(),
+                    machine: (!m.here).then(|| m.name.clone()),
+                    said: t.asks.clone(),
+                })
         })
         .collect()
 }
@@ -250,6 +253,7 @@ mod tests {
                         branch: None,
                         since: None,
                         asks: None,
+                        agent: None,
                     })
                     .collect(),
             }],
@@ -279,6 +283,23 @@ mod tests {
             .map(|i| i.thread)
             .collect();
         assert_eq!(got, vec!["Draft post", "Quick fix"]);
+    }
+
+    #[test]
+    fn what_waits_is_told_with_its_question_and_its_machine_when_its_not_this_one() {
+        let mut m = machine(
+            "pc",
+            &[("Fix login", State::Waiting), ("Docs", State::Done)],
+        );
+        m.projects[0].threads[0].asks = Some("Ship today?".into());
+        m.projects[0].threads[0].agent = Some("a1".into());
+        let away = waiting_on(&m);
+        assert_eq!(away.len(), 1);
+        assert_eq!(away[0].machine.as_deref(), Some("pc"));
+        assert_eq!(away[0].said.as_deref(), Some("Ship today?"));
+        m.here = true;
+        let here = &waiting_on(&m)[0];
+        assert_eq!((&here.machine, here.agent.as_deref()), (&None, Some("a1")));
     }
 
     #[test]

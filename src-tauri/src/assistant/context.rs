@@ -45,6 +45,9 @@ pub struct ThreadLine {
     /// What a waiting one asks, when it's known.
     #[serde(default)]
     pub asks: Option<String>,
+    /// Its agent id, on this machine: for the morning brief, not the file.
+    #[serde(skip)]
+    pub agent: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -92,12 +95,17 @@ pub fn state_of(status: &str, unseen: bool, archived: bool) -> Option<State> {
 /// its project's chat, not a task (lead.ts's isLeadThread, by its steadiest
 /// sign).
 fn is_lead(a: &Thread, t: &Tree, p: &Proj) -> bool {
+    leads_name(&a.name, t.is_main, &p.name)
+}
+
+/// The same, by a thread's name and where it is.
+pub fn leads_name(thread: &str, in_main: bool, project: &str) -> bool {
     let one = |s: &str| {
         let words: Vec<&str> = s.split_whitespace().collect();
         words.join(" ").to_lowercase()
     };
-    let name = one(&a.name);
-    t.is_main && (name == "lead" || name == one(&format!("Lead {}", p.name)))
+    let name = one(thread);
+    in_main && (name == "lead" || name == one(&format!("Lead {project}")))
 }
 
 /// A thread with where it is.
@@ -153,6 +161,7 @@ fn lead_line(p: &Proj, a: &Thread, open: Option<&Asked>) -> Option<ThreadLine> {
         branch: None,
         since: Some(since),
         asks: open.map(|o| o.asks.clone()).filter(|q| !q.is_empty()),
+        agent: Some(a.id.clone()),
     })
 }
 
@@ -199,6 +208,7 @@ pub fn here(
                                 branch: (!t.is_main).then(|| t.branch.clone()),
                                 since: Some(a.status_changed_at),
                                 asks: asks.filter(|q| !q.is_empty()).cloned(),
+                                agent: Some(a.id.clone()),
                             })
                         }),
                 )

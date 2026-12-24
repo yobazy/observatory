@@ -108,6 +108,26 @@ pub fn home_in(prefs: &Value) -> Option<String> {
         .map(String::from)
 }
 
+/// This machine as the context file last had it, and when, for the brief.
+static HERE: std::sync::Mutex<Option<(std::time::Instant, context::Machine)>> =
+    std::sync::Mutex::new(None);
+/// It's looked at every ten seconds: older than this, the keeper has stopped.
+const HERE_FOR: std::time::Duration = std::time::Duration::from_secs(60);
+
+fn set_here(m: &context::Machine) {
+    if let Ok(mut h) = HERE.lock() {
+        *h = Some((std::time::Instant::now(), m.clone()));
+    }
+}
+
+/// This machine's threads as the context file has them; none while no
+/// assistant is kept here.
+pub fn here_now() -> Option<context::Machine> {
+    let h = HERE.lock().ok()?;
+    let (at, m) = h.as_ref()?;
+    (at.elapsed() < HERE_FOR).then(|| m.clone())
+}
+
 /// Which of its files the serve wrote just now.
 #[derive(Debug, Default, PartialEq)]
 pub struct Wrote {

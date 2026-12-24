@@ -110,6 +110,8 @@ pub fn decide(
             });
             None
         }
+        // What a lead says in its chat isn't a piece of work that finished.
+        Route::Gather if c.lead => None,
         Route::Gather => {
             s.gather(Item {
                 project: c.project.clone(),
@@ -183,7 +185,10 @@ fn brief_parts(
     at: NaiveDateTime,
 ) -> (Vec<Item>, Option<schedule::Top>) {
     let others = crate::assistant::others::others();
-    let mut waiting = threads.waiting_items();
+    // What the assistant's file says waits here: prompts, questions asked in
+    // a reply and the leads'. Without it, the prompts.
+    let here = crate::assistant::here_now().map(|m| super::brief::waiting_on(&m));
+    let mut waiting = here.unwrap_or_else(|| threads.waiting_items());
     waiting.extend(super::brief::waiting_elsewhere(&others));
     let today = at.date().format("%Y-%m-%d").to_string();
     let top = super::brief::best_top(super::brief::top_idea(prefs, &today), &others);
