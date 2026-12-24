@@ -82,9 +82,10 @@ export function useDraft(agent: Agent, box: RefObject<HTMLTextAreaElement | null
   // A file sent here from the Files list lands in the box, ready to say why.
   useEffect(
     () =>
-      onDraftAdded((id) => {
+      onDraftAdded((id, focus) => {
         if (id !== agent.id) return;
         setState(read());
+        if (!focus) return;
         requestAnimationFrame(() => {
           const el = box.current;
           if (!el) return;
