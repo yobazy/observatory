@@ -244,7 +244,7 @@ impl Launcher for Daemon {
             "effort": launch_setting(&settings, kind, "effort"),
             "auto_title": false,
             "cloud_prompt": null,
-            "starting_prompt": prompt,
+            "starting_prompt": crate::close_line::with_close_line(prompt, kind),
             "issue_url": null,
         });
         match self

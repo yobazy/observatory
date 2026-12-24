@@ -14,6 +14,7 @@ import { adoptWorktreeOf, preflightTrust } from "./worktrees";
 import { recordStart, type Origin } from "./lineage";
 import type { Agent, AgentKind, AgentPreset } from "./types";
 import { withCareLine, type CareDefault } from "./care";
+import { withCloseLine } from "./closeLine";
 import { newThreadCareLine } from "./threadCare";
 
 type Settings = Record<string, unknown>;
@@ -74,7 +75,8 @@ export async function createAgent(opts: {
     model: fields.model,
     effort: fields.effort,
     auto_title: !opts.name?.trim(),
-    starting_prompt: composed || null,
+    // A lead is a chat that stays, so it isn't asked when it can close.
+    starting_prompt: (preset?.name === "Lead" ? composed : withCloseLine(composed, kind)) || null,
   };
 
   const created = pr

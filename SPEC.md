@@ -2591,3 +2591,21 @@ Acceptance criteria:
 - Given a Mac: the traffic lights sit clear of the thread's name, and the window goes to another display (by hand; not checked yet).
 
 Status: in review
+
+## Codex threads say when they can be closed (S171)
+
+### S171: A Codex thread ends its replies on a close verdict
+Type: feature · Risk: low · Blocked by: none
+As a user, I want Codex threads to say plainly when they're done with, as Claude Code threads do, so that finished ones close and clear with their worktree, and nothing has to guess it from how a reply is worded.
+
+Notes:
+- Claude Code threads give the verdict because the user's own CLAUDE.md asks for it. Codex is asked in its first prompt (`closeLine.ts`, `close_line.rs`), with the other lines the app adds, and the reader leaves it out (`addedLines.ts`).
+- Nothing new reads it: the sidebar, Close thread, closing by itself, a lead's ARCHIVE and the clean up of merged worktrees (S160) already read the verdict from Codex's log. So a Codex thread that says it's safe to close now closes by itself too, unless that's off in Settings.
+- Not asked: a lead (a chat that stays), a thread with no first prompt, a slash command, and one nebula starts by itself (`nebula spawn`). Threads from before stay as they are.
+
+Acceptance criteria:
+- Given a Codex thread started with a prompt from the Mac, the phone, a schedule, `observatory spawn` or as a teammate, then the prompt ends with the line, once; given another agent, then it doesn't (unit tests).
+- Given that prompt, then the reader and the thread's row show only what you wrote (unit tests).
+- Given a real Codex thread asked this way, then its reply ends on a verdict that both readers take (tried with the Codex CLI).
+
+Status: in review
