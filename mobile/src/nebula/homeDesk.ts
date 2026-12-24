@@ -3,12 +3,12 @@
 // the tab doesn't stop one that's held, and putting the phone away starts
 // it at once: iOS stops the app's timers.
 import { useSyncExternalStore } from "react";
-import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import type { AgentKind } from "@shared/nebula/types";
 import { HomeOut, putBack, readKept, type Out } from "@shared/nebula/homeOut";
 import { haptic } from "@/lib/haptics";
+import { beforeAway } from "./beforeAway";
 import { usedHost } from "./boot";
 import { baseFor, checkouts, freeBranch, kindsOffered, wantedBranch } from "./newTask";
 import type { Location } from "./projectGroups";
@@ -113,9 +113,7 @@ export const homeOut = new HomeOut<HomeHow>({
   },
 });
 
-AppState.addEventListener("change", (s) => {
-  if (s === "background") homeOut.hurry();
-});
+beforeAway(() => homeOut.hurry());
 
 export const useHomeOut = (): readonly Out<HomeHow>[] => useSyncExternalStore(homeOut.subscribe, () => homeOut.current, () => homeOut.current);
 

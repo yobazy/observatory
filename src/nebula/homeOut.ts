@@ -41,6 +41,7 @@ export interface OutDeps<H> {
 export class HomeOut<H> {
   private list: readonly Out<H>[] = [];
   private readonly timers = new Map<string, () => void>();
+  private readonly going = new Set<Promise<void>>();
   private readonly subs = new Set<() => void>();
   private seq = 0;
   private readonly deps: OutDeps<H>;
@@ -80,7 +81,13 @@ export class HomeOut<H> {
   }
 
   /** Start it now rather than when its hold ends. */
-  async go(id: string): Promise<void> {
+  go(id: string): Promise<void> {
+    const p = this.run(id).finally(() => void this.going.delete(p));
+    this.going.add(p);
+    return p;
+  }
+
+  private async run(id: string): Promise<void> {
     const o = this.list.find((x) => x.id === id);
     if (o?.state !== "held") return;
     this.stop(id);
@@ -97,9 +104,10 @@ export class HomeOut<H> {
   }
 
   /** Start everything held: the phone is being put away, and may not get to
-   *  it later. */
-  hurry() {
+   *  it later. Done once nothing is starting; null when nothing is. */
+  hurry(): Promise<void> | null {
     for (const o of this.list) if (o.state === "held") void this.go(o.id);
+    return this.going.size ? Promise.all(this.going).then(() => undefined) : null;
   }
 
   /** Put a row away. One still to start stays. */

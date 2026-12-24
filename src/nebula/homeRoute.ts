@@ -8,6 +8,7 @@
 // Node and the phone shares it.
 import { inProjects, isAnswer, isQuestion, isRequest, petRoute, saidLaunch, type CodexModel, type PetRoute } from "./cornerPet.ts";
 import { helperSaid } from "./paletteAsk.ts";
+import { isPlain } from "./plainWords.ts";
 import type { QuickTargets } from "./quickEntry.ts";
 import { words } from "./threadIndex.ts";
 
@@ -72,17 +73,18 @@ function everyday(id: string, projects: readonly HomeProject[]): boolean {
   return projects.some((p) => p.id !== id && name.every((w) => (wordsOf(p).said.get(w) ?? 0) >= EVERYDAY));
 }
 
-/** Which project `text` is for. Null with no projects. */
-export function guessProject(text: string, projects: readonly HomeProject[], now = Date.now()): Guess | null {
+/** Which project `text` is for. Null with no projects. `whole`: every
+ *  machine's projects are in; until then the only one isn't the only one. */
+export function guessProject(text: string, projects: readonly HomeProject[], now = Date.now(), whole = true): Guess | null {
   if (!projects.length) return null;
-  if (projects.length === 1) return { sure: true, id: projects[0].id, because: [] };
+  if (projects.length === 1) return whole || inProjects(text, projects).length ? { sure: true, id: projects[0].id, because: [] } : { sure: false, ids: [projects[0].id] };
   const named = inProjects(text, projects);
   if (named.length === 1 && !everyday(named[0], projects)) return { sure: true, id: named[0], because: [] };
   const recent = [...projects].sort((a, b) => b.at - a.at);
   const offer = (first: string[]) => ({ sure: false as const, ids: [...new Set([...first, ...recent.map((p) => p.id)])].slice(0, OFFERED) });
   if (named.length > 1) return offer(named);
 
-  const want = [...words(text)].filter((w) => !DATED.test(w));
+  const want = [...words(text)].filter((w) => !DATED.test(w) && !isPlain(w));
   const known = projects.map((p) => ({ p, ...wordsOf(p) }));
   const scored = known
     .map(({ p, about, said }) => {
@@ -136,8 +138,12 @@ export function listed(text: string): number | null {
   return lines.length > 1 && lines.every((l) => BULLET.test(l)) ? lines.length : null;
 }
 
+/** For whoever minds the work, even naming a project: "merge the storefront
+ *  PR", "don't touch storefront tonight". "Don't show the badge" is a task. */
+const MINDS = /^(?:please\s+)?(?:(?:go ahead and\s+)?(?:merge|approve)\s|(?:don['’]?t|do not)\s+(?:merge|start|stop|close|send|touch|do)\b|(?:make a |take a )?note\b|remember\b|(?:ask|tell|message)\s+(?:the\s+)?.{1,40}?\blead\b)/i;
+
 /** Where `text` goes. One picked by hand wins. */
-export function homeRoute(text: string, t: QuickTargets, projects: readonly HomeProject[], picked: HomePick | null = null, codex: readonly CodexModel[] = [], now = Date.now()): HomeRoute {
+export function homeRoute(text: string, t: QuickTargets, projects: readonly HomeProject[], picked: HomePick | null = null, codex: readonly CodexModel[] = [], now = Date.now(), whole = true): HomeRoute {
   const said = text.trim();
   if (!said) return { to: "nothing" };
   const nameOf = (id: string) => projects.find((p) => p.id === id)?.name ?? "";
@@ -152,13 +158,13 @@ export function homeRoute(text: string, t: QuickTargets, projects: readonly Home
   const rest = saidLaunch(said, codex)?.rest || said;
   // What the pet would ask the assistant about is a task here, unless it's a
   // question, an answer, or said to the assistant or the lead by name.
-  const task = (!isQuestion(rest) || isRequest(rest)) && !isAnswer(said) && !helperSaid(rest) && !helperSaid(said);
+  const task = (!isQuestion(rest) || isRequest(rest)) && !isAnswer(said) && !MINDS.test(rest) && !helperSaid(rest) && !helperSaid(said);
   const starts = r.to === "idea" || r.to === "project" || (task && (r.to === "assistant" || r.to === "away" || (r.to === "nobody" && !r.quiet)));
   if (!starts) return r as Exclude<PetRoute, { to: "idea" | "project" }>;
   // "In storefront, fix the badge", or "start a task in …": there, without the words that say so.
   const opened = r.to === "project" && r.text !== said && nameOf(r.id) ? r : null;
   if (opened) return { to: "project", id: opened.id, name: opened.name, text: opened.text, because: [] };
-  const guess = guessProject(rest, projects, now);
+  const guess = guessProject(rest, projects, now, whole);
   if (!guess) return { to: "empty" };
   if (guess.sure) return { to: "project", id: guess.id, name: nameOf(guess.id), text: said, because: guess.because };
   return { to: "pick", options: guess.ids.map((id) => ({ id, name: nameOf(id) })) };

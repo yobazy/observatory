@@ -6,7 +6,7 @@
 // a few seconds for Undo, then starts it (homeDesk.ts). A question, or a
 // list, goes to the assistant and opens Chat. Under it, what needs you and
 // the threads that moved last, a few of each.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -55,7 +55,8 @@ type Row = "project" | "machine" | "where" | "agent";
 /** What's been picked by hand for the words in the box. */
 interface ByHand {
   where?: HomePick;
-  host?: string;
+  /** The machine, for the project it was picked for. */
+  host?: { id: string; project: string };
   fresh?: boolean;
   kind?: AgentKind;
 }
@@ -91,12 +92,13 @@ export default function Home() {
     () => homeTargets(projects, { assistant: !!assistant, away: reached && !reached.online ? reached.name : null, connecting: live[answersOn ?? ""]?.socket === "connecting" }),
     [projects, assistant, reached?.online, reached?.name, answersOn, live],
   );
-  const route = useMemo(() => homeRoute(text, targets, projects, byHand.where ?? null), [text, targets, projects, byHand.where]);
+  const whole = machines.every((m) => m.world.loaded);
+  const route = useMemo(() => homeRoute(text, targets, projects, byHand.where ?? null, [], Date.now(), whole), [text, targets, projects, byHand.where, whole]);
 
   const key = route.to === "project" ? route.id : route.to === "nothing" && byHand.where?.to === "project" ? byHand.where.id : null;
   const group = groups.find((g) => g.key === key);
   const habit = group && habitOf(memory, group);
-  const place = group && (group.locations.find((l) => l.hostId === byHand.host) ?? usualPlace(group));
+  const place = group && (group.locations.find((l) => byHand.host?.project === group.key && l.hostId === byHand.host.id) ?? usualPlace(group));
   const kinds = useKinds(place);
   // Its machine's default until that's read, so never said as a guess.
   const kind = byHand.kind ?? kinds?.find((k) => k === habit?.run) ?? kinds?.[0] ?? null;
@@ -105,6 +107,17 @@ export default function Home() {
   function usualPlace(g: ProjectGroup): Location {
     return placeFor(g, habitOf(memory, g), defaultHost(getApp()));
   }
+
+  // Emptied, here or by New task starting it: the next words are guessed afresh.
+  const had = useRef(false);
+  useEffect(() => {
+    if (had.current && !text) {
+      setByHand({});
+      setEditing(false);
+      setOpen(null);
+    }
+    had.current = !!text;
+  }, [!text]);
 
   const type = (t: string) => {
     setHomeDraft(t);
@@ -152,7 +165,7 @@ export default function Home() {
   const choose = (g: ProjectGroup) => {
     if (asked) return start(g, text.trim());
     haptic.tap();
-    setByHand((b) => ({ ...b, where: { to: "project", id: g.key }, host: undefined }));
+    setByHand((b) => ({ ...b, where: { to: "project", id: g.key } }));
   };
   const dictateOn = place?.online ? place.hostId : machines.find((m) => m.online)?.hostId;
   const dictation = useDictation(dictateOn);
@@ -286,7 +299,7 @@ export default function Home() {
                 {group.locations.length > 1 ? (
                   <PickRow label="Run on" value={place.hostName} open={open === "machine"} onPress={() => toggle("machine")}>
                     {group.locations.map((l) => (
-                      <Option key={l.hostId} label={l.hostName} detail={l.online ? l.path : "Not reached now"} disabled={!l.online} on={l.hostId === place.hostId} onPress={() => (setByHand((b) => ({ ...b, host: l.hostId, kind: undefined })), setOpen(null))} />
+                      <Option key={l.hostId} label={l.hostName} detail={l.online ? l.path : "Not reached now"} disabled={!l.online} on={l.hostId === place.hostId} onPress={() => (setByHand((b) => ({ ...b, host: { id: l.hostId, project: group.key }, kind: undefined })), setOpen(null))} />
                     ))}
                   </PickRow>
                 ) : null}

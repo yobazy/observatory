@@ -224,9 +224,9 @@ export function LaunchDialog({
     onClose();
   }
 
-  /** The idea this starts, until something has: "Start another" is a task of its own. */
+  /** The idea this starts ("" for Home's words), until something has: "Start another" is a task of its own. */
   const idea = useRef(initial?.ideaId);
-  const tellIdea = (as: string | null) => idea.current && onStarted?.(as);
+  const tellIdea = (as: string | null) => idea.current !== undefined && onStarted?.(as);
 
   /** Started: forget the draft, and close, or clear for the next one. */
   function started() {

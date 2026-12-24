@@ -11,6 +11,7 @@ import { repoKey } from "./remote";
 import { getState, listedProject, setState, sortedProjects, type State } from "./store";
 import { rememberUsed } from "./taskDefaults";
 import type { ThreadIndex } from "./threadIndex";
+import { lastPromptedAt } from "./threadOrder";
 import { openThread } from "./miniBoardBridge";
 
 /** How a task from Home starts. */
@@ -24,21 +25,38 @@ export interface HomeHow {
   defaults: { kind: string; fresh: boolean };
 }
 
+/** Prompts read per thread, the newest: what it's been on. */
+const PROMPTS = 4;
+/** Each project as last worked out: the same one again while nothing it's
+ *  matched by has changed, so its words are read once (homeRoute.ts). */
+const last = new Map<string, HomeProject>();
+const same = (a: HomeProject, b: HomeProject) => a.at === b.at && a.name === b.name && a.about === b.about && a.threads.length === b.threads.length && a.threads.every((t, i) => t === b.threads[i]);
+
 /** The listed projects, with what each is for and what its threads have
- *  been on. A project on two machines is one, with both machines' threads. */
+ *  been on: their names and prompts, and what the thread index says. A project on two machines is one, with both machines' threads. */
 export function homeProjects(s: State, cards: Record<string, ProjectCard>, index: ThreadIndex): HomeProject[] {
   const threads = new Map<string, { said: string[]; at: number }>();
-  for (const e of Object.values(index)) {
-    const id = listedProject(s, e.projectId);
+  const add = (project: string, words: string, at: number) => {
+    const id = listedProject(s, project);
     const got = threads.get(id) ?? { said: [], at: 0 };
-    got.said.push(`${e.title} ${e.summary} ${e.tags.join(" ")}`);
-    got.at = Math.max(got.at, e.at);
+    got.said.push(words);
+    got.at = Math.max(got.at, at);
     threads.set(id, got);
+  };
+  const known = (id: string) => (index[id] ? `${index[id].summary} ${index[id].tags.join(" ")}` : "");
+  for (const a of Object.values(s.agents)) {
+    const project = s.worktrees[a.worktree_id]?.project_id;
+    if (project) add(project, [a.name, known(a.id), ...a.recent_prompts.slice(-PROMPTS).map((p) => p.text.slice(0, 200))].join(" "), lastPromptedAt(a));
   }
+  for (const [id, e] of Object.entries(index)) if (!s.agents[id]) add(e.projectId, `${e.title} ${known(id)}`, e.at);
   return sortedProjects(s).map((p) => {
     const c = cards[p.id];
     const t = threads.get(p.id);
-    return { id: p.id, name: p.name, about: c ? [c.description, ...c.skills, ...c.taskKinds].join(" ") : "", threads: t?.said ?? [], at: t?.at ?? 0 };
+    const now = { id: p.id, name: p.name, about: c ? [c.description, ...c.skills, ...c.taskKinds].join(" ") : "", threads: t?.said ?? [], at: t?.at ?? 0 };
+    const was = last.get(p.id);
+    if (was && same(was, now)) return was;
+    last.set(p.id, now);
+    return now;
   });
 }
 

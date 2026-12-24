@@ -100,3 +100,24 @@ test('a few projects with short histories are enough to be sure, dates and one s
   assert.equal(guessProject('fix the retries', few).sure, false);
   assert.equal(guessProject('what we said on dec 13 2026', few).sure, false);
 });
+
+test('the only project listed is not assumed while other machines are still loading', () => {
+  const one = [{ id: 'storefront', name: 'storefront', about: '', threads: [], at: 0 }];
+  assert.deepEqual(guessProject('fix the daemon reconnect', one, 0, false), { sure: false, ids: ['storefront'] });
+  assert.equal(guessProject('fix the storefront header', one, 0, false).sure, true);
+  assert.equal(guessProject('fix the daemon reconnect', one, 0).sure, true);
+});
+
+test('words for whoever minds the work start nothing, though they name a project', () => {
+  const ps = ['storefront', 'docs'].map((id) => ({ id, name: id, about: '', threads: [], at: 0 }));
+  const t = { projects: ps.map((p) => ({ id: p.id, name: p.name, key: null })), assistant: 'the assistant', fallback: null };
+  const to = (s) => homeRoute(s, t, ps).to;
+  for (const s of ["don't touch storefront tonight", 'merge the storefront PR', 'remember storefront ships Friday']) assert.equal(to(s), 'assistant', s);
+  for (const s of ["don't show the badge in storefront", 'delete the old footer in storefront']) assert.equal(to(s), 'project', s);
+});
+
+test('everyday words are not a reason to pick a project', () => {
+  const at = Date.now();
+  const ps = [{ id: 'busy', name: 'busy', about: '', threads: ["wait, I don't see it, can you look at this one here"], at }, { id: 'quiet', name: 'quiet', about: '', threads: ['Invoice template'], at }];
+  assert.equal(guessProject("wait, I don't see it here, look at that one", ps).sure, false);
+});

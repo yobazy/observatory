@@ -2581,9 +2581,9 @@ As a user, I want one page to type any task or question into, so that I don't ha
 
 Notes:
 - `homeRoute.ts` decides where words go, for the Mac and the phone. It's worked out on the device, on every key, from each project's name and its threads' names and prompts: nothing is sent to a model. A named project wins. Otherwise a project is taken only when it's well ahead of the next, on two words or more; dates and words every project uses don't count.
-- Replayed on the user's own repos' commits in order, a sure guess was right about 98% of the time with long histories and 92 to 96% with short ones, which is why the box names the project before you send and holds the task after.
+- On 95 real prompts from the user's own threads (2026-12-23), it was sure on about 7 in 10 and right on 94 to 97% of those; most were one busy project's. Everyday words don't count (`plainWords.ts`): before that they pulled small projects' prompts to the busiest one. That's why the box names the project before you send and holds the task after.
 - `homeOut.ts` holds a sent task for five seconds. Leaving the page doesn't stop it. Its words are kept until the thread exists, so a quit or a failure puts them back in the box, and nothing kept starts by itself.
-- Putting the phone away starts what's held, since iOS stops the app's timers.
+- Putting the phone away starts what's held, since iOS stops the app's timers. The sockets stay open until it has started, for four seconds at most (`beforeAway.ts`).
 - The phone's Chat moved to a tab after Home. What it told the assistant about the other machines is told from every tab now (`AssistantNotes.tsx`).
 - The phone has no Dispatch, so a pasted list goes to the assistant.
 
@@ -2594,7 +2594,7 @@ Acceptance criteria:
 - Given a question, then the box says who it goes to, and Return sends it and opens that chat. With no one to ask, it says so and keeps the words.
 - Given a pasted list, then the Mac opens Dispatch with it, and the phone asks the assistant to start each.
 - Given the page is left, or the phone put away, while a task is held, then it still starts once.
-- Given a start that fails, or a quit before it, then the words are back in the box.
+- Given a start that fails, or a quit before it, then the words are kept: on its row with Edit, or back in the box after a quit.
 - Given a Mac and an iPhone, then both look right there (by hand; not checked yet).
 
 Status: in review

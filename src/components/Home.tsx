@@ -77,8 +77,9 @@ export function Home<C>({
   useGrow(box, text);
 
   const targets = useMemo(() => quickTargets(), [state.agents, state.worktrees, state.projects, state.prefs, state.hubs, state.machineFilter, state.selectedProject]);
-  const projects = useMemo(() => homeProjects(state, cards, index), [state.projects, state.prefs, state.machineOf, state.machineFilter, cards, index]);
-  const route = useMemo(() => homeRoute(text, targets, projects, byHand.where ?? null, codex), [text, targets, projects, byHand.where, codex]);
+  const projects = useMemo(() => homeProjects(state, cards, index), [state.agents, state.worktrees, state.projects, state.prefs, state.machineOf, state.machineFilter, cards, index]);
+  const whole = state.loaded && Object.values(state.hubs).every((h) => h.loaded);
+  const route = useMemo(() => homeRoute(text, targets, projects, byHand.where ?? null, codex, Date.now(), whole), [text, targets, projects, byHand.where, codex, whole]);
 
   // The project it goes to, or the one picked before there are words.
   const at = route.to === "project" ? route.id : route.to === "nothing" && byHand.where?.to === "project" ? byHand.where.id : null;
@@ -115,6 +116,13 @@ export function Home<C>({
       homeLeft();
     };
   }, []);
+
+  // Emptied, here or by New task starting it: the next words are guessed afresh.
+  const had = useRef(false);
+  useEffect(() => {
+    if (had.current && !text) setByHand({});
+    had.current = !!text;
+  }, [!text]);
 
   const type = (next: string) => {
     setHomeDraft(next);
@@ -448,7 +456,7 @@ function SentRow({ o, onUndo }: { o: Out<unknown>; onUndo: () => void }) {
           Open
         </button>
       )}
-      {(o.state === "started" || o.state === "failed") && (
+      {o.state === "started" && (
         <button type="button" className="icon-btn" onClick={() => homeOut.dismiss(o.id)} aria-label="Put away" title="Put away">
           ×
         </button>
