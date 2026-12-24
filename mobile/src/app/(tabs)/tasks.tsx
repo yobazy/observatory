@@ -31,6 +31,7 @@ import { track } from "@/metrics/track";
 import { Reaching } from "@/components/Reaching";
 import { TaskRow, IdeaRow } from "@/components/TaskRow";
 import { BriefCard } from "@/components/BriefCard";
+import { ErrorAlertCards } from "@/components/ErrorAlertCards";
 import { useBrief } from "@/nebula/brief";
 import { useAssistant } from "@/nebula/assistant";
 import { ProjectMark, type MarkPlace } from "@/components/ProjectMark";
@@ -217,6 +218,7 @@ export default function TasksTab() {
             />
             {/* S98: the morning brief, here when there's no Chat to show it. */}
             {brief.brief && home ? <BriefCard brief={brief.brief} homeId={home.hostId} onPutAway={brief.putAway} /> : null}
+            <ErrorAlertCards on={focused && active} />
             {tasks.loaded ? (
               <StateBar states={ORDER.filter((k) => k !== "next" || tasks.ideas).map((k) => ({ key: k, label: SHORT[k], count: counts[k], color: COLOR[k] }))} on={only} onPick={pick} />
             ) : null}

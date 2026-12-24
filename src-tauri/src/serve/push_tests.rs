@@ -421,6 +421,7 @@ async fn the_server_watches_the_daemon_and_pushes_with_no_page_open() {
         lease: None,
         tick: std::time::Duration::from_millis(50),
         n8n: None,
+        alerts: None,
         icon: Some(super::super::icon::count::Counter::with(
             &dir,
             &crate::serve::shared().transcript,

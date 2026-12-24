@@ -38,8 +38,9 @@ function WorkflowMetrics() {
             <summary>What it notes</summary>
             <p>
               The views you open and how long you stay, what you start, answer and try again, where you fall back to the
-              terminal, and errors by kind, from this app, the web app and the phone, for the Metrics view and{" "}
-              <code>observatory metrics</code> on pc. Off stops it at once.
+              terminal, and errors by kind, from this app, the web app and the phone. How each task went: its agent and model,
+              when it merged, its waits, reviews and checks, how often you wrote to it, its pull request&apos;s number, and a
+              code in place of its project. For the Metrics view and <code>observatory metrics</code> on pc. Off stops it at once.
             </p>
           </details>
         </div>

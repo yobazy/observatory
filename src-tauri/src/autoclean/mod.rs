@@ -19,7 +19,7 @@ mod run;
 mod store;
 pub mod watch;
 pub(crate) mod word;
-mod world;
+pub(crate) mod world;
 
 #[cfg(test)]
 mod checks_tests;
