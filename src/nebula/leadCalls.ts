@@ -4,6 +4,7 @@
 // which lead's chat is open; and marking a lead seen when you open it. The
 // reply comes from the same `thread_transcript` read the Read view uses,
 // never a parse of its own.
+import type { NamedLead } from "./leadNamed";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { allCards, useCards } from "./cards";
@@ -169,6 +170,14 @@ const placesOf = (s: Pick<State, "agents" | "worktrees" | "projects" | "machineO
 
 const leadsIn = (s: Pick<State, "agents" | "worktrees" | "projects" | "prefs" | "machineOf" | "repoOf">, cards = allCards()) =>
   leadsOf(cards, s.prefs.topLead, s.agents, s.projects, placesOf(s));
+
+/** Each project's running lead, for asking it by name: one a project, this
+ *  Mac's first. */
+export function namedLeads(s: State = getState()): NamedLead[] {
+  const out = new Map<string, NamedLead>();
+  for (const l of leadsIn(s)) if (l.listedAs && !out.has(l.listedAs)) out.set(l.listedAs, { id: l.listedAs, name: l.name, agentId: l.agentId });
+  return [...out.values()];
+}
 
 /** What waits on you on a lead's desk: its questions and its asks. */
 export function deskCount(l: Pick<LeadEntry, "agentId" | "projectId" | "acts">, s: State = getState()): number {

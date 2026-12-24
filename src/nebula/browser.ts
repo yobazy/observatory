@@ -21,6 +21,8 @@ const TAB_PATH = "observatory:browser-";
 const MAX_TABS = 12;
 
 export interface BrowserPage {
+  /** The project that opened the tab, or an isolated scratch tab. */
+  designOwner?: string;
   /** Where it was asked to go, "" for a new tab; `nav` counts the asks, so
    *  going to the same address again still goes. */
   target: string;
@@ -131,7 +133,8 @@ export function newTab(url = "", from?: string | null): void {
   watchTabs();
   const taken = open.map((t) => Number(t.path.slice(TAB_PATH.length)));
   const n = (lastTab = Math.max(lastTab, 0, ...taken) + 1);
-  const page: BrowserPage = { target: url, nav: url ? 1 : 0, url, title: "", loading: !!url, errors: 0, warnings: 0, zoom: 1 };
+  const designOwner = getState().selectedProject || crypto.randomUUID();
+  const page: BrowserPage = { designOwner, target: url, nav: url ? 1 : 0, url, title: "", loading: !!url, errors: 0, warnings: 0, zoom: 1 };
   const tab: BrowserTab = { path: `${TAB_PATH}${n}`, kind: "web", size: 0, modified: 0, page, ...(from ? { from } : {}) };
   setState((s) => {
     const files = [...(s.preview?.files ?? []), tab];

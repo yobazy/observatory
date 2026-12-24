@@ -489,6 +489,7 @@ pub fn run() {
             browser::browser_logs,
             browser::browser_clear_logs,
             browser::browser_comment,
+            browser::browser_design,
             snapshot::snapshot,
             markup::save_markup,
             state_commands::quick_open,

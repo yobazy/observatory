@@ -165,3 +165,20 @@ describe('the put-away list as stored', () => {
     assert.equal(kept[kept.length - 1], 'mac/agent-1:9');
   });
 });
+
+describe('a review that finished for another agent (S188)', () => {
+  it('is not a decision of yours, unless it stopped on a prompt', () => {
+    const asked = (text) => [{ text, submitted_at: 1 }];
+    const world = (status) => ({
+      projects: { p: project('p', 'shop') },
+      worktrees: { w: { ...worktree('w', 'p'), is_main: false } },
+      agents: {
+        b: agent('b', 'w', { status: 'finished', status_changed_at: 1000, recent_prompts: asked('Fix the cart') }),
+        r: agent('r', 'w', { status, status_changed_at: 1000, recent_prompts: asked('Review PR #12 as a fresh reviewer') }),
+      },
+    });
+    const read = (status) => toRead([{ hostId: 'pc', name: 'pc', world: world(status) }], 2000).map((r) => r.agent.id);
+    assert.deepEqual(read('finished'), ['b']);
+    assert.deepEqual(read('needs_feedback'), ['b', 'r']);
+  });
+});

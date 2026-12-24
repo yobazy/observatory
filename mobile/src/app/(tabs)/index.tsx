@@ -20,15 +20,16 @@ import { useAssistant } from "@/nebula/assistant";
 import { conn } from "@/nebula/client";
 import { useLastReply } from "@/nebula/decisions";
 import { defaultHost, useMachines, useProjectGroups } from "@/nebula/fleet";
-import { homeProjects, homeTargets, listAsk } from "@/nebula/homeGuess";
+import { homeLeads, homeProjects, homeTargets, listAsk } from "@/nebula/homeGuess";
 import { homeOut, homeShowing, setHomeDraft, undoHome, useHomeDraft, useHomeOut, type HomeHow } from "@/nebula/homeDesk";
 import { leadDeliver } from "@/nebula/leadOutbox";
 import { kindsOffered } from "@/nebula/newTask";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
-import { threadHref } from "@/nebula/routes";
+import { leadChatHref, threadHref } from "@/nebula/routes";
 import { getApp, useApp, useSockets } from "@/nebula/store";
 import { habitOf, placeFor } from "@/nebula/taskMemory";
 import { useTaskMemory } from "@/nebula/useTaskMemory";
+import { useLeadsAcross } from "@/nebula/useLeads";
 import { useTasks } from "@/nebula/useTasks";
 import { track } from "@/metrics/track";
 import { Button } from "@/components/Button";
@@ -93,11 +94,13 @@ export default function Home() {
   const { memory } = useTaskMemory();
   const { at: assistant, home, statuses } = useAssistant();
   const projects = useMemo(() => homeProjects(groups, machines), [groups, machines]);
+  const across = useLeadsAcross();
+  const leads = useMemo(() => homeLeads(groups, across), [groups, across]);
   const answersOn = assistant?.hostId ?? home?.hostId;
   const reached = machines.find((m) => m.hostId === answersOn);
   const targets = useMemo(
-    () => homeTargets(projects, { assistant: !!assistant, away: reached && !reached.online ? reached.name : null, connecting: sockets[answersOn ?? ""] === "connecting" }),
-    [projects, assistant, reached?.online, reached?.name, answersOn, sockets],
+    () => homeTargets(projects, { leads, assistant: !!assistant, away: reached && !reached.online ? reached.name : null, connecting: sockets[answersOn ?? ""] === "connecting" }),
+    [projects, leads, assistant, reached?.online, reached?.name, answersOn, sockets],
   );
   const whole = machines.every((m) => m.world.loaded);
   const route = useMemo(() => homeRoute(text, targets, projects, byHand.where ?? null, [], Date.now(), whole), [text, targets, projects, byHand.where, whole]);
@@ -151,7 +154,7 @@ export default function Home() {
   }
 
   const asks = route.to === "assistant" || (route.to === "list" && !!assistant && !targets.away);
-  const goes = asks || route.to === "pick" || route.to === "open" || (route.to === "project" && !!place?.online);
+  const goes = asks || route.to === "pick" || route.to === "open" || route.to === "projectLead" || (route.to === "project" && !!place?.online);
   function send() {
     if (!goes) return;
     if (route.to === "project" && group) return start(group, route.text);
@@ -159,6 +162,19 @@ export default function Home() {
       haptic.tap();
       Keyboard.dismiss();
       return setAsked(true);
+    }
+    if (route.to === "projectLead") {
+      const [hostId, id] = route.agentId.split("/");
+      const agent = machines.find((m) => m.hostId === hostId)?.world.agents[id];
+      if (!agent) return;
+      haptic.press();
+      if (!route.open) {
+        leadDeliver(hostId, agent)(route.text);
+        track("action", "home.send", { kind: "question" }, hostId);
+      }
+      Keyboard.dismiss();
+      clear();
+      return router.push(leadChatHref(leads.find((l) => l.agentId === route.agentId)!.id, route.agentId));
     }
     if (asks && assistant) {
       haptic.press();
@@ -209,14 +225,17 @@ export default function Home() {
         return "Add a project to start tasks in";
       case "assistant":
         return "Asks the assistant, in Chat";
+      case "projectLead":
+        return route.open ? petLine(route, targets) : `Asks ${route.name}'s lead, in its chat`;
       case "nobody":
+        if (route.quiet) return route.line;
         return Object.values(statuses).some(Boolean) ? "The assistant is off. Chat turns it on, or pick a project" : "There's no assistant to ask. Pick a project to start it as a task";
       default:
         return route.to === "project" ? "" : petLine(route, targets);
     }
   })();
   const toggle = (r: Row) => setOpen((o) => (o === r ? null : r));
-  const label = asks ? "Ask" : route.to === "open" ? "Open" : "Start";
+  const label = asks || (route.to === "projectLead" && !route.open) ? "Ask" : route.to === "open" || route.to === "projectLead" ? "Open" : "Start";
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
