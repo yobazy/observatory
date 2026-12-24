@@ -144,7 +144,8 @@ async function shoot() {
       if (odd >= 0) console.log(`  take ${h} had something else on the page at ${(odd / FPS).toFixed(2)}s`);
       delete mine.seen;
       const { seen, ...rest } = log;
-      if (JSON.stringify(mine) !== JSON.stringify(rest)) throw new Error(`take ${h} went differently`);
+      const other = Object.keys(rest).filter((k) => JSON.stringify(mine[k]) !== JSON.stringify(rest[k]));
+      if (other.length) throw new Error(`take ${h} went differently: ${other.join(", ")}`);
     }));
     for (let h = 0; h < HANDS; h++) {
       const own = join(base, `hand-${h}`);

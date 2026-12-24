@@ -78,10 +78,11 @@ export const pictures = {
     await type("Put the total on the button");
     await hold(0.25);
     await page.keyboard.press("Enter");
-    await hold(0.5);
-    await click(page.locator("button").filter({ hasText: /^Send 1 comment/ }).first());
-    await hold(0.5);
-    await click(page.getByLabel("Shrink the picture"));
+    // Still first: a button aimed at while it moves is somewhere else in the next take.
+    await hold(0.8);
+    await click(page.locator("button").filter({ hasText: /^Send 1 comment/ }).first(), { takes: 0.45 });
+    await hold(0.8);
+    await click(page.getByLabel("Shrink the picture"), { takes: 0.45 });
     await glide({ x: 820, y: 300 }, 0.3);
     for (let i = 0; i < 24; i++) {
       await page.mouse.wheel(0, 40);
