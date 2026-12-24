@@ -396,6 +396,9 @@ fn a_fixture_day_adds_up_to_its_counts_and_medians() {
             ("desktop", "js", Some("typeerror"), 1)
         ]
     );
+    assert_eq!(s.errors[0].last, at(91, 0));
+    assert_eq!(s.errors[0].version.as_deref(), Some("0.1.0"));
+    assert!(s.errors[0].screens.is_empty());
     let failed: Vec<_> = s
         .failed_steps
         .iter()
@@ -477,7 +480,7 @@ fn the_report_says_the_fixture_days_numbers() {
         "| add_project | 1 | 0 | 100% |",
         "| new_task | 4 | 3 | 25% |",
         "| phone | thread | 2 | 1 |",
-        "| phone | socket | timeout | 2 |",
+        "| phone | socket | timeout | – | 2026-12-12 | 0.1.0 | 2 |",
         "| phone | task.start | worktree | 1 |",
         "Tried again within 5 min: phone task.start 1.",
         "3 reconnects, 1m 40s offline in all (median 30s): pc 2 · mac 1.",
@@ -558,4 +561,35 @@ fn a_start_counts_for_the_new_task_it_was_made_from_not_one_left_just_before() {
         .map(|x| (x.name.as_str(), x.count))
         .collect();
     assert_eq!(steps, [("opened", 2), ("started", 1), ("thread_opened", 1)]);
+}
+
+#[test]
+fn an_error_says_when_it_last_happened_in_which_version_and_on_which_screens() {
+    let e = |t: i64, v: &str, from: Option<&str>| {
+        let mut e = json!({ "t": t, "app": "desktop", "v": v, "sid": "d1", "k": "error", "n": "js", "kind": "rejection" });
+        if let Some(from) = from {
+            e["from"] = json!(from);
+        }
+        e
+    };
+    // Out of order, as batches from two machines come in.
+    let evs = vec![
+        e(at(9, 0), "0.28.0", Some("inbox")),
+        e(at(1, 0), "0.27.0", Some("usage")),
+        e(at(2, 0), "0.27.0", None),
+        e(at(3, 0), "0.27.0", Some("inbox")),
+        e(at(4, 0), "0.27.0", Some("board")),
+        e(at(5, 0), "0.27.0", Some("reader")),
+    ];
+    let s = summarize(&evs, 7, NOW - 7 * DAY_MS, NOW, None, None);
+    assert_eq!(s.errors.len(), 1);
+    let row = &s.errors[0];
+    assert_eq!((row.count, row.last), (6, at(9, 0)));
+    assert_eq!(row.version.as_deref(), Some("0.28.0"));
+    let on: Vec<_> = row
+        .screens
+        .iter()
+        .map(|x| (x.name.as_str(), x.count))
+        .collect();
+    assert_eq!(on, [("inbox", 2), ("board", 1), ("reader", 1)]);
 }

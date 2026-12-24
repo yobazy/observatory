@@ -220,10 +220,21 @@ pub fn markdown(s: &Summary) -> String {
         .errors
         .iter()
         .map(|e| {
+            let on: Vec<String> = if e.screens.is_empty() {
+                vec!["–".into()]
+            } else {
+                e.screens
+                    .iter()
+                    .map(|x| format!("{} {}", x.name, x.count))
+                    .collect()
+            };
             vec![
                 e.app.clone(),
                 e.name.clone(),
                 e.kind.clone().unwrap_or_else(|| "–".into()),
+                on.join(", "),
+                super::day_of(e.last),
+                e.version.clone().unwrap_or_else(|| "–".into()),
                 e.count.to_string(),
             ]
         })
@@ -244,7 +255,13 @@ pub fn markdown(s: &Summary) -> String {
         out.push_str("None.\n");
     } else {
         if !rows.is_empty() {
-            table(&mut out, &["App", "Where", "Kind", "Count"], rows);
+            table(
+                &mut out,
+                &[
+                    "App", "Where", "Kind", "Screens", "Last", "Version", "Count",
+                ],
+                rows,
+            );
             out.push('\n');
         }
         if !steps.is_empty() {
