@@ -48,6 +48,7 @@ import { useAutomationsPolling } from "./nebula/automationsLoad";
 import { useTheme } from "./nebula/theme";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
+import { useTaskReports } from "./nebula/sharedTaskStore";
 import { useStallWatch } from "./nebula/stallWatch";
 import { useCodexSessionWatch } from "./nebula/codexSessionWatch";
 import { useWaitWatch } from "./nebula/waitWatch";
@@ -243,6 +244,7 @@ export default function App() {
   usePipelineNotices();
   usePipelineActionsFeed();
   useActivityPolling();
+  useTaskReports();
   useTheme();
   useRunWatch();
   useLimitWatch();

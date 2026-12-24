@@ -2591,3 +2591,25 @@ Acceptance criteria:
 - Given a Mac: the traffic lights sit clear of the thread's name, and the window goes to another display (by hand; not checked yet).
 
 Status: in review
+
+## Work shared with an agent (S173)
+
+### S173: A task board of steps, an agent's or yours
+Type: feature · Risk: low (a page of its own; it starts a thread only when asked) · Blocked by: none
+As a user, I want a task as a line of steps, some an agent's and some mine, on a board, so that a task isn't over when an agent stops: my own check is part of it, and I can see it's still to do.
+
+Notes:
+- Asked for 2026-12-22: "a task might have you doing the implementation, and then your verification, and then I have to verify it at the end too … it would be nice to see that visually". Stages keeps showing branches; the board is beside it (`stagePage` in `store.ts`), since a branch's state isn't a task's.
+- `sharedTasks.ts` has the rules: only the first unfinished step can be acted on, and a turn never crosses a step of yours. `sharedTaskStore.ts` keeps the tasks in localStorage, in the main window only; a task changed since you opened it isn't overwritten.
+- The agent reports a step with a line carrying the turn's own token (`TASK-<token> <step> <result>`), read from the thread's log, on any machine. A turn ending, or your reading it, completes nothing.
+- A thread that asks something, or stops with its step open, puts the card under Needs you (`heldUp`). One whose machine is away doesn't.
+
+Acceptance criteria:
+- Given a turn for steps 1 and 2, then only reports with its token, in order, complete them, and nothing it says completes your step 3 (unit test).
+- Given your decision or an earlier result, then the next turn's prompt has it (unit test).
+- Given changes requested, then a revision and a recheck go in before your sign-off, which stays (unit test).
+- Given a thread that needs you, or that ended 30 s ago with no report, then its card is under Needs you; given one just sent, or away, then it isn't (unit tests).
+- Given a drafted plan, then only its owners and words are taken (unit test).
+- Given a task taken from its first step to your sign-off, then its card moves through the columns and is there after a restart (sandbox).
+
+Status: in review

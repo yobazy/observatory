@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { assignment, complete, current, heldUp, lane, parsePlan, reported, revise, template } from '../src/nebula/sharedTasks.ts';
+
+const task = (steps = template(true)) => ({ id: 't', project: 'p', title: 'Improve onboarding', steps });
+const start = t => ({ ...t, run: { ...assignment(t, 'abc'), thread: 'thread', token: 'abc' } });
+
+test('only successful, ordered reports for this run move the board, up to the human gate', () => {
+  assert.equal(lane(task()), 'backlog');
+  const t = start(task());
+  assert.equal(lane(t), 'working');
+  assert.equal(reported(t, 'TASK-other 1 done\nTASK-abc 2 premature\nTASK-abc 1 '), t);
+  const check = reported(t, 'TASK-abc 1 implemented');
+  assert.equal(lane(check), 'review');
+  const mine = reported(check, 'TASK-abc 1 implemented\nTASK-abc 2 30 tests passed\nTASK-abc 3 approved');
+  assert.equal(lane(mine), 'needs');
+  assert.equal(mine.steps[1].note, '30 tests passed');
+  assert.equal(mine.run, undefined);
+  assert.throws(() => start(mine));
+  assert.equal(lane(complete(mine)), 'ready');
+  assert.equal(current(t), 0);
+});
+
+test('decisions are dependencies and their answers go to the next agent', () => {
+  const t = task([{ owner: 'decide', text: 'Choose flow' }, ...template(true)]);
+  assert.equal(lane({ ...t, later: true }), 'backlog');
+  const job = assignment(complete(t, 'Checklist'), 'id');
+  assert.match(job.prompt, /Checklist/);
+  assert.doesNotMatch(job.prompt, /sign off/);
+  assert.equal(job.end, 3);
+});
+
+test('requesting changes keeps completed work and requires another human sign-off', () => {
+  const t = complete(complete(task()));
+  const fixed = revise(t, 'Fix keyboard focus');
+  assert.equal(current(fixed), 2);
+  assert.equal(fixed.steps[2].text, 'Fix keyboard focus');
+  assert.equal(lane(complete(complete(fixed))), 'needs');
+  assert.equal(lane(complete(complete(task(template(false))))), 'ready');
+});
+
+test('human-only tasks can be deferred and completed without a thread', () => {
+  const t = task([{ owner: 'do', text: 'Call client' }]);
+  assert.equal(lane(t), 'needs');
+  assert.equal(lane({ ...t, later: true }), 'backlog');
+  assert.equal(lane(complete(t)), 'ready');
+});
+
+test('a planner cannot inject completion, links or unknown owners', () => {
+  const steps = parsePlan('[{"owner":"work","text":"draft","done":true,"thread":"evil"}]', true);
+  assert.deepEqual(steps[0], { owner: 'work', text: 'draft' });
+  assert.equal(steps[1].owner, 'verify');
+  for (const raw of ['[]','[null]','[{"owner":"constructor","text":"x"}]','[{"owner":"work","text":" "}]']) assert.throws(() => parsePlan(raw, false));
+});
+
+const NOW = 2_000_000_000_000;
+const thread = (status, ago = 60_000, more = {}) => ({ status, status_changed_at: NOW - ago, archived: false, ...more });
+const sent = (ago = 120_000) => {
+  const t = task();
+  return { ...t, steps: t.steps.map((s, i) => (i < 2 ? { ...s, thread: 'a1' } : s)), run: { token: 'abc', thread: 'a1', end: 2, at: NOW - ago } };
+};
+
+test('an agent step whose thread asks something waits on you', () => {
+  assert.equal(heldUp(sent(), thread('running'), NOW), null);
+  assert.equal(heldUp(sent(), thread('needs_feedback', 0), NOW), 'Its thread is waiting on you');
+  assert.equal(lane(sent(), true), 'needs');
+});
+
+test('a turn that ends with no report waits on you once the report has had time to arrive', () => {
+  assert.equal(heldUp(sent(), thread('finished', 29_000), NOW), null);
+  assert.equal(heldUp(sent(), thread('finished', 30_000), NOW), 'Its thread stopped without reporting this step');
+  // Sent to a thread that finished its last work long ago: it hasn't started on this yet.
+  assert.equal(heldUp(sent(5_000), thread('finished', 3_600_000), NOW), null);
+});
+
+test('a thread away with its machine holds nothing up, nor does one on a step of yours or a task put off', () => {
+  assert.equal(heldUp(sent(), undefined, NOW), null);
+  assert.equal(heldUp({ ...sent(), later: true }, thread('needs_feedback'), NOW), null);
+  assert.equal(heldUp(complete(complete(sent())), thread('needs_feedback'), NOW), null);
+});
+
+test('a linked thread that finishes asks you to look, and an archived one says so', () => {
+  const linked = { ...sent(), run: undefined };
+  assert.equal(heldUp(linked, thread('finished', 0), NOW), 'Its thread finished. Look it over, then mark the step complete');
+  assert.equal(heldUp(linked, thread('running', 0, { archived: true }), NOW), 'Its thread was archived with this step open');
+});

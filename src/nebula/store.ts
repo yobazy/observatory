@@ -59,6 +59,8 @@ export interface State {
   snapshots: number;
   /** Git state per worktree id, from `useGitPolling`. */
   git: Record<string, GitState>;
+  /** What Stages shows: its branches (unset too), the task board, or only your steps. */
+  stagePage?: "branches" | "tasks" | "mine";
   /** Which main view fills the space right of the sidebar. */
   view: "sessions" | "usage" | "activity" | "automations" | "pipelines" | "ideas" | "settings" | "review" | "compare" | "dispatch" | "uncommitted" | "inbox" | "metrics" | "matrix" | "stages" | "threads";
   /** The checkout the review view shows (Review.tsx). */

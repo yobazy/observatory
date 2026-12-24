@@ -583,6 +583,17 @@ search, ⌘K and the phone.
   plate, the PR's number and checks, and how long ago something happened; click it to open the
   thread. Merged cards offer **Clean up** when the worktree cleanup policy would remove them, or
   say why they stay. Narrow the board to one project or one tag.
+- **Task board** (in Stages, or ⌘K) is for a task that's partly an agent's and partly yours: a line
+  of steps, each with an owner, on a card in the column of its next one (Backlog, Agent working,
+  Agent verifying, Needs you, Done). Write the steps, use **Just me**, or have the Dispatch router
+  draft them. A new plan ends with your own check unless you say otherwise, per project.
+  **My Tasks** has only the steps waiting on you, and Stages' button counts them.
+  Open a card to start an agent on its next steps, on any machine that has the project, or to send
+  them to an idle thread or link one that's under way. A turn gets the earlier results and stops at
+  your next step. The agent's step reports move the card (Claude and Codex); a thread that asks
+  something, or stops without a report, puts it under Needs you. **Request changes** adds a revision
+  and a recheck before your sign-off, and **Later** puts a task back in Backlog. Reading a thread
+  never signs a task off. The board is kept in this app, on this Mac.
 - **Quick capture**: a hotkey that works from any app (`⌃⌥N` by default) starts a task, saves an
   idea, or pastes a list into Dispatch. Observatory can keep running in the menu bar when you
   close its window, with a count of what's waiting on you.
