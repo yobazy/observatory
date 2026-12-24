@@ -45,6 +45,9 @@ pub struct ThreadLine {
     /// What a waiting one asks, when it's known.
     #[serde(default)]
     pub asks: Option<String>,
+    /// A lead's line, under a name every machine with one shares.
+    #[serde(default)]
+    pub lead: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -134,6 +137,13 @@ pub fn leads<'a>(w: &'a World, folder: &Path) -> Vec<Placed<'a>> {
 /// What the apps call the lead over every project (leadChat.ts).
 const TOP_LEAD: &str = "All projects lead";
 
+/// Whether a lead is that one: just "Lead", in whichever project it was
+/// started. It has a chat, not a desk, so what it asks is in its last reply,
+/// as any thread's is.
+pub fn is_top(a: &Thread) -> bool {
+    a.name.split_whitespace().count() == 1
+}
+
 /// A lead's line in the file: "garden's lead" waiting, on a prompt in its
 /// terminal or with what it has open on its desk.
 fn lead_line(p: &Proj, a: &Thread, open: Option<&Asked>) -> Option<ThreadLine> {
@@ -144,15 +154,16 @@ fn lead_line(p: &Proj, a: &Thread, open: Option<&Asked>) -> Option<ThreadLine> {
         _ => return None,
     };
     Some(ThreadLine {
-        // The top lead is just "Lead", in whichever project it was started.
-        name: match a.name.split_whitespace().count() {
-            1 => TOP_LEAD.to_string(),
-            _ => format!("{}'s lead", p.name),
+        name: if is_top(a) {
+            TOP_LEAD.to_string()
+        } else {
+            format!("{}'s lead", p.name)
         },
         state: State::Waiting,
         branch: None,
         since: Some(since),
         asks: open.map(|o| o.asks.clone()).filter(|q| !q.is_empty()),
+        lead: true,
     })
 }
 
@@ -160,7 +171,7 @@ fn lead_line(p: &Proj, a: &Thread, open: Option<&Asked>) -> Option<ThreadLine> {
 /// assistant's own, each thread under its state, newest first. `asking`:
 /// the finished threads whose last reply asks you something, by id, with the
 /// question ("" when it isn't one sentence): they wait on you, read or not.
-/// `desks`: what each lead has open, by its thread.
+/// `desks`: what each project's lead has open, by its thread.
 pub fn here(
     w: &World,
     name: &str,
@@ -182,7 +193,14 @@ pub fn here(
             threads: leads
                 .iter()
                 .filter(|(of, _, _)| of.id == p.id)
-                .filter_map(|(_, _, a)| lead_line(p, a, desks.get(&a.id)))
+                .filter_map(|(_, _, a)| {
+                    let said = asking.get(&a.id).filter(|_| a.status == "finished");
+                    let said = said.filter(|_| is_top(a)).map(|q| Asked {
+                        since: a.status_changed_at,
+                        asks: q.clone(),
+                    });
+                    lead_line(p, a, desks.get(&a.id).or(said.as_ref()))
+                })
                 .chain(
                     threads
                         .iter()
@@ -199,6 +217,7 @@ pub fn here(
                                 branch: (!t.is_main).then(|| t.branch.clone()),
                                 since: Some(a.status_changed_at),
                                 asks: asks.filter(|q| !q.is_empty()).cloned(),
+                                lead: false,
                             })
                         }),
                 )

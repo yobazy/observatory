@@ -2,7 +2,8 @@
 //! file: their QUESTION lines you haven't answered and they haven't settled,
 //! or the latest "Needs you" of one that writes none (leadDesk.ts, readDesk(),
 //! which the apps' desks go by). A lead's log is followed as it grows, so a
-//! question asked days ago still counts and an answer takes it off at once.
+//! question stays through later talk and an answer takes it off at once; after
+//! a restart only as much of the log as a transcript keeps is read again.
 //! What it asks to merge or archive isn't here: whether that's still to do is
 //! GitHub's to say.
 
