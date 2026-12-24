@@ -25,7 +25,9 @@ import {
   type Target,
 } from "../nebula/router";
 import { flash, getState, setState, sortedProjects, useAppState } from "../nebula/store";
-import { addIdea } from "../nebula/ideas";
+import { addIdea, markStarted } from "../nebula/ideas";
+import { inOwnProjects } from "../nebula/ideaDispatch";
+import { listedRepo } from "../nebula/ideaProject";
 import { followsUpText, pastState, pastThreadsFor, useThreadIndex } from "../nebula/threadIndex";
 
 const TARGET_LABEL: Record<Target, string> = { project: "Project", home: "Home", you: "You" };
@@ -99,6 +101,8 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
   const run = useRef(0);
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   const route = useCallback(async () => {
     const n = ++run.current;
@@ -110,7 +114,18 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
       if (n !== run.current) return;
       const parsed = parsePlan(reply, ctxRef.current);
       if (!parsed.ok) return setRouting({ kind: "error", error: parsed.error });
-      setTasks(parsed.plan.tasks);
+      const s = getState();
+      const repoOf = (id: string) => listedRepo(s, s.projects[id]?.repo_path ?? null);
+      // An idea is under a project already: the router doesn't move it.
+      setTasks(
+        inOwnProjects(
+          parsed.plan.tasks,
+          itemsRef.current,
+          (repo) => sortedProjects(s).find((p) => p.repo_path === repo)?.id ?? null,
+          (id, repo) => repoOf(id) === listedRepo(s, repo),
+          ctxRef.current,
+        ),
+      );
       setRouting({ kind: "ready" });
     } catch (e) {
       if (n === run.current) setRouting({ kind: "error", error: errText(e) });
@@ -136,6 +151,9 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
   function dispatch() {
     if (!check.canDispatch) return;
     const batch = dispatchPlan(handOffPlan({ tasks }), items, allCards);
+    // Started only now: closing this any sooner leaves the ideas as they were.
+    const ideas = batch.tasks.flatMap((t) => t.ideaIds ?? []);
+    if (ideas.length) void markStarted(ideas, "dispatch");
     const listed = batch.tasks.filter((t) => t.state === "listed").length;
     const n = batch.tasks.length - listed;
     flash(

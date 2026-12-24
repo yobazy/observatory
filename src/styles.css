@@ -2649,6 +2649,9 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   flex-wrap: wrap;
 }
 .moment-head {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -3776,6 +3779,25 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   flex-direction: column;
   gap: 16px;
 }
+/* A narrow window: the controls go under the title rather than over it. */
+@media (max-width: 1040px) {
+  .usage-controls {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 100%;
+  }
+}
+@media (max-width: 1040px) {
+  :is(.usage, .matrix, .pipelines) > .usage-head {
+    height: auto;
+    padding-block: 5px;
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .usage-head > div:first-child {
+    min-width: min-content;
+  }
+}
 .usage-empty {
   color: var(--faint);
   padding: 24px;
@@ -4081,6 +4103,21 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   text-overflow: ellipsis;
   max-width: 260px;
 }
+/* Usage's own: in a narrow window the task's name gives way, not its cost. */
+.usage-card:has(> .usage-tasks) {
+  container-type: inline-size;
+}
+@container (max-width: 760px) {
+  .usage-tasks .task-model {
+    display: none;
+  }
+  .usage-tasks th:nth-child(3) {
+    display: none;
+  }
+  .usage-tasks td {
+    max-width: 150px;
+  }
+}
 .task-table .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -4302,7 +4339,7 @@ td.task-last {
   position: absolute;
   z-index: 20;
   box-sizing: border-box;
-  width: 380px;
+  min-width: 212px;
   max-height: min(420px, 60vh);
   overflow-y: auto;
   margin: 0;
@@ -4333,19 +4370,16 @@ td.task-last {
   background: var(--shade-cursor);
   box-shadow: var(--ring-cursor);
 }
+/* A long name wraps: the list is no wider than the box it hangs from. */
 .settings-hit-label {
-  overflow: hidden;
   color: var(--text);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .settings-hit-place {
   grid-column: 1;
-  overflow: hidden;
   color: var(--faint);
   font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .settings-hit kbd {
   grid-column: 2;
@@ -4497,6 +4531,21 @@ td.task-last {
   grid-template-columns: 1fr;
   gap: 10px;
 }
+/* Under a project's Permissions: the level each other machine holds for its
+   copy (ProjectPageRows.tsx PermissionsThere), a line apiece, set in. */
+.setting > .perm-there {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+.perm-there-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 32px;
+}
 /* A row changed from its default: a dot by its label, and ↺ once you're on
    it (settingsChanged.ts), in the card's own margin so every control keeps
    the same right edge. */
@@ -4530,7 +4579,8 @@ td.task-last {
   transition: opacity var(--dur-panel) var(--ease-panel);
 }
 .setting:hover > .setting-reset,
-.setting:focus-within > .setting-reset {
+.setting:focus-within > .setting-reset,
+.settings-pane.is-changed-only .setting-reset {
   opacity: 1;
 }
 .setting-reset:hover {
@@ -4604,6 +4654,9 @@ td.task-last {
   .settings-card .setting > :is(.btn, .budget-input) {
     justify-self: start;
   }
+  .perm-there-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
   /* Wider than a phone: the launch table scrolls inside its row. */
   .settings-card .launch-table {
     display: block;
@@ -4624,6 +4677,15 @@ td.task-last {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
+}
+/* Where a row applies, when that isn't every machine (SettingsKit.tsx Where):
+   a few faint words after its name, quieter than the hint under it. */
+.setting-where {
+  margin-left: 6px;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 400;
+  white-space: nowrap;
 }
 /* A row's hint says what it does in a line; what else there is to know waits
    behind More (SettingsKit.tsx), and shows while searching, so a match in it
@@ -4852,6 +4914,10 @@ td.task-last {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.limit-used.is-near {
+  color: var(--st-waiting);
+  font-weight: 600;
+}
 .limit-when {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -5065,6 +5131,18 @@ td.task-last {
 }
 .setting-cell.is-changed > .setting-input {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+/* A switch has no border to tint: the row's own dot, before it. */
+.setting-cell.is-changed:has(> .switch)::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -13px;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 /* An agent switched off shows it by its dimmed name; its ↺ is beside the
    switch, as a row's is. */
@@ -7093,9 +7171,9 @@ button.pr-chip:focus-visible {
 .rd-opt > span {
   min-width: 0;
 }
-.rd-opt:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+.rd-opt:hover:not(:disabled, .is-on) {
+  border-color: color-mix(in srgb, var(--text) 32%, transparent);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 .rd-opt.is-on b,
 .rd-opt:hover:not(:disabled) b {
@@ -8888,6 +8966,11 @@ button.rd-sub:focus-visible .rd-sub-open {
   white-space: nowrap;
   font-family: var(--mono);
 }
+/* Which machines it's on, after its folder, in the page's own type. */
+.project-page-machines {
+  font-family: var(--ui);
+  color: var(--muted);
+}
 .project-page-home,
 .settings-project-home {
   display: inline-grid;
@@ -9740,7 +9823,7 @@ button.attempt-status:hover span:nth-child(2) {
   font-variant-numeric: tabular-nums;
 }
 .budget-bar.is-near .pbar-fill {
-  background: var(--st-running);
+  background: var(--amber);
 }
 .budget-bar.is-over .pbar-fill {
   background: var(--st-waiting);
@@ -9815,6 +9898,11 @@ button.attempt-status:hover span:nth-child(2) {
   background: var(--raised);
   text-align: left;
   color: var(--text);
+}
+.usage-quiet {
+  margin: 10px 0 0;
+  color: var(--faint);
+  font-size: 12px;
 }
 .usage-source:hover { border-color: var(--muted); }
 .usage-source.is-selected { border-color: var(--accent); }
@@ -11642,6 +11730,13 @@ button.board-main:hover .board-title {
 }
 .ideas-search {
   width: 180px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
 }
 /* ⌘I's quick idea (IdeaDialog.tsx) */
 .idea-dialog-row {
@@ -13056,6 +13151,9 @@ button.board-main:hover .board-title {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
+}
+/* On the parts, not the line: the pane's 80ch is measured in its own size. */
+.inbox-moving > :is(button, .inbox-moving-item) {
   font-size: 12.5px;
 }
 .inbox-moving-label {
@@ -13074,7 +13172,7 @@ button.board-main:hover .board-title {
   border-radius: 999px;
   background: var(--panel);
   color: var(--text);
-  font: inherit;
+  font-family: inherit;
   cursor: default;
 }
 .inbox-moving-what {
@@ -13116,6 +13214,14 @@ button.board-main:hover .board-title {
 .inbox-compose {
   display: flex;
   gap: 8px;
+}
+/* In Decisions the answer's box stays in sight under a long card. */
+.inbox-item > .inbox-compose {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-block: 8px 10px;
+  background: var(--panel);
 }
 .inbox-compose input {
   flex: 1;
@@ -15955,7 +16061,8 @@ button.status-row:focus-visible {
   top: var(--band-h);
   right: 0;
   bottom: 0;
-  z-index: 6;
+  /* Over the terminal's Quick button (quick.css) too. */
+  z-index: 13;
   box-shadow: var(--shadow-pop);
   transition:
     translate var(--t-ui) var(--ease-snappy),
@@ -17569,6 +17676,13 @@ button.status-row:focus-visible {
 }
 
 /* The Metrics view (MetricsView.tsx), on the Usage view's cards and bars. */
+.metrics .usage-body {
+  transition: opacity var(--t-micro) var(--ease-smooth);
+}
+/* Another range's numbers, until the ones asked for are in. */
+.metrics .usage-body.is-counting {
+  opacity: 0.5;
+}
 .metrics-funnel + .metrics-funnel {
   margin-top: 14px;
 }
@@ -17582,6 +17696,9 @@ button.status-row:focus-visible {
 .metrics .task-table + .usage-empty,
 .metrics .usage-empty + .task-table {
   margin-top: 14px;
+}
+.metrics .task-table + .usage-note {
+  margin: 10px 0 0;
 }
 .metrics .usage-card .usage-empty {
   padding: 8px 0;

@@ -15,8 +15,9 @@ import { takenBranches } from "./fanout";
 import { newWorktree } from "./worktrees";
 import { enqueue, isIdle } from "./queue";
 import { askLineNow } from "./leadRunner";
+import { cancellingStart, mayLaunch } from "./leadStarts";
 import { becameThreads } from "./ideaList";
-import { markStarted } from "./ideas";
+import { markStarted, setDone } from "./ideas";
 import { loadPrefs, type DesktopPrefs } from "./theme";
 import { flash, getState, subscribe } from "./store";
 import { decideSummary } from "./board";
@@ -24,6 +25,8 @@ import { notify } from "./notify";
 import { play } from "./delight";
 import {
   allBatches,
+  dismissBatch,
+  undismissBatch,
   batchCounts,
   homeSignature,
   launchTask,
@@ -125,12 +128,17 @@ function settle(batchId: string, t: BatchTask, outcome: Outcome) {
 }
 
 async function launch(batchId: string, t: BatchTask) {
+  if (cancellingStart(t.id)) return;
   // Saved before anything goes out: the next tick, or the next launch of
   // the app, sees it taken.
   updateTask(batchId, t.id, { state: "launching", launchingAt: Date.now(), note: undefined });
   inflight.add(t.id);
   let outcome: Outcome;
   try {
+    // One a lead asked for may be another copy's to start by now.
+    const mine = await mayLaunch(t, batchId).catch(() => null);
+    if (mine === false) return;
+    if (mine === null) return updateTask(batchId, t.id, { state: "pending", launchingAt: undefined });
     outcome = await launchTask(t, await deps(batchId, t.id));
   } catch (e) {
     outcome = { state: "failed", note: errText(e) };
@@ -163,10 +171,11 @@ function summarize(now: number) {
 /** Ideas sent to Dispatch say which thread they became. Read off the board each
  *  pass, so a launch found again after a quit counts too. */
 function linkIdeas() {
-  const tasks = allBatches().flatMap((b) => b.tasks.filter((t) => t.ideaId).map((t) => ({ ...t, batchId: b.id })));
+  const tasks = allBatches().flatMap((b) => b.tasks.filter((t) => t.ideaId || t.ideaIds?.length).map((t) => ({ ...t, batchId: b.id, dismissed: b.dismissed })));
   for (const { task, idea, as } of becameThreads(tasks, getState().prefs.ideas ?? [])) {
-    updateTask(task.batchId, task.id, { ideaId: undefined });
-    if (as) void markStarted([idea], as);
+    // One that failed or was blocked keeps its ideas, for when it's retried after all.
+    updateTask(task.batchId, task.id, task.ideasBack || (task.state !== "cancelled" && task.state !== "launched") ? { ideasBack: !task.ideasBack } : { ideaId: undefined, ideaIds: undefined });
+    if (as) void (as === "open" ? setDone([idea], false) : markStarted([idea], as));
   }
 }
 
@@ -187,7 +196,7 @@ function tick() {
         const patch = reconcile(t, s.agents, claimed, now);
         if (patch?.agentId) claimed.add(patch.agentId);
         if (patch) updateTask(b.id, t.id, patch);
-      } else if (shouldRetry(t, sig, now)) {
+      } else if (shouldRetry(t, sig, now, b.dismissed)) {
         updateTask(b.id, t.id, { state: "pending", note: undefined });
       }
     }
@@ -246,4 +255,16 @@ export function useBatchRunner() {
 /** Start launching right away, e.g. just after Dispatch was pressed. */
 export function kickBatches() {
   setTimeout(tick, 0);
+}
+
+/** Take batches off the board, their unstarted ideas back to start at once
+ *  rather than at the next sweep; and Undo. */
+export function takeOffBoard(ids: string[]) {
+  ids.forEach(dismissBatch);
+  kickBatches();
+}
+
+export function putBackOnBoard(ids: string[]) {
+  ids.forEach(undismissBatch);
+  kickBatches();
 }

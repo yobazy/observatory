@@ -4,7 +4,7 @@
 //!
 //! Commands that need the Mac app's window answer that they aren't on the
 //! web. The ones that run the app's brain on their own (syncing hooks into
-//! checkouts, the router, reviews) wait for S43, which moves the brain here.
+//! checkouts, the router) wait for S43, which moves the brain here.
 
 use super::Session;
 use crate::{
@@ -74,7 +74,7 @@ pub fn not_here(cmd: &str) -> Value {
     }
 }
 
-fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Value> {
+pub(super) fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Value> {
     serde_json::from_value(args.get(name).cloned().unwrap_or(Value::Null))
         .map_err(|e| Value::String(format!("Bad argument {name}: {e}")))
 }
@@ -83,7 +83,7 @@ fn ok<T: Serialize>(value: T) -> Reply {
     serde_json::to_value(value).map_err(|e| Value::String(e.to_string()))
 }
 
-fn res<T: Serialize, E: Serialize>(result: Result<T, E>) -> Reply {
+pub(super) fn res<T: Serialize, E: Serialize>(result: Result<T, E>) -> Reply {
     match result {
         Ok(v) => ok(v),
         Err(e) => Err(serde_json::to_value(e).unwrap_or(Value::Null)),
@@ -93,6 +93,10 @@ fn res<T: Serialize, E: Serialize>(result: Result<T, E>) -> Reply {
 pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
     // This machine's n8n, for the phone (S148, n8n.rs).
     if let Some(reply) = super::n8n::call(cmd, a, s.n8n).await {
+        return reply;
+    }
+    // The check before done, for the threads that run here (review.rs).
+    if let Some(reply) = super::review::call(cmd, a).await {
         return reply;
     }
     let shared = super::shared();
@@ -324,8 +328,19 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "read_desktop_prefs" => ok(settings::read_desktop_prefs()),
         // Which threads are leads, for the phone's project chats (leads.rs).
         "lead_roster" => ok(super::leads::lead_roster()),
+        // Decisions put away on the threads here (decisions_away.rs).
+        "decisions_away" => ok(crate::decisions_away::list()),
+        "decisions_put_away" => res(crate::decisions_away::decisions_put_away(
+            None,
+            arg(a, "keys")?,
+            arg(a, "back")?,
+        )),
         // What was carried out for a lead that runs here, for the app on
         // another machine (lead_record.rs).
+        // Who acts for the leads here, with every app closed too (lead_hand/).
+        "lead_hand_state" => res(crate::lead_hand::lead_hand_state(None)),
+        "lead_hand_set" => res(crate::lead_hand::lead_hand_set(arg(a, "on")?)),
+        "lead_hand_note" => res(crate::lead_hand::lead_hand_note(arg(a, "note")?)),
         "lead_record_read" => res(crate::lead_record::lead_record_read(arg(a, "lead")?).await),
         "lead_record_write" => res(crate::lead_record::lead_record_write(
             arg(a, "lead")?,
@@ -333,6 +348,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "record")?,
         )
         .await),
+        // What a lead's REPORT handed over, sent by its machine itself.
+        "traffic_write" => res(crate::traffic::traffic_write(
+            arg(a, "from")?,
+            arg(a, "to")?,
+            arg(a, "kind")?,
+            arg(a, "text")?,
+        )),
         "write_desktop_prefs" => res(settings::write_desktop_prefs(
             arg(a, "prefs")?,
             arg(a, "removed")?,
@@ -420,7 +442,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "usage_since" => res(crate::usage::usage_since(arg(a, "from")?, &shared.usage).await),
         "plan_limits" => res(crate::limits::plan_limits(
             arg::<Option<bool>>(a, "refresh")?.unwrap_or(false),
-            &shared.limits,
+            crate::limits::shared(),
         )
         .await),
         // Session health (S85): the context meter, idle compaction and

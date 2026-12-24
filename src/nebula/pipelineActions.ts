@@ -9,7 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { firstInstance, getN8n, onN8n, refreshN8n } from "./n8nLoad";
 import { flash } from "./notices";
 import { statusWord } from "./n8n";
-import { POLL_MS, settle, THROW_HOLD_MS, type PendingRun, type Throw } from "./pendingRuns";
+import { POLL_MS, settle, THROW_HOLD_MS, type Blocked, type PendingRun, type Throw } from "./pendingRuns";
 
 type RunAnswer = { kind: "started"; executionId: string | null; viaWebhook: boolean } | { kind: "blocked"; reason: string };
 
@@ -17,8 +17,8 @@ export interface PipelineActions {
   pending: PendingRun[];
   /** Given up on a minute after the click: still running, see it in n8n. */
   late: PendingRun[];
-  /** Workflows Run now can't start from here, and why. */
-  blocked: Record<string, string>;
+  /** Workflows Run now can't start from here, and why (blockedNow). */
+  blocked: Record<string, Blocked>;
   /** Switches being thrown, by workflow. */
   throws: Record<string, Throw>;
   /** Clicks n8n hasn't answered yet: `run:<workflow>`, `retry:<run>`. */
@@ -42,11 +42,12 @@ export const usePipelineActions = () => useSyncExternalStore(onChange, () => sta
 
 const ask = (key: string, on: boolean) => set({ asking: on ? [...state.asking, key] : state.asking.filter((k) => k !== key) });
 
-const nameOf = (workflowId: string) => {
+const workflowOf = (id: string) => {
   const inst = firstInstance(getN8n());
-  const w = inst ? getN8n().snapshots[inst.id]?.workflows.find((x) => x.id === workflowId) : undefined;
-  return w?.name ?? "the workflow";
+  return inst ? getN8n().snapshots[inst.id]?.workflows.find((x) => x.id === id) : undefined;
 };
+
+const nameOf = (workflowId: string) => workflowOf(workflowId)?.name ?? "the workflow";
 
 const reasonOf = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : "n8n didn't say why.");
 
@@ -73,11 +74,12 @@ export async function runNow(workflowId: string) {
   const key = `run:${workflowId}`;
   if (!inst || state.asking.includes(key)) return;
   const at = Date.now();
+  const { hasWebhook = false, on = false } = workflowOf(workflowId) ?? {};
   ask(key, true);
   set({ late: state.late.filter((p) => !(p.kind === "run" && p.workflowId === workflowId)) });
   try {
     const got = await invoke<RunAnswer>("n8n_run", { id: inst.id, workflowId });
-    if (got.kind === "blocked") set({ blocked: { ...state.blocked, [workflowId]: got.reason } });
+    if (got.kind === "blocked") set({ blocked: { ...state.blocked, [workflowId]: { reason: got.reason, hasWebhook, on } } });
     else set({ pending: [...state.pending, { workflowId, kind: "run", executionId: got.executionId, at }] });
   } catch (e) {
     flash(`Couldn't run ${nameOf(workflowId)}. ${reasonOf(e)}`, 6000);

@@ -98,14 +98,19 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
     return out;
   }
   // What was carried out for a lead is kept where the lead runs (leadBook.ts).
-  if (cmd === "lead_record_read" || cmd === "lead_record_write") {
-    byId(args.lead);
+  // Its limits are kept beside it (leadSharedBook.ts), and that machine's serve
+  // acts for it (leadHand.ts).
+  if (cmd === "lead_record_read" || cmd === "lead_record_write" || cmd === "lead_hand_state") {
+    byId(typeof args.lead === "string" ? args.lead.replace(/-acts$/, "") : args.lead);
     return out;
   }
   // A moment marked here, copied to the machine its task starts on
   // (moments.ts `sendMoment`): it goes where the project is.
   // A thread's team is kept where the thread runs (team/).
-  if (cmd === "team_read") {
+  // And its check before done, with the record every copy shares (reviewBook.ts).
+  // And its session health: Don't auto-continue (health/).
+  // And what you put away of what it asks (tellAway.ts), which your phone goes by.
+  if (cmd === "thread_health" || cmd === "set_thread_health" || cmd === "decisions_put_away" || cmd === "team_read" || cmd === "review_record_read" || cmd === "review_record_write") {
     byId(args.agent);
     return out;
   }

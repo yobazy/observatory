@@ -8,6 +8,10 @@
 //! nebula puts an idle thread to sleep, and with no id to resume by, opens it
 //! again as a new Codex with a new rollout. So while the thread's Codex runs,
 //! its rollout is the one that started when that process did.
+//!
+//! The id nebula has can also be another agent's: a `claude -p` the thread
+//! ran as a command reports to nebula as the thread. The app looks for the
+//! thread's own then too (codexSession.ts).
 
 use serde_json::Value;
 use std::io::{BufRead, BufReader};
@@ -252,10 +256,21 @@ fn opened(agent: &str, cwd: &str) -> Option<Opened> {
 }
 
 /// The id in `codex … resume <id> …`: Some(None) for a resume that names
-/// none (`--last`), None when it's no resume.
+/// none (`--last`) or one of Claude Code's, which Codex is about to refuse;
+/// None when it's no resume.
 fn resumed(args: &[String]) -> Option<Option<String>> {
     let at = args.iter().skip(1).position(|a| a == "resume")? + 1;
-    Some(args.get(at + 1).filter(|a| !a.starts_with('-')).cloned())
+    let id = args.get(at + 1);
+    Some(
+        id.filter(|a| !a.starts_with('-') && !is_claudes(a))
+            .cloned(),
+    )
+}
+
+/// Whether a session id is Claude Code's: those are random UUIDs (version
+/// 4), and Codex's are made from the time (version 7).
+fn is_claudes(id: &str) -> bool {
+    id.len() == 36 && id.as_bytes()[14] == b'4'
 }
 
 #[cfg(test)]
@@ -440,6 +455,14 @@ mod tests {
         ]);
         assert_eq!(resumed(&launched), Some(Some("01a2-9142".into())));
         assert_eq!(resumed(&args(&["codex", "resume", "--last"])), Some(None));
+        // What nebula resumes by once a `claude -p` has reported as the thread.
+        let claudes = args(&["codex", "resume", "eebfe442-2d16-4432-adea-78f50b56a1e7"]);
+        assert_eq!(resumed(&claudes), Some(None));
+        let own = "01a29605-b058-7e82-9025-83c3c80b015b";
+        assert_eq!(
+            resumed(&args(&["codex", "resume", own])),
+            Some(Some(own.into()))
+        );
         assert_eq!(resumed(&args(&["codex", "--yolo"])), None);
         // The program's own name isn't the subcommand.
         assert_eq!(resumed(&args(&["resume"])), None);

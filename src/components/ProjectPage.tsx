@@ -27,7 +27,7 @@ import { flash, getState, setState, useAppState } from "../nebula/store";
 import type { Project } from "../nebula/types";
 import { Group, More, Setting, Switch, TextSetting } from "./SettingsKit";
 import { ProjectIcon } from "./ProjectIcon";
-import { CareRow, LeadRow, PermissionsRow, TextAreaSetting } from "./ProjectPageRows";
+import { CareRow, LeadRow, PermissionsRow, ProjectMachines, TextAreaSetting } from "./ProjectPageRows";
 import { ProjectMainSync } from "./SyncSettings";
 import { SharedFilesRow } from "./SharedFilesRow";
 import { ProjectBaseRow } from "./StartFrom";
@@ -105,6 +105,7 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
           <h2>{folderHome ? "Home" : name}</h2>
           <p className="setting-hint" title={folder}>
             {tilde(folder)}
+            {project && <ProjectMachines project={project} />}
           </p>
         </div>
       </header>

@@ -13,6 +13,8 @@
 // S144: text that reads as a command (S142's parser, against the world the
 // main window sends) shows a Do line instead of where it goes, and Enter has
 // the main window run it; ⌥Enter sends it as a message all the same.
+import { isQuestion, opensIn } from "./cornerPet.ts";
+import { helperSaid, NO_THANKS } from "./paletteAsk.ts";
 import { actionLine, armedLine, confirmStep, parseIntent, type Action, type Intent, type World } from "./intent.ts";
 import type { DoResult } from "./intentRun.ts";
 
@@ -155,6 +157,15 @@ export interface QuickTargets {
   projects: QuickProject[];
   /** The name of who answers (the assistant, else the top lead); null when neither runs. */
   assistant: string | null;
+  /** The machine the assistant lives on, while it can't be reached: a
+   *  question waits rather than going to someone else. */
+  away?: string | null;
+  /** That machine is only being connected to: the app has just opened. */
+  connecting?: boolean;
+  /** The top lead runs too, and can be asked by name (the pet). */
+  lead?: boolean;
+  /** The assistant is on but hasn't come up yet: what it takes. */
+  starting?: string;
   /** Where a message to the assistant starts a task when none runs: the last project used. */
   fallback: string | null;
   /** What commands are read against (intentWorld.ts, as ⌘K builds it); none
@@ -237,15 +248,31 @@ export function fallbackProject(o: { selected: string | null; lastQuick: string 
  *  project, and the line that says so under the box before it's sent. */
 export type Route =
   | { to: "assistant"; line: string }
-  | { to: "project"; id: string; line: string; fellBack: boolean }
+  /** The top lead, asked for by name. */
+  | { to: "lead"; line: string }
+  /** Their chat, or the assistant's settings. */
+  | { to: "open"; what: "assistant" | "lead" | "settings"; line: string }
+  /** `text`: what to do there, when the words named it first. */
+  | { to: "project"; id: string; line: string; fellBack: boolean; text?: string }
   | { to: "nowhere"; line: string };
 
-export function routeOf(target: Target, t: QuickTargets): Route {
+export function routeOf(target: Target, t: QuickTargets, text = ""): Route {
+  const said = target.kind === "assistant" ? helperSaid(text) : null;
+  if (said?.kind === "thanks") return { to: "nowhere", line: `${NO_THANKS}.` };
+  if (said?.kind === "settings") return { to: "open", what: "settings", line: "Opens the assistant's settings." };
+  if (said?.kind === "open" && (said.who === "lead" ? t.lead : t.assistant)) return { to: "open", what: said.who, line: said.who === "lead" ? "Opens the top lead's chat." : "Opens the assistant's chat." };
+  if (said && "who" in said && said.who === "lead") return t.lead ? { to: "lead", line: "Sends to the top lead." } : { to: "nowhere", line: "The top lead isn't running. Start it in Settings." };
   if (target.kind === "project") {
     const p = t.projects.find((x) => x.id === target.id);
     return p ? { to: "project", id: p.id, line: `Starts a task in ${p.name}.`, fellBack: false } : { to: "nowhere", line: "That project is gone. Pick another." };
   }
+  // As the pet has it: "in storefront, fix the badge" is a task there.
+  const there = opensIn(text, t.projects);
+  if (there) return { to: "project", id: there.id, line: t.assistant ? `Starts a task there · ⌥↩ asks ${t.assistant === "Assistant" ? "the assistant" : t.assistant}` : "Starts a task there.", fellBack: false, text: there.text };
+  if (t.away) return { to: "nowhere", line: t.connecting ? `Connecting to ${t.away}…` : `${t.away} can't be reached, so the assistant can't answer. Pick a project to start a task instead.` };
   if (t.assistant) return { to: "assistant", line: `Sends to ${t.assistant}.` };
+  // It's on: a question waits for it rather than start a task.
+  if (t.starting) return { to: "nowhere", line: `The assistant isn't up yet. ${t.starting}. Or pick a project to start a task.` };
   const p = t.projects.find((x) => x.id === t.fallback);
   return p
     ? { to: "project", id: p.id, line: `No assistant running: this starts a task in ${p.name}.`, fellBack: true }
@@ -277,6 +304,8 @@ const NONE: Intent = { kind: "none" };
  *  being typed. */
 export function quickIntent(d: Draft, t: QuickTargets): Intent {
   const text = d.text.trim();
+  // The assistant and the lead by name are no thread's or page's.
+  if (d.target.kind === "assistant" && helperSaid(text)) return NONE;
   if (!t.world || !text || text.includes("\n") || text.startsWith("@")) return NONE;
   return parseIntent(text, t.world);
 }
@@ -302,16 +331,18 @@ export function doLine(d: Draft, t: QuickTargets): string | null {
       return `${intent.options.length} ${what} match “${intent.name}”: ${intent.options.map((o) => nameIn(o.action)).join(" · ")} · ↩ picks in ⌘K`;
     }
     case "missing": {
+      // A question isn't a command that found nothing.
+      if (d.target.kind === "assistant" && isQuestion(d.text)) return null;
       // A verb whose target isn't there: it goes as a message, and says both.
       const said = /[.!?]$/.test(intent.line) ? intent.line : `${intent.line}.`;
-      return `${said} ${routeOf(d.target, t).line}`;
+      return `${said} ${routeOf(d.target, t, d.text).line}`;
     }
   }
 }
 
 export type KeyAction =
   /** Send `text` along `route`; `open` shows the thread in the main window too. */
-  | { do: "send"; text: string; route: Route; open: boolean }
+  | { do: "send"; text: string; route: Route; open: boolean; exact?: true }
   /** Have the main window do `action` (S144); `open` shows its thread too. */
   | { do: "run"; action: Action; text: string; open: boolean }
   /** Several things match: open ⌘K in the main window with `text`, to pick there. */
@@ -345,7 +376,7 @@ export function keyAction(
       const step = confirmStep(!!d.armed, "enter", intent.confirm);
       return step.run ? { do: "run", action: intent.action, text, open: cmd } : { do: "draft", draft: { ...plain, armed: true } };
     }
-    return { do: "send", text, route: routeOf(d.target, t), open: cmd };
+    return { do: "send", text, route: routeOf(d.target, t, e.altKey ? "" : text), open: cmd, ...(e.altKey ? { exact: true as const } : {}) };
   }
   if (cmd && !e.shiftKey && !e.altKey && /^[0-9]$/.test(e.key)) {
     const target = targetForDigit(Number(e.key), t);
@@ -392,6 +423,8 @@ export interface QuickSend {
   do?: Action;
   /** Several things matched: open ⌘K with `text` instead. */
   palette?: boolean;
+  /** `target` was picked for these words: their names don't send them elsewhere. */
+  exact?: boolean;
 }
 export interface QuickResult {
   id: string;

@@ -1096,6 +1096,14 @@ Status: built 2026-12-12 on `yobazy/phone-native`, for review. Shared: `src/nebu
 
 **Decisions final review, 2026-12-13** (`yobazy/phone-native`): a held answer is kept on the phone (`observatory.decisions.held`) whenever what's held changes, not only on going to the background, so one killed from the app switcher (only ever "inactive") comes back on its card as Not sent; back from the background each held answer waits for its own machine to be back and read, then counts down again only if its card is still listed or its thread's turn hasn't moved (the reader's card of a lead), and otherwise (answered on the desktop meanwhile, or its machine not back within 15 s) goes back on its card, "Not sent while the app was away."; a resumed one has 10 s with a screen reader on and is announced again, and a paused one shows a full bar, not an empty one (`pauseAll` updates `at` and tells the cards; `resume`, `pausedOnes`). The pick marker's condition check is narrower: only "but only", "only if/when" and "if" after the stop make it a condition, so "(recommended — but slower)", "(recommended, unless you need X)", "(recommended; when in doubt)" and "(recommended - only one that works)" are picks (round 3's "unless writes dominate", "when reads dominate" and "only for now" cases now read as picks too) and their chips drop the mark. VoiceOver hears an announcement queued after the control it's reading back (`announceForAccessibilityWithOptions`, `queue: true`). On a one-decision card with A picked, B held then B again goes back to A. Tests: root 1168 (decisioncards cases); phone 273 (new `tests/decisionsBack.test.ts` over the real connection; `decisionsHold`, `laterSend`, `decisionSend`, `decisionView`, `toast`), each failing without its fix. Against the d1 sandbox: a reload while visible right after Send ★ brought Release name two back with its picks and Not sent; Send ★ on State note, page hidden, pc's serve stopped, page shown: kept paused, after 15 s Not sent, and with pc back the card had 1 A, "Not sent while the app was away." and Send 1 A, nothing sent (`/data/tmp/sys/claude-1000/phone-native-shots/d4-*.png`). Runtime version still `8c85e0dd09ad9daf5ce1f51fbc70794161cda8ad`, package.json unchanged.
 
+**The icon's number, 2026-12-23** (`phone-badge-decisions`): the user chose on 2026-12-23 that the number on the app's icon counts every open decision, not only prompts: the same number as the tab's badge, so Waiting now and not Older (round 2), with the app closed too, and without a buzz of its own. One rule: `triage` and the three hours moved into the shared `waiting.ts`, which leads are left out into `findLeads.ts`, and `iconCount.ts` puts them together for the serve, which runs it in Node (`src/headless/icon.ts`, `serve/icon/`). A push carries the number, and one with nothing else goes when it changes by itself. What's put away is kept with the thread's machine (`decisions_away.rs`), from the phone or the Mac, so the count, the tab and the icon leave out the same. The phone tells each machine what the others have, for the closed app's number; it's corrected when the app opens.
+- Given prompts only, cards only, both, one put away (a card, a prompt, an earlier reply's decision), or one answered on the Mac, then the count is what the tab's badge says (`tests/iconCount.test.mjs`, on the real bundle).
+- Given two machines, then the icon has both, each machine is told of the other's, and a card there goes older by itself; the icon isn't set until each machine is in or couldn't be reached, and not from the background (`mobile/tests/icon.test.ts`, `serve/icon/tests.rs`).
+- Given the number changes with the app closed, then one push goes with only the number, once, and none while the app is open (`serve/icon/tests.rs`, `push_tests.rs`).
+- Given something put away before the machine kept a list, or while it can't be told, then it's told later, and taking it back holds too (`mobile/tests/putAway.test.ts`).
+
+Status: in review
+
 ### S84: A reply shows as sent the instant you tap Send
 As a user, I want what I send a thread to show in it the moment I tap Send, exactly as I wrote it, and to go on going if I leave the thread or the connection drops, so that I always know what I sent and nothing goes twice or gets lost.
 Notes: the user said on 2026-12-12: "Sometimes when I'm sending a message in a thread, it's not clear whether I clicked send or not cause it takes a moment to start sending and showing the animation. It's also making it a bit buggy cause I'll leave the thread or change up what I'm sending so it's not clear what I'm sending." **The cause**, from the send path end to end: the reply box (`Composer.tsx`) awaited the whole delivery before it changed anything but its arrow, which turned into a small spinner. `reply()` (`screen.ts`) typed the words, waited 150 ms and pressed Enter, and a thread asleep was first attached and waited for (up to 20 s, then 2.5 s more); only then was the box cleared. All that while the words stayed in the box, still editable, and nothing showed in the thread until the transcript (read every 2.5 s) had the log's copy. What went was what the box held at the tap, but the box was cleared when the send finished, so anything typed meanwhile was wiped, and it looked as if the edited words had gone. Leaving the thread mid-send, the delivery carried on but its only signs were on the screen just left (a failure was a toast and words back in a box no longer shown), and a dropped connection failed the keys in flight with "Lost the connection." and nothing tried again. S80's Send read the whole transcript again (its stale-card check) before any key went, Home's Go ahead showed nothing until the delivery finished, and the lead's chat kept its "Sending…" in screen state, gone on leaving. `busy` was React state, so two taps inside one frame could both send. **The fix**, an outbox for every thread on every machine (`mobile/src/nebula/outbox.ts`, keyed `hostId/agentId` and reached through S75's `conn(hostId)`; S77's `leadOutbox.ts` is now a thin layer over it): Send takes the words (and a card's picks and note) and clears the box in the same moment (`sendFromBox()` reads the box's store, not the render, so a second tap finds it empty), a light haptic, and the message is in the thread at once as your bubble, dimmed, marked **Sending…** (with "· waiting for <machine>" while it's out of reach, "· starting it" while a thread asleep wakes). From then on it's the outbox's, not the screen's: one message per thread in flight at a time, in order; it waits for its machine to be reached (socket up and daemon in) before a key goes, so a message sent offline goes when the connection comes back; a card's stale check, the wake and the keys run in the background. **Sent** (green ✓) once its Enter reached the terminal, then the bubble gives way to the transcript's own copy (the first message of yours after the entry that was last when you sent it, words compared ignoring spacing; each copy settles one message, so an older message with the same words never does); a thread with no log drops it after 5 s, and an unmatched one goes after 10 minutes. A lead's chat and comments still hold a message while the thread works or waits on a prompt, as S77 did: "Goes when its turn ends", everything held joined into one message when it rests (a card's answer, which has its check, goes on its own). **Never twice**: the same words tapped again before they went are the same message; a request the machine refused is **Not sent** with its reason, **Retry** and **Edit**; when the connection drops with keys in flight, the reconnect settles it before anything is typed again: its copy in the transcript means it went; Enter lost on a thread at rest sends only Enter (the words are in its input), on a thread now working it counts as sent; the words themselves lost is Not sent ("it may be in its terminal's input. Check, then Retry or Edit"), never retyped by itself. Retry of a message whose words are already in the input sends only Enter. **Edit** takes it back into the reply box, before anything typed since, and for a card puts its picks back (unless the card changed). A failure on a thread not on screen is also a toast ("Not sent to <thread>: …"); on screen the bubble says it. Home's and Projects' rows (and a lead's chat row) say **↑ Sending**, **↑ Queued** or **Not sent** while one of their messages is. **The same at once** for S80's "Send 1 A · 2 B" (the card shows the picks answered at the tap; its stale check runs before the keys, and a changed card is Not sent), S83's Decisions tab (a card's Send and its Go ahead / Yes say "Sending 2 B…" at the tap; the card goes once the answer reached the terminal, or says Not sent with Retry and Edit, its note kept in the thread's reply box so Edit brings it back), Home's Go ahead / Yes before S83 moved them there, S81's comments (pinned grey at the tap, back to unsent if it fails), S67's quick prompts, and anything dictated into the box (S65's words land in the box, so they go the same way). S78's prompt answers and Type into terminal are keystrokes to a prompt, not messages, so they don't join the outbox: the tapped choice says Sending… at once and a second tap does nothing until the first is through; the typed line is taken and cleared at the tap and comes back to the line if it fails. Kept while the app runs (a restart loses what hadn't gone; LATER.md). Pure TypeScript, no native change; package.json unchanged. **Hang, 2026-12-12 (`yobazy/phone-hang`)**: a card answered from Decisions to a thread on the Mac said "Sending 1 A…" and never became Sent or Not sent. The cause, from the phone's metrics (the Mac's socket reconnecting every 29 s while Decisions was open, no `card.send` after the taps) and a sandbox with the Mac on its old serve behind a slow link: the Decisions tab reads every listed thread's whole transcript (up to 600 entries, 0.1 to 0.5 MB each) four at a time, and again every minute; with 42 decisions mostly on the Mac the link stayed full, the ping's answer waited behind them past its 8 s deadline, and the phone dropped the socket every 20 + 8 s. The card's check (S80's re-read, also the whole transcript) was queued behind the same reads, failed with each drop, and started over after each reconnect, so it sat on the check step, which said nothing, with no time limit on any step. The Mac's older serve (no `socketProtocol`, unknown `plan_limits`, `lead_roster`, `git_origin`, `project_logo_small`) wasn't the cause: the send path's commands are the same in both, and the current serve in its place drops the same way, so updating it alone wouldn't have helped. **The fix**: the socket counts any message in as alive and is dropped only after a whole deadline of silence (`src/hub/socket.ts`); the check reads from the card's entry on, not the whole transcript; Decisions holds its reads of a machine while something is being sent to it; every step has a time limit (the check 20 s over its tries, the words and Enter 15 s each), and running out says Not sent naming the step ("mac didn't answer while checking the card.", "… as it was typed, so it may be in its terminal's input", "… as Enter went"; Retry after Enter sends only Enter); a check its machine answers with an error (a command an older server doesn't have) is skipped, one lost with the connection is checked again once it's back, never passed; the line says the step ("Sending 1 A… · checking", "· starting it", "· waiting for mac", "· typing it"), and stuck 10 s before a key went it offers Cancel (back to the card, its note and picks, unsent) and Retry (starts over; the stuck try's late answer is ignored); Settings › Machines says once, on its row, "mac runs an older Observatory · update it" with `git pull && scripts/serve-mac.sh` or S74's switch (`mobile/src/nebula/olderServer.ts`: a /hello without `socketProtocol`, or a command answered "… is not available on the web yet.").
@@ -2447,5 +2455,139 @@ Notes:
 
 Acceptance criteria:
 - Given an open builder with two reviews, then its line has all three, the open one marked, and a click opens the other (checked in the preview).
+
+Status: in review
+
+## A lead's machine acts for it (S165 and S166)
+
+Asked 2026-12-22: "Yes, move it to pc: overnight jobs start, merges go in and stuck threads get picked up without your Mac, with the same limits as today." The night before, the lead on pc gave an approved job the go at 23:15, and it reached the thread at 13:19, once the Mac was open.
+
+### S165: pc carries out its leads' instructions with every app closed
+Type: feature · Risk: high (it starts, merges and removes with nobody watching) · Blocked by: none
+As a user, I want the machine a lead lives on to carry out its instructions, so that work goes on while my Mac sleeps.
+
+Notes:
+- `observatory serve` runs the app's own lead rules, not a second set: `src/headless/` is the same runners bundled into one file, carried in the binary, and run in a Node child that asks the serve for everything it does. App and serve can't drift, because there is one source.
+- One owner at a time, by the record beside the lead (#475). The serve is preferred. An app leaves a lead alone while its machine says the serve acts for it, and takes over once that stops: switched off, gone, too old, or without Node.js 20.
+- What the limits count (the tasks a lead started, its nudges this hour, what it was told no to) moved from each app's storage into a second record beside the first, so no limit starts from zero on a handover.
+- The project cards live in the apps. Each app tells the lead's machine about its leads and the prefs their work goes by, each field with the time it changed: the newest change wins, and between equals the one that allows less. The level is kept beside the lead too, so an app that missed a change goes by it before it acts. A lead no app ever spoke of isn't acted for.
+- Every limit is the same code: the level, its own project, tasks at once, nudges an hour, budgets, memory and disk, MERGE at the exact commit GitHub calls green, ARCHIVE's 30 minutes, REMOVE's checks. A line you overtook is refused.
+- RELEASE waits for the Mac and says so. A REPORT waits for an app when Observatory's lead isn't on that machine. What needs you still waits for you, and still pushes to your phone.
+- What a lead hasn't been told yet is kept over a restart, and told once. A failed review, which only the app sees, is told by the app.
+- A machine's serve counts its own threads and spending, and starts nothing under a budget until it has added that up. If it can't for five minutes, the lead is told what waits. Switched off, it finishes what it began and starts nothing: what waits is for whoever has the lead next.
+- A lead that's restarted: a START of its that waits goes on, and the new thread hears of it; an ARCHIVE, RELEASE or REPORT that waits isn't done, and the new thread is told to ask again. A waiting ARCHIVE is off once you've written to the lead or changed its level, and it's told. The top lead stays with the apps.
+
+Acceptance criteria:
+- Given no app open, then START, NUDGE, REPLY, ARCHIVE, REMOVE and MERGE are carried out and the lead hears its events (tests on the runners, and on the real bundle; a sandbox with only the serve running).
+- Given an app and a serve, two serves, a serve killed partway through a line, one restarted, a line written while nobody could act, an old app with a new serve or the reverse, or a clock put back, then each line runs once or is refused aloud, never twice and never silently dropped (`tests/leadOnPc*.test.mjs`, `tests/leadOnce.test.mjs`).
+- Given a limit reached by the app, then the serve holds to it after a handover, and the reverse (unit tests).
+- Given words of yours after the lead's line, or waiting in an app, then the line is refused or held (unit tests).
+
+Status: in review
+
+### S166: See who acts for a lead, and turn it off
+Type: feature · Risk: low · Blocked by: S165
+As a user, I want to see which machine acts for a lead and since when nothing could, so that a quiet night never means a stuck one.
+
+Notes:
+- Settings › Machines › Project leads has a switch for each machine, on unless turned off, with how it stands: acting for how many leads, or why it can't.
+- The desk has one grey line: who carries out the lead's instructions, and whether that goes on with your Mac asleep. It turns amber when nothing can, with since when and why. Its log says which machine did each thing.
+
+Acceptance criteria:
+- Given each state, then the line and the switch say it in plain words (unit tests on `handWords()`, screenshots in the pull request).
+- Given the switch off, then the serve finishes what it has begun, leaves the rest, and an open app carries on (unit tests, sandbox).
+
+Status: in review
+
+## A limit message with no reset time (S167)
+
+### S167: A thread stopped at a limit continues at the plan's own reset when the message has no time
+Type: feature · Risk: medium (types into a thread unattended) · Blocked by: S73, S85
+As a user, I want a thread whose limit message doesn't say when the limit resets to continue by itself at the plan's real reset, so that it doesn't stay stopped until I notice.
+
+Notes: the user decided 2026-12-23 to use the real reset time rather than keep retrying.
+- A time in the message still wins. Without one, the machine the thread runs on takes it from the plan: the latest reset of the windows that are full (a percent that shows as 100%) for that provider, with Fable's own week only for a thread on Fable (the message names it, or its last request ran on it).
+- A full window counts only if one of them had begun when the thread stopped, so an old stop isn't continued by a limit some other thread hit days later. A full window that doesn't say when it resets makes the whole time unknown.
+- Read through the limits cache (S73) that the bottom bar uses, one per process, with its 5-minute gap and backoff, and only while a thread is waiting on it. The watcher doesn't wait for the read.
+- Not known (unreadable, or nothing full): the record's state is `unknown`, nothing is sent, and it looks again when the cache allows, for a week at most. Once the plan has been read after the stop with nothing full, only a reading within 15 minutes of the stop can still name a window (providers count late): one that fills later isn't what stopped the thread. A first reading later than that counts only while the session the thread stopped in goes on; once it has reset, it may have been what stopped it.
+- Codex's stop comes from its log, which says when a limit ended a turn, in its whole message (0.178 and 0.180); its screen isn't read for it any more, as it wraps the time away, repaints old lines and shows replies about limits. One first seen more than a day after its reset is an old thread, and is left alone. "Continue…" is pasted into Codex, as the apps' replies are: it takes an Enter right after fast keys for part of a paste, and doesn't send. A log is read to its end before a thread's record is changed. A time once known is kept in the machine's file, since the plan reads empty again once it comes, and moves later if a reading made for something else (the bar's) shows a longer window full meanwhile.
+- Every S85 rule holds: once per stop, both switches, nothing if you wrote since, kept over a restart.
+- The Mac hears other machines' session health over their connections, so a pc thread's card says the same there as on the phone, and Don't goes to pc. This also gives pc threads their context meter on the Mac.
+
+Acceptance criteria:
+- Given a full session, a full week, both, a full Fable week on and off Fable, a plan that can't be read, one with nothing full, a week that fills long after the stop, a reset that passes, and a restart, then the time, the state and whether it's sent are as above (Rust tests on stand-in limits, `health/plan_reset_tests.rs`).
+- Given a time in the message, then the plan isn't asked (Rust test).
+- Given the record, then both apps show its time as they do one from the message, or say it isn't known, with Don't (unit tests, screenshots in the pull request).
+- Given only pc's server running in a sandbox with a stand-in usage endpoint, then the thread is scheduled and continued once, and the endpoint isn't asked more often than the cache allows.
+
+## The window opens where you left it (S168)
+
+Chosen 2026-12-23, from LATER.md, where it was noted under S115: the window's size and place came back only after an update's relaunch.
+
+### S168: Every launch opens the main window where it was left
+Type: feature · Risk: low · Blocked by: none
+As a user, I want Observatory's window to open at the size and place I left it, so that I don't arrange it again after every start.
+
+Notes:
+- One path for both kinds of launch, `src-tauri/src/window_place.rs`: `opening()` takes an update's checkpoint (`relaunch.rs`) when there's a fresh one, else the saved place. The place is a small file beside desktop.json, written half a second after the last move or resize, on closing the window and on quit, and only when it changed.
+- An ordinary launch always shows the window, in front. Only an update's relaunch keeps it hidden, minimised or behind another app.
+- The title bar has to be in reach: at least 40 px across and half its height, clear of the menu bar and the Dock. Otherwise the app puts the window where a first launch would, no bigger than that display. Displays are compared in logical pixels, each by its own scale.
+- Full size and full screen keep the size and place from before them, so leaving either goes back there.
+- No jump: the window is made in its place. macOS can only grow a window to full size after it's made, so that one is made hidden and shown once it has grown.
+- Observatory and Observatory Dev have a folder each. Live is a debug build in Dev's folder, so its file has its own name; each sandbox's is in the sandbox (`OBSERVATORY_WINDOW_FILE`).
+- The pet, Quick entry and the mini board are left as they are.
+
+Acceptance criteria:
+- Given a saved place, then it reads back and the window opens there; given no file, a damaged one or impossible numbers, then the app's own size and place (unit tests).
+- Given a display that's gone, a title bar out of reach, or a display at another scale, then the window opens in reach (unit tests).
+- Given a window left minimised or closed to the menu bar, then an ordinary launch shows it in front, and an update's relaunch leaves it as it was (unit tests, sandbox).
+- Given the app killed after a move, or closed within half a second of one, then the next launch opens where it was (sandbox).
+- Given a Mac: full size opens without a visible jump, full screen opens on its display and goes back to its old size, and two displays of different scales (by hand; not checked yet).
+
+Status: in review
+
+## Threads in tabs and windows (S169 and S170)
+
+Asked 2026-12-23, from a marked moment: "I want the ability to open other threads in new tabs or an extra window."
+
+### S169: Threads as tabs
+Type: feature · Risk: low · Blocked by: none
+As a user, I want to keep a few threads open as tabs, so that I go between them without finding them in the list.
+
+Notes:
+- `src/nebula/threadTabs.ts` has the rules, `threadTabsStore.ts` keeps them on this device. A click in a list turns the open tab to that thread, unless it has a tab; ⌥-click, the middle button, the row's menu and ⌥↵ in ⌘K open a new one, right of the open one.
+- The strip shows from the second tab, over the thread's band, so one thread looks as it did. Not on the phone.
+- ⌘W still closes the window: it's the Mac's own menu item.
+
+Acceptance criteria:
+- Given tabs, then opening, closing, stepping and what's saved follow the rules above (unit tests on `threadTabs.ts`).
+- Given a thread that's archived or gone once every machine's list is in, then its tab goes; given the app started again, then the tabs are back (sandbox).
+
+Status: in review
+
+### S170: A thread in a window of its own
+Type: feature · Risk: medium (a second window over the same threads) · Blocked by: none
+As a user, I want a thread in a second window, so that I can keep it in view beside the app, or on another display.
+
+Notes:
+- `thread_window.rs` makes the window; its page is `ThreadWindow.tsx`, the thread's pane without the lists. None of the app's own work runs there (the queue's sends, notifications, leads, clean-up), or everything would happen twice.
+- Each window has its own connection to nebula (`daemon.rs` `Links`), dropped when it closes. Its events carry its label in their name, since a page hears events sent to any window.
+- The main window holds the queue. A thread's window sends over what changed, not its copy, and `mergeQueue` puts that on what's there now, so one already sent never goes again. The main window sends the queue back.
+- Windows share localStorage, and most stores write a record whole. So a thread's window keeps its writes to itself, except the records made for more than one window (`SHARED` in `ownStorage.ts`): what you're writing, and what you've read, marked, answered, set a reminder on or have checked in on.
+- A thread's window stays on its thread, having no list to come back by: another thread or a terminal picked there opens in the main window. Files a thread shows (`nebula open`) open in its own window, not in every one.
+- What the app works out about threads (a wait that's real, a stalled turn, a usage limit, what a CLI reports, a Codex thread's session) comes from watchers that also notify you and tell leads, so they run in the main window only. It sends each thread's status as it shows it (`mainShows.ts`), and `holds.ts` shows those in a thread's window; the window sends back a prompt you answered, and that you pressed Enter or Escape, never what you typed.
+- What only the main window can show (Lead settings, New task's box, Move to another project, the list) goes through `mainOnly.ts`: asked for in a thread's window, it opens in the main one.
+- To a lead's record each window is a copy of the app, as another Mac's would be, so what's held for the lead goes to it once. The line on who acts for the lead shows in the main window, which does.
+- A thread in its window counts as on screen, so a turn ending there doesn't notify you while you're in it.
+- ⌘↵ in ⌘K used to open the served web page (S121), so it needed this Mac's server on; it opens this window now, for any machine's thread.
+- The in-app browser's webviews are the main window's: links from a thread's window go to your browser.
+
+Acceptance criteria:
+- Given a prompt queued in a thread's window while its turn runs, then both windows show it and it's sent once (unit tests on `mergeQueue`, sandbox).
+- Given a thread's window, then typing, replying, Read, the terminal and the inspector work there, a review opens in the main window, and archiving the thread closes it (sandbox).
+- Given a thread waiting on you, stopped at a limit, stalled or interrupted, then its own window says so as the main one does; answered in either, both go on (unit tests, sandbox).
+- Given check-ins turned off, or Lead settings opened, in a thread's window, then the main window stops sending them, or opens it (unit tests, sandbox).
+- Given a thread id that isn't one, then no window opens (unit test).
+- Given a Mac: the traffic lights sit clear of the thread's name, and the window goes to another display (by hand; not checked yet).
 
 Status: in review

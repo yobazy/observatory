@@ -15,6 +15,10 @@ import { isPreview } from "./client";
 import { summarize, type Turn } from "./turnsummary";
 import type { Agent, AgentStatus } from "./types";
 import { noteTurnNumber } from "./turnCount";
+import { isAssistant } from "./assistant";
+import { answerIn, SAID_BY_MS } from "./answerBanner";
+import { OWN_THREAD } from "./ownThread";
+import { windowFocused } from "./windowsOpen";
 
 let permitted: boolean | null = null;
 
@@ -29,8 +33,11 @@ async function canNotify(): Promise<boolean> {
 /** Whether the user is already looking at this agent's terminal. */
 export function isWatching(agent: Agent): boolean {
   const sel = getState().selectedSession;
-  return document.hasFocus() && !!sel && "Agent" in sel && sel.Agent === agent.id;
+  return (document.hasFocus() && !!sel && "Agent" in sel && sel.Agent === agent.id) || windowFocused(agent.id);
 }
+
+/** Whether you're in the app: its main window, or a thread's own. */
+const inApp = () => document.hasFocus() || windowFocused();
 
 function where(agent: Agent): string {
   const s = getState();
@@ -68,7 +75,20 @@ export async function what(agent: Agent): Promise<string | null> {
   return Promise.race([read().catch(() => null), late]);
 }
 
+/** What it answered, in a line. Its last words can reach the log a little
+ *  after its turn shows finished, so it's read again until they have. */
+async function answered(agent: Agent): Promise<string | null> {
+  const { readLog } = await import("./leadCalls");
+  for (const until = Date.now() + SAID_BY_MS; ; await new Promise((r) => setTimeout(r, 1000))) {
+    const log = await Promise.race([readLog(agent).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
+    const said = answerIn(log);
+    if (said || Date.now() > until) return said;
+  }
+}
+
 export async function onStatusChanged(agent: Agent, from: AgentStatus) {
+  // The main window's to say, not a thread's own window as well.
+  if (OWN_THREAD) return;
   updateBadge();
   if (agent.archived || isWatching(agent) || isQuietNow()) return;
   // A Dispatch batch's sessions report once, as a batch (batchRunner.ts),
@@ -79,11 +99,16 @@ export async function onStatusChanged(agent: Agent, from: AgentStatus) {
   if (agent.status === "needs_feedback")
     title = getState().limits[agent.id] ? `${agent.name} hit its usage limit` : `${agent.name} is waiting on you`;
   // A finished turn only earns a banner when the app is in the background.
-  else if (agent.status === "finished" && from === "running" && !document.hasFocus())
+  else if (agent.status === "finished" && from === "running" && !inApp())
     title = `${agent.name} finished`;
   else if (agent.status === "terminated") title = `${agent.name} stopped with an error`;
   if (!title || !(await canNotify())) return;
 
+  // The assistant's is its answer, not that it read a file to get there.
+  const answer = agent.status === "finished" && isAssistant(projectOfWorktree(getState(), agent.worktree_id) ?? undefined) ? await answered(agent) : null;
+  // You may have come back while it was read.
+  if (agent.status === "finished" && (inApp() || isWatching(agent) || isQuietNow())) return;
+  if (answer) return sendNotification({ title: `${agent.name} answered`, body: answer });
   const said = await what(agent);
   const place = where(agent);
   sendNotification({ title, body: said ? (place ? `${said}\n${place}` : said) : place });
@@ -96,6 +121,7 @@ export async function notify(title: string, body: string) {
 }
 
 export function updateBadge() {
+  if (OWN_THREAD) return;
   const count = oneEach(getState(), waitingAgents(getState())).length;
   try {
     getCurrentWindow()

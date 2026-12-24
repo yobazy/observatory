@@ -21,3 +21,7 @@
 .inbox-row.is-resolved .inbox-row-said {
   color: var(--muted);
 }
+/* By day the waiting color alone is too light on its own tint. */
+:root[data-mode="light"] .inbox-row-tag.is-prompt {
+  color: color-mix(in srgb, var(--st-waiting) 78%, var(--text));
+}

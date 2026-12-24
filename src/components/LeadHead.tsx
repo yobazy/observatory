@@ -1,6 +1,7 @@
 // The top of a lead's page, its chat or its desk: its face and name, where it
 // runs, what it's cost today and its level; and the prompt its terminal is
 // stopped on, to answer in place.
+import { modelWord } from "../nebula/inspectorThread";
 import { useMemo, useState } from "react";
 import { costBySession, dollars } from "../nebula/budgetHold";
 import { useCards } from "../nebula/cards";
@@ -11,7 +12,7 @@ import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
 import { sinceToday } from "../nebula/projectChat";
 import { reducedMotion } from "../nebula/reducedMotion";
 import { answer, type Choice, type Question } from "../nebula/screen";
-import { flash, useAppState } from "../nebula/store";
+import { flash, openSettings, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { sessionKey } from "../nebula/usageData";
 import { avatarStatusLabel, LeadAvatar, type AvatarStatus } from "./LeadAvatar";
@@ -20,7 +21,7 @@ import { openLeadSettings } from "./LeadDialog";
 import { LeadWhere } from "./LeadWhere";
 import { useBlink } from "./useBlink";
 
-export function LeadHead({ lead, agent, status }: { lead: LeadEntry; agent: Agent; status: AvatarStatus }) {
+export function LeadHead({ lead, agent, status, stopped }: { lead: LeadEntry; agent: Agent; status: AvatarStatus; stopped?: boolean }) {
   const { usage } = useAppState();
   const projectId = lead.projectId;
   const card = useCards()[projectId ?? ""]?.lead;
@@ -37,12 +38,21 @@ export function LeadHead({ lead, agent, status }: { lead: LeadEntry; agent: Agen
           <span className="sr-only">, {avatarStatusLabel(status).toLowerCase()}</span>
         </h1>
         <p className="chat-meta">
+          {stopped && <b className="chat-stopped">Stopped · </b>}
           <LeadWhere lead={lead} />
-          {lead.model ? ` · ${lead.model}` : ""} · {dollars(cost)} today
+          {lead.model ? ` · ${modelWord(lead.model)}` : ""}{cost ? ` · ${dollars(cost)} today` : ""}
           {" · "}
           <button type="button" className="link-btn chat-raw" onClick={() => openLeadTerminal(agent.id)} title="The lead's raw session, as a thread's terminal">
             Open terminal
           </button>
+          {projectId === null && (
+            <>
+              {" · "}
+              <button type="button" className="link-btn chat-raw" onClick={() => openSettings(lead.assistant ? { tab: "Assistant", row: "assistant-home" } : { tab: "Leads", row: "top-lead" })}>
+                Settings
+              </button>
+            </>
+          )}
           {card && projectId && (
             <>
               {" · "}
@@ -80,7 +90,6 @@ export function LeadPrompt({ lead, agent, ask, waits }: { lead: LeadEntry; agent
     setAnswering(true);
     try {
       await answer(agent, q, c);
-      flash(`Answered ${lead.title}: ${c.label}`);
       // A choice that opens a line to type on is finished in the terminal.
       if (c.typed) openLeadTerminal(agent.id);
     } catch (err) {

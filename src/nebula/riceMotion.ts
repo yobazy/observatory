@@ -197,20 +197,23 @@ export function motionOrder(a: MotionItem, b: MotionItem): number {
   return since || a.key.localeCompare(b.key);
 }
 
-/** In motion as the list shows it: what needs you and what's scored, the
- *  rest (unscored, working or quiet) folded under one line. */
-export function foldMotion(items: readonly MotionItem[]): { shown: MotionItem[]; folded: MotionItem[] } {
+/** In motion as the list shows it: what's scored and what needs you, the
+ *  rest (unscored, working or quiet) folded under one line. Past `room`, the
+ *  unscored ones that need you fold too: the Inbox has them all, and here
+ *  they'd push Do next off the page. */
+export function foldMotion(items: readonly MotionItem[], room = Infinity): { shown: MotionItem[]; folded: MotionItem[] } {
   const shown: MotionItem[] = [];
   const folded: MotionItem[] = [];
-  for (const m of items) (needsYouNow(m.motion) || m.score ? shown : folded).push(m);
+  for (const m of items) (m.score || (needsYouNow(m.motion) && shown.length < room) ? shown : folded).push(m);
   return { shown, folded };
 }
 
-/** "+3 working · 1 quiet", for the folded line. */
+/** "+8 need you · 3 working · 1 quiet", for the folded line. */
 export function foldedLine(folded: readonly MotionItem[]): string {
+  const needs = folded.filter((m) => needsYouNow(m.motion)).length;
   const working = folded.filter((m) => m.motion === "working").length;
-  const quiet = folded.length - working;
-  return `+${[working && `${working} working`, quiet && `${quiet} quiet`].filter(Boolean).join(" · ")}`;
+  const quiet = folded.length - working - needs;
+  return `+${[needs && `${needs} need${needs === 1 ? "s" : ""} you`, working && `${working} working`, quiet && `${quiet} quiet`].filter(Boolean).join(" · ")}`;
 }
 
 /** In motion per project (repo path; null is Unsorted): how many, how many

@@ -2977,13 +2977,14 @@ dependencies = [
 
 [[package]]
 name = "observatory"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
  "block2",
  "chrono",
  "dirs",
+ "dispatch2",
  "futures-util",
  "grep-matcher",
  "grep-regex",

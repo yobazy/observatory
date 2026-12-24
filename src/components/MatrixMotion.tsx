@@ -1,15 +1,15 @@
-// The Matrix's work in motion (S112): In motion, above Do next, is what's
+// The Matrix's work in motion (S112): In motion, under Do next, is what's
 // already moving: started ideas whose threads are live, and live threads
 // that didn't come from an idea, what needs you first. Each row shows the
 // thread's state with the app's marks; clicking its words opens the thread,
 // and its four fields score it, Effort being what's left of your time (kept
 // as `left`; a started idea shows its estimate dashed until then). What
-// needs you and what's scored show; the rest folds under one line.
+// needs you and what's scored show, the first few; the rest folds under one line.
 // Landed, at the foot, holds started ideas whose thread was archived or
 // whose PR merged, to mark done.
 import { useEffect, useRef } from "react";
-import { setDone, acceptScores, acceptThreadScores, setMotionIdeaScore, setThreadScore } from "../nebula/ideas";
-import { foldedLine, MOTION_LABEL, type Landed, type MotionItem, type MotionPr } from "../nebula/riceMotion";
+import { acceptScores, acceptThreadScores, setMotionIdeaScore, setThreadScore } from "../nebula/ideas";
+import { foldedLine, MOTION_LABEL, needsYouNow, type Landed, type MotionItem, type MotionPr } from "../nebula/riceMotion";
 import { suggestScores, useSuggesting } from "../nebula/riceRunner";
 import { FIELD_LABEL, FIELDS, QUADRANT_HINT, QUADRANT_LABEL, type Field, type Quadrant } from "../nebula/rice";
 import { listedProject, setState, getState } from "../nebula/store";
@@ -71,6 +71,7 @@ interface Shared {
   projectOf: ProjectOf;
   /** The quadrant a scored row's value and effort fall in. */
   quadrantOf: (m: MotionItem) => Quadrant | null;
+  onDone: (ids: string[]) => void;
 }
 
 export function InMotion({
@@ -79,6 +80,7 @@ export function InMotion({
   showAll,
   onShowAll,
   focus,
+  suggestsBelow,
   ...shared
 }: Shared & {
   /** What needs you and what's scored. */
@@ -89,13 +91,15 @@ export function InMotion({
   onShowAll: (on: boolean) => void;
   /** The project shown, for Suggest scores. */
   focus: string | undefined;
+  /** Unscored has the same button, for both. */
+  suggestsBelow: boolean;
 }) {
   const suggesting = useSuggesting();
   if (!items.length && !folded.length) return null;
   const all = [...items, ...folded];
   const suggested = all.filter((m) => m.score?.suggested);
   const unscored = all.filter((m) => !m.score).length;
-  const needs = items.filter((m) => m.motion !== "working" && m.motion !== "idle").length;
+  const needs = all.filter((m) => needsYouNow(m.motion)).length;
   return (
     <section className="mx-list is-motion" aria-labelledby="mx-motion">
       <header className="mx-list-head">
@@ -103,7 +107,7 @@ export function InMotion({
           In motion <span className="ideas-count">{all.length}</span>
         </h2>
         <span className="mx-list-note" title={`What needs you first, then by score. ${REMAINING_WHY}.`}>
-          {needs ? `${needs} need${needs === 1 ? "s" : ""} you · ` : ""}value for the effort left
+          {needs > 0 && `${needs} need${needs === 1 ? "s" : ""} you`}
         </span>
         {suggested.length > 0 && (
           <button
@@ -117,7 +121,7 @@ export function InMotion({
             Accept all ({suggested.length})
           </button>
         )}
-        {unscored > 0 && (
+        {unscored > 0 && !suggestsBelow && (
           <button
             className="btn btn-sm"
             disabled={suggesting}
@@ -138,7 +142,7 @@ export function InMotion({
           className="link-btn mx-fold"
           onClick={() => onShowAll(!showAll)}
           aria-expanded={showAll}
-          title={showAll ? "Fold the unscored ones that don't need you" : "Unscored threads that don't need you now: working, or quiet"}
+          title={showAll ? "Fold the unscored ones past the first few" : "The unscored ones: more that need you, working, or quiet"}
         >
           {showAll ? "Show less" : foldedLine(folded)}
         </button>
@@ -147,7 +151,7 @@ export function InMotion({
   );
 }
 
-function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectOf, quadrantOf }: Shared & { item: MotionItem }) {
+function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectOf, quadrantOf, onDone }: Shared & { item: MotionItem }) {
   const on = cursor === m.key;
   const li = useRef<HTMLLIElement>(null);
   const { values, soft } = motionFieldsOf(m, projectReach);
@@ -180,10 +184,8 @@ function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectO
             <span className={`mx-proj-dot${project.hue === null ? " is-unsorted" : ""}`} aria-hidden />
             {project.name}
           </span>
-          {m.idea ? (
-            m.thread.name !== m.idea.text && <span className="mx-motion-from" title="The thread this idea was started as">as {m.thread.name}</span>
-          ) : (
-            <span className="mx-motion-from" title="A thread that didn't come from an idea; its score is kept with the thread">thread</span>
+          {m.idea && m.thread.name !== m.idea.text && (
+            <span className="mx-motion-from" title="The thread this idea was started as">as {m.thread.name}</span>
           )}
           {quadrant && (
             <span className={`mx-quad-tag q-${quadrant}`} title={QUADRANT_HINT[quadrant]}>
@@ -191,7 +193,7 @@ function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectO
             </span>
           )}
           {m.score?.suggested && <span className="mx-suggested">suggested</span>}
-          {!on && <RiceSummary values={values} soft={soft} />}
+          {!on && m.fields && <RiceSummary values={values} soft={soft} />}
         </div>
         {on && (
           <div className="mx-fields">
@@ -207,7 +209,7 @@ function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectO
               />
             ))}
             <span className="mx-keys" title={REMAINING_WHY}>
-              {keyField ? `${FIELD_LABEL[keyField]}: press 1 to ${keyField === "reach" ? 4 : keyField === "confidence" ? 3 : 5}` : "Effort is what's left · R I C E, then a digit · ↵ opens"}
+              {keyField ? `${FIELD_LABEL[keyField]}: press a chip's number` : "Effort is what's left · R I C E, then a digit · ↵ opens"}
             </span>
           </div>
         )}
@@ -228,7 +230,7 @@ function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectO
             Open
           </button>
           {m.idea && (
-            <button className="icon-btn" onClick={() => void setDone([m.idea!.id], true)} aria-label="Mark the idea done" title="Done: the idea leaves the Matrix">
+            <button className="icon-btn" onClick={() => onDone([m.idea!.id])} aria-label="Mark the idea done" title="Done: the idea leaves the Matrix">
               ✓
             </button>
           )}
@@ -239,7 +241,7 @@ function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectO
 }
 
 /** Started ideas whose thread moved on, to mark done (never on their own). */
-export function LandedList({ landed, projectOf }: { landed: Landed[]; projectOf: ProjectOf }) {
+export function LandedList({ landed, projectOf, onDone }: { landed: Landed[]; projectOf: ProjectOf; onDone: (ids: string[]) => void }) {
   if (!landed.length) return null;
   return (
     <section className="mx-list is-landed" aria-labelledby="mx-landed">
@@ -250,7 +252,7 @@ export function LandedList({ landed, projectOf }: { landed: Landed[]; projectOf:
         <span className="mx-list-note" title="Started ideas whose thread was archived or whose PR merged. They stay until you mark them done.">
           their thread archived or PR merged
         </span>
-        <button className="btn btn-sm" onClick={() => void setDone(landed.map((l) => l.idea.id), true)} title="Mark every one of these ideas done">
+        <button className="btn btn-sm" onClick={() => onDone(landed.map((l) => l.idea.id))} title="Mark every one of these ideas done">
           Mark all done
         </button>
       </header>
@@ -276,7 +278,7 @@ export function LandedList({ landed, projectOf }: { landed: Landed[]; projectOf:
               </div>
               <div className="mx-row-end">
                 <div className="mx-row-actions">
-                  <button className="btn btn-sm" onClick={() => void setDone([l.idea.id], true)} title="The idea's done: it leaves the Matrix">
+                  <button className="btn btn-sm" onClick={() => onDone([l.idea.id])} title="The idea's done: it leaves the Matrix">
                     Mark done
                   </button>
                 </div>

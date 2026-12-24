@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { useKept } from "./useKept";
 import { parseTags } from "../nebula/folders";
 import { dueLabel, due, isOpen, PRIORITIES, PRIORITY_LABEL, type Idea, type Priority } from "../nebula/ideaList";
 import { setDone, updateIdea } from "../nebula/ideas";
@@ -21,6 +22,7 @@ export function IdeaCard({
   selected,
   onSelect,
   onStart,
+  onDone,
   onFresh,
   onDelete,
   source,
@@ -35,27 +37,63 @@ export function IdeaCard({
   score: Score | null;
   selected: boolean;
   onSelect: () => void;
-  onStart: () => void;
+  /** Start it, with the words it has now. */
+  onStart: (idea: Idea) => void;
+  onDone: () => void;
   /** A parked thread's: a new task from its brief. */
   onFresh: () => void;
   onDelete: () => void;
   source: string | null;
   startedName: string | undefined;
 }) {
-  const [editing, setEditing] = useState(false);
+  // The words and tags half changed, kept by idea until Save or Cancel:
+  // moving it to another project, or leaving the page, remakes the card.
+  const [edited, setEdited] = useKept<{ text: string; tags: string } | null>(`idea.edit.${idea.id}`, null);
+  // Opened just now, not found open again: only then does it take the keys.
+  const [opening, setOpening] = useState(false);
   const [dating, setDating] = useState(false);
-  const [text, setText] = useState(idea.text);
-  const [tags, setTags] = useState((idea.tags ?? []).join(", "));
   const when = due(idea, today);
   const open = isOpen(idea);
-  const save = () => {
-    void updateIdea(idea.id, { text: text.trim() || idea.text, tags: parseTags(tags) });
-    setEditing(false);
+  // From the idea as it is now, not from an edit you cancelled.
+  const edit = () => {
+    setEdited({ text: idea.text, tags: (idea.tags ?? []).join(", ") });
+    setOpening(true);
+  };
+  const words = useRef<HTMLButtonElement>(null);
+  // Done editing: the keys go to its words, where a press opens it again.
+  const shut = () => {
+    setEdited(null);
+    requestAnimationFrame(() => words.current?.focus());
+  };
+  /** The idea as saved; null when it couldn't be: what you wrote is still there to save again. */
+  const save = async (): Promise<Idea | null> => {
+    if (!edited) return idea;
+    const next = { text: edited.text.trim() || idea.text, tags: parseTags(edited.tags) };
+    return (await updateIdea(idea.id, next)) ? { ...idea, ...next } : null;
+  };
+  const saveAndShut = () => void save().then((ok) => ok && shut());
+  const start = () =>
+    void save().then((now) => {
+      if (!now) return;
+      setEdited(null);
+      // From its words, so closing the box unstarted comes back to them: the
+      // buttons are hidden by then.
+      requestAnimationFrame(() => {
+        words.current?.focus();
+        onStart(now);
+      });
+    });
+  const editKeys = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && e.metaKey) saveAndShut();
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      shut();
+    }
   };
 
   return (
     <li
-      className={`idea idea-card${selected ? " is-selected" : ""}${open ? "" : " is-done"}${idea.priority ? ` is-${idea.priority}` : ""}${hue === null ? "" : " has-color"}${idea.text.length < 60 ? " is-short" : ""}`}
+      className={`idea idea-card${selected ? " is-selected" : ""}${open ? "" : " is-done"}${idea.priority ? ` is-${idea.priority}` : ""}${hue === null ? "" : " has-color"}${idea.text.length < 60 ? " is-short" : ""}${edited ? " is-editing" : ""}`}
       style={hue === null ? undefined : ({ "--pc": hue } as React.CSSProperties)}
     >
       <div className="idea-card-top">
@@ -80,30 +118,28 @@ export function IdeaCard({
         <input type="checkbox" checked={selected} onChange={onSelect} aria-label={`Select “${idea.text}”`} title="Select it, to dispatch or mark several at once" />
       </div>
 
-      {editing ? (
-        <div className="idea-edit">
+      {idea.question && <p className="idea-question">{idea.question}</p>}
+      {edited ? (
+        <div className="idea-edit" onKeyDown={editKeys}>
           <textarea
-            value={text}
+            value={edited.text}
             data-composer
-            onChange={(e) => setText(e.target.value)}
-            rows={Math.min(8, Math.max(3, text.split("\n").length))}
+            onChange={(e) => setEdited({ ...edited, text: e.target.value })}
+            rows={Math.min(8, Math.max(3, edited.text.split("\n").length))}
             aria-label="Idea"
-            autoFocus
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && e.metaKey) save();
-              if (e.key === "Escape") {
-                e.stopPropagation();
-                setText(idea.text);
-                setEditing(false);
-              }
+            autoFocus={opening}
+            // At the end of what's there, to write on.
+            onFocus={(e) => {
+              if (opening) e.target.setSelectionRange(e.target.value.length, e.target.value.length);
+              setOpening(false);
             }}
           />
-          <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Tags: ui, docs" aria-label="Tags" spellCheck={false} />
+          <input value={edited.tags} onChange={(e) => setEdited({ ...edited, tags: e.target.value })} placeholder="Tags: ui, docs" aria-label="Tags" spellCheck={false} />
           <div className="idea-edit-foot">
-            <button className="btn btn-sm btn-primary" onClick={save} title="Save the changes (⌘↵)">
+            <button className="btn btn-sm btn-primary" onClick={saveAndShut} title="Save the changes (⌘↵)">
               Save
             </button>
-            <button className="btn btn-sm" onClick={() => setEditing(false)}>
+            <button className="btn btn-sm" onClick={shut} title="Leave it as it was (Esc)">
               Cancel
             </button>
             <button className="link-btn idea-delete" onClick={onDelete}>
@@ -112,7 +148,7 @@ export function IdeaCard({
           </div>
         </div>
       ) : (
-        <button className="idea-text" onClick={() => setEditing(true)} title="Edit it: its words and tags">
+        <button ref={words} className="idea-text" onClick={edit} title="Edit it: its words and tags">
           {idea.text}
         </button>
       )}
@@ -120,6 +156,7 @@ export function IdeaCard({
       <div className="idea-meta">
         {idea.deadline || dating ? (
           <label className={`idea-due${when ? ` is-${when}` : ""}`} title="When it should be done by. Clear the date to have none.">
+            {idea.deadline && open && <span>{dueLabel(idea.deadline, today)}</span>}
             <input
               type="date"
               value={idea.deadline ?? ""}
@@ -128,7 +165,6 @@ export function IdeaCard({
               onBlur={() => setDating(false)}
               aria-label="Deadline"
             />
-            {idea.deadline && open && <span>{dueLabel(idea.deadline, today)}</span>}
           </label>
         ) : null}
         {(idea.tags ?? []).map((t) => (
@@ -147,7 +183,7 @@ export function IdeaCard({
       <div className="idea-actions">
         {open && !idea.deadline && !dating && (
           <button className="link-btn idea-add-due" onClick={() => setDating(true)} title="Give it a date to be done by">
-            Add deadline
+            Deadline
           </button>
         )}
         <select
@@ -164,7 +200,6 @@ export function IdeaCard({
             </option>
           ))}
         </select>
-        <span className="idea-actions-gap" />
         {open ? (
           <>
             {isParked(idea) ? (
@@ -191,12 +226,12 @@ export function IdeaCard({
                 </button>
               </>
             ) : (
-              <button className="btn btn-sm btn-primary" onClick={onStart} title="Start it as a task: the new-task box opens with it written in">
+              <button className="btn btn-sm btn-primary" onClick={start} title="Start it as a task: the new-task box opens with it written in">
                 Start
               </button>
             )}
-            <button className="btn btn-sm" onClick={() => void setDone([idea.id], true)} title="Done, without starting it">
-              ✓ Done
+            <button className="icon-btn" onClick={onDone} aria-label="Mark done" title="Done, without starting it">
+              ✓
             </button>
           </>
         ) : (

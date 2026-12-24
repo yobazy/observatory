@@ -330,7 +330,7 @@ export function LaunchDialog({
         if (failed.length) flash(`Started ${group.worktrees.length} of ${attempts.length}. ${failed.join("; ")}`);
         draft.used();
         onClose();
-        if (group.worktrees.length > 1) openCompare(group.id);
+        if (group.worktrees.length > 1) openCompare(group.id); else setState({ view: "sessions" });
         return;
       }
       let worktree = where; // A pull request's thread: nebula checks its branch out.
@@ -414,7 +414,7 @@ export function LaunchDialog({
   if (!project) return null;
 
   return (
-    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && dismiss()}>
+    <Scrim returnFocus={!!initial?.ideaId} onMouseDown={(e) => e.target === e.currentTarget && !busy && dismiss()}>
       <form
         className="dialog launch-dialog"
         role="dialog"

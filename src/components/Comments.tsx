@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState, type Ref } from "react";
 import { useAppState } from "../nebula/store";
 import {
   addComment,
@@ -28,16 +28,16 @@ export function CommentBox({
   path,
   target,
   spot,
+  fieldRef,
   onDone,
 }: {
   path: string;
   target: Target;
   spot: Spot;
+  fieldRef?: Ref<HTMLTextAreaElement>;
   onDone: () => void;
 }) {
   const [note, setNote] = useState("");
-  const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => field.current?.focus(), []);
   const add = () => {
     if (note.trim()) addComment(path, target, note);
     onDone();
@@ -63,7 +63,8 @@ export function CommentBox({
         {target.at ? `Spot ${spotText(target.at)}` : <>&lt;{target.tag}&gt; {target.text || "(no text)"}</>}
       </p>
       <textarea
-        ref={field}
+        ref={fieldRef}
+        autoFocus
         rows={2}
         value={note}
         placeholder={target.at ? "Your note" : "What should change?"}

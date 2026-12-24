@@ -12,12 +12,18 @@ The sidebar asks before downloading a new version of Observatory. Read **What's 
 **Update** to follow the download. The app saves your place and restarts. Your agents keep running.
 Dismiss the offer and it's still in Settings › Updates, where you can check again.
 
+The window opens where you left it: its size, its place, full size or full screen, after a quit, a
+crash or a restart of the Mac. If it was minimised or closed to the menu bar, it still opens in
+front; only an update's restart leaves it as it was. If its display is gone, it opens where a first
+launch would. Observatory, Observatory Dev and Observatory Live each remember their own place.
+
 **Agent CLI updates**: about 15 seconds after launch, and then daily, it compares the Claude Code,
 Codex, Pi and OpenCode you have installed (only those) with their newest release on npm. When one
 is behind, a small card above the status bar says so ("Claude Code 2.1.341 is out (you have
 2.1.340)") with **Update**, which runs the command that matches how it was installed: `npm install
 -g`, pnpm, bun, `brew upgrade`, or the CLI's own (`claude update`, `codex update`, `opencode
-upgrade`). The card follows its output while it runs. Running threads keep the version they
+upgrade`). The card follows its output while it runs, under a progress bar that fills when the
+command prints a percentage and sweeps when it doesn't. Running threads keep the version they
 started with; new threads use the new one. If it fails, a red **Update failed** chip opens the
 command and what it printed, with **Try again**. Where the app can't run the update itself (Pi
 installed some other way, a Codex too old for `codex update`), the card shows the command to copy.
@@ -78,6 +84,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   decision's number, just that one's).
 - **Resolved** keeps answers sent from Decisions or the thread itself. Step between cards with
   the arrows by the count. Groups fold up and long lists show the first five with a way to see all.
+  A key acts only on the card you're looking at: after an answer the next card takes a fresh press once
+  it has been up a second, and typing on after a reply is sent never reaches it.
 - **Sidebar** can show projects and threads in separate columns or fold threads under each
   project. Filter by Pinned, Recent or Active. Here Active means the threads you marked.
 - **While you were away**: turns that finished while you weren't looking, with a line on what
@@ -95,6 +103,17 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   them), and drag onto a card to put them there. Click the project to see the thread in the
   sidebar's list, whatever it was filtered to (a narrow band leaves it out). Hover the icon for the project, branch, agent and
   how long it's been as it is.
+- **Tabs**: open threads side by side as tabs, the way a browser does. `⌥`-click or middle-click a
+  thread in any list, pick **Open in new tab** from its menu, or press `⌥↵` in `⌘K`. The tabs show
+  above the thread from the second one on. An ordinary click still opens a thread in the current tab,
+  or goes to its tab if it has one. `⇧⌘[` and `⇧⌘]` go between tabs; × or a middle-click closes one,
+  and the thread carries on. Tabs come back when the app does; an archived thread's goes.
+- **A window of its own**: **Open in new window** in a thread's menu or its tab's, or `⌘↵` in `⌘K`,
+  puts a thread in a second window with its conversation, terminal, files and inspector, on another
+  display if you like. Prompts you queue there wait in the same queue. A page that isn't the thread's
+  (a review, Settings, another thread, a server's terminal) opens in the main window, and links go to
+  your browser. The window closes when its thread is archived, or when the main one closes for good.
+  It doesn't reopen with the app.
 - **Cards side by side**: the pane under the top band holds up to four cards, each showing **Read**,
   **Terminal**, **Browser**, **Preview** or **Files** for the open thread, or another thread's
   terminal or conversation. `⌘D` splits the focused card to the right and `⇧⌘D` downward (also in
@@ -202,7 +221,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   fork's fetched from `pull/N/head`). Typing in From filters it; a pull request linked from the task
   box is picked there too.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
-  `⌘[` goes back to the thread you had open before this one.
+  `⌘[` goes back to the thread you had open before this one. On a thread, `⌘↵` opens it in a window
+  of its own and `⌥↵` in a new tab.
 - **Made** in `⌘K` finds files threads produced, including pictures and mockups.
 - **Typed commands** in `⌘K` offer a **Do** row for words like "open the matrix" or "answer 2 A".
   Pick between matches when a name fits several threads. Archive asks for confirmation.
@@ -368,7 +388,11 @@ search, ⌘K and the phone.
   "continue" for a minute after, which you can cancel from the card. **Continue with…** carries on
   now in an agent from another CLI. When the machine's own
   auto-continue is on, the card says when it goes, with **Don't**, and **Auto-continue** to turn it
-  back on for the thread. The card fades once the thread is working again.
+  back on for the thread. When the limit's message has no time, the machine the thread runs on takes
+  the reset of the plan's full window (the latest, if several are full; Fable's own week only for a
+  thread on Fable). While that can't be read, or nothing is full, the card says the reset time isn't
+  known, nothing is sent, and the machine looks again while that could still tell. The card fades once the thread is working
+  again.
 - **Continue after a stop**: when you stopped a turn and haven't sent anything since, a quiet
   **Continue** chip over the reply box picks it up, asking the agent to check whether its last step
   finished first.
@@ -547,7 +571,7 @@ search, ⌘K and the phone.
   on a value-against-effort chart split into Quick wins, Big bets, Fill-ins and Time sinks, beside
   **Do next**, ranked by score, sooner when a deadline is near (a ring round its dot: amber
   when due soon, coral when overdue). Pick a row (or ↑/↓) to change its
-  scores in place (R, I, C or E, then a digit), see its score worked out under the chart, and
+  scores in place (R, I, C or E, then a chip's number), see its score worked out under the chart, and
   start it or send several to Dispatch. Hover a field for what it measures (Confidence: how sure
   you are it pays off as hoped). **Suggest scores** asks your agent CLI to score the rest,
   dashed until you accept them. The Projects tab ranks the projects by their best three ideas,
@@ -617,6 +641,15 @@ search, ⌘K and the phone.
   partway the lead hears which lines were in doubt, and none is run again. Held updates and your Yes
   on an ASK go once too. A lead on another machine needs that machine's Observatory up to date: until
   then its action lines wait.
+- **A lead's own machine acts for it, with every app closed.** `observatory serve` on the machine a
+  lead lives on starts its tasks, sends its nudges and replies, archives, removes and merges, and
+  tells it what happened, while your Mac sleeps. An open app then shows what's done and doesn't act;
+  it takes over when the serve is off, gone or too old, and hands back. The rules and limits are the
+  app's own, and what they count is kept beside the lead, so a handover starts nothing over. A
+  release waits for the Mac. The desk says which machine acts, or in amber that nothing can, since
+  when and why; its log says which machine did each thing. **Settings › Machines › Project leads**
+  has a switch for each machine, on to begin with. The machine needs Node.js 20 or later, and to
+  have heard of the lead from the desktop app once.
 - **REMOVE** takes a worktree's name or its full path. When the app doesn't know that the work
   there merged, it asks GitHub: the commit checked out must be in main or in a merged PR's final
   head, with nothing uncommitted and no thread at work there.
@@ -639,8 +672,10 @@ Open it with `⌘U`.
 
 ![Agent usage: recent activity, today and the last 7 days, cost and tokens by agent, budgets, and spend by project and per day](screenshots/usage.jpg)
 
-Usage across Claude Code, Codex, Pi, and OpenCode: today, 7 or 30 days, by agent, project,
-task, and day. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
+Usage across Claude Code, Codex, Pi, and OpenCode, on this machine and every other one that's
+connected: today, 7 or 30 days, by machine, agent, project, task, and day, with today beside
+yesterday by the same hour and 7 days beside the 7 before. A project cloned on two machines is one
+row. Budgets count this machine's agents only. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
 today's known cost across agents, and a dot there means a budget is near or over. Recent activity covers the current hour and the previous four hours;
 it is not a provider's quota window. Set a daily or weekly budget to see how close you are.
 
@@ -759,7 +794,13 @@ See [the server guide](SERVE.md) for scope rules and setup.
   Drafts survive a restart. Inspect changes, compare pictures with git and pin comments on
   previews. Change thread and project settings or set defaults across connected machines.
   Settings has plan limits and a switch for celebrations.
-  Apple push notifications and compatible over-the-air updates each need server setup.
+- The number on the app's icon is the one on its **Decisions** tab: prompts, and questions replies
+  asked in the last few hours, on every machine, less what you put away. It follows with the app
+  closed, down as well as up, and never buzzes for it. Something put away on the Mac leaves the
+  phone's list too. With several machines the closed app's number has what the others had when you
+  last opened it.
+- Apple push notifications, the icon's number with the app closed and compatible over-the-air updates
+  each need server setup.
 
 ## Notifications
 
@@ -979,5 +1020,4 @@ tab.
 yarn ball, naps, watches the sky through its telescope, and sits up when an agent starts waiting
 on you. While a thread works, a second cat keeps it company on the Read view's working line: it
 types at a laptop while the agent edits, reads a book while it reads, paces while a command runs,
-looks through its telescope during a web search, sweats when a command fails, and dozes if one step
-takes two minutes. Click either cat to say hi, or turn them off in Settings.
+looks through its telescope during a web search, and sweats when a command fails. Click either cat to say hi, or turn them off in Settings.

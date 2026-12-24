@@ -250,7 +250,7 @@ fn clock(s: &str) -> Option<(u32, u32, &str)> {
     Some((hour % 12 + if pm { 12 } else { 0 }, minute, &rest[2..]))
 }
 
-/// "sep 30, 2026, ", "sep 30 at ": month (0-11), day, year, and what's left.
+/// "sep 30, 2026, ", "sep 30 at ", "dec 27th, 2026 " (Codex): month (0-11), day, year, and what's left.
 fn date(s: &str) -> Option<(u32, u32, Option<i32>, &str)> {
     let month = MONTHS.iter().position(|m| s.starts_with(m))? as u32;
     let rest = s
@@ -258,6 +258,10 @@ fn date(s: &str) -> Option<(u32, u32, Option<i32>, &str)> {
         .trim_start();
     let (d, rest) = digits(rest);
     let day: u32 = d.parse().ok().filter(|d| (1..=31).contains(d))?;
+    let rest = ["st", "nd", "rd", "th"]
+        .iter()
+        .find_map(|th| rest.strip_prefix(th))
+        .unwrap_or(rest);
     let mut rest = rest.trim_start_matches(',').trim_start();
     let mut year = None;
     let (y, after) = digits(rest);

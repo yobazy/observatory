@@ -10,6 +10,8 @@
 // parser, the label rule and a pass given its effects; reviewRunner.ts wires
 // that to the app. Off unless `reviewOn`, since each review is a model call;
 // a thread's care level (care.ts) can turn it on or off for that thread.
+// The checks and the reviewer run on the thread's machine, once per turn
+// whichever copy of the app saw it end (reviewShared.ts, reviewBook.ts).
 // Value imports name their .ts files so the tests run under plain Node.
 //
 // Later stories read the results: `loadReviews()` / `useReviews()` give a
@@ -117,7 +119,18 @@ export function hasChanges(g: Pick<GitStatus, "head" | "staged" | "unstaged" | "
 export function freshRound(rec: ReviewRecord | undefined, prompts: PromptEntry[]): boolean {
   if (!rec) return true;
   const last = latestPrompt(prompts);
-  return !!last && ms(last.submitted_at) > rec.at && last.text.trim() !== (rec.sent ?? "").trim();
+  return !!last && ms(last.submitted_at) > rec.at && !listedAs(last.text, rec.sent ?? "");
+}
+
+/** Whether `listed` is `sent` as nebula lists a prompt: on one line, and cut
+ *  short with an ellipsis when it's long. */
+export function listedAs(listed: string, sent: string): boolean {
+  // nebula lists a control character as a space too.
+  const oneLine = (text: string) => text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  const [a, b] = [oneLine(listed), oneLine(sent)];
+  if (a === b) return true;
+  const cut = a.replace(/(…|\.\.\.)$/, "").trimEnd();
+  return cut !== a && cut.length >= 40 && b.startsWith(cut);
 }
 
 /** A timestamp in ms, whether it came in seconds or ms. */
@@ -265,6 +278,8 @@ export function parseVerdict(text: string): Verdict {
   const list = (raw as { failures?: unknown }).failures;
   const failures = (Array.isArray(list) ? list : [])
     .map((f) => (typeof f === "string" ? f : typeof f === "object" && f ? JSON.stringify(f) : String(f ?? "")))
+    // Colour codes a reviewer quoted aren't typed into the thread with the failures.
+    .map((f) => f.replace(/\p{Cc}+/gu, " ").trim())
     .map((f) => clip(f, FAILURE_CHARS))
     .filter(Boolean)
     .slice(0, MAX_FAILURES);
@@ -478,8 +493,33 @@ function clean(raw: Record<string, unknown>): ReviewRecords {
 let records: ReviewRecords | null = null;
 /** Agent ids being reviewed right now; not stored. */
 let checking: ReadonlySet<string> = new Set();
+/** Checks that couldn't be started, by agent id: what its row says until one
+ *  can. Not a result: nothing is kept, shared or counted of it, so the next
+ *  turn is tried afresh and no older result is taken for this state's. */
+let unstarted: Readonly<Record<string, ReviewRecord>> = {};
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((l) => l());
+
+/** A thread's check couldn't be started for the checkout at `key` (why; `at`
+ *  by the clock its results are timed by), or it could after all (null). */
+export function setUnstarted(id: string, why: { key: string; error: string; at: number } | null) {
+  if (!why && !(id in unstarted)) return;
+  const { [id]: _, ...rest } = unstarted;
+  unstarted = why ? { ...rest, [id]: { state: "error", failures: [], fails: 0, ...why } } : rest;
+  tell();
+}
+
+/** What the rows show: each thread's result, or that its check couldn't be
+ *  started, until there's a result from after that (another copy checked it). */
+export function shownReviews(): ReviewRecords {
+  const r = loadReviews();
+  if (shown?.records !== r || shown.unstarted !== unstarted) {
+    const still = Object.entries(unstarted).filter(([id, u]) => !r[id] || r[id].at <= u.at);
+    shown = { records: r, unstarted, all: still.length ? { ...r, ...Object.fromEntries(still) } : r };
+  }
+  return shown.all;
+}
+let shown: { records: ReviewRecords; unstarted: typeof unstarted; all: ReviewRecords } | null = null;
 
 /** Every review's result, by agent id. */
 export function loadReviews(): ReviewRecords {
@@ -530,7 +570,7 @@ export function pruneReviews(keep: (id: string) => boolean) {
 
 let snapshot: { records: ReviewRecords; checking: ReadonlySet<string> } | null = null;
 function current() {
-  const r = loadReviews();
+  const r = shownReviews();
   if (!snapshot || snapshot.records !== r || snapshot.checking !== checking) snapshot = { records: r, checking };
   return snapshot;
 }

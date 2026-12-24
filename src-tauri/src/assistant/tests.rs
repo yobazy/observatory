@@ -5,7 +5,9 @@
 
 use super::plan::{Proj, Thread, Tree, World};
 use super::run::{tick, Did, Nebula, Runner, GRACE_MS, MAX_RESTARTS};
-use super::{ensure_files, keep, on_in, Wrote, CLAUDE_MD, CLAUDE_MD_BEFORE, LEASE, SETTINGS};
+use super::{
+    ensure_files, keep, on_in, Wrote, CLAUDE_MD, CLAUDE_MD_BEFORE, LEASE, SETTINGS, SETTINGS_BEFORE,
+};
 use crate::health::lease::{Lease, Role};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -228,6 +230,14 @@ fn a_claude_md_as_we_once_wrote_it_is_brought_up_to_date_and_any_edit_keeps_it()
             assert_eq!(ensure_files(&folder).unwrap(), Wrote::default());
             assert_eq!(read(), edited);
         }
+    }
+
+    // Its permissions the same, so it can keep its notes without a prompt.
+    let settings = folder.join(".claude/settings.json");
+    for old in SETTINGS_BEFORE {
+        std::fs::write(&settings, old).unwrap();
+        assert!(ensure_files(&folder).unwrap().settings);
+        assert_eq!(std::fs::read_to_string(&settings).unwrap(), SETTINGS);
     }
 
     // A link to a file kept elsewhere is the user's, whatever is in it.

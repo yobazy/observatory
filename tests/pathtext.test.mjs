@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findPaths, findUrls } from '../src/nebula/pathtext.ts';
+import { findPaths, findUrls, rowIn } from '../src/nebula/pathtext.ts';
+import xterm from '@xterm/xterm';
 
 const paths = (text) => findPaths(text).map((f) => f.text);
 
@@ -151,4 +152,24 @@ test('"#75" in prose names a PR, and links like any other of its repo', async ()
   assert.deepEqual(findPrRefs('#5 first'), [{ start: 0, length: 2, number: 5 }]);
   assert.deepEqual(findPrRefs('#075'), [{ start: 0, length: 4, number: 75 }]);
   assert.equal(prLink('https://github.com/o/r/pull/12', 75), 'https://github.com/o/r/pull/75');
+});
+
+test('a full-screen app whose every row is wrapped ends at its last row', async () => {
+  const t = new xterm.Terminal({ cols: 20, rows: 5, scrollback: 100, allowProposedApi: true });
+  await new Promise((r) => t.write('\x1b[?1049h' + 'x'.repeat(20 * 12), r));
+  const buf = t.buffer.active;
+  assert.equal(buf.length, 5);
+  assert.ok(buf.getLine(0).isWrapped);
+  // xterm starts over past the end, which is what never ended.
+  assert.ok(buf.getLine(5));
+  let reads = 0;
+  const row = (i) => {
+    if (++reads > 1000) throw new Error('still reading');
+    const line = rowIn(buf, i);
+    return line && { cells: [...line.translateToString(false)], wrapped: line.isWrapped };
+  };
+  const line = logicalLine(row, 0, t.cols);
+  assert.equal(line.last, 4);
+  assert.equal(line.text, 'x'.repeat(100));
+  t.dispose();
 });

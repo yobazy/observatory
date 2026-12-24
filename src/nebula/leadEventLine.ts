@@ -5,6 +5,7 @@ import { worktreeName } from "./branches";
 import { stalledWhy } from "./deskLeft";
 import { isPreview } from "./client";
 import { eventLine, eventNeed, type LeadEvent } from "./lead";
+import { ownWords } from "./leadDigest";
 import { failedCount, loadReviews } from "./review";
 import { getState, type State } from "./store";
 import { loadStuck } from "./stuck";
@@ -56,7 +57,7 @@ export async function lineFor(e: LeadEvent): Promise<string | null> {
           ? "every check passed"
           : e.kind === "stalled"
             ? stalledWhy(s.worktrees[a.worktree_id]?.is_main ? null : s.git[a.worktree_id], found).replace(/^C/, "c") + (s.machineOf[a.id] ? `, on ${s.machineOf[a.id]}` : "")
-            : eventNeed(e.kind, a, record, failed, summary),
+            : ownWords(eventNeed(e.kind, a, record, failed, summary)),
     pr: e.kind === "PR opened" ? openPr(found) : e.pr !== undefined ? { number: e.pr, url } : null,
   });
 }

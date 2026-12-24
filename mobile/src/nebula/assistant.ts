@@ -11,12 +11,14 @@ import { askedOf, contextMachines, findAssistant, type AssistantAt } from "@shar
 import { TOP_PET, type LeadEntry } from "@shared/nebula/leadChat";
 import { upNext, type Task } from "@shared/nebula/taskStates";
 import { localDay } from "@shared/nebula/ideaList";
+import { moveAssistant, type Home } from "@shared/nebula/assistantMove";
 import { keepTelling, lostTouch, nothingTold } from "@shared/nebula/tellAssistant";
 import type { Decision } from "@shared/nebula/waiting";
 import { ideaMachinesOf } from "./taskView";
 import { useMachines } from "./fleet";
 import { conn, ready } from "./conns";
 import { getApp, setLive, useApp } from "./store";
+import { homeOf, saysOn } from "./assistantHome";
 import { homeWrite, readAssistantStatus, type AssistantStatus } from "./assistantStatus";
 
 export { readAssistantStatus, type AssistantStatus };
@@ -65,7 +67,7 @@ export function useAssistant(): AssistantView {
   const key = useApp((s) => JSON.stringify(Object.fromEntries(hosts.map((h) => [h.id, s.live[h.id]?.prefs.assistant]))));
   const stable = useMemo(() => JSON.parse(key) as Record<string, AssistantStatus | null | undefined>, [key]);
   return useMemo(() => {
-    const h = hosts.find((x) => stable[x.id]?.on);
+    const h = saysOn(hosts, stable, (id) => !!machines.find((m) => m.hostId === id)?.online);
     // Turned off everywhere that knows of it: no chat, whatever thread is left.
     const off = !h && hosts.some((x) => stable[x.id]);
     const at = off ? null : findAssistant(machines.filter((m) => !h || m.hostId === h.id).map((m) => ({ hostId: m.hostId, world: m.world, on: !!stable[m.hostId]?.on })));
@@ -73,23 +75,35 @@ export function useAssistant(): AssistantView {
   }, [machines, hosts, stable]);
 }
 
-/** Turn it on at `hostId` and off at every other machine that answers
- *  (null: off everywhere). Answers the machines that refused. */
-export async function setAssistantHome(hostId: string | null): Promise<string[]> {
-  const failed: string[] = [];
-  const home = getApp().hosts.find((h) => h.id === hostId)?.name ?? null;
-  await Promise.all(
-    getApp().hosts.map(async (h) => {
-      if (!ready(h.id) || getApp().live[h.id]?.prefs.assistant === null) return;
-      try {
-        await conn(h.id).invoke("write_desktop_prefs", homeWrite(h.id === hostId, home));
-        await loadAssistant(h.id);
-      } catch {
-        failed.push(h.name);
-      }
-    }),
-  );
-  return failed;
+/** Move it to `hostId` (null: off everywhere) as the Mac does: the old home
+ *  stops first, and goes on if the new one can't be told. Nobody is told
+ *  anything when the new one is out of reach. Answers what to say of it. */
+export async function setAssistantHome(hostId: string | null): Promise<{ ok: boolean; say: string }> {
+  const { hosts } = getApp();
+  const at = (name: string) => hosts.find((h) => h.name === name)!;
+  const status = (id: string) => getApp().live[id]?.prefs.assistant;
+  const to = hosts.find((h) => h.id === hostId);
+  if (to && !ready(to.id)) return { ok: false, say: `${to.name} can't be reached, so nothing changed` };
+  // One that's away can still run it: it's then said to.
+  const from = homeOf(hosts, Object.fromEntries(hosts.map((h) => [h.id, status(h.id)])), ready);
+  // So can one a move before this couldn't tell.
+  const away = hosts.filter((h) => h !== to && !ready(h.id) && (h === from || status(h.id)?.on)).map((h) => h.name);
+  const home = (name: string | undefined): Home => (name ? { machine: name } : "off");
+  const moved = await moveAssistant(home(from?.name), home(to?.name), {
+    // An older serve knows nothing of it.
+    machines: hosts.filter((h) => h === from || status(h.id) !== null).map((h) => h.name),
+    up: (name) => ready(at(name).id),
+    tell: async (name, keeps, lives) => {
+      await conn(at(name).id).invoke("write_desktop_prefs", homeWrite(keeps, typeof lives === "object" ? lives.machine : null));
+      await loadAssistant(at(name).id);
+    },
+    save: async () => {},
+  });
+  if (moved.lost) return { ok: false, say: `Couldn't move it, and ${moved.lost} dropped out. Pick where it lives again` };
+  if (!moved.ok) return { ok: false, say: `Couldn't move it, so it stays ${from ? `on ${from.name}` : "off"}` };
+  const left = [...new Set([...moved.left, ...away])];
+  if (left.length) return { ok: true, say: `${left.join(" and ")} can't be reached and may still run it, or take it back` };
+  return { ok: true, say: to ? `The assistant lives on ${to.name} now` : "The assistant is off" };
 }
 
 /** Tell each other machine where the assistant lives when its prefs don't

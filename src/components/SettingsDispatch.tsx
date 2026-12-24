@@ -10,7 +10,7 @@ import { CODEX_REVIEW_COMMAND, DEFAULT_REVIEW_COMMAND } from "../nebula/review";
 import { DEFAULT_PARK_DAYS } from "../nebula/park";
 import { setLimit } from "../nebula/machineLoad";
 import { defaultPrefixes, parsePrefixes } from "../nebula/automations";
-import { Group, More, Setting, Switch, TextSetting } from "./SettingsKit";
+import { Group, More, Setting, Switch, TextSetting, Where } from "./SettingsKit";
 
 /** router.rs's DEFAULT_COMMAND: no saved session, no tools. */
 const ROUTER_DEFAULT = 'claude -p --no-session-persistence --tools ""';
@@ -56,9 +56,9 @@ export function DispatchSettings() {
               Sessions at once
             </label>
             <span className="setting-hint">
-              The most that work at the same time on each machine, however they were started.{" "}
+              The most threads working at once on each machine.{" "}
               <More>
-                Automatic goes by its
+                However they were started. Automatic goes by its
                 cores and memory, 4 to 12. A task also waits while its machine is low on memory or disk, and says so. A
                 Shared project's own limit applies as well.
               </More>
@@ -113,7 +113,7 @@ export function DispatchSettings() {
           </span>
         </Setting>
       </Group>
-      <Group title="Helpers" note="each asks a model, and is off until you turn it on">
+      <Group title="Helpers" note="each asks a model">
         <Setting id="triage-on">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-triage-on">
@@ -190,8 +190,8 @@ export function DispatchSettings() {
               Next-prompt suggestions
             </label>
             <span className="setting-hint">
-              What you might send next, after a reply that finished while you watched or that you haven't seen yet: the
-              first waits in the reply box, Tab takes it. Each one is a model call.
+              What you might send next, waiting in the reply box: Tab takes it. Each is a model call.{" "}
+              <More>Only after a reply that finished while you watched, or that you haven&apos;t seen yet.</More>
             </span>
           </div>
           <Switch
@@ -270,7 +270,7 @@ export function DispatchSettings() {
               Stale after
             </label>
             <span className="setting-hint">
-              A thread unchanged this long is stale: last in the queue, and marked in Stages.
+              Unchanged this long, a thread is stale: last in the queue. <More>Stages marks it too.</More>
             </span>
           </div>
           <select
@@ -352,13 +352,14 @@ export function AutomationsSettings() {
       <Setting id="automation-labels">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-automation-labels">
-            Jobs to list
+            Jobs to list{" "}
+            <Where />
           </label>
           <span className="setting-hint">
-            Label prefixes of the launchd agents Automations shows, with commas between.{" "}
+            Label prefixes of launchd jobs to show, commas between.{" "}
             <More>
               Empty lists every
-              agent not from Apple, Google, Adobe or Valve. Names come from{" "}
+              job not from Apple, Google, Adobe or Valve. Names come from{" "}
               <code>~/.config/observatory/automations.json</code>, as{" "}
               <code>{'{"jobs": [{"label": "…", "name": "…"}]}'}</code>.
             </More>

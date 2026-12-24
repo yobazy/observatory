@@ -121,3 +121,15 @@ test('hiding a project from the phone keeps the other hidden ones', () => {
   assert.deepEqual(write.args, { prefs: { hiddenProjects: { '/r/old': 5, [REPO]: 9 } }, removed: [] });
   assert.equal(projectValue('project-hidden', next, REPO).shown, 'Hidden');
 });
+
+test("the phone's project page has its groups in the order the desktop's page has them", async () => {
+  const { readFileSync } = await import('node:fs');
+  const { PROJECT_GROUPS } = await import('../src/nebula/settingsPages.ts');
+  const page = readFileSync(new URL('../src/components/ProjectPage.tsx', import.meta.url), 'utf8');
+  const at = (title) => page.indexOf(`"${title}"`);
+  // The groups both have; "In the list" is the phone's own, and comes last.
+  const shared = PROJECT_GROUPS.map((g) => g.title).filter((t) => at(t) >= 0);
+  assert.equal(shared.length, 3);
+  assert.deepEqual([...shared].sort((a, b) => at(a) - at(b)), shared);
+  assert.equal(PROJECT_GROUPS.at(-1).title, 'In the list');
+});

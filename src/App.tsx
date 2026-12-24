@@ -45,8 +45,7 @@ import { InboxView } from "./components/Inbox";
 import { SettingsView } from "./components/Settings";
 import { useUsagePolling } from "./nebula/usage";
 import { useAutomationsPolling } from "./nebula/automationsLoad";
-import { savePrefs, useTheme } from "./nebula/theme";
-import { termFont, zoomed } from "./nebula/termfont";
+import { useTheme } from "./nebula/theme";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
 import { useStallWatch } from "./nebula/stallWatch";
@@ -97,11 +96,11 @@ import { AgentCliUpdateCard } from "./components/AgentCliUpdate";
 import { useFolderWatch } from "./nebula/relocate";
 import { besideThread, usePreviewEvents } from "./nebula/preview";
 import { useShelf } from "./nebula/shelf";
-import { previousThread, trackRecent } from "./nebula/recentThreads";
+import { previousThread } from "./nebula/recentThreads";
 import { HoverCard } from "./components/FileHoverCard";
 import { PreviewHost, usePreviewSlot } from "./components/PreviewHost";
 import { NARROW_BELOW } from "./components/Canvas";
-import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock } from "./appHooks";
+import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock, useOpenThreads, textSizeKey } from "./appHooks";
 import { FindInFiles, QuickOpen } from "./components/QuickOpen";
 import { InspectorHost, useInspectorBeside } from "./components/Inspector";
 import { toggleInspector, toggleInspectorTab } from "./nebula/inspectorStore";
@@ -155,10 +154,10 @@ export default function App() {
   // left over on a lead's desk.
   useNewTaskAsked(openLaunch);
   // Dispatch, the day's to-do list; `text` is a list to paste in to begin with.
-  const [dispatch, setDispatch] = useState<{ text: string } | null>(null);
-  const openDispatch = useCallback((text = "") => {
+  const [dispatch, setDispatch] = useState<{ text: string; ideas?: Idea[] } | null>(null);
+  const openDispatch = useCallback((text = "", ideas?: Idea[]) => {
     setLaunch(null);
-    setDispatch({ text });
+    setDispatch({ text, ideas });
   }, []);
   // Home is picked from the palette, and can be any folder, a project's or
   // not. Picked, it's Home at once, and its page in Settings opens.
@@ -188,16 +187,13 @@ export default function App() {
     setLaunchKey((k) => k + 1);
     setLaunch({ worktree: null, pickProject: true });
   }, [openDispatch]);
-  // Start an idea as a task: the new-task box, written in, in its project.
+  // Start an idea as a task: the new-task box, written in, in its project,
+  // over the page you're on until it starts.
   const startIdea = useCallback((idea: Idea) => {
-    setState({ view: "sessions" });
     setLaunchKey((k) => k + 1);
     setLaunch({ worktree: null, pickProject: true, idea });
   }, []);
-  const dispatchIdeas = (ideas: Idea[]) => {
-    setState({ view: "sessions" });
-    openDispatch(ideas.map((i) => i.text.replace(/\n+/g, " ")).join("\n"));
-  };
+  const dispatchIdeas = (ideas: Idea[]) => openDispatch("", ideas);
   const saveIdea = useCallback((text: string, projectId: string | null) => {
     const repo = projectId ? getState().projects[projectId]?.repo_path ?? null : null;
     void addIdea(text, repo, { kind: "capture" }).then((made) => {
@@ -268,7 +264,7 @@ export default function App() {
   useProjectLogos();
   useMinuteClock();
   useLeaveUsageOnSelect();
-  useEffect(trackRecent, []);
+  useOpenThreads();
   const { view, preview, prefs } = useAppState();
   const barOn = prefs.statusBar !== false;
   // A card showing the preview has it; otherwise it lies over or beside.
@@ -365,7 +361,7 @@ export default function App() {
   const atRail = hideProjects && (hideTasks || river) && !phone.on;
   const revealLeft = atRail ? 40 : 10;
 
-  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree (in the inspector, ⌥⌘I); ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all, ⇧⌘R the Matrix of what to do next, ⇧⌘L every branch by stage; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
+  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree (in the inspector, ⌥⌘I); ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all, ⇧⌘R the Matrix of what to do next, ⇧⌘L every branch by stage; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one (⇧⌘[ and ⇧⌘] go between tabs, threadTabsStore.ts); ⇧⌘A marks the open thread active, or clears the mark.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return;
@@ -430,20 +426,15 @@ export default function App() {
       } else if (e.key === "o") {
         e.preventDefault();
         openAddProject();
-      } else if (e.key === "=" || e.key === "+" || e.key === "-" || (e.key === "0" && !e.shiftKey)) {
-        // Terminal text size; the rest of the app keeps its size.
+      } else if (textSizeKey(e)) {
         e.preventDefault();
-        const prefs = getState().prefs;
-        const size = zoomed(prefs, e.key === "0" ? 0 : e.key === "-" ? -1 : 1);
-        if (size !== termFont(prefs).size) void savePrefs({ ...prefs, terminalFontSize: size });
-        flash(`Terminal text ${size} pt`, 1200);
       } else if (e.code === "KeyA" && e.shiftKey && !e.altKey) {
         const sel = getState().selectedSession;
         const agent = sel && "Agent" in sel ? getState().agents[sel.Agent] : undefined;
         if (!agent || agent.archived) return;
         e.preventDefault();
         void toggleActive(agent);
-      } else if (e.key === "[") {
+      } else if (e.key === "[" && !e.shiftKey) {
         e.preventDefault();
         previousThread();
       } else if (e.code === "KeyJ" && e.altKey) {
@@ -572,13 +563,16 @@ export default function App() {
                 }
               : null
           }
-          onStarted={launch.idea ? (agent) => agent && void markStarted([launch.idea!.id], agent) : undefined}
+          onStarted={launch.idea ? (agent) => {
+            if (agent !== "dispatch") setState({ view: "sessions" });
+            if (agent) void markStarted([launch.idea!.id], agent);
+          } : undefined}
           onClose={() => setLaunch(null)}
         />
       )}
       <ParkConfirm />
       <LeadDialogHost />
-      {dispatch && <DispatchDialog initialText={dispatch.text} onClose={() => setDispatch(null)} />}
+      {dispatch && <DispatchDialog initialText={dispatch.text} ideas={dispatch.ideas} onClose={() => setDispatch(null)} />}
       <AddProjectHost />
       {palette !== null && <Palette key={palette} initial={palette} ctx={paletteCtx} onClose={() => setPalette(null)} />}
       {quickOpen === "files" && <QuickOpen onClose={() => setQuickOpen(null)} />}

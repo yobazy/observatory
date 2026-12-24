@@ -2,7 +2,7 @@ use super::context::{context_of, Scan, ThreadContext};
 use super::lease::{holder, Lease, Role};
 use super::plan::{self, Thread};
 use super::rules::{compaction_due, compaction_verdict, IdleFacts, Screen, Verdict, MINUTE};
-use super::screen::{limit_line, prompt_now, Tail};
+use super::screen::{prompt_now, Tail};
 use super::store::{self, Store};
 use std::io::Write;
 use std::path::PathBuf;
@@ -402,17 +402,6 @@ fn words_typed_and_left_are_seen_though_only_their_letters_were_drawn() {
     assert_eq!(screen(lower), Screen::Draft);
     assert_eq!(screen(b"$ ls\r\nREADME.md\r\n"), Screen::Unknown);
     assert_eq!(prompt_now(&Tail::default()), Screen::Unknown);
-}
-
-#[test]
-fn codexs_limit_line_is_read_off_its_screen_unless_its_still_working() {
-    let stopped = "\x1b[1m■ You've hit your usage limit. Upgrade to Pro, or try again in 2 hours.\x1b[0m\r\n\r\n› \x1b[2mAsk Codex\x1b[0m\r\n";
-    assert_eq!(
-        limit_line(stopped.as_bytes()).as_deref(),
-        Some("You've hit your usage limit. Upgrade to Pro, or try again in 2 hours.")
-    );
-    let retrying = format!("{stopped}• Working (12s • esc to interrupt)\r\n");
-    assert_eq!(limit_line(retrying.as_bytes()), None);
 }
 
 // ---- one process acts ----

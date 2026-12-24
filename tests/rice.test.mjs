@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { patched } from '../src/nebula/ideaList.ts';
 import {
   accepted,
+  effortLine,
+  SCALES,
+  stepByKey,
   backlogValue,
   breakdown,
   byScore,
@@ -56,9 +59,12 @@ test('an idea is unscored until it has impact, confidence and effort', () => {
   assert.equal(scoreOf(idea('c', { rice: { impact: 2, confidence: 1, effort: 2 } }), reach, today).score, 5);
 });
 
-test('the split is the median of what is scored, or value 5 and effort 1 under six', () => {
+test('the split is the median of what is scored, or a fixed one under six', () => {
   const five = [1, 2, 3, 4, 5].map((v) => ({ value: v, effort: v }));
-  assert.deepEqual(split(five), { value: 5, effort: 1, median: false });
+  assert.deepEqual(split(five), { value: 2, effort: 1, median: false });
+  // Just for you (Reach as it comes): something massive you're fairly sure of, in 15 minutes, can be a quick win; a medium one can't.
+  const first = (impact) => quadrant(scoreOf(idea('f', { rice: { impact, confidence: 0.8, effort: 0.25 } }), undefined, today), split([]));
+  assert.deepEqual([first(3), first(1)], ['quick', 'fill']);
   const six = [
     { value: 1, effort: 0.25 },
     { value: 2, effort: 0.5 },
@@ -207,4 +213,18 @@ test('only open unscored ideas are sent, each by id with its project and deadlin
 test('every field says what it measures, Confidence that it pays off', () => {
   for (const f of FIELDS) assert.ok(FIELD_ASKS[f], f);
   assert.match(FIELD_ASKS.confidence, /pays off/);
+});
+
+test("a digit picks the chip that says it, and each chip in a field has one of its own", () => {
+  assert.equal(stepByKey('impact', '3').chip, '3');
+  assert.equal(stepByKey('impact', '1').chip, '1');
+  assert.equal(stepByKey('reach', '5').chip, '5');
+  assert.equal(stepByKey('confidence', '8').chip, '80%');
+  assert.equal(stepByKey('reach', '3'), undefined);
+  for (const steps of Object.values(SCALES)) assert.equal(new Set(steps.map((s) => s.key)).size, steps.length);
+});
+
+test('the effort line is drawn past the steps on its left, never through one', () => {
+  for (const at of [0.25, 0.5, 0.75, 1, 1.5, 2, 2.125, 4])
+    for (const { value } of SCALES.effort) assert.equal(value < effortLine(at), value <= at, `${value} at ${at}`);
 });

@@ -154,6 +154,8 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'auto-continue',
     'handoff',
     'quick-commands',
+    // Where the assistant lives is said to every machine, so it's moved, not reset.
+    'assistant-home',
     'project-leads',
     'top-lead',
     'lead-answers',
@@ -178,6 +180,8 @@ test('every hand-written row that holds a value has a default; the rest are acti
     // The n8n instance (S145): kept by the machine (n8n/store.rs), its key in the Keychain.
     'n8n-instance',
     'pair-machine',
+    // Acting for its project leads (S165): kept by each machine (lead_hand/store.rs).
+    'lead-hands',
     'updates',
     // The conversation index: kept by each machine (convo_index.rs).
     'convo-index',

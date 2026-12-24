@@ -9,6 +9,7 @@ import { threadOrder } from "./threadOrder.ts";
 import { allCards } from "./cards.ts";
 import { leadIds, withoutLeads } from "./lead.ts";
 import { withFoundLeads } from "./leadChat.ts";
+import { isAssistant, withAssistant } from "./assistant.ts";
 import { DEFAULTS_PAGE, FOLDER_PAGE_ROWS, PROJECT_DEFAULT_ROWS } from "./settingsRows.ts";
 import type { PrState } from "./prs";
 import type { Queued } from "./queue";
@@ -78,6 +79,8 @@ export interface State {
   /** The last usage scan (`usage.ts`), and why the latest one failed. */
   usage: UsageReport | null;
   usageError: string | null;
+  /** The other machines' reports, by name, read while Usage is open (usage.ts refreshElsewhere). */
+  usageElsewhere: Record<string, { report: UsageReport | null; at: number; error: string | null }>;
   /** The last read of background jobs (`automationsLoad.ts`), and why the
    *  latest one failed. */
   automations: AutomationsReport | null;
@@ -252,6 +255,7 @@ let state: State = {
   minute: Math.floor(Date.now() / 60_000),
   usage: null,
   usageError: null,
+  usageElsewhere: {},
   automations: null,
   automationsError: null,
   automationWatch: {},
@@ -483,7 +487,8 @@ export function sortedProjects(s: State): Project[] {
   // A machine's projects are its own, and this Mac's it has a twin of.
   const on = new Set(filter && filter !== HERE ? [...joined].filter(([r]) => s.machineOf[r] === filter).map(([, here]) => here) : []);
   const shown = (p: Project) => onMachine(filter, s.machineOf?.[p.id] ?? null) || on.has(p.id);
-  const daemon = Object.values(s.projects).filter((p) => !joined.has(p.id) && shown(p)).sort(
+  // The assistant's folder is its chat (LeadTalk.tsx), not a project.
+  const daemon = Object.values(s.projects).filter((p) => !joined.has(p.id) && shown(p) && !isAssistant(p)).sort(
     (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
   );
   const ordered = pinnedFirst(daemon, s.prefs.projectOrder, (p) => p.repo_path);
@@ -540,7 +545,7 @@ export function urgency(a: Agent): number {
 
 /** Every lead's thread, the top lead's too (S17, S26), and those another machine's app started. */
 export const leadThreads = (s: Pick<State, "prefs"> & Partial<Pick<State, "agents" | "worktrees" | "projects" | "machineOf">>): Set<string> =>
-  withFoundLeads(leadIds(allCards(), s.prefs?.topLead), s);
+  withAssistant(withFoundLeads(leadIds(allCards(), s.prefs?.topLead), s), s);
 
 /** Every thread but the leads': a lead is its project's chat (S29), so it's
  *  never listed or counted as a thread. Archived ones too. */

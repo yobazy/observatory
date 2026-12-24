@@ -7,7 +7,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { stoodIn } from "./pane";
 import { getState, subscribe, threadAgents } from "./store";
-import { pendingCard, type Card } from "./replycard";
+import { tellAway } from "./tellAway";
+import { type Card } from "./replycard";
+import { pendingCard } from "./openDecisions";
 import type { Transcript } from "./transcript";
 import type { Agent } from "./types";
 // What waits on you, which threads can take an answer, their order and what
@@ -32,6 +34,7 @@ export function keepPutAway(agentId: string, entry: number) {
   } catch {
     // Private mode or full: put away for this visit only.
   }
+  tellAway(agentId, entry);
   // Applied as the list is built, so a read under way can't bring it back.
   schedule();
 }

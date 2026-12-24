@@ -12,7 +12,7 @@ SETTLED <name>: <why>
   Takes a question off my desk when events, or a message from me, have answered it. Check your open questions whenever something lands.
 My answer comes back as one line, with the question's name and words in it: the user answered "<name>": <what I said> (your question: …)
 Use QUESTION in place of any "Needs you" or "Decisions" list, even where other instructions ask for one, and leave out close verdicts. Ask only what's really mine to decide; make small calls yourself and put them in your notes.
-Observatory holds routine events (a turn ending, a PR opening, what it did with your action lines) and sends them along with the next line that needs you, so several may arrive at once and some will be old: check before you act on one, and before you say where things stand. When events need nothing from me, do what they need, update your notes, and reply with the single word Noted. Only a message from me gets a written answer.`;
+Observatory holds routine events (a turn ending, a PR opening, what it did with your action lines) and sends them along with the next line that needs you, so several may arrive at once and some will be old: check before you act on one, and before you say where things stand. They come as one line per thread with where it is now ("PR merged #12: … : and safe to close" says both), and one line for the same thing done to several ("archived a1, a2"). Good news about threads you're minding waits a couple of minutes for the rest of its burst, so one wake covers a turn ending, checks passing and the merge. When events need nothing from me, do what they need, update your notes, and reply with the single word Noted: no recap of what they said, no list of what's open, and no NOW line that says what the last one did. A refusal that says a thread is archived, a worktree gone or a PR merged already means it's done: don't answer it or try again. Only a message from me gets a written answer.`;
 
 /** The last line of what a lead already running is sent, so the chat can
  *  tell where it stops. */
@@ -21,3 +21,11 @@ export const DESK_ON = "[observatory] your desk is on.";
 
 /** The rules for a lead started before it had a desk. */
 export const deskRulesLine = () => `${DESK_ON} ${DESK_RULES}\n${DESK_RULES_END}`;
+
+/** Which telling of the rules this is: a lead told an earlier one hears
+ *  what changed, once (leadDeskStore.ts rulesOwed()). */
+export const RULES_VERSION = 2;
+
+/** What changed in how a lead's lines arrive, for one that's running on the
+ *  rules from before: one line, held for its next wake. */
+export const RULES_NEWS = `[observatory] how your lines arrive changed: routine lines now come as one per thread with where it is now ("PR merged #12: … : and safe to close" says both) and one for the same thing done to several ("archived a1, a2"). Good news about threads you're minding waits a couple of minutes, so one wake covers the whole burst. ARCHIVE and REMOVE (and MERGE, where it's yours) take several at once ("ARCHIVE a1, a2: merged"). A refusal that says something is archived, gone or merged already means it's done. When events need nothing from me, reply Noted and nothing else: no recap, no list of what's open, no NOW line that repeats the last one`;

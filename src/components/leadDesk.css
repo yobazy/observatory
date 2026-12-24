@@ -56,6 +56,16 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+/* Who carries out what it asks for. */
+.desk-hand {
+  margin: 4px 0 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.desk-hand.is-trouble {
+  color: var(--amber);
+}
 .desk .tone-run,
 .desk .tone-running {
   color: var(--st-running);
@@ -439,9 +449,34 @@ button.desk-log-row {
 .desk-log-row.is-answer {
   color: var(--text);
 }
+/* A piece of work: its name, then what became of it. */
+.desk-log-row.is-work b {
+  color: var(--text);
+  font-weight: 600;
+}
+.desk-log-row.is-work.is-bad b {
+  color: var(--st-error);
+}
+.desk-log-more {
+  color: var(--faint);
+}
+.desk-log-row.is-step {
+  padding-left: 18px;
+  font-size: 11.5px;
+}
+.desk-tally {
+  margin: 14px 6px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
 .desk-log-at {
   color: var(--faint);
   font-variant-numeric: tabular-nums;
+}
+
+.desk-log-by {
+  color: var(--faint);
 }
 
 /* Words that answer a question by its name say so before they go. */

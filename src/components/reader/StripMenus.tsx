@@ -187,7 +187,7 @@ export function StripMenu(p: {
   }, [p.at]);
   useLayoutEffect(() => (box.current ?? el.current)?.focus(), [p.at, search]);
   // The arrows can go past what the list shows.
-  useEffect(() => el.current?.querySelector(".strip-row.is-hover")?.scrollIntoView({ block: "nearest" }), [hover]);
+  useEffect(() => void el.current?.querySelector(".strip-row.is-hover")?.scrollIntoView({ block: "nearest" }), [hover]);
   // A clicked row goes as its question comes up, and the focus with it: the
   // menu takes it back, so ↵ and Esc answer.
   useLayoutEffect(() => {

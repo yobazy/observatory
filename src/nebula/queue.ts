@@ -10,6 +10,8 @@ import { isPreview, onAgentStatus, readSettings, sendInput } from "./client";
 import { findQuestion, readScreen } from "./screen";
 import { trackedCommand } from "./command";
 import * as gate from "./queuegate";
+import { WINDOW_LABEL } from "./ownThread";
+import { closedEditors, mergeQueue } from "./queueMerge";
 import { moveQueued } from "./steer";
 import { changeIn } from "./stripMenus";
 import { endRun, startRun } from "./shellruns";
@@ -17,6 +19,7 @@ import { flash, getState, setState } from "./store";
 import { isReport, promptKeys } from "./typed";
 import { track } from "./metricsDesktop";
 import type { Agent } from "./types";
+import { inWindow } from "./windowsOpen";
 
 export interface Queued {
   id: string;
@@ -30,8 +33,9 @@ export interface Queued {
   notBefore?: number;
   /** Being typed in now, after the turn ended: it can't move or change. */
   sending?: true;
-  /** Open to edit in the Read view: it waits, and the queue behind it. */
-  editing?: true;
+  /** The window it's open to edit in (its label): it waits, and the queue
+   *  behind it. */
+  editing?: string;
 }
 
 const KEY = "observatory.queue";
@@ -58,7 +62,41 @@ function save(queue: Record<string, Queued[]>) {
   }
 }
 
+/** One thread's queue changed in its own window. */
+export interface QueueChange {
+  agent: string;
+  before: Queued[];
+  after: Queued[];
+}
+let tellChange: ((c: QueueChange) => void) | null = null;
+let tellTyped: ((agentId: string) => void) | null = null;
+
+/** In a thread's own window: hear its changes to the queue, and its typing,
+ *  for the main window, whose queue it is (threadWindows.ts). */
+export function onQueueChange(fn: typeof tellChange): () => void {
+  tellChange = fn;
+  return () => void (tellChange = null);
+}
+export function onThreadTyped(fn: typeof tellTyped): () => void {
+  tellTyped = fn;
+  return () => void (tellTyped = null);
+}
+
+/** In the main window: a change made in a thread's own window. */
+export function adoptQueueChange({ agent, before, after }: QueueChange) {
+  write(agent, mergeQueue(getState().queue[agent] ?? [], before, after));
+}
+
+/** In the main window: a thread's window went, with what it had open to edit. */
+export function windowClosed(label: string) {
+  const queue = closedEditors(getState().queue, label);
+  if (!queue) return;
+  setState({ queue });
+  save(queue);
+}
+
 function write(agentId: string, items: Queued[]) {
+  tellChange?.({ agent: agentId, before: getState().queue[agentId] ?? [], after: items });
   setState((s) => {
     const queue = { ...s.queue };
     if (items.length) queue[agentId] = items;
@@ -112,6 +150,7 @@ async function turnEndedOf(a: Agent): Promise<number | null> {
 export function noteTyped(agentId: string, data = "") {
   if (isReport(data)) return;
   lastTyped.set(agentId, Date.now());
+  tellTyped?.(agentId);
 }
 
 /** Whether `a`'s terminal shows a question with choices right now. */
@@ -150,6 +189,7 @@ async function type(agent: Agent, text: string, select: boolean, guarded = false
   // returns still counts as after it.
   const before = lastSent.get(agent.id);
   lastSent.set(agent.id, Date.now());
+  tellTyped?.(agent.id);
   const unsent = () => void (before === undefined ? lastSent.delete(agent.id) : lastSent.set(agent.id, before));
   const command = trackedCommand(agent.kind, text);
   const run = command === null ? null : startRun(agent.id, command);
@@ -238,27 +278,27 @@ export function editQueued(agentId: string, id: string, text: string): boolean {
 }
 
 /** Set (or clear) a flag on one queued message. */
-function mark(agentId: string, id: string, flag: "sending" | "editing", on: boolean) {
+function mark<F extends "sending" | "editing">(agentId: string, id: string, flag: F, to: Queued[F]) {
   const items = getState().queue[agentId] ?? [];
-  if (!items.some((q) => q.id === id && !!q[flag] !== on)) return;
+  if (!items.some((q) => q.id === id && q[flag] !== to)) return;
   write(
     agentId,
     items.map((q) => {
       if (q.id !== id) return q;
       const rest = { ...q };
       delete rest[flag];
-      return on ? { ...rest, [flag]: true as const } : rest;
+      return to ? { ...rest, [flag]: to } : rest;
     }),
   );
 }
 
 /** A queued message opened to edit (true) or closed again: while it's open
- *  it isn't sent, nor anything queued behind it. False when it's gone or
- *  already going. */
+ *  it isn't sent, nor anything queued behind it. False when it's gone,
+ *  already going, or open in another window, whose editor it stays. */
 export function editingQueued(agentId: string, id: string, on: boolean): boolean {
   const item = (getState().queue[agentId] ?? []).find((q) => q.id === id);
-  if (!item || (on && item.sending)) return false;
-  mark(agentId, id, "editing", on);
+  if (!item || (on && item.sending) || (item.editing && item.editing !== WINDOW_LABEL)) return false;
+  mark(agentId, id, "editing", on ? WINDOW_LABEL : undefined);
   return true;
 }
 
@@ -340,7 +380,7 @@ export function unqueue(agentId: string, id: string) {
 
 function onScreen(agentId: string): boolean {
   const sel = getState().selectedSession;
-  return !!sel && "Agent" in sel && sel.Agent === agentId;
+  return (!!sel && "Agent" in sel && sel.Agent === agentId) || inWindow(agentId);
 }
 
 /** The log's turn ending, for the queue's next prompt to `a`: undefined
@@ -374,7 +414,7 @@ async function sendNext(agentId: string) {
     !!now && still?.id === next.id && !still.editing && (gate.readyForNext(now, sends(agentId)) || (ending !== undefined && gate.reads(now, ending, sends(agentId))));
   if (!go || !now) {
     // It started another turn meanwhile, or the item was removed or opened.
-    mark(agentId, next.id, "sending", false);
+    mark(agentId, next.id, "sending", undefined);
     return;
   }
   // What it says now: an edit saved before it was marked counts.
@@ -383,7 +423,8 @@ async function sendNext(agentId: string) {
   write(agentId, rest);
   try {
     await type(now, item.text, false);
-    flash(`Sent the queued prompt to ${now.name}`);
+    // Its chat shows it go.
+    if (!getState().selectedSession || (getState().selectedSession as { Agent?: string }).Agent !== agentId || getState().view !== "sessions") flash(`Sent the queued prompt to ${now.name}`);
   } catch (e) {
     sentAt.delete(item.id);
     write(agentId, [item, ...(getState().queue[agentId] ?? [])]);
