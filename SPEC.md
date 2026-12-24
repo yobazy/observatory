@@ -2386,6 +2386,7 @@ Notes:
 - What's typed in a terminal is read off the screen the CLI drew (`vt100`), since the CLIs draw only the letters that changed.
 - The last reply is read for a question. There are more ways to ask than can be listed, so it also has to say it's done: safe to close, a clean DONE report, a reviewer's pass, or only waiting for its own merge. It stays with any question mark, lettered choices, "Needs you" with something in it, an orange or red dot, a blocked report. 
 - Never force: git is asked without it, and a branch goes only while its tip is the commit that landed.
+- Ignored files a project can make again don't keep a worktree: those common tools make, and those its `.rebuildable` on the default branch names. A `.env` in a named folder still does, and so does a process using one, unless the worktree's own threads left it and nobody is connected: that's stopped just before the removal (2026-12-23).
 - nebula drops a worktree's threads from its list with the worktree. Their conversations stay on disk, and the log names each thread and its session.
 
 Acceptance criteria:
@@ -2395,7 +2396,7 @@ Acceptance criteria:
 - Given a commit made after the check and before the removal, then nothing is removed and the threads come back (unit test).
 - Given two copies of the app, then one cleans (unit test). Given nebula goes away halfway, then the next look puts the threads back and starts over (unit test).
 - Given only the serve running, with no app and no note, then a merged worktree with two finished threads clears itself (unit test, and a private sandbox run).
-- Given a merged worktree in `.claude/worktrees` or a scratch folder, then it goes once it's quiet, and stays with a process in it, a working thread that names it, a recent change, or another project's git record (unit tests on real git repositories).
+- Given a merged worktree in `.claude/worktrees` or a scratch folder, then it goes once it's quiet, and stays with a process in it, a working thread that names it (for a lead, which names many, an agent of its that does and wrote in the last 30 minutes), a recent change, or another project's git record (unit tests on real git repositories).
 - Given a job left running in the background, then it stays until its end is told; given a removal git refuses, then it isn't tried again at every look (unit tests).
 - Given a project on the Mac and pc, and one worktree made in `/tmp`, then a lead's REMOVE for the others still works: each machine works out the project's folders from its own copy, not from where the worktrees happen to be (tests on both sides).
 - Given the main checkout, a worktree anywhere else, or the default branch, then it's never touched (unit tests on a real git repository).
@@ -2589,5 +2590,33 @@ Acceptance criteria:
 - Given check-ins turned off, or Lead settings opened, in a thread's window, then the main window stops sending them, or opens it (unit tests, sandbox).
 - Given a thread id that isn't one, then no window opens (unit test).
 - Given a Mac: the traffic lights sit clear of the thread's name, and the window goes to another display (by hand; not checked yet).
+
+Status: in review
+
+## Home: say what needs doing, and it finds the project (S172)
+
+The user, 2026-12-23: "we don't really have a main area where you can ask questions, kind of like how chat and claude all have main areas where you can just start prompting and it selects the projects". Decided the same day: it shows when the app opens, a confident guess starts right away with a few seconds to undo, and the Mac and the phone get it together.
+
+### S172: One box that works out where a task goes
+Type: feature · Risk: medium (starts threads from a guess, and changes what the app opens to) · Blocked by: none
+As a user, I want one page to type any task or question into, so that I don't have to find its project first.
+
+Notes:
+- `homeRoute.ts` decides where words go, for the Mac and the phone. It's worked out on the device, on every key, from each project's name and its threads' names and prompts: nothing is sent to a model. A named project wins. Otherwise a project is taken only when it's well ahead of the next, on two words or more; dates and words every project uses don't count.
+- On 95 real prompts from the user's own threads (2026-12-23), it was sure on about 7 in 10 and right on 92 to 96% of those; most were one busy project's. Everyday words don't count (`plainWords.ts`): before that they pulled small projects' prompts to the busiest one. That's why the box names the project before you send and holds the task after.
+- `homeOut.ts` holds a sent task for five seconds. Leaving the page doesn't stop it. Its words are kept until the thread exists, so a quit or a failure puts them back in the box, and nothing kept starts by itself.
+- Putting the phone away starts what's held, since iOS stops the app's timers. The sockets stay open until it has started, for four seconds at most (`beforeAway.ts`).
+- The phone's Chat moved to a tab after Home. What it told the assistant about the other machines is told from every tab now (`AssistantNotes.tsx`).
+- The phone has no Dispatch, so a pasted list goes to the assistant.
+
+Acceptance criteria:
+- Given the app opens, then Home shows with the cursor in the box (the phone: Home is the first tab), and a thread's own window doesn't.
+- Given a task that names a project, or matches one clearly, then the box says the project, checkout and agent, and Return starts it there after five seconds unless Undo is pressed, which puts the words back.
+- Given a task that isn't clear, then Return starts nothing, and up to three projects are offered; picking one starts it.
+- Given a question, then the box says who it goes to, and Return sends it and opens that chat. With no one to ask, it says so and keeps the words.
+- Given a pasted list, then the Mac opens Dispatch with it, and the phone asks the assistant to start each.
+- Given the page is left, or the phone put away, while a task is held, then it still starts once.
+- Given a start that fails, or a quit before it, then the words are kept: on its row with Edit, or back in the box after a quit.
+- Given a Mac and an iPhone, then both look right there (by hand; not checked yet).
 
 Status: in review

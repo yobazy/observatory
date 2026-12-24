@@ -55,6 +55,11 @@ export function AppRail({
   return (
     <nav className={`app-rail${bar ? " is-bar" : ""}`} aria-label="Pages" data-tauri-drag-region>
       <div className="rail-group">
+        {!bar && (
+          <RailButton label="Home" keys="⇧⌘H" aria="Shift+Meta+H" detail="Say what needs doing. It finds the project and starts it." on={view === "home"} onClick={() => toggle("home")}>
+            <HomeGlyph />
+          </RailButton>
+        )}
         <RailButton
           label="Threads"
           keys="⇧⌘S"
@@ -134,6 +139,15 @@ export function AppRail({
         </RailButton>
       </div>
     </nav>
+  );
+}
+
+/** A house: Home. */
+function HomeGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+      <path d="M2.5 7.4 8 2.6l5.5 4.8M4 6.4v6.1a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6.4M6.7 13.5V9.8h2.6v3.7" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

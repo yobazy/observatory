@@ -181,6 +181,29 @@ without it; two builds sharing it wait for each other; and nothing removes a fin
 share, so delete the folder now and then. sccache wasn't measured: it isn't installed, and it would
 keep a full `target` per worktree, which is where the disk goes.
 
+## What a finished worktree leaves
+
+A merged worktree is removed by itself only when nothing in it could be the only copy, so a file git
+ignores keeps it. Folders that common tools make (`node_modules`, `dist`, `target`, `.expo` and so
+on) don't. A project names any others in `.rebuildable` at its root, one exact path a line, a
+folder's with `/` at its end:
+
+```
+.sandbox/
+mobile/src/terminal/xterm.generated.ts
+```
+
+The list is read from the default branch on GitHub as last fetched, so it counts once it's merged.
+A named folder keeps the worktree all the same while it has a `.env` in it. Anything else in it goes
+too, so keep no notes there.
+
+In the project's own worktree folder, a sandbox still running is stopped just before the worktree
+goes, if one of the worktree's own threads started it, its data is in the named folder, all of it
+works inside the worktree, and nobody is connected to it. Otherwise it's left running, and the
+worktree stays and says its PID. Elsewhere (`/data2/build`, `.claude/worktrees`) any process keeps
+the worktree. Only Linux tells who is
+connected, so on a Mac this stops nothing (`scripts/sandbox.sh stop` in that worktree does).
+
 ## Layout
 
 - `src-tauri/src/daemon.rs`: the socket connection. It forwards daemon events to the webview,
