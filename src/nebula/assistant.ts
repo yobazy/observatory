@@ -237,6 +237,8 @@ export interface ContextThread {
   since: number;
   /** What a waiting one asks, when its reply says. */
   asks?: string;
+  /** A lead's line: its name is the same on every machine that has one. */
+  lead?: true;
 }
 
 export interface ContextMachine {
@@ -308,7 +310,7 @@ export function contextMachines(
           name: p.name,
           path: p.repo_path,
           threads: [
-            ...leads.filter((l) => l.hostId === m.hostId && l.projectId === p.id).map((l) => ({ name: l.top ? "All projects lead" : `${p.name}'s lead`, state: "waiting" as const, branch: null, since: l.since, ...(l.asks ? { asks: l.asks } : {}) })),
+            ...leads.filter((l) => l.hostId === m.hostId && l.projectId === p.id).map((l) => ({ name: l.top ? "All projects lead" : `${p.name}'s lead`, state: "waiting" as const, branch: null, since: l.since, lead: true as const, ...(l.asks ? { asks: l.asks } : {}) })),
             ...tasks
               .filter((t) => t.hostId === m.hostId && t.project?.id === p.id)
               .flatMap((t) => {

@@ -652,8 +652,9 @@ in ten minutes. A new one starts on Sonnet unless nebula's settings name a Claud
 you on every machine, oldest first, what's ready for you, what finished or stopped in the last day
 (with what this machine's threads reported, and anything they marked 🔴 or 🟠), each machine's top idea, then each
 machine's projects. This machine's finished threads count as waiting when their last reply asks you
-something, and a project's lead or the top lead while it has a question open on its desk or is on a
-prompt (what a lead asks to merge or archive comes only from the Mac app). The other machines are as the phone or the Mac last told it (on a change, after a
+something, and a lead while it's on a prompt, or while a project's lead has a question open on its desk
+or the top lead's last reply asks you something. The Mac app and the phone tell of their machines' top lead by
+all its chat still counts, and only the Mac app of what a lead asks to merge or archive. The other machines are as the phone or the Mac last told it (on a change, after a
 reconnect and every ten minutes), kept in `assistant-machines.json` in the app's data folder so a
 restart doesn't lose them; one not heard from in two weeks is dropped.
 

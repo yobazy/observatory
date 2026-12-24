@@ -307,14 +307,17 @@ fn status_of(did: &Did, on: bool, folder: &Path) -> Status {
 }
 
 impl Daemon {
-    /// The finished threads the context file tells of, with the conversation
+    /// The finished threads the context file tells of, and the top lead, with the conversation
     /// each is in.
     fn finished(&self, w: &World, folder: &Path) -> Vec<Finished> {
         let Ok(seen) = self.seen.lock() else {
             return Vec::new();
         };
+        let top = context::leads(w, folder).into_iter();
+        let top = top.filter(|(_, _, a)| context::is_top(a));
         context::listed(w, folder)
             .into_iter()
+            .chain(top)
             .filter(|(_, _, a)| a.status == "finished")
             .filter_map(|(_, _, a)| {
                 Some(Finished {
@@ -334,6 +337,7 @@ impl Daemon {
         };
         context::leads(w, folder)
             .into_iter()
+            .filter(|(_, _, a)| !context::is_top(a))
             .filter_map(|(_, _, a)| {
                 Some(Lead {
                     agent: a.id.clone(),

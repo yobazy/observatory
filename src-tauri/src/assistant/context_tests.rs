@@ -21,6 +21,7 @@ fn thread(name: &str, state: State) -> ThreadLine {
         asks: None,
         said: None,
         agent: None,
+        lead: false,
     }
 }
 
@@ -416,4 +417,32 @@ fn a_finished_thread_that_asked_something_waits_read_or_not_until_it_works_again
             ("Quiet".into(), State::Done, None),
         ]
     );
+}
+
+#[test]
+fn the_top_leads_question_is_in_its_last_reply_and_goes_as_it_works_again() {
+    let told = |status: &str| {
+        let w = world(
+            Path::new(FOLDER),
+            &[("a1", "w1", "Lead", status, false, false)],
+        );
+        let asking = HashMap::from([("a1".to_string(), "Ship today?".to_string())]);
+        let m = context::here(
+            &w,
+            "pc",
+            Path::new(FOLDER),
+            &asking,
+            &HashMap::new(),
+            &HashMap::new(),
+        );
+        let threads = m.projects.into_iter().flat_map(|p| p.threads);
+        threads
+            .map(|t| (t.name, t.lead, t.asks))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        told("finished"),
+        vec![("All projects lead".into(), true, Some("Ship today?".into()))]
+    );
+    assert_eq!(told("running"), vec![]);
 }

@@ -5,32 +5,32 @@
 // minute, after a reconnect and every ten minutes (tellAssistant.ts).
 import { useEffect, useMemo, useRef } from "react";
 import { useLeadsAsking } from "../components/LeadAsksRow";
-import { askedOf, contextMachines, leadAsksOf, type LeadAsks } from "./assistant.ts";
+import { askedOf, contextMachines, type LeadAsks } from "./assistant.ts";
 import { assistantNow } from "./assistantHere";
 import { isPreview } from "./client";
 import { useWaiting } from "./decisions";
 import { useLimitedThreads } from "./healthLoad";
 import { invokeOn } from "./hubs";
 import { localDay } from "./ideaList";
-import { useLeads } from "./leadCalls";
-import { useDeskRecords, waitingOnYou } from "./leadDeskStore";
+import { latestReply, useLeads, useReplyChanges } from "./leadCalls";
 import { threadKey } from "./projectThreads.ts";
 import { leadThreads, useAppState } from "./store";
 import { tasksAcross, upNext } from "./taskStates.ts";
 import { keepTelling, lostTouch, nothingTold } from "./tellAssistant.ts";
+import { chatAsks } from "./topTalk";
 
 /** This machine among hosts; the assistant's own is never it here. */
 const HERE = "here";
 
 export function useTellAssistant() {
   const s = useAppState();
-  const { agents, worktrees, projects, machineOf, prefs, loaded, queue } = s;
+  const { agents, worktrees, projects, machineOf, prefs, loaded } = s;
   const machine = assistantNow(s)?.machine ?? null;
   const waiting = useWaiting();
   const limited = useLimitedThreads();
   const leads = useLeads();
   const asking = useLeadsAsking();
-  const desks = useDeskRecords();
+  const replies = useReplyChanges();
   const sent = useRef(nothingTold());
 
   const note = useMemo(() => {
@@ -57,13 +57,12 @@ export function useTellAssistant() {
       if (!at?.projectId || machineOf[l.agentId]) return [];
       const row = asking.find((r) => r.lead.agentId === l.agentId);
       // The Inbox leaves the top lead's to its own chat.
-      const its = at.top && desks[a.id] ? waitingOnYou(desks[a.id], !!queue[a.id]?.length).open : [];
-      const asks = row?.asks ?? leadAsksOf(its);
-      if (a.status === "needs_feedback") return [{ ...at, since: a.status_changed_at, asks }];
-      return asks ? [{ ...at, since: row?.at ?? its[0].askedAt * 1000, asks }] : [];
+      const open = at.top ? chatAsks(latestReply(a.id) ?? null) : row && { since: row.at, asks: row.asks };
+      if (a.status === "needs_feedback") return [{ ...at, since: a.status_changed_at, asks: open?.asks ?? "" }];
+      return open ? [{ ...at, ...open }] : [];
     });
     return contextMachines([{ hostId: HERE, name, world }], tasks, machine, now, asks, open).map((m) => ({ ...m, seenAt: 0, top }));
-  }, [machine, loaded, waiting, limited, agents, worktrees, projects, machineOf, prefs, leads, asking, desks, queue]);
+  }, [machine, loaded, waiting, limited, agents, worktrees, projects, machineOf, prefs, leads, asking, replies]);
 
   useEffect(() => {
     if (!machine) return lostTouch(sent.current);

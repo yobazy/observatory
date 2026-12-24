@@ -255,6 +255,7 @@ mod tests {
                         asks: None,
                         said: None,
                         agent: None,
+                        lead: false,
                     })
                     .collect(),
             }],
