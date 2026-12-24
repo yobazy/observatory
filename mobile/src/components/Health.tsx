@@ -80,8 +80,9 @@ export function IdleDivider({ hostId, agentId, entry }: { hostId: string; agentI
 }
 
 /** At the end of a thread stopped at a usage limit: when it goes on by
- *  itself, and Don't. */
-export function AutoContinueCard({ hostId, agentId }: { hostId: string; agentId: string }) {
+ *  itself, and Don't. `said`: its last reply, just above, is the CLI saying
+ *  it hit the limit, so the card doesn't say that again. */
+export function AutoContinueCard({ hostId, agentId, said }: { hostId: string; agentId: string; said?: boolean }) {
   const c = useThreadHealth(hostId, agentId)?.continue;
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -98,7 +99,7 @@ export function AutoContinueCard({ hostId, agentId }: { hostId: string; agentId:
   return (
     <View style={[styles.card, skipped && styles.cardOff]} accessibilityRole="summary">
       <View style={{ flex: 1 }}>
-        <Text style={styles.cardWhy}>Stopped at a usage limit</Text>
+        {said ? null : <Text style={styles.cardWhy}>Stopped at a usage limit</Text>}
         <Text style={[styles.cardLine, skipped && styles.cardLineOff]}>{line}</Text>
       </View>
       {canStop(c) ? (

@@ -159,7 +159,7 @@ export function undoSoon(d: Pick<Decision, "id" | "hostId">) {
   track("action", "decisions.undo", { kind: "send" }, d.hostId);
 }
 
-/** "Fill ★ 2 of 3": its picks on the card, to change or send. */
+/** "Use its 2 ★ picks": its picks on the card, to change or send. */
 export function takePicks(d: Decision, current: Picks, picks: Picks) {
   setTaps(d.key, d.w.n, { ...current, ...picks });
   haptic.tap();
