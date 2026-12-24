@@ -143,7 +143,9 @@ impl Store {
     /// seen on the list: `reviewed` are the ones you have.
     pub fn go_by(&mut self, rules: Rules, reviewed: &[String], now: i64) -> Result<(), String> {
         let was = self.rules();
-        let more = rules.unchanged && !was.unchanged || rules.idle_days.is_some();
+        // Whether a rule that goes by age takes more than it did.
+        let days = |r: &Rules| r.idle_days.filter(|d| *d > 0).unwrap_or(u32::MAX);
+        let more = rules.unchanged && !was.unchanged || days(&rules) < days(&was);
         if more && now - self.looked > LOOKED_MS {
             return Err("this machine hasn't looked over its worktrees lately".into());
         }
@@ -159,7 +161,7 @@ impl Store {
             ));
         }
         self.unseen.retain(|w| !reviewed.contains(w));
-        if more && rules != was {
+        if more {
             let unsure = self.unsure.iter().filter(|w| !reviewed.contains(w));
             self.unseen.extend(unsure.cloned());
             self.unseen.sort();

@@ -254,34 +254,65 @@ async fn a_list_from_long_ago_isnt_gone_by() {
     let later = NOW + 11 * 60_000;
     let ask = |rules| store::change(&p.file(), |s| s.go_by(rules, &[], later)).unwrap();
     assert!(ask(IDLE).unwrap_err().contains("lately"));
-    // Turning things off is always fine.
+    // Turning things off, or waiting longer, is always fine.
     assert!(ask(OFF).is_ok());
+    go_by(
+        &p,
+        Rules {
+            unchanged: true,
+            ..IDLE
+        },
+    );
+    assert!(ask(Rules {
+        idle_days: Some(20),
+        ..IDLE
+    })
+    .is_err());
+    assert!(ask(Rules {
+        idle_days: Some(60),
+        ..IDLE
+    })
+    .is_ok());
 }
 
 #[tokio::test]
-async fn one_the_first_look_didnt_get_to_waits_until_youve_seen_it() {
+async fn one_no_look_got_to_waits_until_youve_seen_it_however_many_go_first() {
     let p = Place::new("q-first");
     go_by(&p, UNCHANGED);
-    store::change(&p.file(), |s| s.looked = 0).unwrap();
-    // The first goes, which ends that look before the second is judged.
+    // Each look ends with the first it removes, before the rest are judged.
     let mut m = unchanged(40);
-    let mut second = m.trees.get_mut().unwrap()[0].clone();
-    (second.id, second.path) = ("w2".into(), "/code/shop-worktrees/later".into());
-    second.threads[0].id = "a3".into();
-    second.threads[1].id = "a4".into();
-    m.trees.get_mut().unwrap().push(second);
+    let trees = m.trees.get_mut().unwrap();
+    for n in ["2", "3", "4"] {
+        let mut t = trees[0].clone();
+        (t.id, t.path) = (format!("w{n}"), format!("/code/shop-worktrees/{n}"));
+        for a in &mut t.threads {
+            a.id = format!("{}-{n}", a.id);
+        }
+        trees.push(t);
+    }
+    let left = |m: &Fake| {
+        let trees = m.trees.lock().unwrap();
+        trees.iter().map(|t| t.id.clone()).collect::<Vec<_>>()
+    };
     p.look(&m).await;
-    assert_eq!(m.trees.lock().unwrap().len(), 1);
-    assert_eq!(store::read(&p.file()).unwrap().unsure, ["w2"]);
-    // So a change applied now, with it on no list, doesn't take it.
+    assert_eq!(left(&m), ["w2", "w3", "w4"]);
+    assert_eq!(store::read(&p.file()).unwrap().unsure, ["w2", "w3", "w4"]);
+    // You've seen w2 and w3 on a list, so they go; w4 was on none.
     let rules = Rules {
         unchanged: true,
         ..IDLE
     };
-    store::change(&p.file(), |s| s.go_by(rules, &[], NOW))
+    let seen = ["w2".to_string(), "w3".to_string()];
+    store::change(&p.file(), |s| s.go_by(rules, &seen, NOW))
         .unwrap()
         .unwrap();
-    let why = p.look(&m).await.unwrap();
-    assert_eq!(why, "it wasn't on the list when you turned the rule on");
-    assert_eq!(m.trees.lock().unwrap().len(), 1);
+    for _ in 0..4 {
+        p.look(&m).await;
+    }
+    assert_eq!(left(&m), ["w4"]);
+    let kept = store::read(&p.file()).unwrap().kept;
+    assert_eq!(
+        kept[0].why,
+        "it wasn't on the list when you turned the rule on"
+    );
 }

@@ -455,10 +455,8 @@ pub async fn tick<M: Machine>(
             if s.looked == 0 || known.is_none() || s.unsure.contains(&tree.id) {
                 unsure.push(tree.id.clone());
             }
-            match known {
-                Some(k) => k.why.clone(),
-                None => continue,
-            }
+            // Said to stay all the same, or it's forgotten that you haven't seen it.
+            known.map_or("it hasn't been looked at yet".into(), |k| k.why.clone())
         } else if !heard {
             "its machine waits a day, once, to hear which threads you've pinned".into()
         } else {
