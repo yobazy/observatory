@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignment, complete, current, heldUp, lane, parsePlan, reported, revise, template } from '../src/nebula/sharedTasks.ts';
+import { assignment, complete, current, heldUp, lane, markDone, parsePlan, reported, revise, template } from '../src/nebula/sharedTasks.ts';
 
 const task = (steps = template(true)) => ({ id: 't', project: 'p', title: 'Improve onboarding', steps });
 const start = t => ({ ...t, run: { ...assignment(t, 'abc'), thread: 'thread', token: 'abc' } });
@@ -83,4 +83,32 @@ test('a linked thread that finishes asks you to look, and an archived one says s
   const linked = { ...sent(), run: undefined };
   assert.equal(heldUp(linked, thread('finished', 0), NOW), 'Its thread finished. Look it over, then mark the step complete');
   assert.equal(heldUp(linked, thread('running', 0, { archived: true }), NOW), 'Its thread was archived with this step open');
+});
+
+test('a thread that is gone waits on you, once every machine is in and a new one has had time to be listed', () => {
+  assert.equal(heldUp(sent(), undefined, NOW, true), 'Its thread is gone with this step open');
+  assert.equal(heldUp({ ...sent(), run: undefined }, undefined, NOW, true), 'Its thread is gone with this step open');
+  assert.equal(heldUp(sent(), undefined, NOW, false), null);
+  assert.equal(heldUp(sent(5_000), undefined, NOW, true), null);
+});
+
+test('a thread that never starts, or stops with an error, waits on you', () => {
+  const HOUR = 3_600_000;
+  assert.equal(heldUp(sent(HOUR), thread('fresh', HOUR), NOW), "Its thread hasn't started on this step");
+  assert.equal(heldUp(sent(HOUR), thread('fresh', 60_000), NOW), null);
+  assert.equal(heldUp(sent(60_000), thread('fresh', HOUR), NOW), null);
+  assert.equal(heldUp(sent(HOUR), thread('terminated', 30_000), NOW), 'Its thread stopped without reporting this step');
+});
+
+test('a report counts however the agent dresses the line up', () => {
+  for (const line of ['TASK-abc 1: did it', '- TASK-abc 1 did it', '**TASK-abc 1** did it', '`TASK-abc 1 did it`', '**TASK-abc 1 — did it**'])
+    assert.equal(reported(start(task()), line).steps[0].note, 'did it', line);
+  for (const line of ['TASK-abc 1:', 'TASK-abcd 1 did it', 'TASK-abc 12 did it', 'see TASK-abc 1 did it'])
+    assert.equal(reported(start(task()), line).steps[0].done, undefined, line);
+});
+
+test('a step you mark done leaves the rest of its turn able to report', () => {
+  const next = markDone(start(task()));
+  assert.equal(reported(next, 'TASK-abc 1 built\nTASK-abc 2 checked').steps[1].note, 'checked');
+  assert.equal(markDone(next).run, undefined);
 });

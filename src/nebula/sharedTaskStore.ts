@@ -1,9 +1,10 @@
 // The task board's tasks (S173), kept in this app's localStorage, and the
 // watch for the step reports of turns it sent (sharedTasks.ts).
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useReducer, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { flash, getState, useAppState, type State } from "./store";
 import { isPreview } from "./client";
+import { allLanded } from "./landed";
 import type { Transcript } from "./transcript";
 import { current, heldUp, lane, owners, reported, type SharedTask } from "./sharedTasks";
 
@@ -50,12 +51,25 @@ export function useSharedTasks() {
 /** Why a task's agent step waits on you, from its thread as it is now. */
 export function heldNow(s: State, t: SharedTask): string | null {
   const thread = t.steps[current(t)]?.thread;
-  return heldUp(t, thread ? s.agents[thread] : null, Date.now());
+  return heldUp(t, thread ? s.agents[thread] : null, Date.now(), allLanded(s));
+}
+
+/** Looks again every 5 s while an agent has a step: a report that doesn't
+ *  come changes nothing else that would redraw. */
+export function useHeldClock() {
+  const on = useSharedTasks().tasks.some((t) => !!t.steps[current(t)]?.thread);
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setInterval(again, 5000);
+    return () => clearInterval(timer);
+  }, [on]);
 }
 
 /** How many tasks wait on a step of yours, for the rail. */
 export function useWaitingTasks(): number {
   const s = useAppState();
+  useHeldClock();
   return useSharedTasks().tasks.filter((t) => lane(t, !!heldNow(s, t)) === "needs").length;
 }
 
@@ -75,6 +89,9 @@ export function saveTask(before: SharedTask | undefined, after?: SharedTask, ver
   reload();
 }
 
+/** The agents whose threads are read for reports. */
+export const reports = (kind: string) => kind === "claude" || kind === "codex";
+
 // A turn ending or being read never completes a step. Only accept agent
 // messages containing the unique receipt issued for this specific assignment.
 /** Tasks whose thread is being read. */
@@ -83,7 +100,7 @@ async function sync(t: SharedTask) {
   const run = t.run;
   if (!run || reading.has(t.id)) return;
   const a = getState().agents[run.thread];
-  if (!a?.session_id || !["claude", "codex"].includes(a.kind)) return;
+  if (!a?.session_id || !reports(a.kind)) return;
   reading.add(t.id);
   try {
     const log = await invoke<Transcript | null>("thread_transcript", {

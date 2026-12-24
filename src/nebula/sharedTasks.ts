@@ -28,18 +28,25 @@ export const current = (t: SharedTask) => t.steps.findIndex((s) => !s.done);
 
 /** How long after a turn was sent or ended its report may still be coming. */
 const REPORT_MS = 30_000;
+/** How long a thread may take to begin a turn: its CLI, and a wait for memory. */
+const START_MS = 5 * 60_000;
 
 /** Why an agent's step is waiting on you all the same: its thread asks
- *  something, or stopped with the step still open. Null while it's at work,
- *  and for a thread that isn't here (its machine may only be away). */
-export function heldUp(t: SharedTask, thread: { status: AgentStatus; status_changed_at: number; archived: boolean } | null | undefined, now: number): string | null {
+ *  something, is gone, or never began or stopped with the step still open.
+ *  Null while it's at work, and while it isn't here but `landed` is false
+ *  (some machine's threads aren't in, so it may only be away). */
+export function heldUp(t: SharedTask, thread: { status: AgentStatus; status_changed_at: number; archived: boolean } | null | undefined, now: number, landed = false): string | null {
   const s = t.steps[current(t)];
-  if (!s?.thread || human(s) || t.later || !thread) return null;
+  if (!s?.thread || human(s) || t.later) return null;
+  // One just started may not be listed yet.
+  if (!thread) return landed && now - (t.run?.at ?? 0) >= REPORT_MS ? "Its thread is gone with this step open" : null;
   if (thread.archived) return "Its thread was archived with this step open";
   if (thread.status === "needs_feedback") return "Its thread is waiting on you";
+  const since = now - Math.max(t.run?.at ?? 0, thread.status_changed_at);
+  if (thread.status === "fresh") return since >= START_MS ? "Its thread hasn't started on this step" : null;
   if (thread.status !== "finished" && thread.status !== "terminated") return null;
   if (!t.run) return "Its thread finished. Look it over, then mark the step complete";
-  if (now - Math.max(t.run.at, thread.status_changed_at) < REPORT_MS) return null;
+  if (since < REPORT_MS) return null;
   return "Its thread stopped without reporting this step";
 }
 
@@ -70,6 +77,13 @@ export function complete(t: SharedTask, note = ""): SharedTask {
   if (i < 0) return t;
   return { ...t, later: false, run: undefined, steps: t.steps.map((s, n) =>
     n === i ? { ...s, done: true, note: note.trim() || s.note } : s) };
+}
+
+/** The current step marked done by you: the rest of the turn sent for it
+ *  goes on, and may still report. */
+export function markDone(t: SharedTask): SharedTask {
+  const next = complete(t);
+  return t.run && current(t) + 1 < t.run.end ? { ...next, run: t.run } : next;
 }
 
 /** Send it back: a step for the change and one to check it go in before
@@ -117,7 +131,8 @@ export function assignment(t: SharedTask, token: string) {
 }
 
 /** The task after what its thread said: each step reported with this turn's
- *  token, in order, and none past the turn's end. */
+ *  token, in order, and none past the turn's end. Agents dress a line up, so
+ *  a bullet, bold, backticks or a colon around it are let through. */
 export function reported(t: SharedTask, text: string): SharedTask {
   const run = t.run;
   if (!run) return t;
@@ -125,10 +140,9 @@ export function reported(t: SharedTask, text: string): SharedTask {
   for (const line of text.split("\n")) {
     const i = current(next);
     if (i < 0 || i >= run.end || human(next.steps[i])) break;
-    const prefix = `TASK-${run.token} ${i + 1} `;
-    if (!line.trim().startsWith(prefix)) continue;
-    const result = line.trim().slice(prefix.length).trim();
-    if (!result) continue;
+    const [, token, n, said] = /^[\s>*_`-]*TASK-([\w-]+)[\s*_`]+(\d+)[\s*_`:.)–—-]+(.*)$/.exec(line) ?? [];
+    const result = said?.replace(/[\s*_`]+$/, "");
+    if (token !== run.token || Number(n) !== i + 1 || !result) continue;
     next = complete(next, result);
     if (i + 1 < run.end) next.run = run;
   }

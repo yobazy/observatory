@@ -6,8 +6,8 @@ import { readSettings, runRouter } from "../nebula/client";
 import { settingsThere } from "../nebula/harnesses";
 import { listedProject, setState, useAppState } from "../nebula/store";
 import { KIND_LABEL, statusLabel } from "../nebula/status";
-import { heldNow, saveTask, useSharedTasks } from "../nebula/sharedTaskStore";
-import { assignment, complete, current, human, owners, parsePlan, planRequest, revise, signoff, template,
+import { heldNow, reports, saveTask, useSharedTasks } from "../nebula/sharedTaskStore";
+import { assignment, complete, current, human, markDone, owners, parsePlan, planRequest, revise, signoff, template,
   type Owner, type SharedTask, type Step } from "../nebula/sharedTasks";
 import type { AgentKind, Project } from "../nebula/types";
 import { useSettingsOn } from "./RunOnField";
@@ -37,7 +37,7 @@ export function SharedTaskDialog({ task, projects, initial, close }: Props) {
   const active = task?.steps[i];
   const finalCheck = steps.at(-1)?.owner === "verify";
   const [warned, setWarned] = useState(false);
-  const typed = !!note.trim() || (editing && (title !== (task?.title ?? "") || (!!task && steps !== task.steps)));
+  const typed = !!note.trim() || (editing && (title !== (task?.title ?? "") || (!!task && JSON.stringify(steps) !== JSON.stringify(task.steps))));
   useEscape(dismiss, busy);
 
   /** Closed with words in it unsaved: said once, then let go. */
@@ -190,7 +190,7 @@ function AgentStep({ task, attempt, finish }: {
   const trees = Object.values(state.worktrees).filter(w => listedProject(state, w.project_id) === task.project)
     .sort((a, b) => Number(!!state.machineOf[a.id]) - Number(!!state.machineOf[b.id]) || Number(b.is_main) - Number(a.is_main));
   const on = (id: string) => state.machineOf[id] ? " on " + state.machineOf[id] : "";
-  const threads = Object.values(state.agents).filter(a => !a.archived && a.role === "worker" && trees.some(w => w.id === a.worktree_id));
+  const threads = Object.values(state.agents).filter(a => !a.archived && a.role === "worker" && reports(a.kind) && trees.some(w => w.id === a.worktree_id));
   const last = task.steps.slice(0, i + 1).reverse().find(s => s.thread)?.thread;
   const [thread, choose] = useState(threads.find(a => a.id === last)?.id ?? "");
   const [tree, checkout] = useState(trees[0]?.id ?? "");
@@ -201,10 +201,10 @@ function AgentStep({ task, attempt, finish }: {
   useEffect(() => {
     void readSettings().then(s => {
       loaded(s);
-      pick(enabledKinds(s).find(k => k === "claude" || k === "codex") ?? "claude");
+      pick(enabledKinds(s).find(reports) ?? "claude");
     }).catch(() => loaded({ claude_enabled: false }));
   }, []);
-  const kinds: AgentKind[] = settings ? enabledKinds(settings).filter(k => k === "claude" || k === "codex") : [];
+  const kinds: AgentKind[] = settings ? enabledKinds(settings).filter(reports) : [];
   const agent = threads.find(a => a.id === thread);
   const idle = agent && ["finished", "fresh"].includes(agent.status) && !tasks.some(t => t.run?.thread === thread);
   const canSend = thread ? idle : trees.some(w => w.id === tree) && kinds.includes(kind);
@@ -224,10 +224,11 @@ function AgentStep({ task, attempt, finish }: {
   }
 
   const held = heldNow(state, task);
+  const agentOpen = !!state.agents[task.steps[i]?.thread ?? ""];
   return <>
     {held && <p role="status">{held}.</p>}
     {task.run ? <>
-      <p className="sb-note">{held ? "Open the thread above to see where it is." : "Waiting for a step report."} Stop tracking to send the step again; the thread is left as it is.</p>
+      <p className="sb-note">{held ? agentOpen ? "Open the thread above to see where it is." : "" : "Waiting for a step report."} Stop tracking to send the step again; the thread is left as it is.</p>
       <button className="btn" onClick={() => attempt(() => finish({ ...task, run: undefined,
         steps: task.steps.map(s => s.done ? s : { ...s, thread: undefined }) }))}>Stop tracking this turn</button>
     </> : <>
@@ -250,6 +251,6 @@ function AgentStep({ task, attempt, finish }: {
           steps: task.steps.map((s, n) => n === i ? { ...s, thread } : s) }))}>Link without sending</button>}
       </div>
     </>}
-    <button className="link-btn" onClick={() => attempt(() => finish(complete(task)))}>Mark current step complete manually</button>
+    <button className="link-btn" onClick={() => attempt(() => finish(markDone(task)))}>Mark current step complete manually</button>
   </>;
 }

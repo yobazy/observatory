@@ -4,7 +4,7 @@
 import { useRef, useState } from "react";
 import { current, lane, lanes, owners, type SharedTask } from "../nebula/sharedTasks";
 import { isAssistant } from "../nebula/assistant";
-import { heldNow, useSharedTasks } from "../nebula/sharedTaskStore";
+import { heldNow, useHeldClock, useSharedTasks } from "../nebula/sharedTaskStore";
 import { listedProject, setState, useAppState } from "../nebula/store";
 import { statusLabel } from "../nebula/status";
 import { useOverlayKeys } from "./Overlay";
@@ -15,12 +15,13 @@ import "../sharedBoard.css";
 export function SharedBoard({ mine }: { mine: boolean }) {
   const state = useAppState();
   const { tasks } = useSharedTasks();
+  useHeldClock();
   const [project, filter] = useState("");
   const [open, show] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const board = useRef<HTMLDivElement>(null);
   useOverlayKeys(heading);
-  useFlip(board, { enter: true });
+  useFlip(board, { enter: true, scope: (mine ? "mine " : "") + project });
   const projects = Object.values(state.projects).filter(p => listedProject(state, p.id) === p.id && !isAssistant(p));
   const name = (id: string) => !id ? "Personal" : state.projects[id]?.name ?? "Unavailable project";
   const visible = tasks.filter(t => !project || project === (t.project || "personal"));
@@ -43,7 +44,7 @@ export function SharedBoard({ mine }: { mine: boolean }) {
         {step && <>
           <span className="sb-owner">{t.later ? "Later · " : ""}{owners[step.owner]}</span>
           <span>{step.text}</span>
-          {agent && <span className="sb-meta">{agent.name} · {why.get(t.id) ?? statusLabel(agent)}</span>}
+          {(agent || why.get(t.id)) && <span className="sb-meta">{agent && agent.name + " · "}{why.get(t.id) ?? (agent && statusLabel(agent))}</span>}
         </>}
       </button>
     </li>;

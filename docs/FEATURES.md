@@ -591,7 +591,7 @@ search, ⌘K and the phone.
   Open a card to start an agent on its next steps, on any machine that has the project, or to send
   them to an idle thread or link one that's under way. A turn gets the earlier results and stops at
   your next step. The agent's step reports move the card (Claude and Codex); a thread that asks
-  something, or stops without a report, puts it under Needs you. **Request changes** adds a revision
+  something, never starts, stops without a report or is gone puts it under Needs you. **Request changes** adds a revision
   and a recheck before your sign-off, and **Later** puts a task back in Backlog. Reading a thread
   never signs a task off. The board is kept in this app, on this Mac.
 - **Quick capture**: a hotkey that works from any app (`⌃⌥N` by default) starts a task, saves an
