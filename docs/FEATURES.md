@@ -294,8 +294,10 @@ search, ⌘K and the phone.
   - the thread that started it is gone, archived or has stopped
   - you started it, wrote to it or flagged it
 
-  A review with no record of who started it counts as that of the thread at work on its branch. A
-  thread started on another machine with `observatory spawn` shows as before.
+  On the Mac, a review with no record of who started it counts as that of the thread at work on its
+  branch; the phone shows it. A thread started on another machine with `observatory spawn` shows as
+  before. A push that waited isn't sent more than an hour after its thread finished, or a day after
+  it stopped; the lists still have it.
 - **Counts are of work, not threads.** "2 working" is two pieces of work.
 - **Archive, Close and Done take the whole row**, with one Undo. If a
   review in it is still at work or wants you, the row stays and says so, with **Archive anyway**. A
