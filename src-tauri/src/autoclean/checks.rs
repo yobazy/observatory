@@ -8,6 +8,7 @@ use crate::cleanup::{self, Expect, Places};
 use crate::git::git;
 use crate::load::procs;
 use crate::rebuildable::{self, Named};
+use crate::test_merge::{self, Merge};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -77,21 +78,30 @@ fn left_behind(path: &Path) -> Result<bool, String> {
         if !commit || !seen.insert(from.to_string()) {
             continue;
         }
-        let held = git(
-            path,
-            &[
-                "for-each-ref",
-                "--count=1",
-                "--contains",
-                from,
-                "--format=x",
-            ],
-        )?;
-        if held.trim().is_empty() && !within(path, from, "HEAD")? {
+        if !elsewhere(path, from, test_merge::DEEP)? {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+/// Whether a branch or the commit checked out has all the work in `commit`:
+/// the commit itself, or, when it only merges two others, both of those.
+fn elsewhere(path: &Path, commit: &str, deep: usize) -> Result<bool, String> {
+    let has = ["for-each-ref", "--count=1", "--format=x", "--contains"];
+    let held = git(path, &[&has[..], &[commit]].concat())?;
+    if !held.trim().is_empty() || within(path, commit, "HEAD")? {
+        return Ok(true);
+    }
+    if deep == 0 {
+        return Ok(false);
+    }
+    match test_merge::merge(path, commit)? {
+        Merge::Plain([a, b]) => {
+            Ok(elsewhere(path, &a, deep - 1)? && elsewhere(path, &b, deep - 1)?)
+        }
+        _ => Ok(false),
+    }
 }
 
 /// Whether `a` is part of `b`'s history.

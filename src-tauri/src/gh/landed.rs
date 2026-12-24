@@ -8,6 +8,7 @@ use super::gh;
 use super::lead::project_repo;
 use super::review::graphql;
 use crate::git::git;
+use crate::test_merge::{self, Merge};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -94,8 +95,49 @@ fn contains(status: &str) -> bool {
     matches!(status.trim(), "ahead" | "identical")
 }
 
+/// The facts about the commit checked out at `path`.
 fn look(path: &Path) -> Result<Landed, String> {
-    let head = git(path, &["rev-parse", "HEAD"])?.trim().to_string();
+    let head = git(path, &["rev-parse", "HEAD"])?;
+    let merge = |c: &str| test_merge::merge(path, c);
+    let look = |c: &str| look_at(path, c);
+    past_merges(look(head.trim())?, test_merge::DEEP, &merge, &look)
+}
+
+/// The same facts, but for a merge that was never pushed and adds nothing of
+/// its own, as a reviewer merges main into a pull request to try the two
+/// together: it has landed when both sides have, and else it's where the side
+/// that hasn't is.
+fn past_merges(
+    mut f: Landed,
+    deep: usize,
+    merge: &dyn Fn(&str) -> Result<Merge, String>,
+    look: &dyn Fn(&str) -> Result<Landed, String>,
+) -> Result<Landed, String> {
+    if f.known || deep == 0 {
+        return Ok(f);
+    }
+    // One git can't make again is taken to have work of its own.
+    let Ok(Merge::Plain(sides)) = merge(&f.head) else {
+        return Ok(f);
+    };
+    let mut prs: Vec<Pr> = Vec::new();
+    for side in &sides {
+        let s = past_merges(look(side)?, deep - 1, merge, look)?;
+        let Ok(merged) = landed_in(&s, side) else {
+            (f.known, f.in_main, f.prs) = (s.known, false, s.prs);
+            return Ok(f);
+        };
+        for p in s.prs {
+            if merged.contains(&p.number) && prs.iter().all(|q| q.number != p.number) {
+                prs.push(p);
+            }
+        }
+    }
+    (f.known, f.in_main, f.prs) = (true, prs.is_empty(), prs);
+    Ok(f)
+}
+
+fn look_at(path: &Path, head: &str) -> Result<Landed, String> {
     // On no branch this is "HEAD", which no pull request's branch is called.
     let branch = git(path, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     let (host, owner, name) = project_repo(path)?;
@@ -106,12 +148,12 @@ fn look(path: &Path) -> Result<Landed, String> {
         &[
             ("owner", &owner),
             ("repo", &name),
-            ("oid", &head),
+            ("oid", head),
             ("branch", branch.trim()),
         ],
         &[],
     )?;
-    facts(&super::lead::repository(&answer)?, &head, |to| {
+    facts(&super::lead::repository(&answer)?, head, |to| {
         let to = to
             .replace('%', "%25")
             .replace('#', "%23")
@@ -311,5 +353,51 @@ mod tests {
         assert_eq!(got, Err("no network".into()));
         assert!(contains("ahead\n") && contains("identical"));
         assert!(!contains("behind") && !contains("diverged") && !contains(""));
+    }
+
+    /// GitHub, as the test below has it: `m1`, `m2` and `mine` were never pushed.
+    fn github(c: &str) -> Result<Landed, String> {
+        let prs = match c {
+            "main1" => vec![],
+            "head12" => vec![pr(12, "MERGED", c, "acme/shop")],
+            "head13" => vec![pr(13, "OPEN", c, "acme/shop")],
+            "off" => return Err("no network".into()),
+            _ => return facts(&answer(json!(null), vec![]), c, |_| Ok(false)),
+        };
+        let object = json!({"oid": c, "associatedPullRequests": {"nodes": prs}});
+        facts(&answer(object, vec![]), c, |_| Ok(c == "main1"))
+    }
+
+    #[test]
+    fn a_merge_never_pushed_goes_by_what_it_merged() {
+        let ask = |head: &str, made: &[(&str, Option<[&str; 2]>)]| {
+            let merge = |c: &str| {
+                Ok(match made.iter().find(|(m, _)| *m == c) {
+                    Some((_, Some(p))) => Merge::Plain(p.map(String::from)),
+                    Some((_, None)) => Merge::Own,
+                    None => Merge::No,
+                })
+            };
+            landed_in(&past_merges(github(head)?, 8, &merge, &github)?, head)
+        };
+        let one = |a, b| ask("m1", &[("m1", Some([a, b]))]);
+        assert_eq!(one("head12", "main1"), Ok(vec![12]));
+        assert_eq!(one("main1", "main1"), Ok(vec![]));
+        // main merged in a second time.
+        let first = ("m1", Some(["head12", "main1"]));
+        let twice = ("m2", Some(["m1", "main1"]));
+        assert_eq!(ask("m2", &[twice, first]), Ok(vec![12]));
+        // Work of its own in the merge, in the one before, or in a side of it.
+        let unpushed = |c: &str| Err(format!("its last commit ({c}) isn't on GitHub"));
+        assert_eq!(ask("m1", &[]), unpushed("m1"));
+        assert_eq!(ask("m1", &[("m1", None)]), unpushed("m1"));
+        assert_eq!(ask("m2", &[twice, ("m1", None)]), unpushed("m2"));
+        assert_eq!(one("mine", "main1"), unpushed("m1"));
+        assert_eq!(one("head12", "mine"), unpushed("m1"));
+        assert_eq!(
+            one("head13", "main1").unwrap_err(),
+            "its last commit (m1) is in #13, which is still open"
+        );
+        assert_eq!(one("head12", "off"), Err("no network".into()));
     }
 }
