@@ -4,6 +4,7 @@
 //! once the rule says it's yours, as when a failure isn't picked up or its
 //! reply turns out to ask you something, and never once its thread has moved on.
 
+use super::answer::Kind;
 use super::push::{Change, Threads};
 use crate::origins::Asked;
 use nebula_core::Agent;
@@ -46,6 +47,12 @@ pub fn asks(threads: &Threads) -> Vec<Asked> {
         .collect()
 }
 
+/// How long after it a push that waited is still worth sending: of a thread
+/// that finished, and of one that stopped, which may wait an hour for its
+/// parent and then for this server.
+const FINISHED_MS: i64 = 60 * 60_000;
+const STOPPED_MS: i64 = 24 * 60 * 60_000;
+
 /// The pushes that wait, each a change and what its push says. Kept with the
 /// schedule (schedule.rs), so a restart doesn't lose one.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -57,9 +64,10 @@ impl Back {
         self.0.push((c, body));
     }
 
-    /// Those that are yours now; without those whose threads moved on. Only
-    /// once the daemon's threads are in.
-    pub fn yours(&mut self, threads: &Threads) -> Vec<(Change, String)> {
+    /// Those that are yours now; without those whose threads moved on, and
+    /// those too old to buzz about, as when a lead is archived: the lists
+    /// have them. Only once the daemon's threads are in.
+    pub fn yours(&mut self, threads: &Threads, now: i64) -> Vec<(Change, String)> {
         let still = |c: &Change| {
             threads
                 .agent(&c.agent)
@@ -70,7 +78,15 @@ impl Back {
             .into_iter()
             .partition(|(c, _)| threads.turns.given.contains(&c.agent));
         self.0 = wait;
-        go
+        let late = |c: &Change| {
+            now - c.at
+                > if c.kind == Kind::Finished {
+                    FINISHED_MS
+                } else {
+                    STOPPED_MS
+                }
+        };
+        go.into_iter().filter(|(c, _)| !late(c)).collect()
     }
 }
 
@@ -122,7 +138,7 @@ mod tests {
         stop(&mut t, "a", 10);
         stop(&mut t, "b", 20);
         t.turns.given = HashSet::from(["a".into(), "b".into()]);
-        assert!(back.yours(&t).is_empty());
+        assert!(back.yours(&t, 40).is_empty());
         // The server restarts: they still wait.
         let s = Schedule {
             back,
@@ -131,7 +147,7 @@ mod tests {
         let kept = serde_json::to_string(&s).unwrap();
         let mut back = serde_json::from_str::<Schedule>(&kept).unwrap().back;
         t.turns.given.remove("a");
-        let sent = back.yours(&t);
+        let sent = back.yours(&t, 40);
         assert_eq!(sent.len(), 1);
         assert_eq!(
             (sent[0].0.agent.as_str(), sent[0].1.as_str()),
@@ -140,7 +156,7 @@ mod tests {
         // Restarted meanwhile: nothing is said of the stop.
         t.apply(status("b", AgentStatus::Running, 30));
         t.turns.given.clear();
-        assert!(back.yours(&t).is_empty());
+        assert!(back.yours(&t, 40).is_empty());
         assert_eq!(back, Back::default());
     }
 
@@ -160,5 +176,31 @@ mod tests {
         t.apply(status("read", AgentStatus::Finished, 8));
         t.apply(status("read", AgentStatus::Running, 9));
         assert_eq!(t.world()["asked"], json!({}));
+    }
+
+    #[test]
+    fn after_a_restart_an_answer_to_another_agent_is_still_one_and_old_news_isnt_sent() {
+        let mut t = with(&[thread("a", false)]);
+        t.apply(status("a", AgentStatus::Running, 5));
+        let done = t.apply(status("a", AgentStatus::Finished, 6)).unwrap();
+        let mut s = Schedule {
+            asked: t.turns.asked.clone(),
+            ..Default::default()
+        };
+        s.back.hold(done, "Done.".into());
+        let kept = serde_json::to_string(&s).unwrap();
+        let mut s: Schedule = serde_json::from_str(&kept).unwrap();
+        // The rule is asked with when that turn began, as before it.
+        let mut a = thread("a", true);
+        a.status_changed_at = 6;
+        let mut t = with(&[a]);
+        t.turns.asked = s.asked;
+        assert_eq!(t.world()["asked"], json!({ "a": 5 }));
+        t.turns.given = HashSet::from(["a".into()]);
+        assert!(s.back.yours(&t, 40).is_empty());
+        t.turns.given.clear();
+        let mut late = s.back.clone();
+        assert_eq!(s.back.yours(&t, 40).len(), 1);
+        assert!(late.yours(&t, 7 + FINISHED_MS).is_empty());
     }
 }

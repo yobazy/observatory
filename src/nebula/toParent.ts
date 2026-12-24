@@ -18,6 +18,9 @@ export interface Origin {
   app: boolean;
   /** You wrote to it since. */
   wrote: boolean;
+  /** When another agent or the app last told it something (ms), kept once
+   *  that's gone from its prompts. */
+  told?: number;
 }
 export type Origins = Readonly<Record<string, Origin>>;
 
@@ -26,7 +29,7 @@ export function readOrigins(raw: unknown): Origins {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   return Object.fromEntries(
     Object.entries(raw as Record<string, Partial<Origin> | null>).flatMap(([id, o]) =>
-      o && typeof o === "object" ? [[id, { by: typeof o.by === "string" ? o.by : null, app: o.app === true, wrote: o.wrote === true }]] : [],
+      o && typeof o === "object" ? [[id, { by: typeof o.by === "string" ? o.by : null, app: o.app === true, wrote: o.wrote === true, ...(typeof o.told === "number" && o.told > 0 ? { told: o.told } : {}) }]] : [],
     ),
   );
 }
@@ -39,7 +42,7 @@ export function joined(all: readonly Origins[]): Origins {
   for (const one of all)
     for (const [id, o] of Object.entries(one)) {
       const had = out[id];
-      out[id] = had ? { by: had.by ?? o.by, app: had.app || o.app, wrote: had.wrote || o.wrote } : o;
+      out[id] = had ? { by: had.by ?? o.by, app: had.app || o.app, wrote: had.wrote || o.wrote, told: Math.max(had.told ?? 0, o.told ?? 0) } : o;
     }
   return out;
 }
@@ -137,18 +140,20 @@ export function givenToParents(threads: readonly WorkThread[], f: ParentFacts): 
       given.set(t.id, "answer");
       continue;
     }
-    const said = f.origins[t.id];
+    const known = f.origins[t.id];
+    // One known only for what it was told says nothing of its start.
+    const said = known && (known.by || known.app || known.wrote) ? known : undefined;
     const kept = f.record?.(t.id);
     const by = said?.by ?? kept?.by ?? null;
     if (kept?.yours || said?.wrote || (said?.app && !by) || wroteTo(t) && !said) continue;
     const review = isReview(t);
-    // Nothing on record: a review is of the work beside it, where it's known
-    // which you started.
-    const parent = by ? byId.get(by) : review && (said || f.record) ? worker(t) : null;
+    // Nothing on record: a review is of the work beside it, where an app's
+    // record would say you started it.
+    const parent = by ? byId.get(by) : review && f.record ? worker(t) : null;
     if (!parent || parent === t || parent.archived || parent.status === "terminated") continue;
     // What a review asks is for the work it's of.
     if (asks && !review) continue;
-    if (failed && !toldSince(parent, failedAt)) {
+    if (failed && !toldSince(parent, failedAt) && (f.origins[parent.id]?.told ?? 0) <= failedAt) {
       const busy = (parent.status === "running" || parent.status === "needs_feedback") && parent.status_changed_at <= failedAt;
       const until = failedAt + (busy ? FAILED_BUSY_MS : FAILED_MS);
       if (f.now >= until) continue;

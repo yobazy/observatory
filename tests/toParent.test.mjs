@@ -52,6 +52,10 @@ test("a failure is its parent's until it has had time to pick it up", () => {
   assert.deepEqual(gave([lead(), dead(FAILED_MS)]), {});
   // Told of it since, as the app tells a lead: picked up, for good.
   assert.deepEqual(run([told('[observatory] stopped: Kid on cart', FAILED_MS - 1), dead(FAILED_MS)]), { given: new Map([['kid', 'work']]), next: null });
+  // Remembered, once that's gone from the ten prompts nebula keeps.
+  const since = (told) => ({ origins: { ...from(), lead: { by: null, app: false, wrote: false, told } } });
+  assert.deepEqual(gave([lead(), dead(FAILED_MS)], since(NOW - FAILED_MS + 1)), { kid: 'work' });
+  assert.deepEqual(gave([lead(), dead(FAILED_MS)], since(NOW - FAILED_MS - 1)), {});
   // What it was told before, your message, a question or a check-in doesn't say so.
   assert.deepEqual(gave([told('[observatory] finished: Other', FAILED_MS + 1), dead(FAILED_MS)]), {});
   for (const text of ['and the footer?', QUESTION, 'Automatic check-in from Observatory: a card, please.']) assert.deepEqual(gave([told(text, MIN), dead(FAILED_MS)]), {}, text);
@@ -91,10 +95,10 @@ test('one you started, wrote to or flagged shows as before', () => {
 test('a review nobody is on record for goes to the work beside it', () => {
   const REV = { recent_prompts: [{ text: 'Review PR #12', submitted_at: NOW - 40 * MIN }] };
   const build = t('build', { status_changed_at: NOW - 30 * MIN });
-  const said = { origins: { kid: { by: null, app: false, wrote: false } } };
+  const said = { origins: {}, record: () => null };
   assert.deepEqual(gave([build, kid(REV)], said), { kid: 'review' });
   // From an app, or on a machine that can't say, it could be yours.
-  assert.deepEqual(gave([build, kid(REV)], { origins: { kid: { by: null, app: true, wrote: false } } }), {});
+  assert.deepEqual(gave([build, kid(REV)], { ...said, origins: { kid: { by: null, app: true, wrote: false } } }), {});
   assert.deepEqual(gave([build, kid(REV)], { origins: {} }), {});
   for (const over of [{ worktree_id: 'main' }, { archived: true }, { status: 'terminated' }, { recent_prompts: [{ text: 'Fix it', submitted_at: NOW - 20 * MIN }] }])
     assert.deepEqual(gave([{ ...build, ...over }, kid({ ...REV, ...(over.worktree_id ? over : {}) })], said), {}, JSON.stringify(over));
@@ -135,7 +139,8 @@ test('what machines say of who started what, read and joined', () => {
   assert.deepEqual(readOrigins('nope'), {});
   assert.deepEqual(readOrigins({ a: { by: 3, app: true }, b: null }), { a: { by: null, app: true, wrote: false } });
   const pc = { a: { by: null, app: true, wrote: true } };
-  assert.deepEqual(joined([pc, { a: { by: 'lead', app: false, wrote: false } }]), { a: { by: 'lead', app: true, wrote: true } });
+  assert.deepEqual(joined([pc, { a: { by: 'lead', app: false, wrote: false } }]), { a: { by: 'lead', app: true, wrote: true, told: 0 } });
+  assert.equal(readOrigins({ a: { told: 5 } }).a.told, 5);
   // Each thread is asked about again once it moves.
   const ask = new OriginsToAsk();
   assert.deepEqual(ask.due([kid()]), [{ id: 'kid', prompts: [[NOW - 60 * MIN, 'Build the cart']] }]);

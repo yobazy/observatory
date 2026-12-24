@@ -38,6 +38,9 @@ pub struct Origin {
     pub app: bool,
     /// You wrote to it after what it was started with.
     pub wrote: bool,
+    /// When another agent or the app last told it something (ms, 0 for
+    /// never), as a lead is told of a failure.
+    pub told: i64,
 }
 
 pub type Origins = BTreeMap<String, Origin>;
@@ -93,6 +96,24 @@ fn wrote(sends: &Sends, t: &Asked) -> bool {
     sends.yours(&t.id, &sent).into_iter().skip(first).any(|y| y)
 }
 
+/// When another agent or the app last told a thread something: not a question
+/// or a check-in. As workItems.ts's `toldSince` reads the words.
+fn told(t: &Asked) -> i64 {
+    let tells = |text: &str| {
+        let text = text.trim_start();
+        let text = match text.strip_prefix("<pasted_content") {
+            Some(rest) => rest.split_once('>').map_or("", |r| r.1).trim_start(),
+            None => text,
+        };
+        ["[observatory]", "[nebula", "Your lead answers: "]
+            .iter()
+            .any(|p| text.starts_with(p))
+            || text.starts_with("You have ") && text.contains(" from the agents you work with")
+    };
+    let at = t.prompts.iter().filter(|p| tells(&p.1)).map(|p| p.0);
+    at.max().unwrap_or(0)
+}
+
 /// Where it's all read, and what was found is kept.
 struct Places {
     log: PathBuf,
@@ -146,6 +167,12 @@ impl Places {
         for t in asked.iter().filter(|t| wrote(&sends, t)) {
             found.entry(t.id.clone()).or_default().wrote = true;
         }
+        for t in asked {
+            let at = told(t);
+            if at > 0 {
+                found.entry(t.id.clone()).or_default().told = at;
+            }
+        }
         let all = self.keep(found);
         all.into_iter()
             .filter(|(id, _)| leads.contains_key(id) || asked.iter().any(|t| t.id == *id))
@@ -160,6 +187,7 @@ impl Places {
                 had.by = o.by.clone().or(had.by.take());
                 had.app |= o.app;
                 had.wrote |= o.wrote;
+                had.told = had.told.max(o.told);
             }
             while all.len() > MOST {
                 all.pop_first();
@@ -248,6 +276,7 @@ mod tests {
             by: by.map(String::from),
             app,
             wrote,
+            told: 0,
         };
         assert_eq!(got["kid"], is(Some("mum"), false, false));
         assert_eq!(got["mine"], is(None, true, false));
@@ -267,6 +296,11 @@ mod tests {
         let mut words = later;
         words[0] = "what about the empty cart?";
         assert!(p.of(&[asked("kid", &words)])["kid"].wrote);
+        // What it was told is remembered once gone from the list too.
+        let news = "<pasted_content id=\"85ab\"> [observatory] stopped: Kid on cart";
+        let at = asked("lead", &["Hello", news]).prompts[1].0;
+        assert_eq!(p.of(&[asked("lead", &["Hello", news])])["lead"].told, at);
+        assert_eq!(p.of(&[asked("lead", &later)])["lead"].told, at);
         let kept = std::fs::read_to_string(&p.kept).unwrap();
         assert!(!kept.contains("cart"), "no words are kept");
     }

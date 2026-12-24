@@ -371,7 +371,13 @@ async fn fake_daemon(dir: &Path) {
             status("a3", AgentStatus::NeedsFeedback),
             status("a1", AgentStatus::NeedsFeedback),
             status("a2", AgentStatus::Finished),
-            status("a4", AgentStatus::Terminated),
+            // Now: one long past isn't sent once it's free.
+            ServerEvent::StatusChanged {
+                agent: AgentId("a4".into()),
+                status: AgentStatus::Terminated,
+                changed_at: chrono::Utc::now().timestamp_millis(),
+                unseen: false,
+            },
         ] {
             write_frame(&mut stream, &event).await.unwrap();
         }

@@ -249,6 +249,14 @@ async fn recount(
     let (Some(counter), true) = (counter, threads.loaded()) else {
         return;
     };
+    let gone: Vec<_> = (threads.turns.asked.keys())
+        .filter(|id| threads.agent(id).is_none())
+        .cloned()
+        .collect();
+    for id in gone {
+        threads.turns.asked.remove(&id);
+    }
+    super::brief::with(|s| s.asked.clone_from(&threads.turns.asked));
     let mut phones = targets.apns.iter();
     let icons = phones.any(|to| to.devices.list().iter().any(|d| d.apns.is_some()));
     if !icons && targets.web.as_ref().is_none_or(|w| w.list().is_empty()) {
@@ -275,7 +283,8 @@ fn release(threads: &Threads, targets: &Targets, prefs: &Value, at: NaiveDateTim
     if !threads.loaded() {
         return;
     }
-    for (c, body) in super::brief::with(|s| s.back.yours(threads)) {
+    let now = chrono::Utc::now().timestamp_millis();
+    for (c, body) in super::brief::with(|s| s.back.yours(threads, now)) {
         let note = note_of(&c, body);
         if let Some(n) = super::brief::with(|s| decide(s, &c, note, &p, at, role)) {
             targets.send(n);
@@ -299,6 +308,7 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
             .is_ok()
         {
             let mut threads = Threads::default();
+            threads.turns.asked = super::brief::with(|s| s.asked.clone());
             let mut tick = tokio::time::interval(ctx.tick);
             // When the icon's number is next worked out.
             let mut due = None;
