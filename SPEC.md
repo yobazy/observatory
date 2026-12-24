@@ -2764,6 +2764,79 @@ Acceptance criteria:
 
 Status: in review
 
+### S183: A reply can carry parts you use
+Type: feature · Risk: medium (reads text it didn't write)
+As a user, I want an agent to show a comparison, a checklist, a chart, pictures or a short form in its reply, so that I can weigh and answer without retyping.
+
+Notes:
+- Five fenced blocks (`obs-compare`, `obs-checklist`, `obs-chart`, `obs-shots`, `obs-form`), each plain text in a terminal, described in docs/INTELLIGENT-UI.md. Prose stays the default, and cards read as before.
+- Only drawn for an agent's own replies. Nothing in a block is run or fetched from the web.
+- A column of a comparison picks its decision's option only when both mean the same thing by that letter.
+- A form always sits under Needs you, so its thread is listed as waiting on you.
+
+Acceptance criteria:
+- Given a block that's malformed, unknown or not closed, then its text shows (unit tests).
+- Given a form and a decision on one card, when I press Send answers, then one message has both (unit test and the preview).
+- Given HTML, invisible characters or a very long line in a block, then what's sent is what's on screen, nothing loads, and the app stays quick (unit tests and the preview).
+- Given what I ticked or filled in, when I look at another thread and come back, then it's still there.
+- Given light or dark, a narrow or wide pane, or only the keyboard, then every part can be read and used (screenshots).
+
+Status: in review
+
+### S184: The same parts on the phone
+Type: feature · Risk: medium · Blocked by: S183
+As a user, I want the blocks as native parts on my iPhone, so that answering there is a few taps.
+
+Notes:
+- The same parser (`src/nebula/replyBlocks.ts`), drawn with the phone's own controls.
+- After #581, which changes how the phone's messages are drawn.
+
+Acceptance criteria:
+- Given each block, then the phone shows it natively in light and dark, and a form's or checklist's answers send as they do on the Mac (tests and screenshots).
+- Given a malformed block, then its text shows.
+
+Status: todo
+
+### S185: Parts appear as the reply comes in
+Type: feature · Risk: medium · Blocked by: S183
+As a user, I want a reply's parts to show as they're written, so that I can start reading before the turn ends.
+
+Notes:
+- Nothing already on screen moves, and nothing half-written is drawn as if it were whole.
+
+Acceptance criteria:
+- Given a reply that grows, then each block is drawn once it's closed and stays where it is (unit tests and a recording).
+- Given something I've picked, ticked or typed, when the reply grows, then it's kept.
+
+Status: todo
+
+### S186: Buttons in a reply that act in the app
+Type: feature · Risk: high (untrusted text asks for actions) · Blocked by: S183
+As a user, I want a reply to offer the next step as a button, so that I don't go looking for it.
+
+Notes:
+- A fixed list of app actions. A reply names one; it never supplies a command or an address that's run as it is.
+- Anything that leaves the app or can't be undone asks first, in words made from what the app knows and not from the reply.
+
+Acceptance criteria:
+- Given an action that isn't on the list, or a pull request or file that isn't the thread's own, then there's no button (unit tests, one per refusal).
+- Given Merge, then nothing goes until I confirm a sentence naming the pull request, its branch and where it merges.
+
+Status: todo
+
+### S187: The view leads with what the thread is doing
+Type: feature · Risk: medium · Blocked by: S183
+As a user, I want the thread's diff, preview or pull request offered first when that's what it's on, so that I don't switch views by hand.
+
+Notes:
+- It offers; it never switches, scrolls or resizes something I'm using.
+
+Acceptance criteria:
+- Given a thread that's reading, editing, running a preview or waiting on a pull request, then that view is the one offered (unit tests).
+- Given I'm typing, scrolling or have picked a view myself, then nothing moves.
+
+Status: todo
+
 ## Reviews stay with the agents that asked for them (S188)
 
 Asked 2026-12-24: "I'm seeing a lot of the review threads. It's not even meant for my review. Those are subagents, I think, or other agents sending it back to the main thread, but I'm seeing it in my inbox. It's distracting me."
@@ -2774,14 +2847,15 @@ As a user, I want agents' reviews to go back to the agent that asked, so that my
 
 Notes:
 - `reviewsForAgents()` in `workItems.ts`. A review is an agent's when a thread or a lead started it by the record (`lineage.ts`), or, where no record says, when it shares a branch with an open thread doing the work. pc keeps no record of what its threads start, so there it goes by the branch.
-- It's yours when you started it in the Mac app (from now on the record keeps that), wrote to it, or flagged it.
-- Finished, it stays out of the Inbox, Decisions, banners, the phone's Ready for you and the icon's number, and it no longer makes its builder's row ask for you. This replaces S161's "a review that ended saying something's left asks it of you" for these.
+- It's yours when you started it in the Mac app (from now on the record keeps that, for another machine's threads too while that machine isn't in yet), wrote anything to it, or flagged it.
+- The phone and its pushes are as before: nothing there says which reviews you started, so one of yours could be hidden. The wider rule, next, has each machine say who started what.
+- Finished, it stays out of the Mac app's Inbox, Decisions and banners, and it no longer makes its builder's row ask for you. This replaces S161's "a review that ended saying something's left asks it of you" for these.
 - Waiting on a prompt, or stopped by an error, it shows as before: its agent can't clear that.
 - What clears finished threads away still knows such a review left something open.
 
 Acceptance criteria:
 - Given a finished review by an agent, on its builder's branch or about another branch's pull request, then it asks nothing of you; given one waiting on a prompt or failed, then it does (unit tests).
 - Given one you started or wrote to, one on the main checkout with no record, or one with nobody left at work there, then it shows (unit tests).
-- Given the phone's Decisions and Tasks, then the same (unit tests).
+- Given another machine's threads aren't in yet, then what the record says of them stays (unit test).
 
 Status: in review

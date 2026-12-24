@@ -8,7 +8,7 @@ import type { Agent } from "./types";
 import { asksYou, type Card } from "./replycard.ts";
 import { pendingCard, type Pending } from "./openDecisions.ts";
 import { promptContext } from "./replyPassage.ts";
-import { reviewsAway, rowOf, threadKey, type HostThread, type ThreadMachine } from "./projectThreads.ts";
+import { rowOf, threadKey, type HostThread, type ThreadMachine } from "./projectThreads.ts";
 
 /** A thread waiting on you: its latest reply's decisions, or a choice its
  *  terminal is showing (`prompt`), which can come up before any card. */
@@ -106,12 +106,11 @@ export interface Decision extends HostThread {
 }
 
 /** The threads on each machine to read for decisions: those that can take
- *  an answer, not `hide` (leads' threads, by threadKey: their chats) nor a
- *  review that finished for another agent (S188). */
+ *  an answer, not `hide` (leads' threads, by threadKey: their chats). */
 export function toRead(machines: ThreadMachine[], now: number, hide: ReadonlySet<string> = new Set()): HostThread[] {
   return machines.flatMap((m) =>
     Object.values(m.world.agents)
-      .filter((a) => canAnswer(a, false, now) && !hide.has(threadKey(m.hostId, a.id)) && !reviewsAway(m.world, a))
+      .filter((a) => canAnswer(a, false, now) && !hide.has(threadKey(m.hostId, a.id)))
       .map((a) => rowOf(m, a)),
   );
 }
