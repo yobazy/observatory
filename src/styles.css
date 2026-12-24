@@ -3617,23 +3617,27 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   width: 84px;
 }
 .act-col-actions {
-  width: 160px;
+  width: 225px;
 }
 .act-table td:last-child {
   text-align: right;
 }
 .act-what {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  justify-content: start;
   align-items: baseline;
-  gap: 8px;
+  gap: 3px 6px;
   min-width: 0;
 }
 .act-name {
-  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text);
   font-weight: 550;
 }
 .act-cmd {
+  grid-column: 1 / -1;
   min-width: 0;
   overflow: hidden;
   color: var(--faint);
@@ -3668,11 +3672,13 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   font-weight: 550;
 }
 .act-actions .btn {
+  padding-inline: 6px;
   opacity: 0;
 }
 .act-actions .btn + .btn {
   margin-left: 6px;
 }
+.act-actions.is-paused .btn:first-child,
 .act-table tr:hover .act-actions .btn,
 .act-table tr:focus-within .act-actions .btn {
   opacity: 1;
