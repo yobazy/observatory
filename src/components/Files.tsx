@@ -9,7 +9,7 @@ import { flash, getState, useAppState } from "../nebula/store";
 import { sendInput } from "../nebula/client";
 import { clearLimitMenu } from "../nebula/limitMenu";
 import { shellQuote } from "../nebula/dropfiles";
-import { addToDraft, fileTarget, withPath } from "../nebula/drafts";
+import { attachToDraft, fileTarget, withPath } from "../nebula/drafts";
 import { setPaneMode } from "../nebula/pane";
 import { showing } from "../nebula/splitsStore";
 import { editQueued } from "../nebula/queue";
@@ -87,7 +87,7 @@ export async function sendFile(agent: Agent, path: string) {
     return;
   }
   if (to === "draft") {
-    addToDraft(agent.id, text);
+    attachToDraft(agent.id, [path]);
     if (!showing("read")) setPaneMode("read");
     flash(waiting ? `Added ${name} to your reply, for once you've answered ${agent.name}` : `Added ${name} to your reply`);
   } else {
