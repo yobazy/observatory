@@ -2671,14 +2671,17 @@ Clickable mockup, made-up data: https://claude.ai/artifact/Y5H6rHVaRuhcZL5qeaCB6
 
 **How it fits together.** The assistant (S97) runs `observatory app …` in its shell. The serve on its home machine checks the request, does it or puts it to you, and prints what really happened, so the assistant never reports what it only hoped for. Commands rather than a lead's action lines (S28), because every open app reads a lead's reply and had to be kept from acting on it twice (#475, #482), while a command runs in one place and answers.
 
-**What needs your tap** (proposed; not settled until the user approves it):
+**Decided 2026-12-24:** replies wait 5 s with Undo, and it changes harmless settings itself, with Undo. The table below is otherwise still proposed: the build waits for the user's word on it.
+
+**What needs your tap:**
 
 | It just does | It asks first, one tap | It can't, and takes you there |
 | --- | --- | --- |
 | Open a thread, project, page or settings row | Merge a PR | Change a permission level or Run free |
-| Say what's waiting, or what a thread asks | Answer a permission prompt (yes once, or no) | Change any other setting |
+| Say what's waiting, or what a thread asks | Answer a permission prompt (yes once, or no) | Change any setting not on S176's list |
 | Reply to a thread, or answer its question with the letters you gave (5 s Undo) | Archive two or more threads, as one list | Delete a branch, worktree or project |
 | Start a task | Stop a thread that's working | Pair or remove a device |
+| Change a harmless setting (Undo; the list is in S176) | | |
 | Mark a thread done, archive one thread (Undo) | Post where other people read it: a PR comment, or marking a PR ready | |
 
 **Three rules the serve keeps, whatever the assistant is told:**
@@ -2686,12 +2689,12 @@ Clickable mockup, made-up data: https://claude.ai/artifact/Y5H6rHVaRuhcZL5qeaCB6
 2. **The tap is yours.** A card is answered only through an app's own connection, never by a command. Its words come from Observatory's facts (the PR's title, checks and commit; the prompt's exact command), not from the assistant, which may have read a thread's text that tries to steer it.
 3. **Checked again at the tap.** A PR with a new commit, a prompt that changed or a thread that moved on isn't acted on; the card says what changed.
 
-**Not to collide with.** The Improve Lead And Assistant thread owns the scoring round, "ask the X lead" and #566 (a message held while pc is away). S175 starts after #566 lands. A lead's START, NUDGE, MERGE and levels (S28, S31) and who decides deletes (S156) stay as they are. The assistant still starts longer work as tasks and doesn't edit code itself.
+**Not to collide with.** The Improve Lead And Assistant thread owns the scoring round, "ask the X lead" and #566 (a message held while pc is away). #566 merged 2026-12-24, so S175 can start once the table is approved. A lead's START, NUDGE, MERGE and levels (S28, S31) and who decides deletes (S156) stay as they are. The assistant still starts longer work as tasks and doesn't edit code itself.
 
 Waves: S175, then S176, then S177, a PR each. `types.ts` is untouched: nebula's protocol doesn't change.
 
 ### S175: Say where, and the app goes there
-Type: feature · Risk: medium (moves the screen by itself) · Blocked by: #566
+Type: feature · Risk: medium (moves the screen by itself) · Blocked by: none (#566 merged 2026-12-24)
 As a user, I want to tell the assistant where I want to be, or ask what's waiting, so that I don't hunt for the thread, page or setting.
 
 Notes:
@@ -2715,7 +2718,8 @@ Type: feature · Risk: high (types into threads and archives them) · Blocked by
 As a user, I want to dictate a reply, an answer, a task or an archive and have the assistant do it, so that I can run my threads from one box, or with the phone put away.
 
 Notes:
-- **Commands:** `app tell <thread> "<text>"`, `app answer <thread> "2 A"`, `app start <project> "<task>"`, `app done <thread>`, `app archive <thread>`.
+- **Commands:** `app tell <thread> "<text>"`, `app answer <thread> "2 A"`, `app start <project> "<task>"`, `app done <thread>`, `app archive <thread>`, `app set <row> <value>`.
+- **Harmless settings** are a list in code, by row id, and a row not on it is refused and opened instead, so a new setting starts out refused. On it: how the app looks and reads (`app-mode`, `app-theme`, `color-theme`, `sidebar-cat`, `status-bar`, `one-column-sidebar`, `terminal-size`, `terminal-line-spacing`, `terminal-font`, `reader-text-size`, `reader-width`, `chat-bubbles`, `read-detail`, `made-under-rows`, `preview-placement`, `preview-hover`), and what you hear (`sounds`, `sand-sound`, `quiet-hours`, `quiet-days`). Not on it: anything that decides what an agent may do, what gets removed, sent, spent or answered, or what reaches another machine. It changes on the device you wrote from, through that Settings row's own save, and Undo puts the old value back. A row that device doesn't have is said so.
 - **Who does it:** the serve, through the app's own rules in the Node process it already runs for leads (S165, `src/headless/`): `enqueue`, `askingNow` and `checkAnswer`, `markDone`, `ArchiveAgent`. So it works with every app closed. That process must run for this even with leads' "acts for it" switch off, without acting for a lead. A thread on the Mac goes through the Mac app while it's connected; otherwise the assistant says the Mac can't be reached, and nothing waits unsaid.
 - **Undo:** a reply or answer is held 5 s before it's typed, as Home holds a task (S172), with "Telling Login fix: 2 A · Undo" on the device you wrote from. The serve does the holding, so locking the phone doesn't stop it. Archive and done happen at once, and Undo takes them back.
 - **An answer is checked twice,** when asked and when typed: the thread must still ask that question and have that letter, else nothing goes and the assistant says so.
@@ -2729,6 +2733,7 @@ Acceptance criteria:
 - Given the serve restarts during the 5 s, then it's sent once or said to have failed, never twice (unit test).
 - Given "archive the docs thread", then it's archived with Undo; given it's working, then S177's card asks instead (unit test).
 - Given a Mac thread and the Mac asleep, then nothing happens later by itself, and the reply says so (unit test).
+- Given "make the text bigger", then the size changes on the device it was written on and Undo restores the old one; given "turn on run free", or any row not on the list, then nothing changes and Settings opens on it (unit test over every row in `settingsRows.ts`).
 - Given a sixth action in one turn, then it isn't run but put on a card (unit test).
 - Given any action, done, refused or undone, then the log has one line for it (unit test).
 
