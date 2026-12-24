@@ -9,7 +9,7 @@
 // `Options`, DecisionChips.tsx): each whole but clamped to two lines,
 // without the reply's "(recommended …)", its pick starred, the whole on a
 // hold; and the same main button (CardSend.tsx): "Send ★ 1 B · 2 A" held a
-// moment with Undo, or "Fill ★ 2 of 3". Round 3: sizes from theme.ts's T
+// moment with Undo, or "Use its 2 ★ picks". Round 3: sizes from theme.ts's T
 // and LH, as the Decisions cards'; an answer held when the app was closed
 // says it wasn't sent. Calm-down round 2: a long ask shows two lines with
 // "more"; "Keep open: waiting on 1 to 3" is left out under a Needs you box
@@ -58,8 +58,8 @@ export interface CardProps {
   /** Its buttons still answer it: the latest reply, nothing said since. */
   live: boolean;
   onPick?(ask: number, letter: string): void;
-  /** The main button before you've picked ("Send ★ 1 B · 2 A", "Fill ★ 2 of
-   *  3") and its answer held with Undo (the reader). */
+  /** The main button before you've picked ("Send ★ 1 B · 2 A", "Use its 2 ★
+   *  picks") and its answer held with Undo (the reader). */
   hold?: { later: Later | null; unsent?: boolean; onMain(m: Main): void; onNow(): void; onUndo(): void };
   onQuick?(text: string): void;
   /** Just the decisions, as Home's row shows them. */

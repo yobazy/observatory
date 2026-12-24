@@ -17,7 +17,7 @@ import type { Deliver, OutItem } from "@/nebula/outbox";
 import type { ThreadCards } from "@/nebula/useCards";
 import type { ThreadFiles } from "@/nebula/previewFiles";
 import type { LiveLine } from "@/nebula/liveLine";
-import { statusWord } from "@/nebula/home";
+import { onItsWay, restWord } from "@/nebula/threadWords";
 import { terminalHref } from "@/nebula/routes";
 import { entryDividers } from "@/nebula/chatDividers";
 import { useArrival, waitingDots } from "@/nebula/useArrival";
@@ -75,6 +75,9 @@ export const ThreadChat = memo(function ThreadChat({
   const rows = useMemo((): Row[] => [...out.map((o): Row => ({ out: o })).reverse(), ...[...(list ?? [])].reverse()], [list, sending]);
   const times = useMemo(() => entryDividers(list ?? []), [list]);
   const { arrival, going, fresh } = useArrival(agent, list, transcript?.turnEndedAt, out);
+
+  // Your message is on its way: the last turn's "Done" isn't about it.
+  const rest = restWord(agent.status, onItsWay(agent.status, arrival.phase, out));
 
   // While it works: the step its log is on, else its spinner's words, and
   // the last line its terminal printed, under the pill.
@@ -171,9 +174,10 @@ export const ThreadChat = memo(function ThreadChat({
   const onSize = useCallback((size: Size) => (dotsSize.current = size), []);
   const since = arrival.since ?? agent.status_changed_at;
   const word = pillWord(arrival, doing);
+  const said = !!transcript?.limit;
   const foot = useMemo<FootSays>(
-    () => ({ hostId, agentId: agent.id, status: agent.status, going, dots, word, since, hue, printed, late: opened.current, onSize }),
-    [hostId, agent.id, agent.status, going, dots, word, since, hue, printed, onSize],
+    () => ({ hostId, agentId: agent.id, rest, said, going, dots, word, since, hue, printed, late: opened.current, onSize }),
+    [hostId, agent.id, rest, said, going, dots, word, since, hue, printed, onSize],
   );
 
   return (
@@ -202,7 +206,10 @@ function OutRow({ item, tint }: { item: OutItem; tint: string }) {
 interface FootSays {
   hostId: string;
   agentId: string;
-  status: Agent["status"];
+  /** The status, or null while your message is on its way. */
+  rest: string | null;
+  /** The reply above says it stopped at a limit. */
+  said: boolean;
   going: boolean;
   dots: boolean;
   word: string;
@@ -221,14 +228,15 @@ function Foot() {
   return (
     <View>
       <GlideRow id="foot">
-        <AutoContinueCard hostId={hostId} agentId={agentId} />
+        <AutoContinueCard hostId={hostId} agentId={agentId} said={f.said} />
         {/* The dots and what it's doing are one line, not two. The status
             takes that line's place, so the pill fades out over it. */}
         <View style={styles.working}>
           {going || dots ? null : (
             <View style={styles.rest}>
-              <Fade on={f.late} delay={ARRIVE.fade}>
-                <Text style={styles.state}>{statusWord(f.status)}</Text>
+              {/* Its line stays while there's nothing to say, so the conversation doesn't move. */}
+              <Fade key={f.rest ?? ""} on={f.late} delay={ARRIVE.fade}>
+                <Text style={styles.state}>{f.rest ?? " "}</Text>
               </Fade>
             </View>
           )}

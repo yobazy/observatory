@@ -5,7 +5,7 @@
 // as the reader has it, with Decline and a note. A yes/no card is its two
 // buttons. S84: what goes shows as Sending… at the tap, and the card goes
 // once it's in. Round 2: the button says what it sends ("Send ★ 1 A · 2 C",
-// held a moment with Undo; "Send 1 A · 2 B"; "Fill ★ 2 of 3"); a tap that
+// held a moment with Undo; "Send 1 A · 2 B"; "Use its 2 ★ picks"); a tap that
 // answers a one-decision card holds it the same way (tap it again to take
 // it back); the note is the card's own, never the thread's reply box.
 // Round 3: Undo of a chip's answer puts back what was picked before the
@@ -127,7 +127,7 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
 
   return (
     <View style={styles.body}>
-      {card.headline ? <Inline text={card.headline} style={open ? styles.headlineOpen : styles.headline} lines={open ? undefined : 1} /> : null}
+      {card.headline ? <Inline text={card.headline} style={open ? styles.headlineOpen : styles.headline} lines={open ? undefined : 2} /> : null}
       {open ? (
         <>
           <ReplyCard compact card={card} picks={shown} answered={false} live={!out} onPick={onPick} />

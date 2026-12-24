@@ -60,7 +60,7 @@ export function AnswerBar({
   useAttachments();
   const canSend = !agent.archived && (!!line || !!note.trim() || unsentOf(key).length > 0);
   // On the keyboard the home indicator's room isn't there.
-  const keyboard = useKeyboardUp();
+  const keyboard = useKeyboardUp(true);
 
   // S84: taken at the tap. The picks and the note leave the bar in the same
   // moment and the message shows in the thread at once; whatever is typed

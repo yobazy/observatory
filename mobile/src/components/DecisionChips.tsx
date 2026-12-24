@@ -11,13 +11,14 @@
 // 3: at large Dynamic Type a question has four lines, not two, and when the
 // lead and its why don't fit, the sentence that asks is what shows
 // (`askFit`). Calm-down round 1: each question is one compact line pair,
-// regular weight, its number in a small disc, so the chips under it lead.
+// its number in a small disc. Since then: the question is body size with up
+// to four lines, and options longer than a word or two take a row each.
 import { memo, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { DECLINE, type Ask, type Card } from "@shared/nebula/replycard";
 import { optionText as wholeOption } from "@shared/nebula/askOptions";
 import { alpha } from "@/lib/colors";
-import { askFit, CHIP_BREAK, chipTexts, lineChars, optionText, type ChipText } from "@/nebula/decisionView";
+import { asRows, askFit, CHIP_BREAK, chipTexts, lineChars, optionText, type ChipText } from "@/nebula/decisionView";
 import type { Picks } from "@/nebula/replyCards";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
@@ -47,9 +48,9 @@ export const DecisionChips = memo(function DecisionChips({
   const asks = card.asks.filter((a) => !a.superseded);
   const { width, fontScale } = useWindowDimensions();
   // Large text: more lines, so the question isn't cut after its lead.
-  const lines = fontScale >= 1.35 ? 4 : 2;
+  const lines = fontScale >= 1.35 ? 6 : 4;
   // The card's margins and padding, and the number's column.
-  const chars = lineChars(width - 52 - (asks.length > 1 ? 26 : 0), fontScale, lines, T.label);
+  const chars = lineChars(width - 52 - (asks.length > 1 ? 26 : 0), fontScale, lines, T.body);
   return (
     <View style={styles.asks}>
       {asks.map((a) => (
@@ -97,7 +98,7 @@ export function Options({
 }) {
   const [peek, setPeek] = useState<string | null>(null);
   // Large text: a third line before an option is cut.
-  const chipLines = useWindowDimensions().fontScale >= 1.35 ? 3 : 2;
+  const chipLines = useWindowDimensions().fontScale >= 1.35 ? 4 : 3;
   const texts = useMemo<ChipText[]>(
     () =>
       short
@@ -108,6 +109,7 @@ export function Options({
           }),
     [ask.options, short],
   );
+  const rows = !!short && asRows(texts);
   if (!ask.options.length) return null;
   const tap = (letter: string) => {
     if (!canTap) return;
@@ -124,7 +126,7 @@ export function Options({
   const whole = ask.options.find((o) => o.letter === (peek ?? pickedCut));
   return (
     <View style={styles.optsBox}>
-      <View style={styles.chips}>
+      <View style={[styles.chips, rows && styles.rows]}>
         {ask.options.map((o, i) => {
           const on = pick === o.letter;
           const isStar = star === o.letter && !answered;
@@ -137,7 +139,7 @@ export function Options({
               delayLongPress={350}
               disabled={!canTap && !texts[i].cut}
               pop={on && !answered}
-              style={[styles.chip, !text && styles.chipLetter, isStar && !on && styles.chipStar, on && (answered ? styles.chipSent : styles.chipOn), !on && answered && styles.chipDim]}
+              style={[styles.chip, rows && styles.chipRow, !text && styles.chipLetter, isStar && !on && styles.chipStar, on && (answered ? styles.chipSent : styles.chipOn), !on && answered && styles.chipDim]}
               accessibilityRole="button"
               accessibilityState={{ selected: on, disabled: !canTap }}
               accessibilityLabel={`${ask.n} ${o.letter}: ${plain(wholeOption(o))}${isStar ? ", its pick" : ""}${on && answered ? ", sent" : ""}`}
@@ -148,7 +150,7 @@ export function Options({
                 {o.letter}
               </Text>
               {text ? (
-                <Text style={[styles.chipText, on && !answered && styles.onInk]} numberOfLines={chipLines}>
+                <Text style={[styles.chipText, rows && styles.rowText, on && !answered && styles.onInk]} numberOfLines={chipLines}>
                   {text}
                 </Text>
               ) : null}
@@ -192,13 +194,13 @@ export function Options({
 }
 
 const styles = StyleSheet.create({
-  asks: { gap: 14 },
-  ask: { gap: 8 },
+  asks: { gap: 20 },
+  ask: { gap: 10 },
   qRow: { flexDirection: "row", gap: 8 },
   numDisc: { width: 18, height: 18, borderRadius: 9, backgroundColor: C.raised, alignItems: "center", justifyContent: "center", marginTop: 2 },
   num: { color: C.muted, fontSize: T.tiny, lineHeight: 14, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  // The question: what you read first, compact, so its chips lead.
-  q: { flex: 1, color: C.text, fontSize: T.label, lineHeight: LH.label, fontWeight: "500" },
+  // The question: what you read first, whole where it can be.
+  q: { flex: 1, color: C.text, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
   optsBox: { gap: 7 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {
@@ -214,6 +216,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: C.raised,
   },
+  // Options long enough to read: a row each, the card's width.
+  rows: { flexDirection: "column", flexWrap: "nowrap", gap: 8 },
+  chipRow: { alignSelf: "stretch", minHeight: TAP + 4, gap: 10, paddingVertical: 10 },
+  rowText: { flex: 1, fontSize: T.label, lineHeight: LH.label },
   /** A letter alone is still a finger wide. */
   chipLetter: { minWidth: TAP, justifyContent: "center" },
   chipStar: { borderColor: C.accent },

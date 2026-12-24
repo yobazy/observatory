@@ -8,6 +8,7 @@ import { merge, type Transcript } from "@shared/nebula/transcript";
 import { conn, errText } from "./client";
 import { noteNewLog } from "./outbox";
 import { useApp } from "./store";
+import { same } from "@/lib/same";
 
 const EVERY_MS = 2_500;
 /** How long its first read may take before it's said to be slow. */
@@ -58,8 +59,8 @@ export function useTranscriptRead(hostId: string, agent: Agent | undefined): { t
           const entries = from === null || !prev ? t.entries : merge(prev.entries, t.entries, t.dropped);
           last.current = entries.length ? entries[entries.length - 1].n : null;
           // Nothing new: the same object, so an idle thread draws nothing.
-          if (prev && prev.entries === entries && prev.dropped === t.dropped && prev.turnEndedAt === t.turnEndedAt) return prev;
-          return { entries, dropped: t.dropped, turnEndedAt: t.turnEndedAt };
+          const now = { ...t, entries };
+          return prev && prev.entries === entries && same(prev, now) ? prev : now;
         });
       } catch (e) {
         if (live && ++failed.current > 1) setError(errText(e));

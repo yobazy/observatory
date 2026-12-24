@@ -1,3 +1,4 @@
+import { withoutAdded, withoutAddedLine } from "../nebula/addedLines";
 import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
 import { flash, getState, setState, type State } from "../nebula/store";
@@ -299,7 +300,7 @@ function OutsideCard({ row, onBack }: { row: Shown; onBack: () => void }) {
       {hit.firstPrompt && (
         <>
           <div className="convo-card-label">First prompt</div>
-          <p className="convo-card-prompt">{hit.firstPrompt}</p>
+          <p className="convo-card-prompt">{withoutAddedLine(withoutAdded(hit.firstPrompt))}</p>
         </>
       )}
       <p className="convo-card-note">

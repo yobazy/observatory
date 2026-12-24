@@ -42,7 +42,7 @@ export function LeadBox({
   ref?: Ref<ReplyInput>;
 }) {
   const [text, setText] = useDraft(draftKey(hostId, agent.id));
-  const keyboard = useKeyboardUp();
+  const keyboard = useKeyboardUp(true);
   // Photos and videos going up are a message too.
   useAttachments();
   const canSend = !agent.archived && (!!text.trim() || unsentOf(draftKey(hostId, agent.id)).length > 0);

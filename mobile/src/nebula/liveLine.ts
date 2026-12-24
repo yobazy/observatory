@@ -5,7 +5,7 @@
 // hints and the rules left out. So a glance at the thread shows what the
 // agent is doing without opening the terminal. Read off the lines screen.ts
 // plays its output into; pure, so its tests run under Node.
-import { lastRows } from "@shared/nebula/question";
+import { findQuestion, lastRows } from "@shared/nebula/question";
 
 export interface LiveLine {
   /** The spinner's words. */
@@ -61,6 +61,27 @@ function todoRows(rows: string[]): Set<number> {
   return out;
 }
 
+/** A menu's row, marked as the current one or not: "❯ 1. Yes", "4. No". */
+const CHOICE = /^([❯›▶>]\s*)?\d{1,2}[.)]\s/;
+/** Claude Code's usage-limit menu, which may lose its mark as it closes. */
+const LIMIT_MENU = /^\d{1,2}[.)]\s+(?:stop and wait for|upgrade your plan)\b/i;
+/** How far apart a menu's rows may be: a choice's label and note wrap. */
+const MENU_GAP = 4;
+
+/** Whether row `i` is one of a menu's choices, not a list it printed: a menu
+ *  has a mark on one of its rows. Its choices are buttons (AskPanel). */
+function inMenu(rows: string[], i: number): boolean {
+  if (!CHOICE.test(rows[i])) return false;
+  if (LIMIT_MENU.test(rows[i])) return true;
+  for (const step of [-1, 1])
+    for (let j = i, gap = 0; j >= 0 && j < rows.length && gap <= MENU_GAP; j += step) {
+      const m = CHOICE.exec(rows[j]);
+      if (m?.[1]) return true;
+      gap = m ? 0 : gap + 1;
+    }
+  return false;
+}
+
 const tidy = (s: string) =>
   s
     .replace(/^[⎿⏺●•◦└├│]+\s*/, "")
@@ -84,7 +105,8 @@ function spinnerOf(r: string): { busy: string | null; took: string | null } | nu
  *  them what it printed. What it printed is the last row above the
  *  spinner, or above the input box's furniture when there's no spinner,
  *  a todo list's rows passed over either way. A command still silent has
- *  printed nothing, and what came before it is old. */
+ *  printed nothing, and what came before it is old; the same for a menu,
+ *  whose rows are choices to tap and not something it said. */
 export function readLive(lines: string[]): LiveLine {
   const rows = lastRows(
     lines.filter((l) => !NAMED_RULE.test(l)),
@@ -98,11 +120,14 @@ export function readLive(lines: string[]): LiveLine {
     if (spun) at = i;
   }
   // No spinner: what's under the input box is its hints and status line.
-  if (!spun) for (let i = rows.length - 1; i >= 0 && at === rows.length; i--) if (INPUT.test(rows[i])) at = i;
+  if (!spun) for (let i = rows.length - 1; i >= 0 && at === rows.length; i--) if (INPUT.test(rows[i]) && !CHOICE.test(rows[i])) at = i;
   let line: string | null = null;
+  // A question is up: the rows above its footer are its own.
+  if (!spun && findQuestion(lines)) return { busy: null, took: null, line: null };
   for (let i = at - 1; i >= 0 && !line; i--) {
     const r = rows[i];
-    if (SILENT.test(tidy(r))) break;
+    // A menu, up or just answered: what came before it is old too.
+    if (SILENT.test(tidy(r)) || inMenu(rows, i)) break;
     if (todo.has(i) || spinnerOf(r) || MODE.test(r) || CHROME.some((re) => re.test(r))) continue;
     const said = tidy(r);
     if (said) line = said.length > LONG ? `${said.slice(0, LONG - 1)}…` : said;

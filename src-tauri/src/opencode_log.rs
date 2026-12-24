@@ -89,6 +89,22 @@ pub(crate) fn output(db: &Path, session: &str, part: &str) -> rusqlite::Result<O
     }))
 }
 
+/// The provider that gave the conversation's latest reply ("ollama").
+pub(crate) fn provider(db: &Path, session: &str) -> rusqlite::Result<Option<String>> {
+    let c = open(db)?;
+    let mut messages = c.prepare(
+        "SELECT data FROM message WHERE session_id = ?1 ORDER BY time_created DESC, id DESC",
+    )?;
+    let mut rows = messages.query([session])?;
+    while let Some(row) = rows.next()? {
+        let message: Value = serde_json::from_str(&row.get::<_, String>(0)?).unwrap_or_default();
+        if message["role"] == "assistant" {
+            return Ok(message["providerID"].as_str().map(str::to_string));
+        }
+    }
+    Ok(None)
+}
+
 fn lines(c: &Connection, session: &str) -> rusqlite::Result<Vec<String>> {
     let mut parts = c.prepare("SELECT id, data FROM part WHERE message_id = ?1 ORDER BY id")?;
     let mut messages = c.prepare(

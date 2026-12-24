@@ -140,8 +140,8 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "triage-on", label: "Triage queue", hint: "A cheap model reads the end of each open thread that changed and says in one line what it needs from you.", keywords: ["⌘J"] },
     { id: "triage-command", label: "Triage command", hint: "The command that reads the threads. Empty uses Haiku with no tools.", parent: "triage-on" },
     { id: "tagger", label: "Thread tagging", hint: "Tags untagged threads from their project's tags, every 10 minutes.", keywords: ["tags"] },
-    { id: "suggest-on", label: "Next-prompt suggestions", hint: "A few things you might send next, under a reply. Each one is a model call." },
-    { id: "suggest-command", label: "Suggestions command", hint: "The command the suggestions come from. Empty uses Haiku.", parent: "suggest-on" },
+    { id: "suggest-on", label: "Next-prompt suggestions", hint: "A few things you might send next, under a reply. The thread's own agent suggests them, on a small model." },
+    { id: "suggest-command", label: "Suggestions command", hint: "One command for every thread. Empty asks each thread's own agent: Haiku, Codex Luna or OpenCode's small model.", parent: "suggest-on" },
   ]),
   ...rows("Dispatch & automations", "Finished work", [
     { id: "review-on", label: "Check before done", hint: "When a thread's turn ends with changes, the app runs the project's checks and a read-only reviewer.", keywords: ["review"] },

@@ -15,6 +15,7 @@ import type { Agent } from "@shared/nebula/types";
 import { stopTurn } from "@/nebula/screen";
 import { errText } from "@/nebula/client";
 import { sendFromBox } from "@/nebula/outbox";
+import { replyHint } from "@/nebula/threadWords";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { C, T, TAP } from "@/theme";
@@ -37,6 +38,7 @@ export const Composer = memo(function Composer({
   after,
   onWriting,
   asking,
+  sending = false,
 }: {
   hostId: string;
   agent: Agent;
@@ -46,6 +48,8 @@ export const Composer = memo(function Composer({
   onWriting?(on: boolean): void;
   /** What waits for the box to be put down, in words. */
   asking?: string | null;
+  /** Your last message is on its way: the next one follows it. */
+  sending?: boolean;
 }) {
   const [text, setText] = useDraft(draftKey(hostId, agent.id));
   const running = agent.status === "running";
@@ -54,7 +58,7 @@ export const Composer = memo(function Composer({
   const going = unsentOf(draftKey(hostId, agent.id)).length > 0;
   const canSend = (!!text.trim() || going) && !agent.archived;
   // On the keyboard the home indicator's room isn't there.
-  const keyboard = useKeyboardUp();
+  const keyboard = useKeyboardUp(true);
   const box = useRef<ReplyInput>(null);
   const stopping = running && !text.trim() && !going;
   const [focused, setFocused] = useState(false);
@@ -108,7 +112,7 @@ export const Composer = memo(function Composer({
         off={agent.archived}
         text={text}
         setText={setText}
-        placeholder={running ? "Queue a follow-up…" : "Reply…"}
+        placeholder={replyHint(agent.archived, running || sending)}
         label={`Reply to ${agent.name}`}
         onFocused={setFocused}
         onMic={setMic}

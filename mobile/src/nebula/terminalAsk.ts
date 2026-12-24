@@ -25,6 +25,23 @@ export function screenEvery(agent: { status: AgentStatus; alive: boolean } | und
   return agent?.status === "running" && agent.alive ? working : null;
 }
 
+/** The second look at a question that came up while a thread works. */
+export const CONFIRM_MS = 400;
+
+/** How soon to read a working thread's screen again, asked after each read:
+ *  CONFIRM_MS when a question has just come up, so its buttons take the
+ *  reply box's place without another whole wait, null for as usual. */
+export function confirmSoon(): (lines: string[] | null) => number | null {
+  let last: string | null = null;
+  return (lines) => {
+    const ask = lines && readAsk(lines);
+    const now = ask?.kind === "question" ? JSON.stringify(ask) : null;
+    const isNew = now !== null && now !== last;
+    last = now;
+    return isNew ? CONFIRM_MS : null;
+  };
+}
+
 /** A screen as useScreen keeps it: whose it is (the machine, the thread,
  *  whether it's read now) and which visit read it. A visit starts each time
  *  reading starts: back in front, or another thread. */

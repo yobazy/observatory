@@ -3,15 +3,16 @@
 // works, since a prompt nebula doesn't hear about (some CLIs' approvals)
 // leaves it "working". While it works only a question with choices counts,
 // and only once two reads in a row agree, so a screen mid-redraw doesn't
-// flash one up. The thread's live line (liveLine.ts) is read from the same
-// screen, so a thread asks for it every 2 s while it works; a lead's chat,
-// which only wants the prompt, every 3 s. A read that says what the last one
-// did draws nothing.
+// flash one up (the second soon after the first). The thread's live line
+// (liveLine.ts) is read from the same screen, so a thread asks for it every
+// 2 s while it works; a lead's chat, which only wants the prompt, every 3 s.
+// A read that says what the last one did draws nothing.
 // Never while another screen is over it (useScreen.ts).
+import { useState } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { useScreen } from "./useScreen";
 import { readLive, type LiveLine } from "./liveLine";
-import { readAsk, screenEvery, type TerminalAsk } from "./terminalAsk";
+import { confirmSoon, readAsk, screenEvery, type TerminalAsk } from "./terminalAsk";
 import { same } from "@/lib/same";
 
 /** What a read of the screen says. */
@@ -40,7 +41,8 @@ export function useTerminalAsk(hostId: string, agent: Agent | undefined, working
   const waiting = agent?.status === "needs_feedback";
   const working = agent?.status === "running" && !!agent.alive;
   const every = screenEvery(agent, workingMs);
-  const { screen, fresh } = useScreen(hostId, agent, every !== null, every ?? undefined, seeing(line));
+  const [soon] = useState(confirmSoon);
+  const { screen, fresh } = useScreen(hostId, agent, every !== null, every ?? undefined, seeing(line), working ? soon : undefined);
   const ask = screen && (waiting || (working && screen.steady)) ? screen.ask : null;
   return { live: screen?.live ?? null, ask, fresh };
 }
