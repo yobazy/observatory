@@ -358,6 +358,10 @@ search, ⌘K and the phone.
 - **Close thread**: when a reply ends with "Safe to close", one click archives the thread and takes
   you back to the one before, with **Undo**. "Keep open" or "Don't close" shows its reason in the
   top band instead.
+  Codex threads give no such verdict by themselves, so a new one's first prompt asks for it, in a
+  line the reader leaves out. It's added wherever Observatory starts the thread: on the Mac, the
+  phone, a schedule, or for another thread. One you start with `nebula spawn` or in a terminal isn't
+  asked.
 - **Your reply shows at once** as a bubble at the end of the thread, with **Sending…**, or
   **Waking…** while a sleeping thread starts up to take it.
 - **Queue or steer**: mid-turn, `↵` queues your reply until the agent's turn ends. `⌥↵` steers
