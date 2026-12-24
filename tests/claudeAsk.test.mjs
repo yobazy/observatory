@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import xterm from '@xterm/xterm';
 import { claudeAsk, stepLine } from '../src/nebula/claudeAsk.ts';
+import { screenStart } from '../src/nebula/tallPrompt.ts';
 import { replayScreen } from '../src/nebula/replay.ts';
 import { askedYou } from '../src/nebula/approvals.ts';
 import { findQuestion, looksLikePicker } from '../src/nebula/question.ts';
@@ -135,4 +136,15 @@ test("a number in a note is no choice, nor is a short terminal's count of rows a
   ]);
   assert.deepEqual(labels(q), ['Web', 'App', 'Type something else']);
   assert.equal(q.choices[0].note, '2. in its note.');
+});
+
+test("a short terminal's top is read back, and what it hides counted, from the one row that says both", () => {
+  const rows = ['● Two things.', '', ...screen('short-top-off')];
+  while (!rows.at(-1)) rows.pop();
+  assert.ok(rows.at(-2).startsWith(' ↑ 1 more line · +2 more options'));
+  const q = findQuestion(rows.slice(screenStart(rows, 12)));
+  assert.equal(q.prompt, 'How should the web shop handle failed payment or order retries?');
+  assert.deepEqual(names(q), ['Retries', 'Checks', 'Submit']);
+  assert.deepEqual(q.detail, ['2 more in the terminal']);
+  assert.deepEqual(q.choices.map((c) => [c.label, !!c.typed]), [['Automatic retry', false], ['Manual retry', false]]);
 });

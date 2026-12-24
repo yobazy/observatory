@@ -1,0 +1,14 @@
+────────────────────────────────────────
+────────────────────────────────────────
+  Ask  Retries   Checks   Submit
+
+  How should the web shop handle failed payment or order retries?
+  ❯ 1. Automatic retry
+       The system retries failed charges or orders automatically on a fixed schedule, with no
+       customer action needed.
+  ↓ 2. Manual retry
+       The customer or admin must press a retry button after a failure, so nothing is charged
+       twice without consent.
+ ↑ 1 more line · +2 more options
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+

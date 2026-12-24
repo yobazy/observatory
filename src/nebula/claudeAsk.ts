@@ -21,9 +21,8 @@ const ROW = /^\s*([❯↑↓])?\s*(\d{1,2})\. (?:\[(.)\] )?(.+)$/;
 /** Where a row's number is: one in a note sits further in. */
 const numberAt = (l: string) => l.search(/\d/);
 const ONWARD = /^\s*(❯)?\s+(Next|Submit)$/;
-const MORE = /^\s*\+(\d+) more options?$/;
-/** Its own word that its top has gone off a short terminal. */
-const ABOVE = /^\s*↑ \d+ more lines?$/;
+/** What a short terminal leaves out: rows off its top, choices off its end. */
+const MORE = /^\s*(?=[↑+]\s?\d)(?:↑ \d+ more lines?)?(?: · )?(?:\+(\d+) more options?)?$/;
 const FOOT = /^\s*(?:↑\/↓|enter|space) to /;
 /** With a draft in its message box, the card takes no keys: they'd be typed
  *  into the draft. */
@@ -99,8 +98,8 @@ export function claudeAsk(screen: string[]): Question | null | undefined {
     } else if (last?.checked !== undefined && ONWARD.test(l)) {
       const [, mark, label] = ONWARD.exec(l)!;
       onward = { label, marked: !!mark };
-    } else if (MORE.test(l)) more = Number(MORE.exec(l)![1]);
-    else if (l && !ABOVE.test(l)) last.under.push(l.trim());
+    } else if (MORE.test(l)) more = Number(MORE.exec(l)![1] ?? 0);
+    else if (l) last.under.push(l.trim());
   }
 
   const [, , several] = HEAD.exec(rows[0])!;
