@@ -283,6 +283,14 @@ fn a_codex_thread_put_on_another_provider_isnt_asked() {
     // Its config says nothing of it: a launch flag did it.
     b.codex(LUNA, "azure");
     assert!(answer(Ask::Codex, "p".into(), &b.thread("c1"), &b.places()).is_err());
+    // Nor when a profile it may have been started with goes through a proxy.
+    b.codex(LUNA, "openai");
+    b.write(
+        "work.config.toml",
+        "openai_base_url = \"https://proxy.example\"\n",
+    );
+    assert!(answer(Ask::Codex, "p".into(), &b.thread("c1"), &b.places()).is_err());
+    std::fs::remove_file(b.0.join("work.config.toml")).unwrap();
     // Nor one whose provider can't be told.
     assert!(answer(Ask::Codex, "p".into(), &b.thread("c2"), &b.places()).is_err());
     assert_eq!(b.ran("codex"), Vec::<String>::new());
@@ -304,6 +312,45 @@ fn a_project_with_a_provider_of_its_own_isnt_asked_about() {
     // Settings that name none are fine.
     b.write(local, r#"{"hooks":{}}"#);
     assert!(answer(Ask::Claude, "p".into(), &b.thread("x"), &b.places()).is_ok());
+}
+
+#[test]
+fn a_worktree_follows_its_main_checkouts_provider_too() {
+    let b = Bench::new("worktree");
+    b.cli("claude", "cat\n");
+    let main = b.0.join("main");
+    std::fs::create_dir_all(main.join(".claude")).unwrap();
+    for args in [
+        &["init", "-q", "."][..],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ],
+        &["worktree", "add", "-q", "../checkout"],
+    ] {
+        let git = Command::new("git").args(args).current_dir(&main).output();
+        assert!(git.unwrap().status.success(), "{args:?}");
+    }
+    assert!(answer(Ask::Claude, "p".into(), &b.thread("x"), &b.places()).is_ok());
+    b.write(
+        "main/.claude/settings.local.json",
+        r#"{"env":{"ANTHROPIC_BASE_URL":"https://proxy.example"}}"#,
+    );
+    assert!(answer(Ask::Claude, "p".into(), &b.thread("x"), &b.places()).is_err());
+    // And a thread whose checkout isn't known.
+    let lost = Thread {
+        session: None,
+        folder: Some("".into()),
+    };
+    assert!(answer(Ask::Claude, "p".into(), &lost, &b.places()).is_err());
+    assert_eq!(b.ran("claude").len(), 1);
 }
 
 #[test]

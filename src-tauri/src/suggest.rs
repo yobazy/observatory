@@ -173,6 +173,17 @@ fn codex_words(home: &Path, session: Option<&str>) -> Result<Vec<String>, String
     if codex_goes_elsewhere(&config) {
         return Err("Codex is set to another provider than OpenAI".into());
     }
+    // The log says which provider a profile chose, not whether the profile
+    // has OpenAI's requests go through another address.
+    let profiles = std::fs::read_dir(home).into_iter().flatten().flatten();
+    for file in profiles.map(|e| e.path()) {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        if name.ends_with(".config.toml")
+            && !std::fs::read_to_string(&file).is_ok_and(|text| !text.contains("_base_url"))
+        {
+            return Err("A Codex profile has an address of its own".into());
+        }
+    }
     let models = codex_models::listed(home);
     let model = codex_model(&models).ok_or("This Codex login lists no small model")?;
     Ok(on_model(CODEX, model))
@@ -299,9 +310,20 @@ struct Thread {
     folder: Option<PathBuf>,
 }
 
+/// The main checkout of the linked worktree at `folder`; None when it isn't
+/// one.
+fn main_checkout(folder: &Path) -> Option<PathBuf> {
+    let link = std::fs::read_to_string(folder.join(".git")).ok()?;
+    let git_dir = folder.join(link.trim().strip_prefix("gitdir:")?.trim());
+    let common = std::fs::read_to_string(git_dir.join("commondir")).ok()?;
+    let common = git_dir.join(common.trim()).canonicalize().ok()?;
+    common.parent().map(Path::to_path_buf)
+}
+
 /// Whether the checkout's own settings may put its threads on another
 /// provider than the user's. The run is outside the checkout, so it wouldn't
-/// follow them there. Codex's rollout says where it is instead.
+/// follow them there. In a worktree, Claude Code reads the main checkout's
+/// local settings too. Codex's rollout says where it is instead.
 fn folder_goes_elsewhere(ask: &Ask, folder: &Path) -> bool {
     let (files, marks): (&[&str], &[&str]) = match ask {
         Ask::Claude => (
@@ -319,19 +341,23 @@ fn folder_goes_elsewhere(ask: &Ask, folder: &Path) -> bool {
         ),
         Ask::Own(_) | Ask::Codex => return false,
     };
-    files
-        .iter()
-        .any(|f| match std::fs::read_to_string(folder.join(f)) {
-            Ok(text) => marks.iter().any(|m| text.contains(m)),
-            Err(e) => e.kind() != std::io::ErrorKind::NotFound,
-        })
+    let folders = [Some(folder.to_path_buf()), main_checkout(folder)];
+    folders.iter().flatten().any(|folder| {
+        files
+            .iter()
+            .any(|f| match std::fs::read_to_string(folder.join(f)) {
+                Ok(text) => marks.iter().any(|m| text.contains(m)),
+                Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+            })
+    })
 }
 
 /// `ask`'s answer to the suggestions prompt. An error means no suggestions:
 /// nobody else is asked.
 fn answer(ask: Ask, prompt: String, thread: &Thread, places: &Places) -> Result<String, String> {
     if !matches!(ask, Ask::Own(_)) {
-        let folder = thread.folder.as_deref().ok_or("Its checkout isn't known")?;
+        let folder = thread.folder.as_deref().filter(|f| f.is_absolute());
+        let folder = folder.ok_or("Its checkout isn't known")?;
         if folder_goes_elsewhere(&ask, folder) {
             return Err("The project has a provider of its own".into());
         }
