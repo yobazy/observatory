@@ -125,18 +125,26 @@ fn posted(s: &str) -> bool {
     )
 }
 
-/// Whether something is still to come: "The key is still needed". Not "No push
-/// needed", nor "All required checks passed".
-fn wants(w: &[String]) -> bool {
-    let checks = |i: usize| {
-        let after = w.iter().skip(i + 1).take(2);
-        let is = |w: &String| w == "checks" || w == "ci";
-        after.into_iter().any(is)
-    };
-    w.iter().enumerate().any(|(i, word)| match word.as_str() {
-        "needed" => w[0] != "no",
-        "required" => w[0] != "no" && !checks(i),
-        other => WANTS.contains(&other),
+/// The parts of a sentence, each of which may say something of its own.
+fn clauses(s: &str) -> impl Iterator<Item = &str> {
+    s.split([':', ';', ',', '—', '–', '(', '|'])
+        .flat_map(|p| p.split(" - "))
+}
+
+/// Whether something is still to come: "No edits, but a restart is needed".
+/// Not "No push needed", nor "All required checks passed".
+fn wants(clause: &str) -> bool {
+    let w = words(clause);
+    let w: Vec<&str> = w.iter().map(String::as_str).collect();
+    w.iter().enumerate().any(|(i, word)| {
+        let it_is = w[..i].iter().any(|w| IT_IS.contains(w));
+        let none = w[0] == "no" && !it_is;
+        let checks = matches!(w[i + 1..], ["checks", ..] | ["github" | "ci", "checks", ..]);
+        match *word {
+            "needed" => !none,
+            "required" => !none && (it_is || !checks),
+            other => WANTS.contains(&other),
+        }
     })
 }
 
@@ -149,7 +157,7 @@ fn reports(s: &str) -> bool {
     let tells = |w: &String| did(w) || REPORTS.contains(&w.as_str());
     w.is_empty()
         || w.ends_with(&["before".into(), "merging".into()])
-        || !wants(&w) && (ABOUT.contains(&w[0].as_str()) || w.iter().any(tells))
+        || !clauses(s).any(wants) && (ABOUT.contains(&w[0].as_str()) || w.iter().any(tells))
 }
 
 /// "BLOCKED - PR #532 review posted": the verdict on one that's since merged.
@@ -198,10 +206,7 @@ fn may_ask(reply: &str, merged: &[u64], in_main: &[u64]) -> bool {
         let lower = line.to_lowercase().replace('’', "'");
         let w = words(&line);
         // A sentence may follow "Action:" or "Built;", or "then".
-        let told = lower
-            .split([':', ';', ',', '—', '–', '(', '|'])
-            .flat_map(|p| p.split(" - "))
-            .any(|p| an_order(p) && !posted(p));
+        let told = clauses(&lower).any(|p| an_order(p) && !posted(p));
         let row = format!(" {} ", w.join(" "));
         let said = told
             || !reports(&line)

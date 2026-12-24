@@ -81,6 +81,22 @@ pub(super) const MAY_ASK: &[&str] = &[
     "until",
     "missing",
     "expired",
+    "should",
+    "ought",
+    "recommend",
+    "suggest",
+    "advise",
+    "couldn't",
+    "yet",
+    "today",
+    "tomorrow",
+    "soon",
+    "unpublished",
+    "failing",
+    "broken",
+    "leaked",
+    "option",
+    "options",
     "respond",
     "human",
     "manual",
@@ -116,6 +132,23 @@ pub(super) const MAY_ASK_IN: &[&str] = &[
     "unable to continue",
     "unable to proceed",
     "on hold",
+    "to be",
+    "kept the worktree",
+    "still outstanding",
+    "failed to",
+    "worth doing",
+    "would be good",
+    "better to",
+    "left for",
+    "left open",
+    "choice open",
+    "a restart",
+    "half done",
+    "not finished",
+    "not done",
+    "is unfinished",
+    "are unfinished",
+    "still unfinished",
     "ready when",
     "ready once",
     "ready if",
@@ -495,3 +528,9 @@ pub(super) const ABOUT: &[&str] = &[
 
 /// What no report has: something is still to come, from somebody.
 pub(super) const WANTS: &[&str] = &["need", "needs", "require", "requires", "want", "wants"];
+
+/// Before "needed" or "required", these say that something is, whatever the
+/// clause begins with.
+pub(super) const IT_IS: &[&str] = &[
+    "are", "as", "be", "because", "but", "is", "only", "since", "so", "still", "was", "were",
+];
