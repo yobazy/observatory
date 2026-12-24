@@ -1,7 +1,7 @@
 // The agent CLI update card: low in the window's right corner, above the
 // status bar, when Claude Code, Codex, Pi or OpenCode has a newer release
-// (agentCli.ts). Update runs the CLI's own command and follows its output; a
-// failure is a red chip that opens the command's output in a dialog.
+// (agentCli.ts). Update runs the CLI's own command and follows its output under a
+// bar, filled when the output gives a percentage; a failure is a red chip that opens the command's output in a dialog.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/renderer/src/components/agent-cli-update/AgentCliUpdateCard.tsx,
 // AgentCliUpdateFailedDialog.tsx and
@@ -9,8 +9,9 @@
 import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useRef } from "react";
 import { Scrim } from "./Scrim";
+import { UpdateBar } from "./UpdateBar";
 import { flash } from "../nebula/store";
-import { cardRows, howLabel, offerLine, type CliRun, type CliVersion } from "../nebula/agentCliCheck";
+import { cardRows, howLabel, linePercent, offerLine, type CliRun, type CliVersion } from "../nebula/agentCliCheck";
 import { dismissAgentCliCard, openAgentCliFailure, updateAgentCli, useAgentCli } from "../nebula/agentCli";
 
 /** A card with nothing left but finished updates closes on its own. */
@@ -52,9 +53,9 @@ function CliRow({ cli, run }: { cli: CliVersion; run: CliRun | undefined }) {
     return (
       <div className="cli-update-row" role="status">
         <p className="cli-update-line">
-          <span className="cli-update-spin" aria-hidden />
           Updating {cli.name} to {cli.latest}…
         </p>
+        <UpdateBar percent={linePercent(run.line)} label={`Updating ${cli.name}`} />
         <code className="cli-update-out">{run.line ?? cli.command}</code>
       </div>
     );
