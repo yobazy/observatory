@@ -1,4 +1,4 @@
-// The tabs (S75), as Orca's mobile Home has them: Chat (S97, Home before), Tasks (S96),
+// The tabs (S75), as Orca's mobile Home has them: Home (S172), Chat (S97), Tasks (S96),
 // Decisions (S83), Projects, Settings (Usage opens from Settings since
 // S83), with our own bar
 // (components/TabBar.tsx). Each tab is kept once drawn; the ones not seen yet
@@ -9,6 +9,7 @@ import { useIsFocused } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useReduceMotion } from "@/lib/motion";
 import { SPRING } from "@/lib/joy";
+import { AssistantNotes } from "@/components/AssistantNotes";
 import { TabBar } from "@/components/TabBar";
 import { usePipelinesFeed } from "@/nebula/pipelines";
 import { GateContext, makeGate } from "@/nebula/asleep";
@@ -18,7 +19,8 @@ import { C } from "@/theme";
 const SETTLE_MS = 1_500;
 const NEXT_MS = 400;
 const TABS = [
-  { name: "index", title: "Chat" },
+  { name: "index", title: "Home" },
+  { name: "chat", title: "Chat" },
   { name: "tasks", title: "Tasks" },
   { name: "decisions", title: "Decisions" },
   { name: "projects", title: "Projects" },
@@ -47,6 +49,8 @@ export default function TabsLayout() {
   usePipelinesFeed();
   const still = useReduceMotion();
   return (
+    <>
+    <AssistantNotes />
     <Tabs
       tabBar={(props) => <TabBar {...props} />}
       screenLayout={inTab}
@@ -62,5 +66,6 @@ export default function TabsLayout() {
         <Tabs.Screen key={t.name} name={t.name} options={{ title: t.title, lazy: i >= ready }} />
       ))}
     </Tabs>
+    </>
   );
 }

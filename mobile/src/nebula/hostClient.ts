@@ -8,6 +8,7 @@ import type { Agent, EntityId, LinkState, PtyChunk, ServerEvent, SessionRef } fr
 import { sessionKey } from "@shared/nebula/types";
 import type { Transcript } from "@shared/nebula/transcript";
 import type { FleetSocket } from "@shared/hub/fleet";
+import { NoAnswer } from "@shared/hub/socket";
 import { decodeBase64 } from "@/lib/base64";
 import { track } from "@/metrics/track";
 import { noteShown } from "./shownFiles";
@@ -105,7 +106,7 @@ export class HostClient {
     const req_id = this.nextReqId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        if (this.pending.delete(req_id)) reject(new Error("The daemon didn't answer in time. It may still be working."));
+        if (this.pending.delete(req_id)) reject(new NoAnswer("The daemon didn't answer in time. It may still be working."));
       }, REQUEST_TIMEOUT_MS);
       this.pending.set(req_id, {
         resolve: (c) => (clearTimeout(timer), resolve(c)),
@@ -114,7 +115,7 @@ export class HostClient {
       this.send(variant, { ...body, req_id }).catch((e) => {
         clearTimeout(timer);
         this.pending.delete(req_id);
-        reject(new Error(errText(e)));
+        reject(e instanceof NoAnswer ? e : new Error(errText(e)));
       });
     });
   }
@@ -191,7 +192,7 @@ export class HostClient {
 
   /** Everything waiting fails: the machine went away or was removed. */
   failPending(reason: string) {
-    for (const p of this.pending.values()) p.reject(new Error(reason));
+    for (const p of this.pending.values()) p.reject(new NoAnswer(reason));
     this.pending.clear();
   }
 

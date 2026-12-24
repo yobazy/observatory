@@ -24,7 +24,7 @@ import { Glyph } from "./icons";
 import { C, LH, R, SECTION, T, TAP } from "@/theme";
 
 /** The button by a tab's title, and its sheet. */
-export function GoToButton({ from }: { from: "chat" | "tasks" }) {
+export function GoToButton({ from }: { from: "home" | "chat" | "tasks" }) {
   const [open, setOpen] = useState(false);
   // The sheet's list is worked out once it's first opened, then kept for the slide away.
   const [ever, setEver] = useState(false);

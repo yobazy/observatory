@@ -10,6 +10,7 @@ import { metricsHub, metricsOn, metricsSummary } from "../nebula/metricsDesktop"
 import { durationText, type MetricsSummary } from "../nebula/metricsSchema";
 import { nameOf } from "../nebula/metricsWords";
 import { changes, type Changes } from "../nebula/metricsChange";
+import { errorPlace, lastDay, screenLines } from "../nebula/metricsRows";
 import { Empty } from "./Marks";
 import { RefreshButton } from "./RefreshButton";
 import { useKept } from "./useKept";
@@ -25,6 +26,9 @@ const APPS = [
   { value: "web", label: "Web" },
   { value: "phone", label: "Phone" },
 ] as const;
+
+/** Screens listed before "All 15 screens". */
+const SCREENS = 10;
 
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "–");
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -166,6 +170,10 @@ function Body({ s, change }: { s: MetricsSummary; change: Changes | null }) {
   const slowest = s.slowest.filter((t) => t.name !== "needs_you.answered");
   const wrong = s.errors.length + s.failedSteps.length + s.retries.length;
   const fallbacks = s.fallbacks.reduce((n, f) => n + f.count, 0);
+  const [allScreens, setAllScreens] = useState(false);
+  const screens = screenLines(s.screens);
+  // By when it was counted, not by a clock that ticks. An older server doesn't say.
+  const last = (at: number | undefined) => (at ? lastDay(at, s.until) : "–");
   return (
     <>
       <div className="tiles">
@@ -202,15 +210,33 @@ function Body({ s, change }: { s: MetricsSummary; change: Changes | null }) {
           </Card>
           {wrong > 0 && (
             <Card id="m-errors" title="Errors and failed steps">
-              {s.errors.length > 0 && <Table nums={1} head={["App", "Error", "Count"]} rows={s.errors.map((e) => [e.app, nameOf(e.kind ?? e.name), e.count])} />}
-              {s.failedSteps.length > 0 && <Table nums={1} head={["App", "Action", "Failed at", "Count"]} rows={s.failedSteps.map((f) => [f.app, nameOf(f.name), nameOf(f.step), f.count])} />}
+              {s.errors.length > 0 && (
+                <Table nums={2} head={["App", "Error", "Last", "Count"]} rows={s.errors.map((e) => [e.app, <Noted key="e" text={nameOf(e.kind ?? e.name)} note={errorPlace(e)} />, last(e.last), e.count])} />
+              )}
+              {s.failedSteps.length > 0 && (
+                <Table nums={2} head={["App", "Action", "Last", "Count"]} rows={s.failedSteps.map((f) => [f.app, <Noted key="f" text={nameOf(f.name)} note={`Failed at: ${nameOf(f.step).toLowerCase()}`} />, last(f.last), f.count])} />
+              )}
               {s.retries.length > 0 && (
                 <p className="usage-note">Tried again within 5 minutes: {s.retries.map((r) => `${r.app} ${nameOf(r.name)} ${r.count}`).join(" · ")}</p>
               )}
             </Card>
           )}
           <Card id="m-screens" title="Screens" note="opens and time on each">
-            <Table nums={3} head={["App", "Screen", "Opens", "Median", "Total"]} rows={s.screens.map((x) => [x.app, nameOf(x.name), x.opens, durationText(x.medianMs), durationText(x.totalMs)])} />
+            <Table
+              nums={3}
+              head={["Screen", "Opens", "Median", "Total"]}
+              rows={(allScreens ? screens : screens.slice(0, SCREENS)).map((x) => [
+                <Noted key="s" text={nameOf(x.name)} note={x.apps.map((a) => (x.apps.length > 1 ? `${a.app} ${a.opens}` : a.app)).join(", ")} />,
+                x.opens,
+                x.median,
+                durationText(x.totalMs),
+              ])}
+            />
+            {screens.length > SCREENS && (
+              <button className="link-btn" aria-expanded={allScreens} onClick={() => setAllScreens(!allScreens)}>
+                {allScreens ? `Only the first ${SCREENS}` : `All ${screens.length} screens`}
+              </button>
+            )}
           </Card>
         </div>
         <div>
@@ -262,8 +288,18 @@ function Card({ id, title, note, children }: { id: string; title: string; note?:
   );
 }
 
+/** What a row is, with a quieter line under it. */
+function Noted({ text, note }: { text: string; note: string | null }) {
+  return (
+    <>
+      {text}
+      {note && <span className="metrics-under">{note}</span>}
+    </>
+  );
+}
+
 /** `nums`: how many of the last columns are numbers, set to the right. */
-function Table({ head, rows, nums }: { head: string[]; rows: (string | number)[][]; nums: number }) {
+function Table({ head, rows, nums }: { head: string[]; rows: React.ReactNode[][]; nums: number }) {
   const num = (i: number) => (i >= head.length - nums ? "num" : undefined);
   if (!rows.length) return <p className="usage-empty">None.</p>;
   return (

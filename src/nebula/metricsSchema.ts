@@ -132,8 +132,10 @@ export interface MetricsSummary {
   screens: { app: MetricApp; name: string; opens: number; medianMs: number | null; totalMs: number }[];
   abandoned: { path: string; opened: number; finished: number }[];
   fallbacks: { app: MetricApp; from: string; count: number; waiting: number }[];
-  errors: { app: MetricApp; name: string; kind: string | null; count: number }[];
-  failedSteps: { app: MetricApp; name: string; step: string; count: number }[];
+  /** `last` (epoch ms), its app's `version` then and the `screens` it happens
+   *  on most: missing from a server older than they are. */
+  errors: { app: MetricApp; name: string; kind: string | null; count: number; last?: number; version?: string | null; screens?: { name: string; count: number }[] }[];
+  failedSteps: { app: MetricApp; name: string; step: string; count: number; last?: number }[];
   retries: { app: MetricApp; name: string; count: number }[];
   reconnects: { count: number; offlineMs: number; medianMs: number | null; byMachine: { machine: string; count: number; offlineMs: number }[] };
 }

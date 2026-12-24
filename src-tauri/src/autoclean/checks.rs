@@ -7,6 +7,7 @@
 use crate::cleanup::{self, Expect, Places};
 use crate::git::git;
 use crate::load::procs;
+use crate::rebuildable::{self, Named};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -110,17 +111,9 @@ fn worked(path: &Path) -> Result<bool, String> {
     Ok(!within(path, "HEAD", "refs/remotes/origin/HEAD")?)
 }
 
-/// Tauri's schemas, which every build of a Tauri app writes again. Anything
-/// else under `gen/` is an app's own project for a phone.
-fn tauri_schemas(path: &Path, rel: &str) -> bool {
-    rel.trim_end_matches('/').ends_with("src-tauri/gen")
-        && std::fs::read_dir(path.join(rel))
-            .is_ok_and(|d| d.flatten().all(|e| e.file_name() == "schemas"))
-}
-
 /// The first ignored file there that isn't the same in the main checkout.
-fn only_here(path: &Path, repo: &Path) -> Result<Option<String>, String> {
-    Ok(cleanup::local_files(path, usize::MAX)?
+fn only_here(path: &Path, repo: &Path, named: &[Named]) -> Result<Option<String>, String> {
+    Ok(cleanup::local_files(path, named, usize::MAX)?
         .into_iter()
         .find(|rel| {
             let here = path.join(rel);
@@ -128,7 +121,7 @@ fn only_here(path: &Path, repo: &Path) -> Result<Option<String>, String> {
             let same = here.is_file()
                 && matches!((std::fs::read(&here), std::fs::read(repo.join(rel))),
                     (Ok(a), Ok(b)) if a == b);
-            !link && !same && !tauri_schemas(path, rel)
+            !link && !same
         }))
 }
 
@@ -180,7 +173,8 @@ pub fn local(
             return Err(why.into());
         }
     }
-    if let Some(file) = only_here(path, repo).map_err(asked)? {
+    let named = rebuildable::named(repo);
+    if let Some(file) = only_here(path, repo, &named).map_err(asked)? {
         return Err(format!("it has a file git ignores, {file}"));
     }
     if left_behind(path).map_err(asked)? {

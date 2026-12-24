@@ -140,8 +140,8 @@ export interface IdeaFilter {
   /** Open (not done or started), done (either), or all. */
   show?: "open" | "done" | "all";
   priority?: Priority | null;
-  /** Only overdue or due soon. */
-  dueOnly?: boolean;
+  /** Only the ones overdue, or only the ones due soon. */
+  due?: "overdue" | "soon" | null;
 }
 
 export function filterIdeas(ideas: Idea[], f: IdeaFilter, today: string): Idea[] {
@@ -153,7 +153,7 @@ export function filterIdeas(ideas: Idea[], f: IdeaFilter, today: string): Idea[]
     if (show === "done" && isOpen(i)) return false;
     if (f.project === "unsorted" ? i.project !== null : f.project && i.project !== f.project) return false;
     if (f.priority && i.priority !== f.priority) return false;
-    if (f.dueOnly && !due(i, today)) return false;
+    if (f.due && due(i, today) !== f.due) return false;
     if (tagQ !== null) return !tagQ || (i.tags ?? []).some((t) => t.startsWith(tagQ));
     return !q || i.text.toLowerCase().includes(q) || (i.tags ?? []).some((t) => t.includes(q));
   });

@@ -5,13 +5,22 @@
 // changes often and only two places read it.
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { isPreview } from "./client";
+import { isPreview, sessionMetrics } from "./client";
 import { getState, type State } from "./store";
 import type { Agent } from "./types";
 
 export interface Proc {
   pid: number;
   ppid: number;
+  /** When it started, as `ps` says it: with the pid, which process it is. */
+  started: string;
+  paused: boolean;
+  /** The process nebula started for the session it runs under. */
+  sessionRoot: number | null;
+  /** That session: a thread, a terminal, or an agent waiting for one. */
+  agentId?: string;
+  terminalId?: string;
+  prewarm?: { worktree: string; kind: string };
   name: string;
   command: string;
   /** Percent of one core. */
@@ -31,6 +40,8 @@ export interface Proc {
 
 interface Activity {
   processes: Proc[] | null;
+  /** nebula didn't say which process is whose. */
+  missingMetrics?: boolean;
   error: string | null;
   /** When it was last read, ms. */
   at: number;
@@ -54,22 +65,36 @@ export function useActivity(): Activity {
   );
 }
 
-let reading = false;
+let reading: Promise<void> | null = null;
 
-export async function refreshActivity() {
-  if (reading) return;
-  reading = true;
+/** Read what's running now, or wait for the read under way. */
+export const refreshActivity = () => (reading ??= read().finally(() => (reading = null)));
+
+async function read() {
   try {
     const s = getState();
-    const roots = Object.values(s.worktrees).map((w) => w.path);
+    const roots = localWorktrees(s).map((w) => w.path);
+    const metrics = isPreview() ? [] : await sessionMetrics();
+    const owners = new Map(metrics?.map((m) => [m.pid, m]));
+    const sessions: Record<number, string> = {};
+    for (const [pid, { session: ref, prewarm }] of owners) {
+      const item = "Agent" in ref ? s.agents[ref.Agent] : s.terminals[ref.Terminal];
+      const wt = s.worktrees[prewarm?.worktree ?? item?.worktree_id];
+      if (wt && !s.machineOf[wt.id]) sessions[pid] = wt.path;
+    }
     const processes = isPreview()
       ? mockProcesses(s)
-      : (await invoke<{ processes: Proc[] }>("activity_report", { roots })).processes;
-    set({ processes, error: null, at: Date.now() });
+      : (await invoke<{ processes: Proc[] }>("activity_report", { roots, sessions })).processes;
+    for (const p of processes) {
+      const metric = owners.get(p.sessionRoot ?? -1);
+      if (metric?.prewarm) { p.prewarm = metric.prewarm; continue; }
+      const ref = metric?.session;
+      if (ref && "Agent" in ref) p.agentId = ref.Agent;
+      else if (ref) p.terminalId = ref.Terminal;
+    }
+    set({ processes, missingMetrics: !metrics, error: null, at: Date.now() });
   } catch (e) {
     set({ error: String(e) });
-  } finally {
-    reading = false;
   }
 }
 
@@ -91,12 +116,31 @@ export function useActivityPolling() {
   }, []);
 }
 
-/** Ask a process to quit, or with `force` end it; the scan reads again. */
-export async function stopProcess(pid: number, force: boolean) {
-  if (!isPreview()) await invoke("stop_process", { pid, force });
-  else set({ processes: (activity.processes ?? []).filter((p) => p.pid !== pid) });
-  setTimeout(() => void refreshActivity(), 600);
+/** What was done to the preview's made-up processes. */
+const previewActions = new Map<number, ProcessAction>();
+export type ProcessAction = "pause" | "resume" | "stop" | "force";
+
+/** Pause, continue or end a process, or with `tree` a session and all it
+ *  started; the scan reads again. */
+export async function controlProcess(p: Proc, action: ProcessAction, tree = false) {
+  try {
+    if (!isPreview()) {
+      await invoke("stop_process", { target: { pid: p.pid, started: p.started, tree }, action });
+    } else {
+      for (const row of activity.processes ?? []) {
+        if (row.pid === p.pid || (tree && row.sessionRoot === p.pid)) previewActions.set(row.pid, action);
+      }
+    }
+  } finally {
+    // One under way may have looked before this.
+    await reading;
+    await refreshActivity();
+    setTimeout(() => void refreshActivity(), 800);
+  }
 }
+
+/** This machine's checkouts: the only ones its processes can be in. */
+export const localWorktrees = (s: State) => Object.values(s.worktrees).filter((w) => !s.machineOf[w.id]);
 
 export interface Load {
   count: number;
@@ -106,7 +150,7 @@ export interface Load {
 
 /** Each project's processes added up, by project id. */
 export function projectLoad(s: State, processes: Proc[]): Map<string, Load> {
-  const byPath = new Map(Object.values(s.worktrees).map((w) => [w.path, w.project_id]));
+  const byPath = new Map(localWorktrees(s).map((w) => [w.path, w.project_id]));
   const out = new Map<string, Load>();
   for (const p of processes) {
     const id = byPath.get(p.worktree);
@@ -124,6 +168,7 @@ export function projectLoad(s: State, processes: Proc[]): Map<string, Load> {
 export const busy = (l: Load | undefined) => !!l && (l.cpu >= 10 || l.memory >= 500 * 1024 ** 2);
 
 export function bytes(n: number): string {
+  if (!n) return "0 B";
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
   if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} MB`;
   return `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -138,20 +183,22 @@ export function uptime(secs: number): string {
   return `${Math.floor(secs / 86_400)}d ${Math.floor((secs % 86_400) / 3600)}h`;
 }
 
-/** The session a process came from, when there's only one it can be. */
+/** The thread a process came from, by the process nebula started for it. */
 export function sessionOf(s: State, p: Proc): Agent | null {
-  if (!p.nebula) return null;
-  const wt = Object.values(s.worktrees).find((w) => w.path === p.worktree);
-  const live = Object.values(s.agents).filter((a) => a.worktree_id === wt?.id && a.alive && !a.archived);
-  return live.length === 1 ? live[0] : null;
+  return p.agentId ? s.agents[p.agentId] ?? null : null;
 }
+
+/** The thread's own process while it's paused: with it stopped, nothing the
+ *  thread is asked happens, whatever its children do. */
+export const pausedRoot = (processes: Proc[] | null, agentId: string): Proc | null =>
+  processes?.find((p) => p.paused && p.agentId === agentId && p.pid === p.sessionRoot) ?? null;
 
 /** Running in a project where nothing is at work: no session busy or
  *  waiting there, no terminal open, and not started by a session. A dev
  *  server or test browser left behind, most likely. */
 export function leftRunning(s: State, p: Proc): boolean {
   if (p.nebula) return false;
-  const wt = Object.values(s.worktrees).find((w) => w.path === p.worktree);
+  const wt = localWorktrees(s).find((w) => w.path === p.worktree);
   if (!wt) return false;
   const checkouts = new Set(Object.values(s.worktrees).filter((w) => w.project_id === wt.project_id).map((w) => w.id));
   const working = Object.values(s.agents).some(
@@ -170,6 +217,10 @@ function mockProcesses(s: State): Proc[] {
   const p = (worktree: string, name: string, command: string, cpu: number, memory: number, elapsed: number, more: Partial<Proc> = {}): Proc => ({
     pid: pid++,
     ppid: 1,
+    started: "preview",
+    paused: false,
+    sessionRoot: more.nebula ? (worktree === "w1" ? 4105 : 4110) : null,
+    agentId: more.nebula ? (worktree === "w1" ? "a2" : "a6") : undefined,
     name,
     command,
     cpu,
@@ -199,5 +250,9 @@ function mockProcesses(s: State): Proc[] {
     p("wm0", "node", "node node_modules/.bin/next dev -p 3000", j(rebuilding ? 160 : 8), 450 * mb, 2400, { ports: [3000], nebula: true }),
     p("wm0", "claude", "claude --model sonnet", j(1), 310 * mb, 2500, { nebula: true }),
     p("wm5", "node", "node scripts/watch.js", j(0.3), 64 * mb, 26 * 3600),
-  ].filter((x) => x.worktree);
+  ].filter((x) => {
+    const action = previewActions.get(x.pid);
+    if (action === "pause") { x.paused = true; x.cpu = 0; }
+    return x.worktree && action !== "stop" && action !== "force";
+  });
 }
