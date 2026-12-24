@@ -254,6 +254,7 @@ mod tests {
                         since: None,
                         asks: None,
                         agent: None,
+                        lead: false,
                     })
                     .collect(),
             }],

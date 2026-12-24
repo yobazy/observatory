@@ -173,7 +173,7 @@ describe("a lead with something open, for the assistant", () => {
     assert.equal(asks, 'Keep retrying? A Keep · B Stop; How formal?');
     const leads = [{ hostId: 'mac', projectId: 'g', since: 9, asks }, { hostId: 'pc', projectId: 'g', since: 9, asks: 'not this one' }, { hostId: 'mac', projectId: 't', top: true, since: 8, asks: 'Which first?' }];
     const [mac] = contextMachines(machines, [], 'pc', 5, new Map(), leads);
-    assert.deepEqual(mac.projects[0].threads, [{ name: "garden's lead", state: 'waiting', branch: null, since: 9, asks }]);
+    assert.deepEqual(mac.projects[0].threads, [{ name: "garden's lead", state: 'waiting', branch: null, since: 9, lead: true, asks }]);
     assert.deepEqual(mac.projects[1].threads.map((t) => t.name), ['All projects lead']);
   });
 });
