@@ -1,0 +1,34 @@
+7[r8[?25h[?25l[?2004h[?2031h[?1004h]0;Claude Code[2G[38;2;215;119;87m▐[48;2;0;0;0m▛███▛█[12G[0;1mClaude Code [0;38;2;168;168;168mv2.1.358[m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀  [38;2;168;168;168mHaiku 5.5 with medium effort · Claude Max[m
+ [38;2;215;119;87m▝▝  [6G ▝▝  [11G [38;2;168;168;168m/data2/tmp/claude-1000/s/071128743459/scratchpad/ask[m
+
+
+[48;2;50;50;50;38;2;168;168;168m❯ [38;2;255;255;255mCall the AskUserQuestion tool right now, once, with 3 questions, each with 3 options with one-sentence [39m       [m
+[48;2;50;50;50m  [38;2;255;255;255mdescriptions: 1) header Runway, about months of savings, single select; 2) header Extras, multiSelect true, [39m  [m
+[48;2;50;50;50m  [38;2;255;255;255mabout pizza toppings; 3) header Finish, single select, about colours. Do nothing else.[39m                        [m
+
+[38;2;215;119;87m✢ [3GOrchestrating…[m
+
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+❯ 
+[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;2;255;193;7m⏵⏵ auto mode on[m
+[3G[3A[?25h]0;✳ Claude Code[3B[19G[A[38;2;168;168;168m(shift+tab to cycle) · [42G← [44G2 agents[m[3G[2A[?25h[>0q[?u]7501;?[c[3B[6A[38;2;215;119;87m✻[3B[38;2;168;168;168m❯ [42G[2Besc to interrupt · [61G← [63G2 agents[m[3G[2A[?25h]0;◐ Claude Code[3B[6A[38;2;215;119;87m·[16G[38;2;235;159;127m…[m[3G[3B[?25h[3B[6A[38;2;215;119;87m✢[15G[38;2;235;159;127mg[m[3G[3B[?25h[3B[6A[38;2;215;119;87m*[14G[38;2;235;159;127mn[m[3G[3B[?25h[3B[6A[38;2;215;119;87m✶[m[3G[3B[?25h[3B[6A[38;2;215;119;87m✻[13G[38;2;235;159;127ming[38;2;215;119;87m…[m[3G[3B[?25h[3B[6A[38;2;215;119;87m✽[11G[38;2;235;159;127mati[38;2;215;119;87mng[m[3G[3B[?25h[3B[6A[38;2;215;119;87m✻[10G[38;2;235;159;127mrat[38;2;215;119;87mi[m[3G[3B[?25h[c]0;◑ Claude Code]0;◑ AskUserQuestion tool test[3B[6A[38;2;215;119;87m✶[9G[38;2;235;159;127mtra[38;2;215;119;87mt[m[3G[3B[?25h[3B[6A[38;2;215;119;87m*[m[3G[3B[?25h[3B[6A[38;2;215;119;87m✢[8G[38;2;235;159;127mstr[38;2;215;119;87ma[m[3G[3B[?25h[3B[6A[38;2;215;119;87m·[7G[38;2;235;159;127mest[38;2;215;119;87mr[m[3G[3B[?25h[3B[6G[6A[38;2;235;159;127mhes[38;2;215;119;87mt[m[3G[3B[?25h[3B[6A[38;2;215;119;87m✢ Or[38;2;235;159;127mche[38;2;215;119;87ms[18G[38;2;168;168;168m(2s · [24G↓ [26G25 tokens)[m[3G[3B[?25h]0;◐ AskUserQuestion tool test[3B[26G[6A[38;2;168;168;168m50[m[3G[3B[?25h[3B[6A[38;2;215;119;87m* O[38;2;235;159;127mrch[38;2;215;119;87me[26G[38;2;168;168;168m66[m[3G[3B[?25h[3B[6A[38;2;215;119;87m✶[26G[38;2;168;168;168m73[m[3G[3B[?25h[3B[6A[38;2;215;119;87m✻ [3G[38;2;235;159;127mOrc[38;2;215;119;87mh[27G[38;2;168;168;168m7[m[3G[3B[?25h[3B[6A[38;2;215;119;87m✽[5Gc[26G[38;2;168;168;168m102 tokens)[m[3G[3B[?25h[3B[19G[6A[38;2;168;168;168m3[27G39[m[3G[3B[?25h[3B[4G[6A[38;2;215;119;87mr[27G[38;2;168;168;168m58[m[3G[3B[?25h[3B[27G[6A[38;2;168;168;168m69[m[3G[3B[?25h]0;◑ AskUserQuestion tool test[3B[6A[38;2;215;119;87m✻ [3GO[27G[38;2;168;168;168m94[m[3G[3B[?25h[?25l[3B[K[6A────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk [7m Runway [17G[mExtras   Finish   Submit
+[K
+  About how many months of savings do you have?
+  [38;2;177;185;249m❯ [5G[38;2;168;168;168m1. [38;2;177;185;249mUnder 3 months[m[K
+       [38;2;168;168;168mSavings would cover less than a quarter of a year of expenses.[m[K
+    [38;2;168;168;168m2. [m3 to 6 months
+[8G[38;2;168;168;168mSavings would cover roughly one to two quarters of expenses.[m
+    [38;2;168;168;168m3. [mMore than 6 months
+[8G[38;2;168;168;168mSavings would comfortably cover more than half a year of expenses.[m
+    [38;2;168;168;168m4. Type something else[m
+
+  [38;2;168;168;168m↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel[m
+[3G[9A]0;✳ AskUserQuestion tool test(B[?2004h[9B[K[7G[12A Runway ✔  [18G[1;7m Extras [m  Finish   Submit
+
+  Which pizza toppings do you like?[K[8G[B[ ] [38;2;177;185;249mPepperoni[m[K[8G[B    [38;2;168;168;168mThin, savoury slices of cured pork sausage that crisp at the edges.[8G[B[m[ ] Mushroom[8G[B    [38;2;168;168;168mEarthy, tender slices that add moisture and a meaty depth.[8G[B[m[ ] Pineapple[K[8G[B    [38;2;168;168;168mSweet, juicy chunks that contrast with salty or spicy toppings.[8G[B[m[ ] [38;2;168;168;168mType something else[8G[B[0;1mNext
+[m[K
+  [38;2;168;168;168m↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel[m
+[3G[10A

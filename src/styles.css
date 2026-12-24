@@ -8765,6 +8765,28 @@ button.rd-sub:focus-visible .rd-sub-open {
   color: var(--st-waiting);
   overflow-wrap: anywhere;
 }
+/* The questions of a form, the current one lit, over the one being asked. */
+.ask-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.ask-steps > :first-child {
+  color: var(--text);
+  font-weight: 600;
+}
+.ask-step.is-now {
+  color: var(--st-waiting);
+}
+.ask-step i {
+  margin-right: 4px;
+  font-style: normal;
+  color: var(--st-done);
+}
 .ask-choices {
   display: flex;
   flex-wrap: wrap;
