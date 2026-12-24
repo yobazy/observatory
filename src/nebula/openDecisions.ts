@@ -1,6 +1,7 @@
 // The decisions a thread's replies ask, and which of them you've answered:
 // told by going through its log, as an answer is only a message of yours
 // ("1 A, 2 B"). Pure, as replycard.ts is, which reads one reply.
+import { wroteBefore } from "./heldAsks.ts";
 import { revisions, withBefore, withRevisions } from "./askVersions.ts";
 import { answersSaid, answersTo, askedBefore, asksYou, CATCH_UP, offersPick, readCard, replyQuote, type Ask, type Card } from "./replycard.ts";
 import { TAKEN_BACK, turnedRound } from "./replyWords.ts";
@@ -58,6 +59,7 @@ export function answersGiven(entries: Lines): Record<number, Record<number, stri
         since = "";
       } else since += `\n${e.text}`;
     } else if (e.kind === "you") {
+      if (wroteBefore(e.text)) continue;
       for (const m of e.text.matchAll(ABOUT)) {
         const n = quoted.get(m[1]);
         if (n !== undefined) out[n] = { ...out[n], ...answersTo(asked.get(n) ?? [], m[2]) };

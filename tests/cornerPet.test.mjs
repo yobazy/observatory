@@ -93,7 +93,7 @@ test('everyday questions go to the assistant, however they start', () => {
 
 test("with the assistant's machine out of reach a question goes nowhere, not to someone else or an idea", () => {
   const t = targets({ assistant: null, away: 'pc', lead: true });
-  assert.deepEqual(petRoute('what failed last night?', t, null), { to: 'away', machine: 'pc' });
+  assert.deepEqual(petRoute('what failed last night?', t, null), { to: 'away', machine: 'pc', keep: true });
   assert.deepEqual(petRoute('hello', t, { to: 'assistant' }), { to: 'away', machine: 'pc' });
   // The top lead only when it's picked by name.
   assert.deepEqual(petRoute('what failed last night?', t, { to: 'lead' }), { to: 'lead', text: 'what failed last night?' });
@@ -486,4 +486,38 @@ test('a plain errand is the assistant\'s to keep; work in a project and somethin
     for (const at of [t, { ...t, assistant: null, away: 'pc' }]) assert.equal(petRoute(text, at, null).to, 'project', text);
   // Nobody on to keep it: an idea, as before.
   assert.equal(petRoute('I should call mum tonight', { ...t, assistant: null }, null).to, 'idea');
+});
+
+test('while its machine is away what stands on its own can wait for the assistant; an answer to something never does', () => {
+  const t = targets({ assistant: null, away: 'pc', lead: true });
+  const keeps = (text, picked = null, talking = null, asking = null, answering = false) => petRoute(text, t, picked, [], talking, asking, answering);
+  const it = { to: 'assistant' };
+  for (const text of ['what failed last night?', 'merge the login fix', 'remind me to send the invoices', 'explain why the build broke', 'both PRs need a review', 'hold off on merging anything tonight', 'No tests ran last night, why?'])
+    for (const asking of [null, 'assistant']) assert.equal(keeps(text, it, null, asking).keep, true, text);
+  const answers = ['1 A', 'yes', 'no, make that B', 'make that B', 'actually, 1 B', '1 A, and tell me why', '1 A but only the EU', '1 yes, 2 no', 'B', 'option B', 'go with B', 'I pick B', 'B please', 'not A', '2',
+    'yes please merge it', 'yeah go for it', 'nah', 'approved', 'do both', 'first one', 'the second one', 'the second one please', 'that one', 'the blue one', 'up to you', 'merge it', 'continue'];
+  for (const text of answers) for (const picked of [null, it]) for (const talking of [null, 'assistant']) assert.ok(!keeps(text, picked, talking).keep, text);
+  assert.ok(!keeps('merge the login fix?', it, null, null, true).keep);
+  // Only the box that has them wait says so: Home and the phone don't.
+  assert.match(petLine(keeps('what failed last night?'), t, true), /goes to the assistant when it's back/);
+  assert.equal(petLine(keeps('what failed last night?'), t), "pc can't be reached, so the assistant can't answer");
+});
+
+test('what waits for the assistant goes in order, asks first when old, and answers no card whatever it says', async () => {
+  const { heldState, heldText, nextHeld, wroteBefore } = await import('../src/nebula/heldAsks.ts');
+  const { answersGiven, openDecisions } = await import('../src/nebula/openDecisions.ts');
+  const now = Date.now();
+  const h = (id, over = {}) => ({ id, text: `q ${id}`, at: now - 1000, ...over });
+  assert.equal(nextHeld([h('c', { failed: 'no' }), h('d', { at: now - 13 * 3600_000 }), h('a'), h('b')], now).id, 'a');
+  assert.equal(heldState(h('d', { at: now - 13 * 3600_000 }), now), 'old');
+  const card = '**Built.**\n\n**Needs you**\n1. Who should get it? A You · B You and David';
+  for (const text of ['1: why did the build fail?\n2: what is due tonight?', '1: keep it for a week', 'B', 'yes', '1 A', 'go with B\n\n1 A', 'On “Built.”: 1 A']) {
+    const sent = heldText(h('x', { text }));
+    assert.ok(wroteBefore(sent) && !wroteBefore(text), text);
+    const log = [{ n: 0, kind: 'claude', text: card }, { n: 1, kind: 'you', text: sent }, { n: 2, kind: 'claude', text: 'It failed on a type error.' }];
+    assert.deepEqual(answersGiven(log), {}, text);
+    assert.equal(openDecisions(log, 2).length, 1, text);
+    // The next thing you say still answers it.
+    assert.deepEqual(answersGiven([...log, { n: 3, kind: 'you', text: '1 B' }])[0], { 1: 'B' }, text);
+  }
 });
