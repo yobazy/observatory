@@ -36,6 +36,7 @@ import { useGrow } from "./launch/useGrow";
 import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
 import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
+import { HomeSky, useHour } from "./HomeSky";
 import { SideThreadRow } from "./SideThreadRow";
 import { StartModel } from "./StartModel";
 import { WeekNote } from "./WeekView";
@@ -78,6 +79,7 @@ export function Home<C>({
   const [asked, setAsked] = useState<"send" | "open" | null>(null);
   const [said, setSaid] = useState<{ note: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const { ask } = useHour();
   useGrow(box, text);
 
   const targets = useMemo(() => quickTargets(), [state.agents, state.worktrees, state.projects, state.prefs, state.hubs, state.machineFilter, state.selectedProject]);
@@ -245,9 +247,10 @@ export function Home<C>({
   return (
     <>
       <div className="usage-body home-body">
+        <HomeSky />
         <div className="home-in">
           <h2 className="home-ask" id="home-ask">
-            What needs doing?
+            {ask}
           </h2>
           <form
             className="home-form"
