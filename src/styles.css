@@ -12893,14 +12893,17 @@ button.board-main:hover .board-title {
   background: color-mix(in srgb, var(--st-waiting) 14%, transparent);
   color: var(--st-waiting);
 }
-/* Narrow: the queue goes above the card, a few rows high. */
-@media (max-width: 820px) {
+/* A narrow page: the queue goes above the card, a few rows high. */
+.inbox {
+  container: inbox / inline-size;
+}
+@container inbox (max-width: 660px) {
   .inbox-body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
   .inbox-rail {
-    max-height: 190px;
+    max-height: min(190px, 26vh);
     border-right: none;
     border-bottom: 1px solid var(--line);
   }
@@ -13054,7 +13057,8 @@ button.board-main:hover .board-title {
   margin: 0;
   max-height: 7.5em;
   overflow: hidden;
-  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  /* From where a sixth line would be cut, so a short one isn't faded. */
+  mask-image: linear-gradient(to bottom, #000 5.8em, transparent 7.5em);
   font-size: 13.5px;
 }
 .inbox-item > .qa {
@@ -15602,6 +15606,11 @@ button.status-row:focus-visible {
 /* The one-line notice rises above the bar. */
 .app.has-status-bar .notices {
   bottom: 38px;
+}
+/* On Decisions they go under the head: at the foot they cover the reply box. */
+.app.app:has(.inbox-compose) .notices {
+  top: 48px;
+  bottom: auto;
 }
 
 /* ---------- in-app browser (Browser.tsx) ---------- */
