@@ -303,12 +303,12 @@ search, ⌘K and the phone.
   Luna its login lists. OpenCode uses its `small_model` when that's from the provider the thread is
   on, or else a light model that provider has; a local model needs `small_model` set. The question
   has no working tools and isn't saved as a conversation. No other agent or provider is asked
-  instead, so there are no suggestions when the agent isn't installed or signed in, when it's Cursor,
-  Pi, Muse or Grok, when Codex is on a provider other than OpenAI, or when the project's own Claude
-  Code or OpenCode settings name a provider. Your shell's startup files count as they do for a
-  thread. When the CLI's name is a shell function or an alias for something else, or your shell isn't
-  bash or zsh, there are no suggestions. A **Suggestions command** in Settings is used for every
-  thread.
+  instead, so there are no suggestions when the agent isn't installed or signed in, when it's
+  Cursor, Pi, Muse or Grok, when Codex is on a provider other than OpenAI, or when the project's own
+  Claude Code or OpenCode settings name a provider. Your shell's startup files count as they do for
+  a thread. When the CLI's name is a shell function or an alias for something else, or nebula's
+  settings start another program for the agent, or your shell isn't bash, zsh or sh, there are no
+  suggestions. A **Suggestions command** in Settings is used for every thread.
 - **Hover a message** to react, quote it with **Reply** or copy it. Reactions stay on this
   device. The question mark flags the thread for follow-up. **…** has **Save as note**
   (set a notes folder first), **Point at this** and a link to the thread.

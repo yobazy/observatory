@@ -278,6 +278,26 @@ pub fn inner_program(shared: &Map<String, Value>, kept: &Programs, harness: &str
         .unwrap_or_else(|| harness.into())
 }
 
+/// The program nebula starts `harness`'s threads with, as its settings have
+/// it now, looking past a launcher of ours. An error when they can't be read.
+pub fn threads_program(at: &Files, harness: &str) -> Result<String, String> {
+    let local = read_object(&at.nebula_local)?;
+    let shared = read_object(&at.nebula_shared)?;
+    let all = local.get("harnesses").or(shared.get("harnesses"));
+    let set = match all.and_then(|h| h.get(harness)?.get("program")) {
+        None => return Ok(harness.into()),
+        Some(Value::String(p)) => p,
+        Some(_) => return Err(format!("nebula's program for {harness} isn't a name")),
+    };
+    if !is_launcher(set) {
+        return Ok(set.clone());
+    }
+    let state = read_object(&at.config.with_file_name(BASE))?;
+    let kept = state.get(&kept_key(harness)).and_then(Value::as_str);
+    let kept = kept.map(|p| (harness.to_string(), p.to_string()));
+    Ok(inner_program(&shared, &kept.into_iter().collect(), harness))
+}
+
 /// A JSON object file, empty when it isn't there; an error when it isn't an
 /// object, so it's never written over from a blank view.
 fn read_object(path: &Path) -> Result<Map<String, Value>, String> {

@@ -14,7 +14,8 @@
 //! none of the user's hooks or MCP servers, in an empty folder, and outside
 //! the thread's environment, so nebula doesn't take it for the thread.
 
-use crate::{codex_log, codex_models, opencode_log, router, suggest_shell};
+use crate::permission_hooks::Files;
+use crate::{codex_log, codex_models, opencode_log, router, run_free_launch, suggest_shell};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -130,6 +131,9 @@ fn run(
     }
     router::run_apart(&words, input, &dir, &places.path, timeout, |c| {
         let theirs = places.env.iter().filter(|(k, _)| !names_a_thread(k));
+        for name in &places.unset {
+            c.env_remove(name);
+        }
         c.envs(theirs).envs(env.iter().map(|(k, v)| (k, v)));
         no_thread(c);
     })
@@ -314,6 +318,8 @@ struct Places {
     program: Option<String>,
     /// What a thread's CLI has in its environment, over the app's own.
     env: HashMap<String, String>,
+    /// What the app has and a thread's CLI doesn't.
+    unset: Vec<String>,
     codex: Option<PathBuf>,
     opencode: Option<PathBuf>,
 }
@@ -334,7 +340,8 @@ fn places(ask: &Ask) -> Result<Places, String> {
         Ask::OpenCode => "opencode",
     };
     let shell = suggest_shell::threads_shell()?;
-    let program = Some(shell.runs(cli)?);
+    let set = run_free_launch::threads_program(&Files::here()?, cli)?;
+    let program = Some(shell.runs(cli, &set)?);
     let codex = shell.env.get("CODEX_HOME").map(PathBuf::from);
     Ok(Places {
         path: shell.env.get("PATH").cloned().unwrap_or_default(),
@@ -342,6 +349,7 @@ fn places(ask: &Ask) -> Result<Places, String> {
         opencode: opencode_log::database(),
         program,
         env: shell.env,
+        unset: shell.unset,
     })
 }
 

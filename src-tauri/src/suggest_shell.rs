@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 /// Starting a shell with a lot in its startup files can take a while.
 const TIMEOUT: Duration = Duration::from_secs(15);
-/// When a shell that couldn't be asked is asked again.
+/// When the shell is asked again.
 const AGAIN: Duration = Duration::from_secs(600);
 /// After a CLI's name: what it is once its alias is out of the way.
 const UNDER: &str = "-under";
@@ -23,17 +23,20 @@ pub(crate) struct Shell {
     /// What the shell says each CLI is: a path, an alias or a function. And
     /// the same under its alias (`UNDER`).
     pub means: HashMap<String, String>,
+    /// Variables whose value goes on over a line, which isn't read.
+    pub long: Vec<String>,
+    /// What the app has and the shell doesn't.
+    pub unset: Vec<String>,
 }
 
-/// The user's shell as a thread gets it, asked once and then kept. One that
-/// couldn't be asked is left for a while, so not every reply waits on it.
+/// The user's shell as a thread gets it, kept for a while, so not every reply
+/// waits on it. That goes for one that couldn't be asked too.
 pub(crate) fn threads_shell() -> Result<Shell, String> {
     type Asked = (Instant, Result<Shell, String>);
     static KEPT: Mutex<Option<Asked>> = Mutex::new(None);
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     match &*kept {
-        Some((_, Ok(shell))) => return Ok(shell.clone()),
-        Some((at, Err(e))) if at.elapsed() < AGAIN => return Err(e.clone()),
+        Some((at, shell)) if at.elapsed() < AGAIN => return shell.clone(),
         _ => {}
     }
     // As nebula picks it.
@@ -67,7 +70,12 @@ pub(crate) fn ask(program: &str, also: impl FnOnce(&mut Command)) -> Result<Shel
         crate::suggest::no_thread(c);
         also(c);
     })?;
-    read(&out).ok_or_else(|| "The shell's environment can't be read".into())
+    let mut shell = read(&out).ok_or("The shell's environment can't be read")?;
+    shell.unset = std::env::vars_os()
+        .map(|(name, _)| name.to_string_lossy().into_owned())
+        .filter(|name| !shell.env.contains_key(name) && !shell.long.contains(name))
+        .collect();
+    Ok(shell)
 }
 
 /// The answer to `ask`'s script, whatever the startup files print around it.
@@ -95,7 +103,10 @@ fn read(out: &str) -> Option<Shell> {
                 }
                 // The value before went on over a line: left as the app has it.
                 None => {
-                    last.take().map(|name| shell.env.remove(&name));
+                    if let Some(name) = last.take() {
+                        shell.env.remove(&name);
+                        shell.long.push(name);
+                    }
                 }
             }
         } else if !part.is_empty() && !line.trim().is_empty() {
@@ -115,13 +126,22 @@ const HARMLESS: [&str; 5] = [
 ];
 
 impl Shell {
-    /// The program `cli` is in a thread. Err when that isn't plainly the CLI
+    /// The program `cli` is in a thread, when nebula starts it as `set`. Err when that isn't plainly the CLI
     /// itself: a function, or an alias for a wrapper or with other settings
     /// can take a thread to another provider, and the run wouldn't follow.
-    pub(crate) fn runs(&self, cli: &str) -> Result<String, String> {
+    pub(crate) fn runs(&self, cli: &str, set: &str) -> Result<String, String> {
         let own = || format!("{cli} isn't here, or is the shell's own");
         let means = |name: &str| self.means.get(name).cloned().unwrap_or_default();
-        let what = means(cli);
+        // One the run can't be given may name a provider.
+        let agents = ["ANTHROPIC_", "CLAUDE_", "OPENAI_", "CODEX_", "OPENCODE_"];
+        if self
+            .long
+            .iter()
+            .any(|v| agents.iter().any(|a| v.starts_with(a)))
+        {
+            return Err(format!("A variable of {cli}'s can't be read"));
+        }
+        let what = if set == cli { means(cli) } else { set.into() };
         let what = what.strip_prefix("alias ").unwrap_or(&what);
         let words = match what.strip_prefix(&format!("{cli}=")) {
             Some(alias) => router::split_command(&router::split_command(alias)?.join(" "))?,
@@ -150,7 +170,8 @@ mod tests {
     fn a_threads_environment_comes_from_the_shells_startup_files() {
         let home = std::env::temp_dir().join(format!("obs-suggest-shell-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
-        let rc = "echo hello; export ANTHROPIC_BASE_URL=https://proxy.example\n\
+        let rc =
+            "echo hello; unset CARGO_PKG_NAME; export ANTHROPIC_BASE_URL=https://proxy.example\n\
             export KEY='a\n b'\nclaude() { :; }\nalias codex='codex --profile work'\n";
         std::fs::write(home.join(".bashrc"), rc).unwrap();
         std::fs::write(home.join(".bash_profile"), ". ~/.bashrc\n").unwrap();
@@ -161,8 +182,10 @@ mod tests {
         let shell = shell.unwrap();
         assert_eq!(shell.env["ANTHROPIC_BASE_URL"], "https://proxy.example");
         assert_eq!(shell.env.get("KEY"), None);
-        assert!(shell.runs("claude").is_err());
-        assert!(shell.runs("codex").is_err());
+        assert_eq!(shell.long, ["KEY"]);
+        assert!(shell.unset.iter().any(|name| name == "CARGO_PKG_NAME"));
+        assert!(shell.runs("claude", "claude").is_err());
+        assert!(shell.runs("codex", "codex").is_err());
     }
 
     #[test]
@@ -171,7 +194,13 @@ mod tests {
             let means = [("claude", what), ("claude-under", "/bin/claude")];
             let means = means.map(|(k, v)| (k.into(), v.into())).into();
             let env = HashMap::from([("HOME".into(), "/Users/me".into())]);
-            Shell { env, means }.runs("claude").ok()
+            Shell {
+                env,
+                means,
+                ..Shell::default()
+            }
+            .runs("claude", "claude")
+            .ok()
         };
         for (what, program) in [
             ("/usr/local/bin/claude", "/usr/local/bin/claude"),
@@ -198,7 +227,18 @@ mod tests {
         ] {
             assert_eq!(runs(what), None, "{what}");
         }
-        assert!(Shell::default().runs("claude").is_err());
+        assert!(Shell::default().runs("claude", "claude").is_err());
+        // What nebula's settings start instead of it.
+        let means = ["claude", "claude-under"].map(|k| (k.into(), "/bin/claude".into()));
+        let shell = Shell {
+            means: means.into(),
+            ..Shell::default()
+        };
+        let set = |program: &str| shell.runs("claude", program).ok();
+        assert_eq!(set("claude").as_deref(), Some("/bin/claude"));
+        assert_eq!(set("/opt/claude").as_deref(), Some("/opt/claude"));
+        assert_eq!(set("claude-work"), None);
+        assert_eq!(set("/opt/claude-work"), None);
     }
 
     /// What bash gives a thread with `rc` as its startup file.
@@ -221,12 +261,24 @@ mod tests {
         let bin = "codex() { :; }\n";
         assert!(with("both", "bash", &format!("{bin}{flag}"))
             .unwrap()
-            .runs("codex")
+            .runs("codex", "codex")
             .is_err());
         let path = "mkdir -p ~/bin; echo '#!/bin/sh' > ~/bin/codex; chmod +x ~/bin/codex\n\
             PATH=$HOME/bin:$PATH\n";
         let plain = with("alias", "bash", &format!("{path}{flag}")).unwrap();
-        assert!(plain.runs("codex").unwrap().ends_with("/bin/codex"));
+        assert!(plain
+            .runs("codex", "codex")
+            .unwrap()
+            .ends_with("/bin/codex"));
+    }
+
+    #[test]
+    fn a_provider_variable_that_cant_be_read_means_no_run() {
+        let rc = "codex() { :; }; export CODEX_HEADERS='a\n b'\n";
+        let shell = with("long", "bash", rc).unwrap();
+        assert!(shell.runs("codex", "/bin/codex").is_err());
+        let shell = with("short", "bash", "export KEY='a\n b'\n").unwrap();
+        assert!(shell.runs("codex", "/bin/codex").is_ok());
     }
 
     #[test]
