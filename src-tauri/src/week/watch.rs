@@ -4,7 +4,7 @@
 
 use super::gather::{self, Moment, Said, Week};
 use super::store::{self, End, Kept, Read, Review, Settings};
-use super::{answer, instruct, Noted, Place, WEEK};
+use super::{answer, check, instruct, Noted, Place, WEEK};
 use crate::health::lease::{self, Lease, Role};
 use crate::metrics;
 use crate::outcomes::{sent::sent_for_you, watch as outcomes};
@@ -148,8 +148,9 @@ pub(super) fn review(
         true => instruct::files(&split(&kept.settings.projects, known).0, home),
         false => Vec::new(),
     };
+    let again = |s: &store::Suggestion, then| check::worse_since(&at.metrics, s, then, now);
     let got = ask(answer::prompt(&items, &files, kept))
-        .and_then(|reply| answer::read(&reply, &items, &files, &noted, kept, now));
+        .and_then(|reply| answer::read(&reply, &items, &files, &noted, kept, &again, now));
     match got {
         Ok((suggestions, say)) => Review {
             suggestions,
@@ -161,7 +162,7 @@ pub(super) fn review(
 
 fn once(at: &Place) -> Result<(), String> {
     let kept = store::read(&at.dir)?;
-    if !due(&kept, Local::now()) {
+    if !kept.settings.on {
         return Ok(());
     }
     // Its numbers are kept here, or on the machine they're sent to: that one
@@ -170,12 +171,16 @@ fn once(at: &Place) -> Result<(), String> {
     if !on || hub.is_some() {
         return Ok(());
     }
+    let now = metrics::now_ms();
+    check::run(at, &kept, now)?;
+    if !due(&kept, Local::now()) {
+        return Ok(());
+    }
     let known = outcomes::projects();
     if kept.settings.talk && known.is_empty() {
         // nebula hasn't said yet which projects there are.
         return Ok(());
     }
-    let now = metrics::now_ms();
     store::change(&at.dir, |k| k.started = Some(now))?;
     let moments = crate::app_dirs::data_dir().map(|d| moments(&d.join("moments")));
     let done = review(

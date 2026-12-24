@@ -7,7 +7,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "r
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isObservatory } from "@shared/nebula/lead";
-import { daysRead, fileName, movedText, outcomeText, readText, targetText, unseen, valueText, weekLines, weekTask, type Week, type WeekDo, type WeekReview, type WeekSuggestion } from "@shared/nebula/week";
+import { againTask, daysRead, failed, fateText, fileName, fixesUnderWay, movedText, outcomeText, readText, tallyText, targetText, valueText, weekLines, weekNews, weekTask, type Week, type WeekDo, type WeekReview, type WeekSuggestion } from "@shared/nebula/week";
 import { readWeekAgain, useWeek, weekDo } from "@/metrics/week";
 import { metricsHost } from "@/metrics/phone";
 import { useApp } from "@/nebula/store";
@@ -38,12 +38,13 @@ export default function YourWeek() {
       setBusy(false);
     }
   };
-  const fresh = !!unseen(week);
+  const fresh = !!weekNews(week);
   useEffect(() => {
     if (fresh) void weekDo({ do: "seen" }).catch(() => {});
   }, [fresh]);
   const [last, ...before] = week?.reviews ?? [];
   const lines = week ? weekLines(week.lines) : [];
+  const fixes = week ? fixesUnderWay(week) : [];
   return (
     <ScrollView
       contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 40 }]}
@@ -77,6 +78,13 @@ export default function YourWeek() {
             )}
           </View>
           {last?.suggestions.map((s) => <Suggestion key={s.id} s={s} week={week} act={act} busy={busy} host={host} name={name} />)}
+          {fixes.length > 0 && <Text style={styles.label}>Fixes you picked</Text>}
+          {fixes.map((s) => (
+            <View key={s.id} style={styles.card}>
+              <Text style={styles.label}>{s.title}</Text>
+              <Chosen s={s} week={week} act={act} busy={busy} host={host} name={name} />
+            </View>
+          ))}
           {lines.length > 0 && (
             <View style={styles.card}>
               <Text style={styles.label}>The last seven days</Text>
@@ -116,21 +124,43 @@ function Earlier({ r, ...rest }: Parts & { r: WeekReview }) {
     <>
       <Pressable disabled={!more} onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.old}>
         <Text style={styles.note}>{daysRead(r)}</Text>
-        <Text style={styles.body}>{outcomeText(r)}</Text>
+        <Text style={styles.body}>{[outcomeText(r), tallyText(r)].filter(Boolean).join(": ")}</Text>
       </Pressable>
       {open && r.suggestions.map((s) => <Suggestion key={s.id} s={s} {...rest} />)}
     </>
   );
 }
 
+/** Where its fix is worked on: its project's machine has it, or it's Observatory's. */
+function useProject(s: WeekSuggestion, host: string | null): string | undefined {
+  const at = s.change?.project;
+  return useApp((st) => (host ? Object.values(st.live[host]?.world.projects ?? {}).find((p) => (at ? p.repo_path === at : isObservatory(p)))?.id : undefined));
+}
+
+/** What became of one, and what you can still do about it. */
+function Chosen({ s, week, act, busy, host }: Parts & { s: WeekSuggestion }) {
+  const project = useProject(s, host);
+  const doing = (label: string, d: WeekDo) => <Button label={label} quiet disabled={busy} onPress={() => void act(d)} />;
+  return (
+    <>
+      <Text style={styles.note}>{fateText(s, week)}</Text>
+      <View style={styles.acts}>
+        {failed(s) && !!project && !!host && <Button label="Undo or rethink it" onPress={() => router.push({ pathname: "/new", params: { task: againTask(s, week), host, project } })} />}
+        {!!s.change?.applied && !s.change.reverted && doing("Undo the change", { do: "revert", id: s.id })}
+        {!s.change?.applied && !s.shipped && doing("Undo", { do: "choose", id: s.id, choice: null })}
+        {s.chose === "picked" && !s.shipped && doing("It's in", { do: "shipped", id: s.id })}
+      </View>
+    </>
+  );
+}
+
 function Suggestion({ s, week, act, busy, host, name }: Parts & { s: WeekSuggestion }) {
   const [open, setOpen] = useState(false);
-  const at = s.change?.project;
-  const project = useApp((st) => (host ? Object.values(st.live[host]?.world.projects ?? {}).find((p) => (at ? p.repo_path === at : isObservatory(p)))?.id : undefined));
-  const yours = !!s.change && !at;
+  const project = useProject(s, host);
+  const yours = !!s.change && !s.change.project;
   const start = async () => {
     if (!(await act({ do: "choose", id: s.id, choice: "picked" }))) return;
-    if (host && project) router.push({ pathname: "/new", params: { task: weekTask(s, week.lines), host, project } });
+    if (host && project) router.push({ pathname: "/new", params: { task: weekTask(s, week), host, project } });
   };
   // The change is on the card, whole: the press is the yes to it.
   const approve = () => void act({ do: "apply", id: s.id });
@@ -138,7 +168,7 @@ function Suggestion({ s, week, act, busy, host, name }: Parts & { s: WeekSuggest
     <View style={styles.card}>
       <Text style={[styles.title, s.chose === "rejected" && { color: C.muted }]}>{s.title}</Text>
       <Text style={styles.body}>{s.why}</Text>
-      <Text style={styles.note}>Should move: {targetText(s, week.lines)}</Text>
+      <Text style={styles.note}>Should move: {targetText(s, week)}</Text>
       <Text style={styles.note}>What you&apos;d gain: {s.gain}</Text>
       <Pressable hitSlop={SLOP} onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
         <Text style={styles.link}>{open ? "Hide what it rests on" : "What it rests on"}</Text>
@@ -160,10 +190,7 @@ function Suggestion({ s, week, act, busy, host, name }: Parts & { s: WeekSuggest
         </View>
       )}
       {s.chose ? (
-        <View style={styles.acts}>
-          <Text style={styles.note}>{s.change?.applied ? "Approved, and the file is changed" : s.chose === "picked" ? "Picked" : "Not this one"}</Text>
-          {!s.change?.applied && <Button label="Undo" quiet disabled={busy} onPress={() => void act({ do: "choose", id: s.id, choice: null })} />}
-        </View>
+        <Chosen s={s} week={week} act={act} busy={busy} host={host} name={name} />
       ) : (
         <View style={styles.acts}>
           <Button label={yours ? "Approve this change" : project ? "Start this fix" : "Pick it"} disabled={busy} onPress={yours ? approve : () => void start()} />

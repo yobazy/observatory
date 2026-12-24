@@ -6,14 +6,14 @@ use super::*;
 use chrono::{Local, TimeZone};
 use std::path::PathBuf;
 
-const NOW: i64 = 1_798_100_000_000;
-const HOUR: i64 = 3_600_000;
+pub(super) const NOW: i64 = 1_798_100_000_000;
+pub(super) const HOUR: i64 = 3_600_000;
 
 /// A folder of its own, gone after.
-struct Dir(PathBuf);
+pub(super) struct Dir(PathBuf);
 
 impl Dir {
-    fn new(name: &str) -> Dir {
+    pub(super) fn new(name: &str) -> Dir {
         let dir =
             std::env::temp_dir().join(format!("observatory-week-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -21,7 +21,7 @@ impl Dir {
         Dir(dir)
     }
 
-    fn at(&self) -> Place {
+    pub(super) fn at(&self) -> Place {
         Place {
             dir: self.0.clone(),
             metrics: self.0.join("metrics"),
@@ -35,7 +35,7 @@ impl Drop for Dir {
     }
 }
 
-fn task(t: i64, agent: &str, sat: i64) -> Task {
+pub(super) fn task(t: i64, agent: &str, sat: i64) -> Task {
     Task {
         t,
         from: t - 5 * HOUR,
@@ -45,6 +45,18 @@ fn task(t: i64, agent: &str, sat: i64) -> Task {
         sat_ms: sat,
         ..Task::default()
     }
+}
+
+/// Noted in `dir`, as the watcher does.
+pub(super) fn keep_tasks(dir: &Path, tasks: &[Task]) {
+    let one = |(i, t): (usize, &Task)| {
+        let mut t = t.clone();
+        (t.id, t.m, t.p) = (format!("t{i}"), "m1".into(), "p1".into());
+        serde_json::to_value(t).unwrap()
+    };
+    let rows: Vec<Value> = tasks.iter().enumerate().map(one).collect();
+    let n = metrics::tasks::keep(dir, &rows, NOW + 2 * WEEK).unwrap();
+    assert_eq!(n, rows.len());
 }
 
 /// Two weeks alike, four tasks a day, but for how long this week's sat.
@@ -87,7 +99,7 @@ fn one(with: Value) -> Value {
 
 fn kept_of(all: Vec<Value>, noted: &Noted, files: &[File], kept: &Kept) -> Vec<Suggestion> {
     let reply = format!("Here:\n{}", json!({ "suggestions": all, "say": "" }));
-    let got = answer::read(&reply, &full(noted), files, noted, kept, NOW);
+    let got = answer::read(&reply, &full(noted), files, noted, kept, &|_, _| false, NOW);
     got.unwrap().0
 }
 
@@ -158,17 +170,17 @@ fn what_an_answer_cant_back_up_is_dropped() {
     ];
     let many = many.map(|t| one(json!({ "title": t }))).to_vec();
     assert_eq!(kept(many).len(), 3);
-    assert!(answer::read("Sorry, no.", &[], &[], &noted, &none, NOW).is_err());
+    assert!(answer::read("Sorry, no.", &[], &[], &noted, &none, &|_, _| false, NOW).is_err());
 }
 
-fn suggestion(id: &str) -> Suggestion {
+pub(super) fn suggestion(id: &str) -> Suggestion {
     let noted = weeks(9 * HOUR);
     let mut s = kept_of(vec![one(json!({}))], &noted, &[], &Kept::default());
     s[0].id = id.into();
     s.remove(0)
 }
 
-fn review_of(at: i64, end: End, suggestions: Vec<Suggestion>) -> Review {
+pub(super) fn review_of(at: i64, end: End, suggestions: Vec<Suggestion>) -> Review {
     Review {
         at,
         end,
@@ -296,6 +308,12 @@ fn an_instruction_changes_only_once_approved_and_only_as_it_was_read() {
     let is = std::fs::read_to_string(&yours).unwrap();
     assert_eq!(is, "# Rules\n\nAsk first.\nMerge what passed.\n");
     assert!(act(apply).is_err());
+    // Put back as it was, once.
+    let revert = json!({ "do": "revert", "id": good[0].id });
+    let page = act(revert.clone()).unwrap();
+    assert_eq!(page["reviews"][0]["suggestions"][0]["shipped"], json!(NOW));
+    assert_eq!(std::fs::read_to_string(&yours).unwrap(), was);
+    assert!(act(revert).is_err());
     let kept = store::read(&at.dir).unwrap();
     assert_eq!(kept.reviews[0].suggestions[0].chose, Some(Chose::Picked));
 

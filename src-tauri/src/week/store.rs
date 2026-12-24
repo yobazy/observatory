@@ -2,7 +2,7 @@
 //! chosen, in one file only this user can read (`week.json` beside
 //! desktop.json). The words a suggestion quotes as evidence are in it.
 
-use super::measures::Which;
+use super::measures::{Moved, Which};
 use crate::health::lease;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -46,6 +46,21 @@ pub struct Change {
     pub project: Option<String>,
     #[serde(default)]
     pub applied: Option<i64>,
+    /// Put back as it was.
+    #[serde(default)]
+    pub reverted: Option<i64>,
+}
+
+/// Its number before it shipped and after, as many weeks each.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Check {
+    pub at: i64,
+    pub weeks: i64,
+    pub moved: Moved,
+    pub was: Option<f64>,
+    pub is: Option<f64>,
+    #[serde(default)]
+    pub seen: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -74,6 +89,16 @@ pub struct Suggestion {
     pub chose: Option<Chose>,
     #[serde(default)]
     pub chose_at: Option<i64>,
+    /// In use since, and the pull request it came in.
+    #[serde(default)]
+    pub shipped: Option<i64>,
+    #[serde(default)]
+    pub pr: Option<u64>,
+    /// Whether it helped, and what came of the tries before this one.
+    #[serde(default)]
+    pub check: Option<Check>,
+    #[serde(default)]
+    pub tries: Vec<Check>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -85,6 +110,12 @@ pub enum End {
     Quiet,
     TooLittle,
     Failed,
+}
+
+impl Suggestion {
+    pub fn answered(&self) -> bool {
+        self.chose.is_some()
+    }
 }
 
 /// How much of the week it read.
@@ -136,6 +167,7 @@ impl Kept {
     pub fn choose(&mut self, id: &str, chose: Option<Chose>, now: i64) -> Result<(), String> {
         let s = self.suggestion(id)?;
         (s.chose, s.chose_at) = (chose, chose.map(|_| now));
+        (s.shipped, s.pr, s.check) = (None, None, None);
         Ok(())
     }
 

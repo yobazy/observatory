@@ -38,6 +38,7 @@ fn pull(number: u64, over: Option<(i64, bool)>, reviews: &[(i64, bool)]) -> Pull
         over,
         commit: Some("c1".into()),
         reviews: reviews.to_vec(),
+        fixes: None,
     }
 }
 

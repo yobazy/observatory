@@ -16,7 +16,7 @@ const QUERY: &str = "query($owner: String!, $repo: String!) {
     nameWithOwner
     pullRequests(first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes {
       number state headRefName isCrossRepository createdAt mergedAt closedAt
-      mergeCommit { oid }
+      mergeCommit { oid } body
       reviews(last: 30) { nodes { authorAssociation state submittedAt } }
       comments(last: 40) { nodes { authorAssociation createdAt body } }
     } }
@@ -33,6 +33,8 @@ pub struct Pull {
     pub commit: Option<String>,
     /// Each review's time and whether it passed, the first first.
     pub reviews: Vec<(i64, bool)>,
+    /// The weekly review's suggestion it says it fixes.
+    pub fixes: Option<String>,
 }
 
 /// A project's name on GitHub, and what was asked.
@@ -86,6 +88,7 @@ fn pull(v: &Value) -> Option<Pull> {
         over,
         commit: v["mergeCommit"]["oid"].as_str().map(Into::into),
         reviews,
+        fixes: v["body"].as_str().and_then(crate::week::check::named),
     })
 }
 
@@ -200,6 +203,7 @@ mod tests {
             |by: &str, said: &str| json!({"authorAssociation": by, "createdAt": T, "body": said});
         let mut v = json!({
             "number": 12, "state": "MERGED", "headRefName": "fix", "isCrossRepository": false,
+            "body": "Fixes it.\n\nWeekly review: 1798100000000-1\n",
             "createdAt": T, "mergedAt": LATER, "closedAt": LATER, "mergeCommit": {"oid": "c1"},
             "reviews": {"nodes": [
                 {"authorAssociation": "MEMBER", "state": "APPROVED", "submittedAt": LATER},
@@ -211,6 +215,7 @@ mod tests {
         let later = parse_ms(LATER).unwrap();
         let got = pull(&v).unwrap();
         assert_eq!(got.over, Some((later, true)));
+        assert_eq!(got.fixes.as_deref(), Some("1798100000000-1"));
         assert_eq!(got.reviews, [(t, false), (later, true)]);
         v["isCrossRepository"] = json!(true);
         assert_eq!(pull(&v), None);

@@ -70,6 +70,7 @@ pub fn check(raw: &RawChange, files: &[File]) -> Option<Change> {
         hash: hash(&f.text),
         project: f.project.clone(),
         applied: None,
+        reverted: None,
     })
 }
 
@@ -83,25 +84,55 @@ pub fn apply(kept: &mut Kept, id: &str, now: i64) -> Result<(), String> {
     if c.project.is_some() {
         return Err("A project's file is changed by a task in it.".into());
     }
-    // Through a link, to the file itself.
-    let path = Path::new(&c.file)
-        .canonicalize()
-        .map_err(|e| format!("Couldn't read {}: {e}", c.file))?;
-    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let (path, text) = read(c)?;
     if hash(&text) != c.hash {
         return Err("The file changed since, so it was left as it is.".into());
     }
     let new = made(&text, &c.old, &c.new).ok_or("The passage isn't in the file any more.")?;
-    let tmp = path.with_extension("md.observatory-tmp");
-    let write = std::fs::write(&tmp, new)
-        .and_then(|()| std::fs::metadata(&path))
-        .and_then(|m| std::fs::set_permissions(&tmp, m.permissions()))
-        .and_then(|()| std::fs::rename(&tmp, &path));
-    if let Err(e) = write {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(format!("Couldn't write {}: {e}", c.file));
-    }
+    write(&path, &new)?;
     c.applied = Some(now);
     (s.chose, s.chose_at) = (Some(Chose::Picked), Some(now));
+    s.shipped = Some(now);
+    Ok(())
+}
+
+/// Put suggestion `id`'s change back, where its words are still in the file.
+pub fn revert(kept: &mut Kept, id: &str, now: i64) -> Result<(), String> {
+    let s = kept.suggestion(id)?;
+    let c = s.change.as_mut().ok_or("It changes no file.")?;
+    if c.applied.is_none() || c.reverted.is_some() {
+        return Err("That change isn't in the file.".into());
+    }
+    let (path, text) = read(c)?;
+    let put = match c.old.is_empty() {
+        true => format!("\n\n{}", c.new.trim()),
+        false => c.new.clone(),
+    };
+    let new = (!put.is_empty() && text.matches(&put).count() == 1)
+        .then(|| text.replacen(&put, &c.old, 1))
+        .ok_or("The file changed since, so put it back by hand.")?;
+    write(&path, &new)?;
+    c.reverted = Some(now);
+    Ok(())
+}
+
+/// The file itself, through a link, and what's in it.
+fn read(c: &Change) -> Result<(PathBuf, String), String> {
+    let path = Path::new(&c.file).canonicalize();
+    let path = path.map_err(|e| format!("Couldn't read {}: {e}", c.file))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    Ok((path, text))
+}
+
+fn write(path: &Path, new: &str) -> Result<(), String> {
+    let tmp = path.with_extension("md.observatory-tmp");
+    let write = std::fs::write(&tmp, new)
+        .and_then(|()| std::fs::metadata(path))
+        .and_then(|m| std::fs::set_permissions(&tmp, m.permissions()))
+        .and_then(|()| std::fs::rename(&tmp, path));
+    if let Err(e) = write {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("Couldn't write {}: {e}", path.display()));
+    }
     Ok(())
 }

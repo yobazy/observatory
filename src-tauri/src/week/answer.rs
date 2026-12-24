@@ -3,9 +3,10 @@
 //! week and at a number there are enough cases of, and what doesn't is
 //! dropped.
 
+use super::check::settled;
 use super::gather::clip;
 use super::instruct::{self, File};
-use super::measures::{self, cases, value, Which, MEASURES};
+use super::measures::{self, cases, value, Moved, Which, MEASURES};
 use super::store::{Chose, Item, Kept, Suggestion};
 use super::{Noted, WEEK};
 use serde::Deserialize;
@@ -43,7 +44,11 @@ fn earlier(kept: &Kept) -> Vec<String> {
     all.take(EARLIER)
         .map(|s| {
             let what = match s.chose {
-                Some(Chose::Picked) => "picked",
+                Some(Chose::Picked) => match s.check.as_ref().filter(|c| settled(c)) {
+                    Some(c) if c.moved == Moved::Better => "picked, and it helped",
+                    Some(c) if c.moved != Moved::TooFew => "picked, and it didn't help",
+                    _ => "picked",
+                },
                 Some(Chose::Rejected) => "turned down",
                 None => "not answered yet",
             };
@@ -127,13 +132,16 @@ pub fn alike(a: &str, b: &str) -> bool {
     shared > 0 && shared * 2 >= a.len().min(b.len())
 }
 
-/// The suggestions worth showing, and its line on a week with none.
+/// The suggestions worth showing, and its line on a week with none. One
+/// answered before comes back only when `again` says so of it.
+#[allow(clippy::too_many_arguments)]
 pub fn read(
     reply: &str,
     items: &[Item],
     files: &[File],
     noted: &Noted,
     kept: &Kept,
+    again: &dyn Fn(&Suggestion, i64) -> bool,
     now: i64,
 ) -> Result<(Vec<Suggestion>, String), String> {
     let v = json_in(reply).ok_or("It didn't answer as asked.")?;
@@ -148,8 +156,10 @@ pub fn read(
             continue;
         };
         let same = |o: &Suggestion| o.which == s.which && alike(&o.title, &s.title);
-        let before = kept.reviews.iter().flat_map(|r| &r.suggestions);
-        if out.iter().any(same) || before.filter(|o| o.chose.is_some()).any(same) {
+        let before = kept.reviews.iter();
+        let mut before = before.flat_map(|r| r.suggestions.iter().map(|o| (o, r.at)));
+        let answered = |(o, at)| Suggestion::answered(o) && same(o) && !again(o, at);
+        if out.iter().any(same) || before.any(answered) {
             continue;
         }
         out.push(s);
@@ -207,5 +217,9 @@ fn check(raw: &Raw, items: &[Item], files: &[File], noted: &Noted, now: i64) -> 
         change,
         chose: None,
         chose_at: None,
+        shipped: None,
+        pr: None,
+        check: None,
+        tries: Vec::new(),
     })
 }

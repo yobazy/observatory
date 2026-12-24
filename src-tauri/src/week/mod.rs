@@ -11,6 +11,9 @@
 //! words.
 
 mod answer;
+pub mod check;
+#[cfg(test)]
+mod check_tests;
 mod gather;
 mod instruct;
 pub mod measures;
@@ -114,13 +117,15 @@ pub fn page(at: &Place, now: i64) -> Result<Value, String> {
         "at": now,
         "lines": lines(&noted, now),
         "settings": kept.settings,
+        "names": MEASURES.iter().map(|m| (m.id, json!({ "what": m.what, "unit": m.unit }))).collect::<std::collections::BTreeMap<_, _>>(),
         "projects": crate::outcomes::watch::projects(),
         "running": kept.settings.on && (kept.asked || kept.running(now)),
         "reviews": kept.reviews.iter().rev().collect::<Vec<_>>(),
     }))
 }
 
-/// What the page does: `{do: "set" | "run" | "seen" | "choose" | "apply", …}`.
+/// What the page does: `{do: "set" | "run" | "seen" | "choose" | "apply" |
+/// "revert" | "shipped", …}`.
 /// It answers with the page as it is then.
 pub fn act(at: &Place, body: &Value, now: i64) -> Result<Value, String> {
     let id = || body["id"].as_str().ok_or("Which suggestion is {id}.");
@@ -138,7 +143,11 @@ pub fn act(at: &Place, body: &Value, now: i64) -> Result<Value, String> {
             false => Err("Turn the weekly review on first."),
         })??,
         "seen" => store::change(&at.dir, |k| {
-            k.reviews.iter_mut().for_each(|r| r.seen = true);
+            for r in &mut k.reviews {
+                r.seen = true;
+                let checks = r.suggestions.iter_mut().filter_map(|s| s.check.as_mut());
+                checks.for_each(|c| c.seen = true);
+            }
         })?,
         "choose" => {
             let choice = match body["choice"].as_str() {
@@ -153,6 +162,17 @@ pub fn act(at: &Place, body: &Value, now: i64) -> Result<Value, String> {
         "apply" => {
             let id = id()?;
             store::change(&at.dir, |k| instruct::apply(k, id, now))??;
+        }
+        "revert" => {
+            let id = id()?;
+            store::change(&at.dir, |k| instruct::revert(k, id, now))??;
+        }
+        // By a merge, with when it was, or because you say so.
+        "shipped" => {
+            let (id, when) = (id()?, body["at"].as_i64().unwrap_or(now).min(now));
+            store::change(&at.dir, |k| {
+                check::shipped(k, id, when, body["pr"].as_u64());
+            })?;
         }
         other => return Err(format!("Not something it does: {other}")),
     }
