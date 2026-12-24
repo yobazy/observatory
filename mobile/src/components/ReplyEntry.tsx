@@ -30,7 +30,11 @@ import { replyDeliver, type Deliver } from "@/nebula/outbox";
 import { sent as sentToast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { same } from "@/lib/same";
-import { Markdown } from "./Markdown";
+import { shotsIn } from "@shared/nebula/replyBlocks";
+import { sendAnswer } from "@/nebula/answer";
+import { alongWith, blocksId } from "@/nebula/replyBlocks";
+import { BlockHomeContext, type BlockHome } from "./blocks/context";
+import { ReplyMd } from "./blocks/ReplyMd";
 import { ReplyCard } from "./ReplyCard";
 import { FileChips } from "./FileChips";
 import { ReplyBubble } from "./Bubble";
@@ -48,12 +52,13 @@ export const typeInto = replyDeliver;
 function sendHeld(hostId: string, agent: Agent, at: { n: number; card: Card }, deliver: Deliver, skip?: Skip) {
   const t = tapsOf(threadKey(hostId, agent.id));
   const picked = t?.n === at.n ? t.picks : {};
-  const said = picksLine(picked);
+  const along = alongWith(blocksId(hostId, agent, at.n), at.card, "");
+  const said = [picksLine(picked), ...along.names].filter(Boolean).join(" · ");
   if (!said) return;
   sendPicks(hostId, agent, at, picked, "", deliver, skip, () => {
     haptic.ok();
     sentToast(`Sent ${said}`);
-  });
+  }, along);
 }
 
 /** Go ahead, Yes…: taken at the tap, its row or card answered at once. */
@@ -75,6 +80,8 @@ interface ReplyProps {
   answered?: Picks;
   /** The quick answer this phone sent to it. */
   sentWord?: string;
+  /** Your message after it, whole. */
+  after?: string;
   deliver: Deliver;
   /** S81: the files this reply names, to open full screen. */
   files?: string[];
@@ -95,6 +102,7 @@ export const ReplyEntry = memo(function ReplyEntry({
   live,
   answered,
   sentWord,
+  after,
   deliver,
   files,
   skip,
@@ -115,17 +123,33 @@ export const ReplyEntry = memo(function ReplyEntry({
   const thought = e.thought ? <Text style={styles.note}>{thoughtLine(e.thought.secs)}</Text> : null;
   // After the card's own chips and its Needs you, when it has them.
   const before = isCard(card) ? card.chips.length + (card.asks.length || card.asksNote ? 1 : 0) : 0;
-  const chips = files?.length ? (
+  // Those its own `shots` show aren't offered again under it.
+  const drawn = useMemo(() => shotsIn(e.text).map((p) => p.replace(/^(?:~|\.{1,2})?\//, "/")), [e.text]);
+  const rest = files?.filter((f) => !drawn.some((p) => f === p || f.endsWith(p.startsWith("/") ? p : `/${p}`)));
+  const picks = answered ?? (live && taps?.n === e.n ? taps.picks : {});
+  const onPick = (n: number, letter: string) => void tapOption(held.id, key, e.n, n, letter);
+  const home: BlockHome = {
+    hostId,
+    agentId: agent.id,
+    id: blocksId(hostId, agent, e.n),
+    live: live && !answered,
+    asks: card.asks,
+    picks,
+    pick: onPick,
+    said: after ?? null,
+    send: () => void sendAnswer(hostId, agent, { n: e.n, card }, deliver, { skip, all: true }),
+  };
+  const chips = rest?.length ? (
     <Land on={!!land} delay={chipDelay(before)}>
-      <FileChips hostId={hostId} paths={files} thread={agent.id} />
+      <FileChips hostId={hostId} paths={rest} thread={agent.id} />
     </Land>
   ) : null;
-  const said = (body: ReactNode) => (!bubble ? body : grow ? <GrowBubble from={grow}>{body}</GrowBubble> : <ReplyBubble>{body}</ReplyBubble>);
+  const said = (body: ReactNode) => <BlockHomeContext.Provider value={home}>{!bubble ? body : grow ? <GrowBubble from={grow}>{body}</GrowBubble> : <ReplyBubble>{body}</ReplyBubble>}</BlockHomeContext.Provider>;
   if (!isCard(card))
     return (
       <View style={{ gap: 8 }}>
         {thought}
-        {said(<Markdown text={e.text} />)}
+        {said(<ReplyMd text={e.text} />)}
         {chips}
       </View>
     );
@@ -135,12 +159,12 @@ export const ReplyEntry = memo(function ReplyEntry({
       {said(
       <ReplyCard
         card={card}
-        picks={answered ?? (live && taps?.n === e.n ? taps.picks : {})}
+        picks={picks}
         answered={!!answered}
         said={sentWord}
         live={live}
         land={land}
-        onPick={(n, letter) => void tapOption(held.id, key, e.n, n, letter)}
+        onPick={onPick}
         hold={{
           later,
           unsent,
@@ -165,6 +189,7 @@ function alike(a: ReplyProps, b: ReplyProps): boolean {
     a.e === b.e &&
     a.live === b.live &&
     a.sentWord === b.sentWord &&
+    a.after === b.after &&
     a.skip === b.skip &&
     a.bubble === b.bubble &&
     same(a.answered, b.answered) &&
