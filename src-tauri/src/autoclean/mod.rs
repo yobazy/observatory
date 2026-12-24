@@ -12,6 +12,7 @@
 //! kept in one file (store.rs) with the switch and the log.
 
 mod checks;
+mod named;
 pub(crate) mod reply;
 mod rules;
 mod run;
