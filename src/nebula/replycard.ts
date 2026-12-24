@@ -223,6 +223,36 @@ function bareAsks(lines: string[]): string[] {
   return [SECTION_START, ...lines.splice(from, to - from + 1)];
 }
 
+/** A heading, or a line all in bold. */
+const HEADING = /^\s*(?:#{1,6}\s|(\*\*|__)[^*_]+\1[:.]?\s*$)/;
+
+/** Choices numbered under a heading of the reply's own ("Still open from
+ *  yesterday"), their letters in bold: "1. Resend it? It's the last night.
+ *  **A** resend (my pick) · **B** drop it". Taken out of `lines`, with the
+ *  heading when nothing else is under it. */
+function boldAsks(lines: string[]): string[] {
+  let fenced = false;
+  const asks = lines.map((l) => {
+    const fence = /^\s*(```|~~~)/.test(l);
+    if (fence) fenced = !fenced;
+    const m = fence || fenced || /^\s{4,}/.test(l) ? null : ITEM.exec(l);
+    return !!m && /\?.*\s\*\*A\*\*\s.*\s·\s+\*\*B\*\*\s/.test(m[3]) && readAsk(0, m[3]).options.length > 1;
+  });
+  if (!asks.includes(true)) return [];
+  const drop = new Set(asks.flatMap((a, i) => (a ? [i] : [])));
+  lines.forEach((l, i) => {
+    if (!HEADING.test(l)) return;
+    let j = i + 1;
+    let any = false;
+    while (j < lines.length && (drop.has(j) || !lines[j].trim())) any = drop.has(j++) || any;
+    if (any && (j === lines.length || HEADING.test(lines[j]))) drop.add(i);
+  });
+  const out = lines.filter((_, i) => asks[i]);
+  const left = lines.filter((_, i) => !drop.has(i));
+  lines.splice(0, lines.length, ...left);
+  return [SECTION_START, ...out];
+}
+
 /** `text` read as a card, once per text (textCache): the Read view asks on
  *  every render and poll. What it returns is shared, so leave it as it is. */
 export const readCard = textCache(parseCard);
@@ -254,6 +284,7 @@ function parseCard(text: string): Card {
   }
 
   if (!sections.needs.length && !sections.details.length) sections.needs.push(...bareAsks(lead));
+  if (!sections.needs.length) sections.needs.push(...boldAsks(lead));
   const paras = paragraphs(lead.join("\n"));
   let headline: string | null = null;
   let chips: Chip[] = [];
