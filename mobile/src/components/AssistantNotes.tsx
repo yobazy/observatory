@@ -7,6 +7,7 @@ import { useAssistant, useHomeKnown, useNoteMachines } from "@/nebula/assistant"
 import { useDecisions } from "@/nebula/decisions";
 import { useMachines } from "@/nebula/fleet";
 import { useFoldTasks } from "@/nebula/items";
+import { useLeadsOpen } from "@/nebula/leadOpen";
 import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
 
 /** How often the other machines' summary is worked out again. */
@@ -23,8 +24,9 @@ export function AssistantNotes() {
   }, []);
   const { list, ready } = useDecisions();
   const each = useMemo(() => tasksAcross({ machines: machines.filter((m) => m.world.loaded), decisions: list.map((d) => d.key), hide: leadKeys(leads), now }), [machines, list, leads, now]);
+  const asking = useLeadsOpen(machines);
   const tasks = useFoldTasks(each, machines);
-  useNoteMachines(home?.hostId ?? at?.hostId ?? null, tasks, ready ? list : null, now);
+  useNoteMachines(home?.hostId ?? at?.hostId ?? null, tasks, ready ? list : null, asking, now);
   useHomeKnown(home, statuses);
   return null;
 }

@@ -6,7 +6,7 @@
 //! here, so it still counts.
 
 use crate::autoclean::{reply::asks_you, word::last_word};
-use crate::serve::answer::question_in;
+use crate::serve::answer::questions_in;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -42,7 +42,7 @@ pub struct Asking {
 fn asked(log: &Path, codex: bool) -> Result<Option<String>, String> {
     let word = last_word(log, codex)?;
     Ok(asks_you(&word).then(|| {
-        let q = question_in(&word.reply, 160);
+        let q = questions_in(&word.reply, 200);
         if q.ends_with('?') {
             q
         } else {
@@ -165,6 +165,7 @@ mod tests {
     fn only_a_reply_that_needs_you_waits_with_its_question() {
         let logs = Logs::new("which");
         logs.write("choice", Some("**Built**\n\n**Needs you**\n1. Ship today?  A today · B Monday\n\n🟠 Keep open: waiting on 1"));
+        logs.write("two", Some("**Needs you**\n\n1. **Which wins?**\n   A The newest · B Both\n2. Sync on mobile data?  A Yes · B Wi-Fi only\n\n🟠 Keep open: waiting on 1 and 2"));
         logs.write(
             "do",
             Some(
@@ -189,10 +190,15 @@ mod tests {
             ("done", 3),
             ("safe", 4),
             ("aside", 5),
+            ("two", 6),
         ];
         assert_eq!(
             logs.catch_up(&mut a, &threads, 10),
-            vec![pair("choice", "Ship today?"), pair("do", "")]
+            vec![
+                pair("choice", "Ship today?"),
+                pair("do", ""),
+                pair("two", "Which wins? Sync on mobile data?"),
+            ]
         );
     }
 
