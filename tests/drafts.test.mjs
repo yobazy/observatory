@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addToDraft, draftFor, fileTarget, keepDraft, onDraftAdded, picturesIn, withPath, withoutToken } from '../src/nebula/drafts.ts';
+import { addToDraft, attachToDraft, draftFor, fileTarget, filesFor, joinDraft, keepDraft, onDraftAdded, picturesIn, splitDraft, withPath, withoutToken } from '../src/nebula/drafts.ts';
 
 test('a path goes at the end of what you wrote, once', () => {
   assert.equal(withPath('', '/r/a.html'), '/r/a.html');
@@ -71,4 +71,55 @@ test('taking a picture out of a reply leaves the rest as it was', () => {
   assert.equal(withoutToken('/a/b.png then', '/a/b.png'), 'then');
   // Spacing elsewhere in the reply stays as you typed it.
   assert.equal(withoutToken('see /a/b.png\n  - one  two', '/a/b.png'), 'see\n  - one  two');
+});
+
+/** What the reply box shows of `id`'s draft. */
+const boxOf = (id) => splitDraft(draftFor(id), filesFor(id)).words;
+
+test('a dropped picture is attached: the box keeps your words, and what is sent names it', () => {
+  keepDraft('p1', 'look at ');
+  attachToDraft('p1', ['/r/a.png', '/r/my clip.mov']);
+  assert.equal(boxOf('p1'), 'look at ');
+  assert.deepEqual(filesFor('p1'), ['/r/a.png', "'/r/my clip.mov'"]);
+  assert.equal(draftFor('p1'), "look at  /r/a.png '/r/my clip.mov'");
+  // Dropped again, it's still there once.
+  attachToDraft('p1', ['/r/a.png']);
+  assert.equal(filesFor('p1').length, 2);
+  // Typing goes on in front of them, and clearing the words leaves them.
+  keepDraft('p1', joinDraft('look at these', filesFor('p1')), filesFor('p1'));
+  assert.equal(boxOf('p1'), 'look at these');
+  keepDraft('p1', joinDraft('', filesFor('p1')), filesFor('p1'));
+  assert.equal(boxOf('p1'), '');
+  assert.equal(draftFor('p1'), "/r/a.png '/r/my clip.mov'");
+  keepDraft('p1', withoutToken(draftFor('p1'), '/r/a.png'));
+  assert.deepEqual(filesFor('p1'), ["'/r/my clip.mov'"]);
+  keepDraft('p1', '');
+  assert.deepEqual(filesFor('p1'), []);
+});
+
+test('other files stay in your words, and so does a path you typed', () => {
+  attachToDraft('p2', ['/r/a.png', '/r/notes.md']);
+  assert.equal(boxOf('p2'), '/r/notes.md');
+  assert.deepEqual(filesFor('p2'), ['/r/a.png']);
+  keepDraft('p2', '');
+  keepDraft('p2', 'make /r/a.png the icon');
+  attachToDraft('p2', ['/r/a.png']);
+  assert.equal(boxOf('p2'), 'make /r/a.png the icon');
+  assert.deepEqual(filesFor('p2'), []);
+  keepDraft('p2', '');
+});
+
+test('a line added after what is attached, or a send that failed, keeps it attached', () => {
+  attachToDraft('p3', ['/r/a.png']);
+  keepDraft('p3', `${draftFor('p3')}\n1A`);
+  assert.equal(boxOf('p3'), '1A');
+  assert.deepEqual(filesFor('p3'), ['/r/a.png']);
+  addToDraft('p3', 'run the tests');
+  assert.equal(boxOf('p3'), '1A run the tests');
+  const was = { draft: draftFor('p3'), files: filesFor('p3') };
+  keepDraft('p3', '');
+  keepDraft('p3', was.draft, was.files);
+  assert.equal(boxOf('p3'), '1A run the tests');
+  assert.deepEqual(filesFor('p3'), ['/r/a.png']);
+  keepDraft('p3', '');
 });
