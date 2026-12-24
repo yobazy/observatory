@@ -280,9 +280,9 @@ search, ⌘K and the phone.
 - **If either one needs you, the row does.** It says "from its review" when that's who is asking,
   and a click opens the thread that asked.
 - **A review another agent asked for is that agent's to read.** When it finishes it stays out of
-  the Inbox, Decisions, notifications and the phone's Ready for you, whatever its verdict. You
-  still see it if it stops on a prompt or an error, if you flag it, if you wrote to it, or if you
-  started it yourself in the Mac app. One on the main checkout, or with nobody at work on its
+  the Mac app's Inbox, Decisions and notifications, whatever its verdict (the phone still lists
+  it). You still see it if it stops on a prompt or an error, if you flag it, if you wrote to it,
+  or if you started it yourself in the Mac app. One on the main checkout, or with nobody at work on its
   branch, is hidden only when the app knows an agent started it.
 - **Counts are of work, not threads.** "2 working" is two pieces of work.
 - **Archive, Close and Done take the whole row**, with one Undo. If a

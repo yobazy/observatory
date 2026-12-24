@@ -2847,14 +2847,15 @@ As a user, I want agents' reviews to go back to the agent that asked, so that my
 
 Notes:
 - `reviewsForAgents()` in `workItems.ts`. A review is an agent's when a thread or a lead started it by the record (`lineage.ts`), or, where no record says, when it shares a branch with an open thread doing the work. pc keeps no record of what its threads start, so there it goes by the branch.
-- It's yours when you started it in the Mac app (from now on the record keeps that), wrote to it, or flagged it.
-- Finished, it stays out of the Inbox, Decisions, banners, the phone's Ready for you and the icon's number, and it no longer makes its builder's row ask for you. This replaces S161's "a review that ended saying something's left asks it of you" for these.
+- It's yours when you started it in the Mac app (from now on the record keeps that, for another machine's threads too while that machine isn't in yet), wrote anything to it, or flagged it.
+- The phone and its pushes are as before: nothing there says which reviews you started, so one of yours could be hidden. The wider rule, next, has each machine say who started what.
+- Finished, it stays out of the Mac app's Inbox, Decisions and banners, and it no longer makes its builder's row ask for you. This replaces S161's "a review that ended saying something's left asks it of you" for these.
 - Waiting on a prompt, or stopped by an error, it shows as before: its agent can't clear that.
 - What clears finished threads away still knows such a review left something open.
 
 Acceptance criteria:
 - Given a finished review by an agent, on its builder's branch or about another branch's pull request, then it asks nothing of you; given one waiting on a prompt or failed, then it does (unit tests).
 - Given one you started or wrote to, one on the main checkout with no record, or one with nobody left at work there, then it shows (unit tests).
-- Given the phone's Decisions and Tasks, then the same (unit tests).
+- Given another machine's threads aren't in yet, then what the record says of them stays (unit test).
 
 Status: in review
