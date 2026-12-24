@@ -34,7 +34,7 @@ export function WeeklyReview() {
                 ? `Couldn't ask ${at}: ${error.replace(/\.$/, "")}.`
                 : `Your own Claude on ${at} reads the week and suggests at most three things. It starts nothing.`}{" "}
             <More>
-              On Monday mornings it&apos;s given the numbers in Metrics, errors by kind, and the notes of the moments you marked, with no tools. That goes to
+              On Monday mornings it&apos;s given the numbers in Metrics, errors by kind, and the notes of the moments you marked on this machine and on {at}, with no tools. That goes to
               whoever runs your Claude, as your threads do. What it suggests is kept on {at} only.
             </More>
           </span>
@@ -50,9 +50,9 @@ export function WeeklyReview() {
             <span className="setting-hint">
               Your messages that week, to find why things went wrong. No other project&apos;s threads are read.{" "}
               <More>
-                It gets your messages after each conversation&apos;s first, from threads that ran on {at}, whichever agent they were on, and those projects&apos;
+                It gets your messages after each conversation&apos;s first, from Claude and Codex threads that ran on {at}, and those projects&apos;
                 CLAUDE.md with your own, so it can suggest a change to them. That goes to whoever runs your Claude. A project whose settings send its Claude
-                threads elsewhere is left out. None of it goes into the metrics or a task.
+                threads elsewhere is left out. None of it goes into the metrics. A suggestion is in Claude's words but may draw on yours; a task started from one is told not to put them in a pull request.
               </More>
             </span>
           </div>

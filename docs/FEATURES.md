@@ -1047,7 +1047,7 @@ for a week, or a later version has it three times as much. It needs three days o
 two minutes: what got worse or better, and at most three things worth fixing. It's off until you turn on
 **Suggest what to fix, once a week** in Settings › Privacy. On Monday mornings, or when you press **Review
 now**, your own Claude on the machine that keeps your metrics is handed the numbers, the errors and the notes
-of the moments you marked. It has no tools and starts nothing. Each suggestion says what it rests on, what
+of the moments you marked, on that machine and on a Mac that sends its metrics there. It has no tools and starts nothing. Each suggestion says what it rests on, what
 you'd gain, and one number it should move, counted by Observatory. **Start this fix** opens New task filled
 in; **Not this one** keeps it from being suggested again. When nothing stands out, or too little happened,
 nobody is asked and it says so. Home tells you of a review you haven't seen.
@@ -1058,6 +1058,15 @@ project's threads are read. It can then suggest a change to your CLAUDE.md, show
 in: the file changes only when you press **Approve this change**, and not if it changed meanwhile. A
 project's own is changed by a task there. What it's handed goes to whoever runs your Claude, and none of it
 into the metrics.
+
+**Fixes you picked** says whether they helped. A fix is in from the day its pull request merges (its task is
+told to put a `Weekly review:` line in the description), from when you approve a change to your CLAUDE.md, or
+from when you press **It's in**. A week later its number for the week before is held against the week after:
+it helped, it didn't, or too little happened to tell, and then it looks again with a week more on each side,
+up to four. It's before and after, not proof: something else may have moved the number too. For one that
+didn't help, **Undo or rethink it** opens a task about it, and **Undo the change** puts your CLAUDE.md back.
+**Earlier weeks** keeps every suggestion, what you chose and what came of it. One you turned down isn't
+suggested again unless its number has got clearly worse since.
 
 The error screen lets you copy details of where the app failed.
 

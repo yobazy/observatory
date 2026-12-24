@@ -32,6 +32,17 @@ pub fn files(projects: &[String], home: Option<&Path>) -> Vec<File> {
     let yours = home.map(|h| (h.join(".claude/CLAUDE.md"), None));
     let mut out: Vec<File> = Vec::new();
     for (path, project) in theirs.chain(yours) {
+        // A link out of the project isn't the project's to read.
+        let inside = |p: &String| {
+            Some(
+                path.canonicalize()
+                    .ok()?
+                    .starts_with(Path::new(p).canonicalize().ok()?),
+            )
+        };
+        if project.as_ref().is_some_and(|p| inside(p) != Some(true)) {
+            continue;
+        }
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         if !text.trim().is_empty() && text.len() <= LONGEST {
             let id = format!("f{}", out.len() + 1);
@@ -54,12 +65,19 @@ fn made(text: &str, old: &str, new: &str) -> Option<String> {
     (text.matches(old).count() == 1).then(|| text.replacen(old, new, 1))
 }
 
+/// A character the diff wouldn't show: it could say more than what you approve.
+fn unseen(c: char) -> bool {
+    (c.is_control() && c != '\n' && c != '\t')
+        || matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
+}
+
 /// The change as it may be shown; None when it can't be made.
 pub fn check(raw: &RawChange, files: &[File]) -> Option<Change> {
     let f = files.iter().find(|f| f.id == raw.file.trim())?;
     let long = raw.old.len().max(raw.new.len()) > PASSAGE;
     let nothing = raw.old == raw.new || (raw.old.is_empty() && raw.new.trim().is_empty());
-    if long || nothing || raw.new.contains('\0') {
+    if long || nothing || raw.new.chars().any(unseen) {
         return None;
     }
     made(&f.text, &raw.old, &raw.new)?;

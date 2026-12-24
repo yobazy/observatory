@@ -452,7 +452,12 @@ pub(crate) fn typed_in(dirs: &[String], but: &[String], since: i64) -> Vec<Typed
     typed_under(&roots(), dirs, but, since)
 }
 
-fn typed_under(roots: &Roots, dirs: &[String], but: &[String], since: i64) -> Vec<Typed> {
+pub(crate) fn typed_under(
+    roots: &Roots,
+    dirs: &[String],
+    but: &[String],
+    since: i64,
+) -> Vec<Typed> {
     let scope = Scope {
         sessions: None,
         cwds: Some(dirs.to_vec()),

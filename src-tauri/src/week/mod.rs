@@ -17,6 +17,7 @@ mod check_tests;
 mod gather;
 mod instruct;
 pub mod measures;
+mod moments;
 pub mod store;
 #[cfg(test)]
 mod tests;
@@ -109,6 +110,12 @@ fn lines(noted: &Noted, now: i64) -> Vec<Line> {
     all.filter(|l| l.cases > 0).collect()
 }
 
+/// Every number, for one that had no cases this week.
+fn names() -> Value {
+    let one = |m: &measures::Measure| (m.id.into(), json!({ "what": m.what, "unit": m.unit }));
+    Value::Object(MEASURES.iter().map(one).collect())
+}
+
 /// The page: the week's numbers, the settings and every review kept.
 pub fn page(at: &Place, now: i64) -> Result<Value, String> {
     let kept = store::read(&at.dir)?;
@@ -117,7 +124,7 @@ pub fn page(at: &Place, now: i64) -> Result<Value, String> {
         "at": now,
         "lines": lines(&noted, now),
         "settings": kept.settings,
-        "names": MEASURES.iter().map(|m| (m.id, json!({ "what": m.what, "unit": m.unit }))).collect::<std::collections::BTreeMap<_, _>>(),
+        "names": names(),
         "projects": crate::outcomes::watch::projects(),
         "running": kept.settings.on && (kept.asked || kept.running(now)),
         "reviews": kept.reviews.iter().rev().collect::<Vec<_>>(),
@@ -125,7 +132,7 @@ pub fn page(at: &Place, now: i64) -> Result<Value, String> {
 }
 
 /// What the page does: `{do: "set" | "run" | "seen" | "choose" | "apply" |
-/// "revert" | "shipped", …}`.
+/// "revert" | "shipped" | "moments", …}`.
 /// It answers with the page as it is then.
 pub fn act(at: &Place, body: &Value, now: i64) -> Result<Value, String> {
     let id = || body["id"].as_str().ok_or("Which suggestion is {id}.");
@@ -133,7 +140,7 @@ pub fn act(at: &Place, body: &Value, now: i64) -> Result<Value, String> {
         "set" => {
             let settings = serde_json::from_value(body["settings"].clone())
                 .map_err(|e| format!("Those aren't its settings: {e}"))?;
-            store::change(&at.dir, |k| k.settings = settings)?;
+            store::change(&at.dir, |k| k.set(settings))?;
         }
         "run" => store::change(&at.dir, |k| match k.settings.on {
             true => {
@@ -174,6 +181,7 @@ pub fn act(at: &Place, body: &Value, now: i64) -> Result<Value, String> {
                 check::shipped(k, id, when, body["pr"].as_u64());
             })?;
         }
+        "moments" => moments::take(at, &body["moments"], now)?,
         other => return Err(format!("Not something it does: {other}")),
     }
     page(at, now)
@@ -185,7 +193,13 @@ pub fn act(at: &Place, body: &Value, now: i64) -> Result<Value, String> {
 #[tauri::command]
 pub async fn metrics_week(body: Option<Value>, hub: Option<String>) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || match hub.filter(|h| !h.is_empty()) {
-        Some(hub) => metrics::from_hub(&hub, "/metrics/week", body.as_ref()),
+        Some(hub) => {
+            if body.as_ref().is_some_and(|b| b["do"] == "run") {
+                // It reads them too; one that can't be sent waits for the next.
+                let _ = moments::send(&hub, metrics::now_ms());
+            }
+            metrics::from_hub(&hub, "/metrics/week", body.as_ref())
+        }
         None => {
             let (at, now) = (Place::here()?, metrics::now_ms());
             match body {

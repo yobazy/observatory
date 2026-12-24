@@ -120,6 +120,15 @@ fn a_planted_problem_stands_out_and_nobody_is_asked_about_the_rest() {
         .retain(|e| e["t"].as_i64().unwrap() > NOW - DAY_MS);
     let little = gather(&little, &[], &[], &[], NOW).0;
     assert!(matches!(little, Week::TooLittle));
+    // Tasks that never merged say nothing of how merges went.
+    let mut dropped = weeks(HOUR / 2);
+    dropped
+        .tasks
+        .iter_mut()
+        .for_each(|t| t.end = "closed".into());
+    dropped.events.clear();
+    let dropped = gather(&dropped, &[], &[], &[], NOW).0;
+    assert!(matches!(dropped, Week::TooLittle));
 }
 
 #[test]
@@ -234,6 +243,7 @@ fn it_runs_from_monday_at_seven_once_a_week_and_only_when_on() {
 
 #[test]
 fn only_projects_picked_by_hand_are_read() {
+    let none = crate::outcomes::sent::Sends::default();
     let known = ["/r/a", "/r/a/inner", "/r/b"].map(String::from).to_vec();
     let picked = ["/r/a", "/r/gone"].map(String::from);
     let (mine, others) = watch::split(&picked, &known);
@@ -244,7 +254,76 @@ fn only_projects_picked_by_hand_are_read() {
         talk: false,
         projects: picked.to_vec(),
     };
-    assert!(watch::said(&off, &known, 0).is_empty());
+    assert!(watch::said(&off, &known, &none, |_, _| panic!("read")).is_empty());
+
+    // With it on, by the logs themselves.
+    let dir = Dir::new("said");
+    let log = |cwd: &str, id: &str| {
+        let folder: String = cwd
+            .chars()
+            .map(|c| if c.is_alphanumeric() { c } else { '-' })
+            .collect();
+        let folder = dir.0.join("claude").join(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let line = |i: i64, text: &str| {
+            json!({ "type": "user", "cwd": cwd, "timestamp": chrono::DateTime::from_timestamp_millis(NOW + i).unwrap().to_rfc3339(),
+                "message": { "role": "user", "content": text } }).to_string()
+        };
+        let text = [
+            line(0, "start"),
+            line(1_000, &format!("in {cwd}")),
+            line(2_000, "[Request interrupted by user]"),
+        ];
+        std::fs::write(folder.join(format!("{id}.jsonl")), text.join("\n")).unwrap();
+    };
+    for (i, cwd) in [
+        "/r/a",
+        "/r/a-worktrees/x",
+        "/r/a/inner",
+        "/r/a-b",
+        "/r/b",
+        "/r/gone",
+    ]
+    .iter()
+    .enumerate()
+    {
+        log(cwd, &format!("s{i}"));
+    }
+    let on = Settings { talk: true, ..off };
+    let roots = crate::convo_search::Roots {
+        claude: Some(dir.0.join("claude")),
+        codex: Vec::new(),
+    };
+    let typed =
+        |dirs: &[String], but: &[String]| crate::convo_search::typed_under(&roots, dirs, but, 0);
+    let mut got: Vec<String> = watch::said(&on, &known, &none, typed)
+        .into_iter()
+        .map(|s| s.text)
+        .collect();
+    got.sort();
+    assert_eq!(got, ["in /r/a", "in /r/a-worktrees/x"]);
+}
+
+#[test]
+fn moments_from_another_machine_are_kept_only_while_its_on() {
+    let dir = Dir::new("moments");
+    let at = dir.at();
+    let act = |b: Value| super::act(&at, &b, NOW).unwrap();
+    let notes = || store::read(&at.dir).unwrap().moments.len();
+    let sent = json!({ "do": "moments", "moments": [
+        { "at": NOW - HOUR, "note": "Too slow", "version": "0.28.0" },
+        { "at": NOW - 2 * WEEK, "note": "Long ago", "version": null },
+    ]});
+    act(sent.clone());
+    assert_eq!(notes(), 0);
+    let set =
+        |on: bool| json!({ "do": "set", "settings": { "on": on, "talk": false, "projects": [] } });
+    act(set(true));
+    act(sent.clone());
+    act(sent);
+    assert_eq!(notes(), 1);
+    act(set(false));
+    assert_eq!(notes(), 0);
 }
 
 #[test]
@@ -289,6 +368,8 @@ fn an_instruction_changes_only_once_approved_and_only_as_it_was_read() {
     assert!(change("f2", "Ask first", "Go on").is_empty());
     assert!(change("f2", "Never", "Go on").is_empty());
     assert!(change("f2", "", " ").is_empty());
+    assert!(change("f2", "", "Be kind.\u{202e}").is_empty());
+    assert!(change("f2", "", "Be kind.\u{e0041}").is_empty());
     let good = change("f2", "Ask first, always.", "Merge what passed.");
     let was = std::fs::read_to_string(&yours).unwrap();
     assert!(was.contains("Ask first, always."));

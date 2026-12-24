@@ -2,6 +2,7 @@
 //! chosen, in one file only this user can read (`week.json` beside
 //! desktop.json). The words a suggestion quotes as evidence are in it.
 
+use super::gather::Moment;
 use super::measures::{Moved, Which};
 use crate::health::lease;
 use serde::{Deserialize, Serialize};
@@ -85,6 +86,9 @@ pub struct Suggestion {
     pub evidence: Vec<Item>,
     #[serde(default)]
     pub change: Option<Change>,
+    /// Written by an agent that had read what you wrote: its words may be yours.
+    #[serde(default)]
+    pub own: bool,
     #[serde(default)]
     pub chose: Option<Chose>,
     #[serde(default)]
@@ -150,6 +154,8 @@ pub struct Kept {
     /// You pressed Review now.
     pub asked: bool,
     pub started: Option<i64>,
+    /// Notes of moments marked on other machines (moments.rs).
+    pub moments: Vec<Moment>,
 }
 
 impl Kept {
@@ -161,6 +167,18 @@ impl Kept {
         let mut all = self.reviews.iter_mut().flat_map(|r| &mut r.suggestions);
         let found = all.find(|s| s.id == id);
         found.ok_or_else(|| "That suggestion is gone.".into())
+    }
+
+    /// Turned off, what was read for it isn't kept either.
+    pub fn set(&mut self, settings: Settings) {
+        if !settings.on {
+            self.moments.clear();
+        }
+        if !settings.talk {
+            let all = self.reviews.iter_mut().flat_map(|r| &mut r.suggestions);
+            all.for_each(|s| s.evidence.retain(|e| e.kind != "message"));
+        }
+        self.settings = settings;
     }
 
     /// `None` takes a choice back.

@@ -49,6 +49,8 @@ export interface WeekSuggestion {
   cases: number;
   evidence: { id: string; kind: string; text: string }[];
   change: WeekChange | null;
+  /** Written by an agent that had read what you wrote. */
+  own?: boolean;
   chose: Choice | null;
   /** In use since, by a merge or because you said so. */
   shipped?: number | null;
@@ -212,11 +214,12 @@ export function weekNews(w: Week | null): { title: string; line: string } | null
   return s ? { title: failed(s) ? "A fix you picked didn't help" : "A fix you picked helped", line: s.title } : null;
 }
 
-/** The task a picked suggestion fills New task with. What you wrote isn't in
- *  it: a repo can be public. */
+/** The task a picked suggestion fills New task with. What you wrote isn't
+ *  quoted in it, and it warns when the suggestion may draw on it: a repo can
+ *  be public. */
 export function weekTask(s: WeekSuggestion, w: Known): string {
   const facts = s.evidence.filter((e) => e.kind !== "message" && e.kind !== "moment").map((e) => `- ${e.text}`);
-  const own = facts.length < s.evidence.length ? "\n\nPart of this rests on what the user wrote in private: don't copy its words into a commit, a pull request or an issue." : "";
+  const own = s.own || facts.length < s.evidence.length ? OWN : "";
   const c = s.change;
   const change = c ? `\n\nThe change to ${fileName(c.file)}, already approved:\n\n${c.old ? `Replace:\n\n${quote(c.old)}\n\nwith:\n\n${quote(c.new)}` : `Add at its end:\n\n${quote(c.new)}`}` : "";
   return `${s.title}
@@ -230,6 +233,8 @@ This comes from Observatory's weekly review. Check that the cause is right befor
 ${mark(s)}`;
 }
 
+const OWN = "\n\nThis draws on what the user wrote in private: don't copy its words into a commit, a pull request or an issue.";
+
 /** How its merge is known as this fix (week/check.rs). */
 const mark = (s: WeekSuggestion) => `Put this line, as it is, in the pull request's description, so Observatory can check whether it helped:\n\nWeekly review: ${s.id}`;
 
@@ -242,7 +247,7 @@ ${s.why}
 
 It should have moved this: ${numberName(s, w)}. ${fateText(s, w)}. In since ${day(s.shipped ?? 0)}.${change}
 
-Find out why, then say which is better, undoing it or another way to fix it, and wait for my answer.
+Find out why, then say which is better, undoing it or another way to fix it, and wait for my answer.${s.own ? OWN : ""}
 
 ${mark(s)}`;
 }

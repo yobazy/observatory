@@ -520,7 +520,12 @@ projects' threads on this machine and those projects' CLAUDE.md with yours. A qu
 it asks nobody. The answer is JSON: a suggestion with evidence that isn't in the week, or a number there are too
 few cases of, is dropped, and the numbers shown are counted here. It's kept in `week.json` beside the prefs, for
 this user only. `GET /metrics/week` is the page; `POST /metrics/week {do, …}` sets it, runs it, notes a choice or
-makes an approved change to your own CLAUDE.md (the socket's `metrics_week`). Whoever may use this server may do
+makes an approved change to your own CLAUDE.md (the socket's `metrics_week`). A Mac that sends its metrics here also
+sends the week's marked moments' notes, once an hour and only while the review is on here.
+
+A merged pull request with a line `Weekly review: <id>` in its description says that suggestion is in use
+(S182, `week/check.rs`; the watcher of outcomes sees it, on whichever machine has the project). From a week later
+the server compares its number before and after, and keeps the result in `week.json`. Whoever may use this server may do
 those.
 
 ## Session health (S85)

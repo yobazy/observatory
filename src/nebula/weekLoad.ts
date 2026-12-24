@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { whenPrefsIn } from "./landed";
 import { metricsHub, metricsOn } from "./metricsDesktop";
-import { getState } from "./store";
+import { getState, useAppState } from "./store";
 import { readWeek, type Week, type WeekDo } from "./week";
 
 /** While a review runs, and else: Home stays open for hours. */
@@ -16,8 +16,11 @@ export interface WeekNow {
   error: string | null;
 }
 
-let now: WeekNow = { week: null, error: null };
+const NONE: WeekNow = { week: null, error: null };
+let now: WeekNow = NONE;
 let asked = 0;
+/** The machine `now` is of; "" is this one. */
+let from: string | null = null;
 const subs = new Set<() => void>();
 const onChange = (f: () => void) => {
   subs.add(f);
@@ -30,14 +33,38 @@ function set(next: WeekNow) {
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+const hubNow = () => metricsHub(getState().prefs)?.url ?? "";
+
 async function ask(body: WeekDo | null): Promise<void> {
   const turn = ++asked;
+  const hub = hubNow();
+  // What another machine answered isn't this one's to show, or to save here.
+  if (from !== null && from !== hub) {
+    from = null;
+    set({ week: null, error: null });
+    if (body) {
+      readWeekAgain();
+      throw new Error("Your metrics are kept on another machine now. Try again");
+    }
+  }
+  const was = now.week?.settings;
   // Shown at once: a second one ticked before the answer keeps the first.
   if (body?.do === "set" && now.week) set({ ...now, week: { ...now.week, settings: body.settings } });
-  const week = readWeek(await invoke<unknown>("metrics_week", { body, hub: metricsHub(getState().prefs)?.url ?? null }));
-  if (!week) throw new Error("The machine that keeps your metrics has an older Observatory");
-  // One asked for since has what's newer.
-  if (turn === asked) set({ week, error: null });
+  try {
+    const week = readWeek(await invoke<unknown>("metrics_week", { body, hub: hub || null }));
+    if (!week) throw new Error("The machine that keeps your metrics has an older Observatory");
+    // One asked for since has what's newer.
+    if (turn !== asked) return;
+    from = hub;
+    set({ week, error: null });
+  } catch (e) {
+    // Not saved, so not shown as if it were; then as it is there.
+    if (body?.do === "set") {
+      if (turn === asked && now.week && was) set({ ...now, week: { ...now.week, settings: was } });
+      readWeekAgain();
+    }
+    throw e;
+  }
 }
 
 /** Once the prefs say which machine has it. */
@@ -58,13 +85,14 @@ export const weekDo = (body: WeekDo) => ask(body);
 /** The week, read again when what shows it opens, and as a review runs. */
 export function useWeek(): WeekNow {
   const w = useSyncExternalStore(onChange, () => now);
+  const hub = metricsHub(useAppState().prefs)?.url ?? "";
   const running = w.week?.running ?? false;
   useEffect(() => {
     readWeekAgain();
-  }, []);
+  }, [hub]);
   useEffect(() => {
     const timer = setInterval(readWeekAgain, running ? RUNNING_MS : EVERY_MS);
     return () => clearInterval(timer);
   }, [running]);
-  return w;
+  return from === null || from === hub ? w : NONE;
 }
