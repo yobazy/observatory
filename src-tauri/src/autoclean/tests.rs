@@ -1,6 +1,7 @@
 //! One look with a stand-in for nebula, git, GitHub and the logs (run.rs): the order things go in, and
 //! what happens when something changes, or nebula goes away, halfway.
 
+use super::named::{Tie, User};
 use super::rules::{Thread, Tree};
 use super::run::{tick, Landed, Machine};
 use super::store::{self, Hold, Note, Script};
@@ -54,8 +55,8 @@ struct Fake {
     word: Result<Word, String>,
     remove: Result<(), String>,
     branch: Result<(), String>,
-    /// The threads elsewhere that name it.
-    named_by: Vec<Thread>,
+    /// The threads elsewhere that something ties to it.
+    named_by: Vec<(Thread, Tie)>,
     typed: bool,
     /// What a sandbox there says of a look, and of being stopped.
     left: [Result<(), String>; 2],
@@ -145,13 +146,13 @@ impl Machine for Fake {
     async fn last_word(&self, _: &Tree, _: &Thread) -> Result<Word, String> {
         self.word.clone()
     }
-    async fn named_by(&self, _: &Tree) -> Result<Vec<(Tree, Thread)>, String> {
-        let home = tree();
-        Ok(self
-            .named_by
-            .iter()
-            .map(|t| (home.clone(), t.clone()))
-            .collect())
+    async fn named_by(&self, _: &Tree) -> Result<Vec<User>, String> {
+        let user = |(t, tie): &(Thread, Tie)| User {
+            home: tree(),
+            thread: t.clone(),
+            tie: *tie,
+        };
+        Ok(self.named_by.iter().map(user).collect())
     }
     async fn leftover(&self, _: &Tree, stop: bool) -> Result<(), String> {
         if stop {
@@ -332,45 +333,6 @@ async fn with_no_app_anywhere_the_serve_waits_one_day_then_cleans_by_itself() {
     );
     let gone = tick(&p.file(), &mut serve, &m, NOW + day).await.unwrap();
     assert_eq!(gone.unwrap().threads.len(), 2);
-}
-
-#[tokio::test]
-async fn one_made_elsewhere_needs_no_thread_and_stays_while_someone_uses_it() {
-    let p = Place::new("outside");
-    let mut m = Fake::new();
-    {
-        let t = &mut m.trees.get_mut().unwrap()[0];
-        (t.outside, t.threads) = (true, vec![]);
-    }
-    let mut maker = tree().threads.remove(0);
-    maker.name = "Fix the cart".into();
-    let busy = "Fix the cart may be using it";
-    // At work, only just finished, waiting on your answer, or pinned.
-    for (status, at) in [
-        ("running", 0),
-        ("needs_feedback", 0),
-        ("finished", NOW - MIN),
-    ] {
-        (maker.status, maker.changed_at) = (status.into(), at);
-        m.named_by = vec![maker.clone()];
-        assert_eq!(p.look(&m).await.unwrap(), busy);
-    }
-    (maker.status, maker.changed_at) = ("finished".into(), NOW - 60 * MIN);
-    m.named_by = vec![maker.clone()];
-    let done = std::mem::replace(&mut m.word, Err("asked you something".into()));
-    assert_eq!(p.look(&m).await.unwrap(), busy);
-    m.word = done;
-    m.holds.lock().unwrap().push(Hold {
-        agent: Some(maker.id.clone()),
-        why: "pinned".into(),
-        ..Hold::default()
-    });
-    assert_eq!(p.look(&m).await.unwrap(), busy);
-    m.holds.lock().unwrap().clear();
-    m.did();
-    // Done with itself, it's done with that too.
-    assert_eq!(p.look(&m).await, None);
-    assert_eq!(m.did()[2], "remove /code/shop-worktrees/fix");
 }
 
 #[tokio::test]
@@ -567,3 +529,6 @@ fn an_apps_next_note_takes_its_last_ones_place() {
 
 #[path = "left_tests.rs"]
 mod left;
+
+#[path = "elsewhere_tests.rs"]
+mod elsewhere;

@@ -12,6 +12,7 @@
 //! kept in one file (store.rs) with the switch and the log.
 
 mod checks;
+mod named;
 pub(crate) mod reply;
 mod rules;
 mod run;
@@ -22,6 +23,8 @@ mod world;
 
 #[cfg(test)]
 mod checks_tests;
+#[cfg(test)]
+mod named_tests;
 #[cfg(test)]
 mod reply_tests;
 #[cfg(test)]

@@ -85,6 +85,7 @@ mod suggest;
 mod suggest_shell;
 mod sync;
 mod team;
+mod test_merge;
 mod thread_edits;
 mod thread_window;
 mod title;

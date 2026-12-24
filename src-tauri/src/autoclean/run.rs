@@ -3,6 +3,7 @@
 //! worktree's threads before git gets to refuse, so git is asked first, once
 //! the threads are archived and nothing writes there any more.
 
+use super::named::{Tie, User};
 use super::reply::open_question;
 use super::rules::{self, Thread, Tree};
 use super::store::{self, Gone, Hold, Kept, Pending, Removed, Script, Store};
@@ -24,9 +25,9 @@ pub trait Machine {
     async fn local(&self, tree: &Tree, head: Option<&str>) -> Result<String, String>;
     /// Where the commit landed, by GitHub, or why it isn't known to have.
     async fn landed(&self, tree: &Tree, head: &str) -> Result<Landed, String>;
-    /// The project's threads elsewhere whose logs have a worktree made outside
-    /// its own folder in them, each with the worktree it's in.
-    async fn named_by(&self, tree: &Tree) -> Result<Vec<(Tree, Thread)>, String>;
+    /// The project's threads elsewhere that something ties to a worktree made
+    /// outside its own folder.
+    async fn named_by(&self, tree: &Tree) -> Result<Vec<User>, String>;
     /// Why something running on a folder that goes with it keeps it, unless
     /// its own threads left it and nobody is connected; `stop` ends that.
     async fn leftover(&self, tree: &Tree, stop: bool) -> Result<(), String>;
@@ -97,8 +98,8 @@ async fn wanted<M: Machine>(m: &M, tree: &Tree, t: &Thread, landed: &Landed) -> 
     }
 }
 
-/// The thread elsewhere that may come back to a worktree made outside the
-/// project's own folder: it has it in its log, and isn't done with itself.
+/// Why a thread elsewhere may come back to a worktree made outside the
+/// project's own folder: something ties it there, and it isn't done itself.
 async fn used_by<M: Machine>(
     m: &M,
     tree: &Tree,
@@ -106,12 +107,30 @@ async fn used_by<M: Machine>(
     landed: &Landed,
     now: i64,
 ) -> Result<Option<String>, String> {
-    for (home, t) in m.named_by(tree).await? {
-        let rests = t.status == "finished" && now - t.changed_at >= rules::REST_MS;
-        let held = holds.iter().any(|h| h.agent.as_deref() == Some(&t.id));
-        if !rests || held || wanted(m, &home, &t, landed).await.is_some() {
-            return Ok(Some(t.name));
-        }
+    for User { home, thread, tie } in m.named_by(tree).await? {
+        let (t, name) = (&thread, &thread.name);
+        let hold = holds.iter().find(|h| h.agent.as_deref() == Some(&t.id));
+        let at = if tie == Tie::Agent {
+            return Ok(Some(format!(
+                "an agent {name} started wrote of this folder less than 30 minutes ago"
+            )));
+        } else if let Some(at) = rules::unfinished(t) {
+            format!("{name} {at}")
+        } else if now - t.changed_at < rules::REST_MS {
+            format!("{name} finished less than 30 minutes ago")
+        } else if let Some(h) = hold {
+            rules::held(&h.why, name)
+        } else if let Some(why) = wanted(m, &home, t, landed).await {
+            format!("{name} {why}")
+        } else {
+            continue;
+        };
+        let to = match tie {
+            Tie::Inside => "it works in this folder",
+            Tie::Unread => "its conversation can't be read, so it may be using this folder",
+            _ => "its conversation has this folder in it",
+        };
+        return Ok(Some(format!("{at}, and {to}")));
     }
     Ok(None)
 }
@@ -136,8 +155,8 @@ async fn judge<M: Machine>(
     }
     let landed = m.landed(tree, &head).await?;
     if tree.outside {
-        if let Some(who) = used_by(m, tree, &holds, &landed, now).await? {
-            return Err(format!("{who} may be using it"));
+        if let Some(why) = used_by(m, tree, &holds, &landed, now).await? {
+            return Err(why);
         }
     }
     match wants(m, tree, &landed).await {
