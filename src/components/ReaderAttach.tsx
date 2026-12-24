@@ -6,8 +6,7 @@
 import { PreviewImage } from "./PreviewImage";
 import { useEffect, useRef, useState } from "react";
 import { IS_WEB } from "../nebula/client";
-import { VIDEO, addToDraft, picturesIn } from "../nebula/drafts";
-import { shellQuote } from "../nebula/dropfiles";
+import { VIDEO, attachToDraft, picturesIn } from "../nebula/drafts";
 import { baseName, describe, openPreview, previewUrl, type PreviewFile } from "../nebula/preview";
 import { flash, useStore } from "../nebula/store";
 import { resolve } from "../nebula/termpaths";
@@ -65,19 +64,23 @@ async function resolveNamed(paths: string[], root: string | null): Promise<(stri
 }
 
 /** The pictures and videos your reply names, shown over the box as
- *  attached. × takes one out. */
-export function Attached({ draft, from, onRemove }: { draft: string; from: string; onRemove: (token: string) => void }) {
+ *  attached. × takes one out. The box doesn't show the path of one in
+ *  `files` (drafts.ts), so one that can't be shown is named here instead,
+ *  and one its machine doesn't have says so: the agent only gets a path. */
+export function Attached({ draft, files, from, onRemove }: { draft: string; files: string[]; from: string; onRemove: (token: string) => void }) {
   const named = [...picturesIn(draft), ...picturesIn(draft, VIDEO)];
-  const ready = useShowable(named.map((p) => p.path), from);
-  const shown = named.flatMap((p) => {
-    const file = ready.find((r) => r.path === p.path)?.file;
-    return file ? [{ ...p, src: previewUrl(file.path, 0, false, file.machine) }] : [];
-  });
+  const { ready, settled } = useShown(named.map((p) => p.path), from);
+  const machine = useStore((s) => s.machineOf[from] ?? null);
+  const connected = useStore((s) => s.hubs[s.machineOf[from] ?? ""]?.state === "connected");
+  const found = named.map((p) => ({ ...p, file: ready.find((r) => r.path === p.path)?.file }));
+  const shown = found.flatMap((p) => (p.file ? [{ ...p, src: previewUrl(p.file.path, 0, false, p.file.machine) }] : []));
+  const unseen = settled ? found.filter((p) => !p.file && files.includes(p.token)) : [];
+  const elsewhere = machine && connected ? shown.filter((p) => p.file?.machine !== machine) : [];
   return (
     <>
       {IS_WEB && <AttachButton agent={from} />}
       {IS_WEB && <MicButton key={from} />}
-      {shown.length > 0 && (
+      {shown.length + unseen.length > 0 && (
         <div className="rd-attached" aria-label="Attached pictures and videos">
           {shown.map((p) => (
             <span key={p.path} className="rd-attached-pic">
@@ -94,7 +97,20 @@ export function Attached({ draft, from, onRemove }: { draft: string; from: strin
               </button>
             </span>
           ))}
+          {unseen.map((p) => (
+            <span key={p.path} className="rd-picked rd-attached-name" title={p.path}>
+              <span className="rd-quote">{baseName(p.path)}</span>
+              <button className="link-btn" onClick={() => onRemove(p.token)} aria-label={`Take ${baseName(p.path)} out of the reply`}>
+                ×
+              </button>
+            </span>
+          ))}
         </div>
+      )}
+      {elsewhere.length > 0 && (
+        <p className="rd-attached-note" role="status">
+          {elsewhere.length === 1 ? `${baseName(elsewhere[0].path)} isn't` : `${elsewhere.length} of these aren't`} on {machine}, so {elsewhere.length === 1 ? "it" : "they"} may not open for the agent there.
+        </p>
       )}
     </>
   );
@@ -110,7 +126,7 @@ function AttachButton({ agent }: { agent: string }) {
     let sent = 0;
     for (const file of files) {
       try {
-        addToDraft(agent, shellQuote(await upload(file)));
+        attachToDraft(agent, [await upload(file)]);
         sent++;
       } catch (err) {
         flash(`Couldn't attach ${file.name}: ${err instanceof Error ? err.message : String(err)}`);
