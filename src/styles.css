@@ -11378,6 +11378,10 @@ button.board-main:hover .board-title {
   padding: 1px 7px;
   max-width: 260px;
 }
+/* Its long lines scroll inside it; they don't widen the card. */
+.qa-screen {
+  contain: inline-size;
+}
 .qa-screen summary {
   cursor: pointer;
   width: max-content;
@@ -15611,10 +15615,9 @@ button.status-row:focus-visible {
 .app.has-status-bar .notices {
   bottom: 38px;
 }
-/* On Decisions they go under the head: at the foot they cover the reply box. */
+/* On Decisions they rise above the reply box. */
 .app.app:has(.inbox-compose) .notices {
-  top: 48px;
-  bottom: auto;
+  bottom: 112px;
 }
 
 /* ---------- in-app browser (Browser.tsx) ---------- */

@@ -22,7 +22,7 @@ function hushEnter() {
 }
 
 /** ⇧↵ pressed twice opens the list and would press its Send: no ↵ counts this
- *  soon after it opens. */
+ *  soon after it opens, or after one that didn't. */
 const UNREAD_MS = 700;
 
 export interface AboutToGo {
@@ -39,7 +39,7 @@ export function SendAllDialog({ rows, onSend, onClose }: { rows: AboutToGo[]; on
   const send = useRef<HTMLButtonElement>(null);
   useEscape(onClose, false);
   const dialog = useRef<HTMLDivElement>(null);
-  const [opened] = useState(() => Date.now());
+  const quietFrom = useRef(Date.now());
   useEffect(() => send.current?.focus(), []);
   const going = rows.filter((r) => !r.gone && !left.has(r.key)).map((r) => r.key);
   // Send went dead under the keys, with every row out: they stay in here.
@@ -66,7 +66,9 @@ export function SendAllDialog({ rows, onSend, onClose }: { rows: AboutToGo[]; on
         onKeyDown={(e) => {
           tabLoop(e);
           if (e.key !== "Enter") return;
-          if (e.repeat || Date.now() - opened < UNREAD_MS) return e.preventDefault();
+          if (Date.now() - quietFrom.current < UNREAD_MS) quietFrom.current = Date.now();
+          else if (!e.repeat) quietFrom.current = 0;
+          if (e.repeat || quietFrom.current) return e.preventDefault();
           // Just ticked or unticked one: ↵ still sends.
           if (e.target instanceof HTMLInputElement && going.length) {
             e.preventDefault();
