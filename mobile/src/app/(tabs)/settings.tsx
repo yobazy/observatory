@@ -148,7 +148,7 @@ const Hosts = memo(function Hosts() {
                         hitSlop={8}
                         accessibilityRole="button"
                         accessibilityLabel={`Test a notification from ${h.name}`}
-                        style={styles.pill}
+                        style={({ pressed }) => [styles.pill, pressed && { opacity: 0.6 }]}
                       >
                         <Text style={styles.pillText}>Test</Text>
                       </Pressable>

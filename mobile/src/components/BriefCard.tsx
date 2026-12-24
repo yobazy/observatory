@@ -70,7 +70,7 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
           }}
           accessibilityRole="button"
           accessibilityLabel="Put the morning brief away for today"
-          style={styles.close}
+          style={({ pressed }) => [styles.close, pressed && { opacity: 0.6 }]}
         >
           <Glyph id="close" color={C.muted} size={13} />
         </Pressable>

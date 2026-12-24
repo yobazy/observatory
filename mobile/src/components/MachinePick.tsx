@@ -28,7 +28,7 @@ export function MachinePick({ value, onPick }: { value: string | null; onPick(ho
             }}
             style={({ pressed }) => [styles.chip, pressed && { backgroundColor: C.press }, on && styles.on]}
           >
-            <View style={[styles.dot, { backgroundColor: dot }]} />
+            <View style={[styles.dot, { backgroundColor: dot }, on && styles.ringed]} />
             <Text style={[styles.label, on && { color: C.accentInk }]} numberOfLines={1}>
               {h.name}
             </Text>
@@ -44,5 +44,7 @@ const styles = StyleSheet.create({
   chip: { flexDirection: "row", alignItems: "center", gap: 7, borderRadius: R.pill, backgroundColor: C.raised, paddingHorizontal: 14, paddingVertical: 8, minHeight: TAP, maxWidth: "100%" },
   on: { backgroundColor: C.accent },
   dot: { width: 7, height: 7, borderRadius: 4 },
+  // On the filled chip, an edge to tell it by.
+  ringed: { width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderColor: C.accentInk },
   label: { color: C.text, fontSize: T.label, flexShrink: 1 },
 });

@@ -2,8 +2,8 @@
 // a round button. A thread's (Composer), a lead's chat (LeadBox) and the bar
 // under a card (AnswerBar) all draw this one, so a reply is written the same
 // way wherever it's to.
-import type { ReactNode, Ref } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
+import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { withHeard } from "@/lib/dictation";
 import { C, R, T } from "@/theme";
 import { AttachButton } from "./Attach";
@@ -47,6 +47,20 @@ export function ReplyField({
   children?: ReactNode;
 }) {
   const dictation = useDictation(hostId) && !off;
+  // Sent, the box is a line tall at once: iOS keeps the old words' height
+  // until something else has it measured again.
+  const { fontScale } = useWindowDimensions();
+  const [was, setWas] = useState(text);
+  const [cleared, setCleared] = useState(false);
+  if (was !== text) {
+    setWas(text);
+    setCleared(!!was && !text);
+  }
+  useEffect(() => {
+    if (!cleared) return;
+    const t = setTimeout(() => setCleared(false), 300);
+    return () => clearTimeout(t);
+  }, [cleared]);
   return (
     <View style={styles.row}>
       {off ? null : <AttachButton hostId={hostId} agentId={agentId} size={ROUND} />}
@@ -61,7 +75,7 @@ export function ReplyField({
         selectionColor={C.accent}
         multiline
         editable={!off}
-        style={[styles.input, border ? { borderColor: border } : null]}
+        style={[styles.input, border ? { borderColor: border } : null, cleared && { height: Math.max(ROUND, Math.ceil(LINE * fontScale) + 19) }]}
         accessibilityLabel={label}
       />
       {dictation && <Mic hostId={hostId} size={ROUND} onText={onHeard ?? ((heard) => setText((t) => withHeard(t, heard)))} onBusy={onMic} />}
@@ -81,6 +95,7 @@ export function RoundButton({ stop, disabled, label, onPress }: { stop?: boolean
 
 /** The round controls' size; each reaches 4 further every way. */
 const ROUND = 40;
+const LINE = 21;
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
@@ -88,7 +103,7 @@ const styles = StyleSheet.create({
     flex: 1,
     color: C.text,
     fontSize: T.body,
-    lineHeight: 21,
+    lineHeight: LINE,
     backgroundColor: C.panel,
     borderRadius: ROUND / 2,
     borderWidth: StyleSheet.hairlineWidth,

@@ -150,7 +150,7 @@ function Remove({ name, onPress }: { name: string; onPress(): void }) {
         onPress();
       }}
       hitSlop={8}
-      style={styles.x}
+      style={({ pressed }) => [styles.x, pressed && { opacity: 0.6 }]}
       accessibilityRole="button"
       accessibilityLabel={`Take ${name} out of the reply`}
     >

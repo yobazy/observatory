@@ -127,13 +127,39 @@ describe("the glide", () => {
     tops.a = 430;
     tops.b = -970;
     g.play();
-    expect(m.springs).toEqual([expect.objectContaining({ from: 70, toValue: 0, stiffness: 256, damping: 32 })]);
+    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -70, stiffness: 256, damping: 32 })]);
 
     m.springs = [];
     still = true;
     tops.a = 360;
     g.play();
     expect(m.springs).toEqual([]);
+  });
+
+  it("holds a row where it was in plain style, and slides it on from there", () => {
+    let at = 1_000;
+    const g = makeGlider(() => false, () => at);
+    let top = 500;
+    const r = g.row("a");
+    r.node = { getBoundingClientRect: () => ({ top, height: 50 }) };
+    g.play();
+    const y = r.y;
+    let drawn = 0;
+    r.draw = () => void drawn++;
+    top = 430;
+    g.play();
+    // Drawn 70 off with the layout; its value isn't set, which iOS shows at another time.
+    expect([drawn, r.hold, r.y === y]).toEqual([1, 70, true]);
+    expect(m.springs).toEqual([]);
+    r.starts.splice(0).forEach((start) => start());
+    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -70 })]);
+    // Moved again part way: the hold takes in what's left, so it's drawn where it was.
+    const left = offsetNow({ from: 70, at }, at + 100);
+    at += 100;
+    top = 400;
+    g.play();
+    const value = left - 70;
+    expect(r.hold + value).toBeCloseTo(30 + left, 6);
   });
 
   it("keeps a row's place while the list draws its cell anew", () => {
@@ -149,7 +175,7 @@ describe("the glide", () => {
     g.drop("a");
     g.play();
     expect(g.row("a")).toBe(r);
-    expect(m.springs).toEqual([expect.objectContaining({ from: 35 })]);
+    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -35 })]);
   });
 
   it("glides your message's own copy from the place of the one on its way", () => {
@@ -164,7 +190,7 @@ describe("the glide", () => {
     g.row("2").node = box(600, 80);
     g.play();
     // Top to top, where the bubble is: what's under it (Sending…) isn't there now.
-    expect(m.springs).toEqual([expect.objectContaining({ from: 40 })]);
+    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -40 })]);
   });
 
   it("goes on from where the one on its way had got to", () => {
@@ -185,7 +211,7 @@ describe("the glide", () => {
     g.alias("3", "o1");
     g.row("3").node = box(580);
     g.play();
-    expect(m.springs).toEqual([expect.objectContaining({ from: 60 })]);
+    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -60 })]);
   });
 
   it("leaves out the time over it as it takes that place", () => {
@@ -199,7 +225,7 @@ describe("the glide", () => {
     g.row("2").above = box(580, 30);
     g.play();
     // Its bubble was at 640 and is at 610.
-    expect(m.springs).toEqual([expect.objectContaining({ from: 30 })]);
+    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -30 })]);
   });
 
   it("brings a new row up with the one over it, but not one that comes its own way", () => {
@@ -285,7 +311,7 @@ describe("the glide", () => {
     g.play();
     top = 540; // your message came in under it
     g.play();
-    expect(m.springs).toEqual([expect.objectContaining({ from: 60 })]);
+    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -60 })]);
   });
 
   it("takes its place rather than glide a move that would read as a jump", () => {

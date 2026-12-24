@@ -33,7 +33,7 @@ import { Skeleton } from "./Motion";
 import { TimeDivider } from "./Bubble";
 import { ARRIVE, ArrivalPill, Fade, Seen, pillWord, useSeenAfter } from "./Arrival";
 import { useLinger } from "@/lib/linger";
-import { GlideBase, GlideRow, useGlide } from "./Glide";
+import { GlideBase, GlidePlayer, GlideRow, useGlide } from "./Glide";
 import { DOTS_SIZE, WaitingBubble, type Size } from "./Waiting";
 import { C, T } from "@/theme";
 
@@ -183,6 +183,7 @@ export const ThreadChat = memo(function ThreadChat({
           <View style={styles.frame} ref={frameAt}>
             {shownList}
           </View>
+          <GlidePlayer />
         </FootContext.Provider>
       </OutContext.Provider>
     </Provider>

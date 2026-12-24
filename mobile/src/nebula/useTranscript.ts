@@ -10,6 +10,8 @@ import { noteNewLog } from "./outbox";
 import { useApp } from "./store";
 
 const EVERY_MS = 2_500;
+/** How long its first read may take before it's said to be slow. */
+const SLOW_MS = 10_000;
 
 /** undefined while the first read is out; null when there's no log. */
 export const useTranscript = (hostId: string, agent: Agent | undefined): Transcript | null | undefined => useTranscriptRead(hostId, agent).transcript;
@@ -40,12 +42,15 @@ export function useTranscriptRead(hostId: string, agent: Agent | undefined): { t
     if (!agent || !up) return;
     if (!session) return setGot(null);
     let live = true;
+    // A read that's never answered, nor refused: say so, and go on trying.
+    const slow = setTimeout(() => live && last.current === null && setError((was) => was ?? "It hasn't answered yet. This keeps trying."), SLOW_MS);
     const read = async () => {
       if (AppState.currentState !== "active") return;
       try {
         const from = last.current;
         const t = await conn(hostId).readTranscript(agent, from);
         if (!live) return;
+        clearTimeout(slow);
         failed.current = 0;
         setError(null);
         if (!t) return setGot((prev) => prev ?? null);
@@ -65,6 +70,7 @@ export function useTranscriptRead(hostId: string, agent: Agent | undefined): { t
     return () => {
       live = false;
       clearInterval(timer);
+      clearTimeout(slow);
     };
     // The agent object changes on every update; its id and status are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps

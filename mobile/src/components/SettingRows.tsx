@@ -69,7 +69,7 @@ export function PageNote({ title, text }: { title: string; text: string }) {
         haptic.tap();
         setOpen((o) => !o);
       }}
-      style={styles.pageNote}
+      style={({ pressed }) => [styles.pageNote, pressed && { opacity: 0.6 }]}
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       accessibilityLabel={open ? text : `${title}. Show more`}

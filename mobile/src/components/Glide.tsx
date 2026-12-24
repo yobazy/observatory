@@ -18,10 +18,10 @@
 // Under Reduce Motion rows simply take their place. JS only: React Native's
 // Animated, read with getBoundingClientRect (the new architecture's
 // synchronous layout, and the DOM's on the web).
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from "react";
 import { Animated, Dimensions, View } from "react-native";
 import { MORPH_MS, SPRING } from "@shared/nebula/motion";
-import { followOffsets, glideOffsets, springConfig, springEase, type Run } from "@/lib/glide";
+import { followOffsets, glideOffsets, offsetNow, onceShown, springConfig, springEase, type Run } from "@/lib/glide";
 import { native, useReduceMotion } from "@/lib/motion";
 
 interface Box {
@@ -38,9 +38,18 @@ interface Row {
   above: Box | null;
   /** It comes in its own way, in this long (ms). */
   own: number | null;
+  /** Its glide, and what holds the row off it: together they're where it's
+   *  drawn. The hold is plain style, on screen with the layout it's for, and
+   *  `y` is only ever sent on from where it is: set, it reaches iOS before
+   *  the layout or after it, and the row shows a frame out of place. */
   y: Animated.Value;
+  hold: number;
   o: Animated.Value;
   run: Run | null;
+  /** Draws it again, where it's on screen, with its hold. */
+  draw: (() => void) | null;
+  /** What to set going once that's drawn. */
+  starts: (() => void)[];
   /** Where it was laid out last, its glide left out, and how tall. */
   top: number | null;
   height: number;
@@ -52,6 +61,9 @@ export interface Glider {
   /** `play`, once, when what's being drawn now is all in: every row that
    *  comes asks, and one look at them does for all. */
   soon(): void;
+  /** Looks before what's just been laid out is shown (GlidePlayer); without
+   *  it, in the next microtask. */
+  wake: (() => void) | null;
   /** Note where the rows are now without moving them. */
   rebase(): void;
   /** Row `id`, new, takes the place of row `was`, going (your message on
@@ -100,8 +112,14 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now): 
       if (is) [r.top, r.height] = [is.top, is.height];
     }
   };
+  const go = (r: Row) => {
+    if (r.draw) r.draw();
+    else for (const start of r.starts.splice(0)) start();
+  };
   const glider: Glider = {
+    wake: null,
     soon() {
+      if (glider.wake) return glider.wake();
       if (asked) return;
       asked = true;
       queueMicrotask(() => {
@@ -142,24 +160,27 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now): 
       const glides = new Map([...moves, ...follow]);
       for (const [id, from] of follow) {
         moves.set(id, from);
-        const { o } = rows.get(id)!;
-        o.setValue(0);
+        const r = rows.get(id)!;
+        const o = (r.o = new Animated.Value(0));
         // Once it's clear of a reply coming with it, or of a row under it that
         // doesn't move as far (the dots), which it starts out over.
         const under = [...after].some(([other, a]) => a.top > after.get(id)!.top && Math.abs((glides.get(other) ?? 0) - from) > 1);
-        Animated.timing(o, { toValue: 1, duration: MORPH_MS, delay: ms ? ms / 3 : under ? MORPH_MS / 2 : 0, useNativeDriver: native }).start();
+        r.starts.push(() => Animated.timing(o, { toValue: 1, duration: MORPH_MS, delay: ms ? ms / 3 : under ? MORPH_MS / 2 : 0, useNativeDriver: native }).start());
       }
       for (const [id, from] of moves) {
         const r = rows.get(id)!;
-        r.y.stopAnimation();
-        r.y.setValue(from);
+        // Where `y` has got to: what's left of its last run, over where that ends.
+        r.hold = from - ((r.run ? offsetNow(r.run, at) : 0) - r.hold);
         r.run = ms ? { from, at, ms } : { from, at };
-        const go = ms
-          ? Animated.timing(r.y, { toValue: 0, duration: ms, easing: EASE, useNativeDriver: native })
-          : Animated.spring(r.y, { toValue: 0, ...springConfig(SPRING.omega), useNativeDriver: native });
-        go.start(({ finished }) => {
-          if (finished && r.run?.at === at) r.run = null;
-        });
+        const glide = ms
+          ? Animated.timing(r.y, { toValue: -r.hold, duration: ms, easing: EASE, useNativeDriver: native })
+          : Animated.spring(r.y, { toValue: -r.hold, ...springConfig(SPRING.omega), useNativeDriver: native });
+        r.starts.push(() =>
+          glide.start(({ finished }) => {
+            if (finished && r.run?.at === at) r.run = null;
+          }),
+        );
+        go(r);
       }
     },
     rebase,
@@ -168,7 +189,7 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now): 
     },
     row(id) {
       let r = rows.get(id);
-      if (!r) rows.set(id, (r = { node: null, above: null, own: null, y: new Animated.Value(0), o: new Animated.Value(1), run: null, top: null, height: 0 }));
+      if (!r) rows.set(id, (r = { node: null, above: null, own: null, y: new Animated.Value(0), hold: 0, o: new Animated.Value(1), run: null, draw: null, starts: [], top: null, height: 0 }));
       return r;
     },
     frame(node) {
@@ -199,6 +220,20 @@ export function useGlide(): { glider: Glider; Provider: typeof Ctx.Provider } {
   return { glider: glider.current, Provider: Ctx.Provider };
 }
 
+/** Looks at the rows once all of a change is laid out, and before it's
+ *  shown: what it starts is drawn with it. Goes last in the chat. */
+export function GlidePlayer() {
+  const glider = useContext(Ctx);
+  const [n, look] = useReducer((x: number) => x + 1, 0);
+  useLayoutEffect(() => {
+    if (!glider) return;
+    glider.wake = look;
+    return () => void (glider.wake = null);
+  }, [glider]);
+  useLayoutEffect(() => glider?.play(), [glider, n]);
+  return null;
+}
+
 /** The mark rows are measured from: last in the list's foot. */
 export function GlideBase() {
   const glider = useContext(Ctx);
@@ -215,6 +250,18 @@ export function GlideRow({ id, above, own = null, children }: { id: string; /** 
   const still = useReduceMotion();
   const r = glider?.row(id);
   if (r) r.own = own;
+  const [, draw] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => {
+    if (!r) return;
+    r.draw = draw;
+    return () => {
+      if (r.draw === draw) r.draw = null;
+    };
+  }, [r]);
+  useLayoutEffect(() => {
+    const starts = r?.starts.splice(0);
+    if (starts?.length) onceShown(() => starts.forEach((start) => start()));
+  });
   // The list may add a row in a render of its own: the rest make way for it.
   useLayoutEffect(() => glider?.soon(), [glider]);
   useEffect(() => () => glider?.drop(id), [glider, id]);
@@ -237,10 +284,12 @@ export function GlideRow({ id, above, own = null, children }: { id: string; /** 
     // Measured apart from what glides: on the phone a rect takes in whatever
     // glide React Native last drew the view with, which isn't where it is.
     <View ref={at} collapsable={false}>
-      <Animated.View style={still ? null : { opacity: r.o, transform: [{ translateY: r.y }] }}>
-        {top}
-        {children}
-      </Animated.View>
+      <View style={still ? null : { transform: [{ translateY: r.hold }] }}>
+        <Animated.View style={still ? null : { opacity: r.o, transform: [{ translateY: r.y }] }}>
+          {top}
+          {children}
+        </Animated.View>
+      </View>
     </View>
   );
 }

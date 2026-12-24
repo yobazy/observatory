@@ -8,13 +8,13 @@
 // WORD_STEP_MS apart, its capsule's width springing to fit each. Transforms
 // and opacity on the native driver, widths on the JS one; under Reduce
 // Motion plain fades with no movement and no pulse (arrivalMotion, shared).
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Dimensions, Easing, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { arrivalMotion, pillTime, type Arrival } from "@shared/nebula/arrival";
 import { MORPH_MS, SEEN_DELAY_MS, SPRING, SWEEP_MS, WIDEN_MS, WORD_STEP_MS } from "@shared/nebula/motion";
 import { native, useReduceMotion } from "@/lib/motion";
 import { useAwake } from "@/nebula/asleep";
-import { springConfig, wordTimes } from "@/lib/glide";
+import { onceShown, springConfig, wordTimes } from "@/lib/glide";
 import { hslHex } from "@/lib/bubbles";
 import { C, MONO, T } from "@/theme";
 
@@ -36,6 +36,10 @@ const WORDS_LEFT = 8;
  *  waiting bubble's too. */
 const PILL_ROOM = 150;
 const BESIDE_ROOM = 120;
+/** How far the words go as the dots come in to their left: from after the
+ *  pill's dot to past the bubble, and down to its middle. */
+const BESIDE_X = 50;
+const BESIDE_Y = 7;
 
 /** How far things travel, and whether the dot pulses, read from the shared
  *  arrivalMotion so the phone moves as the desktop does. */
@@ -116,7 +120,7 @@ function Word({ text, delay, rise, onEnd }: { text: string; delay: number; rise:
 
 /** One label's words, built one at a time; once the next label comes it
  *  fades (and rises) out where it stood. */
-function Words({ text, out, rise, still, tail, onSize, onGone }: { text: string; out: boolean; rise: number; still: boolean; tail: ReactNode; onSize(whole: number): void; onGone(): void }) {
+function Words({ text, out, rise, still, after, tail, onSize, onGone }: { text: string; out: boolean; rise: number; still: boolean; /** The ones before are gone, or nearly (ms). */ after: number; tail: ReactNode; onSize(whole: number): void; onGone(): void }) {
   const words = text.split(" ").filter(Boolean);
   const times = wordTimes(words.length, still);
   const ends = useRef<number[]>([]);
@@ -143,7 +147,7 @@ function Words({ text, out, rise, still, tail, onSize, onGone }: { text: string;
         <Word
           key={i}
           text={w}
-          delay={times[i]}
+          delay={after + times[i]}
           rise={rise}
           onEnd={(x) => {
             ends.current[i] = x;
@@ -183,11 +187,21 @@ function PillWords({ text, tail, room, bare }: { text: string; tail: ReactNode; 
   const fitted = useRef(false);
   // The room its words take, all of them in.
   const [wide, setWide] = useState(0);
+  const fits = useRef(0);
+  // The capsule goes as the dots come, with the words it was round.
+  const edge = useRef(new Animated.Value(bare ? 0 : 1)).current;
+  const [edged, setEdged] = useState(!bare);
+  useEffect(() => {
+    if (!bare) return edge.setValue(1), setEdged(true);
+    Animated.timing(edge, { toValue: 0, duration: ARRIVE.fade, easing: EASE, useNativeDriver: native }).start(({ finished }) => finished && setEdged(false));
+  }, [bare, edge]);
   const fit = (k: number, whole: number) => {
     if (k !== lastK.current) return;
     const most = Dimensions.get("window").width - room;
     const to = Math.min(most, WORDS_LEFT + whole);
-    setWide(to);
+    fits.current = to;
+    // Not narrower while the ones before are still going.
+    setWide((w) => (groups.length > 1 ? Math.max(w, to) : to));
     // The first is there whole as the pill fades in; after that it springs.
     const first = !fitted.current;
     fitted.current = true;
@@ -197,7 +211,11 @@ function PillWords({ text, tail, room, bare }: { text: string; tail: ReactNode; 
   };
   return (
     <View style={styles.fit}>
-      {bare ? null : <Outline width={width} />}
+      {!bare || edged ? (
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: edge }, bare && { top: BESIDE_Y }]} pointerEvents="none">
+          <Outline width={width} />
+        </Animated.View>
+      ) : null}
       <View style={[styles.clip, { width: wide }]}>
       {groups.map((g) => (
         <Words
@@ -206,9 +224,10 @@ function PillWords({ text, tail, room, bare }: { text: string; tail: ReactNode; 
           out={g.out}
           rise={wordRise}
           still={still}
+          after={g.k > 0 && !still ? ARRIVE.fade / 2 : 0}
           tail={g.out ? null : tail}
           onSize={(whole) => fit(g.k, whole)}
-          onGone={() => setGroups((was) => was.filter((x) => x.k !== g.k))}
+          onGone={() => (setGroups((was) => was.filter((x) => x.k !== g.k)), setWide(fits.current))}
         />
       ))}
       </View>
@@ -278,13 +297,27 @@ export function ArrivalPill({ show, word, since, hue, printed, beside, onPress }
     }
     Animated.timing(o, { toValue: 0, duration: ARRIVE.fade, easing: Easing.out(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && setGone(true));
   }, [show]);
+  // The bubble of dots comes in where the words were: they slide over from there.
+  const still = useReduceMotion();
+  // Leaving, it stays as it was: only what's shown moves.
+  const [over, setOver] = useState({ beside: !!beside, slides: false });
+  if (show && over.beside !== !!beside) setOver({ beside: !!beside, slides: !!beside && !still });
+  const { slides } = over;
+  // Held back in plain style, on screen with the dots' own room, and slid on
+  // from there (as Glide.tsx's rows are).
+  const x = useRef(new Animated.Value(0)).current;
+  useLayoutEffect(() => {
+    if (slides) onceShown(() => Animated.spring(x, { toValue: 1, ...springConfig(SPRING.omega), useNativeDriver: native }).start());
+    else x.setValue(0);
+  }, [x, slides]);
+  const slide = still ? null : { transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, BESIDE_X] }) }, { translateY: x.interpolate({ inputRange: [0, 1], outputRange: [0, BESIDE_Y] }) }] };
   const now = useTicking(show);
   if (gone && !show) return null;
   const p = kept.current;
   const time = pillTime({ since: p.since }, now);
   return (
-    <View style={show ? styles.slot : [styles.leavingSlot, p.beside && styles.leavingBeside]} pointerEvents={show ? "auto" : "none"}>
-      <Animated.View style={[styles.row, { opacity: o }]}>
+    <View style={[show ? styles.slot : [styles.leavingSlot, p.beside && styles.leavingBeside], slides && styles.heldBack]} pointerEvents={show ? "auto" : "none"}>
+      <Animated.View style={[styles.row, { opacity: o }, slide]}>
         <Pressable
           onPress={onPress}
           style={[styles.pill, p.beside && styles.besidePill]}
@@ -326,6 +359,7 @@ const styles = StyleSheet.create({
   leavingSlot: { position: "absolute", top: 0, left: 0, right: 0, paddingTop: 14 },
   // Where it stood, to the right of the dots it was beside.
   leavingBeside: { left: 70 },
+  heldBack: { transform: [{ translateX: -BESIDE_X }, { translateY: -BESIDE_Y }] },
   row: { alignSelf: "flex-start", maxWidth: "100%", gap: 6 },
   pill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", height: PILL_HEIGHT, paddingHorizontal: PILL_PAD, maxWidth: "100%" },
   besidePill: { height: 44, paddingHorizontal: 0 },

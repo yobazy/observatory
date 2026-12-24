@@ -328,6 +328,7 @@ export default function Home() {
           <Pressable
             onPress={() => router.push({ pathname: "/new", params: { project: place.projectId, host: place.hostId, task: route.to === "project" ? route.text : text, home: "1" } })}
             hitSlop={SLOP}
+            style={({ pressed }) => pressed && { opacity: 0.5 }}
             accessibilityRole="button"
           >
             <Text style={styles.link}>More options: photos, branch, terminal</Text>

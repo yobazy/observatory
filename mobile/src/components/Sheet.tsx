@@ -95,8 +95,9 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
           const away = !stays.current && (g.dy > tall.current * 0.3 || g.vy > 0.6);
           // Reduce Motion: no fling down or spring back; it closes, or is back, at once.
           if (stillNow()) {
-            drag.setValue(0);
+            // Closing, it fades from where the finger left it.
             if (away) close.current();
+            else drag.setValue(0);
             return;
           }
           Animated.spring(drag, {
@@ -183,7 +184,7 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
           </ScrollView>
         ) : null}
         {groups && (
-          <Pressable onPress={onClose} style={({ pressed }) => [styles.group, styles.row, styles.cancel, pressed && { backgroundColor: C.press }]}>
+          <Pressable onPress={onClose} accessibilityRole="button" style={({ pressed }) => [styles.group, styles.row, styles.cancel, pressed && { backgroundColor: C.press }]}>
             <Text style={[styles.label, { fontWeight: "600" }]}>Cancel</Text>
           </Pressable>
         )}

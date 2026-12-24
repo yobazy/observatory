@@ -96,3 +96,11 @@ export function springEase(omega: number = SPRING.omega): (p: number) => number 
 
 /** springEase, as a glide that keeps pace with something goes. */
 const pace = springEase();
+
+/** Once what's been drawn is on screen. A native animation begun with the
+ *  layout it's for can reach the screen before it, and shows a frame of its
+ *  start in the old one. */
+export const onceShown = (go: () => void): void => {
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(go);
+  else go();
+};

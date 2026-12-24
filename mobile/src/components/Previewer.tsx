@@ -279,10 +279,10 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
               {dictation && <Mic hostId={hostId} onText={(h) => setNote((t) => withHeard(t, h))} />}
             </View>
             <View style={styles.btns}>
-              <Pressable onPress={() => setPending(null)} style={styles.ghost} accessibilityRole="button">
+              <Pressable onPress={() => setPending(null)} style={({ pressed }) => [styles.ghost, pressed && { opacity: 0.6 }]} accessibilityRole="button">
                 <Text style={styles.ghostText}>Cancel</Text>
               </Pressable>
-              <Pressable onPress={pin} disabled={!note.trim()} style={[styles.primary, !note.trim() && { opacity: 0.4 }]} accessibilityRole="button">
+              <Pressable onPress={pin} disabled={!note.trim()} style={({ pressed }) => [styles.primary, !note.trim() ? { opacity: 0.4 } : pressed && { opacity: 0.6 }]} accessibilityRole="button">
                 <Text style={styles.primaryText}>Pin it</Text>
               </Pressable>
             </View>

@@ -34,6 +34,8 @@ import { tweenMs } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
 import { useTween } from "@/components/Motion";
 import { ReadNotice } from "@/components/ReadNotice";
+import { Reaching } from "@/components/Reaching";
+import { useAway } from "@/nebula/useAway";
 import { C, LEVEL_COLOR, R, T } from "@/theme";
 import { EDGE } from "@/lib/edge";
 
@@ -48,6 +50,8 @@ export default function Usage() {
   const [pulling, setPulling] = useState(false);
   const nameOf = (id: string) => hosts.find((h) => h.id === id)?.name ?? id;
   const waiting = hosts.filter((h) => !byHost[h.id]?.report);
+  const { away, noDaemon } = useAway();
+  const unreached = new Set([...away, ...noDaemon].map((h) => h.id));
   const read = Math.max(0, ...cards.flatMap((c) => c.report.providers.map((p) => p.updatedAt)));
   return (
     <ScrollView
@@ -73,9 +77,11 @@ export default function Usage() {
           ))}
         </View>
       ))}
-      {waiting.map((h) => (
-        <ReadNotice key={h.id} subject={`usage on ${h.name}`} error={byHost[h.id]?.error} />
-      ))}
+      {!cards.length && waiting.length && waiting.every((h) => unreached.has(h.id)) ? (
+        <Reaching label="Reading usage" />
+      ) : (
+        waiting.map((h) => <ReadNotice key={h.id} subject={`usage on ${h.name}`} error={byHost[h.id]?.error ?? (unreached.has(h.id) ? `Can't reach ${h.name} now.` : null)} />)
+      )}
       {read > 0 && <Text style={styles.foot}>Read {now - read < 60_000 ? "just now" : `${resetDuration(now - read)} ago`}. Pull to read again.</Text>}
     </ScrollView>
   );

@@ -103,11 +103,11 @@ export function AutoContinueCard({ hostId, agentId }: { hostId: string; agentId:
         <Text style={[styles.cardLine, skipped && styles.cardLineOff]}>{line}</Text>
       </View>
       {canStop(c) ? (
-        <Pressable onPress={() => turn(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Don't auto-continue this thread" style={styles.cardBtn}>
+        <Pressable onPress={() => turn(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Don't auto-continue this thread" style={({ pressed }) => [styles.cardBtn, pressed && { opacity: 0.6 }]}>
           <Text style={styles.cardBtnText}>Don't</Text>
         </Pressable>
       ) : canResume(c) ? (
-        <Pressable onPress={() => turn(false)} hitSlop={8} accessibilityRole="button" style={styles.cardBtn}>
+        <Pressable onPress={() => turn(false)} hitSlop={8} accessibilityRole="button" style={({ pressed }) => [styles.cardBtn, pressed && { opacity: 0.6 }]}>
           <Text style={styles.cardBtnText}>Auto-continue</Text>
         </Pressable>
       ) : null}

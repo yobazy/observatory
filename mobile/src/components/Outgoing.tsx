@@ -14,7 +14,7 @@ import { haptic } from "@/lib/haptics";
 import { Appear } from "./Motion";
 import { SentBubble } from "./SendMorph";
 import { takeFrom } from "@/lib/morph";
-import { C, T } from "@/theme";
+import { C, T, SLOP } from "@/theme";
 import { wordsOf } from "@/lib/media";
 import { MediaHost } from "./mediaHost";
 import { Fade } from "./Arrival";
@@ -36,7 +36,7 @@ function useStuck(item: OutItem): boolean {
 
 function Act({ label, hint, onPress }: { label: string; hint: string; onPress(): void }) {
   return (
-    <Pressable hitSlop={8} onPress={onPress} accessibilityRole="button" accessibilityLabel={hint}>
+    <Pressable hitSlop={SLOP} onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.5 }} accessibilityRole="button" accessibilityLabel={hint}>
       <Text style={styles.act}>{label}</Text>
     </Pressable>
   );
