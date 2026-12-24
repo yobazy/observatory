@@ -7,7 +7,7 @@ import { modifiedAt } from "../../nebula/preview";
 import { setState, useAppState } from "../../nebula/store";
 import { openThread } from "../../nebula/miniBoardBridge";
 import { modalOpen } from "../../nebula/reducedMotion";
-import { backLines, dropStale, firstQuestion, NO_ANSWER, outgoing as textOf, pickedWords, staleIn, withDraft, withPicks, type Answer } from "../../nebula/inboxAnswers";
+import { backLines, draftStale, dropStale, firstQuestion, NO_ANSWER, outgoing as textOf, pickedWords, staleIn, withDraft, withPicks, type Answer } from "../../nebula/inboxAnswers";
 import { SETTLE_MS } from "../../nebula/decisionStep";
 import type { Card } from "../../nebula/replycard";
 import { counts } from "../../nebula/home/counts";
@@ -98,13 +98,20 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
   const draft = all.draft;
   const changes = !!seen?.changes && !differs;
   const askFor = (on: boolean) => looked.set((s) => ({ ...s, [id]: { ...(s[id] ?? now), changes: on } }));
-  /** You've seen it as it is now: your comment is for this one. */
-  const settle = (a: Answer): Answer => withDraft({ ...a, picks: {}, seen: {}, changed: [] }, card, w.n, a.draft, true);
+  // Words written for an earlier question, on Home or in Decisions: they
+  // don't go with this one until you say they're for it.
+  const old = draftStale(card, w.n, all);
+  const settle = (a: Answer): Answer => ({ ...a, picks: {}, seen: {}, changed: [] });
+  /** You've seen it as it is now; what you wrote still waits for a yes. */
   const seenIt = () => {
     dropOutgoing(id);
     look(id, now);
     setDesk({ current: { ...getDesk().current!, w } });
     setAnswer(id, settle);
+  };
+  const keepWords = () => {
+    if (differs) seenIt();
+    setAnswer(id, (a) => withDraft(a, card, w.n, a.draft, true));
   };
   const pick = (n: number, to: string) => {
     if (busy || out?.phase === "unknown") return;
@@ -150,7 +157,7 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
   }, [settled, key, missing.length, unmapped, elsewhere]);
 
   const words = draft.trim();
-  const canSend = !elsewhere && !differs && !busy && out?.phase !== "unknown" && (changes || wordsOnly ? !!words : !left.length);
+  const canSend = !elsewhere && !differs && !old && !busy && out?.phase !== "unknown" && (changes || wordsOnly ? !!words : !left.length);
   const send = () => {
     if (!canSend || Date.now() - getDesk().current!.since < SETTLE_MS) return;
     const mine: Answer = { ...all, picks };
@@ -208,7 +215,7 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
   };
   const back = backLines(w.earlier, all);
   const letters = asks.filter((a) => done(a.n)).map((a) => (several ? `${a.n} ${/^[A-Z]$/.test(picks[a.n]) ? picks[a.n] : "…"}` : /^[A-Z]$/.test(picks[a.n]) ? picks[a.n] : "answer")).join(", ");
-  const label = changes ? "Send feedback" : wordsOnly ? "Send answer & continue" : several && left.length ? (done(ask.n) ? "Next question" : "Pick one to go on") : letters ? `Send ${letters} & continue` : "Pick one to send";
+  const label = old && !differs ? "Keep or clear your comment first" : changes ? "Send feedback" : wordsOnly ? "Send answer & continue" : several && left.length ? (done(ask.n) ? "Next question" : "Pick one to go on") : letters ? `Send ${letters} & continue` : "Pick one to send";
   return (
     <article className="hub-card" aria-busy={busy || undefined}>
       <div className="hub-top">
@@ -245,11 +252,23 @@ function One({ row, was, name, place, onLater, onRedrawn }: Props & { onRedrawn:
           <p>
             {words ? "Your comment is kept. " : ""}
             {asks.length ? "Pick again to answer it as it is now." : ""}{" "}
-            <button className="link-btn" onClick={seenIt}>
-              {words ? "Keep my comment for this one" : "Got it"}
+            <button className="link-btn" onClick={old ? keepWords : seenIt}>
+              {old ? "Keep my comment for this one" : "Got it"}
             </button>
           </p>
         </div>
+      )}
+      {old && !differs && (
+        <p className="hub-note is-changed" role="status">
+          Your comment was written for an earlier question{all.wrote?.question ? `, “${plain(all.wrote.question)}”` : ""}. It won&apos;t go with this answer unless you keep it.{" "}
+          <button className="link-btn" onClick={keepWords}>
+            Keep it for this one
+          </button>
+          {" · "}
+          <button className="link-btn" onClick={() => write("")}>
+            Clear it
+          </button>
+        </p>
       )}
       {out?.phase === "changed" && !differs && (
         <p className="hub-note is-changed" role="status">

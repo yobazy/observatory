@@ -2814,6 +2814,8 @@ Notes:
 - Pictures big, at the same zoom and place; looking never picks.
 - Right before sending, the question and its pictures are read again. Changed: nothing goes, it says how it changed, the comment stays and the pick is asked for again.
 - "Sent" waits for the thread's own log to show the message. No sign of it: "Couldn't confirm", and it's looked for again before a resend is offered.
+- "Not sent" needs two looks, a while apart, that find it neither in the log, nor queued, nor at the prompt. Until then Decisions doesn't send to that thread either.
+- A comment written for an earlier question, on Home or in Decisions, stays in its box and goes only once you say it's for this one.
 - Request changes declines every option in words, so it can't be read as approval.
 
 Acceptance criteria:

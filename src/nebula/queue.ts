@@ -455,6 +455,11 @@ function nextOf(a: Agent | undefined, items: Queued[]): Queued | undefined {
   return yours ?? items[0];
 }
 
+/** The text the queue is typing into each thread: out of its list, and not in
+ *  the thread yet, which can take a while when it has to wake. */
+const typingNow = new Map<string, string>();
+export const beingTyped = (agentId: string, text: string) => typingNow.get(agentId) === text;
+
 async function sendNext(agentId: string) {
   const first = getState().agents[agentId];
   const next = nextOf(first, getState().queue[agentId] ?? []);
@@ -493,6 +498,7 @@ async function sendNext(agentId: string) {
   // What it says now: an edit saved before it was marked counts.
   const { sending: _s, ...item } = still;
   sentAt.set(item.id, Date.now());
+  typingNow.set(agentId, item.text);
   write(agentId, rest);
   try {
     await type(now, item.text, false, false, item.room);
@@ -504,6 +510,8 @@ async function sendNext(agentId: string) {
     // Still no room at its usage limit: its row says so, and it's tried again.
     if (e instanceof HeldAtLimit) return;
     flash(`Couldn't send the queued prompt: ${e instanceof Error ? e.message : String(e)}`);
+  } finally {
+    typingNow.delete(agentId);
   }
 }
 

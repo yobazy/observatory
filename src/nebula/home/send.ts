@@ -1,7 +1,7 @@
 // Home's answers on their way (handoff.ts), with the app's way of reading,
 // sending and looking. Each is kept until its thread shows it has it, over a
 // restart too, and what you picked and wrote is let go only then.
-import { enqueue } from "../queue";
+import { beingTyped, enqueue } from "../queue";
 import { askingNow, recheck, transcriptOf } from "../decisions";
 import { describe } from "../preview";
 import { recordRow } from "../resolvedStore";
@@ -84,7 +84,7 @@ const ports: Ports = {
       logged,
       atPrompt: !!rows && promptHolds(promptRows(rows), text),
       status: a ? { status: a.status, at: a.status_changed_at } : null,
-      queued: !!now.queue[id]?.some((q) => q.text === text),
+      queued: beingTyped(id, text) || !!now.queue[id]?.some((q) => q.text === text),
     };
   },
   claim: claimSend,
@@ -122,6 +122,7 @@ function arrived(h: Outgoing) {
   // Not words written since for something else.
   if (JSON.stringify(answerOf(h.agent)) === JSON.stringify(h.answer)) forgetAnswer(h.agent);
   forgetLook(h.agent);
+  counts.thread(h.key, opened.get(h.agent) ?? 0);
   counts.sent(h.key);
   counts.note("home.send");
   const { run } = getDesk();
@@ -133,23 +134,46 @@ export async function sendAnswer(o: Omit<Outgoing, "id" | "phase" | "at">) {
   const was = outgoing.get()[o.agent];
   // One that may have arrived is looked for first, never sent over.
   if (was && ["checking", "sending", "confirming", "unknown", "queued"].includes(was.phase)) return;
-  const h: Outgoing = { ...o, id: `${o.agent}-${Date.now()}`, phase: "checking", at: Date.now() };
+  // The same words again: what was seen of the first try is looked at first.
+  const tried = was?.key === o.key && was.text === o.text ? { typedAt: was.typedAt, before: was.before } : {};
+  const h: Outgoing = { ...o, ...tried, id: `${o.agent}-${Date.now()}`, phase: "checking", at: Date.now() };
   outgoing.set((s) => ({ ...s, [o.agent]: h }));
   const got = await handOff(h, ports);
   // Another page had this thread's answer on its way: nothing of ours went.
   if (got.phase === "checking") put({ ...h, phase: "failed", why: "Another answer to this thread is on its way" });
 }
 
+const looking = new Set<string>();
 /** Look for one that's unconfirmed. Nothing is sent. */
 export async function checkAgain(agent: string) {
   const h = outgoing.get()[agent];
-  if (h && (h.phase === "unknown" || h.phase === "queued")) await lookAgain(h, ports);
+  if (!h || (h.phase !== "unknown" && h.phase !== "queued") || looking.has(h.id)) return;
+  looking.add(h.id);
+  try {
+    if (h.phase === "unknown") put({ ...h, why: "Looking for it in the thread" });
+    await lookAgain(h, ports);
+  } finally {
+    looking.delete(h.id);
+  }
+}
+
+/** Why Decisions can't send to `agent` yet: an answer from Home is on its way
+ *  or may have arrived. Null when it can. */
+export function homeHolds(agent: string): string | null {
+  const phase = outgoing.get()[agent]?.phase;
+  if (phase === "queued") return "Your answer from Home is already queued for this thread";
+  if (phase !== "unknown") return null;
+  void checkAgain(agent);
+  return "Your answer from Home may have arrived. Checking the thread before it can go again";
 }
 
 /** Its card is done with (the question changed, or it was put off). */
 export const dropOutgoing = (agent: string) =>
   outgoing.set((s) => (s[agent] && !["checking", "sending", "confirming", "unknown", "queued"].includes(s[agent].phase) ? Object.fromEntries(Object.entries(s).filter(([id]) => id !== agent)) : s));
 
+/** When each thread was last opened, from anywhere, for the count of answers
+ *  that needed it. */
+const opened = new Map<string, number>();
 let watching = false;
 /** From the first time Home is up: one that waited in the queue is followed
  *  until its thread has it, and an unconfirmed one looked for when its
@@ -174,7 +198,14 @@ export function watchOutgoing() {
   const soon = () => {
     if (!timer && Object.values(outgoing.get()).some((h) => h.phase === "queued" || h.phase === "unknown")) timer = setTimeout(run, 4_000);
   };
-  subscribe(soon);
+  let at: string | null = null;
+  subscribe(() => {
+    const { view, selectedSession: sel } = getState();
+    const open = view === "sessions" && sel && "Agent" in sel ? sel.Agent : null;
+    if (open && open !== at) opened.set(open, Date.now());
+    at = open;
+    soon();
+  });
   outgoing.subscribe(soon);
   soon();
 }

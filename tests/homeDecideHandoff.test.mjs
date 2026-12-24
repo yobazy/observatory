@@ -36,6 +36,40 @@ test('a turn that starts after typing confirms it too; one from before does not'
   const look = (at) => async () => ({ logged: null, atPrompt: false, status: { status: 'running', at }, queued: false });
   assert.equal((await handOff(h(), rig({ look: look(1000) }).io)).phase, 'sent');
   assert.equal((await handOff(h(), rig({ look: look(900) }).io)).phase, 'unknown');
+  // Not while the words still sit at its prompt.
+  const sits = async () => ({ logged: 0, atPrompt: true, status: { status: 'running', at: 1000 }, queued: false });
+  assert.deepEqual([(await handOff(h(), rig({ look: sits }).io)).why], [AT_PROMPT]);
+});
+
+test('a turn about something else, later, never passes for its arrival', async () => {
+  // You cleared the prompt and typed something else, or took it off the queue.
+  for (const phase of ['unknown', 'queued']) {
+    const { io } = rig({ look: async () => ({ logged: 0, atPrompt: false, status: { status: 'running', at: 9000 }, queued: false }) });
+    assert.equal((await lookAgain(h({ phase, typedAt: 1000, before: 0 }), io)).phase, 'failed');
+    // Its log can't say: no telling, not sent.
+    const blind = rig({ look: async () => ({ logged: null, atPrompt: false, status: { status: 'running', at: 9000 }, queued: false }) });
+    assert.equal((await lookAgain(h({ phase, typedAt: 1000 }), blind.io)).phase, 'unknown');
+  }
+});
+
+test('one between the queue and its thread is not called failed: not there has to hold', async () => {
+  let looks = 0;
+  const { io, log } = rig({ look: async () => ({ logged: looks++ ? 1 : 0, atPrompt: false, status: null, queued: false }) });
+  assert.equal((await lookAgain(h({ phase: 'queued' }), io)).phase, 'sent');
+  assert.deepEqual(log.phases, ['sent']);
+});
+
+test('trying again looks for the first try before typing it twice', async () => {
+  const tried = h({ typedAt: 500, before: 0 });
+  for (const [seen, phase] of [
+    [{ logged: 1 }, 'sent'],
+    [{ atPrompt: true }, 'unknown'],
+    [{ queued: true }, 'queued'],
+  ]) {
+    const { io, log } = rig({ look: async () => ({ logged: 0, atPrompt: false, status: null, queued: false, ...seen }) });
+    assert.equal((await handOff(tried, io)).phase, phase);
+    assert.deepEqual(log.sends, []);
+  }
 });
 
 test('the same answer said earlier in the thread is no proof of this one', async () => {
@@ -105,4 +139,6 @@ test('the message is known through a terminal\'s wrapping, and a prompt line tha
   assert.equal(timesSaid([{ kind: 'you', text: '1 B. tighten\nthe hero' }, { kind: 'claude', text: '1 B. tighten the hero' }], '1 B. tighten the hero'), 1);
   assert.equal(promptHolds(['│ > 1 B. tighten the', '│ hero            │'], '1 B. tighten the hero'), true);
   assert.equal(promptHolds(['> '], '1 B. tighten the hero'), false);
+  assert.equal(promptHolds(['> [Pasted text #1 +3 lines]'], '1 B. tighten\nthe hero'), true);
+  assert.equal(promptHolds(['> [Pasted text #1 +3 lines]'], '1 B'), false);
 });

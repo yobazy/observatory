@@ -18,7 +18,7 @@ interface Timed {
   via: Via;
   /** What's been counted for it. */
   done: string[];
-  /** Its thread was opened from Home. */
+  /** Its thread was opened. */
   thread?: boolean;
 }
 
@@ -108,10 +108,10 @@ export class HubClock {
     });
   }
 
-  /** Its thread was opened from Home before it was answered. */
-  thread(key: string) {
+  /** Its thread was opened, at `at`, after it was shown and before it was answered. */
+  thread(key: string, at = this.io.now()) {
     const t = this.of(key);
-    if (!t || t.done.includes("sent")) return;
+    if (!t || t.done.includes("sent") || at < t.since) return;
     t.thread = true;
     this.keep();
   }

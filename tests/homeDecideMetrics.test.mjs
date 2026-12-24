@@ -109,3 +109,15 @@ test('every event passes the schema, and nothing of the question is in one or in
   for (const { k, n, ...f } of r.out) assert.ok(cleanEvent(makeEvent({ app: 'desktop', sid: 'a1b2c3d4' }, k, n, f, START), START), n);
   assert.doesNotMatch(JSON.stringify(r.out) + r.stored, /secret|agent-1|homepage/i);
 });
+
+test('a thread opened from anywhere counts once the question was shown, not before', () => {
+  for (const [ago, from] of [[1000, 'home'], [-1000, 'thread']]) {
+    const r = rig();
+    const at = r.t;
+    r.clock.show(KEY, 'text');
+    r.t += 5000;
+    r.clock.thread(KEY, at - ago);
+    r.clock.sent(KEY);
+    assert.equal(r.last('home.sent').from, from);
+  }
+});

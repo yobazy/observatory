@@ -1,4 +1,5 @@
 import { useAnswers } from "./useAnswers";
+import { homeHolds } from "../nebula/home/send";
 import { claimSend, releaseSend } from "../nebula/sendClaims";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
@@ -121,8 +122,11 @@ export function InboxView() {
   // again while the first is still out.
   const inFlight = useRef(new Set<string>());
   const claim = (k: string) => {
-    // Home may be sending this thread's answer too.
-    if (inFlight.current.has(k) || !claimSend(k.slice(0, k.lastIndexOf(":")))) return false;
+    const agent = k.slice(0, k.lastIndexOf(":"));
+    // Home may be sending this thread's answer too, or not know yet if it did.
+    const held = homeHolds(agent);
+    if (held) flash(held);
+    if (held || inFlight.current.has(k) || !claimSend(agent)) return false;
     inFlight.current.add(k);
     return true;
   };
