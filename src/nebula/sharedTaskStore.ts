@@ -5,21 +5,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { flash, getState, useAppState, type State } from "./store";
 import { isPreview } from "./client";
 import { allLanded } from "./landed";
+import { offline } from "./remote";
 import type { Transcript } from "./transcript";
-import { current, heldUp, lane, owners, reported, type SharedTask } from "./sharedTasks";
+import { changed, current, heldUp, lane, parseBoard, reported, type Board, type SharedTask } from "./sharedTasks";
 
 const key = "observatory.sharedTasks.v1";
-type Board = { tasks: SharedTask[]; verify: Record<string, boolean> };
-function read(): Board {
-  const raw = localStorage.getItem(key);
-  if (!raw) return { tasks: [], verify: {} };
-  const value: Board = JSON.parse(raw);
-  if (!value?.verify || !Array.isArray(value.tasks) || !value.tasks.every(t =>
-    typeof t?.title === "string" && Array.isArray(t.steps) && t.steps.length &&
-    t.steps.every(s => typeof s?.text === "string" && Object.hasOwn(owners, s.owner))))
-    throw Error("Could not read the saved task board. Existing data was left intact.");
-  return value;
-}
+const read = (): Board => parseBoard(localStorage.getItem(key));
 let board: Board | undefined;
 function snapshot() {
   if (!board) {
@@ -51,7 +42,9 @@ export function useSharedTasks() {
 /** Why a task's agent step waits on you, from its thread as it is now. */
 export function heldNow(s: State, t: SharedTask): string | null {
   const thread = t.steps[current(t)]?.thread;
-  return heldUp(t, thread ? s.agents[thread] : null, Date.now(), allLanded(s));
+  const machine = thread ? s.machineOf[thread] : undefined;
+  const reached = machine ? !offline(s.hubs, machine) : s.link.state === "connected";
+  return heldUp(t, thread ? s.agents[thread] : null, Date.now(), { landed: allLanded(s), reached });
 }
 
 /** Looks again every 5 s while an agent has a step: a report that doesn't
@@ -77,15 +70,7 @@ export function useWaitingTasks(): number {
  *  you saw it: one changed since, here or in another window, is refused.
  *  `verify` keeps the project's choice for its next task. */
 export function saveTask(before: SharedTask | undefined, after?: SharedTask, verify?: boolean) {
-  const data = read();
-  const id = (before ?? after)!.id;
-  const i = data.tasks.findIndex(t => t.id === id);
-  if (JSON.stringify(data.tasks[i]) !== JSON.stringify(before)) throw Error("This task changed. Reopen it to see the latest steps.");
-  if (after && i < 0) data.tasks.unshift(after);
-  else if (after) data.tasks[i] = after;
-  else data.tasks.splice(i, 1);
-  if (after && verify !== undefined) data.verify[after.project] = verify;
-  localStorage.setItem(key, JSON.stringify(data));
+  localStorage.setItem(key, JSON.stringify(changed(read(), before, after, verify)));
   reload();
 }
 

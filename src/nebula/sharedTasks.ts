@@ -32,18 +32,21 @@ const REPORT_MS = 30_000;
 const START_MS = 5 * 60_000;
 
 /** Why an agent's step is waiting on you all the same: its thread asks
- *  something, is gone, or never began or stopped with the step still open.
- *  Null while it's at work, and while it isn't here but `landed` is false
- *  (some machine's threads aren't in, so it may only be away). */
-export function heldUp(t: SharedTask, thread: { status: AgentStatus; status_changed_at: number; archived: boolean } | null | undefined, now: number, landed = false): string | null {
+ *  something, is gone, or never began, stopped or was cut off with the step
+ *  still open. Null while it's at work. One that isn't here is only gone once
+ *  every machine's threads are in (`landed`), and one reads as cut off while
+ *  its machine is away too, so that counts only when it's `reached`. */
+export function heldUp(t: SharedTask, thread: { status: AgentStatus; status_changed_at: number; archived: boolean } | null | undefined, now: number, on = { landed: false, reached: true }): string | null {
   const s = t.steps[current(t)];
   if (!s?.thread || human(s) || t.later) return null;
   // One just started may not be listed yet.
-  if (!thread) return landed && now - (t.run?.at ?? 0) >= REPORT_MS ? "Its thread is gone with this step open" : null;
+  if (!thread) return on.landed && now - (t.run?.at ?? 0) >= REPORT_MS ? "Its thread is gone with this step open" : null;
   if (thread.archived) return "Its thread was archived with this step open";
   if (thread.status === "needs_feedback") return "Its thread is waiting on you";
   const since = now - Math.max(t.run?.at ?? 0, thread.status_changed_at);
   if (thread.status === "fresh") return since >= START_MS ? "Its thread hasn't started on this step" : null;
+  // The daemon stopped under it: that turn never ends.
+  if (thread.status === "disconnected") return on.reached && since >= REPORT_MS ? "Its thread was cut off with this step open" : null;
   if (thread.status !== "finished" && thread.status !== "terminated") return null;
   if (!t.run) return "Its thread finished. Look it over, then mark the step complete";
   if (since < REPORT_MS) return null;
@@ -140,11 +143,39 @@ export function reported(t: SharedTask, text: string): SharedTask {
   for (const line of text.split("\n")) {
     const i = current(next);
     if (i < 0 || i >= run.end || human(next.steps[i])) break;
-    const [, token, n, said] = /^[\s>*_`-]*TASK-([\w-]+)[\s*_`]+(\d+)[\s*_`:.)–—-]+(.*)$/.exec(line) ?? [];
-    const result = said?.replace(/[\s*_`]+$/, "");
+    const [, lead, token, n, said] = /^((?:\d+[.)])?[\s>*_`•-]*)TASK-([\w-]+)[\s*_`:]+(?:step\s+)?(\d+)[\s*_`:.)–—-]+(.*)$/i.exec(line.trim()) ?? [];
+    // What wrapped the whole line goes from its end too.
+    const result = /[*_`]/.test(lead ?? "") ? said.replace(/[\s*_`]+$/, "") : said;
     if (token !== run.token || Number(n) !== i + 1 || !result) continue;
     next = complete(next, result);
     if (i + 1 < run.end) next.run = run;
   }
   return next;
+}
+
+/** What's saved: the tasks, and each project's choice of a last check by you. */
+export type Board = { tasks: SharedTask[]; verify: Record<string, boolean> };
+
+/** The saved board. One that can't be read throws, so it's never written over. */
+export function parseBoard(raw: string | null): Board {
+  if (!raw) return { tasks: [], verify: {} };
+  const value: Board = JSON.parse(raw);
+  if (!value?.verify || !Array.isArray(value.tasks) || !value.tasks.every(t =>
+    typeof t?.title === "string" && Array.isArray(t.steps) && t.steps.length &&
+    t.steps.every(s => typeof s?.text === "string" && Object.hasOwn(owners, s.owner))))
+    throw Error("Could not read the saved task board. Existing data was left intact.");
+  return value;
+}
+
+/** The board with a task added, changed or (with no `after`) removed;
+ *  refused when it's no longer the one you saw (`before`). */
+export function changed(board: Board, before: SharedTask | undefined, after?: SharedTask, verify?: boolean): Board {
+  const id = (before ?? after)!.id;
+  const tasks = [...board.tasks];
+  const i = tasks.findIndex(t => t.id === id);
+  if (JSON.stringify(tasks[i]) !== JSON.stringify(before)) throw Error("This task changed. Reopen it to see the latest steps.");
+  if (after && i < 0) tasks.unshift(after);
+  else if (after) tasks[i] = after;
+  else tasks.splice(i, 1);
+  return { tasks, verify: after && verify !== undefined ? { ...board.verify, [after.project]: verify } : board.verify };
 }

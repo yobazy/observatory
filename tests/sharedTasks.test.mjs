@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignment, complete, current, heldUp, lane, markDone, parsePlan, reported, revise, template } from '../src/nebula/sharedTasks.ts';
+import { assignment, changed, complete, current, heldUp, lane, markDone, parseBoard, parsePlan, reported, revise, template } from '../src/nebula/sharedTasks.ts';
 
 const task = (steps = template(true)) => ({ id: 't', project: 'p', title: 'Improve onboarding', steps });
 const start = t => ({ ...t, run: { ...assignment(t, 'abc'), thread: 'thread', token: 'abc' } });
@@ -54,6 +54,7 @@ test('a planner cannot inject completion, links or unknown owners', () => {
 });
 
 const NOW = 2_000_000_000_000;
+const IN = { landed: true, reached: true };
 const thread = (status, ago = 60_000, more = {}) => ({ status, status_changed_at: NOW - ago, archived: false, ...more });
 const sent = (ago = 120_000) => {
   const t = task();
@@ -86,10 +87,10 @@ test('a linked thread that finishes asks you to look, and an archived one says s
 });
 
 test('a thread that is gone waits on you, once every machine is in and a new one has had time to be listed', () => {
-  assert.equal(heldUp(sent(), undefined, NOW, true), 'Its thread is gone with this step open');
-  assert.equal(heldUp({ ...sent(), run: undefined }, undefined, NOW, true), 'Its thread is gone with this step open');
-  assert.equal(heldUp(sent(), undefined, NOW, false), null);
-  assert.equal(heldUp(sent(5_000), undefined, NOW, true), null);
+  assert.equal(heldUp(sent(), undefined, NOW, IN), 'Its thread is gone with this step open');
+  assert.equal(heldUp({ ...sent(), run: undefined }, undefined, NOW, IN), 'Its thread is gone with this step open');
+  assert.equal(heldUp(sent(), undefined, NOW, { ...IN, landed: false }), null);
+  assert.equal(heldUp(sent(5_000), undefined, NOW, IN), null);
 });
 
 test('a thread that never starts, or stops with an error, waits on you', () => {
@@ -101,8 +102,9 @@ test('a thread that never starts, or stops with an error, waits on you', () => {
 });
 
 test('a report counts however the agent dresses the line up', () => {
-  for (const line of ['TASK-abc 1: did it', '- TASK-abc 1 did it', '**TASK-abc 1** did it', '`TASK-abc 1 did it`', '**TASK-abc 1 — did it**'])
+  for (const line of ['TASK-abc 1: did it', '- TASK-abc 1 did it', '**TASK-abc 1** did it', '`TASK-abc 1 did it`', '**TASK-abc 1 — did it**', '1. TASK-abc 1 did it', '• TASK-abc: 1 did it', 'TASK-abc step 1 did it'])
     assert.equal(reported(start(task()), line).steps[0].note, 'did it', line);
+  assert.equal(reported(start(task()), 'TASK-abc 1 passed `npm test`').steps[0].note, 'passed `npm test`');
   for (const line of ['TASK-abc 1:', 'TASK-abcd 1 did it', 'TASK-abc 12 did it', 'see TASK-abc 1 did it'])
     assert.equal(reported(start(task()), line).steps[0].done, undefined, line);
 });
@@ -111,4 +113,25 @@ test('a step you mark done leaves the rest of its turn able to report', () => {
   const next = markDone(start(task()));
   assert.equal(reported(next, 'TASK-abc 1 built\nTASK-abc 2 checked').steps[1].note, 'checked');
   assert.equal(markDone(next).run, undefined);
+});
+
+test('a thread cut off mid-turn waits on you, unless its machine is only away', () => {
+  const said = 'Its thread was cut off with this step open';
+  assert.equal(heldUp(sent(), thread('disconnected'), NOW, IN), said);
+  assert.equal(heldUp({ ...sent(), run: undefined }, thread('disconnected'), NOW, IN), said);
+  assert.equal(heldUp(sent(), thread('disconnected'), NOW, { ...IN, reached: false }), null);
+  assert.equal(heldUp(sent(5_000), thread('disconnected'), NOW, IN), null);
+});
+
+test('a task changed since you saw it is not written over, and a board that cannot be read throws', () => {
+  const t = task();
+  const board = changed(parseBoard(null), undefined, t, false);
+  assert.deepEqual(parseBoard(JSON.stringify(board)), { tasks: [t], verify: { p: false } });
+  const done = complete(t);
+  const later = changed(board, t, done);
+  assert.deepEqual(later.tasks, [done]);
+  assert.throws(() => changed(later, t, { ...t, title: 'Mine' }), /changed/);
+  assert.throws(() => changed(later, t), /changed/);
+  assert.deepEqual(changed(later, done).tasks, []);
+  for (const raw of ['{', '[]', '{"tasks":[{"title":"x","steps":[]}],"verify":{}}']) assert.throws(() => parseBoard(raw));
 });

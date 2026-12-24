@@ -25,7 +25,7 @@ export function SharedTaskDialog({ task, projects, initial, close }: Props) {
   const { verify } = useSharedTasks();
   const [project, setProject] = useState(task?.project ?? initial);
   const [title, setTitle] = useState(task?.title ?? "");
-  const [original] = useState(task);
+  const [original, setOriginal] = useState(task);
   const [editing, edit] = useState(!task);
   const [steps, setSteps] = useState<Step[]>(() => task?.steps ?? (project ? template(verify[project] ?? true) : [{ owner: "do", text: "" }]));
   const [saveDefault, setDefault] = useState(false);
@@ -149,7 +149,7 @@ export function SharedTaskDialog({ task, projects, initial, close }: Props) {
               </> : <AgentStep task={task} attempt={attempt} finish={finish} />}
             </>}
           {!task.run && <div className="sb-line">
-            <button className="btn" onClick={() => { setSteps(task.steps); edit(true); }}>Edit plan</button>
+            <button className="btn" onClick={() => { setOriginal(task); setSteps(task.steps); edit(true); }}>Edit plan</button>
             {i < 0 && <button className="btn" onClick={() => attempt(() => finish({ ...task,
               steps: task.steps.map((s, n) => n === task.steps.length - 1 ? { ...s, done: false, note: undefined } : s) }))}>Reopen last step</button>}
             <button className="link-btn" onClick={() => deleting ? attempt(() => finish()) : setDeleting(true)}>
