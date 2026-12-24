@@ -1026,6 +1026,23 @@ The Metrics page (from Usage, Settings or `⌘K`) shows them, and says when each
 which screens and in which version. Read the report in a terminal with `observatory metrics`. This is
 separate from the local usage log.
 
+**How tasks went**, on the same page: of the tasks that merged, how long they took from start to merge, how
+long they sat finished before that, how many failed a review or a check, how many waited on you or had you
+write again once they were up for review, and the same by agent and model. Each machine works it out for its
+own threads from what nebula and GitHub say, app open or closed on a machine that serves the phone. A task is
+a worktree's threads up to their pull request merging or closing. Only counts, times, the agent, its model,
+the pull request's number and a code in place of the project are kept, never a name, a title or a message.
+Tasks under way when it starts are left out of the counts that need a whole view of them. It goes off with
+"Note how I use Observatory".
+
+**One alert when errors jump.** When the desktop app, the web page or the phone app fails far more in a day
+than it usually does (ten times or more, and three times its usual), or an error not seen in two weeks
+happens five times, Observatory says so once: a notification (after the quiet hours), and a card on Home, at
+the top of Metrics and at the top of the phone's Tasks. It says how many, what's usual, on which screens and
+in which version. **Start a fix** opens New task with that filled in, when you have Observatory's own project;
+nothing starts by itself. × puts it away on every device. The same error isn't told again unless it stopped
+for a week, or a later version has it three times as much. It needs three days of use to know what's usual.
+
 The error screen lets you copy details of where the app failed.
 
 **Usage log** (Settings › Privacy, off unless you turn it on): notes what you click, the views

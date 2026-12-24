@@ -537,6 +537,11 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "clear_use_log" => res(uselog::clear_use_log()),
         // Workflow metrics (S79): the phone's and the web build's, kept here.
         "metrics_append" => res(super::metrics::append(&crate::metrics::default_dir()?, a)),
+        "metrics_alerts" => res(super::metrics::alerts(&crate::metrics::default_dir()?)),
+        "metrics_alert_away" => res(super::metrics::alert_away(
+            &crate::metrics::default_dir()?,
+            a,
+        )),
         "metrics_summary" => res(super::metrics::summary(
             &crate::metrics::default_dir()?,
             arg::<Option<i64>>(a, "days")?.unwrap_or(7),
