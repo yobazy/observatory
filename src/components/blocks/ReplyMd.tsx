@@ -4,6 +4,7 @@
 import { memo, useContext, useMemo } from "react";
 import { partsOf, type Block } from "../../nebula/replyBlocks";
 import { Md, openLink, Where } from "../reader/Md";
+import { BlockHomeContext } from "./context";
 import { CompareBlock } from "./CompareBlock";
 import { ChecklistBlock } from "./ChecklistBlock";
 import { ChartBlock } from "./ChartBlock";
@@ -13,12 +14,14 @@ import "./blocks.css";
 
 export const ReplyMd = memo(function ReplyMd({ text, className = "" }: { text: string; className?: string }) {
   const parts = useMemo(() => partsOf(text), [text]);
+  // Another reply in this one's place starts its blocks over.
+  const { id } = useContext(BlockHomeContext);
   const only = parts.length === 1 ? parts[0] : null;
   if (!parts.length) return null;
   if (only && "md" in only) return <Md className={className} text={only.md} />;
   return (
     <div className={`rb-parts ${className}`}>
-      {parts.map((p, i) => ("md" in p ? <Md key={i} text={p.md} /> : <BlockView key={i} block={p.block} raw={p.raw} />))}
+      {parts.map((p, i) => ("md" in p ? <Md key={i} text={p.md} /> : <BlockView key={`${id} ${i} ${p.raw}`} block={p.block} raw={p.raw} />))}
     </div>
   );
 });

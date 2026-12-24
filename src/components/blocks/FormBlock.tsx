@@ -1,20 +1,29 @@
 // A few short answers asked for at once, sent as one message you could have
 // typed. What you put in is kept until you send it.
-import { useContext, useId } from "react";
+import { useContext, useId, useRef, type KeyboardEvent } from "react";
 import { formSaid, formText, valueOf, type Field, type Form } from "../../nebula/blockForm";
 import { addParagraph } from "../../nebula/drafts";
-import { toHtml } from "../reader/Md";
+import { useGrow } from "../useGrow";
+import { Words } from "./Words";
 import { BlockHomeContext, useKept, useSay } from "./context";
 
 export function FormBlock({ form, raw }: { form: Form; raw: string }) {
-  const { live, said, sendAll, from } = useContext(BlockHomeContext);
+  const { live: takes, said, sendAll, put, from } = useContext(BlockHomeContext);
   const { label, title, say } = useSay();
   const [kept, setKept] = useKept(raw);
-  const told = live ? null : formSaid(form, said);
+  const told = formSaid(form, said);
+  // Answered once your message is on its way, before the thread has it.
+  const live = takes && !told;
   // You said something else after it: what you put in here never went.
   const unsent = !live && !told && said !== null && Object.keys(kept).length > 0;
   const values = told ?? kept;
-  const set = (f: Field, v: string) => setKept({ ...kept, [f.label]: v });
+  const set = (f: Field, v: string) => {
+    const now = { ...kept, [f.label]: v };
+    setKept(now);
+    // In Decisions its answers show in the reply box as you give them, so
+    // whichever way the card is sent, they go.
+    put?.(formText(form, now));
+  };
   return (
     <form
       className="rb rb-form"
@@ -27,7 +36,9 @@ export function FormBlock({ form, raw }: { form: Form; raw: string }) {
     >
       {form.title && (
         <header className="rb-head">
-          <h5 dangerouslySetInnerHTML={{ __html: toHtml(form.title, true) }} />
+          <h5>
+            <Words text={form.title} />
+          </h5>
         </header>
       )}
       <div className="rb-fields">
@@ -57,20 +68,34 @@ export function FormBlock({ form, raw }: { form: Form; raw: string }) {
   );
 }
 
+/** Enter goes on to the next field, and from the last one sends. */
+function onEnter(e: KeyboardEvent<HTMLElement>) {
+  if (e.key !== "Enter" || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  // In an input method it picks a word.
+  if (e.nativeEvent.isComposing) return;
+  e.preventDefault();
+  const row = e.currentTarget.closest<HTMLElement>(".rb-field");
+  const next = row?.nextElementSibling;
+  const to = next?.querySelector<HTMLElement>("textarea, input:checked") ?? next?.querySelector<HTMLElement>("input");
+  if (to) to.focus();
+  else row?.closest("form")?.requestSubmit();
+}
+
 function FieldRow({ f, value, live, onSet }: { f: Field; value: string; live: boolean; onSet: (v: string) => void }) {
   const id = useId();
-  const name = <span dangerouslySetInnerHTML={{ __html: toHtml(f.label, true) }} />;
   if (f.kind === "choice")
     return (
       <div className="rb-field" role="radiogroup" aria-labelledby={id}>
         <span id={id} className="rb-label">
-          {name}
+          <Words text={f.label} />
         </span>
         <span className="rb-choices">
           {f.options.map((o) => (
             <label key={o} className={`rb-choice${value === o ? " is-on" : ""}`}>
-              <input type="radio" name={id} checked={value === o} disabled={!live} onChange={() => onSet(o)} />
-              <span dangerouslySetInnerHTML={{ __html: toHtml(o, true) }} />
+              <input type="radio" name={id} checked={value === o} disabled={!live} onChange={() => onSet(o)} onKeyDown={onEnter} />
+              <span>
+                <Words text={o} />
+              </span>
             </label>
           ))}
         </span>
@@ -79,31 +104,32 @@ function FieldRow({ f, value, live, onSet }: { f: Field; value: string; live: bo
   return (
     <div className="rb-field">
       <label className="rb-label" htmlFor={id}>
-        {name}
+        <Words text={f.label} />
       </label>
-      <span className="rb-box">
-        <input
-          id={id}
-          type="text"
-          autoComplete="off"
-          inputMode={/^-?\d+(\.\d+)?$/.test(f.start) ? "decimal" : undefined}
-          value={value}
-          disabled={!live}
-          aria-describedby={f.unit ? `${id}-unit` : undefined}
-          onChange={(e) => onSet(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.metaKey || e.ctrlKey) return;
-            // On to the next one; from the last it sends. In an input method
-            // it picks a word.
-            const all = [...(e.currentTarget.form?.querySelectorAll<HTMLInputElement>("input[type=text], input[type=radio]") ?? [])];
-            const rest = all.slice(all.indexOf(e.currentTarget) + 1);
-            const next = rest.find((x) => x.type === "text" || x.checked) ?? rest[0];
-            if (next || e.nativeEvent.isComposing) e.preventDefault();
-            if (!e.nativeEvent.isComposing) next?.focus();
-          }}
-        />
-        {f.unit && <span id={`${id}-unit`}>{f.unit}</span>}
-      </span>
+      <TextBox id={id} f={f} value={value} live={live} onSet={onSet} />
     </div>
+  );
+}
+
+/** One line of words, as tall as they wrap to: all that's sent is in view. */
+function TextBox({ id, f, value, live, onSet }: { id: string; f: Extract<Field, { kind: "text" }>; value: string; live: boolean; onSet: (v: string) => void }) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  useGrow(box, value);
+  return (
+    <span className="rb-box">
+      <textarea
+        ref={box}
+        id={id}
+        rows={1}
+        autoComplete="off"
+        inputMode={/^-?\d+(\.\d+)?$/.test(f.start) ? "decimal" : undefined}
+        value={value}
+        disabled={!live}
+        aria-describedby={f.unit ? `${id}-unit` : undefined}
+        onChange={(e) => onSet(e.target.value.replace(/\n/g, " "))}
+        onKeyDown={onEnter}
+      />
+      {f.unit && <span id={`${id}-unit`}>{f.unit}</span>}
+    </span>
   );
 }

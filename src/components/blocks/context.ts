@@ -3,8 +3,8 @@
 // out, and what you've put in so far, kept as a draft's words are.
 import { createContext, useContext, useState } from "react";
 import type { Ask } from "../../nebula/replycard";
-import { keptPicks } from "../../nebula/keptPicks";
 import { addParagraph } from "../../nebula/drafts";
+import { heldIn, holdIn } from "../../nebula/blockHeld";
 import type { Values } from "../../nebula/blockForm";
 
 export interface BlockHome {
@@ -17,15 +17,15 @@ export interface BlockHome {
   asks: readonly Ask[];
   picks: Record<number, string>;
   pick?: (n: number, letter: string) => void;
-  /** Your message after it, for what it was answered with. */
+  /** Your message after it, or on its way, for what it was answered with. */
   said: string | null;
   /** Sends `text` with whatever is picked and typed. Without one it goes in
    *  the reply box instead. */
   send?: (text: string) => void;
   /** Where that box is, when it isn't the thread's own (a card in Decisions). */
   put?: (text: string) => void;
-  /** Sends every form on the card with the picks. Its forms have no button of
-   *  their own then: the card has one for all of it. */
+  /** Sends every form on the card with the picks, when there's more than one
+   *  thing to answer: the card then has one button for all of it. */
   sendAll?: () => void;
 }
 
@@ -40,29 +40,14 @@ export function useSay(): { label: string; title: string; say: (text: string) =>
     : { label: "Add to reply", title: "Put it in the reply box, to send from there", say: put ?? ((text) => addParagraph(from, text)) };
 }
 
-const kept = keptPicks<Values>("observatory.blocks", (v) => !Object.keys(v).length);
-
-/** A short name for a block's text, so two in a reply are kept apart. */
-const hash = (s: string) => {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
-  return h.toString(36);
-};
-
-const keyOf = (id: string, raw: string) => `${id}:${hash(raw)}`;
-
-/** What you've put in it, read as it is now. */
-export const keptValues = (id: string, raw: string): Values => kept.get(keyOf(id, raw)) ?? {};
-
 /** What you've put in the block whose text is `raw`. */
 export function useKept(raw: string): [Values, (v: Values) => void] {
   const { id } = useContext(BlockHomeContext);
-  const key = keyOf(id, raw);
-  const [values, set] = useState<Values>(() => kept.get(key) ?? {});
+  const [values, set] = useState<Values>(() => heldIn(id, raw));
   return [
     values,
     (v) => {
-      kept.set(key, v);
+      holdIn(id, raw, v);
       set(v);
     },
   ];

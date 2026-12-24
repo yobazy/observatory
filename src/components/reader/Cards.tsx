@@ -15,9 +15,10 @@ import type { Entry } from "../../nebula/transcript";
 import { reducedMotion } from "../ReaderArrival";
 import { AskRow, SupersededAsk } from "../CardAsks";
 import { Md, openLink, toHtml } from "./Md";
-import { BlockHomeContext, keptValues, type BlockHome } from "../blocks/context";
+import { BlockHomeContext, type BlockHome } from "../blocks/context";
 import { BlockView, ReplyMd } from "../blocks/ReplyMd";
-import { formText } from "../../nebula/blockForm";
+import { askingIn, heldIn, heldText } from "../../nebula/blockHeld";
+import { formSaid } from "../../nebula/blockForm";
 import { partsOf, shotsIn } from "../../nebula/replyBlocks";
 import { Pictures, Videos } from "./Media";
 
@@ -143,10 +144,11 @@ export function CardReply(props: CardReplyProps) {
   // One you've answered takes no more picks, as its rows don't.
   const pick = (n: number, letter: string) => !answered?.[n] && onPick(n, letter);
   const { id = from, send, said = null } = home ?? {};
-  // A form beside decisions goes with them, from the card's one button.
-  const forms = useMemo(() => partsOf(markReasons(card.asksNote)).flatMap((p) => ("block" in p && p.block.kind === "form" ? [{ form: p.block, raw: p.raw }] : [])), [card]);
+  // A form beside decisions, or another form, goes with them from the card's one button.
+  const asking = useMemo(() => askingIn(card), [card]);
+  const forms = asking.filter((p) => p.block.kind === "form" && !formSaid(p.block, said)).length;
   const open = live && !sent && asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]);
-  const sendAll = forms.length && open && send && !compact ? () => send(forms.map((f) => formText(f.form, keptValues(id, f.raw))).join("\n\n")) : undefined;
+  const sendAll = live && !sent && forms > (open ? 0 : 1) && send && !compact ? () => send(heldText(asking, (raw) => heldIn(id, raw), said ?? "", true)) : undefined;
   return (
     <BlockHomeContext.Provider value={{ id, from, live: live && !sent, asks, picks: { ...picks, ...answered }, pick, said, send, put: home?.put, sendAll }}>
       <CardParts {...props} />
@@ -175,7 +177,8 @@ function CardParts({
   flashKey,
 }: CardReplyProps) {
   const headline = useMemo(() => (card.headline ? toHtml(card.headline, true) : ""), [card.headline]);
-  const { sendAll } = useContext(BlockHomeContext);
+  const home = useContext(BlockHomeContext);
+  const { sendAll } = home;
   // The option each decision's reply marks as its pick, offered first.
   const defaults = useMemo(() => suggested(card), [card]);
   // An option's own pictures are by the option (CardAsks.tsx), not up here.
@@ -203,7 +206,7 @@ function CardParts({
       {!compact && card.body && <ReplyMd text={card.body} />}
       {compact && <More card={card} from={from} />}
       {compares.map((p) => (
-        <BlockView key={p.raw} block={p.block} raw={p.raw} />
+        <BlockView key={`${home.id} ${p.raw}`} block={p.block} raw={p.raw} />
       ))}
       {/* Needs you without numbered decisions still says what to do: a command to run, a file to look at. */}
       {(card.asks.length > 0 || card.asksNote) && (
@@ -233,7 +236,7 @@ function CardParts({
           )}
           {card.asksNote && <ReplyMd text={markReasons(card.asksNote)} />}
           {/* One Confirm for the card, off until something's picked. Decisions has its Send for it. */}
-          {onConfirm && live && !sent && !compact && card.asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]) && (
+          {(sendAll || (onConfirm && live && !sent && !compact && card.asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]))) && (
             <div className="rd-confirm-row">
               <button
                 className="btn btn-primary btn-sm rd-confirm"

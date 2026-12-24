@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { alike, answersAsk, partsOf, readBlock, withoutFences } from '../src/nebula/replyBlocks.ts';
 import { formSaid, formText, ticksSaid, ticksText } from '../src/nebula/blockForm.ts';
 import { barAt, ticksOf } from '../src/nebula/blockChart.ts';
+import { askingIn, heldText } from '../src/nebula/blockHeld.ts';
+import { wordsOf } from '../src/nebula/blockText.ts';
 import { withParagraph } from '../src/nebula/drafts.ts';
 import { answersTo, asksYou, isCard, readCard } from '../src/nebula/replycard.ts';
 
@@ -47,7 +49,7 @@ test('a comparison that is not one is refused', () => {
 test('a column answers a decision only when both mean the same thing by its letter', () => {
   const c = block('compare', COMPARE);
   const ask = (a, b, more = {}) => ({ n: 2, options: [{ letter: 'A', label: a }, { letter: 'B', label: b }], ...more });
-  assert.equal(answersAsk(c, ask('**SQLite**', 'Postgres on pc')), true);
+  assert.equal(answersAsk(c, ask('**SQLite**', 'Postgres, on pc')), true);
   assert.equal(answersAsk(c, ask('Postgres', 'SQLite')), false);
   assert.equal(answersAsk(c, { ...ask('SQLite', 'Postgres'), n: 1 }), false);
   assert.equal(answersAsk(c, ask('SQLite', 'Postgres', { superseded: true })), false);
@@ -199,4 +201,79 @@ test('a one-line summary has no fences', () => {
 test('answers put in the reply box again take the place of the ones before', () => {
   assert.equal(withParagraph('', 'My answers:\n- A: 1'), 'My answers:\n- A: 1');
   assert.equal(withParagraph('Hi\n\nMy answers:\n- A: 1\n\nBye', 'My answers:\n- A: 2'), 'Hi\n\nMy answers:\n- A: 2\n\nBye');
+});
+
+test('a column that says less than its option, or another symbol, picks nothing', () => {
+  const pair = (a, b, x, y) => answersAsk(block('compare', `1. Which?\nA ${a}\n  Cost: 1\nB ${b}\n  Cost: 2`), { n: 1, options: [{ letter: 'A', label: x }, { letter: 'B', label: y }] });
+  assert.equal(pair('C#', 'C++', 'C#', 'C++'), true);
+  assert.equal(pair('C#', 'C++', 'C++', 'C#'), false);
+  assert.equal(pair('+10%', '-10%', '-10%', '+10%'), false);
+  assert.equal(pair('Delete', 'Keep', 'Delete nothing', 'Keep'), false);
+  assert.equal(pair('Ship', 'Wait', 'Ship without tests', 'Wait'), false);
+  assert.equal(pair('Ship', 'Wait', 'Ship, with tests', 'Ship, without tests'), false);
+  assert.equal(block('compare', 'Same\n  Cost: 1\n**same**\n  Cost: 2'), null);
+});
+
+test("words are shown as written: HTML is words, and only a web address is a link", () => {
+  assert.deepEqual(wordsOf('staging<!-- , then drop it --> <img src=x>'), [{ text: 'staging<!-- , then drop it --> <img src=x>' }]);
+  assert.deepEqual(wordsOf('Run `npm test` **now**'), [{ text: 'Run ' }, { text: 'npm test', as: 'code' }, { text: ' ' }, { text: 'now', as: 'bold' }]);
+  assert.deepEqual(wordsOf('![x](https://e.com/a.png)', true), [{ text: '!' }, { text: 'x', href: 'https://e.com/a.png' }]);
+  assert.deepEqual(wordsOf('[a](javascript:alert(1))', true), [{ text: '[a](javascript:alert(1))' }]);
+  assert.deepEqual(wordsOf('[a](https://e.com)'), [{ text: '[a](https://e.com)' }]);
+});
+
+test('what is sent has nothing in it that the screen leaves out', () => {
+  const f = block('form', `T\nBranch: [main${' '.repeat(150)}and\u200b more]\nTo: (a\u202eb) | c   d`);
+  assert.deepEqual(f.fields.map((x) => [x.start, x.options]), [['main and more', undefined], ['ab', ['ab', 'c d']]]);
+  assert.equal(block('checklist', '[ ] Run\u{e0041}   it').items[0].text, 'Run it');
+});
+
+test('a label that is a word every object knows is one like any other', () => {
+  const names = ['constructor', 'toString', '__proto__', 'valueOf'];
+  const f = block('form', `T\n${names.map((n) => `${n}: [ ]`).join('\n')}`);
+  assert.equal(formText(f, {}), `My answers to “T”:\n${names.map((n) => `- ${n}: (left blank)`).join('\n')}`);
+  const values = Object.fromEntries(names.map((n, i) => [n, String(i)]));
+  assert.deepEqual(Object.entries(formSaid(f, formText(f, values))), Object.entries(values));
+  const c = readCard(fence('checklist', names.map((n) => `[ ] ${n}`).join('\n')));
+  assert.equal(heldText(askingIn(c), () => ({})), '');
+});
+
+test('a second form or list of the same name is text', () => {
+  const two = `${fence('form', 'T\nA: [ ]')}\n\n${fence('form', 'T\nB: [ ]')}`;
+  assert.deepEqual(partsOf(two).map((p) => p.block?.fields[0].label), ['A', undefined]);
+  const c = readCard(`${fence('form', 'T\nA: [ ]')}\n\n**Details**\n${fence('form', 'T\nB: [ ]')}`);
+  assert.equal(partsOf(c.asksNote).filter((p) => 'block' in p).length, 1);
+  assert.match(c.asksNote, /B: \[ \]/);
+});
+
+test('what is sent has every form, or only what you touched, once', () => {
+  const c = readCard(`**X**\n\n${fence('checklist', 'L\n[ ] One\n[ ] Two')}\n\n**Needs you**\n1. Ship?  A Yes · B No\n   ${F}obs-form\n   Q\n   A: [1]\n   ${F}\n\n**Details**\n${fence('form', 'R\nB: [ ]')}`);
+  const asking = askingIn(c);
+  assert.deepEqual(asking.map((a) => a.block.title), ['L', 'Q', 'R']);
+  assert.deepEqual(c.asks[0].options.length, 2);
+  const held = (raw) => (raw.startsWith('L') ? { Two: 'x' } : raw.includes('B:') ? { B: '2' } : {});
+  const touched = "I've done these from “L”:\n- Two\n\nMy answers to “R”:\n- B: 2";
+  assert.equal(heldText(asking, held), touched);
+  assert.equal(heldText(asking, held, '', true), touched.replace('My answers', 'My answers to “Q”:\n- A: 1\n\nMy answers'));
+  assert.equal(heldText(asking, held, `1 A\n\n${touched}`), '');
+});
+
+test('fences under Needs you that are not blocks leave its decisions alone', () => {
+  const after = '\n1. Ship it?  A Yes · B No\n2. Tag it?  A Yes · B No';
+  for (const lead of [`${F}npm test${F} fails on your Mac.`, `${F}${F}\n${F}sh\nls\n${F}\n${F}${F}`, `~~~\n${F}\nls\n${F}\n~~~`, `${F}obs-checklist\n[ ] never closed`])
+    assert.deepEqual(readCard(`**X**\n\n**Needs you**\n${lead}${after}`).asks.map((a) => a.options.length), [2, 2], lead);
+});
+
+test('a hostile line takes no time', () => {
+  const n = 100_000;
+  const pad = ' '.repeat(n);
+  const lines = [`${F}${pad}\``, `${F}obs-form${pad}x\``, `~~~${pad}~`, '`'.repeat(n), `x${pad}y`, `[ ] a${pad}b`, `A x${pad}★ y`, `a: 1${pad}2`, `Trait:${pad}`, `${'\n'.repeat(n)}x`, '['.repeat(n), '**'.repeat(n / 2), `${'- '.repeat(n / 2)}`];
+  const at = Date.now();
+  for (const l of lines) {
+    partsOf(`obs-\n${l}`);
+    wordsOf(l, true);
+    for (const kind of ['compare', 'checklist', 'chart', 'shots', 'form']) partsOf(fence(kind, `T\n${l}\n  ${l}`));
+  }
+  const spent = Date.now() - at;
+  assert.ok(spent < 3000, `${spent} ms`);
 });

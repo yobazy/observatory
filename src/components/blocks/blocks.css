@@ -79,6 +79,9 @@
   overflow-x: auto;
   border-radius: var(--r-md);
 }
+.rb-scroll.has-more {
+  mask-image: linear-gradient(to left, transparent, #000 36px);
+}
 .rb-foot {
   display: flex;
 }
@@ -284,13 +287,19 @@
   gap: 2px;
 }
 .rb-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(52px, max-content);
+  display: flex;
   align-items: center;
   gap: 8px;
 }
+.rb-bars.is-both .rb-track {
+  flex: 1;
+}
+.rb-bars.is-both .rb-value {
+  width: calc(var(--room) - 8px);
+}
 .rb-track {
   position: relative;
+  flex: none;
   height: 14px;
 }
 .rb-fill {
@@ -426,10 +435,13 @@
   gap: 8px;
   color: var(--muted);
 }
-.rb-box input {
+.rb-box textarea {
   flex: 1;
   min-width: 0;
   max-width: 340px;
+  overflow: hidden;
+  resize: none;
+  font: inherit;
   padding: 5px 9px;
   border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
   border-radius: var(--r-md);
@@ -467,7 +479,7 @@
   outline: 0;
   accent-color: var(--accent);
 }
-.rb-form:has(:disabled) :is(.rb-choice, .rb-box input) {
+.rb-form:has(:disabled) :is(.rb-choice, .rb-box textarea) {
   cursor: default;
 }
 .rb-told {
@@ -488,6 +500,6 @@
   }
 }
 /* A finger needs more room than a pointer. */
-.app.is-phone .rb :is(.rb-item > label, .rb-choice, .rb-toggle, .rb-box input, .btn) {
+.app.is-phone .rb :is(.rb-item > label, .rb-choice, .rb-toggle, .rb-box textarea, .btn) {
   min-height: 40px;
 }

@@ -278,6 +278,7 @@ export function Reader({
     turnEndedAt,
     waiting,
     outgoing,
+    thread,
     d,
     dec,
     pointed,
@@ -337,6 +338,8 @@ export function Reader({
   });
   const checkInView = useMemo(() => ({ on: checkIn.on, next: checkIn.next, toggle: actions.toggleCheckIn }), [checkIn.on, checkIn.next]);
   const saidAfter = useMemo(() => messageAfter(entries), [entries]);
+  // What answers the latest reply but isn't in the thread yet: on its way, or queued.
+  const onItsWay = [outbox && !landed && outbox.after >= latest ? outbox.text : "", ...(queue ?? []).map((q) => q.text)].filter(Boolean).join("\n\n") || null;
   const lastN = entries.length ? entries[entries.length - 1].n : -1;
   // Each row's props, kept to what it shows, so a row that didn't change
   // isn't drawn again (ReaderRows.tsx).
@@ -368,7 +371,7 @@ export function Reader({
       const isLatest = e.n === latest;
       return {
         ...base,
-        said: saidAfter.get(e.n) ?? null,
+        said: saidAfter.get(e.n) ?? (isLatest ? onItsWay : null),
         live: isLatest && !waiting,
         sent: !isLatest || dec.showQueued,
         picks: !isLatest ? dec.answered[e.n] : dec.showQueued ? dec.queued.picks : dec.shown,

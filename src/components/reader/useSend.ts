@@ -11,6 +11,7 @@ import { MISSING, pastesBlock } from "../../nebula/pastes";
 import { copyingBlock } from "../../nebula/sendFiles";
 import { draftFor, filesFor } from "../../nebula/drafts";
 import { sendAllText, type SendHow } from "../../nebula/steer";
+import { heldOn } from "../../nebula/blockHeld";
 import { commandOf } from "../../nebula/command";
 import { useWaiting } from "../../nebula/decisions";
 import { readerAnswer } from "../../nebula/resolvedDecisions";
@@ -69,6 +70,8 @@ export function useSend(o: {
   turnEndedAt: number | null;
   waiting: boolean;
   outgoing: string;
+  /** The thread and its conversation: what you put in a reply's blocks is kept by it. */
+  thread: string;
   d: Draft;
   dec: ReturnType<typeof useDecisions>;
   pointed: Pointed | null;
@@ -107,8 +110,11 @@ export function useSend(o: {
     setState((st) => ({ selectedProject: st.worktrees[a.worktree_id]?.project_id ?? st.selectedProject, selectedSession: { Agent: a.id } }));
   };
   // `block`: what a block in the reply says (a form's answers), after the rest.
+  // Anything else you'd put in its blocks goes too, as your picks do.
   const send = async (thenNext = false, how?: SendHow, block = "") => {
-    const text = [o.outgoing, block].filter(Boolean).join("\n\n");
+    const own = [o.outgoing, block].filter(Boolean).join("\n\n");
+    const more = own && dec.latestCard && !dec.showQueued && commandOf(own) === null ? heldOn(`${o.thread}:${dec.latest}`, dec.latestCard, own) : "";
+    const text = more ? `${own}\n\n${more}` : own;
     if (sending.current) return text ? flash(`Your last message to ${agent.name} is still going. Press ↵ again once it has.`) : undefined;
     const { stale, latest } = dec;
     // A decision changed after you tapped it: its answer doesn't go, and

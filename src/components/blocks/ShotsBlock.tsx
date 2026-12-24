@@ -6,7 +6,9 @@ import { baseName, previewUrl } from "../../nebula/preview";
 import { PreviewImage } from "../PreviewImage";
 import { useShown } from "../ReaderAttach";
 import { useEnlarged } from "../reader/Enlarged";
-import { toHtml, Where } from "../reader/Md";
+import { Where } from "../reader/Md";
+import { saidPlainly } from "../../nebula/blockText";
+import { Words } from "./Words";
 
 export function ShotsBlock({ shots: s }: { shots: Shots }) {
   const { root, from } = useContext(Where);
@@ -16,14 +18,16 @@ export function ShotsBlock({ shots: s }: { shots: Shots }) {
     <section className={`rb rb-shots${s.shots.length === 1 ? " is-one" : ""}`} aria-label={s.title || "Pictures"}>
       {s.title && (
         <header className="rb-head">
-          <h5 dangerouslySetInnerHTML={{ __html: toHtml(s.title, true) }} />
+          <h5>
+            <Words text={s.title} links />
+          </h5>
         </header>
       )}
       {big}
       <div className="rb-gallery">
         {s.shots.map(({ path, caption }) => {
           const file = ready.find((r) => r.path === path)?.file;
-          const alt = caption || baseName(path);
+          const alt = saidPlainly(caption) || baseName(path);
           return (
             <figure key={path}>
               {file ? (
@@ -42,7 +46,11 @@ export function ShotsBlock({ shots: s }: { shots: Shots }) {
                   {settled ? `Not found: ${path}` : ""}
                 </span>
               )}
-              {caption && <figcaption dangerouslySetInnerHTML={{ __html: toHtml(caption, true) }} />}
+              {caption && (
+                <figcaption>
+                  <Words text={caption} links />
+                </figcaption>
+              )}
             </figure>
           );
         })}

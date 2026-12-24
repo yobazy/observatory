@@ -7,6 +7,7 @@
 import { textCache } from "./textCache.ts";
 import { readChart, type Chart } from "./blockChart.ts";
 import { readForm, type Form } from "./blockForm.ts";
+import { oneLine, seen } from "./blockText.ts";
 
 export interface CompareOption {
   /** Its letter, when every option has one: the same option of a decision. */
@@ -49,7 +50,17 @@ export type Block = Compare | Checklist | Chart | Shots | Form;
  *  what you do to it is kept by. */
 export type Part = { md: string } | { block: Block; raw: string };
 
-const FENCE = /^( {0,3})(`{3,}|~{3,})\s*([^\s`]*)[ \t]*([^`]*)$/;
+/** A line that opens a fence: its indent, its marks and what it says after
+ *  them. One of backticks with more after them is `code` in a line. */
+export function fenceAt(line: string): { indent: string; mark: string; info: string } | null {
+  const m = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
+  return !m || (m[2][0] === "`" && m[3].includes("`")) ? null : { indent: m[1], mark: m[2], info: m[3].trim() };
+}
+/** Whether `line` closes a fence `mark` opened: the same mark, as long or longer. */
+export function shuts(line: string, mark: string): boolean {
+  const l = line.trim();
+  return l.length >= mark.length && l === mark[0].repeat(l.length);
+}
 
 /** `text` as prose and blocks, in order. Cached: treat it as read-only. */
 export const partsOf = textCache(split);
@@ -60,43 +71,56 @@ function split(text: string): Part[] {
   let md: string[] = [];
   const flush = () => {
     const t = md.join("\n");
-    if (t.trim()) out.push({ md: t.replace(/^(?:[ \t]*\n)+|\s+$/g, "") });
+    if (t.trim()) out.push({ md: t.replace(/^(?:[ \t]*\n)+/, "").trimEnd() });
     md = [];
   };
+  // Two forms or lists of one name couldn't be told apart in what you send.
+  const named = new Set<string>();
   const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const add = (from: number, to: number) => {
+    for (let i = from; i <= to && i < lines.length; i++) md.push(lines[i]);
+  };
   for (let i = 0; i < lines.length; i++) {
-    const open = FENCE.exec(lines[i]);
-    if (!open) {
+    const open = fenceAt(lines[i]);
+    if (!open || open.indent.length > 3) {
       md.push(lines[i]);
       continue;
     }
-    const [, indent, mark, lang, more] = open;
-    const shut = new RegExp(`^ {0,3}${mark[0]}{${mark.length},}\\s*$`);
+    const { indent, mark, info } = open;
     let end = i + 1;
-    while (end < lines.length && !shut.test(lines[end])) end++;
+    while (end < lines.length && !shuts(lines[end], mark)) end++;
     const closed = end < lines.length;
-    if (!/^obs-/i.test(lang) || !closed) {
-      md.push(...lines.slice(i, end + 1));
+    if (!/^obs-/i.test(info) || !closed) {
+      add(i, end);
       i = end;
       continue;
     }
     const inner = lines.slice(i + 1, end).map((l) => (l.startsWith(indent) ? l.slice(indent.length) : l.trimStart()));
-    const block = readBlock(lang.slice(4).toLowerCase(), inner, more.trim());
-    if (block) {
+    const [lang] = info.split(/\s/, 1);
+    const block = readBlock(lang.slice(4).toLowerCase(), inner, info.slice(lang.length).trim());
+    const name = block?.kind === "form" || block?.kind === "checklist" ? `${block.kind} ${block.title}` : "";
+    if (block && !named.has(name)) {
+      if (name) named.add(name);
       flush();
       out.push({ block, raw: inner.join("\n") });
       // Its text, without a language nothing knows.
-    } else md.push(indent + mark, ...lines.slice(i + 1, end + 1));
+    } else {
+      md.push(indent + mark);
+      add(i + 1, end);
+    }
     i = end;
   }
   flush();
   return out;
 }
 
+const MOST_LINE = 1000;
+
 /** One block from the lines between its fences, or null when it isn't
  *  written as `docs/INTELLIGENT-UI.md` says. */
 export function readBlock(name: string, lines: string[], how = ""): Block | null {
-  const said = lines.map((l) => l.replace(/\t/g, "  ").trimEnd()).filter((l) => l.trim());
+  if (lines.length > 400 || lines.some((l) => l.length > MOST_LINE)) return null;
+  const said = lines.map((l) => seen(l.replace(/\t/g, "  ")).trimEnd()).filter((l) => l.trim());
   if (!said.length || said.length > 200) return null;
   switch (name) {
     case "compare":
@@ -116,8 +140,8 @@ export function readBlock(name: string, lines: string[], how = ""): Block | null
 
 const inset = (l: string) => /^\s/.test(l);
 /** A title without the bold or heading marks a reply may put on it. */
-const plain = (l: string) => l.trim().replace(/^#{1,6}\s+/, "").replace(/^(\*\*|__)(.+)\1$/, "$2");
-const SUGGESTED = /\s*(?:★|\((?:recommended|suggested|my pick)\))\s*$/iu;
+const plain = (l: string) => oneLine(l).replace(/^#{1,6}\s+/, "").replace(/^(\*\*|__)(.+)\1$/, "$2");
+const SUGGESTED = /(?:★|\((?:recommended|suggested|my pick)\))$/iu;
 
 function readCompare(lines: string[]): Compare | null {
   let title = "";
@@ -141,7 +165,7 @@ function readCompare(lines: string[]): Compare | null {
   const lettered = heads.map((h) => /^([A-Z])[.):]?\s+(\S.*)$/.exec(h.head));
   const letters = lettered.every((m, i) => m?.[1] === String.fromCharCode(65 + i));
   const options = heads.map((h, i) => {
-    const name = letters ? lettered[i]![2] : h.head;
+    const name = (letters ? lettered[i]![2] : h.head).trimEnd();
     return {
       letter: letters ? lettered[i]![1] : null,
       name: plain(name.replace(SUGGESTED, "")),
@@ -149,7 +173,7 @@ function readCompare(lines: string[]): Compare | null {
       values: traits.map((t) => h.said.get(t) ?? ""),
     };
   });
-  if (options.some((o) => !o.name) || options.filter((o) => o.pick).length > 1) return null;
+  if (options.some((o) => !o.name) || new Set(options.map((o) => named(o.name))).size < options.length || options.filter((o) => o.pick).length > 1) return null;
   const about = /^(\d{1,2})[.)]\s+(\S.*)$/.exec(title);
   return { kind: "compare", title: about ? about[2] : title, ask: about ? Number(about[1]) : null, traits, options };
 }
@@ -162,9 +186,9 @@ function readChecklist(lines: string[]): Checklist | null {
   for (const line of title ? lines.slice(1) : lines) {
     const m = ITEM.exec(line);
     // More about the item above it, indented under it.
-    if (!m && inset(line) && items.length) items[items.length - 1].text += ` ${line.trim()}`;
+    if (!m && inset(line) && items.length) items[items.length - 1].text += ` ${oneLine(line)}`;
     else if (!m) return null;
-    else items.push({ state: m[1] === " " ? "open" : m[1] === "-" ? "skipped" : "done", text: m[2].trim() });
+    else items.push({ state: m[1] === " " ? "open" : m[1] === "-" ? "skipped" : "done", text: oneLine(m[2]) });
   }
   // Two alike couldn't be told apart in what you send back.
   if (!items.length || items.length > 50 || new Set(items.map((i) => i.text)).size < items.length) return null;
@@ -189,20 +213,28 @@ function readShots(lines: string[]): Shots | null {
   return { kind: "shots", title, shots };
 }
 
+/** A name to compare by: its marks and capitals off, its symbols kept, as
+ *  "C#" isn't "C++". */
+const named = (s: string) => oneLine(s.replace(/\*\*|__|`/g, "")).toLowerCase();
+/** The same words, or the same and then more about it: "Postgres" and
+ *  "Postgres, for two writers", but not "Ship" and "Ship without tests". */
+const sameThing = (a: string, b: string) => {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return !!short && long.startsWith(short) && (long === short || /^(?:,| [—–] | \()/.test(long.slice(short.length)));
+};
+
 /** The traits on which the options say the same thing. */
 export const alike = (c: Compare): boolean[] => c.traits.map((_, i) => c.options.every((o) => o.values[i].toLowerCase() === c.options[0].values[i].toLowerCase()));
 
-const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-
 /** Whether picking a column of `c` answers `ask`: it says it's about that
- *  decision, and each letter names the same thing in both. A comparison
- *  lettered another way round would send the wrong answer. */
+ *  decision, and each letter names the same thing in both, and nothing else
+ *  there. A comparison lettered another way round, or whose column leaves out
+ *  half of what the option says, would send the wrong answer. */
 export function answersAsk(c: Compare, ask: { n: number; superseded?: boolean; options: readonly { letter: string; label: string }[] } | undefined): boolean {
   if (!ask || ask.superseded || c.ask !== ask.n || c.options.length > ask.options.length) return false;
   return c.options.every((o) => {
-    const its = ask.options.find((x) => x.letter === o.letter);
-    const [a, b] = [words(o.name), words(its?.label ?? "")];
-    return !!a && !!b && (a === b || a.startsWith(`${b} `) || b.startsWith(`${a} `));
+    const same = ask.options.filter((x) => sameThing(named(o.name), named(x.label)));
+    return same.length === 1 && same[0].letter === o.letter;
   });
 }
 
@@ -215,8 +247,9 @@ export const withoutShots = (text: string): string =>
     .flatMap((p) => ("md" in p ? [p.md] : p.block.kind === "shots" ? [] : [p.raw]))
     .join("\n\n");
 
-/** A form's opening fence, as `withFormsApart` writes it and an agent does. */
-export const FORM_FENCE = /^ {0,3}(?:`{3,}|~{3,})\s*obs-form\b/im;
+const FORM_FENCE = /^ {0,3}(?:`{3,}|~{3,})[ \t]*obs-form\b/im;
+/** Whether it has a form to fill in. */
+export const asksForm = (text: string): boolean => FORM_FENCE.test(text) && partsOf(text).some((p) => "block" in p && p.block.kind === "form");
 
 /** `text` without its forms, and each form as a fenced block of its own. */
 export function withFormsApart(text: string): { rest: string; forms: string[] } {

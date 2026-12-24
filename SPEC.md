@@ -2777,6 +2777,7 @@ Notes:
 Acceptance criteria:
 - Given a block that's malformed, unknown or not closed, then its text shows (unit tests).
 - Given a form and a decision on one card, when I press Send answers, then one message has both (unit test and the preview).
+- Given HTML, invisible characters or a very long line in a block, then what's sent is what's on screen, nothing loads, and the app stays quick (unit tests and the preview).
 - Given what I ticked or filled in, when I look at another thread and come back, then it's still there.
 - Given light or dark, a narrow or wide pane, or only the keyboard, then every part can be read and used (screenshots).
 

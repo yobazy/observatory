@@ -3,14 +3,18 @@
 // a table of them all.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { barAt, sayChart, ticksOf, withUnit, type Chart } from "../../nebula/blockChart";
-import { toHtml } from "../reader/Md";
+import { Words } from "./Words";
 
 export function ChartBlock({ chart: c }: { chart: Chart }) {
   const [table, setTable] = useState(false);
   return (
     <section className="rb rb-chart" aria-label={c.title || "Chart"}>
       <header className="rb-head">
-        {c.title && <h5 dangerouslySetInnerHTML={{ __html: toHtml(c.title, true) }} />}
+        {c.title && (
+          <h5>
+            <Words text={c.title} links />
+          </h5>
+        )}
         {c.as === "line" && (
           <button type="button" className="rb-toggle" aria-pressed={table} onClick={() => setTable(!table)}>
             Table
@@ -32,8 +36,12 @@ export function ChartBlock({ chart: c }: { chart: Chart }) {
 }
 
 function Bars({ c }: { c: Chart }) {
+  // Each number at its bar's end, with room kept for the longest; with any
+  // below zero they line up at the side instead.
+  const room = Math.max(...c.points.flatMap((p) => p.said.map((v) => v.length))) * 7.2 + 14;
+  const under = c.points.some((p) => p.values.some((v) => v !== null && v < 0));
   return (
-    <div className="rb-bars" role="table" aria-label={sayChart(c)}>
+    <div className={`rb-bars${under ? " is-both" : ""}`} role="table" aria-label={sayChart(c)} style={{ "--room": `${room}px` } as CSSProperties}>
       {c.points.map((p, i) => (
         <div key={i} className="rb-bar-row" role="row">
           <span className="rb-bar-label" role="rowheader" title={p.label}>
@@ -44,8 +52,8 @@ function Bars({ c }: { c: Chart }) {
               const at = v === null ? null : barAt(c, v);
               return (
                 <span key={j} className={`rb-bar is-s${j}`} title={c.series[j] ? `${c.series[j]}: ${p.said[j]}` : undefined}>
-                  <span className="rb-track">
-                    {at && <span className={`rb-fill${v! < 0 ? " is-under" : ""}`} style={{ left: `${at.from * 100}%`, width: `${at.size * 100}%` }} />}
+                  <span className="rb-track" style={under || !at ? undefined : { width: `calc((100% - var(--room)) * ${at.size})` }}>
+                    {at && <span className={`rb-fill${v! < 0 ? " is-under" : ""}`} style={under ? { left: `${at.from * 100}%`, width: `${at.size * 100}%` } : { left: 0, width: "100%" }} />}
                   </span>
                   <span className="rb-value">
                     {c.series[j] && <span className="sr-only">{c.series[j]}: </span>}
@@ -100,6 +108,8 @@ function Line({ c }: { c: Chart }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [on, setOn] = useState<number | null>(null);
+  // Read out for the arrow keys, not for a pointer passing over.
+  const [keyed, setKeyed] = useState(false);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -123,7 +133,7 @@ function Line({ c }: { c: Chart }) {
   return (
     <>
       {/* Its own line over the plot, always there, so nothing moves. */}
-      <p className="rb-readout" aria-live="polite">
+      <p className="rb-readout" aria-live={keyed ? "polite" : "off"}>
         {point ? (
           <>
             <b>{point.label}</b>
@@ -149,6 +159,7 @@ function Line({ c }: { c: Chart }) {
         aria-label={`${sayChart(c)} Arrow keys step through it.`}
         style={{ height: HEIGHT } as CSSProperties}
         onPointerMove={(e) => {
+          setKeyed(false);
           const r = e.currentTarget.getBoundingClientRect();
           // The text size setting zooms the column: back to its own pixels.
           const px = ((e.clientX - r.left) / (r.width || 1)) * width;
@@ -162,6 +173,7 @@ function Line({ c }: { c: Chart }) {
           if (to === null) return;
           e.preventDefault();
           e.stopPropagation();
+          setKeyed(true);
           step(to);
         }}
       >

@@ -2,23 +2,29 @@
 // open ones are yours to tick, and Send tells it which you did.
 import { useContext } from "react";
 import type { Checklist } from "../../nebula/replyBlocks";
-import { ticksSaid, ticksText } from "../../nebula/blockForm";
-import { toHtml } from "../reader/Md";
+import { put, ticksSaid, ticksText } from "../../nebula/blockForm";
+import { Words } from "./Words";
 import { BlockHomeContext, useKept, useSay } from "./context";
 
 export function ChecklistBlock({ list, raw }: { list: Checklist; raw: string }) {
-  const { live, said } = useContext(BlockHomeContext);
+  const { live: takes, said } = useContext(BlockHomeContext);
   const { label, title, say } = useSay();
   const [ticks, setTicks] = useKept(raw);
   const open = list.items.filter((i) => i.state === "open").map((i) => i.text);
   const told = ticksSaid(list.title, open, said);
-  const mine = live ? open.filter((t) => ticks[t]) : told;
+  // Answered once your message is on its way, before the thread has it.
+  const live = takes && !told.length;
+  const mine = live ? open.filter((t) => put(ticks, t)) : told;
   const counted = list.items.filter((i) => i.state !== "skipped").length;
   const done = list.items.filter((i) => i.state === "done").length + mine.length;
   return (
     <section className="rb rb-list" aria-label={list.title || "Checklist"}>
       <header className="rb-head">
-        {list.title && <h5 dangerouslySetInnerHTML={{ __html: toHtml(list.title, true) }} />}
+        {list.title && (
+          <h5>
+            <Words text={list.title} />
+          </h5>
+        )}
         <span className="rb-count">
           {done} of {counted} done
         </span>
@@ -27,7 +33,11 @@ export function ChecklistBlock({ list, raw }: { list: Checklist; raw: string }) 
         {list.items.map((i) => {
           const yours = i.state === "open" && live;
           const on = i.state === "done" || mine.includes(i.text);
-          const text = <span dangerouslySetInnerHTML={{ __html: toHtml(i.text, true) }} />;
+          const text = (
+            <span>
+              <Words text={i.text} />
+            </span>
+          );
           return (
             <li key={i.text} className={`rb-item is-${i.state}${on ? " is-on" : ""}`}>
               {yours ? (
