@@ -48,6 +48,25 @@ export interface AutoContinue {
   /** Why it's skipped: "off" (Settings) or "off for this thread". */
   why?: string;
   sentAt?: number;
+  /** When the machine last read the plan as full since the stop: from then on
+   *  its times are the plan's, whatever the line says. */
+  fullAt?: number;
+}
+
+/** A thread stopped at a usage limit, as its machine has it now. */
+export interface LimitNow {
+  /** When it stopped, ms. */
+  at: number;
+  /** The limit's line. */
+  text: string;
+  /** Whether its plan is used up still; null when that isn't known. */
+  full: boolean | null;
+  /** When there's room again, ms, as far as anyone knows. */
+  until: number | null;
+  /** Its CLI has its limit menu up. */
+  menu: boolean;
+  /** Why only you can answer that menu. */
+  odd: string | null;
 }
 
 export interface ThreadHealth {
@@ -55,6 +74,8 @@ export interface ThreadHealth {
   context: ThreadContext | null;
   compactions: Compaction[];
   continue: AutoContinue | null;
+  /** Undefined from an older machine. */
+  limit?: LimitNow | null;
   noCompact: boolean;
   noContinue: boolean;
 }

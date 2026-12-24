@@ -11,6 +11,7 @@
 // question or sign-in. Kept free of the app so its tests run under Node.
 import { askedYou } from "./approvals.ts";
 import { claudeAsk } from "./claudeAsk.ts";
+import { looksLikeMenu } from "./limitGate.ts";
 import { findQuestion, looksLikePicker } from "./question.ts";
 import { screenBusy } from "./stall.ts";
 
@@ -54,5 +55,6 @@ export function asksWhileWorking(screen: string[]): boolean {
 }
 
 /** Whether a thread held as asking still is: any question or menu counts,
- *  since one step of it can look unlike the one before. */
-export const stillAsks = (screen: string[]): boolean => !!findQuestion(screen) || looksLikePicker(screen);
+ *  since one step of it can look unlike the one before. Not the usage limit's,
+ *  which comes up in a question's place: that thread is held by limits.ts. */
+export const stillAsks = (screen: string[]): boolean => !!findQuestion(screen) || (looksLikePicker(screen) && !looksLikeMenu(screen));

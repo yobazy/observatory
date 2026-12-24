@@ -1,10 +1,9 @@
 // The waiting bubble that becomes the reply (S111), as Duet's: while the
 // thread works, "• • •" waves in a small grey bubble where its reply will
-// go. When the reply comes, that bubble widens to the reply's size over
-// WIDEN_MS as its dots fade, and the reply's text is revealed left to right
-// over SWEEP_MS by a cover in the bubble's own colour moving off it, so
-// there's never a second block popping in. Under Reduce Motion the dots
-// hold still and the reply simply fades in.
+// go. When the reply comes, that bubble grows into the reply's over SWEEP_MS
+// as its dots fade, with the reply's words coming in just behind, so there's
+// never a second block popping in. Under Reduce Motion the dots hold still
+// and the reply simply fades in.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 import { springEase } from "@/lib/glide";
@@ -70,68 +69,65 @@ export function WaitingBubble({ onSize }: { onSize(s: Size): void }) {
   );
 }
 
-type Phase = "measure" | "grow" | "done";
+/** How narrow its shape starts, at least: any narrower and its corners show it. */
+const FROM = 0.6;
 
-/** A reply's bubble that starts as the waiting bubble (`from`, its size)
- *  and widens into the reply, its text swept in. One tree throughout, so
- *  what's inside isn't drawn twice or remounted: laid out once at its own
- *  size (hidden), then shown in a shape growing from the bottom left. */
+/** A reply's bubble that grows out of the waiting bubble (`from`, its size),
+ *  from its bottom left corner, where the dots were, as they fade: its top
+ *  edge rises from the dots' own as the rows over it move off (Glide.tsx),
+ *  its words coming up with it. Laid out once, at its own size, and what's
+ *  below its place cut off, so nothing is laid out again on the way and it
+ *  all runs off the JS thread. */
 export function GrowBubble({ from, children }: { from: Size; children: ReactNode }) {
   const still = useReduceMotion();
-  const [phase, setPhase] = useState<Phase>(still ? "done" : "measure");
-  const [size, setSize] = useState<Size | null>(null);
-  const v = useRef({ w: new Animated.Value(from.width), h: new Animated.Value(from.height), dots: new Animated.Value(1), cover: new Animated.Value(0) }).current;
-  useEffect(() => {
-    if (phase !== "grow" || !size) return;
-    const ease = springEase();
-    const widen = (val: Animated.Value, to: number) => Animated.timing(val, { toValue: to, duration: ARRIVE.widen, easing: ease, useNativeDriver: false });
+  const [done, setDone] = useState(still);
+  /** `y`: how far under its place its top edge is; `span`: how much of the
+   *  plain part between its round ends there is. */
+  const v = useRef({ x: new Animated.Value(FROM), y: new Animated.Value(0), span: new Animated.Value(1), dots: new Animated.Value(1), shape: new Animated.Value(0), words: new Animated.Value(0) }).current;
+  const begun = useRef(false);
+  const grow = (size: Size) => {
+    if (begun.current) return;
+    begun.current = true;
+    v.x.setValue(Math.min(1, Math.max(FROM, from.width / size.width)));
+    const flat = size.height - 2 * BUBBLE_RADIUS;
+    v.y.setValue(Math.max(0, size.height - from.height));
+    v.span.setValue(flat > 0 ? Math.min(1, Math.max(0, from.height - 2 * BUBBLE_RADIUS) / flat) : 1);
+    const go = (val: Animated.Value, toValue: number, duration: number, easing: (t: number) => number, delay = 0) => Animated.timing(val, { toValue, duration, delay, easing, useNativeDriver: native });
+    const spring = springEase();
+    const soft = Easing.out(Easing.quad);
     Animated.parallel([
-      widen(v.w, size.width),
-      widen(v.h, size.height),
-      Animated.timing(v.dots, { toValue: 0, duration: ARRIVE.widen, easing: Easing.out(Easing.quad), useNativeDriver: false }),
-      Animated.timing(v.cover, { toValue: 1, duration: ARRIVE.sweep, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
-    ]).start(({ finished }) => finished && setPhase("done"));
-  }, [phase, size]);
+      go(v.x, 1, ARRIVE.widen, spring),
+      go(v.y, 0, ARRIVE.sweep, spring),
+      go(v.span, 1, ARRIVE.sweep, spring),
+      go(v.shape, 1, ARRIVE.widen / 2, soft),
+      go(v.dots, 0, ARRIVE.widen, soft),
+      go(v.words, 1, ARRIVE.sweep, soft, ARRIVE.widen / 3),
+    ]).start(({ finished }) => finished && setDone(true));
+  };
 
-  if (still) return <Land on style={styles.reply}>{<View style={styles.inner}>{children}</View>}</Land>;
-  const growing = phase === "grow" && size;
+  if (still) return <Land on style={styles.reply}>{<View style={[styles.shape, styles.inner]}>{children}</View>}</Land>;
   return (
-    <View style={[styles.reply, phase === "done" ? styles.shape : null, growing ? { width: size.width, height: size.height } : null]} testID="reply-grow">
-      <Animated.View
-        style={growing ? [styles.shape, styles.growing, { width: v.w, height: v.h }] : null}
-        onLayout={
-          phase === "measure"
-            ? (e) => {
-                setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height });
-                setPhase("grow");
-              }
-            : undefined
-        }
-      >
-        <View style={[styles.inner, phase === "measure" ? styles.hidden : null, growing ? { position: "absolute", left: 0, bottom: 0, width: size.width, height: size.height } : null]}>{children}</View>
-        {growing ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.cover, { width: size.width + EDGE * 3, transform: [{ translateX: v.cover.interpolate({ inputRange: [0, 1], outputRange: [-EDGE * 3, size.width + EDGE * 3] }) }] }]}
-          >
-            {[0.35, 0.65, 0.9].map((o) => (
-              <View key={o} style={[styles.edge, { opacity: o }]} />
-            ))}
-            <View style={styles.solid} />
-          </Animated.View>
-        ) : null}
-      </Animated.View>
-      {phase !== "done" ? (
+    <View style={styles.reply} testID="reply-grow" onLayout={(e) => grow(e.nativeEvent.layout)}>
+      {done ? null : (
+        // Its shape on the way: the round foot in its place, the round top
+        // rising from it, and a plain span between that grows with it.
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.corner, { opacity: v.shape, transform: [{ scaleX: v.x }] }]}>
+          <View style={styles.foot} />
+          <Animated.View style={[styles.cap, { transform: [{ translateY: v.y }] }]} />
+          <Animated.View style={[styles.span, { transform: [{ scaleY: v.span }] }]} />
+        </Animated.View>
+      )}
+      <View style={done ? styles.shape : styles.cutting}>
+        <Animated.View style={[styles.inner, done ? null : { opacity: v.words, transform: [{ translateY: v.y }] }]}>{children}</Animated.View>
+      </View>
+      {done ? null : (
         <Animated.View pointerEvents="none" style={[styles.waiting, styles.stand, { width: from.width, height: from.height, opacity: v.dots }]}>
           <Dots />
         </Animated.View>
-      ) : null}
+      )}
     </View>
   );
 }
-
-/** The cover's soft leading edge: three strips this wide. */
-const EDGE = 10;
 
 const styles = StyleSheet.create({
   waitingRow: { alignSelf: "flex-start" },
@@ -140,11 +136,11 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: C.muted },
   reply: { alignSelf: "flex-start", maxWidth: "92%" },
   shape: { backgroundColor: C.bubble, borderRadius: BUBBLE_RADIUS },
-  growing: { position: "absolute", left: 0, bottom: 0, overflow: "hidden" },
+  cutting: { borderRadius: BUBBLE_RADIUS, overflow: "hidden" },
+  cap: { position: "absolute", top: 0, left: 0, right: 0, height: 2 * BUBBLE_RADIUS, borderRadius: BUBBLE_RADIUS, backgroundColor: C.bubble },
+  foot: { position: "absolute", bottom: 0, left: 0, right: 0, height: 2 * BUBBLE_RADIUS, borderRadius: BUBBLE_RADIUS, backgroundColor: C.bubble },
+  span: { position: "absolute", top: BUBBLE_RADIUS, bottom: BUBBLE_RADIUS, left: 0, right: 0, backgroundColor: C.bubble, transformOrigin: "bottom" },
+  corner: { transformOrigin: "bottom left" },
   inner: { paddingHorizontal: 16, paddingVertical: 12, gap: 10 },
-  hidden: { opacity: 0 },
   stand: { position: "absolute", left: 0, bottom: 0 },
-  cover: { position: "absolute", top: 0, bottom: 0, left: 0, flexDirection: "row" },
-  edge: { width: EDGE, backgroundColor: C.bubble },
-  solid: { flex: 1, backgroundColor: C.bubble },
 });

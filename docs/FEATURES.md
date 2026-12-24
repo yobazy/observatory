@@ -422,6 +422,10 @@ search, ⌘K and the phone.
   thread on Fable). While that can't be read, or nothing is full, the card says the reset time isn't
   known, nothing is sent, and the machine looks again while that could still tell. The card fades once the thread is working
   again.
+- **A message to a thread at its limit waits for it.** A Claude thread stopped at a limit is listed
+  as Needs you, not working. What you send from its reply box, a queue or your phone, or a lead sends, is held, saying till when, and goes by itself
+  once the plan has room, even if that's sooner than the thread said. A lead whose nudge is held is
+  told so. Observatory never picks usage credits or an upgrade: those are only in the thread's terminal.
 - **Continue after a stop**: when you stopped a turn and haven't sent anything since, a quiet
   **Continue** chip over the reply box picks it up, asking the agent to check whether its last step
   finished first.
@@ -565,7 +569,7 @@ search, ⌘K and the phone.
   starts once if it's under 12 hours late.
 - Automations groups jobs under **Running**, **Scheduled** and **Not running**.
 - **Pipelines** needs an n8n address and API key in Settings › n8n. Open a workflow for
-  recent runs and links to n8n. Turn it on or off, use **Run now** where supported or
+  recent runs and links to n8n. Turn it on or off, use **Run now** (it asks before a workflow's first run) where supported or
   **Retry** a failure with the current workflow. Failures appear in Inbox and Needs you.
   Dismiss one there. A newly failed run can push to the phone.
 

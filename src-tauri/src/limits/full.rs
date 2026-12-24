@@ -78,3 +78,44 @@ pub(crate) fn on_fable(message: &str, model: Option<&str>) -> bool {
         .iter()
         .any(|s| s.to_ascii_lowercase().contains("fable"))
 }
+
+/// Whether a stopped thread could go on now, by its plan alone.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Room {
+    /// Not read since the thread stopped, or it can't be.
+    Unknown,
+    /// Read at `read`: a window is full until `until`, ms (0: it doesn't say).
+    Full { read: i64, until: i64 },
+    /// Read at `read`: nothing is full.
+    Free { read: i64 },
+}
+
+/// What the plan in `p` has left for a thread stopped at `stop_at`. Every full
+/// window counts, whichever stopped it: with any of them full it's turned away
+/// again. One read before the stop says nothing of it.
+pub(crate) fn room(p: &Provider, stop_at: i64, on_fable: bool) -> Room {
+    let read = p.updated_at as i64;
+    if p.status != Status::Ok || read < stop_at {
+        return Room::Unknown;
+    }
+    let w = &p.windows;
+    let known = [&w.session, &w.weekly, &w.monthly];
+    if known.iter().all(|w| w.is_none()) {
+        return Room::Unknown;
+    }
+    let full: Vec<i64> = known
+        .into_iter()
+        .chain(on_fable.then_some(&w.fable_weekly))
+        .flatten()
+        .filter(|w| w.used_percent >= FULL)
+        .map(|w| span(w).map_or(0, |(_, to)| to))
+        .collect();
+    match full.iter().max() {
+        None => Room::Free { read },
+        Some(_) if full.contains(&0) => Room::Full { read, until: 0 },
+        Some(until) => Room::Full {
+            read,
+            until: *until,
+        },
+    }
+}
