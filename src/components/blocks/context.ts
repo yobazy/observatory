@@ -3,9 +3,9 @@
 // out, and what you've put in so far, kept as a draft's words are.
 import { createContext, useContext, useState } from "react";
 import type { Ask } from "../../nebula/replycard";
-import { addParagraph } from "../../nebula/drafts";
+import { putSaid } from "../../nebula/drafts";
 import { heldIn, holdIn } from "../../nebula/blockHeld";
-import type { Values } from "../../nebula/blockForm";
+import type { Said, Values } from "../../nebula/blockForm";
 
 export interface BlockHome {
   /** The reply, among every thread's: what you put in is kept by it. */
@@ -19,11 +19,13 @@ export interface BlockHome {
   pick?: (n: number, letter: string) => void;
   /** Your message after it, or on its way, for what it was answered with. */
   said: string | null;
-  /** Sends `text` with whatever is picked and typed. Without one it goes in
-   *  the reply box instead. */
+  /** Sends `text` with whatever is picked and typed. Without one, what you
+   *  put in shows in the reply box as you go, to send from there. */
   send?: (text: string) => void;
-  /** Where that box is, when it isn't the thread's own (a card in Decisions). */
-  put?: (text: string) => void;
+  /** What that box holds. */
+  box?: string;
+  /** Puts it there, when it isn't the thread's own box (a card in Decisions). */
+  put?: (b: Said) => void;
   /** Sends every form on the card with the picks, when there's more than one
    *  thing to answer: the card then has one button for all of it. */
   sendAll?: () => void;
@@ -32,12 +34,10 @@ export interface BlockHome {
 const nobody: BlockHome = { id: "", from: "", live: false, asks: [], picks: {}, said: null };
 export const BlockHomeContext = createContext<BlockHome>(nobody);
 
-/** How a block's own button hands over what you put in. */
-export function useSay(): { label: string; title: string; say: (text: string) => void } {
-  const { send, put, from } = useContext(BlockHomeContext);
-  return send
-    ? { label: "Send", title: "Send it now, with anything picked or typed", say: send }
-    : { label: "Add to reply", title: "Put it in the reply box, to send from there", say: put ?? ((text) => addParagraph(from, text)) };
+/** Puts what a block says in the reply box. */
+export function usePut(): (b: Said) => void {
+  const { put, from } = useContext(BlockHomeContext);
+  return put ?? ((b) => putSaid(from, b));
 }
 
 /** What you've put in the block whose text is `raw`. */

@@ -2,19 +2,25 @@
 // open ones are yours to tick, and Send tells it which you did.
 import { useContext } from "react";
 import type { Checklist } from "../../nebula/replyBlocks";
-import { put, ticksSaid, ticksText } from "../../nebula/blockForm";
+import { put, ticksDone, ticksSaid, ticksText } from "../../nebula/blockForm";
 import { Words } from "./Words";
-import { BlockHomeContext, useKept, useSay } from "./context";
+import { BlockHomeContext, useKept, usePut } from "./context";
 
 export function ChecklistBlock({ list, raw }: { list: Checklist; raw: string }) {
-  const { live: takes, said } = useContext(BlockHomeContext);
-  const { label, title, say } = useSay();
+  const { live: takes, said, send, box } = useContext(BlockHomeContext);
+  const toBox = usePut();
   const [ticks, setTicks] = useKept(raw);
   const open = list.items.filter((i) => i.state === "open").map((i) => i.text);
   const told = ticksSaid(list.title, open, said);
   // Answered once your message is on its way, before the thread has it.
   const live = takes && !told.length;
-  const mine = live ? open.filter((t) => put(ticks, t)) : told;
+  // In Decisions and a lead's chat the reply box holds them, as it says them.
+  const mine = !live ? told : send ? open.filter((t) => put(ticks, t)) : ticksSaid(list.title, open, box);
+  const tick = (t: string, on: boolean) => {
+    if (!send) return toBox(ticksDone(list.title, open.filter((x) => (x === t ? on : mine.includes(x))), open));
+    const { [t]: _, ...rest } = ticks;
+    setTicks(on ? { ...rest, [t]: "x" } : rest);
+  };
   const counted = list.items.filter((i) => i.state !== "skipped").length;
   const done = list.items.filter((i) => i.state === "done").length + mine.length;
   return (
@@ -45,10 +51,7 @@ export function ChecklistBlock({ list, raw }: { list: Checklist; raw: string }) 
                   <input
                     type="checkbox"
                     checked={on}
-                    onChange={(e) => {
-                      const { [i.text]: _, ...rest } = ticks;
-                      setTicks(e.target.checked ? { ...rest, [i.text]: "x" } : rest);
-                    }}
+                    onChange={(e) => tick(i.text, e.target.checked)}
                   />
                   {text}
                 </label>
@@ -65,10 +68,10 @@ export function ChecklistBlock({ list, raw }: { list: Checklist; raw: string }) 
           );
         })}
       </ul>
-      {live && mine.length > 0 && (
+      {live && send && mine.length > 0 && (
         <footer className="rb-foot">
-          <button type="button" className="btn btn-sm" title={title} onClick={() => say(ticksText(list.title, mine))}>
-            {label === "Send" ? `Send ${mine.length} ticked` : label}
+          <button type="button" className="btn btn-sm" title="Send it now, with anything picked or typed" onClick={() => send(ticksText(list.title, mine))}>
+            Send {mine.length} ticked
           </button>
         </footer>
       )}

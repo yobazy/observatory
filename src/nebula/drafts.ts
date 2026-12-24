@@ -9,6 +9,7 @@
 // src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-persistence.ts,
 // src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-journal.ts
 
+import { withSaid, type Said } from "./blockForm.ts";
 import { textCache } from "./textCache.ts";
 
 const KEY = "observatory.drafts";
@@ -149,19 +150,11 @@ export function addToDraft(agentId: string, text: string) {
   listeners.forEach((l) => l(agentId));
 }
 
-/** Add `text` to `agentId`'s draft as a paragraph of its own. */
-export function addParagraph(agentId: string, text: string) {
-  keepDraft(agentId, withParagraph(draftFor(agentId), text));
+/** Put what a reply's form or list says in `agentId`'s draft, in the place
+ *  of what it said there before. */
+export function putSaid(agentId: string, b: Said) {
+  keepDraft(agentId, withSaid(draftFor(agentId), b));
   listeners.forEach((l) => l(agentId));
-}
-/** `draft` with `text` at its end, or in the place of the paragraph that
- *  opens the same way: a form's answers put in again after a change. */
-export function withParagraph(draft: string, text: string): string {
-  if (!draft.trim()) return text;
-  const paras = draft.trimEnd().split(/\n{2,}/);
-  const at = paras.findIndex((p) => p.split("\n")[0] === text.split("\n")[0]);
-  if (at < 0) return [...paras, text].join("\n\n");
-  return paras.map((p, i) => (i === at ? text : p)).join("\n\n");
 }
 
 /** Put files in `agentId`'s draft from outside the box (a drop, the Files

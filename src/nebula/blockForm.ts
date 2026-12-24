@@ -48,26 +48,55 @@ export const valueOf = (f: Field, values: Values): string => put(values, f.label
 const formHead = (f: Form) => (f.title ? `My answers to “${f.title}”:` : "My answers:");
 const BLANK = "(left blank)";
 
+/** What a form or list says in a message: a line that says which it is, then
+ *  a line an answer. `starts` are how its lines open, whatever they say. */
+export interface Said {
+  name: string;
+  head: string;
+  lines: string[];
+  starts: string[];
+}
+export const joined = (all: readonly Said[]): string => all.map((b) => [b.head, ...b.lines].join("\n")).join("\n\n");
+
 /** What Send says, a line a field, so it reads as well in the terminal. */
-export function formText(f: Form, values: Values): string {
-  const said = f.fields.map((x) => {
+export function formAnswers(f: Form, values: Values): Said {
+  const starts = f.fields.map((x) => `- ${x.label}: `);
+  const lines = f.fields.map((x, i) => {
     const v = oneLine(seen(valueOf(x, values)));
-    return `- ${x.label}: ${v ? `${v}${x.kind === "text" && x.unit ? ` ${x.unit}` : ""}` : BLANK}`;
+    return `${starts[i]}${v ? `${v}${x.kind === "text" && x.unit ? ` ${x.unit}` : ""}` : BLANK}`;
   });
-  return [formHead(f), ...said].join("\n");
+  return { name: f.title || "Your answers", head: formHead(f), lines, starts };
+}
+export const formText = (f: Form, values: Values): string => joined([formAnswers(f, values)]);
+
+/** The line of `lines` that ends in `head`: you may have typed before it. */
+const headAt = (lines: string[], head: string, from = 0) => lines.findIndex((l, i) => i >= from && l.trimEnd().endsWith(head));
+
+/** `text` with `b` at its end, or in the place of what it said there before.
+ *  Only its own lines change: what you typed round them stays. */
+export function withSaid(text: string, b: Said): string {
+  const lines = text.split("\n");
+  const at = headAt(lines, b.head);
+  if (at < 0) return !b.lines.length ? text : text.trim() ? `${text.trimEnd()}\n\n${joined([b])}` : joined([b]);
+  let end = at + 1;
+  while (end < lines.length && b.starts.some((s) => `${lines[end]} `.startsWith(s))) end++;
+  const before = lines[at].trimEnd().slice(0, -b.head.length);
+  const now = b.lines.length ? [before + b.head, ...b.lines] : before.trim() ? [before] : [];
+  const out = [...lines.slice(0, at), ...now, ...lines.slice(end)].join("\n");
+  return now.length ? out : out.replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /** What a message answered the form with, or null when it didn't. */
 export function formSaid(f: Form, message: string | null | undefined): Values | null {
   const lines = (message ?? "").split("\n");
-  const at = lines.indexOf(formHead(f));
+  const at = headAt(lines, formHead(f));
   if (at < 0) return null;
   const out: [string, string][] = [];
   for (const [i, x] of f.fields.entries()) {
     const start = `- ${x.label}: `;
     const line = lines[at + 1 + i] ?? "";
     if (!line.startsWith(start)) return null;
-    const v = line.slice(start.length);
+    const v = line.slice(start.length).trim();
     const unit = x.kind === "text" && x.unit ? ` ${x.unit}` : "";
     out.push([x.label, v === BLANK ? "" : unit && v.endsWith(unit) ? v.slice(0, -unit.length) : v]);
   }
@@ -76,18 +105,21 @@ export function formSaid(f: Form, message: string | null | undefined): Values | 
 
 const listHead = (title: string) => (title ? `I've done these from “${title}”:` : "I've done these:");
 
-/** What a checklist's ticks say. */
-export const ticksText = (title: string, ticked: string[]): string => [listHead(title), ...ticked.map((t) => `- ${t}`)].join("\n");
+/** What a checklist's ticks say; `open` is all there was to tick. */
+export const ticksDone = (title: string, ticked: string[], open: string[]): Said => ({
+  name: title || "Your ticks",
+  head: listHead(title),
+  lines: ticked.map((t) => `- ${t}`),
+  starts: open.map((t) => `- ${t} `),
+});
+export const ticksText = (title: string, ticked: string[]): string => joined([ticksDone(title, ticked, ticked)]);
 
-/** Which of `items` a message said were done. */
+/** Which of `items` a message said were done. Two lists may share a name, so
+ *  every place that opens this way counts. */
 export function ticksSaid(title: string, items: string[], message: string | null | undefined): string[] {
   const lines = (message ?? "").split("\n");
-  const at = lines.indexOf(listHead(title));
-  if (at < 0) return [];
-  const said: string[] = [];
-  for (const l of lines.slice(at + 1)) {
-    if (!l.startsWith("- ")) break;
-    said.push(l.slice(2));
-  }
-  return items.filter((t) => said.includes(t));
+  const said = new Set<string>();
+  for (let at = headAt(lines, listHead(title)); at >= 0; at = headAt(lines, listHead(title), at + 1))
+    for (let i = at + 1; i < lines.length && lines[i].startsWith("- "); i++) said.add(lines[i].slice(2).trim());
+  return items.filter((t) => said.has(t));
 }

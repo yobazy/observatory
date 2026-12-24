@@ -499,6 +499,11 @@
     text-align: left;
   }
 }
+/* What goes along with your reply, by its box. */
+.rd-along {
+  max-width: 34%;
+  font-family: var(--ui);
+}
 /* A finger needs more room than a pointer. */
 .app.is-phone .rb :is(.rb-item > label, .rb-choice, .rb-toggle, .rb-box textarea, .btn) {
   min-height: 40px;

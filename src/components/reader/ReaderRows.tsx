@@ -109,6 +109,8 @@ export interface RowProps {
   // A reply.
   /** Your message after it, which may answer its blocks. */
   said?: string | null;
+  /** The reply box, on the latest, while a block's answers are in it. */
+  inBox?: string;
   latest?: boolean;
   live?: boolean;
   sent?: boolean;
@@ -243,7 +245,7 @@ function ReplyRow(p: RowProps) {
     <>
       <Revealed data-n={e.n} on={p.fresh} whole={p.bubbles} className={`rd-reply${p.pointed ? " is-pointed" : ""}${p.fresh ? " is-new" : ""}`}>
         <Reply
-          home={{ id: `${thread ?? p.agentId}:${e.n}`, said: p.said ?? null, send: act.say }}
+          home={{ id: `${thread ?? p.agentId}:${e.n}`, said: p.said ?? null, box: p.inBox, send: act.say }}
           ship={p.ship}
           text={e.text}
           from={p.agentId}

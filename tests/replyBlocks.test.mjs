@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { alike, answersAsk, partsOf, readBlock, withoutFences } from '../src/nebula/replyBlocks.ts';
-import { formSaid, formText, ticksSaid, ticksText } from '../src/nebula/blockForm.ts';
+import { formAnswers, formSaid, formText, ticksDone, ticksSaid, ticksText, withSaid } from '../src/nebula/blockForm.ts';
 import { barAt, ticksOf } from '../src/nebula/blockChart.ts';
 import { askingIn, heldText } from '../src/nebula/blockHeld.ts';
 import { wordsOf } from '../src/nebula/blockText.ts';
-import { withParagraph } from '../src/nebula/drafts.ts';
 import { answersTo, asksYou, isCard, readCard } from '../src/nebula/replycard.ts';
 
 const F = '```';
@@ -198,9 +197,30 @@ test('a one-line summary has no fences', () => {
   assert.equal(withoutFences(fence('form', 'Invoice\nName: [ ]')).split('\n')[0], 'Invoice');
 });
 
-test('answers put in the reply box again take the place of the ones before', () => {
-  assert.equal(withParagraph('', 'My answers:\n- A: 1'), 'My answers:\n- A: 1');
-  assert.equal(withParagraph('Hi\n\nMy answers:\n- A: 1\n\nBye', 'My answers:\n- A: 2'), 'Hi\n\nMy answers:\n- A: 2\n\nBye');
+test('answers put in the reply box again change only their own lines', () => {
+  const f = block('form', 'Deploy\nEnv: [ ]\nNote: [ ]');
+  const say = (Env, Note = '') => formAnswers(f, { Env, Note });
+  const first = withSaid('Hi', say('a'));
+  assert.equal(first, `Hi\n\n${formText(f, { Env: 'a' })}`);
+  assert.equal(withSaid(`${first}\nand do NOT ship yet\n- my own point`, say('b')), `Hi\n\n${formText(f, { Env: 'b' })}\nand do NOT ship yet\n- my own point`);
+  const led = `See: ${formText(f, { Env: 'a' })}`;
+  assert.equal(withSaid(led, say('b')), `See: ${formText(f, { Env: 'b' })}`);
+  assert.deepEqual(formSaid(f, led), { Env: 'a', Note: '' });
+  assert.equal(withSaid('', say('a')), formText(f, { Env: 'a' }));
+});
+
+test('ticks in the reply box come and go with their list', () => {
+  const said = (...t) => ticksDone('L', t, ['One', 'Two']);
+  const both = withSaid('Hi', said('One', 'Two'));
+  assert.equal(both, "Hi\n\nI've done these from “L”:\n- One\n- Two");
+  assert.equal(withSaid(`${both}\n\nBye`, said('Two')), "Hi\n\nI've done these from “L”:\n- Two\n\nBye");
+  assert.equal(withSaid(`${both}\n\nBye`, said()), 'Hi\n\nBye');
+  assert.equal(withSaid('Hi', said()), 'Hi');
+});
+
+test('two lists of one name read back both', () => {
+  const text = `${ticksText('', ['One'])}\n\n${ticksText('', ['Two'])}`;
+  assert.deepEqual(ticksSaid('', ['One', 'Two', 'Three'], text), ['One', 'Two']);
 });
 
 test('a column that says less than its option, or another symbol, picks nothing', () => {
@@ -216,6 +236,7 @@ test('a column that says less than its option, or another symbol, picks nothing'
 
 test("words are shown as written: HTML is words, and only a web address is a link", () => {
   assert.deepEqual(wordsOf('staging<!-- , then drop it --> <img src=x>'), [{ text: 'staging<!-- , then drop it --> <img src=x>' }]);
+  for (const glob of ['Delete **/node_modules and dist/**', 'a**b**c', 'rm ** x **']) assert.deepEqual(wordsOf(glob), [{ text: glob }]);
   assert.deepEqual(wordsOf('Run `npm test` **now**'), [{ text: 'Run ' }, { text: 'npm test', as: 'code' }, { text: ' ' }, { text: 'now', as: 'bold' }]);
   assert.deepEqual(wordsOf('![x](https://e.com/a.png)', true), [{ text: '!' }, { text: 'x', href: 'https://e.com/a.png' }]);
   assert.deepEqual(wordsOf('[a](javascript:alert(1))', true), [{ text: '[a](javascript:alert(1))' }]);
@@ -267,13 +288,20 @@ test('fences under Needs you that are not blocks leave its decisions alone', () 
 test('a hostile line takes no time', () => {
   const n = 100_000;
   const pad = ' '.repeat(n);
-  const lines = [`${F}${pad}\``, `${F}obs-form${pad}x\``, `~~~${pad}~`, '`'.repeat(n), `x${pad}y`, `[ ] a${pad}b`, `A x${pad}★ y`, `a: 1${pad}2`, `Trait:${pad}`, `${'\n'.repeat(n)}x`, '['.repeat(n), '**'.repeat(n / 2), `${'- '.repeat(n / 2)}`];
+  const lines = [`${F}${pad}\``, `${F}obs-form${pad}x\``, `~~~${pad}~`, '`'.repeat(n), `${'`'.repeat(n)}\u2028`, `x${pad}y`, `[ ] a${pad}b`, `A x${pad}★ y`, `a: 1${pad}2`, `Trait:${pad}`, `${'\n'.repeat(n)}x`, '['.repeat(n), '**'.repeat(n / 2), `${'- '.repeat(n / 2)}`];
   const at = Date.now();
   for (const l of lines) {
     partsOf(`obs-\n${l}`);
     wordsOf(l, true);
     for (const kind of ['compare', 'checklist', 'chart', 'shots', 'form']) partsOf(fence(kind, `T\n${l}\n  ${l}`));
   }
+  readCard(`**X**\n\n**Needs you**\n${`${F}obs-form\nA: [ ]\n`.repeat(8000)}`);
   const spent = Date.now() - at;
   assert.ok(spent < 3000, `${spent} ms`);
+});
+
+test('options written after a form set in under their question are still its options', () => {
+  const c = readCard(`**X**\n\n**Needs you**\n1. Ship it?\n   ${F}obs-form\n   Q\n   A: [1]\n   ${F}\n   A) Yes\n   B) No`);
+  assert.deepEqual(c.asks.map((a) => a.options.map((o) => o.label)), [['Yes', 'No']]);
+  assert.equal(askingIn(c).length, 1);
 });

@@ -1,7 +1,7 @@
 // What you've put in a reply's forms and lists and not sent, kept by the
 // reply as a draft's words are, and the message it makes.
 import { keptPicks } from "./keptPicks.ts";
-import { formSaid, formText, put, ticksSaid, ticksText, type Values } from "./blockForm.ts";
+import { formAnswers, formSaid, joined, put, ticksDone, ticksSaid, type Said, type Values } from "./blockForm.ts";
 import { partsOf, type Block } from "./replyBlocks.ts";
 import { markReasons } from "./needsYouWhy.ts";
 import type { Card } from "./replycard.ts";
@@ -18,7 +18,19 @@ const keyOf = (id: string, raw: string) => `${id}:${hash(raw)}`;
 
 /** What you've put in the block of reply `id` whose text is `raw`. */
 export const heldIn = (id: string, raw: string): Values => kept.get(keyOf(id, raw)) ?? {};
-export const holdIn = (id: string, raw: string, v: Values) => kept.set(keyOf(id, raw), v);
+export const holdIn = (id: string, raw: string, v: Values) => {
+  kept.set(keyOf(id, raw), v);
+  changes++;
+  listeners.forEach((l) => l());
+};
+let changes = 0;
+const listeners = new Set<() => void>();
+/** How often anything here has changed, for what shows it (useAlong.ts). */
+export const heldChanges = () => changes;
+export function onHeld(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
 
 export type Asking = { block: Block; raw: string };
 /** The forms and lists of a card, wherever they are in it. */
@@ -28,20 +40,20 @@ export const askingIn = (card: Pick<Card, "body" | "asks" | "asksNote" | "detail
     .flatMap((p) => ("block" in p && (p.block.kind === "form" || p.block.kind === "checklist") ? [p] : []));
 
 /** What you've put in reply `id` that `said` doesn't have. */
-export const heldOn = (id: string, card: Parameters<typeof askingIn>[0], said: string): string => heldText(askingIn(card), (raw) => heldIn(id, raw), said);
+export const heldBlocks = (id: string, card: Parameters<typeof askingIn>[0], said: string): Said[] => saidBy(askingIn(card), (raw) => heldIn(id, raw), said);
 
 /** What they say: every list with something ticked, and every form you've
- *  put something in, or with `every` all of them. Not one `said` has
- *  answered already. */
-export function heldText(asking: readonly Asking[], held: (raw: string) => Values, said = "", every = false): string {
-  return asking
-    .flatMap(({ block: b, raw }) => {
-      const v = held(raw);
-      if (b.kind === "form") return (every || Object.keys(v).length) && !formSaid(b, said) ? [formText(b, v)] : [];
-      if (b.kind !== "checklist") return [];
-      const open = b.items.filter((i) => i.state === "open").map((i) => i.text);
-      const ticked = open.filter((t) => put(v, t));
-      return ticked.length && !ticksSaid(b.title, open, said).length ? [ticksText(b.title, ticked)] : [];
-    })
-    .join("\n\n");
+ *  put something in, or with `every` all of them. Not what `said` has
+ *  already. */
+export function saidBy(asking: readonly Asking[], held: (raw: string) => Values, said = "", every = false): Said[] {
+  return asking.flatMap(({ block: b, raw }) => {
+    const v = held(raw);
+    if (b.kind === "form") return (every || Object.keys(v).length) && !formSaid(b, said) ? [formAnswers(b, v)] : [];
+    if (b.kind !== "checklist") return [];
+    const open = b.items.filter((i) => i.state === "open").map((i) => i.text);
+    const gone = ticksSaid(b.title, open, said);
+    const ticked = open.filter((t) => put(v, t) && !gone.includes(t));
+    return ticked.length ? [ticksDone(b.title, ticked, open)] : [];
+  });
 }
+export const heldText = (...a: Parameters<typeof saidBy>): string => joined(saidBy(...a));

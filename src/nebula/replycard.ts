@@ -288,6 +288,8 @@ function parseCard(text: string): Card {
   // is read as a decision: the marks that close it. A form is wherever it's
   // set, another block when it isn't indented under a question.
   let block: string | null = null;
+  // How long a mark has nothing after it to close it: not looked for again.
+  const lone: Record<string, number> = { "`": Infinity, "~": Infinity };
   // A numbered list a "Before you sign:" line or a bold heading leads into
   // is that list, not decisions; it stays where it was written, unless an
   // item in it turns out to offer a choice or asks a question.
@@ -301,9 +303,13 @@ function parseCard(text: string): Card {
       continue;
     }
     const own: ReturnType<typeof fenceAt> = block === null && fence === null ? fenceAt(line) : null;
-    if (own && (/^obs-form\b/i.test(own.info) || (!own.indent && /^obs-/i.test(own.info))) && needs.slice(i + 1).some((l) => shuts(l, own.mark))) block = own.mark;
+    if (own && (/^obs-form\b/i.test(own.info) || (!own.indent && /^obs-/i.test(own.info))) && own.mark.length < lone[own.mark[0]]) {
+      if (needs.slice(i + 1).some((l) => shuts(l, own.mark))) block = own.mark;
+      else lone[own.mark[0]] = own.mark.length;
+      // Options may go on after a form set in with its question.
+      if (block !== null && !own.indent) open = null;
+    }
     if (block !== null) {
-      open = null;
       note.push(own || shuts(line, block) ? line.trim() : line);
       if (!own && shuts(line, block)) block = null;
       continue;

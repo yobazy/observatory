@@ -98,7 +98,7 @@ function CheckInButton({ view }: { view: CheckInView }) {
 const ASKS_CHIP = /\b(?:you|yours?|decisions?|choices?|questions?|picks?|answers?|approv\w+)\b/i;
 
 /** Which reply it is, your message after it, and how its blocks send. */
-export type ReplyHome = Pick<BlockHome, "id" | "said" | "send" | "put">;
+export type ReplyHome = Pick<BlockHome, "id" | "said" | "send" | "put" | "box">;
 
 interface CardReplyProps {
   /** What its blocks need of the thread it's in (blocks/context.ts). */
@@ -143,14 +143,14 @@ export function CardReply(props: CardReplyProps) {
   const asks = card.asks;
   // One you've answered takes no more picks, as its rows don't.
   const pick = (n: number, letter: string) => !answered?.[n] && onPick(n, letter);
-  const { id = from, send, said = null } = home ?? {};
+  const { id = from, send, said = null, box = "" } = home ?? {};
   // A form beside decisions, or another form, goes with them from the card's one button.
   const asking = useMemo(() => askingIn(card), [card]);
   const forms = asking.filter((p) => p.block.kind === "form" && !formSaid(p.block, said)).length;
   const open = live && !sent && asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]);
-  const sendAll = live && !sent && forms > (open ? 0 : 1) && send && !compact ? () => send(heldText(asking, (raw) => heldIn(id, raw), said ?? "", true)) : undefined;
+  const sendAll = live && !sent && forms > (open ? 0 : 1) && send && !compact ? () => send(heldText(asking, (raw) => heldIn(id, raw), `${said ?? ""}\n\n${box}`, true)) : undefined;
   return (
-    <BlockHomeContext.Provider value={{ id, from, live: live && !sent, asks, picks: { ...picks, ...answered }, pick, said, send, put: home?.put, sendAll }}>
+    <BlockHomeContext.Provider value={{ id, from, live: live && !sent, asks, picks: { ...picks, ...answered }, pick, said, send, put: home?.put, box, sendAll }}>
       <CardParts {...props} />
     </BlockHomeContext.Provider>
   );
@@ -370,7 +370,7 @@ export function Reply(props: {
   if (isCard(card)) return <CardReply card={card} pair={pair} {...rest} />;
   const { home, from, live, sent } = props;
   return (
-    <BlockHomeContext.Provider value={{ id: home?.id ?? from, from, live: live && !sent, asks: [], picks: {}, said: home?.said ?? null, send: home?.send, put: home?.put }}>
+    <BlockHomeContext.Provider value={{ id: home?.id ?? from, from, live: live && !sent, asks: [], picks: {}, said: home?.said ?? null, send: home?.send, put: home?.put, box: home?.box }}>
       <ReplyMd className={prose} text={props.text} />
       <Pictures paths={loose} from={from} pair={pair} />
       <Videos paths={card.videos} from={from} />

@@ -1,37 +1,41 @@
 // A few short answers asked for at once, sent as one message you could have
 // typed. What you put in is kept until you send it.
 import { useContext, useId, useRef, type KeyboardEvent } from "react";
-import { formSaid, formText, valueOf, type Field, type Form } from "../../nebula/blockForm";
-import { addParagraph } from "../../nebula/drafts";
+import { formAnswers, formSaid, formText, valueOf, type Field, type Form } from "../../nebula/blockForm";
 import { useGrow } from "../useGrow";
 import { Words } from "./Words";
-import { BlockHomeContext, useKept, useSay } from "./context";
+import { BlockHomeContext, useKept, usePut } from "./context";
 
 export function FormBlock({ form, raw }: { form: Form; raw: string }) {
-  const { live: takes, said, sendAll, put, from } = useContext(BlockHomeContext);
-  const { label, title, say } = useSay();
+  const { live: takes, said, send, sendAll, box } = useContext(BlockHomeContext);
+  const toBox = usePut();
   const [kept, setKept] = useKept(raw);
   const told = formSaid(form, said);
   // Answered once your message is on its way, before the thread has it.
   const live = takes && !told;
+  const touched = Object.keys(kept).length > 0;
   // You said something else after it: what you put in here never went.
-  const unsent = !live && !told && said !== null && Object.keys(kept).length > 0;
-  const values = told ?? kept;
+  const unsent = !live && !told && said !== null && touched;
+  // What the reply box says of it, which is what goes. What you're typing
+  // stands while it comes to the same.
+  const inBox = live ? formSaid(form, box) : null;
+  const values = told ?? (inBox && formText(form, inBox) !== formText(form, kept) ? inBox : kept);
   const set = (f: Field, v: string) => {
-    const now = { ...kept, [f.label]: v };
+    const now = { ...values, [f.label]: v };
     setKept(now);
-    // In Decisions its answers show in the reply box as you give them, so
-    // whichever way the card is sent, they go.
-    put?.(formText(form, now));
+    if (!send || inBox) toBox(formAnswers(form, now));
   };
+  const own = live && !sendAll && !inBox;
   return (
     <form
       className="rb rb-form"
       aria-label={form.title || "Form"}
       onSubmit={(e) => {
         e.preventDefault();
-        if (live && sendAll) sendAll();
-        else if (live) say(formText(form, values));
+        if (!live) return;
+        if (sendAll) sendAll();
+        else if (send) send(inBox ? "" : formText(form, values));
+        else toBox(formAnswers(form, values));
       }}
     >
       {form.title && (
@@ -46,23 +50,22 @@ export function FormBlock({ form, raw }: { form: Form; raw: string }) {
           <FieldRow key={f.label} f={f} value={valueOf(f, values)} live={live} onSet={(v) => set(f, v)} />
         ))}
       </div>
-      {live && !sendAll ? (
+      {own && (
         <footer className="rb-foot">
-          <button type="submit" className="btn btn-primary btn-sm" title={title}>
-            {label === "Send" ? "Send answers" : label}
+          <button type="submit" className="btn btn-primary btn-sm" title={send ? "Send it now, with anything picked or typed" : "Put it in the reply box, to send from there"}>
+            {send ? "Send answers" : "Add to reply"}
           </button>
         </footer>
-      ) : (
-        (told || unsent) && (
-          <p className="rb-told">
-            {told ? "You answered this" : "These answers didn't go. "}
-            {unsent && (
-              <button type="button" className="link-btn" onClick={() => addParagraph(from, formText(form, kept))}>
-                Add to reply
-              </button>
-            )}
-          </p>
-        )
+      )}
+      {(told || inBox || unsent) && (
+        <p className="rb-told">
+          {told ? "You answered this" : inBox ? "In your reply" : "These answers didn't go. "}
+          {unsent && (
+            <button type="button" className="link-btn" onClick={() => toBox(formAnswers(form, kept))}>
+              Add to reply
+            </button>
+          )}
+        </p>
       )}
     </form>
   );

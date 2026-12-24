@@ -53,7 +53,7 @@ export type Part = { md: string } | { block: Block; raw: string };
 /** A line that opens a fence: its indent, its marks and what it says after
  *  them. One of backticks with more after them is `code` in a line. */
 export function fenceAt(line: string): { indent: string; mark: string; info: string } | null {
-  const m = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
+  const m = /^(\s*)(`{3,}|~{3,})([^]*)$/.exec(line);
   return !m || (m[2][0] === "`" && m[3].includes("`")) ? null : { indent: m[1], mark: m[2], info: m[3].trim() };
 }
 /** Whether `line` closes a fence `mark` opened: the same mark, as long or longer. */
@@ -74,7 +74,7 @@ function split(text: string): Part[] {
     if (t.trim()) out.push({ md: t.replace(/^(?:[ \t]*\n)+/, "").trimEnd() });
     md = [];
   };
-  // Two forms or lists of one name couldn't be told apart in what you send.
+  // Two forms of one name couldn't be told apart in what you send.
   const named = new Set<string>();
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const add = (from: number, to: number) => {
@@ -98,7 +98,7 @@ function split(text: string): Part[] {
     const inner = lines.slice(i + 1, end).map((l) => (l.startsWith(indent) ? l.slice(indent.length) : l.trimStart()));
     const [lang] = info.split(/\s/, 1);
     const block = readBlock(lang.slice(4).toLowerCase(), inner, info.slice(lang.length).trim());
-    const name = block?.kind === "form" || block?.kind === "checklist" ? `${block.kind} ${block.title}` : "";
+    const name = block?.kind === "form" ? `form ${block.title}` : "";
     if (block && !named.has(name)) {
       if (name) named.add(name);
       flush();

@@ -93,7 +93,7 @@ Note on every invoice: [ ]
   a choice, with brackets round the one it starts on. Up to ten fields.
 - A form asks something, so it's shown under Needs you wherever it's written. Its answers come back as one
   message, a line a field: `- Due in: 14 days`.
-- Two forms in one reply need two titles, as do two checklists: a second with the same one shows as text.
+- Two forms in one reply need two titles: a second with the same one shows as text.
 - For a choice between a few options, use a lettered decision. Never ask for a password or a key.
 
 ## When a block isn't right
@@ -104,8 +104,9 @@ as its text. Nothing is guessed: a chart with one unreadable number is text, not
 A block is text from an agent, so it's treated as untrusted. Its words are drawn as they're written: only
 `` `code` ``, `**bold**` and, where nothing is sent back, a `[link](https://…)` mean anything, and HTML shows
 as its characters. So a block can't run anything, load anything from the web or hide words in what it asks you
-to send. Nothing goes until you send: by the block's button, or with your next reply, which takes along
-what you've ticked or filled in, as it does your picks.
+to send. Nothing goes until you send: by the block's button, or with your next reply. What you've ticked or
+filled in goes along with that, named beside the reply box, where `×` leaves it out. In Decisions and a lead's
+chat it's written into the reply box as you go.
 
 ## In the code
 
