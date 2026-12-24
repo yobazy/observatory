@@ -326,6 +326,7 @@ impl Book {
             // Every one that's over, the first first: two can merge between asks.
             mine.sort_by_key(|p| (p.over.map_or(i64::MAX, |o| o.0), p.number));
             let last = mine.iter().map(|p| p.number).max();
+            let before_it = out.len();
             for p in &mine {
                 let Some((at, merged)) = p.over else { continue };
                 w.past.push(p.number);
@@ -337,6 +338,9 @@ impl Book {
                 let end = if merged { "merged" } else { "closed" };
                 let mut row = w.row(&id, machine, name, end, at);
                 let before = || p.reviews.iter().filter(|r| r.0 <= at);
+                // With one that ended since the last ask, whose work was which
+                // isn't known: it's all told of the first.
+                row.whole &= out.len() == before_it;
                 row.pr = Some(p.number);
                 row.reviews = before().count() as u32;
                 row.fails = before().filter(|r| !r.1).count() as u32;
