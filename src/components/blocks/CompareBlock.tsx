@@ -54,7 +54,7 @@ export function CompareBlock({ c }: { c: Compare }) {
                         {on ? "Picked" : "Pick"}
                       </button>
                     )}
-                    {o.pick && <small className="rb-suggested">Suggested</small>}
+                    {o.pick && <small className="rb-suggested">Recommended</small>}
                   </span>
                 </div>
               );
