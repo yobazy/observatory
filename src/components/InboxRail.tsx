@@ -6,7 +6,7 @@
 import { useMemo, type RefObject } from "react";
 import { useAppState } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
-import { draftStale, dropStale, firstQuestion, pickedWords, staleIn, type Answer } from "../nebula/inboxAnswers";
+import { draftStale, dropStale, firstQuestion, pickedWords, replyAsks, staleIn, type Answer } from "../nebula/inboxAnswers";
 import { answeringOf, promptLine, type Resolved } from "../nebula/resolvedDecisions";
 import { recordResolved as record, useResolved } from "../nebula/resolvedStore";
 import type { Waiting } from "../nebula/decisions";
@@ -136,11 +136,7 @@ function RailRow({
   const ask = useTerminalAsk(agent, prompt && !held);
   const line = prompt
     ? (ask ?? about)
-    : q
-      ? q.text
-      : waiting.earlier.length
-        ? "Decisions left open earlier"
-        : (card?.asksNote.split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, "");
+    : replyAsks(waiting);
   return (
     <button
       className={`inbox-row${on ? " is-on" : ""}${isLater ? " is-later" : ""}`}

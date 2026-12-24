@@ -193,3 +193,8 @@ export function pickedWords(card: Pick<Card, "asks"> | null, a: Pick<Answer, "pi
   const typed = a.draft.trim();
   return [...words, typed && `“${typed}”`].filter(Boolean).join(" · ");
 }
+
+/** What a finished thread's reply asks, in a line, for the lists it waits in. */
+export const replyAsks = (w: { card: Card | null; earlier: readonly unknown[] }): string =>
+  firstQuestion(w.card)?.text ??
+  (w.earlier.length ? "Decisions left open earlier" : (w.card?.asksNote.split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, ""));
