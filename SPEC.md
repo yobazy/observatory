@@ -2836,3 +2836,25 @@ Acceptance criteria:
 - Given I'm typing, scrolling or have picked a view myself, then nothing moves.
 
 Status: todo
+
+## Reviews stay with the agents that asked for them (S188)
+
+Asked 2026-12-24: "I'm seeing a lot of the review threads. It's not even meant for my review. Those are subagents, I think, or other agents sending it back to the main thread, but I'm seeing it in my inbox. It's distracting me."
+
+### S188: A review that finished for another agent isn't news to you
+Type: fix · Risk: medium (a review could be hidden that was meant for you) · Blocked by: S161
+As a user, I want agents' reviews to go back to the agent that asked, so that my Inbox only has what's mine.
+
+Notes:
+- `reviewsForAgents()` in `workItems.ts`. A review is an agent's when a thread or a lead started it by the record (`lineage.ts`), or, where no record says, when it shares a branch with an open thread doing the work. pc keeps no record of what its threads start, so there it goes by the branch.
+- It's yours when you started it in the Mac app (from now on the record keeps that), wrote to it, or flagged it.
+- Finished, it stays out of the Inbox, Decisions, banners, the phone's Ready for you and the icon's number, and it no longer makes its builder's row ask for you. This replaces S161's "a review that ended saying something's left asks it of you" for these.
+- Waiting on a prompt, or stopped by an error, it shows as before: its agent can't clear that.
+- What clears finished threads away still knows such a review left something open.
+
+Acceptance criteria:
+- Given a finished review by an agent, on its builder's branch or about another branch's pull request, then it asks nothing of you; given one waiting on a prompt or failed, then it does (unit tests).
+- Given one you started or wrote to, one on the main checkout with no record, or one with nobody left at work there, then it shows (unit tests).
+- Given the phone's Decisions and Tasks, then the same (unit tests).
+
+Status: in review

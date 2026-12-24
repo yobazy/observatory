@@ -19,7 +19,7 @@ that.
 
 A screen or a style rarely needs a test. Look at it instead.
 
-Where the mistake is in the keys or the focus, a test can type into the real component in a browser:
+Where the mistake is in the keys, the focus or a size on screen, a test can type into the real component in a browser:
 `tests/leadForm.test.mjs` bundles one with a made-up thread and opens it in Playwright's Chromium, or
 in Chrome when there's no other.
 
