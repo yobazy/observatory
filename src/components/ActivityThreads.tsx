@@ -83,7 +83,7 @@ export function ActivityThreads({ state, processes, sort, at, margin, controls }
                 </div>
                 <span className="act-num">{percent(cpu)}</span>
                 <span className="act-num">{bytes(memory)}</span>
-                <div className="act-buttons">{controls(root, name, !!paused)}</div>
+                <div className="act-buttons">{controls(root, name, root.paused)}</div>
               </div>
             </li>
           );

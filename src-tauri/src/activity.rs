@@ -59,6 +59,9 @@ struct Scanned {
     roots: Vec<String>,
     sessions: Sessions,
     processes: Vec<Proc>,
+    /// What was stopped before its session was paused, by pid and start: a
+    /// job put aside with ⌃Z, which resuming the session leaves aside.
+    aside: HashSet<(u32, String)>,
 }
 
 /// Each live session's own process, and the checkout it belongs to.
@@ -219,13 +222,16 @@ fn attribute(
     out
 }
 
-/// `pid` and everything under it.
-fn tree(rows: &[Row], pid: u32) -> HashSet<u32> {
+/// `pid` and everything under it, but not what a daemon among them runs: the
+/// app starts nebula as a child of its own, and its sessions aren't the app's.
+fn tree(rows: &[Row], pid: u32, daemons: &HashSet<u32>) -> HashSet<u32> {
     let mut out = HashSet::from([pid]);
     loop {
         let more: Vec<u32> = rows
             .iter()
-            .filter(|r| !out.contains(&r.pid) && out.contains(&r.ppid))
+            .filter(|r| {
+                !out.contains(&r.pid) && out.contains(&r.ppid) && !daemons.contains(&r.ppid)
+            })
             .map(|r| r.pid)
             .collect();
         if more.is_empty() {
@@ -273,7 +279,7 @@ fn build(snap: &Snapshot, roots: &[String], me: u32, sessions: &Sessions) -> Vec
         .filter(|r| matches!(base(&r.comm), "nebula" | "nebula-daemon"))
         .map(|r| r.pid)
         .collect();
-    let mut skip = tree(&rows, me);
+    let mut skip = tree(&rows, me, &daemons);
     skip.extend(&daemons);
     let owners = attribute(&rows, &cwds, roots, &skip);
     let parent: HashMap<u32, u32> = rows.iter().map(|r| (r.pid, r.ppid)).collect();
@@ -486,6 +492,23 @@ mod tests {
         assert!(!by[&201].direct);
         assert!(by[&600].paused);
         assert_eq!(by[&600].cpu, 0.0);
+    }
+
+    #[test]
+    fn sessions_are_listed_when_the_app_started_the_daemon() {
+        let mut input = snap(
+            "p200\nn/Users/me/code/shop\np501\nn/Users/me/code/shop\n",
+            "",
+        );
+        input.ps = input.ps.replace("  100     1 ", "  100   500 ");
+        let sessions = Sessions::from([(200, roots()[0].clone())]);
+        let mut pids: Vec<u32> = build(&input, &roots(), 500, &sessions)
+            .iter()
+            .map(|p| p.pid)
+            .collect();
+        pids.sort();
+        // The thread and its browser; not the app's own shell, nor the daemon.
+        assert_eq!(pids, [200, 201]);
     }
 
     #[test]

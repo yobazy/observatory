@@ -65,11 +65,12 @@ export function useActivity(): Activity {
   );
 }
 
-let reading = false;
+let reading: Promise<void> | null = null;
 
-export async function refreshActivity() {
-  if (reading) return;
-  reading = true;
+/** Read what's running now, or wait for the read under way. */
+export const refreshActivity = () => (reading ??= read().finally(() => (reading = null)));
+
+async function read() {
   try {
     const s = getState();
     const roots = localWorktrees(s).map((w) => w.path);
@@ -94,8 +95,6 @@ export async function refreshActivity() {
     set({ processes, missingMetrics: !metrics, error: null, at: Date.now() });
   } catch (e) {
     set({ error: String(e) });
-  } finally {
-    reading = false;
   }
 }
 
@@ -133,6 +132,8 @@ export async function controlProcess(p: Proc, action: ProcessAction, tree = fals
       }
     }
   } finally {
+    // One under way may have looked before this.
+    await reading;
     await refreshActivity();
     setTimeout(() => void refreshActivity(), 800);
   }

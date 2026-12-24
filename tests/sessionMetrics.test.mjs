@@ -9,7 +9,7 @@ test("a reply reaches the read that asked for it, and no other", async () => {
   const asked = [];
   const first = readMetrics(1, async (...a) => void asked.push(a));
   const second = readMetrics(2, async () => {});
-  receivedMetrics(reply(9, [row]));
+  receivedMetrics(reply(9, [{ ...row, pid: 9 }]));
   receivedMetrics(reply(2, []));
   receivedMetrics(reply(1, [row]));
   assert.deepEqual(asked, [['GetMetrics', { req_id: 1 }]]);

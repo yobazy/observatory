@@ -27,6 +27,49 @@ fn matches_target(p: &Proc, t: &Target) -> bool {
         && (!t.tree || p.session_root == Some(t.pid))
 }
 
+fn signal_all(signal: &str, pids: &[u32]) -> Result<(), String> {
+    if pids.is_empty() {
+        return Ok(());
+    }
+    let out = Command::new("/bin/kill")
+        .env("LC_ALL", "C")
+        .arg(signal)
+        .args(pids.iter().map(u32::to_string))
+        .output()
+        .map_err(|e| e.to_string())?;
+    let said = String::from_utf8_lossy(&out.stderr);
+    if out.status.success() || only_gone(&said) {
+        Ok(())
+    } else {
+        Err(said.trim().to_string())
+    }
+}
+
+/// Until `pid` has stopped, or a second has passed: a busy machine can take a
+/// while to stop a process, and a shell still running sees its job stop.
+fn wait_stopped(pid: u32) {
+    for _ in 0..40 {
+        match run("/bin/ps", &["-o", "state=", "-p", &pid.to_string()]) {
+            Ok(state) if !state.trim_start().starts_with('T') => {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            _ => return,
+        }
+    }
+}
+
+/// The processes to signal, in order: a session's own first, and last when it
+/// goes on again. A shell that sees its job stop takes the terminal back and
+/// leaves the job stopped, so it mustn't be running while its job isn't.
+fn members<'a>(now: &'a [Proc], t: &Target, action: Action) -> Vec<&'a Proc> {
+    let mut group: Vec<_> = now
+        .iter()
+        .filter(|p| p.pid == t.pid || (t.tree && p.session_root == Some(t.pid)))
+        .collect();
+    group.sort_by_key(|p| (p.pid == t.pid) == (action == Action::Resume));
+    group
+}
+
 /// Whether all `kill` complained of is processes that had already ended: a
 /// thread's children come and go between the scan and the signal, and the
 /// rest got theirs.
@@ -64,43 +107,39 @@ pub async fn stop_process(
         }) {
             return Err("Process ended or changed. Refresh Activity.".into());
         }
-        let mut group: Vec<_> = now
-            .iter()
-            .filter(|p| p.pid == target.pid || (target.tree && p.session_root == Some(target.pid)))
-            .collect();
-        group.sort_by_key(|p| (p.pid == target.pid) != (action != Action::Pause));
+        let mut group = members(&now, &target, action);
+        if target.tree {
+            let mut last = shared.lock().map_err(|_| "activity scan poisoned")?;
+            let key = |p: &Proc| (p.pid, p.started.clone());
+            match action {
+                Action::Pause => last
+                    .aside
+                    .extend(group.iter().filter(|p| p.paused).map(|p| key(p))),
+                Action::Resume => group.retain(|p| !last.aside.remove(&key(p))),
+                _ => {}
+            }
+        }
         let signal = match action {
             Action::Pause => "-STOP",
             Action::Resume => "-CONT",
             Action::Stop => "-TERM",
             Action::Force => "-KILL",
         };
-        let send = |sig: &str, paused_only: bool| -> Result<(), String> {
-            let ids: Vec<_> = group
+        if action == Action::Pause && target.tree {
+            signal_all("-STOP", &[target.pid])?;
+            wait_stopped(target.pid);
+        }
+        let ids = |paused_only: bool| -> Vec<u32> {
+            group
                 .iter()
                 .filter(|p| !paused_only || p.paused)
-                .map(|p| p.pid.to_string())
-                .collect();
-            if ids.is_empty() {
-                return Ok(());
-            }
-            let out = Command::new("/bin/kill")
-                .env("LC_ALL", "C")
-                .arg(sig)
-                .args(ids)
-                .output()
-                .map_err(|e| e.to_string())?;
-            let said = String::from_utf8_lossy(&out.stderr);
-            if out.status.success() || only_gone(&said) {
-                Ok(())
-            } else {
-                Err(said.trim().to_string())
-            }
+                .map(|p| p.pid)
+                .collect()
         };
-        let result = send(signal, action == Action::Resume);
+        let result = signal_all(signal, &ids(action == Action::Resume));
         // A stopped process cannot handle TERM until continued.
         if action == Action::Stop {
-            send("-CONT", true)?;
+            signal_all("-CONT", &ids(true))?;
         }
         result
     })
@@ -131,6 +170,22 @@ mod tests {
         assert!(matches_target(p, &t));
         t.started.clear();
         assert!(!matches_target(p, &t));
+    }
+
+    #[test]
+    fn a_session_stops_before_its_children_and_goes_on_after_them() {
+        let input = crate::activity::tests::snap("", "");
+        let sessions = Sessions::from([(200, "/tmp".to_string())]);
+        let rows = build(&input, &["/tmp".into()], 500, &sessions);
+        let t = Target {
+            pid: 200,
+            started: rows[0].started.clone(),
+            tree: true,
+        };
+        let pids =
+            |action| -> Vec<u32> { members(&rows, &t, action).iter().map(|p| p.pid).collect() };
+        assert_eq!(pids(Action::Pause), [200, 201]);
+        assert_eq!(pids(Action::Resume), [201, 200]);
     }
 
     #[test]
