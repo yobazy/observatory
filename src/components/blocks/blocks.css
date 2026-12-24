@@ -33,6 +33,10 @@
 .rb > * {
   min-width: 0;
 }
+/* An enlarged picture's box is only as wide as this says (enlarged.css). */
+.rb > .rd-big-at {
+  min-width: 100%;
+}
 .rb code {
   font-family: var(--mono);
   font-size: 0.88em;
