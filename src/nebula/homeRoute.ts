@@ -140,7 +140,7 @@ export function listed(text: string): number | null {
 
 /** For whoever minds the work, even naming a project: "merge the storefront
  *  PR", "don't touch storefront tonight". "Don't show the badge" is a task. */
-const MINDS = /^(?:please\s+)?(?:(?:go ahead and\s+)?(?:merge|approve)\s|(?:don['’]?t|do not)\s+(?:merge|start|stop|close|send|touch|do)\b|(?:make a |take a )?note\b|remember\b|(?:ask|tell|message)\s+(?:the\s+)?.{1,40}?\blead\b)/i;
+const MINDS = /^(?:please\s+)?(?:(?:go ahead and\s+)?(?:merge|approve)\s+(?:[\w-]+\s+){0,4}(?:prs?|pull requests?|branch(?:es)?|#?\d+)\b|(?:don['’]?t|do not)\s+(?:merge|touch)\b|(?:make a |take a )?note\s+(?:that|down|to)\b|remember\s+(?:that|to|i|we)\b|(?:ask|tell|message)\s+(?:(?!for\b)[\w-]+\s+){0,3}lead\s+(?:to|that|about|if|whether|what|how|why|not)\b)/i;
 
 /** Where `text` goes. One picked by hand wins. */
 export function homeRoute(text: string, t: QuickTargets, projects: readonly HomeProject[], picked: HomePick | null = null, codex: readonly CodexModel[] = [], now = Date.now(), whole = true): HomeRoute {

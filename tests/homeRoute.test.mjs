@@ -112,8 +112,8 @@ test('words for whoever minds the work start nothing, though they name a project
   const ps = ['storefront', 'docs'].map((id) => ({ id, name: id, about: '', threads: [], at: 0 }));
   const t = { projects: ps.map((p) => ({ id: p.id, name: p.name, key: null })), assistant: 'the assistant', fallback: null };
   const to = (s) => homeRoute(s, t, ps).to;
-  for (const s of ["don't touch storefront tonight", 'merge the storefront PR', 'remember storefront ships Friday']) assert.equal(to(s), 'assistant', s);
-  for (const s of ["don't show the badge in storefront", 'delete the old footer in storefront']) assert.equal(to(s), 'project', s);
+  for (const s of ["don't touch storefront tonight", 'merge the storefront PR', 'remember that storefront ships Friday', 'tell the storefront lead to wait']) assert.equal(to(s), 'assistant', s);
+  for (const s of ["don't show the badge in storefront", 'delete the old footer in storefront', 'Remember me checkbox is broken on the storefront login', 'Note field gets cut off in storefront checkout', "Don't stop the video when the storefront tab is hidden", 'merge the two cart helpers in storefront', 'ask for a lead email on the storefront signup']) assert.equal(to(s), 'project', s);
 });
 
 test('everyday words are not a reason to pick a project', () => {

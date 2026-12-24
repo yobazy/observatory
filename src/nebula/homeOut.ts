@@ -23,6 +23,8 @@ export interface Out<H> {
   open: boolean;
   /** Why it failed, or where it waits. */
   note?: string;
+  /** Failed with no answer: it may have started all the same (the error's `maybe`). */
+  maybe?: boolean;
   /** The thread it started; none when it waits in line for its machine. */
   thread?: string;
 }
@@ -98,8 +100,9 @@ export class HomeOut<H> {
       if (thread && o.open) this.deps.opened?.(o, thread);
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
-      this.patch(id, { state: "failed", note: why });
-      this.deps.failed?.(o, why);
+      const maybe = !!(e as { maybe?: boolean } | null)?.maybe;
+      this.patch(id, { state: "failed", note: why, maybe });
+      this.deps.failed?.({ ...o, maybe }, why);
     }
   }
 

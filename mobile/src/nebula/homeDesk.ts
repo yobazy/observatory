@@ -101,7 +101,7 @@ export const homeOut = new HomeOut<HomeHow>({
   },
   failed(o, why) {
     haptic.warn();
-    if (!showing) toast(`Didn't start in ${o.where}: ${why}`, 6_000, false, { label: "Home", keep: true, run: () => router.navigate("/") });
+    if (!showing) toast(o.maybe ? `May have started in ${o.where}. ${why}` : `Didn't start in ${o.where}: ${why}`, 6_000, false, { label: "Home", keep: true, run: () => router.navigate("/") });
   },
   keep(texts) {
     waiting = texts;

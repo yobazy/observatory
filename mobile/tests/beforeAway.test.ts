@@ -56,3 +56,15 @@ describe("putting the phone away", () => {
     off();
   });
 });
+
+it("closes sockets iOS left dead by stopping the app first", () => {
+  vi.useFakeTimers();
+  const off = beforeAway(() => new Promise(() => {}));
+  const close = vi.fn();
+  putAway(close);
+  vi.setSystemTime(Date.now() + 60_000);
+  back();
+  expect(close).toHaveBeenCalledTimes(1);
+  off();
+  vi.useRealTimers();
+});

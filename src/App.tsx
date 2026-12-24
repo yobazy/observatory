@@ -571,7 +571,7 @@ export default function App() {
           }
           onStarted={launch.idea ? (agent) => {
             if (agent !== "dispatch") setState({ view: "sessions" });
-            if (agent) void (launch.idea!.id ? markStarted([launch.idea!.id], agent) : clearHome());
+            if (!launch.idea!.id) clearHome(); else if (agent) void markStarted([launch.idea!.id], agent);
           } : undefined}
           onClose={() => setLaunch(null)}
         />

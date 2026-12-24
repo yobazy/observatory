@@ -2,6 +2,7 @@
 // however many machines have it, with its threads on all of them, and who a
 // question can go to. The matching is the desktop's (homeRoute.ts). Pure,
 // so its tests run under Node.
+import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { isAssistant } from "@shared/nebula/assistant";
 import { lastPromptedAt } from "@shared/nebula/threadOrder";
 import type { HomeProject } from "@shared/nebula/homeRoute";
@@ -31,7 +32,7 @@ export function homeProjects(groups: readonly ProjectGroup[], machines: readonly
       const project = m.world.worktrees[a.worktree_id]?.project_id;
       const p = project && of.get(`${m.hostId}\n${project}`);
       if (!p) continue;
-      p.threads.push([a.name, ...a.recent_prompts.slice(-PROMPTS).map((x) => x.text.slice(0, 200))].join(" "));
+      p.threads.push([a.name, ...a.recent_prompts.slice(-PROMPTS).map((x) => withoutAddedLine(x.text).slice(0, 200))].join(" "));
       p.at = Math.max(p.at, lastPromptedAt(a), a.status_changed_at ?? 0);
     }
   return out;

@@ -2,6 +2,7 @@
 // to match a task with, the words in its box, and the tasks it has sent
 // (homeOut.ts), which go on starting when you leave the page.
 import { useSyncExternalStore } from "react";
+import { withoutAddedLine } from "./addedLines";
 import type { ProjectCard } from "./cards";
 import { HOLD_MS, HomeOut, putBack, readKept, type Out } from "./homeOut";
 import type { HomeProject } from "./homeRoute";
@@ -46,7 +47,7 @@ export function homeProjects(s: State, cards: Record<string, ProjectCard>, index
   const known = (id: string) => (index[id] ? `${index[id].summary} ${index[id].tags.join(" ")}` : "");
   for (const a of Object.values(s.agents)) {
     const project = s.worktrees[a.worktree_id]?.project_id;
-    if (project) add(project, [a.name, known(a.id), ...a.recent_prompts.slice(-PROMPTS).map((p) => p.text.slice(0, 200))].join(" "), lastPromptedAt(a));
+    if (project) add(project, [a.name, known(a.id), ...a.recent_prompts.slice(-PROMPTS).map((p) => withoutAddedLine(p.text).slice(0, 200))].join(" "), lastPromptedAt(a));
   }
   for (const [id, e] of Object.entries(index)) if (!s.agents[id]) add(e.projectId, `${e.title} ${known(id)}`, e.at);
   return sortedProjects(s).map((p) => {

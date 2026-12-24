@@ -368,7 +368,7 @@ function SentRow({ o }: { o: Out<HomeHow> }) {
     held: `Starting in ${o.where}…`,
     starting: `Starting in ${o.where}…`,
     started: `Started in ${o.where}`,
-    failed: `Didn't start in ${o.where}: ${o.note}`,
+    failed: o.maybe ? `May have started in ${o.where}. ${o.note}` : `Didn't start in ${o.where}: ${o.note}`,
   }[o.state];
   const act = (label: string, run: () => void) => (
     <Pressable
@@ -401,7 +401,7 @@ function SentRow({ o }: { o: Out<HomeHow> }) {
             router.push(threadHref(o.how.at.hostId, o.thread!));
           })
         : null}
-      {o.state === "started" ? act("Hide", () => homeOut.dismiss(o.id)) : null}
+      {o.state === "started" || o.maybe ? act("Hide", () => homeOut.dismiss(o.id)) : null}
     </View>
   );
 }

@@ -332,6 +332,7 @@ export function LaunchDialog({
         runOn.remember();
         if (failed.length) flash(`Started ${group.worktrees.length} of ${attempts.length}. ${failed.join("; ")}`);
         draft.used();
+        if (!idea.current) tellIdea(null); // Home's words have started.
         onClose();
         if (group.worktrees.length > 1) openCompare(group.id); else setState({ view: "sessions" });
         return;
