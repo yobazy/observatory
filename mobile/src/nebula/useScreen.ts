@@ -8,6 +8,7 @@ import { AppState } from "react-native";
 import { useIsFocused } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
 import { readScreen } from "./screen";
+import { observeScreen } from "./answerGate";
 import { shownScreen, WAITING_EVERY_MS, type KeptScreen } from "./terminalAsk";
 
 /** `screen`: undefined until the first read; null when it has no live
@@ -36,7 +37,10 @@ export function useScreen(hostId: string, agent: Agent | undefined, on: boolean,
     const read = async () => {
       const lines = AppState.currentState === "active" ? await readScreen(hostId, agent).catch(() => null) : undefined;
       if (!live) return;
-      if (lines !== undefined) setKept({ key, visit: n, lines });
+      if (lines !== undefined) {
+        observeScreen(hostId, agent.id, lines);
+        setKept({ key, visit: n, lines });
+      }
       t = setTimeout(read, (lines !== undefined ? next.current?.(lines) : null) ?? every);
     };
     void read();

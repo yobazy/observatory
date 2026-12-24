@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AnswerGate, askId, HOLD_MS, TICK_MS } from "@/nebula/answerGate";
+import { AnswerGate, askId, gateOf, observeScreen, HOLD_MS, TICK_MS } from "@/nebula/answerGate";
 import { CONFIRM_MS, confirmSoon, readAsk } from "@/nebula/terminalAsk";
 
 const rule = "─".repeat(60);
@@ -60,4 +60,17 @@ describe("a question that comes up while a thread works", () => {
     expect(soon(permission("pwd"))).toBe(CONFIRM_MS);
     expect(soon(null)).toBeNull();
   });
+});
+
+it("accepts the same question again only after the terminal returned to ordinary output", () => {
+  const gate = gateOf("host", "thread");
+  const id = idOf(permission("ls"));
+  const now = Date.now();
+  gate.begin(id, now);
+  gate.went(id, "Yes", now);
+  observeScreen("host", "thread", null);
+  observeScreen("host", "thread", permission("ls"));
+  expect(gate.begin(id, now + 100)).toBe(false);
+  observeScreen("host", "thread", ["Reading files…"]);
+  expect(gate.begin(id, now + 200)).toBe(true);
 });
