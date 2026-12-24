@@ -10,6 +10,7 @@ import { promptKeys, stopKeys } from "@shared/nebula/typed";
 import { findQuestion, type Choice, type Question } from "@shared/nebula/question";
 import { SCROLLBACK, screenStart } from "@shared/nebula/tallPrompt";
 import { markPicked } from "@shared/nebula/openCodeAsk";
+import { markStep } from "@shared/nebula/claudeAsk";
 import { conn } from "./client";
 import { getApp, liveOf } from "./store";
 import { guessSize, listed } from "./terminalAsk";
@@ -42,7 +43,7 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = 48_000
       lines.push(markPicked(line?.translateToString(true) ?? "", (col) => line?.getCell(col)));
     }
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-    return lines.slice(screenStart(lines, rows));
+    return markStep(lines, (row, col) => buf.getLine(row)?.getCell(col)).slice(screenStart(lines, rows));
   } finally {
     term.dispose();
   }

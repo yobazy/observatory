@@ -8551,6 +8551,17 @@ button.rd-sub:focus-visible .rd-sub-open {
   max-width: 160px;
   object-fit: cover;
 }
+/* One with no thumbnail to show, by its name. */
+.rd-attached-name {
+  max-width: 260px;
+  font-family: var(--ui);
+}
+.rd-attached-note {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
 .rd-attached-x {
   position: absolute;
   top: -6px;
@@ -8753,6 +8764,28 @@ button.rd-sub:focus-visible .rd-sub-open {
   font-size: 13px;
   color: var(--st-waiting);
   overflow-wrap: anywhere;
+}
+/* The questions of a form, the current one lit, over the one being asked. */
+.ask-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.ask-steps > :first-child {
+  color: var(--text);
+  font-weight: 600;
+}
+.ask-step.is-now {
+  color: var(--st-waiting);
+}
+.ask-step i {
+  margin-right: 4px;
+  font-style: normal;
+  color: var(--st-done);
 }
 .ask-choices {
   display: flex;

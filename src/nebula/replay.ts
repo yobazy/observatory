@@ -4,6 +4,7 @@
 import type { Terminal } from "@xterm/xterm";
 import { SCROLLBACK, screenStart } from "./tallPrompt.ts";
 import { markPicked } from "./openCodeAsk.ts";
+import { markStep } from "./claudeAsk.ts";
 
 /** The smallest grid the output is played into. The PTY's real size isn't
  *  known here: another window, nebula's own TUI or a pane that has since
@@ -42,6 +43,7 @@ export async function replayScreen(
       phys.push({ text: markPicked(line?.translateToString(false) ?? "", (col) => line?.getCell(col)), wrapped: !!line?.isWrapped });
     }
     while (phys.length && !phys[phys.length - 1].text.trim()) phys.pop();
+    markStep(phys.map((r) => r.text), (row, col) => buf.getLine(row)?.getCell(col)).forEach((text, n) => (phys[n].text = text));
     const lines: string[] = [];
     const start = screenStart(phys.map((r) => r.text), size.rows);
     for (const [n, r] of phys.slice(start).entries()) {

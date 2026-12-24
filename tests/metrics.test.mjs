@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanEvent, durationText, makeEvent, token } from '../src/nebula/metricsSchema.ts';
 import { MetricsQueue } from '../src/nebula/metricsQueue.ts';
+import { taskLines } from '../src/nebula/metricsRows.ts';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
 const DAY = 86_400_000;
@@ -342,4 +343,21 @@ test('a screen is one line whatever it is opened on, and an error says where and
   assert.match(lastDay(new Date(2026, 2, 1, 0, 5).getTime(), now), /12:05/);
   assert.equal(lastDay(new Date(2026, 1, 28, 23, 50).getTime(), now), 'Yesterday');
   assert.equal(lastDay(new Date(2026, 1, 27, 23, 50).getTime(), now), 'Feb 27');
+});
+
+test("the tasks' lines say only what there is something to say about", () => {
+  const none = { merged: 0, closed: 0, noPr: 0, undone: 0, leadMs: null, satMs: null, reviewed: 0, failedReview: 0, checked: 0, failedChecks: 0, reruns: 0, watched: 0, waited: 0, waitMs: null, back: 0, nudged: 0, agents: [] };
+  assert.deepEqual(taskLines(none), []);
+  const t = { ...none, merged: 4, leadMs: 7_200_000, satMs: 600_000, reviewed: 3, failedReview: 1, checked: 4, failedChecks: 2, reruns: 3, watched: 2, waited: 1, waitMs: 300_000 };
+  assert.deepEqual(
+    taskLines(t).map((l) => `${l.what}: ${l.value} ${l.of}`),
+    [
+      'Start to merge: 2h half were quicker',
+      'Finished, waiting to merge: 10m half waited less',
+      'Failed a review: 1 of 3 reviewed',
+      'Failed a check: 2 of 4 checked, 3 run again',
+      'Waited on you: 1 of 2 watched, 5m in the middle one',
+      'You wrote again once it was up for review: 0 of 2 watched',
+    ],
+  );
 });

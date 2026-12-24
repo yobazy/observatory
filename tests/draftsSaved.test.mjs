@@ -112,4 +112,16 @@ test('a draft added from outside the box is saved and survives a restart too', a
   assert.equal(again.draftFor('a3'), '/r/shot.png');
 });
 
+test('an attached picture is still attached after a restart', async (t) => {
+  store.clear();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const app = await launch();
+  app.keepDraft('a4', 'why is this');
+  app.attachToDraft('a4', ['/r/shot.png']);
+  t.mock.timers.tick(250);
+  const again = await launch();
+  assert.equal(again.draftFor('a4'), 'why is this /r/shot.png');
+  assert.deepEqual(again.filesFor('a4'), ['/r/shot.png']);
+});
+
 mock.reset();

@@ -8,7 +8,7 @@ import { flash, getState, setState } from "../../nebula/store";
 import { enqueue, putQueue as setQueue, sendNow as typeNow, sendQueued, unqueue, type Queued } from "../../nebula/queue";
 import { landedAt, letGoStale, onOutbox, outboxOf, putOutbox, type Outbox } from "../../nebula/outbox";
 import { MISSING, pastesBlock } from "../../nebula/pastes";
-import { draftFor } from "../../nebula/drafts";
+import { draftFor, filesFor } from "../../nebula/drafts";
 import { sendAllText, type SendHow } from "../../nebula/steer";
 import { commandOf } from "../../nebula/command";
 import { useWaiting } from "../../nebula/decisions";
@@ -142,7 +142,7 @@ export function useSend(o: {
     }
     // The decisions it answers, for Decisions' Resolved, as an answer sent from there is.
     const answers = readerAnswer(dec.latestCard, dec.picks, o.d.draft, dec.undecided);
-    const was = { draft: o.d.draft, tapped: dec.tapped, pointed: o.pointed, pastes: o.pastes.take() };
+    const was = { draft: o.d.draft, files: o.d.files, tapped: dec.tapped, pointed: o.pointed, pastes: o.pastes.take() };
     o.d.setDraft("");
     dec.setTapped(NO_TAPS);
     o.setPointed(null);
@@ -171,7 +171,7 @@ export function useSend(o: {
       setOutbox(null);
       // It didn't go: put back what you wrote and picked, before anything typed since.
       const since = draftFor(agent.id);
-      o.d.setDraft(was.draft && since.trim() ? `${was.draft}\n${since}` : was.draft || since);
+      o.d.setDraft(was.draft && since.trim() ? `${was.draft}\n${since}` : was.draft || since, [...new Set([...was.files, ...filesFor(agent.id)])]);
       dec.setTapped(was.tapped);
       o.setPointed(was.pointed);
       o.pastes.put(was.pastes);
