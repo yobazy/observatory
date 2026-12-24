@@ -2596,6 +2596,37 @@ Acceptance criteria:
 
 Status: in review
 
+## One clean up for worktrees (S171)
+
+### S171: Unchanged and inactive worktrees clean themselves up, once you say so
+Type: feature · Risk: high (removes worktrees and archives threads unattended) · Blocked by: S160
+As a user, I want one place that clears the worktrees I'm done with, merged or not, so that abandoned ones don't pile up and nothing I'd miss goes.
+
+Decided 2026-12-23, after reading how Orca does it: one clean up with three rules (merged, unchanged, inactive) on S160's engine, on every machine. Merged stays on; the other two start off.
+
+Notes:
+- It replaces the older policy (`prefs.cleanup`), which ran on this machine only and could take an inactive worktree with an open pull request, a flag, a draft or an unanswered question. Whoever had it on turns Inactive on again: the old choice isn't carried over.
+- `run.rs` `judge` finds what each rule would take whether or not it's on, so Settings' counts and the removal can't disagree. `Match::due` in `rules.rs` and `ruleFor` in `autocleanRules.ts` are the same.
+- Quiet is the latest of the threads' last word and any change to the folder, a tracked file or git's record of it. Git's index is left out: asking for the status writes it.
+- Landing is still GitHub's exact word. Orca also takes git's guess that the content is in main, which once cost someone an unpushed commit.
+- An inactive one doesn't have to have said it's done, but a question keeps it. An unchanged one has to have said so, like a merged one.
+- An inactive one's local branch stays unless its work landed: a remote branch can be gone since the last fetch.
+- A worktree that couldn't be judged when a rule was turned on wasn't on the list, so the two new rules leave it until you've seen it there (`Store::unseen`). A list more than ten minutes old isn't gone by.
+- Open means open anywhere: a fork's pull request into the repo it's of keeps the worktree too. It's asked afresh right before a removal by age.
+- A thread elsewhere that names the worktree and isn't done, or asks something, keeps it, since git worktrees made by hand have no thread of their own.
+- An older build sharing the machine's file drops the new rules when it writes it. They then read as off.
+
+Acceptance criteria:
+- Given either rule off, then nothing goes by it, and Settings lists what it would take (unit tests on `tick()` and `matching()`).
+- Given an unchanged worktree two days quiet, then it goes with its branch; given an inactive one past its days, then it goes and its branch stays (unit tests).
+- Given an open pull request, GitHub out of reach, unpushed commits, no branch, uncommitted changes, a process in it, a draft, a note, or a question, then it stays however old (unit tests).
+- Given Apply when a worktree you weren't shown matches, then nothing changes and it says which (unit test on `go_by()`).
+- Given GitHub out of reach when a rule is turned on, then what it kept from judging stays until it has been on the list (unit test).
+- Given a rule turned off or a commit made halfway, then the threads come back (unit test).
+- Given a machine on an older Observatory, then it shows the merged switch alone (browser preview).
+
+Status: in review
+
 ## Home: say what needs doing, and it finds the project (S172)
 
 The user, 2026-12-23: "we don't really have a main area where you can ask questions, kind of like how chat and claude all have main areas where you can just start prompting and it selects the projects". Decided the same day: it shows when the app opens, a confident guess starts right away with a few seconds to undo, and the Mac and the phone get it together.

@@ -396,12 +396,16 @@ fn says_done(reply: &str, merged: &[u64]) -> bool {
 /// that landed what's checked out. There are more ways to ask than anyone can
 /// list, so finding no question isn't enough: it has to have said it's done.
 pub fn open_question(w: &Word, merged: &[u64]) -> Option<String> {
+    unanswered(w, merged)
+        .or_else(|| (!says_done(&w.reply, merged)).then(|| "didn't say it's done with".into()))
+}
+
+/// What it asked and you haven't answered, whether or not it said it's done:
+/// for one nobody has touched in days.
+pub fn unanswered(w: &Word, merged: &[u64]) -> Option<String> {
     let before = || w.turn.iter().find_map(|t| asks(t, merged, false));
     if let Some(why) = asks(&w.reply, merged, true).or_else(before) {
         return Some(why.into());
-    }
-    if !says_done(&w.reply, merged) {
-        return Some("didn't say it's done with".into());
     }
     // One that says it's safe to close has moved past what was asked before.
     if prose(&w.reply).iter().any(|l| safe(l, merged)) {

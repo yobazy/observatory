@@ -25,7 +25,7 @@ import { AgentTable } from "./SettingsHarness";
 import { useCards } from "../nebula/cards";
 import { resetCard } from "../nebula/machineLevelRunner";
 import { ProjectsNav, ProjectsSection, projectsView } from "./SettingsProjects";
-import { AgentCliUpdates, Drafting, Handoffs, MachinesPane, PhoneNotifications, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
+import { AgentCliUpdates, Drafting, Handoffs, MachinesPane, PhoneNotifications, StartingAgents, StatusHooks } from "./SettingsMore";
 import { SessionHealth } from "./HealthSettings";
 import { QuickCommandsSettings } from "./SettingsQuick";
 import { PrivacySettings } from "./SettingsPrivacy";
@@ -124,7 +124,6 @@ export function SettingsView() {
           {rows(WORKTREES)}
           <CodeEditor />
           <AutoClean />
-          <WorktreeCleanup />
         </Group>
         <Drafting />
       </>

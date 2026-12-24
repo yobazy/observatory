@@ -13,7 +13,7 @@ export async function removeLeft(id: string) {
   const pr = s.prs[id];
   if (!wt || !g || "error" in g) throw new Error("its git state isn't known right now");
   const keeps = async () => {
-    const keep = await gitKeeps(wt, { head: g.head, merged: true, anyLocalFiles: (s.prefs.cleanup?.keepWhen ?? "any-local-files") === "any-local-files" });
+    const keep = await gitKeeps(wt, { head: g.head, merged: true, anyLocalFiles: true });
     const busy = Object.values(getState().agents).some((a) => a.worktree_id === id && !a.archived && live(a, Date.now()));
     return keep ?? (busy ? "a thread is working in it now" : null);
   };
