@@ -9,7 +9,6 @@ import { coatFor, EAR, EYE, NOSE, SHINE, type Coat } from "@shared/vendor/pixel-
 import { mix } from "@/lib/colors";
 import { useReduceMotion } from "@/lib/motion";
 import { C } from "@/theme";
-import { useAwake } from "@/nebula/asleep";
 
 /** What the header's dot says: quiet, working, or something for you. */
 export type FaceStatus = "idle" | "working" | "calling";
@@ -77,10 +76,8 @@ const DOT: Record<FaceStatus, { backgroundColor: string }> = {
 export function useBlink(on = true): FaceFrame {
   const [blink, setBlink] = useState(false);
   const still = useReduceMotion();
-  // Not where nobody sees it: a face is some eighty views.
-  const awake = useAwake();
   useEffect(() => {
-    if (!on || still || !awake) return;
+    if (!on || still) return;
     let t: ReturnType<typeof setTimeout>;
     const next = () => {
       t = setTimeout(
@@ -99,7 +96,7 @@ export function useBlink(on = true): FaceFrame {
       clearTimeout(t);
       setBlink(false);
     };
-  }, [on, still, awake]);
+  }, [on, still]);
   return blink ? "blink" : "sit";
 }
 

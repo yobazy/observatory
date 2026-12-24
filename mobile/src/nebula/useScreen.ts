@@ -10,23 +10,16 @@ import type { Agent } from "@shared/nebula/types";
 import { readScreen } from "./screen";
 import { observeScreen } from "./answerGate";
 import { shownScreen, WAITING_EVERY_MS, type KeptScreen } from "./terminalAsk";
-import { same } from "@/lib/same";
 
-/** `read` turns the screen into what the caller draws, so a read that says
- *  the same draws nothing; it's also handed what the read before it said.
- *  `screen`: undefined until the first read; null when it has no live
+/** `screen`: undefined until the first read; null when it has no live
  *  terminal. Under another screen the last read stays (round 3), so coming
  *  back from the thread's terminal shows its question at once while it's
  *  read again; `fresh` is false until that read lands, and what answers it
  *  waits for it (another question may be up by now). Another thread, or
  *  read or not read now, never shows what was read before (shownScreen).
  *  `soon`: asked after each read, how soon to read again, or null for `every`. */
-export function useScreen<T>(hostId: string, agent: Agent | undefined, on: boolean, every: number | undefined, read: (lines: string[], before: T | null) => T, soon?: (lines: string[] | null) => number | null): { screen: T | null | undefined; fresh: boolean } {
-  const [kept, setKept] = useState<KeptScreen<T> | undefined>(undefined);
-  /** What's kept now, for the next read to go by. */
-  const last = useRef(kept);
-  const reader = useRef(read);
-  reader.current = read;
+export function useScreen(hostId: string, agent: Agent | undefined, on: boolean, every = WAITING_EVERY_MS, soon?: (lines: string[] | null) => number | null): { screen: string[] | null | undefined; fresh: boolean } {
+  const [kept, setKept] = useState<KeptScreen | undefined>(undefined);
   const focused = useIsFocused();
   const reading = on && focused;
   const key = `${hostId}\n${agent?.id ?? ""}\n${on}`;
@@ -41,19 +34,16 @@ export function useScreen<T>(hostId: string, agent: Agent | undefined, on: boole
     const n = visit.current.n;
     let live = true;
     let t: ReturnType<typeof setTimeout>;
-    const look = async () => {
+    const read = async () => {
       const lines = AppState.currentState === "active" ? await readScreen(hostId, agent).catch(() => null) : undefined;
       if (!live) return;
       if (lines !== undefined) {
         observeScreen(hostId, agent.id, lines);
-        const was = last.current?.key === key ? last.current : undefined;
-        const now = { key, visit: n, lines: lines && reader.current(lines, was?.lines ?? null) };
-        // It says what it said: nothing to draw again.
-        if (!was || was.visit !== n || !same(was.lines, now.lines)) setKept((last.current = now));
+        setKept({ key, visit: n, lines });
       }
-      t = setTimeout(look, (lines !== undefined ? next.current?.(lines) : null) ?? every ?? WAITING_EVERY_MS);
+      t = setTimeout(read, (lines !== undefined ? next.current?.(lines) : null) ?? every);
     };
-    void look();
+    void read();
     return () => {
       live = false;
       clearTimeout(t);

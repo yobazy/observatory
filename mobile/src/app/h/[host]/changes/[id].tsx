@@ -3,7 +3,7 @@
 // scrolling sideways for long lines. Uncommitted, or the whole branch
 // against main.
 import { useCallback, useEffect, useState, useRef } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DiffFile } from "@shared/nebula/diffParse";
@@ -13,15 +13,11 @@ import { previewable } from "@/nebula/previewFiles";
 import { errText } from "@/nebula/client";
 import { baseBranch, gitStatus, loadChanges, type Changes, type GitStatus, type Scope } from "@/nebula/changes";
 import { Segmented } from "@/components/Segmented";
-import { DiffLines } from "@/components/DiffLines";
-import { Chevron } from "@/components/icons/Chevron";
-import { OfflineBar } from "@/components/OfflineBar";
-import { Reaching } from "@/components/Reaching";
+import { CodeLine } from "@/components/CodeLine";
 import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
 import { ReadNotice } from "@/components/ReadNotice";
-import { C, MONO, R, T } from "@/theme";
-import { EDGE } from "@/lib/edge";
+import { C, MONO, R } from "@/theme";
 
 const STATUS: Record<DiffFile["status"], [string, string]> = {
   added: ["A", C.done],
@@ -80,20 +76,12 @@ export default function ChangesScreen() {
     });
   };
 
-  if (!wt && !world.loaded)
-    return (
-      <View style={{ flex: 1 }}>
-        <Stack.Screen options={{ title: "Changes" }} />
-        <Reaching hosts={[hostId]} rows={5} label="Connecting" />
-      </View>
-    );
   if (!wt) return <Empty title="No checkout" body="This thread's checkout isn't on this machine any more." />;
   const total = changes?.files.reduce((a, f) => [a[0] + f.insertions, a[1] + f.deletions], [0, 0]) ?? [0, 0];
 
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ title: "Changes" }} />
-      <OfflineBar hosts={[hostId]} />
       <FlatList
         data={changes?.files ?? []}
         keyExtractor={(f) => f.path}
@@ -139,29 +127,30 @@ export default function ChangesScreen() {
         ListEmptyComponent={
           changes && !error ? (
             <Text style={styles.none}>{scope === "branch" ? `Nothing on this branch that ${base} lacks.` : "Nothing uncommitted."}</Text>
-          ) : error ? undefined : (
-            <Reaching hosts={[hostId]} rows={4} label="Reading changes" />
-          )
+          ) : loading && !error ? (
+            <ReadNotice subject="changes" />
+          ) : undefined
         }
         renderItem={({ item: f }) => {
           const [letter, color] = STATUS[f.status];
           const shown = open.has(f.path);
+          const lines = f.hunks.flatMap((h) => [{ hunk: h.header }, ...h.lines.map((l) => ({ line: l }))]);
+          const width = String(Math.max(1, ...f.hunks.flatMap((h) => h.lines.map((l) => l.new ?? l.old ?? 0)))).length;
           return (
             <View style={styles.file}>
-              <Pressable onPress={() => toggle(f.path)} style={({ pressed }) => [styles.fileHead, pressed && { backgroundColor: C.press }]} accessibilityRole="button" accessibilityState={{ expanded: shown }}>
+              <Pressable onPress={() => toggle(f.path)} style={styles.fileHead} accessibilityRole="button" accessibilityState={{ expanded: shown }}>
                 <Text style={[styles.letter, { color }]}>{letter}</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name} numberOfLines={1}>
                     {f.path.split("/").pop()}
                   </Text>
                   <Text style={styles.dir} numberOfLines={1}>
-                    {f.oldPath ? `was ${f.oldPath}, now ` : ""}
+                    {f.oldPath ? `${f.oldPath} → ` : ""}
                     {f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : "."}
                   </Text>
                 </View>
                 <Text style={styles.plus}>+{f.insertions}</Text>
                 <Text style={styles.minus}>−{f.deletions}</Text>
-                <Chevron open={shown} />
                 {/* S81: a picture, page or doc opens full screen, a picture with Before / After. */}
                 {previewable(f.path) && f.status !== "deleted" ? (
                   <Pressable
@@ -169,8 +158,8 @@ export default function ChangesScreen() {
                       haptic.tap();
                       router.push(previewHref(hostId, `${wt.path}/${f.path}`, id, changes?.against));
                     }}
-                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 14 }}
-                    style={({ pressed }) => [styles.preview, pressed && { opacity: 0.6 }]}
+                    hitSlop={6}
+                    style={styles.preview}
                     accessibilityRole="button"
                     accessibilityLabel={`Preview ${f.path.split("/").pop()}`}
                   >
@@ -183,7 +172,19 @@ export default function ChangesScreen() {
                   {f.binary || f.tooBig ? (
                     <Text style={styles.none}>{f.binary ? "A binary file." : "Too big to show."}</Text>
                   ) : (
-                    <DiffLines path={f.path} hunks={f.hunks} />
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: "100%" }}>
+                      <View style={{ paddingVertical: 6, flexGrow: 1 }}>
+                        {lines.map((x, i) =>
+                          "hunk" in x ? (
+                            <Text key={i} style={styles.hunk}>
+                              {x.hunk}
+                            </Text>
+                          ) : (
+                            <CodeLine key={i} n={x.line.new ?? x.line.old ?? ""} text={x.line.text} path={f.path} mark={x.line.kind} width={width} />
+                          ),
+                        )}
+                      </View>
+                    </ScrollView>
                   )}
                 </View>
               )}
@@ -197,18 +198,19 @@ export default function ChangesScreen() {
 
 const styles = StyleSheet.create({
   summary: { gap: 3 },
-  branch: { color: C.text, fontSize: T.title, fontWeight: "700", fontFamily: MONO },
-  meta: { color: C.faint, fontSize: T.note },
-  count: { color: C.muted, fontSize: T.small, fontWeight: "600" },
-  none: { color: C.faint, fontSize: T.small, padding: 12 },
-  file: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  branch: { color: C.text, fontSize: 17, fontWeight: "700", fontFamily: MONO },
+  meta: { color: C.faint, fontSize: 13 },
+  count: { color: C.muted, fontSize: 14, fontWeight: "600" },
+  none: { color: C.faint, fontSize: 14, padding: 12 },
+  file: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   fileHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 54 },
-  letter: { fontFamily: MONO, fontSize: T.small, fontWeight: "700", width: 14 },
-  name: { color: C.text, fontSize: T.label, fontWeight: "600" },
-  dir: { color: C.faint, fontSize: T.caption },
-  plus: { color: C.done, fontSize: T.note, fontFamily: MONO },
-  preview: { marginLeft: 2, paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: R.pill, backgroundColor: C.raised },
-  previewText: { color: C.accent, fontSize: T.note, fontWeight: "600" },
-  minus: { color: C.error, fontSize: T.note, fontFamily: MONO },
+  letter: { fontFamily: MONO, fontSize: 14, fontWeight: "700", width: 14 },
+  name: { color: C.text, fontSize: 15, fontWeight: "600" },
+  dir: { color: C.faint, fontSize: 12 },
+  plus: { color: C.done, fontSize: 13, fontFamily: MONO },
+  preview: { marginLeft: 2, paddingHorizontal: 10, paddingVertical: 5, borderRadius: R.pill, backgroundColor: C.raised },
+  previewText: { color: C.accent, fontSize: 13, fontWeight: "600" },
+  minus: { color: C.error, fontSize: 13, fontFamily: MONO },
   diff: { backgroundColor: C.term, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  hunk: { color: C.running, fontFamily: MONO, fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, opacity: 0.8 },
 });

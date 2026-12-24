@@ -12,12 +12,8 @@ import { kindOf } from "@/nebula/previewFiles";
 import { errText } from "@/nebula/client";
 import { listDir, quickOpen } from "@/nebula/changes";
 import { Empty } from "@/components/Empty";
-import { OfflineBar } from "@/components/OfflineBar";
-import { Reaching } from "@/components/Reaching";
-import { ReadNotice } from "@/components/ReadNotice";
 import { haptic } from "@/lib/haptics";
-import { C, MONO, R, T, TAP } from "@/theme";
-import { Glyph } from "@/components/icons";
+import { C, MONO, T } from "@/theme";
 
 export default function FilesScreen() {
   const { id, dir = "" } = useLocalSearchParams<{ id: string; dir?: string }>();
@@ -35,7 +31,7 @@ export default function FilesScreen() {
 
   useEffect(() => {
     if (!root || !up) return;
-    listDir(hostId, root, dir).then((e) => (setEntries(e), setError("")), (e) => setError(errText(e)));
+    listDir(hostId, root, dir).then(setEntries, (e) => setError(errText(e)));
   }, [hostId, root, dir, up]);
 
   useEffect(() => {
@@ -53,13 +49,6 @@ export default function FilesScreen() {
     [entries],
   );
 
-  if (!wt && !world.loaded)
-    return (
-      <View style={{ flex: 1 }}>
-        <Stack.Screen options={{ title: "Files" }} />
-        <Reaching hosts={[hostId]} rows={6} label="Connecting" />
-      </View>
-    );
   if (!wt || !root) return <Empty title="No checkout" body="This thread's checkout isn't on this machine any more." />;
   const openFile = (rel: string) => {
     haptic.tap();
@@ -71,7 +60,6 @@ export default function FilesScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ title: dir ? dir.split("/").pop()! : wt.branch }} />
-      <OfflineBar hosts={[hostId]} />
       <View style={styles.searchWrap}>
         <TextInput
           value={query}
@@ -86,7 +74,7 @@ export default function FilesScreen() {
         />
         {dir && !query ? <Text style={styles.path}>{dir}</Text> : null}
       </View>
-      {error ? <View style={{ paddingHorizontal: 16 }}><ReadNotice subject="this folder" error={error} hint={null} /></View> : null}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
       {found ? (
         <FlatList
           data={found}
@@ -98,7 +86,7 @@ export default function FilesScreen() {
             const name = m.path.split("/").pop()!;
             const off = m.path.length - name.length;
             return (
-              <Pressable onPress={() => openFile(m.path)} style={({ pressed }) => [styles.row, index > 0 && styles.line, index === 0 && styles.first, index === found.length - 1 && styles.last, pressed && { backgroundColor: C.press }]}>
+              <Pressable onPress={() => openFile(m.path)} style={({ pressed }) => [styles.row, index > 0 && styles.line, pressed && { backgroundColor: C.press }]}>
                 <Text style={styles.name} numberOfLines={1}>
                   {hitSegments(name, m.hits.filter((h) => h >= off).map((h) => h - off)).map((s, i) => (
                     <Text key={i} style={s.hit ? { color: C.accent, fontWeight: "700" } : null}>
@@ -118,19 +106,19 @@ export default function FilesScreen() {
           data={rows}
           keyExtractor={(e) => e.path}
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 20 }}
-          ListEmptyComponent={entries ? <Text style={styles.none}>An empty folder.</Text> : error ? undefined : <Reaching hosts={[hostId]} rows={6} label="Reading the folder" />}
+          ListEmptyComponent={<Text style={styles.none}>{entries ? "An empty folder." : "Reading…"}</Text>}
           renderItem={({ item: e, index }) => (
             <Pressable
               onPress={() => (e.dir ? router.push(filesHref(hostId, id, e.path)) : openFile(e.path))}
-              style={({ pressed }) => [styles.row, styles.entry, index > 0 && styles.line, index === 0 && styles.first, index === rows.length - 1 && styles.last, pressed && { backgroundColor: C.press }]}
+              style={({ pressed }) => [styles.row, styles.entry, index > 0 && styles.line, pressed && { backgroundColor: C.press }]}
               accessibilityRole="button"
               accessibilityLabel={e.dir ? `Folder ${e.name}` : e.name}
             >
-              <Glyph id={e.dir ? "folder" : "file"} color={e.dir ? C.running : C.faint} size={18} />
+              <Text style={[styles.icon, e.dir && { color: C.running }]}>{e.dir ? "▸" : "·"}</Text>
               <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>
                 {e.name}
               </Text>
-              {e.dir ? <Glyph id="right" color={C.faint} size={13} /> : null}
+              {e.dir && <Text style={styles.chev}>›</Text>}
             </Pressable>
           )}
         />
@@ -141,14 +129,15 @@ export default function FilesScreen() {
 
 const styles = StyleSheet.create({
   searchWrap: { padding: 16, paddingBottom: 8, gap: 8 },
-  search: { backgroundColor: C.raised, color: C.text, borderRadius: R.row, paddingHorizontal: 14, height: TAP, fontSize: T.body },
-  path: { color: C.faint, fontFamily: MONO, fontSize: T.caption },
-  none: { color: C.faint, fontSize: T.small, padding: 12 },
-  row: { backgroundColor: C.panel, paddingHorizontal: 14, paddingVertical: 11, minHeight: 48, justifyContent: "center", borderLeftWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth, borderColor: C.line },
-  first: { borderTopLeftRadius: R.card, borderTopRightRadius: R.card, borderTopWidth: StyleSheet.hairlineWidth },
-  last: { borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card, borderBottomWidth: StyleSheet.hairlineWidth },
+  search: { backgroundColor: C.raised, color: C.text, borderRadius: 10, paddingHorizontal: 12, height: 38, fontSize: 16 },
+  path: { color: C.faint, fontFamily: MONO, fontSize: 12 },
+  error: { color: C.error, fontSize: 14, paddingHorizontal: 16 },
+  none: { color: C.faint, fontSize: 14, padding: 12 },
+  row: { backgroundColor: C.panel, paddingHorizontal: 14, paddingVertical: 11, minHeight: 48, justifyContent: "center", borderRadius: 0 },
   entry: { flexDirection: "row", alignItems: "center", gap: 10 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  name: { color: C.text, fontSize: T.label },
-  dir: { color: C.faint, fontSize: T.caption, marginTop: 2, fontFamily: MONO },
+  icon: { color: C.faint, fontSize: 14, width: 12, textAlign: "center" },
+  name: { color: C.text, fontSize: 15 },
+  dir: { color: C.faint, fontSize: 12, marginTop: 2, fontFamily: MONO },
+  chev: { color: C.faint, fontSize: T.chevron },
 });

@@ -4,7 +4,7 @@
 // word steps, and the reply box's frame kept for your message's bubble.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MORPH_MS, SEEN_DELAY_MS, SPRING, SWEEP_MS, WIDEN_MS, WORD_STEP_MS, springAt, springCss, springSettle } from "@shared/nebula/motion";
-import { chipDelay, glideOffsets, offsetNow, followOffsets, springConfig, springEase, wordTimes } from "@/lib/glide";
+import { chipDelay, glideOffsets, offsetNow, pillWidth, springConfig, springEase, wordTimes } from "@/lib/glide";
 import { keepFrom, takeFrom } from "@/lib/morph";
 
 const m = vi.hoisted(() => ({ springs: [] as { from: number; toValue: number; stiffness: number; damping: number }[] }));
@@ -26,7 +26,6 @@ vi.mock("react-native", () => {
           m.springs.push({ from: v.v, ...c });
         },
       }),
-      timing: () => ({ start() {} }),
     },
     Dimensions: { get: () => ({ width: 390, height: 844 }) },
   };
@@ -127,39 +126,13 @@ describe("the glide", () => {
     tops.a = 430;
     tops.b = -970;
     g.play();
-    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -70, stiffness: 256, damping: 32 })]);
+    expect(m.springs).toEqual([expect.objectContaining({ from: 70, toValue: 0, stiffness: 256, damping: 32 })]);
 
     m.springs = [];
     still = true;
     tops.a = 360;
     g.play();
     expect(m.springs).toEqual([]);
-  });
-
-  it("holds a row where it was in plain style, and slides it on from there", () => {
-    let at = 1_000;
-    const g = makeGlider(() => false, () => at);
-    let top = 500;
-    const r = g.row("a");
-    r.node = { getBoundingClientRect: () => ({ top, height: 50 }) };
-    g.play();
-    const y = r.y;
-    let drawn = 0;
-    r.draw = () => void drawn++;
-    top = 430;
-    g.play();
-    // Drawn 70 off with the layout; its value isn't set, which iOS shows at another time.
-    expect([drawn, r.hold, r.y === y]).toEqual([1, 70, true]);
-    expect(m.springs).toEqual([]);
-    r.starts.splice(0).forEach((start) => start());
-    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -70 })]);
-    // Moved again part way: the hold takes in what's left, so it's drawn where it was.
-    const left = offsetNow({ from: 70, at }, at + 100);
-    at += 100;
-    top = 400;
-    g.play();
-    const value = left - 70;
-    expect(r.hold + value).toBeCloseTo(30 + left, 6);
   });
 
   it("keeps a row's place while the list draws its cell anew", () => {
@@ -175,7 +148,7 @@ describe("the glide", () => {
     g.drop("a");
     g.play();
     expect(g.row("a")).toBe(r);
-    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -35 })]);
+    expect(m.springs).toEqual([expect.objectContaining({ from: 35 })]);
   });
 
   it("glides your message's own copy from the place of the one on its way", () => {
@@ -184,101 +157,11 @@ describe("the glide", () => {
     g.row("o1").node = box(640, 60);
     g.play();
     g.alias("2", "o1");
-    // The one on its way is gone before the look that places the new one.
     g.row("o1").node = null;
-    g.drop("o1");
     g.row("2").node = box(600, 80);
     g.play();
-    // Top to top, where the bubble is: what's under it (Sending…) isn't there now.
-    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -40 })]);
-  });
-
-  it("goes on from where the one on its way had got to", () => {
-    const g = makeGlider(() => false, () => 1_000);
-    const box = (top: number) => ({ getBoundingClientRect: () => ({ top, height: 60 }) });
-    const out = g.row("o1");
-    out.node = box(640);
-    g.play();
-    out.node = box(600);
-    g.play(); // drawn at 640 still, 40 to go
-    out.node = null;
-    g.alias("2", "o1");
-    g.row("2").node = box(600);
-    m.springs = [];
-    g.row("x").node = box(0);
-    g.play();
-    expect(m.springs).toEqual([]);
-    g.alias("3", "o1");
-    g.row("3").node = box(580);
-    g.play();
-    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -60 })]);
-  });
-
-  it("leaves out the time over it as it takes that place", () => {
-    const g = makeGlider(() => false, () => 1_000);
-    const box = (top: number, height: number) => ({ getBoundingClientRect: () => ({ top, height }) });
-    g.row("o1").node = box(640, 60);
-    g.play();
-    g.alias("2", "o1");
-    g.row("o1").node = null;
-    g.row("2").node = box(580, 90);
-    g.row("2").above = box(580, 30);
-    g.play();
-    // Its bubble was at 640 and is at 610.
-    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -30 })]);
-  });
-
-  it("brings a new row up with the one over it, but not one that comes its own way", () => {
-    const moves = new Map([["a", 70]]);
-    const after = new Map([["a", { top: 400, height: 50 }], ["b", { top: 460, height: 40 }], ["c", { top: 510, height: 40 }], ["foot", { top: 560, height: 30 }]]);
-    expect([...followOffsets(["b", "c"], after, moves)]).toEqual([["b", 70], ["c", 70]]);
-    expect(followOffsets(["b"], after, new Map()).size).toBe(0);
-    expect(followOffsets(["c"], new Map([...after, ["z", { top: 505, height: 2 }]]), moves).size).toBe(0);
-    const g = makeGlider(() => false, () => 1_000);
-    let top = 600;
-    g.row("a").node = { getBoundingClientRect: () => ({ top, height: 50 }) };
-    g.play();
-    top = 540;
-    const own = g.row("b");
-    own.own = MORPH_MS;
-    own.node = { getBoundingClientRect: () => ({ top: 600, height: 50 }) };
-    g.play();
-    // Its message is in its bubble in MORPH_MS: "a" is off that by then too.
-    expect(m.springs).toEqual([]);
-    expect(g.row("a").run).toEqual({ from: 60, at: 1_000, ms: MORPH_MS });
-    expect(g.row("b").run).toBeNull();
-  });
-
-  it("keeps pace with what it makes way for", () => {
-    const run = { from: 100, at: 0, ms: MORPH_MS };
-    expect(offsetNow(run, 0)).toBe(100);
-    expect(offsetNow(run, MORPH_MS / 2)).toBeCloseTo(100 * (1 - springEase()(0.5)), 5);
-    expect(offsetNow(run, MORPH_MS)).toBe(0);
-  });
-
-  it("measures from the mark at the foot, so a scroll moves nothing", () => {
-    const g = makeGlider(() => false, () => 1_000);
-    let scrolled = 0;
-    const at = (top: number, height: number) => ({ getBoundingClientRect: () => ({ top: top + scrolled, height }) });
-    g.frame({ getBoundingClientRect: () => ({ top: 100, height: 660 }) });
-    g.base(at(746, 0));
-    g.row("a").node = at(600, 50);
-    g.play();
-    scrolled = 240;
-    g.play();
-    expect(m.springs).toEqual([]);
-  });
-
-  it("looks once for all the rows that ask in one draw", async () => {
-    const g = makeGlider(() => false, () => 1_000);
-    let looks = 0;
-    g.row("a").node = { getBoundingClientRect: () => (looks++, { top: 0, height: 50 }) };
-    g.soon();
-    g.soon();
-    g.soon();
-    expect(looks).toBe(0);
-    await Promise.resolve();
-    expect(looks).toBe(1);
+    // Bottom to bottom: 700 then, 680 now.
+    expect(m.springs).toEqual([expect.objectContaining({ from: 20 })]);
   });
 
   it("only notes new places when the list scrolls", () => {
@@ -311,7 +194,7 @@ describe("the glide", () => {
     g.play();
     top = 540; // your message came in under it
     g.play();
-    expect(m.springs).toEqual([expect.objectContaining({ from: 0, toValue: -60 })]);
+    expect(m.springs).toEqual([expect.objectContaining({ from: 60 })]);
   });
 
   it("takes its place rather than glide a move that would read as a jump", () => {
@@ -321,12 +204,34 @@ describe("the glide", () => {
     expect(glideOffsets(before, after, view, 0, new Map(), 844 * JUMP).size).toBe(0);
     expect(glideOffsets(before, new Map([["a", { top: 440, height: 50 }]]), view, 0, new Map(), 844 * JUMP).get("a")).toBe(60);
   });
+
+  it("stops where it is when the list is dragged", () => {
+    const g = makeGlider(() => false, () => 1_000);
+    let top = 500;
+    const r = g.row("a");
+    r.node = { getBoundingClientRect: () => ({ top, height: 50 }) };
+    g.play();
+    top = 430;
+    g.play();
+    expect(r.run).not.toBeNull();
+    g.cancel();
+    expect(r.run).toBeNull();
+    expect((r.y as unknown as { v: number }).v).toBe(0);
+  });
 });
 
 describe("the pill and the reply", () => {
   it("brings the pill's words one step apart, or all at once under Reduce Motion", () => {
     expect(wordTimes(3, false)).toEqual([0, WORD_STEP_MS, 2 * WORD_STEP_MS]);
     expect(wordTimes(3, true)).toEqual([0, 0, 0]);
+  });
+
+  it("fits the capsule to the words in so far, just the dot before any", () => {
+    const ends = [56, 80, 130];
+    expect(pillWidth(ends, 0, 170, 8, 0)).toBe(0);
+    expect(pillWidth(ends, 1, 170, 8, 0)).toBe(64);
+    expect(pillWidth(ends, 2, 170, 8, 0)).toBe(88);
+    expect(pillWidth(ends, 3, 170, 8, 0)).toBe(178);
   });
 
   it("follows the sweep with the chips, 60 ms apart", () => {

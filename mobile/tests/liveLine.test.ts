@@ -49,10 +49,6 @@ describe("a working thread's live line, read off its terminal", () => {
     expect(readLive([])).toEqual({ busy: null, took: null, line: null });
   });
 
-  it("leaves off the mark a Mac's Claude Code starts a line with, which iOS draws as an emoji", () => {
-    expect(readLive(["⏺ Reading src/garden.ts", "", "✻ Thinking… (4s · esc to interrupt)", "", ...box]).line).toBe("Reading src/garden.ts");
-  });
-
   it("Claude Code's todo list under the spinner isn't what it printed", () => {
     const screen = [
       "● Bash(npm test -- --watch=false)",

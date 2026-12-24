@@ -9,7 +9,7 @@ import { useIsFocused } from "expo-router";
 import { useFoldTasks, useItemPrs } from "./items";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { tasksAcross, upNext, type ByState, type NextIdea, type Task } from "@shared/nebula/taskStates";
+import { byState, tasksAcross, upNext, type ByState, type NextIdea, type Task } from "@shared/nebula/taskStates";
 import { localDay } from "@shared/nebula/ideaList";
 import { useMachines } from "./fleet";
 import { useDecisions, type Decision } from "./decisions";
@@ -17,8 +17,7 @@ import { useLimited } from "./health";
 import { leadKeys, useLeadsAcross } from "./useLeads";
 import { readScreen } from "./screen";
 import { readLive, type LiveLine } from "./liveLine";
-import { same } from "@/lib/same";
-import { hasIdeas, ideaMachinesOf, NO_TASKS, settleTasks, type TaskLists } from "./taskView";
+import { hasIdeas, ideaMachinesOf } from "./taskView";
 
 export interface Tasks {
   all: Task[];
@@ -42,19 +41,14 @@ export function useTasks(now: number): Tasks {
   const loaded = useMemo(() => machines.filter((m) => m.world.loaded), [machines]);
   const each = useMemo(() => tasksAcross({ machines: loaded, decisions: list.map((d) => d.key), limited, hide, now }), [loaded, list, limited, hide, now]);
   // One per piece of work (S161): a review isn't a task of its own.
-  const folded = useFoldTasks(each, loaded);
+  const all = useFoldTasks(each, loaded);
   useItemPrs(loaded, focused);
-  // A task that says what it said is the one it was, so a list of them is
-  // drawn again only when one changes.
-  const kept = useRef<TaskLists>(NO_TASKS);
-  const { all, by } = useMemo(() => (kept.current = settleTasks(kept.current, folded)), [folded]);
+  const by = useMemo(() => byState(all), [all]);
   const ideaMs = useMemo(() => ideaMachinesOf(loaded), [loaded]);
   const day = localDay(new Date(now));
   const next = useMemo(() => upNext(ideaMs, day), [ideaMs, day]);
   const decisions = useMemo(() => new Map(list.map((d) => [d.key, d])), [list]);
-  const ideas = hasIdeas(ideaMs);
-  const known = loaded.length > 0;
-  return useMemo(() => ({ all, by, next, ideas, decisions, loaded: known }), [all, by, next, ideas, decisions, known]);
+  return { all, by, next, ideas: hasIdeas(ideaMs), decisions, loaded: loaded.length > 0 };
 }
 
 /** Working threads whose live line is read at once: each read is up to
@@ -82,7 +76,7 @@ export function useLiveLines(working: readonly (Task & { item?: OfItem })[], on:
         if (!live) return;
         if (screen) {
           const l = readLive(screen);
-          setLines((m) => (same(m[r.key], l) ? m : { ...m, [r.key]: l }));
+          setLines((m) => ({ ...m, [r.key]: l }));
         }
       }
       if (live) t = setTimeout(pass, LIVE_EVERY_MS);

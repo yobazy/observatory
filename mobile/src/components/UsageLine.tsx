@@ -9,10 +9,9 @@ import { headline } from "@shared/nebula/planLimits";
 import { useLimits, useLimitsWatch } from "@/nebula/limits";
 import { useNow } from "@/lib/useNow";
 import { haptic } from "@/lib/haptics";
-import { C, LEVEL_COLOR, T } from "@/theme";
+import { C, LEVEL_COLOR } from "@/theme";
 import { IconRow } from "./SettingRows";
 import { TINT } from "./icons";
-import { Glyph } from "@/components/icons";
 
 /** The tightest limit across the machines; undefined before any machine
  *  has said. */
@@ -62,7 +61,7 @@ export function UsageLine() {
       <Text style={styles.text} numberOfLines={1}>
         {top ? top.text : "Usage limits"}
       </Text>
-      <Glyph id="right" color={C.faint} size={11} />
+      <Text style={styles.chev}>›</Text>
     </Pressable>
   );
 }
@@ -70,5 +69,6 @@ export function UsageLine() {
 const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", gap: 7, alignSelf: "flex-start", paddingHorizontal: 4, paddingVertical: 2 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  text: { color: C.muted, fontSize: T.small, fontVariant: ["tabular-nums"], flexShrink: 1 },
+  text: { color: C.muted, fontSize: 14, fontVariant: ["tabular-nums"], flexShrink: 1 },
+  chev: { color: C.faint, fontSize: 15 },
 });

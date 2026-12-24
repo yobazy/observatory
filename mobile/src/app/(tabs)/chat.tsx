@@ -10,10 +10,9 @@
 import { StyleSheet, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useApp, useSockets } from "@/nebula/store";
+import { useApp } from "@/nebula/store";
 import { assistantLead, setAssistantHome, useAssistant } from "@/nebula/assistant";
 import { toast } from "@/nebula/toast";
-import { Reaching } from "@/components/Reaching";
 import { LeadChat } from "@/components/LeadChat";
 import { BriefCard } from "@/components/BriefCard";
 import { useBrief } from "@/nebula/brief";
@@ -21,10 +20,12 @@ import { OfflineBar } from "@/components/OfflineBar";
 import { TabHeader } from "@/components/TabHeader";
 import { GoToButton } from "@/components/GoTo";
 import { Empty, Unpaired } from "@/components/Empty";
+import { Skeleton } from "@/components/Motion";
+import { C, LH, T } from "@/theme";
 
 export default function Chat() {
   const hosts = useApp((s) => s.hosts);
-  const sockets = useSockets();
+  const live = useApp((s) => s.live);
   const booted = useApp((s) => s.booted);
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
@@ -39,7 +40,7 @@ export default function Chat() {
         <Empty glyph="machine" title="Pair a machine" body="Run `observatory pair` where your agents run." action="Pair" onAction={() => router.push("/pair")} />
       </View>
     );
-  if (hosts.length && hosts.every((h) => sockets[h.id] === "revoked"))
+  if (hosts.length && hosts.every((h) => live[h.id]?.socket === "revoked"))
     return (
       <View style={{ flex: 1, paddingTop: insets.top }}>
         <Unpaired />
@@ -67,12 +68,12 @@ export default function Chat() {
   };
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
-      <OfflineBar said={!known.length} />
+      <OfflineBar />
       <View style={styles.head}>
         <TabHeader title="Chat" right={<GoToButton from="chat" />} />
       </View>
       {!known.length ? (
-        <Reaching rows={3} label="Connecting" />
+        <Skeleton rows={3} label="Connecting" />
       ) : home ? (
         <Empty glyph="bubble" title={`Starting on ${home.name}`} body={home.status.why && home.status.why !== "Starting." ? home.status.why : "It opens here in a moment."} />
       ) : newer.length ? (
@@ -92,4 +93,5 @@ export default function Chat() {
 
 const styles = StyleSheet.create({
   head: { paddingHorizontal: 16 },
+  foot: { color: C.faint, fontSize: T.small, lineHeight: LH.small, textAlign: "center", paddingHorizontal: 32, paddingBottom: 24 },
 });

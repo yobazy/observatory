@@ -10,7 +10,7 @@ import { parseBlocks, type Block } from "@/lib/markdown";
 import { blockTarget, lineTarget, parseCsv, rowTarget, spotTarget } from "@/nebula/previewFiles";
 import { BlockView, Markdown } from "./Markdown";
 import { CodeLine } from "./CodeLine";
-import { C, MONO, R, T } from "@/theme";
+import { C, MONO, R } from "@/theme";
 
 /** Which comments are on `t`, by their numbers. */
 const numbersOn = (comments: MockComment[], t: Target) =>
@@ -237,7 +237,7 @@ export function CsvView({
 }
 
 const styles = StyleSheet.create({
-  none: { color: C.faint, fontSize: T.small, padding: 16, textAlign: "center" },
+  none: { color: C.faint, fontSize: 14, padding: 16, textAlign: "center" },
   pin: {
     minWidth: 24,
     height: 24,
@@ -250,12 +250,12 @@ const styles = StyleSheet.create({
     borderColor: C.night,
   },
   pinSent: { backgroundColor: C.idle },
-  pinText: { color: C.accentInk, fontSize: T.caption, fontWeight: "800" },
+  pinText: { color: C.accentInk, fontSize: 12, fontWeight: "800" },
   pins: { position: "absolute", right: 4, top: 2, flexDirection: "row", gap: 4 },
   block: { borderRadius: R.row, paddingVertical: 4, paddingHorizontal: 6, paddingRight: 30 },
   blockTap: { borderWidth: 1, borderColor: C.line, borderStyle: "dashed" },
   line: { paddingRight: 30 },
   row: { flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line, paddingRight: 30 },
   head: { backgroundColor: C.panel },
-  cell: { width: 140, color: C.muted, fontSize: T.note, fontFamily: MONO, paddingVertical: 8, paddingHorizontal: 8 },
+  cell: { width: 140, color: C.muted, fontSize: 13, fontFamily: MONO, paddingVertical: 8, paddingHorizontal: 8 },
 });

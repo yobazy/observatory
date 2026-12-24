@@ -3,17 +3,19 @@
 // slides up and right into the bubble over MORPH_MS on the spring's curve.
 // FLIP: laid out where it belongs (hidden for that one pass), measured, put
 // at the box's frame (lib/morph, kept by the Composer at the tap) and let
-// go. It narrows without its width changing (its ends are drawn apart and
-// slide together), so nothing is laid out again on the way and it all runs
-// off the JS thread. Under Reduce Motion it's simply there.
+// go. The slide runs on the native driver; the width, which it can't drive,
+// on a view of its own. Under Reduce Motion it's simply there.
 import { useLayoutEffect, useRef, useState, type ComponentRef } from "react";
-import { Animated, StyleSheet, View } from "react-native";
+import { Animated, Text, type View } from "react-native";
 import { MORPH_MS } from "@shared/nebula/motion";
 import { MINE_PLAIN } from "@/lib/bubbles";
 import { springEase } from "@/lib/glide";
 import { frameOf, type Frame } from "@/lib/morph";
 import { native, useReduceMotion } from "@/lib/motion";
-import { BUBBLE_RADIUS, YouBubble, youStyle } from "./Bubble";
+import { YouBubble, youStyle } from "./Bubble";
+
+/** Room between the bubble's edge and its text, either side. */
+const PAD = 32;
 
 export function SentBubble({ text, tint = MINE_PLAIN, dim, from }: { text: string; tint?: string; dim?: boolean; from: Frame | null }) {
   const still = useReduceMotion();
@@ -21,55 +23,38 @@ export function SentBubble({ text, tint = MINE_PLAIN, dim, from }: { text: strin
   return <Morph text={text} tint={tint} dim={dim} from={from} />;
 }
 
-/** Where it goes from: how far right of its place, how far down, and how
- *  much wider it was. */
-type Way = { x: number; y: number; wider: number; own: number };
-
 function Morph({ text, tint, dim, from }: { text: string; tint: string; dim?: boolean; from: Frame }) {
   const s = youStyle();
   const ref = useRef<ComponentRef<typeof View>>(null);
-  /** 1 at the box, 0 in its place. */
-  const t = useRef(new Animated.Value(1)).current;
-  const [way, setWay] = useState<Way | null>(null);
+  const a = useRef({ x: new Animated.Value(0), y: new Animated.Value(0), w: new Animated.Value(from.width), o: new Animated.Value(0) }).current;
+  const [own, setOwn] = useState<number | null>(null);
   const [on, setOn] = useState(true);
   useLayoutEffect(() => {
     const me = frameOf(ref.current);
-    if (!me) return setOn(false);
+    if (!me) {
+      a.o.setValue(1);
+      return setOn(false);
+    }
     // Right-aligned, so the bubble's right edge is what it slides to as it narrows.
-    setWay({ x: from.x + from.width - (me.x + me.width), y: from.y - me.y, wider: Math.max(0, from.width - me.width), own: me.width });
+    a.x.setValue(from.x + from.width - (me.x + me.width));
+    a.y.setValue(from.y - me.y);
+    a.w.setValue(Math.max(from.width, me.width));
+    a.o.setValue(1);
+    setOwn(me.width);
+    const ease = springEase();
+    const go = (v: Animated.Value, to: number, drive: boolean) => Animated.timing(v, { toValue: to, duration: MORPH_MS, easing: ease, useNativeDriver: drive && native });
+    Animated.parallel([go(a.x, 0, true), go(a.y, 0, true)]).start();
+    go(a.w, me.width, false).start(({ finished }) => finished && setOn(false));
   }, []);
-  // Once it's drawn at the box: let it go.
-  useLayoutEffect(() => {
-    if (way) Animated.timing(t, { toValue: 0, duration: MORPH_MS, easing: springEase(), useNativeDriver: native }).start(({ finished }) => finished && setOn(false));
-  }, [way, t]);
-  const at = (far: number, near = 0) => t.interpolate({ inputRange: [0, 1], outputRange: [near, far] });
-  const moving = on && way;
-  // The span between its two round ends, at its widest and in its place.
-  const span = way ? Math.max(1, way.wider + way.own - 2 * BUBBLE_RADIUS) : 1;
-  const rest = way ? Math.max(0, way.own - 2 * BUBBLE_RADIUS) : 0;
+  const moving = on && own !== null;
   return (
-    // Hidden for the one pass it's measured in.
-    <Animated.View style={[s.wrap, moving ? { transform: [{ translateX: at(way.x) }, { translateY: at(way.y) }] } : on ? styles.hidden : null]} testID="send-morph">
-      <View ref={ref} style={[s.shape, moving ? null : { backgroundColor: tint }, dim ? s.dim : null]}>
-        {/* Its shape on the way: a round end sliding in from the left, the
-            one it keeps on the right, and a plain span between that narrows. */}
-        {moving ? (
-          <>
-            <Animated.View style={[styles.end, { backgroundColor: tint, transform: [{ translateX: at(-way.wider) }] }]} />
-            <View style={[styles.end, { backgroundColor: tint }]} />
-            <Animated.View style={[styles.span, { backgroundColor: tint, width: span, transform: [{ scaleX: at(1, rest / span) }] }]} />
-          </>
-        ) : null}
-        <Animated.Text style={[s.text, moving ? { transform: [{ translateX: at(-way.wider) }] } : null]} selectable>
+    <Animated.View style={[s.wrap, on ? { opacity: a.o, transform: [{ translateX: a.x }, { translateY: a.y }] } : null]} testID="send-morph">
+      <Animated.View ref={ref} style={[s.shape, { backgroundColor: tint }, dim ? s.dim : null, moving ? { width: a.w, overflow: "hidden" } : null]}>
+        {/* The text keeps its own width as the shape narrows round it. */}
+        <Text style={[s.text, moving ? { width: own - PAD } : null]} selectable>
           {text}
-        </Animated.Text>
-      </View>
+        </Text>
+      </Animated.View>
     </Animated.View>
   );
 }
-
-const styles = StyleSheet.create({
-  hidden: { opacity: 0 },
-  end: { ...StyleSheet.absoluteFill, borderRadius: BUBBLE_RADIUS },
-  span: { position: "absolute", top: 0, bottom: 0, right: BUBBLE_RADIUS, transformOrigin: "right" },
-});

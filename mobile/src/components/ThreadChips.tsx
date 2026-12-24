@@ -7,13 +7,11 @@ import type { ThreadMention } from "@shared/nebula/threadMentions";
 import { statusWord } from "@/nebula/home";
 import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
-import { MarkOf } from "./ThreadMark";
-import { C, R, T, TAP } from "@/theme";
+import { StatusDot } from "./StatusDot";
+import { C, R, T } from "@/theme";
 
 /** Beside the lead's face: its width and the gap after it (ChatParts.tsx). */
 const INDENT = 30 + 8;
-/** Small to look at; its reach goes halfway to the next row, TAP in all. */
-const CHIP = 36;
 
 export function ThreadChips({ threads }: { threads: readonly ThreadMention[] }) {
   return (
@@ -28,11 +26,10 @@ export function ThreadChips({ threads }: { threads: readonly ThreadMention[] }) 
               router.push(threadHref(t.hostId, t.agentId));
             }}
             accessibilityRole="link"
-            hitSlop={{ top: (TAP - CHIP) / 2, bottom: (TAP - CHIP) / 2 }}
             accessibilityLabel={`Open ${t.title}${where ? `, in ${where}` : ""}: ${statusWord(t.status)}`}
             style={({ pressed }) => [styles.chip, pressed && { backgroundColor: C.raised }]}
           >
-            <MarkOf hostId={t.hostId} id={t.agentId} size={13} />
+            <StatusDot status={t.status} size={7} />
             <Text style={styles.title} numberOfLines={1}>
               {t.title}
             </Text>
@@ -49,12 +46,12 @@ export function ThreadChips({ threads }: { threads: readonly ThreadMention[] }) 
 }
 
 const styles = StyleSheet.create({
-  row: { marginLeft: INDENT, marginTop: -4, flexDirection: "row", flexWrap: "wrap", rowGap: TAP - CHIP, columnGap: 6, maxWidth: "88%" },
+  row: { marginLeft: INDENT, marginTop: -4, flexDirection: "row", flexWrap: "wrap", gap: 6, maxWidth: "88%" },
   chip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
-    minHeight: CHIP,
+    minHeight: 34,
     maxWidth: "100%",
     paddingLeft: 4,
     paddingRight: 11,

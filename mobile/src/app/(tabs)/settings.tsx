@@ -15,7 +15,7 @@
 // Settings draws them, each with a small coloured tile (icons/), what
 // they're set to on the right, and no sentence under each: a machine's
 // address is in its sheet, what a switch does behind its (i).
-import { memo, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TabHeader } from "@/components/TabHeader";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
@@ -24,7 +24,7 @@ import { router } from "expo-router";
 import { formatAddress, parseAddress } from "@/api/address";
 import { removeHost, updateHost, type Host } from "@/api/hosts";
 import { hostsChanged } from "@/nebula/boot";
-import { online, useApp, type HostLive } from "@/nebula/store";
+import { useApp } from "@/nebula/store";
 import { Sheet } from "@/components/Sheet";
 import { AppUpdate } from "@/components/AppUpdate";
 import { reportBug } from "@/components/BugReport";
@@ -34,7 +34,6 @@ import { UsageRow } from "@/components/UsageLine";
 import { SessionsSetting } from "@/components/Health";
 import { AssistantSetting } from "@/components/AssistantSetting";
 import { ThemeSetting } from "@/components/ThemeSetting";
-import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { IconLine, IconRow, Toggle } from "@/components/SettingRows";
 import { TINT } from "@/components/icons";
@@ -42,59 +41,44 @@ import { disablePush, enablePush, turnOffPush } from "@/push/push";
 import { testApns } from "@/api/api";
 import { errText } from "@/nebula/client";
 import { toast } from "@/nebula/toast";
+import { useMachines } from "@/nebula/fleet";
 import { olderServer, olderWords, useRefusals } from "@/nebula/olderServer";
 import { machineShellProject } from "@/nebula/shell";
 import { openShellAt } from "@/nebula/shellNav";
 import type { SheetAction } from "@/components/Sheet";
-import { C, LH, R, SECTION, T, TAP } from "@/theme";
-import { Glyph } from "@/components/icons";
-import { Button } from "@/components/Button";
-import { EDGE } from "@/lib/edge";
+import { C, LH, R, T, TAP } from "@/theme";
 
-/** The router hands a tab new props whenever which one is in front moves:
- *  nothing here goes by them, so none of the page is drawn again for it. */
-export default function SettingsTab() {
-  return <Hosts />;
-}
-
-const Hosts = memo(function Hosts() {
+export default function Hosts() {
   const hosts = useApp((s) => s.hosts);
-  // How each machine is reached, and nothing else it sends.
-  const says = useApp((s) => JSON.stringify(s.hosts.map((h) => [h.id, s.live[h.id] ? { socket: s.live[h.id].socket, link: s.live[h.id].world.link.state, hello: s.live[h.id].hello } : null])));
-  const live = useMemo(() => Object.fromEntries(JSON.parse(says) as [string, Pick<HostLive, "socket" | "hello"> & { link: string } | null][]), [says]);
+  const live = useApp((s) => s.live);
   const [menu, setMenu] = useState<Host | null>(null);
   const [removing, setRemoving] = useState<Host | null>(null);
   const [editing, setEditing] = useState<Host | null>(null);
-  // Where Terminal would open on the machine whose sheet is up.
-  const upNow = useApp((s) => !!menu && online(s, menu.id));
-  const shell = useApp((s) => (menu && s.live[menu.id] ? machineShellProject(s.live[menu.id].world) : null));
+  const machines = useMachines();
   const insets = useSafeAreaInsets();
   useRefusals();
-  const page = useRef<ComponentRef<typeof ScrollView>>(null);
 
   /** Terminal, said where it opens. */
   const terminal = (h: Host): SheetAction => {
-    const p = shell;
+    const m = machines.find((x) => x.hostId === h.id);
+    const p = m ? machineShellProject(m.world) : null;
     const open = () => {
       // Out of this sheet, then the terminal.
       setTimeout(() => void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }), 350);
     };
-    if (!upNow) return { label: "Terminal", detail: "not reached", onPress: () => toast(`Can't reach ${h.name} now`) };
+    if (!m?.online) return { label: "Terminal", detail: "not reached", onPress: () => toast(`Can't reach ${h.name} now`) };
     if (!p) return { label: "Terminal", detail: "needs a project", onPress: () => toast(`No projects on ${h.name} yet: a terminal opens in a project's folder. Add one first.`) };
     return { label: "Terminal", detail: `in ${p.name}`, onPress: open };
   };
 
   return (
-    <ScrollView ref={page} style={{ paddingTop: insets.top }} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + 90 }]}>
-      <ToTop list={page} />
-      <View style={styles.head}>
-        <TabHeader title="Settings" />
-      </View>
+    <ScrollView style={{ paddingTop: insets.top }} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + 90 }]}>
+      <TabHeader title="Settings" />
       <Section title="Machines">
         {hosts.map((h, i) => {
           const l = live[h.id];
           const st = l?.socket;
-          const up = st === "up" && l?.link === "connected";
+          const up = st === "up" && l?.world.link.state === "connected";
           const state = st === "revoked" ? "Pair again" : st !== "up" ? (st === "connecting" ? "Connecting" : "Can't reach") : up ? "Online" : "nebula isn't answering";
           const dot = up ? C.done : st === "connecting" || st === "up" ? C.amber : C.error;
           const older = olderServer(h.id, l?.hello) ? olderWords(h.name) : null;
@@ -114,7 +98,7 @@ const Hosts = memo(function Hosts() {
                     <Text style={styles.stateText} numberOfLines={1}>
                       {state}
                     </Text>
-                    <Glyph id="right" color={C.faint} size={13} />
+                    <Text style={styles.chevron}>›</Text>
                   </View>
                 }
               />
@@ -148,7 +132,7 @@ const Hosts = memo(function Hosts() {
                         hitSlop={8}
                         accessibilityRole="button"
                         accessibilityLabel={`Test a notification from ${h.name}`}
-                        style={({ pressed }) => [styles.pill, pressed && { opacity: 0.6 }]}
+                        style={styles.pill}
                       >
                         <Text style={styles.pillText}>Test</Text>
                       </Pressable>
@@ -260,7 +244,7 @@ const Hosts = memo(function Hosts() {
       {editing && <EditHost host={editing} onClose={() => setEditing(null)} />}
     </ScrollView>
   );
-});
+}
 
 /** A heading and its card of rows. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -308,26 +292,29 @@ function EditHost({ host, onClose }: { host: Host; onClose(): void }) {
         )}
       </View>
       <Text style={styles.hint}>Changing the address only changes where this phone connects. It stays paired.</Text>
-      <Button label="Save" disabled={!ok} onPress={() => void save()} style={{ marginBottom: 6 }} />
+      <Pressable disabled={!ok} onPress={() => void save()} style={[styles.save, !ok && { opacity: 0.4 }]} accessibilityRole="button">
+        <Text style={styles.saveText}>Save</Text>
+      </Pressable>
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { ...SECTION, paddingHorizontal: 4, marginTop: 14, marginBottom: -6 },
+  section: { color: C.muted, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 4, marginTop: 14, marginBottom: -6 },
   pill: { backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 6 },
   pillText: { color: C.accent, fontSize: T.small, fontWeight: "600" },
-  // The title sits where the other tabs have it.
-  head: { marginBottom: -8 },
-  wrap: { paddingHorizontal: 16, gap: 14 },
-  group: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  wrap: { padding: 16, gap: 14 },
+  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   state: { flexDirection: "row", alignItems: "center", gap: 7, flexShrink: 1 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   stateText: { color: C.muted, fontSize: T.label, flexShrink: 1 },
+  chevron: { color: C.faint, fontSize: T.chevron, marginLeft: 3 },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
   input: { color: C.text, fontSize: T.title, paddingHorizontal: 16, minHeight: TAP + 6 },
   older: { backgroundColor: C.raised, borderRadius: R.card, padding: 14, gap: 4, marginBottom: 10 },
   olderTitle: { color: C.amber, fontSize: T.small, fontWeight: "700" },
   olderHow: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   hint: { color: C.faint, fontSize: T.note, marginVertical: 10, paddingHorizontal: 4 },
+  save: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: TAP + 6, marginBottom: 6 },
+  saveText: { color: C.accentInk, fontSize: T.title, fontWeight: "700" },
 });

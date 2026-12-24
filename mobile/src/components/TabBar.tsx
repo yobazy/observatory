@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
-import { useApp, useSockets } from "@/nebula/store";
+import { useApp } from "@/nebula/store";
 import { useWaitingNow } from "@/nebula/decisions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
@@ -38,7 +38,7 @@ const FAB_LIFT = 14;
 export const fabTop = (insetBottom: number) => tabBarTop(insetBottom) + FAB_LIFT + FAB;
 
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
-  const sockets = useSockets();
+  const live = useApp((s) => s.live);
   const hosts = useApp((s) => s.hosts);
   const keyboard = useKeyboardUp();
   const update = useUpdateReady();
@@ -49,7 +49,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
     decisions,
     settings:
       hosts.filter((h) => {
-        const st = sockets[h.id];
+        const st = live[h.id]?.socket;
         return st === "down" || st === "revoked";
       }).length + (update ? 1 : 0),
   };
@@ -62,8 +62,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
     ],
     hosts.map((h) => ({
       label: `Terminal on ${h.name}`,
-      detail: sockets[h.id] === "up" ? undefined : "not reached",
-      onPress: () => (sockets[h.id] === "up" ? void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }) : toast(`Can't reach ${h.name} now`)),
+      detail: live[h.id]?.socket === "up" ? undefined : "not reached",
+      onPress: () => (live[h.id]?.socket === "up" ? void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }) : toast(`Can't reach ${h.name} now`)),
     })),
   ];
   // None on Settings: its Machines card has Pair a machine (calm-down round 2).
@@ -178,11 +178,11 @@ function Glyph({ id, color, on }: { id: TabId; color: string; on: boolean }) {
       </View>
     );
   if (id === "chat")
-    // A speech bubble, its tail one square corner (a turned one has a ragged
-    // edge on iOS): the assistant's chat.
+    // A speech bubble, its tail at the lower left: the assistant's chat.
     return (
       <View style={{ width: 24, height: 24 }}>
         <View style={[styles.bubble, line, fill]} />
+        <View style={[styles.tail, { borderColor: color }, on ? { backgroundColor: color } : { backgroundColor: C.night }]} />
       </View>
     );
   if (id === "projects")
@@ -260,7 +260,8 @@ const styles = StyleSheet.create({
   fab: { width: FAB, height: FAB, borderRadius: FAB / 2, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   plusH: { position: "absolute", width: 22, height: 2.6, borderRadius: 1.3, backgroundColor: C.accentInk },
   plusV: { position: "absolute", width: 2.6, height: 22, borderRadius: 1.3, backgroundColor: C.accentInk },
-  bubble: { position: "absolute", left: 1, top: 3, width: 22, height: 17, borderRadius: 8, borderBottomLeftRadius: 1.5 },
+  bubble: { position: "absolute", left: 1, top: 3, width: 22, height: 15, borderRadius: 7 },
+  tail: { position: "absolute", left: 5, top: 15, width: 6, height: 6, borderLeftWidth: 1.6, borderBottomWidth: 1.6, transform: [{ rotate: "-20deg" }] },
   cardBack: { position: "absolute", left: 5, top: 2, width: 17, height: 14, borderRadius: 3 },
   cardFront: { position: "absolute", left: 1, top: 7, width: 17, height: 14, borderRadius: 3 },
 });

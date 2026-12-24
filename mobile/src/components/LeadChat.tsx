@@ -11,57 +11,62 @@
 // row in place of the top bar's), with the tasks its replies name under
 // them and a compact row when one finishes or needs you. Under a reply, a
 // chip for each other thread it names, which opens it.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Agent } from "@shared/nebula/types";
 import { lastReply, type LeadEntry } from "@shared/nebula/leadChat";
-import { chatItems, leadActivity, splitAsks } from "@shared/nebula/projectChat";
+import { chatItems, chatPreview, leadActivity, runStarts, splitAsks, type ChatItem } from "@shared/nebula/projectChat";
 import { assistantTasks, systemRows, withSystemRows } from "@shared/nebula/assistant";
-import { useNamed } from "@/nebula/useNamed";
+import { replyThreads, type ThreadMention } from "@shared/nebula/threadMentions";
+import { useMachines } from "@/nebula/fleet";
 import { liveOf, useApp } from "@/nebula/store";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
-import { useTranscriptRead } from "@/nebula/useTranscript";
+import { useTranscript } from "@/nebula/useTranscript";
 import { useTerminalAsk } from "@/nebula/useTerminalAsk";
+import { draftKey, useDraft } from "@/nebula/drafts";
 import { leadFeed } from "@/nebula/leadFeed";
 import { markSeen, seenKey } from "@/nebula/leadSeen";
 import { atRest, leadDeliver, noteTurnEnded } from "@/nebula/leadOutbox";
-import { noteTranscript, useShownOutbox } from "@/nebula/outbox";
+import { noteTranscript, sendFromBox, useShownOutbox } from "@/nebula/outbox";
+import { OutNote } from "./Outgoing";
 import { answerLeadAsk, useAnsweredHere } from "@/nebula/leadAsks";
 import { threadActions } from "@/nebula/threadActions";
 import { toast } from "@/nebula/toast";
 import { clearShownThread, setShownThread } from "@/push/push";
-import { keep, keepEach } from "@/lib/same";
+import { withHeard } from "@/lib/dictation";
+import { haptic } from "@/lib/haptics";
 import { mix } from "@/lib/colors";
 import { AskPanel } from "./AskPanel";
-import { tintOf } from "./ChatParts";
-import { LeadBox } from "./LeadBox";
-import { LeadFace, type FaceStatus } from "./LeadFace";
-import { LeadTitle, LeadTools } from "./LeadHead";
-import { LeadRow } from "./LeadRow";
-import type { ReplyInput } from "./ReplyField";
-import { leadRows, type LeadRow as Row } from "@/nebula/leadRows";
-import { Skeleton } from "./Motion";
-import { ToTop } from "@/lib/toTop";
+import { ThreadChips } from "./ThreadChips";
+import { AskRow, EventLine, Mine, Question, Said, TaskCard, tintOf, Typing } from "./ChatParts";
+import { LeadFace, useBlink, type FaceStatus } from "./LeadFace";
+import { Mic, useDictation } from "./Mic";
+import { Breathe } from "./Motion";
 import { OfflineBar } from "./OfflineBar";
-import { ReadNotice } from "./ReadNotice";
 import { Sheet } from "./Sheet";
-import { useHeaderOffset } from "@/lib/keyboard";
-import { C, LH, R, T, TAP } from "@/theme";
+import { useHeaderOffset, useKeyboardUp } from "@/lib/keyboard";
+import { C, R, TAP } from "@/theme";
 // S80: a lead's reply written as a card, its decisions answered with taps.
 import { useThreadCards } from "@/nebula/useCards";
 import { eventLines } from "@/nebula/replyCards";
+import { ReplyEntry } from "./ReplyEntry";
 // S105: your bubbles in the project's tint, times only where time has passed.
+import { chatDividers } from "@/nebula/chatDividers";
 import { mineTint } from "@/lib/bubbles";
 import { useProjectHue } from "@/nebula/useProjectHue";
+import { TimeDivider } from "./Bubble";
 import { AnswerBar } from "./AnswerBar";
-import { MediaHost, SentMedia } from "./Attach";
+import { AttachButton, Attached, MediaHost, SentMedia } from "./Attach";
+import { unsentOf, useAttachments } from "@/nebula/attachments";
+
+type Row = { key: string; view: () => React.ReactNode };
 
 export function LeadChat({
   hostId,
-  lead: leadNow,
+  lead,
   agent,
   assistant,
   bare,
@@ -76,16 +81,15 @@ export function LeadChat({
   /** Above the conversation: the morning brief on Chat (S98). */ above?: ReactNode;
   /** First in the header's right: Go to on Chat (S107). */ tools?: ReactNode;
 }) {
-  // The same lead while it says the same: its rows go by it.
-  const leadWas = useRef(leadNow);
-  const lead = (leadWas.current = keep(leadWas.current, leadNow));
   const agents = useApp((s) => liveOf(s, hostId).world.agents);
   const projects = useApp((s) => liveOf(s, hostId).world.projects);
   const worktrees = useApp((s) => liveOf(s, hostId).world.worktrees);
   const up = useApp((s) => liveOf(s, hostId).socket === "up");
   const insets = useSafeAreaInsets();
   const headerOffset = useHeaderOffset();
-  const { transcript: t, error: unread, again } = useTranscriptRead(hostId, agent);
+  // The reply bar drops the home indicator's room while it sits on the keyboard.
+  const keyboard = useKeyboardUp(true);
+  const t = useTranscript(hostId, agent);
   const entries = t?.entries;
   const here = useAnsweredHere(hostId);
   const hostName = useApp((s) => s.hosts.find((h) => h.id === hostId)?.machine ?? s.hosts.find((h) => h.id === hostId)?.name);
@@ -117,7 +121,20 @@ export function LeadChat({
         : chatItems(entries ?? [], { leadId: agent.id, ...feed, name: (id) => agents[id]?.name }),
     [assistant, entries, feed, started, agent.id, agents],
   );
-  const named = useNamed(items, entries, hostId, agent.id, lead.projectId);
+  // The threads each reply names, on any machine, but not those whose task
+  // card is already under it.
+  const machines = useMachines();
+  const named = useMemo(() => {
+    const carded = new Map<number, string[]>();
+    for (const it of items) if (it.kind === "task" && it.task.n !== undefined && it.task.agentId) carded.set(it.task.n, [...(carded.get(it.task.n) ?? []), it.task.agentId]);
+    const out = new Map<number, ThreadMention[]>();
+    for (const it of items) {
+      if (it.kind !== "pet") continue;
+      const found = replyThreads(entries ?? [], it.n, machines, { here: hostId, skip: [agent.id], projectId: lead.projectId, shown: carded.get(it.n) });
+      if (found.length) out.set(it.n, found);
+    }
+    return out;
+  }, [items, entries, machines, hostId, agent.id, lead.projectId]);
   const reply = useMemo(() => lastReply(entries), [entries]);
   const cards = useThreadCards(hostId, agent.id, entries, eventLines); // S80
   const toLead = useMemo(() => leadDeliver(hostId, agent), [hostId, agent]);
@@ -129,17 +146,11 @@ export function LeadChat({
   // so it goes on if you leave the chat).
   const mine = useShownOutbox(hostId, agent.id);
   const lastN = entries?.length ? entries[entries.length - 1].n : -1;
-  // Before it's drawn: the log's copy and the one on its way are never both there.
-  useLayoutEffect(() => noteTranscript(hostId, agent.id, t === null ? null : entries), [hostId, agent.id, t, entries, mine]);
-  const { queued, sent, failed } = useMemo(
-    () => ({
-      queued: mine.filter((o) => o.state === "held"),
-      /** On its way or gone; a failed one waits on you instead. */
-      sent: mine.filter((o) => o.state === "sending" || o.state === "sent"),
-      failed: mine.filter((o) => o.state === "failed"),
-    }),
-    [mine],
-  );
+  useEffect(() => noteTranscript(hostId, agent.id, t === null ? null : entries), [hostId, agent.id, t, entries, mine]);
+  const queued = mine.filter((o) => o.state === "held");
+  /** On its way or gone; a failed one waits on you instead. */
+  const sent = mine.filter((o) => o.state === "sending" || o.state === "sent");
+  const failed = mine.filter((o) => o.state === "failed");
   useEffect(() => noteTurnEnded(hostId, agent.id, t?.turnEndedAt), [hostId, agent.id, t?.turnEndedAt]);
 
   // A prompt in its terminal (S78): a permission, a menu, or before its
@@ -166,96 +177,159 @@ export function LeadChat({
   }, [items, latest]);
   const openAsk = latestText !== undefined && !sent.length && splitAsks(latestText).asks.length > 0;
   const status: FaceStatus = activity === "prompt" || openAsk || items.some((it) => it.kind === "ask" && !it.done) ? "calling" : working ? "working" : "idle";
+  const frame = useBlink();
 
+  const [text, setText] = useDraft(draftKey(hostId, agent.id));
   const [answering, setAnswering] = useState<string | null>(null);
-  const input = useRef<ReplyInput>(null);
-  const rowsAt = useRef<FlatList<Row>>(null);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const dictation = useDictation(hostId);
+  // Photos and videos going up are a message too.
+  useAttachments();
+  const canSend = !agent.archived && (!!text.trim() || unsentOf(draftKey(hostId, agent.id)).length > 0);
   const media = useMemo(() => ({ hostId, thread: agent.id, Media: SentMedia }), [hostId, agent.id]);
+
+  // S84: taken at the tap, the box cleared in the same moment.
+  const submit = () => {
+    if (!sendFromBox(hostId, agent.id, toLead, { after: lastN })) return;
+    haptic.press();
+    setAnswering(null);
+  };
 
   // The project's tint on your bubbles; the assistant's and the top lead's
   // chats have no project, and keep the plain colour.
   const hue = useProjectHue(hostId, lead.projectId);
   const mineColor = mineTint(hue);
 
-  // Newest first, as the list draws them; a row that says what it said is
-  // the row it was, so it isn't drawn again.
-  const kept = useRef<readonly Row[]>([]);
-  const rows = useMemo(
-    () => (kept.current = keepEach(kept.current, leadRows({ items, agents, latest, named, failed, sent, queued, working }).reverse(), rowKey)),
-    [items, agents, latest, named, failed, sent, queued, working],
-  );
+  const rows = useMemo((): Row[] => {
+    const out: Row[] = [];
+    const starts = runStarts(items);
+    const times = chatDividers(items);
+    for (const it of items) {
+      const time = times.get(it.key);
+      if (time) out.push({ key: `d${it.key}`, view: () => <TimeDivider label={time} /> });
+      out.push(...itemRows(it, starts.has(it.key)));
+    }
+    for (const m of [...failed, ...sent, ...queued]) out.push({ key: m.id, view: () => <Mine text={m.text} attach={m.attach} tint={mineColor} dim={m.state !== "sent"} footer={<OutNote item={m} />} /> });
+    const lastIsPet = items.length > 0 && items[items.length - 1].kind === "pet" && !sent.length && !queued.length;
+    if (working) out.push({ key: "typing", view: () => <Typing lead={lead} first={!lastIsPet} /> });
+    return out;
 
-  const at = useRef({ agent, projectId: lead.projectId });
-  at.current = { agent, projectId: lead.projectId };
-  const onAsk = useCallback(
-    (row: Extract<Row, { kind: "ask" }>, yes: boolean) =>
-      answerLeadAsk(hostId, at.current.agent, at.current.projectId, row.n, row.at, row.ask, yes).then(
-        (line) => {
-          if (line && yes) toast(row.ask.what === "merge" ? `Merged #${row.ask.pr}` : "Archived");
-        },
-        (e) => toast(`Couldn't ${row.ask.what}: ${errText(e)}`),
-      ),
-    [hostId],
-  );
-  const onAnswer = useCallback((question: string) => {
-    setAnswering(question);
-    input.current?.focus();
-  }, []);
-  const renderItem = useCallback(
-    ({ item }: { item: Row }) => {
-      const n = item.kind === "said" ? item.e.n : -1;
-      return <LeadRow hostId={hostId} lead={lead} agent={agent} row={item} tint={mineColor} live={n >= 0 && cards.live === n && !!cards.card} answered={cards.answered[n]} sentWord={cards.said[n]} deliver={toLead} onAsk={onAsk} onAnswer={onAnswer} />;
-    },
-    [hostId, lead, agent, mineColor, cards, toLead, onAsk, onAnswer],
-  );
-
-  // Drawn again only when what it shows changed: a box being typed in, or
-  // another thread's news, leaves it be.
-  const read = t !== undefined;
-  const empty = t === null;
-  const list = useMemo(
-    () => (
-      <FlatList
-        ref={rowsAt}
-        inverted
-        data={rows}
-        keyExtractor={rowKey}
-        renderItem={renderItem}
-        // As a thread's: a screenful at once, then a few at a time either side.
-        initialNumToRender={10}
-        maxToRenderPerBatch={5}
-        updateCellsBatchingPeriod={32}
-        windowSize={9}
-        contentContainerStyle={styles.list}
-        ItemSeparatorComponent={Gap}
-        // Any drag on the conversation puts the keyboard away.
-        keyboardDismissMode="on-drag"
-        ListEmptyComponent={
-          !read && unread ? (
-            <View><ReadNotice subject="the conversation" error={unread} hint={null} onAgain={again} /></View>
-          ) : !read ? (
-            <View><Skeleton rows={4} kind="bubbles" label={`Reading ${assistant ? "the assistant's" : "the lead's"} thread`} /></View>
-          ) : (
-            <View style={styles.empty}>
-              <LeadFace pet={lead.pet} size={64} />
-              <Text style={styles.emptyTitle}>{assistant ? "Text it like a person" : `Talk to ${lead.name}`}</Text>
-              <Text style={styles.emptyText}>{empty ? "Your conversation shows here once it starts." : assistant ? "Ask what's going on, or hand it something to do." : "Ask how the work stands, or give it a task."}</Text>
-            </View>
-          )
+    function itemRows(it: ChatItem, first: boolean): Row[] {
+      switch (it.kind) {
+        case "me":
+          return [{ key: it.key, view: () => <Mine text={it.text} tint={mineColor} /> }];
+        case "event":
+          return [{ key: it.key, view: () => <EventLine hostId={hostId} text={it.answer ? `${it.text}\n${chatPreview(it.answer.text, 200)}` : it.text} thread={it.thread && agents[it.thread] && !agents[it.thread].archived ? it.thread : undefined} /> }];
+        case "task":
+          return [{ key: it.key, view: () => <TaskCard hostId={hostId} task={it.task} /> }];
+        case "ask":
+          return [
+            {
+              key: it.key,
+              view: () => (
+                <AskRow
+                  lead={lead}
+                  ask={it.ask}
+                  done={it.done}
+                  threadName={it.ask.what === "archive" ? agents[it.ask.agentId]?.name : undefined}
+                  onAnswer={(yes) =>
+                    answerLeadAsk(hostId, agent, lead.projectId, it.n, it.at, it.ask, yes).then(
+                      (line) => {
+                        if (line && yes) toast(it.ask.what === "merge" ? `Merged #${it.ask.pr}` : "Archived");
+                      },
+                      (e) => toast(`Couldn't ${it.ask.what}: ${errText(e)}`),
+                    )
+                  }
+                />
+              ),
+            },
+          ];
+        case "pet": {
+          const { body, asks } = splitAsks(it.text);
+          const live = it.n === latest && !sent.length;
+          const threads = named.get(it.n);
+          return [
+            ...(body
+              ? [
+                  {
+                    key: it.key,
+                    view: () => (
+                      <Said lead={lead} first={first}>
+                        {/* S80: Markdown, or a card with its buttons. */}
+                        <ReplyEntry hostId={hostId} agent={agent} e={{ n: it.n, kind: "claude", text: body, at: it.at, steps: [] }} cards={cards} deliver={toLead} skip={eventLines} />
+                      </Said>
+                    ),
+                  },
+                ]
+              : []),
+            ...(threads ? [{ key: `${it.key}.threads`, view: () => <ThreadChips threads={threads} /> }] : []),
+            ...asks.map((q, i) => ({
+              key: `${it.key}.q${i}`,
+              view: () => (
+                <Question
+                  lead={lead}
+                  first={!body && !i && first}
+                  text={q}
+                  onAnswer={
+                    live
+                      ? () => {
+                          setAnswering(q);
+                          input.current?.focus();
+                        }
+                      : undefined
+                  }
+                />
+              ),
+            })),
+          ];
         }
-      />
-    ),
-    [rows, renderItem, read, unread, again, empty, assistant, lead],
-  );
+      }
+    }
+  }, [items, sent, queued, failed, working, lead, agents, latest, agent, cards, toLead, mineColor, named]);
 
   const tint = tintOf(lead);
   const asking = !!ask;
   const placeholder =
     answering && openAsk ? `Your answer: ${answering}` : assistant ? "Text the assistant" : top ? "Ask about any project, or hand one some work" : `Ask ${lead.name}, or give it a task`;
   const role = assistant ? `Assistant${hostName ? ` · on ${hostName}` : ""}` : top ? "Top lead" : "Lead";
-  const label = assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`;
-  const headerTitle = () => <LeadTitle pet={lead.pet} name={assistant ? "Chat" : lead.name} role={`${role}${lead.model ? ` · ${lead.model}` : ""}`} label={label} color={mix(tint, C.text, 0.5)} status={status} working={working} />;
-  const headerRight = () => <LeadTools hostId={hostId} agentId={agent.id} title={lead.title} tools={tools} onMenu={() => setMenu(true)} />;
+  const headerTitle = () => (
+    <View
+      style={styles.title}
+      accessibilityRole="header"
+      accessibilityLabel={`${assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`}, ${statusWord(status)}`}
+    >
+      <Breathe on={working}>
+        <LeadFace pet={lead.pet} size={32} frame={frame} status={status} />
+      </Breathe>
+      <View style={{ flexShrink: 1 }}>
+        <Text style={[styles.name, { color: mix(tint, C.text, 0.5) }]} numberOfLines={1}>
+          {assistant ? "Chat" : lead.name}
+        </Text>
+        <Text style={styles.meta} numberOfLines={1}>
+          {role}
+          {lead.model ? ` · ${lead.model}` : ""}
+        </Text>
+      </View>
+    </View>
+  );
+  const headerRight = () => (
+    <View style={styles.right}>
+      {tools}
+      <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open its terminal, the raw session">
+        <Text style={styles.link}>Terminal</Text>
+      </Pressable>
+      <Pressable
+        hitSlop={10}
+        onPress={() => {
+          haptic.tap();
+          setMenu(true);
+        }}
+        accessibilityLabel={`${lead.title}: actions`}
+      >
+        <Text style={styles.more}>⋯</Text>
+      </Pressable>
+    </View>
+  );
   // On a tab, the tab bar holds the foot's safe area.
   const foot = bare === "tab" ? 0 : insets.bottom;
 
@@ -273,8 +347,21 @@ export function LeadChat({
       )}
       <OfflineBar />
       {above ? <View style={styles.above}>{above}</View> : null}
-      <ToTop list={rowsAt} />
-      {list}
+      <FlatList
+        inverted
+        data={[...rows].reverse()}
+        keyExtractor={(r) => r.key}
+        renderItem={({ item }) => <>{item.view()}</>}
+        contentContainerStyle={styles.list}
+        ItemSeparatorComponent={Gap}
+        // Any drag on the conversation puts the keyboard away.
+        keyboardDismissMode="on-drag"
+        ListEmptyComponent={
+          <Text style={styles.empty}>
+            {t === undefined ? `Reading ${assistant ? "the assistant's" : "the lead's"} thread…` : t === null ? "Its conversation shows here once it writes some." : "Nothing said yet."}
+          </Text>
+        }
+      />
       {ask ? (
         <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={fresh} bottom={foot} />
       ) : activity === "prompt" ? (
@@ -299,27 +386,35 @@ export function LeadChat({
         />
       ) : null}
       {!asking && !cards.card && (
-        <LeadBox
-          ref={input}
-          hostId={hostId}
-          agent={agent}
-          title={lead.title}
-          placeholder={placeholder}
-          border={mix(tint, C.panel, 0.35)}
-          foot={foot}
-          after={lastN}
-          sendWord={working || waiting ? "Queue" : "Send"}
-          deliver={toLead}
-          onSent={() => setAnswering(null)}
-        />
+        <View style={[styles.foot, { paddingBottom: (keyboard ? 0 : foot) + 8 }]}>
+        {agent.archived ? null : <Attached hostId={hostId} agentId={agent.id} draft={text} />}
+        <View style={styles.bar}>
+          {agent.archived ? null : <AttachButton hostId={hostId} agentId={agent.id} />}
+          <TextInput
+            ref={input}
+            value={text}
+            onChangeText={setText}
+            placeholder={placeholder}
+            placeholderTextColor={C.faint}
+            multiline
+            editable={!agent.archived}
+            style={[styles.input, { borderColor: mix(tint, C.panel, 0.35) }]}
+            accessibilityLabel={`Message ${lead.title}`}
+          />
+          {dictation && <Mic hostId={hostId} onText={(heard) => setText((s) => withHeard(s, heard))} />}
+          <Pressable onPress={submit} disabled={!canSend} style={[styles.send, !canSend && { opacity: 0.35 }]} accessibilityRole="button">
+            <Text style={styles.sendText}>{working || waiting ? "Queue" : "Send"}</Text>
+          </Pressable>
+        </View>
+        </View>
       )}
-      <Sheet open={menu} title={lead.title} groups={menu ? threadActions(hostId, agent, { here: "thread", machine: hostName }) : []} onClose={() => setMenu(false)} />
+      <Sheet open={menu} title={lead.title} groups={threadActions(hostId, agent, { here: "thread", machine: hostName })} onClose={() => setMenu(false)} />
     </KeyboardAvoidingView>
     </MediaHost.Provider>
   );
 }
 
-const rowKey = (r: Row) => r.key;
+const statusWord = (s: FaceStatus) => (s === "idle" ? "idle" : s === "working" ? "working" : "has something for you");
 
 function Gap() {
   return <View style={styles.gap} />;
@@ -327,6 +422,7 @@ function Gap() {
 
 const styles = StyleSheet.create({
   gap: { height: 12 },
+  title: { flexDirection: "row", alignItems: "center", gap: 9, maxWidth: 230, flexShrink: 1 },
   above: { paddingHorizontal: 12, paddingTop: 10 },
   bareHead: {
     flexDirection: "row",
@@ -338,12 +434,33 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: C.line,
   },
+  name: { fontSize: 16, fontWeight: "700" },
+  meta: { color: C.faint, fontSize: 12 },
+  right: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 4 },
+  link: { color: C.accent, fontSize: 16 },
+  more: { color: C.accent, fontSize: 24, lineHeight: 26 },
   list: { paddingHorizontal: 14, paddingVertical: 14 },
-  empty: { alignItems: "center", gap: 8, paddingTop: 48, paddingHorizontal: 32 },
-  emptyTitle: { color: C.text, fontSize: T.heading, lineHeight: LH.heading, fontWeight: "700", marginTop: 8, textAlign: "center" },
-  emptyText: { color: C.muted, fontSize: T.label, lineHeight: LH.label, textAlign: "center" },
+  empty: { color: C.faint, fontSize: 14, textAlign: "center", marginTop: 12, transform: [{ scaleY: -1 }] },
   prompt: { gap: 10, padding: 14, backgroundColor: C.panel, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  promptText: { color: C.waiting, fontSize: T.label },
-  promptBtn: { alignSelf: "flex-start", backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 16, minHeight: TAP, justifyContent: "center" },
-  promptBtnText: { color: C.accent, fontSize: T.label, fontWeight: "600" },
+  promptText: { color: C.waiting, fontSize: 15 },
+  promptBtn: { alignSelf: "flex-start", backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 16, paddingVertical: 9 },
+  promptBtnText: { color: C.accent, fontSize: 15, fontWeight: "600" },
+  foot: { backgroundColor: C.night, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  bar: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, paddingTop: 8 },
+  input: {
+    flex: 1,
+    color: C.text,
+    fontSize: 16,
+    lineHeight: 21,
+    backgroundColor: C.panel,
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingTop: 9,
+    paddingBottom: 9,
+    minHeight: 40,
+    maxHeight: 140,
+  },
+  send: { minHeight: TAP, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  sendText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
 });

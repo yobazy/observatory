@@ -2,15 +2,11 @@
 // big enough for a thumb in rounded groups, anything destructive in red at
 // the bottom, and Cancel. A tap above it or Cancel closes it. S82: the dim
 // fades while the sheet slides up and settles, and back down on closing
-// (interruptible: opened again mid-way, it turns round); under Reduce
-// Motion it fades in place. Its grabber drags it: let go far enough down, or flung, it
+// (interruptible: opened again mid-way, it turns round); at once under
+// Reduce Motion. Its grabber drags it: let go far enough down, or flung, it
 // goes on down from the finger's speed; else it springs back up.
-// Closed, it draws nothing: a list with five sheets pays for none of them
-// when something comes in. Closing, it keeps what it said (the caller may
-// have let go of what it was about). Taller than the screen, its rows
-// scroll and Cancel stays in reach.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Animated, Easing, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { FullWindowOverlay } from "react-native-screens";
 import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
 import { native, stillNow, useReduceMotion } from "@/lib/motion";
@@ -18,26 +14,27 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, LH, R, T, TAP } from "@/theme";
 import { haptic } from "@/lib/haptics";
 import { useKeyboardHeight } from "@/lib/keyboard";
-import { Glyph } from "@/components/icons";
 
 export interface SheetAction {
   label: string;
-  /** A word or two at the row's end: a count, where it opens. */
+  /** A word or two at the row's end: ✓, a count, where it opens. */
   detail?: string;
-  /** Opens more rows: a chevron at its end. */
-  more?: boolean;
-  /** The one picked: ticked. */
-  on?: boolean;
   /** What it does, in a few words, under the label. */
   note?: string;
   destructive?: boolean;
   onPress(): void;
 }
 
-/** Reduce Motion: a short fade where it would slide. */
-const FADE_MS = 150;
-
-interface SheetProps {
+export function Sheet({
+  open,
+  title,
+  groups,
+  onClose,
+  children,
+  lift = true,
+  above = false,
+  held = false,
+}: {
   open: boolean;
   title?: string;
   groups?: SheetAction[][];
@@ -51,31 +48,15 @@ interface SheetProps {
   above?: boolean;
   /** Can't be dragged away for now: it's busy. */
   held?: boolean;
-}
-
-export function Sheet(props: SheetProps) {
-  // Kept on screen while it slides away.
-  const [shown, setShown] = useState(props.open);
-  if (props.open && !shown) setShown(true);
-  const last = useRef(props);
-  if (props.open) last.current = props;
-  const gone = useCallback(() => setShown(false), []);
-  if (!props.open && !shown) return null;
-  const { title, groups, children } = last.current;
-  return <OpenSheet {...props} title={title} groups={groups} onGone={gone}>{children}</OpenSheet>;
-}
-
-function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true, above = false, held = false }: SheetProps & { onGone(): void }) {
+}) {
   const up = useKeyboardHeight();
   const keyboard = lift ? up : 0;
   const insets = useSafeAreaInsets();
   const still = useReduceMotion();
-  const { height: screen } = useWindowDimensions();
-  // 1 in place, 0 below the edge, where it starts.
-  const t = useRef(new Animated.Value(0)).current;
-  // Not known until it's laid out, and it waits below the edge till then.
-  const [height, setHeight] = useState(0);
-  const measured = height > 0;
+  // Kept on screen while it slides away; `t` is 1 in place, 0 below the edge.
+  const [shown, setShown] = useState(open);
+  const t = useRef(new Animated.Value(open ? 1 : 0)).current;
+  const [height, setHeight] = useState(480);
   // The finger's drag, on top of where the sheet is.
   const drag = useRef(new Animated.Value(0)).current;
   const close = useRef(onClose);
@@ -95,9 +76,8 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
           const away = !stays.current && (g.dy > tall.current * 0.3 || g.vy > 0.6);
           // Reduce Motion: no fling down or spring back; it closes, or is back, at once.
           if (stillNow()) {
-            // Closing, it fades from where the finger left it.
+            drag.setValue(0);
             if (away) close.current();
-            else drag.setValue(0);
             return;
           }
           Animated.spring(drag, {
@@ -117,16 +97,18 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
   );
   useEffect(() => {
     if (open) {
-      if (!measured) return;
       drag.setValue(0);
-      if (still) Animated.timing(t, { toValue: 1, duration: FADE_MS, useNativeDriver: native }).start();
+      setShown(true);
+      if (still) t.setValue(1);
       else Animated.spring(t, { toValue: 1, ...SPRING.sheet, useNativeDriver: native }).start();
+    } else if (still) {
+      t.setValue(0);
+      setShown(false);
     } else {
-      Animated.timing(t, { toValue: 0, duration: still ? FADE_MS : DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && onGone());
+      Animated.timing(t, { toValue: 0, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && setShown(false));
     }
-  }, [open, measured, still, t, drag, onGone]);
-  const bottom = keyboard ? keyboard + 12 : Math.max(insets.bottom, 12);
-  const y = t.interpolate({ inputRange: [0, 1], outputRange: [(height || screen) + 40, 0] });
+  }, [open, still, t]);
+  const y = t.interpolate({ inputRange: [0, 1], outputRange: [height + 40, 0] });
   const body = (
     <>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: t }]}>
@@ -135,7 +117,7 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
       <View style={{ flex: 1 }} pointerEvents="box-none" />
       <Animated.View
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-        style={[styles.sheet, { maxHeight: screen - insets.top - 12, paddingBottom: bottom, ...(still ? { opacity: t } : null), transform: [{ translateY: still ? drag : Animated.add(y, drag) }] }]}
+        style={[styles.sheet, { paddingBottom: keyboard ? keyboard + 12 : Math.max(insets.bottom, 12), transform: [{ translateY: Animated.add(y, drag) }] }]}
         accessibilityViewIsModal
       >
         <View style={styles.handle} {...grab.panHandlers}>
@@ -147,53 +129,45 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
           ) : null}
         </View>
         {children}
-        {groups?.some((g) => g.length) ? (
-          // Its rows at their own height, until there's no room for them all.
-          <ScrollView style={styles.rows} contentContainerStyle={styles.rowsIn} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled">
-            {groups
-              .filter((g) => g.length)
-              .map((g, i) => (
-                <View key={i} style={styles.group}>
-                  {g.map((a, j) => (
-                    <Pressable
-                      key={a.label}
-                      accessibilityRole="button"
-                      accessibilityState={a.on === undefined ? undefined : { selected: a.on }}
-                      onPress={() => {
-                        haptic.tap();
-                        onClose();
-                        a.onPress();
-                      }}
-                      style={({ pressed }) => [styles.row, j > 0 && styles.rowLine, pressed && { backgroundColor: C.press }]}
-                    >
-                      <View style={styles.words}>
-                        <Text style={[styles.label, a.destructive && { color: C.error }]}>{a.label}</Text>
-                        {a.note ? <Text style={styles.note}>{a.note}</Text> : null}
-                      </View>
-                      {a.detail ? (
-                        <Text style={styles.detail} numberOfLines={1}>
-                          {a.detail}
-                        </Text>
-                      ) : null}
-                      {a.more ? <Glyph id="right" color={C.faint} size={13} /> : null}
-                      {a.on ? <Glyph id="check" color={C.accent} size={15} /> : null}
-                    </Pressable>
-                  ))}
-                </View>
+        {groups
+          ?.filter((g) => g.length)
+          .map((g, i) => (
+            <View key={i} style={styles.group}>
+              {g.map((a, j) => (
+                <Pressable
+                  key={a.label}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    haptic.tap();
+                    onClose();
+                    a.onPress();
+                  }}
+                  style={({ pressed }) => [styles.row, j > 0 && styles.rowLine, pressed && { backgroundColor: C.press }]}
+                >
+                  <View style={styles.words}>
+                    <Text style={[styles.label, a.destructive && { color: C.error }]}>{a.label}</Text>
+                    {a.note ? <Text style={styles.note}>{a.note}</Text> : null}
+                  </View>
+                  {a.detail ? (
+                    <Text style={styles.detail} numberOfLines={1}>
+                      {a.detail}
+                    </Text>
+                  ) : null}
+                </Pressable>
               ))}
-          </ScrollView>
-        ) : null}
+            </View>
+          ))}
         {groups && (
-          <Pressable onPress={onClose} accessibilityRole="button" style={({ pressed }) => [styles.group, styles.row, styles.cancel, pressed && { backgroundColor: C.press }]}>
+          <Pressable onPress={onClose} style={({ pressed }) => [styles.group, styles.row, styles.cancel, pressed && { backgroundColor: C.press }]}>
             <Text style={[styles.label, { fontWeight: "600" }]}>Cancel</Text>
           </Pressable>
         )}
       </Animated.View>
     </>
   );
-  if (above && Platform.OS === "ios") return <FullWindowOverlay>{body}</FullWindowOverlay>;
+  if (above && Platform.OS === "ios") return shown ? <FullWindowOverlay>{body}</FullWindowOverlay> : null;
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={shown} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       {body}
     </Modal>
   );
@@ -213,14 +187,11 @@ const styles = StyleSheet.create({
   grabber: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, backgroundColor: C.faint },
   title: { color: C.muted, fontSize: T.note, textAlign: "center", fontWeight: "600" },
   group: { backgroundColor: C.raised, borderRadius: R.card, overflow: "hidden", marginBottom: 10 },
-  // Room is taken from the rows, never from Cancel.
-  rows: { flexGrow: 0, flexShrink: 1 },
-  rowsIn: { flexGrow: 0 },
   row: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 8, gap: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  words: { flex: 1 },
+  words: { flexShrink: 1 },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  label: { color: C.text, fontSize: T.title },
+  label: { color: C.text, fontSize: 17 },
   note: { color: C.faint, fontSize: T.note, lineHeight: LH.note, marginTop: 1 },
-  detail: { color: C.faint, fontSize: T.label, flexShrink: 1, fontVariant: ["tabular-nums"] },
+  detail: { color: C.faint, fontSize: 15, flexShrink: 1 },
   cancel: { justifyContent: "center" },
 });

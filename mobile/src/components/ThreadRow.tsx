@@ -1,4 +1,4 @@
-// A thread in a list: its mark, its name, where it runs (and on which
+// A thread in a list: its dot, its name, where it runs (and on which
 // machine, when that needs saying) and what it was last asked, how long it's
 // been as it is, and why it needs you when it does. S84: a small mark while
 // a message you sent it is on its way, or didn't go. S85: a short bar once
@@ -11,10 +11,10 @@ import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { relativeTime } from "@shared/nebula/age";
 import type { ThreadRow as Row } from "@/nebula/home";
 import { statusWord } from "@/nebula/home";
-import { ThreadMark } from "./ThreadMark";
+import { StatusDot } from "./StatusDot";
 import { useSendMark } from "@/nebula/outbox";
 import { RowMeter } from "./Health";
-import { C, LH, T } from "@/theme";
+import { C, T } from "@/theme";
 
 export const ThreadRow = memo(function ThreadRow({
   row,
@@ -24,7 +24,6 @@ export const ThreadRow = memo(function ThreadRow({
   machine,
   mark,
   hostId,
-  now,
   onPress,
   onLongPress,
 }: {
@@ -33,8 +32,6 @@ export const ThreadRow = memo(function ThreadRow({
   /** The project's icon, before where it is. */
   mark?: ReactNode;
   row: Row;
-  /** For how long it's been as it is. */
-  now: number;
   why?: string;
   /** The piece of work it's of (S161): where that stands is its second line. */
   of?: OfItem;
@@ -60,7 +57,7 @@ export const ThreadRow = memo(function ThreadRow({
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
       <View style={styles.dot}>
-        <ThreadMark hostId={hostId} agent={agent} />
+        <StatusDot status={agent.status} />
       </View>
       <View style={styles.body}>
         <View style={styles.top}>
@@ -68,19 +65,21 @@ export const ThreadRow = memo(function ThreadRow({
             {agent.name}
           </Text>
           <RowMeter hostId={hostId} agentId={agent.id} />
-          {machine ? (
-            <Text style={styles.machine} numberOfLines={1}>
-              {machine}
-            </Text>
-          ) : null}
-          {!sending && <Text style={styles.age}>{relativeTime(agent.status_changed_at, now)}</Text>}
+          {!machine && !sending && <Text style={styles.age}>{relativeTime(agent.status_changed_at)}</Text>}
         </View>
-        {sending ? (
+        {machine || sending ? (
           <View style={styles.details}>
-            <Text style={[styles.sending, sending === "failed" && { color: C.error }]} accessibilityLabel={sending === "failed" ? "A message not sent" : "A message on its way"}>
-              {delivery}
-            </Text>
-            <Text style={styles.age}>{relativeTime(agent.status_changed_at, now)}</Text>
+            {machine ? (
+              <Text style={styles.machine} numberOfLines={1}>
+                {machine}
+              </Text>
+            ) : null}
+            {sending ? (
+              <Text style={[styles.sending, sending === "failed" && { color: C.error }]} accessibilityLabel={sending === "failed" ? "A message not sent" : "A message on its way"}>
+                {delivery}
+              </Text>
+            ) : null}
+            <Text style={styles.age}>{relativeTime(agent.status_changed_at)}</Text>
           </View>
         ) : null}
         {why ? (
@@ -113,7 +112,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, gap: 3 },
   details: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
   top: { flexDirection: "row", alignItems: "center", gap: 8 },
-  name: { color: C.text, fontSize: T.body, fontWeight: "500", flexShrink: 1, marginRight: "auto" },
+  name: { color: C.text, fontSize: 16, fontWeight: "500", flexShrink: 1, marginRight: "auto" },
   machine: {
     color: C.muted,
     fontSize: T.tiny,
@@ -127,10 +126,10 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   unseen: { fontWeight: "700" },
-  sending: { color: C.accent, fontSize: T.caption, fontWeight: "600" },
-  age: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
-  why: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
+  sending: { color: C.accent, fontSize: 12, fontWeight: "600" },
+  age: { color: C.faint, fontSize: 13, fontVariant: ["tabular-nums"] },
+  why: { color: C.muted, fontSize: T.small, lineHeight: 19 },
   subRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  sub: { color: C.muted, fontSize: T.small, flexShrink: 1 },
+  sub: { color: C.muted, fontSize: 14, flexShrink: 1 },
   where: { color: C.faint },
 });

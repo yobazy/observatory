@@ -6,8 +6,7 @@ import { useUpdates } from "expo-updates";
 import { readyCard } from "@/lib/appUpdate";
 import { dismissUpdate, restartIntoUpdate, updatesOn, useDismissedUpdate } from "@/lib/updater";
 import { haptic } from "@/lib/haptics";
-import { C, R, T } from "@/theme";
-import { Glyph } from "@/components/icons";
+import { C, R } from "@/theme";
 
 export function UpdateCard() {
   return updatesOn ? <Card /> : null;
@@ -32,7 +31,7 @@ function Card() {
         <Text style={styles.go}>Restart</Text>
       </Pressable>
       <Pressable onPress={() => dismissUpdate(id)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Not now" style={styles.x}>
-        <Glyph id="close" color={C.muted} size={13} />
+        <Text style={styles.xText}>✕</Text>
       </Pressable>
     </View>
   );
@@ -41,7 +40,8 @@ function Card() {
 const styles = StyleSheet.create({
   card: { flexDirection: "row", alignItems: "center", backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: C.accent },
   main: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 11 },
-  title: { color: C.text, fontSize: T.label, fontWeight: "600" },
-  go: { color: C.accent, fontSize: T.label, fontWeight: "700" },
+  title: { color: C.text, fontSize: 15, fontWeight: "600" },
+  go: { color: C.accent, fontSize: 15, fontWeight: "700" },
   x: { paddingHorizontal: 14, paddingVertical: 11 },
+  xText: { color: C.faint, fontSize: 14 },
 });

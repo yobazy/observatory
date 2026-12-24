@@ -10,7 +10,6 @@ import { getApp, liveOf, online, setApp, useApp, type AppState } from "./store";
 import { githubSlug, groupProjects, hostOfKey, originKey, type Machine, type Origin, type ProjectGroup } from "./projectGroups";
 import type { World } from "./reducer";
 import type { Prefs } from "./home";
-import { keepEach } from "@/lib/same";
 
 const ORIGINS = "observatory.origins";
 
@@ -47,32 +46,17 @@ export interface HostMachine extends Machine {
 export function machinesOf(s: Pick<AppState, "hosts" | "live">): HostMachine[] {
   return s.hosts.map((h: Host) => {
     const l = liveOf(s, h.id);
-    const had = made.get(h.id);
-    const up = online(s, h.id);
-    if (had && had.name === h.name && had.world === l.world && had.online === up && had.prefs === l.prefs) return had;
-    const m: HostMachine = {
+    return {
       hostId: h.id,
       name: h.name,
       world: l.world,
-      online: up,
+      online: online(s, h.id),
       prefs: l.prefs,
       projectPriorities: l.prefs.projectPriorities,
       taskPriorities: l.prefs.taskPriorities,
     };
-    made.set(h.id, m);
-    return m;
   });
 }
-
-/** Each machine as last made: the same object until something on it changes. */
-const made = new Map<string, HostMachine>();
-let across: HostMachine[] = [];
-/** machinesOf, the same list until one of them changes. */
-const machinesAcross = (s: AppState) => {
-  const now = machinesOf(s);
-  if (now.length !== across.length || now.some((m, i) => m !== across[i])) across = now;
-  return across;
-};
 
 /** Kept across launches, only for the machines still paired. */
 function save(origins: Record<string, Origin>) {
@@ -133,16 +117,9 @@ export function forgetOrigins() {
 
 /** The paired machines and what each has, kept up to date. */
 export function useMachines(): HostMachine[] {
-  return useApp(machinesAcross);
-}
-
-let grouped: { machines: HostMachine[]; origins: AppState["origins"]; groups: ProjectGroup[] } | null = null;
-/** groupProjects, worked out once for everything that shows projects, each
- *  group the same object while it says the same (a thread moving changes none). */
-function groupsOf(machines: HostMachine[], origins: AppState["origins"]): ProjectGroup[] {
-  if (grouped?.machines !== machines || grouped.origins !== origins)
-    grouped = { machines, origins, groups: keepEach(grouped?.groups ?? [], groupProjects(machines, origins), (g) => g.key) as ProjectGroup[] };
-  return grouped.groups;
+  const hosts = useApp((s) => s.hosts);
+  const live = useApp((s) => s.live);
+  return useMemo(() => machinesOf({ hosts, live }), [hosts, live]);
 }
 
 /** Every project across the paired machines, one entry however many
@@ -152,7 +129,7 @@ export function useProjectGroups(): ProjectGroup[] {
   const machines = useMachines();
   const origins = useApp((s) => s.origins);
   useEffect(() => askOrigins(machines), [machines]);
-  return useMemo(() => groupsOf(machines, origins), [machines, origins]);
+  return useMemo(() => groupProjects(machines, origins), [machines, origins]);
 }
 
 /** Where something runs unless you pick (New task, Add project): `prefer`

@@ -30,7 +30,6 @@ import { IconLine, IconRow } from "./SettingRows";
 import { TINT } from "./icons";
 import { C, R, T } from "@/theme";
 import { alpha } from "@/lib/colors";
-import { Toggle } from "./Toggle";
 
 const COLOR: Record<ContextLevel, string> = { ok: C.muted, warn: C.amber, high: C.error };
 
@@ -104,15 +103,32 @@ export function AutoContinueCard({ hostId, agentId, said }: { hostId: string; ag
         <Text style={[styles.cardLine, skipped && styles.cardLineOff]}>{line}</Text>
       </View>
       {canStop(c) ? (
-        <Pressable onPress={() => turn(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Don't auto-continue this thread" style={({ pressed }) => [styles.cardBtn, pressed && { opacity: 0.6 }]}>
+        <Pressable onPress={() => turn(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Don't auto-continue this thread" style={styles.cardBtn}>
           <Text style={styles.cardBtnText}>Don't</Text>
         </Pressable>
       ) : canResume(c) ? (
-        <Pressable onPress={() => turn(false)} hitSlop={8} accessibilityRole="button" style={({ pressed }) => [styles.cardBtn, pressed && { opacity: 0.6 }]}>
+        <Pressable onPress={() => turn(false)} hitSlop={8} accessibilityRole="button" style={styles.cardBtn}>
           <Text style={styles.cardBtnText}>Auto-continue</Text>
         </Pressable>
       ) : null}
     </View>
+  );
+}
+
+function Toggle({ on, label, onChange }: { on: boolean; label: string; onChange(v: boolean): void }) {
+  return (
+    <Pressable
+      onPress={() => {
+        haptic.tap();
+        onChange(!on);
+      }}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={label}
+      style={[styles.switch, on && styles.switchOn]}
+    >
+      <View style={[styles.knob, on && styles.knobOn]} />
+    </Pressable>
   );
 }
 
@@ -158,13 +174,13 @@ export function SessionsSetting() {
 const styles = StyleSheet.create({
   track: { height: 4, borderRadius: 2, backgroundColor: C.raised, overflow: "hidden" },
   fill: { height: 4, borderRadius: 2 },
-  meter: { flexDirection: "row", alignItems: "center", gap: 5 },
-  meterText: { fontSize: T.tiny, fontVariant: ["tabular-nums"] },
+  meter: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
+  meterText: { fontSize: 11, fontVariant: ["tabular-nums"] },
   strong: { fontWeight: "700" },
   rowMark: { justifyContent: "center", height: 16 },
   divider: { flexDirection: "row", alignItems: "center", gap: 8, marginVertical: 4 },
   rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: C.faint, opacity: 0.6 },
-  dividerText: { color: C.faint, fontSize: T.caption },
+  dividerText: { color: C.faint, fontSize: 12 },
   card: {
     flexDirection: "row",
     alignItems: "center",
@@ -177,12 +193,20 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   cardOff: { borderColor: C.line, backgroundColor: C.raised },
-  cardWhy: { color: C.muted, fontSize: T.note },
-  cardLine: { color: C.text, fontSize: T.body, fontWeight: "600", marginTop: 2 },
+  cardWhy: { color: C.muted, fontSize: 13 },
+  cardLine: { color: C.text, fontSize: 16, fontWeight: "600", marginTop: 2 },
   cardLineOff: { fontWeight: "400", color: C.muted },
   cardBtn: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: C.panel, justifyContent: "center" },
-  cardBtnText: { color: C.accent, fontSize: T.label, fontWeight: "600" },
+  cardBtnText: { color: C.accent, fontSize: 15, fontWeight: "600" },
+  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
-  machine: { color: C.faint, fontSize: T.tiny, fontWeight: "600", paddingHorizontal: 16, paddingTop: 10 },
+  machine: { color: C.faint, fontSize: T.tiny, fontWeight: "600", paddingHorizontal: 16, paddingTop: 10, textTransform: "uppercase" },
+  row: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  plain: { color: C.text, fontSize: 17 },
+  sub: { color: C.faint, fontSize: 13, marginTop: 2 },
   empty: { color: C.faint, fontSize: T.small, padding: 16 },
+  switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: C.raised, padding: 3, justifyContent: "center" },
+  switchOn: { backgroundColor: C.done },
+  knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.text },
+  knobOn: { alignSelf: "flex-end" },
 });

@@ -43,7 +43,7 @@ export function MetricsSetting() {
         groups={[
           hosts.map((h) => ({
             label: h.name,
-            on: h.id === to?.id,
+            detail: h.id === to?.id ? "✓" : undefined,
             onPress: () => setMetricsPrefs({ to: h.id }),
           })),
         ]}

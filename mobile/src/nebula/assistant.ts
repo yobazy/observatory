@@ -15,10 +15,9 @@ import { moveAssistant, type Home } from "@shared/nebula/assistantMove";
 import { keepTelling, lostTouch, nothingTold } from "@shared/nebula/tellAssistant";
 import type { Decision } from "@shared/nebula/waiting";
 import { ideaMachinesOf } from "./taskView";
-import { machinesOf, useMachines } from "./fleet";
+import { useMachines } from "./fleet";
 import { conn, ready } from "./conns";
 import { getApp, setLive, useApp } from "./store";
-import { isOnline } from "@shared/hub/fleet";
 import { homeOf, saysOn } from "./assistantHome";
 import { homeWrite, readAssistantStatus, type AssistantStatus } from "./assistantStatus";
 
@@ -54,7 +53,7 @@ export function assistantLead(agent: Agent): LeadEntry {
 
 export interface AssistantView {
   /** Its thread, on its machine, once there is one. */
-  at: Omit<AssistantAt, "project"> | null;
+  at: AssistantAt | null;
   /** The machine set as its home: the one whose serve has it on. */
   home: { hostId: string; name: string; status: AssistantStatus } | null;
   /** What each machine's serve says; null from an older one, undefined before it answers. */
@@ -62,28 +61,18 @@ export interface AssistantView {
 }
 
 export function useAssistant(): AssistantView {
+  const machines = useMachines();
   const hosts = useApp((s) => s.hosts);
-  // As strings, so the store hands back the same value until one changes:
-  // this is read by the screen the whole chat is on.
+  // As a string, so the store hands back the same value until one changes.
   const key = useApp((s) => JSON.stringify(Object.fromEntries(hosts.map((h) => [h.id, s.live[h.id]?.prefs.assistant]))));
   const stable = useMemo(() => JSON.parse(key) as Record<string, AssistantStatus | null | undefined>, [key]);
-  const online = useApp((s) => hosts.filter((h) => isOnline(s.live[h.id])).map((h) => h.id).join("\n"));
-  const h = useMemo(() => {
-    const up = online.split("\n");
-    return saysOn(hosts, stable, (id) => up.includes(id));
-  }, [hosts, stable, online]);
-  // Turned off everywhere that knows of it: no chat, whatever thread is left.
-  const off = !h && hosts.some((x) => stable[x.id]);
-  const where = useApp((s) => {
-    const found = off ? null : findAssistant(machinesOf(s).filter((m) => !h || m.hostId === h.id).map((m) => ({ hostId: m.hostId, world: m.world, on: !!stable[m.hostId]?.on })));
-    return found ? `${found.hostId}\n${found.agent.id}` : null;
-  });
-  const [hostId, id] = where?.split("\n") ?? [];
-  const agent = useApp((s) => (hostId ? s.live[hostId]?.world.agents[id] : undefined));
-  return useMemo(
-    () => ({ at: agent ? { hostId, agent } : null, home: h ? { hostId: h.id, name: h.name, status: stable[h.id]! } : null, statuses: stable }),
-    [hostId, agent, h, stable],
-  );
+  return useMemo(() => {
+    const h = saysOn(hosts, stable, (id) => !!machines.find((m) => m.hostId === id)?.online);
+    // Turned off everywhere that knows of it: no chat, whatever thread is left.
+    const off = !h && hosts.some((x) => stable[x.id]);
+    const at = off ? null : findAssistant(machines.filter((m) => !h || m.hostId === h.id).map((m) => ({ hostId: m.hostId, world: m.world, on: !!stable[m.hostId]?.on })));
+    return { at, home: h ? { hostId: h.id, name: h.name, status: stable[h.id]! } : null, statuses: stable };
+  }, [machines, hosts, stable]);
 }
 
 /** Move it to `hostId` (null: off everywhere) as the Mac does: the old home

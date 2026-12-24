@@ -7,10 +7,9 @@
 // Free of React Native, so its tests run under Node.
 import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { stageLine, type OfItem } from "@shared/nebula/hostItems";
-import { byState, firstLine, type ByState, type IdeaMachine, type NextIdea, type Task, type Why } from "@shared/nebula/taskStates";
+import { firstLine, type IdeaMachine, type NextIdea, type Task, type Why } from "@shared/nebula/taskStates";
 import { continueLine, type AutoContinue } from "@shared/nebula/sessionHealth";
 import type { Waiting } from "@shared/nebula/waiting";
-import { keepEach } from "@/lib/same";
 import type { World } from "./reducer";
 import type { Prefs } from "./home";
 import type { LiveLine } from "./liveLine";
@@ -108,21 +107,4 @@ function ownLine(t: Task, p: LineParts): string {
   // A failure leads its line, so a quiet row still says it.
   if (t.why === "cut off") return line ? `Lost connection · ${line}` : FALLBACK[t.why];
   return line ?? FALLBACK[t.why];
-}
-
-export interface TaskLists {
-  all: Task[];
-  by: ByState;
-}
-export const NO_TASKS: TaskLists = { all: [], by: byState([]) };
-
-/** The tasks as they stand, each that says what it said being the one it
- *  was, in `all` and in its state's list alike: a row is left alone by its
- *  task being the same one, and Home tells its two lists apart by it. */
-export function settleTasks(was: TaskLists, tasks: readonly Task[]): TaskLists {
-  const all = keepEach(was.all, tasks, (t) => t.key) as Task[];
-  if (all === was.all) return was;
-  const by = byState(all);
-  for (const k of Object.keys(by) as (keyof ByState)[]) by[k] = keepEach(was.by[k], by[k], (t) => t.key) as Task[];
-  return { all, by };
 }

@@ -23,7 +23,7 @@
 // (killed from the app switcher, the app never gets there); back, each
 // machine's held answers wait for it, then count down only if their card
 // is still listed, else go back on their card as Not sent.
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { AppState as RNAppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { decisionsAcross, putAwayKeys, toRead, type Decision, type Waiting } from "@shared/nebula/waiting";
@@ -42,7 +42,6 @@ import { BACK_MS, dropLater, heldWords, keeps, laterOf, markUnsent, onHeld, paus
 import { announce, screenReaderOn } from "./toast";
 import { nextStay, triage } from "./decisionView";
 import { answering, setTaps, tapsOf } from "./cardPicks";
-import { useGated } from "./asleep";
 
 export type { Decision } from "@shared/nebula/waiting";
 
@@ -100,7 +99,8 @@ function publish(ready: boolean) {
 const reads = new ThreadReads((hostId, agent, from, win) => conn(hostId).readTranscript(agent, from, win));
 
 /** S96: Tasks' rows say each finished thread's last reply from what's read
- *  here, rather than reading it again; told as reads land. */
+ *  here, rather than reading it again; this ticks as reads land. */
+let readTick = 0;
 const readSubs = new Set<() => void>();
 
 /** A thread's last reply as last read here (by threadKey), or null. */
@@ -113,12 +113,13 @@ export function lastReplyOf(key: string): string | null {
 /** Whether Decisions lists a thread now (by threadKey): it asks you something. */
 export const waitsOnYou = (key: string): boolean => snap.list.some((d) => d.key === key);
 
-/** The same for a row to show, drawn again only when that thread's changes:
- *  coming to a tab reads a dozen threads, one after another. */
-export function useLastReply(key: string): string | null {
-  return useGated(onRead, () => lastReplyOf(key));
+export function useReadTick(): number {
+  return useSyncExternalStore(
+    (f) => (readSubs.add(f), () => void readSubs.delete(f)),
+    () => readTick,
+    () => readTick,
+  );
 }
-const onRead = (f: () => void) => (readSubs.add(f), () => void readSubs.delete(f));
 
 /** The tab is on screen. Off it, only a thread whose status moved is read
  *  (for the badge and Home's count), one at a time. */
@@ -151,6 +152,7 @@ function readMachine(hostId: string, rows: HostThread[]): Promise<boolean> {
       found.set(r.key, { at: r.agent.status_changed_at, status: r.agent.status, got });
       reread.delete(r.key);
       keepSoon();
+      readTick++;
       readSubs.forEach((f) => f());
     }
     publish(firstDone);
@@ -383,10 +385,13 @@ export function recut(at = Date.now()) {
   cutSubs.forEach((f) => f());
 }
 
-const onCut = (f: () => void) => (cutSubs.add(f), () => void cutSubs.delete(f));
 /** The cut the tab, its badge and Home share. */
 export function useCut(): { cut: number; stay: ReadonlySet<string> } {
-  return useGated(onCut, () => cutSnap);
+  return useSyncExternalStore(
+    (f) => (cutSubs.add(f), () => void cutSubs.delete(f)),
+    () => cutSnap,
+    () => cutSnap,
+  );
 }
 
 let started = false;
@@ -431,16 +436,7 @@ function listen(l: () => void) {
 
 /** Every open decision across the machines, as the tab shows it. */
 export function useDecisions(): Decisions {
-  return useGated(listen, () => snap);
-}
-
-/** What the thread by `key` asks you, where the list has it. */
-export function useAsks(key: string): "prompt" | "card" | null {
-  const pick = () => {
-    const d = snap.list.find((x) => x.key === key);
-    return d ? (d.w.prompt ? "prompt" : "card") : null;
-  };
-  return useGated(listen, pick);
+  return useSyncExternalStore(listen, () => snap, () => snap);
 }
 
 /** Waiting now, outside a component, for the app's icon (push/icon.ts); null

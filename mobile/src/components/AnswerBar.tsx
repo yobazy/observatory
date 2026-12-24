@@ -7,24 +7,23 @@
 // goes is taken at the tap and shows in the thread at once. Decisions round
 // 2: the card's "Send ★ its picks" held with Undo gives way to this bar's
 // Send (sent now, not again) and to ✕ (not sent).
-import { ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { typedAnswers, type Card } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
 import { draftKey, draftOf, useDraft } from "@/nebula/drafts";
 import { clearTaps, sendPicks, setTaps, tapsOf, useTaps } from "@/nebula/cardPicks";
 import { carrying, sendFromBox, type Deliver } from "@/nebula/outbox";
 import { unsentOf, useAttachments } from "@/nebula/attachments";
-import { Attached } from "./Attach";
+import { AttachButton, Attached } from "./Attach";
 import { picksLine, type Skip } from "@/nebula/replyCards";
 import { dropLater, undoLater } from "@/nebula/laterSend";
 import { sent } from "@/nebula/toast";
 import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
-import { ReplyField, RoundButton } from "./ReplyField";
-import { Glyph } from "./icons";
+import { Mic, useDictation } from "./Mic";
 import { Press } from "./Motion";
 import { useKeyboardUp } from "@/lib/keyboard";
-import { C, R, T, TAP } from "@/theme";
+import { C, R, TAP } from "@/theme";
 
 export function AnswerBar({
   hostId,
@@ -56,6 +55,7 @@ export function AnswerBar({
   const taps = useTaps(key);
   const picks = taps?.n === at.n ? taps.picks : {};
   const line = picksLine(picks);
+  const dictation = useDictation(hostId) && !agent.archived;
   // Photos and videos go with the answer, or are one.
   useAttachments();
   const canSend = !agent.archived && (!!line || !!note.trim() || unsentOf(key).length > 0);
@@ -113,7 +113,7 @@ export function AnswerBar({
               accessibilityRole="button"
               accessibilityLabel="Clear the picks"
             >
-              <Glyph id="close" color={C.muted} size={15} />
+              <Text style={styles.clearText}>✕</Text>
             </Pressable>
             <Press
               onPress={send}
@@ -127,18 +127,25 @@ export function AnswerBar({
           </View>
         </>
       ) : null}
-      <ReplyField
-        hostId={hostId}
-        agentId={agent.id}
-        off={agent.archived}
-        text={note}
-        setText={setNote}
-        placeholder={line ? "Add a note (optional)" : (placeholder ?? "Reply, or tap the options above…")}
-        label={line ? `A note with ${line}` : `Reply to ${agent.name}`}
-        onHeard={heard}
-      >
-        {line ? null : <RoundButton onPress={send} disabled={!canSend} label={sendWord} />}
-      </ReplyField>
+      <View style={styles.row}>
+        {agent.archived ? null : <AttachButton hostId={hostId} agentId={agent.id} />}
+        <TextInput
+          value={note}
+          onChangeText={setNote}
+          placeholder={line ? "Add a note (optional)" : (placeholder ?? "Reply, or tap the options above…")}
+          placeholderTextColor={C.faint}
+          multiline
+          editable={!agent.archived}
+          style={styles.input}
+          accessibilityLabel={line ? `A note with ${line}` : `Reply to ${agent.name}`}
+        />
+        {dictation && <Mic hostId={hostId} onText={heard} />}
+        {!line && (
+          <Press onPress={send} disabled={!canSend} hitSlop={4} scaleTo={0.9} style={[styles.btn, !canSend && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel={sendWord}>
+            <Text style={styles.arrow}>↑</Text>
+          </Press>
+        )}
+      </View>
     </View>
   );
 }
@@ -146,8 +153,27 @@ export function AnswerBar({
 const styles = StyleSheet.create({
   bar: { gap: 8, paddingHorizontal: 12, paddingTop: 8, backgroundColor: C.night, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   sendRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  clear: { width: TAP, height: TAP, alignItems: "center", justifyContent: "center", borderRadius: R.pill, backgroundColor: C.raised },
+  clear: { width: 40, height: TAP, alignItems: "center", justifyContent: "center", borderRadius: R.pill, backgroundColor: C.raised },
+  clearText: { color: C.muted, fontSize: 16, fontWeight: "700" },
   big: { flex: 1, minHeight: TAP, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
-  bigText: { color: C.accentInk, fontSize: T.body, fontWeight: "800" },
-  summary: { color: C.text, fontWeight: "600", fontSize: T.label },
+  bigText: { color: C.accentInk, fontSize: 16, fontWeight: "800" },
+  summary: { color: C.text, fontWeight: "600", fontSize: 15 },
+  row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  input: {
+    flex: 1,
+    color: C.text,
+    fontSize: 16,
+    lineHeight: 21,
+    backgroundColor: C.panel,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: C.line,
+    paddingHorizontal: 14,
+    paddingTop: 9,
+    paddingBottom: 9,
+    minHeight: 40,
+    maxHeight: 140,
+  },
+  btn: { width: 40, height: 40, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  arrow: { color: C.accentInk, fontSize: 21, fontWeight: "800", marginTop: -2 },
 });

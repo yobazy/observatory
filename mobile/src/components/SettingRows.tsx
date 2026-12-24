@@ -10,14 +10,28 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Choice } from "@shared/nebula/settingsPages";
 import { Sheet } from "./Sheet";
-import { Glyph, IconTile, type GlyphId } from "./icons";
+import { IconTile, type GlyphId } from "./icons";
 import { haptic } from "@/lib/haptics";
-import { C, LH, R, SECTION, T, TAP } from "@/theme";
-import { Button } from "./Button";
-import { Toggle } from "./Toggle";
-import { EDGE } from "@/lib/edge";
+import { C, LH, R, T, TAP } from "@/theme";
 
-export { Toggle };
+export function Toggle({ on, label, onChange, disabled }: { on: boolean; label: string; onChange(v: boolean): void; disabled?: boolean }) {
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={() => {
+        haptic.tap();
+        onChange(!on);
+      }}
+      hitSlop={7}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on, disabled }}
+      accessibilityLabel={label}
+      style={[styles.switch, on && styles.switchOn, disabled && styles.off]}
+    >
+      <View style={[styles.knob, on && styles.knobOn]} />
+    </Pressable>
+  );
+}
 
 /** A group of rows on a card, with its heading; its note behind an (i) by
  *  the heading. */
@@ -69,7 +83,7 @@ export function PageNote({ title, text }: { title: string; text: string }) {
         haptic.tap();
         setOpen((o) => !o);
       }}
-      style={({ pressed }) => [styles.pageNote, pressed && { opacity: 0.6 }]}
+      style={styles.pageNote}
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       accessibilityLabel={open ? text : `${title}. Show more`}
@@ -140,7 +154,9 @@ export function IconRow({
       {info ? <InfoButton on={about} label={label} onPress={() => setAbout((a) => !a)} /> : null}
       {right ??
         (onPress ? (
-          <Glyph id="right" color={C.faint} size={13} />
+          <Text style={styles.chevron} accessibilityElementsHidden importantForAccessibility="no">
+            ›
+          </Text>
         ) : null)}
     </>
   );
@@ -231,7 +247,9 @@ export function OpenRow({ label, value, info, note, disabled, onPress }: Base & 
         </View>
         {side ? <Text style={styles.side}>{value}</Text> : null}
         {about.button}
-        <Glyph id="right" color={C.faint} size={13} />
+        <Text style={styles.chevron} accessibilityElementsHidden importantForAccessibility="no">
+          ›
+        </Text>
       </Pressable>
       {about.note}
     </View>
@@ -289,7 +307,7 @@ export function ChoiceSheet({
   children?: ReactNode;
 }) {
   return (
-    <Sheet open={open} title={title} onClose={onClose} groups={[choices.map((c) => ({ label: c.label, on: c.id === current, onPress: () => c.id !== current && onPick(c.id) }))]}>
+    <Sheet open={open} title={title} onClose={onClose} groups={[choices.map((c) => ({ label: c.label, detail: c.id === current ? "✓" : undefined, onPress: () => c.id !== current && onPick(c.id) }))]}>
       {children}
     </Sheet>
   );
@@ -340,19 +358,21 @@ export function TextSheet({
         />
       </View>
       {hint ? <Text style={styles.note}>{hint}</Text> : null}
-      <View style={styles.acts}>
-        <Button kind="plain" label="Cancel" onPress={onClose} style={{ flex: 1 }} />
-        <Button
-          label="Save"
-          disabled={!changed}
-          onPress={() => {
-            haptic.ok();
-            onSave(text);
-            onClose();
-          }}
-          style={{ flex: 1 }}
-        />
-      </View>
+      <Pressable
+        disabled={!changed}
+        onPress={() => {
+          haptic.ok();
+          onSave(text);
+          onClose();
+        }}
+        accessibilityRole="button"
+        style={[styles.save, !changed && { opacity: 0.4 }]}
+      >
+        <Text style={styles.saveText}>Save</Text>
+      </Pressable>
+      <Pressable onPress={onClose} accessibilityRole="button" style={styles.cancel}>
+        <Text style={styles.cancelText}>Cancel</Text>
+      </Pressable>
     </Sheet>
   );
 }
@@ -373,7 +393,7 @@ export function Segments({ choices, current, label, onPick, disabled }: { choice
             }}
             accessibilityRole="radio"
             accessibilityState={{ checked: on, disabled }}
-            style={({ pressed }) => [styles.segment, pressed && { backgroundColor: C.press }, on && styles.segmentOn, disabled && styles.off]}
+            style={[styles.segment, on && styles.segmentOn, disabled && styles.off]}
           >
             <Text style={[styles.segmentText, on && styles.segmentTextOn]}>{c.label}</Text>
           </Pressable>
@@ -393,14 +413,14 @@ const styles = StyleSheet.create({
   headRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 8 },
   info: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.4, borderColor: C.faint, alignItems: "center", justifyContent: "center" },
   infoOn: { backgroundColor: C.muted, borderColor: C.muted },
-  infoText: { color: C.faint, fontSize: T.note, lineHeight: 16, fontWeight: "800", fontStyle: "italic" },
+  infoText: { color: C.faint, fontSize: 13, lineHeight: 16, fontWeight: "800", fontStyle: "italic" },
   iconRow: { minHeight: TAP + 8, paddingVertical: 8 },
   side: { color: C.muted, fontSize: T.label, lineHeight: LH.label, textAlign: "right", flexShrink: 1, maxWidth: "45%" },
   rowNote: { paddingHorizontal: 16, paddingBottom: 12, marginTop: -4 },
   pageNote: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 4, minHeight: TAP, paddingVertical: 10 },
   pageNoteText: { flex: 1, color: C.muted, fontSize: T.small, lineHeight: LH.small },
-  section: { ...SECTION, paddingHorizontal: 4 },
-  group: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  section: { color: C.muted, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 4 },
+  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
   row: { minHeight: TAP + 16, paddingHorizontal: 16, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 12 },
   text: { flex: 1, gap: 2 },
@@ -408,10 +428,18 @@ const styles = StyleSheet.create({
   value: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   note: { color: C.faint, fontSize: T.note, lineHeight: LH.note, paddingHorizontal: 4 },
   note2: { color: C.amber, fontSize: T.note, lineHeight: LH.note },
-  off: { opacity: 0.6 },
+  chevron: { color: C.faint, fontSize: T.chevron },
+  off: { opacity: 0.45 },
   // Off has its own outlined track, so it reads as a switch on a card or a sheet of any shade.
+  switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: C.raised, borderWidth: 1.5, borderColor: C.idle, padding: 2, justifyContent: "center" },
+  switchOn: { backgroundColor: C.done, borderColor: C.done },
+  knob: { width: 23, height: 23, borderRadius: 11.5, backgroundColor: C.text },
+  knobOn: { alignSelf: "flex-end" },
   input: { color: C.text, fontSize: T.body, lineHeight: LH.body, paddingHorizontal: 16, paddingVertical: 12, minHeight: TAP + 6 },
-  acts: { flexDirection: "row", gap: 10, marginTop: 12, marginBottom: 6 },
+  save: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: TAP + 6, marginTop: 12 },
+  saveText: { color: C.accentInk, fontSize: T.title, fontWeight: "700" },
+  cancel: { minHeight: TAP, alignItems: "center", justifyContent: "center", marginTop: 4, marginBottom: 6 },
+  cancelText: { color: C.muted, fontSize: T.title },
   segments: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   segment: { minHeight: TAP, paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.raised, justifyContent: "center" },
   segmentOn: { backgroundColor: C.accent },

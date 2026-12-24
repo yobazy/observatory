@@ -14,15 +14,11 @@ export function springConfig(omega: number = SPRING.omega) {
 export interface Run {
   from: number;
   at: number;
-  /** It keeps pace with something that takes this long (your message on its
-   *  way to its bubble): over in that time, on the same curve. */
-  ms?: number;
 }
 
 /** How far from its place a gliding row is `now`, in px. */
 export function offsetNow(run: Run | null | undefined, now: number, omega: number = SPRING.omega): number {
-  if (!run) return 0;
-  return run.from * (1 - (run.ms ? pace((now - run.at) / run.ms) : springAt((now - run.at) / 1000, omega)));
+  return run ? run.from * (1 - springAt((now - run.at) / 1000, omega)) : 0;
 }
 
 /** Where each row that moved should glide from, in px on screen (positive
@@ -54,29 +50,20 @@ export function glideOffsets(
   return out;
 }
 
-/** Where rows that have just come glide from: as far off as the nearest row
- *  over them, so they come up as one and never pass over each other. None
- *  where that one isn't moving. */
-export function followOffsets(come: readonly string[], after: ReadonlyMap<string, { top: number; height: number }>, moves: ReadonlyMap<string, number>): Map<string, number> {
-  const out = new Map<string, number>();
-  if (!come.length || !moves.size) return out;
-  const newer = new Set(come);
-  for (const id of come) {
-    const is = after.get(id);
-    if (!is) continue;
-    let near: string | null = null;
-    let top = -Infinity;
-    for (const [other, at] of after) if (!newer.has(other) && at.top < is.top && at.top > top) [near, top] = [other, at.top];
-    const by = near === null ? undefined : moves.get(near);
-    if (by) out.set(id, by);
-  }
-  return out;
-}
-
 /** When each of the pill's `n` words comes in, in ms from the first: one
  *  every WORD_STEP_MS, or all at once under Reduce Motion. */
 export function wordTimes(n: number, still: boolean): number[] {
   return Array.from({ length: n }, (_, i) => (still ? 0 : i * WORD_STEP_MS));
+}
+
+/** The pill capsule's width once `shown` of its words are in: from its
+ *  left to the right edge of the last word in, plus its padding (`ends` are
+ *  each word's right edge, `whole` the width with everything in it). With
+ *  none in yet, just the dot. */
+export function pillWidth(ends: readonly number[], shown: number, whole: number, pad: number, dotOnly: number): number {
+  if (shown <= 0 || !ends.length) return dotOnly;
+  if (shown >= ends.length) return whole + pad;
+  return ends[shown - 1] + pad;
 }
 
 /** A reply's chips come in after its text has swept in, `step` ms apart. */
@@ -93,14 +80,3 @@ export function springEase(omega: number = SPRING.omega): (p: number) => number 
   const end = springAt(settle, omega);
   return (p) => (p >= 1 ? 1 : springAt(p * settle, omega) / end);
 }
-
-/** springEase, as a glide that keeps pace with something goes. */
-const pace = springEase();
-
-/** Once what's been drawn is on screen. A native animation begun with the
- *  layout it's for can reach the screen before it, and shows a frame of its
- *  start in the old one. */
-export const onceShown = (go: () => void): void => {
-  if (typeof requestAnimationFrame === "function") requestAnimationFrame(go);
-  else go();
-};
