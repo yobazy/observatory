@@ -238,6 +238,8 @@ export interface ContextThread {
   since: number;
   /** What a waiting one asks, when its reply says. */
   asks?: string;
+  /** A lead's line: its name is the same on every machine that has one. */
+  lead?: true;
 }
 
 export interface ContextMachine {
@@ -258,6 +260,24 @@ export function askedOf(w: Pick<Waiting, "card" | "prompt">): string {
   return line.length > ASKS_MAX ? `${line.slice(0, ASKS_MAX - 1)}…` : line;
 }
 
+/** What a project's lead has open for you, for the context file. */
+export interface LeadAsks {
+  hostId: string;
+  /** The project its thread is in: the top lead's is just where it was started. */
+  projectId: string;
+  top?: boolean;
+  /** Since when (ms). */
+  since: number;
+  asks: string;
+}
+
+/** A lead's open questions as one line, as the serve writes its own leads'
+ *  (assistant/desk.rs): each with its choices, what each does left out. */
+export function leadAsksOf(questions: readonly { text: string; options: readonly { letter: string; label: string }[] }[]): string {
+  const line = questions.map((q) => [q.text, q.options.map((o) => `${o.letter} ${o.label}`).join(" · ")].filter(Boolean).join(" ")).join("; ");
+  return line.length > ASKS_MAX ? `${line.slice(0, ASKS_MAX - 1)}…` : line;
+}
+
 /** A task's state in the context file's words: waiting on you is what
  *  Decisions lists or a prompt; finished unread is ready; archived isn't
  *  listed. */
@@ -269,13 +289,15 @@ export function contextState(t: Pick<Task, "state" | "why">): ContextState | nul
 
 /** Each machine but the assistant's own, its projects and their tasks by
  *  state, for `assistant_note_machines`. `asks`: what each decision asks
- *  (askedOf()), by threadKey. */
+ *  (askedOf()), by threadKey. `leads`: the leads with something open, each
+ *  a line of its project's ("garden's lead"), as they aren't tasks. */
 export function contextMachines(
   machines: { hostId: string; name: string; world: AssistantWorld }[],
   tasks: readonly Task[],
   home: string,
   now: number,
   asks: ReadonlyMap<string, string> = new Map(),
+  leads: readonly LeadAsks[] = [],
 ): ContextMachine[] {
   return machines
     .filter((m) => m.hostId !== home)
@@ -288,14 +310,17 @@ export function contextMachines(
         .map((p) => ({
           name: p.name,
           path: p.repo_path,
-          threads: tasks
-            .filter((t) => t.hostId === m.hostId && t.project?.id === p.id)
-            .flatMap((t) => {
-              const state = contextState(t);
-              if (!state) return [];
-              const ask = state === "waiting" ? asks.get(t.key) : undefined;
-              return [{ name: t.agent.name, state, branch: t.worktree && !t.worktree.is_main ? t.worktree.branch : null, since: t.since, ...(ask ? { asks: ask } : {}) }];
-            }),
+          threads: [
+            ...leads.filter((l) => l.hostId === m.hostId && l.projectId === p.id).map((l) => ({ name: l.top ? "All projects lead" : `${p.name}'s lead`, state: "waiting" as const, branch: null, since: l.since, lead: true as const, ...(l.asks ? { asks: l.asks } : {}) })),
+            ...tasks
+              .filter((t) => t.hostId === m.hostId && t.project?.id === p.id)
+              .flatMap((t) => {
+                const state = contextState(t);
+                if (!state) return [];
+                const ask = state === "waiting" ? asks.get(t.key) : undefined;
+                return [{ name: t.agent.name, state, branch: t.worktree && !t.worktree.is_main ? t.worktree.branch : null, since: t.since, ...(ask ? { asks: ask } : {}) }];
+              }),
+          ],
         })),
     }));
 }

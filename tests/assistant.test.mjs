@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { askedOf, assistantPlace, assistantTasks, contextMachines, desktopAssistant, findAssistant, startedIn, systemRows, withAssistant, withSystemRows } from '../src/nebula/assistant.ts';
+import { askedOf, assistantPlace, assistantTasks, contextMachines, leadAsksOf, desktopAssistant, findAssistant, startedIn, systemRows, withAssistant, withSystemRows } from '../src/nebula/assistant.ts';
 import { tasksAcross } from '../src/nebula/taskStates.ts';
 import { waitingFrom } from '../src/nebula/waiting.ts';
 import { agent, project, worktree } from './hubFixtures.mjs';
@@ -160,6 +160,21 @@ describe('the assistant on the phone', () => {
         ],
       },
     ]);
+  });
+});
+
+describe("a lead with something open, for the assistant", () => {
+  it("is a line of its project's, first and waiting, with its questions' choices", () => {
+    const machines = [{ hostId: 'mac', name: 'mac', world: world([]) }];
+    const asks = leadAsksOf([
+      { text: 'Keep retrying?', options: [{ letter: 'A', label: 'Keep' }, { letter: 'B', label: 'Stop' }] },
+      { text: 'How formal?', options: [] },
+    ]);
+    assert.equal(asks, 'Keep retrying? A Keep · B Stop; How formal?');
+    const leads = [{ hostId: 'mac', projectId: 'g', since: 9, asks }, { hostId: 'pc', projectId: 'g', since: 9, asks: 'not this one' }, { hostId: 'mac', projectId: 't', top: true, since: 8, asks: 'Which first?' }];
+    const [mac] = contextMachines(machines, [], 'pc', 5, new Map(), leads);
+    assert.deepEqual(mac.projects[0].threads, [{ name: "garden's lead", state: 'waiting', branch: null, since: 9, lead: true, asks }]);
+    assert.deepEqual(mac.projects[1].threads.map((t) => t.name), ['All projects lead']);
   });
 });
 
