@@ -52,11 +52,13 @@ export function useLineageRunner() {
         looked = true;
         for (const a of Object.values(s.agents)) if (!seen.has(a.id)) seen.set(a.id, first ? Math.min(a.status_changed_at || now, now) : now);
         const agents = agentsOf(s);
+        // Of that same list: a machine can land while the log is read.
+        const partial = !allLanded(s);
         // Another window may have written it since.
         reloadLineage();
         const rec = lineageRecord();
         const lines = needsLog(rec, agents) ? await spawnLines() : null;
-        const next = reconcile(lineageRecord(), agents, lines, { now: Date.now(), seenAt: (id) => seen.get(id) ?? now, partial: !allLanded(getState()) });
+        const next = reconcile(lineageRecord(), agents, lines, { now: Date.now(), seenAt: (id) => seen.get(id) ?? now, partial });
         if (!sameRecord(next, lineageRecord())) saveLineage(next);
         // A new agent left to settle: look again once it has.
         if (needsLog(next, agents) && !retry)
