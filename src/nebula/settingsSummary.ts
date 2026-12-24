@@ -84,8 +84,7 @@ function sessions(prefs: DesktopPrefs, s: SummaryState): string {
   const timeout = String(setting(s.settings, "session_idle_timeout", "5m"));
   const idle = timeout === "off" ? "Idle sessions keep running" : `Idle sessions stop after ${TIMEOUT_WORDS[timeout] ?? timeout}`;
   const close = prefs.autoCloseSafe !== false ? "safe threads close after a day" : "finished threads stay open";
-  const trees = prefs.cleanup?.on === true ? "old worktrees remove themselves" : "unmerged worktrees stay until you remove them";
-  return `${idle}; ${close}; ${trees}.`;
+  return `${idle}; ${close}.`;
 }
 
 /** What Read view detail adds to the sentence: Normal says nothing. */

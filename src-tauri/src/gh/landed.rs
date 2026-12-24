@@ -19,9 +19,10 @@ const QUERY: &str =
     defaultBranchRef { name }
     object(oid: $oid) { ... on Commit { oid associatedPullRequests(first: 20) { nodes { ...pr } } } }
     pullRequests(headRefName: $branch, first: 10, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ...pr } }
+    parent { pullRequests(headRefName: $branch, states: OPEN, first: 20) { nodes { ...pr } } }
   }
 }
-fragment pr on PullRequest { number state headRefOid baseRefName baseRepository { nameWithOwner } }";
+fragment pr on PullRequest { number state headRefOid baseRefName baseRepository { nameWithOwner } headRepository { nameWithOwner } }";
 
 #[derive(Debug, PartialEq)]
 pub struct Pr {
@@ -39,6 +40,26 @@ pub struct Landed {
     known: bool,
     in_main: bool,
     prs: Vec<Pr>,
+    /// An open pull request from here into another repo, a fork's into the
+    /// one it's of: "#5 in acme/shop".
+    elsewhere: Option<String>,
+}
+
+/// The first open pull request from the repo `name` into another.
+fn open_elsewhere(repo: &serde_json::Value, name: &str) -> Option<String> {
+    [
+        &repo["object"]["associatedPullRequests"],
+        &repo["parent"]["pullRequests"],
+    ]
+    .into_iter()
+    .filter_map(|l| l["nodes"].as_array())
+    .flatten()
+    .find_map(|pr| {
+        let base = pr["baseRepository"]["nameWithOwner"].as_str()?;
+        let ours = pr["headRepository"]["nameWithOwner"].as_str() == Some(name);
+        let open = pr["state"].as_str() == Some("OPEN");
+        (ours && open && base != name).then(|| format!("#{} in {base}", pr["number"]))
+    })
 }
 
 /// The facts in GitHub's answer about `head`. `has(to)` says whether `to` (a
@@ -86,6 +107,7 @@ fn facts(
         known,
         in_main,
         prs,
+        elsewhere: open_elsewhere(repo, name),
     })
 }
 
@@ -123,17 +145,22 @@ fn past_merges(
     let mut prs: Vec<Pr> = Vec::new();
     for side in &sides {
         let s = past_merges(look(side)?, deep - 1, merge, look)?;
-        let Ok(merged) = landed_in(&s, side) else {
+        let merged = landed_in(&s, side);
+        f.elsewhere = f.elsewhere.or(s.elsewhere);
+        let Ok(merged) = merged else {
             (f.known, f.in_main, f.prs) = (s.known, false, s.prs);
             return Ok(f);
         };
         for p in s.prs {
-            if merged.contains(&p.number) && prs.iter().all(|q| q.number != p.number) {
+            // An open one keeps it from the rules that go by age.
+            let counts = merged.contains(&p.number) || p.state == "OPEN";
+            if counts && prs.iter().all(|q| q.number != p.number) {
                 prs.push(p);
             }
         }
     }
-    (f.known, f.in_main, f.prs) = (true, prs.is_empty(), prs);
+    let in_main = prs.iter().all(|p| p.state != "MERGED");
+    (f.known, f.in_main, f.prs) = (true, in_main, prs);
     Ok(f)
 }
 
@@ -210,11 +237,40 @@ fn landed_in(f: &Landed, head: &str) -> Result<Vec<u64>, String> {
     })
 }
 
-/// The merged pull requests that have `head`, the commit checked out at
-/// `path`, or why it isn't known to have landed (autoclean/).
-pub(crate) fn landed(path: &Path, head: &str) -> Result<Vec<u64>, String> {
+/// Where a commit's work is, for a machine's clean up (autoclean/).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fate {
+    /// The merged pull requests that have it in main (none when main does
+    /// without one), or why it isn't known to have landed.
+    pub landed: Result<Vec<u64>, String>,
+    /// The commit or its branch has an open pull request, in words.
+    pub open: Option<String>,
+}
+
+fn fate_in(f: &Landed, head: &str) -> Result<Fate, String> {
+    let landed = landed_in(f, head);
+    if f.head != head {
+        // About another commit: no answer to what was asked.
+        return landed.map(|_| Fate {
+            landed: Ok(vec![]),
+            open: None,
+        });
+    }
+    let own = f.prs.iter().find(|p| p.state == "OPEN");
+    let open = own.map(|p| format!("#{}", p.number));
+    Ok(Fate {
+        landed,
+        open: open
+            .or_else(|| f.elsewhere.clone())
+            .map(|pr| format!("its branch has {pr} open")),
+    })
+}
+
+/// Where the work at `head`, the commit checked out at `path`, is by GitHub;
+/// an error when GitHub can't say.
+pub(crate) fn fate(path: &Path, head: &str) -> Result<Fate, String> {
     let facts = look(path).map_err(|e| format!("GitHub couldn't be asked: {e}"))?;
-    landed_in(&facts, head)
+    fate_in(&facts, head)
 }
 
 /// What a lead's REMOVE hears.
@@ -275,7 +331,8 @@ mod tests {
                 head: "c1".into(),
                 known: true,
                 in_main: false,
-                prs: held(true)
+                prs: held(true),
+                elsewhere: None
             })
         );
         // Force-pushed past it: the PR's final head doesn't have it, and main is asked.
@@ -286,9 +343,32 @@ mod tests {
                 head: "c1".into(),
                 known: true,
                 in_main: true,
-                prs: held(false)
+                prs: held(false),
+                elsewhere: None
             })
         );
+    }
+
+    #[test]
+    fn a_forks_open_pr_into_the_repo_its_of_counts_and_another_forks_doesnt() {
+        let up = |number, state: &str, from: &str| {
+            let mut p = pr(number, state, "c1", "acme/shop");
+            p["headRepository"] = json!({ "nameWithOwner": from });
+            p
+        };
+        let mut repo = answer(json!({"oid": "c1"}), vec![]);
+        repo["nameWithOwner"] = json!("me/shop");
+        let mut ask = |prs: Vec<serde_json::Value>| {
+            repo["parent"] = json!({"pullRequests": {"nodes": prs}});
+            let f = facts(&repo, "c1", |_| Ok(false)).unwrap();
+            fate_in(&f, "c1").unwrap().open
+        };
+        assert_eq!(
+            ask(vec![up(4, "OPEN", "you/shop"), up(5, "OPEN", "me/shop")]).unwrap(),
+            "its branch has #5 in acme/shop open"
+        );
+        assert_eq!(ask(vec![up(4, "OPEN", "you/shop")]), None);
+        assert_eq!(ask(vec![up(5, "MERGED", "me/shop")]), None);
     }
 
     #[test]
@@ -313,6 +393,7 @@ mod tests {
                     into_main: number != 14,
                 })
                 .collect(),
+            elsewhere: None,
         };
         let ask = |f: Landed| landed_in(&f, "c123456789");
         assert_eq!(
@@ -344,6 +425,17 @@ mod tests {
         );
         assert_eq!(ask(facts(true, true, &[(14, "MERGED", true)])), Ok(vec![]));
         assert!(landed_in(&facts(true, true, &[]), "c2").is_err());
+
+        // An open one is said whether or not it has the commit, or main does;
+        // an answer about another commit is none.
+        let open = |f: Landed| fate_in(&f, "c123456789").unwrap().open;
+        assert_eq!(open(facts(true, false, &[(12, "MERGED", true)])), None);
+        for (holds, in_main) in [(true, false), (false, false), (false, true)] {
+            let f = facts(true, in_main, &[(9, "CLOSED", true), (13, "OPEN", holds)]);
+            assert_eq!(open(f).unwrap(), "its branch has #13 open");
+        }
+        assert_eq!(open(facts(true, false, &[(13, "CLOSED", true)])), None);
+        assert!(fate_in(&facts(true, true, &[]), "c2").is_err());
     }
 
     #[test]
@@ -361,6 +453,10 @@ mod tests {
             "main1" => vec![],
             "head12" => vec![pr(12, "MERGED", c, "acme/shop")],
             "head13" => vec![pr(13, "OPEN", c, "acme/shop")],
+            "head14" => vec![
+                pr(14, "MERGED", c, "acme/shop"),
+                pr(15, "OPEN", "c9", "acme/shop"),
+            ],
             "off" => return Err("no network".into()),
             _ => return facts(&answer(json!(null), vec![]), c, |_| Ok(false)),
         };
@@ -399,5 +495,24 @@ mod tests {
             "its last commit (m1) is in #13, which is still open"
         );
         assert_eq!(one("head12", "off"), Err("no network".into()));
+    }
+
+    #[test]
+    fn a_merge_never_pushed_keeps_the_open_pr_of_what_it_merged() {
+        let ask = |side: &str| {
+            let merge = |c: &str| {
+                Ok(match c {
+                    "m1" => Merge::Plain([side.into(), "main1".into()]),
+                    _ => Merge::No,
+                })
+            };
+            let f = past_merges(github("m1").unwrap(), 8, &merge, &github).unwrap();
+            fate_in(&f, "m1").unwrap()
+        };
+        let both = ask("head14");
+        assert_eq!(both.landed, Ok(vec![14]));
+        assert_eq!(both.open.unwrap(), "its branch has #15 open");
+        assert_eq!(ask("head12").open, None);
+        assert_eq!(ask("main1").landed, Ok(vec![]));
     }
 }
