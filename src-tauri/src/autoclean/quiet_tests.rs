@@ -68,7 +68,9 @@ async fn both_are_off_to_begin_with_and_only_listed() {
 async fn an_unchanged_one_goes_after_a_day_with_its_branch() {
     let p = Place::new("q-unchanged");
     go_by(&p, UNCHANGED);
-    let m = unchanged(0);
+    // Done for half an hour only: a merged one would go.
+    let mut m = Fake::new();
+    m.local.get_mut().unwrap().as_mut().unwrap().worked = false;
     assert_eq!(p.look(&m).await.unwrap(), "nothing was committed in it");
     let m = rested(5);
     assert_eq!(p.look(&m).await.unwrap(), "it isn't in main");
