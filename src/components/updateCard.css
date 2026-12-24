@@ -55,19 +55,23 @@
 /* No size from the server: a short band sweeping across. */
 .update-progress-fill.is-unknown {
   transform: scaleX(0.3);
-  animation: update-sweep 1.2s var(--ease-smooth) infinite;
+  animation: update-sweep 1.4s ease-in-out infinite;
 }
+/* From just off the left edge to just off the right: `translate` counts in
+   the whole bar's width, not the band's. */
 @keyframes update-sweep {
   from {
-    translate: -100% 0;
+    translate: -30% 0;
   }
   to {
-    translate: 340% 0;
+    translate: 100% 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .update-progress-fill.is-unknown {
     animation: none;
-    opacity: 0.6;
+    /* The whole bar, faintly: a still band would read as 30% done. */
+    transform: none;
+    opacity: 0.4;
   }
 }
