@@ -72,10 +72,19 @@ export function Continuity() {
       <strong>{new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</strong>
       {lead && <button className="link-btn" disabled={busy} onClick={brief}>Ask top Lead for briefing</button>}
     </header>
-    <p>{count(0)} waiting · {count(1)} unread · {count(5)} running · {active} active{active > 3 && " — consider focusing on three"}</p>
-    {next && <button className="link-btn" onClick={() => openThread(next.agent.id)}>
-      {actions[next.rank]} · {next.project.name} / {next.agent.name}
+    <p className="continuity-now">
+      {count(0) > 0 && <span className="is-waiting"><b>{count(0)}</b> waiting</span>}
+      {count(1) > 0 && <span className="is-unread"><b>{count(1)}</b> unread</span>}
+      {count(5) > 0 && <span className="is-running"><b>{count(5)}</b> running</span>}
+      {active > 0 && <span><b>{active}</b> active{active > 3 && ", consider focusing on three"}</span>}
+      {!count(0) && !count(1) && !count(5) && <span>Nothing waiting on you, nothing running</span>}
+    </p>
+    {next && <button className={`continuity-next is-${actions[next.rank].toLowerCase()}`} onClick={() => openThread(next.agent.id)}>
+      <b>{actions[next.rank]}</b>
+      <span>{next.agent.name}</span>
+      <small>{next.project.name}</small>
     </button>}
+    <div className="continuity-more">
     <details>
       <summary>{projects.length} projects · {all.length} open threads{count(3) > 0 && " · " + count(3) + " quiet for a week"}</summary>
       {projects.map(({project, rows}) => <details key={project.id}>
@@ -97,8 +106,9 @@ export function Continuity() {
         })}
       </details>)}
     </details>
-    <button className="link-btn" onClick={() => openIdeas()}>
-      {ideas.length - parked} ideas · {parked} parked{duplicates > 0 && " · " + duplicates + " possible repeats"}
+    <button className="link-btn link-quiet" onClick={() => openIdeas()}>
+      {ideas.length - parked} ideas{parked > 0 && " · " + parked + " parked"}{duplicates > 0 && " · " + duplicates + " possible repeats"}
     </button>
+    </div>
   </section>;
 }

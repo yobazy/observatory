@@ -242,7 +242,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
   guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
-  pasted list goes to Dispatch. Under the box, what needs you and the threads you had open last. The iPhone app opens
+  pasted list goes to Dispatch. Under the box, what needs you and the threads you had open last. Over it is
+  the sky, made of your own work: each thread is a star, each of your liveliest projects a constellation in a place
+  of its own. Warm stars need you, blue ones are working, green ones have a turn you haven't read. Point at one for
+  its name, click it to open it. The colors follow the hour, the cat is at its telescope while anything works and
+  asleep when nothing does, and a task that starts crosses as a shooting star. The iPhone app opens
   to the same page: putting the phone away starts what's held, and a list goes to the assistant.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
