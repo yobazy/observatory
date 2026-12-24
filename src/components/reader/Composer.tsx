@@ -223,6 +223,7 @@ export function Composer(p: {
           <PasteChips box={pastes} onFocusBox={() => box.current?.focus()} />
           <Attached
             draft={draft}
+            files={d.files}
             from={agent.id}
             onRemove={(token) => {
               d.setDraft(withoutToken(draft, token));
@@ -233,7 +234,7 @@ export function Composer(p: {
           <ReplyBox
             box={box}
             root={p.root}
-            text={draft}
+            text={d.words}
             caret={d.caret}
             composer
             suggestion={!!p.ghost && !blocked}
@@ -253,7 +254,7 @@ export function Composer(p: {
                     : "What should change about it?"
                   : p.tappedText
                     ? "Add anything else, or just send"
-                    : pastes.list.length
+                    : pastes.list.length || d.files.length
                       ? "Say what it's for, or just send"
                       : isIdle(agent)
                         ? p.messageTo

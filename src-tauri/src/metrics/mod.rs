@@ -12,12 +12,18 @@
 //! pc the desktop's events are pc's. Days older than 90 go on the next write.
 //! `observatory metrics` (report.rs) prints what they add up to.
 
+pub mod alerts;
+#[cfg(test)]
+mod alerts_tests;
 mod forward;
 pub mod report;
 mod rows;
 #[cfg(test)]
 mod store_tests;
 pub mod summary;
+pub mod tasks;
+#[cfg(test)]
+mod tasks_tests;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
@@ -299,7 +305,20 @@ pub fn local_summary(
     let days = days.clamp(1, KEEP_DAYS);
     let since = now - days * DAY_MS;
     let events = read(dir, since, now);
-    summary::summarize(&events, days, since, now, app, machine)
+    let mut s = summary::summarize(&events, days, since, now, app, machine);
+    // A task is no app's: with one picked, they aren't what's asked about.
+    s.tasks = app.is_none().then(|| {
+        let mut rows = tasks::read(dir, since, now);
+        rows.retain(|t| machine.is_none_or(|m| t.m == m));
+        tasks::summarize(&rows)
+    });
+    s
+}
+
+/// Send tasks' rows to the machine that counts them (outcomes/watch.rs).
+pub fn send_tasks(hub: &str, body: &str) -> Result<(), String> {
+    let hub = forward::hub_url(hub)?;
+    forward::curl(&format!("{hub}/metrics/tasks"), Some(body)).map(|_| ())
 }
 
 /// The machine a desktop or web event is noted on: `--name` for a server,
@@ -379,6 +398,38 @@ pub async fn metrics_summary(
         let mut s = local_summary(&dir, days, app.as_deref(), machine.as_deref(), now_ms());
         s.hub_error = hub_error;
         serde_json::to_value(s).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The error alerts (alerts.rs) of the machine that holds the metrics; none
+/// while it can't be reached, since this one's own wouldn't know what was told.
+#[tauri::command]
+pub async fn metrics_alerts(hub: Option<String>) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || match hub.filter(|h| !h.is_empty()) {
+        Some(hub) => forward::fetch(&forward::hub_url(&hub)?, "/metrics/alerts", None),
+        None => serde_json::to_value(alerts::open(&default_dir()?, now_ms())?)
+            .map_err(|e| e.to_string()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Put an alert away, on every device.
+#[tauri::command]
+pub async fn metrics_alert_away(id: String, hub: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || match hub.filter(|h| !h.is_empty()) {
+        Some(hub) => {
+            let body = serde_json::json!({ "id": id }).to_string();
+            forward::fetch(
+                &forward::hub_url(&hub)?,
+                "/metrics/alerts/away",
+                Some(&body),
+            )
+            .map(|_| ())
+        }
+        None => alerts::put_away(&default_dir()?, &id, now_ms()),
     })
     .await
     .map_err(|e| e.to_string())?
