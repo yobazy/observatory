@@ -130,7 +130,7 @@ function Suggestion({ s, week, act, busy, host, name }: Parts & { s: WeekSuggest
   const yours = !!s.change && !at;
   const start = async () => {
     if (!(await act({ do: "choose", id: s.id, choice: "picked" }))) return;
-    if (host && project) router.push({ pathname: "/new", params: { task: weekTask(s, week.lines), host, project } });
+    if (host && project) router.push({ pathname: "/new", params: { task: weekTask(s, week), host, project } });
   };
   // The change is on the card, whole: the press is the yes to it.
   const approve = () => void act({ do: "apply", id: s.id });
@@ -138,7 +138,7 @@ function Suggestion({ s, week, act, busy, host, name }: Parts & { s: WeekSuggest
     <View style={styles.card}>
       <Text style={[styles.title, s.chose === "rejected" && { color: C.muted }]}>{s.title}</Text>
       <Text style={styles.body}>{s.why}</Text>
-      <Text style={styles.note}>Should move: {targetText(s, week.lines)}</Text>
+      <Text style={styles.note}>Should move: {targetText(s, week)}</Text>
       <Text style={styles.note}>What you&apos;d gain: {s.gain}</Text>
       <Pressable hitSlop={SLOP} onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
         <Text style={styles.link}>{open ? "Hide what it rests on" : "What it rests on"}</Text>

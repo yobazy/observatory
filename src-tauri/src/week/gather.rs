@@ -7,6 +7,7 @@ use super::measures::{self, cases, moved, value, Moved, Unit, Which, MEASURES};
 use super::store::{Item, Read};
 use super::{Noted, WEEK};
 use crate::metrics::{alerts::Alert, report::duration, summary, DAY_MS};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Fewer merged tasks and days of use than these say nothing about a week.
@@ -32,7 +33,7 @@ pub struct Said {
 }
 
 /// A marked moment's note.
-#[derive(Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Moment {
     pub at: i64,
     pub note: String,
@@ -188,7 +189,16 @@ pub fn gather(
         .collect();
     days.sort_unstable();
     days.dedup();
-    if read.tasks < TASKS && days.len() < DAYS {
+    // Nor when no number has the cases it takes: "as usual" would be a guess.
+    let week = noted.span(now - WEEK, now + 1);
+    let told = |m: &&measures::Measure| {
+        let which = Which {
+            id: m.id.into(),
+            agent: None,
+        };
+        cases(&which, &week).len() >= measures::least(m.unit)
+    };
+    if (read.tasks < TASKS && days.len() < DAYS) || !MEASURES.iter().any(|m| told(&m)) {
         return (Week::TooLittle, read);
     }
     let (numbers, signals) = numbers(noted, now);

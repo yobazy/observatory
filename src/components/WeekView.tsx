@@ -127,7 +127,7 @@ function Suggestion({ s, week, act, onFix, busy }: Parts & { s: WeekSuggestion }
   const repo = at ? all.find((p) => p.repo_path === at)?.repo_path : all.find(isObservatory)?.repo_path;
   const yours = !!s.change && !at;
   const start = async () => {
-    if (await act({ do: "choose", id: s.id, choice: "picked" })) if (repo) onFix(weekTask(s, week.lines), repo);
+    if (await act({ do: "choose", id: s.id, choice: "picked" })) if (repo) onFix(weekTask(s, week), repo);
   };
   return (
     <li className={`week-item${s.chose === "rejected" ? " is-rejected" : ""}`}>
@@ -136,7 +136,7 @@ function Suggestion({ s, week, act, onFix, busy }: Parts & { s: WeekSuggestion }
       <dl className="week-aims">
         <div>
           <dt>Should move</dt>
-          <dd>{targetText(s, week.lines)}</dd>
+          <dd>{targetText(s, week)}</dd>
         </div>
         <div>
           <dt>What you&apos;d gain</dt>

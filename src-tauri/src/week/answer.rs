@@ -205,6 +205,7 @@ fn check(raw: &Raw, items: &[Item], files: &[File], noted: &Noted, now: i64) -> 
         cases: of.len(),
         evidence,
         change,
+        own: false,
         chose: None,
         chose_at: None,
     })

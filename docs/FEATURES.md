@@ -1047,7 +1047,7 @@ for a week, or a later version has it three times as much. It needs three days o
 two minutes: what got worse or better, and at most three things worth fixing. It's off until you turn on
 **Suggest what to fix, once a week** in Settings › Privacy. On Monday mornings, or when you press **Review
 now**, your own Claude on the machine that keeps your metrics is handed the numbers, the errors and the notes
-of the moments you marked. It has no tools and starts nothing. Each suggestion says what it rests on, what
+of the moments you marked, on that machine and on a Mac that sends its metrics there. It has no tools and starts nothing. Each suggestion says what it rests on, what
 you'd gain, and one number it should move, counted by Observatory. **Start this fix** opens New task filled
 in; **Not this one** keeps it from being suggested again. When nothing stands out, or too little happened,
 nobody is asked and it says so. Home tells you of a review you haven't seen.

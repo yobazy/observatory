@@ -37,6 +37,8 @@ export interface WeekSuggestion {
   cases: number;
   evidence: { id: string; kind: string; text: string }[];
   change: WeekChange | null;
+  /** Written by an agent that had read what you wrote. */
+  own?: boolean;
   chose: Choice | null;
 }
 
@@ -58,6 +60,8 @@ export interface WeekSettings {
 export interface Week {
   at: number;
   lines: WeekLine[];
+  /** Every number a suggestion can be about, by its id. */
+  names?: Record<string, { what: string; unit: Unit }>;
   settings: WeekSettings;
   /** The projects on the machine it runs on, by their folder. */
   projects: string[];
@@ -126,12 +130,14 @@ export function readText(r: WeekReview): string {
 export const agentName = (a: string) => ({ claude: "Claude", codex: "Codex", open_code: "OpenCode" })[a] ?? a;
 
 /** "Finished work waiting to merge, Codex's tasks: 9h 10m now". */
-export function targetText(s: WeekSuggestion, lines: WeekLine[]): string {
-  const l = lines.find((l) => l.id === s.which.id);
-  const what = l?.what ?? s.which.id;
-  const unit = l?.unit ?? "perDay";
-  return `${what}${s.which.agent ? `, ${agentName(s.which.agent)}'s tasks` : ""}: ${valueText(unit, s.was)} that week`;
+export function targetText(s: WeekSuggestion, w: Known): string {
+  return `${numberName(s, w)}: ${valueText(unitOf(s, w), s.was)} that week`;
 }
+
+type Known = Pick<Week, "lines" | "names">;
+const known = (s: WeekSuggestion, w: Known) => w.names?.[s.which.id] ?? w.lines.find((l) => l.id === s.which.id);
+const unitOf = (s: WeekSuggestion, w: Known): Unit => known(s, w)?.unit ?? "perDay";
+const numberName = (s: WeekSuggestion, w: Known) => `${known(s, w)?.what ?? s.which.id}${s.which.agent ? `, ${agentName(s.which.agent)}'s tasks` : ""}`;
 
 /** The latest review, when it has something you haven't seen. */
 export function unseen(w: Week | null): WeekReview | null {
@@ -142,18 +148,19 @@ export function unseen(w: Week | null): WeekReview | null {
 export const fileName = (path: string) => path.split("/").slice(-2).join("/");
 export const projectName = (path: string) => path.replace(/\/+$/, "").split("/").pop() ?? path;
 
-/** The task a picked suggestion fills New task with. What you wrote isn't in
- *  it: a repo can be public. */
-export function weekTask(s: WeekSuggestion, lines: WeekLine[]): string {
+/** The task a picked suggestion fills New task with. What you wrote isn't
+ *  quoted in it, and it warns when the suggestion may draw on it: a repo can
+ *  be public. */
+export function weekTask(s: WeekSuggestion, w: Known): string {
   const facts = s.evidence.filter((e) => e.kind !== "message" && e.kind !== "moment").map((e) => `- ${e.text}`);
-  const own = facts.length < s.evidence.length ? "\n\nPart of this rests on what the user wrote in private: don't copy its words into a commit, a pull request or an issue." : "";
+  const own = s.own || facts.length < s.evidence.length ? "\n\nThis draws on what the user wrote in private: don't copy its words into a commit, a pull request or an issue." : "";
   const c = s.change;
   const change = c ? `\n\nThe change to ${fileName(c.file)}, already approved:\n\n${c.old ? `Replace:\n\n${quote(c.old)}\n\nwith:\n\n${quote(c.new)}` : `Add at its end:\n\n${quote(c.new)}`}` : "";
   return `${s.title}
 
 ${s.why}
 
-The number it should move: ${targetText(s, lines)}.${facts.length ? `\n\nWhat was counted:\n${facts.join("\n")}` : ""}${change}
+The number it should move: ${targetText(s, w)}.${facts.length ? `\n\nWhat was counted:\n${facts.join("\n")}` : ""}${change}
 
 This comes from Observatory's weekly review. Check that the cause is right before fixing it, and say so if it isn't.${own}`;
 }

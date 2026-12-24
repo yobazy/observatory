@@ -36,12 +36,15 @@ test('only a review with something still to answer is told of, and only while it
 });
 
 test('the task it starts has the numbers, and nothing you wrote', () => {
-  const t = weekTask(s({ which: { id: 'sat', agent: 'codex' } }), [line('sat', 'worse')]);
+  const t = weekTask(s({ which: { id: 'sat', agent: 'codex' } }), { lines: [line('sat', 'worse')] });
   assert.match(t, /What sat, Codex's tasks: 9h 10m that week/);
   assert.match(t, /- It went up/);
   assert.doesNotMatch(t, /my own words|my note/);
   assert.match(t, /don't copy its words/);
-  const c = weekTask(s({ change: { file: '/r/a/CLAUDE.md', old: 'x', new: 'y', project: '/r/a', applied: null } }), []);
+  const c = weekTask(s({ change: { file: '/r/a/CLAUDE.md', old: 'x', new: 'y', project: '/r/a', applied: null } }), { lines: [] });
+  assert.doesNotMatch(weekTask(s({ evidence: [] }), { lines: [] }), /in private/);
+  assert.match(weekTask(s({ evidence: [], own: true }), { lines: [] }), /in private: don't copy/);
   assert.match(c, /change to a\/CLAUDE\.md[\s\S]*> x[\s\S]*> y/);
-  assert.equal(targetText(s(), []), 'sat: 33000000 a day that week');
+  // Known by name on a week it had no cases in.
+  assert.equal(targetText(s(), { lines: [], names: { sat: { what: 'Finished work waiting', unit: 'time' } } }), 'Finished work waiting: 9h 10m that week');
 });
