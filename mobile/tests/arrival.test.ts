@@ -14,6 +14,7 @@ import { createElement } from "react";
 import { act, create, type ReactTestRenderer, type ReactTestRendererJSON } from "react-test-renderer";
 import type { Entry, TStep } from "@shared/nebula/transcript";
 import type { OutItem } from "@/nebula/outbox";
+import { followArrival } from "@/nebula/useArrival";
 import { agent as agentOf } from "./fixtures";
 
 const m = vi.hoisted(() => ({
@@ -386,4 +387,11 @@ describe("S106: Reduce motion", () => {
     expect(moved).toContainEqual([4, 0]);
     expect(m.loops).toBeGreaterThan(0);
   });
+});
+
+it.each(["failed", "held", "sending"] as const)("stops following a removed %s message", (state) => {
+  const { sent } = followArrival(before, "finished", null, outItem(state));
+  const removed = followArrival(before, "finished", sent, undefined);
+  expect(removed.sent).toBeNull();
+  expect(removed.arrival.phase).toBe("idle");
 });
