@@ -224,6 +224,27 @@ function bareAsks(lines: string[]): string[] {
   return [SECTION_START, ...lines.splice(from, to - from + 1)];
 }
 
+/** Choices numbered at the end of a longer reply, under a heading of its own
+ *  ("Still open from yesterday"), their letters in bold: "1. Resend it? It's
+ *  the last night. **A** resend (my pick) · **B** drop it". Taken out of
+ *  `lines` with what's indented under them; the heading stays, as it can say
+ *  something. Left as prose where a tap couldn't tell two apart, or where
+ *  more follows that the heading would then seem to lead into. */
+function boldAsks(lines: string[]): string[] {
+  let fenced = false;
+  const asks = lines.map((l) => {
+    const fence = /^\s*(```|~~~)/.test(l);
+    if (fence) fenced = !fenced;
+    const m = fence || fenced || /^\s{4,}/.test(l) ? null : ITEM.exec(l);
+    return !!m && /\?.*\s\*\*A\*\*\s.*\s·\s+\*\*B\*\*\s/.test(m[3]) && readAsk(0, m[3]).options.length > 1;
+  });
+  const from = asks.indexOf(true);
+  if (from < 0 || lines.some((l, i) => i > from && !asks[i] && !/^(?:\s*$|\s{2,}\S)/.test(l))) return [];
+  const numbers = lines.flatMap((l, i) => (asks[i] ? splitAsks(l).map((a) => ITEM.exec(a)?.[2]) : []));
+  if (new Set(numbers).size < numbers.length) return [];
+  return [SECTION_START, ...lines.splice(from)];
+}
+
 /** `text` read as a card, once per text (textCache): the Read view asks on
  *  every render and poll. What it returns is shared, so leave it as it is. */
 export const readCard = textCache(parseCard);
@@ -255,6 +276,7 @@ function parseCard(text: string): Card {
   }
 
   if (!sections.needs.length && !sections.details.length) sections.needs.push(...bareAsks(lead));
+  if (!sections.needs.length) sections.needs.push(...boldAsks(lead));
   const paras = paragraphs(lead.join("\n"));
   let headline: string | null = null;
   let chips: Chip[] = [];
