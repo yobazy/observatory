@@ -5,6 +5,7 @@
 import { allLanded } from "./landed";
 import { useEffect } from "react";
 import { onAgentStatus } from "./client";
+import { answersAgent } from "./itemsNow";
 import { afterStatus, inFollowUpOrder, settled } from "./followupRules";
 import { isWatching } from "./notify";
 import { flash, getState, leadThreads, projectWorktrees, sortedProjects, subscribe, threadAgents, worktreeAgents, type State } from "./store";
@@ -366,10 +367,16 @@ export function flagFollowUp(agentId: string, at = Date.now()) {
   });
 }
 
+/** Whether a task shows as flagged: the app's own flag on a review that's
+ *  another agent's to read shows nowhere (S188), so flagging it is still
+ *  yours to do. */
+export const showsFlag = (s: State, a: Agent): boolean => isFollowUp(s, a.id) && !(isAutoFollowUp(s, a.id) && answersAgent(s, a));
+
 /** Flag a task for follow-up, or clear its flag, and say which. */
 export async function toggleFlag(agent: Agent) {
-  const on = !isFollowUp(getState(), agent.id);
-  if (!(await toggleFollowUp(agent.id))) return;
+  const s = getState();
+  const on = !showsFlag(s, agent);
+  if (!(await (on ? flagFollowUp(agent.id) : toggleFollowUp(agent.id)))) return;
   flash(on ? `Flagged ${agent.name} for follow-up` : `Cleared the flag on ${agent.name}`);
 }
 
