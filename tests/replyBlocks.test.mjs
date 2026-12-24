@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { alike, answersAsk, partsOf, readBlock, withoutFences } from '../src/nebula/replyBlocks.ts';
+import { draftFor, onDraftAdded, addToDraft, putSaid } from '../src/nebula/drafts.ts';
 import { formAnswers, formSaid, formText, ticksDone, ticksSaid, ticksText, withSaid } from '../src/nebula/blockForm.ts';
 import { barAt, ticksOf } from '../src/nebula/blockChart.ts';
 import { askingIn, heldText } from '../src/nebula/blockHeld.ts';
@@ -304,4 +305,24 @@ test('options written after a form set in under their question are still its opt
   const c = readCard(`**X**\n\n**Needs you**\n1. Ship it?\n   ${F}obs-form\n   Q\n   A: [1]\n   ${F}\n   A) Yes\n   B) No`);
   assert.deepEqual(c.asks.map((a) => a.options.map((o) => o.label)), [['Yes', 'No']]);
   assert.equal(askingIn(c).length, 1);
+});
+
+test('a line typed between two answers stays, and the answers stay one set', () => {
+  const f = block('form', 'Deploy\nEnv: [ ]\nNote: [ ]');
+  const typed = 'My answers to “Deploy”:\n- Env: a\nnot on Friday\n- Note: x';
+  assert.deepEqual(formSaid(f, typed), { Env: 'a', Note: 'x' });
+  const now = withSaid(typed, formAnswers(f, { Env: 'b', Note: 'y' }));
+  assert.equal(now, `${formText(f, { Env: 'b', Note: 'y' })}\nnot on Friday`);
+  assert.equal(formSaid(f, 'My answers to “Deploy”:\n- Env: a\n\n- Note: x'), null);
+});
+
+test('an answer put in the reply box leaves you in the form', () => {
+  const f = block('form', 'Deploy\nEnv: [ ]\nNote: [ ]');
+  const heard = [];
+  const stop = onDraftAdded((id, focus) => heard.push([id, focus]));
+  putSaid('quiet', formAnswers(f, { Env: 'a' }));
+  addToDraft('quiet', '/tmp/a.txt');
+  stop();
+  assert.deepEqual(heard, [['quiet', false], ['quiet', true]]);
+  assert.match(draftFor('quiet'), /- Env: a/);
 });

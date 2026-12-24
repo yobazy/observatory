@@ -20,8 +20,19 @@ const keyOf = (id: string, raw: string) => `${id}:${hash(raw)}`;
 export const heldIn = (id: string, raw: string): Values => kept.get(keyOf(id, raw)) ?? {};
 export const holdIn = (id: string, raw: string, v: Values) => {
   kept.set(keyOf(id, raw), v);
+  changed();
+};
+const changed = () => {
   changes++;
   listeners.forEach((l) => l());
+};
+/** What you took out of your next reply, by the reply it's from: it stays
+ *  out, wherever you look meanwhile, until you change something in it. */
+const out = new Map<string, string>();
+export const leftOut = (id: string) => out.get(id) ?? "";
+export const leaveOut = (id: string, text: string) => {
+  out.set(id, text);
+  changed();
 };
 let changes = 0;
 const listeners = new Set<() => void>();

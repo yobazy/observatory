@@ -78,11 +78,13 @@ export function withSaid(text: string, b: Said): string {
   const lines = text.split("\n");
   const at = headAt(lines, b.head);
   if (at < 0) return !b.lines.length ? text : text.trim() ? `${text.trimEnd()}\n\n${joined([b])}` : joined([b]);
+  // To the paragraph's end: a line of yours may stand between two of its.
   let end = at + 1;
-  while (end < lines.length && b.starts.some((s) => `${lines[end]} `.startsWith(s))) end++;
+  while (end < lines.length && lines[end].trim()) end++;
+  const yours = lines.slice(at + 1, end).filter((l) => !b.starts.some((s) => `${l} `.startsWith(s)));
   const before = lines[at].trimEnd().slice(0, -b.head.length);
   const now = b.lines.length ? [before + b.head, ...b.lines] : before.trim() ? [before] : [];
-  const out = [...lines.slice(0, at), ...now, ...lines.slice(end)].join("\n");
+  const out = [...lines.slice(0, at), ...now, ...yours, ...lines.slice(end)].join("\n");
   return now.length ? out : out.replace(/\n{3,}/g, "\n\n").trim();
 }
 
@@ -92,9 +94,13 @@ export function formSaid(f: Form, message: string | null | undefined): Values | 
   const at = headAt(lines, formHead(f));
   if (at < 0) return null;
   const out: [string, string][] = [];
-  for (const [i, x] of f.fields.entries()) {
+  let i = at;
+  for (const x of f.fields) {
     const start = `- ${x.label}: `;
-    const line = lines[at + 1 + i] ?? "";
+    // Past a line you typed between two of them, not past the paragraph.
+    do i++;
+    while (lines[i]?.trim() && !lines[i].startsWith(start));
+    const line = lines[i] ?? "";
     if (!line.startsWith(start)) return null;
     const v = line.slice(start.length).trim();
     const unit = x.kind === "text" && x.unit ? ` ${x.unit}` : "";
