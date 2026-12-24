@@ -354,10 +354,7 @@ const LSOF: &str = if cfg!(target_os = "linux") {
 fn snapshot() -> Result<Snapshot, String> {
     Ok(Snapshot {
         cwds: run(LSOF, &["-a", "-d", "cwd", "-n", "-F", "pn"])?,
-        listening: run(
-            LSOF,
-            &["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pn"],
-        )?,
+        listening: run(LSOF, &["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pn"])?,
         ps: run(
             "/bin/ps",
             &[
