@@ -58,6 +58,8 @@ async function rules(t, more = {}) {
     },
     local_branches: () => ['main'],
     read_settings: () => ({}),
+    // Its machine sees no usage limit's menu on the lead's screen.
+    open_limit_menu: () => ({ state: 'none' }),
     status_hook_events: () => ({ events: [], offset: 0 }),
     send_input: (a) => void seen.typed.push(JSON.stringify(a)),
     send: ({ request }) => {

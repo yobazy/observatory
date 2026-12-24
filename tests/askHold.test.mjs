@@ -71,3 +71,14 @@ test('a question gone at the second look, or that nebula has as waiting by then,
   assert.equal(await looking, true);
   assert.deepEqual(getState().asks, {});
 });
+
+test("a usage limit's menu that comes up in the question's place lets it go, for limits.ts to hold", async () => {
+  const menu = ['─'.repeat(40), '  What do you want to do?', '', '  ❯ 1. Stop and wait for limit to reset', '    2. Switch to usage credits', '', '  Enter to confirm · Esc to cancel'];
+  await look(card);
+  assert.equal(now().status, 'needs_feedback');
+  await look(menu);
+  assert.deepEqual([now().status, getState().asks], ['running', {}]);
+  // A real question that comes after it is held again.
+  await look(card);
+  assert.equal(now().status, 'needs_feedback');
+});

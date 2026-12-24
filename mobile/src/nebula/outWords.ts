@@ -13,6 +13,7 @@ export function outWords(it: OutItem, machine?: string): string {
   if (it.step === "upload") return it.away ? `Uploading · ${machine ?? "its machine"} sends it, you can leave` : "Sending… · uploading";
   if (it.step === "away") return `On ${machine ?? "its machine"} · goes when the thread can take it`;
   if (it.step === "prompt") return "Goes once you've answered it";
+  if (it.step === "limit") return `Held${it.why ? ` · ${it.why}` : " at its usage limit"}`;
   if (it.step === "check") return "Sending… · checking";
   if (it.step === "wake") return "Sending… · starting it";
   if (it.step === "type" || it.step === "enter") return "Sending… · typing it";
