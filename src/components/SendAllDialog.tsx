@@ -7,6 +7,20 @@ import { tabLoop } from "./launch/useTabLoop";
 import type { SaidLine } from "../nebula/bulkAnswers";
 import "./sendAll.css";
 
+/** The ↵ that closed the list, held a little long or pressed twice, is for
+ *  nothing under it: the caret goes back to a card's reply box, where ↵ sends
+ *  that card. Swallowed until a fresh press at least a second later. */
+function hushEnter() {
+  const until = Date.now() + 1000;
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    if (!e.repeat && Date.now() >= until) return window.removeEventListener("keydown", onKey, true);
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  window.addEventListener("keydown", onKey, true);
+}
+
 export interface AboutToGo {
   key: string;
   name: string;
@@ -43,6 +57,7 @@ export function SendAllDialog({ rows, onSend, onClose }: { rows: AboutToGo[]; on
           // Just ticked or unticked one: ↵ still sends.
           if (e.target instanceof HTMLInputElement && going.length) {
             e.preventDefault();
+            hushEnter();
             onSend(going);
           }
         }}
@@ -72,10 +87,11 @@ export function SendAllDialog({ rows, onSend, onClose }: { rows: AboutToGo[]; on
         </ul>
         <footer className="dialog-foot">
           <span className="hint">Untick one to leave it here</span>
-          <button type="button" className="btn" onClick={onClose}>
+          {/* detail 0: pressed with a key, not the mouse. */}
+          <button type="button" className="btn" onClick={(e) => (e.detail === 0 && hushEnter(), onClose())}>
             Cancel
           </button>
-          <button ref={send} type="button" className="btn btn-primary" disabled={!going.length} onClick={() => onSend(going)}>
+          <button ref={send} type="button" className="btn btn-primary" disabled={!going.length} onClick={(e) => (e.detail === 0 && hushEnter(), onSend(going))}>
             {going.length === 1 ? "Send 1 answer" : going.length ? `Send ${going.length} answers` : "Send"}
           </button>
         </footer>
