@@ -10,7 +10,7 @@
 
 mod book;
 mod github;
-mod sent;
+pub(crate) mod sent;
 #[cfg(test)]
 mod tests;
 mod verdict;

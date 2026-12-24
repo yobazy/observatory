@@ -43,10 +43,17 @@ export function colorsFor(look: string, shade: Shade) {
   const light = shade === "light";
   // Raised is the least contrasting surface. Keep passing colors intact
   // and nudge only as far toward the theme's ink as small text needs.
+  // A reply's bubble (S105): the desktop's `--bubble`; on light, where that's
+  // lost against the page behind it, what's raised, a step darker.
+  let bubble = p.bubble;
+  if (light) for (let step = 0; step < 40; step++) {
+    bubble = mixHex(p.text, p.raised, step / 100);
+    if (contrast(bubble, p.night) >= 1.22) break;
+  }
   const readable = (color: string) => {
     for (let step = 0; step < 50; step++) {
       const candidate = mixHex(p.text, color, step / 50);
-      if (contrast(candidate, p.raised) >= 4.5) return candidate;
+      if (contrast(candidate, p.raised) >= 4.5 && contrast(candidate, bubble) >= 4.5) return candidate;
     }
     return p.text;
   };
@@ -66,8 +73,7 @@ export function colorsFor(look: string, shade: Shade) {
      *  light one's deep accent. */
     accentInk: light ? "#ffffff" : p.panel,
     ...status,
-    /** A reply's bubble in a chat (S105): the desktop's `--bubble`. */
-    bubble: p.bubble,
+    bubble,
     /** A row's pressed state: halfway from a panel to what's raised. */
     press: mixHex(p.raised, p.panel, 0.5),
     scrim: shade === "black" ? "rgba(0, 0, 0, 0.7)" : light ? "rgba(18, 23, 38, 0.3)" : "rgba(4, 6, 12, 0.6)",
@@ -116,8 +122,7 @@ export const TAP = 44;
  *  line gives 14 above and below; 10 either side. */
 export const SLOP = { top: 14, bottom: 14, left: 10, right: 10 };
 
-/** Text sizes, smallest first. Use these in new and touched code; most of
- *  the app still says its sizes inline. */
+/** Text sizes, smallest first: the only ones the app uses. */
 export const T = {
   /** Badges, counts. */
   tiny: 11,
@@ -137,7 +142,12 @@ export const T = {
   chevron: 18,
   /** An empty screen's heading. */
   heading: 20,
+  /** A tab's own title. */
+  large: 32,
 };
+
+/** The words over a group of rows, everywhere there is one. */
+export const SECTION = { color: C.muted, fontSize: T.label, fontWeight: "600" } as const;
 
 /** Line heights for the sizes in T that wrap, about 1.35 of each (the
  *  Decisions cards and the reader's reply card use these). */

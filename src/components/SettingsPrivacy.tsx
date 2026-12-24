@@ -10,12 +10,14 @@ import { metricsHub, metricsOn } from "../nebula/metricsDesktop";
 import { IS_WEB } from "../web/platform";
 import { ConvoIndexSettings } from "./ConvoIndex";
 import { Group, More, Setting, Switch } from "./SettingsKit";
+import { WeeklyReview } from "./SettingsWeek";
 
 export function PrivacySettings() {
   return (
     <>
       <ConvoIndexSettings />
       <WorkflowMetrics />
+      <WeeklyReview />
       <UsageLog />
     </>
   );

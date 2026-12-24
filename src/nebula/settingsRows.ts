@@ -289,6 +289,11 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "metrics-to", label: "Kept on", hint: "This machine, and the machine they're sent to (pc).", keywords: ["metrics"] },
     { id: "metrics-view", label: "Metrics", hint: "Top workflows, funnels, time to answer, terminal fallbacks and errors.", keywords: ["metrics", "report"] },
   ]),
+  ...rows("Privacy", "Weekly review", [
+    { id: "week-review", label: "Suggest what to fix, once a week", hint: "Your own Claude reads what was counted and the moments you marked, and suggests at most three things. It starts nothing.", keywords: ["weekly", "review", "suggestions", "learning", "improve"] },
+    { id: "week-talk", label: "Read what I wrote, in projects I pick", hint: "Your messages that week, to find why things went wrong. No other project's threads are read.", parent: "week-review", keywords: ["conversations", "messages", "threads"] },
+    { id: "week-projects", label: "Projects it may read", hint: "Only the ones ticked.", parent: "week-review" },
+  ]),
   ...rows("Privacy", "Usage log", [
     { id: "use-log", label: "Keep a usage log", hint: "Notes what you click, the views and dialogs you open, the shortcuts you press and the errors you hit." },
     { id: "use-log-file", label: "The log", hint: "One JSON line per event, in usage-log.jsonl." },

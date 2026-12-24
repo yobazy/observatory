@@ -99,6 +99,7 @@ mod trust;
 mod turns;
 mod usage;
 mod uselog;
+mod week;
 mod window_place;
 mod workspace_hooks;
 
@@ -269,6 +270,8 @@ pub fn run() {
             // What becomes of each task here, for Metrics (outcomes/), unless
             // a serve notes it.
             tauri::async_runtime::spawn(outcomes::watch::run(health::lease::Role::App));
+            // The weekly review (week/), unless a serve does it.
+            tauri::async_runtime::spawn(week::watch::run(health::lease::Role::App));
             Ok(())
         })
         .manage(window_place::Keeper::default())
@@ -332,6 +335,7 @@ pub fn run() {
             metrics::metrics_off,
             metrics::metrics_alerts,
             metrics::metrics_alert_away,
+            week::metrics_week,
             workspace_hooks::workspace_hook,
             shared_files::shared_file_check,
             shared_files::shared_files_suggest,
@@ -411,6 +415,7 @@ pub fn run() {
             health::session_health_settings,
             health::set_session_health,
             health::set_thread_health,
+            health::open_limit_menu,
             sync::sync_project,
             sync::sync_status,
             sync::set_main_sync,

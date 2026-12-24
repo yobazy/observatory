@@ -84,7 +84,7 @@ function inMenu(rows: string[], i: number): boolean {
 
 const tidy = (s: string) =>
   s
-    .replace(/^[⎿●•◦└├│]+\s*/, "")
+    .replace(/^[⎿⏺●•◦└├│]+\s*/, "")
     .replace(/\s+/g, " ")
     .trim();
 

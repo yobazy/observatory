@@ -36,7 +36,7 @@ export function namedIn(lines: readonly string[]): { threads: Set<string>; branc
   for (const l of lines) {
     if (!l.startsWith("[observatory] ")) continue;
     const about = l.match(/ on (\S+) \(agent ([\w-]+)\)/);
-    const did = l.match(/^\[observatory\] (?:started (\S+) \(agent ([\w-]+)\)|removed the worktree on (\S+)|(?:nudged|archived|sent your answer to) ([\w-]+))$/);
+    const did = l.match(/^\[observatory\] (?:started (\S+) \(agent ([\w-]+)\)|removed the worktree on (\S+)|(?:nudged|archived|sent your answer to|held your (?:nudge|answer) to) ([\w-]+)(?:, not sent: .*)?)$/);
     for (const b of [about?.[1], did?.[1], did?.[3]]) if (b) branches.add(b);
     for (const t of [about?.[2], did?.[2], did?.[4]]) if (t) threads.add(t);
   }

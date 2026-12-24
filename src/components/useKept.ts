@@ -8,6 +8,12 @@ const store = new Map<string, unknown>();
  *  pressed after leaving the page and coming back is the old page's. */
 const shown = new Map<string, Set<() => void>>();
 
+/** Set what `key` holds from outside what shows it. */
+export function keep(key: string, to: unknown) {
+  store.set(key, to);
+  for (const read of shown.get(key) ?? []) read();
+}
+
 export const forgetKept = (key: string) => void store.delete(key);
 
 export function useKept<T>(key: string, initial: T): [T, (next: T | ((was: T) => T)) => void] {

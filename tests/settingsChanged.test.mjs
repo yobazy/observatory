@@ -174,6 +174,10 @@ test('every hand-written row that holds a value has a default; the rest are acti
     // The conversation index: kept by each machine (convo_index.rs).
     'convo-index',
     'metrics-view',
+    // The weekly review's: kept by the machine that holds the metrics (week/store.rs).
+    'week-review',
+    'week-talk',
+    'week-projects',
     'use-log-file',
     'moments',
     // Settings › Shortcuts › ⌘K commands' Test (S143): a button.

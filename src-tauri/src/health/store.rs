@@ -66,6 +66,12 @@ pub struct Continue {
     /// window that fills later isn't what stopped the thread.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty_at: Option<i64>,
+    /// When the plan was last read as full since the stop, and first read
+    /// with room after that: the limit reset by then, whatever its line says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub freed_at: Option<i64>,
 }
 
 fn yes() -> bool {

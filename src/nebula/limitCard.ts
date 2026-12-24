@@ -45,9 +45,10 @@ export function autoFor(stop: LimitStop, auto: AutoContinue | null | undefined, 
   return Math.abs(auto.stopAt - stop.at) < 10 * 60_000 ? auto : null;
 }
 
-/** When the limit resets, ms: as its line says, else as the machine read it
- *  from the plan; null when neither knows. */
-export const resetOf = (stop: LimitStop, auto: AutoContinue | null): number | null => stop.resetAt ?? (auto && auto.resetAt > 0 ? auto.resetAt : null);
+/** When the limit resets, ms: as the machine reads the plan once it has seen
+ *  it full (a plan can reset sooner than the line says), else as the line
+ *  says; null when neither knows. */
+export const resetOf = (stop: LimitStop, auto: AutoContinue | null): number | null => (auto?.fullAt && auto.resetAt > 0 ? auto.resetAt : stop.resetAt) ?? (auto && auto.resetAt > 0 ? auto.resetAt : null);
 
 /** "3:00 PM". */
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
