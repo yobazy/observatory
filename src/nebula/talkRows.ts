@@ -35,7 +35,7 @@ export function talkRows(items: readonly ChatItem[], keep: (n: number) => boolea
     const last = out[out.length - 1];
     if (it.kind === "event" && !it.answer && it.text.startsWith(PASSED)) {
       const to = it.text.slice(PASSED.length).replace(/^Lead /, "");
-      if (passed.length && last?.kind === "item" && it.at - last.item.at <= STEP_GAP_S) {
+      if (passed.length && last?.kind === "item" && last.item.kind === "event" && it.at - last.item.at <= STEP_GAP_S) {
         if (!passed.includes(to)) passed.push(to);
         last.item = { ...it, key: last.key, text: `${PASSED}${passed.length > 1 ? "the leads of " : "Lead "}${named(passed)}` };
         return;
