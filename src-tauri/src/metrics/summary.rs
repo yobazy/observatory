@@ -470,5 +470,6 @@ pub fn summarize(
         failed_steps,
         retries,
         reconnects,
+        tasks: None,
     }
 }

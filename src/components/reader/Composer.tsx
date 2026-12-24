@@ -21,7 +21,7 @@ import type { Agent } from "../../nebula/types";
 import type { Choice, Question } from "../../nebula/screen";
 import type { TContext } from "../../nebula/contextGauge";
 import type { Gate } from "../../nebula/offlineThread";
-import { AskDetail } from "../AskDetail";
+import { AskDetail, AskSteps } from "../AskDetail";
 import { Attached } from "../ReaderAttach";
 import { StopButton } from "../ReaderArrival";
 import { QuickButton } from "../QuickMenu";
@@ -182,6 +182,7 @@ export function Composer(p: {
       {waiting && question ? (
         <div className="rd-ask">
           {p.leaving && <h4 className="rd-ask-leaving">Leaving {p.leaving}</h4>}
+          {question.steps && <AskSteps steps={question.steps} />}
           {question.detail && <AskDetail detail={question.detail} />}
           {question.prompt && <p className="rd-wait">{question.prompt}</p>}
           <AskWithWords key={question.prompt} question={question} decline={decline} agent={agent} onPick={p.onChoice} onDecline={p.onDecline} />
@@ -222,6 +223,7 @@ export function Composer(p: {
           <PasteChips box={pastes} onFocusBox={() => box.current?.focus()} />
           <Attached
             draft={draft}
+            files={d.files}
             from={agent.id}
             onRemove={(token) => {
               d.setDraft(withoutToken(draft, token));
@@ -232,7 +234,7 @@ export function Composer(p: {
           <ReplyBox
             box={box}
             root={p.root}
-            text={draft}
+            text={d.words}
             caret={d.caret}
             composer
             suggestion={!!p.ghost && !blocked}
@@ -252,7 +254,7 @@ export function Composer(p: {
                     : "What should change about it?"
                   : p.tappedText
                     ? "Add anything else, or just send"
-                    : pastes.list.length
+                    : pastes.list.length || d.files.length
                       ? "Say what it's for, or just send"
                       : isIdle(agent)
                         ? p.messageTo

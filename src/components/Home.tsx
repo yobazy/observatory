@@ -29,6 +29,7 @@ import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
 import { withDropped } from "../nebula/taskExtras";
 import { useThreadIndex } from "../nebula/threadIndex";
 import type { Agent, AgentKind } from "../nebula/types";
+import { ErrorAlerts } from "./ErrorAlerts";
 import { useGrow } from "./launch/useGrow";
 import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
@@ -336,6 +337,7 @@ export function Home<C>({
             </p>
           )}
           <Sent onUndo={(id) => (undoHome(id), box.current?.focus())} />
+          <ErrorAlerts onFix={onMore} />
           <Below />
         </div>
       </div>

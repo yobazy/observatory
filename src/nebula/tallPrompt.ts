@@ -9,7 +9,7 @@ export const RULE = /^\s*[╭─━]{3}[─━╮]*\s*$/;
 /** The dashed rules Claude Code draws round what it's asking about. */
 export const DASHES = /^\s*[╌╍┄┅┈┉]{3,}\s*$/;
 /** Its own word, under the choices, that the panel's top is off the screen. */
-const MORE = /^\s*↑ \d+ more lines?\s*$/;
+const MORE = /^\s*↑ \d+ more lines?(?: · \+\d+ more options?)?\s*$/;
 /** Leads what's left of a panel whose top can't be read back. */
 export const CUT = "The top of this is cut off. Open its terminal to read all of it.";
 
