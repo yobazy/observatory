@@ -82,7 +82,8 @@ function nextAt(now: number, hour: number, minute: number, zone?: string, date?:
 /** When a limit line says the limit resets, in ms, or null when it doesn't
  *  say. Reads Claude's "usage limit reached|<unix time>" and "resets 3pm
  *  (America/New_York)" / "resets Sep 30, 9am", and Codex's and Cursor's
- *  "try again in 2 hours 5 minutes" and "try again at 3:05 PM". */
+ *  "try again in 2 hours 5 minutes", "try again at 3:05 PM" and "try again at
+ *  Dec 27th, 2026 5:21 PM". */
 export function parseReset(text: string, now: number): number | null {
   const legacy = text.match(/usage limit reached\|(\d{9,11})\b/i);
   if (legacy) return Number(legacy[1]) * 1000;
@@ -97,7 +98,7 @@ export function parseReset(text: string, now: number): number | null {
     if (ms > 0) return now + ms;
   }
   const at = text.match(
-    /\b(?:resets?|try again)(?: at| on)?\s+(?:([A-Z][a-z]{2})[a-z]* (\d{1,2}),? (?:(\d{4}),? )?(?:at )?)?(\d{1,2})(?::(\d{2}))?\s?(am|pm)\b(?:\s*\(([^)]+)\))?/i,
+    /\b(?:resets?|try again)(?: at| on)?\s+(?:([A-Z][a-z]{2})[a-z]* (\d{1,2})(?:st|nd|rd|th)?,? (?:(\d{4}),? )?(?:at )?)?(\d{1,2})(?::(\d{2}))?\s?(am|pm)\b(?:\s*\(([^)]+)\))?/i,
   );
   if (at) {
     let hour = Number(at[4]) % 12;

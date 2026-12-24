@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { costOf, summarize, totalTokens } from '../src/nebula/usageData.ts';
+import { costOf, mergeReports, summarize, totalTokens } from '../src/nebula/usageData.ts';
 
 const now = new Date(2026, 8, 29, 12).getTime() / 1000;
 const state = {
@@ -100,4 +100,35 @@ test('the project picked stays listed and named with nothing in the range, and t
   assert.deepEqual(sum.projects.map((p) => [p.label, p.cost]), [['Project', 0]]);
   assert.equal(summarize(report(), state, { days: 1, project: 'cwd:/x/notes', now }).projects[0].label, 'notes');
   assert.deepEqual([1, 7, 30].map((days) => summarize(report(), state, { days, now }).daily.length), [7, 7, 30]);
+});
+
+test('two machines count as one: each log by its own machine\'s paths, a shared project in one row', () => {
+  const both = {
+    ...state,
+    agents: { ...state.agents, r: { id: 'r', kind: 'claude', session_id: 'far', worktree_id: 'pw', name: 'On pc' } },
+    projects: { ...state.projects, pp: { id: 'pp', name: 'Project', repo_path: '/repo' }, q: { id: 'q', name: 'Farm', repo_path: '/farm' } },
+    worktrees: { ...state.worktrees, pw: { id: 'pw', project_id: 'pp', path: '/repo', branch: 'fix', is_main: false }, qw: { id: 'qw', project_id: 'q', path: '/farm', is_main: true } },
+    machineOf: { r: 'pc', pp: 'pc', q: 'pc', pw: 'pc', qw: 'pc' },
+  };
+  const source = (status, files) => ({ source: 'claude', roots: ['~/.claude'], files, status, detail: null });
+  const here = { ...report(bucket(), bucket({ cwd: '/farm', session: 'x' })), sources: [source('empty', 0)] };
+  const pc = { ...report(bucket({ session: 'far' }), bucket({ cwd: '/farm', session: 'y' }), bucket({ cwd: '/tmp', session: 'z' })), sources: [source('available', 4)] };
+  const merged = mergeReports([{ machine: null, report: here }, { machine: 'pc', report: pc }]);
+  assert.equal(merged.files, 2);
+  assert.deepEqual(merged.sources.map((s) => [s.status, s.files, s.roots]), [['available', 4, ['~/.claude', 'pc: ~/.claude']]]);
+  const sum = summarize(merged, both, { days: 7, now, listed: (id) => (id === 'pp' ? 'p' : id) });
+  assert.equal(sum.range.tokens, 170 * 5);
+  // /farm here is no project of this machine's, though pc has one there.
+  assert.deepEqual(sum.projects.map((p) => [p.key, p.tokens / 170]).sort(), [['cwd:/farm', 1], ['cwd:pc:/tmp', 1], ['p', 2], ['q', 1]]);
+  assert.equal(sum.tasks.find((t) => t.agent?.id === 'r').where, 'Project · fix · pc');
+  assert.equal(mergeReports([{ machine: null, report: here }]), here);
+});
+
+test('today is set against yesterday up to this hour, and 7 days against the 7 before', () => {
+  const h = 3600, d = 86400;
+  const data = report(bucket(), bucket({ hour: now - d - h }), bucket({ hour: now - d + h }), bucket({ hour: now - 7 * d - h }), bucket({ hour: now - 7 * d + h }), bucket({ hour: now - 15 * d }));
+  const sum = summarize(data, state, { days: 7, now });
+  assert.equal(sum.yesterday.tokens, 170);
+  assert.equal(sum.before.tokens, 170);
+  assert.equal(sum.range.tokens, 170 * 3);
 });
