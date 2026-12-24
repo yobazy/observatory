@@ -171,16 +171,18 @@ function schedule() {
 
 let lastAgents: unknown = null;
 let lastQueue: unknown = null;
+let lastFlags: unknown = null;
 let started = false;
 function start() {
   if (started) return;
   started = true;
   const changed = () => {
-    const { agents, queue, loaded } = getState();
+    const { agents, queue, loaded, prefs } = getState();
     // Before the daemon's first list there's nothing to count.
-    if (!loaded || (agents === lastAgents && queue === lastQueue)) return;
+    if (!loaded || (agents === lastAgents && queue === lastQueue && prefs.followUps === lastFlags)) return;
     lastAgents = agents;
     lastQueue = queue;
+    lastFlags = prefs.followUps;
     schedule();
   };
   subscribe(changed);

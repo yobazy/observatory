@@ -779,6 +779,10 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   transform-origin: 0 0;
   transition: opacity var(--t-micro) var(--ease-smooth);
 }
+/* No open row in the list: it fades where it is, then goes to the top. */
+.slide-hl.is-off {
+  transition: opacity var(--t-micro) var(--ease-smooth), transform 0s linear var(--t-micro);
+}
 .has-slide :is(:is(.row, .side-row, .feed-row).is-selected, .inbox-row.is-on):not(:focus-visible) {
   background: transparent;
 }

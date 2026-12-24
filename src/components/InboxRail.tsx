@@ -3,6 +3,7 @@
 // thread's Read view in the last day (resolvedDecisions.ts), each showing its
 // first few. The order the rows show in is the one "3 of 9 ‹ ›" and j/k step
 // through.
+import { withoutFences } from "../nebula/replyBlocks";
 import { useMemo, type RefObject } from "react";
 import { useAppState } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
@@ -144,7 +145,7 @@ function RailRow({
       ? q.text
       : waiting.earlier.length
         ? "Decisions left open earlier"
-        : (card?.asksNote.split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, "");
+        : (withoutFences(card?.asksNote ?? "").split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, "");
   return (
     <button
       className={`inbox-row${on ? " is-on" : ""}${isLater ? " is-later" : ""}`}
