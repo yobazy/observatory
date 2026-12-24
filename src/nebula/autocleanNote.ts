@@ -4,6 +4,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { holdsOf, shouldTell, type Told } from "./autocleanHolds.ts";
+import { previewMachines } from "./autocleanPreview";
+import type { CleanMatch, CleanRules } from "./autocleanRules.ts";
 import { allCards } from "./cards";
 import { isPreview } from "./client";
 import { allDrafts } from "./drafts";
@@ -31,6 +33,11 @@ export interface Cleaned {
 }
 export interface AutocleanState {
   on: boolean;
+  /** Unset from a machine whose Observatory is from before the rules (S171). */
+  rules?: CleanRules;
+  /** When it first looked its worktrees over; 0: not yet. */
+  looked?: number;
+  matches?: CleanMatch[];
   runner: "serve" | "app" | null;
   kept: { worktree: string; path: string; why: string }[];
   /** The latest first. */
@@ -66,6 +73,10 @@ export const cleanedUp = (worktree: string): boolean => Object.values(all).some(
 const machines = (s: State) => [...(s.loaded ? [HERE] : []), ...Object.keys(s.hubs).filter((m) => s.hubs[m].state === "connected" && s.hubs[m].loaded)];
 
 export async function readAutoclean(): Promise<void> {
+  if (isPreview()) {
+    if (!Object.keys(all).length) Object.entries(previewMachines()).forEach(([m, s]) => set(m, s));
+    return;
+  }
   await Promise.all(
     machines(getState()).map((m) =>
       invokeOn<AutocleanState>(m || null, "autoclean_state")
@@ -82,6 +93,24 @@ export async function setAutoclean(machine: string, on: boolean): Promise<void> 
     set(machine, await invokeOn<AutocleanState>(machine || null, "autoclean_set", { on }));
   } catch (e) {
     flash(`Couldn't change it: ${e instanceof Error ? e.message : String(e)}`, 6000);
+  }
+}
+
+/** Go by these rules on one machine. `reviewed`: the worktrees you were shown
+ *  would go; the machine refuses when it would take another. What it said
+ *  instead, or null once they're kept. */
+export async function setCleanRules(machine: string, rules: CleanRules, reviewed: string[]): Promise<string | null> {
+  if (isPreview()) {
+    const s = all[machine];
+    set(machine, { ...s, on: rules.merged, rules, matches: s.matches?.filter((m) => !reviewed.includes(m.worktree)) });
+    return null;
+  }
+  try {
+    set(machine, await invokeOn<AutocleanState>(machine || null, "autoclean_rules", { rules, reviewed }));
+    return null;
+  } catch (e) {
+    await readAutoclean();
+    return e instanceof Error ? e.message : String(e);
   }
 }
 

@@ -168,11 +168,35 @@ fn landed_in(f: &Landed, head: &str) -> Result<Vec<u64>, String> {
     })
 }
 
-/// The merged pull requests that have `head`, the commit checked out at
-/// `path`, or why it isn't known to have landed (autoclean/).
-pub(crate) fn landed(path: &Path, head: &str) -> Result<Vec<u64>, String> {
+/// Where a commit's work is, for a machine's clean up (autoclean/).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Fate {
+    /// In main, by these merged pull requests or by none.
+    Landed(Vec<u64>),
+    /// Its branch or the commit has an open pull request: why it stays.
+    Open(String),
+    /// Neither, in words.
+    Not(String),
+}
+
+fn fate_in(f: &Landed, head: &str) -> Result<Fate, String> {
+    match landed_in(f, head) {
+        Ok(prs) => Ok(Fate::Landed(prs)),
+        // About another commit: no answer to what was asked.
+        Err(why) if f.head != head => Err(why),
+        Err(why) => Ok(match f.prs.iter().find(|p| p.state == "OPEN") {
+            Some(p) if p.holds => Fate::Open(why),
+            Some(p) => Fate::Open(format!("its branch has #{} open", p.number)),
+            None => Fate::Not(why),
+        }),
+    }
+}
+
+/// Where the work at `head`, the commit checked out at `path`, is by GitHub;
+/// an error when GitHub can't say.
+pub(crate) fn fate(path: &Path, head: &str) -> Result<Fate, String> {
     let facts = look(path).map_err(|e| format!("GitHub couldn't be asked: {e}"))?;
-    landed_in(&facts, head)
+    fate_in(&facts, head)
 }
 
 /// What a lead's REMOVE hears.
@@ -302,6 +326,25 @@ mod tests {
         );
         assert_eq!(ask(facts(true, true, &[(14, "MERGED", true)])), Ok(vec![]));
         assert!(landed_in(&facts(true, true, &[]), "c2").is_err());
+
+        // An open one keeps it, with the commit or without; an answer about
+        // another commit is none.
+        let fate = |f: Landed| fate_in(&f, "c123456789");
+        assert_eq!(
+            fate(facts(true, false, &[(12, "MERGED", true)])),
+            Ok(Fate::Landed(vec![12]))
+        );
+        for holds in [true, false] {
+            let f = fate(facts(
+                true,
+                false,
+                &[(9, "CLOSED", true), (13, "OPEN", holds)],
+            ));
+            assert!(matches!(f, Ok(Fate::Open(_))), "{f:?}");
+        }
+        let f = fate(facts(true, false, &[(13, "CLOSED", true)]));
+        assert!(matches!(f, Ok(Fate::Not(_))), "{f:?}");
+        assert!(fate_in(&facts(true, true, &[]), "c2").is_err());
     }
 
     #[test]

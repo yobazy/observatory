@@ -1,8 +1,10 @@
-// Settings › Sessions › Worktrees: each machine cleaning up its own merged
-// worktrees (S160), with a switch apiece, what went lately and what stays.
-// The machine keeps the switch and does the work (src-tauri autoclean/).
-import { useEffect, useState } from "react";
-import { readAutoclean, setAutoclean, useAutoclean, type AutocleanState } from "../nebula/autocleanNote";
+// Settings › Sessions › Worktrees: each machine cleaning up its own worktrees
+// (S160, S171): three rules, how many each matches now, what goes when you
+// apply a change, what went lately and what stays. The machine keeps the
+// rules and does the work (src-tauri autoclean/).
+import { useEffect, useState, type ReactNode } from "react";
+import { readAutoclean, setAutoclean, setCleanRules, useAutoclean, type AutocleanState } from "../nebula/autocleanNote";
+import { going, IDLE_DAYS, matching, sameRules, type CleanMatch, type CleanRule, type CleanRules } from "../nebula/autocleanRules";
 import { relativeTime } from "../nebula/status";
 import { useAppState } from "../nebula/store";
 import { More, Setting, Switch } from "./SettingsKit";
@@ -12,36 +14,162 @@ const RUNS = {
   app: "While this app is open",
 };
 
-function MachineRow({ name, machine, s }: { name: string; machine: string; s: AutocleanState }) {
+const RULES: { rule: CleanRule; label: string; hint: string }[] = [
+  { rule: "merged", label: "Merged", hint: "Everything in it is in a merged pull request or in main." },
+  { rule: "unchanged", label: "Unchanged", hint: "Nothing was committed or left in it, and a day went by." },
+  { rule: "idle", label: "Inactive", hint: "Nothing happened there for" },
+];
+
+function Matches({ list }: { list: CleanMatch[] }) {
+  return (
+    <ul className="cleanup-list">
+      {list.map((m) => (
+        <li key={m.worktree} title={m.path}>
+          <code>{m.branch}</code> {m.project}
+          {m.quiet !== null && ` · quiet for ${relativeTime(m.quiet)}`}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function RuleRow({ id, label, hint, extra, list, on, onChange }: { id: string; label: string; hint: string; extra?: ReactNode; list: CleanMatch[]; on: boolean; onChange: (on: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="autoclean-rule">
+      <div className="autoclean-row">
+        <div className="setting-text">
+          <label className="setting-label" htmlFor={id}>
+            {label}
+          </label>
+          <span className="setting-hint">
+            {hint} {"· "}
+            {list.length ? (
+              <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+                {list.length} matching now
+              </button>
+            ) : (
+              "none matching now"
+            )}
+          </span>
+        </div>
+        {extra}
+        <Switch id={id} on={on} onChange={onChange} />
+      </div>
+      {open && list.length > 0 && <Matches list={list} />}
+    </div>
+  );
+}
+
+function Days({ id, days, onChange }: { id: string; days: number; onChange: (days: number) => void }) {
+  return (
+    <span className="budget-input">
+      <input
+        id={id}
+        className="setting-input"
+        type="number"
+        min={1}
+        max={3650}
+        step={1}
+        aria-label="Days with nothing happening"
+        defaultValue={days}
+        onChange={(e) => {
+          const n = Math.floor(Number(e.target.value));
+          if (n >= 1 && n <= 3650) onChange(n);
+        }}
+      />{" "}
+      days
+    </span>
+  );
+}
+
+/** The three rules on one machine. A change waits for Apply, with the
+ *  worktrees it takes named first. */
+function Rules({ machine, id, rules, s }: { machine: string; id: string; rules: CleanRules; s: AutocleanState }) {
+  const { minute } = useAppState();
+  const [draft, setDraft] = useState<CleanRules | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const now = minute * 60_000 || Date.now();
+  const all = s.matches ?? [];
+  const next = draft ?? rules;
+  const edit = (patch: Partial<CleanRules>) => {
+    const to = { ...next, ...patch };
+    setRefused(null);
+    setDraft(sameRules(to, rules) ? null : to);
+  };
+  const goes = going(all, next, now);
+  const days = next.idleDays ?? IDLE_DAYS;
+  const isOn = { merged: next.merged, unchanged: next.unchanged, idle: next.idleDays !== null };
+  const turn = (rule: CleanRule, on: boolean) => edit(rule === "idle" ? { idleDays: on ? (rules.idleDays ?? IDLE_DAYS) : null } : { [rule]: on });
+  const apply = async () => {
+    setBusy(true);
+    const why = await setCleanRules(machine, next, goes.map((m) => m.worktree));
+    setBusy(false);
+    setRefused(why);
+    if (!why) setDraft(null);
+  };
+  return (
+    <>
+      {RULES.map(({ rule, label, hint }) => (
+        <RuleRow
+          key={rule}
+          id={rule === "merged" ? id : `${id}-${rule}`}
+          label={label}
+          hint={rule === "idle" ? `${hint} ${days} ${days === 1 ? "day" : "days"}.` : hint}
+          extra={rule === "idle" && isOn.idle && <Days id={`${id}-days`} days={days} onChange={(idleDays) => edit({ idleDays })} />}
+          list={matching(all, rule, next, now)}
+          on={isOn[rule]}
+          onChange={(on) => turn(rule, on)}
+        />
+      ))}
+      {draft && (
+        <div className="autoclean-apply" role="group" aria-label="Apply the change">
+          <div className="autoclean-row">
+            <span className="setting-hint" role="status">
+              {refused ? `Not changed: ${refused}.` : goes.length ? `${goes.length === 1 ? "This worktree goes" : `These ${goes.length} worktrees go, about one a minute`}. Later ones go on their own.` : "Nothing goes now. Later ones go on their own."}
+            </span>
+            <span className="setting-inline">
+              <button type="button" className="btn btn-sm" onClick={() => (setDraft(null), setRefused(null))}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void apply()}>
+                Apply
+              </button>
+            </span>
+          </div>
+          {goes.length > 0 && <Matches list={goes} />}
+        </div>
+      )}
+    </>
+  );
+}
+
+function MachineRules({ name, machine, s }: { name: string; machine: string; s: AutocleanState }) {
   const { prs } = useAppState();
   const [open, setOpen] = useState(false);
   // Only the ones whose pull request merged: the rest are simply in use.
   const stays = s.kept.filter((k) => {
     const pr = prs[k.worktree];
-    return pr?.kind === "found" && pr.pr.state === "merged";
+    return s.on && pr?.kind === "found" && pr.pr.state === "merged";
   });
   const some = s.log.length + stays.length > 0;
   const id = `set-autoclean-${machine || "here"}`;
   return (
-    <div className="autoclean-machine">
-      <div className="autoclean-row">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor={id}>
-            {name}
-          </label>
-          <span className="setting-hint">
-            {s.on ? (s.runner ? RUNS[s.runner] : "Nothing is watching right now") : "Merged worktrees stay until you remove them"}
-            {some && (
-              <>
-                {" · "}
-                <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-                  {open ? "Hide" : "Show"} {[s.log.length && `${s.log.length} removed`, stays.length && `${stays.length} kept`].filter(Boolean).join(", ")}
-                </button>
-              </>
-            )}
-          </span>
-        </div>
-        <Switch id={id} on={s.on} onChange={(on) => void setAutoclean(machine, on)} />
+    <div className="autoclean-machine" role="group" aria-label={name}>
+      <div className="setting-text">
+        <span className="setting-label">{name}</span>
+        <span className="setting-hint">
+          {s.runner ? RUNS[s.runner] : "Nothing is watching right now"}
+          {some && (
+            <>
+              {" · "}
+              <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+                {open ? "Hide" : "Show"} {[s.log.length && `${s.log.length} removed`, stays.length && `${stays.length} kept`].filter(Boolean).join(", ")}
+              </button>
+            </>
+          )}
+        </span>
       </div>
       {open && some && (
         <ul className="cleanup-list">
@@ -58,6 +186,19 @@ function MachineRow({ name, machine, s }: { name: string; machine: string; s: Au
           ))}
         </ul>
       )}
+      {s.rules ? (
+        <Rules machine={machine} id={id} rules={s.rules} s={s} />
+      ) : (
+        <div className="autoclean-row autoclean-rule">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor={id}>
+              Merged
+            </label>
+            <span className="setting-hint">Update Observatory on {name} for the other rules.</span>
+          </div>
+          <Switch id={id} on={s.on} onChange={(on) => void setAutoclean(machine, on)} />
+        </div>
+      )}
     </div>
   );
 }
@@ -70,19 +211,19 @@ export function AutoClean() {
   return (
     <Setting id="autoclean" stack>
       <div className="setting-text">
-        <span className="setting-label">Clean up merged worktrees on their own</span>
+        <span className="setting-label">Clean up worktrees on their own</span>
         <span className="setting-hint">
-          Half an hour after a change merges and its threads go quiet, its worktree goes.{" "}
+          Once its threads have been quiet for half an hour, a finished worktree goes and its threads are archived.{" "}
           <More>
-            Its threads are archived. A worktree stays with anything unsaved or newer than what merged, a pinned or flagged thread, a message you haven&apos;t sent, a thread that stopped on an
-            error or a limit, or a question you haven&apos;t answered. Never the main checkout, or a branch with commits that didn&apos;t merge. The
-            conversations stay on disk.
+            A worktree always stays with anything uncommitted, commits that aren&apos;t pushed, an open pull request, a file git ignores that the main checkout doesn&apos;t have, a
+            pinned or flagged thread, a message you haven&apos;t sent, or a question you haven&apos;t answered. An inactive one that didn&apos;t merge leaves its branch behind. Never the
+            main checkout. The conversations stay on disk.
           </More>
         </span>
       </div>
       <div className="autoclean-machines">
         {machines.map((m) => (
-          <MachineRow key={m} machine={m} name={m || prefs.machineName?.trim() || "This machine"} s={all[m]} />
+          <MachineRules key={m} machine={m} name={m || prefs.machineName?.trim() || "This machine"} s={all[m]} />
         ))}
         {!machines.length && <span className="setting-hint">No machine has said yet.</span>}
       </div>

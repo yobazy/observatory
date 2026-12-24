@@ -3,6 +3,7 @@
 //! way. One file per nebula daemon, in the installed app's folder whichever
 //! build this is, so every copy of the app on the machine goes by the same.
 
+use super::rules::{Match, Rules};
 use crate::health::lease;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -74,7 +75,7 @@ pub struct Removed {
     pub project: String,
     /// The commit that was checked out.
     pub head: String,
-    /// "#12 merged", or "it's all in main".
+    /// "#12 merged", "everything in it is in main", "nothing was changed in it".
     pub why: String,
     pub threads: Vec<Gone>,
     /// What else there is to say: "the branch stayed: …".
@@ -103,7 +104,13 @@ pub struct Refused {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Store {
+    /// Merged ones aren't cleaned up.
     pub off: bool,
+    pub unchanged: bool,
+    pub idle_days: Option<u32>,
+    /// When a look first got to the end (ms), and what the last one found.
+    pub looked: i64,
+    pub matches: Vec<Match>,
     /// When this machine first looked (ms).
     pub since: i64,
     pub notes: Vec<Note>,
@@ -117,6 +124,39 @@ pub struct Store {
 }
 
 impl Store {
+    pub fn rules(&self) -> Rules {
+        Rules {
+            merged: !self.off,
+            unchanged: self.unchanged,
+            idle_days: self.idle_days,
+        }
+    }
+
+    /// Go by `rules` from now on, unless that takes a worktree you haven't
+    /// seen on the list: `reviewed` are the ones you have.
+    pub fn go_by(&mut self, rules: Rules, reviewed: &[String], now: i64) -> Result<(), String> {
+        let was = self.rules();
+        let more = rules.unchanged && !was.unchanged || rules.idle_days.is_some();
+        if more && self.looked == 0 {
+            return Err("this machine hasn't looked over its worktrees yet".into());
+        }
+        let new = self.matches.iter().find(|m| {
+            m.due(&was, now).is_none()
+                && m.due(&rules, now).is_some()
+                && !reviewed.contains(&m.worktree)
+        });
+        if let Some(m) = new {
+            return Err(format!(
+                "{} matches now too: look at the list again",
+                m.branch
+            ));
+        }
+        self.off = !rules.merged;
+        self.unchanged = rules.unchanged;
+        self.idle_days = rules.idle_days.filter(|d| *d > 0);
+        Ok(())
+    }
+
     pub fn logged(&mut self, r: Removed) {
         self.log.push(r);
         let extra = self.log.len().saturating_sub(LOG);

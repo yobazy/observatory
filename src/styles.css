@@ -17723,7 +17723,15 @@ button.status-row:focus-visible {
   line-height: 1;
 }
 .autoclean-machine + .autoclean-machine {
+  margin-top: 18px;
+}
+.autoclean-rule,
+.autoclean-apply {
   margin-top: 10px;
+  padding-left: 14px;
+}
+.autoclean-row .setting-text {
+  flex: 1;
 }
 .autoclean-row {
   display: flex;

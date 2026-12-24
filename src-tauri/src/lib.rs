@@ -405,6 +405,7 @@ pub fn run() {
             sync::sync_undo_move,
             autoclean::autoclean_state,
             autoclean::autoclean_set,
+            autoclean::autoclean_rules,
             autoclean::autoclean_note,
             schedules::schedules_list,
             schedules::schedules_save,

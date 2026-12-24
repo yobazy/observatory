@@ -441,8 +441,7 @@ search, ⌘K and the phone.
   A project can push its branch after each turn. It only pushes a fast-forward.
 - **Worktree scripts** run setup in the background on creation and archive before removal.
   Set commands on the project or use its `orca.yaml`. Failures show without blocking the task.
-- Settings › Sessions can clean up merged or idle worktrees. Review the first list and choose
-  what to keep. You can also delete a checkout without a branch from its header.
+- You can delete a checkout without a branch from its header.
 - **Pull requests** (through `gh`): each branch shows its PR's state, checks and review. **Open PR**,
   **Fix CI** (hands the failing checks to an agent), **Merge** once it's green, then **Clean up**
   removes the checkout. It counts the review threads still unresolved ("3 unresolved"), and
@@ -470,8 +469,15 @@ search, ⌘K and the phone.
   branch than main hasn't landed yet. In doubt, it stays. It never uses force, and never touches the main
   checkout or a branch with commits that didn't merge.
   A lead's desk, a merged card and **Settings › Sessions** say why one stays; Settings also lists
-  what went, and has a switch for each machine, on to begin with. A machine new to this waits up to a
+  what went, and has its rules for each machine. Merged is on to begin with. A machine new to this waits up to a
   day, once, to hear from the desktop app which threads you've pinned. The conversations stay on disk.
+- **Unchanged and inactive worktrees can go too**, each off until you turn it on in **Settings ›
+  Sessions**, per machine. Unchanged: nothing was ever committed or left in it, and a day went by.
+  Inactive: nothing happened there for 30 days, or as many as you set. Each rule says how many it
+  matches now and which. A change waits for **Apply**, which names what goes; if another worktree
+  matches by then, nothing changes and you see the list again. They keep everything the merged rule
+  does, and also one with an open pull request, commits no remote has, or a process at work in it. An
+  inactive one whose work didn't land leaves its local branch behind, so its commits stay.
 - **Each project's main branch keeps up with origin on its own.** 30 s after the app or `observatory
   serve` starts, then every 15 minutes, on window focus (at most every 5 minutes a project), right
   after a PR the app watches merges, and before New task makes a worktree (waited on for 10 s at
@@ -575,7 +581,7 @@ search, ⌘K and the phone.
   **Quiet** (nothing for the stale days set in Settings). A branch with several threads goes where
   its most urgent one puts it. Each card shows the project's icon, the branch, the thread and its
   plate, the PR's number and checks, and how long ago something happened; click it to open the
-  thread. Merged cards offer **Clean up** when the worktree cleanup policy would remove them, or
+  thread. Merged cards offer **Clean up** when nothing keeps them, or
   say why they stay. Narrow the board to one project or one tag.
 - **Quick capture**: a hotkey that works from any app (`⌃⌥N` by default) starts a task, saves an
   idea, or pastes a list into Dispatch. Observatory can keep running in the menu bar when you
