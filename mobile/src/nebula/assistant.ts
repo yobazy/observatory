@@ -7,7 +7,7 @@
 // only its own daemon.
 import { useEffect, useMemo, useRef } from "react";
 import type { Agent } from "@shared/nebula/types";
-import { askedOf, contextMachines, findAssistant, type AssistantAt } from "@shared/nebula/assistant";
+import { askedOf, contextMachines, findAssistant, type AssistantAt, type LeadAsks } from "@shared/nebula/assistant";
 import { TOP_PET, type LeadEntry } from "@shared/nebula/leadChat";
 import { upNext, type Task } from "@shared/nebula/taskStates";
 import { localDay } from "@shared/nebula/ideaList";
@@ -129,13 +129,14 @@ export function useHomeKnown(home: { hostId: string; name: string } | null, stat
  *  is open: when it changes, after a reconnect and every ten minutes
  *  (tellAssistant.ts). Only of the ones reached now: what's kept here of
  *  another is as old as when it went. `decisions`: what waits on you, or null
- *  until it's been read, when a thread that asks would be told as done. */
-export function useNoteMachines(homeId: string | null, tasks: readonly Task[], decisions: readonly Decision[] | null, now: number) {
+ *  until it's been read, when a thread that asks would be told as done;
+ *  `leads`: what the projects' leads have open, the same. */
+export function useNoteMachines(homeId: string | null, tasks: readonly Task[], decisions: readonly Decision[] | null, leads: readonly LeadAsks[] | null, now: number) {
   const machines = useMachines();
   const up = !!homeId && !!machines.find((m) => m.hostId === homeId)?.online;
   const told = useRef(nothingTold());
   const others = useMemo(() => {
-    if (!homeId || !decisions) return [];
+    if (!homeId || !decisions || !leads) return [];
     const reached = machines.filter((m) => m.online);
     // S98: each one's best-scored idea, for the home's morning brief.
     const day = localDay(new Date(now));
@@ -144,8 +145,8 @@ export function useNoteMachines(homeId: string | null, tasks: readonly Task[], d
       return n ? { text: n.idea.text, project: n.project?.name ?? null, score: n.score.score } : null;
     };
     const asks = new Map(decisions.map((d) => [d.key, askedOf(d.w)]));
-    return contextMachines(reached, tasks, homeId, now, asks).map((m) => ({ ...m, seenAt: 0, top: topOf(m.name) }));
-  }, [homeId, machines, tasks, decisions, now]);
+    return contextMachines(reached, tasks, homeId, now, asks, leads).map((m) => ({ ...m, seenAt: 0, top: topOf(m.name) }));
+  }, [homeId, machines, tasks, decisions, leads, now]);
   // The same words are the same note, whatever made them again.
   const key = JSON.stringify([homeId, others]);
   const latest = useRef(others);

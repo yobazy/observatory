@@ -8,6 +8,7 @@
 //! Kept under MAX_BYTES: a long list says its first few and how many more.
 //! Pure, so the tests hand it machines.
 
+use super::desk::Asked;
 use super::plan::{Proj, Thread, Tree, World};
 use crate::serve::answer::clip;
 use serde::{Deserialize, Serialize};
@@ -99,9 +100,11 @@ fn is_lead(a: &Thread, t: &Tree, p: &Proj) -> bool {
     t.is_main && (name == "lead" || name == one(&format!("Lead {}", p.name)))
 }
 
-/// The threads the file tells of, with where they are: not archived ones, a
-/// lead's or the assistant's own.
-pub fn listed<'a>(w: &'a World, folder: &Path) -> Vec<(&'a Proj, &'a Tree, &'a Thread)> {
+/// A thread with where it is.
+type Placed<'a> = (&'a Proj, &'a Tree, &'a Thread);
+
+/// The threads that aren't archived or the assistant's own.
+fn placed<'a>(w: &'a World, folder: &Path) -> Vec<Placed<'a>> {
     let mine = super::plan::project_of(w, folder).map(|p| p.id.as_str());
     w.threads
         .iter()
@@ -109,19 +112,66 @@ pub fn listed<'a>(w: &'a World, folder: &Path) -> Vec<(&'a Proj, &'a Tree, &'a T
         .filter_map(|a| {
             let t = w.worktrees.iter().find(|t| t.id == a.worktree_id)?;
             let p = w.projects.iter().find(|p| p.id == t.project_id)?;
-            (Some(p.id.as_str()) != mine && !is_lead(a, t, p)).then_some((p, t, a))
+            (Some(p.id.as_str()) != mine).then_some((p, t, a))
         })
         .collect()
+}
+
+/// The threads the file tells of, with where they are: the leads aside.
+pub fn listed<'a>(w: &'a World, folder: &Path) -> Vec<Placed<'a>> {
+    let mut all = placed(w, folder);
+    all.retain(|(p, t, a)| !is_lead(a, t, p));
+    all
+}
+
+/// The projects' leads: told of only while they need something from you.
+pub fn leads<'a>(w: &'a World, folder: &Path) -> Vec<Placed<'a>> {
+    let mut all = placed(w, folder);
+    all.retain(|(p, t, a)| is_lead(a, t, p));
+    all
+}
+
+/// What the apps call the lead over every project (leadChat.ts).
+const TOP_LEAD: &str = "All projects lead";
+
+/// A lead's line in the file: "garden's lead" waiting, on a prompt in its
+/// terminal or with what it has open on its desk.
+fn lead_line(p: &Proj, a: &Thread, open: Option<&Asked>) -> Option<ThreadLine> {
+    let prompt = a.status == "needs_feedback";
+    let since = match open {
+        Some(o) if !prompt => o.since,
+        _ if prompt => a.status_changed_at,
+        _ => return None,
+    };
+    Some(ThreadLine {
+        // The top lead is just "Lead", in whichever project it was started.
+        name: match a.name.split_whitespace().count() {
+            1 => TOP_LEAD.to_string(),
+            _ => format!("{}'s lead", p.name),
+        },
+        state: State::Waiting,
+        branch: None,
+        since: Some(since),
+        asks: open.map(|o| o.asks.clone()).filter(|q| !q.is_empty()),
+    })
 }
 
 /// This machine, from the daemon's world: every project but the
 /// assistant's own, each thread under its state, newest first. `asking`:
 /// the finished threads whose last reply asks you something, by id, with the
 /// question ("" when it isn't one sentence): they wait on you, read or not.
-pub fn here(w: &World, name: &str, folder: &Path, asking: &HashMap<String, String>) -> Machine {
+/// `desks`: what each lead has open, by its thread.
+pub fn here(
+    w: &World,
+    name: &str,
+    folder: &Path,
+    asking: &HashMap<String, String>,
+    desks: &HashMap<String, Asked>,
+) -> Machine {
     let mine = super::plan::project_of(w, folder).map(|p| p.id.as_str());
     let mut threads = listed(w, folder);
     threads.sort_by_key(|(_, _, a)| std::cmp::Reverse(a.status_changed_at));
+    let leads = leads(w, folder);
     let mut projects: Vec<Project> = w
         .projects
         .iter()
@@ -129,23 +179,29 @@ pub fn here(w: &World, name: &str, folder: &Path, asking: &HashMap<String, Strin
         .map(|p| Project {
             name: p.name.clone(),
             path: p.repo_path.clone(),
-            threads: threads
+            threads: leads
                 .iter()
                 .filter(|(of, _, _)| of.id == p.id)
-                .filter_map(|(_, t, a)| {
-                    let asks = asking.get(&a.id).filter(|_| a.status == "finished");
-                    let state = match asks {
-                        Some(_) => State::Waiting,
-                        None => state_of(&a.status, a.unseen, a.archived)?,
-                    };
-                    Some(ThreadLine {
-                        name: a.name.clone(),
-                        state,
-                        branch: (!t.is_main).then(|| t.branch.clone()),
-                        since: Some(a.status_changed_at),
-                        asks: asks.filter(|q| !q.is_empty()).cloned(),
-                    })
-                })
+                .filter_map(|(_, _, a)| lead_line(p, a, desks.get(&a.id)))
+                .chain(
+                    threads
+                        .iter()
+                        .filter(|(of, _, _)| of.id == p.id)
+                        .filter_map(|(_, t, a)| {
+                            let asks = asking.get(&a.id).filter(|_| a.status == "finished");
+                            let state = match asks {
+                                Some(_) => State::Waiting,
+                                None => state_of(&a.status, a.unseen, a.archived)?,
+                            };
+                            Some(ThreadLine {
+                                name: a.name.clone(),
+                                state,
+                                branch: (!t.is_main).then(|| t.branch.clone()),
+                                since: Some(a.status_changed_at),
+                                asks: asks.filter(|q| !q.is_empty()).cloned(),
+                            })
+                        }),
+                )
                 .collect(),
         })
         .collect();
