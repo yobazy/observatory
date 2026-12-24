@@ -279,11 +279,19 @@ search, ⌘K and the phone.
   **Review** to open the review, or use Builder and Review under an open thread's header.
 - **If either one needs you, the row does.** It says "from its review" when that's who is asking,
   and a click opens the thread that asked.
-- **A review another agent asked for is that agent's to read.** When it finishes it stays out of
-  the Mac app's Inbox, Decisions and notifications, whatever its verdict (the phone still lists
-  it). You still see it if it stops on a prompt or an error, if you flag it, if you wrote to it,
-  or if you started it yourself in the Mac app. One on the main checkout, or with nobody at work on its
-  branch, is hidden only when the app knows an agent started it.
+- **What an agent or a lead started reports to it, not to you.** When such a thread finishes, a
+  review included, it's left out of the Inbox, Decisions, unread marks, counts and notifications,
+  on the Mac, on the phone and in the pushes pc sends. So is a thread of yours that only answered
+  another agent's question or a check-in, if you had read it before. You still see it when:
+  - it stops on a prompt, or its reply asks you to decide something (a review's questions go to
+    the thread that asked for the review)
+  - it failed, and the thread that started it hasn't picked that up within 10 minutes, or an hour
+    when that one was already at work
+  - the thread that started it is gone, archived or has stopped
+  - you started it, wrote to it or flagged it
+
+  A review with no record of who started it counts as that of the thread at work on its branch. A
+  thread started on another machine with `observatory spawn` shows as before.
 - **Counts are of work, not threads.** "2 working" is two pieces of work.
 - **Archive, Close and Done take the whole row**, with one Undo. If a
   review in it is still at work or wants you, the row stays and says so, with **Archive anyway**. A
@@ -341,6 +349,11 @@ search, ⌘K and the phone.
   so the scrollbar runs to the bottom edge. What came in or kept growing while you were away gets
   a small **New** line above it, until you type a reply. A turn that finishes while you watch
   folds its work behind "Worked for" with a short fade instead of a jump.
+- **Parts to use in a reply.** An agent can set a comparison, a checklist, a chart, captioned
+  pictures or a short form in a reply, as fenced text that still reads in a terminal
+  ([INTELLIGENT-UI.md](INTELLIGENT-UI.md)). **Pick** on a comparison's column answers the decision it's
+  about, open checklist items are yours to tick and send, `←`/`→` read a line chart, and a form's
+  answers go as one message with your picks. One written wrong shows as its text.
 - **Replies written as cards** (a bold headline, status dots, a **Needs you** list, folded
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick

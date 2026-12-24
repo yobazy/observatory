@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answersGiven, openDecisions, quoteOf } from '../src/nebula/openDecisions.ts';
 import { readCard, typedAnswers } from '../src/nebula/replycard.ts';
-import { yourPicks, acrossCards, inYourWords, sayHint, backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
+import { yourPicks, acrossCards, chatAsks, inYourWords, sayHint, backLines, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, takeLines, talkOf, withSends } from '../src/nebula/topTalk.ts';
 
 const S = 1_000_000;
 const NOW = (S + 100) * 1000;
@@ -24,6 +24,16 @@ test('a decision left behind still counts until it is put away or three days old
   assert.equal(openCount(e, none, NOW), 1);
   assert.equal(openCount(e, new Set([1]), NOW), 0);
   assert.equal(openCount(e, none, NOW + 4 * 86400e3), 0);
+});
+
+test('the assistant is told what the chat counts, through talk about something else', () => {
+  const e = log(['you', START], ['claude', ASK], ['you', 'how is the login fix going?'], ['claude', 'Nearly there.']);
+  const said = (rows) => chatAsks({ ...replyIn(rows), open: openCount(rows, none, NOW), questions: questionsIn(rows, none, NOW) });
+  assert.deepEqual(said(e), { since: (S + 1) * 1000, asks: 'Ship? A Today · B Monday; Email them? A Yes · B No' });
+  const one = [...e, { n: 4, kind: 'you', text: '1 A', at: S + 5 }, { n: 5, kind: 'claude', text: 'Shipping.', at: S + 6 }];
+  assert.equal(said(one)?.asks, 'Email them? A Yes · B No');
+  assert.equal(said([...one, { n: 6, kind: 'you', text: '2 B', at: S + 7 }, { n: 7, kind: 'claude', text: 'Fine.', at: S + 8 }]), null);
+  assert.equal(said(log(['you', 'go'], ['claude', 'On it.\n\nASK_USER: Which port?']))?.asks, 'Which port?');
 });
 
 test("what it told another thread isn't to you", () => {

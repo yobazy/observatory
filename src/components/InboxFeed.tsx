@@ -33,8 +33,8 @@ import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { PipelineFailures } from "./PipelineFailureRow";
 import { LeadAsks, useLeadsAsking } from "./LeadAsksRow";
 
-/** The feed's rows, one per piece of work (S161), without the reviews that
- *  finished for another agent, unless you flagged one yourself (S194). */
+/** The feed's rows, one per piece of work (S161), without what went to
+ *  another agent (S194). */
 function useInboxFeed() {
   const state = useAppState();
   const since = useAwaySince();

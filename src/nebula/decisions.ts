@@ -209,7 +209,7 @@ export function asksNow(agent: Agent): boolean | null {
   if (!canAnswer(agent, !!s.queue[agent.id]?.length, Date.now())) return false;
   const f = found.get(agent.id);
   if (!list || !f || f.at !== agent.status_changed_at || f.status !== agent.status) return null;
-  // By its reply, not the list: a review for another agent isn't listed, and
+  // By its reply, not the list: what went to another agent isn't listed, and
   // what clears finished threads away still has to know it left something.
   return !!f.got && !!withoutPutAway({ ...f.got, agent }, putAway());
 }
