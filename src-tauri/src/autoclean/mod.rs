@@ -1,7 +1,9 @@
-//! Merged worktrees clean themselves up (S160): once the work checked out in
-//! one has landed and every thread there has been finished for 30 minutes,
-//! its threads are archived and it's removed, unless anything says it's still
-//! wanted.
+//! Worktrees clean themselves up (S160): once the work checked out in one has
+//! landed and every thread there has been finished for 30 minutes, its threads
+//! are archived and it's removed, unless anything says it's still wanted. Two
+//! more rules, off until you turn them on (S171), take one nothing was changed
+//! in, and one nobody has touched for some days. One evaluator (run.rs) finds
+//! what each rule would take, for the look that removes and for Settings' list.
 //!
 //! Each machine cleans its own. `observatory serve` and the desktop app both
 //! run the watcher (watch.rs), and only the holder of the `autoclean` lease
@@ -24,6 +26,8 @@ pub(crate) mod world;
 #[cfg(test)]
 mod checks_tests;
 #[cfg(test)]
+mod quiet_tests;
+#[cfg(test)]
 mod reply_tests;
 #[cfg(test)]
 mod rules_tests;
@@ -31,6 +35,7 @@ mod rules_tests;
 mod tests;
 
 use crate::health::lease;
+use rules::{Match, Rules};
 use serde::Serialize;
 use std::path::PathBuf;
 use store::{Kept, Note, Removed};
@@ -58,7 +63,15 @@ fn file() -> PathBuf {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State {
+    /// The merged rule, as apps from before the others read it.
     pub on: bool,
+    pub rules: Rules,
+    /// When it last looked them all over (ms); 0: not yet.
+    pub looked: i64,
+    /// What a rule takes, or would if it were on.
+    pub matches: Vec<Match>,
+    /// Matches you haven't been shown, which wait for that.
+    pub unseen: Vec<String>,
     /// "serve", "app", or none.
     pub runner: Option<&'static str>,
     pub kept: Vec<Kept>,
@@ -71,13 +84,26 @@ pub fn autoclean_state() -> Result<State, String> {
     let s = store::read(&file())?;
     Ok(State {
         on: !s.off,
+        rules: s.rules(),
+        looked: s.looked,
+        matches: s.matches,
+        unseen: s.unseen,
         runner: lease::holder_named(&dir(), LEASE, &key()).map(|r| r.name()),
         kept: s.kept,
         log: s.log.into_iter().rev().take(SHOWN).collect(),
     })
 }
 
-/// Turn this machine's clean up on or off.
+/// Go by these rules on this machine. `reviewed`: the worktrees you saw
+/// would go; one that isn't among them refuses the change.
+#[tauri::command]
+pub fn autoclean_rules(rules: Rules, reviewed: Vec<String>) -> Result<State, String> {
+    let now = chrono::Utc::now().timestamp_millis();
+    store::change(&file(), |s| s.go_by(rules, &reviewed, now))??;
+    autoclean_state()
+}
+
+/// Turn the merged rule on or off, for an app from before the others.
 #[tauri::command]
 pub fn autoclean_set(on: bool) -> Result<State, String> {
     store::change(&file(), |s| s.off = !on)?;
