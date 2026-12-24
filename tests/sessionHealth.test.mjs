@@ -16,6 +16,7 @@ import {
   usedPercent,
   gather,
   withAllHealth,
+  withMachine,
 } from '../src/nebula/sessionHealth.ts';
 
 const ctx = (used, window = 200_000, estimated = false) => ({ used, window, model: null, at: 0, estimated });
@@ -65,10 +66,20 @@ test('the auto-continue card says when, that it went, or that it is off', () => 
   assert.equal(continueLine({ ...c, state: 'sent', sentAt: AT_304PM }, NOON), 'Continued at 3:04 pm');
   assert.equal(continueLine({ ...c, state: 'skipped', why: 'off for this thread' }, NOON), "Won't auto-continue");
   assert.equal(continueLine({ ...c, state: 'skipped', why: 'off' }, NOON), 'Auto-continue is off in Settings');
+  const unknown = { ...c, resetAt: 0, at: 0, state: 'unknown' };
+  assert.equal(continueLine(unknown, NOON), 'Reset time not known');
+  assert.equal(canStop(unknown), true, 'it still continues once the time is known');
   assert.equal(continueLine(null, NOON), null);
   assert.equal(canStop(c), true);
   assert.equal(canResume({ ...c, state: 'skipped', why: 'off for this thread' }), true);
   assert.equal(canResume({ ...c, state: 'skipped', why: 'off' }), false, 'Settings turns that one back on');
+});
+
+test("a machine's answer replaces its own threads and leaves the others'", () => {
+  const h = (agent, noContinue = false) => ({ agent, context: null, compactions: [], continue: null, noCompact: false, noContinue });
+  const map = { mac1: h('mac1'), pc1: h('pc1'), pc2: h('pc2') };
+  const out = withMachine(map, [h('pc1', true)], (id) => id.startsWith('pc'));
+  assert.deepEqual(out, { mac1: h('mac1'), pc1: h('pc1', true) });
 });
 
 test('a divider goes before the recap its compaction wrote, else before what came after', () => {

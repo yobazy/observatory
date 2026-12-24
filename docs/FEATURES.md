@@ -396,7 +396,11 @@ search, ⌘K and the phone.
   "continue" for a minute after, which you can cancel from the card. **Continue with…** carries on
   now in an agent from another CLI. When the machine's own
   auto-continue is on, the card says when it goes, with **Don't**, and **Auto-continue** to turn it
-  back on for the thread. The card fades once the thread is working again.
+  back on for the thread. When the limit's message has no time, the machine the thread runs on takes
+  the reset of the plan's full window (the latest, if several are full; Fable's own week only for a
+  thread on Fable). While that can't be read, or nothing is full, the card says the reset time isn't
+  known, nothing is sent, and the machine looks again while that could still tell. The card fades once the thread is working
+  again.
 - **Continue after a stop**: when you stopped a turn and haven't sent anything since, a quiet
   **Continue** chip over the reply box picks it up, asking the agent to check whether its last step
   finished first.
@@ -661,8 +665,10 @@ Open it with `⌘U`.
 
 ![Agent usage: recent activity, today and the last 7 days, cost and tokens by agent, budgets, and spend by project and per day](screenshots/usage.jpg)
 
-Usage across Claude Code, Codex, Pi, and OpenCode: today, 7 or 30 days, by agent, project,
-task, and day. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
+Usage across Claude Code, Codex, Pi, and OpenCode, on this machine and every other one that's
+connected: today, 7 or 30 days, by machine, agent, project, task, and day, with today beside
+yesterday by the same hour and 7 days beside the 7 before. A project cloned on two machines is one
+row. Budgets count this machine's agents only. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
 today's known cost across agents, and a dot there means a budget is near or over. Recent activity covers the current hour and the previous four hours;
 it is not a provider's quota window. Set a daily or weekly budget to see how close you are.
 

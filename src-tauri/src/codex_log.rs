@@ -215,7 +215,7 @@ fn turn_over(at: &Value) -> String {
 }
 
 /// Whether a turn event is about a turn inside another.
-fn is_nested(p: &Value) -> bool {
+pub(crate) fn is_nested(p: &Value) -> bool {
     let parent = p.pointer("/turn_attribution/parent_turn_id");
     let root = str_of(p, "root_turn_id");
     parent.is_some_and(|v| !v.is_null()) || (!root.is_empty() && root != str_of(p, "turn_id"))

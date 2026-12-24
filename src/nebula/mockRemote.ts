@@ -168,6 +168,16 @@ export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promi
   const reply = (v: unknown, ms = how === "slow" ? 2500 : 450) => new Promise<T>((r) => setTimeout(() => r(v as T), ms));
   const fail = (why: string) => new Promise<T>((_, no) => setTimeout(() => no(new Error(why)), 450));
   const at = typeof args.path === "string" && args.path ? trimmed(args.path) : "/home/dev";
+  if (cmd === "usage_report") return import("./mock").then(({ mockUsage }) => {
+    // This Mac's made-up hours, at half the size, spent by pc's threads.
+    const here = mockUsage();
+    const its = [...new Set(here.buckets.map((b) => b.session))].slice(0, 3);
+    const buckets = here.buckets.flatMap((b) => {
+      const a = agents[its.indexOf(b.session)];
+      return a ? [{ ...b, session: a.session_id!, source: a.kind, model: a.kind === "codex" ? "gpt-6-astra" : "claude-opus-5-5", cwd: worktrees.find((w) => w.id === a.worktree_id)!.path, responses: Math.ceil(b.responses / 2), output: Math.round(b.output / 2), cacheRead: Math.round(b.cacheRead / 2) }] : [];
+    });
+    return reply({ ...here, files: 12, buckets });
+  });
   if (cmd === "home_dir") return reply("/home/dev", 0);
   if (cmd === "inspect_folder") {
     const k = known(at);

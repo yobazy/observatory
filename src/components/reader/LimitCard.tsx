@@ -27,8 +27,9 @@ import {
   limitTitle,
   offersAnother,
   offersContinue,
+  resetOf,
 } from "../../nebula/limitCard";
-import { canResume } from "../../nebula/sessionHealth";
+import { canResume, canStop } from "../../nebula/sessionHealth";
 import type { TLimit } from "../../nebula/contextGauge";
 import type { Agent } from "../../nebula/types";
 import { ContinueButton } from "../Continue";
@@ -84,29 +85,30 @@ export function ContinueOffers(p: Offers) {
   }, [p.limit, shownKey]);
   // Gone to work again since it stopped: the card goes (a status from before the stop doesn't count).
   const busy = p.sending || (working && agent.status_changed_at > (stop?.at ?? 0));
-  if (stop && !busy) return <LimitCard agent={agent} stop={stop} queue={p.queue} turnEndedAt={p.turnEndedAt} />;
+  if (stop && !busy) return <LimitCard agent={agent} stop={stop} onScreen={!p.limit} queue={p.queue} turnEndedAt={p.turnEndedAt} />;
   return <ContinueChip {...p} working={working} />;
 }
 
-function LimitCard({ agent, stop, queue, turnEndedAt }: { agent: Agent; stop: NonNullable<ReturnType<typeof limitStop>>; queue: Queued[] | undefined; turnEndedAt: number | null }) {
-  const auto = autoFor(stop, useThreadHealth(agent.id)?.continue);
+function LimitCard({ agent, stop, onScreen, queue, turnEndedAt }: { agent: Agent; stop: NonNullable<ReturnType<typeof limitStop>>; onScreen: boolean; queue: Queued[] | undefined; turnEndedAt: number | null }) {
+  const auto = autoFor(stop, useThreadHealth(agent.id)?.continue, onScreen);
+  const resetAt = resetOf(stop, auto);
   // A "continue" you queued for the reset (queue.ts holds it till then).
   const mine = queue?.find((q) => q.notBefore && q.text === CONTINUE_TEXT);
   const [now, setNow] = useState(Date.now);
   const [going, setGoing] = useState(false);
   // Drawn again as each time it names comes: Continue turns on at the reset.
   useEffect(() => {
-    const ahead = [stop.resetAt, mine?.notBefore, auto?.at].filter((t): t is number => !!t && t > now);
+    const ahead = [resetAt, mine?.notBefore, auto?.at].filter((t): t is number => !!t && t > now);
     if (!ahead.length) return;
     const t = window.setTimeout(() => setNow(Date.now()), Math.min(LONGEST, Math.min(...ahead) - now + 50));
     return () => window.clearTimeout(t);
-  }, [stop.resetAt, mine?.notBefore, auto?.at, now]);
+  }, [resetAt, mine?.notBefore, auto?.at, now]);
   const box = useRef<HTMLDivElement>(null);
   useExit(box, `limit-${agent.id}`, POP_EXIT);
-  const ready = canContinue(stop.resetAt, now);
+  const ready = canContinue(resetAt, now);
   // Taken over already: the line under its band says where.
   const taken = useStore((s) => continuedIn(s.prefs, agent.id).some((id) => !!s.agents[id]));
-  const offers = offersAnother(stop.resetAt, now) && !taken;
+  const offers = offersAnother(resetAt, now) && !taken;
   // While it's here, the line under this thread's band leaves the offer to it.
   useEffect(() => (offers ? cardOffers.hold(agent.id) : undefined), [offers, agent.id]);
   const goNow = async () => {
@@ -116,14 +118,14 @@ function LimitCard({ agent, stop, queue, turnEndedAt }: { agent: Agent; stop: No
     setGoing(false);
   };
   const goLater = async () => {
-    if (stop.resetAt === null) return;
-    const at = continueAt(stop.resetAt);
+    if (resetAt === null) return;
+    const at = continueAt(resetAt);
     if ((await send(agent, CONTINUE_TEXT, { notBefore: at }, "continue")) === "queued") flash(`${agent.name} continues at ${clock(at)}`);
   };
   return (
     <div ref={box} className="rd-limit" role="status">
       <span className="rd-limit-title" title={stop.text}>
-        {limitTitle(stop.resetAt, now)}
+        {limitTitle(resetAt, now, auto?.state === "unknown")}
       </span>
       <span className="rd-limit-acts">
         {offers && <ContinueButton className="link-btn" agent={agent} why="limit" reason={stop.text} />}
@@ -141,6 +143,10 @@ function LimitCard({ agent, stop, queue, turnEndedAt }: { agent: Agent; stop: No
               Don't
             </button>
           </>
+        ) : canStop(auto) ? (
+          <button className="link-btn" onClick={() => void setThreadHealth(agent.id, { noContinue: true })} title="Leave this thread stopped even if the plan says when the limit resets">
+            Don't
+          </button>
         ) : canResume(auto) ? (
           // You said Don't, and the machine keeps to that for this thread until it's told otherwise.
           <button className="link-btn" onClick={() => void setThreadHealth(agent.id, { noContinue: false })} title="Let this thread continue by itself when a limit resets">
