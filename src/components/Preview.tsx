@@ -206,7 +206,7 @@ export function PreviewPane() {
           {file.kind === "image"
             ? "Click a spot to note it; drag to move around. Esc when you're done."
             : web
-              ? "Click what should change on the page. Esc when you're done."
+              ? "Click an element or drag a region. Hold Option and hover to measure. Esc to finish."
               : "Click what should change. Esc when you're done."}
         </p>
       )}
