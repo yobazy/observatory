@@ -184,8 +184,8 @@ export interface DesktopPrefs
   tagCommandKept?: string;
   /** Next-prompt suggestions in the Read view; on unless false (2026-12-21, as Orca has them). */
   suggestNext?: boolean;
-  /** The agent CLI that suggests them; unset is a cheap model, "off" is off
-   *  (nextprompts.ts). */
+  /** A command that suggests them for every thread; unset is each thread's
+   *  own agent, "off" is off (nextprompts.ts). */
   suggestCommand?: string;
   /** The triage queue's model pass (triage.ts); off unless true, since each
    *  pass over changed threads is a model call. */

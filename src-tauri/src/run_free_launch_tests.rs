@@ -560,3 +560,37 @@ fn a_run_free_projects_checkouts_are_trusted_keeping_the_rest_of_claudes_config(
     assert_eq!(v["projects"].as_object().unwrap().len(), 3);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn the_program_a_thread_starts_with_is_told_past_the_launchers() {
+    let d = scratch("threads-program");
+    let at = Files {
+        codex: true,
+        ..files(&d)
+    };
+    let is = |harness: &str| threads_program(&at, harness);
+    let set = |path: &Path, program: Value| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let v = json!({ "harnesses": { "claude": { "program": program } } });
+        std::fs::write(path, v.to_string()).unwrap();
+    };
+    assert_eq!(is("claude").unwrap(), "claude");
+    set(&at.nebula_shared, json!("claude-team"));
+    assert_eq!(is("claude").unwrap(), "claude-team");
+    assert_eq!(is("opencode").unwrap(), "opencode");
+    // Behind the launchers, as sync puts them in.
+    sync(&at, true).unwrap();
+    assert_eq!(is("claude").unwrap(), "claude-team");
+    assert_eq!(is("codex").unwrap(), "codex");
+    // The local layer covers the shared one, and is kept behind a launcher.
+    set(&at.nebula_local, json!("claude-work"));
+    assert_eq!(is("claude").unwrap(), "claude-work");
+    sync(&at, true).unwrap();
+    assert_eq!(is("claude").unwrap(), "claude-work");
+    // Nothing is guessed from settings that can't be read.
+    set(&at.nebula_local, json!(null));
+    assert!(is("claude").is_err());
+    std::fs::write(&at.nebula_local, "{").unwrap();
+    assert!(is("claude").is_err());
+    let _ = std::fs::remove_dir_all(&d);
+}
