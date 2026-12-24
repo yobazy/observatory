@@ -28,6 +28,7 @@ import { ThreadBand } from "./ThreadBand";
 import { ThreadTabs } from "./ThreadTabs";
 import { QuickButton } from "./QuickMenu";
 import { ContinueStrip } from "./Continue";
+import { PausedStrip } from "./PausedStrip";
 import { useIsPhone } from "../web/phone";
 import { TermKeys, ctrlTyped, useTermScale } from "../web/TermKeys";
 import { keyBytes, scaledSize } from "../web/termKeyBytes";
@@ -459,6 +460,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
       />
 
       {agent && !phone && <StageBar agent={agent} />}
+      {agent && <PausedStrip agent={agent} />}
       {agent && <ContinueStrip key={agent.id} agent={agent} />}
       {asking && !reading && <AskStrip question={asking} onPick={answer} />}
       {agent && <QueueStrip agent={agent} queued={state.queue[agent.id]} />}

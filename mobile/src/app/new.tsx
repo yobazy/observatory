@@ -545,7 +545,10 @@ export default function NewTask() {
 
       {problem ? <Text style={styles.error}>{problem}</Text> : null}
       {Platform.OS === "ios" ? (
-        <InputAccessoryView nativeID={KEYS_BAR} backgroundColor={C.panel}>
+        // Its placeholder in the form is meant to stay hidden, but React Native
+        // shows a reused one (the form's second opening on), painted over the
+        // Project row. The bar itself is drawn apart, so this doesn't fade it.
+        <InputAccessoryView nativeID={KEYS_BAR} backgroundColor={C.panel} style={styles.keysPlaceholder}>
           <View style={styles.keysBar}>
             {/* A failed Start says why here too: the form's own line is under the keyboard. */}
             {problem ? (
@@ -594,6 +597,7 @@ const styles = StyleSheet.create({
   headBusy: { paddingHorizontal: 12 },
   muted: { color: C.faint, fontSize: T.small, lineHeight: 20 },
   error: { color: C.error, fontSize: T.label, lineHeight: 21 },
+  keysPlaceholder: { opacity: 0 },
   keysBar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   keysSummary: { flex: 1, color: C.muted, fontSize: T.small },
   keysError: { color: C.error },

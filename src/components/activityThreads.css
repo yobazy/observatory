@@ -1,0 +1,46 @@
+/* Activity's threads and terminals (ActivityThreads.tsx): what each and all
+   it started take, over the projects' own list. And the line under a paused
+   thread's band (PausedStrip.tsx). */
+.act-thread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20%) 64px 72px 134px;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 4px;
+}
+.act-labels {
+  margin: 0 0 -12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.act-labels span:nth-child(n+3) { text-align: right; }
+.act-identity, .act-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.act-buttons { justify-content: flex-end; }
+.act-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.activity .usage-body { container-type: inline-size; }
+@container (max-width: 900px) {
+  .act-col-from { width: 135px; }
+  .act-col-num { width: 70px; }
+  .act-col-num:nth-child(5) { width: 48px; }
+  .act-col-actions { width: 230px; }
+}
+@container (max-width: 720px) {
+  .act-checkout { overflow-x: auto; }
+  .act-table { min-width: 720px; }
+  .act-thread { grid-template-columns: minmax(0, 1fr) 60px 64px 128px; gap: 6px; }
+  .act-thread > :nth-child(2) { display: none; }
+  .act-head { grid-template-columns: minmax(0, 1fr) auto 60px 64px; }
+  .act-head > :is(.act-trend, .act-bar) { display: none; }
+}
