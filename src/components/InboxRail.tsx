@@ -73,13 +73,13 @@ export function InboxRail({
             <button
               className="btn btn-sm"
               onClick={onPickRecommended}
-              title="On every card you haven't started, pick what its reply recommends (⇧R). Nothing is sent until you send it"
+              title="On every card you haven't started, pick what its reply recommends (⇧R). Nothing is sent until you send it, and Undo takes the picks back"
             >
               Pick recommended · {recommendable}
             </button>
           )}
           {(ready > 0 || sendingAll) && (
-            <button className="btn btn-sm btn-primary" disabled={sendingAll} onClick={onSendAll} title="Send every card's answer at once (⇧↵)">
+            <button className="btn btn-sm btn-primary" disabled={sendingAll} onClick={onSendAll} title="Send every card's answer at once (⇧↵), after a look at what each says">
               {sendingAll ? "Sending…" : `Send ${ready} ${ready === 1 ? "answer" : "answers"}`}
             </button>
           )}

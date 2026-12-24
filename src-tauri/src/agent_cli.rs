@@ -267,7 +267,7 @@ fn plan(cli: &Cli, installed: &str, real: &str) -> Plan {
 }
 
 /// `program`, the first match on `path`.
-fn on_path(program: &str, path: &str) -> Option<PathBuf> {
+pub(crate) fn on_path(program: &str, path: &str) -> Option<PathBuf> {
     std::env::split_paths(path)
         .map(|dir| dir.join(program))
         .find(|p| p.is_file())

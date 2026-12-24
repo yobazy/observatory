@@ -44,7 +44,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 ![Sessions in the night-blue look: projects on the left with what's waiting on you and what finished while you were away, a project's branches and threads in the middle, and on the right the selected thread's terminal under the Live strip of sand plates, with its permission prompt as buttons](screenshots/sessions.jpg)
 
 - **App rail**: a thin column of icons down the window's left edge holds the app's pages:
-  **Threads** shows the projects sidebar. **Inbox** shows the feed (`⇧⌘S` switches between
+  **Home** opens with the app. **Threads** shows the projects sidebar. **Inbox** shows the feed (`⇧⌘S` switches between
   them). Hover a page for its name and shortcut. **Settings** is at the foot.
 - **All threads** opens the Threads page across projects and machines. **Active** means every
   unarchived thread here. **Needs you** includes failed pipelines. **Working** shows turns in
@@ -79,8 +79,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   permission prompt's choices show as buttons above the terminal, so you can answer without
   reaching for the keyboard. **Decisions** (`⌥⌘J`) lists every open question in one place:
   a queue on the left, one card at a time on the right. Your picks stay as you move between
-  cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, and **Send**
-  (`⇧↵`) answers them all at once. `↵` on a card you haven't started picks its defaults (after a
+  cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, with an Undo, and
+  **Send** (`⇧↵`) answers them all at once, after listing what each thread is about to be told; untick
+  one to leave it. `↵` on a card you haven't started picks its defaults (after a
   decision's number, just that one's).
 - **Resolved** keeps answers sent from Decisions or the thread itself. Step between cards with
   the arrows by the count. Groups fold up and long lists show the first five with a way to see all.
@@ -234,6 +235,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   A local model can read what the parser can't. It's off until you turn it on in Settings › Shortcuts and enter
   the address of your own Ollama or another OpenAI-compatible server. Your words and your project and thread names
   then go to that address only; nothing is sent while it's off or the address is empty.
+- **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to: one box, whichever
+  project it's for. The line in the box says where your words will go before you send them, going by
+  each project's name and what its threads have been on; click any part of it to change the project,
+  checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
+  starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
+  guessing. A question goes to the assistant or your top lead and opens that chat; a pasted list goes
+  to Dispatch. Under the box, what needs you and the threads you had open last. The iPhone app opens
+  to the same page: putting the phone away starts what's held, and a list goes to the assistant.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
 - **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
@@ -468,12 +477,13 @@ search, ⌘K and the phone.
   threads are archived, the worktree is removed and its branch goes. Each machine does its own on a
   timer: pc's `observatory serve` needs no Mac, no open window and no lead, and only one copy of
   Observatory cleans a machine at a time. Worktrees made elsewhere for the project count too, in its
-  `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`), once nothing has
-  changed there for 30 minutes, no process is in them and every thread that names them is done too.
+  `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once
+  nothing has changed there for 30 minutes, no process is in them and every thread that names them is done too.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
   when anything is uncommitted, unpushed or newer than what merged; when git ignores a file there
-  that the main checkout doesn't have; when a thread is pinned, flagged, at work, open in front of
-  you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
+  that the main checkout doesn't have and that isn't build output (a project names its own in
+  `.rebuildable`, [DEVELOPING.md](DEVELOPING.md#what-a-finished-worktree-leaves)); when a sandbox
+  someone may be using still runs in it; when a thread is pinned, flagged, at work, open in front of you, stopped by an error or a usage limit, or waiting on you; when you have an unsent draft, a
   queued message, a reminder or a note there; when a thread left a job running in the background; and
   when a last reply asks something, or doesn't say it's done ("Safe to close", a clean `DONE` report,
   a reviewer's `VERDICT: PASS`, or only waiting for its own PR to merge). A PR merged into another
@@ -516,9 +526,13 @@ search, ⌘K and the phone.
   that asks for a new window gets a tab beside its page, and open tabs come back after an update.
 - **Browser** has find and a console. Send errors or a screenshot with your marks to the
   agent working on the page.
-- **Activity** (`⌥⌘U`) shows what's running in each project: processes, CPU, memory and the ports
-  they serve, with a tag on dev servers and test browsers left running. Stop or force quit one from
-  there.
+- **Activity** (`⌥⌘U`) ranks local threads and terminals by CPU or memory. Each row includes
+  child processes such as builds and browsers. Use the latest prompt and branch to identify a
+  thread, then click its name to open it. Pause suspends the session and its current children
+  while keeping memory allocated. Resume continues them. Stop asks them to quit.
+  Expand a project to see individual processes, ports and tools that may have been left running.
+  You can pause, resume, stop or force quit a single process there. A process that has detached
+  from its parent may only appear under its project.
 - **Automations** (on the rail) lists your launchd jobs with their last run, schedule,
   and whether they're stale or failing. Run one now or open its log. **Fix with an agent** starts a task with the job details
   and log in the project you pick. A job that starts failing
@@ -566,7 +580,7 @@ search, ⌘K and the phone.
   Unsorted, with a priority and a deadline if you want. `⇧⌘I` shows them all as a wall of cards in
   their projects' colors, under a big box to write in. Stuck? Questions under the box, about your
   projects and open ideas, give you somewhere to start; pick one and your answer goes under its
-  project.
+  project. Press **overdue** or **due soon** by the title to see only those.
 - **Matrix** (`⇧⌘R`): what to do next, across projects. Score an idea by Reach (who it helps, set
   once per project), Impact, Confidence and Effort (your own time, not the agent's), and it lands
   on a value-against-effort chart split into Quick wins, Big bets, Fill-ins and Time sinks, beside
@@ -975,8 +989,9 @@ code editor or notes folder) open its row.
 
 **Metrics** in Settings › Privacy can record workflow counts, time to answer and terminal
 fallbacks without message text. Check **Kept on** for where the records go, including a configured pc.
-Read the report there with `observatory metrics`. This is separate
-from the local usage log.
+The Metrics page (from Usage, Settings or `⌘K`) shows them, and says when each error last happened, on
+which screens and in which version. Read the report in a terminal with `observatory metrics`. This is
+separate from the local usage log.
 
 The error screen lets you copy details of where the app failed.
 
