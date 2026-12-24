@@ -3,6 +3,7 @@
 // was asked, where it got to, what it changed, and where the old one is.
 // Kept free of the app so its tests run under plain Node.
 
+import { withoutAdded, withoutAddedLine } from "./addedLines.ts";
 import { EDITS, type Entry } from "./transcript.ts";
 
 /** The most asks the brief lists, the latest kept; and how much of the last reply it quotes. */
@@ -45,7 +46,7 @@ export function changedFiles(entries: Entry[], root: string): string[] {
 /** The new thread's first prompt. */
 export function moveBrief(from: MoveFrom): string {
   const entries = from.entries ?? [];
-  const asked = entries.length ? entries.filter((e) => e.kind === "you").map((e) => e.text) : from.prompts;
+  const asked = entries.length ? entries.filter((e) => e.kind === "you").map((e) => withoutAdded(e.text)) : from.prompts.map(withoutAddedLine);
   const asks = asked.map((a) => a.trim()).filter(Boolean);
   const lastSaid = [...entries].reverse().find((e) => e.kind === "claude" && e.text.trim())?.text ?? null;
   const files = changedFiles(entries, from.path);
