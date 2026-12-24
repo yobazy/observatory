@@ -13,6 +13,9 @@ type Box = React.ComponentRef<typeof TextInput>;
 const ROOM = 16;
 const LINE = 14;
 
+/** Where a finger went down in a box, and how tall the box was then. */
+type Tap = { y: number; h: number };
+
 /** How far to scroll so what ends at `end` shows in a page `tall` high that's at `at`; null when it does. */
 export const scrollFor = (end: number, tall: number, at: number): number | null => (end + ROOM - tall > at ? end + ROOM - tall : null);
 
@@ -21,14 +24,15 @@ export function useInSight() {
   const ref = useRef<Page>(null);
   const tall = useRef(0);
   const at = useRef(0);
-  const typing = useRef<{ box: Box; tap: number | null } | null>(null);
+  const typing = useRef<{ box: Box; tap: Tap | null } | null>(null);
   const show = () => {
     const now = typing.current;
     const inner = ref.current?.getInnerViewRef();
     if (Platform.OS !== "ios" || !now || !inner || !tall.current) return;
     now.box.measureLayout(inner, (_x, y, _w, h) => {
-      // Tapped, the cursor is under the finger; else it's after the last word.
-      const to = scrollFor(y + (now.tap === null ? h : Math.min(h, now.tap + LINE)), tall.current, at.current);
+      // Tapped, the cursor is under the finger, and as much further down as
+      // the box has grown since; else it's after the last word.
+      const to = scrollFor(y + (now.tap === null ? h : Math.min(h, now.tap.y + LINE + Math.max(0, h - now.tap.h))), tall.current, at.current);
       if (to !== null) ref.current?.scrollTo({ y: to, animated: !stillNow() });
     });
   };
@@ -39,10 +43,12 @@ export function useInSight() {
     const sub = Keyboard.addListener("keyboardDidShow", () => settled.current());
     return () => sub.remove();
   }, []);
-  const box = (r: React.RefObject<Box | null>, tap: React.RefObject<number | null>) => ({
+  const box = (r: React.RefObject<Box | null>, tap: React.RefObject<Tap | null>) => ({
     ref: r,
     onPressIn: (e: GestureResponderEvent) => {
-      tap.current = e.nativeEvent.locationY;
+      const y = e.nativeEvent.locationY;
+      const inner = ref.current?.getInnerViewRef();
+      if (inner) r.current?.measureLayout(inner, (_x, _y, _w, h) => void (tap.current = { y, h }));
       // Already in use: the cursor moves, and no focus says so.
       if (typing.current && typing.current.box === r.current) typing.current.tap = tap.current;
     },
@@ -66,7 +72,7 @@ export function useInSight() {
       onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void (at.current = e.nativeEvent.contentOffset.y),
       scrollEventThrottle: 16,
     },
-    task: box(useRef<Box>(null), useRef<number>(null)),
-    branch: box(useRef<Box>(null), useRef<number>(null)),
+    task: box(useRef<Box>(null), useRef<Tap>(null)),
+    branch: box(useRef<Box>(null), useRef<Tap>(null)),
   };
 }

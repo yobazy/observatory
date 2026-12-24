@@ -15,12 +15,13 @@ function form(h: number) {
   let sight!: ReturnType<typeof useInSight>;
   const Form = () => ((sight = useInSight()), null);
   act(() => void create(createElement(Form)));
-  const box = { measureLayout: (_: unknown, f: (x: number, y: number, w: number, h: number) => void) => f(0, 100, 300, h) };
+  const size = { h };
+  const box = { measureLayout: (_: unknown, f: (x: number, y: number, w: number, h: number) => void) => f(0, 100, 300, size.h) };
   Object.assign(sight.page.ref, { current: { getInnerViewRef: () => ({}), scrollTo } });
   Object.assign(sight.task.ref, { current: box });
   const tall = (height: number) => sight.page.onLayout({ nativeEvent: { layout: { height } } } as never);
   tall(700);
-  return { sight, tall };
+  return { sight, tall, size };
 }
 
 describe("what's being typed, as the keyboard comes up", () => {
@@ -68,6 +69,18 @@ describe("what's being typed, as the keyboard comes up", () => {
     tall(280);
     for (const f of m.did) f();
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("tapped, then typed on from, it follows the words down", () => {
+    const { sight, tall, size } = form(120);
+    sight.task.onFocus();
+    tall(300);
+    sight.task.onPressIn({ nativeEvent: { locationY: 10 } } as never);
+    size.h = 900;
+    sight.page.onScroll({ nativeEvent: { contentOffset: { y: 400 } } } as never);
+    tall(300);
+    // Down by the 780 it grew: 100 + 10 + 14 + 780, and room under it.
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 620, animated: true });
   });
 
   it("leaves the browser and Android to do it", () => {
