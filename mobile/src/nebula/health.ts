@@ -63,12 +63,13 @@ export const useThreadHealth = (hostId: string, agentId: string | undefined): Th
 };
 
 /** Threads stopped at a usage limit on every machine, by threadKey: those
- *  whose auto-continue hasn't gone yet (scheduled, or off). Tasks' Stopped (S96). */
+ *  whose log ends on one, or (an older machine) whose auto-continue hasn't
+ *  gone yet (scheduled, or off). Tasks' Stopped (S96). */
 export function useLimited(): ReadonlySet<string> {
   const all = useAll();
   return useMemo(() => {
     const out = new Set<string>();
-    for (const [hostId, h] of Object.entries(all)) for (const t of Object.values(h.threads)) if (t.continue && t.continue.state !== "sent") out.add(threadKey(hostId, t.agent));
+    for (const [hostId, h] of Object.entries(all)) for (const t of Object.values(h.threads)) if (t.limit || (t.continue && t.continue.state !== "sent")) out.add(threadKey(hostId, t.agent));
     return out;
   }, [all]);
 }
