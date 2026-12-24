@@ -8556,6 +8556,11 @@ button.rd-sub:focus-visible .rd-sub-open {
   max-width: 260px;
   font-family: var(--ui);
 }
+.rd-attached-going {
+  max-width: 100%;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--muted);
+}
 .rd-attached-note {
   flex: 1 0 100%;
   margin: 0;

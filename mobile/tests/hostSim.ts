@@ -9,6 +9,7 @@ import { createConns, useConns } from "@/nebula/conns";
 import { setApp } from "@/nebula/store";
 import { resetOutbox, timing } from "@/nebula/outbox";
 import { setDraft } from "@/nebula/drafts";
+import type { Opened } from "@shared/nebula/limitGate";
 import type { Entry } from "@shared/nebula/transcript";
 import type { Agent } from "@shared/nebula/types";
 import { FakeWs, clock } from "./fakeSocket";
@@ -70,6 +71,8 @@ export function machines(...ids: string[]) {
 
   const sim = {
     clock: c,
+    /** What each machine says of a thread's usage-limit menu. */
+    limitMenu: (_: Record<string, unknown>): Opened => ({ state: "none" }),
     advance(ms: number) {
       now += ms;
       c.advance(ms);
@@ -127,6 +130,11 @@ export function machines(...ids: string[]) {
             done(ws).add(m.id);
             any = true;
             ws.reply({ id: m.id, err: errs[m.cmd] });
+          } else if (m.cmd === "open_limit_menu") {
+            // Its machine looks for a usage limit's menu (limitMenu.ts).
+            done(ws).add(m.id);
+            any = true;
+            ws.reply({ id: m.id, ok: sim.limitMenu(m.args) });
           } else if (m.cmd === "send_input") {
             const no = refuse?.(String(m.args.data));
             done(ws).add(m.id);

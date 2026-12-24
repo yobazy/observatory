@@ -153,6 +153,8 @@ export type Report =
   /** Left for an app on the Mac to carry out. */
   | { kind: "left"; action: LeadAction; why: string }
   | { kind: "nudged"; agentId: string }
+  /** Not sent: the thread is stopped at a usage limit. It goes once it can. */
+  | { kind: "held"; what: "nudge" | "answer"; agentId: string; why: string }
   | { kind: "replied"; agentId: string }
   | { kind: "archived"; agentId: string }
   | { kind: "removed"; branch: string }
@@ -192,6 +194,8 @@ export function reportLine(r: Report): string {
         return `refused ${actionName(r.action)}: ${oneLine(r.reason)}`;
       case "nudged":
         return `nudged ${r.agentId}`;
+      case "held":
+        return `held your ${r.what} to ${r.agentId}, not sent: ${oneLine(r.why)}. Don't send it again: Observatory sends it once the thread can take it`;
       case "replied":
         return `sent your answer to ${r.agentId}`;
       case "archived":
@@ -233,9 +237,10 @@ export interface RunDeps {
   start: (branch: string, brief: string) => Promise<{ why: string | null }> | { why: string | null };
   /** Why an action waits for the Mac app instead, having been left for it, or null (leadLater.ts). */
   leave?: (a: LeadAction) => Promise<string | null>;
-  /** Send a follow-up through enqueue() (queue.ts) and count it. */
+  /** Send a follow-up through enqueue() (queue.ts) and count it; why it's
+   *  held at a usage limit instead, or null. */
   nudge: (agentId: string, message: string) => Promise<unknown>;
-  /** Send a task the answer to its question, through enqueue(). */
+  /** Send a task the answer to its question, through enqueue(), as above. */
   reply?: (agentId: string, answer: string) => Promise<unknown>;
   /** A thread's title, for the dialogue's line. */
   name: (agentId: string) => string;
@@ -328,13 +333,17 @@ async function carryOut(a: LeadAction, c: DecideContext, deps: RunDeps, out: Run
       const held = !!(await deps.merge(a.pr))?.held;
       return done({ kind: "merged", pr: a.pr, ...(held ? { held } : {}) }, `Merged #${a.pr}${held ? ", which was labelled hold" : ""}`);
     }
-    case "nudge":
-      await deps.nudge(a.agentId, a.message);
+    case "nudge": {
+      const held = await deps.nudge(a.agentId, a.message);
+      if (typeof held === "string") return done({ kind: "held", what: "nudge", agentId: a.agentId, why: held }, `Held a nudge to ${deps.name(a.agentId)}: ${held}`);
       return done({ kind: "nudged", agentId: a.agentId }, `Nudged ${deps.name(a.agentId)}`);
-    case "reply":
+    }
+    case "reply": {
       if (!deps.reply) throw new Error("replies aren't wired here");
-      await deps.reply(a.agentId, a.answer);
+      const held = await deps.reply(a.agentId, a.answer);
+      if (typeof held === "string") return done({ kind: "held", what: "answer", agentId: a.agentId, why: held }, `Held an answer to ${deps.name(a.agentId)}: ${held}`);
       return done({ kind: "replied", agentId: a.agentId }, `Answered ${deps.name(a.agentId)}`);
+    }
     case "report": {
       if (!deps.report) throw new Error("reports aren't wired here");
       const to = await deps.report(a.text);
