@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { answer, findQuestion, lastRows, looksLikePicker, readScreen, type Choice, type Question } from "../nebula/screen";
 import { deliverPrompt } from "../nebula/actions";
-import { AskDetail } from "./AskDetail";
+import { AskDetail, AskSteps } from "./AskDetail";
 import { ChoiceText } from "./AskStrip";
 import { flash } from "../nebula/store";
 import { askKey } from "../nebula/question";
@@ -136,6 +136,7 @@ export function QuickAnswer({
       .join(" · ");
     return (
       <div className="qa qa-compact" role="group" aria-label={`Answer ${agent.name}`}>
+        {q.steps && <AskSteps steps={q.steps} />}
         {/* What it asks about, on one line: never a Yes said blind. */}
         {detail && (
           <p className="qa-detail" title={q.detail!.join("\n")}>
@@ -170,6 +171,7 @@ export function QuickAnswer({
   if (q) {
     return (
       <div className="qa" role="group" aria-label={`Answer ${agent.name}`}>
+        {q.steps && <AskSteps steps={q.steps} />}
         {/* What it asks about: the command, the file. */}
         {q.detail && <AskDetail detail={q.detail} />}
         {q.prompt && <p className="qa-prompt">{q.prompt}</p>}
@@ -187,6 +189,7 @@ export function QuickAnswer({
             </button>
           ))}
         </div>
+        {!q.detail && screenBox(lastRows(screen, 12))}
       </div>
     );
   }

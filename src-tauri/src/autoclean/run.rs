@@ -30,8 +30,8 @@ pub trait Machine {
     /// Where the commit's work is, by GitHub. `now`: asked afresh.
     async fn fate(&self, tree: &Tree, head: &str, now: bool) -> Result<Fate, String>;
     /// The project's threads elsewhere whose logs have a worktree made outside
-    /// its own folder in them, each with the worktree it's in.
-    async fn named_by(&self, tree: &Tree) -> Result<Vec<(Tree, Thread)>, String>;
+    /// its own folder in them, or that are tied to it otherwise (named.rs).
+    async fn named_by(&self, tree: &Tree) -> Result<Vec<super::named::User>, String>;
     /// Why something running on a folder that goes with it keeps it, unless
     /// its own threads left it and nobody is connected; `stop` ends that.
     async fn leftover(&self, tree: &Tree, stop: bool) -> Result<(), String>;
@@ -112,7 +112,8 @@ async fn wanted<M: Machine>(
 }
 
 /// The thread elsewhere that may come back to a worktree made outside the
-/// project's own folder: it has it in its log, and isn't done with itself.
+/// project's own folder, and why: something ties it there, and it isn't done
+/// with itself.
 async fn used_by<M: Machine>(
     m: &M,
     tree: &Tree,
@@ -121,11 +122,14 @@ async fn used_by<M: Machine>(
     now: i64,
     by: Judge,
 ) -> Result<Option<String>, String> {
-    for (home, t) in m.named_by(tree).await? {
-        let rests = t.status == "finished" && now - t.changed_at >= rules::REST_MS;
-        let held = holds.iter().any(|h| h.agent.as_deref() == Some(&t.id));
-        if !rests || held || wanted(m, &home, &t, landed, by).await.is_some() {
-            return Ok(Some(t.name));
+    for user in m.named_by(tree).await? {
+        let mut at = user.busy(holds, now);
+        if at.is_none() {
+            let wants = wanted(m, &user.home, &user.thread, landed, by).await;
+            at = wants.map(|why| format!("it {why}"));
+        }
+        if let Some(at) = at {
+            return Ok(Some(user.who(&at)));
         }
     }
     Ok(None)

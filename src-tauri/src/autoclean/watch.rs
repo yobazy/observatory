@@ -2,6 +2,7 @@
 //! (schedules/watch.rs), and once a minute, while this process holds the
 //! machine's `autoclean` lease, one look over its worktrees (run.rs).
 
+use super::named::{tie, Folder, User};
 use super::rules::{Thread, Tree, REST_MS};
 use super::run::{tick, Machine};
 use super::store::{Hold, Script};
@@ -182,6 +183,46 @@ impl Here {
     }
 }
 
+impl Here {
+    /// Whether the thread's log has the folder (named.rs), or for a lead, the
+    /// log of an agent of its at work; None when that can't be read.
+    async fn names(
+        &self,
+        home: &Tree,
+        t: &Thread,
+        tree: &Tree,
+        folder: &Folder,
+        lead: bool,
+    ) -> Result<Option<bool>, String> {
+        use crate::thread_edits::{log_names, subagent_names};
+        // Its log says no more once it has rested.
+        let what = (t.id.clone(), t.changed_at, tree.path.clone());
+        let rested = !lead && t.status == "finished" && now() - t.changed_at >= REST_MS;
+        let known = self.named.lock().ok().and_then(|m| m.get(&what).copied());
+        if let Some(n) = known.filter(|_| rested) {
+            return Ok(Some(n));
+        }
+        let Some(session) = self.session(home, t).await else {
+            return Ok(None);
+        };
+        let (kind, folder) = (t.kind.clone(), folder.clone());
+        let within = Duration::from_millis(REST_MS as u64);
+        let names = off(move || {
+            let has = |line: &str| folder.in_line(line);
+            match lead {
+                true => subagent_names(&session, &kind, has, within),
+                false => log_names(&session, &kind, has),
+            }
+        })
+        .await?;
+        if let (Some(n), Ok(mut m)) = (names, self.named.lock()) {
+            m.retain(|(id, at, _), _| *id != t.id || *at == t.changed_at);
+            m.insert(what, n);
+        }
+        Ok(names)
+    }
+}
+
 impl Machine for Here {
     fn trees(&self) -> Vec<Tree> {
         self.world.lock().map(|w| trees_of(&w)).unwrap_or_default()
@@ -256,52 +297,23 @@ impl Machine for Here {
         Ok(got)
     }
 
-    /// By name or by its folder's, as a path may be put together in a shell.
     /// A lead writes of worktrees it doesn't work in, and is hardly ever done:
     /// only an agent it started, still writing its own log, counts.
-    async fn named_by(&self, tree: &Tree) -> Result<Vec<(Tree, Thread)>, String> {
+    async fn named_by(&self, tree: &Tree) -> Result<Vec<User>, String> {
         let leads = off(leads).await?;
-        let name = Path::new(&tree.path).file_name().unwrap_or_default();
-        let name = name.to_string_lossy().into_owned();
+        let (path, repo) = (PathBuf::from(&tree.path), PathBuf::from(&tree.repo));
+        let folder = off(move || Folder::new(&path, &repo, &crate::scope_guard::home())).await?;
         let mut out = Vec::new();
         for home in self.trees() {
             if home.repo != tree.repo || home.id == tree.id {
                 continue;
             }
-            let open = home.open().filter(|t| t.status != "fresh");
-            for t in open {
-                if leads.contains(&t.id) {
-                    let session = self.session(&home, t).await;
-                    let (kind, name) = (t.kind.clone(), name.clone());
-                    let read = crate::thread_edits::subagent_names;
-                    let within = Duration::from_millis(REST_MS as u64);
-                    let ask = move || session.is_none_or(|s| read(&s, &kind, &name, within));
-                    if off(ask).await? {
-                        out.push((home.clone(), t.clone()));
-                    }
-                    continue;
-                }
-                // Its log says no more once it has rested.
-                let what = (t.id.clone(), t.changed_at, name.clone());
-                let rested = t.status == "finished" && now() - t.changed_at >= REST_MS;
-                let known = self.named.lock().ok().and_then(|m| m.get(&what).copied());
-                let named = match known.filter(|_| rested) {
-                    Some(n) => n,
-                    None => match self.session(&home, t).await {
-                        None => true,
-                        Some(session) => {
-                            let (kind, name) = (t.kind.clone(), name.clone());
-                            let read = crate::thread_edits::log_names;
-                            off(move || read(&session, &kind, &name)).await?
-                        }
-                    },
-                };
-                if let Ok(mut m) = self.named.lock() {
-                    m.retain(|(id, at, _), _| *id != t.id || *at == t.changed_at);
-                    m.insert(what, named);
-                }
-                if named {
-                    out.push((home.clone(), t.clone()));
+            for t in home.open().filter(|t| t.status != "fresh") {
+                let lead = leads.contains(&t.id);
+                let names = self.names(&home, t, tree, &folder, lead).await?;
+                if let Some(tie) = tie(&home, t, &tree.path, names, lead, now()) {
+                    let (home, thread) = (home.clone(), t.clone());
+                    out.push(User { home, thread, tie });
                 }
             }
         }

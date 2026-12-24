@@ -36,6 +36,7 @@ mod limits;
 mod link_preview;
 mod load;
 mod machine_pair;
+mod machine_send;
 mod machine_window;
 mod markup;
 mod metrics;
@@ -46,6 +47,7 @@ mod nebula_setup;
 mod notes;
 mod open_in_app;
 mod opencode_log;
+mod outcomes;
 mod pastes;
 mod permission_claude;
 mod permission_hooks;
@@ -85,6 +87,7 @@ mod suggest;
 mod suggest_shell;
 mod sync;
 mod team;
+mod test_merge;
 mod thread_edits;
 mod thread_window;
 mod title;
@@ -263,6 +266,9 @@ pub fn run() {
             // Merged worktrees clean themselves up (autoclean/), unless a
             // serve does it here.
             tauri::async_runtime::spawn(autoclean::watch::run(health::lease::Role::App));
+            // What becomes of each task here, for Metrics (outcomes/), unless
+            // a serve notes it.
+            tauri::async_runtime::spawn(outcomes::watch::run(health::lease::Role::App));
             Ok(())
         })
         .manage(window_place::Keeper::default())
@@ -314,6 +320,7 @@ pub fn run() {
             machine_pair::pair_machine,
             machine_pair::machine_hello,
             machine_pair::machine_token,
+            machine_send::send_file_over,
             machine_pair::forget_machine,
             phone_serve::phone_serve_status,
             phone_serve::phone_serve_set,
@@ -323,6 +330,8 @@ pub fn run() {
             metrics::metrics_append,
             metrics::metrics_summary,
             metrics::metrics_off,
+            metrics::metrics_alerts,
+            metrics::metrics_alert_away,
             workspace_hooks::workspace_hook,
             shared_files::shared_file_check,
             shared_files::shared_files_suggest,

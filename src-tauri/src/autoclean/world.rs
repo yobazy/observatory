@@ -113,7 +113,7 @@ pub fn now() -> i64 {
 }
 
 /// When a nebula id was made: the time a ULID starts with. 0 when it's none.
-fn made_at(id: &str) -> i64 {
+pub fn made_at(id: &str) -> i64 {
     const DIGITS: &str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     if id.len() != 26 || !id.is_ascii() {
         return 0;

@@ -3,6 +3,7 @@
 use super::checks::{drop_branch, local, touched};
 use crate::cleanup::Places;
 use crate::git::git;
+use crate::test_merge::{merge, Merge};
 use std::path::{Path, PathBuf};
 
 struct Repo {
@@ -414,4 +415,69 @@ fn what_git_doesnt_look_at_or_wont_remove_keeps_it() {
     std::fs::create_dir_all(r.wt.join("lib")).unwrap();
     sh(&r.wt, &["commit", "-qm", "lib"]);
     assert_eq!(r.why(&r.wt), "it has a submodule, which git won't remove");
+}
+
+/// main with a commit of its own, as origin has it.
+fn main_moves(r: &Repo, file: &str) -> String {
+    let at = commit(&r.repo, file);
+    sh(&r.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    at
+}
+
+#[test]
+fn a_merge_is_told_from_one_with_work_of_its_own() {
+    let r = Repo::new("merge");
+    let fix = sh(&r.wt, &["rev-parse", "HEAD"]);
+    let main = main_moves(&r, "second");
+    sh(&r.wt, &["checkout", "-q", "--detach"]);
+    let at = |c: &str| merge(&r.wt, c).unwrap();
+    assert_eq!(at(&fix), Merge::No);
+    sh(&r.wt, &["merge", "-q", "--no-edit", "origin/main"]);
+    let plain = sh(&r.wt, &["rev-parse", "HEAD"]);
+    assert_eq!(at(&plain), Merge::Plain([fix, main]));
+    // Something changed along with it.
+    std::fs::write(r.wt.join("cart"), "more").unwrap();
+    sh(&r.wt, &["commit", "-qa", "--amend", "--no-edit"]);
+    assert_eq!(at("HEAD"), Merge::Own);
+    // A conflict someone settled.
+    sh(&r.wt, &["checkout", "-q", "-B", "fix", &plain]);
+    commit(&r.wt, "clash");
+    std::fs::write(r.repo.join("clash"), "main's").unwrap();
+    sh(&r.repo, &["add", "."]);
+    sh(&r.repo, &["commit", "-qm", "clash"]);
+    let merged = git(
+        &r.wt,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "merge",
+            "-q",
+            "main",
+        ],
+    );
+    assert!(merged.is_err());
+    commit(&r.wt, "clash");
+    assert_eq!(at("HEAD"), Merge::Own);
+}
+
+#[test]
+fn a_reviewers_merge_left_behind_doesnt_keep_it_and_work_in_one_does() {
+    let r = Repo::new("left-merge");
+    main_moves(&r, "second");
+    let review = || {
+        sh(&r.wt, &["checkout", "-q", "--detach", "fix"]);
+        sh(&r.wt, &["merge", "-q", "--no-edit", "origin/main"]);
+    };
+    review();
+    // The next round, from the pull request's branch again.
+    sh(&r.wt, &["checkout", "-q", "fix"]);
+    commit(&r.wt, "round two");
+    review();
+    assert!(local(&r.wt, &r.repo, &r.places(), None).is_ok());
+    std::fs::write(r.wt.join("cart"), "a fix of the reviewer's").unwrap();
+    sh(&r.wt, &["commit", "-qa", "--amend", "--no-edit"]);
+    sh(&r.wt, &["checkout", "-q", "fix"]);
+    assert_eq!(r.why(&r.wt), "it has commits on no branch");
 }

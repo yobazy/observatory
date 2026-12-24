@@ -4,6 +4,7 @@
 // screen gets busy again or the daemon reports a status of its own.
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { noteScreen } from "./askHold";
 import { statusChanged, tailOutput } from "./client";
 import { getState, setState } from "./store";
 import { readScreen } from "./screen";
@@ -48,6 +49,7 @@ async function check(a: Agent) {
     const idle = screenIdle(lines);
     s = { seq: tail.end_seq, idleSince: idle ? Date.now() : null };
     seen.set(a.id, s);
+    if (await noteScreen(a, lines)) seen.delete(a.id);
     if (!idle) return release(a);
   }
   const now = getState().agents[a.id];
@@ -72,13 +74,13 @@ async function check(a: Agent) {
 }
 
 /** Mount once: reads the screens of Claude and Codex agents the daemon has running,
- *  and of those held as stopped. */
+ *  and of those held as stopped or as asking you something (askHold.ts). */
 export function useStallWatch() {
   useEffect(() => {
     const t = setInterval(() => {
       const s = getState();
       const watched = Object.values(s.agents).filter(
-        (a) => KINDS.has(a.kind) && a.alive && !a.archived && (a.status === "running" || s.stalls[a.id]),
+        (a) => KINDS.has(a.kind) && a.alive && !a.archived && (a.status === "running" || s.stalls[a.id] || s.asks[a.id]),
       );
       for (const id of seen.keys())
         if (!watched.some((a) => a.id === id)) {

@@ -1,0 +1,13 @@
+────────────────────────────────────────────────
+  Ask  Two years out ✔   Trade-offs ✔
+   What blocks it ✔   Submit
+
+  Two years out:   Creative builder
+  Trade-offs:      my own words here that go
+                   on for more than one row
+  What blocks it:  Money
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  enter to select · esc to cancel

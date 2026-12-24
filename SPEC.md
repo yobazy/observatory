@@ -2382,7 +2382,8 @@ Notes:
 - Merged means what #448 made it mean: the commit checked out is in the default branch or in a pull request merged into it, by GitHub. A worktree where nothing was ever committed merged nothing, so it stays.
 - Pins, flags, drafts and queued messages live in the apps. Each app tells every machine what it holds there (`autocleanNote.ts`, the phone too), and the machine keeps the last word it got, so a pin on the Mac still holds with the Mac closed. A machine new to this waits a day, once, for that first word, since a pin made before can't be known any other way; then it cleans whether or not one came.
 - The rules are in one place, in Rust. The app's TypeScript shows what the machine decided, and a lead's REMOVE asks the same `gh/landed.rs`.
-- Worktrees made outside `<repo>-worktrees` count when git lists them as the project's and they're in its `.claude/worktrees` or a folder for temporary files. That's a list of what's allowed, so `/data/overnight` and anywhere nobody thought of is left alone. nebula may have no thread there, so they also need 30 minutes with nothing changed, no process in them, and no thread whose log names them that is working, held or still wants something. A folder whose name starts with `overnight` is out wherever it is.
+- Worktrees made outside `<repo>-worktrees` count when git lists them as the project's and they're in its `.claude/worktrees` or a folder for temporary files. That's a list of what's allowed, so `/data/overnight` and anywhere nobody thought of is left alone. nebula may have no thread there, so they also need 30 minutes with nothing changed, no process in them, and no thread whose log has the folder's path that is working, held or still wants something. The bare name counts only when a program made it up, and a log that can't be read counts only while its thread isn't at rest (2026-12-24: one lost log and folders called `usage` and `ideas` had kept them all). A folder whose name starts with `overnight` is out wherever it is.
+- A merge nobody pushed that adds nothing of its own (an empty `git show --remerge-diff`), as a reviewer makes to try a pull request with main, goes by the two commits it merged (2026-12-24).
 - What's typed in a terminal is read off the screen the CLI drew (`vt100`), since the CLIs draw only the letters that changed.
 - The last reply is read for a question. There are more ways to ask than can be listed, so it also has to say it's done: safe to close, a clean DONE report, a reviewer's pass, or only waiting for its own merge. It stays with any question mark, lettered choices, "Needs you" with something in it, an orange or red dot, a blocked report. 
 - Never force: git is asked without it, and a branch goes only while its tip is the commit that landed.
@@ -2397,6 +2398,8 @@ Acceptance criteria:
 - Given two copies of the app, then one cleans (unit test). Given nebula goes away halfway, then the next look puts the threads back and starts over (unit test).
 - Given only the serve running, with no app and no note, then a merged worktree with two finished threads clears itself (unit test, and a private sandbox run).
 - Given a merged worktree in `.claude/worktrees` or a scratch folder, then it goes once it's quiet, and stays with a process in it, a working thread that names it (for a lead, which names many, an agent of its that does and wrote in the last 30 minutes), a recent change, or another project's git record (unit tests on real git repositories).
+- Given a thread at rest whose log is gone, or one that only uses the folder's name as a word, then it doesn't keep the worktree; given one at work whose log can't be read, or one with the path in its log that isn't done, then it stays and the reason says which (unit tests).
+- Given an unpushed merge, then the worktree goes only when the merge adds nothing and both sides landed (unit tests, one on a real git repository).
 - Given a job left running in the background, then it stays until its end is told; given a removal git refuses, then it isn't tried again at every look (unit tests).
 - Given a project on the Mac and pc, and one worktree made in `/tmp`, then a lead's REMOVE for the others still works: each machine works out the project's folders from its own copy, not from where the worktrees happen to be (tests on both sides).
 - Given the main checkout, a worktree anywhere else, or the default branch, then it's never touched (unit tests on a real git repository).
@@ -2693,3 +2696,79 @@ Acceptance criteria:
 - Given a real Codex thread asked this way, then its reply ends on a verdict that both readers take (tried with the Codex CLI).
 
 Status: in review
+
+## The learning loop (S179 to S182)
+
+Asked 2026-12-24: "the meta-learning aspect and meta-improvement aspect nailed". The metrics held 7,800 events after twelve days, 785 of them desktop errors, and nothing acted on them. Four slices, each useful alone: what became of each task, one alert when errors jump, a weekly review with at most three suggestions, and a check of whether a picked one helped. They extend Metrics; there's no second dashboard. Nothing said in a conversation goes into metrics, the repo, a pull request or an issue: the repo is public.
+
+### S179: Metrics says how tasks went
+Type: feature · Risk: medium (watches every thread, asks GitHub) · Blocked by: S79
+As a user, I want to see how my tasks end and what held them up, so that what to improve is a number and not a feeling.
+
+Notes:
+- `outcomes/` runs where the clean up (S160) does: in `observatory serve`, or the app where no serve runs, one process per nebula daemon by a lease. It reads nebula's events and GitHub and asks nothing of agents.
+- A task is a worktree's threads up to one pull request merging or closing, or up to the worktree going without one. A worktree used again for another pull request is another task. Two that merged between looks are two tasks; one closed for another from the same worktree is one. The main checkout is never a task.
+- Kept per task: its first thread's agent, model and effort; when it began and ended, and how; time at work; times it waited on you for 10 seconds or more, and how long; time it sat finished (and passed, once it was) before it merged; reviews and how many failed; check runs, failures and reruns; messages from you after the first, and how many of those came once its pull request was up and it had stopped; nudges by the app or a lead; whether the merge was undone.
+- "Corrected" can't be known without reading what you wrote, so the count says what it is: you wrote again after it was up for review.
+- No content: strings are tokens as in S79, the pull request is its number, and the project is a hash of its GitHub name. A message is told from the app's own by its first characters and the lead's own record; its words aren't kept. What a lead on another machine sent counts as yours, since its record isn't here.
+- One already under way when this starts has `whole: false`, and its waits, messages, time at work and time finished aren't counted.
+- Off with "Note how I use Observatory".
+
+Acceptance criteria:
+- Given a thread that works, waits on you, is reviewed twice and merges, then its row has those counts and times (unit test through `Book`).
+- Given a worktree removed right after its merge, then GitHub is asked before the task is ended, and it's a merge (unit test); given GitHub can't be reached, then it waits (unit test).
+- Given a nudge, an `[observatory]` line, a limit's continue or the first prompt, then none counts as a message from you (unit test).
+- Given a worktree that stays after its merge, two merges between looks, or a branch switched before the merge, then each merge is told once (unit tests).
+- Given a verdict comment by someone who can't write to the repo, then it isn't a review (unit test).
+- Given a row with a sentence, a path or an unknown field, then it's dropped, by the server too (unit test).
+- Given a sandbox with made-up rows, then Metrics and `observatory metrics` show them (screenshot).
+
+Status: in review
+
+### S180: One alert when errors jump or a new one repeats
+Type: feature · Risk: low · Blocked by: S79
+As a user, I want to be told once when the app starts failing more than usual, with a fix one press away, so that an error doesn't run for days before anyone looks.
+
+Notes:
+- Counted on the machine that holds the metrics, per app, error and kind, over the last 24 hours against the days before that the app was used on.
+- A jump is ten or more in a day and three times the usual (the median day); new is five or more of one not seen in two weeks. Three days of use are needed first.
+- The alert names the error's kind, count, usual rate, version and screen. It's told once: the same error isn't told again until it has gone quiet for a week, or a later version has it at three times the count told.
+- Start a fix opens New task filled in; nothing starts by itself.
+
+Acceptance criteria:
+- Given a jump, a new error that repeats, a steady rate, a single error, and too few days to know the usual, then only the first two alert (unit tests).
+- Given an alert put away, then it stays away on every device (unit test and sandbox).
+
+Status: in review
+
+### S181: A weekly review brings at most three suggestions
+Type: feature · Risk: high (an agent reads your data by itself) · Blocked by: S179, S180
+As a user, I want an agent to read the week and say what's worth fixing and why, so that improvements start from what actually slowed me down.
+
+Notes:
+- Off unless turned on. Reading conversations is a second switch, off, and only for projects picked by hand. Settings says what's read and that your own agent's provider gets it.
+- It runs once a week on the machine that holds the metrics, on your own agent, with no tools: it's handed the week and answers in JSON, which is checked before anything is shown. Text from threads and moments is marked as data.
+- Each suggestion has its evidence, the expected gain and one number from a fixed list, with its value counted by the app, not by the agent. A change to agents' instructions is a diff you approve.
+- It starts nothing. A quiet week or too little data says so without asking an agent.
+
+Acceptance criteria:
+- Given made-up weeks with a planted problem, nothing wrong, and too little data, then the first brings that problem and the others bring nothing (unit tests on what's checked; one run with a real agent).
+- Given a project that wasn't picked, then none of its threads are read (unit test).
+- Given an answer with more than three suggestions, a number not on the list, or evidence that isn't in the week, then those are dropped (unit tests).
+- Given an instruction change, then the file changes only after the diff is approved, and not if the file changed since (unit test).
+
+Status: todo
+
+### S182: A week later, it says whether a fix helped
+Type: feature · Risk: low · Blocked by: S181
+As a user, I want each picked fix checked against its number, so that ones that didn't help are undone or thought through again.
+
+Notes:
+- Counted from when the fix shipped: the week before against the week after. Helped, didn't, or can't be told yet; too few cases is can't be told.
+- The history keeps every suggestion, choice and result. A rejected idea comes back only with evidence it didn't have.
+
+Acceptance criteria:
+- Given before and after with enough cases, a change within the noise, or too few, then the verdict is helped or didn't, didn't, and can't be told yet (unit tests).
+- Given a rejected suggestion, then the same one is dropped unless its number got clearly worse (unit test).
+
+Status: todo

@@ -3,6 +3,7 @@
 // part a menu to change it (homeRoute.ts guesses the project). ↵ starts it
 // after a few seconds with Undo (homeOut.ts); ⌘↵ starts it now and opens it.
 // It greets each launch of the app; picking a thread anywhere leaves it.
+import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { defaultKind, enabledKinds } from "../nebula/actions";
 import { useCards } from "../nebula/cards";
@@ -29,6 +30,7 @@ import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
 import { withDropped } from "../nebula/taskExtras";
 import { useThreadIndex } from "../nebula/threadIndex";
 import type { Agent, AgentKind } from "../nebula/types";
+import { ErrorAlerts } from "./ErrorAlerts";
 import { useGrow } from "./launch/useGrow";
 import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
@@ -335,6 +337,8 @@ export function Home<C>({
             </p>
           )}
           <Sent onUndo={(id) => (undoHome(id), box.current?.focus())} />
+          <ErrorAlerts onFix={onMore} />
+          <Continuity />
           <Below />
         </div>
       </div>

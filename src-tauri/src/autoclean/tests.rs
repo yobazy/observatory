@@ -81,6 +81,8 @@ pub(super) struct Fake {
     left: [Result<(), String>; 2],
     /// nebula has gone away.
     gone: Mutex<bool>,
+    /// What ties the threads elsewhere to it.
+    tie: super::named::Tie,
     /// Done as soon as a call of this name starts.
     #[allow(clippy::type_complexity)]
     on: (&'static str, Option<Box<dyn Fn(&Fake) + Send + Sync>>),
@@ -109,6 +111,7 @@ impl Fake {
             typed: false,
             left: [Ok(()), Ok(())],
             gone: Mutex::new(false),
+            tie: super::named::Tie::Named,
             on: ("", None),
         }
     }
@@ -180,13 +183,13 @@ impl Machine for Fake {
     async fn last_word(&self, _: &Tree, _: &Thread) -> Result<Word, String> {
         self.word.clone()
     }
-    async fn named_by(&self, _: &Tree) -> Result<Vec<(Tree, Thread)>, String> {
-        let home = tree();
-        Ok(self
-            .named_by
-            .iter()
-            .map(|t| (home.clone(), t.clone()))
-            .collect())
+    async fn named_by(&self, _: &Tree) -> Result<Vec<super::named::User>, String> {
+        let user = |t: &Thread| super::named::User {
+            home: tree(),
+            thread: t.clone(),
+            tie: self.tie,
+        };
+        Ok(self.named_by.iter().map(user).collect())
     }
     async fn leftover(&self, _: &Tree, stop: bool) -> Result<(), String> {
         if stop {
@@ -373,45 +376,6 @@ async fn with_no_app_anywhere_the_serve_waits_one_day_then_cleans_by_itself() {
 }
 
 #[tokio::test]
-async fn one_made_elsewhere_needs_no_thread_and_stays_while_someone_uses_it() {
-    let p = Place::new("outside");
-    let mut m = Fake::new();
-    {
-        let t = &mut m.trees.get_mut().unwrap()[0];
-        (t.outside, t.threads) = (true, vec![]);
-    }
-    let mut maker = tree().threads.remove(0);
-    maker.name = "Fix the cart".into();
-    let busy = "Fix the cart may be using it";
-    // At work, only just finished, waiting on your answer, or pinned.
-    for (status, at) in [
-        ("running", 0),
-        ("needs_feedback", 0),
-        ("finished", NOW - MIN),
-    ] {
-        (maker.status, maker.changed_at) = (status.into(), at);
-        m.named_by = vec![maker.clone()];
-        assert_eq!(p.look(&m).await.unwrap(), busy);
-    }
-    (maker.status, maker.changed_at) = ("finished".into(), NOW - 60 * MIN);
-    m.named_by = vec![maker.clone()];
-    let done = std::mem::replace(&mut m.word, Err("asked you something".into()));
-    assert_eq!(p.look(&m).await.unwrap(), busy);
-    m.word = done;
-    m.holds.lock().unwrap().push(Hold {
-        agent: Some(maker.id.clone()),
-        why: "pinned".into(),
-        ..Hold::default()
-    });
-    assert_eq!(p.look(&m).await.unwrap(), busy);
-    m.holds.lock().unwrap().clear();
-    m.did();
-    // Done with itself, it's done with that too.
-    assert_eq!(p.look(&m).await, None);
-    assert_eq!(m.did()[2], "remove /code/shop-worktrees/fix");
-}
-
-#[tokio::test]
 async fn one_that_stays_though_its_done_is_tidied_once() {
     let (p, mut m) = (Place::new("tidy"), Fake::new());
     *m.local.get_mut().unwrap() = Err("it has a file git ignores, .env".into());
@@ -588,3 +552,6 @@ async fn a_removal_that_went_through_unheard_is_logged_later() {
 mod file;
 #[path = "left_tests.rs"]
 mod left;
+
+#[path = "elsewhere_tests.rs"]
+mod elsewhere;
