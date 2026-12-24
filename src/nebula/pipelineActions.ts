@@ -68,6 +68,19 @@ export async function retryRun(workflowId: string, executionId: string) {
   }
 }
 
+/** Said yes to since the app opened. */
+const agreed = new Set<string>();
+
+/** Whether Run now asks first: a run is for real, and nothing here can stop
+ *  one, so each workflow's first does. */
+export const asksFirst = (workflowId: string) => !agreed.has(workflowId);
+
+/** You said yes: run it, and don't ask about it again. */
+export function runAgreed(workflowId: string) {
+  agreed.add(workflowId);
+  return runNow(workflowId);
+}
+
 /** Run a workflow now: by n8n's `/run`, else through its webhook. */
 export async function runNow(workflowId: string) {
   const inst = firstInstance(getN8n());

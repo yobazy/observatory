@@ -65,7 +65,7 @@ pub(super) fn command(text: &str) -> bool {
 
 /// Whether its words say it isn't yours. The bare "continue" a limit's card
 /// sends says nothing about its work.
-fn sent_for_you(text: &str) -> bool {
+pub(crate) fn sent_for_you(text: &str) -> bool {
     let text = text.trim();
     OURS.iter().any(|o| text.starts_with(o))
         || text.starts_with(CONTINUE_TEXT)
@@ -131,6 +131,12 @@ impl Sends {
             }
         }
         out
+    }
+
+    /// Whether something was sent for you to any thread about `at`: for a
+    /// message whose thread isn't known.
+    pub fn about(&self, at: i64) -> bool {
+        self.0.iter().any(|s| (s.at - at).abs() <= NEAR_MS)
     }
 
     /// Which of the messages `thread` was sent, the first first, you wrote.
