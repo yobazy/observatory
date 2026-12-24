@@ -24,6 +24,8 @@ mod world;
 #[cfg(test)]
 mod checks_tests;
 #[cfg(test)]
+mod codex_reply_tests;
+#[cfg(test)]
 mod reply_tests;
 #[cfg(test)]
 mod rules_tests;

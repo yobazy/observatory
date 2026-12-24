@@ -75,6 +75,9 @@ pub(super) const MAY_ASK: &[&str] = &[
     "awaiting",
     "waiting",
     "paused",
+    "blocked",
+    "stuck",
+    "standing",
     "respond",
     "human",
     "manual",
@@ -109,8 +112,9 @@ pub(super) const MAY_ASK_IN: &[&str] = &[
     "couldn't proceed",
     "unable to continue",
     "unable to proceed",
-    "blocked on",
-    "blocked until",
+    "ready when",
+    "ready once",
+    "ready if",
     "action required",
     "action needed",
     "input needed",
@@ -302,16 +306,17 @@ pub(super) const NOT_NAMES: &[&str] = &[
 /// Words a sentence that tells you to do something begins with. What Codex did
 /// it says in the past: "Merged", "Checked".
 pub(super) const DO_THIS: &[&str] = &[
-    "add", "allow", "answer", "archive", "ask", "avoid", "be", "bring", "call", "check", "choose",
-    "clear", "click", "close", "confirm", "connect", "consider", "contact", "copy", "create",
-    "decide", "delete", "deploy", "do", "don't", "download", "edit", "email", "enable", "ensure",
-    "enter", "find", "follow", "get", "give", "go", "grant", "increase", "install", "keep", "kill",
-    "leave", "let", "log", "make", "merge", "move", "never", "notify", "open", "paste", "pick",
-    "ping", "press", "provide", "publish", "pull", "push", "put", "read", "rebuild", "redeploy",
-    "refresh", "relaunch", "reload", "remember", "remove", "rename", "replace", "reply", "rerun",
-    "reset", "restart", "review", "run", "say", "see", "select", "send", "set", "share", "sign",
-    "start", "stop", "submit", "switch", "take", "tap", "tell", "test", "try", "turn", "type",
-    "update", "upload", "use", "verify", "visit", "wait", "write",
+    "add", "allow", "answer", "approve", "archive", "ask", "avoid", "be", "bring", "call", "check",
+    "choose", "clear", "click", "close", "confirm", "connect", "consider", "contact", "copy",
+    "create", "decide", "delete", "deploy", "do", "don't", "download", "edit", "email", "enable",
+    "ensure", "enter", "find", "follow", "get", "give", "go", "grant", "have", "increase",
+    "install", "keep", "kill", "leave", "let", "log", "make", "merge", "move", "never", "notify",
+    "open", "paste", "pick", "ping", "press", "provide", "publish", "pull", "push", "put", "quit",
+    "read", "reboot", "rebuild", "redeploy", "refresh", "relaunch", "reload", "remember", "remove",
+    "rename", "renew", "reopen", "replace", "reply", "rerun", "reset", "resolve", "restart",
+    "retry", "review", "revoke", "rotate", "run", "say", "see", "select", "send", "set", "share",
+    "sign", "start", "stop", "submit", "switch", "take", "tap", "tell", "test", "try", "turn",
+    "type", "update", "upgrade", "upload", "use", "verify", "visit", "wait", "write",
 ];
 
 /// Any reply in English has one of these.
@@ -356,3 +361,25 @@ pub(super) const OF_IT: &[&str] = &[
     "a", "again", "all", "an", "any", "at", "both", "each", "every", "it", "that", "the", "them",
     "these", "this", "those",
 ];
+
+/// What a sentence that tells how things went or stand has one of, if it has
+/// no verb in "-ed": "Two bugs found", "The branch is current", "CI green".
+pub(super) const REPORTS: &[&str] = &[
+    "are", "built", "can", "clean", "clear", "did", "didn't", "done", "found", "green", "had",
+    "has", "have", "held", "is", "kept", "left", "made", "no", "none", "nothing", "pass", "passes",
+    "pending", "ran", "remain", "remains", "saw", "sent", "stayed", "stays", "still", "took",
+    "was", "wasn't", "went", "were", "weren't", "wrote",
+];
+
+/// Words in "-ed" that don't tell what was done.
+pub(super) const NOT_DONE: &[&str] = &["need", "needed", "required", "expected", "embed", "speed"];
+
+/// What a sentence about how things are begins with. An order doesn't, nor
+/// does "Standing by" or "Off to you".
+pub(super) const ABOUT: &[&str] = &[
+    "a", "all", "already", "an", "both", "each", "every", "exactly", "i", "it", "its", "the",
+    "these", "they", "this", "those",
+];
+
+/// What no report has: something is still to come, from somebody.
+pub(super) const WANTS: &[&str] = &["need", "needs", "require", "requires", "want", "wants"];

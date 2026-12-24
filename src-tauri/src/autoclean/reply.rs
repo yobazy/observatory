@@ -125,6 +125,31 @@ fn posted(s: &str) -> bool {
     )
 }
 
+/// Whether a sentence tells how something went or is, or what a pull request,
+/// merged by now, needed before that. A request in words `MAY_ASK` and
+/// `DO_THIS` don't have is hardly ever one: "Off to you", "Needs testing".
+fn reports(s: &str) -> bool {
+    let w = words(s);
+    let did = |w: &String| w.len() > 3 && w.ends_with("ed") && !NOT_DONE.contains(&w.as_str());
+    let tells = |w: &String| did(w) || REPORTS.contains(&w.as_str());
+    w.is_empty()
+        || w.ends_with(&["before".into(), "merging".into()])
+        || !w.iter().any(|w| WANTS.contains(&w.as_str()))
+            && (ABOUT.contains(&w[0].as_str()) || w.iter().any(tells))
+}
+
+/// "BLOCKED - PR #532 review posted": the verdict on one that's since merged.
+fn old_verdict(s: &str, merged: &[u64], in_main: &[u64]) -> bool {
+    let w = words(s);
+    let w: Vec<&str> = w.iter().map(String::as_str).collect();
+    let landed = |n: &str| {
+        let n = n.strip_prefix('#').and_then(|n| n.parse().ok());
+        n.is_some_and(|n| merged.contains(&n) || in_main.contains(&n))
+    };
+    matches!(w[..], ["blocked", "pr", n, "review", "posted", ..] if landed(n))
+        && w.iter().filter(|w| MAY_ASK.contains(w)).count() == 1
+}
+
 /// "Also run the migration", "2) Restart it", "Don't archive this".
 fn an_order(s: &str) -> bool {
     let w = words(s);
@@ -139,7 +164,7 @@ fn an_order(s: &str) -> bool {
 
 /// Whether a reply that doesn't say it's done with may be asking something
 /// all the same: a word of `MAY_ASK`, a sentence that tells you to do
-/// something, a question mark of another script, a language those words
+/// something or doesn't report anything, a question mark of another script, a language those words
 /// aren't in, or a code block with no end, which may hide any of it.
 fn may_ask(reply: &str, merged: &[u64], in_main: &[u64]) -> bool {
     let (lines, whole) = outside_code(reply);
@@ -163,9 +188,12 @@ fn may_ask(reply: &str, merged: &[u64], in_main: &[u64]) -> bool {
             .any(|p| an_order(p) && !posted(p));
         let row = format!(" {} ", w.join(" "));
         let said = told
+            || !reports(&line)
             || w.iter().any(|w| MAY_ASK.contains(&w.as_str()))
             || MAY_ASK_IN.iter().any(|a| row.contains(&format!(" {a} ")));
-        said && !only_merge(&line, merged) && !merged_since(&line, in_main)
+        said && !only_merge(&line, merged)
+            && !merged_since(&line, in_main)
+            && !old_verdict(&line, merged, in_main)
     };
     // A sentence each: one that only waits for a merge may follow another.
     !whole
