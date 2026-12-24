@@ -243,6 +243,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   guessing. A question goes to the assistant or your top lead and opens that chat; a pasted list goes
   to Dispatch. Under the box, what needs you and the threads you had open last. The iPhone app opens
   to the same page: putting the phone away starts what's held, and a list goes to the assistant.
+- **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
 - **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
@@ -421,6 +422,10 @@ search, ⌘K and the phone.
   thread on Fable). While that can't be read, or nothing is full, the card says the reset time isn't
   known, nothing is sent, and the machine looks again while that could still tell. The card fades once the thread is working
   again.
+- **A message to a thread at its limit waits for it.** A Claude thread stopped at a limit is listed
+  as Needs you, not working. What you send from its reply box, a queue or your phone, or a lead sends, is held, saying till when, and goes by itself
+  once the plan has room, even if that's sooner than the thread said. A lead whose nudge is held is
+  told so. Observatory never picks usage credits or an upgrade: those are only in the thread's terminal.
 - **Continue after a stop**: when you stopped a turn and haven't sent anything since, a quiet
   **Continue** chip over the reply box picks it up, asking the agent to check whether its last step
   finished first.
@@ -492,7 +497,10 @@ search, ⌘K and the phone.
   timer: pc's `observatory serve` needs no Mac, no open window and no lead, and only one copy of
   Observatory cleans a machine at a time. Worktrees made elsewhere for the project count too, in its
   `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once
-  nothing has changed there for 30 minutes, no process is in them and every thread that names them is done too.
+  nothing has changed there for 30 minutes, no process is in them and every thread whose conversation
+  has the folder's path is done too. A thread at work whose conversation can't be read holds them all; one
+  at rest doesn't. A reviewer's copy that only merged main into a pull request to try it goes once
+  that pull request has merged, though its merge was never pushed.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
   when anything is uncommitted, unpushed or newer than what merged; when git ignores a file there
   that the main checkout doesn't have and that isn't build output (a project names its own in
@@ -561,7 +569,7 @@ search, ⌘K and the phone.
   starts once if it's under 12 hours late.
 - Automations groups jobs under **Running**, **Scheduled** and **Not running**.
 - **Pipelines** needs an n8n address and API key in Settings › n8n. Open a workflow for
-  recent runs and links to n8n. Turn it on or off, use **Run now** where supported or
+  recent runs and links to n8n. Turn it on or off, use **Run now** (it asks before a workflow's first run) where supported or
   **Retry** a failure with the current workflow. Failures appear in Inbox and Needs you.
   Dismiss one there. A newly failed run can push to the phone.
 
@@ -749,6 +757,11 @@ that machine (S44):
   reason if reached another way.
 - If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
   since 14:02" with **Retry**; the reply box waits for the machine. It reconnects on its own too.
+- What you ask the assistant from the pet's box while its machine is away waits there, up to five,
+  and goes when it's back. It waits only while Observatory stays open: quitting or restarting the app
+  drops it. **Take back** puts the words in the box again. After 12 hours, or if it couldn't be sent,
+  it asks before sending. A message that waited never picks a lettered answer. A question asked only
+  in words leaves the lists when it lands, as after any message.
 - New task (`⌘N`) says the machine first in its run line ("On pc"): it picks **This Mac** or
   **pc** before the checkout, and the worktrees listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
   Dispatch's queue are all made on the machine picked. The default is where the project's last
@@ -1017,6 +1030,39 @@ fallbacks without message text. Check **Kept on** for where the records go, incl
 The Metrics page (from Usage, Settings or `⌘K`) shows them, and says when each error last happened, on
 which screens and in which version. Read the report in a terminal with `observatory metrics`. This is
 separate from the local usage log.
+
+**How tasks went**, on the same page: of the tasks that merged, how long they took from start to merge, how
+long they sat finished before that, how many failed a review or a check, how many waited on you or had you
+write again once they were up for review, and the same by agent and model. Each machine works it out for its
+own threads from what nebula and GitHub say, app open or closed on a machine that serves the phone. A task is
+a worktree's threads up to their pull request merging or closing. Only counts, times, the agent, its model,
+the pull request's number and a code in place of the project are kept, never a name, a title or a message.
+Tasks under way when it starts are left out of the counts that need a whole view of them. It goes off with
+"Note how I use Observatory".
+
+**One alert when errors jump.** When the desktop app, the web page or the phone app fails far more in a day
+than it usually does (ten times or more, and three times its usual), or an error not seen in two weeks
+happens five times, Observatory says so once: a notification (after the quiet hours), and a card on Home, at
+the top of Metrics and at the top of the phone's Tasks. It says how many, what's usual, on which screens and
+in which version. **Start a fix** opens New task with that filled in, when you have Observatory's own project;
+nothing starts by itself. × puts it away on every device. The same error isn't told again unless it stopped
+for a week, or a later version has it three times as much. It needs three days of use to know what's usual.
+
+**Your week**, the other page of Metrics and a page on the phone (from its Home or Settings), is a week in
+two minutes: what got worse or better, and at most three things worth fixing. It's off until you turn on
+**Suggest what to fix, once a week** in Settings › Privacy. On Monday mornings, or when you press **Review
+now**, your own Claude on the machine that keeps your metrics is handed the numbers, the errors and the notes
+of the moments you marked, on that machine and on a Mac that sends its metrics there. It has no tools and starts nothing. Each suggestion says what it rests on, what
+you'd gain, and one number it should move, counted by Observatory. **Start this fix** opens New task filled
+in; **Not this one** keeps it from being suggested again. When nothing stands out, or too little happened,
+nobody is asked and it says so. Home tells you of a review you haven't seen.
+
+**Read what I wrote, in projects I pick**, a second switch, also hands it your messages in the threads of the
+projects you tick, after each conversation's first, and those projects' CLAUDE.md with your own. No other
+project's threads are read. It can then suggest a change to your CLAUDE.md, shown as what goes and what comes
+in: the file changes only when you press **Approve this change**, and not if it changed meanwhile. A
+project's own is changed by a task there. What it's handed goes to whoever runs your Claude, and none of it
+into the metrics.
 
 The error screen lets you copy details of where the app failed.
 

@@ -12,13 +12,14 @@
 //! kept in one file (store.rs) with the switch and the log.
 
 mod checks;
+mod named;
 pub(crate) mod reply;
 mod rules;
 mod run;
 mod store;
 pub mod watch;
 pub(crate) mod word;
-mod world;
+pub(crate) mod world;
 
 #[cfg(test)]
 mod checks_tests;

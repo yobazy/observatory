@@ -1,0 +1,22 @@
+────────────────────────────────────────────────
+  Ask  Two years out   Trade-offs
+   What blocks it   Submit
+
+  │ Which would you pick if you could only
+  │ have one of these two years from now?
+    1. Creative builder
+       Known for making interfaces, visuals,
+       music or AI tools that people love.
+    2. Trusted expert
+       Strong steady pay.
+    3. Type something else
+
+
+  Send or clear your message to answer · ctrl+s
+  to stash
+
+────────────────────────────────────────────────
+❯ 13my own words here that go on for more than
+  one row22
+────────────────────────────────────────────────
+  ⏸ manual mode on

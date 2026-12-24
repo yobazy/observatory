@@ -7,13 +7,16 @@ import { useEffect, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { setState, useAppState } from "../nebula/store";
 import { metricsHub, metricsOn, metricsSummary } from "../nebula/metricsDesktop";
-import { durationText, type MetricsSummary } from "../nebula/metricsSchema";
+import { durationText, type MetricsSummary, type MetricsTasks } from "../nebula/metricsSchema";
 import { nameOf } from "../nebula/metricsWords";
+import { modelName } from "../nebula/composerStrip";
 import { changes, type Changes } from "../nebula/metricsChange";
-import { errorPlace, lastDay, screenLines } from "../nebula/metricsRows";
+import { errorPlace, lastDay, screenLines, taskLines } from "../nebula/metricsRows";
+import { ErrorAlerts } from "./ErrorAlerts";
 import { Empty } from "./Marks";
 import { RefreshButton } from "./RefreshButton";
 import { useKept } from "./useKept";
+import { PAGE, WeekView } from "./WeekView";
 import "./metrics.css";
 
 const RANGES = [
@@ -27,15 +30,21 @@ const APPS = [
   { value: "phone", label: "Phone" },
 ] as const;
 
+const PAGES = [
+  { value: "numbers", label: "Numbers" },
+  { value: "week", label: "Your week" },
+] as const;
+
 /** Screens listed before "All 15 screens". */
 const SCREENS = 10;
 
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "–");
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function MetricsView() {
+export function MetricsView({ onFix }: { onFix: (text: string, repo: string) => void }) {
   const { prefs } = useAppState();
   // Kept while the app runs: coming back finds the filters you picked.
+  const [page, setPage] = useKept<"numbers" | "week">(PAGE, "numbers");
   const [days, setDays] = useKept<number>("metrics.days", 7);
   const [app, setApp] = useKept("metrics.app", "");
   const [machine, setMachine] = useKept("metrics.machine", "");
@@ -100,35 +109,51 @@ export function MetricsView() {
           )}
         </div>
         <div className="usage-controls">
-          <select aria-label="Filter by app" value={app} onChange={(e) => setApp(e.target.value)}>
-            {APPS.map((a) => (
-              <option key={a.value} value={a.value}>
-                {a.label}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Filter by machine" value={machine} onChange={(e) => setMachine(e.target.value)}>
-            <option value="">All machines</option>
-            {machines.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-          <div className="segmented segmented-sm" role="radiogroup" aria-label="Range">
-            {RANGES.map((r) => (
-              <button key={r.days} role="radio" aria-checked={days === r.days} className={days === r.days ? "is-on" : ""} onClick={() => setDays(r.days)}>
-                {r.label}
+          <div className="segmented segmented-sm" role="radiogroup" aria-label="Page">
+            {PAGES.map((p) => (
+              <button key={p.value} role="radio" aria-checked={page === p.value} className={page === p.value ? "is-on" : ""} onClick={() => setPage(p.value)}>
+                {p.label}
               </button>
             ))}
           </div>
-          <RefreshButton busy={reading} says="Counting…" onClick={again} />
+          {page === "numbers" && (
+            <>
+              <select aria-label="Filter by app" value={app} onChange={(e) => setApp(e.target.value)}>
+                {APPS.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+              <select aria-label="Filter by machine" value={machine} onChange={(e) => setMachine(e.target.value)}>
+                <option value="">All machines</option>
+                {machines.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+              <div className="segmented segmented-sm" role="radiogroup" aria-label="Range">
+                {RANGES.map((r) => (
+                  <button key={r.days} role="radio" aria-checked={days === r.days} className={days === r.days ? "is-on" : ""} onClick={() => setDays(r.days)}>
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+              <RefreshButton busy={reading} says="Counting…" onClick={again} />
+            </>
+          )}
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
             Done
           </button>
         </div>
       </header>
-      {!summary ? (
+      {page === "week" ? (
+        <div className="usage-body">
+          <ErrorAlerts onFix={onFix} />
+          <WeekView onFix={onFix} />
+        </div>
+      ) : !summary ? (
         error ? (
           <p className="usage-empty" role="alert">
             Couldn&apos;t read the metrics: {error.replace(/\.$/, "")}. {check}{" "}
@@ -149,13 +174,14 @@ export function MetricsView() {
               </button>
             </p>
           )}
+          <ErrorAlerts onFix={onFix} />
           {!metricsOn(prefs) && <p className="usage-note">Off on this machine (Settings › Privacy), so nothing new is counted here.</p>}
           {summary.hubError && (
             <p className="usage-empty" role="alert">
               Couldn&apos;t reach {hub?.name ?? "pc"} ({summary.hubError}): showing this machine&apos;s own. Refresh tries it again.
             </p>
           )}
-          {summary.events === 0 ? <Empty icon="gauge" line={`Nothing noted in these ${days} days yet. Tasks and answers get counted as you work.`} action={days === 7 ? { label: "Show 30 days", run: () => setDays(30) } : undefined} /> : <Body s={summary} change={change} />}
+          {summary.events === 0 && !tasksEnded(summary.tasks) ? <Empty icon="gauge" line={`Nothing noted in these ${days} days yet. Tasks and answers get counted as you work.`} action={days === 7 ? { label: "Show 30 days", run: () => setDays(30) } : undefined} /> : <Body s={summary} change={change} />}
         </div>
       )}
     </section>
@@ -205,6 +231,7 @@ function Body({ s, change }: { s: MetricsSummary; change: Changes | null }) {
       {/* Two columns, each closing up, so no card stretches to match the one beside it. */}
       <div className="usage-grid metrics-grid">
         <div>
+          {s.tasks && <TasksCard t={s.tasks} />}
           <Card id="m-workflows" title="What you do most">
             <Ranked rows={s.workflows.slice(0, 10).map((w) => ({ key: `${w.app}:${w.name}`, label: nameOf(w.name), tag: w.app, value: w.count, note: w.failed ? `${w.failed} failed` : "" }))} />
           </Card>
@@ -268,6 +295,37 @@ function Body({ s, change }: { s: MetricsSummary; change: Changes | null }) {
           .join(" · ")}
       </p>
     </>
+  );
+}
+
+const tasksEnded = (t: MetricsTasks | undefined) => (t ? t.merged + t.closed + t.noPr : 0);
+
+/** What became of the tasks (S179). */
+function TasksCard({ t }: { t: MetricsTasks }) {
+  const more = [t.closed && `${t.closed} closed without merging`, t.noPr && `${t.noPr} ended with no pull request`].filter(Boolean);
+  return (
+    <Card id="m-tasks" title="How tasks went" note={`${t.merged} merged`}>
+      {t.merged > 0 && (
+        <>
+          <dl className="metrics-facts">
+            {taskLines(t).map((l) => (
+              <div key={l.what}>
+                <dt>{l.what}</dt>
+                <dd>
+                  <b>{l.value}</b> <span>{l.of}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <Table
+            nums={3}
+            head={["Agent", "Merged", "Start to merge", "Failed a review"]}
+            rows={t.agents.map((a) => [<Noted key="a" text={nameOf(a.agent)} note={a.model && modelName(a.model)} />, a.merged, durationText(a.leadMs), a.reviewed ? `${a.failedReview} of ${a.reviewed}` : "–"])}
+          />
+        </>
+      )}
+      {(more.length > 0 || !t.merged) && <p className="usage-note">{more.join(" · ") || "None ended in these days. Each is counted when its pull request merges or closes."}</p>}
+    </Card>
   );
 }
 

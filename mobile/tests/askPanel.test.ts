@@ -18,6 +18,7 @@ vi.mock("@/lib/haptics", () => ({ haptic: { press() {}, ok() {}, warn() {}, tap(
 vi.mock("@/lib/keyboard", () => ({ useKeyboardUp: () => false }));
 vi.mock("@/theme", () => ({ C: {}, LH: {}, MONO: "", R: {}, SLOP: {}, T: {}, TAP: 44 }));
 vi.mock("@/components/TypeIn", () => ({ KeyRow: () => null, TypeIn: () => null }));
+vi.mock("@/components/icons", () => ({ Glyph: () => null }));
 
 import { AskPanel } from "@/components/AskPanel";
 import { HOLD_MS } from "@/nebula/answerGate";

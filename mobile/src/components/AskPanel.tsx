@@ -26,6 +26,7 @@ import type { Agent } from "@shared/nebula/types";
 import { leavingProject, type Choice, type Question } from "@shared/nebula/question";
 import { answer, readScreen } from "@/nebula/screen";
 import { readAsk, shownDetail, shownTail, type TerminalAsk } from "@/nebula/terminalAsk";
+import { stepLine } from "@shared/nebula/claudeAsk";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
 import { announce, toast } from "@/nebula/toast";
@@ -34,6 +35,7 @@ import { haptic } from "@/lib/haptics";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C, LH, MONO, R, SLOP, T, TAP } from "@/theme";
 import { KeyRow, TypeIn } from "./TypeIn";
+import { Glyph } from "@/components/icons";
 
 /** y or n, after checking the same prompt is still up. */
 async function answerYesNo(hostId: string, agent: Agent, prompt: string, word: string) {
@@ -90,7 +92,11 @@ export function AskPanel({
   /** Rows ticked or unticked here, shown at once until the screen is read
    *  again, so a second quick tap doesn't take the tick back. */
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
+  const tickedAt = useRef(0);
   useEffect(() => setTicked({}), [ask]);
+  // A read since the tick is what counts, even one that says what the last
+  // did and so hands over no new ask: unticked again, or a key that got lost.
+  useEffect(() => gate.watch((asked) => asked >= tickedAt.current && setTicked((t) => (Object.keys(t).length ? {} : t))), [gate]);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const keyboard = useKeyboardUp(true);
   useEffect(() => {
@@ -124,13 +130,17 @@ export function AskPanel({
     }
   };
 
-  const pick = (q: Question, c: Choice) =>
-    run(
+  const pick = (q: Question, c: Choice) => {
+    const to = !(ticked[c.label] ?? c.checked);
+    return run(
       c.label,
       () => answer(hostId, agent, q, c),
       () => {
         // Its own answer goes on a line it opened: type it here.
-        if (c.checked !== undefined) setTicked((t) => ({ ...t, [c.label]: !c.checked }));
+        if (c.checked !== undefined) {
+          tickedAt.current = Date.now();
+          setTicked((t) => ({ ...t, [c.label]: to }));
+        }
         if (c.typed) {
           setOwnAnswer({ stays: !!c.stays });
           setTyping(true);
@@ -141,6 +151,7 @@ export function AskPanel({
       },
       c.checked !== undefined || !!c.typed,
     );
+  };
 
   const leaving = ask.kind === "question" ? leavingProject(ask.q) : null;
   return (
@@ -148,6 +159,12 @@ export function AskPanel({
       {ask.kind === "question" ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrolled} keyboardShouldPersistTaps="handled">
           {leaving ? <Text style={styles.leaving}>Leaving {leaving}</Text> : null}
+          {ask.q.steps ? (
+            <Text style={styles.steps}>
+              <Text style={styles.stepAt}>{stepLine(ask.q.steps)}</Text>
+              {ask.q.steps.slice(0, -1).map((s) => `   ${s.answered ? "✓ " : ""}${s.label}`).join("")}
+            </Text>
+          ) : null}
           {shownDetail(ask.q.detail ?? [], compact) ? (
             <Text style={styles.detail} numberOfLines={compact ? 5 : 8}>
               {shownDetail(ask.q.detail ?? [], compact)}
@@ -188,7 +205,7 @@ export function AskPanel({
                 disabled={busy}
                 onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes), () => leave("Yes"))}
                 accessibilityRole="button"
-                style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}
+                style={({ pressed }) => [styles.btn, styles.yes, (busy || pressed) && { opacity: busy ? 0.5 : 0.75 }]}
               >
                 <Text style={[styles.btnText, { color: C.accentInk }]}>{going === "Yes" ? "Sending…" : done === "Yes" ? "✓ Sent" : "Yes"}</Text>
               </Pressable>
@@ -196,7 +213,7 @@ export function AskPanel({
                 disabled={busy}
                 onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no), () => leave("No"))}
                 accessibilityRole="button"
-                style={[styles.btn, busy && { opacity: 0.5 }]}
+                style={({ pressed }) => [styles.btn, pressed && { backgroundColor: C.press }, busy && { opacity: 0.5 }]}
               >
                 <Text style={styles.btnText}>{going === "No" ? "Sending…" : done === "No" ? "✓ Sent" : "No"}</Text>
               </Pressable>
@@ -246,7 +263,7 @@ export function AskPanel({
 
 /** A box a list's row is ticked in. */
 function Tick({ on }: { on: boolean }) {
-  return <View style={[styles.tick, on && styles.tickOn]}>{on ? <Text style={styles.tickMark}>✓</Text> : null}</View>;
+  return <View style={[styles.tick, on && styles.tickOn]}>{on ? <Glyph id="check" color={C.accentInk} size={13} /> : null}</View>;
 }
 
 const styles = StyleSheet.create({
@@ -254,7 +271,9 @@ const styles = StyleSheet.create({
   // A long question scrolls; the key row and the line under it stay put.
   scroll: { maxHeight: 440, flexGrow: 0 },
   scrolled: { gap: 10 },
-  leaving: { color: C.amber, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
+  leaving: { color: C.amber, fontSize: T.label, fontWeight: "600" },
+  steps: { color: C.muted, fontSize: T.note },
+  stepAt: { color: C.text, fontWeight: "600" },
   detail: { fontFamily: MONO, fontSize: T.note, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
   prompt: { color: C.text, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
   choices: { gap: 8 },
@@ -287,7 +306,6 @@ const styles = StyleSheet.create({
   keysText: { color: C.muted, fontSize: T.note, fontWeight: "600" },
   tick: { width: 18, height: 18, borderRadius: 5, borderWidth: 1.6, borderColor: C.muted, alignItems: "center", justifyContent: "center" },
   tickOn: { backgroundColor: C.accent, borderColor: C.accent },
-  tickMark: { color: C.accentInk, fontSize: 12, lineHeight: 14, fontWeight: "800" },
   link: { color: C.accent, fontSize: T.label },
   compact: { gap: 8, paddingVertical: 12 },
   promptSmall: { fontSize: T.label },

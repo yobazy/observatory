@@ -11,11 +11,12 @@ import { restartAssistant } from "../nebula/assistantSync";
 import { isOpening } from "../nebula/chatAside";
 import { commandOf } from "../nebula/command";
 import { useSends } from "../nebula/talkSends";
-import { draftFor, withoutToken } from "../nebula/drafts";
+import { draftFor, filesFor, withoutToken } from "../nebula/drafts";
 import { keptPicks } from "../nebula/keptPicks";
 import { holdLines } from "../nebula/leadBook";
 import { chatThread, markLeadSeen, noteReply, openLeadTerminal } from "../nebula/leadCalls";
 import type { LeadEntry } from "../nebula/leadChat";
+import { copyingBlock } from "../nebula/sendFiles";
 import { sayToLead } from "../nebula/leadDeskActions";
 import { useDeskRecord } from "../nebula/leadDeskStore";
 import { splitHeld } from "../nebula/leadWake";
@@ -56,7 +57,7 @@ function inOrder<T>(thread: string, go: () => Promise<T>): Promise<T> {
 }
 
 /** The queued message each chat is changing, kept while you look elsewhere. */
-type Edit = { text: string; was: number; draft: string };
+type Edit = { text: string; was: number; draft: string; files: string[] };
 const edits = new Map<string, Edit>();
 
 const clip = (s: string, n = 32) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -289,7 +290,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       dec.tap(Object.fromEntries(Object.entries(dec.picks).filter(([n]) => !dec.stale.includes(Number(n)))));
       return flash("That decision changed before your answer went. Pick again.", 6000);
     }
-    const wait = pastesBlock(pastes.list);
+    const wait = pastesBlock(pastes.list) ?? copyingBlock(agent.id);
     if (wait) return flash(wait, 4000);
     busy.current = true;
     if (pastes.list.length && !(await pastes.check())) {
@@ -298,7 +299,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     }
     const place = edited.current?.was ?? -1;
     edited.current = null;
-    const before = { changing: changing.list, draft: d.draft, back, tapped: dec.tapped, pastes: pastes.take() };
+    const before = { changing: changing.list, draft: d.draft, files: d.files, back, tapped: dec.tapped, pastes: pastes.take() };
     const answers = readerAnswer(dec.latestCard, dec.picks, drafted, earlier);
     const mine: OnItsWay = { text: words, after: lastN, at: Date.now() };
     d.setDraft("");
@@ -327,7 +328,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       dec.setTapped(before.tapped);
       setBack(before.back);
       changing.put(before.changing);
-      d.setDraft([before.draft, draftFor(agent.id)].filter((x) => x.trim()).join("\n"));
+      d.setDraft([before.draft, draftFor(agent.id)].filter((x) => x.trim()).join("\n"), [...new Set([...before.files, ...filesFor(agent.id)])]);
       pastes.put(before.pastes);
       flash(`Couldn't send it: ${err instanceof Error ? err.message : String(err)}`, 6000);
     }
@@ -356,7 +357,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     box.current?.focus();
     if (!edit) return flash("Removed your queued message", 8000, { label: "Undo", run: () => (box.current?.focus(), requeue(q.text, was)) });
     const before = other ? other.draft : d.draft;
-    edited.current = { text: q.text, was, draft: before };
+    edited.current = { text: q.text, was, draft: before, files: other ? other.files : d.files };
     // Its answers go back to being picks, on their cards.
     const { back: picked, rest } = takeLines(q.text, new Map([...earlier, ...(dec.latest >= 0 ? [{ entry: dec.latest, quote: quoteOf(talk, dec.latest) ?? "" }] : []), ...dec.undecided].map((o) => [o.quote, o.entry])));
     const { [dec.latest]: here, ...others } = picked;
@@ -374,7 +375,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       // The message you were editing goes back as it was.
       const was = edited.current;
       edited.current = null;
-      if (was) (d.setDraft(was.draft), requeue(was.text, was.was));
+      if (was) (d.setDraft(was.draft, was.files), requeue(was.text, was.was));
       (dec.setTapped(NO_TAPS), setBack({}), changing.clear(), setAnsweringQ(null));
     } else if (e.key === "Tab" && !d.draft && !e.shiftKey && !answerOne && toPick.some((a) => dec.recommended[a.n])) {
       e.preventDefault();
@@ -562,8 +563,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
             void send();
           }}
         >
-          <Attached draft={d.draft} from={agent.id} onRemove={(token) => (d.setDraft(withoutToken(d.draft, token)), box.current?.focus())} />
-          <ReplyBox box={box} root={root} text={d.draft} caret={d.caret} composer label={`Message ${assistant ? "the assistant" : "the top lead"}`} onType={d.type} onCaret={d.setCaret} onPaste={pastes.onPaste} onKeyDown={onKey} placeholder={placeholder} />
+          <Attached draft={d.draft} files={d.files} from={agent.id} onRemove={(token) => (d.setDraft(withoutToken(d.draft, token)), box.current?.focus())} />
+          <ReplyBox box={box} root={root} text={d.words} caret={d.caret} composer label={`Message ${assistant ? "the assistant" : "the top lead"}`} onType={d.type} onCaret={d.setCaret} onPaste={pastes.onPaste} onKeyDown={onKey} placeholder={placeholder} />
           {agent.status === "running" && !said && !gate.lost ? (
             <StopButton agent={agent} />
           ) : (

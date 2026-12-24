@@ -9,6 +9,9 @@
 // (waitWatch.ts), finds the wait: a menu or question (a permission prompt, an
 // AskUserQuestion, a trust or MCP prompt) or a hook's report of an MCP
 // question or sign-in. Kept free of the app so its tests run under Node.
+import { askedYou } from "./approvals.ts";
+import { claudeAsk } from "./claudeAsk.ts";
+import { looksLikeMenu } from "./limitGate.ts";
 import { findQuestion, looksLikePicker } from "./question.ts";
 import { screenBusy } from "./stall.ts";
 
@@ -36,3 +39,22 @@ export function checkWait(e: {
   // At its input box with no menu up: whatever it's waiting for, it isn't a prompt.
   return "working";
 }
+
+/** What a permission prompt asks, over its Yes and No. */
+const PERMISSION = /^(?:do you want|would you like) to\b/i;
+
+/** Whether the screen of a Claude thread nebula has as *working* asks you
+ *  something: a question it put to you, or a permission prompt. nebula sets
+ *  it back to running at a background subagent's next tool call, with the
+ *  question still up. A menu you opened yourself (/model) isn't one. */
+export function asksWhileWorking(screen: string[]): boolean {
+  if (claudeAsk(screen) !== undefined) return true;
+  if (screenBusy(screen)) return false;
+  const q = findQuestion(screen);
+  return !!q && (askedYou(q) || PERMISSION.test(q.prompt));
+}
+
+/** Whether a thread held as asking still is: any question or menu counts,
+ *  since one step of it can look unlike the one before. Not the usage limit's,
+ *  which comes up in a question's place: that thread is held by limits.ts. */
+export const stillAsks = (screen: string[]): boolean => !!findQuestion(screen) || (looksLikePicker(screen) && !looksLikeMenu(screen));

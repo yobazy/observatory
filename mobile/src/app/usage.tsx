@@ -27,14 +27,17 @@ import {
 import { loadAllLimits, useLimits, useLimitsWatch } from "@/nebula/limits";
 import { useApp } from "@/nebula/store";
 import { usageCards } from "@/nebula/usageCards";
-import { namesOf } from "@/components/OfflineBar";
+import { namesOf } from "@/nebula/useAway";
 import { useNow } from "@/lib/useNow";
 import { haptic } from "@/lib/haptics";
 import { tweenMs } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
 import { useTween } from "@/components/Motion";
 import { ReadNotice } from "@/components/ReadNotice";
-import { C, LEVEL_COLOR, R } from "@/theme";
+import { Reaching } from "@/components/Reaching";
+import { useAway } from "@/nebula/useAway";
+import { C, LEVEL_COLOR, R, T } from "@/theme";
+import { EDGE } from "@/lib/edge";
 
 export default function Usage() {
   useLimitsWatch();
@@ -47,6 +50,8 @@ export default function Usage() {
   const [pulling, setPulling] = useState(false);
   const nameOf = (id: string) => hosts.find((h) => h.id === id)?.name ?? id;
   const waiting = hosts.filter((h) => !byHost[h.id]?.report);
+  const { away, noDaemon } = useAway();
+  const unreached = new Set([...away, ...noDaemon].map((h) => h.id));
   const read = Math.max(0, ...cards.flatMap((c) => c.report.providers.map((p) => p.updatedAt)));
   return (
     <ScrollView
@@ -72,9 +77,11 @@ export default function Usage() {
           ))}
         </View>
       ))}
-      {waiting.map((h) => (
-        <ReadNotice key={h.id} subject={`usage on ${h.name}`} error={byHost[h.id]?.error} />
-      ))}
+      {!cards.length && waiting.length && waiting.every((h) => unreached.has(h.id)) ? (
+        <Reaching label="Reading usage" />
+      ) : (
+        waiting.map((h) => <ReadNotice key={h.id} subject={`usage on ${h.name}`} error={byHost[h.id]?.error ?? (unreached.has(h.id) ? `Can't reach ${h.name} now.` : null)} />)
+      )}
       {read > 0 && <Text style={styles.foot}>Read {now - read < 60_000 ? "just now" : `${resetDuration(now - read)} ago`}. Pull to read again.</Text>}
     </ScrollView>
   );
@@ -94,7 +101,7 @@ function Card({ p, now }: { p: ProviderLimits; now: number }) {
         <Meter key={s.key} s={s} now={now} />
       ))}
       {extra && <Text style={styles.note}>{extra}</Text>}
-      {p.error && <Text style={[styles.note, p.status === "error" && { color: C.muted }]}>{p.status === "error" ? `⚠︎ ${p.error}` : p.error}</Text>}
+      {p.error && <Text style={[styles.note, p.status === "error" && { color: C.amber }]}>{p.error}</Text>}
     </View>
   );
 }
@@ -138,18 +145,18 @@ function Meter({ s, now }: { s: Section; now: number }) {
 const styles = StyleSheet.create({
   page: { padding: 16, gap: 18 },
   machine: { gap: 10 },
-  lead: { color: C.faint, fontSize: 14, paddingHorizontal: 4 },
-  card: { backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 14 },
+  lead: { color: C.faint, fontSize: T.small, paddingHorizontal: 4 },
+  card: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 14 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
-  name: { color: C.text, fontSize: 17, fontWeight: "700" },
-  plan: { color: C.muted, fontSize: 12, fontWeight: "600", backgroundColor: C.raised, borderRadius: R.pill, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 2 },
+  name: { color: C.text, fontSize: T.title, fontWeight: "700" },
+  plan: { color: C.muted, fontSize: T.caption, fontWeight: "600", backgroundColor: C.raised, borderRadius: R.pill, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 2 },
   meter: { gap: 6 },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
-  what: { color: C.muted, fontSize: 15 },
-  pct: { color: C.text, fontSize: 17, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  what: { color: C.muted, fontSize: T.label },
+  pct: { color: C.text, fontSize: T.title, fontWeight: "600", fontVariant: ["tabular-nums"] },
   track: { height: 6, borderRadius: 3, backgroundColor: C.raised, overflow: "hidden" },
   fill: { height: 6, borderRadius: 3 },
-  sub: { color: C.faint, fontSize: 13, fontVariant: ["tabular-nums"] },
-  note: { color: C.faint, fontSize: 13, lineHeight: 18 },
-  foot: { color: C.faint, fontSize: 12, textAlign: "center", marginTop: 4 },
+  sub: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
+  note: { color: C.faint, fontSize: T.note, lineHeight: 18 },
+  foot: { color: C.faint, fontSize: T.caption, textAlign: "center", marginTop: 4 },
 });

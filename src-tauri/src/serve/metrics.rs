@@ -66,6 +66,47 @@ pub fn summary(
     serde_json::to_value(s).map_err(|e| e.to_string())
 }
 
+/// Keep the `{tasks}` another machine sent (outcomes/).
+fn tasks(dir: &Path, body: &Value) -> Result<Value, String> {
+    let rows = body.get("tasks").and_then(Value::as_array);
+    let rows = rows.ok_or("Tasks are {tasks}.")?;
+    let kept = crate::metrics::tasks::keep(dir, rows, crate::metrics::now_ms())?;
+    Ok(serde_json::json!({ "kept": kept, "dropped": rows.len() - kept }))
+}
+
+/// The error alerts not put away.
+pub fn alerts(dir: &Path) -> Result<Value, String> {
+    let open = crate::metrics::alerts::open(dir, crate::metrics::now_ms())?;
+    // The settings are beside the metrics' folder.
+    let prefs = dir.with_file_name("desktop.json");
+    let prefs = std::fs::read(prefs).unwrap_or_default();
+    let prefs = serde_json::from_slice(&prefs).unwrap_or_default();
+    let open = crate::metrics::alerts::told_here(open, &prefs);
+    serde_json::to_value(open).map_err(|e| e.to_string())
+}
+
+/// Put the alert `{id}` away.
+pub fn alert_away(dir: &Path, body: &Value) -> Result<Value, String> {
+    let id = body.get("id").and_then(Value::as_str);
+    let id = id.ok_or("Which alert is {id}.")?;
+    crate::metrics::alerts::put_away(dir, id, crate::metrics::now_ms())?;
+    Ok(Value::Null)
+}
+
+/// The weekly review's page (week/), after `body` is done when there's one.
+/// What it keeps is beside the metrics folder.
+pub fn week(dir: &Path, body: Option<&Value>) -> Result<Value, String> {
+    let at = crate::week::Place {
+        dir: dir.parent().unwrap_or(dir).to_path_buf(),
+        metrics: dir.to_path_buf(),
+    };
+    let now = crate::metrics::now_ms();
+    match body {
+        Some(body) => crate::week::act(&at, body, now),
+        None => crate::week::page(&at, now),
+    }
+}
+
 fn query(req: &Request, key: &str) -> Option<String> {
     req.uri().query()?.split('&').find_map(|pair| {
         let (k, v) = pair.split_once('=')?;
@@ -76,7 +117,7 @@ fn query(req: &Request, key: &str) -> Option<String> {
 pub async fn route(req: Request, dir: &Path) -> Response {
     let path = req.uri().path().to_string();
     match (req.method().clone(), path.as_str()) {
-        (Method::POST, "/metrics") => {
+        (Method::POST, "/metrics" | "/metrics/tasks" | "/metrics/alerts/away" | "/metrics/week") => {
             let bytes = match axum::body::to_bytes(req.into_body(), MAX_BODY).await {
                 Ok(b) => b,
                 Err(_) => return refuse(StatusCode::PAYLOAD_TOO_LARGE, "Too big a batch."),
@@ -84,7 +125,13 @@ pub async fn route(req: Request, dir: &Path) -> Response {
             let Ok(body) = serde_json::from_slice::<Value>(&bytes) else {
                 return refuse(StatusCode::BAD_REQUEST, "A batch is JSON.");
             };
-            match append(dir, &body) {
+            let done = match path.as_str() {
+                "/metrics" => append(dir, &body),
+                "/metrics/alerts/away" => alert_away(dir, &body),
+                "/metrics/week" => week(dir, Some(&body)),
+                _ => tasks(dir, &body),
+            };
+            match done {
                 Ok(done) => json(StatusCode::OK, done),
                 Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
             }
@@ -98,9 +145,21 @@ pub async fn route(req: Request, dir: &Path) -> Response {
                 Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
             }
         }
-        (_, "/metrics" | "/metrics/summary") => refuse(
+        (Method::GET, "/metrics/alerts") => match alerts(dir) {
+            Ok(a) => json(StatusCode::OK, a),
+            Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
+        },
+        (Method::GET, "/metrics/week") => match week(dir, None) {
+            Ok(w) => json(StatusCode::OK, w),
+            Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
+        },
+        (
+            _,
+            "/metrics" | "/metrics/tasks" | "/metrics/summary" | "/metrics/alerts"
+            | "/metrics/alerts/away" | "/metrics/week",
+        ) => refuse(
             StatusCode::METHOD_NOT_ALLOWED,
-            "POST /metrics, GET /metrics/summary",
+            "POST /metrics, /metrics/tasks, /metrics/alerts/away, /metrics/week; GET /metrics/summary, /metrics/alerts, /metrics/week",
         ),
         _ => Response::builder()
             .status(StatusCode::NOT_FOUND)
