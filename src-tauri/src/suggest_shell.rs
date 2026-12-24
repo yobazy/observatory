@@ -13,12 +13,15 @@ use std::time::{Duration, Instant};
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// When a shell that couldn't be asked is asked again.
 const AGAIN: Duration = Duration::from_secs(600);
+/// After a CLI's name: what it is once its alias is out of the way.
+const UNDER: &str = "-under";
 const MARK: &str = "__observatory_suggest__";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Shell {
     pub env: HashMap<String, String>,
-    /// What the shell says each CLI is: a path, an alias or a function.
+    /// What the shell says each CLI is: a path, an alias or a function. And
+    /// the same under its alias (`UNDER`).
     pub means: HashMap<String, String>,
 }
 
@@ -50,7 +53,11 @@ pub(crate) fn ask(program: &str, also: impl FnOnce(&mut Command)) -> Result<Shel
         return Err(format!("What {name} gives a thread can't be told"));
     }
     let clis = ["claude", "codex", "opencode"]
-        .map(|c| format!("echo {MARK}{c}; command -v {c}; "))
+        .map(|c| {
+            // An alias hides a function of the same name, which it then runs.
+            let under = format!("(unalias {c} 2>/dev/null; command -v {c})");
+            format!("echo {MARK}{c}; command -v {c}; echo {MARK}{c}{UNDER}; {under}; ")
+        })
         .concat();
     let script = format!("{clis}echo {MARK}env; /usr/bin/env; echo {MARK}end");
     let words = [program, "-l", "-i", "-c", &script].map(str::to_string);
@@ -112,22 +119,25 @@ impl Shell {
     /// itself: a function, or an alias for a wrapper or with other settings
     /// can take a thread to another provider, and the run wouldn't follow.
     pub(crate) fn runs(&self, cli: &str) -> Result<String, String> {
-        let what = self.means.get(cli).map(String::as_str).unwrap_or_default();
-        let what = what.strip_prefix("alias ").unwrap_or(what);
+        let own = || format!("{cli} isn't here, or is the shell's own");
+        let means = |name: &str| self.means.get(name).cloned().unwrap_or_default();
+        let what = means(cli);
+        let what = what.strip_prefix("alias ").unwrap_or(&what);
         let words = match what.strip_prefix(&format!("{cli}=")) {
             Some(alias) => router::split_command(&router::split_command(alias)?.join(" "))?,
-            None if what.starts_with('/') => vec![what.to_string()],
-            None => vec![],
+            None => vec![what.to_string()],
         };
-        match words.split_first() {
-            Some((program, rest))
-                if (program == cli
-                    || program.starts_with('/') && program.ends_with(&format!("/{cli}")))
-                    && rest.iter().all(|w| HARMLESS.contains(&w.as_str())) =>
-            {
-                Ok(program.clone())
-            }
-            _ => Err(format!("{cli} isn't here, or is the shell's own")),
+        let (first, rest) = words.split_first().ok_or_else(own)?;
+        let program = match (first.strip_prefix("~/"), self.env.get("HOME")) {
+            (Some(rest), Some(home)) => format!("{home}/{rest}"),
+            _ if first == cli => means(&format!("{cli}{UNDER}")),
+            _ => first.clone(),
+        };
+        let itself = program.starts_with('/') && program.ends_with(&format!("/{cli}"));
+        if itself && rest.iter().all(|w| HARMLESS.contains(&w.as_str())) {
+            Ok(program)
+        } else {
+            Err(own())
         }
     }
 }
@@ -158,8 +168,9 @@ mod tests {
     #[test]
     fn only_the_cli_itself_is_asked() {
         let runs = |what: &str| {
-            let means = HashMap::from([("claude".to_string(), what.to_string())]);
-            let env = HashMap::new();
+            let means = [("claude", what), ("claude-under", "/bin/claude")];
+            let means = means.map(|(k, v)| (k.into(), v.into())).into();
+            let env = HashMap::from([("HOME".into(), "/Users/me".into())]);
             Shell { env, means }.runs("claude").ok()
         };
         for (what, program) in [
@@ -170,15 +181,14 @@ mod tests {
             ),
             (
                 "alias claude='claude --dangerously-skip-permissions'",
-                "claude",
+                "/bin/claude",
             ),
         ] {
             assert_eq!(runs(what).as_deref(), Some(program));
         }
         for what in [
-            // A function.
-            "claude",
             "",
+            "claude-work",
             "alias claude=claude-work",
             "alias claude='/opt/work/claude-work'",
             "alias claude='CLAUDE_CODE_USE_BEDROCK=1 claude'",
@@ -191,23 +201,56 @@ mod tests {
         assert!(Shell::default().runs("claude").is_err());
     }
 
+    /// What bash gives a thread with `rc` as its startup file.
+    fn with(name: &str, shell: &str, rc: &str) -> Result<Shell, String> {
+        let home = std::env::temp_dir().join(format!("obs-suggest-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join(".bash_profile"), rc).unwrap();
+        let program = home.join(shell);
+        std::os::unix::fs::symlink("/bin/bash", &program).unwrap();
+        let said = ask(program.to_str().unwrap(), |c| {
+            c.env("HOME", &home);
+        });
+        let _ = std::fs::remove_dir_all(&home);
+        said
+    }
+
+    #[test]
+    fn a_function_under_an_alias_is_found() {
+        let flag = "alias codex='codex --yolo'\n";
+        let bin = "codex() { :; }\n";
+        assert!(with("both", "bash", &format!("{bin}{flag}"))
+            .unwrap()
+            .runs("codex")
+            .is_err());
+        let path = "mkdir -p ~/bin; echo '#!/bin/sh' > ~/bin/codex; chmod +x ~/bin/codex\n\
+            PATH=$HOME/bin:$PATH\n";
+        let plain = with("alias", "bash", &format!("{path}{flag}")).unwrap();
+        assert!(plain.runs("codex").unwrap().ends_with("/bin/codex"));
+    }
+
     #[test]
     fn a_shell_whose_functions_cant_be_told_isnt_asked() {
-        assert!(ask("/usr/bin/fish", |_| {}).is_err());
+        assert!(with("known", "bash", "").is_ok());
+        assert!(with("unknown", "fish", "").is_err());
     }
 
     #[test]
     fn a_job_left_running_by_a_startup_file_isnt_waited_for() {
-        let home = std::env::temp_dir().join(format!("obs-suggest-job-{}", std::process::id()));
-        std::fs::create_dir_all(&home).unwrap();
-        std::fs::write(home.join(".bash_profile"), "sleep 8 &\nexport A=b\n").unwrap();
         let started = Instant::now();
-        let shell = ask("/bin/bash", |c| {
-            c.env("HOME", &home);
-        });
-        let _ = std::fs::remove_dir_all(&home);
-        assert_eq!(shell.unwrap().env["A"], "b");
+        // The second is in a session of its own, out of the kill's reach.
+        let rc =
+            "sleep 8 &\nperl -MPOSIX -e 'fork && exit; POSIX::setsid(); sleep 8'\nexport A=b\n";
+        assert_eq!(with("job", "bash", rc).unwrap().env["A"], "b");
         assert!(started.elapsed() < Duration::from_secs(6));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_shell_has_a_session_and_so_no_terminal() {
+        let rc = "export SID=$(ps -o sid= -p $$ | tr -d ' ') MINE=$$\n";
+        let env = with("session", "bash", rc).unwrap().env;
+        assert_eq!(env["SID"], env["MINE"]);
     }
 
     #[test]
