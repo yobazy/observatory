@@ -321,6 +321,13 @@ fn child_serves() {
         return;
     }
     let _l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    // A sandbox's daemon also has a socket, and holds who comes until they go.
+    let sock = std::env::current_dir().unwrap().join("dist/s");
+    if let Ok(l) = std::os::unix::net::UnixListener::bind(sock) {
+        for c in l.incoming() {
+            let _ = std::io::Read::read(&mut c.unwrap(), &mut [0]);
+        }
+    }
     std::thread::sleep(Duration::from_secs(60));
 }
 
@@ -398,6 +405,39 @@ fn a_removed_worktrees_server_is_stopped_and_its_neighbours_arent() {
         out.kept.as_deref(),
         Some("its project's folder isn't there")
     );
+}
+
+/// Only Linux says who is connected.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_server_someone_is_connected_to_stays_while_its_worktree_does() {
+    let r = repo("client");
+    let home = r.tmp.join("home");
+    let wt = &r.ask.worktree;
+    let mut server = serve(&r.ask.agents[0], wt);
+    let mut nebula = Command::new("sleep").arg("60").spawn().unwrap();
+    let sock = wt.join("dist/s");
+    let client = (0..250).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        std::os::unix::net::UnixStream::connect(&sock).ok()
+    });
+    // Until it has taken the connection.
+    let held = (0..250).any(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        procs::connected(&[server.id()]) == Some(true)
+    });
+    let limit = Duration::from_secs(3);
+    let with = sweep(&r.ask, &home, Some(nebula.id()), limit);
+    let runs = server.try_wait().unwrap().is_none();
+    drop(client);
+    std::thread::sleep(Duration::from_millis(200));
+    let without = sweep(&r.ask, &home, Some(nebula.id()), limit);
+    for c in [&mut server, &mut nebula] {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+    assert!(held && runs && with.stopped.is_empty(), "{with:?}");
+    assert_eq!(without.stopped.len(), 1, "{without:?}");
 }
 
 #[test]

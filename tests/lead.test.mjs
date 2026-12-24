@@ -456,14 +456,14 @@ test('A saved model that is not one of the three still shows, as "Custom: <value
   assert.equal(leadModelOptions('').length, 3);
 });
 
-test('Project leads start on sonnet by default', async () => {
-  assert.equal(DEFAULT_LEAD_MODEL, 'sonnet');
+test('Project leads start on opus by default', async () => {
+  assert.equal(DEFAULT_LEAD_MODEL, 'opus');
   const models = [];
   const saved = await startLeadThread('prompt', { model: '', notes: 'n.md' }, {
     create: async (_prompt, model) => (models.push(model), 'lead-9'),
     send: async () => {},
     save: () => {},
   });
-  assert.deepEqual(models, ['sonnet']);
-  assert.equal(saved.model, 'sonnet');
+  assert.deepEqual(models, ['opus']);
+  assert.equal(saved.model, 'opus');
 });

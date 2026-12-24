@@ -1,19 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PATIENCE, remember, settle, smooth } from '../src/nebula/calm.ts';
+import { held, PATIENCE, remember, settle } from '../src/nebula/calm.ts';
 
 const m = (o) => new Map(Object.entries(o));
 const margin = { rel: 0.2, abs: 2 };
 const start = (order) => ({ order, ahead: new Map() });
-
-test('smoothing moves part of the way to each new read', () => {
-  const a = smooth(new Map(), m({ x: 100 }));
-  assert.equal(a.get('x'), 100);
-  const b = smooth(a, m({ x: 0, y: 5 }));
-  assert.equal(b.get('x'), 60);
-  assert.equal(b.get('y'), 5);
-  assert.ok(!smooth(b, m({ y: 5 })).has('x'));
-});
 
 test('new rows land by value; the first read is just sorted', () => {
   assert.deepEqual(settle(start([]), m({ a: 1, b: 9, c: 5 }), margin).order, ['b', 'c', 'a']);
@@ -58,4 +49,9 @@ test('gone rows go; history keeps the last n reads', () => {
   for (let i = 0; i < 25; i++) h = remember(h, m({ x: i }), 20);
   assert.equal(h.get('x').length, 20);
   assert.equal(h.get('x')[19], 24);
+});
+
+test('a list held while you look keeps its rows, whatever they come to use', () => {
+  assert.deepEqual(held(start(['a', 'b', 'c']), ['d', 'c', 'a']).order, ['a', 'c', 'd']);
+  assert.deepEqual(held(undefined, ['b', 'a']).order, ['b', 'a']);
 });

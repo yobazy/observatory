@@ -29,6 +29,8 @@ import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, 
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
 import { MetricsView } from "./components/MetricsView";
+import { Home } from "./components/Home";
+import { clearHome } from "./nebula/homeDesk";
 import { ActivityView } from "./components/Activity";
 import { AutomationsView } from "./components/Automations";
 import { PipelinesView } from "./components/Pipelines";
@@ -40,15 +42,11 @@ import { MatrixView } from "./components/Matrix";
 import { StagesView } from "./components/Stages";
 import { addIdea, markStarted } from "./nebula/ideas";
 import type { Idea } from "./nebula/ideaList";
-import { useActivityPolling } from "./nebula/activity";
 import { InboxView } from "./components/Inbox";
 import { SettingsView } from "./components/Settings";
-import { useUsagePolling } from "./nebula/usage";
-import { useAutomationsPolling } from "./nebula/automationsLoad";
 import { useTheme } from "./nebula/theme";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
-import { useTaskReports } from "./nebula/sharedTaskStore";
 import { useStallWatch } from "./nebula/stallWatch";
 import { useCodexSessionWatch } from "./nebula/codexSessionWatch";
 import { useWaitWatch } from "./nebula/waitWatch";
@@ -101,7 +99,7 @@ import { previousThread } from "./nebula/recentThreads";
 import { HoverCard } from "./components/FileHoverCard";
 import { PreviewHost, usePreviewSlot } from "./components/PreviewHost";
 import { NARROW_BELOW } from "./components/Canvas";
-import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock, useOpenThreads, textSizeKey } from "./appHooks";
+import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock, useOpenThreads, useReads, textSizeKey } from "./appHooks";
 import { FindInFiles, QuickOpen } from "./components/QuickOpen";
 import { InspectorHost, useInspectorBeside } from "./components/Inspector";
 import { toggleInspector, toggleInspectorTab } from "./nebula/inspectorStore";
@@ -119,8 +117,8 @@ export default function App() {
     seed?: Seed;
     pickProject?: boolean;
     handoff?: Handoff;
-    /** An idea being started (Ideas view): its words, and the project it's in. */
-    idea?: Idea;
+    /** An idea being started (Ideas view), or Home's words (no id): its words, and the project it's in. */
+    idea?: Pick<Idea, "id" | "text" | "project">;
     /** A thread moving here from another project (moveThread.ts). */
     moving?: { agentId: string; name: string; origin?: Origin };
   } | null>(null);
@@ -190,7 +188,7 @@ export default function App() {
   }, [openDispatch]);
   // Start an idea as a task: the new-task box, written in, in its project,
   // over the page you're on until it starts.
-  const startIdea = useCallback((idea: Idea) => {
+  const startIdea = useCallback((idea: Pick<Idea, "id" | "text" | "project">) => {
     setLaunchKey((k) => k + 1);
     setLaunch({ worktree: null, pickProject: true, idea });
   }, []);
@@ -238,13 +236,10 @@ export default function App() {
   useShelf();
   useQueueRunner();
   useBrain();
-  useUsagePolling();
-  useAutomationsPolling();
+  useReads();
   useN8nFeed();
   usePipelineNotices();
   usePipelineActionsFeed();
-  useActivityPolling();
-  useTaskReports();
   useTheme();
   useRunWatch();
   useLimitWatch();
@@ -363,7 +358,7 @@ export default function App() {
   const atRail = hideProjects && (hideTasks || river) && !phone.on;
   const revealLeft = atRail ? 40 : 10;
 
-  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree (in the inspector, ⌥⌘I); ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all, ⇧⌘R the Matrix of what to do next, ⇧⌘L every branch by stage; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one (⇧⌘[ and ⇧⌘] go between tabs, threadTabsStore.ts); ⇧⌘A marks the open thread active, or clears the mark.
+  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree (in the inspector, ⌥⌘I); ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all, ⇧⌘H Home, ⇧⌘R the Matrix of what to do next, ⇧⌘L every branch by stage; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one (⇧⌘[ and ⇧⌘] go between tabs, threadTabsStore.ts); ⇧⌘A marks the open thread active, or clears the mark.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return;
@@ -419,6 +414,9 @@ export default function App() {
       } else if (e.code === "KeyR" && e.shiftKey && !e.altKey) {
         e.preventDefault();
         setState((s) => ({ view: s.view === "matrix" ? "sessions" : "matrix" }));
+      } else if (e.code === "KeyH" && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        setState((s) => ({ view: s.view === "home" ? "sessions" : "home" }));
       } else if (e.code === "KeyL" && e.shiftKey && !e.altKey) {
         e.preventDefault();
         setState((s) => ({ view: s.view === "stages" ? "sessions" : "stages" }));
@@ -530,6 +528,7 @@ export default function App() {
       </div>
       {view !== "sessions" && (
         <ViewStage key={view} view={view}>
+          {view === "home" && <Home app={quickApp} onDispatch={openDispatch} onMore={(text, project) => startIdea({ id: "", text, project })} onAddProject={openAddProject} />}
           {view === "usage" && <UsageView />}
           {view === "metrics" && <MetricsView />}
           {view === "activity" && <ActivityView />}
@@ -567,7 +566,7 @@ export default function App() {
           }
           onStarted={launch.idea ? (agent) => {
             if (agent !== "dispatch") setState({ view: "sessions" });
-            if (agent) void markStarted([launch.idea!.id], agent);
+            if (!launch.idea!.id) clearHome(); else if (agent) void markStarted([launch.idea!.id], agent);
           } : undefined}
           onClose={() => setLaunch(null)}
         />
