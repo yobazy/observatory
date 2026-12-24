@@ -183,6 +183,19 @@ export const filmHead = (worktreeId: string): string | null => (name() !== "revi
 /** The open comments on the scene's pull request, for the PR panel. */
 export const filmPanel = () => (name() === "review" ? { pullRequest: { reviewThreads: { nodes: comments() } } } : null);
 
+/** The phone's question: the other scenes have answered theirs. */
+export const filmAsks = (id: string) =>
+  name() === "phone" && id === "menu"
+    ? `**The orders menu opens in 40 ms now.**
+
+✅ Tests pass · ✅ Pushed
+
+**Needs you**
+1. What should it open on?  A The newest: it opens on the newest orders · B Late ones: orders past their date come first
+
+I'd pick **1A**.`
+    : null;
+
 /** The scene's pull request, as gh would describe it. */
 export function filmPr(worktreeId: string) {
   if (name() !== "review" || worktreeId !== "wstock") return null;

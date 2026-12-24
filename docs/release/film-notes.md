@@ -49,3 +49,16 @@ Scores are picture, pace, muted, captions, features, distinct, README, would dow
   README says what's needed for a question to show up, and that costs are estimates.
 - Lesson for the process: read the scenes against each other as one story before rendering, and
   rehearse with a fresh build. A failed build left the last one in place and the rehearsal looked fine.
+
+**Round 2: 6, 6, 7, 7, 7, 6, 8, 6.**
+
+- The camera cut words in half ("ont", "atory"). At 1.39 looking right, the main panel fills the
+  frame edge to edge; most scenes use that now.
+- "Three stop to ask" showed one row asking, and "Then they carry on" showed a thread that had never
+  stopped. A caption has to be over the thing it's about.
+- The phone answered a question the first scene had answered. It has one of its own, on a whole phone.
+- The README's clips lose the empty stage at the sides, so their text is larger on GitHub.
+- The usage page went, to give the rest more time. The README says what the app adds to a row of
+  terminals, and how the phone is really set up (a switch in Settings, not a build).
+- Lesson for the process: rehearsals show the page, not the camera. Look at a finished draft at the
+  size people will see it before asking anyone else to.

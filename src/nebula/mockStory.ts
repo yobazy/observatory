@@ -13,7 +13,7 @@ import type { Entry, TStep, Transcript } from "./transcript";
 import type { GitStatus } from "./git";
 import { reloadBatches } from "./batch";
 import { draftCard, saveCard } from "./cards";
-import { film, filmHead, filmName, filmPr, filmRead, filmSent } from "./mockFilm";
+import { film, filmAsks, filmHead, filmName, filmPr, filmRead, filmSent } from "./mockFilm";
 
 const HOME = "/Users/dev/code";
 const THREAD = "story";
@@ -209,8 +209,8 @@ function other(id: string): Transcript | null {
     ],
   };
   if (filming && ASKS[id] && !stopped.has(id)) said[id] = [entry(1, "claude", WORKING[id]), entry(2, "steps", "", [step("Bash", "npm test", null)])];
-  // The film has time for one question from each.
-  const asks = filming ? ASKS[id]?.replace(/\n2\. .*/, "").replace("1A, 2A", "1A") : ASKS[id];
+  // The film has time for one question from each, and a new one on the phone.
+  const asks = filmAsks(id) ?? (filming ? ASKS[id]?.replace(/\n2\. .*/, "").replace("1A, 2A", "1A") : ASKS[id]);
   const done = ((scene() === "story-decisions" || filming) && asks) || "Done, and the tests pass.";
   return { entries: [entry(0, "you", asked), ...(said[id] ?? [entry(1, "claude", done)])], dropped: 0 };
 }

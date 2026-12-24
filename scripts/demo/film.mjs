@@ -28,7 +28,7 @@ if (!scene || !["try", "shoot", "cut", "join", "all"].includes(verb)) throw new 
 const takes = process.env.FILM_DIR ?? join(root, "scripts/demo/take");
 const base = join(takes, name ?? "");
 /** What a phone's browser is given, for a scene on one. */
-const HAND = { width: 390, height: 844 };
+const HAND = { width: 390, height: 700 };
 /** Four pixels to one, so a close-up is still at full size in 4K. */
 export const VIEW = { width: 1280, height: 720 };
 const DRAFT = !!process.env.DRAFT;
@@ -244,9 +244,10 @@ function all() {
   const out = DRAFT ? join(takes, "clips") : join(root, "docs/film");
   mkdirSync(out, { recursive: true });
   copyFileSync(join(takes, "film.mp4"), join(out, "film.mp4"));
+  // Cut to the window's edges: the README shows them at half size.
   // Looping pictures, as GitHub plays no video from a repository's own files.
   for (const f of scenes.FILM.filter((f) => !scenes[f].card)) {
-    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", join(takes, f, `${f}-4k.mp4`), "-vf", "fps=20,scale=1280:-1:flags=lanczos", "-c:v", "libwebp_anim", "-q:v", "72", "-compression_level", "4", "-loop", "0", join(out, `${f}.webp`)], { stdio: "inherit" });
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", join(takes, f, `${f}-4k.mp4`), "-vf", `fps=20,${scenes[f].phone ? "" : "crop=iw*0.86:ih,"}scale=1280:-1:flags=lanczos`, "-c:v", "libwebp_anim", "-q:v", "72", "-compression_level", "4", "-loop", "0", join(out, `${f}.webp`)], { stdio: "inherit" });
   }
 }
 

@@ -9,11 +9,13 @@ and which have stopped to ask you something, and you answer, review and merge fr
 
 <a href="docs/film/film.mp4"><img src="docs/film/decisions.webp" width="100%" alt="Five agents are working. Three stop with questions, someone answers all three on one page, and the agents go back to work."></a>
 
-<sub>The real app with sample data. [Watch the whole film](docs/film/film.mp4) (about a minute, with music).</sub>
+<sub>Observatory's own interface, with made-up data. [Watch the whole film](docs/film/film.mp4) (70 seconds, with music).</sub>
 
 It's for developers who already use Claude Code, Codex or a similar command-line agent and want more
 than one or two going at a time. It runs the agents you have installed, on the plans you already pay
-for. They keep working when you close the window.
+for. They keep working when you close the window. What it adds to a row of terminals: one page that
+collects their questions, notes you pin on the pictures they send you, and a list that starts work
+across your projects.
 
 ## Answer their questions in one place
 
@@ -57,9 +59,9 @@ turns and can read the rest. Or have the thread go on by itself when the limit r
 
 ## Answer from your phone
 
-Run the agents on a computer you leave on, and open the same threads in your phone's browser. Work
-goes on while your Mac sleeps. It takes some setting up: you build a small server from source and
-reach it over Tailscale. [The steps](docs/SERVE.md)
+Turn on **Let my phone connect** in Settings › Machines, and your phone's browser opens the same
+threads over [Tailscale](https://tailscale.com). To have work go on while your Mac sleeps, run the
+agents on a computer you leave on. [Setting that up](docs/SERVE.md)
 
 <img src="docs/film/phone.webp" width="100%" alt="On a phone, a thread's question is opened and answered, and the agent goes back to work.">
 
@@ -69,7 +71,7 @@ Keep threads in tabs or windows of their own, search what Claude Code and Codex 
 and see how much of your limits is left. There are also side-by-side terminals, ideas ranked by value
 and effort, and a cat. [See all features](docs/FEATURES.md)
 
-<img src="docs/film/tools.webp" width="100%" alt="Three threads are opened in tabs, a search finds the word 'cache' in two projects, and the usage page shows each plan's limits and an estimated cost.">
+<img src="docs/film/tools.webp" width="100%" alt="Three threads are opened in tabs, and a search finds the word 'cache' in two projects.">
 
 ## Install
 
@@ -86,6 +88,7 @@ Claude Code is on from the start; turn the others on in Settings › Agents.
 
 **Before you start:** Claude Code asks for permission as it does in a terminal, unless you change
 that. Codex and Cursor don't ask, because nebula starts them with their permission checks off.
+OpenCode, Pi and Muse go by their own settings.
 [Permissions](docs/FEATURES.md#what-agents-can-do-without-asking)
 
 To build it yourself or help out, see [docs/DEVELOPING.md](docs/DEVELOPING.md) and
