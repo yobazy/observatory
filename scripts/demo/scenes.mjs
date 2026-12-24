@@ -60,6 +60,8 @@ const about = (film, more = {}) => ({ ...story, "mock.film": film, ...more });
 
 /** An agent shows before and after: enlarge one, flip, say what to change on it. */
 export const pictures = {
+  // The zoom settles a frame sooner or later each time, so one browser shoots it all.
+  solo: true,
   storage: about("pictures"),
   from: { x: 900, y: 560 },
   async play({ shows, page, hold, glide, click, say, look, type }) {
@@ -161,6 +163,7 @@ export const review = {
 
 /** Out of usage: the thread goes on in another agent. */
 export const limit = {
+  solo: true,
   storage: about("limit"),
   from: { x: 700, y: 400 },
   async play({ shows, page, hold, click, say, look }) {

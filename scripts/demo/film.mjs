@@ -38,7 +38,7 @@ const SHARP = DRAFT ? 1 : 2;
 const TIME = new Date("2026-12-22T15:40:00Z");
 
 /** Browsers at once. Fewer on a busy machine: each wants about 1 GB. */
-const HANDS = Number(process.env.HANDS ?? 4);
+const HANDS = scene?.solo ? 1 : Number(process.env.HANDS ?? 4);
 const spare = (h) => join(base, `join-${h}`);
 
 /** Plays the scene once through, keeping the frames from `from` up to `to`. */
@@ -128,6 +128,8 @@ async function rehearse() {
   }
 }
 
+const keep = (log) => writeFileSync(join(base, "log.json"), JSON.stringify({ ...log, view: scene.phone ? HAND : VIEW, fps: FPS }));
+
 /** Once through for its length, then a few browsers at a time, each keeping
  *  its own stretch and one frame of the next, to check they line up. */
 async function shoot() {
@@ -136,8 +138,10 @@ async function shoot() {
   mkdirSync(dir, { recursive: true });
   const previews = [await startPreview({ phone: scene.phone })];
   try {
-    const log = await play(previews[0], { from: 0, to: 0, dir });
+    // One browser's take is the take: nothing to line it up with.
+    const log = await play(previews[0], { from: 0, to: HANDS === 1 ? Infinity : 0, dir });
     console.log(`  ${(log.length / FPS).toFixed(1)}s, ${log.length} frames`);
+    if (HANDS === 1) return void keep(log);
     process.env.REUSE_BUILD = "1";
     while (previews.length < HANDS) previews.push(await startPreview({ phone: scene.phone }));
     const each = Math.ceil(log.length / HANDS);
@@ -166,7 +170,7 @@ async function shoot() {
       // Under that, something jumps there.
       if (!(alike > 0.985)) throw new Error("two takes don't meet: shoot it again");
     }
-    writeFileSync(join(base, "log.json"), JSON.stringify({ ...log, view: scene.phone ? HAND : VIEW, fps: FPS }));
+    keep(log);
   } finally {
     await Promise.all(previews.map((p) => p.close()));
   }
