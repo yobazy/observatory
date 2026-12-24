@@ -11,6 +11,7 @@ import { PageNote, RowGroup, RowLine, rowStyles } from "@/components/SettingRows
 import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
 import { C, LH, T, TAP } from "@/theme";
+import { Glyph } from "@/components/icons";
 
 export default function ProjectsSettings() {
   const groups = useProjectGroups();
@@ -37,7 +38,7 @@ export default function ProjectsSettings() {
                 <Text style={styles.name}>{g.name}</Text>
                 <Text style={styles.where}>{[...new Set(g.locations.map((l) => l.hostName))].join(" · ")}</Text>
               </View>
-              <Text style={styles.chevron}>›</Text>
+              <Glyph id="right" color={C.faint} size={13} />
             </Pressable>
           </View>
         ))}
@@ -51,5 +52,4 @@ const styles = StyleSheet.create({
   text: { flex: 1 },
   name: { color: C.text, fontSize: T.title, lineHeight: LH.title, fontWeight: "600" },
   where: { color: C.faint, fontSize: T.note, lineHeight: LH.note },
-  chevron: { color: C.faint, fontSize: T.chevron },
 });
