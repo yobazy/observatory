@@ -22,6 +22,8 @@ export function StartModel(p: {
   /** On a marked moment's card: which way its menu opens. Left out, it's
    *  whichever way has room. */
   card?: "up" | "down";
+  /** A lead's (LeadCard.tsx), which may be running already. */
+  lead?: boolean;
 }) {
   const [at, setAt] = useState<DOMRect | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -45,7 +47,7 @@ export function StartModel(p: {
         aria-expanded={!!at}
         aria-label={`Model and effort: ${startWords(now)}`}
         disabled={p.disabled}
-        title="The model and effort this thread starts on. It doesn't change your default."
+        title={`The model and effort ${p.lead ? "the lead runs" : "this thread starts"} on. It doesn't change your default.`}
         onClick={(e) => setAt(e.currentTarget.getBoundingClientRect())}
       >
         {startWords(now, offered)}
@@ -59,7 +61,7 @@ export function StartModel(p: {
           className="start-model-reset"
           onClick={() => p.onPick({})}
           disabled={p.disabled}
-          title={`Back to ${base}, as Settings has it`}
+          title={p.lead ? `Back to ${base}` : `Back to ${base}, as Settings has it`}
           aria-label={`Back to ${base}`}
         >
           ×
@@ -70,8 +72,8 @@ export function StartModel(p: {
           below={p.card ? p.card === "down" : menuBelow(at, window.innerHeight)}
           over={!!p.card}
           at={at}
-          title="Start this thread on"
-          sub={menu.sub}
+          title={p.lead ? "Run the lead on" : "Start this thread on"}
+          sub={p.lead ? "For this lead only. New threads still start on Settings › Agents." : menu.sub}
           groups={groups}
           footer={[]}
           onClose={() => {
