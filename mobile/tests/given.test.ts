@@ -15,7 +15,7 @@ const T = Date.now() - 60_000;
 const up = (agents: Agent[]) => ({
   ...NO_LIVE,
   socket: "up" as const,
-  world: { ...EMPTY, loaded: true, link: { state: "connected" as const }, projects: { p: project("p", "shop") }, worktrees: { w: worktree("w", "p") }, agents: Object.fromEntries(agents.map((a) => [a.id, a])) },
+  world: { ...EMPTY, loaded: true, link: { state: "connected" as const, daemonPid: 1 }, projects: { p: project("p", "shop") }, worktrees: { w: worktree("w", "p") }, agents: Object.fromEntries(agents.map((a) => [a.id, a])) },
 });
 const host = (id: string) => ({ id, name: id, url: `http://${id}` }) as unknown as ReturnType<typeof getApp>["hosts"][number];
 const shown = (h: string, id: string) => machinesOf(getApp()).find((m) => m.hostId === h)!.world.agents[id].unseen;
