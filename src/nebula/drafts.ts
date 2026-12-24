@@ -228,7 +228,8 @@ const NAMED = /(?:^|(?<=\s))(?:'((?:[^']|'\\'')*)'|(\/[^\s'"`]+))(?=\s|$)/g;
 const PICTURE = /\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i;
 export const VIDEO = /\.(?:mp4|m4v|mov|webm)$/i;
 
-const isMedia = (path: string) => PICTURE.test(path) || VIDEO.test(path);
+/** A picture or a video, by its name. */
+export const isMedia = (path: string) => PICTURE.test(path) || VIDEO.test(path);
 
 /** The pictures `text` names by absolute path, each once, in order: what
  *  the reply box shows as attached, and a sent message shows under it.

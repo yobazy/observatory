@@ -5,7 +5,7 @@
 // (with real paths) as its own event, not as an HTML drop.
 import { useEffect } from "react";
 import { isPreview, sendInput } from "./client";
-import { attachToDraft, picturesIn, shellQuote } from "./drafts";
+import { attachToDraft, isMedia, picturesIn, shellQuote } from "./drafts";
 import { flash, getState } from "./store";
 import type { SessionRef } from "./types";
 
@@ -57,7 +57,8 @@ export function dropFiles(x: number, y: number, paths: string[]) {
   // can see it and say why; its terminal is hidden behind.
   if ("Agent" in at && document.elementFromPoint(x, y)?.closest(".reader")) {
     attachToDraft(at.Agent, paths);
-    flash(`Added ${files} to your reply`);
+    // Pictures and videos show over the box, which a note would cover.
+    if (!paths.every(isMedia)) flash(`Added ${files} to your reply`);
     return;
   }
   const text = paths.map(shellQuote).join(" ") + " ";
