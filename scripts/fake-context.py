@@ -7,7 +7,8 @@ usage: fake-context.py <log.jsonl> <what> <prompt>
   context N   a turn whose reply's request used N% of a 200k window
   compact     the CLI compacting: its boundary with the size before, the
               recap, and a reply after with the size it left
-  limit M     a turn cut off by a usage limit that resets in M minutes
+  limit M     a turn cut off by a usage limit that resets in M minutes;
+              `limit open` one whose message doesn't say when
   halt        a turn you stopped mid-command"""
 import json
 import sys
@@ -57,10 +58,11 @@ elif what == "compact":
 elif what == "limit":
     resets = time.localtime(now + 60 * (arg if arg is not None else 120))
     clock = time.strftime("%I:%M%p", resets).lstrip("0").lower().replace(":00", "")
+    said = "Claude usage limit reached." if words[1:] == ["open"] else f"You've hit your session limit · resets {clock}"
     you(prompt)
     say("Starting on the migration.", 120_000, 1)
-    lines.append({"type": "assistant", "timestamp": at(2), "isApiErrorMessage": True, "error": "rate_limit", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": f"You've hit your session limit · resets {clock}"}]}})
-    print(f"You've hit your session limit · resets {clock}")
+    lines.append({"type": "assistant", "timestamp": at(2), "isApiErrorMessage": True, "error": "rate_limit", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": said}]}})
+    print(said)
 elif what == "halt":
     you(prompt)
     lines.append({"type": "assistant", "timestamp": at(1), "message": {"model": "claude-opus-5-5", "usage": usage(64_000), "content": [{"type": "tool_use", "id": f"toolu_h{stamp}", "name": "Bash", "input": {"command": "npm run e2e"}}]}})
