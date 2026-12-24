@@ -35,9 +35,11 @@ export interface AutocleanState {
   on: boolean;
   /** Unset from a machine whose Observatory is from before the rules (S171). */
   rules?: CleanRules;
-  /** When it first looked its worktrees over; 0: not yet. */
+  /** When it last looked its worktrees over; 0: not yet. */
   looked?: number;
   matches?: CleanMatch[];
+  /** Worktrees you haven't been shown, which wait for that. */
+  unseen?: string[];
   runner: "serve" | "app" | null;
   kept: { worktree: string; path: string; why: string }[];
   /** The latest first. */
@@ -102,7 +104,7 @@ export async function setAutoclean(machine: string, on: boolean): Promise<void> 
 export async function setCleanRules(machine: string, rules: CleanRules, reviewed: string[]): Promise<string | null> {
   if (isPreview()) {
     const s = all[machine];
-    set(machine, { ...s, on: rules.merged, rules, matches: s.matches?.filter((m) => !reviewed.includes(m.worktree)) });
+    set(machine, { ...s, on: rules.merged, rules, matches: s.matches?.filter((m) => !reviewed.includes(m.worktree)), unseen: [] });
     return null;
   }
   try {

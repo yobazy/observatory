@@ -65,10 +65,12 @@ pub struct State {
     /// The merged rule, as apps from before the others read it.
     pub on: bool,
     pub rules: Rules,
-    /// When it first looked them all over (ms); 0: not yet.
+    /// When it last looked them all over (ms); 0: not yet.
     pub looked: i64,
     /// What a rule takes, or would if it were on.
     pub matches: Vec<Match>,
+    /// Matches you haven't been shown, which wait for that.
+    pub unseen: Vec<String>,
     /// "serve", "app", or none.
     pub runner: Option<&'static str>,
     pub kept: Vec<Kept>,
@@ -84,6 +86,7 @@ pub fn autoclean_state() -> Result<State, String> {
         rules: s.rules(),
         looked: s.looked,
         matches: s.matches,
+        unseen: s.unseen,
         runner: lease::holder_named(&dir(), LEASE, &key()).map(|r| r.name()),
         kept: s.kept,
         log: s.log.into_iter().rev().take(SHOWN).collect(),

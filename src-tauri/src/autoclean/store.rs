@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// How old a list may be for you to go by it: a look is due each minute.
+const LOOKED_MS: i64 = 10 * 60_000;
 /// Removals kept in the log.
 const LOG: usize = 200;
 
@@ -108,9 +110,14 @@ pub struct Store {
     pub off: bool,
     pub unchanged: bool,
     pub idle_days: Option<u32>,
-    /// When a look first got to the end (ms), and what the last one found.
+    /// When a look last got to the end (ms), and what it found.
     pub looked: i64,
     pub matches: Vec<Match>,
+    /// Worktrees the last look couldn't judge, as with GitHub out of reach.
+    pub unsure: Vec<String>,
+    /// Those that were when you turned a rule on: they weren't on the list you
+    /// saw, so the quiet rules leave them until they have been.
+    pub unseen: Vec<String>,
     /// When this machine first looked (ms).
     pub since: i64,
     pub notes: Vec<Note>,
@@ -137,8 +144,8 @@ impl Store {
     pub fn go_by(&mut self, rules: Rules, reviewed: &[String], now: i64) -> Result<(), String> {
         let was = self.rules();
         let more = rules.unchanged && !was.unchanged || rules.idle_days.is_some();
-        if more && self.looked == 0 {
-            return Err("this machine hasn't looked over its worktrees yet".into());
+        if more && now - self.looked > LOOKED_MS {
+            return Err("this machine hasn't looked over its worktrees lately".into());
         }
         let new = self.matches.iter().find(|m| {
             m.due(&was, now).is_none()
@@ -150,6 +157,13 @@ impl Store {
                 "{} matches now too: look at the list again",
                 m.branch
             ));
+        }
+        self.unseen.retain(|w| !reviewed.contains(w));
+        if more && rules != was {
+            let unsure = self.unsure.iter().filter(|w| !reviewed.contains(w));
+            self.unseen.extend(unsure.cloned());
+            self.unseen.sort();
+            self.unseen.dedup();
         }
         self.off = !rules.merged;
         self.unchanged = rules.unchanged;

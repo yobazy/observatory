@@ -240,11 +240,11 @@ impl Machine for Here {
         Ok(at)
     }
 
-    async fn fate(&self, tree: &Tree, head: &str) -> Result<Fate, String> {
+    async fn fate(&self, tree: &Tree, head: &str, now: bool) -> Result<Fate, String> {
         let (path, at) = (PathBuf::from(&tree.path), head.to_string());
         let what = format!("github {} {head}", tree.id);
         let known = self.fates.lock().ok().and_then(|m| m.get(&what).cloned());
-        if let Some((_, was)) = known.filter(|(at, _)| at.elapsed() < ASK_AGAIN) {
+        if let Some((_, was)) = known.filter(|(at, _)| !now && at.elapsed() < ASK_AGAIN) {
             return Ok(was);
         }
         let ask = async { off(move || fate(&path, &at)).await? };
@@ -440,9 +440,7 @@ impl Machine for Here {
         if done == Some(head.as_str()) {
             return None;
         }
-        if !matches!(self.fate(tree, &head).await, Ok(Fate::Landed(_))) {
-            return None;
-        }
+        self.fate(tree, &head, false).await.ok()?.landed.ok()?;
         let others = self.trees().into_iter().filter(|t| t.id != tree.id);
         let ask = Sweep {
             worktree: path,

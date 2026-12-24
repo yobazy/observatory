@@ -2608,6 +2608,9 @@ Notes:
 - Landing is still GitHub's exact word. Orca also takes git's guess that the content is in main, which once cost someone an unpushed commit.
 - An inactive one doesn't have to have said it's done, but a question keeps it. An unchanged one has to have said so, like a merged one.
 - An inactive one's local branch stays unless its work landed: a remote branch can be gone since the last fetch.
+- A worktree that couldn't be judged when a rule was turned on wasn't on the list, so the two new rules leave it until you've seen it there (`Store::unseen`). A list more than ten minutes old isn't gone by.
+- Open means open anywhere: a fork's pull request into the repo it's of keeps the worktree too. It's asked afresh right before a removal by age.
+- A thread elsewhere that names the worktree and isn't done, or asks something, keeps it, since git worktrees made by hand have no thread of their own.
 - An older build sharing the machine's file drops the new rules when it writes it. They then read as off.
 
 Acceptance criteria:
@@ -2615,6 +2618,7 @@ Acceptance criteria:
 - Given an unchanged worktree two days quiet, then it goes with its branch; given an inactive one past its days, then it goes and its branch stays (unit tests).
 - Given an open pull request, GitHub out of reach, unpushed commits, no branch, uncommitted changes, a process in it, a draft, a note, or a question, then it stays however old (unit tests).
 - Given Apply when a worktree you weren't shown matches, then nothing changes and it says which (unit test on `go_by()`).
+- Given GitHub out of reach when a rule is turned on, then what it kept from judging stays until it has been on the list (unit test).
 - Given a rule turned off or a commit made halfway, then the threads come back (unit test).
 - Given a machine on an older Observatory, then it shows the merged switch alone (browser preview).
 

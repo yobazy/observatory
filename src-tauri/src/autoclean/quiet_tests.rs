@@ -3,7 +3,7 @@
 
 use super::rules::{Rules, DAY_MS};
 use super::store::{self, Hold};
-use super::tests::{at, hold, Fake, Place, NOW};
+use super::tests::{at, hold, not_landed, thread, Fake, Place, NOW};
 use super::word::Word;
 use crate::gh::landed::Fate;
 
@@ -29,7 +29,7 @@ fn rested(days: i64) -> Fake {
         t.changed_at = then;
     }
     *m.touched.get_mut().unwrap() = then;
-    m.fate = Ok(Fate::Not("it isn't in main".into()));
+    m.fate = Ok(not_landed("it isn't in main"));
     m
 }
 
@@ -132,8 +132,23 @@ async fn what_would_be_lost_or_is_in_use_stays_however_old() {
         },
     );
     type Change = fn(&mut Fake);
-    let cases: [Change; 8] = [
-        |m| m.fate = Ok(Fate::Open("its branch has #9 open".into())),
+    let cases: [Change; 10] = [
+        |m| m.fate.as_mut().unwrap().open = Some("its branch has #9 open".into()),
+        |m| {
+            // Unchanged here, while another machine pushed the branch.
+            m.local.get_mut().unwrap().as_mut().unwrap().worked = false;
+            m.fate = Ok(Fate {
+                landed: Ok(vec![]),
+                open: Some("its branch has #9 open".into()),
+            })
+        },
+        |m| {
+            // Made with git by a thread elsewhere, which asks you something.
+            m.trees.get_mut().unwrap()[0].threads.clear();
+            let mut maker = thread("a9", "Try it");
+            maker.status = "needs_feedback".into();
+            m.named_by = vec![maker]
+        },
         |m| m.fate = Err("GitHub couldn't be asked".into()),
         |m| m.local.get_mut().unwrap().as_mut().unwrap().unpushed = true,
         |m| m.trees.get_mut().unwrap()[0].branch = "detached@c1".into(),
@@ -196,7 +211,7 @@ async fn a_rule_that_takes_one_you_havent_seen_is_refused() {
         let seen: Vec<String> = reviewed.iter().map(|s| s.to_string()).collect();
         store::change(&p.file(), |s| s.go_by(IDLE, &seen, NOW)).unwrap()
     };
-    assert!(turn_on(&[]).unwrap_err().contains("hasn't looked"));
+    assert!(turn_on(&[]).unwrap_err().contains("lately"));
     p.look(&rested(40)).await;
     let why = turn_on(&[]).unwrap_err();
     assert_eq!(why, "fix matches now too: look at the list again");
@@ -208,4 +223,37 @@ async fn a_rule_that_takes_one_you_havent_seen_is_refused() {
     store::change(&p.file(), |s| s.go_by(OFF, &[], NOW))
         .unwrap()
         .unwrap();
+}
+
+#[tokio::test]
+async fn one_that_couldnt_be_judged_when_you_applied_waits_until_youve_seen_it() {
+    let p = Place::new("q-unsure");
+    let apply = |seen: &[String]| {
+        store::change(&p.file(), |s| s.go_by(IDLE, seen, NOW))
+            .unwrap()
+            .unwrap()
+    };
+    let mut m = rested(40);
+    let known = std::mem::replace(&mut m.fate, Err("GitHub couldn't be asked".into()));
+    p.look(&m).await;
+    apply(&[]);
+    m.fate = known;
+    let why = p.look(&m).await.unwrap();
+    assert_eq!(why, "it wasn't on the list when you turned the rule on");
+    let s = store::read(&p.file()).unwrap();
+    assert_eq!(s.matches[0].held.as_deref(), Some(why.as_str()));
+    // Applied again with it on the list, it goes.
+    apply(&["w1".into()]);
+    assert_eq!(p.look(&m).await, None);
+}
+
+#[tokio::test]
+async fn a_list_from_long_ago_isnt_gone_by() {
+    let p = Place::new("q-stale");
+    p.look(&rested(2)).await;
+    let later = NOW + 11 * 60_000;
+    let ask = |rules| store::change(&p.file(), |s| s.go_by(rules, &[], later)).unwrap();
+    assert!(ask(IDLE).unwrap_err().contains("lately"));
+    // Turning things off is always fine.
+    assert!(ask(OFF).is_ok());
 }

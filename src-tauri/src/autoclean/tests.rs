@@ -54,6 +54,13 @@ pub(super) fn at(head: &str) -> At {
     }
 }
 
+pub(super) fn not_landed(why: &str) -> Fate {
+    Fate {
+        landed: Err(why.into()),
+        open: None,
+    }
+}
+
 /// A machine of one worktree, which does what it's told and says in what order.
 pub(super) struct Fake {
     pub(super) trees: Mutex<Vec<Tree>>,
@@ -68,7 +75,7 @@ pub(super) struct Fake {
     remove: Result<(), String>,
     branch: Result<(), String>,
     /// The threads elsewhere that name it.
-    named_by: Vec<Thread>,
+    pub(super) named_by: Vec<Thread>,
     typed: bool,
     /// What a sandbox there says of a look, and of being stopped.
     left: [Result<(), String>; 2],
@@ -86,7 +93,10 @@ impl Fake {
             did: Mutex::default(),
             holds: Mutex::default(),
             local: Mutex::new(Ok(at("c1"))),
-            fate: Ok(Fate::Landed(vec![12])),
+            fate: Ok(Fate {
+                landed: Ok(vec![12]),
+                open: None,
+            }),
             touched: Mutex::new(NOW - 31 * MIN),
             busy: false,
             word: Ok(Word {
@@ -163,7 +173,7 @@ impl Machine for Fake {
         }
         Ok(*self.touched.lock().unwrap())
     }
-    async fn fate(&self, _: &Tree, _: &str) -> Result<Fate, String> {
+    async fn fate(&self, _: &Tree, _: &str, _: bool) -> Result<Fate, String> {
         self.act("landed", "")?;
         self.fate.clone()
     }
@@ -305,7 +315,7 @@ async fn what_git_github_or_a_log_says_keeps_it_and_nothing_is_touched() {
     assert_eq!(m.did(), NOTHING_DONE);
 
     let mut m = Fake::new();
-    m.fate = Ok(Fate::Not("its last commit isn't in what #12 merged".into()));
+    m.fate = Ok(not_landed("its last commit isn't in what #12 merged"));
     assert_eq!(
         p.look(&m).await.unwrap(),
         "its last commit isn't in what #12 merged"

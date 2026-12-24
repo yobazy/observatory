@@ -46,6 +46,8 @@ pub struct Match {
     /// When anything last happened there, once that's a day ago and the quiet
     /// rules may take it.
     pub quiet: Option<i64>,
+    /// Why it's still there though a rule takes it.
+    pub held: Option<String>,
 }
 
 impl Match {

@@ -4,7 +4,7 @@
 // rules and does the work (src-tauri autoclean/).
 import { useEffect, useState, type ReactNode } from "react";
 import { readAutoclean, setAutoclean, setCleanRules, useAutoclean, type AutocleanState } from "../nebula/autocleanNote";
-import { going, IDLE_DAYS, matching, sameRules, type CleanMatch, type CleanRule, type CleanRules } from "../nebula/autocleanRules";
+import { daysOf, going, IDLE_DAYS, matching, sameRules, unseenOf, type CleanMatch, type CleanRule, type CleanRules } from "../nebula/autocleanRules";
 import { relativeTime } from "../nebula/status";
 import { useAppState } from "../nebula/store";
 import { More, Setting, Switch } from "./SettingsKit";
@@ -27,6 +27,7 @@ function Matches({ list }: { list: CleanMatch[] }) {
         <li key={m.worktree} title={m.path}>
           <code>{m.branch}</code> {m.project}
           {m.quiet !== null && ` · quiet for ${relativeTime(m.quiet)}`}
+          {m.held && ` · stays for now: ${m.held}`}
         </li>
       ))}
     </ul>
@@ -61,7 +62,7 @@ function RuleRow({ id, label, hint, extra, list, on, onChange }: { id: string; l
   );
 }
 
-function Days({ id, days, onChange }: { id: string; days: number; onChange: (days: number) => void }) {
+function Days({ id, text, onText }: { id: string; text: string; onText: (text: string) => void }) {
   return (
     <span className="budget-input">
       <input
@@ -72,11 +73,9 @@ function Days({ id, days, onChange }: { id: string; days: number; onChange: (day
         max={3650}
         step={1}
         aria-label="Days with nothing happening"
-        defaultValue={days}
-        onChange={(e) => {
-          const n = Math.floor(Number(e.target.value));
-          if (n >= 1 && n <= 3650) onChange(n);
-        }}
+        aria-invalid={daysOf(text) === null}
+        value={text}
+        onChange={(e) => onText(e.target.value)}
       />{" "}
       days
     </span>
@@ -88,6 +87,8 @@ function Days({ id, days, onChange }: { id: string; days: number; onChange: (day
 function Rules({ machine, id, rules, s }: { machine: string; id: string; rules: CleanRules; s: AutocleanState }) {
   const { minute } = useAppState();
   const [draft, setDraft] = useState<CleanRules | null>(null);
+  /** The days as typed, until they're applied or put back. */
+  const [typed, setTyped] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const now = minute * 60_000 || Date.now();
@@ -98,16 +99,39 @@ function Rules({ machine, id, rules, s }: { machine: string; id: string; rules: 
     setRefused(null);
     setDraft(sameRules(to, rules) ? null : to);
   };
-  const goes = going(all, next, now);
+  const badDays = next.idleDays !== null && typed !== null && daysOf(typed) === null;
+  const unseen = draft ? [] : unseenOf(all, s.unseen ?? [], rules, now);
+  const goes = draft ? going(all, next, now) : unseen;
+  const putBack = () => {
+    setDraft(null);
+    setTyped(null);
+    setRefused(null);
+  };
   const days = next.idleDays ?? IDLE_DAYS;
   const isOn = { merged: next.merged, unchanged: next.unchanged, idle: next.idleDays !== null };
-  const turn = (rule: CleanRule, on: boolean) => edit(rule === "idle" ? { idleDays: on ? (rules.idleDays ?? IDLE_DAYS) : null } : { [rule]: on });
+  const turn = (rule: CleanRule, on: boolean) => {
+    if (rule === "idle") setTyped(null);
+    edit(rule === "idle" ? { idleDays: on ? (rules.idleDays ?? IDLE_DAYS) : null } : { [rule]: on });
+  };
+  const type = (text: string) => {
+    setTyped(text);
+    const idleDays = daysOf(text);
+    if (idleDays !== null) edit({ idleDays });
+  };
   const apply = async () => {
     setBusy(true);
     const why = await setCleanRules(machine, next, goes.map((m) => m.worktree));
     setBusy(false);
-    setRefused(why);
-    if (!why) setDraft(null);
+    if (why) setRefused(why);
+    else putBack();
+  };
+  const say = () => {
+    if (badDays) return "Say how many days: a whole number from 1.";
+    if (refused) return `Not changed: ${refused}.`;
+    const these = goes.length === 1 ? "This worktree" : `These ${goes.length} worktrees`;
+    if (unseen.length) return `${these} couldn't be checked when you turned the rules on. Let ${goes.length === 1 ? "it" : "them"} go too?`;
+    if (!goes.length) return "Nothing goes now. Later ones go on their own.";
+    return `${these} ${goes.length === 1 ? "goes" : "go, about one a minute"}. Later ones go on their own.`;
   };
   return (
     <>
@@ -117,28 +141,30 @@ function Rules({ machine, id, rules, s }: { machine: string; id: string; rules: 
           id={rule === "merged" ? id : `${id}-${rule}`}
           label={label}
           hint={rule === "idle" ? `${hint} ${days} ${days === 1 ? "day" : "days"}.` : hint}
-          extra={rule === "idle" && isOn.idle && <Days id={`${id}-days`} days={days} onChange={(idleDays) => edit({ idleDays })} />}
+          extra={rule === "idle" && isOn.idle && <Days id={`${id}-days`} text={typed ?? String(days)} onText={type} />}
           list={matching(all, rule, next, now)}
           on={isOn[rule]}
           onChange={(on) => turn(rule, on)}
         />
       ))}
-      {draft && (
+      {(draft || badDays || unseen.length > 0) && (
         <div className="autoclean-apply" role="group" aria-label="Apply the change">
           <div className="autoclean-row">
             <span className="setting-hint" role="status">
-              {refused ? `Not changed: ${refused}.` : goes.length ? `${goes.length === 1 ? "This worktree goes" : `These ${goes.length} worktrees go, about one a minute`}. Later ones go on their own.` : "Nothing goes now. Later ones go on their own."}
+              {say()}
             </span>
             <span className="setting-inline">
-              <button type="button" className="btn btn-sm" onClick={() => (setDraft(null), setRefused(null))}>
-                Cancel
-              </button>
-              <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void apply()}>
-                Apply
+              {(draft || badDays) && (
+                <button type="button" className="btn btn-sm" onClick={putBack}>
+                  Cancel
+                </button>
+              )}
+              <button type="button" className="btn btn-sm btn-primary" disabled={busy || badDays} onClick={() => void apply()}>
+                {unseen.length ? "Let them go" : "Apply"}
               </button>
             </span>
           </div>
-          {goes.length > 0 && <Matches list={goes} />}
+          {!badDays && goes.length > 0 && <Matches list={goes} />}
         </div>
       )}
     </>
@@ -215,7 +241,7 @@ export function AutoClean() {
         <span className="setting-hint">
           Once its threads have been quiet for half an hour, a finished worktree goes and its threads are archived.{" "}
           <More>
-            A worktree always stays with anything uncommitted, commits that aren&apos;t pushed, an open pull request, a file git ignores that the main checkout doesn&apos;t have, a
+            A worktree always stays with anything uncommitted, commits that aren&apos;t pushed, an open pull request, a file git ignores that the main checkout doesn&apos;t have (build output aside), a
             pinned or flagged thread, a message you haven&apos;t sent, or a question you haven&apos;t answered. An inactive one that didn&apos;t merge leaves its branch behind. Never the
             main checkout. The conversations stay on disk.
           </More>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { going, matching, ruleFor } from '../src/nebula/autocleanRules.ts';
+import { daysOf, going, matching, ruleFor, unseenOf } from '../src/nebula/autocleanRules.ts';
 
 const NOW = 2_000_000_000_000;
 const ago = (days) => NOW - days * 24 * 60 * 60_000;
@@ -31,4 +31,15 @@ test('each worktree is counted under one rule, on or off, the longest quiet firs
   assert.deepEqual(count('unchanged'), ['old-empty', 'empty']);
   assert.deepEqual(count('idle'), ['older', 'old']);
   assert.deepEqual(count('idle', { ...OFF, idleDays: 50 }), ['older']);
+});
+
+test('one you were not shown waits, unless its work merged', () => {
+  const rules = { merged: true, unchanged: false, idleDays: 30 };
+  assert.deepEqual(names(unseenOf(ALL, ['landed', 'old', 'empty'], rules, NOW)), ['old']);
+  assert.deepEqual(unseenOf(ALL, ['old'], OFF, NOW), []);
+});
+
+test('days are a whole number from 1; anything else is not one', () => {
+  assert.equal(daysOf('45'), 45);
+  for (const text of ['', ' ', '0', '-3', '2.5', '9999', 'x']) assert.equal(daysOf(text), null, text);
 });

@@ -509,7 +509,8 @@ search, ⌘K and the phone.
   Sessions**, per machine. Unchanged: nothing was ever committed or left in it, and a day went by.
   Inactive: nothing happened there for 30 days, or as many as you set. Each rule says how many it
   matches now and which. A change waits for **Apply**, which names what goes; if another worktree
-  matches by then, nothing changes and you see the list again. They keep everything the merged rule
+  matches by then, nothing changes and you see the list again. One that couldn't be checked then,
+  with GitHub out of reach, waits until you've seen it too. They keep everything the merged rule
   does, and also one with an open pull request, commits no remote has, or a process at work in it. An
   inactive one whose work didn't land leaves its local branch behind, so its commits stay.
 - **Each project's main branch keeps up with origin on its own.** 30 s after the app or `observatory

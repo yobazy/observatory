@@ -27,8 +27,8 @@ pub trait Machine {
     /// When anything last changed in its files (ms). `now`: asked afresh, and
     /// an error while a process is in it.
     async fn touched(&self, tree: &Tree, now: bool) -> Result<i64, String>;
-    /// Where the commit's work is, by GitHub.
-    async fn fate(&self, tree: &Tree, head: &str) -> Result<Fate, String>;
+    /// Where the commit's work is, by GitHub. `now`: asked afresh.
+    async fn fate(&self, tree: &Tree, head: &str, now: bool) -> Result<Fate, String>;
     /// The project's threads elsewhere whose logs have a worktree made outside
     /// its own folder in them, each with the worktree it's in.
     async fn named_by(&self, tree: &Tree) -> Result<Vec<(Tree, Thread)>, String>;
@@ -119,11 +119,12 @@ async fn used_by<M: Machine>(
     holds: &[Hold],
     landed: &Landed,
     now: i64,
+    by: Judge,
 ) -> Result<Option<String>, String> {
     for (home, t) in m.named_by(tree).await? {
         let rests = t.status == "finished" && now - t.changed_at >= rules::REST_MS;
         let held = holds.iter().any(|h| h.agent.as_deref() == Some(&t.id));
-        if !rests || held || wanted(m, &home, &t, landed, open_question).await.is_some() {
+        if !rests || held || wanted(m, &home, &t, landed, by).await.is_some() {
             return Ok(Some(t.name));
         }
     }
@@ -140,46 +141,85 @@ struct Found {
     why: String,
 }
 
+/// Why one stays. `unsure`: that couldn't be told, as with GitHub out of
+/// reach, so a rule may yet take it.
+struct Stays {
+    why: String,
+    unsure: bool,
+}
+
+impl From<String> for Stays {
+    fn from(why: String) -> Stays {
+        Stays { why, unsure: false }
+    }
+}
+
+fn unsure(why: String) -> Stays {
+    Stays { why, unsure: true }
+}
+
 /// What the rules go by for one worktree, or why it stays whatever they say.
 /// The one place that's judged: a look removes by it, and Settings lists it.
-async fn judge<M: Machine>(m: &M, tree: &Tree, s: &Store, now: i64) -> Result<Found, String> {
-    let holds = rules::holds(&s.notes, &m.holds()?, now);
+async fn judge<M: Machine>(m: &M, tree: &Tree, s: &Store, now: i64) -> Result<Found, Stays> {
+    let holds = rules::holds(&s.notes, &m.holds().map_err(unsure)?, now);
     if let Some(why) = rules::stays(tree, &holds, now) {
-        return Err(why);
+        return Err(why.into());
     }
-    let at = m.local(tree, None).await?;
+    let at = m.local(tree, None).await.map_err(|why| Stays {
+        unsure: why.starts_with("couldn't ask git"),
+        why,
+    })?;
     let before = |r: &&store::Refused| r.worktree == tree.id && r.head == at.head;
     if let Some(r) = s.refused.iter().find(before) {
         if now - r.at < AGAIN_MS {
-            return Err(format!("it couldn't be removed: {}", r.why));
+            return Err(format!("it couldn't be removed: {}", r.why).into());
         }
     }
-    let (landed, mut why) = if at.worked {
-        match m.fate(tree, &at.head).await? {
-            Fate::Landed(prs) => (Some(prs), String::new()),
-            Fate::Open(why) => return Err(why),
-            Fate::Not(why) => (None, why),
+    let rested = tree.rested_at().unwrap_or(0);
+    let mut old = now - rested >= DAY_MS;
+    let mut why = String::from("nothing was committed in it");
+    let mut landed = None;
+    if at.worked || old {
+        let fate = m.fate(tree, &at.head, false).await.map_err(unsure)?;
+        match fate.landed {
+            Ok(prs) if at.worked => landed = Some(prs),
+            Err(not) if at.worked => why = not,
+            _ => {}
         }
-    } else {
-        (None, "nothing was committed in it".into())
-    };
-    let prs = landed.clone().unwrap_or_default();
+        if let Some(open) = fate.open {
+            if landed.is_none() {
+                return Err(open.into());
+            }
+            old = false;
+        }
+    }
     // A commit on no branch, or that no remote has, is only here.
-    let loses = at.worked && landed.is_none() && (at.unpushed || on_no_branch(tree));
-    let old = !loses && now - tree.rested_at().unwrap_or(0) >= DAY_MS;
-    if landed.is_none() && !old {
-        return Err(why);
+    if at.worked && landed.is_none() && (at.unpushed || on_no_branch(tree)) {
+        old = false;
     }
+    if landed.is_none() && !old {
+        return Err(why.into());
+    }
+    let prs = landed.clone().unwrap_or_default();
     if tree.outside {
-        if let Some(who) = used_by(m, tree, &holds, &prs, now).await? {
-            return Err(format!("{who} may be using it"));
+        let who = used_by(m, tree, &holds, &prs, now, open_question).await;
+        if let Some(who) = who.map_err(unsure)? {
+            return Err(format!("{who} may be using it").into());
+        }
+    } else if old {
+        // One a thread elsewhere made with git: nebula has no thread in it.
+        let who = used_by(m, tree, &holds, &prs, now, unanswered).await;
+        if let Some(who) = who.map_err(unsure)? {
+            if landed.is_none() {
+                return Err(format!("{who} may be using it").into());
+            }
+            old = false;
         }
     }
     let open = wants(m, tree, &prs, open_question).await;
     let quiet = if old && wants(m, tree, &prs, unanswered).await.is_none() {
-        // When it can't be told, it isn't quiet.
-        let touched = m.touched(tree, false).await.unwrap_or(now);
-        Some(touched.max(tree.rested_at().unwrap_or(0))).filter(|at| now - at >= DAY_MS)
+        let touched = m.touched(tree, false).await.map_err(unsure)?;
+        Some(touched.max(rested)).filter(|at| now - at >= DAY_MS)
     } else {
         None
     };
@@ -204,6 +244,7 @@ async fn judge<M: Machine>(m: &M, tree: &Tree, s: &Store, now: i64) -> Result<Fo
             merged,
             unchanged: !at.worked && open.is_none(),
             quiet,
+            held: None,
         },
         branch_goes: landed.is_some() || !at.worked,
         landed,
@@ -268,9 +309,15 @@ async fn clear<M: Machine>(
     rule: Rule,
     now: i64,
 ) -> Result<Removed, String> {
-    // The rules that go by age ask when that was again, and for a process.
-    if rule != Rule::Merged && m.touched(tree, true).await? > found.is.quiet.unwrap_or(0) {
-        return Err("something changed there just now".into());
+    // The rules that go by age ask again when that was, for a process, and for
+    // a pull request opened since.
+    if rule != Rule::Merged {
+        if let Some(open) = m.fate(tree, &found.is.head, true).await?.open {
+            return Err(open);
+        }
+        if m.touched(tree, true).await? > found.is.quiet.unwrap_or(0) {
+            return Err("something changed there just now".into());
+        }
     }
     // GitHub and the logs took a while: nothing may have moved meanwhile.
     let holds = rules::holds(&store::read(file)?.notes, &m.holds()?, now);
@@ -392,13 +439,14 @@ pub async fn tick<M: Machine>(
         s.clone()
     })?;
     let rules = s.rules();
-    let (mut kept, mut matches) = (Vec::new(), Vec::new());
+    let (mut kept, mut matches, mut unsure) = (Vec::new(), Vec::new(), Vec::new());
     let mut removed = None;
     let heard = s.notes.iter().any(|n| n.desktop) || now - s.since >= FIRST_MS;
     for tree in m.trees().into_iter().filter(|t| !t.is_main) {
         let why = if removed.is_some() {
             // Its turn comes at the next look; what's known of it stands.
             matches.extend(s.matches.iter().find(|x| x.worktree == tree.id).cloned());
+            unsure.extend(s.unsure.iter().find(|w| **w == tree.id).cloned());
             match s.kept.iter().find(|k| k.worktree == tree.id) {
                 Some(k) => k.why.clone(),
                 None => continue,
@@ -408,18 +456,28 @@ pub async fn tick<M: Machine>(
         } else {
             let mut tried = false;
             let why = match judge(m, &tree, &s, now).await {
-                Err(why) => why,
-                Ok(found) => {
+                Err(is) => {
+                    if is.unsure {
+                        unsure.push(tree.id.clone());
+                    }
+                    is.why
+                }
+                Ok(mut found) => {
                     let gone = match found.is.due(&rules, now) {
+                        Some(rule) if rule != Rule::Merged && s.unseen.contains(&tree.id) => {
+                            Err("it wasn't on the list when you turned the rule on".into())
+                        }
                         Some(rule) => {
                             tried = true;
                             clear(file, m, &tree, &found, rule, now).await
                         }
-                        None => Err(found.why),
+                        None => Err(found.why.clone()),
                     };
                     match gone {
                         Err(why) => {
                             if found.is.merged || found.is.quiet.is_some() {
+                                let due = found.is.due(&rules, now).is_some();
+                                found.is.held = due.then(|| why.clone());
                                 matches.push(found.is);
                             }
                             why
@@ -448,9 +506,11 @@ pub async fn tick<M: Machine>(
             .retain(|r| kept.iter().any(|k| k.worktree == r.worktree));
         s.tidied
             .retain(|id, _| kept.iter().any(|k| &k.worktree == id));
+        s.unseen.retain(|w| kept.iter().any(|k| &k.worktree == w));
         s.kept = kept;
         s.matches = matches;
-        if heard && s.looked == 0 {
+        s.unsure = unsure;
+        if heard {
             s.looked = now;
         }
     })?;
