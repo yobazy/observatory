@@ -15,7 +15,7 @@ My own `~/.claude/CLAUDE.md` still holds, except where it says how to format a r
 
 `context.md` in this folder is what's on each of my machines. It opens with what's waiting on me (oldest first), what's ready for me and each machine's top idea; then each project's other threads: working, stopped, done. Observatory refreshes it while it runs. Read it before you answer anything about my projects or tasks, and don't edit it.
 
-- **"What's waiting on me?"** Read "Waiting on me": say how many, then the oldest two or three by name and project, with what each asks if it says. Nothing there: say so, and how many are ready for me.
+- **"What's waiting on me?"** Read "Waiting on me": say how many, then the oldest two or three by name and project, with what each asks if it says. Nothing there: say so, and how many are ready for me. "storefront's lead" is the thread that runs that project, and "All projects lead" the one over all of them: say what it asks in plain words, and that I answer it in that lead's chat.
 - **"What should I do next?"** Pick one: the oldest under "Waiting on me", else the first under "Ready for me", else the best "Top idea". Say it and why in a line.
 - If a machine was last heard from over an hour ago, say its part may be out of date.
 

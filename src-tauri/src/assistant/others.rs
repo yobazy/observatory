@@ -21,7 +21,8 @@ struct Others {
 }
 
 /// Whether two names are one machine: the same project folders, and a thread
-/// in common, which two machines set up alike wouldn't have.
+/// in common, which two machines set up alike wouldn't have. A lead's line
+/// says nothing: every machine's "garden's lead" is called that.
 fn same_machine(a: &Machine, b: &Machine) -> bool {
     let paths =
         |m: &Machine| -> BTreeSet<String> { m.projects.iter().map(|p| p.path.clone()).collect() };
@@ -29,7 +30,9 @@ fn same_machine(a: &Machine, b: &Machine) -> bool {
         let of = m
             .projects
             .iter()
-            .flat_map(|p| p.threads.iter().map(|t| (p.path.clone(), t.name.clone())));
+            .flat_map(|p| p.threads.iter().map(move |t| (p, t)))
+            .filter(|(_, t)| !t.lead)
+            .map(|(p, t)| (p.path.clone(), t.name.clone()));
         of.collect()
     };
     paths(a) == paths(b) && !threads(a).is_disjoint(&threads(b))
@@ -174,6 +177,28 @@ mod tests {
         broken.note(vec![mac(4_000)], 4_000);
         assert_eq!(Others::open(path).heard(4_000), vec![mac(4_000)]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn two_machines_set_up_alike_are_both_told_of_when_each_has_a_lead_waiting() {
+        let with_lead = |name: &str, thread: &str, seen_at: i64| {
+            let mut m = mac(seen_at);
+            m.name = name.into();
+            let of = &mut m.projects[0].threads;
+            of.truncate(1);
+            of[0].name = thread.into();
+            of.push(
+                serde_json::from_value(
+                    json!({ "name": "garden's lead", "state": "waiting", "lead": true }),
+                )
+                .unwrap(),
+            );
+            m
+        };
+        let mut o = Others::default();
+        let mac = with_lead("Mac", "Fix login", 2_000);
+        o.note(vec![with_lead("laptop", "Write docs", 1_000), mac], 2_000);
+        assert_eq!(o.each_once(2_000).len(), 2);
     }
 
     #[test]
