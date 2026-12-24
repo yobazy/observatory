@@ -10,7 +10,7 @@ use super::Session;
 use crate::{
     cards, cleanup, daemon, drafting, files, gh, git, icons, link_preview, nebula_setup, notes,
     preview, reader_extras, relocate, router, serving, settings, shared_files, spawns, stale,
-    status_hooks, title, traffic, trust, uselog, workspace_hooks,
+    status_hooks, suggest, title, traffic, trust, uselog, workspace_hooks,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -236,7 +236,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "moves")?,
         )),
         "save_note" => res(notes::save_note(arg(a, "name")?, arg(a, "text")?)),
-        "suggest_next" => res(router::suggest_next(arg(a, "prompt")?).await),
+        "suggest_prompts" => res(suggest::suggest_prompts(
+            arg(a, "prompt")?,
+            arg(a, "kind")?,
+            arg(a, "session")?,
+            arg(a, "folder")?,
+        )
+        .await),
         "score_ideas" => res(router::score_ideas(arg(a, "prompt")?).await),
 
         // Git and pull requests on a thread's checkout.
