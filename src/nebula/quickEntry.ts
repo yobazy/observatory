@@ -254,7 +254,7 @@ export type Route =
   /** The top lead, asked for by name. */
   | { to: "lead"; line: string }
   /** A project's lead, by its project's name. */
-  | { to: "projectLead"; name: string; agentId: string; line: string }
+  | { to: "projectLead"; name: string; agentId: string; line: string; open?: true }
   /** Their chat, or the assistant's settings. */
   | { to: "open"; what: "assistant" | "lead" | "settings"; line: string }
   /** `text`: what to do there, when the words named it first. */
@@ -273,8 +273,8 @@ export function routeOf(target: Target, t: QuickTargets, text = ""): Route {
   }
   const minder = t.leads && leadNamed(text, t.projects);
   if (minder) {
-    const l = t.leads!.find((x) => x.id === minder.id);
-    return l ? { to: "projectLead", name: l.name, agentId: l.agentId, line: `Sends to ${l.name}'s lead.` } : { to: "nowhere", line: noLead(minder.name) };
+    const l = t.leads!.find((x) => x.id === minder.project.id);
+    return l ? { to: "projectLead", name: l.name, agentId: l.agentId, ...(minder.open ? { line: `Opens ${l.name}'s lead.`, open: true } : { line: `Sends to ${l.name}'s lead.` }) } : { to: "nowhere", line: noLead(minder.project.name) };
   }
   // As the pet has it: "in storefront, fix the badge" is a task there.
   const there = opensIn(text, t.projects);

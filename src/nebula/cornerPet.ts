@@ -115,7 +115,7 @@ export type PetRoute =
   /** The top lead, asked for by name. */
   | { to: "lead"; text: string; answers?: true }
   /** A project's lead, by its project's name. */
-  | { to: "projectLead"; name: string; agentId: string; text: string }
+  | { to: "projectLead"; name: string; agentId: string; text: string; open?: true }
   /** The assistant's machine can't be reached. `keep`: it stands on its own,
    *  so the pet's box can have it wait and go when it's back. */
   | { to: "away"; machine: string; keep?: true }
@@ -249,8 +249,8 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   if (helper?.kind === "ask") return helper.who === "assistant" ? (ask(said) ?? nobody()) : t.lead ? { to: "lead", text: said } : { to: "nobody", line: "The top lead isn't running" };
   const minder = t.leads && leadNamed(rest, t.projects);
   if (minder) {
-    const l = t.leads!.find((x) => x.id === minder.id);
-    return l ? { to: "projectLead", name: l.name, agentId: l.agentId, text: said } : { to: "nobody", line: noLead(minder.name), quiet: true };
+    const l = t.leads!.find((x) => x.id === minder.project.id);
+    return l ? { to: "projectLead", name: l.name, agentId: l.agentId, text: said, ...(minder.open ? { open: true } : {}) } : { to: "nobody", line: noLead(minder.project.name), quiet: true };
   }
   if (t.world && !rest.includes("\n")) {
     // "Will you start a task in storefront to…" is the command it asks for.
@@ -291,7 +291,7 @@ export function petLine(r: PetRoute, t: QuickTargets, waits = false): string {
     case "lead":
       return r.answers ? "Answers the top lead" : "Asks the top lead";
     case "projectLead":
-      return `Asks ${r.name}'s lead`;
+      return r.open ? `Opens ${r.name}'s lead` : `Asks ${r.name}'s lead`;
     case "away":
       return t.connecting
         ? `Connecting to ${r.machine}…${r.keep && waits ? " This goes once it is" : ""}`

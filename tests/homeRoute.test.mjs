@@ -129,6 +129,9 @@ test("asking a project's lead goes to that lead, or says there is none, and neve
   const go = (s) => homeRoute(s, t, ps);
   for (const s of ['Ask the storefront lead for a status', 'tell the storefront lead to wait', "ask storefront's lead what's left", 'can you ask the storefront project lead about the badge', 'check with the storefront lead'])
     assert.deepEqual(go(s), { to: 'projectLead', name: 'storefront', agentId: 'L1', text: s }, s);
+  for (const s of ['open the storefront lead', "show me storefront's lead chat", 'go to the storefront lead.']) assert.deepEqual(go(s), { to: 'projectLead', name: 'storefront', agentId: 'L1', text: s, open: true }, s);
+  for (const s of ['open the storefront lead form', 'open the storefront lead and fix the badge', 'show the storefront leads page']) assert.notEqual(go(s).to, 'projectLead', s);
+  assert.equal(routeOf({ kind: 'assistant' }, t, 'open the storefront lead').open, true);
   assert.equal(go('message the link app lead: ship it').agentId, 'L2');
   assert.deepEqual([go('ask the docs lead for a status').to, go('ask the docs lead for a status').quiet], ['nobody', true]);
   assert.equal(go('ask the top lead for a status').to, 'lead');

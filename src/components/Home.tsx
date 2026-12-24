@@ -237,7 +237,7 @@ export function Home<C>({
       run: () => setByHand((b) => ({ ...b, where: { to: "project" as const, id: p.id } })),
     })),
   ];
-  const label = SEND[route.to] ?? "Send";
+  const label = route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
 
   return (
     <section className="usage home" aria-labelledby="home-title">
@@ -362,7 +362,7 @@ function lineOf(r: HomeRoute, targets: ReturnType<typeof quickTargets>): string 
       return "Add a project to start tasks in";
     case "assistant":
     case "projectLead":
-      return `${petLine(r, targets)}, and opens its chat`;
+      return "open" in r && r.open ? petLine(r, targets) : `${petLine(r, targets)}, and opens its chat`;
     default:
       return r.to === "project" ? "" : petLine(r, targets);
   }

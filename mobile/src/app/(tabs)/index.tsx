@@ -160,8 +160,10 @@ export default function Home() {
       const agent = machines.find((m) => m.hostId === hostId)?.world.agents[id];
       if (!agent) return;
       haptic.press();
-      leadDeliver(hostId, agent)(route.text);
-      track("action", "home.send", { kind: "question" }, hostId);
+      if (!route.open) {
+        leadDeliver(hostId, agent)(route.text);
+        track("action", "home.send", { kind: "question" }, hostId);
+      }
       Keyboard.dismiss();
       clear();
       return router.push(channelHref(leads.find((l) => l.agentId === route.agentId)!.id, "chat"));
@@ -214,7 +216,7 @@ export default function Home() {
       case "assistant":
         return "Asks the assistant, in Chat";
       case "projectLead":
-        return `Asks ${route.name}'s lead, in its chat`;
+        return route.open ? petLine(route, targets) : `Asks ${route.name}'s lead, in its chat`;
       case "nobody":
         if (route.quiet) return route.line;
         return Object.values(statuses).some(Boolean) ? "The assistant is off. Chat turns it on, or pick a project" : "There's no assistant to ask. Pick a project to start it as a task";
@@ -223,7 +225,7 @@ export default function Home() {
     }
   })();
   const toggle = (r: Row) => setOpen((o) => (o === r ? null : r));
-  const label = asks || route.to === "projectLead" ? "Ask" : route.to === "open" ? "Open" : "Start";
+  const label = asks || (route.to === "projectLead" && !route.open) ? "Ask" : route.to === "open" || route.to === "projectLead" ? "Open" : "Start";
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>

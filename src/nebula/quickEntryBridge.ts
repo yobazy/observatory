@@ -267,12 +267,12 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
     if (route.to === "projectLead") {
       const lead = getState().agents[route.agentId];
       if (!lead || lead.archived) throw new Error(`${route.name}'s lead isn't running.`);
-      const how = await sayToLead(lead, send.text);
-      if (send.open) {
+      const how = route.open ? null : await sayToLead(lead, send.text);
+      if (send.open || route.open) {
         openLeadChat(lead.id);
         showMain();
       }
-      return { id: send.id, ok: true, note: how === "queued" ? waitsFor(`${route.name}'s lead`, lead) : `Sent to ${route.name}'s lead.` };
+      return { id: send.id, ok: true, note: !how ? `Opened ${route.name}'s lead.` : how === "queued" ? waitsFor(`${route.name}'s lead`, lead) : `Sent to ${route.name}'s lead.` };
     }
     if (route.to === "assistant") {
       const to = assistantAgent();
