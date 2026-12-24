@@ -14,7 +14,8 @@ import { useEffect } from "react";
 import { isAttached, isPreview, sendInput, statusChanged, tailOutput } from "./client";
 import { onAnyInput, onAnyPty } from "./taps";
 import { readScreen } from "./screen";
-import { getState, setState, type StatusOverride } from "./store";
+import { getState, setState } from "./store";
+import type { StatusOverride } from "./programStatus";
 import {
   createScanner,
   INTERRUPT_SETTLE_MS,

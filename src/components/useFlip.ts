@@ -128,16 +128,17 @@ type Box = RefObject<HTMLElement | null> | (() => HTMLElement | null);
 
 /** Watches `box`'s keyed rows after each render (or only when `deps`
  *  change). `enter` fades in rows that joined, after the first look;
- *  `exit` plays the going of rows that left. */
+ *  `exit` plays the going of rows that left. Another `scope` is another
+ *  list in the same place, which cuts. */
 export function useFlip(
   box: Box,
-  { attr = "flip", enter = false, exit = false, deps }: { attr?: string; enter?: boolean; exit?: boolean; deps?: DependencyList } = {},
+  { attr = "flip", enter = false, exit = false, scope, deps }: { attr?: string; enter?: boolean; exit?: boolean; scope?: string; deps?: DependencyList } = {},
 ) {
   const list = useRef<FlipList | null>(null);
   list.current ??= new FlipList(attr, { enter, exit });
   useLayoutEffect(() => {
     const el = typeof box === "function" ? box() : box.current;
-    if (el) list.current!.pass(el);
+    if (el) list.current!.pass(el, scope);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 }
