@@ -204,7 +204,7 @@ export function startMetrics() {
   if (errors) {
     const before = errors.getGlobalHandler();
     errors.setGlobalHandler((e, fatal) => {
-      push("error", "js", { kind: fatal ? "fatal" : "uncaught" });
+      push("error", "js", { kind: fatal ? "fatal" : "uncaught", from: current ?? undefined });
       before(e, fatal);
     });
   }
