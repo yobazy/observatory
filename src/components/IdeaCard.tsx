@@ -74,7 +74,15 @@ export function IdeaCard({
       label: "Undo",
       run: () => {
         setOpening(true);
-        setEdited((now) => now ?? was);
+        // Opened again and written in since: those words stay.
+        const saved = getState().prefs.ideas?.find((i) => i.id === idea.id) ?? idea;
+        setEdited((now) => (now && (now.text !== saved.text || now.tags !== (saved.tags ?? []).join(", ")) ? now : was));
+        // The caret goes back in, wherever its card is now: Esc from outside would leave the page.
+        requestAnimationFrame(() => {
+          const box = document.querySelector<HTMLTextAreaElement>(`.ideas [data-idea="${CSS.escape(idea.id)}"] .idea-edit textarea`);
+          box?.focus();
+          box?.setSelectionRange(box.value.length, box.value.length);
+        });
       },
     });
   };

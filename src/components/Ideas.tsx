@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { due, filterIdeas, groupIdeas, isOpen, localDay, sortIdeas, type Idea, type SortBy } from "../nebula/ideaList";
 import { deleteIdeas, finishIdeas, openIdeas, setDone, setIdeasFocus, useIdeas, useIdeasFocus } from "../nebula/ideas";
 import { byScore, scoreOf } from "../nebula/rice";
@@ -50,9 +50,14 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
   const open = ideas.filter(isOpen);
   const late = open.filter((i) => due(i, today) === "overdue").length;
   const soon = open.filter((i) => due(i, today) === "soon").length;
-  // Off again once there are none left of them.
+  // Off again once there are none left of them, or a project is picked: its
+  // ideas are all shown.
   const [dueNow, setDueNow] = useState<"overdue" | "soon" | null>(null);
-  const only = show === "open" && dueNow && (dueNow === "overdue" ? late : soon) ? dueNow : null;
+  const none = !!dueNow && !(dueNow === "overdue" ? late : soon);
+  useLayoutEffect(() => {
+    if (none || focus !== undefined) setDueNow(null);
+  }, [none, focus]);
+  const only = show === "open" && !none ? dueNow : null;
   /** Every open idea there is, or every one `which` counts. */
   const showAll = (which: "overdue" | "soon" | null) => {
     setQuery("");
