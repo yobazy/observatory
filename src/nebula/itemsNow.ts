@@ -144,7 +144,7 @@ export function useItems(s: ItemState, list: readonly Agent[]): Item[] {
   const facts = useItemFacts();
   const waiting = useWaiting();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => itemsIn(s, list), [s.agents, s.worktrees, s.projects, s.machineOf, s.prs, s.prefs.topLead, list, facts, waiting]);
+  return useMemo(() => itemsIn(s, list), [s.agents, s.worktrees, s.projects, s.machineOf, s.prs, s.prefs.topLead, s.prefs.followUps, s.prefs.autoFollowUps, list, facts, waiting]);
 }
 
 /** Mount once. Reads the verdict of each review you haven't read, and marks
