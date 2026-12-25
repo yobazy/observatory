@@ -129,6 +129,10 @@ console.log(JSON.stringify({ n: readFileSync(world.log, 'utf8').length, until: w
 process.stdin.destroy();
 "#;
 
+async fn n(c: &mut Counter, world: Value, now: i64) -> Option<usize> {
+    c.count(world, now).await.map(|c| c.n)
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_rule_runs_only_when_something_moved_or_a_card_is_due() {
     let dir = temp("rule");
@@ -136,14 +140,14 @@ async fn the_rule_runs_only_when_something_moved_or_a_card_is_due() {
     let path = std::env::var("PATH").unwrap();
     let mut c = Counter::with(&dir, transcripts, RUNS, Some(path.clone()));
     let world = |x: i64| json!({ "x": x, "until": 5_000, "log": dir.join("log") });
-    assert_eq!(c.count(world(1), 1_000).await, Some(1));
-    assert_eq!(c.count(world(1), 4_999).await, Some(1));
-    assert_eq!(c.count(world(1), 5_000).await, Some(2));
-    assert_eq!(c.count(world(2), 1_000).await, Some(3));
+    assert_eq!(n(&mut c, world(1), 1_000).await, Some(1));
+    assert_eq!(n(&mut c, world(1), 4_999).await, Some(1));
+    assert_eq!(n(&mut c, world(1), 5_000).await, Some(2));
+    assert_eq!(n(&mut c, world(2), 1_000).await, Some(3));
     // One that ends without a word gives no number, and isn't run again at once.
     let mut c = Counter::with(&dir, transcripts, "process.exit(1)", Some(path));
-    assert_eq!(c.count(world(1), 1_000).await, None);
-    assert_eq!(c.count(world(1), 2_000).await, None);
+    assert_eq!(n(&mut c, world(1), 1_000).await, None);
+    assert_eq!(n(&mut c, world(1), 2_000).await, None);
     let mut none = Counter::with(&dir, transcripts, "", None);
-    assert_eq!(none.count(world(1), 1_000).await, None);
+    assert_eq!(n(&mut none, world(1), 1_000).await, None);
 }

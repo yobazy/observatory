@@ -102,8 +102,8 @@ export interface State {
   limits: Record<string, { message: string; since: number; seenAt?: number }>;
   /** Claude agents back at their prompt after a turn that never told the
    *  daemon it ended, by agent id: the daemon's status_changed_at it was read
-   *  against (stallWatch.ts). Shown as finished meanwhile. */
-  stalls: Record<string, { since: number }>;
+   *  against, and when it was seen (stallWatch.ts). Shown as finished meanwhile. */
+  stalls: Record<string, { since: number; seenAt?: number }>;
   /** Claude threads with a question on their screen though nebula has them
    *  working (askHold.ts). Shown as waiting on you meanwhile. */
   asks: Record<string, true>;
