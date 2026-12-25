@@ -24,7 +24,7 @@ import * as scenes from "./scenes.mjs";
 
 const [, , verb, name, still] = process.argv;
 const scene = ["join", "all"].includes(verb) ? {} : scenes[name];
-if (!scene || !["try", "shoot", "cut", "join", "all"].includes(verb)) throw new Error(`film.mjs all|join, or try|shoot|cut ${scenes.FILM.join("|")}`);
+if (!scene || !["try", "shoot", "cut", "join", "all"].includes(verb)) throw new Error(`film.mjs all|join, or try|shoot|cut ${[...scenes.FILM, ...scenes.CLIPS].join("|")}`);
 const takes = process.env.FILM_DIR ?? join(root, "scripts/demo/take");
 const base = join(takes, name ?? "");
 /** What a phone's browser is given, for a scene on one. */
@@ -48,12 +48,20 @@ async function play(preview, { from, to, dir, density = DENSITY, every }) {
   });
   await page.clock.pauseAt(TIME.getTime() + 10_000);
   const cam = await camera(page, { dir, from, to, density, every });
+  const stop = (id = null) => page.evaluate((detail) => void dispatchEvent(new CustomEvent("story:ask", { detail })), id);
+  /** Time the film doesn't show. */
+  const pass = async (s) => {
+    for (let i = Math.round(s * FPS); i > 0; i--) await cam.pass();
+  };
   if (scene.home) await page.keyboard.press("Shift+Meta+h");
-  for (let i = 0; i < 6 * FPS; i++) await cam.pass();
-  const log = { length: 0, cursor: [], clicks: [], keys: [], looks: [], captions: [] };
+  await pass(6);
+  await scene.before?.({ page, stop, pass });
+  const log = { length: 0, cursor: [], clicks: [], keys: [], looks: [], captions: [], cuts: [], spots: [] };
+  let filming = true;
   let at = scene.from ?? { x: 640, y: 420 };
   await page.mouse.move(at.x, at.y);
   const frame = async () => {
+    if (!filming) return cam.pass();
     await cam.frame();
     log.cursor.push([+at.x.toFixed(2), +at.y.toFixed(2)]);
   };
@@ -76,12 +84,14 @@ async function play(preview, { from, to, dir, density = DENSITY, every }) {
       await frame();
     }
   }
-  async function click(target, { inset = 0.5, takes } = {}) {
+  async function click(target, { inset = 0.5, takes, spot = false } = {}) {
     const box = await target.boundingBox();
     if (!box) throw new Error("nothing there to click");
     await glide({ x: box.x + box.width * inset, y: box.y + box.height / 2 }, takes);
-    await hold(0.1);
-    log.clicks.push(cam.now());
+    // The one thing to look at: the rest dims for a moment.
+    if (filming && spot) log.spots.push({ t: cam.now(), x: box.x, y: box.y, w: box.width, h: box.height });
+    await hold(spot ? 0.25 : 0.1);
+    if (filming) log.clicks.push(cam.now());
     await page.mouse.down();
     await hold(0.07);
     await page.mouse.up();
@@ -89,7 +99,7 @@ async function play(preview, { from, to, dir, density = DENSITY, every }) {
   /** Typing, a key every few frames. */
   const type = async (text, each = 2) => {
     for (const c of text) {
-      log.keys.push(cam.now());
+      if (filming) log.keys.push(cam.now());
       await page.keyboard.type(c);
       for (let i = 0; i < each; i++) await frame();
     }
@@ -99,11 +109,17 @@ async function play(preview, { from, to, dir, density = DENSITY, every }) {
   const shows = async (text) => {
     if (!(await page.getByText(text).filter({ visible: true }).count())) throw new Error(`"${text}" isn't on screen`);
   };
+  /** A cut: what `f` does happens, but the film picks up after it. */
+  const offstage = async (f) => {
+    filming = false;
+    await f();
+    filming = true;
+    log.cuts.push(cam.count());
+  };
   const played = scene.play({
-    page, type, hold, glide, click, shows,
+    page, type, hold, glide, click, shows, offstage, stop,
     say: (text) => log.captions.push({ t: cam.now(), text }),
-    look: (zoom, x = 640, y = 360, takes = 1.1) => log.looks.push({ t: cam.now(), zoom, x, y, takes }),
-    stop: (id = null) => page.evaluate((detail) => void dispatchEvent(new CustomEvent("story:ask", { detail })), id),
+    look: (zoom, x = 640, y = 360, takes = 0.5) => log.looks.push({ t: cam.now(), zoom, x, y, takes }),
   });
   // A rehearsal that trips still leaves its stills.
   await (every ? played.catch((e) => console.log(`  stopped at ${cam.now().toFixed(1)}s: ${e.message.split("\n")[0]}`)) : played);
@@ -215,22 +231,24 @@ async function cut() {
   console.log(`  ${join(base, `${name}-4k.mp4`)}`);
 }
 
-/** Every scene, each melting into the next, over the music. */
+/** Every scene, over the music. The window stays put from one to the next, so
+ *  what's in it changes fast; the phone and the card take longer. */
 function join_() {
-  const MELT = 0.3;
+  const melt = (f) => (scenes[f].card ? 0.4 : scenes[f].phone ? 0.35 : 0.13);
   const logs = scenes.FILM.map((f) => JSON.parse(readFileSync(join(takes, f, "log.json"), "utf8")));
   const starts = [];
   let t = 0;
-  for (const log of logs) {
+  logs.forEach((log, i) => {
+    if (i) t -= melt(scenes.FILM[i]);
     starts.push(t);
-    t += log.length / FPS - MELT;
-  }
-  const seconds = t + MELT;
+    t += log.length / FPS;
+  });
+  const seconds = t;
   const all = (key) => logs.flatMap((log, i) => (log[key] ?? []).map((at) => at + starts[i]));
   const sound = join(takes, "music.wav");
   writeFileSync(sound, score({ seconds, clicks: all("clicks"), keys: all("keys") }));
   const files = scenes.FILM.map((f) => join(takes, f, `${f}-4k.mp4`));
-  const chain = files.slice(1).map((_, i) => `[${i ? `v${i}` : "0"}][${i + 1}]xfade=transition=fadeblack:duration=${MELT}:offset=${starts[i + 1].toFixed(4)}[v${i + 1}]`);
+  const chain = files.slice(1).map((_, i) => `[${i ? `v${i}` : "0"}][${i + 1}]xfade=transition=${scenes[scenes.FILM[i + 1]].card ? "fadeblack" : "fade"}:duration=${melt(scenes.FILM[i + 1])}:offset=${starts[i + 1].toFixed(4)}[v${i + 1}]`);
   const colour = ["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
   const ff = (...a) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...a], { stdio: "inherit" });
   const whole = join(takes, "film-4k.mp4");
@@ -244,7 +262,7 @@ function join_() {
 /** Every scene (or the ones named), one at a time, then the film and the
  *  README's clips. A scene's frames go once it's cut: they're 5 GB. */
 function all() {
-  for (const f of name ? process.argv.slice(3) : scenes.FILM) {
+  for (const f of name ? process.argv.slice(3) : [...scenes.FILM, ...scenes.CLIPS]) {
     const run = (step) => spawnSync(process.execPath, [import.meta.filename, step, f], { stdio: "inherit" }).status === 0;
     // A busy machine can make a take miss its button: three goes at each.
     for (const step of scenes[f].card ? ["cut"] : ["shoot", "cut"]) {
@@ -256,10 +274,9 @@ function all() {
   const out = DRAFT ? join(takes, "clips") : join(root, "docs/film");
   mkdirSync(out, { recursive: true });
   copyFileSync(join(takes, "film.mp4"), join(out, "film.mp4"));
-  // Cut to the window's edges: the README shows them at half size.
   // Looping pictures, as GitHub plays no video from a repository's own files.
-  for (const f of scenes.FILM.filter((f) => !scenes[f].card)) {
-    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", join(takes, f, `${f}-4k.mp4`), "-vf", `fps=20,${scenes[f].phone ? "" : "crop=iw*0.86:ih,"}scale=1280:-1:flags=lanczos`, "-c:v", "libwebp_anim", "-q:v", "72", "-compression_level", "4", "-loop", "0", join(out, `${f}.webp`)], { stdio: "inherit" });
+  for (const f of [...scenes.FILM, ...scenes.CLIPS].filter((f) => !scenes[f].card)) {
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", join(takes, f, `${f}-4k.mp4`), "-vf", `fps=20,scale=1280:-1:flags=lanczos`, "-c:v", "libwebp_anim", "-q:v", "72", "-compression_level", "4", "-loop", "0", join(out, `${f}.webp`)], { stdio: "inherit" });
   }
 }
 

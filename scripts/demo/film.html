@@ -11,24 +11,27 @@
       @font-face { font-family: "Geist Variable"; src: url("geist.woff2") format("woff2"); font-weight: 100 900; }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       body { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0a0d15; }
+      /* Taller than what's left of the frame: it runs off the bottom. */
       #window {
-        position: absolute; left: 160px; top: 148px; width: 1600px; height: 900px; overflow: hidden;
+        position: absolute; left: 68px; top: 136px; width: 1784px; height: 1003.5px; overflow: hidden;
         border-radius: 18px; background: #161b29; box-shadow: 0 0 0 1.5px #343b4f, 0 30px 80px #0009;
       }
-      #camera { position: absolute; inset: 0; transform-origin: 0 0; }
-      #camera img { position: absolute; inset: 0; width: 100%; height: 100%; }
-      #lights { position: absolute; left: 14px; top: 14px; display: flex; gap: 10px; }
-      #lights i { width: 15px; height: 15px; border-radius: 50%; }
-      #cursor { position: absolute; left: 0; top: 0; width: 38px; height: 38px; transform-origin: 5px 3px; filter: drop-shadow(0 2px 3px #0008); }
-      #ring { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 50%; border: 3px solid #f4a58c; }
+      .layer { position: absolute; inset: 0; transform-origin: 0 0; }
+      .layer img { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .lights { position: absolute; left: 15px; top: 15px; display: flex; gap: 11px; }
+      .lights i { width: 17px; height: 17px; border-radius: 50%; }
+      #spot { position: absolute; border-radius: 14px; box-shadow: 0 0 0 4000px #05070c; }
+      #cursor { position: absolute; left: 0; top: 0; width: 46px; height: 46px; transform-origin: 6px 4px; filter: drop-shadow(0 2px 4px #0009); }
+      #ring { position: absolute; left: -32px; top: -32px; width: 64px; height: 64px; border-radius: 50%; border: 4px solid #f2a394; }
       #caption {
-        position: absolute; left: 0; right: 0; top: 40px; text-align: center;
-        font: 600 58px/70px "Geist Variable", sans-serif; letter-spacing: -1.6px; color: #f4f0e8;
+        position: absolute; left: 0; right: 0; top: 34px; text-align: center;
+        font: 600 64px/74px "Geist Variable", sans-serif; letter-spacing: -1.8px; color: #f4f0e8;
       }
+      #caption em { font-style: normal; color: #f2a394; }
       /* A phone, with its caption beside it. */
-      .is-phone #window { left: 1120px; top: 40px; width: 557px; height: 1000px; border-radius: 76px; box-shadow: 0 0 0 10px #05070c, 0 0 0 12px #3a4156, 0 30px 80px #0009; }
-      .is-phone #lights { display: none; }
-      .is-phone #caption { left: 200px; right: auto; top: 400px; width: 760px; text-align: left; font-size: 92px; line-height: 104px; letter-spacing: -3px; }
+      .is-phone #window { left: 1060px; top: 64px; width: 668px; height: 1199px; border-radius: 88px; box-shadow: 0 0 0 12px #05070c, 0 0 0 14px #3a4156, 0 30px 80px #0009; }
+      .is-phone .lights { display: none; }
+      .is-phone #caption { left: 190px; right: auto; top: 390px; width: 780px; text-align: left; font-size: 108px; line-height: 118px; letter-spacing: -4px; }
       #card { display: none; position: absolute; inset: 0; place-content: center; justify-items: center; text-align: center; color: #f4f0e8; font-family: "Geist Variable", sans-serif; }
       .is-card #window, .is-card #caption { display: none; }
       .is-card #card { display: grid; }
@@ -43,31 +46,34 @@
     <div id="card">
       <img id="icon" src="icon.png" alt="" />
       <h1>Observatory</h1>
-      <p>Run several coding agents at once. Free, for Mac.</p>
+      <p>Claude Code, Codex and more, working together. Free for Mac.</p>
       <p>github.com/yobazy/observatory</p>
     </div>
     <div id="window">
-      <div id="camera">
-        <img id="shot" alt="" />
-        <div id="lights"><i style="background: #ff5f57"></i><i style="background: #febc2e"></i><i style="background: #28c840"></i></div>
+      <div class="layer">
+        <img alt="" />
+        <div class="lights"><i style="background: #ff5f57"></i><i style="background: #febc2e"></i><i style="background: #28c840"></i></div>
       </div>
+      <div id="spot"></div>
       <div id="ring"></div>
       <svg id="cursor" viewBox="0 0 22 22">
         <path d="M3 2 L3 18 L7.5 14 L10.5 20.5 L13 19.4 L10 13 L16 13 Z" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round" />
       </svg>
     </div>
     <script>
-      const { fps, view, cursor, clicks, looks, captions, card } = window.LOG;
+      const { fps, view, cursor, clicks, looks, captions, cuts, spots, card } = window.LOG;
       const portrait = !card && view.height > view.width;
       if (card) document.body.className = "is-card";
       if (portrait) document.body.className = "is-phone";
-      const [W, H] = portrait ? [557, 1000] : [1600, 900];
+      const [W, H] = portrait ? [668, 1199] : [1784, 1003.5];
+      // As much of the window as the frame holds.
+      const SEEN = 1080 - (portrait ? 64 : 136);
       const k = card ? 1 : W / view.width;
       const $ = (id) => document.getElementById(id);
       const clamp = (v) => Math.min(1, Math.max(0, v));
-      const ease = (t) => (t < 0.5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5 / 2);
+      const ease = (t) => 1 - (1 - t) ** 5;
       const soft = (t) => 1 - (1 - t) ** 3;
-      window.ready = Promise.all([document.fonts.load('600 58px "Geist Variable"'), $("icon").decode()]);
+      window.ready = Promise.all([document.fonts.load('600 64px "Geist Variable"'), $("icon").decode()]);
 
       /** Each look puts its point in the middle, as far as the edges allow,
        *  setting off from wherever the camera had got to. */
@@ -76,13 +82,32 @@
         looks.forEach((l, i) => {
           if (t < l.t) return;
           const until = Math.min(t, looks[i + 1]?.t ?? t);
-          const p = ease(clamp((until - l.t) / l.takes));
+          const p = ease(clamp((until - l.t) / (l.takes || 1e-6)));
           const x = Math.min(0, Math.max(W - W * l.zoom, W / 2 - l.x * k * l.zoom));
-          const y = Math.min(0, Math.max(H - H * l.zoom, H / 2 - l.y * k * l.zoom));
+          const y = Math.min(0, Math.max(SEEN - H * l.zoom, SEEN / 2 - l.y * k * l.zoom));
           now = { zoom: now.zoom + (l.zoom - now.zoom) * p, x: now.x + (x - now.x) * p, y: now.y + (y - now.y) * p };
         });
         return now;
       }
+
+      /** The page's own frame `n`, on a layer of its own. */
+      const window_ = $("window");
+      const layers = [document.querySelector(".layer")];
+      async function lay(i, n, { zoom, x, y }, opacity) {
+        while (layers.length <= i) layers.push(window_.insertBefore(layers[0].cloneNode(true), $("spot")));
+        const layer = layers[i];
+        const img = layer.querySelector("img");
+        const src = `shots/${String(n).padStart(5, "0")}.png`;
+        if (!img.src.endsWith(src)) {
+          img.src = src;
+          await img.decode();
+        }
+        layer.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+        layer.style.opacity = opacity;
+      }
+      /** How many places the camera is at once while it moves fast. */
+      const BLUR = 8;
+      const CUT = 0.13;
 
       window.show = async (n) => {
         const t = n / fps;
@@ -94,35 +119,41 @@
           });
           return;
         }
-        const src = `shots/${String(n).padStart(5, "0")}.png`;
-        const img = $("shot");
-        if (!img.src.endsWith(src)) {
-          img.src = src;
-          await img.decode();
-        }
         const { zoom, x, y } = lens(t);
-        $("camera").style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+        // What a camera's shutter would smear: where it was over half a frame.
+        const was = lens(Math.max(0, t - 0.5 / fps));
+        const cut = cuts.findLast((c) => c <= n);
+        const fresh = cut !== undefined && n - cut < CUT * fps;
+        const far = Math.max(Math.abs(was.x - x), Math.abs(was.y - y), Math.abs(was.zoom * W + was.x - zoom * W - x));
+        const many = far > 3 && !(cut === n) ? BLUR : 1;
+        for (let i = 0; i < many; i++) await lay(i, n, many > 1 ? lens(Math.max(0, t - (0.5 * i) / BLUR / fps)) : { zoom, x, y }, 1 / (i + 1));
+        // A cut melts for a moment from the last frame before it.
+        if (fresh && cut > 0) await lay(many, cut - 1, lens((cut - 1) / fps), 1 - (n - cut + 1) / (CUT * fps + 1));
+        layers.slice(many + (fresh && cut > 0 ? 1 : 0)).forEach((l) => (l.style.opacity = 0));
+        const s = spots.findLast((p) => p.t <= t);
+        const lit = s && !(cut !== undefined && cut / fps > s.t) ? Math.min(clamp((t - s.t) / 0.12), clamp((s.t + 0.5 - t) / 0.12)) : 0;
+        Object.assign($("spot").style, { opacity: 0.4 * lit, ...(s ? { left: `${(s.x - 5) * k * zoom + x}px`, top: `${(s.y - 5) * k * zoom + y}px`, width: `${(s.w + 10) * k * zoom}px`, height: `${(s.h + 10) * k * zoom}px` } : {}) });
         const px = cursor[n][0] * k * zoom + x, py = cursor[n][1] * k * zoom + y;
         const hit = clicks.findLast((c) => c <= t + 0.06);
         const since = hit === undefined ? 9 : t - hit;
         const press = since < 0 ? 1 + since / 0.06 : clamp(1 - (since - 0.07) / 0.14);
-        $("cursor").style.transform = `translate(${px - 5}px, ${py - 3}px) scale(${1 - 0.14 * press})`;
+        $("cursor").style.transform = `translate(${px - 6}px, ${py - 4}px) scale(${1 - 0.14 * press})`;
         // A finger, not a pointer.
         if (portrait) $("cursor").style.opacity = 0;
-        const r = clamp(since / (portrait ? 0.25 : 0.45));
+        const r = clamp(since / 0.24);
         // Where the click was, not where the pointer has gone since.
         const spot = cursor[hit === undefined ? n : Math.min(cursor.length - 1, Math.round(hit * fps))];
-        $("ring").style.transform = `translate(${spot[0] * k * zoom + x}px, ${spot[1] * k * zoom + y}px) scale(${0.25 + 0.75 * soft(r)})`;
-        $("ring").style.opacity = since >= 0 && r < 1 ? 0.8 * (1 - r) : 0;
+        $("ring").style.transform = `translate(${spot[0] * k * zoom + x}px, ${spot[1] * k * zoom + y}px) scale(${0.4 + 0.6 * soft(r)})`;
+        $("ring").style.opacity = since >= 0 && r < 1 && !fresh ? 1 - r * r : 0;
         const i = captions.findLastIndex((c) => c.t <= t);
         const c = $("caption");
         if (i < 0) return void (c.style.opacity = 0);
-        c.textContent = captions[i].text;
-        // Scenes melt over 0.3 s: each has its own caption away for that long,
-        // so two never show at once. The film opens on one.
-        const from = i === 0 ? 0.3 : captions[i].t;
-        const inn = i === 0 && window.LOG.first ? 1 : soft(clamp((t - from) / 0.35));
-        const out = clamp(((captions[i + 1]?.t ?? window.LOG.length / fps - 0.3) - t) / 0.15);
+        c.innerHTML = captions[i].text.replace(/\*(.+?)\*/g, "<em>$1</em>");
+        // Scenes melt into each other: each has its own caption away for that
+        // long, so two never show at once. The film opens on one.
+        const from = i === 0 ? 0.12 : captions[i].t;
+        const inn = i === 0 && window.LOG.first ? 1 : soft(clamp((t - from) / 0.25));
+        const out = clamp(((captions[i + 1]?.t ?? window.LOG.length / fps - 0.13) - t) / 0.1);
         c.style.opacity = Math.min(inn, out);
         c.style.transform = `translateY(${(1 - inn) * 14}px)`;
       };
