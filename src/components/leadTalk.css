@@ -1,24 +1,93 @@
-/* The top lead's and the assistant's chat (LeadTalk.tsx), over the .chat
-   rules it shares with a project lead's desk. One column, so a line stays
-   short enough to read in a wide window. */
+/* What you and a lead say (LeadTalk.tsx, LeadDesk.tsx), over the .chat rules:
+   one column down the middle, the talk and the box in it alike, narrow enough
+   that a line reads easily in a wide window. The desk beside it is
+   talkSide.css's. */
 .talk {
-  --talk-side: max(22px, calc((100% - 860px) / 2));
+  --talk-w: 720px;
+  --talk-edge: max(24px, calc((100% - var(--talk-w)) / 2));
+  /* What a question stands on. */
+  --talk-plate: var(--raised);
+}
+:root[data-mode="light"] .talk {
+  --talk-plate: color-mix(in oklab, var(--raised) 45%, var(--panel));
 }
 .talk .chat-log {
   position: relative;
-  padding-inline: var(--talk-side);
+  display: block;
+  padding: 24px var(--talk-edge) 20px;
+  /* The log follows its end itself (useTalkFollow.ts). */
+  overflow-anchor: none;
+}
+.talk .chat-log:focus {
+  outline: none;
+}
+.talk-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100%;
+  /* Rows gliding in from below don't stretch what the log can scroll to. */
+  overflow-y: clip;
+  overflow-clip-margin: 4px;
+}
+.talk-col > *,
+.talk .chat-say {
+  flex: none;
 }
 .talk .chat-say.is-pet {
-  max-width: min(88%, 720px);
+  max-width: min(100%, 640px);
 }
 .talk .chat-say.is-me {
-  max-width: min(76%, 600px);
+  position: relative;
+  max-width: min(78%, 520px);
 }
 .talk .chat-say:has(> .rd-card) {
+  width: 100%;
   max-width: 100%;
 }
 .talk .chat-event {
-  max-width: min(80%, 620px);
+  max-width: min(80%, 560px);
+}
+.talk .chat-say.is-more {
+  margin-top: -4px;
+}
+/* On its way: a shade light, until the lead's log has it. */
+.talk .chat-say.is-sending .chat-bubble {
+  opacity: 0.72;
+}
+/* A reply with parts is set on the page, not boxed: what it asks is the one
+   raised thing in it, as a question is on a desk. */
+.talk .chat-say > .rd-card {
+  padding: 3px 0 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.talk .rd-needs {
+  gap: 18px;
+  padding: 16px 18px 18px;
+  border: 1px solid color-mix(in oklab, var(--st-waiting) 34%, transparent);
+  border-radius: var(--r-lg);
+  background: var(--grain), var(--talk-plate);
+}
+.talk .rd-change {
+  animation: fade var(--t-micro) var(--ease-smooth);
+}
+.talk .rd-needs h4 {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.talk .rd-q-text {
+  font-weight: 600;
+}
+/* The letter by the label it stands for, on every question here. */
+.talk .rd-picks:not(.is-pictured) > .rd-pick {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+.talk .rd-picks:not(.is-pictured) > .rd-pick > .rd-pick-text {
+  order: 1;
 }
 
 /* Its prompt starts where its replies do. */
@@ -31,11 +100,28 @@
 .chat-at {
   flex: none;
   align-self: center;
+  white-space: nowrap;
   color: var(--faint);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   opacity: 0;
   transition: opacity var(--t-micro) var(--ease-smooth);
+}
+/* Yours takes no room for it, or a message would wrap anew once it's in. */
+.talk .chat-say.is-me > .chat-at {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 10px);
+  translate: 0 -50%;
+}
+/* Nor beside one set on the page: it's as wide as the column. */
+.talk .chat-say:has(> .rd-card) {
+  position: relative;
+}
+.talk .chat-say:has(> .rd-card) > .chat-at {
+  position: absolute;
+  top: 9px;
+  right: 0;
 }
 .chat-say:hover > .chat-at {
   opacity: 1;
@@ -46,30 +132,32 @@
   align-self: center;
   max-width: min(80%, 620px);
 }
-.chat-asked > summary {
-  max-width: none;
+.chat-asked > button {
+  display: block;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 0;
   overflow: hidden;
+  border: 0;
+  background: none;
+  font-family: inherit;
   cursor: pointer;
-  list-style: none;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chat-asked > summary::-webkit-details-marker {
-  display: none;
-}
-.chat-asked > summary::after {
+.chat-asked > button::after {
   content: " ›";
 }
-.chat-asked[open] > summary {
+.chat-asked.is-open > button {
   white-space: normal;
 }
-.chat-asked[open] > summary::after {
+.chat-asked.is-open > button::after {
   content: "";
 }
-.chat-asked > summary:hover {
+.chat-asked > button:hover {
   color: var(--text);
 }
-.chat-asked > .chat-md {
+.chat-asked .chat-md {
   margin-top: 6px;
   padding: 8px 12px;
   border: 1px solid var(--line);
@@ -127,16 +215,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Nothing said yet: its face, what it's for, and a few things to ask. */
 .talk-start {
-  max-width: 440px;
+  display: grid;
+  justify-items: center;
+  max-width: 400px;
+  margin: auto;
+  padding-block: 24px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
   text-align: center;
+  text-wrap: pretty;
+}
+.talk-start p {
+  margin: 12px 0 16px;
 }
 .talk-starters {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin-top: 14px;
 }
 .talk-latest-at {
   position: sticky;
@@ -153,7 +252,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  padding: 10px var(--talk-side) 16px;
+  padding: 8px var(--talk-edge) 16px;
+}
+/* What joins the foot fades in over the box, which stays where it is. */
+.talk-foot > :not(form),
+.talk-carries > *,
+.desk-spoken {
+  animation: fade var(--t-ui) var(--ease-smooth);
 }
 .talk-foot > .rd-open,
 .talk-foot > .rd-offline {
@@ -187,7 +292,7 @@
   padding: 0;
   border-top: 0;
 }
-.talk .chat-compose textarea {
+.talk .chat-compose :is(input, textarea) {
   flex: 1 1 280px;
   min-width: 0;
   min-height: 42px;
@@ -202,7 +307,7 @@
   field-sizing: content;
   transition: border-color var(--t-micro) var(--ease-smooth);
 }
-.talk .chat-compose textarea:focus {
+.talk .chat-compose :is(input, textarea):focus {
   outline: none;
   border-color: color-mix(in oklab, var(--t) 60%, transparent);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--t) 14%, transparent);
@@ -230,11 +335,6 @@
   flex: 1 0 100%;
   flex-wrap: wrap;
   gap: 6px;
-}
-@media (max-width: 720px) {
-  .talk {
-    --talk-side: 14px;
-  }
 }
 .talk-down {
   margin: 0;
@@ -276,7 +376,10 @@
 /* One width, so the box doesn't move as Stop and Send change places. */
 .talk .chat-compose > :is(.chat-send, .rd-stop) {
   box-sizing: border-box;
-  min-width: 68px;
+  min-width: 76px;
+}
+.talk .chat-send {
+  animation: fade var(--t-micro) var(--ease-smooth);
 }
 .chat-stopped {
   color: var(--st-waiting);
@@ -299,8 +402,7 @@
 .chat-row.is-down .chat-row-sub {
   color: var(--st-waiting);
 }
-.talk .rd-opt.rd-decline:not(.is-on),
-.talk .rd-pick-key {
+.talk .rd-opt.rd-decline:not(.is-on) {
   color: color-mix(in srgb, var(--text) 66%, transparent);
 }
 .talk .rd-change {
@@ -320,7 +422,7 @@
 }
 .chat-back {
   align-self: flex-start;
-  margin: 6px 0 0 40px;
+  margin: 0 0 0 40px;
   font-size: 12px;
 }
 /* Ink enough for small words by day. */

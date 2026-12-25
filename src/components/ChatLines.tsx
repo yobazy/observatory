@@ -3,7 +3,7 @@
 // face, and a small line for an event. Under a reply, a chip for each thread
 // it names (ThreadChips.tsx).
 import { startedIn } from "../nebula/assistant";
-import { useMemo, useRef } from "react";
+import { useMemo, useState } from "react";
 import { messageAfter } from "../nebula/replyPassage";
 import type { LeadEntry } from "../nebula/leadChat";
 import { splitAsks, taskStep, withoutClose, type ChatItem, type ChatTask } from "../nebula/projectChat";
@@ -12,7 +12,8 @@ import type { Entry } from "../nebula/transcript";
 import { saidShort } from "../nebula/topTalk";
 import { LeadAvatar } from "./LeadAvatar";
 import { ThreadChips } from "./ThreadChips";
-import { Md, Reply, SentBody, useReveal } from "./reader";
+import { Fold } from "./Fold";
+import { Md, Reply, SentBody } from "./reader";
 import "./leadTalk.css";
 
 /** What a lead's reply needs to answer its decisions: whether it still takes
@@ -53,7 +54,6 @@ export function ChatLine({
   lead,
   day,
   first,
-  fresh,
   reply,
   onAnswer,
   entries,
@@ -65,8 +65,6 @@ export function ChatLine({
   lead: LeadEntry;
   day: string | undefined;
   first: boolean;
-  /** It landed while the chat was open: its words fade in. */
-  fresh: boolean;
   reply?: ReplyBits;
   /** Its questions for you are still open: answering one focuses the box. */
   onAnswer?: (question: string) => void;
@@ -76,8 +74,6 @@ export function ChatLine({
   yours?: { box: string; going: string[] };
 }) {
   const after = useMemo(() => messageAfter(entries ?? []), [entries]);
-  const said = useRef<HTMLDivElement>(null);
-  useReveal(said, fresh && item.kind === "pet");
   const line = (() => {
     switch (item.kind) {
       case "me":
@@ -93,7 +89,7 @@ export function ChatLine({
         const { body, asks } = splitAsks(item.text);
         const { settled, onBack, onAway, ...bits } = reply ?? {};
         return (
-          <div className="chat-said" ref={said}>
+          <div className="chat-said" data-rows>
             {body && (
               <div className={`chat-say is-pet${first ? "" : " is-more"}${settled ? " is-settled" : Object.keys(reply?.answered ?? {}).length ? " is-part" : ""}`} data-n={item.n}>
                 <SayAvatar lead={lead} first={first} />
@@ -147,13 +143,16 @@ const SaidAt = ({ at }: { at: number }) =>
 
 /** Another thread's question, with what it was told folded in. */
 function AskedLine({ text, answer }: { text: string; answer: string }) {
+  const [open, setOpen] = useState(false);
   return (
-    <details className="chat-asked">
-      <summary className="chat-event" title="Show what it was told">
+    <div className={`chat-asked${open ? " is-open" : ""}`}>
+      <button type="button" className="chat-event" aria-expanded={open} title={open ? undefined : "Show what it was told"} onClick={() => setOpen(!open)}>
         <span>{text}</span>
-      </summary>
-      <Md text={answer} className="chat-md" />
-    </details>
+      </button>
+      <Fold open={open}>
+        <Md text={answer} className="chat-md" />
+      </Fold>
+    </div>
   );
 }
 

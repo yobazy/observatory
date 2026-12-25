@@ -70,7 +70,7 @@ function Row({ row, lead, confirm }: { row: LeftRow; lead: Agent; confirm: (d: C
   const open = () => (agent ? selectAgent(agent) : setState({ view: "sessions", selectedProject: worktrees[row.worktree]?.project_id ?? null }));
   const what = row.does && DO[row.does];
   return (
-    <div className="desk-left">
+    <div className="desk-left" data-lane={`w:${row.key}`}>
       <button type="button" className="desk-row" onClick={open} title={`Open ${row.title}`}>
         {agent ? <AgentDot agent={agent} plate={<AgentIcon agent={agent} size={20} />} /> : <span className="desk-row-gap" aria-hidden />}
         <span className="desk-row-name">{row.title}</span>

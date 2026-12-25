@@ -104,7 +104,9 @@ export function DeskQuestions({
   fact: (about: string) => ReactNode;
 }) {
   const [, redraw] = useState(0);
-  const [busy, setBusy] = useState(false);
+  // Which one is on its way: the next can be answered meanwhile.
+  const [sending, setSending] = useState<string | null>(null);
+  const busy = !!it && sending === it.key;
   const plate = useRef<HTMLElement>(null);
   const at = it ? items.indexOf(it) : 0;
   const had = it && picks.get(it.key);
@@ -120,7 +122,14 @@ export function DeskQuestions({
   // The keys start on the question, so a letter and ↵ answer it.
   useEffect(() => plate.current?.focus({ preventScroll: true }), []);
 
-  if (!it) return receipt && <Receipt {...receipt} />;
+  if (!it)
+    return (
+      receipt && (
+        <section className="desk-needs" data-rows>
+          <Receipt key={receipt.name} {...receipt} />
+        </section>
+      )
+    );
 
   const setPick = (p: string) => {
     picks.set(it.key, { wording: it.wording, pick: p });
@@ -128,10 +137,13 @@ export function DeskQuestions({
   };
   const send = async (p = pick) => {
     if (!p || busy) return;
-    setBusy(true);
-    const went = await onAnswer(it, p);
-    setBusy(false);
-    if (went && items.length > 1) focusPlate();
+    // It leaves as something answered, not as one you looked past.
+    if (plate.current) plate.current.dataset.leave = "answered";
+    setSending(it.key);
+    const went = onAnswer(it, p);
+    if (items.length > 1) focusPlate();
+    if (!(await went) && plate.current) delete plate.current.dataset.leave;
+    setSending((k) => (k === it.key ? null : k));
   };
   const step = (by: number) => items.length > 1 && show(items[(at + by + items.length) % items.length].key);
   const keys = (e: KeyboardEvent<HTMLElement>) => {
@@ -157,10 +169,10 @@ export function DeskQuestions({
   // The tab above says its name, unless there's only this one.
   const named = items.length === 1 && it.name.toLowerCase() !== it.q.text.replace(/[?.!]+$/, "").toLowerCase();
   return (
-    <section className="desk-needs" aria-label={`${items.length} ${items.length === 1 ? "question" : "questions"} for you`}>
-      {receipt && <Receipt {...receipt} />}
+    <section className="desk-needs" data-rows aria-label={`${items.length} ${items.length === 1 ? "question" : "questions"} for you`}>
+      {receipt && <Receipt key={receipt.name} {...receipt} />}
       {items.length > 1 && (
-        <div className="desk-names" role="tablist" aria-label="Questions by name">
+        <div className="desk-names" data-rows role="tablist" aria-label="Questions by name">
           {items.map((x) => {
             const p = picks.get(x.key);
             const on = x.key === it.key;
@@ -177,7 +189,10 @@ export function DeskQuestions({
                 title={x.q.text}
               >
                 {x.name}
-                {p && p.wording === x.wording && <span className="desk-name-pick" aria-label={`picked ${p.pick}`}>{p.pick.length === 1 ? p.pick : "✓"}</span>}
+                {/* Its room is kept, so a pick doesn't move the names after it. */}
+                <span className="desk-name-pick" aria-label={p && p.wording === x.wording ? `picked ${p.pick}` : undefined}>
+                  {p && p.wording === x.wording ? (p.pick.length === 1 ? p.pick : "✓") : ""}
+                </span>
               </button>
             );
           })}

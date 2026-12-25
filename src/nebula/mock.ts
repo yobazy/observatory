@@ -568,7 +568,7 @@ export function startMock(handlers: Map<string, PtyHandler>) {
           const talk = (leadTalk[id] ??= []);
           const you = typedTo[id];
           delete typedTo[id];
-          setTimeout(() => talk.push({ you, said: id === "pc-assistant" ? ASSISTANT_ANSWERS[talk.length % 3] : leadSays(you, talk.filter((x) => !x.you.startsWith("[observatory]")).length), at: Math.round(Date.now() / 1000) }), ms - 200);
+          const said = id === "pc-assistant" ? ASSISTANT_ANSWERS[talk.length % 3] : leadSays(you, talk.filter((x) => !x.you.startsWith("[observatory]")).length), turn: (typeof talk)[number] = { you, said: "", at: Math.round(Date.now() / 1000) }; setTimeout(() => talk.push(turn), 900); setTimeout(() => (turn.said = said), ms - 200);
         }
         turnEnds(id, "finished", ms);
       }
@@ -968,7 +968,7 @@ function leadTranscript(s: State, agentId: string): Transcript {
   for (const said of lead.said) add("claude", said);
   for (const t of leadTalk[agentId] ?? []) {
     add("you", t.you, t.at);
-    add("claude", t.said, t.at);
+    if (t.said) add("claude", t.said, t.at);
   }
   return { entries, dropped: 0 };
 }

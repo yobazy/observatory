@@ -65,7 +65,7 @@ export function DeskWork({ projectId, work, lead }: { projectId: string; work: W
                 const item = r.agent && agents[r.agent.id] ? itemOf(state, agents[r.agent.id]) : null;
                 const staged = item && speaksUp(state, item);
                 return (
-                <div key={r.key} className="has-review">
+                <div key={r.key} className="has-review" data-lane={`w:${r.key}`}>
                 <button type="button" className="desk-row" onClick={() => (r.agent ? selectAgent(r.agent) : r.card && openCard(r.card, agents))} title={`Open ${r.title}`}>
                   {r.agent ? <AgentDot agent={r.agent} plate={<AgentIcon agent={r.agent} size={20} />} /> : <span className="desk-row-gap" aria-hidden />}
                   <span className="desk-row-name">{r.title}</span>
@@ -91,10 +91,10 @@ export function DeskWork({ projectId, work, lead }: { projectId: string; work: W
           </Group>
         );
       })}
-      {!work.rows.length && !work.left.length && <p className="desk-none">No work under way. Ask the lead for some, or start a task with ⌘N.</p>}
+      {!work.rows.length && !work.left.length && <p className="desk-none" data-lane="none">No work under way. Ask the lead for some, or start a task with ⌘N.</p>}
       <DeskLeft projectId={projectId} lead={lead} rows={work.left} lane="left" />
       {work.quiet > 0 && (
-        <button type="button" className="link-btn desk-quiet" onClick={() => setState({ view: "stages", stagePage: "branches" })} title="Branches with nobody working on them. Opens the stages board.">
+        <button type="button" className="link-btn desk-quiet" data-lane="quiet" onClick={() => setState({ view: "stages", stagePage: "branches" })} title="Branches with nobody working on them. Opens the stages board.">
           {work.quiet} quiet {work.quiet === 1 ? "branch" : "branches"}
         </button>
       )}

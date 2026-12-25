@@ -1,5 +1,6 @@
-/* The desk beside the top lead's and the assistant's chat (TalkSide.tsx), in
-   the rows a project lead's desk has. Sized by the column it's in. */
+/* The layout every lead's page shares: the talk, with its box under it, and
+   beside it the desk, what's true now (TalkParts.tsx TalkPane). Sized by the
+   column it's in. */
 .talk {
   container: talk / inline-size;
   grid-template-rows: auto minmax(0, 1fr);
@@ -9,10 +10,11 @@
 }
 .talk-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 27cqi, 300px);
   min-height: 0;
 }
 .talk-main {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
@@ -27,10 +29,16 @@
   background: var(--grain), color-mix(in oklab, var(--night) 70%, var(--panel));
 }
 .talk-side-in {
-  padding: 18px 12px 24px;
+  padding: 20px 14px 28px;
 }
-.talk-side .group:not(:first-child) {
-  margin-top: 16px;
+/* The page is there at once; what's on it comes in (docs/MOTION.md). */
+.talk > .chat-head > *,
+.talk-side-in > :not([data-ghost]) {
+  animation: fade var(--t-ui) var(--ease-smooth);
+}
+.talk-side-in :is(.group, .desk-work) + :is(.group, .desk-work),
+.talk-side-all + .group {
+  margin-top: 18px;
 }
 .talk-side-where {
   color: var(--muted);
@@ -44,9 +52,6 @@
   -webkit-line-clamp: 2;
   white-space: normal;
   line-height: 1.4;
-}
-.talk-side .desk-row {
-  align-items: start;
 }
 .talk-side .desk-row:disabled {
   cursor: default;
@@ -88,58 +93,60 @@
   font-size: 12px;
 }
 .talk-steps {
-  flex: none;
   margin-left: 40px;
   color: var(--muted);
   font-size: 12.5px;
 }
-.talk-steps > summary {
-  width: fit-content;
+.talk-steps-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   cursor: pointer;
-  list-style: none;
 }
-.talk-steps > summary::-webkit-details-marker {
-  display: none;
+.talk-steps-btn::after {
+  display: inline-block;
+  margin-left: 5px;
+  content: "›";
+  transition: transform var(--t-micro) var(--ease-smooth);
 }
-.talk-steps > summary::after {
-  content: " ›";
+.talk-steps.is-open > .talk-steps-btn::after {
+  transform: rotate(90deg);
 }
-.talk-steps[open] > summary::after {
-  content: "";
-}
-.talk-steps > summary:hover {
+.talk-steps-btn:hover {
   color: var(--text);
 }
-.talk-steps > .chat-md {
-  margin-top: 4px;
+.talk-steps .chat-md {
+  margin-top: 6px;
   padding-left: 12px;
   border-left: 2px solid var(--line);
   font-size: 13px;
 }
 
-/* Too narrow for both: a line over the chat says what the desk has. */
+/* Too narrow for both: a line over the talk says what the desk has, and it
+   opens over the talk, which stays put. */
 @container talk (max-width: 800px) {
   .talk-body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
   .talk-side {
+    position: relative;
+    z-index: 4;
     order: -1;
-    max-height: 45cqh;
+    overflow: visible;
     border-bottom: 1px solid var(--line);
     border-left: 0;
   }
   .talk-side-bar {
-    position: sticky;
-    top: 0;
-    z-index: 1;
     display: flex;
     justify-content: space-between;
     gap: 12px;
     width: 100%;
-    padding: 8px 14px;
+    padding: 8px 24px;
     border: 0;
-    background: var(--panel);
+    background: none;
     color: var(--muted);
     font: 12px var(--ui);
     text-align: left;
@@ -149,10 +156,37 @@
   .talk-side-more {
     color: var(--text);
   }
-  .talk-side-in {
-    padding-top: 6px;
+  .talk-side .talk-side-in {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    max-height: 62cqh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 14px 18px 20px;
+    border-block: 1px solid var(--line);
+    background: var(--grain), color-mix(in oklab, var(--night) 70%, var(--panel));
+    box-shadow: var(--shadow-pop);
+    transition:
+      opacity var(--t-ui) var(--ease-snappy),
+      transform var(--t-ui) var(--ease-snappy),
+      display var(--t-ui) allow-discrete;
+  }
+  @starting-style {
+    .talk-side .talk-side-in {
+      opacity: 0;
+      transform: translateY(calc(var(--rise-panel) * -1));
+    }
   }
   .talk-side:not(.is-open) > .talk-side-in {
+    display: none;
+    opacity: 0;
+    transform: translateY(calc(var(--rise-panel) * -1));
+    transition-duration: var(--t-exit);
+  }
+  /* The line says these already. */
+  .desk-fact {
     display: none;
   }
 }

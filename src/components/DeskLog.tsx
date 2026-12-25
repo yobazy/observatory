@@ -42,7 +42,7 @@ export function DeskLog({ id, log, lines, main, since }: { id: string; log: LogR
   return (
     <>
       {sum && (
-        <p className="desk-tally">
+        <p className="desk-tally" data-lane="tally">
           {since ? "Since you last wrote" : "So far"}: {sum}
         </p>
       )}

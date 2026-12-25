@@ -5,7 +5,7 @@
 // decisions stay open until you answer or put them away (topTalk.ts), and
 // what you send shows at once: on its way, or queued with a way to take it
 // back.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { systemRows, withSystemRows } from "../nebula/assistant";
 import { restartAssistant } from "../nebula/assistantSync";
 import { isOpening } from "../nebula/chatAside";
@@ -37,7 +37,7 @@ import type { Agent } from "../nebula/types";
 import { ChatLine, dayLabels, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
-import { TalkStart, TalkSteps, Typing } from "./TalkParts";
+import { TalkLatest, TalkStart, TalkSteps, Typing, useDots } from "./TalkParts";
 import { TalkSide } from "./TalkSide";
 import { ThreadTabs } from "./ThreadTabs";
 import { NO_TAPS, OfflineCard, OpenDecisions, PasteChips, ReadError, ReplyBox, SentBody, useDecisions, useDraft, usePasteBox, useSendGate, useTranscriptRead, Where } from "./reader";
@@ -48,6 +48,7 @@ import { useCarried } from "./useCarried";
 import { useInView } from "./useInView";
 import { useScreenAsk } from "./useScreenAsk";
 import { useTalkFold } from "./useTalkFold";
+import { useTalkFollow } from "./useTalkFollow";
 
 import "./leadTalk.css";
 
@@ -149,11 +150,6 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     [dec.undecided, talk, thread, given],
   );
 
-  // What was said when the chat opened sits still; replies after it fade in.
-  const known = useRef<Set<string> | null>(null);
-  if (t && !known.current) known.current = new Set(all.map((it) => it.key));
-  const fresh = (key: string) => !!known.current && !known.current.has(key);
-
   // Picked on earlier replies, on their cards or in the strip over the box; they go with what you say.
   const [back, setBackNow] = useState<Back>(() => backs.get(thread) ?? {});
   const setBack = (next: Back) => (backs.set(thread, next), setBackNow(next));
@@ -219,42 +215,13 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const working = activity === "working" && !gate.lost && !down;
   const lastItem = items[items.length - 1];
   const lastIsPet = lastItem?.kind === "pet" && !going.length;
+  const dots = useDots(working, !lastIsPet);
 
-  // Kept at the bottom as things land, unless you've scrolled up to read.
-  const pinned = useRef(true);
-  const top = useRef(0);
-  // Nothing moves under the pointer just after a pick, so a second click lands where the first did.
-  const still = useRef(0);
-  const stayPut = () => void (still.current = performance.now() + 600);
-  const [behind, setBehind] = useState(false);
-  const [missed, setMissed] = useState(false);
-  const count = all.length + going.length + queue.length;
-  const was = useRef(count);
-  useLayoutEffect(() => {
-    const el = log.current;
-    if (el && pinned.current) el.scrollTop = el.scrollHeight;
-    else if (count > was.current) setMissed(true);
-    was.current = count;
-  }, [count, working, t, !!screenAsk]);
-  // And as the foot grows or the window shrinks.
-  useEffect(() => {
-    const el = log.current;
-    if (!el) return;
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const seen = new ResizeObserver(() => {
-      const wait = still.current - performance.now();
-      clearTimeout(t);
-      if (wait > 0) t = setTimeout(() => pinned.current && (el.scrollTop = el.scrollHeight), wait);
-      else if (pinned.current) el.scrollTop = el.scrollHeight;
-    });
-    seen.observe(el);
-    return () => (seen.disconnect(), clearTimeout(t));
-  }, []);
+  // Kept at the bottom as things land, unless you've scrolled up to read, and gliding there.
+  const follow = useTalkFollow(log, { ready: !!t || view.kind === "empty", count: all.length + going.length + queue.length, version: [items, going.length, queue, dots, screenAsk, given, changing.list] });
+  const { stayPut } = follow;
   const toLatest = () => {
-    const el = log.current;
-    if (!el) return;
-    pinned.current = true;
-    el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
+    follow.toLatest();
     box.current?.focus({ preventScroll: true });
   };
   const showReply = (n: number) => (reveal(), log.current?.querySelector(`[data-n="${n}"]`)?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }));
@@ -305,6 +272,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const before = { changing: changing.list, draft: d.draft, files: d.files, back, tapped: dec.tapped, pastes: pastes.take() };
     const answers = readerAnswer(dec.latestCard, dec.picks, drafted, earlier);
     const mine: OnItsWay = { text: words, after: lastN, at: Date.now() };
+    follow.sending(box.current);
     d.setDraft("");
     dec.setTapped(NO_TAPS);
     setBack({});
@@ -316,7 +284,6 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     // A command leaves no words of yours in the log to wait for.
     if (!/^\/[\w:-]+(\s|$)/.test(words) && commandOf(words) === null) setPending((s) => [...s, mine]);
     setAnsweringQ(null);
-    pinned.current = true;
     // The next can be written and sent meanwhile; it goes after this one.
     busy.current = false;
     try {
@@ -428,15 +395,9 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
             role="log"
             aria-label="Conversation"
             tabIndex={-1}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              // Only you scrolling up lets go of the bottom, not the log growing or narrowing.
-              pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 || (pinned.current && el.scrollTop >= top.current);
-              top.current = el.scrollTop;
-              setBehind(el.scrollHeight - el.scrollTop - el.clientHeight > 240);
-              if (pinned.current) setMissed(false);
-            }}
+            onScroll={follow.onScroll}
           >
+            <div className="talk-col">
             <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: t?.turnEndedAt ?? null, run: false }}>
               {view.kind === "error" ? (
                 <ReadError reason={view.reason} retrying={read.retrying} onRetry={read.retry} />
@@ -452,7 +413,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                 </p>
               )}
               {(t || view.kind === "empty") && !screenAsk && !items.length && !sent.length && !queue.length && (
-                <TalkStart assistant={assistant} blocked={!!blocked} onAsk={(q) => void send(q)} />
+                <TalkStart lead={lead} blocked={!!blocked} onAsk={(q) => void send(q)} />
               )}
               {hidden > 0 && (
                 <button type="button" className="link-btn talk-earlier" onClick={showAll}>
@@ -471,7 +432,6 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                     lead={lead}
                     day={days.get(it.key)}
                     first={starts.has(it.key)}
-                    fresh={fresh(it.key)}
                     reply={it.kind === "pet" ? replyOf(it.n) : undefined}
                     onAnswer={it.kind === "pet" && it.n === asking ? (q) => (setAnsweringQ(q), box.current?.focus()) : undefined}
                     entries={entries}
@@ -487,7 +447,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                 </div>
               ))}
               <LeadPrompt lead={lead} agent={agent} ask={screenAsk} waits={activity === "prompt"} />
-              {working && <Typing lead={lead} first={!lastIsPet} since={agent.status === "running" ? agent.status_changed_at : null} />}
+              {dots && <Typing lead={lead} first={!lastIsPet} since={agent.status === "running" ? agent.status_changed_at : null} />}
               {queue.map((q, i) => (
                 <div key={q.id} className="chat-say is-me is-queued">
                   <div className="chat-bubble">
@@ -509,13 +469,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                 </div>
               ))}
             </Where.Provider>
-            {(behind || missed) && (
-              <div className="talk-latest-at">
-                <button type="button" className="rd-latest" onClick={toLatest}>
-                  ↓ {missed ? "New reply" : "Latest"}
-                </button>
-              </div>
-            )}
+            </div>
+            <TalkLatest follow={{ ...follow, toLatest }} />
           </div>
           <div className="talk-foot">
             {gate.lost ? (

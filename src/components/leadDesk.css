@@ -1,38 +1,6 @@
 /* A project lead's desk (LeadDesk.tsx, S149): the lead's line, what needs you
-   and what you've said to each other on the left, the project's work down the
-   right. Sized by the column it's in, not the window. */
-.desk {
-  container: desk / inline-size;
-}
-.desk-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(250px, 320px);
-  min-height: 0;
-}
-.desk-main,
-.desk-side {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.desk-main {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 22px 28px 24px;
-}
-.desk-main > * {
-  flex: none;
-  width: 100%;
-  max-width: 680px;
-  margin-inline: auto;
-}
-.desk-side {
-  padding: 20px 14px 24px;
-  border-left: 1px solid var(--line);
-  background: var(--grain), color-mix(in oklab, var(--night) 70%, var(--panel));
-}
-
+   and what you've said to each other, then its work beside them. The layout is
+   the one every lead's page has (leadTalk.css, talkSide.css). */
 /* The lead's line and, under it, what the app knows. */
 .desk-now {
   margin: 0;
@@ -44,9 +12,6 @@
 .desk-now.is-unsaid {
   color: var(--muted);
 }
-.desk-facts > :first-child {
-  margin-right: 8px;
-}
 .desk-facts {
   display: flex;
   flex-wrap: wrap;
@@ -55,6 +20,12 @@
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+.desk-when {
+  min-width: 8.5em;
+}
+.desk-when.is-working {
+  color: var(--st-running);
 }
 /* Who carries out what it asks for. */
 .desk-hand {
@@ -127,6 +98,7 @@
   outline-offset: 1px;
 }
 .desk-name-pick {
+  min-width: 9px;
   color: var(--st-done);
   font-weight: 600;
 }
@@ -135,20 +107,15 @@
   gap: 12px;
   padding: 16px 18px;
   border-radius: var(--r-lg);
-  background: var(--grain), var(--raised);
-  animation: desk-in var(--t-ui) var(--ease-snappy);
+  border: 1px solid color-mix(in oklab, var(--st-waiting) 34%, transparent);
+  background: var(--grain), var(--talk-plate);
+  transition: border-color var(--t-micro) var(--ease-smooth);
 }
 .desk-plate:focus {
   outline: none;
 }
 .desk-plate:focus-visible {
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 45%, transparent);
-}
-@keyframes desk-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--shift-view));
-  }
+  border-color: color-mix(in oklab, var(--accent) 62%, transparent);
 }
 .desk-plate-top {
   display: flex;
@@ -208,8 +175,8 @@
 .desk-plate .rd-pick-text {
   order: 1;
 }
-.desk-plate .rd-pick-key,
-.desk-plate .rd-pick.is-default .rd-pick-key {
+.talk .rd-pick-key,
+.talk .rd-pick.is-default .rd-pick-key {
   display: grid;
   place-items: center;
   box-sizing: border-box;
@@ -223,7 +190,7 @@
   color: var(--muted);
   font: 500 11.5px var(--ui);
 }
-.desk-plate .rd-pick-mark {
+.talk .rd-pick-mark {
   margin-top: 3px;
 }
 .desk-plain {
@@ -290,9 +257,6 @@
   color: var(--muted);
   font-size: 13px;
 }
-.desk-receipt {
-  animation: desk-in var(--t-ui) var(--ease-snappy);
-}
 .desk-receipt span {
   color: var(--st-done);
 }
@@ -301,20 +265,18 @@
   font-weight: 600;
 }
 
-/* What you two said. */
+/* What you two said, under what needs you. */
+.desk-brief + .desk-needs,
+.desk-needs + .desk-talk:not(:empty) {
+  margin-top: 12px;
+}
+.desk-brief + .desk-talk {
+  margin-top: 16px;
+}
 .desk-talk {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-.desk-talk .chat-say.is-pet {
-  max-width: 100%;
-}
-.desk-earlier {
-  align-self: center;
-  font-size: 12px;
+  gap: 12px;
 }
 
 /* The work: one lane after another, each row a thread or a branch. */
@@ -323,9 +285,8 @@
   text-transform: none;
   font-size: 12px;
 }
-.desk-work .group + .group,
-.desk-work + .group {
-  margin-top: 14px;
+.desk-work .group + .group {
+  margin-top: 18px;
 }
 .desk-lane.is-needs .group-btn {
   color: var(--st-waiting);
@@ -336,7 +297,7 @@
 .desk-row {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   column-gap: 8px;
   width: 100%;
   padding: 6px;
@@ -480,9 +441,6 @@ button.desk-log-row {
 }
 
 /* Words that answer a question by its name say so before they go. */
-.desk-compose {
-  flex-wrap: wrap;
-}
 .desk-spoken {
   flex-basis: 100%;
   margin: 0;
@@ -494,24 +452,7 @@ button.desk-log-row {
   font-weight: 600;
 }
 
-/* Too narrow for both: one scroll, the work under the questions. */
-@container desk (max-width: 800px) {
-  .desk-body {
-    display: block;
-    overflow-y: auto;
-  }
-  .desk-main,
-  .desk-side {
-    overflow: visible;
-  }
-  .desk-main {
-    padding: 16px 16px 18px;
-  }
-  .desk-side {
-    padding: 16px;
-    border-top: 1px solid var(--line);
-    border-left: 0;
-  }
+@container talk (max-width: 800px) {
   .chat-acts {
     display: none;
   }
