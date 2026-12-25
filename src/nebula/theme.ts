@@ -101,6 +101,8 @@ export interface DesktopPrefs
   /** Spend you'd like to stay under, in API-equivalent dollars (budget.ts). */
   dailyBudget?: number;
   weeklyBudget?: number;
+  /** You've been told that they count every machine (budget.ts). */
+  budgetsCountMachines?: boolean;
   /** The editor a band's Open in editor uses: an app name from list_editors. */
   editor?: string;
   /** Icons picked for projects, by repo path (`icons.ts`). */

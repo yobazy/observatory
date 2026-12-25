@@ -6,6 +6,8 @@
 // Value imports name their .ts files: the tests load this module in Node.
 import type { BatchTask } from "./batch.ts";
 import { nextLaunchable, type Limits } from "./launchOrder.ts";
+import { budgetReport, type SpendState } from "./budgetSpend.ts";
+import { twins } from "./remote.ts";
 import { costOf, sessionKey, summarize, type UsageReport } from "./usageData.ts";
 import type { Cards } from "./cards.ts";
 import type { State } from "./store";
@@ -50,7 +52,7 @@ export const NO_HOLDS: Holds = { budget: null, projects: {} };
 /** How many projects a budget names as where its money went. */
 const TOP = 2;
 
-type UsageState = Pick<State, "usage" | "prefs" | "projects" | "worktrees" | "agents">;
+type UsageState = SpendState & Pick<State, "projects" | "worktrees" | "agents"> & Partial<Pick<State, "machineOf">>;
 
 const topOf = (rows: { label: string; cost: number }[]): ProjectSpend[] =>
   rows
@@ -58,21 +60,30 @@ const topOf = (rows: { label: string; cost: number }[]): ProjectSpend[] =>
     .slice(0, TOP)
     .map((r) => ({ label: r.label, cost: r.cost }));
 
-const daySummary = (report: UsageReport, s: UsageState, now: number) => summarize(report, s as State, { days: 1, now });
+/** The project one is listed under: another machine's clone counts with this one's. */
+function listing(s: UsageState): (projectId: string) => string {
+  const { projects, machineOf } = s;
+  if (!machineOf || !Object.keys(machineOf).length) return (id) => id;
+  const own = twins({ projects, machineOf, repoOf: (s as Partial<State>).repoOf });
+  return (id) => own.get(id) ?? id;
+}
 
-/** Where spend stands against each budget that's set, with the projects it
- *  went to. `now` is in seconds. */
+const sumOf = (report: UsageReport, s: UsageState, days: number, now: number) => summarize(report, s as State, { days, now, listed: listing(s) });
+
+/** Where spend stands against each budget that's set, on every machine
+ *  (budgetSpend.ts), with the projects it went to. `now` is in seconds. */
 export function budgets(s: UsageState, now = Date.now() / 1000): BudgetState[] {
   const { dailyBudget, weeklyBudget } = s.prefs;
-  if (!s.usage || (!dailyBudget && !weeklyBudget)) return [];
+  const report = dailyBudget || weeklyBudget ? budgetReport(s) : null;
+  if (!report) return [];
   const out: BudgetState[] = [];
   if (dailyBudget && dailyBudget > 0) {
-    const sum = daySummary(s.usage, s, now);
+    const sum = sumOf(report, s, 1, now);
     const spent = sum.today.cost;
     out.push({ kind: "daily", label: "today", spent, budget: dailyBudget, share: spent / dailyBudget, top: topOf(sum.projects) });
   }
   if (weeklyBudget && weeklyBudget > 0) {
-    const sum = summarize(s.usage, s as State, { days: 7, now });
+    const sum = sumOf(report, s, 7, now);
     const spent = sum.range.cost;
     out.push({
       kind: "weekly",
@@ -104,15 +115,34 @@ export function budgetHold(list: BudgetState[]): BudgetState | null {
 export function projectHolds(s: UsageState, cards: Cards, now = Date.now() / 1000): Record<string, ProjectHold> {
   const out: Record<string, ProjectHold> = {};
   const capped = Object.entries(cards).filter(([, c]) => (c.dailyBudget ?? 0) > 0);
-  if (!s.usage || !capped.length) return out;
-  const rows = new Map(daySummary(s.usage, s, now).projects.map((r) => [r.key, r]));
+  const report = capped.length ? budgetReport(s) : null;
+  if (!report) return out;
+  const rows = new Map(sumOf(report, s, 1, now).projects.map((r) => [r.key, r]));
+  const listed = listing(s);
   for (const [id, c] of capped) {
-    const spent = rows.get(id)?.cost ?? 0;
-    if (spent >= c.dailyBudget!) {
-      out[id] = { projectId: id, name: s.projects[id]?.name ?? rows.get(id)?.label ?? "This project", spent, budget: c.dailyBudget! };
-    }
+    const row = rows.get(listed(id));
+    const spent = row?.cost ?? 0;
+    if (spent < c.dailyBudget!) continue;
+    const hold = { projectId: id, name: s.projects[id]?.name ?? row?.label ?? "This project", spent, budget: c.dailyBudget! };
+    out[id] = hold;
+    // Its clone on another machine waits too, unless that has a budget of its own.
+    for (const p of Object.keys(s.projects)) if (p !== id && listed(p) === listed(id) && !((cards[p]?.dailyBudget ?? 0) > 0)) out[p] = hold;
   }
   return out;
+}
+
+/** `cards` with a project's budget on its clones' cards too, for a machine's
+ *  server: it's told of its own projects alone, and holds by the same rule. */
+export function cardsWithBudgets(s: UsageState, cards: Cards): Cards {
+  const listed = listing(s);
+  const lowest = new Map<string, number>();
+  for (const [id, c] of Object.entries(cards)) if ((c.dailyBudget ?? 0) > 0) lowest.set(listed(id), Math.min(c.dailyBudget!, lowest.get(listed(id)) ?? Infinity));
+  return Object.fromEntries(
+    Object.entries(cards).map(([id, c]) => {
+      const budget = (c.dailyBudget ?? 0) > 0 ? undefined : lowest.get(listed(id));
+      return [id, budget ? { ...c, dailyBudget: budget } : c];
+    }),
+  );
 }
 
 /** Everything holding launches right now. */

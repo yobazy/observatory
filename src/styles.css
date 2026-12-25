@@ -9852,6 +9852,15 @@ button.attempt-status:hover span:nth-child(2) {
   color: var(--muted);
   font-size: 12px;
 }
+.budget-bars .usage-note {
+  margin: 0;
+  text-align: left;
+}
+.budget-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
 .budget-input {
   display: flex;
   align-items: center;
