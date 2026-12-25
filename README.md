@@ -35,10 +35,10 @@ clicked. [More on reading a thread](docs/FEATURES.md#reading-a-thread)
 
 ## Start from a to-do list
 
-The app opens on one box. Type a task and it works out which project it's for. Paste a bulleted list
-and **Dispatch** does that for each item: you check it before anything runs, then it starts a few
-agents at a time, each on its own branch in its own copy of the repository unless you say otherwise.
-Dispatch sorts the list with Claude Code, so it needs that installed.
+**New task** on Home is one box. Type a task and it works out which project it's for. Paste a
+bulleted list and **Dispatch** does that for each item: you check it before anything runs, then it
+starts a few agents at a time, each on its own branch in its own copy of the repository unless you
+say otherwise. Dispatch sorts the list with Claude Code, so it needs that installed.
 [More on Dispatch](docs/FEATURES.md#organizing)
 
 <img src="docs/film/dispatch.webp" width="100%" alt="A list of four items is pasted into the box on Home and sorted into three projects. Three agents start, and 'book the dentist' stays on the list.">

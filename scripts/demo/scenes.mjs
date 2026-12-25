@@ -106,11 +106,14 @@ export const pictures = {
 export const dispatch = {
   home: true,
   storage: { ...story, "observatory.prefs": JSON.stringify({ dispatchCap: 9 }) },
-  from: { x: 700, y: 500 },
+  from: { x: 700, y: 300 },
   async play({ shows, page, hold, glide, click, say, look }) {
     say("Paste your to-do list");
-    look(PANEL, 1280, 300);
-    await hold(1.1);
+    look(PANEL, 1280, 0);
+    await hold(0.3);
+    await click(page.getByText("New task", { exact: true }).filter({ visible: true }).first(), { takes: 0.5 });
+    look(PANEL, 1280, 300, 0.8);
+    await hold(0.7);
     await page.keyboard.insertText("- cart badge on storefront shows the wrong count\n- fix the pricing link on the marketing site\n- add dark mode to the admin dashboard\n- book the dentist");
     await hold(1.1);
     await click(page.locator("button").filter({ hasText: /^Open in Dispatch/ }).first());

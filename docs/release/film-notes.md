@@ -77,3 +77,7 @@ Scores are picture, pace, muted, captions, features, distinct, README, would dow
 - The README says Dispatch needs Claude Code, and which agents' choices show up by themselves.
 - Lesson for the process: scores stayed near 6 to 8 while the complaints got smaller, as each reviewer
   is new and strict. Go by what they'd hold the release for: five things, then five, mostly cheap.
+- The app moves while the film renders: Home changed twice that evening. Rehearse every scene against
+  main once more when the render is done, and refilm only the ones that changed (`shoot`, `cut`, then
+  `all end` to join). Move only the camera, and `cut` is enough.
+- On a shared machine, run the render in its own capped service with `HANDS=1`: it peaked near 5 GB.
