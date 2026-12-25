@@ -255,6 +255,9 @@ fn a_reply_that_isnt_finished_lets_a_folder_only_its_log_has_go_unless_it_waits_
         "✅ review posted · 🔴 one fault for the author · ⚪ still a draft",
         "🔴 Don't close: unpushed work",
         "🟡 A render is running",
+        "🟠 #56 and #57 waiting on the #58 review\n\n**🟠 Keep open:** I'll carry on with both reviews when the lead messages that #58 is done.",
+        "🔴 one fault for the author\n\n**Needs you**\nNothing.",
+        "✅ posted · 🟠 a render is running · ✅ your notes are saved",
     ] {
         let w = word(reply);
         assert_eq!(open_question(&w, &[55]).as_deref(), Some(not_done));
@@ -265,7 +268,7 @@ fn a_reply_that_isnt_finished_lets_a_folder_only_its_log_has_go_unless_it_waits_
     let needs = "needs something from you";
     for (reply, why) in [
         // The status itself waits on you.
-        ("🟠 Keep open: waiting on your answer", needs),
+        ("🟠 Keep open: waiting on your answer", "asked you something"),
         ("✅ review posted · 🟠 still a draft, yours to merge", needs),
         ("🟠 Keep open: two questions left", needs),
         ("🟠 Keep open: the user has to try it", needs),
@@ -306,6 +309,44 @@ fn a_reply_that_isnt_finished_lets_a_folder_only_its_log_has_go_unless_it_waits_
     };
     let why = open_question_elsewhere(&midway, &[55]);
     assert_eq!(why.as_deref(), Some("asked you something"));
+}
+
+#[test]
+fn a_status_not_plainly_the_agents_own_waits_on_you() {
+    for reply in [
+        "**Needs you**\n1. 🟠 Try the new build on the Mac",
+        "## Needs you\n🟠 Log in to GitHub on pc",
+        "**Needs you** 🟠\n1. Try it on the Mac",
+        "🟠 **Needs you**\n1. Try it on the Mac",
+        "**Needs you**\n🔴 Rotate the key\n2. Try it on the phone",
+        "**Needs you**\n1. 🟠 A render is running",
+        "**Needs you:** 🟠 the key\n\n🟠 Keep open: a review is running",
+        "**Needs you**\nTry it\n\n🟠 Keep open: a review is running",
+        "✅ done · 🟠 waiting on sign-off",
+        "🟠 awaiting a go-ahead",
+        "🟠 Keep open: needs a login on the Mac",
+        "🟠 try it on the Mac first",
+        "🟠 confirm before the delete",
+        "🟠 on hold until Sam has tried it",
+        "🔴 blocked on an API key",
+        "🟠 merge #56",
+        "🟠 Keep open: 1. review #56",
+        "🟠 Keep open",
+        "🟠",
+        "🟠 Keep open · your merge",
+        "Try it on the Mac 🟠",
+        "🟠 Keep open: マージ待ち",
+        "🟠 Keep open: a review is running\n\n```obs-checklist\nTo try\n[ ] open it on the Mac\n```",
+        "🟠 Keep open: a review is running\n\n```obs-form\nPlan\nDays: [30] days\n```",
+    ] {
+        for judge in [open_question_elsewhere, unanswered_elsewhere] {
+            let w = Word {
+                reply: reply.into(),
+                ..Word::default()
+            };
+            assert!(judge(&w, &[55]).is_some(), "{reply}");
+        }
+    }
 }
 
 #[test]

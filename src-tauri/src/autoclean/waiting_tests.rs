@@ -221,3 +221,20 @@ fn a_message_isnt_taken_for_gone_while_something_else_may_be() {
     let all = json!({"type": "queue-operation", "operation": "popAll", "timestamp": T2});
     assert!(!waits("pop-all", &[put(T1, None), docs(), all]));
 }
+
+#[test]
+fn a_notice_is_told_apart_only_when_theres_no_doubt() {
+    let up = || started(UP, "resume");
+    // Of two that close either may be the message, so one taken up later
+    // leaves the other.
+    let mut lines = vec![put(T1, None), put(T1, None), idle(T1_SHOWN, "Cart"), up()];
+    lines.push(dequeue("2026-12-01T14:00:01.000Z"));
+    assert!(waits("two", &lines));
+    // Its line is logged before its place in the queue, never after.
+    let after = idle("2026-12-01T11:00:00.050Z", "Cart");
+    assert!(waits("after", &[put(T1, None), after, up()]));
+    // Nothing says when it was queued.
+    let mut undated = put(T1, Some(&news("b1", "completed")));
+    undated.as_object_mut().unwrap().remove("timestamp");
+    assert!(waits("undated", &[undated, up()]));
+}

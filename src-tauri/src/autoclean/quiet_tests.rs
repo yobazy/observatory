@@ -175,6 +175,26 @@ async fn what_would_be_lost_or_is_in_use_stays_however_old() {
 }
 
 #[tokio::test]
+async fn a_thread_elsewhere_that_isnt_finished_keeps_an_old_one_only_if_it_waits_on_you() {
+    for (reply, goes) in [
+        ("🟠 Keep open: a review is running", true),
+        ("🟠 Keep open: needs a login on the Mac", false),
+        ("🟠 Keep open: a review is running\n\nShall I go on?", false),
+    ] {
+        let (p, mut m) = (Place::new("q-elsewhere"), rested(90));
+        go_by(&p, IDLE);
+        m.trees.get_mut().unwrap()[0].threads.clear();
+        m.named_by = vec![thread("a9", "Try it")];
+        m.word = Ok(Word {
+            reply: reply.into(),
+            ..Word::default()
+        });
+        assert_eq!(p.look(&m).await.is_none(), goes, "{reply}");
+        assert_eq!(went(&m), goes, "{reply}");
+    }
+}
+
+#[tokio::test]
 async fn one_you_made_and_never_started_in_is_only_the_quiet_rules_to_take() {
     let p = Place::new("q-unused");
     let mut m = Fake::new();

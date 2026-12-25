@@ -212,8 +212,9 @@ while its thread is at work, waiting on you, or changed in the last 30 minutes.
 Two things keep only the worktree the thread is listed in, and any folder that worktree is inside, not
 the other folders its log has: a message you haven't sent in its box, and a last reply that says it
 isn't finished ("🟠 Keep open: a review is running") without asking you anything. Everything else that
-holds a thread (a pin, a queued message, a question or a "Needs you", a status that waits on you)
-holds those too.
+holds a thread (a pin, a queued message, a question, a "Needs you", a list for you to tick) holds those
+too. So does a status that isn't plainly the agents' own business: one with any word
+`autoclean/status.rs` doesn't know counts as waiting on you.
 
 A message a thread hasn't taken up also holds it. Claude Code keeps that queue in memory and logs what
 goes in and out, so when the process ends, what waited is gone and no line says so

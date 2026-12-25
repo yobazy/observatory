@@ -18,6 +18,7 @@ mod named;
 pub(crate) mod reply;
 mod rules;
 mod run;
+mod status;
 mod store;
 mod waiting;
 pub mod watch;

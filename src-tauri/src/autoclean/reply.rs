@@ -3,6 +3,7 @@
 //! anything unclear counts as a question: only a reply plainly past asking, or
 //! waiting for nothing but its own pull request to merge, lets it go.
 
+use super::status::waits_on_you;
 use super::word::Word;
 
 /// Ways of asking without a question mark.
@@ -172,30 +173,6 @@ const MERGE_WORDS: &[&str] = &[
     "your",
 ];
 
-/// Words that make a status one that waits on you: "🟠 yours to merge".
-const FOR_YOU: &[&str] = &[
-    "you",
-    "you'll",
-    "you're",
-    "you've",
-    "your",
-    "yours",
-    "user",
-    "user's",
-    "decision",
-    "decisions",
-    "decide",
-    "answer",
-    "answers",
-    "question",
-    "questions",
-    "choice",
-    "choose",
-    "pick",
-    "approve",
-    "approval",
-];
-
 /// Where a pull request's own name ends: "#449 lead desk **is** in review".
 const LINKS: &[&str] = &[
     "is", "waits", "waiting", "to", "merges", "in", "has", "needs",
@@ -207,7 +184,7 @@ const NOT_NAMES: &[&str] = &[
     "failed", "failing", "blocked", "broken", "key", "password", "login", "not", "but", "and",
 ];
 
-fn words(s: &str) -> Vec<String> {
+pub(super) fn words(s: &str) -> Vec<String> {
     s.to_lowercase()
         .replace('’', "'")
         .split(|c: char| !(c.is_alphanumeric() || c == '#' || c == '\''))
@@ -219,7 +196,7 @@ fn words(s: &str) -> Vec<String> {
 /// Whether `s` waits for nothing but one of `merged` to merge, or for the
 /// review and checks before that. Every word has to be about it: one it
 /// doesn't know means it says something else too.
-fn only_merge(s: &str, merged: &[u64]) -> bool {
+pub(super) fn only_merge(s: &str, merged: &[u64]) -> bool {
     let all = words(s);
     let yours = all.iter().any(|w| w == "you" || w == "your");
     let mut about = false;
@@ -256,12 +233,8 @@ fn only_merge(s: &str, merged: &[u64]) -> bool {
     about
 }
 
-fn for_you(status: &str) -> bool {
-    words(status).iter().any(|w| FOR_YOU.contains(&w.as_str()))
-}
-
 /// "Nothing.", "- None", "Nothing for you": there's nothing to do.
-fn says_nothing(s: &str) -> bool {
+pub(super) fn says_nothing(s: &str) -> bool {
     // "Nothing. Restart the app." is something.
     let mut parts = s
         .split(['.', ';', ','])
@@ -279,7 +252,7 @@ fn says_nothing(s: &str) -> bool {
 }
 
 /// A line without its list mark, quote mark and emphasis.
-fn plain(line: &str) -> String {
+pub(super) fn plain(line: &str) -> String {
     line.trim()
         .trim_start_matches(['-', '*', '•', '>', '#', ' '])
         .replace("**", "")
@@ -379,7 +352,6 @@ fn asks(text: &str, merged: &[u64], of: Part) -> Option<&'static str> {
                 if of == Part::Last && !only_merge(rest, merged) {
                     return Some("said it isn't finished with");
                 }
-                asked |= of == Part::LastElsewhere && for_you(rest);
                 needs = None;
             }
         }
@@ -416,7 +388,10 @@ fn asks(text: &str, merged: &[u64], of: Part) -> Option<&'static str> {
         question_mark(raw)
             || ASKING.iter().any(|a| lower.contains(a)) && !only_merge(&plain(raw), merged)
     };
-    said.iter().any(asks).then_some("asked you something")
+    if said.iter().any(asks) {
+        return Some("asked you something");
+    }
+    (of == Part::LastElsewhere && waits_on_you(text, merged)).then_some(NEEDS)
 }
 
 /// Whether the reply says the thread is done with: safe to close, a report
