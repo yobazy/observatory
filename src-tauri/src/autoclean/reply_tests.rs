@@ -1,6 +1,6 @@
 //! word.rs and reply.rs: the end of a thread's log, and what still asks something.
 
-use super::reply::open_question;
+use super::reply::{open_question, open_question_elsewhere, unanswered, unanswered_elsewhere};
 use super::word::{last_word, Word};
 use serde_json::{json, Value};
 
@@ -238,6 +238,74 @@ fn anything_that_may_be_a_question_keeps_it() {
     ] {
         assert_eq!(asks(reply).as_deref(), Some(why), "{reply}");
     }
+}
+
+/// A folder only its log ties it to goes by less: that it isn't finished is
+/// about where it works.
+#[test]
+fn a_reply_that_isnt_finished_lets_a_folder_only_its_log_has_go_unless_it_waits_on_you() {
+    let word = |reply: &str| Word {
+        reply: reply.into(),
+        ..Word::default()
+    };
+    let not_done = "said it isn't finished with";
+    for reply in [
+        "**#56 passes review**\n✅ review posted · ⚪ still a draft\n\n🟠 Keep open, waiting for #56 to merge",
+        "🟠 Keep open: I'll carry on once #56 is done",
+        "✅ review posted · 🔴 one fault for the author · ⚪ still a draft",
+        "🔴 Don't close: unpushed work",
+        "🟡 A render is running",
+    ] {
+        let w = word(reply);
+        assert_eq!(open_question(&w, &[55]).as_deref(), Some(not_done));
+        assert_eq!(unanswered(&w, &[55]).as_deref(), Some(not_done));
+        assert_eq!(open_question_elsewhere(&w, &[55]), None, "{reply}");
+        assert_eq!(unanswered_elsewhere(&w, &[55]), None, "{reply}");
+    }
+    let needs = "needs something from you";
+    for (reply, why) in [
+        // The status itself waits on you.
+        ("🟠 Keep open: waiting on your answer", needs),
+        ("✅ review posted · 🟠 still a draft, yours to merge", needs),
+        ("🟠 Keep open: two questions left", needs),
+        ("🟠 Keep open: the user has to try it", needs),
+        ("🟠 Keep open: a decision is open", needs),
+        // It's found before what the rest of the reply asks.
+        ("🔴 review FAIL\n\n**Needs you**\n1. Merge #56 — your call\n\n🟠 Keep open: a review is running", needs),
+        ("🟠 1 left\n\nShall I do the phone too?", "asked you something"),
+        ("🟠 1 left\n\nLet me know about the copy.", "asked you something"),
+        ("🟠 1 left\n\n2. Ship today.  A today · B Monday", "asked you to choose"),
+        ("🟠 1 left\n\nKeep this worktree for now.", "asked you something"),
+        ("🟠 1 left\n\nASK LEAD: which branch", "asked its lead something"),
+        (
+            "🟠 1 left\n\nDONE blocked: no key | evidence: none | blockers: the key",
+            "reported that something blocks it",
+        ),
+    ] {
+        for judge in [open_question_elsewhere, unanswered_elsewhere] {
+            assert_eq!(judge(&word(reply), &[55]).as_deref(), Some(why), "{reply}");
+        }
+    }
+    // One that says nothing of how it stands is no different there.
+    let quiet = word("Merged and tidy.");
+    let why = open_question_elsewhere(&quiet, &[55]);
+    assert_eq!(why.as_deref(), Some("didn't say it's done with"));
+    // What it asked before that, unanswered.
+    let before = Word {
+        earlier: vec![("1. Name it.  A Pine · B Oak".into(), "fix the typo".into())],
+        ..word("🟠 Keep open: a review is running")
+    };
+    let left = "asked you to choose earlier, and you haven't";
+    assert_eq!(
+        open_question_elsewhere(&before, &[55]).as_deref(),
+        Some(left)
+    );
+    let midway = Word {
+        turn: vec!["Should I also delete the old table?".into()],
+        ..word("🟠 Keep open: a review is running")
+    };
+    let why = open_question_elsewhere(&midway, &[55]);
+    assert_eq!(why.as_deref(), Some("asked you something"));
 }
 
 #[test]

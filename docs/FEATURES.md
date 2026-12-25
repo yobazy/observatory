@@ -205,7 +205,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Right-click a thread**, in any list of them, for its menu, in the order you'd use it: send
   it a prompt or review its changes; mark it active (`A`), flag it (`F`) or pin it; rename,
   duplicate or **Move to project…**, which starts a new thread in another project with a brief
-  of this one (it's in an open thread's `⋯` too); then four submenus: **Label** (color, tags, priority), **Agent** (restart,
+  of this one; then four submenus: **Label** (color, tags, priority), **Agent** (restart,
   **Continue in another agent…** (below), how carefully it's checked), **Branch** (run or stop
   the dev server, open the worktree, the branch note, delete the worktree) and **Copy** (name,
   branch, path); then Archive, and Delete last. Its row is ringed while the menu is up. In the
@@ -281,9 +281,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   Home's box from **Task** to **Chat** (or New chat, in `⌘K` or at the top of the list) and press `↵`: it starts at
   once and opens to read. The bubble on the rail lists every chat by day, with a filter once there are more than
   eight. A chat is an ordinary thread, on any agent, told to talk rather than build; when part of it becomes work it
-  offers that as a task, and you pick the project. **Move to project…**, over an open chat or in its right-click
-  menu, carries the whole chat on in a project: a new thread starts there with what you both said, the latest
-  16,000 characters of it. They live in `~/.local/share/observatory/chats` on your
+  offers that as a task, and you pick the project. They live in `~/.local/share/observatory/chats` on your
   assistant's machine, or on this Mac when that's away. The iPhone app's Home has the same switch, with your chats
   under the box.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
@@ -567,7 +565,7 @@ search, ⌘K and the phone.
   `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once
   nothing has changed there for 30 minutes, no process is in them and every thread whose conversation
   has the folder's path is done too. A message you haven't sent keeps only the worktree its
-  thread is in. A thread at work whose conversation can't be read holds them all; one
+  thread is in, and so does a last reply that says it isn't finished but asks you nothing. A thread at work whose conversation can't be read holds them all; one
   at rest doesn't. A reviewer's copy that only merged main into a pull request to try it goes once
   that pull request has merged, though its merge was never pushed.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays

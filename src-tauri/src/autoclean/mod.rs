@@ -19,6 +19,7 @@ pub(crate) mod reply;
 mod rules;
 mod run;
 mod store;
+mod waiting;
 pub mod watch;
 pub(crate) mod word;
 pub(crate) mod world;

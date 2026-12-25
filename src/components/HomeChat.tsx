@@ -4,8 +4,6 @@ import { useRef, type KeyboardEvent } from "react";
 import { setChatting, useChatting } from "../nebula/chatsStart";
 import { setSidebarPrefs } from "../nebula/sidebarLayout";
 import { setState } from "../nebula/store";
-import { newTaskIn } from "./Marks";
-import { useRowMenu } from "./RowMenu";
 import { ChatRows, useChats } from "./ChatsList";
 
 const SHOWN = 6;
@@ -34,7 +32,6 @@ export function HomeSwitch({ onPicked }: { onPicked: () => void }) {
 
 export function HomeChats() {
   const chats = useChats();
-  const rowMenu = useRowMenu(newTaskIn);
   if (!chats.length) return null;
   return (
     <div className="home-below">
@@ -47,9 +44,8 @@ export function HomeChats() {
             </button>
           )}
         </h3>
-        <ChatRows chats={chats.slice(0, SHOWN)} onMenu={rowMenu.openFor} />
+        <ChatRows chats={chats.slice(0, SHOWN)} />
       </section>
-      {rowMenu.element}
     </div>
   );
 }

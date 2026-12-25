@@ -4,7 +4,6 @@
 // after, unless you keep it.
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { isChats } from "./chats";
 import { isPreview } from "./client";
 import { moveBrief } from "./movebrief";
 import { mainOnly } from "./mainOnly";
@@ -61,7 +60,7 @@ export async function moveThread(agent: Agent, to?: { projectId: string; origin?
   if (!wt || !project) return flash("Couldn't find the thread's checkout.");
   const t = await readTranscript(agent);
   const prompts = [...agent.recent_prompts].sort((a, b) => a.submitted_at - b.submitted_at).map((p) => p.text);
-  const brief = moveBrief({ thread: agent.name, project: project.name, branch: wt.branch, path: wt.path, prompts, entries: t?.entries, chat: isChats(project) });
+  const brief = moveBrief({ thread: agent.name, project: project.name, branch: wt.branch, path: wt.path, prompts, entries: t?.entries });
   const prompt = `${brief}\n\n${NEEDS_YOU_REASONS}`;
   const req: MoveRequest = { agent, prompt, from: `Moving ${agent.name} from ${project.name}`, ...(to ?? {}) };
   askMove(req);
