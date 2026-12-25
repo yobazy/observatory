@@ -386,3 +386,14 @@ async fn past_a_thread_that_isnt_finished_what_would_be_lost_or_is_open_still_st
         assert!(!went(&m));
     }
 }
+
+#[tokio::test]
+async fn a_thread_that_never_said_how_it_stands_keeps_a_folder_its_log_has() {
+    let (p, mut m) = (Place::new("open-quiet"), unfinished());
+    m.word.as_mut().unwrap().reply = "Merged and tidy.".into();
+    assert_eq!(
+        p.look(&m).await.unwrap(),
+        "Cart (it didn't say it's done with, and its conversation has this folder in it) may be using it"
+    );
+    assert!(!went(&m));
+}

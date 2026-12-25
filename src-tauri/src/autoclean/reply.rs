@@ -438,7 +438,12 @@ pub fn unanswered_elsewhere(w: &Word, merged: &[u64]) -> Option<String> {
 }
 
 fn left(w: &Word, merged: &[u64], part: Part) -> Option<String> {
-    let before = || w.turn.iter().find_map(|t| asks(t, merged, Part::Before));
+    let elsewhere = part == Part::LastElsewhere;
+    let on_the_way = |t: &String| {
+        let waits = || elsewhere && waits_on_you(t, merged);
+        asks(t, merged, Part::Before).or_else(|| waits().then_some(NEEDS))
+    };
+    let before = || w.turn.iter().find_map(on_the_way);
     if let Some(why) = asks(&w.reply, merged, part).or_else(before) {
         return Some(why.into());
     }

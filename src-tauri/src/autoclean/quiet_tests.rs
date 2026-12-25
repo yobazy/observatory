@@ -177,9 +177,9 @@ async fn what_would_be_lost_or_is_in_use_stays_however_old() {
 #[tokio::test]
 async fn a_thread_elsewhere_that_isnt_finished_keeps_an_old_one_only_if_it_waits_on_you() {
     for (reply, goes) in [
-        ("🟠 Keep open: a review is running", true),
+        ("🟠 Keep open: a render is running", true),
         ("🟠 Keep open: needs a login on the Mac", false),
-        ("🟠 Keep open: a review is running\n\nShall I go on?", false),
+        ("🟠 Keep open: a render is running\n\nShall I go on?", false),
     ] {
         let (p, mut m) = (Place::new("q-elsewhere"), rested(90));
         go_by(&p, IDLE);

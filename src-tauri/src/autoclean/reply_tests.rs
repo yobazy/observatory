@@ -256,6 +256,7 @@ fn a_reply_that_isnt_finished_lets_a_folder_only_its_log_has_go_unless_it_waits_
         "🔴 Don't close: unpushed work",
         "🟡 A render is running",
         "🟠 #56 and #57 waiting on the #58 review\n\n**🟠 Keep open:** I'll carry on with both reviews when the lead messages that #58 is done.",
+        "**#55 fails its review: two small fixes needed**\n🔴 review FAIL · ⚪ still a draft\n\n- **Undo does nothing.** It needs one row open, or it goes before the rest.\n\nNothing needs you.",
         "🔴 one fault for the author\n\n**Needs you**\nNothing.",
         "✅ posted · 🟠 a render is running · ✅ your notes are saved",
     ] {
@@ -336,6 +337,19 @@ fn a_status_not_plainly_the_agents_own_waits_on_you() {
         "🟠 Keep open · your merge",
         "Try it on the Mac 🟠",
         "🟠 Keep open: マージ待ち",
+        "🟡 needs a login",
+        "🟠 a render is running · your merge",
+        "🟠 #56 to merge",
+        "🟠 Keep open: waiting for a message",
+        "🟠 Keep open: a render is running\n\n**What I need from you**\n1. Open the new build on the Mac",
+        "🟠 Keep open: a render is running\n\nPlease merge #99 when it is ready.",
+        "⏳ Needs a login on the Mac first.\n\n🟠 Keep open: a render is running",
+        "**Your turn**\nOpen it on the Mac\n\n🟠 Keep open: a render is running",
+        "**Decisions**\n1. Ship today or Monday\n\n🟠 Keep open: a render is running",
+        "I can't go on without the API key.\n\n🟠 Keep open: a render is running",
+        "- [ ] open it on the Mac\n\n🟠 Keep open: a render is running",
+        "| Option | Cost |\n|---|---|\n| A | 1 |\n\n🟠 Keep open: a render is running",
+        "🟠 Keep open: a render is running\n\n```obs-do\nMerge: #56\n```",
         "🟠 Keep open: a review is running\n\n```obs-checklist\nTo try\n[ ] open it on the Mac\n```",
         "🟠 Keep open: a review is running\n\n```obs-form\nPlan\nDays: [30] days\n```",
     ] {
@@ -345,6 +359,13 @@ fn a_status_not_plainly_the_agents_own_waits_on_you() {
                 ..Word::default()
             };
             assert!(judge(&w, &[55]).is_some(), "{reply}");
+            // As much when a job's news and a tool call came after it.
+            let moved_on = Word {
+                reply: "🟠 Keep open: a render is running".into(),
+                turn: vec![reply.into()],
+                earlier: vec![],
+            };
+            assert!(judge(&moved_on, &[55]).is_some(), "before: {reply}");
         }
     }
 }
