@@ -15,6 +15,7 @@ import { firstQuestion } from "../../nebula/inboxAnswers";
 import { openThread } from "../../nebula/miniBoardBridge";
 import { leftUnsent } from "../QuickAnswer";
 import { DecideCard } from "./DecideCard";
+import { DecideLead } from "./DecideLead";
 import { DecidePrompt } from "./DecidePrompt";
 import { DecideRail } from "./DecideRail";
 import { cameBack, putOff, type Queue } from "./useQueue";
@@ -110,6 +111,8 @@ export function Decide({ queue, onResume }: { queue: Queue; onResume: () => void
           <>
             {shown.w.prompt ? (
               <DecidePrompt key={shown.w.agent.id} row={shown} name={nameOf(shown)} place={place} onLater={later} onDone={next} />
+            ) : shown.w.lead ? (
+              <DecideLead key={shown.w.agent.id} row={shown} name={nameOf(shown)} place={place} onLater={later} onDone={next} />
             ) : (
               <DecideCard key={shown.w.agent.id} row={shown} was={current!} name={nameOf(shown)} place={place} onLater={later} />
             )}

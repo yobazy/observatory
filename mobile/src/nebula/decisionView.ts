@@ -5,7 +5,7 @@
 // rules' (waiting.ts); this only arranges them. Pure, so its tests run
 // under Node.
 import { ENDS_MARKED, MARKED, suggested, type Card } from "@shared/nebula/replycard";
-import { triage, type Decision } from "@shared/nebula/waiting";
+import { since, triage, type Decision } from "@shared/nebula/waiting";
 import { hasForm } from "./replyBlocks";
 import { liveAsks, picksLine, type Picks } from "./replyCards";
 
@@ -121,7 +121,7 @@ export function recommendedOf(card: Card): { picks: Picks; complete: boolean } {
 /** "Put away everything older than a day". */
 export const DAY_MS = 24 * 3600_000;
 
-const waitedMs = (d: Decision, now: number) => now - d.agent.status_changed_at;
+const waitedMs = (d: Decision, now: number) => now - since(d.w);
 
 /** Which cards stay in Waiting now at the next cut though they've waited
  *  longer (Decisions round 3): those in it at the last cut (`cut`, with

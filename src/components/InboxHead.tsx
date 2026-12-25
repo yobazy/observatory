@@ -2,11 +2,13 @@
 // is, how long it has waited, Later and Open thread, and on the open card
 // "3 of 9 ‹ ›" to step through the list without it (decisionStep.ts).
 import type { MutableRefObject } from "react";
+import { openLeadChat } from "../nebula/leadCalls";
 import { flash, setState } from "../nebula/store";
 import { relativeTime, statusReason } from "../nebula/status";
 import { reasonText } from "../nebula/programStatus";
 import { dropTypedOn, stepLabel, type Step } from "../nebula/decisionStep";
 import type { Agent } from "../nebula/types";
+import { since, type Waiting } from "../nebula/waiting";
 import "./decisionStep.css";
 
 /** What the focused card does with a key; true when it used it. */
@@ -26,7 +28,9 @@ export interface Keys {
 }
 
 /** A thread's name, where it is, how long it has waited, and a way in. */
-export function ItemHead({ agent, project, branch, keys, prompt = false }: { agent: Agent; project: string; branch: string; keys: Keys; prompt?: boolean }) {
+export function ItemHead({ waiting, project, branch, keys }: { waiting: Waiting; project: string; branch: string; keys: Keys }) {
+  const { agent, prompt, lead } = waiting;
+  const at = since(waiting);
   // Why it waits, when its CLI said (programStatus.ts): needs permission, has a question, needs sign-in.
   const reason = statusReason(agent);
   return (
@@ -42,8 +46,8 @@ export function ItemHead({ agent, project, branch, keys, prompt = false }: { age
       >
         {keys.later ? "Bring back" : "Later"}
       </button>
-      <button className="link-btn" onClick={() => openThread(agent)} aria-label={`Open ${agent.name}`}>
-        Open thread
+      <button className="link-btn" onClick={() => openWaiting(waiting)} aria-label={`Open ${agent.name}`}>
+        {lead ? "Open its desk" : "Open thread"}
       </button>
       {keys.step && keys.step.of > 1 && <Stepper step={keys.step} onStep={keys.onStep} />}
       <div className="inbox-where">
@@ -55,9 +59,9 @@ export function ItemHead({ agent, project, branch, keys, prompt = false }: { age
         )}
         {prompt && !keys.held && <span className="inbox-kind">in its terminal</span>}
         {reason && !keys.held && <span className="inbox-kind">{reasonText(reason)}</span>}
-        {!keys.held && agent.status_changed_at > 0 && (
-          <span className="inbox-age" title={`Waiting since ${new Date(agent.status_changed_at).toLocaleString()}`}>
-            waiting {relativeTime(agent.status_changed_at)}
+        {!keys.held && at > 0 && (
+          <span className="inbox-age" title={`Waiting since ${new Date(at).toLocaleString()}`}>
+            waiting {relativeTime(at)}
           </span>
         )}
       </div>
@@ -94,10 +98,13 @@ function StepChevron({ flip }: { flip: boolean }) {
 }
 
 /** Open thread by its key: words still being typed don't follow it there. */
-export function openByKey(agent: Agent) {
+export function openByKey(w: Waiting) {
   dropTypedOn(window, () => flash("Still typing as it opened, so that wasn't sent. Pause, then type.", 4000));
-  openThread(agent);
+  openWaiting(w);
 }
+
+/** Open what a card is from: its thread, or its lead's chat with its desk. */
+export const openWaiting = (w: Waiting) => (w.lead ? openLeadChat(w.agent.id) : openThread(w.agent));
 
 export function openThread(agent: Agent) {
   setState((s) => ({
