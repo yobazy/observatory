@@ -7,10 +7,11 @@ import { openPage, src } from './support/page.mjs';
 const PAGE = `
 import { createRoot } from "react-dom/client";
 import { createElement, useState } from "react";
-import { DeskQuestions, pickWords } from "${src}components/DeskQuestions.tsx";
+import { DeskQuestions, noWithWords, pickWords } from "${src}components/DeskQuestions.tsx";
 const q = (name, text) => ({ key: name, wording: name, name, askedAt: 0, q: { text, options: [{ letter: "A", label: "Dark" }, { letter: "B", label: "Light" }] } });
 const items = [q("Theme", "Which theme?"), q("Size", "Which size?")];
 window.sent = [];
+window.noWithWords = noWithWords;
 function Page() {
   const [at, show] = useState("Theme");
   return createElement(DeskQuestions, { agent: { id: "lead" }, items, it: items.find((x) => x.key === at), onShow: show, receipt: null, fact: () => null, onAnswer: async (it, pick) => (window.sent.push([it.name, pick, pickWords(it, pick)]), true) });
@@ -46,4 +47,19 @@ test('Esc gives the keys back to the question, and Cancel takes the answer back'
   await page.getByRole('button', { name: 'Decision 1: back to the options' }).click();
   await more.waitFor();
   assert.ok(await page.getByRole('button', { name: 'Pick an answer' }).isDisabled());
+});
+
+test('words on a yes or no go before the no: a failure keeps both, and a retry says them once', { timeout: 90_000 }, async (t) => {
+  const { page, ready } = await openPage(t, PAGE);
+  await ready(page.getByRole('heading'));
+  const said = await page.evaluate(async () => {
+    const log = [];
+    const go = (name, fails) => async () => (log.push(fails ? `${name} failed` : name), fails && Promise.reject(new Error('away')));
+    const one = (say, no) => window.noWithWords('k', 'smaller', go('words', say), go('no', no)).catch(() => {});
+    await one(true, false);
+    await one(false, true);
+    await one(false, false);
+    return log;
+  });
+  assert.deepEqual(said, ['words failed', 'words', 'no failed', 'no']);
 });

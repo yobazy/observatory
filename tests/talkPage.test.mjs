@@ -17,7 +17,7 @@ import { setState } from "${src}nebula/store.ts";
 const agent = { id: "lead", worktree_id: "w", name: "Lead", kind: "claude", status: "finished", archived: false, archived_at: 0, alive: true, unseen: false, session_id: "s", claude_session_id: "s", status_changed_at: 1000, model: null, effort: null, recent_prompts: [] };
 setState({ agents: { lead: agent }, link: { state: "connected" } });
 const lines = [];
-const say = (kind, text) => { lines.push({ n: lines.length, kind, text, at: 1000 + lines.length, steps: [] }); };
+const say = (kind, text) => { lines.push({ n: lines.length, kind, text, at: Math.floor(Date.now() / 1000) - 60 + lines.length, steps: [] }); };
 window.say = (...all) => { for (const [kind, text] of all) say(kind, text); standIn("lead", { entries: [...lines], dropped: 0, turnEndedAt: 1000000 }); };
 window.say(["you", "How is it going?"], ["claude", "All well."]);
 document.getElementById("root").style.cssText = "display:grid;grid-template:700px / 1100px";
@@ -110,4 +110,22 @@ test('an answer of your own is written on the question, and Enter goes on to the
   assert.ok(await page.locator('.chat-compose textarea').evaluate((el) => el === document.activeElement), 'Enter should go to the box, where it sends');
   await page.getByRole('button', { name: 'Decision 1: back to the options' }).click();
   await page.locator('.rd-picked').waitFor({ state: 'detached' });
+});
+
+test('an answer of your own can be typed in the strip over the box, and its card says the same', { timeout: 90_000 }, async (t) => {
+  const page = await open(t);
+  await page.evaluate((ask) => window.say(['you', 'What now?'], ['claude', ask], ['you', 'And the rest?'], ['claude', Array.from({ length: 40 }, (_, i) => `Line ${i}`).join('\n\n')]), ASK);
+  const strip = page.locator('.rd-open');
+  // The strip is for questions scrolled out of sight.
+  await page.waitForTimeout(1200);
+  await page.locator('.chat-log').evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await strip.waitFor();
+  if (!(await strip.evaluate((el) => el.open))) await strip.locator('summary').click();
+  await strip.getByRole('button', { name: 'Something else…' }).first().click();
+  await page.keyboard.type('Only the old ones');
+  assert.equal(await strip.locator('textarea').inputValue(), 'Only the old ones');
+  assert.equal(await page.locator('.chat-compose textarea').inputValue(), '');
+  assert.equal(await page.locator('.chat-log .rd-change-words').inputValue(), 'Only the old ones');
+  await page.keyboard.press('Enter');
+  assert.ok(await page.locator('.chat-compose textarea').evaluate((el) => el === document.activeElement));
 });

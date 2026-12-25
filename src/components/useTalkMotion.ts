@@ -156,7 +156,7 @@ export function useTalkMotion(
     // One change can take a few passes: the later ones wait it out too.
     clear.current = Math.max(clear.current, performance.now() + goes);
     const clearing = Math.max(0, clear.current - performance.now());
-    // A receipt comes in once the rest has made room for it: later the further that goes.
+    // A receipt, or "Put away" under a reply, comes in once the rest has made room for it: later the further that goes.
     const room = still ? 0 : dur("chat") * ([...plan.glide.values()].some(({ y }) => Math.abs(y) > 60) ? 1.1 : 0.5);
 
     const bring = (el: Element, frames: PropertyIndexedKeyframes, ms: number, delay: number) => {
@@ -218,7 +218,7 @@ export function useTalkMotion(
       const parts = over ? ([...row.children].filter((c) => !c.classList.contains("chat-say-pet")) as HTMLElement[]) : [row];
       // One that glides in has its way there: a rise would take its place.
       const rise = still || (!over && plan.glide.has(row)) ? "none" : how === "land" ? "translateY(8px)" : "translateY(4px)";
-      for (const part of parts) bring(part, rise === "none" ? { opacity: [0, 1] } : { opacity: [0, 1], transform: [rise, "none"] }, dur(how === "land" ? "chat" : "ui"), clearing + (row.dataset.hop !== undefined ? room : 0));
+      for (const part of parts) bring(part, rise === "none" ? { opacity: [0, 1] } : { opacity: [0, 1], transform: [rise, "none"] }, dur(how === "land" ? "chat" : "ui"), clearing + (row.matches("[data-hop], .chat-back") ? room : 0));
     }
     // Answered on a reply: your picks stay a beat, then give way to the answer.
     if (left?.answered.length && sent) {

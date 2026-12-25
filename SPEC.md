@@ -3110,18 +3110,18 @@ Acceptance criteria:
 
 Status: in review
 
-## The lead, All projects and assistant pages (S200)
+## The lead, All projects and assistant pages (S201)
 
 Asked for 2026-12-25: "we're missing a lot of animations on the lead and assistant panels. That includes all projects as well. It's just a bit jarring when I send messages and stuff. I think the layout of it could use some enhancements".
 
-### S200: One calm layout for every lead's page
+### S201: One calm layout for every lead's page
 Type: improvement · Risk: medium (three pages share it) · Blocked by: none
 As a user, I want sending to feel like one movement and the page to put my open question first, so that talking to a lead isn't jarring.
 
 Notes:
 - "Stage" was picked over "Front page", which put the work on top: that took half the height and pushed down what was being read.
 - `talkMotion.ts` says what moves, with no DOM; `useTalkMotion.ts` measures only the rows near the view.
-- Answering with none of the options is Decisions' own "Something else…" (S197). On a Yes or No to merge or archive, the lead hears no, then your words.
+- Answering with none of the options is Decisions' own "Something else…" (S197). On a Yes or No to merge or archive, the only choice there is what to change; the lead hears your words, then no, and a failure keeps the question.
 - The phone keeps its own pages for now.
 
 Acceptance criteria:

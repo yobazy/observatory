@@ -524,7 +524,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                 open={unseen}
                 onShow={showReply}
                 picked={(u) => pickedBack[u.entry] ?? {}}
-                onAnswer={(u, n, letter) => (pickEarlier(u.entry, n, letter), box.current?.focus({ preventScroll: true }))}
+                // Not while you're writing the answer there.
+                onAnswer={(u, n, letter) => (pickEarlier(u.entry, n, letter), document.activeElement instanceof HTMLTextAreaElement || toBox())}
                 onDismiss={putAside}
                 unfolded={!unpicked && unseen.reduce((k, o) => k + o.asks.length, 0) < 3}
                 onConfirm={() => void send()}

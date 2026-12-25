@@ -68,6 +68,21 @@ const picks = new Map<string, { wording: string; pick: string }>();
 
 export const pickWords = (it: DeskItem, pick: string) => (turnedDown(pick) ? turnedDownWords(turnedDown(pick)!) : answerWords(it.q, pick));
 
+/** Words that went ahead of a no that didn't, by question. */
+const told = new Map<string, string>();
+
+/** An ask takes a yes or a no, and leaves the desk with it. Words go first, so
+ *  they're never lost with it: either failing keeps the question, and the
+ *  next try doesn't say them twice. */
+export async function noWithWords(key: string, words: string, say: (words: string) => Promise<unknown>, answer: () => Promise<unknown>) {
+  if (words && told.get(key) !== words) {
+    await say(words);
+    told.set(key, words);
+  }
+  await answer();
+  told.delete(key);
+}
+
 /** Send an answer. Resolves to what was said, or null when it didn't go.
  *  `once`: the question stays till it's gone (answerQuestions). */
 export async function answerItem(agent: Agent, it: DeskItem, pick: string, once = false): Promise<string | null> {
@@ -75,9 +90,8 @@ export async function answerItem(agent: Agent, it: DeskItem, pick: string, once 
   try {
     if (it.question) await answerQuestions(agent, [{ q: it.question, pick, note: "" }], { once });
     else if (it.ask) {
-      await answerLeadAsk(agent.id, it.ask.n, it.ask.ask, pick === "A", it.ask.at);
-      // It takes a yes or a no: words of your own go after the no.
-      if (pick.length > 1 && pick !== DECLINE) await sayToLead(agent, `${it.name}: ${pick}`);
+      const { n, ask, at } = it.ask;
+      await noWithWords(it.key, pick.length > 1 && pick !== DECLINE ? `${it.name}: ${pick}` : "", (text) => sayToLead(agent, text), () => answerLeadAsk(agent.id, n, ask, pick === "A", at));
     }
     picks.delete(it.key);
     return words;
@@ -205,7 +219,7 @@ export function DeskQuestions({
         <h2 dangerouslySetInnerHTML={{ __html: toHtml(it.q.text, true) }} />
         {it.q.why && <p className="desk-why" dangerouslySetInnerHTML={{ __html: toHtml(it.q.why, true) }} />}
         {it.q.options.length > 0 ? (
-          <AskRow bare from={agent.id} ask={ask} def={it.q.pick} changed={changed} live={!busy} sent={false} pick={pick} onPick={(_n, p) => setPick(p === pick ? "" : p)} onConfirm={() => void send()} onKept={focusPlate} />
+          <AskRow bare from={agent.id} ask={ask} def={it.q.pick} changed={changed} live={!busy} sent={false} pick={pick} onPick={(_n, p) => setPick(p === pick ? "" : p)} onConfirm={() => void send()} onKept={focusPlate} noOwn={!!it.ask} />
         ) : (
           <OwnWords key={it.wording} value={pick} busy={busy} onSet={setPick} onSend={(v) => void send(v)} />
         )}
