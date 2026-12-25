@@ -83,7 +83,7 @@ const STATE = { open: ", still open", merged: ", merged", closed: ", closed" };
 export function copyName(wt: { branch: string; path: string; is_main?: boolean }, facts?: Omit<CopyFacts, "at">, threads: readonly WorkThread[] = [], bare = false): string {
   if (!isDetached(wt)) return wt.branch;
   // The project's own checkout, moved off its branch: no copy of anything.
-  if (wt.is_main) return `Main checkout${copyCommit(wt) && ` at ${copyCommit(wt)}`}`;
+  if (wt.is_main) return `No branch${copyCommit(wt) && `, at ${copyCommit(wt)}`}`;
   const folder = wt.path.replace(/\/+$/, "").split("/").pop() ?? "";
   const pr = facts?.pr ?? null;
   const by = madeBy(folder, threads, pr?.number ?? null);

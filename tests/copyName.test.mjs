@@ -13,7 +13,7 @@ test('a copy is named for its pull request and how that stands', () => {
   assert.equal(copyName(wt('x'), facts(621, 'open')), 'Copy of #621, still open');
   assert.equal(copyName(wt('x'), facts(621, 'closed')), 'Copy of #621, closed');
   assert.equal(copyName(wt('x'), facts(0, '', { main: 'main' })), 'Copy of main');
-  assert.equal(copyName(wt('shop', { is_main: true }), facts(596, 'merged')), 'Main checkout at 6e20c94');
+  assert.equal(copyName(wt('shop', { is_main: true }), facts(596, 'merged')), 'No branch, at 6e20c94');
   assert.equal(copyName(wt('x', { branch: 'fix-login' }), facts(596, 'merged')), 'fix-login');
 });
 
