@@ -2872,7 +2872,7 @@ Notes:
 - Counted on the machine that holds the metrics, per app, error and kind, over the last 24 hours against the days before that the app was used on.
 - A jump is ten or more in a day and three times the usual (the median day); new is five or more of one not seen in two weeks. Three days of use are needed first.
 - The alert names the error's kind, count, usual rate, version and screen. It's told once: the same error isn't told again until it has gone quiet for a week, or a later version has it at three times the count told.
-- Start a fix opens New task filled in; nothing starts by itself.
+- Start a fix opens New task filled in; nothing starts by itself. Once a thread was started with it, the card shows that thread and where it stands instead.
 
 Acceptance criteria:
 - Given a jump, a new error that repeats, a steady rate, a single error, and too few days to know the usual, then only the first two alert (unit tests).
