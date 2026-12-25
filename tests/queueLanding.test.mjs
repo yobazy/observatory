@@ -145,7 +145,10 @@ test('an answer that may only go now is never sent later, though its thread clos
   const app = await start({ queue: true, worktrees: FIX, agents: fixer({ alive: true, status: 'finished' }) });
   await app.m.enqueue(app.m.getState().agents.a1, 'yes, that one', { stay: true, onlyNow: true });
   app.put('a1', { alive: false });
+  await passes(app, 1);
+  assert.deepEqual(waiting(app, 'a1'), []);
   await passes(app, 3);
+  await new Promise((r) => setTimeout(r, 400));
   assert.deepEqual([typed(app, 'a1').length, waiting(app, 'a1'), wakes(app, 'a1')], [1, [], 0]);
 });
 
