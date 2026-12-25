@@ -41,7 +41,7 @@ export function keepPutAway(agentId: string, entry: number) {
 }
 
 /** A thread's transcript as it reads now; null when it can't be read. */
-async function transcriptOf(agent: Agent): Promise<Transcript | null> {
+export async function transcriptOf(agent: Agent): Promise<Transcript | null> {
   // A replayed moment's thread (`scripts/drive replay`) reads as it did then.
   return (
     stoodIn(agent.id) ??
@@ -80,6 +80,8 @@ function idle(): Agent[] {
 
 const found = new Map<string, { at: number; status: Agent["status"]; got: Waiting | null }>();
 let list: Waiting[] | null = null;
+/** Every thread there was at launch has been read once. */
+let readOnce = false;
 /** Threads to read again though their status hasn't moved: a reply can land
  *  without one (a "! cmd" turn, a quick turn the daemon missed), and a card
  *  read before it would stay up as if you'd sent nothing. */
@@ -142,6 +144,7 @@ function publish(now: Agent[], partial: boolean) {
     const shown = w && withoutPutAway({ ...w, agent: agents[a.id] ?? w.agent }, away);
     return shown ? [shown] : [];
   });
+  readOnce ||= !partial;
   if (partial && list === null && !next.length) return;
   list = next;
   listeners.forEach((l) => l());
@@ -199,6 +202,11 @@ function listen(l: () => void) {
 /** Every thread waiting on you, newest first; null until the first read. */
 export function useWaiting(): Waiting[] | null {
   return useSyncExternalStore(listen, () => list);
+}
+
+/** Whether the list is whole: until then more may come above what's in it. */
+export function useReadOnce(): boolean {
+  return useSyncExternalStore(listen, () => readOnce);
 }
 
 /** Whether `agent`'s latest reply waits on you to decide something, as
