@@ -114,6 +114,8 @@ pub fn decide(
             });
             None
         }
+        // What a lead says in its chat isn't a piece of work that finished.
+        Route::Gather if c.lead => None,
         Route::Gather => {
             s.gather(Item {
                 project: c.project.clone(),
@@ -187,8 +189,21 @@ fn brief_parts(
     at: NaiveDateTime,
 ) -> (Vec<Item>, Option<schedule::Top>) {
     let others = crate::assistant::others::others();
-    let mut waiting = threads.waiting_items();
-    waiting.extend(super::brief::waiting_elsewhere(&others));
+    // What the assistant's file says waits here: prompts, questions asked in
+    // a reply and the leads'. Without it, the prompts.
+    let waiting = match crate::assistant::here_now() {
+        Some(here) => {
+            let all: Vec<_> = std::iter::once(here)
+                .chain(others.iter().cloned())
+                .collect();
+            super::brief::waiting_on(&all)
+        }
+        None => {
+            let mut prompts = threads.waiting_items();
+            prompts.extend(super::brief::waiting_on(&others));
+            prompts
+        }
+    };
     let today = at.date().format("%Y-%m-%d").to_string();
     let top = super::brief::best_top(super::brief::top_idea(prefs, &today), &others);
     (waiting, top)

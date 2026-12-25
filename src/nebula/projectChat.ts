@@ -11,7 +11,7 @@ import { LINE_PREFIX, RULES_END, VOICE_END } from "./lead.ts";
 import { actionName, askKey, withoutActions, type AskAction, type Outcome, type StartedState } from "./leadActions.ts";
 import { plainLine } from "./leadChat.ts";
 import { answerText, deskLines, withoutList } from "./leadDesk.ts";
-import { DESK_ON, DESK_RULES_END } from "./leadDeskRules.ts";
+import { DESK_ON, DESK_RULES_END, isTopAsks } from "./leadDeskRules.ts";
 import { splitHeld } from "./leadWake.ts";
 import { checkedCommand, verdictWords } from "./leadChecks.ts";
 import { readCard } from "./replycard.ts";
@@ -348,7 +348,7 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
             rules = true;
             return;
           }
-          if (!line.startsWith(LINE_PREFIX)) return;
+          if (!line.startsWith(LINE_PREFIX) || isTopAsks(line)) return;
           const now = rosterNames(line);
           if (now) {
             const change = leads && rosterChange(leads, now);

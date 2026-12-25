@@ -173,7 +173,7 @@ pub struct Note {
 #[derive(Default)]
 pub struct Threads {
     projects: HashMap<String, Project>,
-    worktrees: HashMap<String, Worktree>,
+    pub(super) worktrees: HashMap<String, Worktree>,
     agents: HashMap<String, Agent>,
     /// The daemon's snapshot is in.
     loaded: bool,
@@ -191,12 +191,12 @@ impl Threads {
     }
 
     /// The thread's project, by id and name.
-    fn project_of(&self, agent: &Agent) -> Option<&Project> {
+    pub(super) fn project_of(&self, agent: &Agent) -> Option<&Project> {
         let wt = self.worktrees.get(agent.worktree_id.as_str())?;
         self.projects.get(wt.project_id.as_str())
     }
 
-    /// The threads waiting on you, as a brief lists them.
+    /// The threads on a prompt, as a brief lists them.
     pub fn waiting_items(&self) -> Vec<super::schedule::Item> {
         let mut out: Vec<&Agent> = self
             .agents
@@ -335,6 +335,7 @@ impl Threads {
                     texted: project.is_some_and(|p| {
                         crate::assistant::is_its_folder(&p.repo_path.to_string_lossy())
                     }),
+                    lead: super::given::is_lead(self, &a),
                     session: a.session_id.clone(),
                     agent_kind: serde_json::to_value(a.kind)
                         .ok()
@@ -357,8 +358,9 @@ pub struct Change {
     /// Its project's name ("" when the daemon hasn't said), and id.
     pub project: String,
     pub project_id: Option<String>,
-    /// The assistant's own thread (S97): its replies come like texts.
+    /// The assistant's own thread (S97): its replies come like texts; a lead's are chat too, not work.
     pub texted: bool,
+    pub lead: bool,
     /// Its session and agent kind, to read its latest turn.
     pub session: Option<String>,
     pub agent_kind: Option<String>,
