@@ -30,9 +30,13 @@ const NAMES: [&str; 12] = [
     "NODE",
 ];
 
+/// The user's own folder for npm's downloads. On Linux it can come from
+/// systemd's environment.d, which no shell profile sets again.
+const KEPT: &str = "npm_config_cache";
+
 /// Whether `var` is about how this app was built and run.
 fn is_the_apps(var: &str) -> bool {
-    PREFIXES.iter().any(|p| var.starts_with(p)) || NAMES.contains(&var)
+    var != KEPT && PREFIXES.iter().any(|p| var.starts_with(p)) || NAMES.contains(&var)
 }
 
 /// A folder `npm run` put on PATH: the checkout's commands, not the user's.
@@ -110,6 +114,7 @@ mod tests {
             "RUSTUP_HOME",
             "CARGO_BUILD_BUILD_DIR",
             "CARGO_REGISTRY_TOKEN",
+            "npm_config_cache",
         ] {
             assert_eq!(kept(&[(name, "x")]), [(name.into(), "x".into())], "{name}");
         }

@@ -21,11 +21,13 @@ set -euo pipefail
 # A thread started from the live dev app can have that app's own environment
 # (daemon_env.rs; a daemon already running keeps it): its control socket, the
 # config and npm folders it was started with, the target folder it builds in.
-# None of it is the sandbox's. `run-app` keeps the port `up` gives it.
+# None of it is the sandbox's, nor is a config.json of nebula's you keep
+# elsewhere. `run-app` keeps the port `up` gives it, and npm its downloads.
 for v in $(compgen -e); do
   case "$v" in
     OBSERVATORY_DEV_PORT) [ "${1:-}" = run-app ] || unset "$v" ;;
-    OBSERVATORY_CONTROL | TAURI_* | npm_* | CARGO | CARGO_MANIFEST_* | CARGO_PKG_* | OUT_DIR | RUSTUP_TOOLCHAIN*) unset "$v" ;;
+    npm_config_cache) ;;
+    OBSERVATORY_CONTROL | NEBULA_CONFIG_FILE | TAURI_* | npm_* | CARGO | CARGO_MANIFEST_* | CARGO_PKG_* | OUT_DIR | RUSTUP_TOOLCHAIN*) unset "$v" ;;
   esac
 done
 # On the always-on PC the daemon can be started by the phone's server, whose

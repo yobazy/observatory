@@ -16,6 +16,7 @@ const LEAKED = {
   CARGO_PKG_NAME: "observatory",
   CARGO_TARGET_DIR: "/main/src-tauri/target",
   npm_config_local_prefix: "/live",
+  NEBULA_CONFIG_FILE: "/dotfiles/nebula.json",
 };
 
 /** Run sandbox.sh with a stand-in nebula and app that write down their environment. */
@@ -42,10 +43,11 @@ function sandbox(args, env) {
 }
 
 test("the sandbox's daemon starts without the live app's environment", () => {
-  const { r, seen, runtime } = sandbox(["start"], LEAKED);
+  const { r, seen, runtime } = sandbox(["start"], { ...LEAKED, npm_config_cache: "/data/npm" });
   assert.ok(seen, r.stderr);
   assert.equal(seen.OBSERVATORY_CONTROL, `${runtime}/control.sock`);
   assert.equal(seen.NEBULA_RUNTIME_DIR, runtime);
+  assert.equal(seen.npm_config_cache, "/data/npm");
   for (const name of Object.keys(LEAKED).filter((n) => n !== "OBSERVATORY_CONTROL")) assert.equal(seen[name], undefined, name);
 });
 
