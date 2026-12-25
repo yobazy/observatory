@@ -9,11 +9,11 @@ import { createRoot } from "react-dom/client";
 import { createElement, useState } from "react";
 import { DeskQuestions, noWithWords, pickWords } from "${src}components/DeskQuestions.tsx";
 const q = (name, text) => ({ key: name, wording: name, name, askedAt: 0, q: { text, options: [{ letter: "A", label: "Dark" }, { letter: "B", label: "Light" }] } });
-const items = [q("Theme", "Which theme?"), q("Size", "Which size?")];
+const items = window.only ? [{ ...q("Try it", "Run it on the Mac and tell me what you see"), q: { text: "Run it on the Mac and tell me what you see", options: [] } }] : [q("Theme", "Which theme?"), q("Size", "Which size?")];
 window.sent = [];
 window.noWithWords = noWithWords;
 function Page() {
-  const [at, show] = useState("Theme");
+  const [at, show] = useState(items[0].key);
   return createElement(DeskQuestions, { agent: { id: "lead" }, items, it: items.find((x) => x.key === at), onShow: show, receipt: null, fact: () => null, onAnswer: async (it, pick) => (window.sent.push([it.name, pick, pickWords(it, pick)]), true) });
 }
 createRoot(document.getElementById("root")).render(createElement(Page));
@@ -62,4 +62,15 @@ test('words on a yes or no go before the no: a failure keeps both, and a retry s
     return log;
   });
   assert.deepEqual(said, ['words failed', 'words', 'no failed', 'no']);
+});
+
+test('something to do, with nothing to pick, is up and takes your words', { timeout: 90_000 }, async (t) => {
+  const { page, ready } = await openPage(t, PAGE, { before: [() => (window.only = true)] });
+  const box = page.locator('.desk-plate').getByRole('textbox');
+  await ready(box);
+  assert.equal(await page.getByRole('button', { name: 'Something else…' }).count(), 0);
+  await box.fill('It works');
+  await box.press('Enter');
+  await page.waitForFunction(() => window.sent.length, null, { timeout: 10_000 });
+  assert.deepEqual((await page.evaluate(() => window.sent))[0].slice(0, 2), ['Try it', 'It works']);
 });

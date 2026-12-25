@@ -24,24 +24,32 @@ document.getElementById("root").style.cssText = "display:grid;grid-template:700p
 createRoot(document.getElementById("root")).render(createElement(LeadTalk, { agent, lead: { agentId: "lead", projectId: null, machine: null, pet: { kind: "jaguar", coat: "jaguar" }, name: "All projects", title: "Top lead", model: null, acts: false, level: null, listedAs: null, where: null } }));
 `;
 
+/** Waits for the hello to be all there, or gone, however slow the machine is. */
+const hello = (page, there) =>
+  page
+    .waitForFunction((there) => {
+      const el = document.querySelector('.talk-hello');
+      const { visibility, opacity } = getComputedStyle(el);
+      return there ? visibility === 'visible' && opacity === '1' : visibility === 'hidden';
+    }, there, { timeout: 15_000 })
+    .catch(() => assert.fail(there ? 'the hello never showed with nothing open' : 'the hello is still over the question'));
+
 const open = async (t, reduced = false) => {
   const { page, ready } = await openPage(t, PAGE);
   if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page.getByText('All well.'));
   // The app's own styles, under the parts' as the app has them.
   await page.evaluate((css) => document.head.prepend(Object.assign(document.createElement('style'), { textContent: css })), readFileSync(`${src}styles.css`, 'utf8'));
-  await page.waitForTimeout(800);
+  // They come late here, so the hello fades in: its place isn't settled till it has.
+  await hello(page, true);
   return page;
 };
 
 test('an open question holds the page: the hello goes, and only the first is large', { timeout: 90_000 }, async (t) => {
   const page = await open(t);
-  const hello = page.locator('.talk-hello');
-  assert.ok(await hello.isVisible(), 'the hello shows while nothing is open');
   await page.evaluate((ask) => window.say(['you', 'What now?'], ['claude', ask]), ASK);
   await page.locator('.rd-q').nth(2).waitFor();
-  await page.waitForTimeout(800);
-  assert.equal(await hello.isVisible(), false, 'the hello is still over the question');
+  await hello(page, false);
   const sizes = await page.locator('.rd-q-text').evaluateAll((all) => all.map((el) => parseFloat(getComputedStyle(el).fontSize)));
   assert.equal(sizes.length, 3);
   assert.ok(sizes[0] > sizes[1] * 1.4 && sizes[1] === sizes[2], `sizes: ${sizes}`);
@@ -128,4 +136,18 @@ test('an answer of your own can be typed in the strip over the box, and its card
   assert.equal(await page.locator('.chat-log .rd-change-words').inputValue(), 'Only the old ones');
   await page.keyboard.press('Enter');
   assert.ok(await page.locator('.chat-compose textarea').evaluate((el) => el === document.activeElement));
+});
+
+test('a reply that only asks you to do something, with nothing to pick, is on the page and can be answered', { timeout: 90_000 }, async (t) => {
+  const page = await open(t);
+  const wrong = [];
+  page.on('pageerror', (e) => wrong.push(e.message));
+  await page.evaluate(() => window.say(['you', 'Is it ready?'], ['claude', '**Ready to try.**\n\n**Needs you**\n\nRun it on the Mac and tell me what you see.'], ['you', 'And the other?'], ['claude', '**That too.**\n\n**Needs you**\n\n1. Open the app once.']));
+  await page.getByText('Run it on the Mac').waitFor();
+  await page.getByText('Open the app once').waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Something else…' }).count(), 0);
+  const box = page.locator('.chat-compose textarea');
+  await box.fill('It works');
+  assert.ok(await page.locator('.chat-send').isEnabled());
+  assert.deepEqual(wrong, []);
 });
