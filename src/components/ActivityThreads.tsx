@@ -1,6 +1,7 @@
 // Activity's list of threads and terminals, heaviest first: each with all it
 // started (a build, a browser, a server) added up, so what's slowing the
 // machine down has a name. The order holds still like the projects' below.
+import { treeName } from "../nebula/copies";
 import { useRef, useState } from "react";
 import { bytes, percent, sessionOf, type Proc } from "../nebula/activity";
 import { lastPrompt } from "../nebula/status";
@@ -76,7 +77,7 @@ export function ActivityThreads({ state, processes, sort, at, margin, here, cont
                     {agent ? <button className="link-btn act-pname" title={name} onClick={() => selectAgent(agent)}>{name}</button> : <span className="act-pname">{name}</span>}
                     {!!paused && <span className="act-left">{paused === list.length ? "Paused" : paused + " paused"}</span>}
                   </div>
-                  <div className="act-detail" title={wt.path}>{project?.name} · {wt.branch || wt.path} · {agent?.kind ?? root.prewarm?.kind ?? "Terminal"} · PID {root.pid}</div>
+                  <div className="act-detail" title={wt.path}>{project?.name} · {treeName(wt) || wt.path} · {agent?.kind ?? root.prewarm?.kind ?? "Terminal"} · PID {root.pid}</div>
                   {prompt && <div className="act-detail" title={prompt}>{prompt}</div>}
                 </div>
                 <div title={top.command}>

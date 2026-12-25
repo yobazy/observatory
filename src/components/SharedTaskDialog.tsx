@@ -1,5 +1,6 @@
 // One task of the board (S173): its steps to write or draft, and its current
 // one to act on: send an agent's, or do, decide or sign off your own.
+import { treeName } from "../nebula/copies";
 import { useEffect, useState } from "react";
 import { createAgent, enabledKinds, followUp } from "../nebula/actions";
 import { byName } from "../nebula/byName";
@@ -239,7 +240,7 @@ function AgentStep({ task, attempt, finish }: {
       </select>
       {!thread && <div className="sb-line">
         <select value={tree} onChange={e => checkout(e.target.value)} aria-label="Checkout">
-          {trees.map(w => <option key={w.id} value={w.id}>{w.branch}{on(w.id)}</option>)}
+          {trees.map(w => <option key={w.id} value={w.id}>{treeName(w)}{on(w.id)}</option>)}
         </select>
         <select value={kind} onChange={e => pick(e.target.value as AgentKind)} aria-label="Agent">
           {kinds.map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}

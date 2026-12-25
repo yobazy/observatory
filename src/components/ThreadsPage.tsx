@@ -3,6 +3,7 @@
 // its count, sorted by one key and filtered to one project (threadsPage.ts).
 // A row opens its thread; right-click gives its usual menu. It opens from the
 // rail, ⌘K, a sidebar project's "Show all" and its "in progress" mark.
+import { treeName } from "../nebula/copies";
 import { useRef, useState } from "react";
 import { projectTwins, setState, threadAgents, useAppState, type State } from "../nebula/store";
 import { relativeTime, statusReason } from "../nebula/status";
@@ -32,6 +33,7 @@ export function pageStore(s: State, words = true): PageStore {
   return {
     threads: threadAgents(s),
     worktrees: s.worktrees,
+    nameOf: (id) => treeName(s.worktrees[id], s),
     projects: s.projects,
     machineOf: s.machineOf,
     prs: s.prs,

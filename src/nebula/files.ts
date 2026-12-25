@@ -2,6 +2,7 @@
 // @ mentions: which checkout is meant, and the calls to files.rs. Opening a
 // result shows it in the preview and remembers it, so it ranks first next
 // time.
+import { treeName } from "./copies";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { getState, type State } from "./store";
@@ -16,7 +17,7 @@ export function currentRoot(s: State = getState()): { root: string; name: string
   const wt = agent ? s.worktrees[agent.worktree_id] : undefined;
   if (wt) {
     const project = s.projects[wt.project_id];
-    return { root: wt.path, name: `${project?.name ?? "project"}${wt.is_main ? "" : ` · ${wt.branch}`}`, agent: agent!.id };
+    return { root: wt.path, name: `${project?.name ?? "project"}${wt.is_main ? "" : ` · ${treeName(wt)}`}`, agent: agent!.id };
   }
   const project = s.selectedProject ? s.projects[s.selectedProject] : undefined;
   if (!project) return null;

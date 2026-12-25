@@ -1,4 +1,5 @@
-import { isDetached } from "../nebula/branches";
+import { copySettled, treeName } from "../nebula/copies";
+import { copyCommit, copyTitle } from "../nebula/copyName.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProjectIdeas } from "./Ideas";
 import {
@@ -41,8 +42,7 @@ export { ShipButton };
 import { BranchMore } from "./BranchMore";
 import { MachineTag } from "./MachineTag";
 import { PickBar } from "./PickBar";
-import { copyFinished, copyName } from "../nebula/copyName.ts";
-import { FinishedCopies, isQuiet, QuietBranches } from "./QuietBranches";
+import { FinishedCopies, FOLD_COPIES, isFinishedCopy, isQuiet, QuietBranches } from "./QuietBranches";
 import { branchLabel } from "../nebula/quietBranches";
 
 /** Re-render once a minute so relative times stay honest. */
@@ -66,14 +66,14 @@ function agentMatches(a: Agent, wt: Worktree, f: Filter): boolean {
     a.name,
     a.custom_harness ?? KIND_LABEL[a.kind],
     a.model,
-    wt.branch,
+    treeName(wt),
     ...a.recent_prompts.map((p) => withoutAddedLine(p.text)),
   ]);
 }
 
 /** Terminals carry no tags, so a chip hides them. */
 function terminalMatches(t: TerminalTab, wt: Worktree, f: Filter): boolean {
-  return !f.tags.length && hasTerms(f.terms, [t.name, t.run_command, wt.branch]);
+  return !f.tags.length && hasTerms(f.terms, [t.name, t.run_command, treeName(wt)]);
 }
 
 const filtering = (f: Filter) => f.terms.length > 0 || f.tags.length > 0;
@@ -218,10 +218,9 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
   );
   // The narrow list folds away branches with nothing on them or left to do;
   // a search looks through them all.
-  const quiet = compact && !filtering(filter) ? worktrees.filter((wt) => isQuiet(state, wt)) : [];
-
-  // PROTOTYPE: the fold, on by window.__copyFold.
-  const finished = compact && !filtering(filter) && (window as { __copyFold?: boolean }).__copyFold ? worktrees.filter((wt) => copyFinished(state.copies[wt.id])) : [];
+  const folds = compact && !filtering(filter);
+  const finished = FOLD_COPIES && folds ? worktrees.filter((wt) => isFinishedCopy(state, wt)) : [];
+  const quiet = folds ? worktrees.filter((wt) => !finished.includes(wt) && isQuiet(state, wt)) : [];
 
   return (
     <section
@@ -422,6 +421,7 @@ function Band({
     // not when the open task becomes archived.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.selectedSession]);
+  const name = treeName(worktree, state);
   const git = state.git[worktree.id];
   const pr = state.prs[worktree.id];
   // Draft, opened from the narrow list's ⋯ rather than a button of its own;
@@ -441,9 +441,9 @@ function Band({
     <section className="band">
       <header className="band-head" onContextMenu={(e) => onMenu(e, { Worktree: worktree })}>
         <span className="band-title">
-          <span className="band-branch" title={compact ? `${worktree.branch}\n${worktree.path}` : worktree.path}>
+          <span className="band-branch" title={compact || copyCommit(worktree) ? `${copyTitle(worktree)}\n${worktree.path}` : worktree.path}>
             <BranchGlyph />
-            <span className="band-branch-name" dir="auto">{isDetached(worktree) ? copyName(worktree, state.copies[worktree.id]) : compact ? branchLabel(worktree.branch) : worktree.branch}</span>
+            <span className="band-branch-name" dir="auto">{compact ? branchLabel(name) : name}</span>
             {compact && <MachineTag id={worktree.id} />}
           </span>
           {worktree.is_main && <span className="band-note">main checkout</span>}
@@ -461,7 +461,7 @@ function Band({
             <button
               className="icon-btn"
               title="New shell in this checkout"
-              aria-label={`New shell in ${worktree.branch}`}
+              aria-label={`New shell in ${name}`}
               onClick={() =>
                 void attempt(
                   request("CreateTerminal", { worktree: worktree.id, name: null }).then((c) => {
@@ -476,8 +476,8 @@ function Band({
           {!compact && (
             <button
               className="icon-btn"
-              title={`New task on ${worktree.branch}`}
-              aria-label={`New task on ${worktree.branch}`}
+              title={`New task on ${name}`}
+              aria-label={`New task on ${name}`}
               onClick={() => onNewTask(worktree.id)}
             >
               +
@@ -490,7 +490,7 @@ function Band({
       <BranchNoteLine worktree={worktree} />
       {/* Where its code and its pull request stand, as one line of chips. */}
       <div className="branch-stats">
-        {git && <GitLine git={git} worktree={worktree} compact={compact} landed={compact && copyFinished(state.copies[worktree.id]) || compact && pr?.kind === "found" && (pr.pr.state === "merged" || pr.pr.state === "closed")} />}
+        {git && <GitLine git={git} worktree={worktree} compact={compact} landed={compact && (copySettled(state, worktree) || (pr?.kind === "found" && (pr.pr.state === "merged" || pr.pr.state === "closed")))} />}
         {git && !("error" in git) && <PrLine worktree={worktree} git={git} />}
       </div>
       <BandRunLine worktree={worktree} />

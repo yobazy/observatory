@@ -2,9 +2,12 @@
 // (S160, S171): three rules, how many each matches now, what goes when you
 // apply a change, what went lately and what stays. The machine keeps the
 // rules and does the work (src-tauri autoclean/).
-import { copyFinished, copyName } from "../nebula/copyName.ts";
+import { isDetached } from "../nebula/branches";
+import { treeName } from "../nebula/copies";
+import { copyName, copyTitle, goneName } from "../nebula/copyName.ts";
+import { FOLD_COPIES } from "./QuietBranches";
 import { useEffect, useState, type ReactNode } from "react";
-import { readAutoclean, setAutoclean, setCleanRules, useAutoclean, type AutocleanState } from "../nebula/autocleanNote";
+import { readAutoclean, setAutoclean, setCleanRules, useAutoclean, type AutocleanState, type Cleaned } from "../nebula/autocleanNote";
 import { daysOf, going, IDLE_DAYS, matching, sameRules, unseenOf, type CleanMatch, type CleanRule, type CleanRules } from "../nebula/autocleanRules";
 import { relativeTime } from "../nebula/status";
 import { useAppState } from "../nebula/store";
@@ -21,12 +24,20 @@ const RULES: { rule: CleanRule; label: string; hint: string }[] = [
   { rule: "idle", label: "Inactive", hint: "Nothing happened there for" },
 ];
 
+/** A worktree in one of the lists: its branch, or in words what one on no
+ *  branch is a copy of. */
+function TreeName({ id, at }: { id: string; at: { branch: string; path: string } }) {
+  const wt = useAppState().worktrees[id];
+  if (!isDetached(at)) return <code>{at.branch}</code>;
+  return <b title={copyTitle(at)}>{wt ? treeName(wt) : copyName(at)}</b>;
+}
+
 function Matches({ list }: { list: CleanMatch[] }) {
   return (
     <ul className="cleanup-list">
       {list.map((m) => (
         <li key={m.worktree} title={m.path}>
-          <code>{m.branch}</code> {m.project}
+          <TreeName id={m.worktree} at={m} /> {m.project}
           {m.quiet !== null && ` · quiet for ${relativeTime(m.quiet)}`}
           {m.held && ` · stays for now: ${m.held}`}
         </li>
@@ -172,12 +183,38 @@ function Rules({ machine, id, rules, s }: { machine: string; id: string; rules: 
   );
 }
 
+function GoneRow({ r }: { r: Cleaned }) {
+  return (
+    <li title={[isDetached(r) && copyTitle(r), ...r.threads.map((t) => t.name)].filter(Boolean).join(", ")}>
+      {isDetached(r) ? <b>{goneName(r)}</b> : <code>{r.branch}</code>} removed: {r.why}
+      {r.note && ` (${r.note})`} · {relativeTime(r.at)}
+    </li>
+  );
+}
+
+/** What went, the latest first: the copies of merged pull requests as one row
+ *  that opens, where the sidebar folds them too. */
+function Gone({ log }: { log: Cleaned[] }) {
+  const [open, setOpen] = useState(false);
+  const copies = FOLD_COPIES ? log.filter((r) => isDetached(r) && r.why.endsWith(" merged")) : [];
+  const row = (r: Cleaned) => <GoneRow key={`${r.worktree}.${r.at}`} r={r} />;
+  if (copies.length < 2) return <>{log.map(row)}</>;
+  return (
+    <>
+      <li>
+        <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {open ? "Hide" : "Show"} {copies.length} finished copies
+        </button>{" "}
+        removed, the last {relativeTime(copies[0].at)} ago
+      </li>
+      {open && copies.map(row)}
+      {log.filter((r) => !copies.includes(r)).map(row)}
+    </>
+  );
+}
+
 function MachineRules({ name, machine, s }: { name: string; machine: string; s: AutocleanState }) {
-  const { prs, copies } = useAppState();
-  const [opened, setOpened] = useState(false);
-  const fold = (window as { __copyFold?: boolean }).__copyFold;
-  const isCopy = (r: { branch: string; worktree: string }) => r.branch.startsWith("detached") && copyFinished(copies[r.worktree]);
-  const folded = fold ? s.log.filter(isCopy).length : 0;
+  const { prs, worktrees } = useAppState();
   const [open, setOpen] = useState(false);
   // Only the ones whose pull request merged: the rest are simply in use.
   const stays = s.kept.filter((k) => {
@@ -206,23 +243,10 @@ function MachineRules({ name, machine, s }: { name: string; machine: string; s: 
         <ul className="cleanup-list">
           {stays.map((k) => (
             <li key={k.worktree} className="is-kept">
-              <code>{k.path.split("/").pop()}</code> stays: {k.why}
+              {worktrees[k.worktree] && isDetached(worktrees[k.worktree]) ? <TreeName id={k.worktree} at={worktrees[k.worktree]} /> : <code>{k.path.split("/").pop()}</code>} stays: {k.why}
             </li>
           ))}
-          {folded > 0 && (
-            <li>
-              <button type="button" className="link-btn" aria-expanded={opened} onClick={() => setOpened((v) => !v)}>
-                {folded} finished copies
-              </button>{" "}
-              removed, the last {relativeTime(s.log.find(isCopy)!.at)} ago
-            </li>
-          )}
-          {s.log.filter((r) => opened || !fold || !isCopy(r)).map((r) => (
-            <li key={`${r.worktree}.${r.at}`} title={r.threads.map((t) => t.name).join(", ")}>
-              {r.branch.startsWith("detached") ? <b title={r.branch}>{copyName(r, copies[r.worktree]).replace(", merged", "")}</b> : <code>{r.branch}</code>} removed: {r.why}
-              {r.note && ` (${r.note})`} · {relativeTime(r.at)}
-            </li>
-          ))}
+          <Gone log={s.log} />
         </ul>
       )}
       {s.rules ? (

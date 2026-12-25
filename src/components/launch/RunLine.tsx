@@ -3,6 +3,7 @@
 // Claude, Opus · high, care Standard". Each part is a button that opens its
 // choices, so the box above keeps the room and nothing about the start is
 // out of sight.
+import { named } from "../../nebula/copies";
 import { useRef, useState, type ReactNode } from "react";
 import { defaultKind, enabledKinds } from "../../nebula/actions";
 import type { CareDefault, CareLevel } from "../../nebula/care";
@@ -114,7 +115,7 @@ export function RunLine(p: {
       .map((c, i) => ({ label: `Try ${c.label} again`, hint: word(c) ?? undefined, separated: i === 0, run: () => retryMachine(c.machine!) })),
   ];
 
-  const wheres: MenuItem[] = whereRows(p.worktrees).map((r) => ({
+  const wheres: MenuItem[] = whereRows(p.worktrees.map(named)).map((r) => ({
     label: r.label,
     hint: WHERE_HINT[r.id] ?? (p.worktrees.find((w) => w.id === r.id)?.is_main ? "Your own copy of the project, as it is now" : undefined),
     separated: r.separated,
@@ -158,7 +159,7 @@ export function RunLine(p: {
         {p.runProject && (
           <span className="task-run-pair">
             <span className="task-run-word">{p.choices.length > 1 ? "in" : "In"}</span>
-            <Part name="Checkout" words={whereWords(p.where, p.worktrees)} items={wheres} disabled={p.busy} note="The checkout it works in: one that's there, or a new worktree on a branch of its own" />
+            <Part name="Checkout" words={whereWords(p.where, p.worktrees.map(named))} items={wheres} disabled={p.busy} note="The checkout it works in: one that's there, or a new worktree on a branch of its own" />
           </span>
         )}
         {!fanning && (

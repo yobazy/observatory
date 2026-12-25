@@ -1,5 +1,4 @@
 import { useRef, useSyncExternalStore } from "react";
-import type { CopyFacts } from "./copyName.ts";
 import type { ShellRun } from "./command";
 import type { GitState } from "./git";
 import type { UsageReport } from "./usage";
@@ -65,8 +64,7 @@ export interface State {
   compare: string | null;
   /** The pull request on each worktree's branch, by worktree id (prs.ts). */
   prs: Record<string, PrState>;
-  /** What each checkout on no branch is a copy of (copyName.ts). */
-  copies: Record<string, CopyFacts>;
+  copies: Record<string, import("./copyName.ts").CopyFacts>; // by copyKey (copies.ts)
   /** Prompts waiting for an agent's turn to end, by agent id (queue.ts). */
   queue: Record<string, Queued[]>;
   /** Commands each agent was given as "! cmd" and hasn't finished. */

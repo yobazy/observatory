@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flash, getState, sortedProjects, useAppState } from "../nebula/store";
 import { allCards } from "../nebula/cards";
@@ -436,9 +437,8 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
     return r && !r.startsWith("project:") ? nameOf(r) : "you";
   };
   const whereOf = (s: Star) => {
-    const a = s.placeholder ? undefined : agents[s.id];
-    const wt = a ? state.worktrees[a.worktree_id] : undefined;
-    return whereLine(s, s.project ? (state.projects[s.project]?.name ?? "") : "", wt && !wt.is_main ? wt.branch : null);
+    const wt = s.placeholder ? undefined : state.worktrees[agents[s.id]?.worktree_id ?? ""];
+    return whereLine(s, s.project ? (state.projects[s.project]?.name ?? "") : "", wt && !wt.is_main ? treeName(wt) : null);
   };
 
   return (

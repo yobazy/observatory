@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { useMemo, useRef, useState } from "react";
 import { ActivityThreads } from "./ActivityThreads";
 import { MachineMeters } from "./MachineMeters";
@@ -376,7 +377,7 @@ export function ActivityView() {
                       const hidden = list.length - shown.length;
                       return (
                         <div key={id} className="act-checkout">
-                          {g.checkouts.size > 1 && <h3>{wt?.is_main ? "Main checkout" : `on ${wt?.branch}`}</h3>}
+                          {g.checkouts.size > 1 && <h3>{wt?.is_main ? "Main checkout" : `on ${wt && treeName(wt)}`}</h3>}
                           <table className="task-table act-table">
                             <colgroup>
                               <col />

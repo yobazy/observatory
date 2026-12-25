@@ -4,6 +4,7 @@
 // Files); its actions; every live thread's plate; then splitting and the
 // inspector's toggle. Read, Terminal and Browser open in the focused card
 // (Canvas.tsx), or drag to a card's edge to put them beside it.
+import { treeName } from "../nebula/copies";
 import { archiveItem } from "../nebula/itemActions";
 import { useState } from "react";
 import { getState, flash, projectOfWorktree, setState, useAppState } from "../nebula/store";
@@ -88,10 +89,10 @@ export function ThreadBand({
   }
   const project = projectOfWorktree(state, session.worktree_id);
   const wt = state.worktrees[session.worktree_id];
-  const where = project ? `${project.name}${wt && !wt.is_main ? ` on ${wt.branch}` : ""}` : "";
+  const where = project ? `${project.name}${wt && !wt.is_main ? ` on ${treeName(wt)}` : ""}` : "";
   // What the Read view's title block used to say, for the plate's tooltip.
   const about = agent
-    ? [project?.name, wt?.branch, harnessLabel(agent), relativeTime(agent.status_changed_at)].filter(Boolean).join(" · ")
+    ? [project?.name, wt && treeName(wt), harnessLabel(agent), relativeTime(agent.status_changed_at)].filter(Boolean).join(" · ")
     : where;
   const browsing = state.preview?.files[state.preview.active]?.kind === "web";
   const live = agent && !agent.archived;

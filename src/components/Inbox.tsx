@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { useAnswers } from "./useAnswers";
 import { claimSend, releaseSend } from "../nebula/sendClaims";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -389,7 +390,7 @@ export function InboxView() {
             const isLeaving = leaving.some((l) => keyOf(l.w) === k);
             const wt = state.worktrees[w.agent.worktree_id];
             const project = projectLine(state, w);
-            const branch = wt?.branch ?? "";
+            const branch = wt ? treeName(wt) : "";
             const keys = keysFor(w);
             // By thread, not by reply, so its next card keeps the caret; not
             // while the one before is still on its way out, nor a terminal's.

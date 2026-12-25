@@ -7,6 +7,7 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "rea
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DiffFile } from "@shared/nebula/diffParse";
+import { useTreeNames } from "@/nebula/copies";
 import { useLive } from "@/nebula/store";
 import { previewHref, useHostId } from "@/nebula/routes";
 import { previewable } from "@/nebula/previewFiles";
@@ -37,6 +38,7 @@ export default function ChangesScreen() {
   const { world, socket } = useLive(hostId);
   const agent = world.agents[id];
   const wt = agent ? world.worktrees[agent.worktree_id] : undefined;
+  const nameOf = useTreeNames(hostId, [wt]);
   const up = socket === "up";
   const insets = useSafeAreaInsets();
   const [scope, setScope] = useState<Scope>("uncommitted");
@@ -103,7 +105,7 @@ export default function ChangesScreen() {
           <View style={{ gap: 12, marginBottom: 4 }}>
             <View style={styles.summary}>
               <Text style={styles.branch} numberOfLines={1}>
-                {status?.branch ?? wt.branch}
+                {status?.branch ?? nameOf(wt)}
               </Text>
               <Text style={styles.meta}>
                 {[

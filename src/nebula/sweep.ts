@@ -1,5 +1,6 @@
 // Which worktrees have just gone, for the sweep of what their threads left
 // running (S154, sweepRunner.ts). Pure, so its tests run under Node.
+import { copyName } from "./copyName.ts";
 import type { State } from "./store";
 
 export type SweepState = Pick<State, "loaded" | "projects" | "worktrees" | "agents" | "machineOf" | "hubs">;
@@ -24,7 +25,7 @@ export function askFor(s: SweepState, worktreeId: string): SweepAsk | null {
   if (!wt || !project || wt.is_main) return null;
   return {
     machine: s.machineOf[wt.id] ?? null,
-    branch: wt.branch,
+    branch: copyName(wt),
     worktree: wt.path,
     repo: project.repo_path,
     agents: Object.values(s.agents).filter((a) => a.worktree_id === wt.id).map((a) => a.id),

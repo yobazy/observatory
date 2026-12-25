@@ -211,7 +211,7 @@ fn status(dir: &Path, base: Option<&str>) -> Result<GitStatus, String> {
 /// default (`origin/HEAD`), else `origin/main`, else a local `main` or
 /// `master`, else `fallback`. The remote's ref comes first so a local main
 /// that's fallen behind doesn't count merged work as the branch's own.
-fn default_base(dir: &Path, fallback: &str) -> Option<(String, String)> {
+pub(crate) fn default_base(dir: &Path, fallback: &str) -> Option<(String, String)> {
     let exists = |r: &str| git(dir, &["rev-parse", "--verify", "--quiet", r]).is_ok();
     if let Ok(out) = git(
         dir,

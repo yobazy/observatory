@@ -7,6 +7,7 @@
 // daemon come in as `deps`, so the tests run it under Node.
 import type { EntityId, Project, TerminalTab, Worktree } from "@shared/nebula/types";
 import type { World } from "./reducer";
+import { treeName } from "./copyFacts";
 import { checkouts } from "./newTask";
 import { track } from "@/metrics/track";
 
@@ -57,11 +58,11 @@ export function phoneTerminalIn(world: World, worktree: string): TerminalTab | n
 
 /** Where a terminal tab is, for its title: the project, and the branch when
  *  it isn't the main checkout. */
-export function shellPlace(world: World, terminal: TerminalTab | undefined): string | null {
+export function shellPlace(world: World, terminal: TerminalTab | undefined, hostId?: string): string | null {
   const wt = terminal ? world.worktrees[terminal.worktree_id] : undefined;
   if (!wt) return null;
   const project = world.projects[wt.project_id]?.name;
-  return [project, wt.is_main ? null : wt.branch].filter(Boolean).join(" · ") || null;
+  return [project, wt.is_main ? null : treeName(hostId, wt, world.agents)].filter(Boolean).join(" · ") || null;
 }
 
 export interface ShellDeps {

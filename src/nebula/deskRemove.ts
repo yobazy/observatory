@@ -1,5 +1,6 @@
 // Remove… on a left-over worktree (DeskLeft.tsx), with git's last word before
 // and after the project's archive script.
+import { treeName } from "./copies";
 import { gitKeeps } from "./cleanupRunner";
 import { live } from "./deskLeft";
 import { cleanUp } from "./prs";
@@ -20,5 +21,5 @@ export async function removeLeft(id: string) {
   const keep = await keeps();
   if (keep) throw new Error(`It stays: ${keep}`);
   // Asked again once the project's archive script has run.
-  await cleanUp(wt, false, pr?.kind === "found" && pr.pr.state === "merged" && g.baseAhead !== 0, `Removed ${wt.branch}`, { at: g.head ?? undefined, last: keeps });
+  await cleanUp(wt, false, pr?.kind === "found" && pr.pr.state === "merged" && g.baseAhead !== 0, `Removed ${treeName(wt)}`, { at: g.head ?? undefined, last: keeps });
 }

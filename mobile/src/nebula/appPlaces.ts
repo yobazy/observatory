@@ -9,6 +9,7 @@ import { isChats } from "@shared/nebula/chats";
 import type { Page, World as Said } from "@shared/nebula/intent";
 import { HAND_ROWS, SETTINGS_TABS, type SettingsTab } from "@shared/nebula/settingsRows";
 import type { Machine, ProjectGroup } from "./projectGroups";
+import { treeName } from "./copyFacts";
 import type { World } from "./reducer";
 import { channelHref, threadHref } from "./routes";
 
@@ -60,7 +61,7 @@ export function placesWorld(machines: readonly PlaceMachine[], groups: readonly 
             name: a.name,
             project: g?.key ?? project.id,
             projectName: g?.name ?? project.name,
-            branch: wt.branch,
+            branch: treeName(m.hostId, wt, m.world.agents),
             machine: many ? m.name : null,
             busy: a.status === "running",
             needsYou: a.status === "needs_feedback" || waiting.has(`${m.hostId}/${a.id}`),

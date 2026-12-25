@@ -1,4 +1,5 @@
 // Pure usage accounting shared by the UI and regression tests.
+import { copyKey, copyName } from "./copyName.ts";
 import type { State } from "./store";
 import type { Agent, AgentKind, Project, Worktree } from "./types";
 import type { RateWindow } from "./resets";
@@ -352,7 +353,7 @@ export function summarize(
     const key = sessionKey(b.source, b.session);
     let t = tasks.get(key);
     if (!t) {
-      const branch = wt && !wt.is_main ? ` · ${wt.branch}` : "";
+      const branch = wt && !wt.is_main ? ` · ${copyName(wt, s.copies?.[copyKey(wt)])}` : "";
       t = {
         ...zero(),
         key,

@@ -37,6 +37,8 @@ export interface PageStore {
   /** Every thread, archived ones too, leads left out (threadAgents). */
   threads: Agent[];
   worktrees: Record<string, { project_id: string; branch: string }>;
+  /** What a checkout is called when that isn't its branch (copies.ts). */
+  nameOf?: (worktree: string) => string;
   projects: Record<string, { id: string; name: string }>;
   /** The machine each thread is on, by id, when it isn't this Mac. */
   machineOf: Record<string, string>;
@@ -105,7 +107,7 @@ function rowOf(s: PageStore, item: WorkItem<Agent>): ThreadRow {
     word: text,
     projectId,
     projectName: (projectId && s.projects[projectId]?.name) || "",
-    branch: wt?.branch ?? "",
+    branch: wt ? (s.nameOf?.(a.worktree_id) ?? wt.branch) : "",
     machine: s.machineOf[a.id] || s.machineOf[a.worktree_id] || null,
     pr,
     at: a.archived ? a.archived_at || a.status_changed_at : a.status_changed_at,
