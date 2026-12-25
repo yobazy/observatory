@@ -6,6 +6,7 @@
 import { answerLine, answerWords, unclearLine, type DeskQuestion } from "./leadDesk";
 import { withHeldLines } from "./leadBook";
 import { noteDid, noteSent } from "./leadDeskStore";
+import { COMMAND } from "./leadWaiting";
 import { withHeld } from "./leadWake";
 import { hasRecord } from "./leadTell";
 import { projectLead, tell } from "./leadRunner";
@@ -16,52 +17,58 @@ import { recordResolved } from "./resolvedStore";
 import { getState } from "./store";
 import type { Agent } from "./types";
 
-/** One [observatory] line to a lead: batched with its others when this app
+/** [observatory] lines to a lead: batched with its others when this app
  *  runs it, else (another machine's own lead) straight to its thread. */
-async function line(agent: Agent, text: string) {
+async function line(agent: Agent, lines: string[]) {
   if (projectLead(agent.id)) {
-    if (!(await tell(agent.id, [text]))) throw new Error("the lead didn't get it");
+    if (!(await tell(agent.id, lines))) throw new Error("the lead didn't get it");
     return;
   }
-  await enqueue(getState().agents[agent.id] ?? agent, text, { stay: true });
+  await enqueue(getState().agents[agent.id] ?? agent, lines.join("\n"), { stay: true });
 }
 
-/** Answer a question: `pick` is an option's letter, your own words, or
- *  "decline". Kept under Decisions' Resolved as any answer is. */
-export async function answerQuestion(agent: Agent, q: DeskQuestion, pick: string) {
-  const words = answerWords(q, pick);
-  if (!words) return;
-  noteSent(agent.id, q, words);
-  const text = answerLine(q, words);
+/** Answer questions, a line each in one message, under `say`, your own words:
+ *  all of it goes, or none. `pick` is an option's letter, your own words, or
+ *  "decline". Kept under Decisions' Resolved as any answer is. `once`: the questions leave the desk when it's
+ *  gone, not at the click, for a card that shows it on its way. */
+export async function answerQuestions(agent: Agent, answers: readonly { q: DeskQuestion; pick: string; note: string }[], { say = "", once = false } = {}) {
+  const said = answers.map((a) => ({ ...a, words: answerWords(a.q, a.pick, a.note) })).filter((a) => a.words);
+  if (!said.length) return;
+  const gone = () => said.forEach(({ q, words }) => noteSent(agent.id, q, words));
+  if (!once) gone();
+  const lines = said.map(({ q, words }) => answerLine(q, words));
+  const alone = COMMAND.test(say);
   try {
-    await line(agent, text);
+    if (say && !alone) await sayToLead(agent, say, undefined, lines);
+    else await line(agent, lines);
   } catch (e) {
-    noteSent(agent.id, q, undefined);
+    for (const { q } of said) noteSent(agent.id, q, undefined);
     throw e;
   }
-  noteDid(agent.id, [text]);
+  if (once) gone();
+  noteDid(agent.id, lines);
   recordResolved(
-    { id: agent.id, name: agent.name, card: { ...readCard(""), asks: [{ n: 1, text: q.text, options: q.options }] }, earlier: [], prompt: null },
-    { ...NO_ANSWER, picks: { 1: pick } },
+    { id: agent.id, name: agent.name, card: { ...readCard(""), asks: said.map(({ q }, i) => ({ n: i + 1, text: q.text, options: q.options })) }, earlier: [], prompt: null },
+    { ...NO_ANSWER, picks: Object.fromEntries(said.map(({ pick }, i) => [i + 1, pick])), draft: said[0].note },
   );
+  // By itself, once the answers are in: they stand if it fails.
+  if (alone) await sayToLead(agent, say);
 }
 
 /** You don't follow a question: the lead words the same one again. */
 export async function askPlainly(agent: Agent, q: DeskQuestion) {
   noteSent(agent.id, q, null);
   try {
-    await line(agent, unclearLine(q));
+    await line(agent, [unclearLine(q)]);
   } catch (e) {
     noteSent(agent.id, q, undefined);
     throw e;
   }
 }
 
-/** "/model opus" or "! git status": the CLI takes the line as it is, so nothing goes along with it. */
-const COMMAND = /^(?:\/[\w:-]+(?:\s|$)|!)/;
-
-/** Your own words to a lead, with what was held for it. */
-export async function sayToLead(agent: Agent, words: string, turnEndedAt?: number | null): Promise<"sent" | "queued"> {
-  const say = (held: string[]) => enqueue(getState().agents[agent.id] ?? agent, withHeld(words, held), { stay: true, turnEndedAt });
+/** Your own words to a lead, with what was held for it; `lines`: answers that
+ *  go along. */
+export async function sayToLead(agent: Agent, words: string, turnEndedAt?: number | null, lines: string[] = []): Promise<"sent" | "queued"> {
+  const say = (held: string[]) => enqueue(getState().agents[agent.id] ?? agent, withHeld(words, [...lines, ...held]), { stay: true, turnEndedAt });
   return hasRecord(agent.id) && !COMMAND.test(words) ? withHeldLines(agent.id, say) : say([]);
 }

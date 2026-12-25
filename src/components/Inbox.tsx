@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { clearNotice } from "../nebula/notices";
 import { enqueue } from "../nebula/queue";
+import { leadStanding, sendLeadCard } from "../nebula/leadCardSend";
+import { onLeadCard } from "../nebula/leadWaiting";
 import { askingNow, recheck, useWaiting, type Waiting } from "../nebula/decisions";
 import { suggested, type Card } from "../nebula/replycard";
 import { useOverlayKeys } from "./Overlay";
@@ -17,7 +19,7 @@ import { withPreselect } from "../nebula/confirmPick";
 import { OpenCard, stepIn, strayKey, waitingLine, withHeld } from "../nebula/decisionStep";
 import { modalOpen } from "../nebula/reducedMotion";
 import type { KeyHandler, Keys } from "./InboxHead";
-import { InboxRail, keyOf } from "./InboxRail";
+import { InboxRail, keyOf, projectLine } from "./InboxRail";
 import { answered, Moving } from "./InboxMoving";
 import { editable, typingIn, useTyping } from "./useTyping";
 import { SendAllDialog } from "./SendAllDialog";
@@ -81,7 +83,7 @@ export function InboxView() {
   // thread rather than by card: a newer reply landing under your picks
   // shows them as changed instead of dropping them unseen.
   const [answers, setAnswers] = useAnswers();
-  const answerOf = (w: Waiting) => answers[w.agent.id] ?? NO_ANSWER;
+  const answerOf = (w: Waiting) => onLeadCard(w, answers[w.agent.id] ?? NO_ANSWER);
   const setAnswer = (k: string, f: (a: Answer) => Answer) => setAnswers((s) => ({ ...s, [k]: f(s[k] ?? NO_ANSWER) }));
   const forget = (w: Waiting) => setAnswers(({ [w.agent.id]: _, ...rest }) => rest);
   // The card keys go to: the one on screen, till it leaves or you move on.
@@ -140,7 +142,7 @@ export function InboxView() {
     const picks = withPreselect(answerOf(w).picks, w.card ? suggested(w.card) : {}, state.prefs.preselectRecommended === true);
     const filled = Object.fromEntries(Object.entries(picks).filter(([n]) => !(n in answerOf(w).picks)));
     const a = w.card ? { ...withPicks(answerOf(w), w.card, w.n, filled), picks } : answerOf(w);
-    return [{ w, a, text: outgoing(w.earlier, a), left: unanswered(w.card, w.earlier, a).length > 0, lines: saidLines(w.card, w.earlier, a) }];
+    return [{ w, a, text: outgoing(w.earlier, a), left: unanswered(w.card, w.earlier, a, !w.lead).length > 0, lines: saidLines(w.card, w.earlier, a, !w.lead) }];
   });
   // Nor one with a decision still unanswered: that goes only from its card.
   const ready = started.filter((r) => !r.left);
@@ -165,11 +167,11 @@ export function InboxView() {
   // An answer goes only to the version of each decision you picked on: the
   // thread is read again just before, since a reply can land (or be
   // replaced) without the list hearing of it yet.
-  const changedSince = async (w: Waiting, a: Answer) => standing(w.card, w.n, a, await askingNow(w.agent));
+  const changedSince = async (w: Waiting, a: Answer) => (w.lead ? leadStanding(w, a) : standing(w.card, w.n, a, await askingNow(w.agent)));
   // Held back: the picks it changed under go, and the card shows what's
   // there now, marked, for picking again.
   const heldBack = (w: Waiting, stale: number[]) => {
-    setAnswer(w.agent.id, (a) => keepWritten(a, stale));
+    setAnswer(w.agent.id, (a) => keepWritten(onLeadCard(w, a), stale));
     recheck([w.agent.id]);
   };
   // Its thread went on first: the open card stays, marked, with what you picked.
@@ -211,6 +213,15 @@ export function InboxView() {
               heldBack(w, stale === "words" ? [] : stale);
               return "held" as const;
             }
+            if (w.lead)
+              return sendLeadCard(w, a).then(
+                (plan) => {
+                  if (plan.answers.length) answered(w);
+                  forget(w);
+                  return plan.answers.length ? keyOf(w) : "said";
+                },
+                () => null,
+              );
             // One from Home sits at its prompt: this would land on top of it.
             if (await stuckAtPrompt(w.agent.id)) return "stuck" as const;
             return enqueue(w.agent, text, { stay: true }).then(
@@ -226,9 +237,10 @@ export function InboxView() {
       ),
     );
     setSendingAll(false);
+    // A message of your own to a lead went, and its questions stay.
     const ok = got.filter((k): k is string => !!k && k !== "held" && k !== "moved" && k !== "stuck");
     const held = got.filter((k) => k === "held").length;
-    setSent((s) => new Set([...s, ...ok]));
+    setSent((s) => new Set([...s, ...ok.filter((k) => k !== "said")]));
     const moved = got.filter((k) => k === "moved").length;
     const stuck = got.filter((k) => k === "stuck").length;
     const failed = go.length - ok.length - held - moved - stuck;
@@ -343,7 +355,7 @@ export function InboxView() {
             const k = keyOf(w);
             const isLeaving = leaving.some((l) => keyOf(l.w) === k);
             const wt = state.worktrees[w.agent.worktree_id];
-            const project = state.projects[wt?.project_id ?? ""]?.name ?? "";
+            const project = projectLine(state, w);
             const branch = wt?.branch ?? "";
             const keys = keysFor(w);
             // By thread, not by reply, so its next card keeps the caret; not
@@ -362,7 +374,7 @@ export function InboxView() {
                 root={wt?.path ?? ""}
                 leaving={isLeaving}
                 answer={answerOf(w)}
-                onAnswer={(f) => setAnswer(w.agent.id, f)}
+                onAnswer={(f) => setAnswer(w.agent.id, (a) => f(onLeadCard(w, a)))}
                 checkFresh={(a) => changedSince(w, a)}
                 onHeldBack={(stale) => heldBack(w, stale)}
                 onMovedOn={() => movedOn(w)}
