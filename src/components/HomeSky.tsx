@@ -3,7 +3,7 @@
 // what each is up to: warm needs you, blue is working, green is a turn you
 // haven't read. Point at one for its name, click it to open it. The cat is at
 // the telescope and the dome's lights are on while anything works, and both
-// rest when nothing does. A task started from the box crosses as a shooting star.
+// rest when nothing does. The far stars, or by day the clouds, drift by. A task started from the box crosses as a shooting star.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { priority } from "../nebula/continuity";
 import { useHomeOut } from "../nebula/homeDesk";
@@ -51,6 +51,7 @@ export function HomeSky() {
   return (
     <div className={`sky is-${sky}`} role="group" aria-label="Your threads, as stars">
       <div className="sky-dust" aria-hidden />
+      <div className="sky-clouds" aria-hidden />
       <div className="sky-open">
         <svg className="sky-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           {stars.map((c) => (
