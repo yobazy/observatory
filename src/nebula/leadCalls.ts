@@ -8,7 +8,8 @@ import type { NamedLead } from "./leadNamed";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { allCards, useCards } from "./cards";
-import { isPreview, send } from "./client";
+import { isPreview } from "./client";
+import { markSeen } from "./markSeen";
 import { ASSISTANT_PET, callState, foundLeadsCached, lastReply, leadsOf, turnReplies, markSeenInChat, QUIET, seenCovers, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
 import { leadActs, useLeadActs } from "./leadActions";
 import { deskRecord, noteDesk, useDeskRecords, waitingOnYou } from "./leadDeskStore";
@@ -126,7 +127,7 @@ export function useIsLead(agentId: string | undefined): boolean {
  *  read, as it does when you look at the thread. */
 export function markLeadSeen(agent: Agent, reply: LeadReply | null) {
   if (reply) markSeenInChat(agent.id, reply.n, reply.at);
-  if (agent.unseen) void send("MarkAgentSeen", { id: agent.id }).catch(() => {});
+  if (agent.unseen) markSeen(agent.id);
   notify();
 }
 
