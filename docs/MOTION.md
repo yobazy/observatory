@@ -49,6 +49,7 @@ use `T` from `motion.ts` and `ease()` from `reducedMotion.ts`, and `reducedMotio
 | What | How | Where |
 | --- | --- | --- |
 | Press | scale 0.97 (icons 0.91) or a row darkens, at once; springs back on micro | `.btn`, `.icon-btn`, `.rail-btn`, rows |
+| App rail | the icon under the pointer grows to 1.25 (`--scale-near`), the two either side less, on micro; only the glyph, so badges and layout hold still | `.rail-btn` |
 | Dialog | backdrop fades; panel 0.96→1 + opacity on view; out on exit | `Scrim.tsx`, `@keyframes grow` |
 | Menu, popover | 0.95→1 from the click (`transform-origin`), ui; picked item blinks 80ms; fades out | `Menu.tsx`, `@keyframes pop` |
 | Palette | opacity only, `--t-key` both ways | `.palette` |

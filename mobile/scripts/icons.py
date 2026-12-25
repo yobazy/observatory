@@ -1,10 +1,8 @@
-"""Draw the phone app's icons from the desktop app's (src-tauri/icons/app-icon.svg).
+"""Draw the phone icons from dome.svg.
 
     npm ci && python3 mobile/scripts/icons.py   # from the repo's root; needs Pillow
 
-The desktop icon is a rounded tile with a margin and a shadow, as macOS wants.
-A phone cuts the shape itself, so these are the same dome and sky, drawn to all
-four edges with the dome larger:
+The phone cuts the shape itself, so the artwork runs to all four edges:
 
     icon.png                 iOS, and Android before 8
     adaptive-foreground.png  Android: the dome and its ground
@@ -19,7 +17,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "mobile" / "assets"
-SOURCE = (ROOT / "src-tauri" / "icons" / "app-icon.svg").read_text()
+SOURCE = Path(__file__).with_name("dome.svg").read_text()
 
 DEFS = re.search(r"<defs>.*?</defs>", SOURCE, re.S).group()
 DOME = re.search(r"<!-- the dome, .*?(?=<!-- the ground)", SOURCE, re.S).group()

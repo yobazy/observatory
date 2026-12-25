@@ -160,7 +160,8 @@ export function request(
   });
 }
 
-export type Tail = { end_seq: number; data: Uint8Array } | null;
+/** `cols` and `rows`: the PTY's size, missing from an older server. */
+export type Tail = { end_seq: number; cols?: number; rows?: number; data: Uint8Array } | null;
 const tails = new Map<number, (tail: Tail) => void>();
 
 /** The end of a live session's output, without attaching to it: at most
@@ -365,7 +366,7 @@ export function onExit(session: SessionRef, handler: (code: number | null) => vo
   };
 }
 
-function decode(b64: string): Uint8Array {
+export function decode(b64: string): Uint8Array {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -471,7 +472,7 @@ export function handle(event: ServerEvent, machine: string | null = null) {
     debugLog(`status: ${next.name} ${prev.status} -> ${status}`);
   } else if ("OutputTail" in event) {
     const { req_id, tail } = event.OutputTail;
-    tails.get(req_id)?.(tail && { end_seq: tail.end_seq, data: decode(tail.data) });
+    tails.get(req_id)?.(tail && { ...tail, data: decode(tail.data) });
     tails.delete(req_id);
   } else if ("SessionExited" in event) {
     const { session, exit_code } = event.SessionExited;

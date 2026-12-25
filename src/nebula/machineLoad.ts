@@ -7,6 +7,9 @@
 /** load/mod.rs `Load`. */
 export interface MachineLoad {
   cpus: number;
+  /** How busy the cores are together (load/cpu.rs): `used` from 0 to 1, and
+   *  `load`, what's running or waiting for one. Older servers don't say. */
+  cpu?: { used: number; load: number } | null;
   memory: { total: number; available: number; swap_total: number; swap_free: number } | null;
   /** One per folder asked about, less any that couldn't be read. */
   disks: { path: string; total: number; free: number }[];
@@ -88,6 +91,43 @@ export function healthParts(load: MachineLoad): { text: string; low: boolean }[]
   if (m) out.push({ text: `Memory ${ofTotal(m.available, m.total)}`, low: m.available < memoryFloor(m) });
   const worst = [...load.disks].sort((a, b) => a.free / diskFloor(a.total) - b.free / diskFloor(b.total))[0];
   if (worst) out.push({ text: `Disk ${ofTotal(worst.free, worst.total)}`, low: worst.free < diskFloor(worst.total) });
+  return out;
+}
+
+/** One of a machine's meters: how full, and in words. */
+export interface Meter {
+  id: "cpu" | "memory";
+  /** 0 to 1. */
+  share: number;
+  level: "ok" | "near" | "over";
+  /** "45%", and of what: "7.2 of 16 cores". */
+  value: string;
+  detail: string;
+  /** What's wrong, when something is. */
+  note?: string;
+}
+
+/** A machine's CPU and memory as meters, less any that couldn't be read.
+ *  CPU is over with no time left, or little left and half as much again
+ *  asking as there are cores. Memory is over where it holds new tasks back. */
+export function meters(load: MachineLoad): Meter[] {
+  const out: Meter[] = [];
+  const pct = (share: number) => `${Math.round(share * 100)}%`;
+  const { cpu, cpus, memory: m } = load;
+  if (cpu) {
+    const share = clamp(cpu.used, 0, 1);
+    const asking = Math.round(cpu.load);
+    const level = share >= 0.95 || (share >= 0.8 && cpu.load >= cpus * 1.5) ? "over" : share >= 0.8 ? "near" : "ok";
+    const note = level !== "over" ? undefined : asking > cpus ? `Overloaded: ${asking} processes want its ${cpus} cores` : "Overloaded: every core is busy";
+    out.push({ id: "cpu", share, level, value: pct(share), detail: `${(share * cpus).toFixed(1).replace(/\.0$/, "")} of ${cpus} cores`, note });
+  }
+  if (m && m.total > 0) {
+    const used = clamp(m.total - m.available, 0, m.total);
+    const floor = memoryFloor(m);
+    const level = m.available < floor ? "over" : m.available < floor * 1.5 ? "near" : "ok";
+    const note = level === "over" ? "Memory is low: new tasks for this machine wait" : undefined;
+    out.push({ id: "memory", share: used / m.total, level, value: pct(used / m.total), detail: `${gb(used)} of ${gb(m.total)}`, note });
+  }
   return out;
 }
 
