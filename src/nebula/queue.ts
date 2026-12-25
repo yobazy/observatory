@@ -96,9 +96,9 @@ function lookAtTyped() {
 export function asleepWith(agentId: string): string | null {
   const a = getState().agents[agentId];
   const items = getState().queue[agentId] ?? [];
-  if (!a || a.alive) return null;
-  if (a.status === "terminated") return "the thread stopped with an error, so it waits until the user opens the thread or it's restarted";
-  if (!isIdle(a)) return null;
+  // Opening it isn't enough: only a new turn makes it other than stopped.
+  if (a?.status === "terminated") return "the thread stopped with an error, so it waits until the user writes to the thread or restarts it";
+  if (!a || a.alive || !isIdle(a)) return null;
   const ahead = items.length - 1;
   const asleep = ahead > 0 ? `the thread is asleep with ${ahead} earlier ${ahead === 1 ? "message" : "messages"} waiting` : "the thread is asleep";
   const next = nextOf(a, items);

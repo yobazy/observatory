@@ -159,7 +159,7 @@ test('why a message waits, in the words its lead is given', async () => {
   assert.match(await held({}, [item]), /asleep; Observatory is starting it/);
   assert.match(await held({}, [{ ...item, notBefore: Date.now() + 3_600_000 }, { ...item, id: 'q1' }]), /1 earlier message waiting, the first of them held until 20/);
   assert.match(await held({}, [{ ...item, editing: 'main' }, { ...item, id: 'q1' }]), /open to edit/);
-  assert.match(await held({ status: 'terminated' }, [item]), /stopped with an error/);
+  for (const alive of [false, true]) assert.match(await held({ status: 'terminated', alive }, [item]), /stopped with an error/);
   assert.equal(await held({ status: 'running', alive: true }, [item]), null);
 });
 
