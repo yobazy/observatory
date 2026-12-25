@@ -107,6 +107,12 @@ export function dismissToast() {
   show(back?.t ?? null, back?.left);
 }
 
+/** Put away the toast saying `text`, on screen or waiting under another. */
+export function dropToast(text: string) {
+  held = held.filter((h) => h.t.text !== text);
+  if (current?.text === text) dismissToast();
+}
+
 export const useToast = () =>
   useSyncExternalStore(
     (f) => (subs.add(f), () => subs.delete(f)),
