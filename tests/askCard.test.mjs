@@ -112,3 +112,30 @@ test('Enter twice on Next stops at your answers, and one more sends them', T, as
   await k('Enter');
   assert.deepEqual(await sent(), ['1 A, 2 A, 3 A\n4: Tax']);
 });
+
+test('a click that lands on Send just after Next does not send', T, async (t) => {
+  const { page, k, sent } = await open(t);
+  await k('a');
+  await k('a');
+  await k('a');
+  await k('n');
+  await page.keyboard.type('Tax');
+  await page.evaluate(async () => {
+    const press = () => document.querySelector('.inbox-compose .btn-primary').click();
+    press();
+    press();
+  });
+  assert.deepEqual(await sent(), []);
+  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: 'Send 4 answers' }).click();
+  assert.equal((await sent()).length, 1);
+});
+
+test('a number waits only a moment for its letter', T, async (t) => {
+  const { page, k, picks } = await open(t);
+  await k('1');
+  await page.waitForTimeout(1500);
+  await k('Enter');
+  // On its own, Enter takes every recommendation; just after a number, that question's.
+  assert.deepEqual(await picks(), { 1: 'A', 2: 'A', 3: 'A' });
+});

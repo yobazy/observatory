@@ -6,7 +6,7 @@ import { answerable, besidePlace, firstPlace, nextPlace, type Place } from "../n
 import { flash, useAppState } from "../nebula/store";
 import { withSaid } from "../nebula/blockForm";
 import { underWay } from "../nebula/answerOut";
-import { keepWords, type Outgoing } from "../nebula/answerSend";
+import { type Outgoing } from "../nebula/answerSend";
 import { DECLINE } from "../nebula/replyAnswers";
 import { keepPutAway, type Waiting } from "../nebula/decisions";
 import { answerText, asksYou, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
@@ -456,7 +456,7 @@ export function PromptItem({
       onMouseDown={onFocus}
     >
       <ItemHead waiting={waiting} project={project} branch={branch} keys={keys} />
-      <QuickAnswer agent={agent} onOpen={() => openWaiting(waiting)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} instead onLost={(words) => keepWords(agent.id, words)} />
+      <QuickAnswer agent={agent} onOpen={() => openWaiting(waiting)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} instead />
       {card && (
         <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
           <Report card={card} from={agent.id} prompt>

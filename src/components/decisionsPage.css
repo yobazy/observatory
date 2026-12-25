@@ -240,19 +240,39 @@
   display: none;
 }
 /* Something didn't arrive: said till it's dealt with. */
+.inbox-moving:has(> .inbox-missing) {
+  flex-wrap: nowrap;
+}
 .inbox-missing {
-  padding: 5px 12px;
-  border: 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
   border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--st-error) 16%, var(--panel));
+  font-size: 13px;
+}
+.inbox-missing + span {
+  flex: none;
+}
+.inbox-missing > button:first-child {
+  display: flex;
+  gap: 0.35em;
+  min-width: 0;
+  padding: 5px 4px 5px 12px;
+  border: 0;
+  background: none;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
   white-space: nowrap;
 }
-.inbox-missing > span {
-  margin-left: 6px;
+.inbox-missing b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inbox-missing i {
+  margin-left: 4px;
   color: var(--accent);
+  font-style: normal;
   font-weight: 500;
 }
 /* Nothing left. */

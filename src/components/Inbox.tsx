@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { clearNotice } from "../nebula/notices";
 import { leadStanding } from "../nebula/leadCardSend";
-import { isAway, onWanted, outOf, sendCard, takeWanted, useLostWords, useOuts } from "../nebula/answerSend";
+import { isAway, onWanted, outOf, sendCard, takeWanted, useNotArrived, useOuts } from "../nebula/answerSend";
 import { bringBack, offWords, putOff as putOffTo, useLater, useWaitingNow } from "../nebula/laterStore";
 import { PanelGlyph } from "./SidebarParts";
 import { showList, useListAway } from "./useListHidden";
@@ -64,7 +64,6 @@ export function InboxView() {
   useOuts();
   const later = useLater();
   const resolved = useResolved().length;
-  const lostWords = Object.keys(useLostWords()).length > 0;
   const listAway = useListAway();
   const [sent, setSent] = useState<Set<string>>(new Set());
   const [leaving, setLeaving] = useState<{ w: Waiting; at: number; out?: true }[]>([]);
@@ -116,6 +115,7 @@ export function InboxView() {
   const finished = found !== null && !openNow && !(atLater && live.some((w) => keyOf(w) === atLater));
   const step = found === null || finished ? stepIn([], null, 0) : opened.in(live.map(keyOf), Date.now(), openNow);
   const focus = step.key;
+  const missing = useNotArrived(focus);
   // Which way the next one comes in: from the right as you go on, or answer.
   const last = useRef<{ key: string | null; at: number; way: "" | "fwd" | "back" | "after" }>({ key: null, at: 0, way: "" });
   if (focus !== last.current.key) last.current = { key: focus, at: step.at, way: last.current.key === null ? last.current.way : step.at < last.current.at && step.at >= 0 ? "back" : leaving.length ? "after" : "fwd" };
@@ -440,10 +440,10 @@ export function InboxView() {
             );
           })}
           {found !== null && finished && !inPane.length && (
-            <InboxDone later={putOff.length} next={putOff.map((w) => later.until(keyOf(w))!).sort()[0]} onLater={() => putOff[0] && goTo(keyOf(putOff[0]))} resolved={resolved} onResolved={() => setListOpen(true)} lost={lostWords} />
+            <InboxDone later={putOff.length} next={putOff.map((w) => later.until(keyOf(w))!).sort()[0]} onLater={() => putOff[0] && goTo(keyOf(putOff[0]))} resolved={resolved} onResolved={() => setListOpen(true)} lost={missing.length > 0} />
           )}
         </div>
-        {found !== null && <Moving waiting={found} focus={focus} />}
+        {found !== null && <Moving waiting={found} missing={missing} />}
       </div>
       {listed && (
         <SendAllDialog

@@ -5,6 +5,7 @@
 import { answerIn, forgetAnswer } from "../components/useAnswers";
 import { afterRestart, confirm, fromQueue, handOver, lookAgain, NO_TRACE, traceOf, underWay, type Handoff, type Ports, type Typed } from "./answerOut";
 import { transcriptOf } from "./decisions";
+import { notArrived, type Missing, type Said } from "./notArrived";
 import { addToDraft } from "./drafts";
 import type { Answer } from "./inboxAnswers";
 import { Kept, record } from "./kept";
@@ -18,7 +19,7 @@ import { answeringOf, type Answering } from "./resolvedDecisions";
 import { recordResolved } from "./resolvedStore";
 import { readScreen } from "./screen";
 import { releaseSend } from "./sendClaims";
-import { flash, getState, setState, subscribe } from "./store";
+import { flash, getState, setState, subscribe, useAppState } from "./store";
 import { inputBox } from "./termDraft";
 import { decisionKey, type Waiting } from "./waiting";
 
@@ -153,42 +154,71 @@ export async function sendWords(agent: string, text: string, on: string, send: (
   // A CLI with no log to look in: typed is all there is to say.
   if (!at || !(await transcriptOf(at))) return void (await send());
   const h: Handoff = { id: `${agent}-w`, agent, text, on, phase: "sending", at: Date.now() };
-  const ports: Ports = { ...io, put: (x) => x.phase === "confirming" && setTyped(agent, { text, on: h.on, before: x.before! }), send: sender(agent, text, send) };
+  const put = (x: Handoff) => {
+    if (!x.before || (x.phase !== "sending" && x.phase !== "confirming")) return;
+    setTyped(agent, { text, on, before: x.before });
+    lost.set((s) => (s[on] ? { ...s, [on]: { ...s[on], before: x.before } } : s));
+  };
+  const ports: Ports = { ...io, put, send: sender(agent, text, send) };
   const got = await handOver(h, ports, typed.get()[agent]);
   if (got.phase === "sent" || got.phase === "queued") return setTyped(agent, null);
   const name = getState().agents[agent]?.name ?? "The thread";
   throw new Error(`${name} doesn't have your reply. ${got.why ?? "It didn't go"}`);
 }
 
-/** Words for a prompt that has gone, which its thread doesn't have. The prompt
- *  took its card with it, so they're kept here, and said in the foot of the page. */
-export interface LostWords {
-  text: string;
-  at: number;
-  /** Its log just before they were typed; none when they weren't. */
-  before?: Typed["before"];
+const lost = new Kept<Record<string, Said>>("observatory.decisions.lost", record<Said>((w) => typeof w.text === "string" && typeof w.agent === "string"));
+/** Being sent right now, by id. After a restart nothing is, so what's kept didn't get there. */
+const going = new Set<string>();
+const dropLost = (id: string) => lost.set(({ [id]: _, ...rest }) => rest);
+
+/** Words that turn a prompt down. `deny` answers it, and says whether it went:
+ *  they're kept from before that until the thread has them, so closing the app
+ *  in between loses nothing. Throws, saying why, when they don't get there. */
+export async function denyInWords(agent: string, text: string, deny: () => Promise<void>, send: () => Promise<unknown>): Promise<void> {
+  const id: string = crypto.randomUUID();
+  going.add(id);
+  lost.set((s) => ({ ...s, [id]: { agent, text, at: Date.now() } }));
+  try {
+    try {
+      await deny();
+    } catch (e) {
+      // The prompt is still there, and they're still in its box.
+      dropLost(id);
+      throw e;
+    }
+    await sendWords(agent, text, id, send);
+    dropLost(id);
+  } finally {
+    going.delete(id);
+    // Told, though nothing in it changed: it isn't on its way now.
+    lost.set((s) => ({ ...s }));
+  }
 }
-const lost = new Kept<Record<string, LostWords>>("observatory.decisions.lost", record<LostWords>((w) => typeof w.text === "string"));
-export const useLostWords = lost.use;
-const dropLost = (agent: string) => lost.set(({ [agent]: _, ...rest }) => rest);
-export const keepWords = (agent: string, text: string) => {
-  const t = typed.get()[agent];
-  lost.set((s) => ({ ...s, [agent]: { text: [s[agent]?.text, text].filter(Boolean).join("\n"), at: Date.now(), before: !s[agent] && t?.text === text ? t.before : undefined } }));
-};
+
+/** What didn't arrive, as Decisions says it. */
+export const useNotArrived = (focus: string | null): Missing[] => notArrived({ words: lost.use(), going, outs: outs.use(), agents: useAppState().agents, focus });
+
 /** Into its thread's reply box, to look at and send from there. */
-export function takeWords(agent: string) {
-  const w = lost.get()[agent];
-  if (!w) return;
+export function takeBack(m: Missing) {
+  const h = outs.get()[m.agent];
+  const text = m.what === "words" ? lost.get()[m.id]?.text : h?.id === m.id ? h.text : undefined;
+  if (!text) return;
   // The box is in the Read view.
   setPaneMode("read");
-  addToDraft(agent, w.text);
-  dropLost(agent);
+  addToDraft(m.agent, text);
+  if (m.what === "answer" && h?.kept) forgetAnswer(m.agent, h.kept);
+  letGo(m);
+}
+/** Nothing more to say about it. A card that's still up has your picks. */
+export function letGo(m: Missing) {
+  if (m.what === "words") dropLost(m.id);
+  else if (outs.get()[m.agent]?.id === m.id) outs.set(({ [m.agent]: _, ...rest }) => rest);
 }
 /** They can still show up: then there's nothing to say. */
-async function lookForWords(agent: string, w: LostWords) {
-  if (!w.before) return;
-  const got = await lookAgain({ id: `${agent}-w`, agent, text: w.text, phase: "unknown", at: w.at, before: w.before }, { ...io, put: () => {} });
-  if (got.phase === "sent" && lost.get()[agent] === w) dropLost(agent);
+async function lookForWords(id: string, w: Said) {
+  if (!w.before || going.has(id)) return;
+  const got = await lookAgain({ id, agent: w.agent, text: w.text, phase: "unknown", at: w.at, before: w.before }, { ...io, put: () => {} });
+  if (got.phase === "sent") dropLost(id);
 }
 
 // ---- going to a card ----

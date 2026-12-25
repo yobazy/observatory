@@ -1,4 +1,4 @@
-import { useEffect, useRef, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { answer, findQuestion, lastRows, looksLikePicker, readScreen, type Choice, type Question } from "../nebula/screen";
 import { deliverPrompt } from "../nebula/actions";
 import { AskDetail, AskSteps } from "./AskDetail";
@@ -8,7 +8,7 @@ import { enqueue } from "../nebula/queue";
 import { flash } from "../nebula/store";
 import { askKey } from "../nebula/question";
 import { declineCopy, declineOf } from "../nebula/approvals";
-import { sendWords } from "../nebula/answerSend";
+import { denyInWords, sendWords } from "../nebula/answerSend";
 import { promptLeft } from "../nebula/promptLeft";
 import { sayInstead, whoReads } from "./reader/Answered";
 import type { Agent } from "../nebula/types";
@@ -17,6 +17,8 @@ const POLL_MS = 1_500;
 /** What's typed at each prompt and not sent, kept while you look elsewhere:
  *  by thread and when it stopped, so it never waits on a later prompt. */
 const unsent = new Map<string, string>();
+/** By prompt, the reply that didn't show up: the same words again are another try at it. */
+const tried = new Map<string, { text: string; on: string }>();
 const promptOf = (a: Pick<Agent, "id" | "status_changed_at">) => `${a.id}:${a.status_changed_at}`;
 
 /** Answer a waiting agent without opening its terminal: its numbered
@@ -30,7 +32,6 @@ export function QuickAnswer({
   every = POLL_MS,
   compact = false,
   instead = false,
-  onLost,
 }: {
   agent: Agent;
   onOpen: () => void;
@@ -46,8 +47,6 @@ export function QuickAnswer({
   compact?: boolean;
   /** Under a permission's choices, a line to turn it down in your own words. */
   instead?: boolean;
-  /** Those words, when the prompt went and they didn't arrive. */
-  onLost?: (words: string) => void;
 }) {
   // undefined while the first read is out; null when there's no live
   // terminal to read.
@@ -97,22 +96,19 @@ export function QuickAnswer({
     }
   };
 
-  /** The reply that didn't show up: the same words again are another try at it. */
-  const tried = useRef<{ text: string; on: string } | null>(null);
   /** Turn it down, then say what to do instead. */
   const denyWith = async (q: Question, c: Choice, words: string) => {
     setBusy(true);
-    let gone = false;
-    try {
+    const deny = async () => {
       await answer(agent, q, c, { unwrap: compact });
       if (!(await promptLeft(agent, q, { unwrap: compact }))) throw new Error(`${agent.name} still shows the question, so your words didn't go`);
-      gone = true;
       onPicked?.();
       setReply("");
-      await sendWords(agent.id, words, crypto.randomUUID(), () => sayInstead(agent, words));
+    };
+    try {
+      await denyInWords(agent.id, words, deny, () => sayInstead(agent, words));
       flash(`Told ${agent.name} what to do instead`);
     } catch (e) {
-      if (gone) onLost?.(words);
       flash(e instanceof Error ? e.message : String(e), 8000);
     } finally {
       setBusy(false);
@@ -139,9 +135,10 @@ export function QuickAnswer({
         setScreen(now);
         throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
       }
-      if (tried.current?.text !== text) tried.current = { text, on: crypto.randomUUID() };
-      await sendWords(agent.id, text, tried.current.on, () => deliverPrompt(agent, text));
-      tried.current = null;
+      const on = tried.get(at)?.text === text ? tried.get(at)!.on : crypto.randomUUID();
+      tried.set(at, { text, on });
+      await sendWords(agent.id, text, on, () => deliverPrompt(agent, text));
+      tried.delete(at);
       flash(`Replied to ${agent.name}`);
     } catch (e) {
       const next = unsent.get(at);

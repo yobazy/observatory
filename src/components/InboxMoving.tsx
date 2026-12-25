@@ -6,7 +6,8 @@ import { useAppState } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
 import type { Waiting } from "../nebula/decisions";
 import { underWay } from "../nebula/answerOut";
-import { clearLately, latelySent, noteArrived, showCard, takeWords, useLostWords, useOuts } from "../nebula/answerSend";
+import { clearLately, latelySent, letGo, noteArrived, outOf, showCard, takeBack, useOuts } from "../nebula/answerSend";
+import type { Missing } from "../nebula/notArrived";
 import { openThread } from "./InboxHead";
 import { keyOf, recordResolved } from "./InboxRail";
 
@@ -23,36 +24,22 @@ export function answered(w: Waiting) {
 /** Threads answered from here in the last half hour, and how each is
  *  getting on: working, asking again, or done. A click opens it. The newest
  *  few in one line, so the card under it stays where it was. */
-export function Moving({ waiting, focus }: { waiting: Waiting[] | null; /** The card on screen, which says itself that its answer didn't arrive. */ focus: string | null }) {
+export function Moving({ waiting, missing }: { waiting: Waiting[]; missing: Missing[] }) {
   const { agents } = useAppState();
   const [, bump] = useState(0);
   const [all, setAll] = useState(false);
   const now = Date.now();
   const outs = useOuts();
   const going = Object.values(outs).sort((a, b) => b.at - a.at).map((h) => ({ id: h.agent, at: h.at, out: h }));
-  const words = useLostWords();
   const recent = [...going, ...latelySent().filter((m) => !outs[m.id] && now - m.at < MOVING_MS).map((m) => ({ ...m, out: undefined }))].filter((m) => {
-    if (!agents[m.id] || agents[m.id].archived || words[m.id]) return false;
-    // Those that didn't arrive go first, below.
+    if (!agents[m.id] || agents[m.id].archived) return false;
     const lost = m.out && !underWay(m.out.phase) && m.out.phase !== "queued";
     return !lost;
   });
-  const missing = [
-    ...Object.entries(words).map(([id, w]) => ({ id, at: w.at, what: "didn't get what you wrote", show: () => (takeWords(id), openThread(agents[id])), title: "Your words are kept. Open its thread with them in the reply box" })),
-    ...Object.values(outs)
-      .filter((h) => !underWay(h.phase) && h.phase !== "queued" && h.key !== focus)
-      .map((h) => ({ id: h.agent, at: h.at, what: "didn't get your answer", show: () => (waiting?.some((w) => keyOf(w) === h.key) ? showCard(h.agent) : openThread(agents[h.agent])), title: `${h.why ?? "It didn't go"}. Show it` })),
-  ].filter((m) => agents[m.id] && !agents[m.id].archived);
-  if (!recent.length && !missing.length) return null;
+  if (missing.length) return <NotArrived missing={missing} waiting={waiting} />;
+  if (!recent.length) return null;
   return (
     <div className="inbox-moving" role="group" aria-label="Answered from here">
-      {missing.map((m) => (
-        <span key={m.id} role="alert">
-          <button className="inbox-missing" onClick={m.show} title={m.title}>
-            <b>{agents[m.id].name}</b> {m.what} <span>Show</span>
-          </button>
-        </span>
-      ))}
       {(all ? recent : recent.slice(0, SHOWN)).map((m) => {
         const a = agents[m.id];
         // Until its status moves, it's still on the answer you just gave.
@@ -96,6 +83,33 @@ export function Moving({ waiting, focus }: { waiting: Waiting[] | null; /** The 
       >
         Clear
       </button>}
+    </div>
+  );
+}
+
+/** The newest that didn't arrive, alone in the foot so nothing covers it or
+ *  wraps it out of sight; the one before it is next, once this is dealt with. */
+function NotArrived({ missing, waiting }: { missing: Missing[]; waiting: Waiting[] }) {
+  const { agents } = useAppState();
+  const [m, ...rest] = missing;
+  const { name } = agents[m.agent];
+  const card = m.what === "answer" && waiting.some((w) => w.agent.id === m.agent && keyOf(w) === outOf(m.agent)?.key);
+  const show = () => {
+    if (card) return showCard(m.agent);
+    takeBack(m);
+    openThread(agents[m.agent]);
+  };
+  return (
+    <div className="inbox-moving" role="alert">
+      <span className="inbox-missing">
+        <button onClick={show} title={card ? `${m.why ?? "It didn't go"}. Show its card` : "It's kept. Open its thread with it in the reply box"}>
+          <b>{name}</b> <span>{m.what === "words" ? "didn't get what you wrote" : "didn't get your answer"}</span> <i>Show</i>
+        </button>
+        <button className="icon-btn" onClick={() => letGo(m)} aria-label={`Dismiss: ${name}`} title="Dismiss">
+          ×
+        </button>
+      </span>
+      {rest.length > 0 && <span title={rest.map((r) => agents[r.agent].name).join(", ")}>and {rest.length} more</span>}
     </div>
   );
 }
