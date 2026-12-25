@@ -527,7 +527,7 @@ search, ⌘K and the phone.
 - **Comment on a mockup.** Click **Comment** (or press `C`) in an HTML or Markdown preview, click
   what should change, and say how. Each comment gets a numbered pin. **Send** hands them all to the
   agent that made the file as one prompt (queued if it's mid-turn), or to another task in the
-  project. Sent pins turn grey, so when the preview reloads you can check each one was handled.
+  project. Once sent, the pins and their list clear, so you see the whole file again.
 - The thread's file list keeps what it showed. Pin a file, open several as tabs or send a
   path back to the agent. CSV files open as tables.
 - **A thread on another machine** previews the same way: its pictures, videos, documents and mockups
@@ -933,6 +933,9 @@ See [the server guide](SERVE.md) for scope rules and setup.
   channels. **Tasks** shows progress and failed pipelines. Hold a failure to retry or dismiss it. **Decisions** answers questions
   and terminal prompts. Search across machines or jump to the next thread waiting.
   **Projects** groups checkouts by remote. Add projects, start tasks and open shells with extra terminal keys.
+- Ask the assistant, on the phone or the Mac, to open a thread, project, page or setting:
+  "open the login thread", "open settings for leads". The app you wrote on goes there, with
+  **Back**. If you've touched it since, it leaves you a button instead.
 - Read and stop turns, use saved quick commands and retry failed sends. Attach photos or
   videos to a reply, a chat or a new task, press Send and lock the phone: the thread's machine
   sends the message once they've arrived. Dictation needs Whisper configured on the machine running the thread.

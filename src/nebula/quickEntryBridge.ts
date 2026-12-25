@@ -16,6 +16,9 @@ import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { createAgent, defaultKind } from "./actions";
+import { pressedSend } from "./appSaid";
+import { placeOf } from "./appDrive.ts";
+import { goPlace } from "./appMove";
 import { ASSISTANT_NAME, assistantWhere } from "./assistantHere";
 import { STARTS_HERE } from "./assistantStatus";
 import { isConnecting } from "./reach";
@@ -209,6 +212,11 @@ async function quickDo<C>(send: QuickSend, sent: Action, app: QuickApp<C>): Prom
       showMain();
     },
   };
+  // Going somewhere: tinted, with Back (S175).
+  if (action.kind === "navigate" && goPlace(placeOf(action.to, world))) {
+    showMain();
+    return { id: send.id, ok: true, note: quickNote(action, { ok: true, note: null }, world) };
+  }
   const r = await runAction(action, deps);
   if (r.ok && action.kind === "navigate") showMain();
   else if (r.ok && send.open && "thread" in action) deps.openThread(action.thread);
@@ -278,6 +286,7 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
       const to = assistantAgent();
       if (!to) throw new Error("The assistant stopped. Send it again to start a task instead.");
       const heard = await asking(send, to.agent);
+      pressedSend(to.agent.id, send.text);
       const how = await enqueue(to.agent, send.text, { stay: true });
       heard();
       if (send.open) {
