@@ -527,7 +527,7 @@ search, ⌘K and the phone.
 - **Comment on a mockup.** Click **Comment** (or press `C`) in an HTML or Markdown preview, click
   what should change, and say how. Each comment gets a numbered pin. **Send** hands them all to the
   agent that made the file as one prompt (queued if it's mid-turn), or to another task in the
-  project. Sent pins turn grey, so when the preview reloads you can check each one was handled.
+  project. Once sent, the pins and their list clear, so you see the whole file again.
 - The thread's file list keeps what it showed. Pin a file, open several as tabs or send a
   path back to the agent. CSV files open as tables.
 - **A thread on another machine** previews the same way: its pictures, videos, documents and mockups

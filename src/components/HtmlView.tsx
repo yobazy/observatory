@@ -49,7 +49,7 @@ function RemoteView({ machine, ...props }: Props & { machine: string }) {
 /** The pins of the file's comments, as pick.js draws them (JSON). */
 function usePins(path: string): string {
   const comments = useAppState().comments[path];
-  return JSON.stringify((comments ?? []).map((c, i) => ({ n: i + 1, selector: c.target.selector, sent: c.sent })));
+  return JSON.stringify((comments ?? []).map((c, i) => ({ n: i + 1, selector: c.target.selector })));
 }
 
 /** A pick from pick.js, checked again here (pickPayload.ts), with where it
