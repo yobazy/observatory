@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { useKept } from "./useKept";
+import { byName } from "../nebula/byName";
 import { parseTags } from "../nebula/folders";
 import { dueLabel, due, isOpen, PRIORITIES, PRIORITY_LABEL, type Idea, type Priority } from "../nebula/ideaList";
 import { setDone, updateIdea } from "../nebula/ideas";
@@ -216,7 +217,7 @@ export function IdeaCard({
           title="Move it to another project, or Unsorted"
         >
           <option value="">Unsorted</option>
-          {projects.map((p) => (
+          {byName(projects).map((p) => (
             <option key={p.id} value={p.repo_path}>
               {p.name}
             </option>
