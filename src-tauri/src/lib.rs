@@ -20,6 +20,7 @@ mod codex_models;
 mod control;
 mod convo_search;
 mod daemon;
+mod daemon_env;
 mod decisions_away;
 mod dock;
 mod drafting;

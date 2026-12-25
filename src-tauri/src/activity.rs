@@ -46,6 +46,8 @@ pub struct Proc {
 #[serde(rename_all = "camelCase")]
 pub struct ActivityReport {
     pub processes: Vec<Proc>,
+    /// The rest of the machine, by app.
+    pub others: Vec<Other>,
 }
 
 /// The last scan's processes, by pid, with their command lines: stopping a
@@ -62,6 +64,8 @@ struct Scanned {
     /// What was stopped before its session was paused, by pid and start: a
     /// job put aside with ⌃Z, which resuming the session leaves aside.
     aside: HashSet<(u32, String)>,
+    /// Each process's CPU between scans, where `ps` doesn't say.
+    lately: lately::Lately,
 }
 
 /// Each live session's own process, and the checkout it belongs to.
@@ -268,7 +272,16 @@ struct Snapshot {
 }
 
 fn build(snap: &Snapshot, roots: &[String], me: u32, sessions: &Sessions) -> Vec<Proc> {
-    let rows = parse_ps(&snap.ps);
+    build_from(&parse_ps(&snap.ps), snap, roots, me, sessions)
+}
+
+fn build_from(
+    rows: &[Row],
+    snap: &Snapshot,
+    roots: &[String],
+    me: u32,
+    sessions: &Sessions,
+) -> Vec<Proc> {
     let args = parse_args(&snap.args);
     let cwds: HashMap<u32, String> = parse_lsof(&snap.cwds)
         .into_iter()
@@ -279,9 +292,9 @@ fn build(snap: &Snapshot, roots: &[String], me: u32, sessions: &Sessions) -> Vec
         .filter(|r| matches!(base(&r.comm), "nebula" | "nebula-daemon"))
         .map(|r| r.pid)
         .collect();
-    let mut skip = tree(&rows, me, &daemons);
+    let mut skip = tree(rows, me, &daemons);
     skip.extend(&daemons);
-    let owners = attribute(&rows, &cwds, roots, &skip);
+    let owners = attribute(rows, &cwds, roots, &skip);
     let parent: HashMap<u32, u32> = rows.iter().map(|r| (r.pid, r.ppid)).collect();
     let mut ports = parse_lsof(&snap.listening);
     let mut out: Vec<Proc> = rows
@@ -309,7 +322,7 @@ fn build(snap: &Snapshot, roots: &[String], me: u32, sessions: &Sessions) -> Vec
             Some(Proc {
                 pid: r.pid,
                 ppid: r.ppid,
-                name: base(&r.comm).to_string(),
+                name: others::name_of(r, &args),
                 command: args.get(&r.pid).cloned().unwrap_or_else(|| r.comm.clone()),
                 cpu: if r.paused { 0.0 } else { r.cpu },
                 memory: r.rss_kb * 1024,
@@ -385,19 +398,28 @@ pub async fn activity_report(
 ) -> Result<ActivityReport, String> {
     let shared = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let processes = scan(&roots, &sessions)?;
+        let snap = snapshot()?;
+        let mut rows = parse_ps(&snap.ps);
         let mut last = shared.lock().map_err(|_| "activity scan poisoned")?;
+        if cfg!(target_os = "linux") {
+            last.lately.apply(&mut rows, std::time::Instant::now());
+        }
+        let processes = build_from(&rows, &snap, &roots, std::process::id(), &sessions);
+        let others = others::others(&rows, &parse_args(&snap.args), &processes);
         last.processes = processes.clone();
         last.sessions = sessions;
         last.roots = roots;
-        Ok(ActivityReport { processes })
+        Ok(ActivityReport { processes, others })
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
 mod control;
+mod lately;
+mod others;
 pub use control::{stop_process, Action, Target};
+pub use others::Other;
 
 #[cfg(test)]
 mod tests {

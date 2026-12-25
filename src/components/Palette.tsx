@@ -31,6 +31,7 @@ import { enqueue, isIdle } from "../nebula/queue";
 import { openCompare } from "../nebula/fanout";
 import { currentEditor, openInEditor } from "./Editor";
 import { selectAgent } from "./Sidebar";
+import { openInList, turnList } from "./showInList";
 import type { TextDialogSpec } from "./Dialogs";
 import { homeCard } from "../nebula/cards";
 import { recentThreads } from "../nebula/recentThreads";
@@ -102,7 +103,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   const back = recentThreads(s);
   itemsHolding(s, back)
     .slice(0, RECENT_SHOWN)
-    .forEach(({ item, found }, i) => items.push({ ...taskItem(s, asOne(item)), id: `recent:${item.key}`, group: "Recent", keys: i === 0 ? "⌘[" : undefined, run: () => selectAgent(found[0]) }));
+    .forEach(({ item, found }, i) => items.push({ ...taskItem(s, asOne(item)), id: `recent:${item.key}`, group: "Recent", keys: i === 0 ? "⌘[" : undefined, run: () => openInList(found[0]) }));
   // Then the threads waiting on you.
   const waiting = oneEach(s, waitingAgents(s));
   for (const a of waiting) items.push({ ...taskItem(s, a), id: `needs:${a.id}`, group: "Needs you" });
@@ -263,6 +264,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
       run: () => {
         setSidebarPrefs((sp) => openOnPick(sp, p.id));
         setState({ selectedProject: p.id, view: "sessions" });
+        turnList(p.id);
       },
     });
   });
