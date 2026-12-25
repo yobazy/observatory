@@ -291,7 +291,7 @@ goes back to the phone as Not sent. They're kept 8 days in `~/.config/observator
 
 On a phone-width page the app opens on a home with a tab bar (S51): Threads (the list, with New
 task floating over it), Waiting (only the threads waiting on you, across projects, newest first,
-each with the question on its screen; the tab's badge counts them), Usage and Settings. The bar
+each with the question on its screen or in its reply; the tab's badge counts them), Usage and Settings. The bar
 hides while a thread is open and while the keyboard is up. Pull down on Threads or Waiting to
 connect to the daemon afresh. The status bar and the sidebar's foot icons don't show at this width.
 
