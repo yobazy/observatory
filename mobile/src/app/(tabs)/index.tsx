@@ -10,6 +10,7 @@ import { memo, type ComponentProps, type ComponentRef, useEffect, useMemo, useRe
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { byName } from "@shared/nebula/byName";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
 import { petLine } from "@shared/nebula/cornerPet";
 import { homeRoute, type HomePick } from "@shared/nebula/homeRoute";
@@ -231,7 +232,7 @@ export default function Home() {
         if (route.quiet) return route.line;
         return Object.values(statuses).some(Boolean) ? "The assistant is off. Chat turns it on, or pick a project" : "There's no assistant to ask. Pick a project to start it as a task";
       default:
-        return route.to === "project" ? "" : petLine(route, targets);
+        return route.to === "project" || route.to === "chat" ? "" : petLine(route, targets);
     }
   })();
   const toggle = (r: Row) => setOpen((o) => (o === r ? null : r));
@@ -309,18 +310,16 @@ export default function Home() {
             <PickRow first label="Goes to" value={byHand.where?.to === "assistant" ? "The assistant" : (group?.name ?? "Any project")} open={open === "project"} onPress={() => toggle("project")}>
               <Option label="Guess from what I write" on={!byHand.where} onPress={() => (setByHand({}), setOpen(null))} />
               {assistant ? <Option label="Ask the assistant" on={byHand.where?.to === "assistant"} onPress={() => (setByHand({ where: { to: "assistant" } }), setOpen(null))} /> : null}
-              {groups
-                .filter((g) => projects.some((p) => p.id === g.key))
-                .map((g) => (
-                  <Option
-                    key={g.key}
-                    label={g.name}
-                    icon={<ProjectMark name={g.name} places={marks(g)} size={24} />}
-                    detail={g.locations.map((l) => l.hostName).join(" · ")}
-                    on={g.key === group?.key}
-                    onPress={() => (setByHand({ where: { to: "project", id: g.key } }), setOpen(null))}
-                  />
-                ))}
+              {byName(groups.filter((g) => projects.some((p) => p.id === g.key))).map((g) => (
+                <Option
+                  key={g.key}
+                  label={g.name}
+                  icon={<ProjectMark name={g.name} places={marks(g)} size={24} />}
+                  detail={g.locations.map((l) => l.hostName).join(" · ")}
+                  on={g.key === group?.key}
+                  onPress={() => (setByHand({ where: { to: "project", id: g.key } }), setOpen(null))}
+                />
+              ))}
             </PickRow>
             {group && place ? (
               <>

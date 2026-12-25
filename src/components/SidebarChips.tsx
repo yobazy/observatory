@@ -81,8 +81,9 @@ const TITLE: Record<ListChip, string> = {
 
 /** The chips, then any lost machine's line (S44). Which machine's threads
  *  show is the machine switch's, under the list (web/machines.tsx); while
- *  it's narrowed to one, that machine shows here too, as a chip that clears it. */
-export function ListChips(props: { chip: ListChip | null; onChip: (c: ListChip | null) => void; counts: Record<ListChip, number> }) {
+ *  it's narrowed to one, that machine shows here too, as a chip that clears it.
+ *  `waiting`: a search is on, which looks past them until it's cleared. */
+export function ListChips(props: { waiting?: boolean; chip: ListChip | null; onChip: (c: ListChip | null) => void; counts: Record<ListChip, number> }) {
   return (
     <>
       <OnlyChips {...props} />
@@ -91,9 +92,9 @@ export function ListChips(props: { chip: ListChip | null; onChip: (c: ListChip |
   );
 }
 
-function OnlyChips({ chip, onChip, counts }: { chip: ListChip | null; onChip: (c: ListChip | null) => void; counts: Record<ListChip, number> }) {
+function OnlyChips({ waiting, chip, onChip, counts }: { waiting?: boolean; chip: ListChip | null; onChip: (c: ListChip | null) => void; counts: Record<ListChip, number> }) {
   return (
-    <div className="list-chips" role="group" aria-label="Show only">
+    <div className={`list-chips${waiting ? " is-waiting" : ""}`} role="group" aria-label="Show only">
       {LIST_CHIPS.map((c) => {
         const on = chip === c;
         return (
@@ -102,7 +103,7 @@ function OnlyChips({ chip, onChip, counts }: { chip: ListChip | null; onChip: (c
             className={`tag-chip list-chip is-${c}${on ? " is-on" : ""}`}
             aria-pressed={on}
             onClick={() => onChip(on ? null : c)}
-            title={on ? "Show every project again" : TITLE[c]}
+            title={waiting ? `The search looks through every project. ${on ? "This is back on" : "Use this"} once you clear it.` : on ? "Show every project again" : TITLE[c]}
           >
             {LABEL[c]}
             {c !== "recent" && counts[c] > 0 && <span className="list-chip-count">{counts[c]}</span>}

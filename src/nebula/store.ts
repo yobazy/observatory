@@ -10,6 +10,7 @@ import { allCards } from "./cards.ts";
 import { leadIds, withoutLeads } from "./lead.ts";
 import { withFoundLeads } from "./leadChat.ts";
 import { isAssistant, withAssistant } from "./assistant.ts";
+import { isChats } from "./chats.ts";
 import { DEFAULTS_PAGE, FOLDER_PAGE_ROWS, PROJECT_DEFAULT_ROWS } from "./settingsRows.ts";
 import type { PrState } from "./prs";
 import type { Queued } from "./queue";
@@ -485,8 +486,8 @@ export function sortedProjects(s: State): Project[] {
   // A machine's projects are its own, and this Mac's it has a twin of.
   const on = new Set(filter && filter !== HERE ? [...joined].filter(([r]) => s.machineOf[r] === filter).map(([, here]) => here) : []);
   const shown = (p: Project) => onMachine(filter, s.machineOf?.[p.id] ?? null) || on.has(p.id);
-  // The assistant's folder is its chat (LeadTalk.tsx), not a project.
-  const daemon = Object.values(s.projects).filter((p) => !joined.has(p.id) && shown(p) && !isAssistant(p)).sort(
+  // The assistant's folder is its chat (LeadTalk.tsx), and the chats' is Chats (ChatsList.tsx).
+  const daemon = Object.values(s.projects).filter((p) => !joined.has(p.id) && shown(p) && !isAssistant(p) && !isChats(p)).sort(
     (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
   );
   const ordered = pinnedFirst(daemon, s.prefs.projectOrder, (p) => p.repo_path);

@@ -64,17 +64,18 @@ function poll() {
   });
 }
 
-/** Each machine's index, kept current while something shows it. */
-export function useIndexes(): Indexes {
+/** Each machine's index, kept current while something shows it (`on`). */
+export function useIndexes(on = true): Indexes {
   const { hubs } = useAppState();
   const connected = machinesOf({ hubs }).join("\n");
   useEffect(() => {
+    if (!on) return;
     watchers++;
     poll();
     return () => {
       watchers--;
     };
-  }, [connected]);
+  }, [connected, on]);
   return useSyncExternalStore(
     (l) => (listeners.add(l), () => void listeners.delete(l)),
     () => indexes,
