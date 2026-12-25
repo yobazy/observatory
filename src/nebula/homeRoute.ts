@@ -142,19 +142,20 @@ export function listed(text: string): number | null {
  *  PR", "don't touch storefront tonight". "Don't show the badge" is a task. */
 const MINDS = /^(?:please\s+)?(?:(?:go ahead and\s+)?(?:merge|approve)\s+(?:[\w-]+\s+){0,4}(?:prs?|pull requests?|branch(?:es)?|#?\d+)\b|(?:don['’]?t|do not)\s+(?:merge|touch)\b|(?:make a |take a )?note\s+(?:that|down|to)\b|remember\s+(?:that|to|i|we)\b|(?:ask|tell|message)\s+(?:(?!for\b)[\w-]+\s+){0,3}lead\s+(?:to|that|about|if|whether|what|how|why|not)\b)/i;
 
-/** Where `text` goes. One picked by hand wins. */
-export function homeRoute(text: string, t: QuickTargets, projects: readonly HomeProject[], picked: HomePick | null = null, codex: readonly CodexModel[] = [], now = Date.now(), whole = true): HomeRoute {
+/** Where `text` goes. One picked by hand wins. `answering`: it picks one of
+ *  the assistant's open choices, so it can't wait to be sent. */
+export function homeRoute(text: string, t: QuickTargets, projects: readonly HomeProject[], picked: HomePick | null = null, codex: readonly CodexModel[] = [], now = Date.now(), whole = true, answering = false): HomeRoute {
   const said = text.trim();
   if (!said) return { to: "nothing" };
   const nameOf = (id: string) => projects.find((p) => p.id === id)?.name ?? "";
   if (picked?.to === "project" && nameOf(picked.id)) return { to: "project", id: picked.id, name: nameOf(picked.id), text: said, because: [] };
   if (picked?.to === "assistant") {
-    const r = petRoute(said, t, picked, codex);
+    const r = petRoute(said, t, picked, codex, null, null, answering);
     if (r.to === "assistant" || r.to === "away") return r;
   }
   const count = listed(text);
   if (count) return { to: "list", count };
-  const r = petRoute(said, t, null, codex);
+  const r = petRoute(said, t, null, codex, null, null, answering);
   const rest = saidLaunch(said, codex)?.rest || said;
   // What the pet would ask the assistant about is a task here, unless it's a
   // question, an answer, or said to the assistant or the lead by name.
