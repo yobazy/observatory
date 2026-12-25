@@ -2,6 +2,7 @@
 // one to act on: send an agent's, or do, decide or sign off your own.
 import { useEffect, useState } from "react";
 import { createAgent, enabledKinds, followUp } from "../nebula/actions";
+import { byName } from "../nebula/byName";
 import { readSettings, runRouter } from "../nebula/client";
 import { settingsThere } from "../nebula/harnesses";
 import { listedProject, setState, useAppState } from "../nebula/store";
@@ -92,7 +93,7 @@ export function SharedTaskDialog({ task, projects, initial, close }: Props) {
               setSteps(p ? template(verify[p] ?? true) : [{ owner: "do", text: "" }]);
           }}>
             <option value="">Personal</option>
-            {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {byName(projects).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <textarea aria-label="Task" autoFocus value={title} placeholder="What needs to happen?" onChange={e => setTitle(e.target.value)} />
           {!task && <div className="sb-line">

@@ -1,5 +1,6 @@
 import { isChats } from "../nebula/chats";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { byName } from "../nebula/byName";
 import { readPresets, readSettings, request } from "../nebula/client";
 import { createAgent, defaultKind, enabledKinds } from "../nebula/actions";
 import { flash, getState, listedProject, setState, sortedProjects, useAppState } from "../nebula/store";
@@ -456,7 +457,7 @@ export function LaunchDialog({
               }}
               aria-label="Project"
             >
-              {projects.map((p) => (
+              {byName(projects).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>

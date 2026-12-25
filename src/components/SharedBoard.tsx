@@ -2,6 +2,7 @@
 // column of its next step, an agent's or yours, and My Tasks with only the
 // steps waiting on you.
 import { useRef, useState } from "react";
+import { byName } from "../nebula/byName";
 import { current, lane, lanes, owners, type SharedTask } from "../nebula/sharedTasks";
 import { isAssistant } from "../nebula/assistant";
 import { isChats } from "../nebula/chats";
@@ -64,7 +65,7 @@ export function SharedBoard({ mine }: { mine: boolean }) {
         </button>
         <select value={project} onChange={e => filter(e.target.value)} aria-label="Filter tasks by project">
           <option value="">Every project</option><option value="personal">Personal</option>
-          {projects.map(p => <option value={p.id} key={p.id}>{p.name}</option>)}
+          {byName(projects).map(p => <option value={p.id} key={p.id}>{p.name}</option>)}
         </select>
         <button className="btn btn-primary" onClick={() => show("new")}>Add task</button>
         <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })}>Done</button>
