@@ -16,9 +16,9 @@ import type { Agent, AgentKind } from "./types";
 const KINDS = new Set<AgentKind>(["claude", "codex"]);
 
 const POLL_MS = 4_000;
-/** Per agent: the output ring position last read, and since when it has sat
- *  at an idle prompt (null while busy). */
-const seen = new Map<string, { seq: number; idleSince: number | null }>();
+/** Per agent: the output ring position last read and its status then, and
+ *  since when it has sat at an idle prompt (null while busy). */
+const seen = new Map<string, { seq: number; status: string; idleSince: number | null }>();
 /** Per agent, the status and ring position its log was last read at, and how
  *  long it had been still: it's read again only once one of them moves. */
 const logRead = new Map<string, string>();
@@ -43,11 +43,14 @@ async function check(a: Agent) {
   const tail = await tailOutput({ Agent: a.id }, 1, null);
   if (!tail) return;
   let s = seen.get(a.id);
-  if (s?.seq !== tail.end_seq) {
+  // A question up as its status moves hasn't been looked at as that.
+  if (s?.seq !== tail.end_seq || s.status !== a.status) {
     const lines = await readScreen(a);
     if (!lines) return;
     const idle = screenIdle(lines);
-    s = { seq: tail.end_seq, idleSince: idle ? Date.now() : null };
+    // Nothing new on it: it has sat there since it did.
+    const since = s?.seq === tail.end_seq ? s.idleSince : null;
+    s = { seq: tail.end_seq, status: a.status, idleSince: idle ? (since ?? Date.now()) : null };
     seen.set(a.id, s);
     if (await noteScreen(a, lines)) seen.delete(a.id);
     if (!idle) return release(a);
@@ -74,13 +77,14 @@ async function check(a: Agent) {
 }
 
 /** Mount once: reads the screens of Claude and Codex agents the daemon has running,
- *  and of those held as stopped or as asking you something (askHold.ts). */
+ *  of those held as stopped or as asking you something (askHold.ts), and of
+ *  Claude's it has finished, which may be asking all the same. */
 export function useStallWatch() {
   useEffect(() => {
     const t = setInterval(() => {
       const s = getState();
       const watched = Object.values(s.agents).filter(
-        (a) => KINDS.has(a.kind) && a.alive && !a.archived && (a.status === "running" || s.stalls[a.id] || s.asks[a.id]),
+        (a) => KINDS.has(a.kind) && a.alive && !a.archived && (a.status === "running" || (a.kind === "claude" && a.status === "finished") || s.stalls[a.id] || s.asks[a.id]),
       );
       for (const id of seen.keys())
         if (!watched.some((a) => a.id === id)) {
