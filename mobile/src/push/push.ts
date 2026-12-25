@@ -100,7 +100,7 @@ async function act(intent: Intent) {
     return toast(agent ? `${agent.name} is asking you something: answer it first. Your reply is in its box.` : `Couldn't reach that thread on ${from.name}. Your reply is in its box.`, 6_000);
   }
   // The outbox says how it goes, and keeps it if it doesn't.
-  enqueue(from.id, agent, intent.text, { policy: "now", via: "push" });
+  enqueue(from.id, agent, intent.text, { policy: "now", via: "push", findPlace: true });
 }
 
 function waitForThread(hostId: string, id: string, ms = 15_000) {

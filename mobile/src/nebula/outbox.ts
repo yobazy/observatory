@@ -77,6 +77,8 @@ export interface OutItem {
   box: string | null;
   /** The transcript's last entry when it was sent: its copy comes after. */
   after: number;
+  /** Sent from where that isn't known (Home, a push): found before it goes. */
+  unplaced?: boolean;
   /** The card it answers, when it does (S80). */
   card: number | null;
   /** How a row names it ("1 A · 2 B", "Go ahead"). */
@@ -111,6 +113,8 @@ export interface OutItem {
 
 export interface SendOpts {
   after?: number;
+  /** Without `after`: read where the log ends before it goes. */
+  findPlace?: boolean;
   card?: number;
   label?: string;
   draft?: string;
@@ -252,6 +256,8 @@ export function enqueue(hostId: string, agent: Pick<Agent, "id" | "status" | "ar
     draft: opts.draft ?? text,
     box: opts.box ?? null,
     after: opts.after ?? -1,
+    // With files it's handed to its machine at once, before the app can go.
+    unplaced: !!opts.findPlace && opts.after === undefined && !opts.attach?.length,
     card: opts.card ?? null,
     label: opts.label ?? null,
     policy: opts.policy,
@@ -741,6 +747,7 @@ const machineName = (hostId: string) => getApp().hosts.find((h) => h.id === host
  *  mustn't, or can't be told now. `mine`: this try still counts. */
 async function checked(id: string, mine: () => boolean): Promise<boolean> {
   const { hostId } = find(id)!;
+  if (find(id)!.unplaced && !(await placed(id, mine))) return false;
   const late = () => (fail(id, `${machineName(hostId)} didn't answer while checking the card.`), false);
   for (const h of hooksOf(id)) {
     if (!h.check) continue;
@@ -765,6 +772,19 @@ async function checked(id: string, mine: () => boolean): Promise<boolean> {
   return true;
 }
 
+/** Find where its thread's log ends before it goes: the same words said
+ *  earlier would pass for its copy, and take it away before its Enter. A
+ *  log that can't be read leaves it as it was. */
+async function placed(id: string, mine: () => boolean): Promise<boolean> {
+  const { hostId, agentId } = find(id)!;
+  const a = liveAgent(hostId, agentId);
+  const t = a ? await within(KEY_MS, conn(hostId).readTranscript(a, null, { last: 1, talk: false })).catch(() => null) : null;
+  if (!mine()) return false;
+  if (!upNow(hostId)) return patch(id, { step: "offline" }), false;
+  patch(id, { unplaced: false, after: t?.entries.length ? t.entries[t.entries.length - 1].n : find(id)!.after });
+  return true;
+}
+
 /** Type one message in and press Enter, waking its thread first. `token`
  *  is this try's: a Retry or Cancel meanwhile lets it go, and from then on
  *  it does nothing more. */
@@ -784,7 +804,7 @@ async function run(id: string, token: number) {
     let it = find(id)!;
     if (!it.typed) {
       // With nothing to check, its words go in the moment of the tap.
-      if (hooksOf(id).some((h) => h.check) && !(await checked(id, mine))) return;
+      if ((it.unplaced || hooksOf(id).some((h) => h.check)) && !(await checked(id, mine))) return;
       if (!liveAgent(hostId, agentId)?.alive) {
         patch(id, { step: "wake" });
         const woke = await wake(hostId, agentId, mine);
@@ -962,12 +982,14 @@ export function restoreUnsent(kept: KeptItem[]) {
       lists.set(key, [...listOf(key), { ...back, state: "sending", step: "upload", unsure: null, error: null }]);
       continue;
     }
+    // Not typed yet: what was said since, or before, isn't its copy.
+    const unplaced = !unsure && !k.typed;
     const why =
       error ??
       (unsure || k.typed
         ? "The app closed as it went, so it may be in its terminal's input. Check, then Retry or Edit."
         : `The app closed before it went.${files ? " Attach its photos again." : ""}`);
-    lists.set(key, [...listOf(key), { ...back, state: "failed", step: null, unsure, error: why }]);
+    lists.set(key, [...listOf(key), { ...back, unplaced, state: "failed", step: null, unsure, error: why }]);
   }
   if (lists.size) watch();
   changed();

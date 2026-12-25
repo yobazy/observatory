@@ -12,7 +12,8 @@ import { DECLINE, type Card, type Option } from "../nebula/replycard";
 import { withReason } from "../nebula/needsYouWhy";
 import { imagesIn, withoutImages } from "../nebula/replyImages";
 import { previewUrl } from "../nebula/preview";
-import { Md, toHtml, Where } from "./reader/Md";
+import { toHtml, Where } from "./reader/Md";
+import { ReplyMd } from "./blocks/ReplyMd";
 import { useEnlarged } from "./reader/Enlarged";
 import { useShowable } from "./ReaderAttach";
 
@@ -31,7 +32,7 @@ export function AskText({ n, text, tag }: { n: number; text: string; tag?: React
       ) : (
         line
       )}
-      {at >= 0 && <Md className="rd-q-more" text={text.slice(at)} />}
+      {at >= 0 && <ReplyMd className="rd-q-more" text={text.slice(at)} />}
     </>
   );
 }

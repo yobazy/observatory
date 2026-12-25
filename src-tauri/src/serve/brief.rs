@@ -250,6 +250,7 @@ mod tests {
                         branch: None,
                         since: None,
                         asks: None,
+                        lead: false,
                     })
                     .collect(),
             }],

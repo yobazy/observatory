@@ -2,6 +2,7 @@
 // its questions by name, opening its desk. The same list its desk and its
 // badge count from (leadCalls.ts).
 import { useMemo } from "react";
+import { leadAsksOf } from "../nebula/assistant";
 import { openLeadChat, useLeadCalls, useLeads } from "../nebula/leadCalls";
 import type { LeadEntry } from "../nebula/leadChat";
 import { useDeskRecords, waitingOnYou } from "../nebula/leadDeskStore";
@@ -15,6 +16,8 @@ import { deskItems } from "./DeskQuestions";
 export interface LeadAsking {
   lead: LeadEntry;
   names: string[];
+  /** The questions themselves in one line, for the assistant. */
+  asks: string;
   /** The oldest one's time (ms). */
   at: number;
 }
@@ -33,7 +36,7 @@ export function useLeadsAsking(): LeadAsking[] {
         if (lead.projectId === null || calls[lead.agentId]?.why !== "ask") return [];
         const open = record ? waitingOnYou(record, !!state.queue[lead.agentId]?.length).open : [];
         const items = deskItems(open, lead.acts ? openAsks(lead.agentId, lead.projectId, state, acts) : [], state.agents);
-        return items.length ? [{ lead, names: items.map((i) => i.name), at: items[0].askedAt * 1000 }] : [];
+        return items.length ? [{ lead, names: items.map((i) => i.name), asks: leadAsksOf(items.map((i) => i.q)), at: items[0].askedAt * 1000 }] : [];
       }).sort((a, b) => b.at - a.at),
     [leads, calls, desks, acts, state],
   );

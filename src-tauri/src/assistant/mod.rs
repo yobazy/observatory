@@ -22,6 +22,7 @@
 
 mod asking;
 pub mod context;
+mod desk;
 pub mod others;
 pub mod plan;
 pub mod run;
@@ -49,6 +50,7 @@ pub const CLAUDE_MD: &str = include_str!("CLAUDE.md");
 const CLAUDE_MD_BEFORE: &[&str] = &[
     include_str!("shipped/CLAUDE-1.md"),
     include_str!("shipped/CLAUDE-2.md"),
+    include_str!("shipped/CLAUDE-3.md"),
 ];
 /// Its permissions, written beside CLAUDE.md: the orchestrator
 /// commands it starts and reads tasks with, and its own notes, without a

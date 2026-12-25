@@ -25,7 +25,6 @@ import type { Idea } from "./ideaList";
 import type { Rice } from "./rice";
 import type { TermFontPrefs } from "./termfont";
 import type { ThreadTagRecord } from "./threadtags";
-import type { CleanupPolicy } from "./cleanupPolicy";
 import type { MachinePrefs } from "./machines";
 import type { RunOnPrefs } from "./runOn";
 import type { QuickPrefs } from "./quickCommands";
@@ -261,8 +260,6 @@ export interface DesktopPrefs
   /** The agent CLI that drafts commit messages and PRs, headless and
    *  read-only (drafting.rs); unset is Claude with read-only tools. */
   draftCommand?: string;
-  /** Old worktrees removing themselves (cleanupPolicy.ts); off unless on. */
-  cleanup?: CleanupPolicy;
   /** Label prefixes of the launchd agents the Automations view lists
    *  (automations.ts); unset is every prefix not from Apple, Google, Adobe or Valve. */
   automationLabels?: string[];

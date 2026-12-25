@@ -13,6 +13,8 @@ import { getApp, setApp } from "./store";
 import { startPush } from "@/push/push";
 import { startUpdates } from "@/lib/updater";
 import { startFleet } from "./fleet";
+import { watchGiven } from "./given";
+import { askedOf, onReplies } from "./decisions";
 import { startKeeping } from "./keep";
 import { startMetrics } from "@/metrics/phone";
 
@@ -50,6 +52,7 @@ export async function boot() {
   startUpdates();
   // Where each machine's projects came from, for grouping (S69).
   startFleet();
+  watchGiven({ ask: (hostId, cmd, args) => conns.conn(hostId).invoke<unknown>(cmd, args), asks: askedOf, onReplies });
   // No sockets held open for a phone in a pocket: they close in the
   // background, once what was being started has (beforeAway.ts), and come
   // back with the app, at once ("inactive", the app

@@ -174,4 +174,7 @@ pub struct Summary {
     /// What became of the tasks (tasks.rs); None when only one app is asked about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tasks: Option<super::tasks::Tasks>,
+    /// How Home's questions went (home.rs); None when it wasn't used.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home: Option<super::home::Home>,
 }

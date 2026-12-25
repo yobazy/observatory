@@ -16,6 +16,9 @@ pub mod alerts;
 #[cfg(test)]
 mod alerts_tests;
 mod forward;
+pub mod home;
+#[cfg(test)]
+mod home_tests;
 pub mod report;
 mod rows;
 #[cfg(test)]

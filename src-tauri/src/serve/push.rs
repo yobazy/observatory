@@ -179,6 +179,7 @@ pub struct Threads {
     loaded: bool,
     /// Something changed since `take_moved` last asked.
     moved: bool,
+    pub(super) turns: super::given::Turns,
 }
 
 impl Threads {
@@ -238,7 +239,13 @@ impl Threads {
             "projects": rows(self.projects.iter()),
             "worktrees": rows(self.worktrees.iter()),
             "agents": rows(self.agents.iter().filter(|(_, a)| !a.archived)),
+            "asked": self.turns.asked,
         })
+    }
+
+    /// The threads that aren't archived.
+    pub(super) fn open(&self) -> impl Iterator<Item = &Agent> {
+        self.agents.values().filter(|a| !a.archived)
     }
 
     /// The thread `id` as it stands now.
@@ -298,9 +305,13 @@ impl Threads {
                 agent,
                 status,
                 changed_at,
-                ..
+                unseen,
             } => {
                 let a = self.agents.get_mut(&agent.0)?;
+                if a.status == AgentStatus::Finished {
+                    self.turns.left(a, changed_at);
+                }
+                a.unseen = unseen;
                 a.status_changed_at = changed_at;
                 self.moved = true;
                 let from = std::mem::replace(&mut a.status, status);
@@ -329,6 +340,7 @@ impl Threads {
                         .ok()
                         .and_then(|v| v.as_str().map(String::from)),
                     waiting: self.waiting(),
+                    at: changed_at,
                 })
             }
             _ => None,
@@ -337,7 +349,7 @@ impl Threads {
 }
 
 /// A thread's change a push may be about (Threads::apply).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
 pub struct Change {
     pub kind: Kind,
     pub agent: String,
@@ -352,6 +364,8 @@ pub struct Change {
     pub agent_kind: Option<String>,
     /// Threads waiting on you after it, for the badge.
     pub waiting: usize,
+    /// When, by nebula.
+    pub at: i64,
 }
 
 /// How the push service answered one push.

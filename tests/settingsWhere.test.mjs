@@ -5,13 +5,11 @@ import { readFileSync } from 'node:fs';
 import { HAND_ROWS } from '../src/nebula/settingsRows.ts';
 
 test('with no other machine listed, no row says where it applies', () => {
-  assert.equal(whereLabel('cleanup', 'This Mac', []), null);
   assert.equal(whereLabel('draft-command', 'This Mac', []), null);
 });
 
 test('a row that covers this machine alone says so, by the name Settings gives it', () => {
   assert.equal(whereLabel('status-hooks', 'This Mac', ['pc']), 'This Mac only');
-  assert.equal(whereLabel('cleanup', 'This Mac', ['pc']), 'This Mac only');
   assert.equal(whereLabel('status-hooks', 'studio', ['pc', 'mini']), 'studio only');
   // The check before done runs where each thread does, by this app's switch.
   assert.equal(whereLabel('review-on', 'This Mac', ['pc']), null);
