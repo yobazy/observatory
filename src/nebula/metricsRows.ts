@@ -1,6 +1,6 @@
 // The Metrics page's rows: one a screen, whatever apps it's opened on, and
 // when and where an error last happened. Pure, tested in tests/metrics.test.mjs.
-import { durationText, type MetricsHome, type MetricsSummary, type MetricsTasks, type MetricsTook } from "./metricsSchema.ts";
+import { durationText, type MetricsSummary, type MetricsTasks } from "./metricsSchema.ts";
 import { nameOf } from "./metricsWords.ts";
 
 export interface ScreenLine {
@@ -65,36 +65,4 @@ export function taskLines(t: MetricsTasks): { what: string; value: string; of: s
     t.undone > 0 && { what: "Undone after it merged", value: String(t.undone), of: some(t.merged, "merged") },
   ];
   return out.filter((l) => l !== false);
-}
-
-/** Home's questions, one line each: what, its number, what that's from. */
-export function homeLines(h: MetricsHome): { what: string; value: string; of: string }[] {
-  const from = (t: MetricsTook) => `median of ${t.count}, 9 in 10 under ${durationText(t.p90Ms)}`;
-  const back = [h.returnedDue && `${h.returnedDue} when due`, h.returnedEarly && `${h.returnedEarly} early`, h.returnedChanged && `${h.returnedChanged} because it changed`].filter(Boolean);
-  // One shown before these days can be answered in them.
-  const inline = Math.min(h.inline, h.reviews);
-  const out = [
-    h.reviews > 0 && { what: "Answered without opening the thread", value: `${Math.round((inline / h.reviews) * 100)}%`, of: `${inline} of ${h.reviews} shown` },
-    h.firstPick.count > 0 && { what: "Your time to the first pick", value: durationText(h.firstPick.medianMs), of: from(h.firstPick) },
-    h.sent.count > 0 && { what: "Your time until it arrived", value: durationText(h.sent.medianMs), of: from(h.sent) },
-    h.waited.count > 0 && { what: "Waited while you were elsewhere", value: durationText(h.waited.medianMs), of: `median of ${h.waited.count}` },
-    { what: "Opened More context", value: String(h.context), of: `of ${h.reviews} shown` },
-    { what: "Put off", value: String(h.later), of: back.length ? `back: ${back.join(", ")}` : "none back yet" },
-    { what: "Previews missing", value: String(h.missing), of: "moved, or not said whose" },
-    { what: "Sends that failed", value: String(h.failed), of: `of ${h.sends}` },
-    { what: "Resume opened", value: String(h.resumePreview + h.resumeThread), of: `${h.resumePreview} previews, ${h.resumeThread} threads` },
-  ];
-  return out.filter((l) => l !== false);
-}
-
-/** The days or weeks with anything in them, as "Dec 18" or "Dec 12 to 18". */
-export function homeSpans(h: MetricsHome): { when: string; cells: string[] }[] {
-  const day = (t: number) => new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
-  const took = (t: MetricsTook) => (t.count ? `${durationText(t.medianMs)} (${t.count})` : "–");
-  return h.spans
-    .filter((s) => s.reviews + s.firstPick.count + s.sent.count > 0)
-    .map((s) => ({
-      when: s.until - s.since > 86_400_000 ? `${day(s.since)} to ${day(s.until)}` : day(s.until),
-      cells: [s.reviews ? `${Math.min(s.inline, s.reviews)} of ${s.reviews}` : "–", took(s.firstPick), took(s.sent)],
-    }));
 }

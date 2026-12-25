@@ -1,6 +1,7 @@
-// What you've picked and written on each thread's question, the same on
-// Decisions and on Home's Decide, and still there after a restart.
+// What you've picked and written on each thread's question in Decisions, still
+// there after a restart.
 import { keep, kept, useKept } from "./useKept";
+import { takeOver } from "../nebula/decideLeft";
 import { NO_ANSWER, type Answer } from "../nebula/inboxAnswers";
 
 const KEY = "decisions";
@@ -23,13 +24,23 @@ function load(): Answers {
     return {};
   }
 }
-keep(KEY, load());
+const write = (all: Answers) => localStorage.setItem(STORED, JSON.stringify(Object.fromEntries(Object.entries(all).filter(([, a]) => begun(a)).slice(-MAX))));
+
+function start(): Answers {
+  const all = load();
+  try {
+    return takeOver(all, localStorage, write);
+  } catch {
+    return all;
+  }
+}
+keep(KEY, start());
 
 const store = () => (kept(KEY) as Answers | undefined) ?? {};
 
 function save() {
   try {
-    localStorage.setItem(STORED, JSON.stringify(Object.fromEntries(Object.entries(store()).filter(([, a]) => begun(a)).slice(-MAX))));
+    write(store());
   } catch {
     // Kept while the app runs.
   }
@@ -44,6 +55,3 @@ export function setAnswers(next: (was: Answers) => Answers) {
   keep(KEY, next(store()));
   save();
 }
-export const answerOf = (agent: string): Answer => store()[agent] ?? NO_ANSWER;
-export const setAnswer = (agent: string, f: (a: Answer) => Answer) => setAnswers((s) => ({ ...s, [agent]: f(s[agent] ?? NO_ANSWER) }));
-export const forgetAnswer = (agent: string) => setAnswers(({ [agent]: _, ...rest }) => rest);

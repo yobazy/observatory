@@ -2,7 +2,7 @@
 // Resolved (InboxRail.tsx). Both places that send answers record here:
 // Decisions (Inbox.tsx) and a thread's Read view (reader/useSend.ts).
 import { useEffect, useState } from "react";
-import { answeredList, readResolved, resolvedSince, withResolved, type Answering, type Resolved } from "./resolvedDecisions";
+import { answeredList, readResolved, resolvedSince, type Answering, type Resolved } from "./resolvedDecisions";
 import type { Answer } from "./inboxAnswers";
 import { onOtherWindow } from "./ownStorage";
 
@@ -27,13 +27,9 @@ function stored(): Resolved[] {
 }
 
 /** An answer sent to `t`: what it asked and what you said. */
-export const recordResolved = (t: Answering, answer: Answer | null) => put(answeredList(stored(), t, answer, Date.now()));
-
-/** The same, with its row already in words (Home's Decide). */
-export const recordRow = (r: Resolved) => put(withResolved(stored(), r, r.at));
-
-function put(list: Resolved[]) {
-  resolved = list;
+export function recordResolved(t: Answering, answer: Answer | null) {
+  const now = Date.now();
+  resolved = answeredList(stored(), t, answer, now);
   try {
     localStorage.setItem(RESOLVED_KEY, JSON.stringify(resolved));
   } catch {

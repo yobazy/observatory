@@ -2893,6 +2893,8 @@ Status: in review
 
 ## Home helps you finish and restart (S189 to S193)
 
+**Removed 2026-12-25.** Built in #604 and taken out the next day. The user: "we have two decisions tabs. the new decisions on the home page and the resume panels are sooo half baked. the 'new task' is the real home page". Home is the New task box again (S172), and Decisions is the one place to answer questions. A question put off on Home is in Decisions as usual, and a comment written there is on its card, with the options declined when it asked for changes.
+
 Asked 2026-12-24: one place to finish a decision or pick a piece of work back up. The test: choose a homepage direction, comment on it, hand it back to the right agent without opening a thread, and stop without losing your place. Left for later: opening a preview exactly where you left it, what changed since, comments pinned to a spot, before and after, and suggesting which project to explore.
 
 ### S189: One question at a time on Home
@@ -2909,7 +2911,7 @@ Acceptance criteria:
 - Given a reply that doesn't say which picture is whose, then none is shown as an option's, and the card links to the thread (unit test).
 - Given More context and the thread and back, then the pick and the comment are still there (preview).
 
-Status: in review
+Status: removed 2026-12-25
 
 ### S190: Compare, choose and hand it back
 Type: feature · Risk: high (a wrong, second or stale send) · Blocked by: S189
@@ -2928,7 +2930,7 @@ Notes:
 Acceptance criteria:
 - Given a question that changed, was answered elsewhere, failed to send or left no trace, then each does the above, and no message goes twice, also after a restart (unit tests).
 
-Status: in review
+Status: removed 2026-12-25
 
 ### S191: Later, Sent and a place to stop
 Type: feature · Risk: medium (a lost draft) · Blocked by: S189
@@ -2941,7 +2943,7 @@ Notes:
 Acceptance criteria:
 - Given a question put off, a relaunch and its time come, then it's back with its pick and comment (unit test, sandbox).
 
-Status: in review
+Status: removed 2026-12-25
 
 ### S192: How deciding on Home goes, in Metrics
 Type: feature · Risk: low · Blocked by: S189, S190, S191, S193
@@ -2955,7 +2957,7 @@ Notes:
 Acceptance criteria:
 - Given the switch off, then nothing is noted or kept (unit test); given a question shown twice, then it counts once (unit test).
 
-Status: in review
+Status: removed 2026-12-25
 
 ### S193: Pick up one piece of work
 Type: feature · Risk: low · Blocked by: S172
@@ -2968,7 +2970,7 @@ Notes:
 Acceptance criteria:
 - Given a file that's gone, no next step or no history, then it says so, shows what you last asked, or offers New task (unit tests, preview).
 
-Status: in review
+Status: removed 2026-12-25
 
 ## Only what needs you is in the Inbox (S194)
 

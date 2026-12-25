@@ -4,8 +4,6 @@ import { deliverPrompt } from "../nebula/actions";
 import { AskDetail, AskSteps } from "./AskDetail";
 import { ChoiceText } from "./AskStrip";
 import { looksLikeMenu } from "../nebula/limitGate";
-import { STUCK } from "../nebula/home/handoff";
-import { stuckAtPrompt } from "../nebula/home/send";
 import { enqueue } from "../nebula/queue";
 import { flash } from "../nebula/store";
 import { askKey } from "../nebula/question";
@@ -16,8 +14,6 @@ const POLL_MS = 1_500;
  *  by thread and when it stopped, so it never waits on a later prompt. */
 const unsent = new Map<string, string>();
 const promptOf = (a: Pick<Agent, "id" | "status_changed_at">) => `${a.id}:${a.status_changed_at}`;
-/** What you typed at `a`'s prompt, as it was then, and didn't send. */
-export const leftUnsent = (a: Pick<Agent, "id" | "status_changed_at">) => unsent.get(promptOf(a))?.trim() ?? "";
 
 /** Answer a waiting agent without opening its terminal: its numbered
  *  choices as buttons when it's showing some (a permission prompt), else
@@ -26,7 +22,6 @@ export function QuickAnswer({
   agent,
   onOpen,
   onPicked,
-  onReplied,
   onAsk,
   every = POLL_MS,
   compact = false,
@@ -35,8 +30,6 @@ export function QuickAnswer({
   onOpen: () => void;
   /** A choice went to its terminal. */
   onPicked?: () => void;
-  /** What you typed went to its terminal. */
-  onReplied?: () => void;
   /** Its screen has been read and asks something else than before: what, or
    *  "" with no choices to pick. */
   onAsk?: (ask: string) => void;
@@ -113,9 +106,7 @@ export function QuickAnswer({
         setScreen(now);
         throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
       }
-      if (await stuckAtPrompt(agent.id)) throw new Error(STUCK);
       await deliverPrompt(agent, text);
-      onReplied?.();
       flash(`Replied to ${agent.name}`);
     } catch (e) {
       const next = unsent.get(at);
