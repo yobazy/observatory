@@ -241,9 +241,18 @@ landed instead.
 - `src/vendor/pixel-pets/`: the cat, shared with the owner's other apps through pixel-pets (a
   private repo). It's a copy written by that repo's `sync.sh`, so don't edit it here. The telescope,
   laptop and book are this app's own, in `src/components/petFrames.ts`.
-- `src-tauri/icons/app-icon.svg`: the icon's source. Regenerate the set with
-  `npx tauri icon src-tauri/icons/app-icon.svg`.
-  The phone app's are drawn from it, to all four edges, by `python3 mobile/scripts/icons.py`.
+- `src-tauri/icons/app-icon.svg`: the desktop icon's source. Regenerate the set by drawing it once at
+  1024 and scaling that down (the paper grain drawn again at 16 px is grey specks), then copy over
+  only the files `src-tauri/icons` already has, not the `ios/` and `android/` folders:
+
+  ```sh
+  tmp=$(mktemp -d)
+  npx tauri icon src-tauri/icons/app-icon.svg -p 1024 -o "$tmp"
+  npx tauri icon "$tmp/1024x1024.png" -o "$tmp/out"
+  for f in "$tmp"/out/*.*; do [ ! -f "src-tauri/icons/$(basename "$f")" ] || cp "$f" src-tauri/icons/; done
+  ```
+
+  The phone icons use `mobile/scripts/dome.svg`. Regenerate them with `python3 mobile/scripts/icons.py`.
 - `scripts/dmg-background.py`: draws the DMG window's background; the layout is under
   `bundle.macOS.dmg` in `src-tauri/tauri.conf.json`.
 
