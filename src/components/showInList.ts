@@ -71,11 +71,16 @@ export function useShowInList(clear: () => void) {
       const row = list?.querySelector(".project-row.is-selected");
       if (!list || !row) return;
       const thread = asked.agent && row.closest("li")?.querySelector(`[data-agent="${CSS.escape(asked.agent)}"]`);
-      // Both, when they fit; else the project, whose threads follow it.
+      // Both, when they fit; else the thread, midway down: under a project
+      // with a long list, its name alone wouldn't say where the thread is.
       const fits = thread && thread.getBoundingClientRect().bottom - row.getBoundingClientRect().top < list.clientHeight;
       const behavior = reducedMotion() ? "auto" : "smooth";
-      const [top, foot] = [row.getBoundingClientRect(), (fits ? thread : row).getBoundingClientRect()];
       const box = list.getBoundingClientRect();
+      if (thread && !fits) {
+        const at = thread.getBoundingClientRect();
+        return list.scrollBy({ top: (at.top + at.bottom - box.top - box.bottom) / 2, behavior });
+      }
+      const [top, foot] = [row.getBoundingClientRect(), (thread || row).getBoundingClientRect()];
       if (top.top < box.top || foot.bottom > box.bottom) list.scrollBy({ top: top.top - box.top - 8, behavior });
     }, T.layout + 60);
     return () => clearTimeout(timer);
