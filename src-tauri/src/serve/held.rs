@@ -28,6 +28,10 @@ const BOX_WAIT: i64 = 10 * 60_000;
 /// Longer than the phone keeps an unsent message (outbox.ts, a week), so one
 /// it asks about is still known.
 const KEPT: i64 = 8 * 24 * HOUR;
+/// How the id of one the assistant sends for you starts (assistant/drive/
+/// act.rs). It goes only while its command watches over it, so a restart
+/// ends it.
+pub const ACT: &str = "act-";
 const MAX_FILES: usize = 40;
 const MAX_TEXT: usize = 1 << 20;
 
@@ -264,6 +268,10 @@ impl Book {
             if m.state == State::Typing {
                 m.state = State::Failed;
                 m.error = Some("The machine restarted as it was typed, so it may be in its terminal's input. Check, then Retry or Edit.".into());
+                caught = true;
+            } else if m.state == State::Waiting && m.id.starts_with(ACT) {
+                m.state = State::Failed;
+                m.error = Some("The machine restarted before it was typed.".into());
                 caught = true;
             }
         }
