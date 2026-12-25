@@ -5,6 +5,7 @@
 // status as it shows it, with what that's based on, and holds.ts shows those
 // in a thread's window. The checkouts' git and pull requests, and the usage,
 // go too: a thread's window reads only its own checkout's. Free of the app.
+import { nebulaSince } from "./agentsOut.ts";
 import type { State } from "./store.ts";
 import type { AgentStatus } from "./types";
 
@@ -33,7 +34,7 @@ export function changesToSend() {
       const out: MainShows = {};
       if (s.agents !== was.agents) {
         const threads = Object.fromEntries(
-          Object.values(s.agents).map((a): [string, ShownThread] => [a.id, { status: a.status, since: a.status_changed_at, session: a.session_id }]),
+          Object.values(s.agents).map((a): [string, ShownThread] => [a.id, { status: a.status, since: nebulaSince(a), session: a.session_id }]),
         );
         const now = JSON.stringify(threads);
         if (now !== said) out.threads = threads;
