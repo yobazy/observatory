@@ -42,6 +42,9 @@ export function outIn(log: { agentsOut?: number; turnEndedAt?: number | null } |
  *  put to sleep any second. */
 export const keepsNow = (id: string, out: Out | null, now = Date.now()): boolean => !!out && (finishedAt.has(id) || now - out.ended >= KEEP_AFTER_MS);
 
+/** When nebula last changed the status of `a`, as shown here. */
+export const nebulaSince = (a: Agent): number => finishedAt.get(a.id) ?? a.status_changed_at;
+
 /** `a`, as nebula has it, as shown: running while its subagents are out, though nebula has it
  *  finished. Since before its turn ended, as when nebula holds it itself:
  *  that's how a message is known to go straight in (heldAtPrompt). */

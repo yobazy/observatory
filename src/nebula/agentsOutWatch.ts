@@ -8,7 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { agentsOut, backToFinished, keepsNow, noteOut, outIn, withAgentsOut, type Out } from "./agentsOut.ts";
 import { worktreeName } from "./branches";
 import { allCards } from "./cards";
-import { isPreview, send, statusChanged } from "./client";
+import { isAttached, isPreview, onAgentStatus, send, statusChanged } from "./client";
 import { LINE_PREFIX, leadIds } from "./lead";
 import { isMine } from "./leadBook";
 import { tellNews } from "./leadTell";
@@ -66,25 +66,30 @@ function show(a: Agent, next: Agent) {
 }
 
 function keep(id: string, on: boolean) {
-  if (on === kept.has(id)) return;
   const session = { Agent: id };
+  // Open in a pane, it's spared already: attaching again would draw it anew.
+  if (on === kept.has(id) || (on && isAttached(session))) return;
   if (on) kept.add(id);
   else kept.delete(id);
-  void send(on ? "Attach" : "Detach", on ? { session, from_seq: null, ...sizeFor(id) } : { session }).catch(() => kept.delete(id));
+  void send(on ? "Attach" : "Detach", on ? { session, from_seq: null, ...sizeFor(id) } : { session }).catch(() => {
+    // One that failed still counts as a holder (client.ts) until it lets go.
+    if (on && kept.delete(id)) void send("Detach", { session }).catch(() => {});
+  });
 }
 
 async function look(id: string) {
   const a = getState().agents[id];
   if (!a?.session_id) return;
   const log = await logOf(a);
-  // Out of reach, or an older server: what was known stands.
-  if (!log) return;
   const now = getState().agents[id];
   if (!now?.alive || now.session_id !== a.session_id) return;
   const was = agentsOut()[id];
+  // Out of reach, or an older server: what was known stands, for as long as
+  // any is waited for.
+  if (!log && !was) return;
   // A command of yours at its prompt (/model) reads as a turn: those out stay
   // out until a turn ends without them.
-  const out = outIn(log) ?? (was && log.agentsOut && !log.turnEndedAt ? outIn({ ...log, turnEndedAt: was.ended }) : null);
+  const out = outIn(log) ?? (was && (!log || (log.agentsOut && !log.turnEndedAt)) ? outIn({ agentsOut: log?.agentsOut ?? was.n, turnEndedAt: was.ended }) : null);
   if (out?.n !== was?.n || out?.ended !== was?.ended) {
     noteOut(id, out);
     save();
@@ -110,7 +115,9 @@ async function tellCut(id: string, out: Out & { seen: number }) {
   if (!isMine(lead)) return;
   cut.delete(id);
   // As it stands: they may have come in since the last look.
-  if (!outIn(await logOf(a))) return;
+  const log = await logOf(a);
+  if (!log) return void cut.set(id, out);
+  if (!log.agentsOut) return;
   const who = out.n === 1 ? "a subagent" : `${out.n} subagents`;
   const line = `${LINE_PREFIX}cut off: ${a.name} on ${worktreeName(wt)} (agent ${id}): its session closed while ${who} it sent off ${out.n === 1 ? "was" : "were"} still out, so that work stopped. NUDGE it to pick it up`;
   if (!(await tellNews(lead, `cut|${id}|${out.ended}`, [line]).catch(() => false))) cut.set(id, out);
@@ -151,7 +158,15 @@ export function useAgentsOutWatch() {
   useEffect(() => {
     if (isPreview()) return;
     load();
+    // Its session closed: let go at once, or a message sent now would take it
+    // for one that's up.
+    const off = onAgentStatus((a) => {
+      if (!a.alive) keep(a.id, false);
+    });
     const t = setInterval(tick, POLL_MS);
-    return () => clearInterval(t);
+    return () => {
+      off();
+      clearInterval(t);
+    };
   }, []);
 }

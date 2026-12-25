@@ -720,7 +720,7 @@ search, ⌘K and the phone.
   background subagents once they've been quiet for 30 minutes (one waiting on a permission prompt,
   say), then puts the thread to sleep and the subagents with it. Observatory keeps such a thread
   running, for up to 12 hours after its turn, while the app or the machine's server is on. If its
-  session closes on them all the same, its lead is told, and once it's started again the Read view
+  session closes on them all the same, its lead is told (besides that it finished or stalled), and once it's started again the Read view
   shows them as stopped.
 - **REMOVE** takes a worktree's name or its full path. When the app doesn't know that the work
   there merged, it asks GitHub: the commit checked out must be in main or in a merged PR's final

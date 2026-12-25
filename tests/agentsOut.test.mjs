@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { settled, start } from './support/leadApp.mjs';
-import { agentsOut, backToFinished, KEEP_MOST_MS, keepsNow, noteOut, outIn, withAgentsOut } from '../src/nebula/agentsOut.ts';
+import { agentsOut, backToFinished, KEEP_MOST_MS, keepsNow, nebulaSince, noteOut, outIn, withAgentsOut } from '../src/nebula/agentsOut.ts';
 import { heldAtPrompt } from '../src/nebula/transcript.ts';
 
 const MIN = 60_000;
@@ -13,7 +13,7 @@ const row = (over = {}) => ({ id: 'a1', name: 'Fix', worktree_id: 'w1', kind: 'c
 /** The app, with a1's log saying `log` of its last turn. */
 async function app(log, over = {}, more = {}) {
   const it = { log };
-  const machine = (cmd, args) => (cmd === 'thread_transcript' && args.session === 's1' ? { entries: [], dropped: 0, turnEndedAt: null, ...it.log } : undefined);
+  const machine = (cmd, args) => (cmd === 'thread_transcript' && args.session === 's1' ? it.log && { entries: [], dropped: 0, turnEndedAt: null, ...it.log } : undefined);
   const a = await start({ subagents: true, queue: true, worktrees: FIX, agents: { a1: row(over) }, machine, ...more });
   return Object.assign(a, { set: (next) => (it.log = next), nebula: (patch) => a.m.handle({ EntityUpserted: { entity: { Agent: row(patch) } } }) });
 }
@@ -81,6 +81,64 @@ test('one that closed with them in, or was archived, is not told of', async () =
   }
 });
 
+test('its log unreadable as it closes: its lead is told once it can be read', async () => {
+  const log = { agentsOut: 1, turnEndedAt: Date.now() };
+  const a = await app(log);
+  await passes(a, 4);
+  a.set(null);
+  a.nebula({ status: 'disconnected', alive: false, status_changed_at: Date.now() });
+  await passes(a, 4);
+  assert.doesNotMatch(a.toLead(), /cut off:/);
+  a.set(log);
+  await passes(a, 8);
+  await a.rests();
+  await passes(a, 4);
+  assert.match(a.toLead(), /cut off:/);
+});
+
+test('let go once its subagents report in, after twelve hours without a readable log, and at once as it closes', async () => {
+  const kept = async () => {
+    const a = await app({ agentsOut: 1, turnEndedAt: Date.now() - 21 * MIN }, { status: 'finished' });
+    await passes(a, 2);
+    assert.deepEqual([status(a), of(a, 'Attach'), of(a, 'Detach')], ['running', 1, 0]);
+    return a;
+  };
+  const back = await kept();
+  // Restarted, or stopped at a limit: no turn has ended since.
+  back.set({ turnEndedAt: null });
+  await passes(back, 4);
+  assert.deepEqual([status(back), of(back, 'Detach')], ['finished', 1]);
+  const blind = await kept();
+  blind.set(null);
+  await passes(blind, 2, 6 * 60 * MIN);
+  await passes(blind, 2);
+  assert.deepEqual([status(blind), of(blind, 'Detach')], ['finished', 1]);
+  const closed = await kept();
+  closed.nebula({ status: 'finished', alive: false });
+  await settled();
+  assert.equal(of(closed, 'Detach'), 1);
+});
+
+test('an attach that failed holds nothing', async () => {
+  let fails = true;
+  const machine = (cmd, args) => {
+    if (cmd === 'thread_transcript' && args.session === 's1') return { entries: [], dropped: 0, ...log };
+    if (cmd === 'send' && args.request.Attach?.session.Agent === 'a1' && fails) {
+      fails = false;
+      throw new Error('not connected');
+    }
+  };
+  let log = { agentsOut: 1, turnEndedAt: Date.now() - 21 * MIN };
+  const a = await start({ subagents: true, queue: true, worktrees: FIX, agents: { a1: row({ status: 'finished' }) }, machine });
+  await passes(a, 2);
+  await passes(a, 4);
+  assert.deepEqual([fails, of(a, 'Attach')], [false, 1], 'refused, then taken');
+  const before = of(a, 'Detach');
+  log = { turnEndedAt: Date.now() };
+  await passes(a, 4);
+  assert.equal(of(a, 'Detach'), before + 1);
+});
+
 test('closed while the app was: the next run says so', async () => {
   const a = await app({ agentsOut: 1, turnEndedAt: Date.now() });
   await passes(a, 4);
@@ -101,6 +159,7 @@ test('which are out, and how such a thread shows', () => {
   assert.deepEqual([keepsNow('a1', out, now + MIN), keepsNow('a1', out, now + 21 * MIN)], [false, true]);
   const shown = withAgentsOut(row({ status: 'finished', status_changed_at: now + 30 * MIN }));
   assert.equal(shown.status, 'running');
+  assert.equal(nebulaSince(shown), now + 30 * MIN, 'what a thread window matches it by');
   assert.ok(heldAtPrompt(shown, now), 'a message still goes straight in');
   assert.equal(keepsNow('a1', out, now + MIN), true);
   assert.equal(backToFinished(shown).status_changed_at, now + 30 * MIN);
