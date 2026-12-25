@@ -236,10 +236,10 @@ function viaMachine<T>(machine: string | null, fn: () => Promise<T>): Promise<T>
 
 /** Add the folder at `path` on `machine` as a project there (nebula's own
  *  AddProject, over that machine's connection). Resolves with its id.
- *  `createMissing` makes the folder and runs git init, when it needs them. */
-export async function addProjectOn(machine: string | null, path: string, createMissing = false): Promise<string> {
+ *  `createMissing` makes the folder and runs git init, when it needs them; `name` unset is the folder's. */
+export async function addProjectOn(machine: string | null, path: string, createMissing = false, name: string | null = null): Promise<string> {
   if (isPreview() && machine) return (await import("./mockRemote")).addMockProject(machine, path);
-  const created = await viaMachine(machine, () => request("AddProject", { path, name: null, create_missing: createMissing }));
+  const created = await viaMachine(machine, () => request("AddProject", { path, name, create_missing: createMissing }));
   if (!created || !("Project" in created)) throw new Error(`${machine ?? "This Mac"} didn't say which project it added.`);
   return created.Project;
 }

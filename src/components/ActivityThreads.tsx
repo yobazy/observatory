@@ -17,10 +17,12 @@ interface Props {
   /** When it was read, ms: a re-render between reads doesn't count as one. */
   at: number;
   margin: Margin;
+  /** This machine's name: another's threads aren't read here. */
+  here: string;
   controls: (root: Proc, name: string, paused: boolean) => React.ReactNode;
 }
 
-export function ActivityThreads({ state, processes, sort, at, margin, controls }: Props) {
+export function ActivityThreads({ state, processes, sort, at, margin, here, controls }: Props) {
   const [looking, setLooking] = useState(false);
   const placed = useRef<{ read: string; order: Ordering }>({ read: "", order: { order: [], ahead: new Map() } });
   const box = useRef<HTMLUListElement>(null);
@@ -61,7 +63,7 @@ export function ActivityThreads({ state, processes, sort, at, margin, controls }
   if (!rows.length) return null;
   return (
     <>
-      <div className="act-thread act-labels"><span>Threads & terminals</span><span>Top process</span><span>CPU</span><span>Memory</span></div>
+      <div className="act-thread act-labels"><span>Threads & terminals on {here}</span><span>Top process</span><span>CPU</span><span>Memory</span></div>
       <ul className="act-projects" ref={box} onMouseEnter={() => setLooking(true)} onMouseLeave={() => setLooking(false)}>
         {rows.map(({ root, project, agent, wt, name, cpu, memory, list, paused, top }) => {
           const prompt = agent && lastPrompt(agent);

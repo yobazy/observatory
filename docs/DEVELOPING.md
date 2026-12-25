@@ -232,7 +232,7 @@ landed instead.
   on another machine (docs/SERVE.md).
 - `src-tauri/src/team/`: `observatory team`, threads on one machine starting teammates and trading
   mail (docs/SERVE.md); `src/nebula/team.ts` and `reader/TeamRoster.tsx` show a thread's team.
-- `src-tauri/src/load/`: a machine's memory and disk, `observatory heavy` (turns at full builds) and
+- `src-tauri/src/load/`: a machine's CPU, memory and disk, `observatory heavy` (turns at full builds) and
   the sweep of what finished threads leave behind. `src/nebula/machineLoad.ts` and `launchOrder.ts`
   decide from the first what starts.
 - `src-tauri/src/settings.rs`: writes nebula's settings the way the TUI does.
@@ -246,9 +246,18 @@ landed instead.
 - `src/vendor/pixel-pets/`: the cat, shared with the owner's other apps through pixel-pets (a
   private repo). It's a copy written by that repo's `sync.sh`, so don't edit it here. The telescope,
   laptop and book are this app's own, in `src/components/petFrames.ts`.
-- `src-tauri/icons/app-icon.svg`: the icon's source. Regenerate the set with
-  `npx tauri icon src-tauri/icons/app-icon.svg`.
-  The phone app's are drawn from it, to all four edges, by `python3 mobile/scripts/icons.py`.
+- `src-tauri/icons/app-icon.svg`: the desktop icon's source. Regenerate the set by drawing it once at
+  1024 and scaling that down (the paper grain drawn again at 16 px is grey specks), then copy over
+  only the files `src-tauri/icons` already has, not the `ios/` and `android/` folders:
+
+  ```sh
+  tmp=$(mktemp -d)
+  npx tauri icon src-tauri/icons/app-icon.svg -p 1024 -o "$tmp"
+  npx tauri icon "$tmp/1024x1024.png" -o "$tmp/out"
+  for f in "$tmp"/out/*.*; do [ ! -f "src-tauri/icons/$(basename "$f")" ] || cp "$f" src-tauri/icons/; done
+  ```
+
+  The phone icons use `mobile/scripts/dome.svg`. Regenerate them with `python3 mobile/scripts/icons.py`.
 - `scripts/dmg-background.py`: draws the DMG window's background; the layout is under
   `bundle.macOS.dmg` in `src-tauri/tauri.conf.json`.
 

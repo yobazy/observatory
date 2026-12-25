@@ -1,9 +1,11 @@
 // What the app adds to a prompt it sends for you: the line on asking a lead
 // first (leadAsk.ts), the rule on Needs you reasons (needsYouWhy.ts), a lead's
-// report rules (workerReport.ts) and Codex's close verdict (closeLine.ts). The
+// report rules (workerReport.ts), Codex's close verdict (closeLine.ts) and how to
+// talk in a chat (chatLine.ts). The
 // agent needs them; you didn't write them, so wherever your message is shown
 // they're left out. Copy still gives the whole text. Pure, so its tests run
 // under Node.
+import { CHAT_LINE } from "./chatLine.ts";
 import { CLOSE_LINE } from "./closeLine.ts";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 import { WORKER_RULES } from "./workerReport.ts";
@@ -11,7 +13,7 @@ import { WORKER_RULES } from "./workerReport.ts";
 /** What askLine() writes (leadAsk.ts), whichever lead it names. */
 const ASK_LINE =
   /^Before asking me a question about facts or past decisions, run `nebula ask "[^"\n]+" "<question>" --timeout \d+`(?:; for another project use `[^`\n]+`)?; if the answer starts with ASK_USER, ask me\.$/;
-const RULES = [NEEDS_YOU_REASONS, WORKER_RULES, CLOSE_LINE];
+const RULES = [NEEDS_YOU_REASONS, WORKER_RULES, CLOSE_LINE, CHAT_LINE];
 
 /** A sent message without the paragraphs the app added. One that was
  *  nothing else stays whole, so it never shows as empty. */

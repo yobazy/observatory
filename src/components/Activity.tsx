@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { ActivityThreads } from "./ActivityThreads";
+import { MachineMeters } from "./MachineMeters";
+import { useMachines } from "../web/machineWatch";
 import { openDevServer } from "../nebula/browser";
 import { useOverlayKeys } from "./Overlay";
 import { useFlip } from "./useFlip";
@@ -105,6 +107,7 @@ function Spark({ values }: { values: number[] }) {
 export function ActivityView() {
   const state = useAppState();
   const { processes, error, at, missingMetrics } = useActivity();
+  const here = useMachines()?.here ?? "this machine";
   const [sort, setSort] = useState<Sort>("cpu");
   const [dialog, setDialog] = useState<ConfirmDialogSpec | null>(null);
   const [open, setOpen] = useState<Set<string>>(readOpen);
@@ -276,7 +279,7 @@ export function ActivityView() {
           <h1 id="activity-title">Activity</h1>
           <p className="usage-sub">
             {processes
-              ? `Your projects: ${bytes(total.memory)} · ${percent(total.cpu)} CPU · ${count} ${count === 1 ? "process" : "processes"}`
+              ? `Your projects on ${here}: ${bytes(total.memory)} · ${(total.cpu / 100).toFixed(1)} CPU cores · ${count} ${count === 1 ? "process" : "processes"}`
               : "Reading what's running in your projects…"}
           </p>
         </div>
@@ -308,14 +311,16 @@ export function ActivityView() {
       </header>
 
       <div className="usage-body" ref={body}>
+        <h2 className="act-labels">Machines</h2>
+        <MachineMeters every={5_000} />
         {failure && <p role="alert">{failure}</p>}
         {missingMetrics && <p role="status">Session details unavailable. Showing project processes only.</p>}
-        {processes && <ActivityThreads key={sort} state={state} processes={processes} sort={sort} at={at} margin={MARGIN[sort]}
+        {processes && <ActivityThreads key={sort} state={state} processes={processes} sort={sort} at={at} here={here} margin={MARGIN[sort]}
           controls={(root, name, paused) => <>
             {pauseButton(root, paused, true)}
             <button className="btn btn-sm" disabled={pending || !!error} onClick={() => confirmStop(root, false, name)}>Stop</button>
           </>} />}
-        {projects.length > 0 && <h2 className="act-labels">All project processes</h2>}
+        {projects.length > 0 && <h2 className="act-labels">All project processes on {here}</h2>}
         {error && <p className="usage-empty" role="alert">Couldn't read what's running: {error}</p>}
         {processes && !projects.length && <Empty icon="pulse" line="Nothing running in your projects. Dev servers and tools your threads start show here." action={{ label: "Refresh", run: () => void refreshActivity() }} />}
         {projects.length > 0 && (
@@ -418,7 +423,7 @@ export function ActivityView() {
         )}
         {at > 0 && (
           <p className="usage-note">
-            Updated {new Date(at).toLocaleTimeString()} · 100% CPU is one core. Memory sums resident sizes and can count shared pages twice.
+            Updated {new Date(at).toLocaleTimeString()} · A machine's CPU is out of all its cores; for a thread or a process, 100% is one core. Memory sums resident sizes and can count shared pages twice.
             Pausing keeps memory allocated. Session controls include child processes. Project rows list the same processes individually.
           </p>
         )}

@@ -72,6 +72,9 @@ function demoPicture(path: string): string {
   // The film brings its own (scripts/demo/pictures.mjs).
   const own = (window as { demoPictures?: Record<string, string> }).demoPictures?.[name];
   if (own) return own;
+  // Real ones, when a script serves them (localStorage["mock.pictures"], a base address).
+  const real = localStorage.getItem("mock.pictures");
+  if (real) return real + name;
   let hue = 0;
   for (const c of name) hue = (hue * 31 + c.charCodeAt(0)) % 360;
   const tall = /phone/.test(name);

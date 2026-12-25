@@ -49,6 +49,7 @@ mod open_in_app;
 mod opencode_log;
 mod origins;
 mod outcomes;
+mod page_fit;
 mod pastes;
 mod permission_claude;
 mod permission_hooks;
@@ -72,6 +73,7 @@ mod router;
 mod run_free_launch;
 mod schedules;
 mod scope_guard;
+mod screen_history;
 mod serve;
 mod serving;
 mod settings;
@@ -236,6 +238,7 @@ pub fn run() {
                 let _ = window.hide();
             }
             window_place::on_event(window, event);
+            page_fit::on_event(window, event);
         })
         .setup(|app| {
             main_window(app.handle())?;
@@ -456,6 +459,7 @@ pub fn run() {
             state_commands::thread_edits,
             state_commands::thread_turn,
             state_commands::thread_transcript,
+            screen_history::screen_history,
             codex_find::codex_session_for,
             state_commands::thread_log_path,
             state_commands::subagent_transcript,

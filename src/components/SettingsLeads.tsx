@@ -18,6 +18,7 @@ import { LevelPicker, PetPicker, RunPicker, useLeadSettings } from "./LeadCard";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { ContextMenu } from "./Menu";
 import { isAssistant } from "../nebula/assistant";
+import { isChats } from "../nebula/chats";
 import { Group, More, Setting } from "./SettingsKit";
 
 /** Every project's lead, one row each: its face, whether it runs, its
@@ -27,7 +28,7 @@ function ProjectLeadsList() {
   const cards = useCards();
   const { projects, agents, machineOf } = useAppState();
   const all = Object.values(projects)
-    .filter((p) => !isAssistant(p))
+    .filter((p) => !isAssistant(p) && !isChats(p))
     .sort((a, b) => a.name.localeCompare(b.name));
   const rows = all.flatMap((p) => {
     const lead = cards[p.id]?.lead;

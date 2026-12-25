@@ -1,12 +1,14 @@
 // The app rail: a 40px column of icons at the window's left edge, one per
-// page, below the traffic lights. Threads and Inbox pick what the list
+// page, below the traffic lights. Threads, Inbox and Chats pick what the list
 // beside it shows; the rest open their page over the threads, and a second
 // click closes it. Settings sits at the bottom. On the phone it lies along the
 // bottom of the list instead, as a row that scrolls sideways.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/app-rail/app-rail-layout.ts
 import { oneEach } from "../nebula/itemsNow";
+import { chatsIn } from "../nebula/chats";
 import { setState, useAppState, waitingAgents } from "../nebula/store";
-import { useWaiting } from "../nebula/decisions";
+import { offWords, useWaitingNow } from "../nebula/laterStore";
+import { useLaterBack } from "../nebula/laterStore";
 import { useLeadsAsking } from "./LeadAsksRow";
 import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { useBatches } from "../nebula/batch";
@@ -47,7 +49,10 @@ export function AppRail({
   const waiting = oneEach(state, waitingAgents(state)).length;
   const failing = usePipelineFailures().rows.length;
   const asking = useLeadsAsking().length;
-  const decisions = useWaiting()?.length ?? 0;
+  const { now, off } = useWaitingNow();
+  const decisions = now?.length ?? 0;
+  useLaterBack();
+  const newChats = chatsIn(state).some((c) => c.unseen || c.status === "needs_feedback");
   const boardOn = useBatches().some((b) => !b.dismissed) || view === "dispatch";
   const dirty = dirtyWorktrees(state);
   const files = dirty.reduce((n, d) => n + d.files, 0);
@@ -82,10 +87,19 @@ export function AppRail({
           <InboxGlyph />
         </RailButton>
         <RailButton
+          label="Chats"
+          detail="Talk that belongs to no project: think out loud, and turn it into a task when it's ready."
+          on={listShown && page === "chats"}
+          onClick={() => onPage("chats")}
+          dot={newChats ? "warn" : null}
+        >
+          <ChatsGlyph />
+        </RailButton>
+        <RailButton
           label="Decisions"
           keys="⌥⌘J"
           aria="Alt+Meta+J"
-          detail={`${decisions ? `${decisions} waiting. ` : ""}Every open question in one place, to answer one card at a time.`}
+          detail={`${decisions ? `${decisions} waiting. ` : ""}${offWords(off.length)}Every open question in one place, to answer one card at a time.`}
           on={view === "inbox"}
           onClick={() => toggle("inbox")}
           dot={decisions ? "hot" : null}
@@ -174,6 +188,15 @@ function InboxGlyph() {
         strokeWidth="1.3"
         strokeLinejoin="round"
       />
+    </svg>
+  );
+}
+
+/** A speech bubble: Chats. */
+function ChatsGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+      <path d="M3.6 2.8h8.8a1.3 1.3 0 0 1 1.3 1.3v5.6a1.3 1.3 0 0 1-1.3 1.3H7.6l-3 2.5V11h-1a1.3 1.3 0 0 1-1.3-1.3V4.1a1.3 1.3 0 0 1 1.3-1.3z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
     </svg>
   );
 }

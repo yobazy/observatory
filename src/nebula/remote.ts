@@ -5,6 +5,7 @@
 // know about each other, so the protocol stays as it is.
 //
 // The pure part, kept apart so tests can load it without the store.
+import { isChats } from "./chats.ts";
 import type { Agent, Project, TerminalTab, Worktree } from "./types";
 
 export type Tables = {
@@ -89,19 +90,20 @@ export function sameRepo(repoOf: RepoOf | undefined, a: Pick<Project, "id" | "re
 /** Each other machine's project that this Mac has too (same repo folder
  *  name, else same GitHub repo), by its id, to the id of this Mac's: the list
  *  shows one project with both machines' threads under it. Two of pc's with
- *  the same name as one here both join it. */
+ *  the same name as one here both join it. The chats' folder (chats.ts) is
+ *  no repo: one called chats elsewhere isn't a copy of it. */
 export function twins(s: Pick<Tables, "projects" | "machineOf"> & { repoOf?: RepoOf }): Map<string, string> {
   const here = new Map<string, string>();
   const byRepo = new Map<string, string>();
   for (const p of Object.values(s.projects)) {
-    if (s.machineOf[p.id]) continue;
+    if (s.machineOf[p.id] || isChats(p)) continue;
     here.set(repoKey(p.repo_path), p.id);
     const repo = s.repoOf?.[p.id];
     if (repo) byRepo.set(repo, p.id);
   }
   const out = new Map<string, string>();
   for (const p of Object.values(s.projects)) {
-    if (!s.machineOf[p.id]) continue;
+    if (!s.machineOf[p.id] || isChats(p)) continue;
     const repo = s.repoOf?.[p.id];
     const twin = here.get(repoKey(p.repo_path)) ?? (repo ? byRepo.get(repo) : undefined);
     if (twin) out.set(p.id, twin);
@@ -113,7 +115,7 @@ export function twins(s: Pick<Tables, "projects" | "machineOf"> & { repoOf?: Rep
  *  machine is in the list, each one no other machine has a folder of the same
  *  name for (a pair by name needs nothing more). */
 export function unpairedByName(s: Pick<Tables, "projects" | "machineOf">): Project[] {
-  const rows = Object.values(s.projects);
+  const rows = Object.values(s.projects).filter((p) => !isChats(p));
   if (!rows.some((p) => s.machineOf[p.id])) return [];
   const on = new Map<string, Set<string>>();
   for (const p of rows) {

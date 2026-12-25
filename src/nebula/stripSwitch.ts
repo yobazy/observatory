@@ -12,7 +12,7 @@ import { setLevel } from "./machineLevelRunner";
 import { modelsNow } from "./models";
 import { versionOf } from "./modelCatalog";
 import { enqueue, onTyped, unqueue } from "./queue";
-import { findQuestion, readScreen, sendChoice } from "./screen";
+import { findQuestion, readScreen, sendChoice, stillAsked } from "./screen";
 import { writeSetting } from "./settings";
 import { flash, getState } from "./store";
 import { changeIn, goAhead, settingFor, switchAnswered, switchCommand, type Change, type Switched } from "./stripMenus";
@@ -60,10 +60,13 @@ async function answerSwitch(agent: Agent, command: string) {
   const until = Date.now() + ASK_MS;
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, 400));
-    const screen = await readScreen(getState().agents[agent.id] ?? agent).catch(() => null);
+    const a = getState().agents[agent.id] ?? agent;
+    const screen = await readScreen(a).catch(() => null);
     if (!screen) return;
-    const yes = goAhead(screen, findQuestion(screen));
-    if (yes) return sendChoice({ Agent: agent.id }, yes);
+    const q = findQuestion(screen);
+    const yes = goAhead(screen, q);
+    const now = q && yes && (await stillAsked(a, q, yes));
+    if (now) return sendChoice({ Agent: agent.id }, now);
     if (switchAnswered(screen, command)) return;
   }
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { byName } from "../nebula/byName";
 import { runRouter } from "../nebula/client";
 import { useCards } from "../nebula/cards";
 import { dispatchPlan } from "../nebula/batch";
@@ -226,7 +227,7 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
                       aria-label="Project"
                     >
                       <option value="">Pick a project…</option>
-                      {projects.map((p) => (
+                      {byName(projects).map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
                           {ctx.cards.some((c) => c.projectId === p.id) ? "" : " (no card)"}

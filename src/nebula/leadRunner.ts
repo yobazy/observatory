@@ -83,6 +83,7 @@ import { IS_HAND } from "../web/platform";
 import { logHandoff } from "./traffic";
 import { heldFinishes } from "./leadFinishedRunner";
 import { isAssistant } from "./assistant";
+import { isChats } from "./chats";
 import { allLanded } from "./landed";
 import { carriedQuestions } from "./leadDesk";
 import { handOver, nameHere, noteDid, rulesTold, standing } from "./leadDeskStore";
@@ -269,7 +270,7 @@ export async function startTopLead(opts: StartOn & { path: string; notes: string
     notes: opts.notes,
     leads,
     projects: Object.values(s.projects)
-      .filter((p) => !isAssistant(p))
+      .filter((p) => !isAssistant(p) && !isChats(p))
       .map((p) => ({ name: p.name, path: p.repo_path }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     vault: s.prefs.notesFolder,

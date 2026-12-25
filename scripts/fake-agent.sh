@@ -115,6 +115,18 @@ reply() { # $1 = a prompt, typed or given at start
         return
       fi
       printf '\r\e[8A\e[J  ⎿  Running gh pr checks 114 --watch…\n'; sleep 20; echo "checks passed."; hook Stop ;;
+    # Claude Code drawing full screen, after 30 of its subagents' prompts were
+    # answered in a row: the question on screen was drawn long before the end of
+    # the output, and nebula has the thread working. For a pane of 114x37 or more.
+    prompts*)
+      hook UserPromptSubmit "$line"
+      cat "$(dirname "$0")/../tests/fixtures/claude-prompts-fullscreen-114x37.bin"
+      for n in $(seq 1 3000); do printf '\e[22;107H%s\e[34;2H' "$((n % 10))"; done
+      # The terminal's answers to what the recording asked it aren't your key.
+      while read -rs -n1 -t 1 key; do :; done
+      read -rs -n1 key
+      printf '\e[?1049l\e[2J\e[H\nOK\n'
+      hook Stop ;;
     # A script taller than the terminal, as Claude Code draws one: the panel's
     # top scrolls off, and the last rows say so.
     tall*)
@@ -424,7 +436,7 @@ if [ -z "$1" ] && [ -n "$FAKE_TEAM" ]; then
 fi
 case "$1" in
   "You're working with another agent"*) team_task "$1" ;;
-  ask* | card* | menu* | tall* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | codex* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '*) reply "$1" ;;
+  ask* | card* | menu* | prompts* | tall* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | codex* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '*) reply "$1" ;;
   ?*) hook UserPromptSubmit "$1"; echo "task: $1"; sleep 2; hook Stop ;;
 esac
 while IFS= read -r -p $'\e[38;5;244m›\e[0m ' line; do

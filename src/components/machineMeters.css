@@ -1,0 +1,123 @@
+/* Each machine's CPU and memory (MachineMeters.tsx), and the status bar's
+   item with the same bars, small (StatusLoad.tsx). */
+.mm-bar {
+  display: block;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  overflow: hidden;
+}
+.mm-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  /* Plain until it's nearly full, so a color always means something. */
+  background: var(--muted);
+  /* Its length is a scaleX from the left. */
+  transform-origin: left;
+  transition: transform var(--t-ui) var(--ease-snappy);
+}
+.mm-bar.is-near span {
+  background: var(--amber);
+}
+.mm-bar.is-over span {
+  background: var(--st-error);
+}
+.mm-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.mm-machine {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(0, 3fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 4px 28px;
+  padding: 10px 4px;
+}
+.usage-body .mm-list {
+  border-top: 1px solid var(--line);
+}
+.usage-body .mm-machine {
+  border-bottom: 1px solid var(--line);
+}
+.mm-name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mm-meter {
+  display: grid;
+  grid-template-columns: 28px minmax(30px, 1fr) 34px 104px;
+  align-items: center;
+  gap: 8px;
+}
+.mm-label,
+.mm-detail,
+.mm-quiet {
+  color: var(--muted);
+}
+.mm-detail {
+  white-space: nowrap;
+}
+.mm-value {
+  color: var(--text);
+  font-weight: 600;
+  text-align: right;
+}
+.mm-meter.is-near .mm-value {
+  color: var(--amber);
+}
+.mm-meter.is-over .mm-value,
+.mm-note {
+  color: var(--st-error);
+}
+.mm-note {
+  grid-column: 2 / -1;
+}
+/* Narrow, and in the popover: a machine's name, then a line for each. */
+.load-pop .mm-machine {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 8px 0;
+}
+.load-pop .mm-machine:first-child {
+  padding-top: 0;
+}
+.load-pop .mm-name {
+  font-size: 12px;
+}
+.load-pop .mm-note {
+  grid-column: 1;
+}
+@container (max-width: 720px) {
+  .mm-machine {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mm-note {
+    grid-column: 1;
+  }
+}
+
+.status-load {
+  gap: 14px;
+}
+.status-load-machine,
+.status-load-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.status-load-meter {
+  gap: 4px;
+  font-size: 10px;
+}
+.status-load .mm-bar {
+  width: 26px;
+}

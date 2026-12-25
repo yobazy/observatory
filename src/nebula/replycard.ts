@@ -31,6 +31,11 @@ export interface Ask {
   n: number;
   text: string;
   options: Option[];
+  /** The end of `text` that says why it's asked and what waits on it, for a
+   *  view that sets the question apart. */
+  aside?: string;
+  /** What a lead calls it, in bold at the start of `text`. */
+  name?: string;
   /** What an earlier reply said about the same question that this one
    *  leaves out: a decision asked again tends to lose its why. */
   before?: string;

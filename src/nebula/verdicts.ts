@@ -7,6 +7,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, request } from "./client";
 import { flash, getState, setState } from "./store";
+import { attempt } from "./attempt";
 import { afterClosing } from "./recentThreads";
 import type { Chip } from "./replycard";
 import { readVerdict } from "./verdictLine";
@@ -161,6 +162,6 @@ export function useVerdict(agent: Agent | undefined): Chip | null {
 export function closeThread(agent: Agent): Promise<unknown> {
   const archived = request("ArchiveAgent", { id: agent.id });
   if (sameSession(getState().selectedSession, { Agent: agent.id })) setState(afterClosing);
-  flash(`Closed ${agent.name}`, 6000, { label: "Undo", run: () => void request("UnarchiveAgent", { id: agent.id }) });
+  flash(`Closed ${agent.name}`, 6000, { label: "Undo", run: () => void attempt(request("UnarchiveAgent", { id: agent.id })) });
   return archived;
 }

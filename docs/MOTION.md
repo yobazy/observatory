@@ -49,6 +49,7 @@ use `T` from `motion.ts` and `ease()` from `reducedMotion.ts`, and `reducedMotio
 | What | How | Where |
 | --- | --- | --- |
 | Press | scale 0.97 (icons 0.91) or a row darkens, at once; springs back on micro | `.btn`, `.icon-btn`, `.rail-btn`, rows |
+| App rail | the icon under the pointer grows to 1.25 (`--scale-near`), the two either side less, on micro; only the glyph, so badges and layout hold still | `.rail-btn` |
 | Dialog | backdrop fades; panel 0.96→1 + opacity on view; out on exit | `Scrim.tsx`, `@keyframes grow` |
 | Menu, popover | 0.95→1 from the click (`transform-origin`), ui; picked item blinks 80ms; fades out | `Menu.tsx`, `@keyframes pop` |
 | Palette | opacity only, `--t-key` both ways | `.palette` |
@@ -58,6 +59,7 @@ use `T` from `motion.ts` and `ease()` from `reducedMotion.ts`, and `reducedMotio
 | Unmounted outright | an inert copy plays the exit; a reopen comes back from it | `useExit.ts` |
 | List rows | FLIP on WAAPI, `composite: "add"`, ui, only when the keys change (join, leave, reorder); joining fades in from −4px (20ms apart, the 7th on with the 6th); leaving fades to 0.98 on exit; more than 8 at once, or another list (`scope`), cuts | `useFlip.ts`, `ListMotion.tsx` |
 | Selection | one fill under the rows slides on micro, starting on the press; it rides its row's glide; picks under 100ms apart move it at once | `ListMotion.tsx` |
+| Decisions' question | the next slides in 24px from the way you went, on view; after an answer it waits for the one before to fade on exit, so their words don't cross; fades alone under Reduce motion | `decisionsPage.css` |
 | Fold | body on `--t-layout`, first rows 15ms apart, chevron on micro | `Fold.tsx` |
 | Column hide/show | grid changes once; columns slide on transforms (reopened mid-slide, from where they are); the terminal keeps its width until the end, so no strip opens; refits once | `startSlide` in `Resizer.tsx` |
 | Hover card | grows from its row (0.96), fades out | `HoverPreview.tsx` |
@@ -94,5 +96,6 @@ rather than move.
 - Animate layout properties per frame, `backdrop-filter`, or blur.
 - Leave `will-change` on; add it only while something moves.
 - Use View Transitions for anything frequent: they swallow clicks while they run.
-- Loop for decoration where a status isn't ongoing. Loops (working, the pet, the welcome) keep their
+- Loop for decoration where a status isn't ongoing. Home's sky is the one place that does (`homeSky.css`: far
+  stars and clouds, three layers, transform and opacity). Loops (working, the pet, the welcome) keep their
   own slower timings.

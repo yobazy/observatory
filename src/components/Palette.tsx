@@ -48,6 +48,7 @@ import { quickTarget, runQuick } from "../nebula/quickRun";
 import { convoQuery } from "../nebula/convoSearch";
 import { ConvoSearch } from "./ConvoSearch";
 import { sidebarList } from "../nebula/hiddenProjects";
+import { newChat } from "../nebula/chatsStart";
 import { foldAllProjects, getSidebarPrefs, openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { openThreads } from "../nebula/threadsNav";
 import { useDoRows } from "./PaletteDo";
@@ -171,6 +172,8 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("mini-board", "Mini board: a small window on top with what needs you, what's working and what's done", () => void openMiniBoard());
   act("map", "Map: every agent, who started whom, and who's talking", ctx.toggleMap, "⇧⌘G");
   act("home", "Home: say what needs doing, and it finds the project", () => setState({ view: "home" }), "⇧⌘H");
+  act("new-chat", "New chat: think out loud, in no project", newChat);
+  act("chats", "Chats: every chat that belongs to no project", () => (setSidebarPrefs({ page: "chats" }), setState({ view: "sessions" })));
   act("usage", "Agent usage", () => setState({ view: "usage" }), "⌘U");
   act("activity", "Activity: what's running in your projects", () => setState({ view: "activity" }), "⌥⌘U");
   act("metrics", "Metrics: how you use Observatory, desktop and phone", () => setState({ view: "metrics" }));

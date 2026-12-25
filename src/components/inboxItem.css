@@ -11,36 +11,6 @@
   font-size: 13px;
 }
 /* The decisions a half-given answer leaves out, over Send. */
-.inbox-item > .inbox-compose {
-  flex-wrap: wrap;
-}
-/* Nothing of the card shows under the box as it scrolls by. */
-.inbox-item > .inbox-compose::after {
-  content: "";
-  position: absolute;
-  inset: 100% 0 auto;
-  height: 40px;
-  background: var(--panel);
-}
-/* As tall as what you write (useGrow.ts), then it scrolls. */
-.inbox-item > .inbox-compose {
-  align-items: flex-end;
-}
-.inbox-compose textarea {
-  flex: 1;
-  box-sizing: border-box;
-  min-width: 0;
-  max-height: 11em;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.4;
-  resize: none;
-}
 .inbox-left {
   flex: 1 0 100%;
   margin: 0;
@@ -48,25 +18,107 @@
   font-size: 12.5px;
   text-align: right;
 }
-/* The reply's own pick is a word beside its label, not the outline a picked
-   option gets, so the two don't read alike. */
-.inbox-item .rd-pick.is-default:not(.is-on) {
-  border-color: color-mix(in srgb, var(--text) 12%, transparent);
-}
-.inbox-item .rd-pick.is-default:not(.is-on):hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-}
-.inbox-item .rd-pick.is-default:not(.is-on) .rd-pick-key {
-  color: var(--faint);
-  border-color: var(--line);
-}
-.inbox-item .rd-pick.is-default .rd-pick-label::after {
-  content: "Recommended";
-  margin-left: 8px;
-  color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 500;
-}
 .inbox kbd {
   color: var(--muted);
+}
+/* An answer of your own (CardAsks.tsx SomethingElse): a quiet line under the
+   options until you want it. */
+.rd-else {
+  justify-self: start;
+  padding: 3px 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+}
+.rd-else:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rd-else-box {
+  display: grid;
+  gap: 8px;
+}
+.rd-change-words {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 9em;
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 6%, var(--panel));
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  resize: none;
+}
+.rd-else-how {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rd-else-how > button {
+  padding: 3px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+}
+.rd-else-how > button:hover {
+  color: var(--text);
+}
+.rd-else-how > button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text);
+}
+.rd-else-how > .rd-else-undo {
+  margin-left: auto;
+}
+/* Its answer didn't arrive, or waits its turn. */
+.inbox-out {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--st-error) 11%, transparent);
+  color: var(--text);
+  font-size: 13px;
+}
+.inbox-out > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.inbox-out.is-queued {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--muted);
+}
+/* A time of your own for Later (LaterMenu.tsx). */
+.later-own-when {
+  display: flex;
+  gap: 8px;
+}
+.later-own-when input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--text);
+  color-scheme: inherit;
+  font: inherit;
+}
+/* What it left open before: one quiet line until it's opened. */
+.inbox-item .inbox-earlier {
+  padding: 0;
+  border: 0;
+  background: none;
 }

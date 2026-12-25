@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Scrim } from "./Scrim";
 import { useEscape } from "./Dialogs";
+import { byName } from "../nebula/byName";
 import { readSettings } from "../nebula/client";
 import { defaultKind, enabledKinds, KIND_LABEL } from "../nebula/harnesses";
 import { flash, sortedProjects, useAppState } from "../nebula/store";
@@ -116,7 +117,7 @@ export function ScheduleDialog({ initial, onClose }: { initial: ScheduleForm | n
           <label htmlFor="sched-project">Project</label>
           <select id="sched-project" aria-label="Project" value={f.repo} onChange={(e) => put("repo", e.target.value)}>
             {!projects.some((p) => p.repo_path === f.repo) && <option value={f.repo}>{f.repo || "Pick one…"}</option>}
-            {projects.map((p) => (
+            {byName(projects).map((p) => (
               <option key={p.id} value={p.repo_path}>
                 {p.name}
               </option>

@@ -3019,3 +3019,93 @@ Acceptance criteria:
 - Given a question answered or reworded elsewhere, then the answer to it doesn't go (unit tests, Mac and phone).
 
 Status: in review
+
+## Chats that belong to no project (S196)
+
+Asked for 2026-12-25: "we should have a place where general chats go. a lot of times i just want to brain dump. think about how claude has that homepage where you can add chats", and "slight animation on the homepage too".
+
+### S196: A place for chats, started from Home
+Type: feature · Risk: low (threads of their own, in a folder of their own) · Blocked by: S172
+As a user, I want to start a chat that isn't for any project and find it again, so that I can think out loud without a brain dump landing in a repo.
+
+Notes:
+- `chats.ts` has the rules. A chat is a thread in `~/.local/share/observatory/chats`, a project to nebula that the app's project lists, the Home guess, leads and the matrix leave out, as they do the assistant's folder.
+- It's made with the first chat (`chatsStart.ts`), on the assistant's machine when that's reached, else here, and its agent's trust prompt is answered, as nobody would see it. No new command, so an older serve does.
+- What a chat is told (`chatLine.ts`) goes after your words and is hidden wherever they're shown.
+- Home stays the New task page: Task is what it opens on, and a chat started puts it back.
+- The phone has it from S200.
+
+Acceptance criteria:
+- Given a thread in the chats' folder on any machine, then it's in Chats by the day you last spoke in it, and a repo called chats isn't (unit tests).
+- Given a chat, then the line it's told isn't shown, isn't found by the filter and isn't in its row (unit tests).
+- Given Chat picked, then words naming a project, a list or a question still start a chat (unit test).
+- Given the first chat ever, then the folder is made and the chat opens in Read with no trust prompt (sandbox).
+
+Status: done
+
+### S200: Chats on the phone's Home
+Type: feature · Risk: low · Blocked by: S196
+As a user, I want to start a chat from my phone's Home and find my chats there, so that a thought I have away from the Mac has a place to go.
+
+Notes:
+- `chatPlace.ts` finds or makes the folder as `chatsStart.ts` does, over the phone's connection: on the assistant's machine when it's reached, else the usual one. The rest is a task's start (`homeDesk.ts`), without the hold, since a chat opens at once.
+- The folder leaves every list of projects (`groupProjects`), so it isn't offered by New task or Go to.
+- From #627's review: a Codex chat isn't told to end on a close verdict, and a repo called `chats` on one machine is never taken for the folder on another.
+
+Acceptance criteria:
+- Given the first chat on a machine, then its folder is made once, trusted for the agent, and the chat started in it (unit tests).
+- Given the app closed before a chat started, then its words come back to the box as a chat (unit test).
+- Given a chat sent from Home, then it opens, and is listed under the box by day with the hidden line left out (sandbox).
+- Given a repo called chats on another machine, then it stays in the project list (unit tests).
+
+Status: in review
+
+## Decisions is the one place to answer (S197 to S199)
+
+Decided 2026-12-25: what Home's Decide did well moves to Decisions, which gets the page to itself.
+
+### S197: Compare, or say what to change, with the page to itself
+Type: feature · Risk: low · Blocked by: none
+As a user, I want to see the options side by side and turn them all down in my own words, so that I decide by looking.
+
+Notes:
+- A picture belongs to an option only when the reply says so (`optionPictures.ts`). A click enlarges it in place, and it can be picked from there.
+- "Something else…" is the one way to answer with none of the options. "Change it, then ask me again" approves nothing (`turnDown.ts`); "Go ahead with this" is an answer of your own.
+- Opening Decisions hides the project list; the rail stays. ⌘B or its button shows the list there, and leaving puts it back as it was (`useListHidden.ts`).
+- One question has the middle of the page: who asks, the question, a line or two of why, its options, and one Send. What the thread reported is folded under it. The list is a strip in the band with a mark for each card left, and its count opens the whole of it.
+- A card with several questions shows them one at a time (`askSteps.ts`), then all of them with your answers before they go together. An answer goes on by itself.
+
+Acceptance criteria:
+- Given options with a picture each, then they're side by side, and a picture two options claim is nobody's (unit test).
+- Given "Something else…", then what's sent says nothing is approved, or is my own words, and Cancel goes back (browser test).
+- Given a card with several questions, when I answer or skip one, then the next without an answer comes, and after the last the look over them all (unit test).
+- Given a project list shown or hidden, when I open and leave Decisions, then it's as it was (preview).
+
+Status: in review
+
+### S198: Later, until a time
+Type: feature · Risk: medium (a question that never comes back) · Blocked by: none
+As a user, I want to put a question off until a time I pick, so that it's out of the way till then.
+
+Notes:
+- The time is the clock's own, kept by card on this machine. It leaves the list for its Later group, and the counts in this app (the rail, the status bar, Home), whose tooltips say how many are put off. The phone, which doesn't know of it, still counts it.
+- Back at its time it goes first, marked, and a notice says so once. A thread that asks something else meanwhile is back at once.
+
+Acceptance criteria:
+- Given a question put off, a restart and its time come, then it's back with its picks (unit tests, preview).
+
+Status: in review
+
+### S199: "Sent" means its thread has it
+Type: feature · Risk: medium (an answer sent twice, or lost) · Blocked by: none
+As a user, I want to know when an answer didn't arrive, so that a thread isn't left waiting for one I think I gave.
+
+Notes:
+- The thread's log having gained the message is the only proof (`answerOut.ts`). Not seen in 12 seconds, its card comes back first in the list with everything picked and written, and says so. It's looked for again while it's there.
+- Send again looks for the earlier one first, and types nothing on top of words stuck at the thread's prompt.
+- A CLI with no log to read: a prompt's answer counts once the prompt has gone, and nothing else is typed.
+
+Acceptance criteria:
+- Given an answer typed and not shown, a send that breaks off, one in the queue, and a restart in the middle, then it's never called sent, nor sent twice (unit tests).
+
+Status: in review

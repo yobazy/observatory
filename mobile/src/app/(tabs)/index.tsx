@@ -5,11 +5,13 @@
 // agent. When it isn't clear you pick from the likeliest few. Send holds it
 // a few seconds for Undo, then starts it (homeDesk.ts). A question, or a
 // list, goes to the assistant and opens Chat. Under it, what needs you and
-// the threads that moved last, a few of each.
+// the threads that moved last, a few of each. Its other half is Chat: words
+// for no project, started at once and opened, with your chats under the box.
 import { memo, type ComponentProps, type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { byName } from "@shared/nebula/byName";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
 import { petLine } from "@shared/nebula/cornerPet";
 import { homeRoute, type HomePick } from "@shared/nebula/homeRoute";
@@ -20,8 +22,9 @@ import { useAssistant } from "@/nebula/assistant";
 import { conn } from "@/nebula/client";
 import { useLastReply } from "@/nebula/decisions";
 import { defaultHost, useMachines, useProjectGroups } from "@/nebula/fleet";
+import { chatHost } from "@/nebula/chatPlace";
 import { homeLeads, homeProjects, homeTargets, listAsk } from "@/nebula/homeGuess";
-import { homeOut, homeShowing, setHomeDraft, undoHome, useHomeDraft, useHomeOut, type HomeHow } from "@/nebula/homeDesk";
+import { homeOut, homeShowing, setChatting, setHomeDraft, undoHome, useChatting, useHomeDraft, useHomeOut, type HomeHow } from "@/nebula/homeDesk";
 import { leadDeliver } from "@/nebula/leadOutbox";
 import { kindsOffered } from "@/nebula/newTask";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
@@ -34,6 +37,7 @@ import { useTasks } from "@/nebula/useTasks";
 import { track } from "@/metrics/track";
 import { Button } from "@/components/Button";
 import { Empty, Unpaired } from "@/components/Empty";
+import { Chats } from "@/components/Chats";
 import { Chevron } from "@/components/icons/Chevron";
 import { GoToButton } from "@/components/GoTo";
 import { Mic, useDictation } from "@/components/Mic";
@@ -42,6 +46,7 @@ import { OfflineBar } from "@/components/OfflineBar";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
 import { Reaching } from "@/components/Reaching";
 import { RowCard } from "@/components/RowCard";
+import { Segmented } from "@/components/Segmented";
 import { ProjectMark } from "@/components/ProjectMark";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { TabHeader } from "@/components/TabHeader";
@@ -83,6 +88,7 @@ export default function Home() {
   }, [focused]);
 
   const text = useHomeDraft();
+  const chatting = useChatting();
   const [byHand, setByHand] = useState<ByHand>({});
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState<Row | null>(null);
@@ -103,9 +109,9 @@ export default function Home() {
     [projects, leads, assistant, reached?.online, reached?.name, answersOn, sockets],
   );
   const whole = machines.every((m) => m.world.loaded);
-  const route = useMemo(() => homeRoute(text, targets, projects, byHand.where ?? null, [], Date.now(), whole), [text, targets, projects, byHand.where, whole]);
+  const route = useMemo(() => homeRoute(text, targets, projects, chatting ? { to: "chat" } : (byHand.where ?? null), [], Date.now(), whole), [text, targets, projects, chatting, byHand.where, whole]);
 
-  const key = route.to === "project" ? route.id : route.to === "nothing" && byHand.where?.to === "project" ? byHand.where.id : null;
+  const key = route.to === "project" ? route.id : route.to === "nothing" && !chatting && byHand.where?.to === "project" ? byHand.where.id : null;
   const group = groups.find((g) => g.key === key);
   const habit = group && habitOf(memory, group);
   const place = group && (group.locations.find((l) => byHand.host?.project === group.key && l.hostId === byHand.host.id) ?? usualPlace(group));
@@ -154,10 +160,20 @@ export default function Home() {
   }
 
   const asks = route.to === "assistant" || (route.to === "list" && !!assistant && !targets.away);
-  const goes = asks || route.to === "pick" || route.to === "open" || route.to === "projectLead" || (route.to === "project" && !!place?.online);
+  const chatOn = chatHost(machines, answersOn, defaultHost(getApp()));
+  const goes = asks || (route.to === "chat" && !!chatOn) || route.to === "pick" || route.to === "open" || route.to === "projectLead" || (route.to === "project" && !!place?.online);
   function send() {
     if (!goes) return;
     if (route.to === "project" && group) return start(group, route.text);
+    if (route.to === "chat" && chatOn) {
+      haptic.press();
+      layoutNext();
+      homeOut.send({ text, where: "Chats", how: { chat: true, at: { hostId: chatOn.hostId, hostName: chatOn.name }, text: text.trim() }, open: true });
+      track("action", "home.send", { kind: "chat" }, chatOn.hostId);
+      Keyboard.dismiss();
+      clear();
+      return setChatting(false);
+    }
     if (route.to === "pick") {
       haptic.tap();
       Keyboard.dismiss();
@@ -208,6 +224,7 @@ export default function Home() {
     );
 
   const line = (() => {
+    if (chatting) return chatOn ? `In no project${hosts.length > 1 ? ` · ${chatOn.name}` : ""}` : "A chat can start once a machine is reached";
     if (group && place) {
       if (!place.online) return `${place.hostName} can't be reached, so nothing can start in ${group.name} there now`;
       return [group.name, hosts.length > 1 ? place.hostName : null, fresh ? "new worktree" : "main checkout", kind ? KIND_LABEL[kind] : "your default agent"].filter(Boolean).join(" · ");
@@ -231,11 +248,11 @@ export default function Home() {
         if (route.quiet) return route.line;
         return Object.values(statuses).some(Boolean) ? "The assistant is off. Chat turns it on, or pick a project" : "There's no assistant to ask. Pick a project to start it as a task";
       default:
-        return route.to === "project" ? "" : petLine(route, targets);
+        return route.to === "project" || route.to === "chat" ? "" : petLine(route, targets);
     }
   })();
   const toggle = (r: Row) => setOpen((o) => (o === r ? null : r));
-  const label = asks || (route.to === "projectLead" && !route.open) ? "Ask" : route.to === "open" || route.to === "projectLead" ? "Open" : "Start";
+  const label = chatting ? "Send" : asks || (route.to === "projectLead" && !route.open) ? "Ask" : route.to === "open" || route.to === "projectLead" ? "Open" : "Start";
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
@@ -243,15 +260,29 @@ export default function Home() {
       <ToTop list={page} />
       <ScrollView ref={page} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <TabHeader title="Home" right={<GoToButton from="home" />} />
+        <Segmented
+          value={chatting ? "chat" : "task"}
+          options={[
+            { id: "task", label: "Task" },
+            { id: "chat", label: "Chat" },
+          ]}
+          onChange={(v) => {
+            layoutNext();
+            setChatting(v === "chat");
+            setAsked(false);
+            setEditing(false);
+            setOpen(null);
+          }}
+        />
         <View style={styles.box}>
           <TextInput
             value={text}
             onChangeText={type}
-            placeholder="What needs doing?"
+            placeholder={chatting ? "What's on your mind?" : "What needs doing?"}
             placeholderTextColor={C.faint}
             multiline
             style={styles.input}
-            accessibilityLabel="What needs doing?"
+            accessibilityLabel={chatting ? "What's on your mind?" : "What needs doing?"}
             // A keyboard on the web preview or an iPad: ↵ sends, ⇧↵ is a new line.
             onKeyPress={(e) => {
               const k = e.nativeEvent as { key: string; shiftKey?: boolean };
@@ -268,6 +299,7 @@ export default function Home() {
         </View>
 
         <Pressable
+          disabled={chatting}
           onPress={() => {
             haptic.tap();
             layoutNext();
@@ -276,15 +308,15 @@ export default function Home() {
           }}
           hitSlop={SLOP}
           style={({ pressed }) => [styles.line, pressed && { opacity: 0.6 }]}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: editing }}
-          accessibilityLabel={`${line}. Change where it goes`}
+          accessibilityRole={chatting ? "text" : "button"}
+          accessibilityState={chatting ? undefined : { expanded: editing }}
+          accessibilityLabel={chatting ? line : `${line}. Change where it goes`}
         >
           {group ? <ProjectMark name={group.name} places={marks(group)} size={18} /> : null}
           <Text style={[styles.lineText, group && place?.online ? { color: C.text } : null]} accessibilityLiveRegion="polite">
             {line}
           </Text>
-          <Chevron open={editing} />
+          {chatting ? null : <Chevron open={editing} />}
         </Pressable>
         {route.to === "project" && route.because.length ? <Text style={styles.because}>Picked from {route.because.map((w) => `“${w}”`).join(", ")}</Text> : null}
 
@@ -309,18 +341,16 @@ export default function Home() {
             <PickRow first label="Goes to" value={byHand.where?.to === "assistant" ? "The assistant" : (group?.name ?? "Any project")} open={open === "project"} onPress={() => toggle("project")}>
               <Option label="Guess from what I write" on={!byHand.where} onPress={() => (setByHand({}), setOpen(null))} />
               {assistant ? <Option label="Ask the assistant" on={byHand.where?.to === "assistant"} onPress={() => (setByHand({ where: { to: "assistant" } }), setOpen(null))} /> : null}
-              {groups
-                .filter((g) => projects.some((p) => p.id === g.key))
-                .map((g) => (
-                  <Option
-                    key={g.key}
-                    label={g.name}
-                    icon={<ProjectMark name={g.name} places={marks(g)} size={24} />}
-                    detail={g.locations.map((l) => l.hostName).join(" · ")}
-                    on={g.key === group?.key}
-                    onPress={() => (setByHand({ where: { to: "project", id: g.key } }), setOpen(null))}
-                  />
-                ))}
+              {byName(groups.filter((g) => projects.some((p) => p.id === g.key))).map((g) => (
+                <Option
+                  key={g.key}
+                  label={g.name}
+                  icon={<ProjectMark name={g.name} places={marks(g)} size={24} />}
+                  detail={g.locations.map((l) => l.hostName).join(" · ")}
+                  on={g.key === group?.key}
+                  onPress={() => (setByHand({ where: { to: "project", id: g.key } }), setOpen(null))}
+                />
+              ))}
             </PickRow>
             {group && place ? (
               <>
@@ -356,8 +386,14 @@ export default function Home() {
         ) : null}
 
         <Sent />
-        <WeekLine on={focused} />
-        <Below hosts={hosts.length} groups={groups} />
+        {chatting ? (
+          <Chats machines={machines} />
+        ) : (
+          <>
+            <WeekLine on={focused} />
+            <Below hosts={hosts.length} groups={groups} />
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -394,7 +430,7 @@ function Sent() {
 }
 
 function SentRow({ o }: { o: Out<HomeHow> }) {
-  const words = {
+  const words = o.how.chat && o.state === "starting" ? "Starting the chat…" : {
     held: `Starting in ${o.where}…`,
     starting: `Starting in ${o.where}…`,
     started: `Started in ${o.where}`,
