@@ -31,10 +31,10 @@ function lines(asks: readonly Ask[], picks: Readonly<Record<number, string>>): S
 
 /** All a card's answer says, as `outgoing` sends it: its picks, what you
  *  typed, then answers to earlier replies. */
-export function saidLines(card: Card | null, earlier: readonly Earlier[], a: Answer): SaidLine[] {
+export function saidLines(card: Card | null, earlier: readonly Earlier[], a: Answer, words = true): SaidLine[] {
   // Answers typed ("1 B, 2 A") read as picks do, unless one of them is
   // picked as well: then what you typed is shown as it is.
-  const typed = typedAnswers(card, a.draft);
+  const typed = typedAnswers(card, a.draft, words);
   const clash = Object.keys(typed.picks).some((n) => a.picks[Number(n)]?.trim());
   const rest = (clash ? a.draft : typed.rest).trim();
   return [

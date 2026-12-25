@@ -17,7 +17,8 @@ const SHOWN = 3;
 /** A card answered from Decisions: into this line, and into Resolved. */
 export function answered(w: Waiting, queued = false, answer: Answer | null = null) {
   moving = [{ id: w.agent.id, at: Date.now(), queued }, ...moving.filter((m) => m.id !== w.agent.id)].slice(0, 12);
-  recordResolved(w, answer);
+  // A lead's are recorded by its desk, each with its question.
+  if (!w.lead || w.prompt) recordResolved(w, answer);
 }
 
 /** Threads answered from here in the last half hour, and how each is

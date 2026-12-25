@@ -174,6 +174,8 @@ const watch = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
 };
+/** Called on every change to a desk. */
+export const onDesks = watch;
 export const useDeskRecord = (leadId: string): DeskRecord => useSyncExternalStore(watch, () => deskRecord(leadId));
 /** Every lead's, for counts. */
 export const useDeskRecords = (): All => useSyncExternalStore(watch, records);
