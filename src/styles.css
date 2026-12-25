@@ -96,6 +96,8 @@
   --scale-pop: 0.95;
   --scale-dialog: 0.96;
   --scale-press: 0.97;
+  /* The rail icon under the pointer. */
+  --scale-near: 1.25;
 
   /* The roles the rest of the stylesheet names, on the tokens above. */
   --dur-quick: var(--t-micro);
@@ -161,6 +163,7 @@
     --scale-pop: 1;
     --scale-dialog: 1;
     --scale-press: 1;
+    --scale-near: 1;
     --scale-leave: 1;
   }
 }
@@ -2187,7 +2190,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   transition: scale var(--t-micro) var(--ease-smooth);
 }
 .rail-btn:active:not(:disabled) > svg {
-  scale: calc(1 - (1 - var(--scale-press)) * 2);
+  scale: calc(var(--rail-zoom, 1) * (1 - (1 - var(--scale-press)) * 2));
   transition-duration: 0s;
 }
 :is(.palette-item, .usage-source, .status-item):active {
@@ -17045,6 +17048,25 @@ button.status-row:focus-visible {
 .rail-btn > svg {
   width: 16px;
   height: 16px;
+  scale: var(--rail-zoom, 1);
+}
+/* Going along the rail, the icon under the pointer grows and the two either
+   side grow less, as in the Dock. Only the glyphs do, so nothing shifts and
+   the badges hold still. A separator counts as a step away. */
+@media (hover: hover) {
+  .app-rail:not(.is-bar) .rail-btn {
+    &:hover {
+      --rail-zoom: var(--scale-near);
+    }
+    &:has(+ :hover),
+    :hover + & {
+      --rail-zoom: calc(1 + (var(--scale-near) - 1) * 0.5);
+    }
+    &:has(+ * + :hover),
+    :hover + * + & {
+      --rail-zoom: calc(1 + (var(--scale-near) - 1) * 0.2);
+    }
+  }
 }
 .rail-hint {
   position: fixed;

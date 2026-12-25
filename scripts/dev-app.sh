@@ -225,12 +225,27 @@ build_main() {
   log "built $sha"
 }
 
-# The tinted icon, in the checkout here: the app's own, at sunset.
+# The tinted icon, in the checkout here: the app's own, at sunset. Drawn once
+# at 1024 and scaled down from that, as the app's own is: the paper grain drawn
+# again at 16 px is grey specks. The tinted source goes in last, so it's there
+# only once the icons are.
 dev_icon() {
-  mkdir -p src-tauri/icons/dev
-  sed -e 's/#222d4d/#4d2b22/; s/#0b101e/#1e0e0b/; s/#9db4ff/#ffb27d/g; s/#c49bff/#ff8f6b/g' \
-    src-tauri/icons/app-icon.svg >src-tauri/icons/dev/app-icon.svg || return 1
-  npx tauri icon src-tauri/icons/dev/app-icon.svg -o src-tauri/icons/dev >/dev/null 2>&1 || return 1
+  local dir=src-tauri/icons/dev
+  mkdir -p "$dir"
+  sed -e 's/#78b0ec/#ff9857/g; s/#1c1c20/#301e19/g' \
+    src-tauri/icons/app-icon.svg >"$dir/drawing.svg" || return 1
+  npx tauri icon "$dir/drawing.svg" -p 1024 -o "$dir" >/dev/null 2>&1 || return 1
+  npx tauri icon "$dir/1024x1024.png" -o "$dir" >/dev/null 2>&1 || return 1
+  mv "$dir/drawing.svg" "$dir/app-icon.svg"
+}
+
+# The same, only when there's none, or the artwork or the tint here is newer
+# than the one drawn: a pull brought it.
+fresh_dev_icon() {
+  local f
+  for f in src-tauri/icons/app-icon.svg scripts/dev-app.sh; do
+    [[ ! "$f" -nt src-tauri/icons/dev/app-icon.svg ]] || { dev_icon; return; }
+  done
 }
 
 # Every step says if it failed: `set -e` is off inside `if`.
@@ -441,7 +456,7 @@ live_start() {
     echo "Stopped the rebuilds after each merge: live takes their place."
   fi
   local live_log="$HOME/Library/Logs/Observatory Dev live.log"
-  [[ -f src-tauri/icons/dev/32x32.png ]] || dev_icon || fail "couldn't make the Dev icon"
+  fresh_dev_icon || fail "couldn't make the Dev icon"
   local config="{\"build\":{\"devUrl\":\"http://localhost:$LIVE_PORT\"}}"
   # Its control socket (control.rs), so an agent can drive it: scripts/drive
   # with OBSERVATORY_CONTROL set to this.
@@ -477,7 +492,7 @@ APPLESCRIPT
   osacompile -o "$tmp/Observatory Live.app" "$tmp/live.applescript" || fail "couldn't make the app"
   rm -rf "$app"
   mv "$tmp/Observatory Live.app" "$app"
-  (cd "$clone" && { [[ -f src-tauri/icons/dev/icon.icns ]] || dev_icon; }) &&
+  (cd "$clone" && fresh_dev_icon) &&
     cp "$clone/src-tauri/icons/dev/icon.icns" "$app/Contents/Resources/applet.icns"
   # The applet's own icon (Assets.car) would win over that one.
   rm -f "$app/Contents/Resources/Assets.car"

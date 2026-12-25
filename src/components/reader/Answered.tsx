@@ -79,7 +79,7 @@ export async function sayInstead(agent: Agent, words: string): Promise<void> {
   const until = Date.now() + 5_000;
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, 250));
-    const lines = await readScreen(agent).catch(() => null);
+    const lines = await readScreen(agent, undefined, { sure: true }).catch(() => null);
     if (lines && !findQuestion(lines)) return sendNow(agent, words, "steer", true);
   }
   throw new Error(`${agent.name} is still asking`);
