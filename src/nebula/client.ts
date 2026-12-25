@@ -31,8 +31,9 @@ export { promptAnswered } from "./holds";
 // ---- requests ----
 
 let nextReqId = 1;
-/** Each live session's process, for Activity; null when nebula doesn't say. */
-export const sessionMetrics = () => readMetrics(nextReqId++, send);
+/** Each live session's process, for Activity; null when nebula doesn't say.
+ *  `via` asks another machine's. */
+export const sessionMetrics = (via: Parameters<typeof readMetrics>[1] = send) => readMetrics(nextReqId++, via);
 /** Long enough for a slow `git worktree add`, short enough to notice a hung daemon. */
 const REQUEST_TIMEOUT_MS = 60_000;
 const pending = new Map<
@@ -379,7 +380,7 @@ export function decode(b64: string): Uint8Array {
  *  machine's over its connection (hubs.ts), whose things are kept beside
  *  this Mac's and tagged with it (remote.ts). */
 export function handle(event: ServerEvent, machine: string | null = null) {
-  if ("Metrics" in event) return machine ? undefined : receivedMetrics(event.Metrics);
+  if ("Metrics" in event) return receivedMetrics(event.Metrics);
   if ("Snapshot" in event) {
     const s = event.Snapshot;
     const agents = s.agents.map(held);
