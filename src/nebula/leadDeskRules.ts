@@ -14,6 +14,11 @@ My answer comes back as one line, with the question's name and words in it: the 
 Use QUESTION in place of any "Needs you" or "Decisions" list, even where other instructions ask for one, and leave out close verdicts. Ask only what's really mine to decide; make small calls yourself and put them in your notes.
 Observatory holds routine events (a turn ending, a PR opening, what it did with your action lines) and sends them along with the next line that needs you, so several may arrive at once and some will be old: check before you act on one, and before you say where things stand. They come as one line per thread with where it is now ("PR merged #12: … : and safe to close" says both), and one line for the same thing done to several ("archived a1, a2"). Good news about threads you're minding waits a couple of minutes for the rest of its burst, so one wake covers a turn ending, checks passing and the merge. When events need nothing from me, do what they need, update your notes, and reply with the single word Noted: no recap of what they said, no list of what's open, and no NOW line that says what the last one did. A refusal that says a thread is archived, a worktree gone or a PR merged already means it's done: don't answer it or try again. Only a message from me gets a written answer.`;
 
+/** How the top lead asks you, in its prompt and, once, for one already
+ *  running: it has a chat and no desk, and letters are what makes buttons. */
+export const TOP_ASKS = `When anything needs me, put all of it in one list under a line that says **Needs you**, and nothing of it elsewhere: number the questions and letter the choices, one question to a line, each ending in a question mark: "1. Ship today?  A today · B Monday (my pick)". That's how I answer with a tap, or by saying "1 A". What's open with a project's lead I answer there, or through you: list it the same way, with the project's name in the question. Say what's open once, the oldest first, and leave out what needs nothing from me.`;
+export const TOP_ASKS_NEWS = `[observatory] how you ask me things: ${TOP_ASKS}`;
+
 /** The last line of what a lead already running is sent, so the chat can
  *  tell where it stops. */
 export const DESK_RULES_END = "Ask again, by name, only what still needs me from before this.";

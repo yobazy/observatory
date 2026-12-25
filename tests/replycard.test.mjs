@@ -747,3 +747,12 @@ test('a line indented under a choice goes with its question', () => {
   assert.deepEqual(c.asks.map((a) => a.n), [1, 2]);
   assert.match(c.asks[0].text, /B waits for the review\./);
 });
+
+test('a choice with a colon for its question mark is one, beside others that are', () => {
+  const letters = (t) => readCard(t).asks.map((a) => `${a.n}${a.options.map((o) => o.letter).join('')}`);
+  assert.deepEqual(letters('3 wait on you.\n1. Case study?  A real · B anonymous\n2. Failed cards (storefront, 9h): A retry · B ask first'), ['1AB', '2AB']);
+  assert.deepEqual(letters('1. Failed cards (storefront): A retry · B ask first\n\n2. Case study?  A real · B anonymous'), ['1AB', '2AB']);
+  // A list with no question in it stays a list.
+  assert.deepEqual(letters('Vitamins:\n1. Carrots: A and more · B none'), []);
+  assert.deepEqual(letters('1. Ship today?  A yes · B no\n2. Note: all is well'), ['1AB']);
+});
