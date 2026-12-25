@@ -83,6 +83,10 @@ test('a prompt still closing when it is given up on keeps the words, and trying 
   await page.getByText('missing 1').waitFor();
   await slow();
   assert.equal(await page.evaluate(() => window.missing.length), 1);
+  // Not even one that couldn't be pressed takes them.
+  await page.evaluate(() => window.denyInWords('a', 'keep dist', async () => Promise.reject(new Error('gone')), async () => {}, async () => {}).catch(() => {}));
+  await page.waitForTimeout(100);
+  assert.equal(await page.evaluate(() => window.missing.length), 1);
 });
 
 test('two for one thread go back together, in the order written', T, async (t) => {

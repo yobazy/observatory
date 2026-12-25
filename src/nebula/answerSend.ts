@@ -177,8 +177,7 @@ const dropLost = (id: string) => lost.set(({ [id]: _, ...rest }) => rest);
 export async function denyInWords(agent: string, text: string, deny: () => Promise<void>, closed: () => Promise<void>, send: () => Promise<unknown>): Promise<void> {
   const id: string = crypto.randomUUID();
   going.add(id);
-  // The same words again, where they were never typed, are another try at them.
-  lost.set((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([, w]) => w.agent !== agent || w.text !== text || w.before)), [id]: { agent, text, at: Date.now() } }));
+  lost.set((s) => ({ ...s, [id]: { agent, text, at: Date.now() } }));
   try {
     try {
       await deny();
@@ -187,6 +186,8 @@ export async function denyInWords(agent: string, text: string, deny: () => Promi
       dropLost(id);
       throw e;
     }
+    // The same words again, where they were never typed, were another try at them.
+    lost.set((s) => Object.fromEntries(Object.entries(s).filter(([k, w]) => k === id || w.agent !== agent || w.text !== text || w.before)));
     await closed();
     await sendWords(agent, text, id, send);
     dropLost(id);
