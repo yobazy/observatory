@@ -25,6 +25,10 @@ function mermaid(dark: boolean) {
     m.initialize({
       startOnLoad: false,
       securityLevel: "strict",
+      suppressErrorRendering: true,
+      // What a diagram's text may not set, in a directive or its front matter:
+      // Mermaid's own list, and all that ends up in a stylesheet.
+      secure: ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges", "themeCSS", "themeVariables", "fontFamily", "altFontFamily"],
       theme: "base",
       fontFamily: "inherit",
       themeVariables: {
@@ -44,6 +48,19 @@ function mermaid(dark: boolean) {
   });
 }
 
+/** Mermaid draws in the page to measure, stylesheet and all, and leaves it
+ *  there when a diagram is broken: drawn in a box that always goes. */
+async function svgOf(m: Awaited<ReturnType<typeof mermaid>>, text: string): Promise<string> {
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;left:-9999px;top:0;width:1200px;visibility:hidden;contain:paint";
+  document.body.append(box);
+  try {
+    return (await m.render(`obs-mermaid-${++seq}`, text, box)).svg;
+  } finally {
+    box.remove();
+  }
+}
+
 /** Draw every ```mermaid block under `root`. A block that doesn't parse
  *  stays as its code, with the error under it. */
 export async function drawDiagrams(root: HTMLElement, dark: boolean): Promise<void> {
@@ -54,7 +71,7 @@ export async function drawDiagrams(root: HTMLElement, dark: boolean): Promise<vo
     const pre = code.parentElement!;
     if (!pre.isConnected) continue;
     try {
-      const { svg } = await m.render(`obs-mermaid-${++seq}`, code.textContent ?? "");
+      const svg = await svgOf(m, code.textContent ?? "");
       const fig = document.createElement("section");
       fig.className = "md-diagram";
       // A diagram has a stylesheet of its own, which its text can add to: in

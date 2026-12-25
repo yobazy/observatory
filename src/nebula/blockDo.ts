@@ -87,7 +87,7 @@ export function mayMerge(number: number, wt: { branch: string; is_main: boolean 
 
 /** Its title, someone's words: nothing unseen in it, no quote marks to end the
  *  quote it's shown in, and kept from turning round what's beside it. */
-const titleOf = (t: string) => `\u2068${oneLine(seen(t)).replace(/["“”„‟«»]/g, "'").slice(0, 200)}\u2069`;
+const titleOf = (t: string) => `\u2068${oneLine(seen(t)).replace(/["“”„‟«»]/g, "'").replace(/(\p{M}{2})\p{M}+/gu, "$1").slice(0, 200)}\u2069`;
 
 /** The question before a merge, piece by piece: names are set apart. */
 export function mergeAsk(m: Merging): { title: string; said: (string | { name: string })[]; about: string } {

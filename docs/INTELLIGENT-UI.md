@@ -132,7 +132,8 @@ chat it's written into the reply box as you go.
 
 The rest of a reply, and a document in the preview, can't get round that either: its HTML keeps no styles,
 classes, controls or names of the app's (`src/nebula/safeHtml.ts`), so it can't reword, cover or imitate a
-button or the question a merge asks.
+button or the question a merge asks. A document's diagram can't bring styles of its own, drawn or
+broken (`src/nebula/mermaid.ts`).
 
 On the phone they're drawn with its own controls, and what you've put in is named on the line over Send, with
 the same `×`. In its Decisions tab a card with a form opens to be filled in, and is never sent by a swipe.

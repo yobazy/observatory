@@ -345,10 +345,12 @@ function joinPath(dir: string, rel: string): string {
 }
 
 /** The parts of a doc a comment can be about. */
-const BLOCKS = "h1, h2, h3, h4, h5, h6, li, tr, blockquote, pre, img, p";
+const BLOCKS = "h1, h2, h3, h4, h5, h6, li, tr, blockquote, pre, img, p, .md-diagram";
 
 const textOf = (el: Element) => {
-  const t = (el.textContent || el.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
+  // A diagram's words are inside it, by its stylesheet.
+  const drawn = el.shadowRoot && [...el.shadowRoot.querySelectorAll("text, foreignObject")].map((x) => x.textContent).join(" ");
+  const t = (drawn || el.textContent || el.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
   return t.length > 80 ? t.slice(0, 77) + "…" : t;
 };
 
@@ -440,8 +442,9 @@ function MarkdownView({
             onPick({ selector: "", tag: el.tagName.toLowerCase(), text: textOf(el) }, { x: r.left, y: r.top, w: r.width, h: r.height });
             return;
           }
-          const a = (e.target as HTMLElement).closest("a");
-        const href = a?.getAttribute("href");
+          // A diagram's links are inside it (mermaid.ts), where the click's path goes.
+          const a = e.nativeEvent.composedPath().find((n): n is Element => n instanceof Element && n.localName === "a");
+        const href = a?.getAttribute("href") ?? a?.getAttribute("xlink:href");
         if (!href || href.startsWith("#")) return;
         e.preventDefault();
         if (/^https?:/i.test(href)) {

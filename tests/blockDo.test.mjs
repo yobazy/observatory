@@ -86,9 +86,9 @@ test('a name that could bend the question gets no button', () => {
     assert.equal(mayMerge(42, { ...wt, branch: name }, { ...pr({ headRefName: name }), branch: name }).ok, true, name);
 });
 
-test("a title can't end its quote, hide words or turn round what's beside it", () => {
-  const { about } = mergeAsk(mayMerge(42, wt, pr({ title: 'Fix” into staging. “x\u202e\u2069 y\n\nz' })).pr);
-  assert.equal(about, "Its title: “\u2068Fix' into staging. 'x y z\u2069”");
+test("a title can't end its quote, hide words, pile up or turn round what's beside it", () => {
+  const { about } = mergeAsk(mayMerge(42, wt, pr({ title: 'Fix” into staging. “x\u0301\u0301\u0301\u0301\u202e\u2069 y\n\nz' })).pr);
+  assert.equal(about, "Its title: “\u2068Fix' into staging. 'x\u0301\u0301 y z\u2069”");
 });
 
 test("a pull request that isn't the thread's own has no button", () => {

@@ -3159,6 +3159,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 }
 .dialog-about {
   display: block;
+  overflow: hidden;
   margin-top: 8px;
 }
 .dialog-error {

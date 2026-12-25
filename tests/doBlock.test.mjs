@@ -129,6 +129,32 @@ test("a document in the preview can't either, and its own links still work", { t
   });
   assert.equal(size.drawn, true, size.said);
   assert.equal(size.styles, 0);
+  // Nor does one that's broken, whichever way its text asks for styles.
+  const KEYS = '@keyframes evil{from,to{opacity:0}}';
+  const GRAPHS = ['flowchart LR\n a-->b', 'flowchart LR\n a-->'];
+  const texts = GRAPHS.flatMap((g) => [
+    `%%{init: {"themeCSS": "${KEYS}"}}%%\n${g}`,
+    `%%{init: {"fontFamily": "x;} ${KEYS} .y{a:b", "altFontFamily": "x;} ${KEYS} .y{a:b"}}%%\n${g}`,
+    `%%{init: {"themeVariables": {"fontFamily": "x;} ${KEYS} .y{a:b", "primaryColor": "red;} ${KEYS} .y{a:b"}}}%%\n${g}`,
+    `%%{init: {"secure": [], "securityLevel": "loose", "themeCSS": "${KEYS}"}}%%\n${g}`,
+    `---\nconfig:\n  themeCSS: "${KEYS}"\n  secure: []\n---\n${g}`,
+    `${g}\n classDef z fill:red;} ${KEYS} .y{a:b\n class a z`,
+    `${g}\n style a fill:red;}${KEYS}`,
+  ]);
+  const left = await page.evaluate(async (texts) => {
+    const d = document.createElement('div');
+    document.body.append(d);
+    d.innerHTML = texts.map(() => '<pre><code class="language-mermaid"></code></pre>').join('');
+    d.querySelectorAll('code').forEach((c, i) => (c.textContent = texts[i]));
+    const styles = () => document.querySelectorAll('style').length;
+    const was = { body: document.body.childElementCount, styles: styles() };
+    await window.app.drawDiagrams(d, true);
+    const shadow = [...d.querySelectorAll('.md-diagram')].map((f) => f.shadowRoot.innerHTML);
+    return { was, now: { body: document.body.childElementCount, styles: styles() }, evil: shadow.filter((h) => /@keyframes evil/.test(h)).length, drawn: shadow.length, broken: d.querySelectorAll('.md-diagram-error').length };
+  }, texts);
+  assert.deepEqual(left.now, left.was);
+  assert.equal(left.evil, 0);
+  assert.ok(left.drawn >= 5 && left.broken >= 5, JSON.stringify(left));
   assert.notEqual(size.size, '0px');
 });
 
