@@ -3,11 +3,14 @@
 // moves and redraws land where they would on screen, then read back as
 // plain lines. From those, a question with numbered choices — a permission
 // prompt — can be answered from outside the terminal.
+import { invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
-import { promptAnswered, sendInput, tailOutput } from "./client";
+import { decode, promptAnswered, sendInput, tailOutput } from "./client";
 import type { Agent, SessionRef } from "./types";
 import { findQuestion, stillThere, type Choice, type Question } from "./question";
 import { replayScreen } from "./replay";
+import { createKept, type History } from "./screenKept";
+import { onAnySessionExit } from "./taps";
 
 export { findQuestion, lastRows, looksLikePicker, type Choice, type Question } from "./question";
 
@@ -29,6 +32,16 @@ export function sizeFor(agentId: string): { cols: number; rows: number } {
   return sizes.get(agentId) ?? lastSize;
 }
 
+/** The screens the end of their output no longer adds up to (screenKept.ts). */
+const kept = createKept(
+  (opts) => new Terminal(opts),
+  async (id) => {
+    const all = await invoke<(Omit<History, "data"> & { data: string }) | null>("screen_history", { session: { Agent: id } });
+    return all && { ...all, data: decode(all.data) };
+  },
+);
+onAnySessionExit((session) => "Agent" in session && kept.drop(session.Agent));
+
 /** The last rows of the agent's screen, trimmed; null when it has no live
  *  terminal to read. `unwrap`: a row the terminal wrapped joins the row
  *  before it, so a long command reads whole instead of split mid-word. */
@@ -40,6 +53,8 @@ export async function readScreen(
   if (!agent.alive) return null;
   const tail = await tailOutput({ Agent: agent.id }, maxBytes, null);
   if (!tail) return null;
+  const whole = await kept.read(agent.id, tail, maxBytes, unwrap).catch(() => null);
+  if (whole) return whole;
   return replayScreen((opts) => new Terminal(opts), tail.data, sizes.get(agent.id) ?? lastSize, unwrap);
 }
 

@@ -158,6 +158,9 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         // Where a checkout was cloned from, for grouping a project's machines.
         "git_origin" => ok(super::clone::git_origin(arg(a, "path")?).await),
 
+        // All a thread's terminal still holds (screenKept.ts).
+        "screen_history" => res(crate::screen_history::screen_history(arg(a, "session")?).await),
+
         // The Read view.
         "thread_transcript" => res(crate::transcript::thread_transcript(
             arg(a, "session")?,

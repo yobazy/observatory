@@ -72,6 +72,7 @@ mod router;
 mod run_free_launch;
 mod schedules;
 mod scope_guard;
+mod screen_history;
 mod serve;
 mod serving;
 mod settings;
@@ -456,6 +457,7 @@ pub fn run() {
             state_commands::thread_edits,
             state_commands::thread_turn,
             state_commands::thread_transcript,
+            screen_history::screen_history,
             codex_find::codex_session_for,
             state_commands::thread_log_path,
             state_commands::subagent_transcript,
