@@ -2,15 +2,17 @@
 // sending and looking. Each is kept until its thread's log shows it, over a
 // restart too, and what you picked and wrote is let go only then. One that
 // doesn't show up comes back to its card, saying so.
-import { answerIn, forgetAnswer, setAnswer } from "../components/useAnswers";
+import { answerIn, forgetAnswer } from "../components/useAnswers";
 import { afterRestart, confirm, fromQueue, handOver, lookAgain, NO_TRACE, traceOf, underWay, type Handoff, type Ports, type Typed } from "./answerOut";
 import { transcriptOf } from "./decisions";
+import { addToDraft } from "./drafts";
 import type { Answer } from "./inboxAnswers";
 import { Kept, record } from "./kept";
 import { sayToLead, settleAnswers } from "./leadDeskActions";
 import { sendLeadCard } from "./leadCardSend";
 import { leadPlan, planLine, type LeadAnswer } from "./leadWaiting";
 import { OWN_THREAD } from "./ownThread";
+import { setPaneMode } from "./pane";
 import { enqueue } from "./queue";
 import { answeringOf, type Answering } from "./resolvedDecisions";
 import { recordResolved } from "./resolvedStore";
@@ -92,7 +94,7 @@ function put(h: Handoff) {
   const was = outs.get()[h.agent];
   if (!was || was.id !== h.id) return;
   const now: Outgoing = { ...was, ...h };
-  if (h.phase === "confirming" || (h.phase === "sending" && h.before)) setTyped(h.agent, { text: h.text, before: h.before! });
+  if (h.phase === "confirming" || (h.phase === "sending" && h.before)) setTyped(h.agent, { text: h.text, on: h.on, before: h.before! });
   if (h.phase === "sent" || h.phase === "queued") setTyped(h.agent, null);
   if (h.phase === "sent") return there(now);
   outs.set((s) => ({ ...s, [h.agent]: now }));
@@ -113,7 +115,7 @@ function there(h: Outgoing) {
 
 /** It isn't: said wherever else you are, with a way back to the card. */
 function notThere(h: Outgoing) {
-  // Decisions says it itself, on the card and in its list.
+  // Decisions says it itself, on the card and in the foot of the page.
   if (getState().view === "inbox") return;
   flash(`${h.name} doesn't have your answer. ${h.why ?? "It didn't go"}`, 10_000, { label: "Show", run: () => showCard(h.agent) });
 }
@@ -121,7 +123,7 @@ function notThere(h: Outgoing) {
 /** Send an answer. Resolves once it's settled one way or the other; the
  *  thread's claim (sendClaims.ts) is let go then. Never throws. */
 export async function sendAnswer(o: Omit<Outgoing, "id" | "phase" | "at">, send: () => Promise<unknown>): Promise<Handoff> {
-  const h: Outgoing = { ...o, id: `${o.agent}-${Date.now()}`, phase: "sending", at: Date.now() };
+  const h: Outgoing = { ...o, id: `${o.agent}-${Date.now()}`, on: o.key, phase: "sending", at: Date.now() };
   arrived.delete(o.key);
   outs.set((s) => ({ ...s, [o.agent]: h }));
   try {
@@ -144,21 +146,50 @@ export function sendCard(w: Waiting, answer: Answer, text: string, late = ""): P
 }
 
 /** Words typed at a prompt in a thread's terminal: resolves once the thread
- *  has them, and throws, saying why, when it doesn't show them. */
-export async function sendWords(agent: string, text: string, send: () => Promise<unknown>): Promise<void> {
+ *  has them, and throws, saying why, when it doesn't show them. `on`: this
+ *  message, the same again only when it's tried again. */
+export async function sendWords(agent: string, text: string, on: string, send: () => Promise<unknown>): Promise<void> {
   const at = getState().agents[agent];
   // A CLI with no log to look in: typed is all there is to say.
   if (!at || !(await transcriptOf(at))) return void (await send());
-  const h: Handoff = { id: `${agent}-w`, agent, text, phase: "sending", at: Date.now() };
-  const ports: Ports = { ...io, put: (x) => x.phase === "confirming" && setTyped(agent, { text, before: x.before! }), send: sender(agent, text, send) };
+  const h: Handoff = { id: `${agent}-w`, agent, text, on, phase: "sending", at: Date.now() };
+  const ports: Ports = { ...io, put: (x) => x.phase === "confirming" && setTyped(agent, { text, on: h.on, before: x.before! }), send: sender(agent, text, send) };
   const got = await handOver(h, ports, typed.get()[agent]);
   if (got.phase === "sent" || got.phase === "queued") return setTyped(agent, null);
   const name = getState().agents[agent]?.name ?? "The thread";
   throw new Error(`${name} doesn't have your reply. ${got.why ?? "It didn't go"}`);
 }
 
-/** What was typed and didn't show up, kept on the thread's card. */
-export const keepWords = (agent: string, text: string) => setAnswer(agent, (a) => ({ ...a, draft: [a.draft.trim(), text].filter(Boolean).join("\n"), wrote: { on: "earlier", question: "" } }));
+/** Words for a prompt that has gone, which its thread doesn't have. The prompt
+ *  took its card with it, so they're kept here, and said in the foot of the page. */
+export interface LostWords {
+  text: string;
+  at: number;
+  /** Its log just before they were typed; none when they weren't. */
+  before?: Typed["before"];
+}
+const lost = new Kept<Record<string, LostWords>>("observatory.decisions.lost", record<LostWords>((w) => typeof w.text === "string"));
+export const useLostWords = lost.use;
+const dropLost = (agent: string) => lost.set(({ [agent]: _, ...rest }) => rest);
+export const keepWords = (agent: string, text: string) => {
+  const t = typed.get()[agent];
+  lost.set((s) => ({ ...s, [agent]: { text: [s[agent]?.text, text].filter(Boolean).join("\n"), at: Date.now(), before: !s[agent] && t?.text === text ? t.before : undefined } }));
+};
+/** Into its thread's reply box, to look at and send from there. */
+export function takeWords(agent: string) {
+  const w = lost.get()[agent];
+  if (!w) return;
+  // The box is in the Read view.
+  setPaneMode("read");
+  addToDraft(agent, w.text);
+  dropLost(agent);
+}
+/** They can still show up: then there's nothing to say. */
+async function lookForWords(agent: string, w: LostWords) {
+  if (!w.before) return;
+  const got = await lookAgain({ id: `${agent}-w`, agent, text: w.text, phase: "unknown", at: w.at, before: w.before }, { ...io, put: () => {} });
+  if (got.phase === "sent" && lost.get()[agent] === w) dropLost(agent);
+}
 
 // ---- going to a card ----
 
@@ -204,5 +235,9 @@ if (!OWN_THREAD) {
     queue = s.queue;
     all((h) => !!h.queued && h.phase !== "confirming");
   });
-  setInterval(() => getState().loaded && all((h) => h.phase === "unknown"), AGAIN_MS);
+  setInterval(() => {
+    if (!getState().loaded) return;
+    all((h) => h.phase === "unknown");
+    Object.entries(lost.get()).forEach(([id, w]) => void lookForWords(id, w));
+  }, AGAIN_MS);
 }

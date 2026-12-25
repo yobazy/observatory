@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useRef, useLayoutEffect, useState } from "react";
 import { answer, findQuestion, lastRows, looksLikePicker, readScreen, type Choice, type Question } from "../nebula/screen";
 import { deliverPrompt } from "../nebula/actions";
 import { AskDetail, AskSteps } from "./AskDetail";
@@ -97,6 +97,8 @@ export function QuickAnswer({
     }
   };
 
+  /** The reply that didn't show up: the same words again are another try at it. */
+  const tried = useRef<{ text: string; on: string } | null>(null);
   /** Turn it down, then say what to do instead. */
   const denyWith = async (q: Question, c: Choice, words: string) => {
     setBusy(true);
@@ -107,7 +109,7 @@ export function QuickAnswer({
       gone = true;
       onPicked?.();
       setReply("");
-      await sendWords(agent.id, words, () => sayInstead(agent, words));
+      await sendWords(agent.id, words, crypto.randomUUID(), () => sayInstead(agent, words));
       flash(`Told ${agent.name} what to do instead`);
     } catch (e) {
       if (gone) onLost?.(words);
@@ -137,7 +139,9 @@ export function QuickAnswer({
         setScreen(now);
         throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
       }
-      await sendWords(agent.id, text, () => deliverPrompt(agent, text));
+      if (tried.current?.text !== text) tried.current = { text, on: crypto.randomUUID() };
+      await sendWords(agent.id, text, tried.current.on, () => deliverPrompt(agent, text));
+      tried.current = null;
       flash(`Replied to ${agent.name}`);
     } catch (e) {
       const next = unsent.get(at);
@@ -247,7 +251,7 @@ export function QuickAnswer({
           >
             <input value={reply} onChange={(e) => setReply(e.target.value)} placeholder={declineCopy(declineOf(q)!.plan, whoReads(agent)).placeholder} aria-label={declineCopy(declineOf(q)!.plan, whoReads(agent)).placeholder} />
             {reply.trim() && (
-              <button className="btn btn-sm" type="submit" disabled={busy} title={`Picks “${declineOf(q)!.choice.label}”, then sends your words`}>
+              <button className="btn btn-primary" type="submit" disabled={busy} title={`Picks “${declineOf(q)!.choice.label}”, then sends your words`}>
                 {declineCopy(declineOf(q)!.plan, whoReads(agent)).button}
               </button>
             )}

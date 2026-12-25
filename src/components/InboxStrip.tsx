@@ -46,7 +46,7 @@ export function InboxStrip({ step, marks, open, onOpen, onGo, title }: { step: S
   );
 }
 
-function CloseOnEsc({ button, onClose }: { button: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+export function CloseOnEsc({ button, onClose }: { button?: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
@@ -56,7 +56,7 @@ function CloseOnEsc({ button, onClose }: { button: RefObject<HTMLButtonElement |
       e.preventDefault();
       e.stopPropagation();
       close.current();
-      button.current?.focus();
+      button?.current?.focus();
     };
     document.addEventListener("keydown", esc, true);
     return () => document.removeEventListener("keydown", esc, true);

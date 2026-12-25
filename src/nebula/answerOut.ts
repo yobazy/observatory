@@ -30,6 +30,8 @@ export interface Handoff {
   text: string;
   phase: Phase;
   at: number;
+  /** The question it answers: its card, or its prompt. */
+  on?: string;
   /** Its thread's log just before it was typed. */
   before?: End;
   /** Its place in the thread's queue. */
@@ -41,6 +43,8 @@ export interface Handoff {
  *  the card, so nothing is typed on top of them. */
 export interface Typed {
   text: string;
+  /** The question they were for. */
+  on?: string;
   before: End;
 }
 
@@ -100,8 +104,9 @@ export async function handOver(h: Handoff, io: Ports, prior?: Typed): Promise<Ha
   if (before.logged === null) return to({ phase: "failed", why: UNREADABLE });
   if (prior) {
     const t = await look(prior.text);
-    // The same words from before made it after all: that was this answer.
-    if (inLog(prior.before, t) && prior.text === h.text) return to({ phase: "sent" });
+    // The same words to the same question made it after all: that was this
+    // answer. To an earlier question, they're no answer to this one.
+    if (inLog(prior.before, t) && prior.text === h.text && prior.on === h.on) return to({ phase: "sent" });
     if (stillTyped(prior, t)) return to({ phase: "failed", why: STUCK });
   }
   to({ phase: "sending", before: before.end });

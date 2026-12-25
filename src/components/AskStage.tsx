@@ -171,7 +171,7 @@ function Steps({ asks, at, picks, onPlace }: { asks: Ask[]; at: Place; picks: Re
       <button className="stage-back" disabled={back === null} onClick={() => back !== null && onPlace(back)} aria-label="Previous question" title="Previous question (←)">
         ←
       </button>
-      <span className="stage-steps-n" aria-live="polite">
+      <span className="stage-steps-n">
         {i < 0 ? asks.length === 2 ? "Both questions" : `All ${asks.length} questions` : `Question ${i + 1} of ${asks.length}`}
         {asks[i]?.name && <b> · {asks[i].name}</b>}
       </span>

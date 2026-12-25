@@ -128,7 +128,7 @@
   min-height: 0;
   overflow-y: auto;
   /* None below: Send, which stays in sight, would stop short of the edge. */
-  padding: clamp(28px, 13vh, 132px) 32px 0;
+  padding: 0 32px;
   scroll-padding-bottom: 72px;
 }
 /* One in the place of another as they change. */
@@ -138,8 +138,10 @@
   width: 100%;
   max-width: 720px;
   margin-inline: auto;
+  /* Here, not on what scrolls: an enlarged picture's header sticks under it. */
+  padding-top: clamp(28px, 13vh, 132px);
 }
-.inbox-pane:has(.is-pictured) {
+.inbox-pane > :has(.is-pictured) {
   padding-top: clamp(24px, 5vh, 56px);
 }
 .inbox-pane > .inbox-item:has(.is-pictured) {
@@ -237,12 +239,28 @@
 .inbox-moving-label {
   display: none;
 }
+/* Something didn't arrive: said till it's dealt with. */
+.inbox-missing {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--st-error) 16%, var(--panel));
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.inbox-missing > span {
+  margin-left: 6px;
+  color: var(--accent);
+  font-weight: 500;
+}
 /* Nothing left. */
-.inbox-done {
+.inbox-pane > .inbox-done {
   display: grid;
   justify-items: center;
   gap: 10px;
-  padding-top: 6vh;
+  padding-top: 19vh;
   text-align: center;
 }
 .inbox-done > h2 {
@@ -294,10 +312,13 @@
     display: none;
   }
   .inbox-pane {
-    padding: 28px 20px 0;
+    padding: 0 20px;
+  }
+  .inbox-pane > :not(.inbox-done) {
+    padding-top: 28px;
   }
 }
-@container inbox (max-width: 560px) {
+@container inbox (max-width: 700px) {
   .inbox-item > .inbox-head > .inbox-where {
     flex: 1 0 100%;
     order: 2;
@@ -310,5 +331,14 @@
   .inbox-body > .inbox-rail,
   .inbox-count > svg {
     transition: none;
+  }
+}
+@media (max-height: 740px) {
+  .inbox-pane > .inbox-item,
+  .inbox-pane > :has(.is-pictured) {
+    padding-top: 14px;
+  }
+  .inbox-item {
+    gap: 10px;
   }
 }

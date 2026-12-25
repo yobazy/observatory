@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { clearNotice } from "../nebula/notices";
 import { leadStanding } from "../nebula/leadCardSend";
-import { isAway, onWanted, outOf, sendCard, takeWanted, useOuts } from "../nebula/answerSend";
+import { isAway, onWanted, outOf, sendCard, takeWanted, useLostWords, useOuts } from "../nebula/answerSend";
 import { bringBack, offWords, putOff as putOffTo, useLater, useWaitingNow } from "../nebula/laterStore";
 import { PanelGlyph } from "./SidebarParts";
 import { showList, useListAway } from "./useListHidden";
@@ -20,7 +20,8 @@ import { withPreselect } from "../nebula/confirmPick";
 import { OpenCard, stepIn, strayKey, waitingLine, withHeld } from "../nebula/decisionStep";
 import { modalOpen } from "../nebula/reducedMotion";
 import type { KeyHandler, Keys } from "./InboxHead";
-import { InboxStrip } from "./InboxStrip";
+import { useResolved } from "../nebula/resolvedStore";
+import { CloseOnEsc, InboxStrip } from "./InboxStrip";
 import { InboxRail, keyOf, projectLine } from "./InboxRail";
 import "./decisionsPage.css";
 import { Moving } from "./InboxMoving";
@@ -62,6 +63,8 @@ export function InboxView() {
   // answer. A card on its way out keeps its place until its animation ends.
   useOuts();
   const later = useLater();
+  const resolved = useResolved().length;
+  const lostWords = Object.keys(useLostWords()).length > 0;
   const listAway = useListAway();
   const [sent, setSent] = useState<Set<string>>(new Set());
   const [leaving, setLeaving] = useState<{ w: Waiting; at: number; out?: true }[]>([]);
@@ -362,6 +365,8 @@ export function InboxView() {
       <div className={`usage-body inbox-body${listOpen ? " is-list-open" : ""}`} aria-busy={load.phase !== "content" || undefined}>
         {load.phase !== "content" && <div className="inbox-pending"><Pending phase={load.phase} rows={5} /></div>}
         {listOpen && <div className="inbox-shade" onMouseDown={() => setListOpen(false)} />}
+        {/* With nothing left there's no count to hold it. */}
+        {listOpen && finished && <CloseOnEsc onClose={() => setListOpen(false)} />}
         {load.phase === "content" && (
           <InboxRail
             rail={rail}
@@ -373,6 +378,7 @@ export function InboxView() {
             answerOf={answerOf}
             onPick={(k) => moveTo(k)}
             onChosen={() => setListOpen(false)}
+            answered={finished && !inPane.length}
             recommendable={recommendable.length}
             onPickRecommended={pickRecommended}
           />
@@ -434,10 +440,10 @@ export function InboxView() {
             );
           })}
           {found !== null && finished && !inPane.length && (
-            <InboxDone later={putOff.length} next={putOff.map((w) => later.until(keyOf(w))!).sort()[0]} onLater={() => putOff[0] && goTo(keyOf(putOff[0]))} />
+            <InboxDone later={putOff.length} next={putOff.map((w) => later.until(keyOf(w))!).sort()[0]} onLater={() => putOff[0] && goTo(keyOf(putOff[0]))} resolved={resolved} onResolved={() => setListOpen(true)} lost={lostWords} />
           )}
         </div>
-        {found !== null && <Moving waiting={found} />}
+        {found !== null && <Moving waiting={found} focus={focus} />}
       </div>
       {listed && (
         <SendAllDialog

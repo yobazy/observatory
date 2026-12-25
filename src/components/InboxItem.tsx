@@ -38,6 +38,8 @@ const focusChange = (card: HTMLElement | null, n: number, open: () => void) => {
 const SEEN_MS = 200;
 /** Just after, the same key pressed again was meant for the one before. */
 const AGAIN_MS = 450;
+/** How long a question's number waits for its letter. */
+const CHORD_MS = 1_500;
 
 const sendLabel = (n: number) => (n > 1 ? `Send ${n} answers` : "Send");
 
@@ -200,14 +202,21 @@ export function InboxItem({
     fold.querySelector("summary")?.focus({ preventScroll: true });
   };
   const came = useRef(0);
+  const picked = useRef(0);
+  // A number goes to its question, and the letter after it is that one's even
+  // when alone it would be an action: "2" "l".
+  const chord = useRef<{ n: number; at: number } | null>(null);
   const soon = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(soon.current), []);
   const order = (p: Place) => (p === "review" ? Infinity : asks.findIndex((x) => x.n === p));
   const goPlace = (at: Place) => {
     window.clearTimeout(soon.current);
+    chord.current = null;
     if (at === here.at) return;
-    // The keys were on something that goes: they're on the question that comes.
-    const had = !!heading.current?.parentElement?.contains(document.activeElement);
+    // The keys were on something that goes, or on Next or Skip, which Enter
+    // would press again: they're on the question that comes.
+    const on = document.activeElement;
+    const had = !!heading.current?.parentElement?.contains(on) || (on instanceof HTMLButtonElement && !!on.closest(".inbox-compose") && !!self.current?.contains(on));
     came.current = Date.now();
     flushSync(() => setSpot({ n: waiting.n, at, way: order(at) > order(here.at) ? "fwd" : "back" }));
     if (had) heading.current?.focus({ preventScroll: true });
@@ -220,36 +229,37 @@ export function InboxItem({
   };
   // Until you've been through a card's questions, on to the next one; then Send.
   const goesOn = several && here.at !== "review" && !draft.trim() && !out;
+  // Answering in your own words has the one text box; the note's would compete.
+  const up = asks.find((x) => x.n === here.at);
+  const inOwnWords = !!up && !draft && (!!up.own || (!!shown[up.n] && !up.options.some((o) => o.letter === shown[up.n])));
   const forward = () => (goesOn && here.at !== "review" ? goPlace(nextPlace(asks, shown, here.at)) : void send());
   const takeAll = (all: Record<number, string>) => {
-    setPicks(all);
+    setPicks({ ...picks, ...all });
     if (several) goPlace(firstPlace(asks, { ...shown, ...all }));
   };
   const pick = (n: number, letter: string) => {
     // Taken back, it stays on this question.
     window.clearTimeout(soon.current);
+    chord.current = null;
+    picked.current = Date.now();
     const fromBox = Object.keys(typed.picks).length > 0;
     const base = fromBox ? { ...typed.picks, ...picks } : picks;
     onAnswer((a) => withPicks(fromBox ? withDraft(a, card, waiting.n, typed.rest) : a, card, waiting.n, { ...base, [n]: base[n] === letter ? "" : letter }));
     if (base[n] !== letter && asks.find((x) => x.n === n)?.options.some((o) => o.letter === letter)) goOn(n, { ...shown, [n]: letter });
   };
-  // A number, then a letter, picks that option: "2" "b". With one question
-  // the letter alone does.
-  const [chord, setChord] = useState<number | null>(null);
-  useEffect(() => {
-    if (!keys.focused) setChord(null);
-  }, [keys.focused]);
   const box = useRef<HTMLTextAreaElement>(null);
   useGrow(box, draft);
   if (keys.focused)
     keys.handler.current = (e) => {
       const k = e.key;
-      if (Date.now() - came.current < AGAIN_MS && !/^\d$|^Arrow/.test(k) && chord === null) return true;
+      const now = Date.now();
+      const after = chord.current && now - chord.current.at < CHORD_MS ? chord.current.n : null;
+      if (now - came.current < AGAIN_MS && !/^\d$|^Arrow/.test(k) && after === null) return true;
       if (k === "Enter") {
         // After a decision's number, Enter takes that decision's default;
         // on a card not started yet, every default. Else it goes on, or sends.
-        const ask = chord !== null ? asks.find((a) => a.n === chord) : undefined;
-        setChord(null);
+        const ask = after !== null ? asks.find((a) => a.n === after) : undefined;
+        chord.current = null;
         const all = recommendedFor(card, { ...answer, picks });
         if (ask) {
           if (recommended[ask.n] && picks[ask.n] !== recommended[ask.n]) pick(ask.n, recommended[ask.n]);
@@ -263,19 +273,22 @@ export function InboxItem({
         return true;
       }
       if (/^[1-9]$/.test(k) && asks.some((a) => a.n === Number(k))) {
-        setChord(Number(k));
         goPlace(Number(k));
+        chord.current = { n: Number(k), at: now };
         return true;
       }
       if (e.metaKey || !/^[a-z]$/i.test(k)) return false;
       // The question on screen takes a letter alone, unless that would hide an action's.
-      const up = asks.find((a) => a.n === here.at);
       const alone = up && !up.options.some((o) => ACTION_KEYS.has(o.letter)) ? up : undefined;
-      const ask = chord !== null ? asks.find((a) => a.n === chord) : alone;
-      const chorded = chord !== null;
-      setChord(null);
+      const ask = after !== null ? asks.find((a) => a.n === after) : alone;
+      chord.current = null;
       if (ask?.options.some((o) => o.letter === k.toUpperCase())) {
-        pick(ask.n, k.toUpperCase());
+        // Pressed twice, it isn't taken back.
+        if (picks[ask.n] !== k.toUpperCase() || now - picked.current > AGAIN_MS) pick(ask.n, k.toUpperCase());
+        return true;
+      }
+      if (ask?.own && k === "n") {
+        self.current?.querySelector<HTMLElement>(".rd-own")?.focus();
         return true;
       }
       if (ask?.options.length && k === "n") {
@@ -284,10 +297,11 @@ export function InboxItem({
         focusChange(self.current, ask.n, () => (!picks[ask.n] || ask.options.some((o) => o.letter === picks[ask.n])) && pick(ask.n, DECLINE));
         return true;
       }
-      // A letter after a number was meant for that decision, not an action.
-      if (chorded) return true;
-      if (k === "r" && Object.keys(recommended).length) takeAll(recommended);
-      else if (k === "e") box.current?.focus();
+      if (k === "r" && Object.keys(recommended).length) {
+        // Never over an answer you can't see, nor your own words.
+        const open = Object.entries(recommended).filter(([n]) => !shown[+n] || (+n === here.at && shown[+n].length === 1));
+        if (open.length) takeAll(Object.fromEntries(open));
+      } else if (k === "e") (box.current ?? self.current?.querySelector<HTMLElement>(".rd-own, .rd-change-words"))?.focus();
       else if (k === "o") openByKey(waiting);
       else if (k === "l") keys.laterButton.current?.click();
       else return false;
@@ -307,6 +321,11 @@ export function InboxItem({
     >
       <ItemHead waiting={waiting} project={project} branch={branch} keys={keys} more={asksYou(card) ? earlier.reduce((k, d) => k + d.asks.length, 0) : 0} onMore={showEarlier} />
       {keys.held && <HeldNote agent={agent} />}
+      {several && (
+        <p className="sr-only" aria-live="polite">
+          {here.at === "review" ? "All your answers" : `Question ${order(here.at) + 1} of ${asks.length}`}
+        </p>
+      )}
       {out && <NotThere out={out} onOpen={() => openWaiting(waiting)} />}
       <Where.Provider value={{ from: agent.id, thread: `${agent.id}:${agent.session_id}`, root, prUrl: null, turnEndedAt: null }}>
         <BlockHomeContext.Provider value={{ id: `${agent.id}:${agent.session_id}:${waiting.n}`, from: agent.id, live: true, asks: card.asks, picks: shown, pick, said: null, box: draft, put: (b) => onAnswer((a) => withDraft(a, card, waiting.n, withSaid(a.draft, b))) }}>
@@ -327,35 +346,37 @@ export function InboxItem({
                 {unansweredLine(left)}
               </p>
             )}
-            <textarea
-              ref={box}
-              rows={1}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder={ghost ? (several ? "Write back, or Tab for what it recommends" : `Write back, or Tab for ${ghost.replace(/^\d+ /, "")}`) : "Add a note"}
-              aria-label={`Reply to ${agent.name}`}
-              onKeyDown={(e) => {
-                if (e.key === "Tab" && !e.shiftKey && ghost) {
-                  e.preventDefault();
-                  takeAll(recommended);
-                } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  if (e.shiftKey) onSendAll();
-                  else void send();
-                }
-              }}
-            />
+            {!inOwnWords && (
+              <textarea
+                ref={box}
+                rows={1}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder={ghost ? (several ? "Write back, or Tab for what it recommends" : `Write back, or Tab for ${ghost.replace(/^\d+ /, "")}`) : "Add a note"}
+                aria-label={`Reply to ${agent.name}`}
+                onKeyDown={(e) => {
+                  if (e.key === "Tab" && !e.shiftKey && ghost) {
+                    e.preventDefault();
+                    takeAll(recommended);
+                  } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    if (e.shiftKey) onSendAll();
+                    else void send();
+                  }
+                }}
+              />
+            )}
             {goesOn && !shown[here.at as number] && (
               <button className="link-btn" onClick={forward} title="Leave this one for now (→)">
                 Skip
               </button>
             )}
             {goesOn ? (
-              <button className="btn btn-primary" disabled={!shown[here.at as number]} onClick={forward} title="On to the next question (↵)">
+              <button key="next" className="btn btn-primary" disabled={!shown[here.at as number]} onClick={forward} title="On to the next question (↵)">
                 Next
               </button>
             ) : (
-              <button className="btn btn-primary" disabled={!text || (!!out && (underWay(out.phase) || out.phase === "queued"))} onClick={() => void send()}>
+              <button key="send" className="btn btn-primary" disabled={!text || (!!out && (underWay(out.phase) || out.phase === "queued"))} onClick={() => Date.now() - came.current > AGAIN_MS && void send()}>
                 {!out ? (several && here.at === "review" ? sendLabel(asks.filter((x) => shown[x.n]).length) : "Send") : underWay(out.phase) ? "Sending…" : out.phase === "queued" ? "Queued" : "Send again"}
               </button>
             )}

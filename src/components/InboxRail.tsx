@@ -45,6 +45,7 @@ export function InboxRail({
   answerOf,
   onPick,
   onChosen,
+  answered,
   recommendable,
   onPickRecommended,
 }: {
@@ -60,6 +61,8 @@ export function InboxRail({
   onPick: (key: string) => void;
   /** A row was clicked, not only reached with Tab: a list that's open over the card goes. */
   onChosen: () => void;
+  /** From the page with nothing left: only what you answered, unfolded. */
+  answered: boolean;
   recommendable: number;
   onPickRecommended: () => void;
 }) {
@@ -93,13 +96,13 @@ export function InboxRail({
           {(ws) => rows(ws, false)}
         </Group>
       )}
-      {putOff.length > 0 && (
+      {!answered && putOff.length > 0 && (
         <Group id="decisions.later" title="Later" items={putOff} limit={LIMIT} reveal={at(putOff)} className="inbox-group" hint="Put off until the time each one says, or until its thread asks something else">
           {(ws) => rows(ws, true)}
         </Group>
       )}
       {done.length > 0 && (
-        <Group id="decisions.resolved" title="Resolved" items={done} limit={LIMIT} folded className="inbox-group" hint="What you answered in the last 24 hours, here or in a thread">
+        <Group id={answered ? "decisions.answered" : "decisions.resolved"} title="Resolved" items={done} limit={LIMIT} folded={!answered} className="inbox-group" hint="What you answered in the last 24 hours, here or in a thread">
           {(rs) => rs.map((r) => <ResolvedRow key={`${r.id}@${r.at}`} r={r} />)}
         </Group>
       )}

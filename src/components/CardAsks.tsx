@@ -170,7 +170,7 @@ export function AskRow({
       )}
       {big}
       {a.options.length > 0 && (
-        <div className={`rd-picks${pictured ? " is-pictured" : ""}`} role="radiogroup" aria-label={bare || staged ? a.text : `Decision ${a.n}`} onKeyDown={arrows}>
+        <div className={`rd-picks${pictured ? " is-pictured" : ""}`} role="radiogroup" aria-label={bare || staged ? plainLabel(a.text) : `Decision ${a.n}`} onKeyDown={arrows}>
           {a.options.map((o, i) => {
             const on = pick === o.letter;
             const pics = shown.filter((p) => named[i].includes(p.path));
@@ -235,7 +235,8 @@ export function AskRow({
         </div>
       )}
       {inDecisions && <SomethingElse n={a.n} pick={pick} change={change} written={written} onSet={(v) => onPick(a.n, v)} onKept={() => onKept?.(a.n)} />}
-      {!inDecisions && (a.options.length > 0 || a.own) && (live || written || declined) && (
+      {staged && a.own && <OwnAnswer value={written} onSet={(v) => onPick(a.n, v)} onKept={() => onKept?.(a.n)} />}
+      {!inDecisions && !(staged && a.own) && (a.options.length > 0 || a.own) && (live || written || declined) && (
         <span className="rd-opts">
           {(live || written) && <OtherAnswer value={written} was={was && was.length > 1 && turnedDown(was) === null ? was : undefined} live={live} sent={sent} label={a.own ? "Write an answer…" : undefined} onSet={(v) => onPick(a.n, v)} />}
           {!a.own && (live || declined) && (
@@ -328,6 +329,36 @@ function SomethingElse({ n, pick, change, written, onSet, onKept }: { n: number;
         </button>
       </span>
     </div>
+  );
+}
+
+/** A question with no options, on Decisions' page: a line for your answer. */
+function OwnAnswer({ value, onSet, onKept }: { value: string; onSet: (v: string) => void; onKept: () => void }) {
+  const [text, setText] = useState(value);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useGrow(box, text);
+  return (
+    <textarea
+      ref={box}
+      className="rd-own"
+      rows={1}
+      value={text}
+      placeholder="Write your answer"
+      aria-label="Your answer"
+      onChange={(e) => {
+        setText(e.target.value);
+        const to = e.target.value.replace(/\s*\n\s*/g, " ").trim();
+        // The same answer again would take it back.
+        if (to !== value) onSet(to);
+      }}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.shiftKey || (e.key !== "Enter" && e.key !== "Escape")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.currentTarget.blur();
+        if (e.key === "Enter" && text.trim()) onKept();
+      }}
+    />
   );
 }
 

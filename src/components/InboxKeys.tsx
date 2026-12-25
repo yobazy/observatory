@@ -20,15 +20,15 @@ export function InboxKeys() {
 }
 
 /** Decisions with nothing left: said plainly, with what's put off and a way on. */
-export function InboxDone({ later, next, onLater }: { later: number; /** When the first of those is back. */ next: string | undefined; onLater: () => void }) {
+export function InboxDone({ later, next, onLater, resolved, onResolved, lost }: { /** Something you wrote didn't reach its thread: the foot says which. */ lost: boolean; /** Answered lately, in the list. */ resolved: number; onResolved: () => void; later: number; /** When the first of those is back. */ next: string | undefined; onLater: () => void }) {
   return (
     <div className="inbox-done" role="status">
-      <svg className="inbox-done-mark" width="56" height="56" viewBox="0 0 56 56" aria-hidden>
+      {!lost && <svg className="inbox-done-mark" width="56" height="56" viewBox="0 0 56 56" aria-hidden>
         <circle cx="28" cy="28" r="26" />
         <path d="M17.5 29 25 36.5 39 21" />
-      </svg>
-      <h2>{later ? "That's all for now" : "Nothing waits on you"}</h2>
-      <p>{later && next ? `${later === 1 ? "1 is" : `${later} are`} put off. ${later === 1 ? "It's" : "The first is"} back ${backWhen(next, new Date())}.` : "When a thread asks you to choose, the question lands here."}</p>
+      </svg>}
+      <h2>{lost ? "Something you wrote didn't arrive" : later ? "That's all for now" : "Nothing waits on you"}</h2>
+      <p>{lost ? "It's kept. Press Show below to see it and send it again." : later && next ? `${later === 1 ? "1 is" : `${later} are`} put off. ${later === 1 ? "It's" : "The first is"} back ${backWhen(next, new Date())}.` : "When a thread asks you to choose, the question lands here."}</p>
       <div className="inbox-done-acts">
         <button className="btn btn-primary" onClick={() => setState({ view: "sessions" })}>
           Back to your threads
@@ -36,6 +36,11 @@ export function InboxDone({ later, next, onLater }: { later: number; /** When th
         {later > 0 && (
           <button className="btn" onClick={onLater}>
             Answer {later === 1 ? "it" : "them"} now
+          </button>
+        )}
+        {resolved > 0 && (
+          <button className="btn" onClick={onResolved} title="What you answered in the last 24 hours, here or in a thread">
+            What you answered
           </button>
         )}
       </div>

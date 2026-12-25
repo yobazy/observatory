@@ -103,6 +103,15 @@ test('sending again first looks for the earlier one, and does not type it twice'
   assert.deepEqual([(await r.go({}, prior)).phase, r.log.sends], ['sent', 1]);
 });
 
+test('the same words to an earlier question, landing late, are no answer to this one: they go', async () => {
+  const r = rig();
+  r.thread.takes = false;
+  const prior = { ...typedOf(await r.go({ on: 'prompt 1' })), on: 'prompt 1' };
+  r.thread.log.entries = [...r.thread.log.entries, you(3, TEXT)];
+  r.thread.takes = true;
+  assert.deepEqual([(await r.go({ on: 'prompt 2' }, prior)).phase, r.log.sends], ['sent', 2]);
+});
+
 test('another log than the one it was typed into proves nothing: it may be a copy', async () => {
   const r = rig();
   r.io.send = async () => ((r.thread.log = { session: 's2', entries: [you(8, TEXT)] }), null);
