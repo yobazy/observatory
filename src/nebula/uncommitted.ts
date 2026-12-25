@@ -4,6 +4,7 @@
 // state; the full view reads each dirty checkout's diff and the threads'
 // logs when it opens.
 import { invoke } from "@tauri-apps/api/core";
+import { isChats } from "./chats";
 import { isPreview } from "./client";
 import { loadDiff, type DiffFile } from "./diff";
 import { changedFiles } from "./git";
@@ -19,11 +20,12 @@ export interface BranchWork {
   error?: string;
 }
 
-/** Dirty checkouts by the polled git state: what the sidebar counts. */
+/** Dirty checkouts by the polled git state: what the sidebar counts. The
+ *  chats' folder (chats.ts) isn't work to commit. */
 export function dirtyWorktrees(s: State): { worktree: Worktree; files: number }[] {
   return Object.values(s.worktrees).flatMap((worktree) => {
     const g = s.git[worktree.id];
-    if (!g || "error" in g) return [];
+    if (!g || "error" in g || isChats(s.projects[worktree.project_id])) return [];
     const files = changedFiles(g);
     return files > 0 ? [{ worktree, files }] : [];
   });

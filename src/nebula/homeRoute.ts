@@ -115,13 +115,15 @@ export function guessProject(text: string, projects: readonly HomeProject[], now
   return offer([...named, ...scored.map((s) => s.id)]);
 }
 
-export type HomePick = { to: "assistant" } | { to: "project"; id: string };
+export type HomePick = { to: "chat" } | { to: "assistant" } | { to: "project"; id: string };
 
 export type HomeRoute =
   /** A pasted list: one task each, for Dispatch to route. */
   | { to: "list"; count: number }
   /** `because`: what the guess went by; none when named or picked. */
   | { to: "project"; id: string; name: string; text: string; because: string[] }
+  /** A chat of its own, in no project (chats.ts): only when picked. */
+  | { to: "chat" }
   /** Not clear: pick one of these. */
   | { to: "pick"; options: { id: string; name: string }[] }
   /** No project to start anything in yet. */
@@ -148,6 +150,7 @@ export function homeRoute(text: string, t: QuickTargets, projects: readonly Home
   if (!said) return { to: "nothing" };
   const nameOf = (id: string) => projects.find((p) => p.id === id)?.name ?? "";
   if (picked?.to === "project" && nameOf(picked.id)) return { to: "project", id: picked.id, name: nameOf(picked.id), text: said, because: [] };
+  if (picked?.to === "chat") return { to: "chat" };
   if (picked?.to === "assistant") {
     const r = petRoute(said, t, picked, codex);
     if (r.to === "assistant" || r.to === "away") return r;

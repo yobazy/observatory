@@ -232,7 +232,7 @@ export default function Home() {
         if (route.quiet) return route.line;
         return Object.values(statuses).some(Boolean) ? "The assistant is off. Chat turns it on, or pick a project" : "There's no assistant to ask. Pick a project to start it as a task";
       default:
-        return route.to === "project" ? "" : petLine(route, targets);
+        return route.to === "project" || route.to === "chat" ? "" : petLine(route, targets);
     }
   })();
   const toggle = (r: Row) => setOpen((o) => (o === r ? null : r));
