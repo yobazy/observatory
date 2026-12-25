@@ -21,11 +21,13 @@ registerHooks({
     }
     if (spec === './client') {
       return js(`export const decode = (d) => d, promptAnswered = () => {}, tailOutput = (s, max) => w.tail(max);
-        export const sendInput = async (s, keys) => void w.sent.push(keys);`);
+        import { noteKeys } from ${JSON.stringify(new URL('../src/nebula/typed.ts', import.meta.url).href)};
+        export const sendInput = async (s, keys) => (noteKeys(s.Agent, keys), void w.sent.push(keys));`);
     }
     return next(/^\.\/[^.]+$/.test(spec) ? `${spec}.ts` : spec, ctx);
   },
 });
+const { unsentLine } = await import('../src/nebula/typed.ts');
 const { answer, findQuestion, readScreen } = await import('../src/nebula/screen.ts');
 
 const A = { id: 'A', name: 'Plan', alive: true };
@@ -46,6 +48,12 @@ test('the question on screen gets its key', async () => {
   const q = await seen(ticks(all, 150_000));
   await answer(A, q, q.choices[0]);
   assert.deepEqual(w.sent, ['1']);
+});
+
+test('that key is not taken for words left on the prompt line, which the reply box would pick up', async () => {
+  const q = await seen(ticks(all, 150_000));
+  await answer(A, q, q.choices[0]);
+  assert.equal(unsentLine('A'), '');
 });
 
 test('a restarted thread gets no key for what its old run asked', async () => {

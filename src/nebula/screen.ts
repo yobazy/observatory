@@ -11,6 +11,7 @@ import { findQuestion, stillThere, type Choice, type Question } from "./question
 import { replayScreen } from "./replay";
 import { createKept, type History } from "./screenKept";
 import { onAnySessionExit } from "./taps";
+import { forgetKeys } from "./typed";
 
 export { findQuestion, lastRows, looksLikePicker, type Choice, type Question } from "./question";
 
@@ -88,8 +89,10 @@ export async function answer(agent: Agent, q: Question, choice: Choice, opts: { 
 }
 
 /** Type what picks a choice: its key, or its arrow keys and Enter one at a
- *  time, so the CLI reads each as its own press. */
-export const sendChoice = (ref: SessionRef, choice: Choice): Promise<void> => pressKeys(ref, choice.keys ?? [choice.key]);
+ *  time, so the CLI reads each as its own press. The question took them, so
+ *  they aren't words left on the prompt line (typed.ts). */
+export const sendChoice = (ref: SessionRef, choice: Choice): Promise<void> =>
+  pressKeys(ref, choice.keys ?? [choice.key]).finally(() => "Agent" in ref && forgetKeys(ref.Agent));
 
 /** Keys one at a time, each as its own press. */
 export async function pressKeys(ref: SessionRef, keys: string[]): Promise<void> {

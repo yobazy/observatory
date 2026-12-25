@@ -19,10 +19,11 @@ export async function leadStanding(w: Waiting, a: Answer): Promise<number[] | "m
   return now ? goneFrom(now, w, answers) : "moved";
 }
 
-/** Sends it, all in one message; what went. Throws when it didn't. */
-export async function sendLeadCard(w: Waiting, a: Answer): Promise<LeadPlan> {
+/** Sends it, all in one message; what went. Throws when it didn't. `settle`
+ *  false leaves the questions on its desk, for whoever watches it arrive. */
+export async function sendLeadCard(w: Waiting, a: Answer, settle = true): Promise<LeadPlan> {
   const plan = leadPlan(w, a.picks, a.draft);
-  if (plan.answers.length) await answerQuestions(w.agent, plan.answers, { say: plan.words, once: true });
+  if (plan.answers.length) await answerQuestions(w.agent, plan.answers, { say: plan.words, once: true, settle });
   else if (plan.words) await sayToLead(w.agent, plan.words);
   return plan;
 }

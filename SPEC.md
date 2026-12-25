@@ -3042,3 +3042,53 @@ Acceptance criteria:
 - Given the first chat ever, then the folder is made and the chat opens in Read with no trust prompt (sandbox).
 
 Status: in review
+
+## Decisions is the one place to answer (S197 to S199)
+
+Decided 2026-12-25: what Home's Decide did well moves to Decisions, which gets the page to itself.
+
+### S197: Compare, or say what to change, with the page to itself
+Type: feature · Risk: low · Blocked by: none
+As a user, I want to see the options side by side and turn them all down in my own words, so that I decide by looking.
+
+Notes:
+- A picture belongs to an option only when the reply says so (`optionPictures.ts`). A click enlarges it in place, and it can be picked from there.
+- "Something else…" is the one way to answer with none of the options. "Change it, then ask me again" approves nothing (`turnDown.ts`); "Go ahead with this" is an answer of your own.
+- Opening Decisions hides the project list; the rail stays. ⌘B or its button shows the list there, and leaving puts it back as it was (`useListHidden.ts`).
+- One question has the middle of the page: who asks, the question, a line or two of why, its options, and one Send. What the thread reported is folded under it. The list is a strip in the band with a mark for each card left, and its count opens the whole of it.
+- A card with several questions shows them one at a time (`askSteps.ts`), then all of them with your answers before they go together. An answer goes on by itself.
+
+Acceptance criteria:
+- Given options with a picture each, then they're side by side, and a picture two options claim is nobody's (unit test).
+- Given "Something else…", then what's sent says nothing is approved, or is my own words, and Cancel goes back (browser test).
+- Given a card with several questions, when I answer or skip one, then the next without an answer comes, and after the last the look over them all (unit test).
+- Given a project list shown or hidden, when I open and leave Decisions, then it's as it was (preview).
+
+Status: in review
+
+### S198: Later, until a time
+Type: feature · Risk: medium (a question that never comes back) · Blocked by: none
+As a user, I want to put a question off until a time I pick, so that it's out of the way till then.
+
+Notes:
+- The time is the clock's own, kept by card on this machine. It leaves the list for its Later group, and the counts in this app (the rail, the status bar, Home), whose tooltips say how many are put off. The phone, which doesn't know of it, still counts it.
+- Back at its time it goes first, marked, and a notice says so once. A thread that asks something else meanwhile is back at once.
+
+Acceptance criteria:
+- Given a question put off, a restart and its time come, then it's back with its picks (unit tests, preview).
+
+Status: in review
+
+### S199: "Sent" means its thread has it
+Type: feature · Risk: medium (an answer sent twice, or lost) · Blocked by: none
+As a user, I want to know when an answer didn't arrive, so that a thread isn't left waiting for one I think I gave.
+
+Notes:
+- The thread's log having gained the message is the only proof (`answerOut.ts`). Not seen in 12 seconds, its card comes back first in the list with everything picked and written, and says so. It's looked for again while it's there.
+- Send again looks for the earlier one first, and types nothing on top of words stuck at the thread's prompt.
+- A CLI with no log to read: a prompt's answer counts once the prompt has gone, and nothing else is typed.
+
+Acceptance criteria:
+- Given an answer typed and not shown, a send that breaks off, one in the queue, and a restart in the middle, then it's never called sent, nor sent twice (unit tests).
+
+Status: in review
