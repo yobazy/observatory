@@ -211,7 +211,7 @@ async function cut() {
   const ff = (...a) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", join(out, "%05d.png"), ...a], { stdio: "inherit" });
   const colour = ["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
   const to709 = "scale=out_color_matrix=bt709:out_range=tv";
-  ff("-vf", to709, "-c:v", "libx264", "-preset", "medium", "-crf", "16", ...colour, "-movflags", "+faststart", join(base, `${name}-4k.mp4`));
+  ff("-vf", to709, "-c:v", "libx264", "-threads", "4", "-preset", "medium", "-crf", "16", ...colour, "-movflags", "+faststart", join(base, `${name}-4k.mp4`));
   console.log(`  ${join(base, `${name}-4k.mp4`)}`);
 }
 
@@ -235,9 +235,9 @@ function join_() {
   const ff = (...a) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...a], { stdio: "inherit" });
   const whole = join(takes, "film-4k.mp4");
   ff(...files.flatMap((f) => ["-i", f]), "-i", sound, "-filter_complex", chain.join(";"), "-map", `[v${files.length - 1}]`, "-map", `${files.length}:a`,
-    "-af", "loudnorm=I=-18:TP=-2:LRA=9", "-ar", "48000", "-c:v", "libx264", "-preset", "medium", "-crf", "17", ...colour, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", whole);
+    "-af", "loudnorm=I=-18:TP=-2:LRA=9", "-ar", "48000", "-c:v", "libx264", "-threads", "4", "-preset", "medium", "-crf", "17", ...colour, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", whole);
   // Under 10 MB, the most GitHub takes for an attached video on a free plan.
-  ff("-i", whole, "-vf", "scale=1920:1080:flags=lanczos", "-c:v", "libx264", "-preset", "veryslow", "-crf", "26", ...colour, "-c:a", "copy", "-movflags", "+faststart", join(takes, "film.mp4"));
+  ff("-i", whole, "-vf", "scale=1920:1080:flags=lanczos", "-c:v", "libx264", "-threads", "4", "-preset", "veryslow", "-crf", "26", ...colour, "-c:a", "copy", "-movflags", "+faststart", join(takes, "film.mp4"));
   console.log(`  ${seconds.toFixed(1)}s, ${whole}`);
 }
 

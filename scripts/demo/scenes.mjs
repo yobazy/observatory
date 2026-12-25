@@ -44,7 +44,7 @@ export const decisions = {
     await click(page.locator("[role=dialog] button, .dialog button").filter({ hasText: /^Send 2 answers/ }).last(), { takes: 0.4 });
     await hold(0.5);
     // All three rows, back at work.
-    look(2, 0, 400, 0.8);
+    look(1.85, 0, 380, 0.8);
     say("Then they carry on");
     await glide({ x: 240, y: 470 }, 0.5);
     for (let i = 0; i < 20; i++) {
@@ -70,7 +70,7 @@ export const pictures = {
     await hold(1.4);
     await click(page.locator(".rd-pics img").last(), { inset: 0.5 });
     say("Enlarge one, right where it is");
-    look(PANEL, 1280, 250, 0.9);
+    look(PANEL, 1280, 300, 0.9);
     await hold(1.1);
     await page.keyboard.press("ArrowLeft");
     await hold(0.8);
@@ -143,11 +143,11 @@ export const review = {
     say("Review comments and failed checks, beside the thread");
     await page.keyboard.press("Alt+Meta+i");
     await hold(0.4);
-    look(PANEL, 1280, 420);
+    look(PANEL, 1280, 461);
     await hold(2.8);
     await click(page.locator("button").filter({ hasText: /to the agent$/ }).first());
     say("Send them all to the agent");
-    look(PANEL, 1280, 420, 1);
+    look(PANEL, 1280, 461, 1);
     await hold(3.4);
     say("Passing and approved, so merge");
     look(PANEL, 1280, 250);
