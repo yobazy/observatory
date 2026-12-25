@@ -3033,13 +3033,30 @@ Notes:
 - It's made with the first chat (`chatsStart.ts`), on the assistant's machine when that's reached, else here, and its agent's trust prompt is answered, as nobody would see it. No new command, so an older serve does.
 - What a chat is told (`chatLine.ts`) goes after your words and is hidden wherever they're shown.
 - Home stays the New task page: Task is what it opens on, and a chat started puts it back.
-- The phone lists Chats as a project for now; its Home has no switch yet.
+- The phone has it from S200.
 
 Acceptance criteria:
 - Given a thread in the chats' folder on any machine, then it's in Chats by the day you last spoke in it, and a repo called chats isn't (unit tests).
 - Given a chat, then the line it's told isn't shown, isn't found by the filter and isn't in its row (unit tests).
 - Given Chat picked, then words naming a project, a list or a question still start a chat (unit test).
 - Given the first chat ever, then the folder is made and the chat opens in Read with no trust prompt (sandbox).
+
+Status: done
+
+### S200: Chats on the phone's Home
+Type: feature · Risk: low · Blocked by: S196
+As a user, I want to start a chat from my phone's Home and find my chats there, so that a thought I have away from the Mac has a place to go.
+
+Notes:
+- `chatPlace.ts` finds or makes the folder as `chatsStart.ts` does, over the phone's connection: on the assistant's machine when it's reached, else the usual one. The rest is a task's start (`homeDesk.ts`), without the hold, since a chat opens at once.
+- The folder leaves every list of projects (`groupProjects`), so it isn't offered by New task or Go to.
+- From #627's review: a Codex chat isn't told to end on a close verdict, and a repo called `chats` on one machine is never taken for the folder on another.
+
+Acceptance criteria:
+- Given the first chat on a machine, then its folder is made once, trusted for the agent, and the chat started in it (unit tests).
+- Given the app closed before a chat started, then its words come back to the box as a chat (unit test).
+- Given a chat sent from Home, then it opens, and is listed under the box by day with the hidden line left out (sandbox).
+- Given a repo called chats on another machine, then it stays in the project list (unit tests).
 
 Status: in review
 

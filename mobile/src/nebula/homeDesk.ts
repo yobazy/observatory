@@ -6,10 +6,13 @@ import { useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import type { AgentKind } from "@shared/nebula/types";
+import { withChatLine } from "@shared/nebula/chatLine";
 import { HomeOut, putBack, readKept, type Out } from "@shared/nebula/homeOut";
 import { haptic } from "@/lib/haptics";
 import { beforeAway } from "./beforeAway";
 import { usedHost } from "./boot";
+import { chatPlace, keptChat } from "./chatPlace";
+import { chatDeps } from "./chatDeps";
 import { baseFor, checkouts, freeBranch, kindsOffered, wantedBranch } from "./newTask";
 import type { Location } from "./projectGroups";
 import { threadHref } from "./routes";
@@ -20,7 +23,17 @@ import { afterStart } from "./taskMemory";
 import { updateTaskMemory } from "./useTaskMemory";
 import { toast } from "./toast";
 
-export interface HomeHow {
+export type HomeHow = TaskHow | ChatHow;
+
+/** A chat of its own, in no project (`@shared/nebula/chats`). */
+export interface ChatHow {
+  chat: true;
+  at: Pick<Location, "hostId" | "hostName">;
+  text: string;
+}
+
+export interface TaskHow {
+  chat?: undefined;
   at: Location;
   /** What the thread is told: the words, without "in storefront," first. */
   text: string;
@@ -31,6 +44,8 @@ export interface HomeHow {
 
 const KEY = "observatory.home";
 let draft = "";
+/** The box starts a chat, not a task. Kept with its words. */
+let chatting = false;
 let waiting: string[] = [];
 let read = false;
 const subs = new Set<() => void>();
@@ -38,14 +53,20 @@ const subs = new Set<() => void>();
 function save() {
   subs.forEach((f) => f());
   // Until the stored copy is read, writing would lose it.
-  if (read) void AsyncStorage.setItem(KEY, JSON.stringify({ draft, waiting })).catch(() => {});
+  if (!read) return;
+  const chat = chatting || homeOut.current.some((o) => o.how.chat && o.state !== "started");
+  void AsyncStorage.setItem(KEY, JSON.stringify({ draft, waiting, chatting: chat })).catch(() => {});
 }
 
 void AsyncStorage.getItem(KEY).then(
   (raw) => {
     const was = readKept(raw);
     read = true;
-    if (was) draft = draft ? putBack(draft, was) : was;
+    if (was) {
+      // Words of a brain dump never come back as a task.
+      if (!draft) chatting ||= keptChat(raw);
+      draft = draft ? putBack(draft, was) : was;
+    }
     save();
   },
   () => {
@@ -66,12 +87,25 @@ export const useHomeDraft = () =>
     () => draft,
   );
 
+export function setChatting(on: boolean) {
+  if (chatting === on) return;
+  chatting = on;
+  save();
+}
+export const useChatting = () =>
+  useSyncExternalStore(
+    (f) => (subs.add(f), () => void subs.delete(f)),
+    () => chatting,
+    () => chatting,
+  );
+
 let showing = false;
 /** The tab is the one on screen: its rows say how each start went. */
 export const homeShowing = (on: boolean) => void (showing = on);
 
 export const homeOut = new HomeOut<HomeHow>({
   async start({ how, where }) {
+    if (how.chat) return startChat(how);
     const { at, text, fresh, kind } = how;
     const trees = () => Object.values(liveOf(getApp(), at.hostId).world.worktrees);
     const main = checkouts(trees(), at.projectId).find((t) => t.is_main);
@@ -99,6 +133,12 @@ export const homeOut = new HomeOut<HomeHow>({
     if (!showing) toast(`Started ${started.name} in ${where}`, 6_000, false, { label: "Open", run: () => router.push(threadHref(at.hostId, started.thread)) });
     return { thread: started.thread, note: "" };
   },
+  opened(o, thread) {
+    // Gone elsewhere while it started: its row on Home opens it.
+    if (!showing) return;
+    homeOut.dismiss(o.id);
+    router.push(threadHref(o.how.at.hostId, thread));
+  },
   failed(o, why) {
     haptic.warn();
     if (!showing) toast(o.maybe ? `May have started in ${o.where}. ${why}` : `Didn't start in ${o.where}: ${why}`, 6_000, false, { label: "Home", keep: true, run: () => router.navigate("/") });
@@ -113,12 +153,29 @@ export const homeOut = new HomeOut<HomeHow>({
   },
 });
 
+async function startChat({ at, text }: ChatHow) {
+  const { settings, kind, worktree, project, path } = await chatPlace(at, chatDeps(at.hostId));
+  const started = await startTask(
+    { hostId: at.hostId, hostName: at.hostName, settings, branches: [], repo: path, what: () => ({ project, where: { worktree }, run: { kind }, prompt: withChatLine(text) }) },
+    startDeps(at.hostId),
+  );
+  if (!("thread" in started)) throw new Error("It opened a terminal instead.");
+  haptic.ok();
+  usedHost(at.hostId);
+  if (!showing) toast("Started the chat", 6_000, false, { label: "Open", run: () => router.push(threadHref(at.hostId, started.thread)) });
+  return { thread: started.thread, note: "" };
+}
+
 beforeAway(() => homeOut.hurry());
 
 export const useHomeOut = (): readonly Out<HomeHow>[] => useSyncExternalStore(homeOut.subscribe, () => homeOut.current, () => homeOut.current);
 
 /** Take one back into the box, by Undo or after it failed. */
 export function undoHome(id: string) {
+  const chat = !!homeOut.current.find((o) => o.id === id)?.how.chat;
   const text = homeOut.takeBack(id);
-  if (text !== null) setHomeDraft(putBack(draft, text));
+  if (text === null) return;
+  // Into an empty box it's what it was; beside other words, theirs.
+  if (!draft.trim()) setChatting(chat);
+  setHomeDraft(putBack(draft, text));
 }
