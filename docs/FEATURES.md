@@ -262,8 +262,15 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   the sky, made of your own work: each thread is a star, each of your liveliest projects a constellation in a place
   of its own. Warm stars need you, blue ones are working, green ones have a turn you haven't read. Point at one for
   its name, click it to open it. The colors follow the hour, the cat is at its telescope while anything works and
-  asleep when nothing does, and a task that starts crosses as a shooting star. The iPhone app opens
+  asleep when nothing does, and a task that starts crosses as a shooting star. The far stars drift and twinkle, and
+  by day clouds go over; under Reduce motion they keep still. The iPhone app opens
   to the same page: putting the phone away starts what's held, and a list goes to the assistant.
+- **Chats** are for talk that belongs to no project: a brain dump, a question, an idea to turn over. Switch
+  Home's box from **Task** to **Chat** (or New chat, in `⌘K` or at the top of the list) and press `↵`: it starts at
+  once and opens to read. The bubble on the rail lists every chat by day, with a filter once there are more than
+  eight. A chat is an ordinary thread, on any agent, told to talk rather than build; when part of it becomes work it
+  offers that as a task, and you pick the project. They live in `~/.local/share/observatory/chats` on your
+  assistant's machine, or on this Mac when that's away. The iPhone app has them under Projects, as Chats.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.

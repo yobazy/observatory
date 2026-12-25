@@ -4,6 +4,10 @@ import { clickProject, foldAllInSearch, foldAllProjects, getSidebarPrefs, isOpen
 
 const DEFAULTS = { layout: 'river', page: 'threads', pinned: [], collapsed: [], expanded: [] };
 
+test('Chats is remembered as the page', () => {
+  assert.equal(parseSidebarPrefs(JSON.stringify({ page: 'chats' })).page, 'chats');
+});
+
 test('nothing saved, or something unreadable, reads as the river on Threads', () => {
   assert.deepEqual(parseSidebarPrefs(null), DEFAULTS);
   assert.deepEqual(parseSidebarPrefs('{not json'), DEFAULTS);

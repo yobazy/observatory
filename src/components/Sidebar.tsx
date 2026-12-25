@@ -14,6 +14,7 @@ import { useProjectMenu } from "./ProjectIcon";
 import { ProjectRow } from "./ProjectRow";
 import { ParkNotice } from "./Park";
 import { InboxFeed } from "./InboxFeed";
+import { ChatsList } from "./ChatsList";
 import { createFolder, deleteFolder, moveFolder, moveProject, renameFolder, shiftFolder } from "../nebula/organize";
 import { allTags, cleanTag, matches, type ProjectFolder } from "../nebula/folders";
 import { sidebarList } from "../nebula/hiddenProjects";
@@ -44,7 +45,6 @@ import { ActiveThreads, CHIP_EMPTY, ListChips, useChipProjects, useListChip, use
 import { Group } from "./Group";
 import { RECENT_SHOWN } from "../nebula/listChips";
 export { PanelGlyph, ProjectDot } from "./SidebarParts";
-
 import { selectAgent } from "./selectAgent";
 import { useShowInList } from "./showInList";
 export { selectAgent };
@@ -64,7 +64,7 @@ export function Sidebar({
   const side = useSidebarPrefs();
   const river = side.layout === "river";
   const phone = useIsPhone();
-  const inbox = side.page === "inbox";
+  const { page } = side, inbox = page === "inbox";
   const [query, setQuery] = useState("");
   const [needsOnly, setNeedsOnly] = useNeedsOnly();
   const [chip, setChip] = useListChip();
@@ -273,7 +273,7 @@ export function Sidebar({
   }, [onScreen]);
 
   return (
-    <nav className={`sidebar${inbox ? " is-inbox" : ""}`} aria-label={inbox ? "Inbox" : "Projects"}>
+    <nav className={`sidebar${inbox ? " is-inbox" : ""}`} aria-label={page === "chats" ? "Chats" : inbox ? "Inbox" : "Projects"}>
       <div className="sidebar-top" data-tauri-drag-region>
         <span className="wordmark" data-tauri-drag-region>
           {/* A build run from the source, beside the installed app, says so
@@ -304,10 +304,10 @@ export function Sidebar({
       {!phone && <MachineSwitch />}
 
       <PreviewArea className="sidebar-scroll">
-        <ListMotion attr="agent" scope={inbox ? "inbox" : "threads"} />
+        <ListMotion attr="agent" scope={page} />
         <ParkNotice />
-        {inbox ? (
-          <InboxFeed />
+        {page !== "threads" ? (
+          inbox ? <InboxFeed /> : <ChatsList onMenu={rowMenu.openFor} />
         ) : (
           <>
         {!river && <RecentPanel projects={projects} onMenu={projectMenu.openFor} />}

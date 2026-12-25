@@ -2,14 +2,14 @@
 // - "river": one column. Projects fold open in place to show their tasks.
 // - "columns": the projects sidebar and the tasks column side by side.
 // Either way the list beside the app rail shows one page at a time: Threads
-// (the projects) or Inbox (one feed of what needs you).
+// (the projects), Inbox (one feed of what needs you) or Chats (chats.ts).
 import { useSyncExternalStore } from "react";
 
 export type SidebarLayout = "river" | "columns";
-export type ListPage = "threads" | "inbox";
+export type ListPage = "threads" | "inbox" | "chats";
 export type SidebarPrefs = {
   layout: SidebarLayout;
-  /** What the list column shows: the rail's Threads or Inbox (⇧⌘S flips them). */
+  /** What the list column shows: the rail's Threads, Inbox (⇧⌘S flips them) or Chats. */
   page: ListPage;
   /** Pinned projects, by id: kept open beside the one you're in, and listed under Pinned. */
   pinned: string[];
@@ -38,7 +38,7 @@ export function parseSidebarPrefs(raw: string | null): SidebarPrefs {
   return {
     layout: v.layout === "columns" ? "columns" : "river",
     // Grouped by status, from before the rail, is the Inbox now.
-    page: v.page === "inbox" || (v.page === undefined && v.groupBy === "status") ? "inbox" : "threads",
+    page: v.page === "chats" ? "chats" : v.page === "inbox" || (v.page === undefined && v.groupBy === "status") ? "inbox" : "threads",
     pinned: ids(v.pinned),
     // The one project folded by clicking it, from before every project
     // folded on its own, is that project folded.

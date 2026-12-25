@@ -2,7 +2,8 @@
 // The line under it says where the words will go before you send them, each
 // part a menu to change it (homeRoute.ts guesses the project). ↵ starts it
 // after a few seconds with Undo (homeOut.ts); ⌘↵ starts it now and opens it.
-// It greets each launch of the app; picking a thread anywhere leaves it.
+// It greets each launch of the app; picking a thread anywhere leaves it. Its
+// switch makes the box a chat instead, in no project (HomeChat.tsx).
 import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
@@ -18,6 +19,7 @@ import { codexModels, petSend } from "../nebula/cornerPetSend";
 import { pasteList } from "../nebula/dispatch";
 import { TASK_DROP } from "../nebula/dropfiles";
 import { settingsThere } from "../nebula/harnesses";
+import { chatMachine, setChatting, startChat, useChatting } from "../nebula/chatsStart";
 import { MOST_HELD } from "../nebula/heldAsks";
 import { holdAsk, useHeldAsks } from "../nebula/heldAsksSend";
 import { homeLeft, homeOut, homeProjects, setHomeDraft, undoHome, useHomeDraft, useHomeOut } from "../nebula/homeDesk";
@@ -44,6 +46,7 @@ import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
 import { HomeHeld } from "./PetHeld";
 import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
+import { HomeChats, HomeSwitch } from "./HomeChat";
 import { HomeSky, useHour } from "./HomeSky";
 import { LeadAskRow, useLeadsAsking } from "./LeadAsksRow";
 import { SideThreadRow } from "./SideThreadRow";
@@ -91,26 +94,28 @@ export function Home<C>({
   const [said, setSaid] = useState<{ note: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const waiting = useHeldAsks().length;
+  const chatting = useChatting();
   const { ask } = useHour();
   useGrow(box, text);
 
   const targets = useMemo(() => quickTargets(), [state.agents, state.worktrees, state.projects, state.prefs, state.hubs, state.machineFilter, state.selectedProject]);
   const projects = useMemo(() => homeProjects(state, cards, index), [state.agents, state.worktrees, state.projects, state.prefs, state.machineOf, state.machineFilter, cards, index]);
   const whole = state.loaded && Object.values(state.hubs).every((h) => h.loaded);
-  const route = useMemo(() => homeRoute(text, targets, projects, byHand.where ?? null, codex, Date.now(), whole), [text, targets, projects, byHand.where, codex, whole]);
+  const route = useMemo(() => homeRoute(text, targets, projects, chatting ? { to: "chat" } : (byHand.where ?? null), codex, Date.now(), whole), [text, targets, projects, chatting, byHand.where, codex, whole]);
 
   // Kept, to go when the assistant's machine is back, as in the pet's box.
   const later = route.to === "away" && !!route.keep && waiting < MOST_HELD;
   const cant = cantSend(route) && !later;
 
   // The project it goes to, or the one picked before there are words.
-  const at = route.to === "project" ? route.id : route.to === "nothing" && byHand.where?.to === "project" ? byHand.where.id : null;
+  const at = route.to === "project" ? route.id : route.to === "nothing" && !chatting && byHand.where?.to === "project" ? byHand.where.id : null;
   const project = at ? state.projects[at] : undefined;
   const runOn = useRunOn(state, project, null);
   const { pick: pickMachine } = runOn;
   // A machine picked for one project says nothing about another.
   useEffect(() => pickMachine(undefined), [at]);
-  const there = useSettingsOn(runOn.machine);
+  const runsOn = chatting ? chatMachine(state) : runOn.machine;
+  const there = useSettingsOn(runsOn);
   const runs = useMemo(() => settingsThere(settings, there), [settings, there]);
   const enabled = enabledKinds(runs);
   const last = useMemo(() => (project ? lastUsed(repoKey(project.repo_path)) : null), [project?.repo_path, text === ""]);
@@ -185,8 +190,21 @@ export function Home<C>({
     return { launch: { kind: openingKind(used, enabledKinds(settings), defaultKind(settings)) }, fresh: opensFresh(used, settings.quick_prompt_new_worktree) };
   }
 
+  async function talk() {
+    setBusy(true);
+    try {
+      await startChat(text, { machine: runsOn, kind, model, settings: runs });
+      clear();
+      setChatting(false);
+    } catch (e) {
+      setSaid({ note: `Couldn't start the chat: ${e instanceof Error ? e.message : String(e)}`, ok: false });
+    }
+    setBusy(false);
+  }
+
   async function send(open: boolean) {
     if (busy || cant) return;
+    if (route.to === "chat") return talk();
     if (later) return void (holdAsk(text.trim()) && clear());
     if (route.to === "project") {
       if (!runOn.cantRun) start(route.id, route.text, open);
@@ -248,7 +266,8 @@ export function Home<C>({
   }, []);
 
   const whereItems: MenuItem[] = [
-    { label: "Guess from what I write", checked: !byHand.where, run: () => setByHand((b) => ({ ...b, where: undefined })) },
+    { label: "A new chat, in no project", run: () => setChatting(true) },
+    { label: "Guess from what I write", separated: true, checked: !byHand.where, run: () => setByHand((b) => ({ ...b, where: undefined })) },
     ...(targets.assistant || targets.away
       ? [{ label: "Ask the assistant", checked: byHand.where?.to === "assistant", run: () => setByHand((b) => ({ ...b, where: { to: "assistant" as const } })) }]
       : []),
@@ -259,7 +278,22 @@ export function Home<C>({
       run: () => setByHand((b) => ({ ...b, where: { to: "project" as const, id: p.id } })),
     })),
   ];
-  const label = route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
+  const agentParts = (
+    <>
+      {enabled.length > 1 ? (
+        <Part
+          name="Agent"
+          words={KIND_LABEL[kind]}
+          changed={!!byHand.kind}
+          items={enabled.map((k) => ({ label: KIND_LABEL[k], checked: k === kind, run: () => setByHand((b) => ({ ...b, kind: k })) }))}
+        />
+      ) : (
+        <span className="task-run-fixed">{KIND_LABEL[kind]}</span>
+      )}
+      <StartModel kind={kind} settings={runs} picked={model ?? {}} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind } }))} machine={runsOn} />
+    </>
+  );
+  const label = chatting ? "Send" : route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
 
   return (
     <section className="usage home" aria-labelledby="home-title">
@@ -273,9 +307,10 @@ export function Home<C>({
       <div className="usage-body home-body">
         <HomeSky />
         <div className="home-in">
-          <h2 className="home-ask" id="home-ask">
-            {ask}
+          <h2 key={chatting ? "chat" : "task"} className="home-ask" id="home-ask">
+            {chatting ? "What's on your mind?" : ask}
           </h2>
+          <HomeSwitch onPicked={() => box.current?.focus()} />
           <form
             className="home-form"
             onSubmit={(e) => {
@@ -289,7 +324,7 @@ export function Home<C>({
               rows={3}
               value={text}
               readOnly={busy}
-              placeholder="A task, a question, or a list"
+              placeholder={chatting ? "Think out loud" : "A task, a question, or a list"}
               aria-labelledby="home-ask"
               aria-describedby="home-line"
               data-drop-task
@@ -298,7 +333,9 @@ export function Home<C>({
             />
             <div className="home-foot">
               <div className="home-line" id="home-line" role="status">
-                {project ? (
+                {chatting ? (
+                  <span className="task-run home-run">{agentParts}</span>
+                ) : project ? (
                   <span className="task-run home-run">
                     <Part
                       name="Project"
@@ -308,17 +345,7 @@ export function Home<C>({
                       note={route.to === "project" && route.because.length ? `Guessed from ${route.because.map((w) => `“${w}”`).join(", ")}` : undefined}
                     />
                     <RunOnParts runOn={runOn} fresh={fresh} freshPicked={byHand.fresh !== undefined} onFresh={(v) => setByHand((b) => ({ ...b, fresh: v }))} />
-                    {enabled.length > 1 ? (
-                      <Part
-                        name="Agent"
-                        words={KIND_LABEL[kind]}
-                        changed={!!byHand.kind}
-                        items={enabled.map((k) => ({ label: KIND_LABEL[k], checked: k === kind, run: () => setByHand((b) => ({ ...b, kind: k })) }))}
-                      />
-                    ) : (
-                      <span className="task-run-fixed">{KIND_LABEL[kind]}</span>
-                    )}
-                    <StartModel kind={kind} settings={runs} picked={model ?? {}} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind } }))} machine={runOn.machine} />
+                    {agentParts}
                   </span>
                 ) : (
                   <span className="home-says">
@@ -361,10 +388,16 @@ export function Home<C>({
           )}
           <HomeHeld onTakeBack={(words) => (type([text.trim(), words].filter(Boolean).join("\n")), box.current?.focus())} />
           <Sent onUndo={(id) => (undoHome(id), box.current?.focus())} />
-          <ErrorAlerts onFix={onMore} />
-          <WeekNote />
-          <Continuity />
-          <Below />
+          {chatting ? (
+            <HomeChats />
+          ) : (
+            <>
+              <ErrorAlerts onFix={onMore} />
+              <WeekNote />
+              <Continuity />
+              <Below />
+            </>
+          )}
         </div>
       </div>
     </section>
@@ -390,7 +423,7 @@ function lineOf(r: HomeRoute, targets: ReturnType<typeof quickTargets>): string 
     case "projectLead":
       return "open" in r && r.open ? petLine(r, targets) : `${petLine(r, targets)}, and opens its chat`;
     default:
-      return r.to === "project" ? "" : petLine(r, targets, true);
+      return r.to === "project" || r.to === "chat" ? "" : petLine(r, targets, true);
   }
 }
 

@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { byName } from "../nebula/byName";
 import { current, lane, lanes, owners, type SharedTask } from "../nebula/sharedTasks";
 import { isAssistant } from "../nebula/assistant";
+import { isChats } from "../nebula/chats";
 import { heldNow, useHeldClock, useSharedTasks } from "../nebula/sharedTaskStore";
 import { listedProject, setState, useAppState } from "../nebula/store";
 import { statusLabel } from "../nebula/status";
@@ -23,7 +24,7 @@ export function SharedBoard({ mine }: { mine: boolean }) {
   const board = useRef<HTMLDivElement>(null);
   useOverlayKeys(heading);
   useFlip(board, { enter: true, scope: (mine ? "mine " : "") + project });
-  const projects = Object.values(state.projects).filter(p => listedProject(state, p.id) === p.id && !isAssistant(p));
+  const projects = Object.values(state.projects).filter(p => listedProject(state, p.id) === p.id && !isAssistant(p) && !isChats(p));
   const name = (id: string) => !id ? "Personal" : state.projects[id]?.name ?? "Unavailable project";
   const visible = tasks.filter(t => !project || project === (t.project || "personal"));
   const why = new Map(visible.map(t => [t.id, heldNow(state, t)]));
