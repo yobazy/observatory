@@ -2,7 +2,7 @@
 // picture to pinch and zoom, a Markdown doc, a text file's numbered lines,
 // a CSV as a table. In comment mode a tap says what a comment is about: a
 // spot on the picture, a block of the doc, a line, a row. Pins sit on what
-// each comment is on, numbered, grey once sent.
+// each comment is on, numbered.
 import { memo, useEffect, useMemo, useState } from "react";
 import { FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { MockComment, Target } from "@shared/nebula/commentText";
@@ -14,22 +14,22 @@ import { C, MONO, R, T } from "@/theme";
 
 /** Which comments are on `t`, by their numbers. */
 const numbersOn = (comments: MockComment[], t: Target) =>
-  comments.flatMap((c, i) => (c.target.tag === t.tag && c.target.text === t.text && !c.target.at ? [{ n: i + 1, sent: c.sent }] : []));
+  comments.flatMap((c, i) => (c.target.tag === t.tag && c.target.text === t.text && !c.target.at ? [i + 1] : []));
 
-export function PinDot({ n, sent, style }: { n: number; sent: boolean; style?: object }) {
+export function PinDot({ n, style }: { n: number; style?: object }) {
   return (
-    <View pointerEvents="none" style={[styles.pin, sent && styles.pinSent, style]}>
+    <View pointerEvents="none" style={[styles.pin, style]}>
       <Text style={styles.pinText}>{n}</Text>
     </View>
   );
 }
 
-function Pins({ on }: { on: { n: number; sent: boolean }[] }) {
+function Pins({ on }: { on: number[] }) {
   if (!on.length) return null;
   return (
     <View style={styles.pins} pointerEvents="none">
-      {on.map((p) => (
-        <PinDot key={p.n} n={p.n} sent={p.sent} />
+      {on.map((n) => (
+        <PinDot key={n} n={n} />
       ))}
     </View>
   );
@@ -97,7 +97,7 @@ export function ImageView({
           >
             <Image source={{ uri, headers }} style={{ width: w, height: h }} resizeMode="contain" accessibilityIgnoresInvertColors />
             {comments.map((c, i) =>
-              c.target.at ? <PinDot key={c.id} n={i + 1} sent={c.sent} style={{ position: "absolute", left: c.target.at.x * w - 12, top: c.target.at.y * h - 12 }} /> : null,
+              c.target.at ? <PinDot key={c.id} n={i + 1} style={{ position: "absolute", left: c.target.at.x * w - 12, top: c.target.at.y * h - 12 }} /> : null,
             )}
           </Pressable>
         </ScrollView>
@@ -249,7 +249,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: C.night,
   },
-  pinSent: { backgroundColor: C.idle },
   pinText: { color: C.accentInk, fontSize: T.caption, fontWeight: "800" },
   pins: { position: "absolute", right: 4, top: 2, flexDirection: "row", gap: 4 },
   block: { borderRadius: R.row, paddingVertical: 4, paddingHorizontal: 6, paddingRight: 30 },
