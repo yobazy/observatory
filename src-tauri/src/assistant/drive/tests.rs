@@ -164,7 +164,7 @@ async fn an_ask_goes_to_the_app_you_wrote_from() {
 
 #[tokio::test]
 async fn any_other_thread_is_refused() {
-    let got = answer("somebody", &Ask::State).await;
+    let got = answer("somebody", &Ask::State, std::future::pending()).await;
     assert_eq!(
         got,
         Err("only the assistant can use observatory app".into())

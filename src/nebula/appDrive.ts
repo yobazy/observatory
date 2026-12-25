@@ -34,6 +34,21 @@ export function readAsk(v: unknown): { id: number; ask: AppAsk } | null {
   return { id, ask: { ask: "open", what: ask.what as What, name: ask.name } };
 }
 
+/** What its serve is sending a thread for you (S176, drive/act.rs): held for
+ *  `ms` with Undo, then how it went. */
+export type AppAct = { act: { id: number; line: string; ms: number } } | { acted: { id: number; line: string; ok: boolean } };
+
+export function readAct(v: unknown): AppAct | null {
+  const { act, acted } = (v ?? {}) as { act?: Record<string, unknown>; acted?: Record<string, unknown> };
+  const it = act ?? acted;
+  if (typeof it?.id !== "number" || typeof it.line !== "string") return null;
+  if (act) return typeof act.ms === "number" ? { act: { id: it.id, line: it.line, ms: act.ms } } : null;
+  return { acted: { id: it.id, line: it.line, ok: it.ok === true } };
+}
+
+/** Said when Undo comes after the words went. */
+export const TOO_LATE = "Too late to undo: it's already going";
+
 // ---- finding the place ----
 
 export interface Place {
