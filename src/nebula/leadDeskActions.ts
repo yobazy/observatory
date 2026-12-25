@@ -1,5 +1,5 @@
 // What you do on a lead's desk (S149), sent to its thread: an answer tied to
-// its question, "more context", and your own words. Each carries the
+// its question, "put it more plainly", and your own words. Each carries the
 // lines held for the lead (S150), so it answers from how things are now.
 // Through enqueue(), so a busy lead gets it when its turn ends and one that's
 // asleep wakes for it, on any machine.
@@ -65,8 +65,8 @@ export function settleAnswers(agent: Pick<Agent, "id" | "name">, answers: readon
   );
 }
 
-/** You don't follow a question: the lead asks it again with the background. */
-export async function askContext(agent: Agent, q: DeskQuestion) {
+/** You don't follow a question: the lead words the same one again. */
+export async function askPlainly(agent: Agent, q: DeskQuestion) {
   noteSent(agent.id, q, null);
   try {
     await line(agent, [unclearLine(q)]);
