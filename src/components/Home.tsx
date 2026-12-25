@@ -34,7 +34,7 @@ import { modalOpen } from "../nebula/reducedMotion";
 import { repoKey } from "../nebula/remote";
 import type { Picked } from "../nebula/startModel";
 import { KIND_LABEL } from "../nebula/status";
-import { useWaiting } from "../nebula/decisions";
+import { useWaitingNow } from "../nebula/laterStore";
 import { openSettings, setState, useAppState, waitingAgents } from "../nebula/store";
 import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
 import { withDropped } from "../nebula/taskExtras";
@@ -537,8 +537,9 @@ function AskRow({ waiting, item }: { waiting: Waiting; item: Item }) {
 function Below() {
   const state = useAppState();
   useItemFacts();
-  const waiting = useWaiting();
-  const asking = useLeadsAsking();
+  const { now: waiting, off } = useWaitingNow();
+  const putOff = new Set(off.filter((w) => w.lead).map((w) => w.agent.id));
+  const asking = useLeadsAsking().filter((l) => !putOff.has(l.lead.agentId));
   // A prompt before Decisions has been read; then all it lists: prompts, and
   // the questions replies ask.
   // The leads among them come first, as rows of their own.

@@ -25,3 +25,20 @@
 :root[data-mode="light"] .inbox-row-tag.is-prompt {
   color: color-mix(in srgb, var(--st-waiting) 78%, var(--text));
 }
+.inbox-row-tag.is-lost {
+  background: color-mix(in srgb, var(--st-error) 15%, transparent);
+  color: var(--st-error);
+}
+.inbox-row-tag.is-back {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.inbox-moving-item.is-bad {
+  border-color: color-mix(in srgb, var(--st-error) 45%, transparent);
+}
+.inbox-moving-item.is-bad .inbox-moving-dot {
+  background: var(--st-error);
+}
+.inbox-moving-item.is-going .inbox-moving-dot {
+  background: var(--st-waiting);
+}

@@ -83,14 +83,25 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   projects. `⌘J` cycles through them, and you get a macOS notification and a dock badge. A
   permission prompt's choices show as buttons above the terminal, so you can answer without
   reaching for the keyboard. **Decisions** (`⌥⌘J`) lists every open question in one place:
-  a queue on the left, one card at a time on the right. Your picks stay as you move between
-  cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, with an Undo, and
+  one question at a time in the middle of the page, with its options. The strip at the top shows how
+  many are left and jumps to any; its count opens the whole list. A card with several questions goes
+  through them (`←` `→`), then shows all your answers before they go together. What the thread reported
+  is folded under the question. Your picks stay as you move between cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, with an Undo, and
   **Send** (`⇧↵`) answers them all at once, after listing what each thread is about to be told; untick
   one to leave it. `↵` on a card you haven't started picks its defaults (after a
   decision's number, just that one's). A project's lead is there too, as one card of the questions
   open on its desk, with its picks marked. Each answer goes to the lead by its question's name, and
   only a letter answers: other words go as your own message and the questions stay. It counts once in
   every number here, on the phone and on its icon, and leaves them all once it's answered or settled.
+- **Decisions has the page to itself**: opening it hides the project list, `⌘B` brings it back there, and
+  leaving puts it back as it was. Options that come with pictures show them side by side; click one to
+  enlarge it, flip between them and pick from there. **Something else…** (the decision's number, then `n`)
+  turns every option down and says what to change, or answers in your own words. **Later** (`l`) puts
+  a card off for an hour, till this evening, tomorrow, Monday or a time you pick, also over a restart. It leaves the counts
+  till then, whose tooltips say how many are put off.
+- **An answer is sent once its thread has it.** Until then it says it's on its way or waiting in the thread's
+  queue. If the thread doesn't show it, the card comes back first with your picks and words, says what
+  went wrong, and **Send again** looks for the earlier one before it types anything.
 - **Resolved** keeps answers sent from Decisions or the thread itself. Step between cards with
   the arrows by the count. Groups fold up and long lists show the first five with a way to see all.
   A key acts only on the card you're looking at: after an answer the next card takes a fresh press once
@@ -271,7 +282,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   once and opens to read. The bubble on the rail lists every chat by day, with a filter once there are more than
   eight. A chat is an ordinary thread, on any agent, told to talk rather than build; when part of it becomes work it
   offers that as a task, and you pick the project. They live in `~/.local/share/observatory/chats` on your
-  assistant's machine, or on this Mac when that's away. The iPhone app has them under Projects, as Chats.
+  assistant's machine, or on this Mac when that's away. The iPhone app's Home has the same switch, with your chats
+  under the box.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
@@ -393,7 +405,8 @@ search, ⌘K and the phone.
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick
   ("(my pick)", "(recommended)") is the filled-in button, and `↵` on a focused decision takes it.
-  Every decision also has a quiet **Decline**, which answers `2: decline`. A decision a later reply
+  Every decision also has a quiet **Decline**, which answers `2: decline` (in Decisions it's under
+  **Something else…**). A decision a later reply
   asks again shows only there, marked **revised**; the older asking folds away greyed. If a
   decision changes (or its reply is replaced) after you pick and before your answer goes, nothing
   is sent: the card flashes with the new version so you can pick again. Decisions you haven't
@@ -403,7 +416,7 @@ search, ⌘K and the phone.
   reply names one by its path in backticks (spaces and all, `~/`, or from the checkout), as a bare
   absolute path, or as a Markdown image. Click a picture to step through the gallery. An option
   that names a picture shows it under itself, with the options side by side, so you can pick by
-  looking; Decisions shows a reply's pictures small. Hover a public link for a preview card.
+  looking; Decisions gives an option's picture the room there is. Hover a public link for a preview card.
 - **Links** open in your browser, and dev servers in a tab here. Settings › Reading & previews ›
   **Open web links** sends every link to a tab here instead. ⌥-click opens one in the other place,
   and right-click offers both, **Copy link** and **Always open web links here**. In a terminal a
