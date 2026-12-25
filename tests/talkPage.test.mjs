@@ -96,3 +96,18 @@ test('older lines are not drawn again as you type', { timeout: 90_000 }, async (
   // The newest reply can still be answered in words, so it may be.
   assert.ok(drawn <= 11 * 2, `${drawn} lines were drawn again for 11 letters`);
 });
+
+test('an answer of your own is written on the question, and Enter goes on to the box', { timeout: 90_000 }, async (t) => {
+  const page = await open(t);
+  await page.evaluate((ask) => window.say(['you', 'What now?'], ['claude', ask]), ASK);
+  const more = page.getByRole('button', { name: 'Something else…' });
+  await more.nth(2).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Decline' }).count(), 0);
+  await more.first().click();
+  await page.keyboard.type('Apart from the big one');
+  assert.match(await page.locator('.rd-picked').innerText(), /1: None of these: Apart from the big one/);
+  await page.keyboard.press('Enter');
+  assert.ok(await page.locator('.chat-compose textarea').evaluate((el) => el === document.activeElement), 'Enter should go to the box, where it sends');
+  await page.getByRole('button', { name: 'Decision 1: back to the options' }).click();
+  await page.locator('.rd-picked').waitFor({ state: 'detached' });
+});

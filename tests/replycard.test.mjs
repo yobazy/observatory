@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { withoutPicks } from '../src/nebula/replyPicks.ts';
 import { answerText, isCard, pointerText, readAsk, readCard, readChips, replyQuote, suggested } from '../src/nebula/replycard.ts';
 
 const reply = `**Yes. The Read view already exists, so cards are a small step.**
@@ -757,4 +758,13 @@ test('a choice with a colon for its question mark is one, beside others that are
   assert.deepEqual(letters('1. Ship today?  A yes · B no\n2. Note: all is well'), ['1AB']);
   // Nor does one whose number a question has: "1 A" couldn't tell them apart.
   assert.deepEqual(letters('1. Merged: A header · B footer\n\n1. Ship today?  A yes · B no'), ['1AB']);
+});
+
+test('a line that only repeats the marked picks goes, and one that says more stays', () => {
+  const note = (line) => withoutPicks(readCard(reply.replace("I'd pick **1A, 2B**.", line)));
+  assert.equal(note("I'd pick **1A, 2B**."), '');
+  assert.equal(note('My picks: 1A and 2B'), '');
+  assert.equal(note("I'd pick **1A**, because it's seen first."), "I'd pick **1A**, because it's seen first.");
+  // There's no D to mark, so it's only said here.
+  assert.equal(note("I'd pick 1D."), "I'd pick 1D.");
 });

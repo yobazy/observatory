@@ -212,3 +212,11 @@ test('a lead whose prompt is answered while other threads are still being read i
   assert.equal(Math.max(...seen), 1);
   assert.equal(seen.at(-1), 1);
 });
+
+test("a lead's question keeps its why and its wait at its end, to draw under it", () => {
+  const [w] = [leadFrom(lead('l', 'w', 'shop'), log(['claude', `${RETRIES}\n${REFUNDS}`]))];
+  const [retries, refunds] = w.card.asks;
+  assert.match(retries.aside, /^Shoppers see it\. Until you answer/);
+  assert.ok(retries.text.endsWith(retries.aside));
+  assert.equal(refunds.aside, undefined);
+});

@@ -30,12 +30,12 @@ async function line(agent: Agent, lines: string[]) {
 /** Answer questions, a line each in one message, under `say`, your own words:
  *  all of it goes, or none. `pick` is an option's letter, your own words, or
  *  "decline". Kept under Decisions' Resolved as any answer is. `once`: the questions leave the desk when it's
- *  gone, not at the click, for a card that shows it on its way. */
-export async function answerQuestions(agent: Agent, answers: readonly { q: DeskQuestion; pick: string; note: string }[], { say = "", once = false } = {}) {
-  const said = answers.map((a) => ({ ...a, words: answerWords(a.q, a.pick, a.note) })).filter((a) => a.words);
+ *  gone, not at the click, for a card that shows it on its way; `settle`
+ *  false leaves that to the caller, for when the lead is seen to have it. */
+export async function answerQuestions(agent: Agent, answers: readonly { q: DeskQuestion; pick: string; note: string }[], { say = "", once = false, settle = true } = {}) {
+  const said = inWords(answers);
   if (!said.length) return;
-  const gone = () => said.forEach(({ q, words }) => noteSent(agent.id, q, words));
-  if (!once) gone();
+  if (!once) for (const { q, words } of said) noteSent(agent.id, q, words);
   const lines = said.map(({ q, words }) => answerLine(q, words));
   const alone = COMMAND.test(say);
   try {
@@ -45,14 +45,23 @@ export async function answerQuestions(agent: Agent, answers: readonly { q: DeskQ
     for (const { q } of said) noteSent(agent.id, q, undefined);
     throw e;
   }
-  if (once) gone();
-  noteDid(agent.id, lines);
+  if (settle) settleAnswers(agent, answers);
+  // By itself, once the answers are in: they stand if it fails.
+  if (alone) await sayToLead(agent, say);
+}
+
+const inWords = <A extends { q: DeskQuestion; pick: string; note: string }>(answers: readonly A[]) => answers.map((a) => ({ ...a, words: answerWords(a.q, a.pick, a.note) })).filter((a) => a.words);
+
+/** Those questions leave its desk, answered, and go under Resolved. */
+export function settleAnswers(agent: Pick<Agent, "id" | "name">, answers: readonly { q: DeskQuestion; pick: string; note: string }[]) {
+  const said = inWords(answers);
+  if (!said.length) return;
+  for (const { q, words } of said) noteSent(agent.id, q, words);
+  noteDid(agent.id, said.map(({ q, words }) => answerLine(q, words)));
   recordResolved(
     { id: agent.id, name: agent.name, card: { ...readCard(""), asks: said.map(({ q }, i) => ({ n: i + 1, text: q.text, options: q.options })) }, earlier: [], prompt: null },
     { ...NO_ANSWER, picks: Object.fromEntries(said.map(({ pick }, i) => [i + 1, pick])), draft: said[0].note },
   );
-  // By itself, once the answers are in: they stand if it fails.
-  if (alone) await sayToLead(agent, say);
 }
 
 /** You don't follow a question: the lead words the same one again. */

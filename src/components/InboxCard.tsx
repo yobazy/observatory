@@ -36,6 +36,8 @@ export function Asked({ text }: { text: string }) {
   );
 }
 
+const plainText = (s: string) => s.replace(/\*\*|__|`/g, "");
+
 /** Decisions earlier replies left open, folded under the card while the
  *  latest reply asks its own. An option is said against its reply. */
 export function EarlierDecisions({
@@ -65,7 +67,8 @@ export function EarlierDecisions({
   return (
     <details className="inbox-earlier" open={open}>
       <summary>
-        {count === 1 ? "1 decision left open earlier" : `${count} decisions left open earlier`}
+        <span>{count === 1 ? "1 more decision, from an earlier reply" : `${count} more decisions, from earlier replies`}</span>
+        <span className="inbox-earlier-first">{plainText(earlier[0].asks[0].text)}</span>
         {answering > 0 && (
           <span className="inbox-earlier-picked"> · {answering === 1 ? "answering 1 reply" : `answering ${answering} replies`}</span>
         )}

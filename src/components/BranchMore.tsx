@@ -3,6 +3,7 @@
 // project, open it in an editor, a new shell, its archived threads) ahead of the branch's own menu
 // (open, review, note, delete).
 import { request } from "../nebula/client";
+import { attempt } from "../nebula/attempt";
 import { flash, getState, setState, useAppState } from "../nebula/store";
 import { shipKind, type GitState } from "../nebula/git";
 import { takerFor } from "../nebula/actions";
@@ -53,9 +54,11 @@ export function BranchMore({
     {
       label: "New shell",
       run: () =>
-        void request("CreateTerminal", { worktree: worktree.id, name: null }).then((c) => {
-          if (c && "Terminal" in c) setState({ selectedSession: { Terminal: c.Terminal } });
-        }),
+        void attempt(
+          request("CreateTerminal", { worktree: worktree.id, name: null }).then((c) => {
+            if (c && "Terminal" in c) setState({ selectedSession: { Terminal: c.Terminal } });
+          }),
+        ),
     },
     ...(archived.count ? [{ label: `${archived.shown ? "Hide" : "Show"} ${archived.count} archived`, run: archived.toggle }] : []),
   ];

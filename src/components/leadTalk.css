@@ -92,24 +92,28 @@
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
-/* One at a time: the first that's open is large, and those after it, or on an
-   earlier reply, are a line for the question and one for each choice. */
+/* One at a time: the first that's open is large; the answered, those after it and
+   those on an earlier reply are a line for the question and one for each choice. */
 .talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)),
+.talk .is-part .rd-q:has(.is-sent),
 .talk .is-small .rd-q {
   gap: 8px;
 }
 .talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)) .rd-q-text,
+.talk .is-part .rd-q:has(.is-sent) .rd-q-text,
 .talk .is-small .rd-q-text {
   font-size: 15px;
   letter-spacing: 0;
   text-wrap: pretty;
 }
 .talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)) .rd-pick,
+.talk .is-part .rd-q:has(.is-sent) .rd-pick,
 .talk .is-small .rd-pick {
   padding: 6px 14px;
   font-size: 13.5px;
 }
 .talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)) .rd-pick-text,
+.talk .is-part .rd-q:has(.is-sent) .rd-pick-text,
 .talk .is-small .rd-pick-text {
   display: flex;
   flex-wrap: wrap;
@@ -117,6 +121,7 @@
   align-items: baseline;
 }
 .talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)) .rd-pick-detail,
+.talk .is-part .rd-q:has(.is-sent) .rd-pick-detail,
 .talk .is-small .rd-pick-detail {
   font-size: 12.5px;
 }

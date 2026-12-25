@@ -12,6 +12,7 @@ import {
 import { withoutAddedLine } from "../nebula/addedLines";
 import { KIND_LABEL } from "../nebula/status";
 import { request } from "../nebula/client";
+import { attempt } from "../nebula/attempt";
 import { shipKind } from "../nebula/git";
 import { BandRunButton, BandRunLine, ProjectRun } from "./Run";
 import { PrLine } from "./Pr";
@@ -456,9 +457,11 @@ function Band({
               title="New shell in this checkout"
               aria-label={`New shell in ${worktree.branch}`}
               onClick={() =>
-                request("CreateTerminal", { worktree: worktree.id, name: null }).then((c) => {
-                  if (c && "Terminal" in c) setState({ selectedSession: { Terminal: c.Terminal } });
-                })
+                void attempt(
+                  request("CreateTerminal", { worktree: worktree.id, name: null }).then((c) => {
+                    if (c && "Terminal" in c) setState({ selectedSession: { Terminal: c.Terminal } });
+                  }),
+                )
               }
             >
               <ShellGlyph />

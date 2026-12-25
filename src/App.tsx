@@ -25,6 +25,7 @@ import { startRepoIds } from "./nebula/repoIds";
 import { watchAway } from "./nebula/away";
 import { homeCard, homeKeyFor, isFolderKey, setHomeFolder } from "./nebula/cards";
 import { useGitPolling } from "./nebula/git";
+import { useListHidden } from "./components/useListHidden";
 import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
@@ -279,15 +280,8 @@ export default function App() {
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
   // Hiding or showing a column slides it (startSlide) rather than snapping.
   const app = useRef<HTMLDivElement>(null);
-  const [hideProjects, setHideProjectsNow] = useHidden("projects");
+  const [hideProjects, setHideProjects] = useListHidden(app, view === "inbox" && !phone.on);
   const [hideTasks, setHideTasksNow] = useHidden("tasks");
-  const setHideProjects = useCallback(
-    (v: boolean | ((h: boolean) => boolean)) => {
-      startSlide(app.current);
-      setHideProjectsNow(v);
-    },
-    [setHideProjectsNow],
-  );
   const setHideTasks = useCallback(
     (v: boolean | ((h: boolean) => boolean)) => {
       startSlide(app.current);

@@ -1,0 +1,49 @@
+// An answer of your own on a lead's desk (DeskQuestions.tsx), with real keys in
+// a real browser: its letters are words there, not picks.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { openPage, src } from './support/page.mjs';
+
+const PAGE = `
+import { createRoot } from "react-dom/client";
+import { createElement, useState } from "react";
+import { DeskQuestions, pickWords } from "${src}components/DeskQuestions.tsx";
+const q = (name, text) => ({ key: name, wording: name, name, askedAt: 0, q: { text, options: [{ letter: "A", label: "Dark" }, { letter: "B", label: "Light" }] } });
+const items = [q("Theme", "Which theme?"), q("Size", "Which size?")];
+window.sent = [];
+function Page() {
+  const [at, show] = useState("Theme");
+  return createElement(DeskQuestions, { agent: { id: "lead" }, items, it: items.find((x) => x.key === at), onShow: show, receipt: null, fact: () => null, onAnswer: async (it, pick) => (window.sent.push([it.name, pick, pickWords(it, pick)]), true) });
+}
+createRoot(document.getElementById("root")).render(createElement(Page));
+`;
+
+test('words of your own are typed, not picked, and Enter then sends them', { timeout: 90_000 }, async (t) => {
+  const { page, ready } = await openPage(t, PAGE);
+  const more = page.getByRole('button', { name: 'Something else…' });
+  await ready(more);
+  await more.click();
+  await page.keyboard.type('B but bolder');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.getByRole('radio', { checked: true }).count(), 0);
+  assert.equal(await page.getByRole('heading').innerText(), 'Which theme?');
+  await page.getByRole('button', { name: /Confirm what to change/ }).waitFor();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.matches('.desk-plate'));
+  assert.deepEqual(await page.evaluate(() => window.sent), []);
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await page.evaluate(() => window.sent), [['Theme', 'None of these, so nothing here is approved. Change this, then ask me again: B but bolder', 'None of these: B but bolder']]);
+});
+
+test('Esc gives the keys back to the question, and Cancel takes the answer back', { timeout: 90_000 }, async (t) => {
+  const { page, ready } = await openPage(t, PAGE);
+  const more = page.getByRole('button', { name: 'Something else…' });
+  await ready(more);
+  await more.click();
+  await page.keyboard.type('softer');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.matches('.desk-plate'));
+  await page.getByRole('button', { name: 'Decision 1: back to the options' }).click();
+  await more.waitFor();
+  assert.ok(await page.getByRole('button', { name: 'Pick an answer' }).isDisabled());
+});

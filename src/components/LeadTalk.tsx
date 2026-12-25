@@ -34,6 +34,7 @@ import { flash, getState, useAppState } from "../nebula/store";
 import { talkRows } from "../nebula/talkRows";
 import { acrossCards, backLines, inYourWords, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, sayHint, standingIn, takeLines, talkOf, withSends, yourPicks, type Back, type OnItsWay } from "../nebula/topTalk";
 import type { Agent } from "../nebula/types";
+import { turnedDown, turnedDownWords } from "../nebula/turnDown";
 import { ChatLine, dayLabels, SAID, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
@@ -68,6 +69,8 @@ type Edit = { text: string; was: number; draft: string; files: string[] };
 const edits = new Map<string, Edit>();
 
 const clip = (s: string, n = 32) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+/** What to change, without the words that say nothing is approved. */
+const inShort = (picks: Record<number, string>) => Object.fromEntries(Object.entries(picks).map(([n, p]) => [n, turnedDown(p) ? turnedDownWords(turnedDown(p)!) : p]));
 const without = (picks: Record<number, string>, n: number) => Object.fromEntries(Object.entries(picks).filter(([k]) => Number(k) !== n));
 
 export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
@@ -191,13 +194,15 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     if (changing.has(entry, n)) setBack({ ...back, [entry]: without(back[entry] ?? {}, n) });
     changing.toggle(entry, n);
   };
+  // Your own words are kept on the question: Enter sends from the box.
+  const toBox = () => box.current?.focus({ preventScroll: true });
   const replyOf = (n: number): ReplyBits => {
     const marks = dec.revs.get(n);
     const answered = given[n] ?? {};
     const onConfirm = () => void send();
-    if (n === dec.latest) return { live: true, sent: false, picks: dec.shown, answered, onPick, onConfirm, thread: dec.latestThread, marks, settled: !!dec.latestCard?.asks.some((a) => a.options.length) && dec.latestCard.asks.every((a) => !a.options.length || answered[a.n]) };
+    if (n === dec.latest) return { live: true, sent: false, picks: dec.shown, answered, onPick, onConfirm, onKept: toBox, thread: dec.latestThread, marks, settled: !!dec.latestCard?.asks.some((a) => a.options.length) && dec.latestCard.asks.every((a) => !a.options.length || answered[a.n]) };
     // One before it still waits on you: answered on its own card, or in the strip over the box.
-    if (earlier.some((o) => o.entry === n) || changing.list.some((o) => o.entry === n)) return { live: true, sent: false, small: n !== firstOpen, onAway: earlier.some((o) => o.entry === n) ? () => putAside({ entry: n }) : undefined, picks: pickedBack[n] ?? {}, answered: changing.without(n, answered), given: answered, onChange: (k) => change(n, k), onPick: (k, letter) => pickEarlier(n, k, letter), onConfirm, marks };
+    if (earlier.some((o) => o.entry === n) || changing.list.some((o) => o.entry === n)) return { live: true, sent: false, small: n !== firstOpen, onAway: earlier.some((o) => o.entry === n) ? () => putAside({ entry: n }) : undefined, picks: pickedBack[n] ?? {}, answered: changing.without(n, answered), given: answered, onChange: (k) => change(n, k), onPick: (k, letter) => pickEarlier(n, k, letter), onConfirm, onKept: toBox, marks };
     const away = putAwayIn(thread).has(n);
     return { live: false, sent: true, onBack: away ? () => (stayPut(), dec.dismiss({ entry: n }, true)) : undefined, picks: answered, onPick, onChange: (k) => change(n, k), marks, settled: true };
   };
@@ -380,7 +385,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   // Until its answer goes, a question holds the page.
   const asked = activity === "prompt" || own.some((a) => !answeredNow[a.n]) || asking >= 0 || earlier.length > 0;
   const status: AvatarStatus = waits ? "calling" : working ? "working" : "idle";
-  const tapped = [answerText(dec.picks, ""), ...answerable.flatMap(({ entry: n, quote }) => (answerText(pickedBack[n] ?? {}, "") ? [`${answerText(pickedBack[n], "").replace(/\n/g, ", ")}, ${answerable.length > 1 ? `on “${clip(quote)}”` : "earlier"}`] : []))].filter(Boolean).join(" · ");
+  const tapped = [answerText(inShort(dec.picks), ""), ...answerable.flatMap(({ entry: n, quote }) => (answerText(pickedBack[n] ?? {}, "") ? [`${answerText(inShort(pickedBack[n]), "").replace(/\n/g, ", ")}, ${answerable.length > 1 ? `on “${clip(quote)}”` : "earlier"}`] : []))].filter(Boolean).join(" · ");
   const waitingOn = unpicked + earlier.reduce((k, o) => k + o.asks.length, 0);
   // One taken up again: how to answer it, or leave it.
   const again = changing.list[changing.list.length - 1];
@@ -398,7 +403,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
         <div className="talk-main">
           <div
             className="chat-log"
-            ref={log} onKeyDown={(e) => e.key === "Escape" && changing.list.length > 0 && (e.preventDefault(), e.stopPropagation(), changing.clear(), box.current?.focus())}
+            ref={log} onKeyDownCapture={(e) => e.key === "Escape" && e.target instanceof HTMLTextAreaElement && requestAnimationFrame(toBox)} onKeyDown={(e) => e.key === "Escape" && changing.list.length > 0 && (e.preventDefault(), e.stopPropagation(), changing.clear(), box.current?.focus())}
             role="log"
             aria-label="Conversation"
             tabIndex={-1}
@@ -523,6 +528,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                 onDismiss={putAside}
                 unfolded={!unpicked && unseen.reduce((k, o) => k + o.asks.length, 0) < 3}
                 onConfirm={() => void send()}
+                onKept={toBox}
               />
             )}
             <form

@@ -4,12 +4,13 @@
 // answer carries. Asks to merge or archive (S28) are answered the same way.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { answerWords, wordingOf, type DeskQuestion } from "../nebula/leadDesk";
-import { answerQuestions, askPlainly } from "../nebula/leadDeskActions";
+import { answerQuestions, askPlainly, sayToLead } from "../nebula/leadDeskActions";
 import type { OpenAsk } from "../nebula/leadOpenAsks";
 import { answerLeadAsk } from "../nebula/leadRunner";
 import { DECLINE, type Ask } from "../nebula/replycard";
 import { relativeTime } from "../nebula/status";
 import { flash, useAppState } from "../nebula/store";
+import { turnedDown, turnedDownWords } from "../nebula/turnDown";
 import type { Agent } from "../nebula/types";
 import { AskRow } from "./CardAsks";
 import { toHtml } from "./reader";
@@ -65,7 +66,7 @@ export function deskItems(open: DeskQuestion[], asks: OpenAsk[], agents: Record<
  *  survives going to look at a thread. */
 const picks = new Map<string, { wording: string; pick: string }>();
 
-const pickWords = (it: DeskItem, pick: string) => answerWords(it.q, pick);
+export const pickWords = (it: DeskItem, pick: string) => (turnedDown(pick) ? turnedDownWords(turnedDown(pick)!) : answerWords(it.q, pick));
 
 /** Send an answer. Resolves to what was said, or null when it didn't go.
  *  `once`: the question stays till it's gone (answerQuestions). */
@@ -73,7 +74,11 @@ export async function answerItem(agent: Agent, it: DeskItem, pick: string, once 
   const words = pickWords(it, pick);
   try {
     if (it.question) await answerQuestions(agent, [{ q: it.question, pick, note: "" }], { once });
-    else if (it.ask) await answerLeadAsk(agent.id, it.ask.n, it.ask.ask, pick === "A", it.ask.at);
+    else if (it.ask) {
+      await answerLeadAsk(agent.id, it.ask.n, it.ask.ask, pick === "A", it.ask.at);
+      // It takes a yes or a no: words of your own go after the no.
+      if (pick.length > 1 && pick !== DECLINE) await sayToLead(agent, `${it.name}: ${pick}`);
+    }
     picks.delete(it.key);
     return words;
   } catch (e) {
@@ -122,8 +127,7 @@ export function DeskQuestions({
   // The keys start on the question, so a letter and ↵ answer it.
   useEffect(() => plate.current?.focus({ preventScroll: true }), []);
 
-  if (!it)
-    return null;
+  if (!it) return null;
 
   const setPick = (p: string) => {
     picks.set(it.key, { wording: it.wording, pick: p });
@@ -141,7 +145,7 @@ export function DeskQuestions({
   };
   const step = (by: number) => items.length > 1 && show(items[(at + by + items.length) % items.length].key);
   const keys = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
     const option = e.key.length === 1 ? it.q.options.find((o) => o.letter === e.key.toUpperCase()) : undefined;
     if (option) setPick(option.letter);
     else if (e.key === "ArrowRight" || e.key === "ArrowLeft") step(e.key === "ArrowRight" ? 1 : -1);
@@ -192,7 +196,7 @@ export function DeskQuestions({
           })}
         </div>
       )}
-      <article key={it.key} ref={plate} className="desk-plate" tabIndex={-1} onKeyDown={keys} aria-label={it.name}>
+      <article key={it.key} ref={plate} className="desk-plate" tabIndex={-1} onKeyDownCapture={(e) => e.key === "Escape" && e.target instanceof HTMLTextAreaElement && focusPlate()} onKeyDown={keys} aria-label={it.name}>
         <p className="desk-plate-top">
           {named && <b>{it.name}</b>}
           {it.askedAt > 0 && <span>Asked {ago(it.askedAt)}</span>}
@@ -201,7 +205,7 @@ export function DeskQuestions({
         <h2 dangerouslySetInnerHTML={{ __html: toHtml(it.q.text, true) }} />
         {it.q.why && <p className="desk-why" dangerouslySetInnerHTML={{ __html: toHtml(it.q.why, true) }} />}
         {it.q.options.length > 0 ? (
-          <AskRow bare from={agent.id} ask={ask} def={it.q.pick} changed={changed} live={!busy} sent={false} pick={pick} onPick={(_n, p) => setPick(p)} onConfirm={() => void send()} />
+          <AskRow bare from={agent.id} ask={ask} def={it.q.pick} changed={changed} live={!busy} sent={false} pick={pick} onPick={(_n, p) => setPick(p === pick ? "" : p)} onConfirm={() => void send()} onKept={focusPlate} />
         ) : (
           <OwnWords key={it.wording} value={pick} busy={busy} onSet={setPick} onSend={(v) => void send(v)} />
         )}
@@ -209,7 +213,7 @@ export function DeskQuestions({
         <div className="desk-foot">
           {it.q.options.length > 0 && (
             <button type="button" className="btn chat-yes" disabled={!pick || busy} onClick={() => void send()}>
-              {busy ? "Sending…" : pick ? `Confirm ${pick === DECLINE ? "none of these" : pick.length === 1 ? pick : "your answer"}` : "Pick an answer"}
+              {busy ? "Sending…" : pick ? `Confirm ${pick === DECLINE ? "none of these" : turnedDown(pick) ? "what to change" : pick.length === 1 ? pick : "your answer"}` : "Pick an answer"}
               {pick && !busy && <kbd aria-hidden>↵</kbd>}
             </button>
           )}

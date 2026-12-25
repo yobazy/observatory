@@ -59,6 +59,7 @@ use `T` from `motion.ts` and `ease()` from `reducedMotion.ts`, and `reducedMotio
 | Unmounted outright | an inert copy plays the exit; a reopen comes back from it | `useExit.ts` |
 | List rows | FLIP on WAAPI, `composite: "add"`, ui, only when the keys change (join, leave, reorder); joining fades in from −4px (20ms apart, the 7th on with the 6th); leaving fades to 0.98 on exit; more than 8 at once, or another list (`scope`), cuts | `useFlip.ts`, `ListMotion.tsx` |
 | Selection | one fill under the rows slides on micro, starting on the press; it rides its row's glide; picks under 100ms apart move it at once | `ListMotion.tsx` |
+| Decisions' question | the next slides in 24px from the way you went, on view; after an answer it waits for the one before to fade on exit, so their words don't cross; fades alone under Reduce motion | `decisionsPage.css` |
 | Fold | body on `--t-layout`, first rows 15ms apart, chevron on micro | `Fold.tsx` |
 | Column hide/show | grid changes once; columns slide on transforms (reopened mid-slide, from where they are); the terminal keeps its width until the end, so no strip opens; refits once | `startSlide` in `Resizer.tsx` |
 | Hover card | grows from its row (0.96), fades out | `HoverPreview.tsx` |

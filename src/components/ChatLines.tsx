@@ -39,6 +39,8 @@ export type ReplyBits = {
   onPick: (n: number, letter: string) => void;
   /** Enter on what's picked, or a double click: send it. */
   onConfirm?: () => void;
+  /** Enter in an answer of your own: done with that question. */
+  onKept?: () => void;
   landed?: string | null;
   thread?: { n: number; entries: Entry[] };
   marks?: Record<number, "revised" | "superseded">;

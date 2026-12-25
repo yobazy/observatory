@@ -1,15 +1,18 @@
 // A card's decisions (Reader.tsx's CardReply): each question with its
 // options as radio rows (a bold label, what picking it does in grey under
 // it, its letter at the right), the reply's own pick first among equals,
-// Other… and Decline, and the folded line a decision asked again later
+// Something else… (or Other… and Decline in a thread's reader), and the folded line a decision asked again later
 // leaves behind. A pick waits for Confirm (CardReply), or a double-click or
 // Enter on the picked row.
 
 import { Fragment, useContext, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import "./decisionOptions.css";
 import { optionText } from "../nebula/askOptions";
 import { DECLINE, type Card, type Option } from "../nebula/replycard";
 import { withReason } from "../nebula/needsYouWhy";
+import { turnDown, turnedDown, turnedDownWords } from "../nebula/turnDown";
+import { useGrow } from "./useGrow";
 import { imagesIn, withoutImages } from "../nebula/replyImages";
 import { previewUrl } from "../nebula/preview";
 import { toHtml, Where } from "./reader/Md";
@@ -54,6 +57,9 @@ export function AskRow({
   was,
   bare = false,
   roving = true,
+  staged = false,
+  onKept,
+  pictures,
   from,
 }: {
   ask: Card["asks"][number];
@@ -74,6 +80,14 @@ export function AskRow({
   /** One Tab stop for its options, and the arrows between them. Not in
    *  Decisions, where the arrows move between its cards. */
   roving?: boolean;
+  /** Its question stands over it, and Enter is the page's (AskStage.tsx). */
+  staged?: boolean;
+  /** Enter in an answer of your own: done with this question. Given, as in
+   *  Decisions and on the leads' pages, "Something else" is where it's written. */
+  onKept?: (n: number) => void;
+  /** In Decisions: each option's pictures by its letter (optionPictures.ts),
+   *  and one "Something else" for an answer of your own. */
+  pictures?: Record<string, string[]>;
   /** The thread that asks, whose disk its options' pictures are on; else
    *  the one the reply it's in is from. */
   from?: string;
@@ -81,13 +95,18 @@ export function AskRow({
   const { root, from: replyFrom } = useContext(Where);
   from ??= replyFrom;
   // Each option's pictures, drawn under it: to choose by looking.
-  const named = useMemo(() => a.options.map((o) => imagesIn(optionText(o))), [a.options]);
+  const named = useMemo(() => a.options.map((o) => pictures?.[o.letter] ?? imagesIn(optionText(o))), [a.options, pictures]);
   const shown = useShowable([...new Set(named.flat())], from, root || null);
   const pictured = shown.length > 0;
-  const { open: enlarge, big, at } = useEnlarged(from);
-  const declined = pick === DECLINE;
+  const { open: enlarge, big, at } = useEnlarged(from, (path) => {
+    const o = a.options[named.findIndex((ps) => shown.some((p) => p.file.path === path && ps.includes(p.path)))];
+    return o && live ? { letter: o.letter, label: plainLabel(o.label), on: pick === o.letter, choose: () => choose(o.letter) } : null;
+  });
+  const change = turnedDown(pick);
+  const declined = change !== null;
+  const oneElse = (!!pictures || !!onKept) && live && a.options.length > 0;
   const written = !declined && !a.options.some((o) => o.letter === pick) ? pick : "";
-  const takesEnter = !bare && live && !!def && a.options.length > 0;
+  const takesEnter = !bare && !staged && live && !!def && a.options.length > 0;
   /** The option a click began on: a second one lands on another if the page moved. */
   const pressed = useRef("");
   // Picking is a radio's: the picked one stays picked.
@@ -113,7 +132,7 @@ export function AskRow({
       aria-label={takesEnter ? `Decision ${a.n}. Enter takes ${def}, the reply's pick` : undefined}
       onKeyDown={(e) => {
         // An option's letter picks it, from anywhere in the decision but a text box.
-        const byKey = !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && e.key.length === 1;
+        const byKey = !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) && e.key.length === 1;
         const keyed = byKey ? a.options.find((o) => o.letter === e.key.toUpperCase()) : undefined;
         if (live && keyed) {
           e.preventDefault();
@@ -133,7 +152,7 @@ export function AskRow({
         if (next instanceof HTMLElement) next.focus();
       }}
     >
-      {!bare && (
+      {!bare && !staged && (
         <AskText
           n={a.n}
           text={a.text}
@@ -152,7 +171,7 @@ export function AskRow({
       )}
       {big}
       {a.options.length > 0 && (
-        <div className={`rd-picks${pictured ? " is-pictured" : ""}`} role="radiogroup" aria-label={bare ? a.text : `Decision ${a.n}`} onKeyDown={arrows}>
+        <div className={`rd-picks${pictured ? " is-pictured" : ""}`} role="radiogroup" aria-label={bare || staged ? plainLabel(a.text) : `Decision ${a.n}`} onKeyDown={arrows}>
           {a.options.map((o, i) => {
             const on = pick === o.letter;
             const pics = shown.filter((p) => named[i].includes(p.path));
@@ -216,9 +235,11 @@ export function AskRow({
           })}
         </div>
       )}
-      {(a.options.length > 0 || a.own) && (live || written || declined) && (
+      {oneElse && <SomethingElse n={a.n} pick={pick} was={was} onSet={(v) => onPick(a.n, v)} onKept={() => onKept?.(a.n)} />}
+      {staged && a.own && <OwnAnswer value={written} onSet={(v) => onPick(a.n, v)} onKept={() => onKept?.(a.n)} />}
+      {!oneElse && !(staged && a.own) && (a.options.length > 0 || a.own) && (live || written || declined) && (
         <span className="rd-opts">
-          {(live || written) && <OtherAnswer value={written} was={was && was.length > 1 && was !== DECLINE ? was : undefined} live={live} sent={sent} label={a.own ? "Write an answer…" : undefined} onSet={(v) => onPick(a.n, v)} />}
+          {(live || written) && <OtherAnswer value={written} was={was && was.length > 1 && turnedDown(was) === null ? was : undefined} live={live} sent={sent} label={a.own ? "Write an answer…" : undefined} onSet={(v) => onPick(a.n, v)} />}
           {!a.own && (live || declined) && (
             <button
               className={`rd-opt rd-decline${declined ? (sent ? " is-on is-sent" : " is-on") : ""}`}
@@ -227,7 +248,7 @@ export function AskRow({
               title={sent && declined ? "You declined this" : `Answer "${a.n}: ${DECLINE}": none of these`}
               onClick={() => onPick(a.n, DECLINE)}
             >
-              Decline
+              {change ? turnedDownWords(change) : "Decline"}
             </button>
           )}
         </span>
@@ -243,10 +264,105 @@ export function AskRow({
             if (!live) requestAnimationFrame(() => row?.querySelector<HTMLElement>("[role=radio][tabindex='0'], [role=radio]:not([tabindex])")?.focus({ preventScroll: true }));
           }}
         >
-          {live ? (was === DECLINE ? "Keep it declined" : was?.length === 1 ? `Keep ${was}` : "Keep my answer") : "Change"}
+          {live ? (was && turnedDown(was) !== null ? "Keep it declined" : was?.length === 1 ? `Keep ${was}` : "Keep my answer") : "Change"}
         </button>
       )}
     </div>
+  );
+}
+
+const plainLabel = (s: string) => withoutImages(s).replace(/(\*\*|__|`)/g, "").trim();
+
+/** In Decisions and on the leads' pages, the one way to answer with none of the options: a line to
+ *  write on, and whether that's to change and ask you again, which approves
+ *  nothing, or your answer, to go ahead with. Left empty, it turns them all
+ *  down. Enter keeps it and gives the keys back to the card, where Enter sends. */
+export function SomethingElse({ n, pick, was = "", onSet, onKept }: { n: number; pick: string; /** What went, while it's being changed. */ was?: string; onSet: (v: string) => void; onKept: () => void }) {
+  const change = turnedDown(pick);
+  const written = change === null && !/^[A-Z]?$/.test(pick) ? pick : "";
+  const before = turnedDown(was) ?? (/^[A-Z]?$/.test(was) ? "" : was);
+  const open = !!written || change !== null;
+  const [mine, setMine] = useState(!!written || (!!before && turnedDown(was) === null));
+  const [text, setText] = useState((change ?? written) || before);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useGrow(box, text);
+  const focus = () => box.current?.focus();
+  // Typed on the way to a longer answer, a lone capital isn't an option's letter.
+  const say = (words: string, asMine: boolean, done = false) => {
+    setText(words);
+    setMine(asMine);
+    const said = words.replace(/\s*\n\s*/g, " ");
+    const to = !asMine ? turnDown(said) : !said.trim() || (!done && /^[A-Z]$/.test(said.trim())) ? DECLINE : said;
+    // The same answer again would take it back.
+    if (to !== pick) onSet(to);
+  };
+  if (!open)
+    return (
+      <button className="rd-else" onClick={() => (flushSync(() => say(text, mine)), focus())} title={`None of these: say what to change, or answer in your own words (${n} then n)`}>
+        Something else…
+      </button>
+    );
+  return (
+    <div className="rd-else-box">
+      <textarea
+        ref={box}
+        className="rd-change-words"
+        rows={1}
+        value={text}
+        placeholder={mine ? "Your own answer" : "None of these. What should change?"}
+        aria-label={mine ? `Decision ${n}: your own answer` : `Decision ${n}: what should change`}
+        onChange={(e) => say(e.target.value, mine)}
+        onBlur={() => mine && /^\s*[A-Z]\s*$/.test(text) && say(text.trim(), true, true)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.shiftKey || (e.key !== "Enter" && e.key !== "Escape")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.currentTarget.blur();
+          if (e.key === "Enter") onKept();
+        }}
+      />
+      <span className="rd-else-how" role="group" aria-label={`Decision ${n}: what happens next`}>
+        <button aria-pressed={!mine} onClick={() => say(text, false)} title="Nothing is approved. It changes this, then asks you again">
+          Change it, then ask me again
+        </button>
+        <button aria-pressed={mine} onClick={() => (say(text, true), !text.trim() && focus())} title="Your words are the answer: it goes ahead with them">
+          Go ahead with this
+        </button>
+        <button className="rd-else-undo" onClick={() => (setText(""), onSet(pick))} aria-label={`Decision ${n}: back to the options`}>
+          Cancel
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** A question with no options, on Decisions' page: a line for your answer. */
+function OwnAnswer({ value, onSet, onKept }: { value: string; onSet: (v: string) => void; onKept: () => void }) {
+  const [text, setText] = useState(value);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useGrow(box, text);
+  return (
+    <textarea
+      ref={box}
+      className="rd-own"
+      rows={1}
+      value={text}
+      placeholder="Write your answer"
+      aria-label="Your answer"
+      onChange={(e) => {
+        setText(e.target.value);
+        const to = e.target.value.replace(/\s*\n\s*/g, " ").trim();
+        // The same answer again would take it back.
+        if (to !== value) onSet(to);
+      }}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.shiftKey || (e.key !== "Enter" && e.key !== "Escape")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.currentTarget.blur();
+        if (e.key === "Enter" && text.trim()) onKept();
+      }}
+    />
   );
 }
 

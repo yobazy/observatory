@@ -24,7 +24,7 @@ import { prWord } from "../nebula/stages";
 import { flash, getState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { ChatLine, type ReplyBits } from "./ChatLines";
-import { ago, answerItem, DeskQuestions, Receipt, useDeskItems, type DeskItem, type Said } from "./DeskQuestions";
+import { ago, answerItem, DeskQuestions, pickWords, Receipt, useDeskItems, type DeskItem, type Said } from "./DeskQuestions";
 import { DeskLog } from "./DeskLog";
 import { useSendGate } from "./reader/OfflineCard";
 import { cardAbout, DeskWork, openCard, useDeskWork } from "./DeskWork";
@@ -126,7 +126,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     // A question leaves the desk as you answer it, so its receipt comes then
     // too; an ask stays until it's carried out, and the last receipt with it.
     const before = receipt;
-    if (it.question) took(answerWords(it.q, pick));
+    if (it.question) took(pickWords(it, pick));
     setGoing((n) => n + 1);
     const words = await answerItem(agent, it, pick);
     setGoing((n) => n - 1);
