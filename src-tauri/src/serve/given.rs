@@ -32,6 +32,13 @@ impl Turns {
     }
 }
 
+/// Whether it's a lead's thread, as the assistant's file tells them.
+pub fn is_lead(threads: &Threads, a: &nebula_core::Agent) -> bool {
+    let wt = threads.worktrees.get(a.worktree_id.as_str());
+    let at = wt.zip(threads.project_of(a));
+    at.is_some_and(|(wt, p)| crate::assistant::context::leads_name(&a.name, wt.is_main, &p.name))
+}
+
 /// The threads as origins.rs is asked about them.
 pub fn asks(threads: &Threads) -> Vec<Asked> {
     threads

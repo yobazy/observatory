@@ -310,3 +310,15 @@ fn quiet_days_are_the_nights_they_start_on() {
     assert!(p.quiet(at(friday + 2, 23, 0)), "Sunday night");
     assert!(p.quiet(at(friday + 3, 7, 0)), "Monday morning");
 }
+
+#[test]
+fn a_thread_that_finished_on_a_question_is_told_once_as_waiting() {
+    let mut s = Schedule::default();
+    s.gather(item("tools", "Sync config"));
+    s.gather(item("blog", "Draft post"));
+    let p = PushPrefs::read(&json!({ "briefOn": true }));
+    let out = tick_at(&mut s, &p, at(1, 8, 30), &[]);
+    let b = brief_of(&out).expect("a brief at 08:30");
+    assert_eq!(b.finished, vec![item("blog", "Draft post")]);
+    assert_eq!(b.waiting, vec![item("tools", "Sync config")]);
+}
