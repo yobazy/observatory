@@ -80,11 +80,13 @@
   color: var(--faint);
   font-size: 12px;
 }
-/* A chip while a search looks past it. */
-.list-chips {
+/* A chip, and Needs you, while a search looks past them. */
+.list-chips,
+.needs-toggle {
   transition: opacity var(--t-micro) var(--ease-smooth);
 }
-.list-chips.is-waiting {
+.list-chips.is-waiting,
+.needs-toggle.is-waiting {
   opacity: 0.45;
 }
 .project-hidden {

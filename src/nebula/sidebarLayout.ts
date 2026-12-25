@@ -124,8 +124,15 @@ export function setAllOpen(projectIds: string[], open: boolean): Partial<Sidebar
   return open ? { collapsed: [], expanded: [...projectIds] } : { collapsed: [...projectIds], expanded: [] };
 }
 
+let searchFold: ((open: boolean) => void) | null = null;
+
+/** While a search is on, folding or opening every project is the search's
+ *  own, and goes when it does; null once it's over. */
+export const foldAllInSearch = (fold: ((open: boolean) => void) | null) => void (searchFold = fold);
+
 /** Fold every one of `projectIds` shut, or open them all, and remember it. */
 export function foldAllProjects(projectIds: string[], open: boolean) {
+  if (searchFold) return searchFold(open);
   setSidebarPrefs(setAllOpen(projectIds, open));
 }
 

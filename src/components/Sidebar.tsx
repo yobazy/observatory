@@ -18,7 +18,7 @@ import { createFolder, deleteFolder, moveFolder, moveProject, renameFolder, shif
 import { allTags, cleanTag, matches, type ProjectFolder } from "../nebula/folders";
 import { sidebarList } from "../nebula/hiddenProjects";
 import { LastThreads } from "./LastThreads";
-import { FoundRest, FoundUnder, useSidebarSearch } from "./SidebarFound";
+import { FoundRest, FoundUnder, openFound, useSidebarSearch } from "./SidebarFound";
 import { HiddenProjects } from "./HiddenProjects";
 import { MachineSwitch } from "../web/machines";
 import { FolderGroup, fileInto, LOOSE } from "./SidebarFolder";
@@ -87,7 +87,7 @@ export function Sidebar({
   const folderOrder = useReorder((id, to) => void moveFolder(id, to), !filtered);
   // The tags each project's threads carry, by repo: "#tag" finds those too.
   const threadTags = useMemo(
-    () => Object.fromEntries(projects.map((p) => [p.repo_path, carriedTags(state.prefs, projectAgents(state, p.id).map((a) => a.id))])),
+    () => Object.fromEntries([...projects, ...list.hidden].map((p) => [p.repo_path, carriedTags(state.prefs, projectAgents(state, p.id).map((a) => a.id))])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [projects, state.prefs, state.agents, state.worktrees],
   );
@@ -106,7 +106,8 @@ export function Sidebar({
   useEffect(() => () => setState({ tagFilter: null }), []);
   const shown = useMemo(() => {
     // The filter looks through every project; a chip and Needs you wait for it to clear.
-    if (searching) return projects.filter((p) => matches(p, daemonName(p), state.prefs, query, threadTags[p.repo_path]));
+    // Hidden ones too, last.
+    if (searching) return [...projects, ...list.hidden].filter((p) => matches(p, daemonName(p), state.prefs, query, threadTags[p.repo_path]));
     const pool = chips.shown ?? projects;
     // Needs you: what's waiting, working or unread, and the project you're in.
     if (needsOnly)
@@ -145,7 +146,7 @@ export function Sidebar({
         aria-label={`${open ? "Fold" : "Open"} ${p.name}`}
         title={`${open ? "Fold" : "Open"} ${p.name} (⌥-click: every project)`}
         onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => (!e.altKey ? fold(!open) : searching ? found.setOpen(found.projects, !open) : foldAllProjects(Object.keys(state.projects), !open))}
+        onClick={(e) => (e.altKey ? foldAllProjects(Object.keys(state.projects), !open) : fold(!open))}
       >
         <span className="chev" aria-hidden>
           ▸
@@ -191,6 +192,13 @@ export function Sidebar({
     </div>
     );
   };
+
+  const rows = (ps: readonly Project[]) =>
+    ps.map((p, i, all) => (
+      <li key={p.id} {...reorder.item(p.repo_path)}>
+        {row(p, i, all.length, (to) => void moveProject(p.repo_path, to, looseRepos))}
+      </li>
+    ));
 
   const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null);
   const addItems = useAddMenuItems(onAddProject);
@@ -359,11 +367,11 @@ export function Sidebar({
             onKeyDown={(e) => {
               const back = query ? null : document.querySelector<HTMLElement>(".last-threads .found-list button");
               if (e.key === "Enter" && back) back.click();
-              else if (e.key === "Enter" && !found.first) {
+              else if (e.key === "Enter" && found.first && "row" in found.first) {
                 // No project by that name: the first thread found.
-                document.querySelector<HTMLElement>(".found-list button")?.click();
-              } else if (e.key === "Enter") {
-                const { id } = found.first!;
+                openFound(found.first.row);
+              } else if (e.key === "Enter" && found.first && "project" in found.first) {
+                const { id } = found.first.project;
                 setSidebarPrefs((s) => openOnPick(s, id));
                 setState({ selectedProject: id });
                 setQuery("");
@@ -380,10 +388,10 @@ export function Sidebar({
             spellCheck={false}
           />
           <button
-            className="needs-toggle"
+            className={`needs-toggle${searching ? " is-waiting" : ""}`}
             aria-pressed={needsOnly}
             onClick={() => setNeedsOnly(!needsOnly)}
-            title={needsOnly ? "Show every project" : "Show only projects with something waiting, working or unread"}
+            title={searching ? "The search looks through every project. This is for once you clear it." : needsOnly ? "Show every project" : "Show only projects with something waiting, working or unread"}
           >
             Needs you
           </button>
@@ -435,18 +443,18 @@ export function Sidebar({
           {/* Recent shows its first few, then "Show N more". */}
           <Group
             id={searching ? `sidebar.search.${query}` : `sidebar.${chip ?? "all"}`}
-            items={searching ? found.projects : filtered ? shown : grouped.loose}
-            limit={searching ? found.limit : chip === "recent" ? RECENT_SHOWN : undefined}
+            items={searching ? found.named : filtered ? shown : grouped.loose}
+            limit={searching ? found.limits.named : chip === "recent" ? RECENT_SHOWN : undefined}
             inList
           >
-            {(ps) =>
-              ps.map((p, i, list) => (
-                <li key={p.id} {...reorder.item(p.repo_path)}>
-                  {row(p, i, list.length, (to) => void moveProject(p.repo_path, to, looseRepos))}
-                </li>
-              ))
-            }
+            {rows}
           </Group>
+          {/* Then those only holding a thread the search found. */}
+          {searching && (
+            <Group id={`sidebar.holding.${query}`} items={found.holding} limit={found.limits.holding} inList>
+              {rows}
+            </Group>
+          )}
           {needsOnly && !query && hiddenCount > 0 && (
             <li className="project-quiet">
               <button className="link-btn" onClick={() => setNeedsOnly(false)} title="These have nothing waiting, working or unread. Show them too.">
@@ -477,7 +485,7 @@ export function Sidebar({
         {state.loaded && (
           <FoundRest search={found} onMenu={rowMenu.openFor} />
         )}
-        {list.hidden.length > 0 && !found.words && <HiddenProjects projects={list.hidden} onMenu={projectMenu.openFor} />}
+        {list.hidden.length > 0 && !searching && <HiddenProjects projects={list.hidden} onMenu={projectMenu.openFor} />}
           </>
         )}
       </PreviewArea>

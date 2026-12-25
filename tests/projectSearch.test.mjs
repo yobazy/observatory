@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isWords, placeFound, projectsNamed } from '../src/nebula/projectSearch.ts';
+import { firstFound, isWords, placeFound, projectsNamed, stillSays } from '../src/nebula/projectSearch.ts';
 
 const project = (name, repo_path = `/Users/me/code/${name}`) => ({ id: name, name, repo_path });
 const names = (p) => [p.name];
@@ -52,6 +52,28 @@ test('found threads go under their projects, each once: those named keep their p
   assert.deepEqual(got.holding.map((p) => p.id), ['api', 'blog']);
   assert.deepEqual([...got.under].map(([id, rs]) => [id, rs.map((r) => r.id)]), [['api', ['t1', 't4']], ['shop', ['t2']], ['blog', ['t3']]]);
   assert.deepEqual(got.loose.map((r) => r.id), ['t5', 't6']);
+});
+
+test('a hidden project, listed last, still beats a path or folder match by its name', () => {
+  const list = [project('billing-api', '/Users/me/shop-clients/billing-api'), project('my-shop'), project('shop')];
+  assert.deepEqual(found(list, 'shop'), ['shop', 'my-shop', 'billing-api']);
+  assert.deepEqual(found([project('shop-web'), project('shop')], 'shop'), ['shop-web', 'shop'], 'an equal match keeps it after the others');
+});
+
+test('↵ opens the first project named, else the first thread found, as the list has them', () => {
+  const [shop, blog] = [project('shop'), project('blog')];
+  const rows = [{ id: 'gone', in: 'x' }, { id: 'b', in: 'blog' }, { id: 's', in: 'shop' }];
+  const at = (named, rs) => firstFound(named, placeFound([shop, blog], named, rs, (r) => r.in));
+  assert.deepEqual(at([shop], rows), { project: shop });
+  assert.deepEqual(at([], rows), { row: rows[1] }, 'one in a listed project before one whose project is not');
+  assert.deepEqual(at([], [rows[0]]), { row: rows[0] });
+  assert.equal(at([], []), null);
+});
+
+test('typing on keeps only the lines that say the new words too', () => {
+  const hit = { before: 'where does the ', matched: 'Cart', after: ' get written' };
+  assert.equal(stillSays(hit, 'cart get '), true);
+  assert.equal(stillSays(hit, 'cartqqq'), false);
 });
 
 test('thousands of projects and threads are searched well within a keystroke', () => {

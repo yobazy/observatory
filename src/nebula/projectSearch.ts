@@ -74,3 +74,16 @@ export function placeFound<P extends { id: string }, R>(
   }
   return { holding, under, loose };
 }
+
+/** What ↵ opens: the first project named, else the first thread found, in
+ *  the order the list has them, whether or not its project is open. */
+export function firstFound<P extends { id: string }, R>(named: readonly P[], placed: { holding: readonly P[]; under: ReadonlyMap<string, readonly R[]>; loose: readonly R[] }): { project: P } | { row: R } | null {
+  if (named.length) return { project: named[0] };
+  const row = placed.holding.length ? placed.under.get(placed.holding[0].id)?.[0] : placed.loose[0];
+  return row === undefined ? null : { row };
+}
+
+/** Whether a line found for the words before still has the ones typed since:
+ *  what may stay up until the search for them answers. */
+export const stillSays = (hit: { before: string; matched: string; after: string }, query: string): boolean =>
+  `${hit.before}${hit.matched}${hit.after}`.toLowerCase().includes(query.trim().toLowerCase());

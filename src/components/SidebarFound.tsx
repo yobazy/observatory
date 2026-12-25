@@ -10,8 +10,8 @@ import { hitDate, type ConvoFound, type ConvoHit } from "../nebula/convoSearch";
 import { itemOf, itemsHolding, useItemFacts, type Item } from "../nebula/itemsNow";
 import { rank } from "../nebula/goTo";
 import { activeClick, isActive, threadRowKey } from "../nebula/organize";
-import { isWords, placeFound, projectsNamed } from "../nebula/projectSearch";
-import { isOpen as isOpenNow, useSidebarPrefs } from "../nebula/sidebarLayout";
+import { firstFound, isWords, placeFound, projectsNamed, stillSays } from "../nebula/projectSearch";
+import { foldAllInSearch, isOpen as isOpenNow, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { daemonName, machineFilterOf, projectAgents, projectOfWorktree, projectTwins, threadAgents, threadListedUnder, useAppState, type State } from "../nebula/store";
 import { onMachine } from "../nebula/remote";
 import { sameSession, type Agent, type Project } from "../nebula/types";
@@ -60,15 +60,15 @@ export function useSidebarSearch(query: string, listed: Project[], hidden: Proje
   const words = isWords(query);
   const { names, said, looked, nothingSaid, failed } = useFoundThreads(words && q.length >= 2 ? q : "");
 
-  // Hidden projects are searched too, after the rest.
+  // Hidden projects are searched too, each after the others that match as well.
   const all = useMemo(() => [...listed, ...hidden], [listed, hidden]);
   const named = useMemo(() => {
     if (!words) return tagged;
     const twins = new Map<string, Project[]>();
     for (const [there, here] of projectTwins(state)) if (state.projects[there]) twins.set(here, [...(twins.get(here) ?? []), state.projects[there]]);
     const namesOf = (p: Project) => [p, ...(twins.get(p.id) ?? [])].flatMap((x) => [x.name, daemonName(x)]);
-    return [...projectsNamed(listed, q, state.prefs, namesOf), ...projectsNamed(hidden, q, state.prefs, namesOf)];
-  }, [words, q, tagged, listed, hidden, state.projects, state.machineOf, state.prefs]);
+    return projectsNamed(all, q, state.prefs, namesOf);
+  }, [words, q, tagged, all, state.projects, state.machineOf, state.prefs]);
   const placed = useMemo(() => {
     const rows: FoundRow[] = [
       ...names.map(({ item, found }) => ({ key: item.key, agent: item.lead, item, by: found })),
@@ -82,6 +82,13 @@ export function useSidebarSearch(query: string, listed: Project[], hidden: Proje
   useEffect(() => {
     if (!q) setOpens({});
   }, [!q]);
+  const setOpen = (ps: Project[], to: boolean) => setOpens((o) => ({ ...o, ...Object.fromEntries(ps.map((p) => [p.id, to])) }));
+  const here = !!q && side.page === "threads";
+  useEffect(() => {
+    if (!here) return;
+    foldAllInSearch((to) => setOpen(projects, to));
+    return () => foldAllInSearch(null);
+  }, [here, projects]);
   // A tag's projects start as you have them; words fold every one down to what they found.
   const isOpen = (p: Project) => opens[p.id] ?? (!words && isOpenNow(side, p.id, state.selectedProject));
 
@@ -89,11 +96,14 @@ export function useSidebarSearch(query: string, listed: Project[], hidden: Proje
     q,
     words,
     projects,
-    /** What ↵ opens: the best of the projects found by name. */
-    first: named[0] as Project | undefined,
-    limit: words ? Math.min(named.length, NAMED) + HOLDING : undefined,
+    /** The two parts of `projects`, and how many of each show at first. */
+    named,
+    holding: placed.holding,
+    limits: words ? { named: NAMED, holding: HOLDING } : { named: undefined, holding: undefined },
+    /** What ↵ opens. */
+    first: firstFound(named, placed),
     isOpen,
-    setOpen: (ps: Project[], to: boolean) => setOpens((o) => ({ ...o, ...Object.fromEntries(ps.map((p) => [p.id, to])) })),
+    setOpen,
     /** The threads found in a project; open, only those its own list hasn't. */
     under: (p: Project, open: boolean): FoundRow[] => {
       const rows = placed.under.get(p.id) ?? NONE;
@@ -111,7 +121,7 @@ export function useSidebarSearch(query: string, listed: Project[], hidden: Proje
 /** The threads `q` finds, by name and by what was said in them; none for "". */
 function useFoundThreads(q: string) {
   const state = useAppState();
-  const indexes = useIndexes();
+  const indexes = useIndexes(!!q);
   // Which indexes can answer: one finishing searches again.
   const built = Object.keys(indexes).filter((k) => indexes[k]?.on && !indexes[k]?.building);
   // This machine's key is "", so a list of just it isn't an empty one.
@@ -123,8 +133,6 @@ function useFoundThreads(q: string) {
   useEffect(() => {
     setFailed(false);
     if (!any) return setFound(null);
-    // While you type on, what's found so far stays; other words start over.
-    setFound((f) => (f && q.startsWith(f.q) ? f : null));
     let live = true;
     const timer = window.setTimeout(() => {
       searchConvos(q, {}, true).then(
@@ -151,14 +159,17 @@ function useFoundThreads(q: string) {
     const bySession = new Map(Object.values(state.agents).flatMap((a) => (a.session_id ? [[a.session_id, a] as const] : [])));
     const seen = new Set(names.flatMap(({ item }) => item.threads.map((t) => t.id)));
     const out: { agent: Agent; hit: ConvoHit }[] = [];
-    for (const hit of found.found.hits) {
+    // Until the new words are answered, what was found for the last ones
+    // stays where it says these too.
+    const hits = found.q === q ? found.found.hits : found.found.hits.filter((h) => stillSays(h, q));
+    for (const hit of hits) {
       const agent = bySession.get(hit.session);
       if (!agent || seen.has(agent.id) || !here(agent)) continue;
       seen.add(agent.id);
       out.push({ agent, hit });
     }
     return out;
-  }, [found, any, names, state.agents, state.machineOf, filter]);
+  }, [found, q, any, names, state.agents, state.machineOf, filter]);
   const answered = found?.q === q;
   return {
     names,
@@ -201,11 +212,18 @@ export function FoundRest({ search: { q, words, loose, none, nothingSaid, failed
   );
 }
 
+/** Open a found thread: at what was said, when that's how it was found. */
+export function openFound(row: FoundRow) {
+  if ("hit" in row) return openThread(row.agent, row.hit.matched, row.hit.at);
+  setState({ view: "sessions" });
+  // Found only by a review's name, it opens that review.
+  selectAgent(row.by.includes(row.item.lead) ? row.item.opens : row.by[0]);
+}
+
 function Row({ row, inProject = false, onMenu }: { row: FoundRow; inProject?: boolean; onMenu: OpenMenu }) {
   if ("hit" in row) return <SaidRow agent={row.agent} hit={row.hit} inProject={inProject} onMenu={onMenu} />;
-  const { item, by } = row;
-  // Found only by a review's name, it opens that review.
-  return <SideThreadRow agent={item.lead} item={item} inProject={inProject} onOpen={() => (setState({ view: "sessions" }), selectAgent(by.includes(item.lead) ? item.opens : by[0]))} onMenu={onMenu} />;
+  const { item } = row;
+  return <SideThreadRow agent={item.lead} item={item} inProject={inProject} onOpen={() => openFound(row)} onMenu={onMenu} />;
 }
 
 function SaidRow({ agent, hit, inProject, onMenu }: { agent: Agent; hit: ConvoHit; inProject: boolean; onMenu: OpenMenu }) {
@@ -220,7 +238,7 @@ function SaidRow({ agent, hit, inProject, onMenu }: { agent: Agent; hit: ConvoHi
       data-agent={agent.id}
       aria-current={selected ? "true" : undefined}
       aria-keyshortcuts={agent.archived ? "F" : "F A P"}
-      onClick={(e) => activeClick(e, agent) || openThread(agent, hit.matched, hit.at)}
+      onClick={(e) => activeClick(e, agent) || openFound({ key: agent.id, agent, hit })}
       onContextMenu={(e) => onMenu(e, { Agent: agent })}
       onKeyDown={(e) => void threadRowKey(e, agent)}
     >

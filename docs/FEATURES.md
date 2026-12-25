@@ -63,7 +63,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   on you and finished ones you haven't read. Your last few projects sit above the list under
   **Recent**. The filter searches every project, whatever chip is on or Needs you says: the ones
   whose name matches first (`↵` opens the best), then the ones holding a thread it found, each with
-  those threads under it. A hidden project is found too, marked Hidden. Clearing it brings the list
+  those threads under it (`↵` opens the first when no project's name matches). Hidden projects are
+  found too, marked Hidden. Clearing it brings the list
   back as it was, the chip and the open projects too.
 - **Add a project** (`⌘O`, the sidebar's ＋, the palette): **Browse folder** picks a folder, with
   the TUI's checks (already a project opens it; a missing folder or one outside git offers to
