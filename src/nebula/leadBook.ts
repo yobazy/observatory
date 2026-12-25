@@ -6,7 +6,7 @@ import { allCards } from "./cards";
 import { isPreview } from "./client";
 import { LINE_PREFIX } from "./lead";
 import { adoptAsks, leadActs } from "./leadActions";
-import { rulesOwed, rulesTold, showHeld } from "./leadDeskStore";
+import { rulesOwed, rulesTold, showHeld, topAsksOwed } from "./leadDeskStore";
 import { mayAct, type Hand } from "./leadHand";
 import { syncActs } from "./leadSharedBook";
 import { IS_HAND } from "../web/platform";
@@ -338,15 +338,15 @@ async function takeFor(leadId: string, id: string): Promise<string[] | null> {
   return Promise.race([taken, enough]).finally(() => clearTimeout(timer));
 }
 
-/** Send a lead something with what goes ahead of it: the desk's rules when it
- *  has a desk and hasn't had them, and the held lines. `go` resolves false when nothing
+/** Send a lead something with what goes ahead of it: its rules when it hasn't
+ *  had them (the desk's, or how the top lead asks), and the held lines. `go` resolves false when nothing
  *  went; then, and when it fails, the lines stay held. `unread`: what's held
  *  couldn't be looked at. */
 export async function withHeldLines<T>(leadId: string, go: (first: string[], unread: boolean) => Promise<T>): Promise<T> {
   const id = crypto.randomUUID();
   const took = await takeFor(leadId, id);
   const held = took ?? [];
-  const rules = getState().prefs.topLead?.agentId === leadId ? [] : rulesOwed(leadId);
+  const rules = getState().prefs.topLead?.agentId === leadId ? topAsksOwed(leadId) : rulesOwed(leadId);
   try {
     const how = await go([...rules, ...held], took === null);
     if (held.length) await endSend(leadId, id, how !== false);
