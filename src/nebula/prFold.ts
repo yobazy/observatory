@@ -17,6 +17,11 @@ export interface PullRequest extends PrReviewState {
    *  unchanged (git.rs); only asked of a merged PR. */
   rebasedHead?: string;
   title: string;
+  /** Its branch, and the one it merges into; "" when gh didn't say. */
+  head?: string;
+  base?: string;
+  /** Its branch is in another repository (a fork); undefined when gh didn't say. */
+  fork?: boolean;
   state: "open" | "draft" | "merged" | "closed";
   checks: Checks;
   /** Names of the checks that failed, for the Fix CI prompt. */
@@ -65,6 +70,9 @@ export function foldPr(v: Record<string, unknown>): PullRequest {
     rebasedHead: str(v.rebasedHead) || undefined,
     url: str(v.url),
     title: str(v.title),
+    head: str(v.headRefName),
+    base: str(v.baseRefName),
+    fork: typeof v.isCrossRepository === "boolean" ? v.isCrossRepository : undefined,
     state: state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : v.isDraft ? "draft" : "open",
     checks,
     failing,
