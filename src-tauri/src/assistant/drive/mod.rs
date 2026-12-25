@@ -41,6 +41,8 @@ const MOST_APPS: usize = 12;
 const MOST_SAID: usize = 40;
 /// A message reaches the log this soon after its app says it's typing it.
 const LANDS_MS: i64 = 60_000;
+/// How long a command waits for the log to catch up.
+const LOG_WAIT: Duration = Duration::from_secs(3);
 /// The app's clock isn't in this: both times are this machine's, but the log's
 /// is the CLI's own.
 const EARLY_MS: i64 = 2_000;
@@ -172,6 +174,20 @@ impl Apps {
         }
     }
 
+    /// The last message an app sent isn't what's `newest` in the log, and
+    /// may still be on its way there.
+    fn behind(&self, newest: &turn::Heard, now: i64) -> bool {
+        self.sent_lately(now)
+            && self
+                .said
+                .last()
+                .is_some_and(|s| s.text != compared(&newest.text) || newest.at < s.at - EARLY_MS)
+    }
+
+    fn sent_lately(&self, now: i64) -> bool {
+        self.said.last().is_some_and(|s| now - s.at < LANDS_MS)
+    }
+
     fn live(&self) -> Vec<(Here, Arc<dyn Sink>)> {
         self.list
             .iter()
@@ -218,11 +234,28 @@ async fn put(to: &Here, sink: &Arc<dyn Sink>, ask: &Ask) -> Option<Value> {
     got.ok()?.ok()
 }
 
-/// The message the assistant is answering, and the app that sent it.
-fn written_from(agent: &str) -> Result<String, String> {
+/// The app that sent the message the assistant is answering. Its log is
+/// written a moment behind it: until the last message an app sent is there,
+/// what's newest in it may be the one before, from another app.
+async fn written_from(agent: &str) -> Result<String, String> {
     let session = super::watch::session_of(agent).ok_or("your conversation can't be read")?;
-    let newest = turn::newest(&session)?;
-    apps().wrote(&newest, now())
+    let until = tokio::time::Instant::now() + LOG_WAIT;
+    loop {
+        let newest = turn::newest(&session);
+        let from = {
+            let a = apps();
+            match &newest {
+                Ok(n) if !a.behind(n, now()) => return a.wrote(n, now()),
+                Err(why) if !a.sent_lately(now()) => return Err(why.clone()),
+                Ok(_) => Err("a newer message from the user hasn't reached you yet".to_string()),
+                Err(why) => Err(why.clone()),
+            }
+        };
+        if tokio::time::Instant::now() >= until {
+            return from;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 const NONE_OPEN: &str = "no Observatory app is open and answering, so read context.md instead";
@@ -261,7 +294,7 @@ async fn answer(agent: &str, ask: &Ask) -> Result<Value, String> {
     if !st.kept || st.agent_id.as_deref() != Some(agent) {
         return Err("only the assistant can use observatory app".into());
     }
-    let from = written_from(agent);
+    let from = written_from(agent).await;
     match ask {
         Ask::State => state(from.ok()).await,
         Ask::Open { .. } => open(from?, ask).await,

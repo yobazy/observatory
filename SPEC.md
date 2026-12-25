@@ -2732,20 +2732,22 @@ Type: feature · Risk: medium (moves the screen by itself) · Blocked by: none (
 As a user, I want to tell the assistant where I want to be, or ask what's waiting, so that I don't hunt for the thread, page or setting.
 
 Notes:
-- **Commands:** `observatory app state` (each connected app's screen, what waits on you with its question and options, open PRs with their checks, threads by project, as JSON), `app open thread|project|page|setting <id or name>`. Two names that fit are both printed, and the assistant asks which, lettered. It joins S138's agent socket (`spawn_on/`), with a verb of its own that only the assistant's thread may use.
-- **Which screen moves:** the one you wrote from. Its message to the serve carries the device and what's on screen, so "this thread" and "merge this" work. Another device never moves. If you've touched the screen, or left the chat, since you sent it, nothing moves: the reply has a chip that opens the place (#469's). The same goes for a message that waited for pc (#566).
-- **At once when it's plain:** S142's parser reads the words on the device first. "Open …" with exactly one match goes there without waiting for the model; anything else goes to the assistant as said. Only going somewhere takes this path: nothing is sent, answered or archived from loose words (the lesson of #543).
-- **How it shows:** the Mac goes through `doActions.ts`; the phone pushes the screen, so Back returns to the chat. The place is tinted for 3 s, as Settings rows are today (`settingsTarget.ts`), and a line says "Opened Login fix · Back". Reduced motion keeps the tint without the fade.
+- **Commands:** `observatory app state` (each connected app's screen, what waits on you with its question and options, open PRs with their checks, threads by project, as JSON), `app open thread|project|page|setting <id or name>`. Two names that fit are both printed, and the assistant asks which, lettered. It has a socket of its own, `assistant.sock` beside S138's agent socket: a Mac app can hold that one, and pc's threads may have no token for it. Only the assistant's thread is served.
+- **Who knows the names:** the device does, since it has every machine's threads. The serve hands it the ask over the app's own connection (`assistant_app`, `observatory://assistant-app`) and prints its answer.
+- **Which screen moves:** the one you wrote from: it tells the serve just before your message is typed. Another device never moves. The assistant's log runs a moment behind the assistant, so a command waits up to 3 s for your message to be in it. If you've touched the screen or left the chat since you sent it, or it's over 2 minutes old, nothing moves: a button over the reply box opens the place. Only a message you sent counts, not one the app types itself (a lead's nudge, a continue at a limit). A message that pc held for its files, or typed after the phone was gone, isn't told, so the assistant says it can't open things for it.
+- **At once when it's plain:** S142's parser reads the words on the device first. "Open …" with exactly one thing whose own name fits goes there without waiting for the model; anything else goes to the assistant as said. Only going somewhere takes this path: nothing is sent, answered or archived from loose words (the lesson of #543).
+- **How it shows:** the Mac goes through `doActions.ts`; the phone pushes the screen, so Back returns to the chat. The place is ringed for 3 s, as Settings rows are today (`settingsTarget.ts`), and a line says "Opened Login fix · Back". Reduced motion keeps the ring without the fade.
+- **Not done:** an assistant that lives on the same Mac as the app isn't reached (the Mac app has no serve connection to its own machine; plain words still work there), leads aren't among the places, and the phone's `state` has no pull requests.
 
 Acceptance criteria:
-- Given "open the login thread" and one match, then the device it was written on opens it, tinted, with Back; a second connected app stays where it was (unit test, and the two-app sandbox).
+- Given "open the login thread" and one match, then the device it was written on opens it, ringed, with Back; a second connected app stays where it was (unit test, and the two-app sandbox).
 - Given two matches, then nothing moves and the reply asks which, lettered (unit test on the command's answer).
-- Given a touch, a key or another screen since the message went, then nothing moves and the reply has the chip (unit test).
+- Given a touch, a key or another screen since the message went, then nothing moves and a button offers the place (unit test).
 - Given "what's waiting", then the reply matches Decisions, a question written in a reply included (unit test on `app state`).
 - Given "open settings for leads", then Settings opens on Leads (the phone: its nearest page, or a line saying it's on the Mac).
 - Given a turn opened by `nebula ask`, or any thread but the assistant's, then `app open` is refused and says why (unit test).
 
-Status: todo
+Status: in review
 
 ### S176: Say what to do, and it's done, with Undo
 Type: feature · Risk: high (types into threads and archives them) · Blocked by: S175
@@ -2798,7 +2800,7 @@ Status: todo
 
 ### The assistant's instructions for S175 to S177
 
-`src-tauri/src/assistant/CLAUDE.md` changes with each story. The text before goes to `shipped/CLAUDE-3.md` (then 4, 5), and the settings before to `shipped/settings-2.json`, so a folder that wasn't edited gets the new ones. `settings.json` allows `observatory app` by its full path, and still not `nebula orchestrator send`. New section:
+`src-tauri/src/assistant/CLAUDE.md` changes with each story. The text before goes to `shipped/CLAUDE-5.md` (then 6, 7), and the settings before to `shipped/settings-2.json`, so a folder that wasn't edited gets the new ones. `settings.json` allows `observatory app` by its full path, and still not `nebula orchestrator send`. New section:
 
 > ## Doing things in the app
 >

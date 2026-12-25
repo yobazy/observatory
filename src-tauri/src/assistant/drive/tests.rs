@@ -100,6 +100,23 @@ fn the_same_words_from_two_apps_are_the_later_ones() {
     assert_eq!(at(1_001_000), Ok("mac".into()));
 }
 
+/// The log runs behind: the message before, from the other app, isn't it.
+#[test]
+fn a_message_not_in_the_log_yet_is_waited_for() {
+    let mut a = Apps::default();
+    a.heard(said_by("phone", "open the docs"), 1_000_000);
+    let before = newest("open the docs", 1_000_100);
+    assert!(!a.behind(&before, 1_005_000));
+    a.heard(said_by("mac", "open the login thread"), 1_010_000);
+    assert!(a.behind(&before, 1_010_050));
+    assert!(!a.behind(&newest("open the login thread", 1_010_080), 1_010_100));
+    // The same words sent again: the first ones aren't the second.
+    a.heard(said_by("phone", "open the login thread"), 1_020_000);
+    assert!(a.behind(&newest("open the login thread", 1_010_080), 1_020_050));
+    // One that never got there holds nothing up for long.
+    assert!(!a.behind(&before, 1_100_000));
+}
+
 #[test]
 fn an_app_that_went_away_isnt_asked_and_one_back_is_there_once() {
     let mut a = Apps::default();
