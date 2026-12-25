@@ -30,8 +30,7 @@
 # can't use your login Keychain, where its key to another machine is kept.
 # It reaches another machine (pc) only once paired with it, in Settings ›
 # Machines, since its page isn't the installed app's tauri://localhost.
-# Agents drive it with OBSERVATORY_CONTROL="$HOME/Library/Application
-# Support/Observatory Dev/live-control.sock" scripts/drive ….
+# Agents drive it, when that's what you asked for, with scripts/drive --live ….
 # What's checked out is what runs: an edit that breaks it shows the error
 # screen until it's fixed. Its log: ~/Library/Logs/Observatory Dev live.log.
 #
@@ -459,8 +458,8 @@ live_start() {
   fresh_dev_icon || fail "couldn't make the Dev icon"
   local config="{\"build\":{\"devUrl\":\"http://localhost:$LIVE_PORT\"}}"
   # Its control socket (control.rs), so an agent can drive it: scripts/drive
-  # with OBSERVATORY_CONTROL set to this.
-  export OBSERVATORY_CONTROL="${OBSERVATORY_CONTROL:-$STATE/live-control.sock}"
+  # --live. Never one from the environment, which could be a sandbox's.
+  export OBSERVATORY_CONTROL="$STATE/live-control.sock"
   OBSERVATORY_DEV_PORT=$LIVE_PORT nohup npm run tauri dev -- \
     --config src-tauri/tauri.dev.conf.json --config "$config" </dev/null >"$live_log" 2>&1 &
   echo $! >"$STATE/live.pid"
