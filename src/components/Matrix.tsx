@@ -5,6 +5,7 @@
 // already moving (S112, riceMotion.ts) sits under Do next as In motion, and on
 // the chart as rings, so "what next" counts the work in flight.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { byName } from "../nebula/byName";
 import { isOpen, localDay, type Idea } from "../nebula/ideaList";
 import { finishIdeas, setScore, useIdeas } from "../nebula/ideas";
 import { colorOf, hueOf } from "../nebula/projectIcons";
@@ -215,7 +216,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
             <select value={focus ?? ""} onChange={(e) => setFocus(e.target.value || undefined)} aria-label="Project" title="Show one project's ideas, or every project's">
               <option value="">Every project</option>
               <option value={UNSORTED}>Unsorted</option>
-              {projects.map((p) => (
+              {byName(projects).map((p) => (
                 <option key={p.id} value={p.repo_path}>
                   {p.name}
                 </option>

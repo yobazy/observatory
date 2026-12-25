@@ -3,6 +3,7 @@ import { IS_WEB } from "../web/platform";
 import { useOverlayKeys } from "./Overlay";
 import { RailButton } from "./RailButton";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
+import { byName } from "../nebula/byName";
 import { flash, openSettings, setState, sortedProjects, useAppState } from "../nebula/store";
 import { ago, jobList, runAction, toneOf, worstHealth, type Job, type RestartConfirm } from "../nebula/automations";
 import { cadenceGroups, cadenceLine } from "../nebula/cadence";
@@ -265,7 +266,7 @@ export function AutomationsView() {
                                     <option value="" disabled>
                                       Project…
                                     </option>
-                                    {projects.map((p) => (
+                                    {byName(projects).map((p) => (
                                       <option key={p.id} value={p.id}>
                                         in {p.name}
                                       </option>
