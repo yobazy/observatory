@@ -138,7 +138,7 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
 
   const design = useDesign(file, commenting);
   const key = pageKey(page.url);
-  const pins = JSON.stringify((state.comments[key] ?? []).map((c, i) => ({ n: i + 1, selector: c.target.selector, sent: c.sent })));
+  const pins = JSON.stringify((state.comments[key] ?? []).map((c, i) => ({ n: i + 1, selector: c.target.selector })));
   useEffect(() => {
     if (!isPreview() && page.url) void invoke("browser_comment", { tab, on: commenting, pins: design.open && !commenting ? [] : JSON.parse(pins) }).catch(() => {});
   }, [commenting, pins, tab, page.url, page.loading, design.open]);

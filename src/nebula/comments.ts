@@ -25,7 +25,7 @@ function write(path: string, list: MockComment[]) {
 
 export function addComment(path: string, target: Target, note: string) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  write(path, [...commentsOf(path), { id, target, note: note.trim(), sent: false }]);
+  write(path, [...commentsOf(path), { id, target, note: note.trim() }]);
 }
 
 export function removeComment(path: string, id: string) {
