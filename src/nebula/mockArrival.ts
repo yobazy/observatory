@@ -3,6 +3,7 @@
 // Read view's Seen, pill and landing can be watched and shot. mock.ts hands
 // it what's typed and asks it for the thread's entries.
 import type { Entry, TStep } from "./transcript";
+import { decisionScene, mockSend } from "./mockDecisions";
 import { mockPasteRead } from "./mockPastes";
 
 /** When each part shows, in ms after Enter: your message in the log, a file
@@ -17,6 +18,7 @@ const sent = new Map<string, { text: string; at: number }>();
  *  Returns how long the turn it starts runs, null when it starts none, or 0
  *  for a command the CLI takes without one. */
 export function mockTyped(id: string, data: string): number | null {
+  if (mockSend() === "fail") throw new Error("nebula didn't take it");
   if (data === "\r") {
     const text = typed.get(id);
     typed.delete(id);
@@ -37,7 +39,8 @@ const REPLY =
 
 /** `entries`, with the message you sent last and what has come back so far. */
 export function withArrival(id: string, entries: Entry[], now = Date.now()): Entry[] {
-  const s = sent.get(id);
+  entries = decisionScene(id, entries);
+  const s = mockSend() === "lost" ? undefined : sent.get(id);
   const ms = s ? now - s.at : -1;
   if (!s || ms < ARRIVAL_MS.log) return entries;
   const out = [...entries];

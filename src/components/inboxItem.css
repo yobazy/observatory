@@ -70,3 +70,105 @@
 .inbox kbd {
   color: var(--muted);
 }
+/* Options with pictures take the page's width, so they can be told apart. */
+.inbox-pane > .inbox-item:has(.is-pictured) {
+  max-width: 1180px;
+}
+.inbox-item .rd-picks.is-pictured {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+/* One card an option: its picture on top, so they line up however long the
+   words under them are. */
+.inbox-item .rd-pick-cell {
+  gap: 0;
+  align-content: stretch;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: var(--r-lg);
+  transition: border-color var(--dur-quick) var(--ease-quick);
+}
+.inbox-item .rd-pick-cell:hover {
+  border-color: color-mix(in srgb, var(--text) 32%, transparent);
+}
+.inbox-item .rd-pick-cell:has(.is-on) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.inbox-item .rd-pick-cell .rd-pic {
+  order: -1;
+  border: 0;
+  border-radius: 0;
+}
+.inbox-item .rd-pick-cell .rd-pic img {
+  max-height: 340px;
+  border-radius: 0;
+}
+.inbox-item .rd-pick-cell .rd-pick {
+  padding: 12px 14px;
+  border-color: transparent;
+  border-radius: 0;
+}
+/* An enlarged picture stops above the reply box. */
+.inbox-pane {
+  scroll-padding-bottom: 64px;
+}
+/* What you'd have instead of the options you turned down. */
+.rd-change-words {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 9em;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  resize: none;
+}
+/* The question leads: larger than its options, on every card. */
+.inbox-item .rd-q-text {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+/* Its answer didn't arrive, or waits its turn. */
+.inbox-out {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--st-error) 11%, transparent);
+  color: var(--text);
+  font-size: 13px;
+}
+.inbox-out > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.inbox-out.is-queued {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--muted);
+}
+/* A time of your own for Later (LaterMenu.tsx). */
+.later-own-when {
+  display: flex;
+  gap: 8px;
+}
+.later-own-when input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--text);
+  color-scheme: inherit;
+  font: inherit;
+}

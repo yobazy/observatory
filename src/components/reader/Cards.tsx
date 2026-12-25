@@ -7,6 +7,7 @@ import { reveal } from "../../nebula/reveal";
 import { untilText } from "../../nebula/checkin";
 import { beforeAfter, imagesIn } from "../../nebula/replyImages";
 import { optionText } from "../../nebula/askOptions";
+import { optionPictures } from "../../nebula/optionPictures";
 import { isCard, readCard, suggested, type Card, type Chip } from "../../nebula/replycard";
 import { withBefore, withRevisions } from "../../nebula/askVersions";
 import { markReasons } from "../../nebula/needsYouWhy";
@@ -181,11 +182,13 @@ function CardParts({
   const { sendAll } = home;
   // The option each decision's reply marks as its pick, offered first.
   const defaults = useMemo(() => suggested(card), [card]);
+  // In Decisions, one named on a line of its own ("B: `b.png`") too.
+  const byOption = useMemo(() => (compact ? card.asks.map((a) => (a.superseded ? {} : optionPictures(card, a))) : null), [card, compact]);
   // An option's own pictures are by the option (CardAsks.tsx), not up here.
   const pictures = useMemo(() => {
-    const theirs = new Set([...shotsIn(`${card.body}\n\n${card.asksNote}\n\n${card.details ?? ""}`), ...card.asks.flatMap((a) => (a.superseded ? [] : a.options.flatMap((o) => imagesIn(optionText(o)))))]);
+    const theirs = new Set([...shotsIn(`${card.body}\n\n${card.asksNote}\n\n${card.details ?? ""}`), ...card.asks.flatMap((a) => (a.superseded ? [] : a.options.flatMap((o) => imagesIn(optionText(o))))), ...(byOption ?? []).flatMap((by) => Object.values(by).flat())]);
     return card.images.filter((p) => !theirs.has(p));
-  }, [card]);
+  }, [card, byOption]);
   // Decisions shows the comparisons its decisions are about, not folded away.
   const compares = useMemo(() => (compact ? partsOf(card.body).flatMap((p) => ("block" in p && p.block.kind === "compare" && card.asks.some((a) => p.block.kind === "compare" && a.n === p.block.ask) ? [p] : [])) : []), [card, compact]);
   return (
@@ -212,7 +215,7 @@ function CardParts({
       {(card.asks.length > 0 || card.asksNote) && (
         <section className="rd-needs" aria-label="Needs you">
           <h4>Needs you</h4>
-          {card.asks.map((a) =>
+          {card.asks.map((a, i) =>
             a.superseded ? (
               <SupersededAsk key={a.n} ask={a} said={sent ? (picks[a.n] ?? "") : ""} />
             ) : (
@@ -224,6 +227,7 @@ function CardParts({
                 live={live && !answered?.[a.n]}
                 sent={sent || !!answered?.[a.n]}
                 roving={!compact}
+                pictures={byOption?.[i]}
                 pick={answered?.[a.n] ?? picks[a.n] ?? ""}
                 onPick={onPick}
                 was={given?.[a.n]}

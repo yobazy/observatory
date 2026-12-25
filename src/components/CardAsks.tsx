@@ -10,6 +10,8 @@ import "./decisionOptions.css";
 import { optionText } from "../nebula/askOptions";
 import { DECLINE, type Card, type Option } from "../nebula/replycard";
 import { withReason } from "../nebula/needsYouWhy";
+import { turnDown, turnedDown, turnedDownWords } from "../nebula/turnDown";
+import { useGrow } from "./useGrow";
 import { imagesIn, withoutImages } from "../nebula/replyImages";
 import { previewUrl } from "../nebula/preview";
 import { toHtml, Where } from "./reader/Md";
@@ -54,6 +56,7 @@ export function AskRow({
   was,
   bare = false,
   roving = true,
+  pictures,
   from,
 }: {
   ask: Card["asks"][number];
@@ -74,6 +77,9 @@ export function AskRow({
   /** One Tab stop for its options, and the arrows between them. Not in
    *  Decisions, where the arrows move between its cards. */
   roving?: boolean;
+  /** In Decisions: each option's pictures by its letter (optionPictures.ts),
+   *  and "None of these" asks what should change. */
+  pictures?: Record<string, string[]>;
   /** The thread that asks, whose disk its options' pictures are on; else
    *  the one the reply it's in is from. */
   from?: string;
@@ -81,11 +87,15 @@ export function AskRow({
   const { root, from: replyFrom } = useContext(Where);
   from ??= replyFrom;
   // Each option's pictures, drawn under it: to choose by looking.
-  const named = useMemo(() => a.options.map((o) => imagesIn(optionText(o))), [a.options]);
+  const named = useMemo(() => a.options.map((o) => pictures?.[o.letter] ?? imagesIn(optionText(o))), [a.options, pictures]);
   const shown = useShowable([...new Set(named.flat())], from, root || null);
   const pictured = shown.length > 0;
-  const { open: enlarge, big, at } = useEnlarged(from);
-  const declined = pick === DECLINE;
+  const { open: enlarge, big, at } = useEnlarged(from, (path) => {
+    const o = a.options[named.findIndex((ps) => shown.some((p) => p.file.path === path && ps.includes(p.path)))];
+    return o && live ? { letter: o.letter, label: plainLabel(o.label), on: pick === o.letter, choose: () => choose(o.letter) } : null;
+  });
+  const change = turnedDown(pick);
+  const declined = change !== null;
   const written = !declined && !a.options.some((o) => o.letter === pick) ? pick : "";
   const takesEnter = !bare && live && !!def && a.options.length > 0;
   /** The option a click began on: a second one lands on another if the page moved. */
@@ -113,7 +123,7 @@ export function AskRow({
       aria-label={takesEnter ? `Decision ${a.n}. Enter takes ${def}, the reply's pick` : undefined}
       onKeyDown={(e) => {
         // An option's letter picks it, from anywhere in the decision but a text box.
-        const byKey = !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && e.key.length === 1;
+        const byKey = !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) && e.key.length === 1;
         const keyed = byKey ? a.options.find((o) => o.letter === e.key.toUpperCase()) : undefined;
         if (live && keyed) {
           e.preventDefault();
@@ -218,20 +228,25 @@ export function AskRow({
       )}
       {(a.options.length > 0 || a.own) && (live || written || declined) && (
         <span className="rd-opts">
-          {(live || written) && <OtherAnswer value={written} was={was && was.length > 1 && was !== DECLINE ? was : undefined} live={live} sent={sent} label={a.own ? "Write an answer…" : undefined} onSet={(v) => onPick(a.n, v)} />}
+          {(live || written) && <OtherAnswer value={written} was={was && was.length > 1 && turnedDown(was) === null ? was : undefined} live={live} sent={sent} label={a.own ? "Write an answer…" : undefined} onSet={(v) => onPick(a.n, v)} />}
           {!a.own && (live || declined) && (
             <button
               className={`rd-opt rd-decline${declined ? (sent ? " is-on is-sent" : " is-on") : ""}`}
               disabled={!live}
               aria-pressed={declined}
-              title={sent && declined ? "You declined this" : `Answer "${a.n}: ${DECLINE}": none of these`}
-              onClick={() => onPick(a.n, DECLINE)}
+              title={sent && declined ? "You declined this" : pictures ? `Turn them all down, and say what to change (${a.n} then n)` : `Answer "${a.n}: ${DECLINE}": none of these`}
+              onClick={(e) => {
+                const row = e.currentTarget.closest(".rd-q");
+                onPick(a.n, DECLINE);
+                if (pictures && !declined) requestAnimationFrame(() => row?.querySelector<HTMLElement>(".rd-change-words")?.focus());
+              }}
             >
-              Decline
+              {pictures ? "None of these" : change ? turnedDownWords(change) : "Decline"}
             </button>
           )}
         </span>
       )}
+      {pictures && declined && live && <WhatToChange n={a.n} value={change} onSet={(v) => onPick(a.n, turnDown(v))} />}
       {onChange && (
         <button
           type="button"
@@ -243,10 +258,36 @@ export function AskRow({
             if (!live) requestAnimationFrame(() => row?.querySelector<HTMLElement>("[role=radio][tabindex='0'], [role=radio]:not([tabindex])")?.focus({ preventScroll: true }));
           }}
         >
-          {live ? (was === DECLINE ? "Keep it declined" : was?.length === 1 ? `Keep ${was}` : "Keep my answer") : "Change"}
+          {live ? (was && turnedDown(was) !== null ? "Keep it declined" : was?.length === 1 ? `Keep ${was}` : "Keep my answer") : "Change"}
         </button>
       )}
     </div>
+  );
+}
+
+const plainLabel = (s: string) => withoutImages(s).replace(/(\*\*|__|`)/g, "").trim();
+
+/** What you'd have instead of the options you turned down. Enter keeps it
+ *  and gives the keys back to the card, where Enter sends. */
+function WhatToChange({ n, value, onSet }: { n: number; value: string; onSet: (v: string) => void }) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  useGrow(box, value);
+  return (
+    <textarea
+      ref={box}
+      className="rd-change-words"
+      rows={1}
+      value={value}
+      placeholder="What should change?"
+      aria-label={`Decision ${n}: what should change`}
+      onChange={(e) => onSet(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.shiftKey || (e.key !== "Enter" && e.key !== "Escape")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.currentTarget.blur();
+      }}
+    />
   );
 }
 

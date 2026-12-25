@@ -11,7 +11,7 @@ export function InboxKeys() {
         <kbd aria-hidden>j</kbd> <kbd aria-hidden>k</kbd> Keys
       </button>
       <p className="inbox-keys" id="inbox-keys" role="tooltip">
-        <kbd>j</kbd> <kbd>k</kbd> move · <kbd>1</kbd> <kbd>a</kbd> pick · <kbd>r</kbd> recommended · <kbd>↵</kbd> send · <kbd>⇧↵</kbd> send all ·{" "}
+        <kbd>j</kbd> <kbd>k</kbd> move · <kbd>1</kbd> <kbd>a</kbd> pick · <kbd>1</kbd> <kbd>n</kbd> none of these · <kbd>r</kbd> recommended · <kbd>↵</kbd> send · <kbd>⇧↵</kbd> send all ·{" "}
         <kbd>e</kbd> reply · <kbd>l</kbd> later · <kbd>o</kbd> open
       </p>
     </div>

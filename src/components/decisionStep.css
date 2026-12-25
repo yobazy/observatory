@@ -63,3 +63,16 @@
 .inbox-step-btn:disabled:hover {
   background: none;
 }
+.inbox-head-acts {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+}
+.inbox-head-acts > .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.inbox-kind.is-back {
+  color: var(--accent);
+}

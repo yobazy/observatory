@@ -7,6 +7,7 @@
 import { oneEach } from "../nebula/itemsNow";
 import { setState, useAppState, waitingAgents } from "../nebula/store";
 import { useWaiting } from "../nebula/decisions";
+import { useLaterBack } from "../nebula/laterStore";
 import { useLeadsAsking } from "./LeadAsksRow";
 import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { useBatches } from "../nebula/batch";
@@ -48,6 +49,7 @@ export function AppRail({
   const failing = usePipelineFailures().rows.length;
   const asking = useLeadsAsking().length;
   const decisions = useWaiting()?.length ?? 0;
+  useLaterBack();
   const boardOn = useBatches().some((b) => !b.dismissed) || view === "dispatch";
   const dirty = dirtyWorktrees(state);
   const files = dirty.reduce((n, d) => n + d.files, 0);

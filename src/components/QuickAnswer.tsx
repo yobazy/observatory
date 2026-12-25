@@ -7,6 +7,10 @@ import { looksLikeMenu } from "../nebula/limitGate";
 import { enqueue } from "../nebula/queue";
 import { flash } from "../nebula/store";
 import { askKey } from "../nebula/question";
+import { declineCopy, declineOf } from "../nebula/approvals";
+import { sendWords } from "../nebula/answerSend";
+import { promptLeft } from "../nebula/promptLeft";
+import { sayInstead, whoReads } from "./reader/Answered";
 import type { Agent } from "../nebula/types";
 
 const POLL_MS = 1_500;
@@ -25,6 +29,8 @@ export function QuickAnswer({
   onAsk,
   every = POLL_MS,
   compact = false,
+  instead = false,
+  onLost,
 }: {
   agent: Agent;
   onOpen: () => void;
@@ -38,6 +44,10 @@ export function QuickAnswer({
   /** One line: the question and its choices side by side, the screen
    *  behind Show screen (the Dispatch board's rows). */
   compact?: boolean;
+  /** Under a permission's choices, a line to turn it down in your own words. */
+  instead?: boolean;
+  /** Those words, when the prompt went and they didn't arrive. */
+  onLost?: (words: string) => void;
 }) {
   // undefined while the first read is out; null when there's no live
   // terminal to read.
@@ -75,14 +85,35 @@ export function QuickAnswer({
       await answer(agent, q, c, { unwrap: compact });
       if (c.typed) onOpen();
       else {
-        flash(`Answered ${agent.name}: ${c.label}`);
         // A box ticked or a step forward leaves it waiting on you still.
+        if (!c.stays && !(await promptLeft(agent, q, { unwrap: compact }))) throw new Error(`${agent.name} still shows the question, so your pick may not have gone. Open its terminal to check`);
+        flash(`Answered ${agent.name}: ${c.label}`);
         if (!c.stays) onPicked?.();
       }
     } catch (e) {
       flash(e instanceof Error ? e.message : String(e));
     } finally {
       setTimeout(() => setBusy(false), 800);
+    }
+  };
+
+  /** Turn it down, then say what to do instead. */
+  const denyWith = async (q: Question, c: Choice, words: string) => {
+    setBusy(true);
+    let gone = false;
+    try {
+      await answer(agent, q, c, { unwrap: compact });
+      if (!(await promptLeft(agent, q, { unwrap: compact }))) throw new Error(`${agent.name} still shows the question, so your words didn't go`);
+      gone = true;
+      onPicked?.();
+      setReply("");
+      await sendWords(agent.id, words, () => sayInstead(agent, words));
+      flash(`Told ${agent.name} what to do instead`);
+    } catch (e) {
+      if (gone) onLost?.(words);
+      flash(e instanceof Error ? e.message : String(e), 8000);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -106,7 +137,7 @@ export function QuickAnswer({
         setScreen(now);
         throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
       }
-      await deliverPrompt(agent, text);
+      await sendWords(agent.id, text, () => deliverPrompt(agent, text));
       flash(`Replied to ${agent.name}`);
     } catch (e) {
       const next = unsent.get(at);
@@ -206,6 +237,22 @@ export function QuickAnswer({
             </button>
           ))}
         </div>
+        {instead && declineOf(q) && (
+          <form
+            className="qa-reply"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (reply.trim() && !busy) void denyWith(q, declineOf(q)!.choice, reply.trim());
+            }}
+          >
+            <input value={reply} onChange={(e) => setReply(e.target.value)} placeholder={declineCopy(declineOf(q)!.plan, whoReads(agent)).placeholder} aria-label={declineCopy(declineOf(q)!.plan, whoReads(agent)).placeholder} />
+            {reply.trim() && (
+              <button className="btn btn-sm" type="submit" disabled={busy} title={`Picks “${declineOf(q)!.choice.label}”, then sends your words`}>
+                {declineCopy(declineOf(q)!.plan, whoReads(agent)).button}
+              </button>
+            )}
+          </form>
+        )}
         {!q.detail && screenBox(lastRows(screen, 12))}
       </div>
     );

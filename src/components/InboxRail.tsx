@@ -15,6 +15,9 @@ import { ListMotion } from "./ListMotion";
 import { Group } from "./Group";
 import { openThread } from "./InboxHead";
 import { useAskedLine } from "./askedLine";
+import { useOuts } from "../nebula/answerSend";
+import { backWhen } from "../nebula/laterTimes";
+import type { Later } from "../nebula/laterStore";
 import "./inboxRail.css";
 
 export const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
@@ -37,6 +40,7 @@ export function InboxRail({
   open,
   putOff,
   focus,
+  later,
   held,
   answerOf,
   onPick,
@@ -51,6 +55,7 @@ export function InboxRail({
   open: Waiting[];
   putOff: Waiting[];
   focus: string | null;
+  later: Later;
   /** The one still here only because you're typing in it. */
   held: string | null;
   answerOf: (w: Waiting) => Answer;
@@ -68,7 +73,7 @@ export function InboxRail({
   const rows = (ws: readonly Waiting[], isLater: boolean) =>
     ws.map((w) => {
       const k = keyOf(w);
-      return <RailRow key={k} k={k} waiting={w} project={projectOf(w)} answer={answerOf(w)} on={k === focus} held={k === held} isLater={isLater} onPick={() => onPick(k)} />;
+      return <RailRow key={k} k={k} waiting={w} project={projectOf(w)} answer={answerOf(w)} on={k === focus} held={k === held} until={isLater ? later.until(k) : null} back={later.back(k)} onPick={() => onPick(k)} />;
     });
   // The card with the keys shows, even past the first few.
   const at = (ws: Waiting[]) => ws.findIndex((w) => keyOf(w) === focus);
@@ -99,7 +104,7 @@ export function InboxRail({
         </Group>
       )}
       {putOff.length > 0 && (
-        <Group id="decisions.later" title="Later" items={putOff} limit={LIMIT} reveal={at(putOff)} className="inbox-group" hint="Put off with Later: here until each thread moves on">
+        <Group id="decisions.later" title="Later" items={putOff} limit={LIMIT} reveal={at(putOff)} className="inbox-group" hint="Put off until the time each one says, or until its thread asks something else">
           {(ws) => rows(ws, true)}
         </Group>
       )}
@@ -121,7 +126,8 @@ function RailRow({
   answer,
   on,
   held,
-  isLater,
+  until,
+  back,
   onPick,
 }: {
   k: string;
@@ -130,7 +136,9 @@ function RailRow({
   answer: Answer;
   on: boolean;
   held: boolean;
-  isLater: boolean;
+  /** Put off until then. */
+  until: string | null;
+  back: boolean;
   onPick: () => void;
 }) {
   const { agent, card, prompt } = waiting;
@@ -140,9 +148,11 @@ function RailRow({
   const said = prompt ? "" : pickedWords(card, { ...dropStale(answer, staleIn(card, waiting.n, answer)), ...(old ? { draft: "" } : {}) });
   const asks = card?.asks.length ?? 0;
   const line = useAskedLine(waiting, held);
+  const out = useOuts()[agent.id];
+  const lost = out?.key === k && (out.phase === "failed" || out.phase === "unknown");
   return (
     <button
-      className={`inbox-row${on ? " is-on" : ""}${isLater ? " is-later" : ""}`}
+      className={`inbox-row${on ? " is-on" : ""}${until ? " is-later" : ""}`}
       data-key={k}
       aria-current={on || undefined}
       onClick={onPick}
@@ -159,7 +169,13 @@ function RailRow({
       {said && <span className="inbox-row-said" aria-label={`Your answer: ${said}`}>→ {said}</span>}
       <span className="inbox-row-meta">
         {project && <span>{project}</span>}
-        {held ? (
+        {lost ? (
+          <span className="inbox-row-tag is-lost">didn't arrive</span>
+        ) : until ? (
+          <span className="inbox-row-tag">back {backWhen(until, new Date())}</span>
+        ) : back ? (
+          <span className="inbox-row-tag is-back">back from Later</span>
+        ) : held ? (
           <span className="inbox-row-tag">moved on</span>
         ) : prompt ? (
           line.endsWith("in its terminal") ? null : <span className="inbox-row-tag is-prompt">terminal</span>

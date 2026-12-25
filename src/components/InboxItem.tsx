@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flash, useAppState } from "../nebula/store";
 import { withSaid } from "../nebula/blockForm";
-import { enqueue } from "../nebula/queue";
-import { sayToLead } from "../nebula/leadDeskActions";
-import { leadSentLine, sendLeadCard } from "../nebula/leadCardSend";
+import { underWay } from "../nebula/answerOut";
+import { keepWords, type Outgoing } from "../nebula/answerSend";
+import { DECLINE } from "../nebula/replyAnswers";
 import { keepPutAway, type Waiting } from "../nebula/decisions";
 import { answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
 import { backLines, draftStale, dropStale, outgoing, outgoingLate, recommendedFor, staleIn, unanswered, unansweredLine, unmarked, withDraft, withPicks, type Answer } from "../nebula/inboxAnswers";
@@ -18,10 +18,14 @@ import { SETTLE_MS } from "../nebula/decisionStep";
 import { useGrow } from "./useGrow";
 import { ItemHead, openByKey, openWaiting, type Keys } from "./InboxHead";
 import { answered } from "./InboxMoving";
+import { NotThere } from "./NotThere";
 import "./inboxItem.css";
 
 /** Keys a card takes for itself, so no option letter is picked by them alone. */
 const ACTION_KEYS = new Set(["J", "K", "R", "E", "O", "L"]);
+
+/** The keys go to "What should change?" on decision `n`, once it's drawn. */
+const focusChange = (card: HTMLElement | null, n: number) => requestAnimationFrame(() => card?.querySelector<HTMLElement>(`[data-ask="${n}"] .rd-change-words`)?.focus());
 
 /** Its thread moved on while you were typing: the card stays for your words. */
 function HeldNote({ agent }: { agent: Agent }) {
@@ -54,6 +58,8 @@ export function InboxItem({
   claim,
   release,
   onSendAll,
+  out,
+  onDeliver,
   onSent,
   onGone,
 }: {
@@ -79,7 +85,11 @@ export function InboxItem({
   release: () => void;
   /** ⇧↵ in its reply box: every card's answer, this one's too. */
   onSendAll: () => void;
-  /** Answered; `animate` when it should slide away rather than just go. */
+  /** Its answer, while that's on its way or didn't arrive. */
+  out: Outgoing | undefined;
+  /** Send it. `late`: its thread has gone on, so it goes in these words. */
+  onDeliver: (a: Answer, text: string, late?: string) => void;
+  /** Let go of without an answer; `animate` when it should slide away rather than just go. */
   onSent: (animate: boolean) => void;
   /** Its slide away has ended. */
   onGone: () => void;
@@ -136,10 +146,11 @@ export function InboxItem({
   };
   const send = async () => {
     if (stale.length) return holdBack(stale);
-    if (!text || leaving || Date.now() - told.current.at < SETTLE_MS) return;
+    if (!text || leaving || (out && (underWay(out.phase) || out.phase === "queued")) || Date.now() - told.current.at < SETTLE_MS) return;
     if (oldWords && told.current.on !== waiting.n && told.current.on !== "next") return askFirst("You wrote this for an earlier question. Send again to answer this one with it.", waiting.n);
     if (!claim()) return;
     const mine = oldWords ? withDraft({ ...answer, picks }, card, waiting.n, draft, true) : { ...answer, picks };
+    let gone = false;
     try {
       const changedNow = await checkFresh(mine);
       if (changedNow === "moved") {
@@ -152,23 +163,11 @@ export function InboxItem({
         setFlashKey((k) => k + 1);
         return askFirst("The question changed before your answer went. Read the new one, then send again.", "next");
       } else if (changedNow.length) return holdBack(changedNow);
-      if (waiting.lead && !keys.held) {
-        const plan = await sendLeadCard(waiting, mine);
-        flash(leadSentLine(agent.name, plan, waiting.lead.questions.length));
-        // Words of your own leave its questions open: the card stays.
-        if (!plan.answers.length) return setDraft("");
-        answered(waiting);
-        return leave();
-      }
-      const late = keys.held && outgoingLate(card, earlier, { ...answer, picks });
-      const how = late && waiting.lead ? await sayToLead(agent, late) : await enqueue(agent, late || text, { stay: true });
-      flash(how === "queued" ? `Queued for ${agent.name}` : `Sent to ${agent.name}`);
-      answered(waiting, how === "queued", { ...answer, picks });
-      leave();
-    } catch {
-      flash(`Couldn't send to ${agent.name}. Your answer is still here.`, 6000);
+      gone = true;
+      const all = { ...answer, picks };
+      onDeliver(keys.held ? all : mine, text, keys.held ? outgoingLate(card, earlier, all) : undefined);
     } finally {
-      release();
+      if (!gone) release();
     }
   };
   const pick = (n: number, letter: string) => {
@@ -212,12 +211,17 @@ export function InboxItem({
         pick(ask.n, k.toUpperCase());
         return true;
       }
+      if (ask && k === "n") {
+        if (picks[ask.n] !== DECLINE) pick(ask.n, DECLINE);
+        focusChange(self.current, ask.n);
+        return true;
+      }
       // A letter after a number was meant for that decision, not an action.
       if (chorded) return true;
       if (k === "r" && Object.keys(recommended).length) setPicks(recommended);
       else if (k === "e") box.current?.focus();
       else if (k === "o") openByKey(waiting);
-      else if (k === "l") keys.onLater();
+      else if (k === "l") keys.laterButton.current?.click();
       else return false;
       return true;
     };
@@ -235,6 +239,7 @@ export function InboxItem({
     >
       <ItemHead waiting={waiting} project={project} branch={branch} keys={keys} />
       {keys.held && <HeldNote agent={agent} />}
+      {out && <NotThere out={out} onOpen={() => openWaiting(waiting)} />}
       {asked && <Asked text={asked} />}
       <Where.Provider value={{ from: agent.id, thread: `${agent.id}:${agent.session_id}`, root, prUrl: null, turnEndedAt: null }}>
         <CardReply home={{ id: `${agent.id}:${agent.session_id}:${waiting.n}`, said: null, box: draft, put: (b) => onAnswer((a) => withDraft(a, card, waiting.n, withSaid(a.draft, b))) }} card={plain} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
@@ -297,8 +302,8 @@ export function InboxItem({
             }
           }}
         />
-        <button className="btn btn-primary" disabled={!text} onClick={() => void send()}>
-          Send
+        <button className="btn btn-primary" disabled={!text || (!!out && (underWay(out.phase) || out.phase === "queued"))} onClick={() => void send()}>
+          {!out ? "Send" : underWay(out.phase) ? "Sending…" : out.phase === "queued" ? "Queued" : "Send again"}
         </button>
       </div>
     </article>
@@ -338,8 +343,8 @@ export function PromptItem({
         return !!choice;
       }
       if (e.key === "o") openByKey(waiting);
-      else if (e.key === "e") self.current?.querySelector<HTMLInputElement>(".qa-reply input")?.focus();
-      else if (e.key === "l") keys.onLater();
+      else if (e.key === "e" || e.key === "n") self.current?.querySelector<HTMLInputElement>(".qa-reply input")?.focus();
+      else if (e.key === "l") keys.laterButton.current?.click();
       else return false;
       return true;
     };
@@ -362,7 +367,7 @@ export function PromptItem({
           )}
         </Where.Provider>
       )}
-      <QuickAnswer agent={agent} onOpen={() => openWaiting(waiting)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} />
+      <QuickAnswer agent={agent} onOpen={() => openWaiting(waiting)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} instead onLost={(words) => keepWords(agent.id, words)} />
     </article>
   );
 }
