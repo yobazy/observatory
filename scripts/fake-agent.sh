@@ -127,6 +127,18 @@ reply() { # $1 = a prompt, typed or given at start
       read -rs -n1 key
       printf '\e[?1049l\e[2J\e[H\nOK\n'
       hook Stop ;;
+    # A permission prompt that then reads as blank: it still waits, and nothing
+    # on its screen says on what. Its key shows as GOT.
+    blank*)
+      hook UserPromptSubmit "$line"
+      log_prompt "$line"
+      printf '────────────────────────────────\n Bash command\n\n   gh pr checks 114 --watch\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n'
+      hook PermissionRequest
+      sleep 12
+      printf '\e[2J\e[3J\e[H'
+      read -rs -n1 key
+      printf '\nGOT %q\n' "$key"
+      hook Stop ;;
     # A script taller than the terminal, as Claude Code draws one: the panel's
     # top scrolls off, and the last rows say so.
     tall*)
@@ -436,7 +448,7 @@ if [ -z "$1" ] && [ -n "$FAKE_TEAM" ]; then
 fi
 case "$1" in
   "You're working with another agent"*) team_task "$1" ;;
-  ask* | card* | menu* | prompts* | tall* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | codex* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '*) reply "$1" ;;
+  ask* | card* | menu* | prompts* | blank* | tall* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | codex* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '*) reply "$1" ;;
   ?*) hook UserPromptSubmit "$1"; echo "task: $1"; sleep 2; hook Stop ;;
 esac
 while IFS= read -r -p $'\e[38;5;244m›\e[0m ' line; do
