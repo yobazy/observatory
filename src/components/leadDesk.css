@@ -226,14 +226,6 @@
 .desk-plate .rd-pick-mark {
   margin-top: 3px;
 }
-.desk-plain {
-  padding: 6px 4px;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-.desk-plain:hover:not(:disabled) {
-  color: var(--text);
-}
 .desk .chat-head h1 {
   flex-shrink: 0;
 }

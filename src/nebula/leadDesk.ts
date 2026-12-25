@@ -38,8 +38,10 @@ export interface DeskQuestion {
   state: "open" | "answered" | "settled";
   /** What you answered, or why the lead took it off. */
   outcome?: string;
-  /** You asked for plainer words, and it hasn't been reworded since. */
+  /** You asked for more context, and it hasn't been asked again since. */
   unclear?: boolean;
+  /** That request hasn't reached the lead yet. */
+  onItsWay?: boolean;
   /** Read from a "Needs you" list, not a QUESTION line: the lead doesn't
    *  know it by name, so it stands only until the next list. */
   listed?: boolean;
@@ -57,7 +59,8 @@ export interface Desk {
 export const EMPTY_DESK: Desk = { now: null, questions: [] };
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
-export const questionId = (name: string) => oneLine(name).toLowerCase();
+/** Double quotes count as single ones: `quoted` sends them so. */
+export const questionId = (name: string) => oneLine(name).toLowerCase().replace(/"/g, "'");
 const after = (a: Seq, b: Seq) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 
 // ---- the lead's lines ----
@@ -174,16 +177,17 @@ export function answerWords(q: Pick<DeskQuestion, "options">, pick: string, note
 export const answerLine = (q: Pick<DeskQuestion, "name" | "text">, words: string) =>
   `${LINE_PREFIX}the user answered ${quoted(q.name)}: ${oneLine(words)}${ASKED}${q.text})`;
 
-/** "I don't follow" on a question: the lead words the same one again. */
-export const unclearLine = (q: Pick<DeskQuestion, "name" | "text">) =>
-  `${LINE_PREFIX}the user didn't follow ${quoted(q.name)} (your question: ${q.text}). Ask it again under the same name, for someone who hasn't seen the work: say what the thing is, what each answer changes for them, and what happens if they wait.`;
+/** "More context" on a question: the lead asks it again with the background.
+ *  One from a list has a sentence for a name, so it gets a short one. */
+export const unclearLine = (q: Pick<DeskQuestion, "name" | "text" | "listed">) =>
+  `${LINE_PREFIX}the user didn't follow ${quoted(q.name)} (your question: ${q.text}). They want more context, and haven't answered it. Check how it stands now: if it's over, write SETTLED and why. If not, ask it again as a QUESTION line ${q.listed ? "with a short name of two or three words" : "under the same name"}, for someone who hasn't seen the work: say what the thing is and how it came up, what each answer changes for them, and what happens if they wait.`;
 
 /** An answer line in plain words, for the log and the phone. */
 export function answerText(body: string): string | null {
   let m = ANSWERED.exec(body);
   if (m) return `You answered ${m[1]}: ${m[2].split(ASKED)[0]}`;
   m = UNCLEAR.exec(body);
-  return m ? `You asked for ${m[1]} in plainer words` : null;
+  return m ? `You asked for more context on ${m[1]}` : null;
 }
 
 /** What you said in a message that carries Observatory's own lines to a lead:
@@ -201,8 +205,10 @@ export function yourWords(text: string): string {
 // ---- the desk ----
 
 /** Whether an entry of yours is another thread's `nebula ask`: the reply to
- *  it goes to that thread, so nothing in it is asked of you here. */
-export const askedByThread = (text: string) => /^\s*(?:<pasted_content[^>]*>\s*)?\[question from session "/.test(text);
+ *  it goes to that thread, so nothing in it is asked of you here. Not when
+ *  an answer of yours went in with it: then the reply is to you as well. */
+export const askedByThread = (text: string) =>
+  /^\s*(?:<pasted_content[^>]*>\s*)?\[question from session "/.test(text) && !/\[observatory\] the user (?:answered|didn't follow) "/.test(text);
 
 const sameQuestion = (a: Pick<DeskQuestion, "text" | "options" | "why" | "wait">, b: typeof a) => {
   const key = (q: typeof a) => JSON.stringify([q.text, q.why ?? "", q.wait ?? "", q.options.map((o) => [o.label, o.detail ?? ""])]);
@@ -213,7 +219,8 @@ const sameQuestion = (a: Pick<DeskQuestion, "text" | "options" | "why" | "wait">
  *  Reading the same entries again changes nothing: each question remembers
  *  the last line that touched it. */
 export function readDesk(entries: readonly DeskEntry[], prior: Desk = EMPTY_DESK): Desk {
-  const byId = new Map(prior.questions.map((q) => [q.id, q]));
+  // An id kept from an earlier version may still have its double quotes.
+  const byId = new Map(prior.questions.map((q) => ({ ...q, id: questionId(q.id) })).map((q) => [q.id, q]));
   let now = prior.now;
   const touch = (id: string, seq: Seq, f: (was: DeskQuestion | undefined) => DeskQuestion | undefined) => {
     const was = byId.get(id);
@@ -224,7 +231,7 @@ export function readDesk(entries: readonly DeskEntry[], prior: Desk = EMPTY_DESK
   const ask = (q: Extract<Said, { kind: "question" }>["q"], seq: Seq) =>
     touch(q.id, seq, (was) => {
       // Asked again word for word: still the same question, answered or not.
-      if (was && was.state !== "settled" && sameQuestion(was, q)) return was;
+      if (was && was.state !== "settled" && sameQuestion(was, q)) return { ...was, unclear: undefined };
       const { listed: _l, ...rest } = q;
       return { ...rest, ...(q.listed ? { listed: true } : {}), ...(was?.state === "open" ? { askedAt: was.askedAt, first: was.first } : { askedAt: seq[0], first: seq }), changedAt: seq[0], state: "open", seq };
     });
