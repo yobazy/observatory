@@ -66,7 +66,9 @@ impl Reading {
                 self.meter.agent_in(id);
             }
         }
-        if text.contains("before the previous session ended") {
+        // Only the CLI's own words: a subagent's report can quote these.
+        let said = between(text, "summary").unwrap_or("");
+        if said.contains("before the previous session ended") {
             self.meter.none_out();
         }
         match between(text, "tool-use-id").map(str::trim) {
@@ -190,6 +192,11 @@ mod tests {
         assert_eq!(out(&[PROMPT, SENT, LAUNCHED, DONE, &two, note, again]), 1);
         assert_eq!(out(&[PROMPT, SENT, LAUNCHED, DONE, OUT, &shell]), 1);
         assert!(out(&[PROMPT, SENT, LAUNCHED, DONE, &two, CUT]).is_null());
+        let quotes = note.replace(
+            "</status>",
+            "</status>\\n<result>It didn't finish before the previous session ended.</result>",
+        );
+        assert_eq!(out(&[PROMPT, SENT, LAUNCHED, DONE, &two, &quotes]), 1);
     }
 
     #[test]
