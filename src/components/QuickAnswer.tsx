@@ -99,14 +99,14 @@ export function QuickAnswer({
   /** Turn it down, then say what to do instead. */
   const denyWith = async (q: Question, c: Choice, words: string) => {
     setBusy(true);
-    const deny = async () => {
-      await answer(agent, q, c, { unwrap: compact });
+    const deny = () => answer(agent, q, c, { unwrap: compact });
+    const closed = async () => {
       if (!(await promptLeft(agent, q, { unwrap: compact }))) throw new Error(`${agent.name} still shows the question, so your words didn't go`);
       onPicked?.();
       setReply("");
     };
     try {
-      await denyInWords(agent.id, words, deny, () => sayInstead(agent, words));
+      await denyInWords(agent.id, words, async () => void (await deny()), closed, () => sayInstead(agent, words));
       flash(`Told ${agent.name} what to do instead`);
     } catch (e) {
       flash(e instanceof Error ? e.message : String(e), 8000);

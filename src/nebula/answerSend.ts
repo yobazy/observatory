@@ -171,21 +171,23 @@ const lost = new Kept<Record<string, Said>>("observatory.decisions.lost", record
 const going = new Set<string>();
 const dropLost = (id: string) => lost.set(({ [id]: _, ...rest }) => rest);
 
-/** Words that turn a prompt down. `deny` answers it, and says whether it went:
- *  they're kept from before that until the thread has them, so closing the app
+/** Words that turn a prompt down. `deny` presses its No, and `closed` throws
+ *  when it's still up a while later: its card may have gone by then. They're kept from before that until the thread has them, so closing the app
  *  in between loses nothing. Throws, saying why, when they don't get there. */
-export async function denyInWords(agent: string, text: string, deny: () => Promise<void>, send: () => Promise<unknown>): Promise<void> {
+export async function denyInWords(agent: string, text: string, deny: () => Promise<void>, closed: () => Promise<void>, send: () => Promise<unknown>): Promise<void> {
   const id: string = crypto.randomUUID();
   going.add(id);
-  lost.set((s) => ({ ...s, [id]: { agent, text, at: Date.now() } }));
+  // The same words again, where they were never typed, are another try at them.
+  lost.set((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([, w]) => w.agent !== agent || w.text !== text || w.before)), [id]: { agent, text, at: Date.now() } }));
   try {
     try {
       await deny();
     } catch (e) {
-      // The prompt is still there, and they're still in its box.
+      // Nothing was pressed, and they're still in its box.
       dropLost(id);
       throw e;
     }
+    await closed();
     await sendWords(agent, text, id, send);
     dropLost(id);
   } finally {
@@ -201,13 +203,16 @@ export const useNotArrived = (focus: string | null): Missing[] => notArrived({ w
 /** Into its thread's reply box, to look at and send from there. */
 export function takeBack(m: Missing) {
   const h = outs.get()[m.agent];
-  const text = m.what === "words" ? lost.get()[m.id]?.text : h?.id === m.id ? h.text : undefined;
+  // All of its words at once, as you wrote them.
+  const words = Object.entries(lost.get()).filter(([id, w]) => m.what === "words" && w.agent === m.agent && !going.has(id)).sort(([, a], [, b]) => a.at - b.at);
+  const text = m.what === "words" ? words.map(([, w]) => w.text).join("\n") : h?.id === m.id ? h.text : undefined;
   if (!text) return;
   // The box is in the Read view.
   setPaneMode("read");
   addToDraft(m.agent, text);
   if (m.what === "answer" && h?.kept) forgetAnswer(m.agent, h.kept);
-  letGo(m);
+  words.forEach(([id]) => dropLost(id));
+  if (m.what === "answer") letGo(m);
 }
 /** Nothing more to say about it. A card that's still up has your picks. */
 export function letGo(m: Missing) {

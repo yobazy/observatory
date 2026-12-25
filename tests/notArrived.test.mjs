@@ -42,16 +42,16 @@ function Page() {
 Object.assign(window, { denyInWords, takeBack, letGo, draftFor });
 createRoot(document.getElementById("root")).render(createElement(Page));
 `;
-const open = async (t) => {
-  const { page, ready } = await openPage(t, PAGE);
-  await ready(page.getByText('missing 0'));
+const open = async (t, before) => {
+  const { page, ready } = await openPage(t, PAGE, { before });
+  await ready(page.getByText(/^missing/));
   return page;
 };
 const T = { timeout: 90_000 };
 
 test('closing the app while they are being sent loses nothing: they are said, and go back in the reply box', T, async (t) => {
   const page = await open(t);
-  await page.evaluate(() => void window.denyInWords('a', 'keep dist', async () => {}, () => new Promise(() => {})));
+  await page.evaluate(() => void window.denyInWords('a', 'keep dist', async () => {}, async () => {}, () => new Promise(() => {})));
   assert.equal(await page.evaluate(() => window.missing.length), 0);
   await page.reload();
   await page.getByText('missing 1').waitFor();
@@ -61,17 +61,44 @@ test('closing the app while they are being sent loses nothing: they are said, an
 
 test('ones that fail are said till you dismiss them, and ones that went are not', T, async (t) => {
   const page = await open(t);
-  await page.evaluate(() => window.denyInWords('a', 'fine', async () => {}, async () => {}));
+  await page.evaluate(() => window.denyInWords('a', 'fine', async () => {}, async () => {}, async () => {}));
   await page.getByText('missing 0').waitFor();
-  await page.evaluate(() => window.denyInWords('a', 'lost', async () => {}, async () => Promise.reject(new Error('no'))).catch(() => {}));
+  await page.evaluate(() => window.denyInWords('a', 'lost', async () => {}, async () => {}, async () => Promise.reject(new Error('no'))).catch(() => {}));
   await page.getByText('missing 1').waitFor();
   await page.evaluate(() => window.letGo(window.missing[0]));
   await page.getByText('missing 0').waitFor();
 });
 
-test('a prompt that would not take the no keeps nothing: its box still has the words', T, async (t) => {
+test('a No that could not be pressed keeps nothing: its box still has the words', T, async (t) => {
   const page = await open(t);
-  await page.evaluate(() => window.denyInWords('a', 'x', async () => Promise.reject(new Error('still there')), async () => {}).catch(() => {}));
+  await page.evaluate(() => window.denyInWords('a', 'x', async () => Promise.reject(new Error('no terminal')), async () => {}, async () => {}).catch(() => {}));
+  await page.reload();
+  await page.getByText('missing 0').waitFor();
+});
+
+test('a prompt still closing when it is given up on keeps the words, and trying them again is one notice', T, async (t) => {
+  const page = await open(t);
+  const slow = () => page.evaluate(() => window.denyInWords('a', 'keep dist', async () => {}, async () => Promise.reject(new Error('still up')), async () => {}).catch(() => {}));
+  await slow();
+  await page.getByText('missing 1').waitFor();
+  await slow();
+  assert.equal(await page.evaluate(() => window.missing.length), 1);
+});
+
+test('two for one thread go back together, in the order written', T, async (t) => {
+  const words = { w1: { agent: 'a', text: 'first', at: 1 }, w2: { agent: 'a', text: 'second', at: 2 } };
+  const page = await open(t, [(w) => localStorage.getItem('observatory.decisions.lost') ?? localStorage.setItem('observatory.decisions.lost', w), JSON.stringify(words)]);
+  await page.getByText('missing 2').waitFor();
+  assert.equal(await page.evaluate(() => (window.takeBack(window.missing[0]), window.draftFor('a'))), 'first\nsecond');
+  await page.getByText('missing 0').waitFor();
+});
+
+test('an answer that did not arrive can be dismissed, and stays so', T, async (t) => {
+  const out = { a: { id: 'a-1', agent: 'a', key: 'a:5', name: 'agent-1', text: '1 A', phase: 'failed', at: 1, answer: {}, as: {} } };
+  const page = await open(t, [(o) => sessionStorage.seeded || (localStorage.setItem('observatory.decisions.out', o), (sessionStorage.seeded = '1')), JSON.stringify(out)]);
+  await page.getByText('missing 1').waitFor();
+  await page.evaluate(() => window.letGo(window.missing[0]));
+  await page.getByText('missing 0').waitFor();
   await page.reload();
   await page.getByText('missing 0').waitFor();
 });
