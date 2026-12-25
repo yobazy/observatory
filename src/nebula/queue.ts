@@ -230,6 +230,9 @@ async function type(agent: Agent, item: Queued, select: boolean, guarded = false
     if (room) await needsRoom(agent);
     // Yours to the assistant: its serve hears so before it reads it (S175).
     await tellSaid(agent.id, text);
+    // It may have stopped to ask meanwhile, and the text would go into that.
+    const then = getState().agents[agent.id];
+    if (then?.status === "needs_feedback" && agent.status !== "needs_feedback" && !atLimit(then)) throw new Error(`${agent.name} is asking you something`);
     // Mid-turn, into a live agent: watching for a prompt coming up.
     if (guarded && agent.alive) await deliverGuarded(agent, text);
     else await followUp(agent, text, { select });

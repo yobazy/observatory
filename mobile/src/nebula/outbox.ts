@@ -831,6 +831,8 @@ async function run(id: string, token: number) {
       if (telling) {
         await telling;
         if (!mine()) return;
+        // Or it stopped to ask meanwhile, and these words would go into that.
+        if (liveAgent(hostId, agentId)?.status === "needs_feedback") return void patch(id, { step: "prompt" });
       }
       typedAt.set(key, timing.now());
       try {

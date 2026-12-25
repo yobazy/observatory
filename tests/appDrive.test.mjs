@@ -72,6 +72,15 @@ test('anything else is for the assistant', () => {
     assert.equal(going(said), null, said);
 });
 
+test('words that only begin a name, or ask for something new, are for the assistant', () => {
+  const w = { ...world, threads: [thread('p', 'Preview fix', 'garden'), thread('s', 'Summary emails', 'garden')] };
+  for (const said of ['open a PR', 'open PR', 'show me a summary', 'show me some summary emails', 'open a new thread', 'open sum']) assert.equal(plainGo(said, w), null, said);
+  assert.equal(plainGo('open the summary emails', w)?.name, 'Summary emails');
+  assert.equal(plainGo('open the preview thread', w)?.name, 'Preview fix');
+  // The assistant, asked by name, may still be loose.
+  assert.deepEqual(findPlace('thread', 'prev', w).fits.map((p) => p.name), ['Preview fix']);
+});
+
 test('the screen moves only for a fresh message, untouched since, on the screen it was sent from', () => {
   const wrote = { at: 1_000, screen: 'home' };
   const now = { at: 5_000, touchedAt: 1_000, screen: 'home' };
