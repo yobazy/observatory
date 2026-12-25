@@ -148,7 +148,7 @@ type NameKind = "thread" | "project" | "page" | null;
 
 /** A name as said: "the", "a" and "my" dropped, and a trailing "thread",
  *  "project", "page" or "tab", which says what kind of thing it names. */
-function nameOf(said: string): { name: string; kind: NameKind; whole: string } {
+export function nameOf(said: string): { name: string; kind: NameKind; whole: string } {
   let name = said
     .replace(/\b(?:the|a|an|my)\b/gi, " ")
     .replace(/\s+/g, " ")
@@ -166,7 +166,7 @@ function nameOf(said: string): { name: string; kind: NameKind; whole: string } {
 
 const low = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 /** A name compared whole: lowercased, without the words `nameOf` drops. */
-const plain = (s: string) => low(s.replace(/\b(?:the|a|an|my)\b/gi, " "));
+export const plain = (s: string) => low(s.replace(/\b(?:the|a|an|my)\b/gi, " "));
 const isThis = (name: string) => ["", "this", "it", "this one", "this thread", "it thread"].includes(low(name));
 
 /** "A", "A and B", "A, B and C". */
@@ -323,7 +323,9 @@ function navigate(said: string, world: World): Intent {
   return missing(`No ${what} matches ${quoteOf(name)}.`);
 }
 
-function navigateSettings(words: string, world: World): Intent {
+function navigateSettings(said: string, world: World): Intent {
+  // "settings for leads", "settings about my phone".
+  const words = said.replace(/^(?:for|on|about|in|of)\s+/, "");
   if (!words) return one({ kind: "navigate", to: { kind: "settings" } }, world);
   const tab = world.settingsTabs.find((t) => low(t) === words) ?? world.settingsTabs.find((t) => low(t).startsWith(words));
   if (tab) return one({ kind: "navigate", to: { kind: "settings", tab } }, world);
@@ -409,6 +411,9 @@ function answerOpen(answers: Answer[], world: World): Intent {
   return one({ kind: "answerDecision", thread: t.id, threadName: t.name, answers }, world);
 }
 
+/** Going somewhere: the one verb that does nothing but move the screen. */
+export const GO = /^(?:open|go to|goto|show me|show|switch to|take me to|jump to)\b,?\s*(.*)$/i;
+
 const VERBS: { re: RegExp; read: (rest: string, world: World) => Intent }[] = [
   {
     re: /^(?:answer|pick|choose|option|go with)\b,?\s*(.*)$/i,
@@ -424,7 +429,7 @@ const VERBS: { re: RegExp; read: (rest: string, world: World) => Intent }[] = [
   { re: /^archive\b,?\s*(.*)$/i, read: (rest, world) => onThread(rest, world, (t) => ({ kind: "archive", thread: t.id, threadName: t.name })) },
   { re: /^(?:start|begin|create|make|new)\s+(?:a\s+)?(?:new\s+)?task\b,?\s*(.*)$/i, read: startTask },
   { re: /^(?:tell|ask|send|message)\b,?\s*(.+)$/i, read: sendTo },
-  { re: /^(?:open|go to|goto|show me|show|switch to|take me to|jump to)\b,?\s*(.*)$/i, read: navigate },
+  { re: GO, read: navigate },
 ];
 
 /** What `text` asks the app to do, against `world`: nothing (not a

@@ -14,6 +14,8 @@ import type { Idea } from "@shared/nebula/ideaList";
 import { readRoster, readTopLead } from "./leads";
 import { loadHealth, wireHealth } from "./health";
 import { syncAway, wireAway } from "./awaySync";
+import { hearAsk } from "@shared/nebula/appAsks";
+import { APP_EVENT } from "@shared/nebula/appDrive";
 import { readAssistantStatus } from "./assistantStatus";
 
 export interface ConnDeps {
@@ -99,6 +101,8 @@ export function createConns(deps: ConnDeps): Conns {
           .catch(() => null)
           .then((st) => getApp().hosts.some((x) => x.id === host.id) && setLive(host.id, { prefs: { ...liveOf(getApp(), host.id).prefs, assistant: readAssistantStatus(st) } }));
       });
+      // The assistant, asking this app to go somewhere (S175).
+      const offAsks = s.on(APP_EVENT, (p) => hearAsk(host.id, p));
       const offUp = s.onState((st) => {
         if (st !== "up") return;
         void deps.hello(host).then(
@@ -114,6 +118,7 @@ export function createConns(deps: ConnDeps): Conns {
         offWire();
         offUp();
         offHealth();
+        offAsks();
         offAway();
       };
     },

@@ -497,6 +497,8 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             super::brief::noted(&before, &machines);
             ok(true)
         }
+        // An app it can move: that it's here, what it sends it, what it did (S175).
+        "assistant_app" => ok(crate::assistant::drive::note(arg(a, "note")?, &s.sink)),
         // The morning brief (S98), for the phone's card.
         "read_brief" => ok(super::brief::read_brief()),
         // Merged worktrees cleaning themselves up (S160, autoclean/).
