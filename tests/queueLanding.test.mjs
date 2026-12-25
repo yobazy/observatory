@@ -112,6 +112,57 @@ test('one taken is not sent again by the next run', async () => {
   assert.deepEqual([waiting(next, 'a1'), wakes(next, 'a1')], [[], 0]);
 });
 
+test('a thread that closes on every message is given up on after three, and its lead told', async () => {
+  const app = await start({ queue: true, worktrees: FIX, agents: fixer({ alive: true, status: 'finished' }) });
+  app.says('NUDGE a1: how is it going?');
+  await app.rests();
+  for (let n = 1; n <= 3; n++) {
+    await when(app, () => typed(app, 'a1').length === n && app.went('send_input').filter((a) => a.session.Agent === 'a1' && a.data === '\r').length === n);
+    await settled();
+    app.put('a1', { alive: false });
+    if (n === 3) break;
+    await passes(app, n === 1 ? 1 : 15);
+    await when(app, () => wakes(app, 'a1') === n);
+    app.put('a1', { alive: true });
+  }
+  await passes(app, 60);
+  await settled();
+  assert.equal(typed(app, 'a1').length, 3);
+  assert.deepEqual(waiting(app, 'a1'), []);
+  assert.match(app.did().join('\n'), /not taken: .*its session closed 3 times before starting on it/);
+});
+
+test('a command typed as the app went is not run a second time', async () => {
+  const app = await start({ queue: true, worktrees: FIX, agents: fixer({ alive: true, status: 'finished' }) });
+  await app.m.enqueue(app.m.getState().agents.a1, '! npm run deploy', { stay: true });
+  app.dies();
+  const next = await start({ queue: true, worktrees: FIX, agents: fixer({ status: 'finished' }), storage: app.storage });
+  await passes(next, 3);
+  assert.deepEqual([waiting(next, 'a1'), wakes(next, 'a1')], [[], 0]);
+});
+
+test('a server that stops mid-nudge: its lead hears the message is kept, not to write it again', async () => {
+  const app = await start({ queue: true, worktrees: FIX, agents: fixer() });
+  app.says('NUDGE a1: how is it going?');
+  await app.rests();
+  await when(app, () => wakes(app, 'a1') === 1);
+  app.dies();
+  const next = await start({ queue: true, worktrees: FIX, agents: fixer(), storage: app.storage, records: app.records });
+  await when(next, () => /restarted while/.test(next.toLead()));
+  assert.match(next.toLead(), /kept and will go in: don't write it again/);
+  assert.equal(waiting(next, 'a1').length, 1);
+});
+
+test('why a message waits, in the words its lead is given', async () => {
+  const held = (over, items) => start({ queue: false, worktrees: FIX, agents: fixer(over), state: { queue: { a1: items } } }).then((app) => app.m.asleepWith('a1'));
+  const item = { id: 'q0', text: 'go on', at: 1 };
+  assert.match(await held({}, [item]), /asleep; Observatory is starting it/);
+  assert.match(await held({}, [{ ...item, notBefore: Date.now() + 3_600_000 }, { ...item, id: 'q1' }]), /1 earlier message waiting, the first of them held until 20/);
+  assert.match(await held({}, [{ ...item, editing: 'main' }, { ...item, id: 'q1' }]), /open to edit/);
+  assert.match(await held({ status: 'terminated' }, [item]), /stopped with an error/);
+  assert.equal(await held({ status: 'running', alive: true }, [item]), null);
+});
+
 test('what became of a prompt', () => {
   const item = { id: 'q', text: 'go on' };
   const idle = { status: 'finished', status_changed_at: 5, alive: true };
@@ -124,7 +175,8 @@ test('what became of a prompt', () => {
   assert.equal(fateOf(g, { ...idle, status: 'running' }, 2_000), 'in');
   assert.equal(fateOf(g, { ...idle, archived: true, alive: false }, 2_000), 'in');
   assert.equal(fateOf(g, undefined, 2_000), 'in');
-  assert.deepEqual(['/clear', 'go on'].map((t) => startsTurn(t, idle)), [false, true]);
+  assert.equal(fateOf(g, { ...idle, alive: false }, 2 * 3_600_000), 'silent', 'too old to send again');
+  assert.deepEqual(['/clear', '! npm test', 'exit', 'exit the loop early', 'go on'].map((t) => startsTurn(t, idle)), [false, false, false, true, true]);
   const w = new Wakes();
   assert.equal(w.due('a', 0), true);
   w.fail('a', 0);

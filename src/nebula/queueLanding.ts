@@ -8,6 +8,11 @@
 
 /** How long a thread that took a prompt has to start its turn. */
 export const STARTS_MS = 60_000;
+/** One typed longer ago than this isn't sent again: a day-old "go on" could
+ *  do harm. */
+const STALE_MS = 60 * 60_000;
+/** How often one prompt is typed into a thread that closes on it each time. */
+export const MOST_SENDS = 3;
 
 /** What of a queued prompt matters here. */
 interface Item {
@@ -39,13 +44,17 @@ export function fateOf(g: Going, a: Row | undefined, now = Date.now()): Fate {
   if (!a || a.archived) return "in";
   if (!g.typed) return "going";
   if (a.status_changed_at !== g.typed.since || a.status === "running" || a.status === "needs_feedback") return "in";
-  if (a.alive === false) return "back";
+  if (a.alive === false) return now - g.typed.at < STALE_MS ? "back" : "silent";
   return now - g.typed.at < STARTS_MS ? "going" : "silent";
 }
 
-/** Whether a prompt starts a turn, so its thread's status says it's in. A
- *  command of the CLI's own (/clear, /model) needn't, nor one typed mid-turn. */
-export const startsTurn = (text: string, a: Row | undefined): boolean => !text.trimStart().startsWith("/") && a?.status !== "running" && a?.status !== "needs_feedback";
+/** What the CLI runs itself, with no turn to tell by whether it did (/clear,
+ *  "! npm run deploy", exit): never typed a second time. */
+export const isCommand = (text: string): boolean => /^\s*([/!]|(exit|quit|:q)\s*$)/i.test(text);
+
+/** Whether a prompt starts a turn, so its thread's status says it's in: not
+ *  one typed mid-turn. */
+export const startsTurn = (text: string, a: Row | undefined): boolean => !isCommand(text) && a?.status !== "running" && a?.status !== "needs_feedback";
 
 const KEY = "observatory.queue.going";
 

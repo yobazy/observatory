@@ -18,7 +18,7 @@ import { beforeEnter, clearLimitMenu, limitMenuUp } from "./limitMenu";
 import { wentOnFrom } from "./limits";
 import * as gate from "./queuegate";
 import { WINDOW_LABEL } from "./ownThread";
-import { fateOf, Landing, startsTurn, Wakes } from "./queueLanding.ts";
+import { fateOf, isCommand, Landing, MOST_SENDS, startsTurn, Wakes } from "./queueLanding.ts";
 import { load, save, typedIn, write, type Queued } from "./queueStore";
 import { moveQueued } from "./steer";
 import { changeIn } from "./stripMenus";
@@ -50,7 +50,7 @@ const sentAt = new Map<string, number>();
 const landing = new Landing<Queued>();
 const wakes = new Wakes();
 /** The thread being woken: one at a time, for a machine short of memory. */
-let waking: string | null = null;
+let waking: { at: number } | null = null;
 
 let untaken: (agent: Agent, item: Queued, why: string) => void = () => {};
 /** Called once for a lead's message its thread didn't take, with why. */
@@ -74,10 +74,19 @@ function lookAtTyped() {
     const fate = fateOf(g, a);
     if (fate === "going") continue;
     landing.end(g.item.id);
+    if (fate !== "back") wakes.clear(g.agent);
     if (fate === "back" && a) {
+      const sent = (g.item.sent ?? 0) + 1;
       lastSent.delete(a.id);
-      putBack(a, { ...g.item, sent: true }, null);
-    } else if (fate === "silent" && a && g.item.from && !g.item.said && (a.kind === "claude" || a.kind === "codex"))
+      // Once is a thread put to sleep just then; again is one that can't stay up.
+      if (sent > 1) wakes.fail(a.id);
+      if (sent < MOST_SENDS) putBack(a, { ...g.item, sent }, null);
+      else {
+        const why = `its session closed ${MOST_SENDS} times before starting on it, so it isn't tried again`;
+        flash(`${a.name} didn't take a message: ${why}`);
+        if (g.item.from) untaken(a, g.item, why);
+      }
+    } else if (fate === "silent" && a && g.item.from && (a.kind === "claude" || a.kind === "codex"))
       untaken(a, g.item, "it was typed in, but no turn has started since. Check on the thread before you send it again");
   }
 }
@@ -86,9 +95,25 @@ function lookAtTyped() {
  *  it's asleep, and others go first. Null when it goes as its turn ends. */
 export function asleepWith(agentId: string): string | null {
   const a = getState().agents[agentId];
-  const ahead = (getState().queue[agentId]?.length ?? 1) - 1;
-  if (!a || a.alive || !isIdle(a)) return null;
-  return ahead > 0 ? `the thread is asleep with ${ahead} earlier ${ahead === 1 ? "message" : "messages"} waiting; Observatory is starting it, and tells you if it doesn't start` : "the thread is asleep; Observatory is starting it, and tells you if it doesn't start";
+  const items = getState().queue[agentId] ?? [];
+  if (!a || a.alive) return null;
+  if (a.status === "terminated") return "the thread stopped with an error, so it waits until the user opens the thread or it's restarted";
+  if (!isIdle(a)) return null;
+  const ahead = items.length - 1;
+  const asleep = ahead > 0 ? `the thread is asleep with ${ahead} earlier ${ahead === 1 ? "message" : "messages"} waiting` : "the thread is asleep";
+  const next = nextOf(a, items);
+  if (next && !gate.due(next, Date.now())) return `${asleep}, the first of them held until ${new Date(next.notBefore!).toISOString().slice(0, 16)}Z`;
+  if (next?.editing) return `${asleep}, the first of them open to edit`;
+  if (!wakes.due(agentId)) return `${asleep}; it didn't start when last tried, and Observatory tries again by itself`;
+  return `${asleep}; Observatory is starting it, and tells you if it doesn't start`;
+}
+
+/** The threads a message of `leadId`'s waits for, or is on its way into. */
+export function waitingFrom(leadId: string): Agent[] {
+  const s = getState();
+  const going = landing.list().flatMap((g) => (g.item.from === leadId ? [g.agent] : []));
+  const queued = Object.keys(s.queue).filter((id) => s.queue[id].some((q) => q.from === leadId));
+  return [...new Set([...going, ...queued])].flatMap((id) => s.agents[id] ?? []);
 }
 
 /** What the gate (queuegate.ts) needs to know of an agent's sends. */
@@ -190,7 +215,7 @@ export function onTyped(fn: typeof typed) {
 
 async function type(agent: Agent, item: Queued, select: boolean, guarded = false) {
   const { text, room } = item;
-  landing.begin(agent.id, item);
+  if (!isCommand(text)) landing.begin(agent.id, item);
   sending.set(agent.id, Date.now());
   // Stamped before typing: a turn that starts and ends before followUp
   // returns still counts as after it.
@@ -207,8 +232,10 @@ async function type(agent: Agent, item: Queued, select: boolean, guarded = false
     else await followUp(agent, text, { select });
     const now = getState().agents[agent.id];
     if (now && !guarded && startsTurn(text, now)) landing.typed(item.id, now.status_changed_at);
-    else landing.end(item.id);
-    wakes.clear(agent.id);
+    else {
+      landing.end(item.id);
+      wakes.clear(agent.id);
+    }
     heldAt.delete(agent.id);
     wentOnFrom(agent.id);
     await typed(agent, text);
@@ -432,7 +459,7 @@ function nextOf(a: Agent | undefined, items: Queued[]): Queued | undefined {
 /** Whether the queue may wake its thread. In a serve, for a lead, or for one
  *  sent once already, nobody else will: a nudge waited for good behind a
  *  message to a thread cut off. */
-const wakesFor = (agentId: string) => onScreen(agentId) || IS_HAND || !!getState().queue[agentId]?.some((q) => q.from || q.sent);
+const wakesFor = (agentId: string) => onScreen(agentId) || IS_HAND || !!getState().queue[agentId]?.some((q) => q.from || q.sent !== undefined);
 
 async function sendNext(agentId: string) {
   const first = getState().agents[agentId];
@@ -446,14 +473,16 @@ async function sendNext(agentId: string) {
   } else if (gate.holdNext(first, sends(agentId), wakesFor(agentId), Date.now(), ended)) return;
   else if (holdOf(agentId) && !triesNow(healthOf(agentId)?.limit, holdOf(agentId)?.at)) return;
   const asleep = !first.alive;
+  const mine = { at: Date.now() };
   if (asleep) {
-    if (waking || !wakes.due(agentId)) return;
-    waking = agentId;
+    // One that hangs doesn't keep the others asleep.
+    if ((waking && Date.now() - waking.at < gate.SEND_MS) || !wakes.due(agentId)) return;
+    waking = mine;
   }
   try {
     await sendFirst(agentId, first, next);
   } finally {
-    if (asleep) waking = null;
+    if (waking === mine) waking = null;
   }
 }
 
@@ -517,7 +546,7 @@ export function useQueueRunner() {
   useEffect(() => {
     const stored = load();
     // What was going in as the app went: it may not have.
-    for (const g of landing.start()) stored[g.agent] = [{ ...g.item, sent: true }, ...(stored[g.agent] ?? []).filter((q) => q.id !== g.item.id)];
+    for (const g of landing.start()) stored[g.agent] = [{ ...g.item, sent: g.item.sent ?? 0 }, ...(stored[g.agent] ?? []).filter((q) => q.id !== g.item.id)];
     setState({ queue: stored });
     save(stored);
     const off = onAgentStatus((agent) => {

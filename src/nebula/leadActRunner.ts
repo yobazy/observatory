@@ -50,7 +50,7 @@ import { reportWakes, splitHeld } from "./leadWake";
 import { worktreeFacts } from "./leadWorktrees";
 import { byLead } from "./lineage";
 import { readLoad } from "./machineLoadWatch";
-import { asleepWith, enqueue, limitHeld, onUntaken } from "./queue";
+import { asleepWith, enqueue, limitHeld, onUntaken, waitingFrom } from "./queue";
 import { getState, type State } from "./store";
 import { openAsk, sendReply } from "./workerReportRunner";
 
@@ -162,7 +162,9 @@ export async function tellCutShort(leadId: string, d: Doing): Promise<boolean> {
   cutting.add(leadId);
   try {
     if (!endedHere(leadId, d)) {
-      const said = `${LINE_PREFIX}Observatory restarted while carrying out ${d.names.join(", ")}: it can't tell which of them went through, so it won't run them again. Check, and write again any that still hold`;
+      const waits = waitingFrom(leadId).map((a) => `${a.name} (agent ${a.id})`);
+      const kept = waits.length ? `. Your ${waits.length === 1 ? "message" : "messages"} to ${waits.join(", ")} ${waits.length === 1 ? "is" : "are"} kept and will go in: don't write ${waits.length === 1 ? "it" : "those"} again` : "";
+      const said = `${LINE_PREFIX}Observatory restarted while carrying out ${d.names.join(", ")}: it can't tell which of them went through, so it won't run them again. Check, and write again any that still hold${kept}`;
       if (!(await tell(leadId, [said]))) {
         cutAgain.set(leadId, Date.now() + 60_000);
         return false;

@@ -21,8 +21,8 @@ export interface Queued {
   from?: string;
   /** That lead has been told so. */
   said?: true;
-  /** Sent once, to a thread that closed before it started on it. */
-  sent?: true;
+  /** How often it was sent to a thread that closed before starting on it. */
+  sent?: number;
   /** Being typed in now, after the turn ended: it can't move or change. */
   sending?: true;
   /** The window it's open to edit in (its label): it waits, and the queue
