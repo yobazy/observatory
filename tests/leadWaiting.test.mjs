@@ -17,7 +17,7 @@ const { leadFrom, leadPlan, planText, movePicks, goneFrom, onLeadCard } = await 
 const { decisionsAcross, LEAD_LAST, toRead, triage } = await import('../src/nebula/waiting.ts');
 const { answerLine, answerWords } = await import('../src/nebula/leadDesk.ts');
 const { suggested } = await import('../src/nebula/replycard.ts');
-const { NO_ANSWER } = await import('../src/nebula/inboxAnswers.ts');
+const { NO_ANSWER, unanswered } = await import('../src/nebula/inboxAnswers.ts');
 const { askHash } = await import('../src/nebula/askVersions.ts');
 
 const MIN = 60_000;
@@ -54,7 +54,9 @@ Object.assign(globalThis, {
   __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } }, transformCallback: none, invoke: (c, a) => invoke(c, a) },
 });
 let logs = {};
+let slow = 0;
 async function invoke(cmd, args) {
+  if (cmd === 'thread_transcript' && slow) await new Promise((r) => setTimeout(r, slow));
   if (cmd === 'thread_transcript') return { entries: logs[args.session.replace(/^s-/, '')] ?? [], dropped: 0, turnEndedAt: null };
   return null;
 }
@@ -92,11 +94,18 @@ test('only letters answer, each as a line that names its question; loose words a
   // Words beside one answer go with it; beside two they go first, as yours.
   assert.match(planText(leadPlan(w, { 2: 'A' }, 'from Monday')), /^\[observatory\] the user answered "Refunds": A, Support.*from Monday/);
   assert.equal(planText(leadPlan(w, { 1: 'A', 2: 'A' }, 'thanks')), `thanks\n\n${answer(w, 0, 'A')}\n${answer(w, 1, 'A')}`);
-  // A letter it doesn't offer answers nothing.
-  assert.deepEqual(leadPlan(w, { 1: 'D' }, '').answers, []);
+  // A letter it doesn't offer, typed in the box, answers nothing; written
+  // under Other it goes as written, never dropped.
+  assert.deepEqual(leadPlan(w, {}, '1 D'), { answers: [], words: '1 D' });
+  assert.match(planText(leadPlan(w, { 1: 'D' }, '')), /answered "Cart retries": D \(your question/);
   // Your words are the only answer there is to a question without letters.
   const bare = leadFrom(lead('l', 'w', 'shop'), log(['claude', 'QUESTION Name: What should it be called?']));
   assert.equal(leadPlan(bare, {}, 'Basket').answers[0].pick, 'Basket');
+  // Beside others it has a box of its own, and counts as unanswered till then.
+  const mixed = leadFrom(lead('l', 'w', 'shop'), log(['claude', `${REFUNDS}\nQUESTION Name: What should it be called?`]));
+  assert.deepEqual(mixed.card.asks.map((a) => !!a.own), [false, true]);
+  assert.deepEqual(unanswered(mixed.card, [], { ...NO_ANSWER, picks: { 1: 'A' } }, false), [2]);
+  assert.deepEqual(leadPlan(mixed, { 1: 'A', 2: 'X' }, '').answers.map((a) => a.pick), ['A', 'X']);
 });
 
 test('what you picked follows its question when another is answered, and is not kept for one reworded', () => {
@@ -181,4 +190,25 @@ test('just before it goes, an answer to a question answered or taken off elsewhe
   assert.deepEqual(await mac.leadStanding(w, mine), [1]);
   logs.l1 = [...logs.l1, { n: 10, kind: 'claude', text: 'SETTLED Refunds: done', at: NOW / 1000 + 1 }];
   assert.equal(await mac.leadStanding(w, mine), 'moved');
+});
+
+test('a lead whose prompt is answered while other threads are still being read is listed once', async () => {
+  const asked = log(['claude', `${RETRIES}\n${REFUNDS}`]);
+  const world = worldOf(asked, log(['claude', 'Quiet.']), { l1: { status: 'needs_feedback' } });
+  await everywhere(world);
+  // Twelve more to read, four at a time.
+  const more = Array.from({ length: 12 }, (_, i) => agent(`m${i}`, 'w1b', { status_changed_at: NOW - MIN }));
+  slow = 150;
+  const agents = byId([...world.agents, ...more]);
+  mac.setState({ agents });
+  await new Promise((r) => setTimeout(r, 380));
+  mac.setState({ agents: { ...agents, l1: { ...agents.l1, status: 'finished', status_changed_at: NOW } } });
+  const seen = [];
+  for (let i = 0; i < 30; i++) {
+    seen.push(mac.useWaiting().filter((w) => w.agent.id === 'l1').length);
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  slow = 0;
+  assert.equal(Math.max(...seen), 1);
+  assert.equal(seen.at(-1), 1);
 });

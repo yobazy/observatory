@@ -30,6 +30,6 @@ export async function sendLeadCard(w: Waiting, a: Answer): Promise<LeadPlan> {
 /** Said once it went. `left`: its questions still open. */
 export const leadSentLine = (name: string, plan: LeadPlan, of: number): string => {
   const left = of - plan.answers.length;
-  if (!plan.answers.length) return `Sent to ${name} as a message. Pick a letter to answer ${of === 1 ? "its question" : "its questions"}`;
+  if (!plan.answers.length) return `Sent to ${name} as a message. ${of === 1 ? "Its question is" : "Its questions are"} still open`;
   return `Answered ${name}${left ? `. ${left === 1 ? "1 question is" : `${left} questions are`} still open` : ""}`;
 };

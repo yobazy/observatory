@@ -143,7 +143,7 @@ export function unanswered(card: Card | null, earlier: Earlier[], a: Answer, wor
   const typed = typedAnswers(card, a.draft, words);
   const picks: Record<number, string> = { ...typed.picks, ...Object.fromEntries(Object.entries(a.picks).filter(([, l]) => l.trim())) };
   if (!Object.keys(picks).length && a.draft.trim()) return [];
-  return card.asks.filter((q) => q.options.length && !q.superseded && !picks[q.n]).map((q) => q.n);
+  return card.asks.filter((q) => (q.options.length || q.own) && !q.superseded && !picks[q.n]).map((q) => q.n);
 }
 
 /** "Decision 2 is unanswered", "Decisions 2 and 3 are unanswered". */

@@ -7,7 +7,7 @@
 import { askHash, type Seen } from "./askVersions.ts";
 import type { Answer } from "./inboxAnswers.ts";
 import { answerLine, answerWords, openQuestions, readDesk, type DeskEntry, type DeskQuestion } from "./leadDesk.ts";
-import { DECLINE, readCard, typedAnswers, type Ask, type Card } from "./replycard.ts";
+import { readCard, typedAnswers, type Ask, type Card } from "./replycard.ts";
 import { promptOnly, waitingFrom, type Waiting } from "./waiting.ts";
 
 type Picks = Record<number, string>;
@@ -19,7 +19,7 @@ function askOf(q: DeskQuestion, n: number): Ask {
   const name = bare(q.name) === bare(q.text) ? "" : `**${q.name}.** `;
   const wait = q.wait ? ` Until you answer, ${/[.!?]$/.test(q.wait) ? q.wait : `${q.wait}.`}` : "";
   const why = q.why ? ` ${/[.!?]$/.test(q.why) ? q.why : `${q.why}.`}` : "";
-  return { n, text: `${name}${q.text}${why}${wait}`, options: q.options.map((o) => ({ ...o, bold: o.letter === q.pick })) };
+  return { n, text: `${name}${q.text}${why}${wait}`, options: q.options.map((o) => ({ ...o, bold: o.letter === q.pick })), ...(q.options.length ? {} : { own: true }) };
 }
 
 /** A number for these questions as they're worded: another when one is
@@ -70,9 +70,9 @@ export function leadPlan(w: Pick<Waiting, "card" | "lead">, picks: Picks, draft:
   const all: Picks = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l.trim())) };
   const answers = (w.lead?.questions ?? []).flatMap((q, i): LeadAnswer[] => {
     const pick = all[i + 1]?.trim();
-    if (!pick) return [];
-    const known = q.options.some((o) => o.letter === pick) || pick === DECLINE || !/^[A-Z]$/.test(pick);
-    return known ? [{ n: i + 1, q, pick, note: "" }] : [];
+    // A letter it doesn't offer was written in under Other: your own words,
+    // as on its desk.
+    return pick ? [{ n: i + 1, q, pick, note: "" }] : [];
   });
   const rest = typed.rest.trim();
   // It offers no letters, and it's the only one: your words are its answer.

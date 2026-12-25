@@ -185,6 +185,8 @@ function publish(now: Agent[], partial: boolean) {
     ...now.flatMap((a) => {
       // What went to another agent is that agent's to act on (S194).
       if (!isLead.has(a.id) && answersAgent(getState(), a)) return [];
+      // Its prompt was answered while the others were being read: its desk has it now.
+      if (isLead.has(a.id) && agents[a.id]?.status !== "needs_feedback") return [];
       const w = fresh(a);
       const shown = w && withoutPutAway({ ...w, agent: agents[a.id] ?? w.agent, ...(isLead.has(a.id) ? { lead: { questions: [] } } : {}) }, away);
       return shown ? [shown] : [];
