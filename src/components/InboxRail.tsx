@@ -44,6 +44,7 @@ export function InboxRail({
   held,
   answerOf,
   onPick,
+  onChosen,
   recommendable,
   onPickRecommended,
   ready,
@@ -60,6 +61,8 @@ export function InboxRail({
   held: string | null;
   answerOf: (w: Waiting) => Answer;
   onPick: (key: string) => void;
+  /** A row was clicked, not only reached with Tab: a list that's open over the card goes. */
+  onChosen: () => void;
   recommendable: number;
   onPickRecommended: () => void;
   ready: number;
@@ -73,14 +76,14 @@ export function InboxRail({
   const rows = (ws: readonly Waiting[], isLater: boolean) =>
     ws.map((w) => {
       const k = keyOf(w);
-      return <RailRow key={k} k={k} waiting={w} project={projectOf(w)} answer={answerOf(w)} on={k === focus} held={k === held} until={isLater ? later.until(k) : null} back={later.back(k)} onPick={() => onPick(k)} />;
+      return <RailRow key={k} k={k} waiting={w} project={projectOf(w)} answer={answerOf(w)} on={k === focus} held={k === held} until={isLater ? later.until(k) : null} back={later.back(k)} onPick={() => onPick(k)} onChosen={onChosen} />;
     });
   // The card with the keys shows, even past the first few.
   const at = (ws: Waiting[]) => ws.findIndex((w) => keyOf(w) === focus);
   return (
     <nav className="inbox-rail" ref={rail} aria-label="Waiting threads">
       <ListMotion attr="key" />
-      {(recommendable > 0 || ready > 0 || sendingAll) && (
+      {(recommendable > 0 || ready > 1 || sendingAll) && (
         <div className="inbox-rail-actions">
           {recommendable > 0 && (
             <button
@@ -91,9 +94,10 @@ export function InboxRail({
               Pick recommended · {recommendable}
             </button>
           )}
-          {(ready > 0 || sendingAll) && (
-            <button className="btn btn-sm btn-primary" disabled={sendingAll} onClick={onSendAll} title="Send every card's answer at once (⇧↵), after a look at what each says">
-              {sendingAll ? "Sending…" : `Send ${ready} ${ready === 1 ? "answer" : "answers"}`}
+          {/* One answer goes with its card's Send. */}
+          {(ready > 1 || sendingAll) && (
+            <button className="btn btn-sm" disabled={sendingAll} onClick={onSendAll} title="Send every card's answer at once (⇧↵), after a look at what each says">
+              {sendingAll ? "Sending…" : `Send ${ready} answers`}
             </button>
           )}
         </div>
@@ -129,6 +133,7 @@ function RailRow({
   until,
   back,
   onPick,
+  onChosen,
 }: {
   k: string;
   waiting: Waiting;
@@ -140,6 +145,7 @@ function RailRow({
   until: string | null;
   back: boolean;
   onPick: () => void;
+  onChosen: () => void;
 }) {
   const { agent, card, prompt } = waiting;
   const q = firstQuestion(card);
@@ -155,7 +161,7 @@ function RailRow({
       className={`inbox-row${on ? " is-on" : ""}${until ? " is-later" : ""}`}
       data-key={k}
       aria-current={on || undefined}
-      onClick={onPick}
+      onClick={() => (onPick(), onChosen())}
       // Tabbing to a row shows its card; a click leaves the keys on the card.
       onFocus={onPick}
       onMouseDown={(e) => e.preventDefault()}

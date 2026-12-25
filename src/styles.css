@@ -12958,23 +12958,8 @@ button.board-main:hover .board-title {
   background: color-mix(in srgb, var(--st-waiting) 14%, transparent);
   color: var(--st-waiting);
 }
-/* A narrow page: the queue goes above the card, a few rows high. */
 .inbox {
   container: inbox / inline-size;
-}
-@container inbox (max-width: 660px) {
-  .inbox-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .inbox-rail {
-    max-height: min(190px, 26vh);
-    border-right: none;
-    border-bottom: 1px solid var(--line);
-  }
-  .inbox-pane {
-    padding-inline: 20px;
-  }
 }
 .inbox-item {
   display: grid;

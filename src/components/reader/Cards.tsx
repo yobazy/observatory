@@ -10,6 +10,7 @@ import { optionText } from "../../nebula/askOptions";
 import { optionPictures } from "../../nebula/optionPictures";
 import { isCard, readCard, suggested, type Card, type Chip } from "../../nebula/replycard";
 import { withBefore, withRevisions } from "../../nebula/askVersions";
+import { withoutPicks } from "../../nebula/replyPicks";
 import { markReasons } from "../../nebula/needsYouWhy";
 import { canConfirm } from "../../nebula/confirmPick";
 import type { Entry } from "../../nebula/transcript";
@@ -177,6 +178,8 @@ function CardParts({
   changed,
   flashKey,
 }: CardReplyProps) {
+  // Decisions marks its picks on the options themselves.
+  const note = useMemo(() => (compact ? withoutPicks(card) : card.asksNote), [card, compact]);
   const headline = useMemo(() => (card.headline ? toHtml(card.headline, true) : ""), [card.headline]);
   const home = useContext(BlockHomeContext);
   const { sendAll } = home;
@@ -238,7 +241,7 @@ function CardParts({
               />
             ),
           )}
-          {card.asksNote && <ReplyMd text={markReasons(card.asksNote)} />}
+          {note && <ReplyMd text={markReasons(note)} />}
           {/* One Confirm for the card, off until something's picked. Decisions has its Send for it. */}
           {(sendAll || (onConfirm && live && !sent && !compact && card.asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]))) && (
             <div className="rd-confirm-row">

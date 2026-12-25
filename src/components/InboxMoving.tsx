@@ -7,7 +7,7 @@ import type { Waiting } from "../nebula/decisions";
 import { underWay } from "../nebula/answerOut";
 import { clearLately, latelySent, noteArrived, showCard, useOuts } from "../nebula/answerSend";
 import { openThread } from "./InboxHead";
-import { recordResolved } from "./InboxRail";
+import { keyOf, recordResolved } from "./InboxRail";
 
 const MOVING_MS = 30 * 60_000;
 /** How many show before "4 more". */
@@ -29,7 +29,12 @@ export function Moving({ waiting }: { waiting: Waiting[] | null }) {
   const now = Date.now();
   const outs = useOuts();
   const going = Object.values(outs).sort((a, b) => b.at - a.at).map((h) => ({ id: h.agent, at: h.at, out: h }));
-  const recent = [...going, ...latelySent().filter((m) => !outs[m.id] && now - m.at < MOVING_MS).map((m) => ({ ...m, out: undefined }))].filter((m) => agents[m.id] && !agents[m.id].archived);
+  const recent = [...going, ...latelySent().filter((m) => !outs[m.id] && now - m.at < MOVING_MS).map((m) => ({ ...m, out: undefined }))].filter((m) => {
+    if (!agents[m.id] || agents[m.id].archived) return false;
+    // One that didn't arrive says so on its card and in the list, while it has them.
+    const lost = m.out && !underWay(m.out.phase) && m.out.phase !== "queued";
+    return !lost || !waiting?.some((w) => keyOf(w) === m.out!.key);
+  });
   if (!recent.length) return null;
   return (
     <div className="inbox-moving" role="group" aria-label="Answered from here">

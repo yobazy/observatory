@@ -111,8 +111,10 @@ function there(h: Outgoing) {
   if (h.stays) flash(`${h.name} has your message. ${h.as.card?.asks.length === 1 ? "Its question is" : "Its questions are"} still open`);
 }
 
-/** It isn't: said wherever you are, with a way back to the card. */
+/** It isn't: said wherever else you are, with a way back to the card. */
 function notThere(h: Outgoing) {
+  // Decisions says it itself, on the card and in its list.
+  if (getState().view === "inbox") return;
   flash(`${h.name} doesn't have your answer. ${h.why ?? "It didn't go"}`, 10_000, { label: "Show", run: () => showCard(h.agent) });
 }
 
@@ -157,14 +159,6 @@ export async function sendWords(agent: string, text: string, send: () => Promise
 
 /** What was typed and didn't show up, kept on the thread's card. */
 export const keepWords = (agent: string, text: string) => setAnswer(agent, (a) => ({ ...a, draft: [a.draft.trim(), text].filter(Boolean).join("\n"), wrote: { on: "earlier", question: "" } }));
-
-/** Its card is answered some other way, or anew: what became of it no longer matters. */
-export const dropOut = (agent: string) =>
-  outs.set((s) => {
-    if (!s[agent] || waits(s[agent])) return s;
-    const { [agent]: _, ...rest } = s;
-    return rest;
-  });
 
 // ---- going to a card ----
 

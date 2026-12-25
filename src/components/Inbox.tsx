@@ -21,6 +21,7 @@ import { withPreselect } from "../nebula/confirmPick";
 import { OpenCard, stepIn, strayKey, waitingLine, withHeld } from "../nebula/decisionStep";
 import { modalOpen } from "../nebula/reducedMotion";
 import type { KeyHandler, Keys } from "./InboxHead";
+import { InboxStrip } from "./InboxStrip";
 import { InboxRail, keyOf, projectLine } from "./InboxRail";
 import { Moving } from "./InboxMoving";
 import { editable, typingIn, useTyping } from "./useTyping";
@@ -82,7 +83,9 @@ export function InboxView() {
   const isOff = (w: Waiting) => later.until(keyOf(w)) !== null;
   // One whose time has come is back at the top.
   const here = all.filter((w) => !isOff(w));
-  const list = [...here.filter((w) => later.back(keyOf(w))), ...here.filter((w) => !later.back(keyOf(w)))];
+  // So is one whose answer didn't arrive.
+  const first = (w: Waiting) => later.back(keyOf(w)) || outOf(w.agent.id)?.key === keyOf(w);
+  const list = [...here.filter(first), ...here.filter((w) => !first(w))];
   const putOff = all.filter(isOff);
   // Each thread's picks and typing, so moving away keeps them. Kept by
   // thread rather than by card: a newer reply landing under your picks
@@ -185,6 +188,8 @@ export function InboxView() {
       run: () => setAnswers((s) => takeBack(s, made, before)),
     });
   };
+  // In a narrow window the list opens over the card from a strip (InboxStrip.tsx).
+  const [listOpen, setListOpen] = useState(false);
   const [sendingAll, setSendingAll] = useState(false);
   // An answer goes only to the version of each decision you picked on: the
   // thread is read again just before, since a reply can land (or be
@@ -336,8 +341,9 @@ export function InboxView() {
           </button>
         </div>
       </header>
-      <div className="usage-body inbox-body" aria-busy={load.phase !== "content" || undefined}>
+      <div className={`usage-body inbox-body${listOpen ? " is-list-open" : ""}`} aria-busy={load.phase !== "content" || undefined}>
         {load.phase !== "content" && <div className="inbox-rail"><Pending phase={load.phase} rows={5} /></div>}
+        {load.phase === "content" && live.length > 0 && <InboxStrip step={step} open={listOpen} onOpen={setListOpen} />}
         {load.phase === "content" && (
           <InboxRail
             rail={rail}
@@ -348,6 +354,7 @@ export function InboxView() {
             held={heldKey}
             answerOf={answerOf}
             onPick={(k) => moveTo(k)}
+            onChosen={() => setListOpen(false)}
             recommendable={recommendable.length}
             onPickRecommended={pickRecommended}
             ready={ready.length}

@@ -42,3 +42,90 @@
 .inbox-moving-item.is-going .inbox-moving-dot {
   background: var(--st-waiting);
 }
+/* A narrow page: the list folds into a strip over the card (InboxStrip.tsx),
+   and opens over it. */
+.inbox-strip,
+.inbox-strip-shade {
+  display: none;
+}
+@container inbox (max-width: 860px) {
+  .inbox-body {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .inbox-strip {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 20px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+  }
+  .inbox-strip:hover {
+    color: var(--text);
+  }
+  .inbox-strip-n {
+    color: var(--text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .inbox-strip > svg {
+    flex: none;
+    transition: rotate var(--t-micro) var(--ease-smooth);
+  }
+  .inbox-strip[aria-expanded="true"] > svg {
+    rotate: 180deg;
+  }
+  .inbox-body > .inbox-rail {
+    position: absolute;
+    top: 35px;
+    left: 12px;
+    z-index: 21;
+    width: min(340px, calc(100% - 24px));
+    max-height: calc(100% - 60px);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--raised);
+    box-shadow: var(--shadow-pop);
+    transform-origin: 40px 0;
+    transition:
+      opacity var(--t-micro) var(--ease-smooth),
+      scale var(--t-micro) var(--ease-smooth),
+      visibility 0s;
+  }
+  .inbox-body:not(.is-list-open) > .inbox-rail {
+    visibility: hidden;
+    opacity: 0;
+    scale: var(--scale-leave, 0.98);
+    transition-delay: 0s, 0s, var(--t-micro);
+  }
+  .is-list-open > .inbox-strip-shade {
+    position: absolute;
+    inset: 35px 0 0;
+    z-index: 20;
+    display: block;
+  }
+  .inbox-pane {
+    padding: 16px 20px 24px;
+  }
+  /* The reply box stops above the pet in the corner (CornerPet.tsx). */
+  :root:has(.cpet) .inbox-pane {
+    margin-bottom: 52px;
+  }
+  /* The strip has the count. */
+  .inbox-pane .inbox-step-count {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inbox-body > .inbox-rail,
+  .inbox-strip > svg {
+    transition: none;
+  }
+}

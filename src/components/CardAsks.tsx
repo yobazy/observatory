@@ -1,7 +1,7 @@
 // A card's decisions (Reader.tsx's CardReply): each question with its
 // options as radio rows (a bold label, what picking it does in grey under
 // it, its letter at the right), the reply's own pick first among equals,
-// Other… and Decline, and the folded line a decision asked again later
+// Something else… (or Other… and Decline in the reader), and the folded line a decision asked again later
 // leaves behind. A pick waits for Confirm (CardReply), or a double-click or
 // Enter on the picked row.
 
@@ -21,7 +21,8 @@ import { useShowable } from "./ReaderAttach";
 
 /** A question, its why muted, any command fenced under it as its own
  *  block, and a marker after it ("revised"). */
-export function AskText({ n, text, tag }: { n: number; text: string; tag?: ReactNode }) {
+export function AskText({ n, text: all, aside, tag }: { n: number; text: string; /** The end of `text` that's its why, drawn under it. */ aside?: string; tag?: ReactNode }) {
+  const text = aside && all.endsWith(aside) ? all.slice(0, -aside.length).trimEnd() : all;
   const at = text.search(/^(```|~~~)/m);
   const lead = at < 0 ? text : text.slice(0, at);
   const line = <span className="rd-q-text" dangerouslySetInnerHTML={{ __html: toHtml(`${n}. ${withReason(lead)}`, true) }} />;
@@ -34,6 +35,7 @@ export function AskText({ n, text, tag }: { n: number; text: string; tag?: React
       ) : (
         line
       )}
+      {text !== all && <span className="rd-q-aside" dangerouslySetInnerHTML={{ __html: toHtml(aside!, true) }} />}
       {at >= 0 && <ReplyMd className="rd-q-more" text={text.slice(at)} />}
     </>
   );
@@ -78,7 +80,7 @@ export function AskRow({
    *  Decisions, where the arrows move between its cards. */
   roving?: boolean;
   /** In Decisions: each option's pictures by its letter (optionPictures.ts),
-   *  and "None of these" asks what should change. */
+   *  and one "Something else" for an answer of your own. */
   pictures?: Record<string, string[]>;
   /** The thread that asks, whose disk its options' pictures are on; else
    *  the one the reply it's in is from. */
@@ -96,6 +98,7 @@ export function AskRow({
   });
   const change = turnedDown(pick);
   const declined = change !== null;
+  const inDecisions = !!pictures && live && a.options.length > 0;
   const written = !declined && !a.options.some((o) => o.letter === pick) ? pick : "";
   const takesEnter = !bare && live && !!def && a.options.length > 0;
   /** The option a click began on: a second one lands on another if the page moved. */
@@ -147,6 +150,7 @@ export function AskRow({
         <AskText
           n={a.n}
           text={a.text}
+          aside={pictures && a.aside}
           tag={a.revised ? <span className="rd-q-tag is-revised" title="An earlier reply asked this too. This is its newest version.">revised</span> : undefined}
         />
       )}
@@ -226,7 +230,8 @@ export function AskRow({
           })}
         </div>
       )}
-      {(a.options.length > 0 || a.own) && (live || written || declined) && (
+      {inDecisions && <SomethingElse n={a.n} pick={pick} change={change} written={written} onSet={(v) => onPick(a.n, v)} />}
+      {!inDecisions && (a.options.length > 0 || a.own) && (live || written || declined) && (
         <span className="rd-opts">
           {(live || written) && <OtherAnswer value={written} was={was && was.length > 1 && turnedDown(was) === null ? was : undefined} live={live} sent={sent} label={a.own ? "Write an answer…" : undefined} onSet={(v) => onPick(a.n, v)} />}
           {!a.own && (live || declined) && (
@@ -234,19 +239,14 @@ export function AskRow({
               className={`rd-opt rd-decline${declined ? (sent ? " is-on is-sent" : " is-on") : ""}`}
               disabled={!live}
               aria-pressed={declined}
-              title={sent && declined ? "You declined this" : pictures ? `Turn them all down, and say what to change (${a.n} then n)` : `Answer "${a.n}: ${DECLINE}": none of these`}
-              onClick={(e) => {
-                const row = e.currentTarget.closest(".rd-q");
-                onPick(a.n, DECLINE);
-                if (pictures && !declined) requestAnimationFrame(() => row?.querySelector<HTMLElement>(".rd-change-words")?.focus());
-              }}
+              title={sent && declined ? "You declined this" : `Answer "${a.n}: ${DECLINE}": none of these`}
+              onClick={() => onPick(a.n, DECLINE)}
             >
-              {pictures ? "None of these" : change ? turnedDownWords(change) : "Decline"}
+              {change ? turnedDownWords(change) : "Decline"}
             </button>
           )}
         </span>
       )}
-      {pictures && declined && live && <WhatToChange n={a.n} value={change} onSet={(v) => onPick(a.n, turnDown(v))} />}
       {onChange && (
         <button
           type="button"
@@ -267,27 +267,63 @@ export function AskRow({
 
 const plainLabel = (s: string) => withoutImages(s).replace(/(\*\*|__|`)/g, "").trim();
 
-/** What you'd have instead of the options you turned down. Enter keeps it
- *  and gives the keys back to the card, where Enter sends. */
-function WhatToChange({ n, value, onSet }: { n: number; value: string; onSet: (v: string) => void }) {
+/** In Decisions, the one way to answer with none of the options: a line to
+ *  write on, and whether that's to change and ask you again, which approves
+ *  nothing, or your answer, to go ahead with. Left empty, it turns them all
+ *  down. Enter keeps it and gives the keys back to the card, where Enter sends. */
+function SomethingElse({ n, pick, change, written, onSet }: { n: number; pick: string; change: string | null; written: string; onSet: (v: string) => void }) {
+  const open = !!written || change !== null;
+  const [mine, setMine] = useState(!!written);
+  const [text, setText] = useState(change ?? written);
   const box = useRef<HTMLTextAreaElement>(null);
-  useGrow(box, value);
+  useGrow(box, text);
+  const row = useRef<HTMLDivElement>(null);
+  const focus = () => requestAnimationFrame(() => row.current?.querySelector("textarea")?.focus());
+  // Typed on the way to a longer answer, a lone capital isn't an option's letter.
+  const say = (words: string, asMine: boolean, done = false) => {
+    setText(words);
+    setMine(asMine);
+    const said = words.replace(/\s*\n\s*/g, " ");
+    const to = !asMine ? turnDown(said) : !said.trim() || (!done && /^[A-Z]$/.test(said.trim())) ? DECLINE : said;
+    // The same answer again would take it back.
+    if (to !== pick) onSet(to);
+  };
+  if (!open)
+    return (
+      <button className="rd-else" onClick={() => (say(text, mine), focus())} title={`None of these: say what to change, or answer in your own words (${n} then n)`}>
+        Something else…
+      </button>
+    );
   return (
-    <textarea
-      ref={box}
-      className="rd-change-words"
-      rows={1}
-      value={value}
-      placeholder="What should change?"
-      aria-label={`Decision ${n}: what should change`}
-      onChange={(e) => onSet(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing || e.shiftKey || (e.key !== "Enter" && e.key !== "Escape")) return;
-        e.preventDefault();
-        e.stopPropagation();
-        e.currentTarget.blur();
-      }}
-    />
+    <div className="rd-else-box" ref={row}>
+      <textarea
+        ref={box}
+        className="rd-change-words"
+        rows={1}
+        value={text}
+        placeholder={mine ? "Your own answer" : "None of these. What should change?"}
+        aria-label={mine ? `Decision ${n}: your own answer` : `Decision ${n}: what should change`}
+        onChange={(e) => say(e.target.value, mine)}
+        onBlur={() => mine && /^\s*[A-Z]\s*$/.test(text) && say(text.trim(), true, true)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.shiftKey || (e.key !== "Enter" && e.key !== "Escape")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.currentTarget.blur();
+        }}
+      />
+      <span className="rd-else-how" role="group" aria-label={`Decision ${n}: what happens next`}>
+        <button aria-pressed={!mine} onClick={() => say(text, false)} title="Nothing is approved. It changes this, then asks you again">
+          Change it, then ask me again
+        </button>
+        <button aria-pressed={mine} onClick={() => (say(text, true), !text.trim() && focus())} title="Your words are the answer: it goes ahead with them">
+          Go ahead with this
+        </button>
+        <button className="rd-else-undo" onClick={() => (setText(""), onSet(pick))} aria-label={`Decision ${n}: back to the options`}>
+          Cancel
+        </button>
+      </span>
+    </div>
   );
 }
 

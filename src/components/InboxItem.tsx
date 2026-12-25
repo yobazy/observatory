@@ -212,7 +212,8 @@ export function InboxItem({
         return true;
       }
       if (ask && k === "n") {
-        if (picks[ask.n] !== DECLINE) pick(ask.n, DECLINE);
+        // Not over words already there.
+        if (!picks[ask.n] || ask.options.some((o) => o.letter === picks[ask.n])) pick(ask.n, DECLINE);
         focusChange(self.current, ask.n);
         return true;
       }

@@ -3019,3 +3019,50 @@ Acceptance criteria:
 - Given a question answered or reworded elsewhere, then the answer to it doesn't go (unit tests, Mac and phone).
 
 Status: in review
+
+## Decisions is the one place to answer (S196 to S198)
+
+Decided 2026-12-25: what Home's Decide did well moves to Decisions, which gets the page to itself.
+
+### S196: Compare, or say what to change, with the page to itself
+Type: feature · Risk: low · Blocked by: none
+As a user, I want to see the options side by side and turn them all down in my own words, so that I decide by looking.
+
+Notes:
+- A picture belongs to an option only when the reply says so (`optionPictures.ts`). A click enlarges it in place, and it can be picked from there.
+- "Something else…" is the one way to answer with none of the options. "Change it, then ask me again" approves nothing (`turnDown.ts`); "Go ahead with this" is an answer of your own.
+- Opening Decisions hides the project list; the rail stays. ⌘B or its button shows the list there, and leaving puts it back as it was (`useListHidden.ts`). In a narrow window Decisions' own list folds into a strip.
+
+Acceptance criteria:
+- Given options with a picture each, then they're side by side, and a picture two options claim is nobody's (unit test).
+- Given "Something else…", then what's sent says nothing is approved, or is my own words, and Cancel goes back (browser test).
+- Given a project list shown or hidden, when I open and leave Decisions, then it's as it was (preview).
+
+Status: in review
+
+### S197: Later, until a time
+Type: feature · Risk: medium (a question that never comes back) · Blocked by: none
+As a user, I want to put a question off until a time I pick, so that it's out of the way till then.
+
+Notes:
+- The time is the clock's own, kept by card on this machine. It leaves the list for its Later group; every count still has it, as it still waits on you.
+- Back at its time it goes first, marked, and a notice says so once. A thread that asks something else meanwhile is back at once.
+
+Acceptance criteria:
+- Given a question put off, a restart and its time come, then it's back with its picks (unit tests, preview).
+
+Status: in review
+
+### S198: "Sent" means its thread has it
+Type: feature · Risk: medium (an answer sent twice, or lost) · Blocked by: none
+As a user, I want to know when an answer didn't arrive, so that a thread isn't left waiting for one I think I gave.
+
+Notes:
+- The thread's log having gained the message is the only proof (`answerOut.ts`). Not seen in 12 seconds, its card comes back first in the list with everything picked and written, and says so. It's looked for again while it's there.
+- Send again looks for the earlier one first, and types nothing on top of words stuck at the thread's prompt.
+- A CLI with no log to read: a prompt's answer counts once the prompt has gone, and nothing else is typed.
+
+Acceptance criteria:
+- Given an answer typed and not shown, a send that breaks off, one in the queue, and a restart in the middle, then it's never called sent, nor sent twice (unit tests).
+
+Status: in review

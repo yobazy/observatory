@@ -86,6 +86,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   open on its desk, with its picks marked. Each answer goes to the lead by its question's name, and
   only a letter answers: other words go as your own message and the questions stay. It counts once in
   every number here, on the phone and on its icon, and leaves them all once it's answered or settled.
+- **Decisions has the page to itself**: opening it hides the project list, `⌘B` brings it back there, and
+  leaving puts it back as it was. Options that come with pictures show them side by side; click one to
+  enlarge it, flip between them and pick from there. **Something else…** (the decision's number, then `n`)
+  turns every option down and says what to change, or answers in your own words. **Later** (`l`) puts
+  a card off for an hour, till this evening, tomorrow, Monday or a time you pick, also over a restart.
+- **An answer is sent once its thread has it.** Until then it says it's on its way or waiting in the thread's
+  queue. If the thread doesn't show it, the card comes back first with your picks and words, says what
+  went wrong, and **Send again** looks for the earlier one before it types anything.
 - **Resolved** keeps answers sent from Decisions or the thread itself. Step between cards with
   the arrows by the count. Groups fold up and long lists show the first five with a way to see all.
   A key acts only on the card you're looking at: after an answer the next card takes a fresh press once
@@ -381,7 +389,8 @@ search, ⌘K and the phone.
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick
   ("(my pick)", "(recommended)") is the filled-in button, and `↵` on a focused decision takes it.
-  Every decision also has a quiet **Decline**, which answers `2: decline`. A decision a later reply
+  Every decision also has a quiet **Decline**, which answers `2: decline` (in Decisions it's under
+  **Something else…**). A decision a later reply
   asks again shows only there, marked **revised**; the older asking folds away greyed. If a
   decision changes (or its reply is replaced) after you pick and before your answer goes, nothing
   is sent: the card flashes with the new version so you can pick again. Decisions you haven't
