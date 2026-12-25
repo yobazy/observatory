@@ -47,13 +47,17 @@ const COLOR: Record<Exclude<TaskState, "next">, string> = { ready: C.waiting, wo
 const RESOLVED_SHOWN = 10;
 
 export default function Channel() {
-  const { key, tab } = useLocalSearchParams<{ key: string; tab?: View3 }>();
+  const { key, tab, lead: asked } = useLocalSearchParams<{ key: string; tab?: View3; lead?: string }>();
   const group = useProjectGroups().find((g) => g.key === key);
   const [view, setView] = useState<View3>(tab === "tasks" || tab === "notes" ? tab : "chat");
   const leads = useLeadsAcross();
   const insets = useSafeAreaInsets();
-  // Its lead's chat, on the first machine that has one.
-  const entry = useMemo(() => (group?.locations ?? []).flatMap((l) => (leads[l.hostId] ?? []).filter((e) => e.projectId === l.projectId).map((lead) => ({ hostId: l.hostId, lead }))), [group, leads]);
+  // Its lead's chat: the one you came for, else on the first machine that has one.
+  const entry = useMemo(() => {
+    const all = (group?.locations ?? []).flatMap((l) => (leads[l.hostId] ?? []).filter((e) => e.projectId === l.projectId).map((lead) => ({ hostId: l.hostId, lead })));
+    const came = (e: { hostId: string }) => Number(!!asked?.startsWith(`${e.hostId}/`));
+    return all.sort((a, b) => came(b) - came(a));
+  }, [group, leads, asked]);
   const at = useApp((s) => entry.findIndex((e) => s.live[e.hostId]?.world.agents[e.lead.agentId]));
   const agent = useApp((s) => (at < 0 ? undefined : s.live[entry[at]?.hostId]?.world.agents[entry[at]?.lead.agentId]));
   const lead = agent && entry[at] ? { ...entry[at], agent } : null;

@@ -47,6 +47,7 @@ mod nebula_setup;
 mod notes;
 mod open_in_app;
 mod opencode_log;
+mod origins;
 mod outcomes;
 mod pastes;
 mod permission_claude;
@@ -295,6 +296,7 @@ pub fn run() {
             team::team_read,
             traffic::traffic_write,
             decisions_away::decisions_put_away,
+            origins::thread_origins,
             lead_hand::lead_hand_state,
             lead_hand::lead_hand_set,
             lead_hand::lead_hand_note,
@@ -423,6 +425,7 @@ pub fn run() {
             sync::sync_undo_move,
             autoclean::autoclean_state,
             autoclean::autoclean_set,
+            autoclean::autoclean_rules,
             autoclean::autoclean_note,
             schedules::schedules_list,
             schedules::schedules_save,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asksReview, itemsOf, prAsked, primaryOf, reviewsForAgents, speakers, workGroups } from '../src/nebula/workItems.ts';
+import { asksReview, itemsOf, prAsked, primaryOf, speakers, workGroups } from '../src/nebula/workItems.ts';
 
 const REVIEW = (n) => `Review PR #${n} (https://github.com/acme/shop/pull/${n}) as a fresh reviewer: read the diff, look for correctness bugs and breaks in this project's rules…`;
 /** A thread; `m` is the minute it was started, and its first prompt's time. */
@@ -75,7 +75,7 @@ test('whichever thread needs you, the row says so and opens it', () => {
   const pair = (b, r) => [t('build', 1, 'Fix', b), t('rev', 5, REVIEW(12), r)];
   // The review one you started, so all it says is for you.
   const row = (b, r, asks) => {
-    const [i] = items(pair(b, r), asks, { byYou: (id) => id === 'rev' });
+    const [i] = items(pair(b, r), asks, {});
     return [i.lead.id, i.opens.id, i.speaks.id, i.asks[0]?.ask ?? null];
   };
   assert.deepEqual(row({}, {}), ['build', 'build', 'build', null]);
@@ -124,43 +124,19 @@ test('with its first prompt no longer kept, a builder stays one and a reviewer g
 
 test('with the work read, a click reaches the review you haven\'t, unless it left nothing', () => {
   const pair = [t('build', 1, 'Fix the cart'), t('rev', 5, REVIEW(12), { unseen: true })];
-  const yours = { byYou: () => true };
-  assert.equal(items(pair, {}, yours)[0].opens.id, 'rev');
-  assert.equal(items(pair, { settled: () => true }, yours)[0].opens.id, 'build');
-  assert.equal(items([{ ...pair[0], unseen: true }, pair[1]], {}, yours)[0].opens.id, 'build');
-  // One that finished for the builder is the builder's to read (S188).
-  assert.equal(items(pair)[0].opens.id, 'build');
+  const theirs = { given: (id) => id === 'rev' };
+  assert.equal(items(pair)[0].opens.id, 'rev');
+  assert.equal(items(pair, { settled: () => true })[0].opens.id, 'build');
+  assert.equal(items([{ ...pair[0], unseen: true }, pair[1]])[0].opens.id, 'build');
+  // One that finished for the builder is the builder's to read (S194).
+  assert.equal(items(pair, theirs)[0].opens.id, 'build');
 });
 
-test('a review another agent asked for only asks something of you when it is stuck (S188)', () => {
-  const build = t('build', 1, 'Fix the cart');
-  // About another branch's pull request: a row of its own, and still the builder's to read.
-  const rev = (over = {}) => t('rev', 5, REVIEW(99), { unseen: true, ...over });
-  const says = { asks: () => true, open: () => true };
-  const asks = (r, over) => items([build, r], says, over).find((i) => i.threads.some((x) => x.id === 'rev')).asks.filter((a) => a.thread.id === 'rev').map((a) => a.ask);
-  assert.deepEqual(asks(rev()), []);
-  assert.deepEqual(asks(rev({ status: 'needs_feedback' })), ['waiting']);
-  assert.deepEqual(asks(rev({ status: 'terminated' })), ['failed']);
-  assert.deepEqual(asks(rev(), { byYou: (id) => id === 'rev' }), ['asks']);
-});
-
-test('whose a review is: the record says, else the open work beside it, else you (S188)', () => {
-  const forAgents = (threads, over) => [...reviewsForAgents(threads, facts(over))];
-  const build = t('build', 1, 'Fix the cart');
-  const rev = t('rev', 5, REVIEW(12));
-  assert.deepEqual(forAgents([build, rev]), ['rev']);
-  assert.deepEqual(forAgents([build, rev], { byYou: () => true }), []);
-  // Nobody at work there to read it, or on the main checkout, where anyone's threads are.
-  assert.deepEqual(forAgents([rev]), []);
-  assert.deepEqual(forAgents([{ ...build, archived: true }, rev]), []);
-  const main = { worktree_id: 'main' };
-  assert.deepEqual(forAgents([{ ...build, ...main }, { ...rev, ...main }]), []);
-  assert.deepEqual(forAgents([{ ...build, ...main }, { ...rev, ...main }], { startedBy: () => 'lead' }), ['rev']);
-  // Another thread's messages leave it that agent's; yours make it yours.
-  const then = (text) => ({ ...rev, recent_prompts: [...rev.recent_prompts, { text, submitted_at: 6 }] });
-  assert.deepEqual(forAgents([build, then('<pasted_content id="85ab"> [question from session "Fix Cart"] Is it done?')]), ['rev']);
-  assert.deepEqual(forAgents([build, then('Re-review PR #12 at 1a2b3c')]), ['rev']);
-  assert.deepEqual(forAgents([build, then('what about the empty cart?')]), []);
-  // Work isn't a review, whoever started it.
-  assert.deepEqual(forAgents([build, t('tests', 5, 'Write the tests')], { startedBy: () => 'build' }), []);
+test('a thread whose news went to another agent asks nothing of you, but for a prompt (S194)', () => {
+  const says = { asks: () => true, open: () => true, given: (id) => id === 'rev' };
+  const asks = (over, f = says) => items([t('build', 1, 'Fix the cart'), t('rev', 5, REVIEW(99), { unseen: true, ...over })], f).flatMap((i) => i.asks).filter((a) => a.thread.id === 'rev').map((a) => a.ask);
+  assert.deepEqual(asks(), []);
+  assert.deepEqual(asks({ status: 'terminated' }), []);
+  assert.deepEqual(asks({ status: 'needs_feedback' }), ['waiting']);
+  assert.deepEqual(asks({}, { ...says, given: () => false }), ['asks']);
 });

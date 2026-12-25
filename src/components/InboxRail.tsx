@@ -3,6 +3,7 @@
 // thread's Read view in the last day (resolvedDecisions.ts), each showing its
 // first few. The order the rows show in is the one "3 of 9 ‹ ›" and j/k step
 // through.
+import { withoutFences } from "../nebula/replyBlocks";
 import { useMemo, type RefObject } from "react";
 import { useAppState } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
@@ -10,6 +11,8 @@ import { draftStale, dropStale, firstQuestion, pickedWords, staleIn, type Answer
 import { answeringOf, promptLine, type Resolved } from "../nebula/resolvedDecisions";
 import { recordResolved as record, useResolved } from "../nebula/resolvedStore";
 import type { Waiting } from "../nebula/decisions";
+import { putOffs } from "../nebula/home/desk";
+import { backWhen, stillOff } from "../nebula/home/later";
 import { ListMotion } from "./ListMotion";
 import { Group } from "./Group";
 import { openThread } from "./InboxHead";
@@ -131,6 +134,8 @@ function RailRow({
   const old = !prompt && draftStale(card, waiting.n, answer);
   const said = prompt ? "" : pickedWords(card, { ...dropStale(answer, staleIn(card, waiting.n, answer)), ...(old ? { draft: "" } : {}) });
   const asks = card?.asks.length ?? 0;
+  // Put off on Home: it stays here, saying when it's back there.
+  const off = putOffs.use()[agent.id];
   const about = useMemo(() => (prompt ? promptLine(waiting.said, waiting.asked) : ""), [prompt, waiting.said, waiting.asked]);
   // The command or file it asks about, once its screen is read.
   const ask = useTerminalAsk(agent, prompt && !held);
@@ -140,7 +145,7 @@ function RailRow({
       ? q.text
       : waiting.earlier.length
         ? "Decisions left open earlier"
-        : (card?.asksNote.split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, "");
+        : (withoutFences(card?.asksNote ?? "").split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, "");
   return (
     <button
       className={`inbox-row${on ? " is-on" : ""}${isLater ? " is-later" : ""}`}
@@ -160,6 +165,11 @@ function RailRow({
       {said && <span className="inbox-row-said" aria-label={`Your answer: ${said}`}>→ {said}</span>}
       <span className="inbox-row-meta">
         {project && <span>{project}</span>}
+        {stillOff(off, waiting, Date.now()) && (
+          <span className="inbox-row-tag" title="You put it off on Home. It can still be answered here">
+            Home {backWhen(off.until, new Date())}
+          </span>
+        )}
         {held ? (
           <span className="inbox-row-tag">moved on</span>
         ) : prompt ? (

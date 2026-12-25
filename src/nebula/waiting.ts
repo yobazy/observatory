@@ -8,7 +8,7 @@ import type { Agent } from "./types";
 import { asksYou, type Card } from "./replycard.ts";
 import { pendingCard, type Pending } from "./openDecisions.ts";
 import { promptContext } from "./replyPassage.ts";
-import { reviewsAway, rowOf, threadKey, type HostThread, type ThreadMachine } from "./projectThreads.ts";
+import { rowOf, threadKey, type HostThread, type ThreadMachine } from "./projectThreads.ts";
 
 /** A thread waiting on you: its latest reply's decisions, or a choice its
  *  terminal is showing (`prompt`), which can come up before any card. */
@@ -106,12 +106,11 @@ export interface Decision extends HostThread {
 }
 
 /** The threads on each machine to read for decisions: those that can take
- *  an answer, not `hide` (leads' threads, by threadKey: their chats) nor a
- *  review that finished for another agent (S188). */
+ *  an answer, not `hide` (leads' threads, by threadKey: their chats). */
 export function toRead(machines: ThreadMachine[], now: number, hide: ReadonlySet<string> = new Set()): HostThread[] {
   return machines.flatMap((m) =>
     Object.values(m.world.agents)
-      .filter((a) => canAnswer(a, false, now) && !hide.has(threadKey(m.hostId, a.id)) && !reviewsAway(m.world, a))
+      .filter((a) => canAnswer(a, false, now) && !hide.has(threadKey(m.hostId, a.id)))
       .map((a) => rowOf(m, a)),
   );
 }
@@ -119,7 +118,7 @@ export function toRead(machines: ThreadMachine[], now: number, hide: ReadonlySet
 /** Every open decision on every machine, in the desktop's order (then the
  *  machines' order): a prompt at once, read or not; a reply once `found`
  *  (by threadKey, read at the thread's current status) says its card asks
- *  you. Without what's put away. */
+ *  you. Without what's put away, and what went to another agent. */
 export function decisionsAcross(
   machines: ThreadMachine[],
   found: ReadonlyMap<string, Waiting | null>,
@@ -130,6 +129,7 @@ export function decisionsAcross(
   const at = new Map(machines.map((m, i) => [m.hostId, i]));
   return toRead(machines, now, hide)
     .flatMap((row) => {
+      if (machines[at.get(row.hostId)!].given?.has(row.agent.id)) return [];
       const got = found.get(row.key);
       const w = got ? { ...got, agent: row.agent } : row.agent.status === "needs_feedback" ? promptOnly(row.agent) : null;
       const shown = w && withoutPutAway(w, away, row.key);

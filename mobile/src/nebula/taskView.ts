@@ -5,6 +5,8 @@
 // (the desktop's prefs, read per machine), and New task with an idea
 // written in. The grouping itself is shared (`@shared/nebula/taskStates`).
 // Free of React Native, so its tests run under Node.
+import { withoutFences } from "@shared/nebula/replyBlocks";
+import { formName } from "./replyBlocks";
 import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { stageLine, type OfItem } from "@shared/nebula/hostItems";
 import { byState, firstLine, type ByState, type IdeaMachine, type NextIdea, type Task, type Why } from "@shared/nebula/taskStates";
@@ -99,11 +101,13 @@ function ownLine(t: Task, p: LineParts): string {
   if (t.why === "decide" && p.waiting) {
     const ask = p.waiting.card?.asks.find((a) => !a.superseded) ?? p.waiting.earlier[0]?.asks[0];
     // A yes/no card's question is its Needs you note, not a numbered ask.
-    const q = ask ? firstLine(ask.text) : p.waiting.card?.asksNote ? firstLine(p.waiting.card.asksNote) : null;
+    const card = p.waiting.card;
+    const form = card && !ask ? formName(card) : null;
+    const q = ask ? firstLine(withoutFences(ask.text)) : form ? `Fill in ${form}` : card?.asksNote ? firstLine(withoutFences(card.asksNote)) : null;
     if (q) return q;
     if (p.waiting.prompt) return p.waiting.said ? (firstLine(p.waiting.said) ?? FALLBACK.prompt) : FALLBACK.prompt;
   }
-  const said = p.reply ? firstLine(p.reply) : null;
+  const said = p.reply ? firstLine(withoutFences(p.reply)) : null;
   const line = said ?? lastAsked(t);
   // A failure leads its line, so a quiet row still says it.
   if (t.why === "cut off") return line ? `Lost connection · ${line}` : FALLBACK[t.why];

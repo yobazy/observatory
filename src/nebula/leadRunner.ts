@@ -60,7 +60,7 @@ import {
   type PassTarget,
 } from "./leadActions";
 import { watchLeadCalls } from "./leadCalls";
-import { act, actLeft, claimNames, mayStill, refuseOvertaken, tellCutShort, tellReports, wordsQueued } from "./leadActRunner";
+import { act, actLeft, claimNames, mayStill, refuseOvertaken, tellCutShort, tellReports, watchUntaken, wordsQueued } from "./leadActRunner";
 import { answerShared, claimTurn, endTurn, handOverHeld, heardRoster, holdRoster, isMine, keepLead, noteStarted, recordOf, stillMine, yields } from "./leadBook";
 import type { LeadRecord } from "./leadRecord";
 import { appsOwn, inTurn, markOf, missedEvents, missEvents, newsFor, newsLeft, othersTold, projectLead, send, tell, tellNews, watchHeldWakes } from "./leadTell";
@@ -499,6 +499,7 @@ export function useLeadRunner() {
     newsLeft();
     // Good news that waited out its two minutes wakes the lead (leadSettle.ts).
     watchHeldWakes();
+    watchUntaken();
     let seen: { agents: State["agents"]; prs: State["prs"]; stuck: StuckEntries; reviews: ReviewRecords; verdicts: number } | null = null;
     // Bumped when a verdict is read, which the store doesn't signal.
     let verdicts = 0;

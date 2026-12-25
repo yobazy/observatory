@@ -9,6 +9,7 @@
 // src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-persistence.ts,
 // src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-journal.ts
 
+import { withSaid, type Said } from "./blockForm.ts";
 import { textCache } from "./textCache.ts";
 
 const KEY = "observatory.drafts";
@@ -26,7 +27,7 @@ let drafts: Map<string, Saved> | null = null;
  *  over what storage holds, so another window's drafts are left alone. */
 const dirty = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | null = null;
-const listeners = new Set<(agentId: string) => void>();
+const listeners = new Set<(agentId: string, focus: boolean) => void>();
 
 const storage = (): Storage | null => {
   try {
@@ -146,7 +147,15 @@ export function keepDraft(agentId: string, whole: string, files = filesFor(agent
 /** Add `text` to `agentId`'s draft from outside the box, which picks it up. */
 export function addToDraft(agentId: string, text: string) {
   keepDraft(agentId, withPath(draftFor(agentId), text));
-  listeners.forEach((l) => l(agentId));
+  listeners.forEach((l) => l(agentId, true));
+}
+
+/** Put what a reply's form or list says in `agentId`'s draft, in the place
+ *  of what it said there before. You're still in the form, so the box
+ *  takes it up without taking the focus. */
+export function putSaid(agentId: string, b: Said) {
+  keepDraft(agentId, withSaid(draftFor(agentId), b));
+  listeners.forEach((l) => l(agentId, false));
 }
 
 /** Put files in `agentId`'s draft from outside the box (a drop, the Files
@@ -159,7 +168,7 @@ export function attachToDraft(agentId: string, paths: string[]) {
     if (!isMedia(path)) keepDraft(agentId, joinDraft(withPath(splitDraft(text, filesFor(agentId)).words, token), filesFor(agentId)));
     else if (withoutToken(text, token) === text) keepDraft(agentId, joinDraft(text, [token]), [...filesFor(agentId), token]);
   }
-  listeners.forEach((l) => l(agentId));
+  listeners.forEach((l) => l(agentId, true));
 }
 
 /** Every unsent draft, by agent: what a relaunch saves (checkpoint.ts). */
@@ -170,11 +179,12 @@ export function allDrafts(): Record<string, string> {
 /** Put a saved draft back after a relaunch; a box already showing it takes it up. */
 export function restoreDraft(agentId: string, text: string) {
   keepDraft(agentId, text);
-  listeners.forEach((l) => l(agentId));
+  listeners.forEach((l) => l(agentId, true));
 }
 
-/** Called with the agent whose draft changed from outside the box. */
-export function onDraftAdded(fn: (agentId: string) => void): () => void {
+/** Called with the agent whose draft changed from outside the box, and
+ *  whether the box is where you go on from. */
+export function onDraftAdded(fn: (agentId: string, focus: boolean) => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }

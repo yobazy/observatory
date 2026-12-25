@@ -87,9 +87,9 @@ async function sendAll() {
 
 export const useHeldAsks = (): Held[] => useSyncExternalStore(watch, () => list);
 
-/** Sends what waits as soon as it can be. Mounted once, with the app: the pet
- *  can be off, and Home left. */
-export function HeldAsksSender() {
+/** Sends what waits as soon as it can be. Mounted once, with the app
+ *  (useTellAssistant): the pet can be off, and Home left. */
+export function useSendHeld() {
   const held = useHeldAsks();
   const to = assistantNow(useAppState())?.agent.id;
   useEffect(() => {
@@ -97,5 +97,4 @@ export function HeldAsksSender() {
     const t = setTimeout(() => void sendAll(), SETTLE_MS);
     return () => clearTimeout(t);
   }, [to, held]);
-  return null;
 }

@@ -26,7 +26,7 @@
 import { useMemo } from "react";
 import { AppState as RNAppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { decisionsAcross, putAwayKeys, toRead, type Decision, type Waiting } from "@shared/nebula/waiting";
+import { decisionsAcross, putAwayKeys, toRead, withoutPutAway, type Decision, type Waiting } from "@shared/nebula/waiting";
 import { threadKey, type HostThread } from "@shared/nebula/projectThreads";
 import { getApp, online, subscribe, type AppState } from "./store";
 import { machinesOf, type HostMachine } from "./fleet";
@@ -108,6 +108,17 @@ export function lastReplyOf(key: string): string | null {
   const e = reads.latest(key) ?? [];
   for (let i = e.length - 1; i >= 0; i--) if (e[i].kind === "claude") return e[i].text;
   return null;
+}
+
+/** What a thread's latest reply asks, unless you put it away; and hear each read. */
+export function askedOf(hostId: string, a: { id: string; status: string; status_changed_at: number }): boolean {
+  const key = threadKey(hostId, a.id);
+  const f = found.get(key);
+  return !!f?.got && f.at === a.status_changed_at && f.status === a.status && !!withoutPutAway(f.got, away.current, key);
+}
+export function onReplies(f: () => void): () => void {
+  const offs = [onRead(f), away.subscribe(f)];
+  return () => offs.forEach((off) => off());
 }
 
 /** Whether Decisions lists a thread now (by threadKey): it asks you something. */
@@ -391,6 +402,7 @@ export function useCut(): { cut: number; stay: ReadonlySet<string> } {
 
 let started = false;
 let lastLive: unknown = null;
+let lastGiven: unknown = null;
 function start() {
   if (started) return;
   started = true;
@@ -406,7 +418,11 @@ function start() {
   void loadUnsent();
   away.subscribe(() => publish(snap.ready));
   const changed = () => {
-    const { live } = getApp();
+    const { live, given } = getApp();
+    if (given !== lastGiven) {
+      lastGiven = given;
+      publish(snap.ready);
+    }
     if (live === lastLive) return;
     lastLive = live;
     noteMissed(live);

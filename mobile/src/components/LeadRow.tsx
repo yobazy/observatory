@@ -25,6 +25,8 @@ export interface LeadRowProps {
   live: boolean;
   answered?: Picks;
   sentWord?: string;
+  /** Your message after it, whole. */
+  after?: string;
   deliver: Deliver;
   /** Yes or No to an ASK line. Kept the same between renders. */
   onAsk(row: Extract<Row, { kind: "ask" }>, yes: boolean): Promise<void>;
@@ -32,7 +34,7 @@ export interface LeadRowProps {
   onAnswer(question: string): void;
 }
 
-export const LeadRow = memo(function LeadRow({ hostId, lead, agent, row, tint, live, answered, sentWord, deliver, onAsk, onAnswer }: LeadRowProps) {
+export const LeadRow = memo(function LeadRow({ hostId, lead, agent, row, tint, live, answered, sentWord, after, deliver, onAsk, onAnswer }: LeadRowProps) {
   switch (row.kind) {
     case "time":
       return <TimeDivider label={row.label} />;
@@ -50,7 +52,7 @@ export const LeadRow = memo(function LeadRow({ hostId, lead, agent, row, tint, l
       return (
         <Said lead={lead} first={row.first}>
           {/* S80: Markdown, or a card with its buttons. */}
-          <ReplyEntry hostId={hostId} agent={agent} e={row.e} live={live} answered={answered} sentWord={sentWord} deliver={deliver} skip={eventLines} />
+          <ReplyEntry hostId={hostId} agent={agent} e={row.e} live={live} answered={answered} sentWord={sentWord} after={after} deliver={deliver} skip={eventLines} />
         </Said>
       );
     case "threads":
@@ -70,6 +72,7 @@ function alike(a: LeadRowProps, b: LeadRowProps): boolean {
     a.tint === b.tint &&
     a.live === b.live &&
     a.sentWord === b.sentWord &&
+    a.after === b.after &&
     a.onAsk === b.onAsk &&
     a.onAnswer === b.onAnswer &&
     same(a.lead, b.lead) &&

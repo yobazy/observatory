@@ -9,7 +9,8 @@
 import { memo, useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { dismissAway, useAwaySince } from "../nebula/away";
 import { archiveItem } from "../nebula/itemActions";
-import { answersAgent, itemOf, reviewsIn, useItemFacts, type Item } from "../nebula/itemsNow";
+import { answersAgent } from "../nebula/given";
+import { itemOf, reviewsIn, useItemFacts, type Item } from "../nebula/itemsNow";
 import { ItemLine, ReviewOpen, speaksUp } from "./StageLine";
 import { awayAgents, feedGroups, feedItems, feedTime, inboxFeed, type FeedGroupKey, type FeedKind } from "../nebula/inboxFeed";
 import { isAutoFollowUp, isFollowUp, followUpAgents, toggleFlag } from "../nebula/organize";
@@ -32,15 +33,15 @@ import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { PipelineFailures } from "./PipelineFailureRow";
 import { LeadAsks, useLeadsAsking } from "./LeadAsksRow";
 
-/** The feed's rows, one per piece of work (S161), without the reviews that
- *  finished for another agent, unless you flagged one yourself (S188). */
+/** The feed's rows, one per piece of work (S161), without what went to
+ *  another agent (S194). */
 function useInboxFeed() {
   const state = useAppState();
   const since = useAwaySince();
   return useMemo(
     () => {
       const away = awayAgents(threadAgents(state), since).filter((a) => !answersAgent(state, a));
-      const flagged = followUpAgents(state).filter(({ agent }) => !isAutoFollowUp(state, agent.id) || !answersAgent(state, agent));
+      const flagged = followUpAgents(state).filter(({ agent }) => !answersAgent(state, agent));
       return feedItems(inboxFeed(waitingAgents(state), away, flagged), (a) => itemOf(state, a).key);
     },
     [state, since],
