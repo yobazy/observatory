@@ -72,8 +72,23 @@
   grid-column: 1 / -1;
   font-size: 12px;
 }
+.found-under {
+  margin: 0 0 6px 22px;
+}
 .found-none {
   margin: 0 20px 8px;
   color: var(--faint);
   font-size: 12px;
+}
+/* A chip while a search looks past it. */
+.list-chips {
+  transition: opacity var(--t-micro) var(--ease-smooth);
+}
+.list-chips.is-waiting {
+  opacity: 0.45;
+}
+.project-hidden {
+  flex: none;
+  color: var(--faint);
+  font-size: 11px;
 }

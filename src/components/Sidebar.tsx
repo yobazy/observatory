@@ -1,7 +1,6 @@
 import { oneEach } from "../nebula/itemsNow";
 import { useMemo, useRef, useState, useEffect } from "react";
 import {
-  STATUS_ORDER,
   daemonName,
   getState,
   projectAgents,
@@ -9,19 +8,17 @@ import {
   sortedProjects,
   useAppState,
 } from "../nebula/store";
-import type { Agent, Project } from "../nebula/types";
-import { LoadMeter } from "./Activity";
+import type { Project } from "../nebula/types";
 import { LooseRows } from "./LooseSand";
-import { ProjectIcon, useProjectColorStyle, useProjectMenu } from "./ProjectIcon";
-import { SyncMark, useSyncLine } from "./SyncMark";
-import { PriorityMark } from "./Organize";
+import { useProjectMenu } from "./ProjectIcon";
+import { ProjectRow } from "./ProjectRow";
 import { ParkNotice } from "./Park";
 import { InboxFeed } from "./InboxFeed";
 import { createFolder, deleteFolder, moveFolder, moveProject, renameFolder, shiftFolder } from "../nebula/organize";
 import { allTags, cleanTag, matches, type ProjectFolder } from "../nebula/folders";
 import { sidebarList } from "../nebula/hiddenProjects";
 import { LastThreads } from "./LastThreads";
-import { SidebarFound } from "./SidebarFound";
+import { FoundRest, FoundUnder, useSidebarSearch } from "./SidebarFound";
 import { HiddenProjects } from "./HiddenProjects";
 import { MachineSwitch } from "../web/machines";
 import { FolderGroup, fileInto, LOOSE } from "./SidebarFolder";
@@ -32,16 +29,15 @@ import { useRowMenu, type Seed } from "./RowMenu";
 import { useAddMenuItems, type AddWay } from "./AddProjectDialog";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { reorderKey, useReorder } from "./useReorder";
-import { LeadMark, LinkDot, TopLeadRow } from "./SidebarLead";
+import { LinkDot, TopLeadRow } from "./SidebarLead";
 import { Fold } from "./Fold";
 import { ListMotion } from "./ListMotion";
 import { RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
 import { ShowAllThreads } from "./ThreadsPage";
-import { openThreads } from "../nebula/threadsNav";
 import { PreviewArea } from "./HoverPreview";
 import { clickProject, foldAllProjects, isOpen, openOnPick, setOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
-import { MachineTag, PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
+import { PanelGlyph, RecentPanel, UpdateReady } from "./SidebarParts";
 import { useIsPhone } from "../web/phone";
 import { GoToButton } from "../web/GoTo";
 import { ActiveThreads, CHIP_EMPTY, ListChips, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
@@ -77,6 +73,7 @@ export function Sidebar({
   const [inSearch, setInSearch] = useState(false);
   const projectMenu = useProjectMenu();
   const rowMenu = useRowMenu(onNewTask);
+  const searching = !!query.trim();
   // Dragging reorders the whole list, so not while it's filtered.
   const filtered = !!query || needsOnly || !!chip;
   // Hidden projects (S94) wait under Hidden at the foot, out of the rest.
@@ -108,9 +105,9 @@ export function Sidebar({
   // Hiding the sidebar drops its filter, so no chip comes on out of sight.
   useEffect(() => () => setState({ tagFilter: null }), []);
   const shown = useMemo(() => {
-    // A chip narrows the list first; the filter and Needs you look within it.
+    // The filter looks through every project; a chip and Needs you wait for it to clear.
+    if (searching) return projects.filter((p) => matches(p, daemonName(p), state.prefs, query, threadTags[p.repo_path]));
     const pool = chips.shown ?? projects;
-    if (query.trim()) return pool.filter((p) => matches(p, daemonName(p), state.prefs, query, threadTags[p.repo_path]));
     // Needs you: what's waiting, working or unread, and the project you're in.
     if (needsOnly)
       return pool.filter(
@@ -121,21 +118,24 @@ export function Sidebar({
       );
     return pool;
   }, [projects, chips.shown, query, needsOnly, state, threadTags]);
+  const found = useSidebarSearch(query, projects, list.hidden, shown);
   const hiddenCount = (chips.shown ?? projects).length - shown.length;
   // The order on screen, which ⌘1–9 count in: a folded folder's projects aren't.
-  const onScreen = filtered ? shown : list.keyed;
+  const onScreen = searching ? found.projects : filtered ? shown : list.keyed;
   const keyOf = (p: Project) => (filtered ? null : onScreen.indexOf(p));
 
   // Active shows each project's active threads in place of its tasks.
-  const opened = (p: Project) => river && chip !== "active" && isOpen(side, p.id, state.selectedProject);
+  const active = chip === "active" && !searching;
+  // What a search opens and folds is the search's own: clearing it brings yours back.
+  const opened = (p: Project) => river && !active && (searching ? found.isOpen(p) : isOpen(side, p.id, state.selectedProject));
 
   const row = (p: Project, i: number, count: number, move: (to: number) => void) => {
     const open = opened(p);
-    const fold = (to: boolean) => setSidebarPrefs((s) => setOpen(s, p.id, state.selectedProject, to));
+    const fold = (to: boolean) => searching ? found.setOpen([p], to) : setSidebarPrefs((s) => setOpen(s, p.id, state.selectedProject, to));
     const tasksId = `river-tasks-${p.id}`;
     return (
     <div className={river ? `river-item${open ? " is-open" : ""}` : undefined}>
-    {river && chip !== "active" && (
+    {river && !active && (
       // Its own button, beside the row's: folds or opens it without going
       // there; ⌥-click folds or opens every project (Finder's way).
       <button
@@ -145,7 +145,7 @@ export function Sidebar({
         aria-label={`${open ? "Fold" : "Open"} ${p.name}`}
         title={`${open ? "Fold" : "Open"} ${p.name} (⌥-click: every project)`}
         onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => (e.altKey ? foldAllProjects(Object.keys(state.projects), !open) : fold(!open))}
+        onClick={(e) => (!e.altKey ? fold(!open) : searching ? found.setOpen(found.projects, !open) : foldAllProjects(Object.keys(state.projects), !open))}
       >
         <span className="chev" aria-hidden>
           ▸
@@ -153,9 +153,10 @@ export function Sidebar({
       </button>
     )}
     <ProjectRow
-      open={river && chip !== "active" ? open : undefined}
+      open={river && !active ? open : undefined}
       onPick={() => {
-        if (river) setSidebarPrefs(clickProject(side, p.id, state.selectedProject));
+        if (searching) fold(p.id !== state.selectedProject || !open);
+        else if (river) setSidebarPrefs(clickProject(side, p.id, state.selectedProject));
         setState({ selectedProject: p.id });
       }}
       project={p}
@@ -166,11 +167,12 @@ export function Sidebar({
       )}
       selected={p.id === state.selectedProject}
       onMenu={projectMenu.openFor}
-      tasksId={river && chip !== "active" ? tasksId : undefined}
+      hidden={searching && list.hidden.includes(p)}
+      tasksId={river && !active ? tasksId : undefined}
       onKeyDown={(e) => {
         // ← folds and → opens, as in a tree; ⌥↑/⌥↓ still move it.
         const bare = !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;
-        if (river && chip !== "active" && bare && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        if (river && !active && bare && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
           e.preventDefault();
           fold(e.key === "ArrowRight");
         } else if (!filtered) reorderKey(e, i, count, move);
@@ -184,7 +186,8 @@ export function Sidebar({
         <ShowAllThreads projectId={p.id} />
       </Fold>
     )}
-    {chip === "active" && <ActiveThreads projectId={p.id} onMenu={rowMenu.openFor} />}
+    {active && <ActiveThreads projectId={p.id} onMenu={rowMenu.openFor} />}
+    {searching && <FoundUnder rows={found.under(p, open)} q={found.q} project={p.id} onMenu={rowMenu.openFor} />}
     </div>
     );
   };
@@ -356,11 +359,13 @@ export function Sidebar({
             onKeyDown={(e) => {
               const back = query ? null : document.querySelector<HTMLElement>(".last-threads .found-list button");
               if (e.key === "Enter" && back) back.click();
-              else if (e.key === "Enter" && !shown[0]) {
-                // No project: the first thread found under the list.
+              else if (e.key === "Enter" && !found.first) {
+                // No project by that name: the first thread found.
                 document.querySelector<HTMLElement>(".found-list button")?.click();
               } else if (e.key === "Enter") {
-                setState({ selectedProject: shown[0].id });
+                const { id } = found.first!;
+                setSidebarPrefs((s) => openOnPick(s, id));
+                setState({ selectedProject: id });
                 setQuery("");
                 e.currentTarget.blur();
               } else if (e.key === "Escape") {
@@ -371,7 +376,7 @@ export function Sidebar({
             placeholder="Filter"
             aria-label="Filter projects"
             aria-keyshortcuts="Alt+Meta+P"
-            title="Filter projects, and find threads by name or by what was said in them (⌥⌘P)"
+            title="Search every project, and find threads by name or by what was said in them (⌥⌘P)"
             spellCheck={false}
           />
           <button
@@ -384,7 +389,7 @@ export function Sidebar({
           </button>
         </div>
         {inSearch && !query && <LastThreads onOpened={() => search.current?.blur()} onMenu={rowMenu.openFor} />}
-        <ListChips chip={chip} onChip={setChip} counts={{ pinned: chips.all.pinned.length, recent: 0, active: chips.activeThreads }} />
+        <ListChips waiting={searching} chip={chip} onChip={setChip} counts={{ pinned: chips.all.pinned.length, recent: 0, active: chips.activeThreads }} />
 
         {tags.length > 0 && (
           <div className="tag-filter" aria-label="Filter by tag">
@@ -428,7 +433,12 @@ export function Sidebar({
 
         <ul className="project-list is-loose" ref={reorder.list} data-drop-into={filtered ? undefined : LOOSE}>
           {/* Recent shows its first few, then "Show N more". */}
-          <Group id={`sidebar.${chip ?? "all"}`} items={filtered ? shown : grouped.loose} limit={chip === "recent" ? RECENT_SHOWN : undefined} inList>
+          <Group
+            id={searching ? `sidebar.search.${query}` : `sidebar.${chip ?? "all"}`}
+            items={searching ? found.projects : filtered ? shown : grouped.loose}
+            limit={searching ? found.limit : chip === "recent" ? RECENT_SHOWN : undefined}
+            inList
+          >
             {(ps) =>
               ps.map((p, i, list) => (
                 <li key={p.id} {...reorder.item(p.repo_path)}>
@@ -465,9 +475,9 @@ export function Sidebar({
           )}
         </ul>
         {state.loaded && (
-          <SidebarFound query={query} open={shown.filter(opened).map((p) => p.id)} noProject={shown.length === 0 && !needsOnly} onMenu={rowMenu.openFor} />
+          <FoundRest search={found} onMenu={rowMenu.openFor} />
         )}
-        {list.hidden.length > 0 && <HiddenProjects projects={list.hidden} onMenu={projectMenu.openFor} />}
+        {list.hidden.length > 0 && !found.words && <HiddenProjects projects={list.hidden} onMenu={projectMenu.openFor} />}
           </>
         )}
       </PreviewArea>
@@ -489,112 +499,5 @@ export function Sidebar({
       {state.prefs.pet !== false && <div className="pet-ground" aria-hidden />}
       <UpdateReady />
     </nav>
-  );
-}
-
-function ProjectRow({
-  project,
-  index,
-  agents,
-  selected,
-  live,
-  open,
-  tasksId,
-  onPick,
-  onMenu,
-  onKeyDown,
-}: {
-  open?: boolean;
-  /** The id of its tasks' fold, in the river. */
-  tasksId?: string;
-  onPick: () => void;
-  project: Project;
-  index: number | null;
-  agents: Agent[];
-  selected: boolean;
-  live: boolean;
-  onMenu: (e: React.MouseEvent, project: Project) => void;
-  onKeyDown: (e: React.KeyboardEvent) => void;
-}) {
-  const needs = agents.filter((a) => a.status === "needs_feedback").length;
-  const unseen = agents.filter((a) => a.status === "finished" && a.unseen).length;
-  const running = agents.filter((a) => a.status === "running").length;
-  const ordered = [...agents].sort(
-    (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status),
-  );
-  const summary = [
-    needs && `${needs} waiting`,
-    running && `${running} working`,
-    unseen && `${unseen} unread`,
-  ]
-    .filter(Boolean)
-    .join(", ");
-  const colorStyle = useProjectColorStyle(project);
-  const { missingProjects, prefs } = useAppState();
-  const missing = !!missingProjects[project.id];
-  const tags = prefs.projectTags?.[project.repo_path] ?? [];
-  const synced = useSyncLine(project.repo_path);
-  // Keep a distinguishing suffix visible for repositories with the same prefix.
-  const parts = /^(.{10,})([a-zA-Z0-9_-]{5})$/u.exec(project.name);
-
-  return (
-    <button
-      className={`project-row${selected ? " is-selected" : ""}${colorStyle ? " has-color" : ""}${missing ? " is-missing" : ""}`}
-      style={colorStyle}
-      onClick={onPick}
-      onContextMenu={(e) => onMenu(e, project)}
-      onKeyDown={onKeyDown}
-      aria-expanded={open}
-      aria-controls={tasksId}
-      aria-keyshortcuts={[open !== undefined && "ArrowLeft ArrowRight", index !== null && "Alt+ArrowUp Alt+ArrowDown"].filter(Boolean).join(" ") || undefined}
-      aria-current={selected ? "page" : undefined}
-      title={
-        missing
-          ? `Folder not found: ${project.repo_path}`
-          : `${project.name}\n${project.repo_path}${summary ? `\n${summary}` : ""}${synced ? `\n${synced}` : ""}\nRight-click for folders, a name of your own, tags, icon and color.`
-      }
-    >
-      <span className="project-line">
-        {/* Room for the chevron, which is a button of its own over it. */}
-        {open !== undefined && <span className="river-chev" aria-hidden />}
-        <ProjectIcon project={project} />
-        <span className="project-name">
-          {parts ? <><span>{parts[1]}</span><span>{parts[2]}</span></> : project.name}
-        </span>
-        <MachineTag id={project.id} />
-        <PriorityMark priority={prefs.projectPriorities?.[project.repo_path]} />
-        <LeadMark projectId={project.id} />
-        {live && <span className="live-dot" title="Dev server running" aria-label="Dev server running" />}
-        <span className="project-meta">
-          <LoadMeter projectId={project.id} />
-          {missing && (
-            <span className="project-badge badge-missing" title="Folder not found. Right-click to locate it.">
-              !
-            </span>
-          )}
-          <SyncMark repo={project.repo_path} />
-          <StatusPips needs={needs} running={running} unseen={unseen} onWorking={() => openThreads({ tab: "working", project: project.id })} />
-          {running + needs + unseen === 0 && index !== null && index < 9 && (
-            <kbd className="project-key">⌘{index + 1}</kbd>
-          )}
-        </span>
-      </span>
-      {tags.length > 0 && <span className="project-tags">{tags.map((t) => `#${t}`).join("  ")}</span>}
-      {/* One segment per live session, ordered by urgency; an open project
-          in the river shows the sessions themselves instead. */}
-      {!open && <span
-        className="spectrum"
-        aria-label={summary || `${agents.length} sessions`}
-        title={`${summary || `${agents.length} ${agents.length === 1 ? "session" : "sessions"}`}\nOne segment per session, most urgent first: coral is waiting on you, blue working, green finished and unread, grey finished, pink stopped with an error.`}
-      >
-        {ordered.length === 0 ? (
-          <span className="spectrum-empty" />
-        ) : (
-          ordered.map((a) => (
-            <span key={a.id} className={`seg seg-${a.status}${a.unseen ? " is-unseen" : ""}`} />
-          ))
-        )}
-      </span>}
-    </button>
   );
 }
