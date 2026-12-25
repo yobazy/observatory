@@ -336,6 +336,8 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "read_desktop_prefs" => ok(settings::read_desktop_prefs()),
         // Which threads are leads, for the phone's project chats (leads.rs).
         "lead_roster" => ok(super::leads::lead_roster()),
+        // Who started which thread, and which you wrote to (origins.rs).
+        "thread_origins" => res(crate::origins::thread_origins(arg(a, "threads")?).await),
         // Decisions put away on the threads here (decisions_away.rs).
         "decisions_away" => ok(crate::decisions_away::list()),
         "decisions_put_away" => res(crate::decisions_away::decisions_put_away(

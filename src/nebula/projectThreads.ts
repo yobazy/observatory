@@ -6,6 +6,7 @@
 import type { Agent, Project, Worktree } from "./types";
 import { rank } from "./priority.ts";
 import { lastPromptedAt } from "./threadOrder.ts";
+import type { Given } from "./toParent.ts";
 
 /** The part of a machine's world these read. */
 export interface ThreadWorld {
@@ -21,6 +22,8 @@ export interface ThreadMachine {
   name: string;
   world: ThreadWorld;
   taskPriorities?: Record<string, string>;
+  /** Its threads whose news went to the thread that started them. */
+  given?: Given;
 }
 
 export interface HostThread {

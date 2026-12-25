@@ -118,7 +118,7 @@ export function toRead(machines: ThreadMachine[], now: number, hide: ReadonlySet
 /** Every open decision on every machine, in the desktop's order (then the
  *  machines' order): a prompt at once, read or not; a reply once `found`
  *  (by threadKey, read at the thread's current status) says its card asks
- *  you. Without what's put away. */
+ *  you. Without what's put away, and what went to another agent. */
 export function decisionsAcross(
   machines: ThreadMachine[],
   found: ReadonlyMap<string, Waiting | null>,
@@ -129,6 +129,7 @@ export function decisionsAcross(
   const at = new Map(machines.map((m, i) => [m.hostId, i]));
   return toRead(machines, now, hide)
     .flatMap((row) => {
+      if (machines[at.get(row.hostId)!].given?.has(row.agent.id)) return [];
       const got = found.get(row.key);
       const w = got ? { ...got, agent: row.agent } : row.agent.status === "needs_feedback" ? promptOnly(row.agent) : null;
       const shown = w && withoutPutAway(w, away, row.key);

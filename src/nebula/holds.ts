@@ -24,6 +24,39 @@ const answered = new Map<string, number>();
 // to its lead.
 const waits = new Map<string, { since: number; seen: boolean }>();
 
+// Threads whose news went to another agent (given.ts), and those of them
+// whose unread mark is hidden for it: since when.
+let hush: ReadonlyMap<string, unknown> = new Map();
+const hushed = new Map<string, number>();
+
+function hushedAs(a: Agent): Agent {
+  if (!hush.has(a.id) || !a.unseen) {
+    hushed.delete(a.id);
+    return a;
+  }
+  hushed.set(a.id, a.status_changed_at);
+  return { ...a, unseen: false };
+}
+
+/** Show these threads as read, and those no longer among them as they are. */
+export function hushUnseen(given: ReadonlyMap<string, unknown>) {
+  hush = given;
+  const { agents } = getState();
+  const next = { ...agents };
+  let moved = false;
+  for (const a of Object.values(agents)) {
+    const at = hushed.get(a.id);
+    let shown = a;
+    if (given.has(a.id)) shown = a.unseen ? hushedAs(a) : a;
+    else if (at !== undefined) {
+      hushed.delete(a.id);
+      if (at === a.status_changed_at && a.status === "finished") shown = { ...a, unseen: true };
+    }
+    if (shown !== a) [next[a.id], moved] = [shown, true];
+  }
+  if (moved) setState({ agents: next });
+}
+
 // The main window's statuses, in a thread's window; null in the main one.
 let told: Map<string, ShownThread> | null = null;
 let onAnswered: (a: Agent) => void = () => {};
@@ -118,6 +151,7 @@ export function promptAnswered(a: Agent) {
  *  you've answered its prompt or while its wait on you hasn't shown on its
  *  screen: until the daemon has status news of its own. */
 export function held(a: Agent): Agent {
+  a = hushedAs(a);
   if (told) return asMainShows(a, told);
   // A status shown over these (programStatusWatch.ts) was set against the
   // status they give, so it's compared with that.

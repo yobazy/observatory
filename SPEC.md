@@ -2969,3 +2969,28 @@ Acceptance criteria:
 - Given a file that's gone, no next step or no history, then it says so, shows what you last asked, or offers New task (unit tests, preview).
 
 Status: in review
+
+## Only what needs you is in the Inbox (S194)
+
+Asked 2026-12-24, after S188: what an agent or a lead started should report to it, everywhere, and the Inbox should show only what needs you.
+
+### S194: What a thread did for another agent goes to that agent
+Type: feature · Risk: medium (something meant for you could be hidden) · Blocked by: S188
+As a user, I want what agents do for each other to stay between them, so that my Inbox, my phone and its pushes only have what's mine.
+
+Notes:
+- One rule, `givenToParents()` in `toParent.ts`, for the Mac (`given.ts`), the phone (`mobile/src/nebula/given.ts`) and the pushes and icon number of `observatory serve` (`iconCount.ts`, `serve/given.rs`). It replaces S188's `reviewsForAgents()`.
+- Who started a thread is its machine's to say (`thread_origins`, `origins.rs`): from nebula's log, the leads' records and, for whose a message was, what Metrics goes by (`outcomes/sent.rs`). What it found is kept, as nebula's log is trimmed and it keeps ten prompts a thread. For an older serve, the Mac goes by its own record, and the phone leaves out only answers to other agents.
+- On the Mac an unread mark is hidden where the threads come in (`holds.ts`), so every dot, count and list agrees. nebula still has it as unread.
+- A banner or push about such a thread waits rather than being dropped: it goes if the thread turns out to be yours. pc keeps those in a file, with which turns only answered another agent, so a restart neither loses one nor sends it wrongly. One that comes free more than an hour after its thread finished, or a day after it stopped, isn't pushed: the lists have it.
+- A failure counts as picked up once its parent was sent word by the app or another agent after it. A turn that ended, or a message of yours, doesn't say so. A stall counts from when it was seen.
+- A thread of yours that goes on after a lead's answer, a nudge or a teammate's message still tells you when it finishes: that's your work, not an answer to them.
+- Not covered: a thread started on another machine with `observatory spawn --on`, whose start isn't recorded with its parent. It shows as before. pc's pushes and icon number go by what pc knows, so one started from the Mac still counts there.
+
+Acceptance criteria:
+- Given a thread an agent or a lead started, or a review, then finished it has no Inbox row, unread mark, count, badge, banner or push (unit tests, and a push test against a stand-in daemon).
+- Given a prompt, a question in its reply, a failure its parent hasn't picked up in time, a parent gone, archived or stopped, or one you started, wrote to or flagged, then it shows (a unit test each).
+- Given your own thread that only answered another agent's question or a check-in, then it's no news if you had read it before, and is otherwise (unit tests).
+- Given the rule can't be run on pc, then every push goes, as before.
+
+Status: in review

@@ -1,4 +1,5 @@
-import { answersAgent, oneEach } from "./itemsNow";
+import { answersAgent, tellIfYours } from "./given";
+import { oneEach } from "./itemsNow";
 import {
   isPermissionGranted,
   requestPermission,
@@ -95,8 +96,8 @@ export async function onStatusChanged(agent: Agent, from: AgentStatus) {
   // except when one is waiting on you.
   if (suppressTaskNotification(agent.id, agent.status, allBatches())) return;
 
-  // A review another agent asked for: that agent reads it (S188).
-  if (answersAgent(getState(), agent)) return;
+  // What it did for another agent is that agent's to read (S194).
+  if (answersAgent(getState(), agent)) return tellIfYours(agent, from, onStatusChanged);
 
   let title: string | null = null;
   if (agent.status === "needs_feedback")
