@@ -51,6 +51,39 @@ test('a question repeated word for word stays one question, keeps its place and 
   assert.equal(after.questions[0].outcome, 'B, Keep trying');
 });
 
+test('a question whose name has quotes in it is answered by your answer', () => {
+  const ask = '**Needs you**\n1. Sync main (it holds #1 "Audit, tests")?  A Start it now · B Wait';
+  const open = openQuestions(readDesk(said(['claude', ask])));
+  assert.equal(open.length, 1);
+  // A desk kept from before still has the name with double quotes.
+  const kept = { now: null, questions: open.map((q) => ({ ...q, id: q.name.toLowerCase() })) };
+  const done = readDesk(said(['claude', ask], ['you', answerLine(open[0], 'B, Wait')]), kept);
+  assert.deepEqual(names(done), []);
+  assert.equal(done.questions.length, 1);
+  assert.equal(done.questions[0].outcome, 'B, Wait');
+});
+
+test('more context on a listed question asks for a short name, and the new question takes its place', () => {
+  const ask = '**Needs you**\n1. Sync main (it holds #1 "Audit, tests")?  A Start it now · B Wait';
+  const [q] = openQuestions(readDesk(said(['claude', ask])));
+  assert.match(unclearLine(q), /short name/);
+  assert.doesNotMatch(unclearLine({ name: 'Refunds', text: 'From whom?' }), /short name/);
+  const asked = readDesk(said(['claude', ask], ['you', unclearLine(q)]));
+  assert.equal(openQuestions(asked)[0].unclear, true);
+  const again = readDesk(said(['claude', ask], ['you', unclearLine(q)], ['claude', 'QUESTION Jaguar walk: Add the new walk? | A Yes | B Not yet']));
+  assert.deepEqual(names(again), ['Jaguar walk']);
+  // Asked again word for word, it isn't still being asked about.
+  const same = readDesk(said(['claude', RETRIES], ['you', unclearLine({ name: 'Cart retries', text: 'x' })], ['claude', RETRIES]));
+  assert.equal(openQuestions(same)[0].unclear, undefined);
+});
+
+test("a reply to another thread's question is yours too when your answer went in with it", () => {
+  const thread = '[question from session "Other"]\nAre you back?';
+  const reply = 'QUESTION Jaguar walk: Add the new walk?';
+  assert.deepEqual(names(readDesk(said(['you', thread], ['claude', reply]))), []);
+  assert.deepEqual(names(readDesk(said(['you', `${thread}${answerLine({ name: 'Sync', text: 'Sync?' }, 'no idea')}`], ['claude', reply]))), ['Jaguar walk']);
+});
+
 test('a question written again under its name with other words is the same question, reworded, and opens again if it was answered', () => {
   const again = 'QUESTION cart retries: Tell shoppers when their cart fails? | A Yes | B No';
   const d = readDesk(said(['claude', RETRIES], ['you', unclearLine({ name: 'Cart retries', text: 'Stop after three tries?' })]));
