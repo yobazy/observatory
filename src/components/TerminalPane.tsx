@@ -8,6 +8,8 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { debugLog, onExit, onPty, promptAnswered, request, send } from "../nebula/client";
 import { typeInto } from "../nebula/typeInto";
+import { attempt } from "../nebula/attempt";
+import { markSeen } from "../nebula/markSeen";
 import { getState, useAppState } from "../nebula/store";
 import { sessionKey, type Agent, type SessionRef } from "../nebula/types";
 import { noteTyped, unqueue } from "../nebula/queue";
@@ -360,7 +362,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
 
     void send("Attach", { session: ref, from_seq: null, cols: t.cols, rows: t.rows });
     if ("Agent" in ref) noteSize(ref.Agent, t.cols, t.rows);
-    if ("Agent" in ref) void send("MarkAgentSeen", { id: ref.Agent });
+    if ("Agent" in ref) markSeen(ref.Agent);
     // The keyboard comes here when the focused card is the terminal.
     if (termFocused.current) t.focus();
 
@@ -378,7 +380,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
   // back to its window.
   useEffect(() => {
     if (!agent?.unseen) return;
-    const seen = () => void (document.hasFocus() && send("MarkAgentSeen", { id: agent.id }));
+    const seen = () => void (document.hasFocus() && markSeen(agent.id));
     seen();
     window.addEventListener("focus", seen);
     return () => window.removeEventListener("focus", seen);
@@ -404,9 +406,10 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
     const ref = current.current;
     if (!ref || !asking) return;
     setMenu(null);
-    void sendChoice(ref, c).then(() => {
+    const pressed = sendChoice(ref, c).then(() => {
       if (agent && !c.stays) promptAnswered(agent);
     });
+    void attempt(pressed);
     if (c.typed) toTerminal();
   };
 
@@ -433,7 +436,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
         <div className="pane-exit">
           <span>{exited === 0 || exited === null ? "This session has ended." : `This session exited with code ${exited}.`}</span>
           {agent && (
-            <button className="btn" onClick={() => request("RestartAgent", { id: agent.id })}>
+            <button className="btn" onClick={() => void attempt(request("RestartAgent", { id: agent.id }))}>
               Resume session
             </button>
           )}

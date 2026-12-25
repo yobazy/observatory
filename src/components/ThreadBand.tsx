@@ -8,6 +8,7 @@ import { archiveItem } from "../nebula/itemActions";
 import { useState } from "react";
 import { getState, flash, projectOfWorktree, setState, useAppState } from "../nebula/store";
 import { request } from "../nebula/client";
+import { attempt } from "../nebula/attempt";
 import { RUNNING_LABEL, runningCommand } from "../nebula/shellruns";
 import { agentSpec, harnessLabel, relativeTime, statusLabel, usualHarness } from "../nebula/status";
 import { enqueue, isIdle } from "../nebula/queue";
@@ -92,7 +93,7 @@ export function ThreadBand({
     : where;
   const browsing = state.preview?.files[state.preview.active]?.kind === "web";
   const live = agent && !agent.archived;
-  const restart = () => agent && void request("RestartAgent", { id: agent.id });
+  const restart = () => agent && void attempt(request("RestartAgent", { id: agent.id }));
   const archive = () => {
     if (!agent) return;
     void archiveItem(agent);
@@ -260,7 +261,7 @@ export function ThreadBand({
           </>
         )}
         {agent?.archived && (
-          <button className="btn btn-sm" onClick={() => request("UnarchiveAgent", { id: agent.id })}>
+          <button className="btn btn-sm" onClick={() => void attempt(request("UnarchiveAgent", { id: agent.id }))}>
             Restore
           </button>
         )}
@@ -268,7 +269,7 @@ export function ThreadBand({
           <button
             className="btn btn-sm"
             onClick={() => {
-              void request("CloseTerminal", { id: tab.id });
+              void attempt(request("CloseTerminal", { id: tab.id }));
               setState(afterClosing);
             }}
           >
