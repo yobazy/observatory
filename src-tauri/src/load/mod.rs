@@ -1,6 +1,6 @@
 //! What a machine has left, and who's using it (S152 to S154):
 //!
-//! - `machine_load`: cores, memory, swap, the disks the asked folders are
+//! - `machine_load`: cores and how busy they are (cpu.rs), memory, swap, the disks the asked folders are
 //!   on, and the heavy steps under way. Read by the app for its own machine
 //!   and through `observatory serve` for another, to decide whether a queued
 //!   task may start there (src/nebula/machineLoad.ts has the rules).
@@ -10,6 +10,7 @@
 //! - `worktree_sweep` (sweep.rs, procs.rs): what a finished thread left
 //!   running or built, once its PR merged or its worktree went.
 
+mod cpu;
 mod heavy_cli;
 pub mod leftover;
 pub(crate) mod procs;
@@ -52,6 +53,8 @@ pub struct Disk {
 #[derive(Serialize, Clone, Debug)]
 pub struct Load {
     pub cpus: usize,
+    /// None when it couldn't be read.
+    pub cpu: Option<cpu::Cpu>,
     /// None when it couldn't be read.
     pub memory: Option<Memory>,
     /// One per folder asked about, less any that couldn't be read.
@@ -148,6 +151,7 @@ pub fn cpus() -> usize {
 fn read(paths: &[String]) -> Load {
     Load {
         cpus: cpus(),
+        cpu: cpu::cpu(),
         memory: memory(),
         disks: paths.iter().filter_map(|p| disk(p)).collect(),
         heavy: turns::state(&turns::dir()),
