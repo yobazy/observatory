@@ -6,14 +6,14 @@
 // name and its time, then where it lives (its project, and its branch when
 // that isn't its main checkout's) and what it asks or its turn did, as marks.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx
-import { memo, useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dismissAway, useAwaySince } from "../nebula/away";
 import { archiveItem } from "../nebula/itemActions";
 import { answersAgent } from "../nebula/given";
 import { itemOf, reviewsIn, useItemFacts, type Item } from "../nebula/itemsNow";
 import { ItemLine, ReviewOpen, speaksUp } from "./StageLine";
 import { awayAgents, feedGroups, feedItems, feedTime, inboxFeed, type FeedGroupKey, type FeedKind } from "../nebula/inboxFeed";
-import { isAutoFollowUp, isFollowUp, followUpAgents, toggleFlag } from "../nebula/organize";
+import { activeClick, isActive, isAutoFollowUp, isFollowUp, followUpAgents, threadRowKey, toggleFlag } from "../nebula/organize";
 import { isReminder, onReminders, remindersVersion } from "../nebula/reminders";
 import { lastPrompt, relativeTime, statusLabel, statusLine } from "../nebula/status";
 import { projectOfWorktree, threadAgents, useAppState, waitingAgents } from "../nebula/store";
@@ -24,6 +24,7 @@ import { CheckGlyph, FlagGlyph, PriorityMark } from "./Organize";
 import { AgentIcon } from "./AgentIcon";
 import { QuickAnswer } from "./QuickAnswer";
 import { ProjectIcon } from "./ProjectIcon";
+import type { OpenMenu } from "./SessionRow";
 import { AgentDot } from "./StatusDot";
 import { selectAgent } from "./selectAgent";
 import { useTurn } from "./TurnStrip";
@@ -93,6 +94,8 @@ type RowView = {
   /** Flagged by a reminder that came due (S120). */
   reminder: boolean;
   priority: Priority | undefined;
+  /** The thread in it marked active, if one is. */
+  active: Agent | undefined;
   /** The piece of work it's a row for. */
   item: Item;
   /** Its second line, where the work stands or what in it needs you; null
@@ -100,7 +103,13 @@ type RowView = {
   staged: boolean;
 };
 
-export function InboxFeed() {
+export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
+  // Kept the same between draws, so a memoized row isn't drawn again for it.
+  const menu = useRef(onMenu);
+  useEffect(() => {
+    menu.current = onMenu;
+  });
+  const openMenu = useCallback((e: React.MouseEvent, lead: Agent) => menu.current(e, { Agent: lead }), []);
   const rows = useInboxFeed();
   useItemFacts();
   // Failing n8n pipelines (S146), as their own group above the threads.
@@ -150,6 +159,7 @@ export function InboxFeed() {
       yourFlag: flagged && !isAutoFollowUp(state, agent.id),
       reminder: isReminder(agent.id, state.prefs.followUps?.[agent.id]),
       priority: state.prefs.taskPriorities?.[agent.id],
+      active: item.threads.find((t) => isActive(state, t)),
     };
   };
   const away = rows.some((r) => r.kind === "finished");
@@ -198,6 +208,7 @@ export function InboxFeed() {
                     {...view(r.agent)}
                     answering={r.kind === "waiting" && answering.has(r.agent.id)}
                     onAnswer={toggleAnswer}
+                    onMenu={openMenu}
                   />
                 ))}
               </ul>
@@ -223,8 +234,10 @@ const FeedItem = memo(function FeedItem({
   yourFlag,
   reminder,
   priority,
+  active,
   answering,
   onAnswer,
+  onMenu,
   item,
   staged,
   rest,
@@ -240,6 +253,8 @@ const FeedItem = memo(function FeedItem({
   now: number;
   answering: boolean;
   onAnswer: (id: string) => void;
+  /** Right-click: the thread's menu (RowMenu.tsx). */
+  onMenu: (e: React.MouseEvent, lead: Agent) => void;
 }) {
   const failed = agent.status === "terminated";
   const label = failed && kind !== "waiting" ? "Stopped" : reminder && kind === "followup" ? "Reminder" : KIND[kind];
@@ -263,10 +278,14 @@ const FeedItem = memo(function FeedItem({
   return (
     <li className={`feed-item has-review is-${kind}${edge}${answering ? " is-answering" : ""}`}>
       <button
-        className={`feed-row${selected ? " is-selected" : ""}${agent.unseen ? " is-unseen" : ""}`}
+        className={`feed-row${selected ? " is-selected" : ""}${agent.unseen ? " is-unseen" : ""}${active ? " is-active-thread" : ""}`}
         data-agent={lead.id}
         aria-current={selected ? "true" : undefined}
-        onClick={() => selectAgent(open)}
+        onClick={(e) => activeClick(e, active ?? lead) || selectAgent(open)}
+        onContextMenu={(e) => onMenu(e, lead)}
+        // A mark on one of its other threads is cleared from here, as in its menu.
+        onKeyDown={(e) => void threadRowKey(e, e.key === "a" ? (active ?? lead) : e.key === "f" && flagged ? agent : lead)}
+        aria-keyshortcuts={lead.archived ? "F" : "F A P"}
       >
         <AgentDot agent={agent} label={statusLabel(agent)} plate={<AgentIcon agent={lead} size={18} />} />
         <span className="feed-main">
@@ -313,6 +332,7 @@ const FeedItem = memo(function FeedItem({
         </span>
         {kind === "waiting" && project && <span className="sr-only">, in {[project.name, branch].filter(Boolean).join(", ")}</span>}
         {agent.unseen && <span className="sr-only">, unread</span>}
+        {active && <span className="sr-only">, marked active</span>}
       </button>
       {kind !== "waiting" && <ReviewOpen item={item} />}
       <span className="feed-actions">

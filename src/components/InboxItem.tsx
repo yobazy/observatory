@@ -2,7 +2,7 @@
 // and a box to answer in, or a choice a thread stopped on in its terminal.
 import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { answerable, besidePlace, firstPlace, nextPlace, type Place } from "../nebula/askSteps";
+import { answerable, besidePlace, firstPlace, nextPlace, placeHolds, type Place } from "../nebula/askSteps";
 import { flash, useAppState } from "../nebula/store";
 import { withSaid } from "../nebula/blockForm";
 import { underWay } from "../nebula/answerOut";
@@ -191,7 +191,7 @@ export function InboxItem({
   const asks = useMemo(() => answerable(plain), [plain]);
   const several = asks.length > 1;
   const [spot, setSpot] = useState<{ n: number; at: Place; way: "" | "fwd" | "back" }>(() => ({ n: waiting.n, at: firstPlace(asks, shown), way: "" }));
-  const here = spot.n === waiting.n && (spot.at === "review" ? several : asks.some((x) => x.n === spot.at)) ? spot : { n: waiting.n, at: firstPlace(asks, shown), way: "fwd" as const };
+  const here = spot.n === waiting.n && placeHolds(asks, spot.at) ? spot : { n: waiting.n, at: firstPlace(asks, shown), way: "fwd" as const };
   if (here !== spot) setSpot(here);
   const heading = useRef<HTMLHeadingElement>(null);
   const showEarlier = () => {
