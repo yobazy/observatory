@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { byDay, chatsFolder, chatsIn, findChats, isChats, lastSaid } from '../src/nebula/chats.ts';
 import { withChatLine } from '../src/nebula/chatLine.ts';
 import { withoutAdded, withoutAddedLine } from '../src/nebula/addedLines.ts';
+import { withCloseLine } from '../src/nebula/closeLine.ts';
+import { groupProjects } from '../src/nebula/projectGroups.ts';
+import { twins, unpairedByName } from '../src/nebula/remote.ts';
 import { homeRoute } from '../src/nebula/homeRoute.ts';
 
 const chat = (id, at, said = 'hello', extra = {}) => ({ id, name: id, worktree_id: 'w', status: 'finished', status_changed_at: 0, archived: false, recent_prompts: [{ text: said, submitted_at: at }], ...extra });
@@ -49,4 +52,21 @@ test('a chat stays a chat whatever the words look like', () => {
   const projects = [{ id: 'shop', name: 'shop', about: '', threads: [], at: 0 }];
   for (const text of ['fix the badge in shop', '- one\n- two', "what's waiting on me?"]) assert.deepEqual(homeRoute(text, targets, projects, { to: 'chat' }), { to: 'chat' });
   assert.deepEqual(homeRoute('  ', targets, projects, { to: 'chat' }), { to: 'nothing' });
+});
+
+test('a Codex chat is asked for no close verdict', () => {
+  assert.equal(withCloseLine(withChatLine('why the sea'), 'codex'), withChatLine('why the sea'));
+  assert.notEqual(withCloseLine('fix the badge', 'codex'), 'fix the badge');
+});
+
+test("a repo called chats is never taken for the folder on another machine", () => {
+  const folder = chatsFolder('/home/me');
+  const projects = { here: { id: 'here', name: 'Chats', repo_path: folder }, repo: { id: 'repo', name: 'chats', repo_path: '/code/chats' }, both: { id: 'both', name: 'Chats', repo_path: folder } };
+  const machineOf = { repo: 'pc', both: 'pc' };
+  assert.deepEqual([...twins({ projects, machineOf })], []);
+  assert.deepEqual(unpairedByName({ projects, machineOf }).map((p) => p.id), ['repo']);
+  // The other way round: the folder there, a repo here.
+  assert.deepEqual([...twins({ projects, machineOf: { here: 'pc', both: 'pc' } })], []);
+  const machine = { hostId: 'pc', name: 'pc', online: true, world: { projects } };
+  assert.deepEqual(groupProjects([machine], {}).map((g) => g.name), ['chats']);
 });
