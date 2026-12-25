@@ -1,80 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Observatory's app icon. Regenerate the platform set with:
-       npx tauri icon src-tauri/icons/app-icon.svg
-       macOS grid: an 824px rounded square centered on the 1024 canvas. -->
+  <!-- Regenerate desktop assets with npx tauri icon src-tauri/icons/app-icon.svg -->
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#222d4d"/>
-      <stop offset="1" stop-color="#0b101e"/>
-    </linearGradient>
-    <radialGradient id="glowA" cx="0.5" cy="0.28" r="0.46">
-      <stop offset="0" stop-color="#9db4ff" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#9db4ff" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glowB" cx="0.68" cy="0.36" r="0.3">
-      <stop offset="0" stop-color="#c49bff" stop-opacity="0.45"/>
-      <stop offset="1" stop-color="#c49bff" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="dome" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#8f9fd0"/>
-      <stop offset="0.45" stop-color="#e6ecff"/>
-      <stop offset="1" stop-color="#7484b8"/>
-    </linearGradient>
-    <!-- the nebula seen through the open slit -->
-    <linearGradient id="slit" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#c49bff"/>
-      <stop offset="0.5" stop-color="#3d4fa0"/>
-      <stop offset="1" stop-color="#111a33"/>
-    </linearGradient>
     <clipPath id="tile">
       <rect x="100" y="100" width="824" height="824" rx="186"/>
     </clipPath>
-    <!-- Grain: dithers the dark gradients, which band in 8-bit color. -->
-    <filter id="grain" x="0" y="0" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7"/>
-      <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0"/>
+    <pattern id="dots" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(32)">
+      <circle cx="4" cy="4" r="2.45" fill="#78b0ec"/>
+    </pattern>
+    <filter id="paper" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".36" numOctaves="2" seed="12"/>
+      <feColorMatrix values="0 0 0 0 1  0 0 0 0 .88  0 0 0 0 .74  0 0 0 5 -3.3"/>
     </filter>
+    <path id="scope" d="M47 188 L68 178 74 196 52 203 Z
+      M74 175 L106 158 112 186 80 195 Z
+      M112 155 L231 75 Q224 112 246 139 L120 183 Z"/>
   </defs>
-
-  <!-- The tile's shadow, as stacked translucent tiles: a blur filter here
-       leaves seams across the icon in some rasterizers. -->
-  <g fill="#000000">
-    <rect x="92" y="112" width="840" height="840" rx="194" opacity="0.05"/>
-    <rect x="96" y="110" width="832" height="832" rx="190" opacity="0.07"/>
-    <rect x="98" y="106" width="828" height="828" rx="188" opacity="0.1"/>
+  <g fill="black">
+    <rect x="92" y="112" width="840" height="840" rx="194" opacity=".05"/>
+    <rect x="96" y="110" width="832" height="832" rx="190" opacity=".07"/>
+    <rect x="98" y="106" width="828" height="828" rx="188" opacity=".1"/>
   </g>
-  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
-
   <g clip-path="url(#tile)">
-    <!-- the nebula -->
-    <rect x="100" y="100" width="824" height="824" fill="url(#glowA)"/>
-    <rect x="100" y="100" width="824" height="824" fill="url(#glowB)"/>
-
-    <rect x="100" y="100" width="824" height="824" filter="url(#grain)" opacity="0.045"/>
-
-    <!-- far stars -->
-    <g fill="#e6ecff">
-      <circle cx="260" cy="250" r="6"/>
-      <circle cx="380" cy="320" r="4" opacity="0.7"/>
-      <circle cx="770" cy="210" r="5" opacity="0.8"/>
-      <circle cx="820" cy="400" r="4" opacity="0.6"/>
+    <rect width="1024" height="1024" fill="#1c1c20"/>
+    <g transform="translate(100 100) scale(2.482 2.409)" fill="#ffeacf">
+      <path fill="url(#dots)" d="M20 190 L59 64 178 93 Z M12 282 L110 242 87 287 Z M199 221 L315 172 258 298 Z"/>
+      <!-- Blue ink printed slightly below the cream plate. -->
+      <g fill="#78b0ec">
+        <use href="#scope" transform="translate(6 9)"/>
+        <ellipse cx="249" cy="108" rx="13" ry="35" transform="rotate(-21 249 108)"/>
+        <path d="M155 207 L185 314 H168 Z M170 207 L251 314 H237 Z"/>
+      </g>
+      <use href="#scope" stroke="#1c1c20" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M143 201 L75 314 H109 L150 207 145 314 H172 L160 207 221 314 H241 L171 198 Z"/>
+      <circle cx="156" cy="192" r="18" stroke="#1c1c20" stroke-width="5"/>
+      <path d="M271 14 C277 40 278 42 307 50 C280 56 277 60 271 86 C264 59 262 56 235 50 C262 43 264 40 271 14Z"/>
     </g>
-    <!-- the bright star -->
-    <circle cx="660" cy="260" r="40" fill="#c9d6ff" opacity="0.22"/>
-    <circle cx="660" cy="260" r="12" fill="#ffffff"/>
-
-    <!-- the dome, its slit open to the sky -->
-    <path d="M 282 660 A 230 230 0 0 1 742 660 Z" fill="url(#dome)"/>
-    <path d="M 470 434 L 554 434 L 554 660 L 470 660 Z" fill="url(#slit)"/>
-    <circle cx="512" cy="500" r="9" fill="#ffffff"/>
-    <!-- the drum it turns on -->
-    <rect x="292" y="660" width="440" height="130" fill="#5d6c9c"/>
-    <rect x="292" y="660" width="440" height="14" fill="#2a3658"/>
-    <!-- the ground, lit along its edge -->
-    <rect x="100" y="790" width="824" height="134" fill="#141b2e"/>
-    <rect x="100" y="782" width="824" height="14" fill="#9db4ff"/>
+    <rect width="1024" height="1024" filter="url(#paper)" opacity=".65"/>
   </g>
-
-  <!-- a hairline to catch the light on the tile's edge -->
-  <rect x="101" y="101" width="822" height="822" rx="185" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="2"/>
 </svg>

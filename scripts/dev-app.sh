@@ -228,7 +228,7 @@ build_main() {
 # The tinted icon, in the checkout here: the app's own, at sunset.
 dev_icon() {
   mkdir -p src-tauri/icons/dev
-  sed -e 's/#222d4d/#4d2b22/; s/#0b101e/#1e0e0b/; s/#9db4ff/#ffb27d/g; s/#c49bff/#ff8f6b/g' \
+  sed -e 's/#78b0ec/#ff9857/g; s/#1c1c20/#301e19/g' \
     src-tauri/icons/app-icon.svg >src-tauri/icons/dev/app-icon.svg || return 1
   npx tauri icon src-tauri/icons/dev/app-icon.svg -o src-tauri/icons/dev >/dev/null 2>&1 || return 1
 }
