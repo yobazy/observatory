@@ -9,6 +9,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import "@xterm/xterm/css/xterm.css";
 import { onExit, onPty, send } from "../nebula/client";
 import { typeInto } from "../nebula/typeInto";
+import { markSeen } from "../nebula/markSeen";
 import { getState, useAppState } from "../nebula/store";
 import { gridFont, whenLoaded } from "../nebula/termfont";
 import type { Agent } from "../nebula/types";
@@ -158,10 +159,11 @@ export function ThreadTerm({ agent, focused, onFocus }: { agent: Agent; focused:
     if ((!first || free) && !term.current?.textarea?.matches(":focus")) term.current?.focus();
   }, [focused]);
   // Reading the focused card marks it seen. Its turn ending doesn't pull the
-  // keyboard here from wherever you're typing.
+  // keyboard here from wherever you're typing. Again after a reconnect
+  // (epoch): the mark is lost while the thread's machine is out of reach.
   useEffect(() => {
-    if (focused && agent.unseen && document.hasFocus()) void send("MarkAgentSeen", { id: agent.id });
-  }, [focused, agent.unseen, agent.id]);
+    if (focused && agent.unseen && document.hasFocus()) markSeen(agent.id);
+  }, [focused, agent.unseen, agent.id, epoch]);
 
   return (
     <div className="card-term" data-drop-session={`a:${agent.id}`}>

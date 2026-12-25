@@ -7,7 +7,8 @@
 import { oneEach } from "../nebula/itemsNow";
 import { chatsIn } from "../nebula/chats";
 import { setState, useAppState, waitingAgents } from "../nebula/store";
-import { useWaiting } from "../nebula/decisions";
+import { offWords, useWaitingNow } from "../nebula/laterStore";
+import { useLaterBack } from "../nebula/laterStore";
 import { useLeadsAsking } from "./LeadAsksRow";
 import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { useBatches } from "../nebula/batch";
@@ -48,7 +49,9 @@ export function AppRail({
   const waiting = oneEach(state, waitingAgents(state)).length;
   const failing = usePipelineFailures().rows.length;
   const asking = useLeadsAsking().length;
-  const decisions = useWaiting()?.length ?? 0;
+  const { now, off } = useWaitingNow();
+  const decisions = now?.length ?? 0;
+  useLaterBack();
   const newChats = chatsIn(state).some((c) => c.unseen || c.status === "needs_feedback");
   const boardOn = useBatches().some((b) => !b.dismissed) || view === "dispatch";
   const dirty = dirtyWorktrees(state);
@@ -96,7 +99,7 @@ export function AppRail({
           label="Decisions"
           keys="⌥⌘J"
           aria="Alt+Meta+J"
-          detail={`${decisions ? `${decisions} waiting. ` : ""}Every open question in one place, to answer one card at a time.`}
+          detail={`${decisions ? `${decisions} waiting. ` : ""}${offWords(off.length)}Every open question in one place, to answer one card at a time.`}
           on={view === "inbox"}
           onClick={() => toggle("inbox")}
           dot={decisions ? "hot" : null}

@@ -39,3 +39,22 @@ export function suggested(card: Card): Record<number, string> {
   }
   return out;
 }
+
+const SAYS_PICKS = /^(?:I(?:'d| would)\s+(?:pick|go with|recommend)|My picks?(?:\s+(?:is|are))?:?)\s+/i;
+const ONLY_PICKS = /^(?:\d{0,2}\s?[A-Z](?:\s*(?:,|and|·)\s*|\s*(?=[.!]?$)))+[.!]?$/i;
+/** The note under a card's questions without a line that only says which it
+ *  would pick ("I'd pick **1A, 2B**."), where the options themselves say so. */
+export function withoutPicks(card: Card): string {
+  const marked = suggested(card);
+  return card.asksNote
+    .split("\n")
+    .filter((l) => {
+      const line = l.replace(/\*\*|__/g, "").trim();
+      const named = line.replace(SAYS_PICKS, "");
+      if (named === line || !ONLY_PICKS.test(named)) return true;
+      const picks = Object.entries(answersIn(named));
+      return !picks.length || picks.some(([n, letter]) => marked[Number(n)] !== letter);
+    })
+    .join("\n")
+    .trim();
+}
