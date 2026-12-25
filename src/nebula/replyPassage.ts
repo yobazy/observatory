@@ -40,3 +40,15 @@ export function promptContext(entries: { n: number; kind: string; text: string }
   const said = [...entries].reverse().find((e) => e.kind === "claude" && e.n > lastYou);
   return { asked: withoutAdded(asked?.text ?? ""), said: said?.text ?? "" };
 }
+
+/** Each reply's answer: your next message after it, by the reply's number. */
+export function messageAfter(entries: readonly { n: number; kind: string; text: string }[]): Map<number, string> {
+  const out = new Map<number, string>();
+  let next: string | null = null;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (e.kind === "you") next = e.text;
+    else if (e.kind === "claude" && next !== null) out.set(e.n, next);
+  }
+  return out;
+}

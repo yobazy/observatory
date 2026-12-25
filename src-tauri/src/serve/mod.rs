@@ -26,6 +26,7 @@ mod commands;
 mod devices;
 mod files;
 mod folders;
+mod given;
 pub(crate) mod held;
 pub(crate) mod held_watch;
 mod icon;

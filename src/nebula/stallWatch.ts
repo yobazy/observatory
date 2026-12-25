@@ -67,7 +67,7 @@ async function check(a: Agent) {
   if (!latest || seen.get(a.id)?.seq !== tail.end_seq || !stalled(latest, s.idleSince, log)) return;
   const next: Agent = { ...latest, status: "finished" };
   setState((st) => ({
-    stalls: { ...st.stalls, [a.id]: { since: latest.status_changed_at } },
+    stalls: { ...st.stalls, [a.id]: { since: latest.status_changed_at, seenAt: Date.now() } },
     agents: { ...st.agents, [a.id]: next },
   }));
   statusChanged(next, "running");

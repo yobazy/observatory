@@ -2,6 +2,9 @@
 // and a box to answer in, or a choice a thread stopped on in its terminal.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flash, useAppState } from "../nebula/store";
+import { withSaid } from "../nebula/blockForm";
+import { STUCK } from "../nebula/home/handoff";
+import { stuckAtPrompt } from "../nebula/home/send";
 import { enqueue } from "../nebula/queue";
 import { keepPutAway, type Waiting } from "../nebula/decisions";
 import { answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
@@ -148,6 +151,7 @@ export function InboxItem({
         setFlashKey((k) => k + 1);
         return askFirst("The question changed before your answer went. Read the new one, then send again.", "next");
       } else if (changedNow.length) return holdBack(changedNow);
+      if (await stuckAtPrompt(agent.id)) return flash(`${STUCK}.`, 6000);
       const how = await enqueue(agent, keys.held ? outgoingLate(card, earlier, { ...answer, picks }) : text, { stay: true });
       flash(how === "queued" ? `Queued for ${agent.name}` : `Sent to ${agent.name}`);
       answered(waiting, how === "queued", { ...answer, picks });
@@ -223,8 +227,8 @@ export function InboxItem({
       <ItemHead agent={agent} project={project} branch={branch} keys={keys} />
       {keys.held && <HeldNote agent={agent} />}
       {asked && <Asked text={asked} />}
-      <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
-        <CardReply card={plain} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
+      <Where.Provider value={{ from: agent.id, thread: `${agent.id}:${agent.session_id}`, root, prUrl: null, turnEndedAt: null }}>
+        <CardReply home={{ id: `${agent.id}:${agent.session_id}:${waiting.n}`, said: null, box: draft, put: (b) => onAnswer((a) => withDraft(a, card, waiting.n, withSaid(a.draft, b))) }} card={plain} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
       </Where.Provider>
       {earlier.length > 0 && (
         <EarlierDecisions

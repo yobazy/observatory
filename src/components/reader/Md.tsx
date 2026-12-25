@@ -16,7 +16,8 @@ import { INERT_HEAD, isHtmlBlock, languageLabel } from "../../nebula/codeBlocks"
 import { commandIn } from "../../nebula/command";
 import { isRunning } from "../../nebula/shellruns";
 import { fitTables } from "../../nebula/tablecols";
-import { openFileAt } from "../../nebula/preview";
+import { backgroundLink, isMarkdown } from "../../nebula/readerFileTabs";
+import { openFileAt, openPreview } from "../../nebula/preview";
 import { openLink as openWebLink } from "../../nebula/browser";
 import { enlargeIn } from "./Enlarged";
 import { strangerHtml } from "./strangerHtml";
@@ -63,7 +64,7 @@ export const Where = createContext<{
 
 /** Links in a reply open where links go (browser.ts), not in the app's
  *  webview, and with ⌥ in the other place; a path
- *  opens in the preview at its line (⌘-click: in its app). A link to a file
+ *  opens in the preview at its line (⌘-click queues Markdown in the tab strip). A link to a file
  *  that isn't there does nothing. */
 export function openLink(e: MouseEvent) {
   const path = (e.target as HTMLElement).closest<HTMLElement>("[data-path], [data-target]");
@@ -71,7 +72,9 @@ export function openLink(e: MouseEvent) {
     e.preventDefault();
     // One the reply shows as a picture enlarges there instead.
     if (path.dataset.path && !e.metaKey && !e.ctrlKey && enlargeIn(path, path.dataset.path)) return;
-    if (path.dataset.path) openFileAt(e, path.dataset.path, Number(path.dataset.line) || undefined, path.dataset.from || null);
+    const { path: file, line, from } = path.dataset;
+    if (file && backgroundLink(e, file)) void openPreview([file], from, undefined, Number(line) || undefined, true);
+    else if (file) openFileAt(e, file, Number(line) || undefined, from || null);
     return;
   }
   const href = (e.target as HTMLElement).closest("a")?.getAttribute("href");
@@ -106,7 +109,7 @@ async function findFiles(root: HTMLElement, cwd: string, from: string, fresh: bo
     el.classList.add("rd-path");
     el.dataset.path = path;
     el.dataset.from = from;
-    el.title = `Open ${path}${el.dataset.line ? ` at line ${el.dataset.line}` : ""} (⌘-click: in its app)`;
+    el.title = `Open ${path}${el.dataset.line ? ` at line ${el.dataset.line}` : ""} (⌘-click: ${isMarkdown(path) ? "in a background tab" : "in its app"})`;
   });
 }
 
@@ -341,5 +344,10 @@ export const Md = memo(function Md({ text, className = "", stranger = false }: {
       live = false;
     };
   }, [where.turnEndedAt]);
-  return <div ref={el} data-thread={where.from || undefined} className={`md-doc rd-md ${className}`} dangerouslySetInnerHTML={{ __html: html }} onClick={openLink} />;
+  // Keep the composer focused when the browser would focus a link on press.
+  function keepFocus(e: MouseEvent) {
+    const path = (e.target as HTMLElement).closest<HTMLElement>("[data-path]")?.dataset.path;
+    if (path && backgroundLink(e, path)) e.preventDefault();
+  }
+  return <div onMouseDown={keepFocus} ref={el} data-thread={where.from || undefined} className={`md-doc rd-md ${className}`} dangerouslySetInnerHTML={{ __html: html }} onClick={openLink} />;
 });

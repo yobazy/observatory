@@ -1,0 +1,8 @@
+.design-verification { display:flex; gap:8px; align-items:center; height:28px; overflow-x:auto; white-space:nowrap; font-size:12px; }
+.design-verification > * { flex:none; }
+dialog.dialog.verification-result { width:calc(100vw - 60px); margin:auto; color:var(--text); max-height:calc(100vh - 60px); overflow:auto; }
+.verification-result::backdrop { background:rgb(8 11 20 / 60%); }
+.verification-result header { display:flex; justify-content:space-between; align-items:center; }
+.verification-result section { display:flex; flex-wrap:wrap; gap:12px; }
+.verification-result figure { flex:1 1 240px; min-width:0; margin:0; }
+.verification-result img, .verification-result canvas { display:block; width:100%; margin-top:8px; }

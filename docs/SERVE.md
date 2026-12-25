@@ -521,7 +521,11 @@ it asks nobody. The answer is JSON: a suggestion with evidence that isn't in the
 few cases of, is dropped, and the numbers shown are counted here. It's kept in `week.json` beside the prefs, for
 this user only. `GET /metrics/week` is the page; `POST /metrics/week {do, …}` sets it, runs it, notes a choice or
 makes an approved change to your own CLAUDE.md (the socket's `metrics_week`). A Mac that sends its metrics here also
-sends the week's marked moments' notes, once an hour and only while the review is on here. Whoever may use this server may do
+sends the week's marked moments' notes, once an hour and only while the review is on here.
+
+A merged pull request with a line `Weekly review: <id>` in its description says that suggestion is in use
+(S182, `week/check.rs`; the watcher of outcomes sees it, on whichever machine has the project). From nine days
+later the server compares its number for a week before and after, and keeps the result in `week.json`. Whoever may use this server may do
 those.
 
 ## Session health (S85)
@@ -654,7 +658,7 @@ you on every machine, oldest first, what's ready for you, what finished or stopp
 machine's projects. This machine's finished threads count as waiting when their last reply asks you
 something, and a lead while it's on a prompt, or while a project's lead has a question open on its desk
 or the top lead's last reply asks you something. The Mac app and the phone tell of their machines' top lead by
-all its chat still counts, and only the Mac app of what a lead asks to merge or archive. The other machines are as the phone or the Mac last told it (on a change, after a
+all its chat still counts (the phone also by what you put away on the Mac), and only the Mac app of what a lead asks to merge or archive. The other machines are as the phone or the Mac last told it (on a change, after a
 reconnect and every ten minutes), kept in `assistant-machines.json` in the app's data folder so a
 restart doesn't lose them; one not heard from in two weeks is dropped.
 

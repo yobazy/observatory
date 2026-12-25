@@ -2,7 +2,7 @@
 // and a row in Settings.
 import { Pressable, StyleSheet, Text } from "react-native";
 import { router } from "expo-router";
-import { outcomeText, unseen } from "@shared/nebula/week";
+import { weekNews } from "@shared/nebula/week";
 import { useWeek } from "@/metrics/week";
 import { haptic } from "@/lib/haptics";
 import { C, LH, R, T, TAP } from "@/theme";
@@ -10,8 +10,8 @@ import { IconRow } from "./SettingRows";
 import { TINT } from "./icons";
 
 export function WeekLine({ on }: { on: boolean }) {
-  const r = unseen(useWeek(on).week);
-  if (!r) return null;
+  const news = weekNews(useWeek(on).week);
+  if (!news) return null;
   return (
     <Pressable
       onPress={() => {
@@ -21,9 +21,9 @@ export function WeekLine({ on }: { on: boolean }) {
       accessibilityRole="button"
       style={({ pressed }) => [styles.card, pressed && { backgroundColor: C.press }]}
     >
-      <Text style={styles.title}>Your week: {outcomeText(r).toLowerCase()}</Text>
+      <Text style={styles.title}>{news.title}</Text>
       <Text style={styles.line} numberOfLines={1}>
-        {r.suggestions[0].title}
+        {news.line}
       </Text>
     </Pressable>
   );

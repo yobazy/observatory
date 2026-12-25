@@ -13,10 +13,11 @@
 // its picks, with a line saying it wasn't sent. Calm-down round 1: Reply
 // (a bubble) opens the whole card with Decline and a note; asks left open
 // earlier are one quiet "+2 earlier" that opens the thread.
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { router } from "expo-router";
 import { threadHref } from "@/nebula/routes";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { withoutFences } from "@shared/nebula/replyBlocks";
 import type { Decision } from "@/nebula/decisions";
 import { sendQuick, useSent, useTaps } from "@/nebula/cardPicks";
 import { useDraft } from "@/nebula/drafts";
@@ -31,7 +32,10 @@ import { Inline, ReplyCard } from "./ReplyCard";
 import { DecisionChips } from "./DecisionChips";
 import { going, HeldRow, MainButton } from "./CardSend";
 import { OutNote, outWords, StuckActs } from "./Outgoing";
-import { Markdown } from "./Markdown";
+import { alongWith, blocksId, formName, hasForm, noteBeside } from "@/nebula/replyBlocks";
+import { heldChanges, onHeld } from "@shared/nebula/blockHeld";
+import { BlockHomeContext, type BlockHome } from "./blocks/context";
+import { ReplyMd } from "./blocks/ReplyMd";
 import { Press } from "./Motion";
 import { Glyph } from "./icons";
 import { haptic } from "@/lib/haptics";
@@ -58,14 +62,19 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
   // While it goes, the card shows what's going.
   const sent = useSent(key);
   const shown = out && sent?.n === d.w.n ? sent.picks : picks;
+  const form = hasForm(card);
   /** One decision, nothing else asked: a tap on a chip answers the card. */
-  const single = live.length === 1 && card.asks.filter((a) => !a.superseded).length === 1;
+  const single = !form && live.length === 1 && card.asks.filter((a) => !a.superseded).length === 1;
 
+  useSyncExternalStore(onHeld, heldChanges, heldChanges);
+  const id = blocksId(d.hostId, d.agent, d.w.n);
+  /** What you ticked in the thread goes with a one-tap answer, so it's named. */
+  const ticked = alongWith(id, card, "").names;
   const answerQuick = (text: string) => {
     haptic.press();
-    sendQuick(d.hostId, d.agent, d.w.n, text, replyDeliver(d.hostId, d.agent), () => {
+    sendQuick(d.hostId, d.agent, { n: d.w.n, card }, text, replyDeliver(d.hostId, d.agent), () => {
       haptic.ok();
-      sentToast(`Sent ${text}`);
+      sentToast(`Sent ${[text, ...ticked].join(" · ")}`);
       onAnswered();
     });
   };
@@ -82,10 +91,13 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
   };
 
   // The one main button, saying what it sends.
-  const main = mainOf(card, picks, !!note.trim());
+  // A form goes from the opened card, whole and in view; folded, it says there's one.
+  const beside = noteBeside(note, form);
+  const main = form && !open ? null : mainOf(card, picks, !!beside.trim(), alongWith(id, card, beside, form).names);
+  const home: BlockHome = { hostId: d.hostId, agentId: d.agent.id, id, live: !out, waits: out?.state === "failed", asks: card.asks, picks: shown, pick: onPick, said: out?.text ?? null };
   const onMain = () => {
     if (!main) return;
-    if (main.kind === "send") sendCard(d);
+    if (main.kind === "send") sendCard(d, form);
     else if (main.kind === "hold") sendSoon(d, main.picks, "button", true);
     else takePicks(d, picks, main.picks);
   };
@@ -112,7 +124,8 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
     return (
       <View style={styles.body}>
         {card.headline ? <Inline text={card.headline} style={styles.headline} lines={open ? undefined : 2} /> : null}
-        {noteText && !card.asks.length ? <Inline text={noteText.replace(/\s*\n\s*/g, " ")} style={styles.q} lines={3} /> : null}
+        {noteText && !card.asks.length ? <Inline text={withoutFences(noteText).replace(/\s*\n\s*/g, " ")} style={styles.q} lines={3} /> : null}
+        {!status && ticked.length ? <Text style={styles.with}>With {ticked.join(" · ")}</Text> : null}
         {status ?? (
           <View style={styles.quickRow}>
             {quick.map((q, i) => (
@@ -129,12 +142,21 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
     <View style={styles.body}>
       {card.headline ? <Inline text={card.headline} style={open ? styles.headlineOpen : styles.headline} lines={open ? undefined : 2} /> : null}
       {open ? (
-        <>
+        <BlockHomeContext.Provider value={home}>
           <ReplyCard compact card={card} picks={shown} answered={false} live={!out} onPick={onPick} />
-          {noteText ? <Markdown text={noteText} /> : null}
-        </>
+          {noteText ? <ReplyMd text={noteText} /> : null}
+        </BlockHomeContext.Provider>
       ) : (
-        <DecisionChips card={card} picks={shown} starred={rec.picks} canTap={!out} onPick={onPick} />
+        <>
+          <DecisionChips card={card} picks={shown} starred={rec.picks} canTap={!out} onPick={onPick} />
+          {form && !status ? (
+            <Press onPress={toggle} style={styles.fill} accessibilityRole="button" accessibilityLabel={`Fill in ${formName(card)}`}>
+              <Text style={styles.fillText} numberOfLines={2}>
+                Fill in {formName(card)}
+              </Text>
+            </Press>
+          ) : null}
+        </>
       )}
       {unsent ? <Text style={styles.unsent}>Not sent while the app was away.</Text> : null}
       {status ?? (
@@ -210,6 +232,9 @@ const styles = StyleSheet.create({
     paddingTop: 11,
     paddingBottom: 10,
   },
+  with: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
+  fill: { minHeight: TAP, paddingHorizontal: 16, paddingVertical: 8, borderRadius: R.row, borderWidth: 1, borderColor: C.accent, alignItems: "center", justifyContent: "center" },
+  fillText: { color: C.accent, fontSize: T.label, fontWeight: "700" },
   unsent: { color: C.amber, fontSize: T.small, lineHeight: LH.small },
   goingRow: { gap: 6, minHeight: TAP, justifyContent: "center" },
 });

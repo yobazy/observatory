@@ -14,6 +14,7 @@ import { answersIn, DECLINE, GOES_ON, leadingAnswers, OPENER, SPOKEN, TAKES_BACK
 import { textCache } from "./textCache.ts";
 import { OPTION, boldWhole, detailUnder, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
 import { imagesIn } from "./replyImages.ts";
+import { asksForm, fenceAt, shotsIn, shuts, withFormsApart, withoutShots } from "./replyBlocks.ts";
 
 export type { Option } from "./askOptions.ts";
 export { readVerdict } from "./verdictLine.ts";
@@ -223,6 +224,27 @@ function bareAsks(lines: string[]): string[] {
   return [SECTION_START, ...lines.splice(from, to - from + 1)];
 }
 
+/** Choices numbered at the end of a longer reply, under a heading of its own
+ *  ("Still open from yesterday"), their letters in bold: "1. Resend it? It's
+ *  the last night. **A** resend (my pick) · **B** drop it". Taken out of
+ *  `lines` with what's indented under them; the heading stays, as it can say
+ *  something. Left as prose where a tap couldn't tell two apart, or where
+ *  more follows that the heading would then seem to lead into. */
+function boldAsks(lines: string[]): string[] {
+  let fenced = false;
+  const asks = lines.map((l) => {
+    const fence = /^\s*(```|~~~)/.test(l);
+    if (fence) fenced = !fenced;
+    const m = fence || fenced || /^\s{4,}/.test(l) ? null : ITEM.exec(l);
+    return !!m && /\?.*\s\*\*A\*\*\s.*\s·\s+\*\*B\*\*\s/.test(m[3]) && readAsk(0, m[3]).options.length > 1;
+  });
+  const from = asks.indexOf(true);
+  if (from < 0 || lines.some((l, i) => i > from && !asks[i] && !/^(?:\s*$|\s{2,}\S)/.test(l))) return [];
+  const numbers = lines.flatMap((l, i) => (asks[i] ? splitAsks(l).map((a) => ITEM.exec(a)?.[2]) : []));
+  if (new Set(numbers).size < numbers.length) return [];
+  return [SECTION_START, ...lines.splice(from)];
+}
+
 /** `text` read as a card, once per text (textCache): the Read view asks on
  *  every render and poll. What it returns is shared, so leave it as it is. */
 export const readCard = textCache(parseCard);
@@ -254,6 +276,7 @@ function parseCard(text: string): Card {
   }
 
   if (!sections.needs.length && !sections.details.length) sections.needs.push(...bareAsks(lead));
+  if (!sections.needs.length) sections.needs.push(...boldAsks(lead));
   const paras = paragraphs(lead.join("\n"));
   let headline: string | null = null;
   let chips: Chip[] = [];
@@ -283,15 +306,34 @@ function parseCard(text: string): Card {
   // A command fenced under a question keeps its lines, so it shows as a
   // block to run or copy rather than run into the question's text.
   let fence: string | null = null;
+  // A block of its own (replyBlocks.ts) is the section's, and nothing in it
+  // is read as a decision: the marks that close it. A form is wherever it's
+  // set, another block when it isn't indented under a question.
+  let block: string | null = null;
+  // How long a mark has nothing after it to close it: not looked for again.
+  const lone: Record<string, number> = { "`": Infinity, "~": Infinity };
   // A numbered list a "Before you sign:" line or a bold heading leads into
   // is that list, not decisions; it stays where it was written, unless an
   // item in it turns out to offer a choice or asks a question.
   const listed = new Map<Ask, { at: number; lines: string[] }>();
   let leadIn = false;
-  for (const line of sections.needs.flatMap(splitAsks)) {
+  const needs = sections.needs.flatMap(splitAsks);
+  for (const [i, line] of needs.entries()) {
     if (line === SECTION_START) {
       open = null;
       leadIn = false;
+      continue;
+    }
+    const own: ReturnType<typeof fenceAt> = block === null && fence === null ? fenceAt(line) : null;
+    if (own && (/^obs-form\b/i.test(own.info) || (!own.indent && /^obs-/i.test(own.info))) && own.mark.length < lone[own.mark[0]]) {
+      if (needs.slice(i + 1).some((l) => shuts(l, own.mark))) block = own.mark;
+      else lone[own.mark[0]] = own.mark.length;
+      // Options may go on after a form set in with its question.
+      if (block !== null && !own.indent) open = null;
+    }
+    if (block !== null) {
+      note.push(own || shuts(line, block) ? line.trim() : line);
+      if (!own && shuts(line, block)) block = null;
       continue;
     }
     const fenceLine = /^(\s*)(```|~~~)/.exec(line);
@@ -354,16 +396,19 @@ function parseCard(text: string): Card {
     asks.splice(asks.indexOf(a), 1);
   }
 
-  const details = sections.details.join("\n").trim();
-  const images = imagesIn(text);
+  const inDetails = withFormsApart(sections.details.join("\n").trim());
+  // A block's pictures are named by it, spaces and all.
+  const images = [...new Set([...imagesIn(withoutShots(text)), ...shotsIn(text)])];
+  // A form asks you something wherever it's written, so it's under Needs you.
+  const { rest, forms } = withFormsApart(paras.join("\n\n").trim());
   const videos = [...new Set([...text.matchAll(VIDEO)].map((m) => m[1] ?? m[2]))];
   return {
     headline,
     chips,
-    body: paras.join("\n\n").trim(),
+    body: rest,
     asks,
-    asksNote: note.join("\n").trim(),
-    details: details || null,
+    asksNote: [note.join("\n").trim(), ...forms, ...inDetails.forms].filter(Boolean).join("\n\n"),
+    details: inDetails.rest || null,
     images,
     videos,
     verdict,
@@ -371,7 +416,7 @@ function parseCard(text: string): Card {
 }
 
 /** Whether there's more to it than prose. */
-export const isCard = (c: Card) => !!(c.headline || c.chips.length || c.asks.length || c.details || c.verdict);
+export const isCard = (c: Card) => !!(c.headline || c.chips.length || c.asks.length || c.details || c.verdict || asksForm(c.asksNote));
 
 /** What tapping answers sends: "1 A, 2 B", then anything typed after it. */
 export function answerText(picks: Record<number, string>, typed: string): string {

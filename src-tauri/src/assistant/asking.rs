@@ -68,7 +68,8 @@ fn asked(log: &Path, codex: bool) -> Result<Said, String> {
     let headline = reported(&word.reply);
     let asks = asks_you(&word).then(|| {
         let q = questions_in(&word.reply, 200);
-        if q.ends_with('?') {
+        // Cut short, several in a row still say what they ask.
+        if q.ends_with('?') || (q.ends_with('…') && q.contains('?')) {
             q
         } else {
             String::new()

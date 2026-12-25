@@ -8,6 +8,7 @@ import type { Hello } from "@/api/api";
 import { BLANK, isOnline, type Live } from "@shared/hub/fleet";
 import type { Prefs } from "./home";
 import type { Origin } from "./projectGroups";
+import type { Given } from "@shared/nebula/toParent";
 import { useGated } from "./asleep";
 
 /** One machine, as the phone knows it now. */
@@ -30,6 +31,9 @@ export interface AppState {
   focus: { hostId: string; projectId: string; note: string } | null;
   /** Where each machine's projects were cloned from, by originKey. */
   origins: Record<string, Origin>;
+  /** Each machine's threads whose news went to the thread that started them,
+   *  not to you (given.ts). */
+  given: Record<string, Given>;
   /** The machine last picked to run something on: New task's and Add
    *  project's default. */
   lastHost: string | null;
@@ -37,7 +41,7 @@ export interface AppState {
 
 export const NO_LIVE: HostLive = { ...BLANK, hello: null, prefs: {} };
 
-let state: AppState = { live: {}, hosts: [], booted: false, focus: null, origins: {}, lastHost: null };
+let state: AppState = { live: {}, hosts: [], booted: false, focus: null, origins: {}, given: {}, lastHost: null };
 const subs = new Set<() => void>();
 
 export const getApp = () => state;

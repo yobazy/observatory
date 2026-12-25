@@ -204,7 +204,7 @@ export function LeadChat({
   const renderItem = useCallback(
     ({ item }: { item: Row }) => {
       const n = item.kind === "said" ? item.e.n : -1;
-      return <LeadRow hostId={hostId} lead={lead} agent={agent} row={item} tint={mineColor} live={n >= 0 && cards.live === n && !!cards.card} answered={cards.answered[n]} sentWord={cards.said[n]} deliver={toLead} onAsk={onAsk} onAnswer={onAnswer} />;
+      return <LeadRow hostId={hostId} lead={lead} agent={agent} row={item} tint={mineColor} live={n >= 0 && cards.live === n && !!cards.card} answered={cards.answered[n]} sentWord={cards.said[n]} after={cards.after.get(n)} deliver={toLead} onAsk={onAsk} onAnswer={onAnswer} />;
     },
     [hostId, lead, agent, mineColor, cards, toLead, onAsk, onAnswer],
   );

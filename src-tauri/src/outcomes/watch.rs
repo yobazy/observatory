@@ -14,7 +14,7 @@ use crate::health::lease::{self, Lease, Role};
 use crate::metrics;
 use nebula_core::AgentRole;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -153,6 +153,11 @@ struct Watch {
     asked: HashMap<String, i64>,
     undone_at: i64,
     sent_at: i64,
+    /// The weekly review's fixes it was told are in, by pull request.
+    told: HashSet<(String, u64)>,
+    /// Those it couldn't be told of, and when that was last tried.
+    untold: Vec<Value>,
+    untold_at: i64,
 }
 
 impl Watch {
@@ -169,6 +174,9 @@ impl Watch {
             asked: HashMap::new(),
             undone_at: 0,
             sent_at: 0,
+            told: HashSet::new(),
+            untold: Vec::new(),
+            untold_at: 0,
         })
     }
 
@@ -203,10 +211,18 @@ impl Watch {
 
     /// Ask GitHub about one project, and note the tasks that ended. A project
     /// it can't be asked about is left for the next time.
-    async fn ask(&mut self, repo: String, dir: &Path, hub: bool, now: i64) -> Result<(), String> {
+    async fn ask(
+        &mut self,
+        repo: String,
+        dir: &Path,
+        hub: Option<String>,
+        now: i64,
+    ) -> Result<(), String> {
         self.asked.insert(repo.clone(), now);
         let path = PathBuf::from(&repo);
         let got = off(move || github::pulls(&path)).await??;
+        self.fixed(&got.pulls);
+        self.tell(hub.clone(), now).await;
         let here = metrics::here();
         let before = self.book.clone();
         let mut ended = self.book.pulls(&here, &repo, &got.name, &got.pulls, now);
@@ -222,8 +238,35 @@ impl Watch {
             self.book = before;
             return Err(e);
         }
-        ended.iter().for_each(|e| self.book.ended(e, hub, now));
+        ended
+            .iter()
+            .for_each(|e| self.book.ended(e, hub.is_some(), now));
         self.save()
+    }
+
+    /// Tell the weekly review, on the machine that holds the metrics, which of
+    /// its fixes merged.
+    fn fixed(&mut self, pulls: &[github::Pull]) {
+        for p in pulls {
+            let (Some(id), Some((at, true))) = (p.fixes.clone(), p.over) else {
+                continue;
+            };
+            if self.told.insert((id.clone(), p.number)) {
+                self.untold
+                    .push(json!({ "do": "shipped", "id": id, "at": at, "pr": p.number }));
+            }
+        }
+    }
+
+    /// What it couldn't be told is tried again at the next.
+    async fn tell(&mut self, hub: Option<String>, now: i64) {
+        self.untold_at = now;
+        for body in std::mem::take(&mut self.untold) {
+            if let Err(e) = crate::week::metrics_week(Some(body.clone()), hub.clone()).await {
+                eprintln!("outcomes: couldn't tell the weekly review: {e}");
+                self.untold.push(body);
+            }
+        }
     }
 
     /// Whether a merge from the last two weeks was undone since.
@@ -267,8 +310,11 @@ impl Watch {
         if hub.is_none() {
             self.book.unsent.clear();
         }
+        if !self.untold.is_empty() && now - self.untold_at >= ASK_MS {
+            self.tell(hub.clone(), now).await;
+        }
         if let Some(repo) = self.due(now) {
-            return self.ask(repo, &dir, hub.is_some(), now).await;
+            return self.ask(repo, &dir, hub, now).await;
         }
         if now - self.undone_at >= UNDONE_MS {
             return self.undone(&dir, hub.is_some(), now).await;

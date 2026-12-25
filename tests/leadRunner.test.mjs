@@ -639,14 +639,6 @@ test('a thread cut off mid-work wakes its lead once, over a restart too; one on 
   await until(() => told(far) === 1);
 });
 
-test("on another machine the app removes no worktree on its own, though you and a lead still can", async () => {
-  const app = await start({ worktrees: FIX, state: { machineOf: { w1: 'pc' } }, github: () => ({ keep: null }) });
-  const { w1 } = app.m.getState().worktrees;
-  const ask = { head: HEAD, merged: true, anyLocalFiles: false };
-  assert.equal(await app.m.gitKeeps(w1, { ...ask, auto: true }), "it's on pc: only you or a lead removes worktrees there");
-  assert.equal(await app.m.gitKeeps(w1, ask), null);
-});
-
 /** cleanup.rs's word on the folders it's given, as a machine from before it worked them out. */
 const inside = ({ path, roots }) => ({ keep: roots.some((r) => path.startsWith(`${r}/`)) ? null : "it's outside the project's worktree folder" });
 

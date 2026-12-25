@@ -6,6 +6,8 @@
 // is the exception: the machine sends it, and the phone asks how it stands.
 import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { allHeld, onHeld, restoreHeld } from "@shared/nebula/blockHeld";
+import type { Values } from "@shared/nebula/blockForm";
 import { allDrafts, onDrafts, restoreDrafts } from "./drafts";
 import { onOutbox, restoreUnsent, unsentItems, type KeptItem } from "./outbox";
 
@@ -18,7 +20,7 @@ let last = "";
 export async function keepNow(): Promise<void> {
   if (timer) clearTimeout(timer);
   timer = null;
-  const now = JSON.stringify({ drafts: allDrafts(), out: unsentItems() });
+  const now = JSON.stringify({ drafts: allDrafts(), out: unsentItems(), blocks: allHeld() });
   if (now === last) return;
   last = now;
   await AsyncStorage.setItem(KEY, now).catch(() => {});
@@ -31,14 +33,16 @@ const soon = () => {
 /** Read them back, for the machines still paired, and keep them from here on. */
 export async function startKeeping(hostIds: string[]): Promise<void> {
   try {
-    const got = JSON.parse((await AsyncStorage.getItem(KEY)) ?? "{}") as { drafts?: Record<string, string>; out?: KeptItem[] };
+    const got = JSON.parse((await AsyncStorage.getItem(KEY)) ?? "{}") as { drafts?: Record<string, string>; out?: KeptItem[]; blocks?: Record<string, Values> };
     const paired = (key: string) => hostIds.includes(key.split("/")[0]);
     restoreDrafts(Object.fromEntries(Object.entries(got.drafts ?? {}).filter(([k, v]) => paired(k) && typeof v === "string")));
+    restoreHeld(Object.fromEntries(Object.entries(got.blocks ?? {}).filter(([k, v]) => paired(k) && !!v && typeof v === "object")));
     restoreUnsent((got.out ?? []).filter((i) => hostIds.includes(i.hostId)));
   } catch {
     // Unreadable: start empty.
   }
   onDrafts(soon);
+  onHeld(soon);
   onOutbox(soon);
   AppState.addEventListener("change", (s) => {
     if (s !== "active") void keepNow();

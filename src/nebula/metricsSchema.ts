@@ -141,6 +141,39 @@ export interface MetricsSummary {
   /** What became of the tasks (S179); missing from an older server, and when
    *  one app is picked: a task is no app's. */
   tasks?: MetricsTasks;
+  /** How Home's questions and Resume went (S192); missing from an older
+   *  server, and when Home wasn't used. */
+  home?: MetricsHome;
+}
+
+export interface MetricsTook {
+  count: number;
+  medianMs: number | null;
+  p90Ms: number | null;
+}
+
+/** `firstPick` and `sent` are your own time with the question on screen,
+ *  `waited` the rest until its answer arrived. `spans` are the days, or the
+ *  weeks of a longer range, oldest first. */
+export interface MetricsHome {
+  reviews: number;
+  visual: number;
+  inline: number;
+  withThread: number;
+  firstPick: MetricsTook;
+  sent: MetricsTook;
+  waited: MetricsTook;
+  context: number;
+  later: number;
+  returnedDue: number;
+  returnedEarly: number;
+  returnedChanged: number;
+  missing: number;
+  sends: number;
+  failed: number;
+  resumePreview: number;
+  resumeThread: number;
+  spans: { since: number; until: number; reviews: number; inline: number; firstPick: MetricsTook; sent: MetricsTook }[];
 }
 
 /** Of the merged tasks, but for `closed` and `noPr`; `waited`, `waitMs`,

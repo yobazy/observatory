@@ -8,6 +8,7 @@
 // ↑ in an empty box brings back what you sent before (promptHistory.ts).
 // Esc shuts a picker, then a pasted text's preview, then drops what you
 // quoted, pointed at or tapped, and only then stops the turn, as ⌃C does.
+import type { Along } from "../blocks/useAlong";
 import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
 import { withoutToken } from "../../nebula/drafts";
 import { stopTurn } from "../../nebula/actions";
@@ -59,6 +60,8 @@ export function Composer(p: {
   /** Answers tapped, said as they'll go ("1A 2B"), with a way to clear them. */
   tappedText: string;
   clearTaps: () => void;
+  /** The forms and lists of the reply above that go with it. */
+  along: Along;
   /** What the latest card recommends, offered in the empty box. */
   ghost: string;
   takeGhost: () => void;
@@ -125,7 +128,8 @@ export function Composer(p: {
       // The rungs after the picker's: the pasted text's preview, then what
       // the reply quotes or answers, then the turn itself.
       if (pastes.peek) pastes.closePeek();
-      else if (p.pointed || p.tappedText) {
+      else if (p.pointed || p.tappedText || p.along.names.length) {
+        p.along.leaveOut();
         p.unpoint();
         p.clearTaps();
       } else if (agent.status === "running" && !p.atPrompt) void stop();
@@ -216,6 +220,14 @@ export function Composer(p: {
             <span className="rd-picked" title={p.tappedText}>
               <span className="rd-picked-text">{p.tappedText}</span>
               <button className="link-btn" onClick={p.clearTaps} aria-label="Clear the answers">
+                ×
+              </button>
+            </span>
+          )}
+          {p.along.names.length > 0 && (
+            <span className="rd-picked rd-along" title={p.along.text}>
+              <span className="rd-picked-text">+ {p.along.names.join(", ")}</span>
+              <button className="link-btn" onClick={p.along.leaveOut} aria-label="Leave these answers out">
                 ×
               </button>
             </span>

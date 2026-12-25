@@ -7,28 +7,28 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// One event as kept (mod.rs's `clean`).
 #[derive(Clone, Debug, Default, Deserialize)]
-struct Ev {
-    t: i64,
-    app: String,
+pub(super) struct Ev {
+    pub(super) t: i64,
+    pub(super) app: String,
     #[serde(default)]
-    v: Option<String>,
-    sid: String,
+    pub(super) v: Option<String>,
+    pub(super) sid: String,
     #[serde(default)]
-    m: Option<String>,
-    k: String,
-    n: String,
+    pub(super) m: Option<String>,
+    pub(super) k: String,
+    pub(super) n: String,
     #[serde(default)]
-    ms: Option<i64>,
+    pub(super) ms: Option<i64>,
     #[serde(default)]
-    ok: Option<bool>,
+    pub(super) ok: Option<bool>,
     #[serde(default)]
-    step: Option<String>,
+    pub(super) step: Option<String>,
     #[serde(default)]
-    via: Option<String>,
+    pub(super) via: Option<String>,
     #[serde(default)]
-    from: Option<String>,
+    pub(super) from: Option<String>,
     #[serde(default)]
-    kind: Option<String>,
+    pub(super) kind: Option<String>,
 }
 
 /// An action that failed and was tried again within this long counts as retried.
@@ -55,7 +55,7 @@ pub fn p90(sorted: &[i64]) -> Option<i64> {
     })
 }
 
-fn sorted(mut v: Vec<i64>) -> Vec<i64> {
+pub(super) fn sorted(mut v: Vec<i64>) -> Vec<i64> {
     v.sort_unstable();
     v
 }
@@ -287,6 +287,8 @@ pub fn summarize(
     by_count(&mut timings, |t| t.count);
     let mut slowest: Vec<Slow> = timings
         .iter()
+        // Those are your time, not the app's.
+        .filter(|t| !super::home::is_yours(&t.name))
         .filter_map(|t| {
             t.median_ms.map(|m| Slow {
                 app: t.app.clone(),
@@ -471,5 +473,6 @@ pub fn summarize(
         retries,
         reconnects,
         tasks: None,
+        home: super::home::home(&evs, days, until),
     }
 }

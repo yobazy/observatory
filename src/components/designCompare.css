@@ -1,0 +1,36 @@
+dialog.dialog.design-comparison {
+  margin: auto;
+  color: var(--text);
+  width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
+}
+.design-comparison::backdrop {
+  background: rgb(8 11 20 / 60%);
+}
+.design-comparison header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.design-comparison > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.design-comparison figure {
+  margin: 0;
+}
+.design-comparison figcaption {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.design-comparison img {
+  display: block;
+  object-fit: contain;
+  object-position: top;
+  width: 100%;
+  max-height: calc(100vh - 180px);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}

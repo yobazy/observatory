@@ -14,6 +14,7 @@ import { rememberUsed } from "./taskDefaults";
 import type { ThreadIndex } from "./threadIndex";
 import { lastPromptedAt } from "./threadOrder";
 import { openThread } from "./miniBoardBridge";
+import { chooseMode, getDesk } from "./home/desk";
 
 /** How a task from Home starts. */
 export interface HomeHow {
@@ -98,7 +99,12 @@ export const useHomeDraft = (): string =>
 
 // ---- what it sent ----
 
-const away = () => getState().view !== "home";
+const away = () => getState().view !== "home" || getDesk().mode !== "new";
+/** To the box, whichever of Home's views was up. */
+const showBox = () => {
+  chooseMode("new");
+  setState({ view: "home" });
+};
 
 export const homeOut = new HomeOut<HomeHow>({
   async start({ how, open }) {
@@ -110,7 +116,7 @@ export const homeOut = new HomeOut<HomeHow>({
     return { thread: r.agentId, note: r.note };
   },
   opened: (_, thread) => openWhenThere(thread),
-  failed: (o, why) => away() && flash(`Couldn't start it in ${o.where}: ${why}`, 10_000, { label: "Home", run: () => setState({ view: "home" }) }),
+  failed: (o, why) => away() && flash(`Couldn't start it in ${o.where}: ${why}`, 10_000, { label: "Home", run: showBox }),
   keep(texts) {
     waiting = texts;
     save();
@@ -136,7 +142,7 @@ export function homeLeft() {
   if (!held.length) return;
   const undo = () => {
     for (const o of [...held].reverse()) undoHome(o.id);
-    setState({ view: "home" });
+    showBox();
   };
   flash(held.length > 1 ? `Starting ${held.length} tasks` : `Starting in ${held[0].where}`, HOLD_MS, { label: "Undo", run: undo });
 }
