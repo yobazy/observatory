@@ -192,6 +192,13 @@ fn pr_url(line: &str) -> Option<String> {
         .then(|| format!("https://{host}/{owner}/{repo}/pull/{n}"))
 }
 
+/// What the assistant's one way to pass your words on printed, for its chat
+/// to say to whom they went (assistant/pass_on/). None for any other command.
+pub(crate) fn passed_on(command: &str, output: &str) -> Option<String> {
+    let said = output.trim();
+    (command == crate::assistant::pass_on::COMMAND && !said.is_empty()).then(|| said.to_string())
+}
+
 /// The pull request a command opened: a PR's URL on a line of its own in
 /// what a command that runs `gh pr create` printed. None when the command
 /// also lists or views PRs (their URLs prove nothing), printed more PRs
@@ -232,6 +239,16 @@ mod tests {
     use super::*;
 
     const URL: &str = "https://github.com/acme/shop/pull/42";
+
+    #[test]
+    fn what_passing_your_words_on_printed_is_kept_and_no_other_command_s() {
+        let sent = "Sent to Cart Badge: Tell Cart Badge to go on";
+        let command = crate::assistant::pass_on::COMMAND;
+        assert_eq!(passed_on(command, &format!("{sent}\n")), Some(sent.into()));
+        assert_eq!(passed_on(command, " \n"), None);
+        assert_eq!(passed_on(&format!("{command} | cat"), sent), None);
+        assert_eq!(passed_on(&format!("echo '{sent}'"), sent), None);
+    }
 
     #[test]
     fn a_pr_a_command_opened_is_the_url_it_printed() {

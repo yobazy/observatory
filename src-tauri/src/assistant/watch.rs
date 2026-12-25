@@ -86,6 +86,24 @@ impl Seen {
     }
 }
 
+/// The daemon's world as the keeper sees it now, for pass_on/.
+static SEEN: Mutex<Option<Arc<Mutex<Seen>>>> = Mutex::new(None);
+
+/// It, with the conversation the thread `agent` is in; none while the daemon
+/// is away.
+pub(super) fn now_with(agent: &str) -> Option<(World, Option<String>)> {
+    let seen = SEEN.lock().ok()?.clone()?;
+    let s = seen.lock().ok()?;
+    let session = s.agents.get(agent).and_then(|a| a.session_id.clone());
+    Some((s.world(), session))
+}
+
+fn set_seen(seen: Option<Arc<Mutex<Seen>>>) {
+    if let Ok(mut s) = SEEN.lock() {
+        *s = seen;
+    }
+}
+
 struct Events {
     seen: Arc<Mutex<Seen>>,
     acks: Acks,
@@ -405,6 +423,7 @@ pub async fn run() {
         });
         let state = DaemonState::default();
         if daemon::open(sink, &state, false).await.is_ok() {
+            set_seen(Some(seen.clone()));
             let d = Daemon {
                 state,
                 seen,
@@ -438,6 +457,7 @@ pub async fn run() {
                     _ = gone.recv() => break,
                 }
             }
+            set_seen(None);
             d.state.close().await;
         }
         runner.forget_hold();

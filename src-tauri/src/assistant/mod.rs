@@ -24,6 +24,7 @@ mod asking;
 pub mod context;
 mod desk;
 pub mod others;
+pub mod pass_on;
 pub mod plan;
 pub mod run;
 pub mod watch;
@@ -52,25 +53,38 @@ const CLAUDE_MD_BEFORE: &[&str] = &[
     include_str!("shipped/CLAUDE-2.md"),
     include_str!("shipped/CLAUDE-3.md"),
     include_str!("shipped/CLAUDE-4.md"),
+    include_str!("shipped/CLAUDE-5.md"),
 ];
 /// Its permissions, written beside CLAUDE.md: the orchestrator
-/// commands it starts and reads tasks with, and its own notes, without a
-/// prompt each time.
+/// commands it starts and reads tasks with, passing your words on
+/// (pass_on/, which decides for itself what goes), and its own notes, without
+/// a prompt each time. What else it sends to a thread always asks you, in
+/// Claude Code's auto mode too.
 const SETTINGS: &str = r#"{
   "permissions": {
     "allow": [
       "Bash(nebula orchestrator spawn:*)",
       "Bash(nebula orchestrator list:*)",
       "Bash(nebula orchestrator read:*)",
+      "Bash(~/.config/observatory/bin/observatory assistant pass-on)",
       "Read(./context.md)",
       "Read(./notes.md)",
       "Edit(./notes.md)"
+    ],
+    "ask": [
+      "Bash(nebula ask:*)",
+      "Bash(nebula orchestrator send:*)",
+      "Bash(~/.config/observatory/bin/observatory team:*)",
+      "SendMessage"
     ]
   }
 }
 "#;
 /// Every SETTINGS released before this one, as CLAUDE_MD_BEFORE.
-const SETTINGS_BEFORE: &[&str] = &[include_str!("shipped/settings-1.json")];
+const SETTINGS_BEFORE: &[&str] = &[
+    include_str!("shipped/settings-1.json"),
+    include_str!("shipped/settings-2.json"),
+];
 
 /// The assistant's folder: `$XDG_DATA_HOME/observatory/assistant`, else
 /// `~/.local/share/…`, on a Mac too. The phone and Tasks (taskStates.ts)

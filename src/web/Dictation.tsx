@@ -6,6 +6,7 @@
 // still works then.
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { noteHeard } from "../nebula/ownWords";
 import { flash } from "../nebula/store";
 import { track } from "../nebula/metricsDesktop";
 import { clock, insertHeard, recordingType, type Anchor } from "./dictationText";
@@ -30,6 +31,7 @@ async function hear(audio: Blob): Promise<string> {
  *  keeps the draft, and the cursor after it. */
 function putInBox(box: HTMLTextAreaElement, heard: string, anchor: Anchor | null) {
   const { text, caret } = insertHeard(box.value, heard, anchor);
+  noteHeard(heard);
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, text);
   box.dispatchEvent(new Event("input", { bubbles: true }));
   box.focus();

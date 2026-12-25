@@ -37,6 +37,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { heldAtPrompt, type Entry } from "@shared/nebula/transcript";
 import { BOOTING_MS } from "@shared/nebula/queuegate";
+import { tellSaid } from "@shared/nebula/ownWords";
 import { promptKeys } from "@shared/nebula/typed";
 import { conn } from "./conns";
 import { errText } from "./hostClient";
@@ -824,6 +825,12 @@ async function run(id: string, token: number) {
         return void patch(id, { step: "limit", why });
       }
       it = patch(id, { step: "type" })!;
+      // Yours to the assistant: its machine hears so before it reads it.
+      const telling = tellSaid(agentId, it.text, (said) => c.invoke("assistant_said", { said }));
+      if (telling) {
+        await telling;
+        if (!mine()) return;
+      }
       if (!upNow(hostId)) return void patch(id, { step: "offline" });
       typedAt.set(key, timing.now());
       try {

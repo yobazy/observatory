@@ -3,6 +3,8 @@
 // taken at the tap, the box cleared in the same moment.
 import type { Ref } from "react";
 import { StyleSheet, View } from "react-native";
+import { pressedSend } from "@shared/nebula/ownWords";
+import { useOwnWords } from "@shared/nebula/useOwnWords";
 import type { Agent } from "@shared/nebula/types";
 import { unsentOf, useAttachments } from "@/nebula/attachments";
 import { draftKey, useDraft } from "@/nebula/drafts";
@@ -42,11 +44,13 @@ export function LeadBox({
   ref?: Ref<ReplyInput>;
 }) {
   const [text, setText] = useDraft(draftKey(hostId, agent.id));
+  const own = useOwnWords(text);
   const keyboard = useKeyboardUp(true);
   // Photos and videos going up are a message too.
   useAttachments();
   const canSend = !agent.archived && (!!text.trim() || unsentOf(draftKey(hostId, agent.id)).length > 0);
   const submit = () => {
+    if (own) pressedSend(agent.id, text);
     if (!sendFromBox(hostId, agent.id, deliver, { after })) return;
     haptic.press();
     onSent();

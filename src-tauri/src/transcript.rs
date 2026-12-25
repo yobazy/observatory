@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::codex_log;
 use crate::opencode_log::Source;
-use crate::step_output::opened_pr;
+use crate::step_output::{opened_pr, passed_on};
 use crate::thread_edits::{log_for, plain_id};
 use crate::transcript_tasks::task_output;
 use crate::turns::{target_of, typed_prompt};
@@ -626,7 +626,7 @@ impl Reading {
                         step.detail = Some(tail_of(printed)).filter(|t| !t.is_empty());
                     } else if command && !text.contains("in background") {
                         // Claude Code marks any other exit as an error.
-                        step.exit = Some(0);
+                        (step.exit, step.detail) = (Some(0), passed_on(&step.target, &text));
                     } else if let Some(patch) = patch
                         .as_ref()
                         .filter(|_| EDITS.contains(&step.tool.as_str()))

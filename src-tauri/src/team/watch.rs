@@ -312,6 +312,73 @@ impl Watcher {
     }
 }
 
+/// What came of typing one line into a thread (`tell_once`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Told {
+    /// Its turn began.
+    Taken,
+    /// Typed and entered, but its turn didn't begin while watched.
+    Unsure,
+    /// It wasn't at an empty prompt for as long as was waited: it works, asks
+    /// you something, or has a draft in its box.
+    NotNow,
+}
+
+/// Type `line` into the thread `to` once it's at an empty prompt, waiting up
+/// to `wait` for that, over a connection of its own. The mail being off
+/// doesn't matter to it.
+pub(crate) async fn tell_once(to: &str, line: &str, wait: Duration) -> Result<Told, String> {
+    let (gone, _gone) = mpsc::unbounded_channel();
+    let world = Arc::new(Mutex::new(World::default()));
+    let tails = Tails::default();
+    let sink = Arc::new(Events {
+        world: world.clone(),
+        tails: tails.clone(),
+        gone,
+    });
+    let state = DaemonState::default();
+    daemon::open(sink, &state, false).await?;
+    let w = Watcher {
+        state,
+        world,
+        tails,
+        req: AtomicU64::new(1 << 44),
+        held: Mutex::default(),
+    };
+    let told = w.tell_waiting(to, line, wait).await;
+    w.state.close().await;
+    told
+}
+
+impl Watcher {
+    async fn tell_waiting(&self, to: &str, line: &str, wait: Duration) -> Result<Told, String> {
+        let pause = || tokio::time::sleep(Duration::from_millis(500));
+        let until = tokio::time::Instant::now() + wait;
+        let was = loop {
+            let was = self.person(to);
+            if let Some(p) = was.as_ref().filter(|p| p.idle()) {
+                if self.tell(to, line).await? {
+                    break p.changed_at;
+                }
+            }
+            if tokio::time::Instant::now() > until {
+                return Ok(Told::NotNow);
+            }
+            pause().await;
+        };
+        for _ in 0..20 {
+            if self
+                .person(to)
+                .is_some_and(|p| !p.idle() || p.changed_at != was)
+            {
+                return Ok(Told::Taken);
+            }
+            pause().await;
+        }
+        Ok(Told::Unsure)
+    }
+}
+
 /// Watch for as long as the process runs, reconnecting when the daemon goes.
 pub async fn run(role: Role) {
     let dir = super::dir();

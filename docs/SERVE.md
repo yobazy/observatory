@@ -666,6 +666,32 @@ Whether a machine keeps it is `assistantOn` in its `desktop.json`, which the pho
 Assistant writes (on at the machine picked, off at the rest). Unset, a Linux machine keeps it and a
 Mac doesn't. An `assistant-<daemon>.lock` lease in the config folder keeps it to one serve per daemon.
 
+### Passing your words on (S196)
+
+The assistant can have your message sent to a thread or lead without a prompt, only when you asked for it
+in that message. It runs `~/.config/observatory/bin/observatory assistant pass-on`, which takes no words
+and no name; that exact line is the only sending its settings allow. The serve decides and sends
+(`src-tauri/src/assistant/pass_on/`):
+
+- When you press send in the chat, the pet, Quick entry, Home or the phone, the app tells the serve
+  (`assistant_said`) what you wrote by hand. A paste, or anything that brings three or more words in at
+  once, isn't by hand; the app's own dictation is.
+- The serve works out then whom it names: "Tell", "Ask" or "Message", one exact name, then "to", "that",
+  a question word or a colon. One line, one match across your machines, on this machine, and no bare pick
+  like "1 A". It keeps the last eight messages in memory only, so a restart forgets them.
+- When the assistant asks, its log must show that the turn began with that same message, just after it was
+  sent, with nothing else arrived since. It goes once, within ten minutes, as you wrote it, marked as passed on by your assistant.
+- It's typed only at an empty prompt of a Claude Code or Codex thread, never at a question. A busy one is waited for
+  for 45 seconds.
+- `nebula ask`, `nebula orchestrator send`, `observatory team` and Claude's own SendMessage are under
+  `ask` in its settings, so they prompt in auto and bypass mode too.
+
+What this rests on: `assistant_said` comes over the serve's own connection, which asks for your Tailscale
+login or a paired device. A program already running as you on this machine could imitate that, the
+assistant's own shell included. In Ask me such a command prompts; in auto mode Claude's own check decides,
+and in bypass or Run free nothing stands in its way. Any doubt means nothing goes, and the assistant asks or falls
+back to the prompt.
+
 ## A thread starting a thread on another machine (S138)
 
 An agent in one of the Mac's threads can hand work to pc without you pasting a prompt:

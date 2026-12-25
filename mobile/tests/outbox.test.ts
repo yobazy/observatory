@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { editBack, enqueue, markOf, noteTranscript, outboxOf, replyDeliver, retry, sendFromBox } from "@/nebula/outbox";
 import { draftOf, setDraft } from "@/nebula/drafts";
+import { pressedSend } from "@shared/nebula/ownWords";
 import { sendPicks, tapsOf } from "@/nebula/cardPicks";
 import { readCard } from "@shared/nebula/replycard";
 import { agent } from "./fixtures";
@@ -31,6 +32,27 @@ describe("a message sent from the phone", () => {
     ]);
     expect(state()).toEqual([["run the tests", "sent", null]]);
     expect(draftOf("pc/agent-1")).toBe("and then lint");
+  });
+
+  it("what you wrote to the assistant is told to its machine before it's typed there, and an older server only means it isn't", async () => {
+    const m = machines("pc");
+    await m.up("pc", [a1]);
+    const words = "Tell storefront's lead to ship it";
+    pressedSend("agent-1", words);
+    send(words);
+    await settle();
+    const told: unknown[] = [];
+    await m.respond("pc", "assistant_said", (args) => {
+      told.push(args.said);
+      expect(m.typed("pc") ?? []).toEqual([]);
+      return new Error("unknown command");
+    });
+    await m.answer("pc");
+    expect(told).toMatchObject([{ agent: "agent-1", text: words, words: null }]);
+    expect(m.typed("pc")).toEqual([
+      ["agent-1", words],
+      ["agent-1", "\r"],
+    ]);
   });
 
   it("the same words tapped again before the first went are the same message, typed once", async () => {

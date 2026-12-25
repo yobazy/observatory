@@ -494,6 +494,11 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             super::brief::noted(&before, &machines);
             ok(true)
         }
+        // What you just sent it, for passing on (assistant/pass_on/).
+        "assistant_said" => {
+            crate::assistant::pass_on::said(arg(a, "said")?);
+            ok(true)
+        }
         // The morning brief (S98), for the phone's card.
         "read_brief" => ok(super::brief::read_brief()),
         // Merged worktrees cleaning themselves up (S160, autoclean/).

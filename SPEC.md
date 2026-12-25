@@ -2994,3 +2994,24 @@ Acceptance criteria:
 - Given the rule can't be run on pc, then every push goes, as before.
 
 Status: in review
+
+## The assistant passes your words on (S196)
+
+Decided 2026-12-24: the assistant may send your words to a thread or a lead without a prompt, but only when you asked for it in your own message to it. What it reads in a thread, a file, a web page or another agent's reply never counts as you asking.
+
+### S196: "Tell storefront's lead to ship it after 5"
+Type: feature · Risk: high (something could go that you didn't ask for) · Blocked by: S97
+As a user, I want the assistant to pass on what I ask it to, so that I don't approve my own words.
+
+Notes:
+- The assistant's command carries nothing. Whom and what are settled by its serve from what you wrote, when you pressed send ([docs/SERVE.md](docs/SERVE.md#passing-your-words-on-s196)).
+- Names are matched exactly, not guessed at. "The checkout one" gets a question back.
+- Not covered, so it prompts or asks as before: pastes (dictation apps that paste included), attachments, several lines or two names in one message, threads on another machine, agents other than Claude Code and Codex, the assistant's own terminal, and an assistant kept by the Mac app rather than a serve.
+
+Acceptance criteria:
+- Given your own "Tell <one name> to …", then it goes once, whole, to that one, and the chat shows "Sent to …" from the send itself (unit tests, real Claude in a private sandbox).
+- Given the same words from a thread, a file, a page, another agent, a check-in or a paste, or a second try, a later turn, two near names or a forged asker, then nothing goes (a unit test each).
+- Given a thread at a question, a prompt or with something typed, then nothing is typed there.
+- Given any other send, then the assistant prompts, in auto mode too.
+
+Status: in review

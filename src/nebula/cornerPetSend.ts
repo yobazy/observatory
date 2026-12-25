@@ -84,7 +84,7 @@ export async function answerThread(agentId: string, words: string): Promise<PetR
   }
 }
 
-export async function petSend<C>(route: PetRoute, said: string, launch: SaidLaunch | undefined, app: QuickApp<C>): Promise<PetResult> {
+export async function petSend<C>(route: PetRoute, said: string, launch: SaidLaunch | undefined, app: QuickApp<C>, own = false): Promise<PetResult> {
   const quick = (over: Partial<Parameters<typeof quickSend>[0]>) => quickSend({ id: "", text: said, target: ASSISTANT, open: false, ...over }, app);
   try {
     switch (route.to) {
@@ -104,7 +104,7 @@ export async function petSend<C>(route: PetRoute, said: string, launch: SaidLaun
       case "do":
         return await quick({ do: route.action });
       case "assistant":
-        return await quick({ exact: true });
+        return await quick({ exact: true, own });
       case "away":
         return { ok: false, note: `${route.machine} can't be reached, so the assistant can't answer. Try again when it's back.` };
       case "lead": {

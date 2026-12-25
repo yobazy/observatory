@@ -149,7 +149,7 @@ pub fn leads<'a>(w: &'a World, folder: &Path) -> Vec<Placed<'a>> {
 }
 
 /// What the apps call the lead over every project (leadChat.ts).
-const TOP_LEAD: &str = "All projects lead";
+pub(super) const TOP_LEAD: &str = "All projects lead";
 
 /// Whether a lead is that one: just "Lead", in whichever project it was
 /// started. It has a chat, not a desk, so what it asks is in its last reply,

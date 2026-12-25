@@ -5,6 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { assistantNow } from "./assistantHere";
 import { heldText, heldState, MOST_HELD, nextHeld, type Held } from "./heldAsks";
 import { readLog } from "./leadCalls";
+import { pressedSend } from "./ownWords";
 import { tellPet } from "./petHeard";
 import { enqueue } from "./queue";
 import { getState, useAppState } from "./store";
@@ -29,9 +30,9 @@ const watch = (fn: () => void) => {
 };
 
 /** Keep `text` for when the assistant can be asked. False when enough wait. */
-export function holdAsk(text: string): boolean {
+export function holdAsk(text: string, own = false): boolean {
   if (list.length >= MOST_HELD) return false;
-  change([...list, { id: `held${++made}`, text, at: Date.now() }]);
+  change([...list, { id: `held${++made}`, text, at: Date.now(), own }]);
   return true;
 }
 
@@ -57,6 +58,7 @@ async function send(h: Held): Promise<boolean> {
     // Its place in the log, for finding the answer; a slow read isn't waited on.
     const log = await Promise.race([readLog(to.agent).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 1_500))]);
     const at = Date.now();
+    if (h.own) pressedSend(to.agent.id, heldText(h), h.text, h.at);
     await enqueue(to.agent, heldText(h), { stay: true });
     change(list.filter((x) => x.id !== h.id));
     tellPet({ agentId: to.agent.id, machine: getState().machineOf[to.agent.id] ?? null, text: h.text, at, after: log?.entries[log.entries.length - 1]?.n ?? -1 });

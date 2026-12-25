@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
+import { noteHeard } from "@shared/nebula/ownWords";
 import { transcribe } from "@/api/api";
 import { errText } from "@/nebula/client";
 import { getApp, hostOf, useApp } from "@/nebula/store";
@@ -75,6 +76,7 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
       const text = await transcribe(host, blob, audioType(uri, blob.type));
       if (text) {
         haptic.ok();
+        noteHeard(text);
         onText(text);
       } else toast("Nothing heard");
     } catch (e) {

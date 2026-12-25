@@ -11,6 +11,8 @@ import { restartAssistant } from "../nebula/assistantSync";
 import { isOpening } from "../nebula/chatAside";
 import { commandOf } from "../nebula/command";
 import { useSends } from "../nebula/talkSends";
+import { useOwnWords } from "../nebula/useOwnWords";
+import { pressedSend } from "../nebula/ownWords";
 import { draftFor, filesFor, withoutToken } from "../nebula/drafts";
 import { keptPicks } from "../nebula/keptPicks";
 import { holdLines } from "../nebula/leadBook";
@@ -79,6 +81,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const thread = chatThread(agent);
   const box = useRef<HTMLTextAreaElement>(null);
   const d = useDraft(agent, box);
+  const byHand = useOwnWords(d.draft);
   const pastes = usePasteBox(agent.id, d, box);
 
   // What's held for its next wake shows now, not when it goes.
@@ -295,6 +298,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     }
     const wait = pastesBlock(pastes.list) ?? copyingBlock(agent.id);
     if (wait) return flash(wait, 4000);
+    const yours = assistant && byHand && words === d.draft.trim();
     busy.current = true;
     if (pastes.list.length && !(await pastes.check())) {
       busy.current = false;
@@ -319,6 +323,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     pinned.current = true;
     // The next can be written and sent meanwhile; it goes after this one.
     busy.current = false;
+    if (yours) pressedSend(agent.id, words);
     try {
       const how = await inOrder(agent.id, () => sayToLead(agent, words, t?.turnEndedAt));
       dec.setQueued((q) => (q.text === words ? { ...q, how } : q));

@@ -7,6 +7,7 @@
 import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
+import { useOwnWords } from "../nebula/useOwnWords";
 import type { Waiting } from "../nebula/decisions";
 import type { Item } from "../nebula/itemsNow";
 import { useAskedLine } from "./askedLine";
@@ -79,6 +80,7 @@ export function Home<C>({
 }) {
   const state = useAppState();
   const text = useHomeDraft();
+  const own = useOwnWords(text);
   const cards = useCards();
   const index = useThreadIndex();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -187,7 +189,7 @@ export function Home<C>({
 
   async function send(open: boolean) {
     if (busy || cant) return;
-    if (later) return void (holdAsk(text.trim()) && clear());
+    if (later) return void (holdAsk(text.trim(), own) && clear());
     if (route.to === "project") {
       if (!runOn.cantRun) start(route.id, route.text, open);
       return;
@@ -204,7 +206,7 @@ export function Home<C>({
     }
     if (route.to === "empty") return onAddProject();
     setBusy(true);
-    const r = await petSend(route, text.trim(), undefined, app);
+    const r = await petSend(route, text.trim(), undefined, app, own);
     setBusy(false);
     if (r.ok) clear();
     if (r.note) setSaid({ note: r.note, ok: r.ok });

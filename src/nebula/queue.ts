@@ -13,6 +13,7 @@ import { claudeAsk } from "./claudeAsk.ts";
 import { findQuestion, readScreen } from "./screen";
 import { trackedCommand } from "./command";
 import { healthOf } from "./healthLoad";
+import { invokeOn } from "./hubs";
 import { HeldAtLimit, limitHolds, triesNow } from "./limitGate";
 import { beforeEnter, clearLimitMenu, limitMenuUp } from "./limitMenu";
 import { wentOnFrom } from "./limits";
@@ -25,6 +26,7 @@ import { changeIn } from "./stripMenus";
 import { endRun, startRun } from "./shellruns";
 import { NotNow } from "./sendClaims";
 import { flash, getState, setState } from "./store";
+import { tellSaid } from "./ownWords.ts";
 import { isReport, promptKeys } from "./typed";
 import { track } from "./metricsDesktop";
 import type { Agent } from "./types";
@@ -229,6 +231,9 @@ async function type(agent: Agent, item: Queued, select: boolean, guarded = false
   const run = command === null ? null : startRun(agent.id, command);
   try {
     if (room) await needsRoom(agent);
+    // Yours to the assistant: its machine hears so before it reads it.
+    const telling = tellSaid(agent.id, text, (said) => invokeOn(getState().machineOf[agent.id] ?? null, "assistant_said", { said }));
+    if (telling) await telling;
     // Mid-turn, into a live agent: watching for a prompt coming up.
     if (guarded && agent.alive) await deliverGuarded(agent, text);
     else await followUp(agent, text, { select });

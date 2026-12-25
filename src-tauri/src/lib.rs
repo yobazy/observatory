@@ -212,6 +212,10 @@ pub fn run() {
     if args.first().map(String::as_str) == Some(team::TEAM) {
         std::process::exit(team::run_cli(&args[1..]));
     }
+    // The assistant asking for your words to be passed on (assistant/pass_on/).
+    if args.first().map(String::as_str) == Some(assistant::pass_on::ASSISTANT) {
+        std::process::exit(assistant::pass_on::run_cli(&args[1..]));
+    }
     let builder = tauri::Builder::default();
     // After an update's relaunch made behind another app, the app starts
     // without taking focus from it (relaunch.rs).

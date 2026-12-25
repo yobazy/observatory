@@ -16,6 +16,7 @@ import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { createAgent, defaultKind } from "./actions";
+import { pressedSend } from "./ownWords";
 import { ASSISTANT_NAME, assistantWhere } from "./assistantHere";
 import { STARTS_HERE } from "./assistantStatus";
 import { isConnecting } from "./reach";
@@ -278,6 +279,7 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
       const to = assistantAgent();
       if (!to) throw new Error("The assistant stopped. Send it again to start a task instead.");
       const heard = await asking(send, to.agent);
+      if (send.own) pressedSend(to.agent.id, send.text);
       const how = await enqueue(to.agent, send.text, { stay: true });
       heard();
       if (send.open) {

@@ -27,6 +27,7 @@ import {
   type Target,
   ASSISTANT,
 } from "../nebula/quickEntry";
+import { useOwnWords } from "../nebula/useOwnWords";
 import { PAGES, type Action } from "../nebula/intent";
 import { SETTINGS_TABS } from "../nebula/settingsRows";
 import { useTheme } from "../nebula/theme";
@@ -76,6 +77,7 @@ export function QuickEntry() {
   useTheme();
   const [targets, setTargets] = useState<QuickTargets | null>(TAURI ? null : MOCK);
   const [draft, setDraftRaw] = useState<Draft>(loadDraft);
+  const own = useOwnWords(draft.text);
   // What happened to the last send, until the box is typed in again.
   const [status, setStatus] = useState<{ ok: boolean; note: string } | null>(null);
   const pending = useRef<{ id: string; text: string } | null>(null);
@@ -150,7 +152,7 @@ export function QuickEntry() {
   // `cmd` is a command to run instead, or ⌘K to open on the text.
   const send = (text: string, open: boolean, cmd: { do?: Action; palette?: boolean; exact?: boolean } = {}) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const payload: QuickSend = { id, text, target, open, ...cmd };
+    const payload: QuickSend = { id, text, target, open, own: own && text === draft.text.trim(), ...cmd };
     pending.current = { id, text };
     setStatus(null);
     if (!TAURI) {

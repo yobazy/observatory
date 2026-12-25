@@ -841,6 +841,11 @@ that machine (S44):
   reason if reached another way.
 - If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
   since 14:02" with **Retry**; the reply box waits for the machine. It reconnects on its own too.
+- Tell the assistant "Tell storefront's lead to ship it after 5" or "Ask the cart badge thread whether it's
+  done" and it passes your message on, whole, without asking first: only when you wrote it yourself (typed,
+  or dictated with the app's own microphone), it opens that way, and it names one thread or lead on the
+  assistant's machine. The chat shows "Sent to …" with what went, or why nothing did. Anything else the
+  assistant would send still asks you ([docs/SERVE.md](SERVE.md#passing-your-words-on-s196)).
 - What you ask the assistant from Home or the pet's box while its machine is away waits there, up to five
   in all, and goes when it's back. It waits only while Observatory stays open: quitting or restarting the app
   drops it. **Take back** puts the words in the box again. After 12 hours, or if it couldn't be sent,

@@ -8,6 +8,8 @@ export interface Held {
   text: string;
   /** When you wrote it, in ms. */
   at: number;
+  /** You wrote all of it there (ownWords.ts). */
+  own?: boolean;
   going?: boolean;
   /** Why it didn't go: it waits for you to send it. */
   failed?: string;

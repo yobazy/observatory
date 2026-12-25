@@ -36,6 +36,8 @@ import { Button } from "@/components/Button";
 import { Empty, Unpaired } from "@/components/Empty";
 import { Chevron } from "@/components/icons/Chevron";
 import { GoToButton } from "@/components/GoTo";
+import { pressedSend } from "@shared/nebula/ownWords";
+import { useOwnWords } from "@shared/nebula/useOwnWords";
 import { Mic, useDictation } from "@/components/Mic";
 import { Press } from "@/components/Motion";
 import { OfflineBar } from "@/components/OfflineBar";
@@ -83,6 +85,7 @@ export default function Home() {
   }, [focused]);
 
   const text = useHomeDraft();
+  const own = useOwnWords(text);
   const [byHand, setByHand] = useState<ByHand>({});
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState<Row | null>(null);
@@ -178,6 +181,7 @@ export default function Home() {
     }
     if (asks && assistant) {
       haptic.press();
+      if (own && route.to !== "list") pressedSend(assistant.agent.id, text);
       leadDeliver(assistant.hostId, assistant.agent)(route.to === "list" ? listAsk(text) : text.trim());
       track("action", "home.send", { kind: route.to === "list" ? "list" : "question" }, assistant.hostId);
       Keyboard.dismiss();

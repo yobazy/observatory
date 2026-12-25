@@ -7,6 +7,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { COATS, coatFor, FRAMES, SIZE, type CritterKind } from "../vendor/pixel-pets/frames.ts";
 import { CRITTER_W, gaitFor, react, SCALE, START, step, TICK_MS, type Critter } from "../vendor/pixel-pets/brain.ts";
+import { useOwnWords } from "../nebula/useOwnWords";
 import { MOST_HELD, type Held } from "../nebula/heldAsks";
 import { holdAsk, useHeldAsks } from "../nebula/heldAsksSend";
 import { petLine, petMood, petRoute, saidLaunch, type CodexModel, type PetMoodNow, type PetRoute, type PetTarget, type SaidLaunch } from "../nebula/cornerPet";
@@ -162,6 +163,7 @@ function PetBox<C>({ app, asks, held, question, onHide, onAsk, onDrop, onClose, 
   const targets = useMemo(() => quickTargets(), [state.agents, state.worktrees, state.projects, state.prefs, state.hubs, state.selectedProject]);
   // Just after an answer, what you say next is to who gave it.
   const [text, setText] = useState(() => kept(DRAFT_KEY));
+  const mine = useOwnWords(text);
   // "1 A, 2 B" answers what's up here, however long ago that came.
   const answers = assistantAgent();
   const lead = topLeadAgent();
@@ -243,7 +245,7 @@ function PetBox<C>({ app, asks, held, question, onHide, onAsk, onDrop, onClose, 
     const to = route;
     if (busy || (!chosen && wrong) || (!on && (to.to === "nothing" || (to.to === "away" && !later) || to.to === "nobody"))) return;
     if (!on && later) {
-      if (holdAsk(text.trim())) (type(""), setTarget(null), setByHand(null));
+      if (holdAsk(text.trim(), mine)) (type(""), setTarget(null), setByHand(null));
       return box.current?.focus();
     }
     setBusy(true);
@@ -253,7 +255,7 @@ function PetBox<C>({ app, asks, held, question, onHide, onAsk, onDrop, onClose, 
     const log = who ? await readLog(who).catch(() => null) : null;
     const words = on ? picksFor(log?.entries ?? [], on.asked, on.picks) : text.trim();
     const asked = who ? { agentId: who.id, machine: state.machineOf[who.id] ?? null, text: words, at: Date.now(), after: log?.entries[log.entries.length - 1]?.n ?? -1, ...(on ? { about: on.about } : {}) } : null;
-    const r = on ? await answerThread(on.asked.agentId, words) : await petSend(to, words, launch as SaidLaunch | undefined, app);
+    const r = on ? await answerThread(on.asked.agentId, words) : await petSend(to, words, launch as SaidLaunch | undefined, app, mine);
     setBusy(false);
     if (r.ok) {
       if (asked) onAsk(asked, on);

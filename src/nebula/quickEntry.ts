@@ -436,6 +436,8 @@ export interface QuickSend {
   palette?: boolean;
   /** `target` was picked for these words: their names don't send them elsewhere. */
   exact?: boolean;
+  /** You wrote all of `text` in the box (ownWords.ts). */
+  own?: boolean;
 }
 export interface QuickResult {
   id: string;

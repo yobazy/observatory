@@ -15,7 +15,7 @@ import { DESK_ON, DESK_RULES_END, isTopAsks } from "./leadDeskRules.ts";
 import { splitHeld } from "./leadWake.ts";
 import { checkedCommand, verdictWords } from "./leadChecks.ts";
 import { readCard } from "./replycard.ts";
-import type { Entry } from "./transcript";
+import type { Entry, TStep } from "./transcript";
 
 /** A task a lead started, as the chat shows it under its reply. */
 export interface ChatTask {
@@ -79,7 +79,23 @@ export interface ChatInput {
   noOpening?: boolean;
 }
 
-type ChatEntry = Pick<Entry, "n" | "kind" | "text" | "at">;
+type ChatEntry = Pick<Entry, "n" | "kind" | "text" | "at"> & { steps?: readonly TStep[] };
+
+/** The command the assistant has your words passed on with (assistant/pass_on/). */
+export const PASS_ON = "~/.config/observatory/bin/observatory assistant pass-on";
+
+const UNSURE = "Couldn't tell whether your message was passed on. Look in the thread it was for";
+
+/** What it printed: "Sent to storefront's lead: …", or why nothing went. From
+ *  the command itself, so whatever the assistant says of it, this is what
+ *  happened. Run in any other shape (piped, in the background, with an echo
+ *  after it) what's printed proves nothing, and this says so. Null for any
+ *  other step, and while it runs. */
+function passedOn(s: TStep): string | null {
+  if (s.tool !== "Bash" || s.ok === null || !s.target.includes("observatory assistant pass-on")) return null;
+  const said = s.detail?.trim() ?? "";
+  return s.target.trim() === PASS_ON && /^(Sent to |Not sent: )/.test(said) ? said : UNSURE;
+}
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 const upper = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -180,6 +196,7 @@ export function eventText(line: string, name: (agentId: string) => string | unde
   if (body.startsWith("how your lines arrive changed")) return "Told how its lines arrive now";
   if (/^actions are on\b/.test(body)) return "Starting and nudging threads is on";
   if (body === "actions are off") return "Starting and nudging threads is off";
+  if ((m = body.match(/^the user asked their assistant to pass this on, in their own words: (.*)$/))) return `You, through the assistant: ${m[1]}`;
   if ((m = body.match(/^from the top lead: (.*)$/))) return `From the top lead: ${m[1]}`;
   // The top lead's roster (S26): the leads by name, without their paths.
   if ((m = body.match(/^leads: (.*)$/))) {
@@ -376,6 +393,11 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
         const key = askKey(leadId, e.n, a, e.at);
         out.push({ kind: "ask", key: `a${key}`, n: e.n, at: e.at, ask: a, done: doneWhy(e.at, a) });
       }
+    } else if (e.kind === "steps") {
+      e.steps?.forEach((s, i) => {
+        const text = passedOn(s);
+        if (text) out.push({ kind: "event", key: `w${e.n}.${i}`, text, at: e.at });
+      });
     } else if (e.kind === "stopped") out.push({ kind: "event", key: `s${e.n}`, text: "Stopped", at: e.at });
   }
   // A task with no reply before it (the lead's session was restarted
