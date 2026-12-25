@@ -1,0 +1,354 @@
+/* Activity (Activity.tsx, ActivityMachine.tsx, ActivityRow.tsx): a card for
+   each machine, a bar of what fills it, and the same as a list. The three
+   colors say what a thing is, wherever it shows; red is only for a machine
+   that's over. */
+.activity {
+  --lo-session: #338ced;
+  --lo-project: #00a888;
+  --lo-app: color-mix(in srgb, var(--muted) 62%, var(--panel));
+}
+:root[data-mode="light"] .activity {
+  --lo-session: #257de0;
+  --lo-project: #00b894;
+}
+.activity .usage-body {
+  container-type: inline-size;
+}
+.lo-machines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.lo-machine {
+  container: machine / inline-size;
+  min-width: 0;
+  padding: 16px 18px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  font-variant-numeric: tabular-nums;
+}
+.lo-machine.is-lost h2 {
+  color: var(--faint);
+}
+.lo-head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+.lo-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lo-stat {
+  color: var(--faint);
+  font-size: 12px;
+}
+.lo-stat b {
+  margin-left: 2px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.lo-stat.is-on b {
+  color: var(--text);
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.lo-stat.is-near b {
+  color: var(--amber);
+}
+.lo-stat.is-over b {
+  color: var(--st-error);
+}
+.lo-bar {
+  display: flex;
+  gap: 2px;
+  height: 18px;
+  margin: 12px 0 10px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  overflow: hidden;
+}
+.lo-part {
+  flex: 0 1 0;
+  min-width: 2px;
+  transition: opacity var(--t-micro) var(--ease-smooth);
+}
+.lo-part:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.lo-bar.has-hot .lo-part:not(.is-hot) {
+  opacity: 0.35;
+}
+:is(.lo-part, .lo-dot, .lo-meter > span).is-session {
+  background: var(--lo-session);
+}
+:is(.lo-part, .lo-dot, .lo-meter > span).is-project {
+  background: var(--lo-project);
+}
+:is(.lo-part, .lo-dot, .lo-meter > span).is-app {
+  background: var(--lo-app);
+}
+.lo-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.lo-legend b {
+  color: var(--text);
+  font-weight: 600;
+}
+.lo-of {
+  margin-left: auto;
+  color: var(--faint);
+}
+.lo-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.lo-legend .lo-dot {
+  margin-right: 4px;
+}
+.lo-note,
+.lo-quiet {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.lo-note {
+  color: var(--st-error);
+}
+.lo-list,
+.lo-procs ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lo-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 124px 44px 62px;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 34px;
+}
+.lo-cols {
+  min-height: 0;
+  margin-top: 14px;
+  padding-bottom: 4px;
+  color: var(--faint);
+  font-size: 11px;
+  text-align: right;
+}
+.lo-cols .is-on {
+  color: var(--muted);
+  font-weight: 600;
+}
+.lo-item {
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: var(--r-md);
+  background: var(--panel);
+  transition: background-color var(--t-micro) var(--ease-smooth);
+}
+.lo-item.is-hot {
+  background: color-mix(in srgb, var(--text) 5.5%, var(--panel));
+}
+.lo-chev {
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font-size: 9px;
+}
+.lo-chev:hover {
+  color: var(--text);
+}
+.lo-what {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lo-name {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 550;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.lo-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lo-where {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lo-tag {
+  flex: none;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  color: var(--amber);
+  font-size: 11.5px;
+  font-weight: 550;
+}
+.lo-port {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.lo-num {
+  color: var(--faint);
+  font-size: 12.5px;
+  text-align: right;
+  white-space: nowrap;
+}
+.lo-num.is-on {
+  color: var(--text);
+  font-weight: 600;
+}
+/* A row's bar, and in its place while the pointer or the keyboard is on the
+   row, what can be done to it. */
+.lo-mid {
+  display: grid;
+  align-items: center;
+}
+.lo-mid > * {
+  grid-area: 1 / 1;
+  transition: opacity var(--t-micro) var(--ease-smooth);
+}
+.lo-meter {
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  overflow: hidden;
+}
+.lo-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  /* Its length is a scaleX from the left. */
+  transform-origin: left;
+  transition: transform var(--t-ui) var(--ease-snappy);
+}
+.lo-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  opacity: 0;
+}
+.lo-buttons .btn {
+  padding-inline: 8px;
+}
+.lo-row:is(:hover, :focus-within) .has-controls > .lo-meter,
+.lo-mid.is-paused > .lo-meter {
+  opacity: 0;
+}
+.lo-row:is(:hover, :focus-within) .lo-buttons,
+.lo-proc:is(:hover, :focus-within) .lo-buttons,
+.is-paused > .lo-buttons,
+.lo-buttons.is-paused {
+  opacity: 1;
+}
+.lo-procs {
+  padding: 2px 0 10px 40px;
+}
+.lo-proc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto 44px 62px;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 26px;
+  font-size: 12px;
+}
+.lo-proc .lo-num {
+  font-size: 12px;
+}
+.lo-proc > .lo-num:nth-last-child(2) {
+  grid-column: 4;
+}
+.lo-proc > .lo-buttons {
+  grid-column: 3;
+}
+.lo-cmd {
+  overflow: hidden;
+  color: var(--faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lo-cmd b {
+  margin-right: 4px;
+  color: var(--muted);
+  font-weight: 550;
+}
+.lo-more {
+  margin: 6px 0 4px 24px;
+  font-size: 12px;
+}
+.lo-procs .lo-more {
+  margin-left: 0;
+}
+.lo-foot {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+/* No pointer to rest on a row: the controls stay out. */
+@media (hover: none) {
+  .lo-buttons {
+    opacity: 1;
+  }
+  .has-controls > .lo-meter {
+    opacity: 0;
+  }
+}
+@container machine (max-width: 480px) {
+  .lo-row {
+    grid-template-columns: 16px minmax(0, 1fr) 40px 58px;
+  }
+  .lo-row > .lo-mid,
+  .lo-cols > :nth-child(3) {
+    display: none;
+  }
+  .lo-mid.is-paused,
+  .lo-item.is-open .lo-mid.has-controls {
+    display: grid;
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  .lo-procs {
+    padding-left: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lo-meter > span {
+    transition: none;
+  }
+}
