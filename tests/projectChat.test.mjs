@@ -91,6 +91,7 @@ test('Given each kind of [observatory] line, then eventText() says it in plain w
   assert.equal(said('[observatory] PR merged #193: Fix login on fix-login (agent a1): merged'), '#193 merged');
   assert.equal(said('[observatory] safe to close: Fix login on fix-login (agent a1): ✅ Safe to close'), 'Fix login is safe to close');
   assert.equal(said('[observatory] started fix-bottom-clip (agent a9)'), 'Started fix-bottom-clip');
+  assert.equal(said('[observatory] cut off: Fix on fix-a (agent a1): its session closed while a subagent it sent off was still out, so that work stopped. NUDGE it to pick it up'), 'Fix closed while its subagents were still out');
   assert.equal(said('[observatory] queued fix-bottom-clip: 2 running, waiting for a slot'), 'Queued fix-bottom-clip: 2 running, waiting for a slot');
   assert.equal(said('[observatory] queued fix-a, waiting: disk is low on pc (12 GB of 512 GB free)'), 'Queued fix-a, waiting: disk is low on pc (12 GB of 512 GB free)');
   assert.equal(said('[observatory] refused START fix-login: fix-login is already a worktree in this project'), "Didn't start fix-login: fix-login is already a worktree in this project");

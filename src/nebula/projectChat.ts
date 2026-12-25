@@ -140,6 +140,7 @@ export function eventText(line: string, name: (agentId: string) => string | unde
   if ((m = body.match(/^queued ([^\s,:]+)(,|:) (.*)$/))) return `Queued ${m[1]}${m[2]} ${m[3]}`;
   if ((m = body.match(/^nudged ([\w-]+)$/))) return `Nudged ${thread(m[1])}`;
   if ((m = body.match(/^held your (nudge|answer) to ([\w-]+), not sent: (.*?)(?:\. Don't send it again: .*)?$/))) return `Held the ${m[1]} to ${thread(m[2])}: ${m[3]}`;
+  if ((m = body.match(/^cut off: ([\s\S]*)$/))) return `${oneLine(m[1].match(ABOUT)?.[1] ?? m[1])} closed while its subagents were still out`;
   if ((m = body.match(/^refused (START|NUDGE|REPLY|PASS|ASK merge|ASK archive|ARCHIVE|REMOVE|MERGE|RELEASE) (.+?): (.*)$/))) {
     const [, what, target, why] = m;
     const verb = {
@@ -193,7 +194,7 @@ export function eventText(line: string, name: (agentId: string) => string | unde
 export function eventThread(line: string): string | null {
   const body = oneLine(line.startsWith(LINE_PREFIX) ? line.slice(LINE_PREFIX.length) : line);
   let m: RegExpMatchArray | null;
-  if ((m = body.match(/^(?:finished|failed|stalled|needs you|PR opened|CI failed|CI passed|PR merged|safe to close)(?: #\d+)?: ([\s\S]*)$/)))
+  if ((m = body.match(/^(?:finished|failed|stalled|cut off|needs you|PR opened|CI failed|CI passed|PR merged|safe to close)(?: #\d+)?: ([\s\S]*)$/)))
     return m[1].match(ABOUT)?.[3] ?? null;
   if ((m = body.match(/^started \S+ \(agent ([\w-]+)\)$/))) return m[1];
   if ((m = body.match(/^(?:nudged|archived) ([\w-]+)$/))) return m[1];

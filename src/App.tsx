@@ -49,6 +49,7 @@ import { useTheme } from "./nebula/theme";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
 import { useStallWatch } from "./nebula/stallWatch";
+import { useAgentsOutWatch } from "./nebula/agentsOutWatch";
 import { useCodexSessionWatch } from "./nebula/codexSessionWatch";
 import { useWaitWatch } from "./nebula/waitWatch";
 import { useKeepAwake } from "./nebula/awake";
@@ -248,6 +249,7 @@ export default function App() {
   useStallWatch();
   useCodexSessionWatch();
   useWaitWatch();
+  useAgentsOutWatch();
   useKeepAwake();
   useProgramStatusWatch();
   useStatusHooks();

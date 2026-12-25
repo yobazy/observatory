@@ -9,7 +9,7 @@
 //! line is your message, in the middle of the turn. One still queued when the
 //! turn ends goes in as a prompt, with a user line of its own.
 
-use super::{clip_to, Line, Reading, MAX_PROMPT};
+use super::{between, clip_to, number_after, Line, Reading, MAX_PROMPT};
 use crate::turns::typed_prompt;
 use crate::usage::parse_time;
 
@@ -48,6 +48,46 @@ impl Reading {
             self.notified(note, ended);
         }
         true
+    }
+
+    /// The CLI's note that something sent to the background stopped: for a
+    /// subagent, how it ended, how long it ran and what it spent. One about a
+    /// subagent its session closed on doesn't name the call that sent it off,
+    /// so it's found by its own id.
+    pub(super) fn notified(&mut self, text: &str, ended: i64) {
+        let named = |k| between(text, k).map(str::trim);
+        let found = match named("tool-use-id") {
+            Some(call) => self.agents.get(call).copied(),
+            None => named("task-id").and_then(|id| self.sent_off(id)),
+        };
+        let Some((n, i)) = found else {
+            return;
+        };
+        let status = named("status").map(str::to_string);
+        let Some(step) = self.get_mut(n).and_then(|e| e.steps.get_mut(i)) else {
+            return;
+        };
+        let Some(run) = step.agent.as_mut() else {
+            return;
+        };
+        run.ended = status.or(Some("completed".into()));
+        let usage = between(text, "usage").unwrap_or("");
+        run.tokens = number_after(usage, "subagent_tokens")
+            .map(|t| t as u64)
+            .or(run.tokens);
+        run.ms = number_after(usage, "duration_ms").or(run.ms);
+        if ended > 0 {
+            step.end_ms = Some(ended);
+        }
+    }
+
+    /// The call that sent off the subagent `id`: entry number and step.
+    fn sent_off(&mut self, id: &str) -> Option<(u64, usize)> {
+        let calls: Vec<_> = self.agents.values().copied().collect();
+        calls.into_iter().find(|&(n, i)| {
+            let step = self.get_mut(n).and_then(|e| e.steps.get(i));
+            step.and_then(|s| s.agent.as_ref()?.id.as_deref()) == Some(id)
+        })
     }
 }
 
@@ -92,5 +132,33 @@ mod tests {
                 ["you", "steps"]
             );
         }
+    }
+
+    const SENT: &str = r#"{"type":"assistant","timestamp":"2026-10-14T01:00:05Z","message":{"content":[{"type":"tool_use","id":"t9","name":"Agent","input":{"description":"Review it","prompt":"Review it."}}]}}"#;
+    const LAUNCHED: &str = r#"{"type":"user","timestamp":"2026-10-14T01:00:06Z","toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"ab733f"},"message":{"content":[{"type":"tool_result","tool_use_id":"t9","content":"Async agent launched successfully."}]}}"#;
+    const OUT: &str = r#"{"type":"system","subtype":"turn_duration","timestamp":"2026-10-14T01:01:00Z","durationMs":9000,"pendingBackgroundAgentCount":1}"#;
+    const NONE_OUT: &str = r#"{"type":"system","subtype":"turn_duration","timestamp":"2026-10-14T01:09:00Z","durationMs":9000}"#;
+    // As Claude Code logs it when it's started again after a session that
+    // closed on a subagent: the call isn't named.
+    const CUT: &str = r#"{"type":"queue-operation","operation":"enqueue","timestamp":"2026-10-14T03:00:00Z","content":"<task-notification>\n<task-id>ab733f</task-id>\n<output-file>/tmp/a.output</output-file>\n<status>stopped</status>\n<summary>Background agent \"Review it\" didn't finish before the previous session ended</summary>\n</task-notification>"}"#;
+
+    #[test]
+    fn a_subagent_its_session_closed_on_is_stopped_once_the_thread_is_back() {
+        let run = |lines: &[&str]| {
+            let r = read(lines);
+            serde_json::to_value(&r.entries[1].steps[0]).unwrap()["agent"]["ended"].clone()
+        };
+        assert!(run(&[PROMPT, SENT, LAUNCHED, DONE, OUT]).is_null());
+        assert_eq!(run(&[PROMPT, SENT, LAUNCHED, DONE, OUT, CUT]), "stopped");
+    }
+
+    #[test]
+    fn the_subagents_still_out_as_a_turn_ends_are_counted() {
+        let out = |lines: &[&str]| {
+            serde_json::to_value(read(lines).since(None)).unwrap()["agentsOut"].clone()
+        };
+        assert_eq!(out(&[PROMPT, SENT, LAUNCHED, DONE, OUT]), 1);
+        assert!(out(&[PROMPT, SENT, LAUNCHED, DONE]).is_null());
+        assert!(out(&[PROMPT, SENT, LAUNCHED, DONE, OUT, DONE, NONE_OUT]).is_null());
     }
 }

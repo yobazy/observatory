@@ -79,6 +79,8 @@ export interface Transcript {
    *  message now, even while the daemon says running for subagents out in
    *  the background. */
   turnEndedAt?: number | null;
+  /** Subagents still out in the background as its last turn ended. */
+  agentsOut?: number;
   /** The `last` asked for, said back by a server that cut the read to the
    *  newest entries (transcript.rs); an older one leaves it out and sends
    *  them all. */

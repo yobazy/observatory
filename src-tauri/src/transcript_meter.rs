@@ -64,6 +64,7 @@ pub(super) struct Meter {
     compactions: VecDeque<Compaction>,
     limit: Option<Limit>,
     mcp: mcp::Servers,
+    agents_out: u64,
 }
 
 /// What a read of the transcript says of them, beside its entries.
@@ -78,6 +79,13 @@ pub(super) struct Said {
     limit: Option<Limit>,
     #[serde(skip_serializing_if = "Option::is_none")]
     mcp: Option<mcp::Said>,
+    /// Subagents still out in the background as the last turn ended.
+    #[serde(skip_serializing_if = "is_none_out")]
+    agents_out: u64,
+}
+
+fn is_none_out(n: &u64) -> bool {
+    *n == 0
 }
 
 fn num(v: Option<&Value>, key: &str) -> u64 {
@@ -96,6 +104,9 @@ impl Meter {
                 if let Some(a) = &l.attachment {
                     self.mcp.read(a, ms);
                 }
+            }
+            Some("system") if l.subtype.as_deref() == Some("turn_duration") => {
+                self.agents_out = l.pending_background_agent_count.unwrap_or(0);
             }
             Some("system") if l.subtype.as_deref() == Some("compact_boundary") => {
                 let meta = l.compact_metadata.as_ref();
@@ -185,6 +196,7 @@ impl Meter {
                 .collect(),
             limit: self.limit.clone(),
             mcp: self.mcp.said(),
+            agents_out: self.agents_out,
         }
     }
 }

@@ -716,6 +716,12 @@ search, ⌘K and the phone.
   when and why; its log says which machine did each thing. **Settings › Machines › Project leads**
   has a switch for each machine, on to begin with. The machine needs Node.js 20 or later, and to
   have heard of the lead from the desktop app once.
+- **A thread stays awake while its subagents work.** nebula stops waiting for a Claude thread's
+  background subagents once they've been quiet for 30 minutes (one waiting on a permission prompt,
+  say), then puts the thread to sleep and the subagents with it. Observatory keeps such a thread
+  running, for up to 12 hours after its turn, while the app or the machine's server is on. If its
+  session closes on them all the same, its lead is told, and once it's started again the Read view
+  shows them as stopped.
 - **REMOVE** takes a worktree's name or its full path. When the app doesn't know that the work
   there merged, it asks GitHub: the commit checked out must be in main or in a merged PR's final
   head, with nothing uncommitted and no thread at work there.
