@@ -33,25 +33,33 @@ export async function replayScreen(
     allowProposedApi: true,
   });
   try {
-    await new Promise<void>((r) => term.write(data, r));
-    const buf = term.buffer.active;
-    // The last screenful of rows, as the terminal has them; then, when
-    // unwrapping, each wrapped row joins the one before it.
-    const phys: { text: string; wrapped: boolean }[] = [];
-    for (let i = 0; i < buf.length; i++) {
-      const line = buf.getLine(i);
-      phys.push({ text: markPicked(line?.translateToString(false) ?? "", (col) => line?.getCell(col)), wrapped: !!line?.isWrapped });
-    }
-    while (phys.length && !phys[phys.length - 1].text.trim()) phys.pop();
-    markStep(phys.map((r) => r.text), (row, col) => buf.getLine(row)?.getCell(col)).forEach((text, n) => (phys[n].text = text));
-    const lines: string[] = [];
-    const start = screenStart(phys.map((r) => r.text), size.rows);
-    for (const [n, r] of phys.slice(start).entries()) {
-      if (unwrap && r.wrapped && n > 0) lines[lines.length - 1] += r.text;
-      else lines.push(r.text);
-    }
-    return lines.map((l) => l.trimEnd());
+    await played(term, data);
+    return screenRows(term, size.rows, unwrap);
   } finally {
     term.dispose();
   }
+}
+
+/** Play `data` into `term`, and wait until it's drawn. */
+export const played = (term: Pick<Terminal, "write">, data: Uint8Array | string): Promise<void> => new Promise((r) => term.write(data, r));
+
+/** The last `height` rows `term` shows, as replayScreen gives them. */
+export function screenRows(term: Pick<Terminal, "buffer">, height: number, unwrap = false): string[] {
+  const buf = term.buffer.active;
+  // The last screenful of rows, as the terminal has them; then, when
+  // unwrapping, each wrapped row joins the one before it.
+  const phys: { text: string; wrapped: boolean }[] = [];
+  for (let i = 0; i < buf.length; i++) {
+    const line = buf.getLine(i);
+    phys.push({ text: markPicked(line?.translateToString(false) ?? "", (col) => line?.getCell(col)), wrapped: !!line?.isWrapped });
+  }
+  while (phys.length && !phys[phys.length - 1].text.trim()) phys.pop();
+  markStep(phys.map((r) => r.text), (row, col) => buf.getLine(row)?.getCell(col)).forEach((text, n) => (phys[n].text = text));
+  const lines: string[] = [];
+  const start = screenStart(phys.map((r) => r.text), height);
+  for (const [n, r] of phys.slice(start).entries()) {
+    if (unwrap && r.wrapped && n > 0) lines[lines.length - 1] += r.text;
+    else lines.push(r.text);
+  }
+  return lines.map((l) => l.trimEnd());
 }
