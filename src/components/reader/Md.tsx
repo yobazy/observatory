@@ -21,6 +21,7 @@ import { openFileAt, openPreview } from "../../nebula/preview";
 import { openLink as openWebLink } from "../../nebula/browser";
 import { enlargeIn } from "./Enlarged";
 import { strangerHtml } from "./strangerHtml";
+import { replyHtml } from "../../nebula/safeHtml";
 import { textCache } from "../../nebula/textCache";
 
 // A line break in a reply is one on screen too, so lines written one under
@@ -36,8 +37,8 @@ const walkTokens = (t: Token) => {
     Object.assign(t, { type: "link", href: keptFileHref(t.href), text: name, tokens: [{ type: "text", raw: name, text: name }] });
   }
 };
-const blockHtml = textCache((md) => DOMPurify.sanitize(marked.parse(md, { async: false, breaks: true, walkTokens }) as string));
-const inlineHtml = textCache((md) => DOMPurify.sanitize(marked.parseInline(md, { async: false, breaks: true, walkTokens }) as string));
+const blockHtml = textCache((md) => replyHtml(marked.parse(md, { async: false, breaks: true, walkTokens }) as string));
+const inlineHtml = textCache((md) => replyHtml(marked.parseInline(md, { async: false, breaks: true, walkTokens }) as string));
 export const toHtml = (md: string, inline = false) => (inline ? inlineHtml : blockHtml)(md);
 
 /** What a reply's paths and "#75"s are read against: the thread they're
