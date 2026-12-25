@@ -11,7 +11,6 @@ import { C } from "@/theme";
 export interface Pin {
   n: number;
   selector: string;
-  sent: boolean;
 }
 
 export interface PageProps {

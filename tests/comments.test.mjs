@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commentPrompt, spotText } from '../src/nebula/commentText.ts';
 
-const c = (target, note) => ({ id: note, target, note, sent: false });
+const c = (target, note) => ({ id: note, target, note });
 
 test('a note on a picture names the spot as a share of its width and height', () => {
   assert.equal(spotText({ x: 0.404, y: 0.25 }), '40% across, 25% down');
