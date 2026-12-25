@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appState, findPlace, LATE_MS, mayMove, openAnswer, plainGo, readAsk } from '../src/nebula/appDrive.ts';
+import { appState, findPlace, LATE_MS, mayMove, openAnswer, plainGo, readAct, readAsk } from '../src/nebula/appDrive.ts';
 import { PAGES } from '../src/nebula/intent.ts';
 import { HAND_ROWS, SETTINGS_TABS } from '../src/nebula/settingsRows.ts';
 
@@ -120,4 +120,13 @@ test('state has what waits as Decisions has it, a question in a reply and a prom
 test('an ask this app does not know is left alone', () => {
   assert.deepEqual(readAsk({ id: 1, ask: { ask: 'open', what: 'thread', name: 'x' } }), { id: 1, ask: open('thread', 'x') });
   for (const bad of [null, {}, { id: 1 }, { id: 1, ask: { ask: 'merge' } }, { id: 1, ask: { ask: 'open', what: 'branch', name: 'x' } }]) assert.equal(readAsk(bad), null);
+});
+
+test('what it writes to a thread is read with its Undo, then how it went, and nothing else is', () => {
+  const act = { id: 3, line: 'Telling Login fix: 2 A', ms: 5000 };
+  assert.deepEqual(readAct({ act }), { act });
+  assert.deepEqual(readAct({ acted: { id: 3, line: 'Sent', ok: true } }), { acted: { id: 3, line: 'Sent', ok: true } });
+  for (const bad of [null, {}, { id: 1, ask: { ask: 'state' } }, { act: { id: 'x', line: 'a', ms: 1 } }, { act: { id: 1, line: 'a' } }]) assert.equal(readAct(bad), null);
+  // An app from before it takes neither for an ask.
+  assert.equal(readAsk({ act }), null);
 });

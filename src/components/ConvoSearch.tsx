@@ -25,6 +25,7 @@ import { IndexOffer } from "./ConvoIndex";
 import { MachineTag } from "./MachineTag";
 import { StatusDot } from "./StatusDot";
 import { selectAgent } from "./selectAgent";
+import { turnListTo } from "./showInList";
 import type { Agent } from "../nebula/types";
 
 /** How long typing pauses before a search starts. */
@@ -166,6 +167,7 @@ export function ConvoSearch({
     if (!row.agent) return setCard(row);
     onClose();
     openThread(row.agent, row.hit.matched, row.hit.at);
+    turnListTo(row.agent);
   };
 
   keys.current = (e) => {

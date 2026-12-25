@@ -939,6 +939,9 @@ See [the server guide](SERVE.md) for scope rules and setup.
 - Ask the assistant, on the phone or the Mac, to open a thread, project, page or setting:
   "open the login thread", "open settings for leads". The app you wrote on goes there, with
   **Back**. If you've touched it since, it leaves you a button instead.
+- Or to write to a thread for you: "tell the docs thread to use the new name", "reply 2 A to
+  the login thread". It waits five seconds with **Undo**, then goes, with the phone locked too.
+  An answer goes only while the thread still asks that. Threads on the assistant's machine only.
 - Read and stop turns, use saved quick commands and retry failed sends. Attach photos or
   videos to a reply, a chat or a new task, press Send and lock the phone: the thread's machine
   sends the message once they've arrived. Dictation needs Whisper configured on the machine running the thread.

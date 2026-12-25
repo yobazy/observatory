@@ -16,7 +16,7 @@ import { flash, getState, openSettings, setState } from "../nebula/store";
 import { openThreads } from "../nebula/threadsNav";
 import { NO_ANSWER } from "../nebula/inboxAnswers";
 import { doneDeps } from "./doneDeps";
-import { selectAgent } from "./selectAgent";
+import { openInList, turnList } from "./showInList";
 
 const agentOf = (id: string) => {
   const a = getState().agents[id];
@@ -36,10 +36,11 @@ export function doDeps(showMap: () => void, say: typeof flash = flash): DoDeps<C
     openProject: (id) => {
       setSidebarPrefs((sp) => openOnPick(sp, id));
       setState({ selectedProject: id, view: "sessions" });
+      turnList(id);
     },
     openThread: (id) => {
       const a = agentOf(id);
-      if (a) selectAgent(a);
+      if (a) openInList(a);
       // Just started: opened once nebula says it exists.
       else openWhenThere(id);
     },

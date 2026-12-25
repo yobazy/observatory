@@ -6,8 +6,8 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { IS_WEB } from "../web/platform";
 import { answerAsks, hearAsk } from "./appAsks.ts";
-import { APP_EVENT, appState, mayMove, openAnswer, plainGo, readAsk, type Place, type StateIn } from "./appDrive.ts";
-import { HERE, lastWrote, screenOf, tellServe } from "./appSaid";
+import { APP_EVENT, appState, mayMove, openAnswer, plainGo, readAct, readAsk, TOO_LATE, type AppAct, type Place, type StateIn } from "./appDrive.ts";
+import { HERE, lastWrote, screenOf, tellServe, undoAct } from "./appSaid";
 import { assistantNow } from "./assistantHere";
 import { isPreview } from "./client";
 import type { Action } from "./intent.ts";
@@ -70,7 +70,16 @@ export function goPlainly(text: string): boolean {
 
 const PAGE: Partial<Record<State["view"], string>> = { inbox: "Decisions", sessions: "the open thread" };
 
+/** What it's writing to a thread for you, with Undo while that's there. */
+function acting(it: AppAct, machine: string | null) {
+  if ("acted" in it) return flash(it.acted.line, it.acted.ok ? 4_000 : BACK_MS);
+  const { id, line, ms } = it.act;
+  flash(line, ms, { label: "Undo", run: () => void undoAct(machine, id).then((ok) => ok || flash(TOO_LATE)) });
+}
+
 function answer(raw: unknown, machine: string | null, waiting: StateIn["waiting"]) {
+  const act = readAct(raw);
+  if (act) return acting(act, machine);
   const got = readAsk(raw);
   if (!got) return;
   const { id, ask } = got;

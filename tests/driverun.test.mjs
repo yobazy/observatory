@@ -10,7 +10,7 @@ import { join } from 'node:path';
 // request the way the app does and remembers what it was asked.
 function fakeApp(answer) {
   const dir = mkdtempSync(join(tmpdir(), 'drive-'));
-  const socket = join(dir, 'c.sock');
+  const socket = join(dir, 'control.sock');
   const asked = [];
   const server = createServer((conn) => {
     let buf = '';
@@ -28,10 +28,11 @@ function fakeApp(answer) {
 
 // Async, so the fake app's socket keeps answering while drive runs.
 function drive(app, steps, ...args) {
+  return python(['--live', 'run', '-', '--shots', join(app.dir, 'shots'), ...args], { OBSERVATORY_CONTROL: app.socket }, steps);
+}
+function python(args, env, steps = '') {
   return new Promise((ok) => {
-    const child = spawn('python3', ['scripts/drive', 'run', '-', '--shots', join(app.dir, 'shots'), ...args], {
-      env: { ...process.env, OBSERVATORY_CONTROL: app.socket },
-    });
+    const child = spawn('python3', ['scripts/drive', ...args], { env: { ...process.env, ...env } });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => (stdout += d));
@@ -72,4 +73,22 @@ test('a run with a line it can\'t read does nothing at all', async () => {
   assert.equal(r.status, 1);
   assert.equal(app.asked.length, 0);
   assert.match(r.stderr, /line 2: can't read `clik Follow`/);
+});
+
+test("an inherited OBSERVATORY_CONTROL never leads to the live app", async () => {
+  const live = await fakeApp(ok);
+  const sandbox = await fakeApp(ok);
+  // Where sandbox.sh says this sandbox's sockets are.
+  writeFileSync(join(sandbox.dir, 'runtime-dir'), sandbox.dir);
+  const up = await python(['state'], { OBSERVATORY_CONTROL: live.socket, NEBULA_SANDBOX: sandbox.dir });
+  const notUp = await python(['state'], { OBSERVATORY_CONTROL: live.socket, NEBULA_SANDBOX: join(sandbox.dir, 'none') });
+  const line = await python(['run', '-'], { OBSERVATORY_CONTROL: live.socket, NEBULA_SANDBOX: sandbox.dir }, '--live state\n');
+  live.server.close();
+  sandbox.server.close();
+  assert.equal(up.status, 0, up.stderr);
+  assert.deepEqual(sandbox.asked.map((q) => q.cmd), ['state']);
+  assert.equal(notUp.status, 1);
+  assert.match(notUp.stderr, /Start it with scripts\/sandbox\.sh up/);
+  assert.equal(line.status, 1, "a run's line can't ask for the live app either");
+  assert.deepEqual(live.asked, []);
 });
