@@ -1,6 +1,6 @@
 // Each machine's load (machineLoad.ts), as last read: this one's from the
 // app's own machine_load, another's over its connection. Read every 30
-// seconds while something on screen shows it, and by Dispatch's queue
+// seconds, or as often as asked, while something on screen shows it, and by Dispatch's queue
 // (batchRunner.ts) before it starts anything.
 import { useEffect, useSyncExternalStore } from "react";
 import { isPreview } from "./client";
@@ -67,14 +67,21 @@ const subscribe = (l: () => void) => {
 /** Every machine's last reading. */
 export const useReadings = (): ReadonlyMap<Machine, Reading> => useSyncExternalStore(subscribe, () => readings);
 
-/** Keep these machines read while the caller is on screen. */
-export function useLoads(machines: Machine[]): ReadonlyMap<Machine, Reading> {
+/** Keep these machines read while the caller is on screen, and the window is
+ *  showing. */
+export function useLoads(machines: Machine[], every = WATCH_MS): ReadonlyMap<Machine, Reading> {
   const key = JSON.stringify(machines);
   useEffect(() => {
-    const look = () => (JSON.parse(key) as Machine[]).forEach((m) => void readLoad(m, WATCH_MS / 2));
+    const look = () => {
+      if (!document.hidden) (JSON.parse(key) as Machine[]).forEach((m) => void readLoad(m, every / 2));
+    };
     look();
-    const timer = setInterval(look, WATCH_MS);
-    return () => clearInterval(timer);
-  }, [key]);
+    const timer = setInterval(look, every);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [key, every]);
   return useReadings();
 }

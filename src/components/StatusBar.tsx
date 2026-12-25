@@ -1,6 +1,6 @@
 // The status bar along the window's bottom edge, after Orca's: one quiet line
 // of what's true right now (the plans' limits, threads, the branch, dev
-// servers, keep awake, the daemon), each item opening a popover above it.
+// servers, keep awake, each machine's load, the daemon), each item opening a popover above it.
 // Right-click it to pick the items; Settings hides the whole bar.
 import { useWaiting } from "../nebula/decisions";
 import { oneEach } from "../nebula/itemsNow";
@@ -34,6 +34,7 @@ import { InboxEntry } from "./Inbox";
 import { Item, ItemContext, PopHead } from "./StatusParts";
 import { UsageItem } from "./StatusLimits";
 import { useLimitsPolling } from "../nebula/limitsLoad";
+import { LoadItem } from "./StatusLoad";
 import { MachinesItem } from "./StatusMachines";
 import type { Agent } from "../nebula/types";
 import { RollingNumber } from "./RollingNumber";
@@ -54,6 +55,7 @@ export function StatusBar() {
     { id: "git", node: <GitItem state={state} /> },
     { id: "servers", node: <ServersItem state={state} /> },
     { id: "awake", node: <AwakeItem mode={state.prefs.keepAwake ?? "off"} /> },
+    { id: "load", node: <LoadItem /> },
     { id: "machines", node: <MachinesItem /> },
     { id: "nebula", node: <NebulaItem state={state} /> },
   ];
@@ -70,7 +72,7 @@ export function StatusBar() {
         {items
           .filter((i) => shown.has(i.id) && !(IS_WEB && i.id === "awake"))
           .map((i) => (
-            <Slot key={i.id} id={i.id} open={open === i.id} onOpen={setOpen}>
+            <Slot key={i.id} id={i.id} open={open === i.id} other={open !== null && open !== i.id} onOpen={setOpen}>
               {i.node}
             </Slot>
           ))}
@@ -104,11 +106,11 @@ export function StatusBar() {
 
 /** One item: its readout is a button, its popover opens above it. The
  *  readout and the popover come from the item's own component, as a pair. */
-function Slot({ id, open, onOpen, children }: { id: StatusItem; open: boolean; onOpen: (id: StatusItem | null) => void; children: ReactNode }) {
+function Slot({ id, open, other, onOpen, children }: { id: StatusItem; open: boolean; other: boolean; onOpen: (id: StatusItem | null) => void; children: ReactNode }) {
   const at = useRef<HTMLDivElement>(null);
   return (
     <div className="status-slot" ref={at} data-item={id} data-open={open || undefined}>
-      <ItemContext.Provider value={{ open, toggle: () => onOpen(open ? null : id), close: () => onOpen(null), anchor: at }}>
+      <ItemContext.Provider value={{ open, other, toggle: () => onOpen(open ? null : id), close: () => onOpen(null), anchor: at }}>
         {children}
       </ItemContext.Provider>
     </div>

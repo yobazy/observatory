@@ -227,7 +227,7 @@ landed instead.
   on another machine (docs/SERVE.md).
 - `src-tauri/src/team/`: `observatory team`, threads on one machine starting teammates and trading
   mail (docs/SERVE.md); `src/nebula/team.ts` and `reader/TeamRoster.tsx` show a thread's team.
-- `src-tauri/src/load/`: a machine's memory and disk, `observatory heavy` (turns at full builds) and
+- `src-tauri/src/load/`: a machine's CPU, memory and disk, `observatory heavy` (turns at full builds) and
   the sweep of what finished threads leave behind. `src/nebula/machineLoad.ts` and `launchOrder.ts`
   decide from the first what starts.
 - `src-tauri/src/settings.rs`: writes nebula's settings the way the TUI does.
