@@ -9,7 +9,7 @@ and which have stopped to ask you something, and you answer, review and merge fr
 
 <a href="docs/film/film.mp4"><img src="docs/film/decisions.webp" width="100%" alt="Five agents are working. Three stop with questions, someone answers all three on one page, and the agents go back to work."></a>
 
-<sub>Observatory's own interface, with made-up data. [Watch the whole film](docs/film/film.mp4) (just over a minute, with music).</sub>
+<sub>Observatory's own interface, with made-up data.</sub>
 
 It's for developers who already use Claude Code, Codex or a similar command-line agent and want more
 than one or two going at a time. It runs the agents you have installed, on the plans you already pay
@@ -17,11 +17,15 @@ for. They keep working when you close the window. What it adds to a row of termi
 collects their questions, notes you pin on the pictures they send you, and a list that starts work
 across your projects.
 
+The whole film, just over a minute, with music:
+
+https://github.com/user-attachments/assets/b1d75351-4739-4b67-902a-aefaa07e414f
+
 ## Answer their questions in one place
 
 Each agent session is a **thread**. When threads stop to ask you something, **Decisions** (`⌥⌘J`)
 puts their questions on one page. Choose an answer for each, and they carry on. That's the clip
-above. Choices Claude Code or Codex offers in its terminal show up by themselves. For questions in a
+at the top. Choices Claude Code or Codex offers in its terminal show up by themselves. For questions in a
 written reply, tell your agents to list them under "Needs you", with lettered options.
 [More on decisions](docs/FEATURES.md#sessions)
 
