@@ -998,6 +998,45 @@ each machine, and says so when something waits.
   Machines**, amber when low, with the builds under way and how many wait.
 
 
+### Scheduling a list
+
+Open **Dispatch board** in the command palette. **Capacity** shows the tightest fresh plan window
+for each local provider, available RAM, CPU, the least free space among measured project disks,
+builds and thread limits. Connected Linux machines with NVIDIA's system tools can also report
+free GPU memory on the single card with the most room. Missing data stays unknown.
+
+1. In **To-do list**, add the work and choose **Route**. **Balance unscheduled tasks** proposes
+   placements before you dispatch. It compares available slots, processor load, build waits and RAM.
+   Only new worktrees with matching known GitHub repositories can switch machines automatically in
+   this proposal. Named skills, shared checkouts and existing chats stay put. You can also choose a
+   copy by hand. Check the path, since two projects can share a folder name.
+2. Open **Schedule** on a task. For a new local project thread, use the usual agent, wait for one
+   plan, or allow either enabled agent. Either compares remaining percentages at launch. Balance
+   proposes a 10% threshold. A plan must be above it to start. This is a start condition, not a
+   spending guarantee. The limits can change while the task runs. With no fresh qualifying reading,
+   it waits. A separate Fable allowance is excluded. Remote tasks use their normal settings.
+   You can explicitly choose an enabled Pi or OpenCode agent instead. This uses its configured
+   model without checking Claude or Codex plan limits. The agent name alone does not imply local inference.
+3. Choose **First**, **Normal** or **Background**. Within a priority, work with more direct
+   dependents goes first, then original order. **Wait for check-off** requires an explicit check on
+   an earlier task. A stopped agent or a finished turn alone cannot release it. If the earlier task
+   fails, retry it or change the dependency. **Earliest start** uses local time.
+4. A heavy task waits for builds and CPU below 90%. A GPU requirement waits for the chosen amount
+   of free memory. Only one such scheduled task occupies a machine at once. **Start anyway** can
+   override a machine wait. Budget and shared-project limits still apply.
+5. **Dispatch** confirms the reviewed plan. A queued row lets you edit its schedule. The original
+   schedule remains active until **Apply schedule**. Keep the app running to start queued tasks.
+   Closing the window does not transfer the scheduler to another computer.
+
+Set **Available now** to an away interval to hold scheduled tasks unless you marked **Can start
+while away**. Existing work and tasks without a schedule continue. Plan checkpoints and permissions
+still apply. **I’m back** ends the interval early. **Open Decisions** goes to the existing answer queue.
+
+**Last 30 days** uses retained Dispatch batches with known providers. The delay includes deliberate
+holds. Check-off time is available for new checks. Output totals are machine-wide, including other
+work. Project suggestions compare manual check-off rates only after five recorded outcomes for
+each agent and a gap of at least 15 percentage points. Different task mixes can explain a gap.
+
 ## Settings
 
 Open it with `⌘,`.

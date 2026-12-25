@@ -4,6 +4,7 @@
 // Pure, with what it needs to know of the machines passed in: launchRoom.ts
 // has that, and batchRunner.ts acts on it.
 // Value imports name their .ts files: the tests load this module in Node.
+import { schedule, type Conditions } from "./dispatchPolicy.ts";
 import { HOME_LANE, type BatchTask } from "./batch.ts";
 import { homeCard, type Cards } from "./cards.ts";
 import { GROWING_MS, setLimit, UNKNOWN_LIMIT } from "./machineLoad.ts";
@@ -54,6 +55,7 @@ export interface Limits {
   /** Pending tasks that wait anyway: a budget holds them (budgetHold.ts). */
   held?: (t: BatchTask) => boolean;
   room?: Room;
+  conditions?: Conditions;
 }
 
 /** What a pending task waits for. */
@@ -107,9 +109,23 @@ export function launchPlan(
     if (t.lane) add(inLane, t.lane);
     if (now - Math.max(t.launchingAt ?? 0, t.launchedAt ?? 0) < GROWING_MS) add(growing, machine);
   }
+  const { ordered, blocked } = schedule(tasks, limits.conditions ?? { enabled: [], awayUntil: 0, report: null }, now);
+  const heavy = new Set<string | null>();
   for (const t of tasks) {
+    if ((t.policy?.heavy || t.policy?.gpuGB) && occupies(t, agents, now)) heavy.add(room.ofTask(t));
+  }
+  for (const t of ordered) {
     if (t.state !== "pending" || limits.held?.(t)) continue;
     const machine = room.ofTask(t);
+    const reason = blocked.get(t.id);
+    if (reason) {
+      waits.set(t.id, { why: reason, own: true });
+      continue;
+    }
+    if ((t.policy?.heavy || t.policy?.gpuGB) && heavy.has(machine) && !t.loadOverride) {
+      waits.set(t.id, { why: "another heavy task holds this machine", own: false });
+      continue;
+    }
     const lane = t.lane ? (inLane.get(t.lane) ?? 0) : 0;
     const n = running.get(machine) ?? 0;
     const cap = t.lane ? Math.max(1, limits.laneCap(t.lane)) : 0;
@@ -128,6 +144,7 @@ export function launchPlan(
         continue;
       }
     }
+    if (t.policy?.heavy || t.policy?.gpuGB) heavy.add(machine);
     launch.push(t);
     add(running, machine);
     add(growing, machine);

@@ -1,3 +1,4 @@
+import { DispatchRoom } from "./DispatchRoom";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { QuickAnswer } from "./QuickAnswer";
@@ -214,15 +215,14 @@ export function DispatchBoard({ onOpenList }: { onOpenList: () => void }) {
           <p className="usage-sub" title="Every task you dispatch shows up here until you clear it.">{rows.length ? summary : "Nothing dispatched"}</p>
         </div>
         <div className="usage-controls" ref={controls}>
-          <button className="btn btn-sm" onClick={onOpenList}>
-            To-do list
-          </button>
+          <button className="btn btn-sm" onClick={onOpenList}>To-do list</button>
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
             Close
           </button>
         </div>
       </header>
       <div className="usage-body board-body">
+        <DispatchRoom />
         {groups[0]?.key !== "needs" && triage}
         {rows.length === 0 ? (
           <Empty icon="board" line="Nothing dispatched yet. Paste a to-do list and each line becomes a thread here." action={{ label: "Paste your to-do list", keys: "⇧⌘N", run: () => onOpenList() }} />
