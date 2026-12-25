@@ -26,8 +26,6 @@ import { homeRoute, type HomePick, type HomeRoute } from "../nebula/homeRoute";
 import { itemsHolding, oneEach, useItemFacts } from "../nebula/itemsNow";
 import { retryHub } from "../nebula/hubs";
 import { openThread } from "../nebula/miniBoardBridge";
-import { answeredBy, type Asked } from "../nebula/petAsks";
-import { useQuestion } from "../nebula/usePetQuestion";
 import { assistantAgent, openAssistant, quickTargets, topLeadAgent, type QuickApp } from "../nebula/quickEntryBridge";
 import { recentThreads } from "../nebula/recentThreads";
 import { modalOpen } from "../nebula/reducedMotion";
@@ -67,8 +65,6 @@ interface ByHand {
   model?: Picked & { kind: AgentKind };
 }
 
-const NONE: readonly Asked[] = [];
-
 export function Home<C>({
   app,
   onDispatch,
@@ -101,10 +97,7 @@ export function Home<C>({
   const targets = useMemo(() => quickTargets(), [state.agents, state.worktrees, state.projects, state.prefs, state.hubs, state.machineFilter, state.selectedProject]);
   const projects = useMemo(() => homeProjects(state, cards, index), [state.agents, state.worktrees, state.projects, state.prefs, state.machineOf, state.machineFilter, cards, index]);
   const whole = state.loaded && Object.values(state.hubs).every((h) => h.loaded);
-  // An answer to what the assistant asks isn't kept for later, as in the pet's box.
-  const open = useQuestion(assistantAgent()?.agent.id, NONE);
-  const answering = !!open && !!answeredBy([open], text);
-  const route = useMemo(() => homeRoute(text, targets, projects, byHand.where ?? null, codex, Date.now(), whole, answering), [text, targets, projects, byHand.where, codex, whole, answering]);
+  const route = useMemo(() => homeRoute(text, targets, projects, byHand.where ?? null, codex, Date.now(), whole), [text, targets, projects, byHand.where, codex, whole]);
 
   // Kept, to go when the assistant's machine is back, as in the pet's box.
   const later = route.to === "away" && !!route.keep && waiting < MOST_HELD;

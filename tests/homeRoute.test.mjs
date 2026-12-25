@@ -151,13 +151,3 @@ test("asking a project's lead goes to that lead, or says there is none, and neve
   assert.equal(routeOf({ kind: 'assistant' }, t, 'ask the storefront lead for a status').agentId, 'L1');
   assert.equal(routeOf({ kind: 'assistant' }, t, 'ask the docs lead for a status').to, 'nowhere');
 });
-
-test("words that answer what the assistant asks aren't kept for when its machine is back", () => {
-  const off = targets({ assistant: null, away: 'pc' });
-  const say = (answering, picked = { to: 'assistant' }) => homeRoute('Merge the storefront PR after the tests', off, projects, picked, [], NOW, true, answering);
-  assert.equal(say(false).keep, true);
-  assert.equal(say(true).to, 'away');
-  assert.equal(say(true).keep, undefined);
-  assert.equal(say(false, null).keep, true);
-  assert.equal(say(true, null).keep, undefined);
-});
