@@ -13,7 +13,7 @@
 ### Worth knowing before you update
 
 - **Run free now allows every call** a project's Claude Code threads make, anywhere on the machine. Before, it still stopped for some, such as deletes outside the project. For those checks, pick **Reviewer approves** for the project.
-- **Merged worktrees clean themselves up**, on each machine. Half an hour after the work has merged and its threads have finished, the worktree, its local branch and its threads are removed from Observatory, archived threads included. The conversations stay on disk. Worktrees that already qualify start going within minutes of updating. On another machine, that's once the updated Mac app has connected to it, or after a day.
+- **Merged worktrees clean themselves up**, on each machine. Half an hour after the work has merged and its threads have finished, the worktree, its local branch and its threads are removed from Observatory, archived threads included. The conversations stay on disk. Worktrees that already qualify start going within minutes of updating. On another machine, that's once its server is on 0.28.0 and the updated Mac app has connected to it, or a day after its server's update.
   - A thread's worktree goes once each thread in it is archived, or ends on a reply that says it's done, such as "✅ Safe to close". New Codex threads are asked for that line. For Claude Code, ask for it in your `CLAUDE.md`. Other agents' replies can't be read, so theirs stay until you archive the threads.
   - Merged worktrees made in the project's `.claude/worktrees`, or in a temporary folder such as `/tmp`, go too, even with no thread in them. Nothing may have changed there for half an hour, and no process or unfinished thread may be using them.
   - A worktree stays with uncommitted or unmerged work, a file git ignores that isn't the same in the main checkout (build output and installed packages aside), an open question, an unsent draft, or a pinned or flagged thread.
@@ -54,7 +54,7 @@ On the iPhone, Home is the first tab. It has the box, with the same guess and Un
 
 ### Leads and the assistant have a desk
 
-Open a project's lead and answer its questions there, or in Decisions, without reading its thread. The desk also shows what's stalled or left over. In a project set to **Reviewer approves**, you can switch on **Let the lead decide deletes**, so you're asked only when the lead isn't sure or can't answer.
+Open a project's lead and answer its questions there, or in Decisions, without reading its thread. The desk also shows what's stalled or left over. In a project set to **Reviewer approves**, you can switch on **Let the lead decide deletes** for the project's own files and data. You're still asked about anything else, and when the lead isn't sure or can't answer.
 
 On the Mac, **All projects** and the assistant open on a desk too, beside the chat: what each lead asks you, the threads waiting on you and what's running.
 
