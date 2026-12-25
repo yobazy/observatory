@@ -190,6 +190,18 @@ export function answerText(body: string): string | null {
   return m ? `You asked for more context on ${m[1]}` : null;
 }
 
+/** What you said in a message that carries Observatory's own lines to a lead:
+ *  your answers, by the question's name, and anything you typed. Any other
+ *  message is given back as it is. */
+export function yourWords(text: string): string {
+  const lines = text.replace(/<\/?pasted_content\b[^>]*>/g, "").split("\n");
+  if (!lines.some((l) => l.startsWith(LINE_PREFIX))) return text;
+  return lines
+    .flatMap((l) => (l.startsWith(LINE_PREFIX) ? (answerText(l.slice(LINE_PREFIX.length))?.replace(/^You answered /, "") ?? []) : l))
+    .join("\n")
+    .trim();
+}
+
 // ---- the desk ----
 
 /** Whether an entry of yours is another thread's `nebula ask`: the reply to

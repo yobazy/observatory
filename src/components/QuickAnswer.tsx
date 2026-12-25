@@ -17,6 +17,8 @@ const POLL_MS = 1_500;
 /** What's typed at each prompt and not sent, kept while you look elsewhere:
  *  by thread and when it stopped, so it never waits on a later prompt. */
 const unsent = new Map<string, string>();
+/** Whether nothing could be read off a screen. */
+const isBlank = (screen: string[]) => !lastRows(screen, 1).length;
 /** By prompt, the reply that didn't show up: the same words again are another try at it. */
 const tried = new Map<string, { text: string; on: string }>();
 const promptOf = (a: Pick<Agent, "id" | "status_changed_at">) => `${a.id}:${a.status_changed_at}`;
@@ -131,7 +133,9 @@ export function QuickAnswer({
         flash((await enqueue(agent, text, { stay: true })) === "sent" ? `Replied to ${agent.name}` : `Queued for ${agent.name}: sent when its usage limit resets`);
         return;
       }
-      if (now && (findQuestion(now) || looksLikePicker(now))) {
+      // Read as blank, or not at all: a prompt may be up that can't be seen.
+      if (!now || isBlank(now)) throw new Error(`Couldn't read what ${agent.name} is asking, so your reply didn't go. Answer it in its terminal`);
+      if (findQuestion(now) || looksLikePicker(now)) {
         setScreen(now);
         throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
       }
@@ -165,6 +169,20 @@ export function QuickAnswer({
         <button className="link-btn" onClick={onOpen} title="Open the session, to start its terminal again">
           Open it
         </button>
+      </div>
+    );
+
+  // It waits on something, and none of it could be read: a reply's Enter
+  // would answer a prompt you haven't seen.
+  if (isBlank(screen))
+    return (
+      <div className={`qa${compact ? " qa-compact" : ""}`} role="group" aria-label={agent.name}>
+        <p className="qa-muted">
+          What it asks can't be read from here.{" "}
+          <button className="link-btn" onClick={onOpen} title="A reply typed here could pick the highlighted choice, so answer in its terminal">
+            Open it to answer
+          </button>
+        </p>
       </div>
     );
 

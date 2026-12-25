@@ -205,7 +205,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Right-click a thread**, in any list of them, for its menu, in the order you'd use it: send
   it a prompt or review its changes; mark it active (`A`), flag it (`F`) or pin it; rename,
   duplicate or **Move to project…**, which starts a new thread in another project with a brief
-  of this one; then four submenus: **Label** (color, tags, priority), **Agent** (restart,
+  of this one (it's in an open thread's `⋯` too); then four submenus: **Label** (color, tags, priority), **Agent** (restart,
   **Continue in another agent…** (below), how carefully it's checked), **Branch** (run or stop
   the dev server, open the worktree, the branch note, delete the worktree) and **Copy** (name,
   branch, path); then Archive, and Delete last. Its row is ringed while the menu is up. In the
@@ -281,7 +281,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   Home's box from **Task** to **Chat** (or New chat, in `⌘K` or at the top of the list) and press `↵`: it starts at
   once and opens to read. The bubble on the rail lists every chat by day, with a filter once there are more than
   eight. A chat is an ordinary thread, on any agent, told to talk rather than build; when part of it becomes work it
-  offers that as a task, and you pick the project. They live in `~/.local/share/observatory/chats` on your
+  offers that as a task, and you pick the project. **Move to project…**, over an open chat or in its right-click
+  menu, carries the whole chat on in a project: a new thread starts there with what you both said, the latest
+  16,000 characters of it. They live in `~/.local/share/observatory/chats` on your
   assistant's machine, or on this Mac when that's away. The iPhone app's Home has the same switch, with your chats
   under the box.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
@@ -1151,7 +1153,9 @@ than it usually does (ten times or more, and three times its usual), or an error
 happens five times, Observatory says so once: a notification (after the quiet hours), and a card on Home, at
 the top of Metrics and at the top of the phone's Tasks. It says how many, what's usual, on which screens and
 in which version. **Start a fix** opens New task with that filled in, when you have Observatory's own project;
-nothing starts by itself. × puts it away on every device. The same error isn't told again unless it stopped
+nothing starts by itself. Once a thread is on it, on any device, the card names that thread and where it stands,
+with **Open fix**; **Start another** comes back when it's put away or stops with an error. × puts the card
+away on every device. The same error isn't told again unless it stopped
 for a week, or a later version has it three times as much. It needs three days of use to know what's usual.
 
 **Your week**, the other page of Metrics and a page on the phone (from its Home or Settings), is a week in
