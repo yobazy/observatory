@@ -22,6 +22,13 @@ export const holdIn = (id: string, raw: string, v: Values) => {
   kept.set(keyOf(id, raw), v);
   changed();
 };
+/** All of it, and all of it back: the phone has no localStorage, and keeps
+ *  this with its drafts (mobile's keep.ts). What's put in since stays. */
+export const allHeld = (): Record<string, Values> => Object.fromEntries(kept.all());
+export function restoreHeld(was: Record<string, Values>) {
+  for (const [k, v] of Object.entries(was)) if (!kept.get(k)) kept.set(k, v);
+  changed();
+}
 const changed = () => {
   changes++;
   listeners.forEach((l) => l());

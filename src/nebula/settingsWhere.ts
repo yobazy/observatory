@@ -3,7 +3,7 @@
 // say; with another one listed (Settings › Machines), these rows get a small
 // tag after their name, so a switch turned on here isn't taken to cover pc's
 // threads too. Rows that show each machine themselves (Index my
-// conversations, Clean up merged worktrees) and a project's own page aren't
+// conversations, Clean up worktrees) and a project's own page aren't
 // here. Kept free of the app so its tests run under plain Node.
 
 /** `here`: only this machine does it. Another machine's threads, worktrees
@@ -21,8 +21,6 @@ export const WHERE: Record<string, Where> = {
   // The app passes this machine's to the tasks it starts anywhere; a task another machine starts takes that machine's (serve/spawn.rs).
   worktree_base_branch: "own",
   delete_empty_worktree: "own",
-  // The policy removes worktrees on this machine only (cleanupRunner.ts gitKeeps).
-  cleanup: "here",
   // A draft runs in the checkout, on its machine, with that machine's command (drafting.rs draft_text).
   "draft-command": "own",
   // The hooks go into the worktrees found on this disk (status_hooks.rs); a server only reads what they report.

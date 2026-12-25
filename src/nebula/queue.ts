@@ -23,6 +23,7 @@ import { load, save, typedIn, write, type Queued } from "./queueStore";
 import { moveQueued } from "./steer";
 import { changeIn } from "./stripMenus";
 import { endRun, startRun } from "./shellruns";
+import { NotNow } from "./sendClaims";
 import { flash, getState, setState } from "./store";
 import { isReport, promptKeys } from "./typed";
 import { track } from "./metricsDesktop";
@@ -213,9 +214,10 @@ export function onTyped(fn: typeof typed) {
   typed = fn;
 }
 
-async function type(agent: Agent, item: Queued, select: boolean, guarded = false) {
+async function type(agent: Agent, item: Queued, select: boolean, guarded = false, again = true) {
   const { text, room } = item;
-  if (!isCommand(text)) landing.begin(agent.id, item);
+  // One that may only go now isn't followed, for it would be sent again.
+  if (again && !isCommand(text)) landing.begin(agent.id, item);
   sending.set(agent.id, Date.now());
   // Stamped before typing: a turn that starts and ends before followUp
   // returns still counts as after it.
@@ -231,7 +233,7 @@ async function type(agent: Agent, item: Queued, select: boolean, guarded = false
     if (guarded && agent.alive) await deliverGuarded(agent, text);
     else await followUp(agent, text, { select });
     const now = getState().agents[agent.id];
-    if (now && !guarded && startsTurn(text, now)) landing.typed(item.id, now.status_changed_at);
+    if (again && now && !guarded && startsTurn(text, now)) landing.typed(item.id, now.status_changed_at);
     else {
       landing.end(item.id);
       wakes.clear(agent.id);
@@ -259,11 +261,12 @@ const newItem = (text: string): Queued => ({ id: `${Date.now()}-${Math.random().
  *  may have been open for a while. Resolves with what happened. `stay`
  *  keeps you on the view you sent it from. `turnEndedAt` is when the thread's
  *  log says its turn ended (heldAtPrompt): it may still be "running" for its
- *  background subagents, with its CLI reading. */
+ *  background subagents, with its CLI reading. `onlyNow` throws NotNow rather
+ *  than queue it: for an answer to a question that may not be asked later. */
 export async function enqueue(
   agent: Agent,
   text: string,
-  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; by?: "reader"; room?: boolean; from?: string } = {},
+  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; by?: "reader"; room?: boolean; onlyNow?: boolean; from?: string } = {},
 ): Promise<"sent" | "queued"> {
   const how = await enqueueAs(agent, text, opts);
   // A reply you typed, for the metrics (S79): sent now or queued.
@@ -274,7 +277,7 @@ export async function enqueue(
 async function enqueueAs(
   agent: Agent,
   text: string,
-  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; room?: boolean; from?: string },
+  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; room?: boolean; onlyNow?: boolean; from?: string },
 ): Promise<"sent" | "queued"> {
   const was = getState().agents[agent.id] ?? agent;
   const later = !gate.due(opts, Date.now());
@@ -299,14 +302,16 @@ async function enqueueAs(
     const goes = reading || gate.readyForNext(now, sends(now.id)) || atLimit(now) || (!opts.afterAgents && now.status === "running" && (await limitMenuUp(now)));
     try {
       if (goes) {
-        await type(now, item, !opts.stay);
+        await type(now, item, !opts.stay, false, !opts.onlyNow);
         return "sent";
       }
     } catch (e) {
       // At a usage limit with no room: it waits in the queue for that.
       if (!(e instanceof HeldAtLimit)) throw e;
+      if (opts.onlyNow) throw new NotNow("The thread is stopped at its usage limit");
     }
   }
+  if (opts.onlyNow) throw new NotNow(first.length ? "Another message is already waiting to go to the thread" : "The thread may still be taking the last message. Try again in a minute");
   write(agent.id, [...(getState().queue[agent.id] ?? []), item]);
   return "queued";
 }

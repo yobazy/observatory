@@ -1,11 +1,11 @@
-//! The last checks before the cleanup policy (cleanupPolicy.ts) removes a
-//! worktree on its own: path guards that refuse the home folder, the main
+//! The last checks before a worktree is removed, by you, a lead or the
+//! machine's own clean up (autoclean/): path guards that refuse the home folder, the main
 //! checkout, anything holding the repo or outside the project's worktree
 //! folder; git's own list, which must have the folder as a linked (not
 //! main) worktree with nothing nested in it; the orphan check, that its
 //! `.git` file points into the repo's `worktrees/` and back; and the files
 //! git ignores that aren't regenerated build output, like a `.env`, which
-//! keep it when the policy says to. Removal itself still goes through
+//! keep it when asked to. Removal itself still goes through
 //! nebula's DeleteWorktree without force, so git refuses a dirty checkout.
 //!
 //! Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
@@ -413,7 +413,8 @@ pub fn check(
     }
 }
 
-/// The checks for one worktree you, a lead or the policy (`auto`) would remove.
+/// The checks for one worktree you or a lead would remove. `auto`: an app
+/// from before S171 would, by its own idle policy.
 #[tauri::command]
 pub async fn cleanup_check(
     path: String,

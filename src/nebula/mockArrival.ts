@@ -23,6 +23,10 @@ export function mockTyped(id: string, data: string): number | null {
     if (!text) return null;
     // Claude Code's /model and /effort set it at the prompt: no turn (0).
     if (/^\/(model|effort) /.test(text)) return 0;
+    // A message that doesn't go, or leaves no trace (mockHome.ts).
+    const how = globalThis.localStorage?.getItem("mock.home.send");
+    if (how === "fail") throw new Error("The link to nebula dropped");
+    if (how === "lost") return 0;
     sent.set(id, { text, at: Date.now() });
     return ARRIVAL_MS.reply;
   }

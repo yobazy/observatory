@@ -235,7 +235,17 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   A local model can read what the parser can't. It's off until you turn it on in Settings › Shortcuts and enter
   the address of your own Ollama or another OpenAI-compatible server. Your words and your project and thread names
   then go to that address only; nothing is sent while it's off or the address is empty.
-- **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to: one box, whichever
+- **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to, in three views. It opens on Decide
+  when a question waits, else on Resume; once you pick a view, new questions don't take you off it.
+  - **Decide** shows one question at a time from the threads waiting on you, with its goal and its options' pictures.
+    Click a picture to look closer: `A`, `B` and the arrows switch between them at the same zoom and spot, and
+    Choose picks. On the card a letter picks, `⌘↵` sends and goes on to the next. The answer goes only if the
+    question is still what you saw, and counts as sent once the thread has it. **More context** has what you asked,
+    your last decision there and **Request changes**, for when none of them is right. **Later** takes a question off
+    Home until a time you pick, with your pick and comment kept; it stays in Decisions.
+  - **Resume** shows the last file of a project's you looked at and the next step its thread wrote down.
+  - **New task** is described next.
+- **New task on Home** is one box, whichever
   project it's for. The line in the box says where your words will go before you send them, going by
   each project's name and what its threads have been on; click any part of it to change the project,
   checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
@@ -349,7 +359,8 @@ search, ⌘K and the phone.
   pictures or a short form in a reply, as fenced text that still reads in a terminal
   ([INTELLIGENT-UI.md](INTELLIGENT-UI.md)). **Pick** on a comparison's column answers the decision it's
   about, open checklist items are yours to tick and send, `←`/`→` read a line chart, and a form's
-  answers go as one message with your picks. One written wrong shows as its text.
+  answers go as one message with your picks. One written wrong shows as its text. The iPhone draws
+  the same parts.
 - **Replies written as cards** (a bold headline, status dots, a **Needs you** list, folded
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick
@@ -494,8 +505,7 @@ search, ⌘K and the phone.
   A project can push its branch after each turn. It only pushes a fast-forward.
 - **Worktree scripts** run setup in the background on creation and archive before removal.
   Set commands on the project or use its `orca.yaml`. Failures show without blocking the task.
-- Settings › Sessions can clean up merged or idle worktrees. Review the first list and choose
-  what to keep. You can also delete a checkout without a branch from its header.
+- You can delete a checkout without a branch from its header.
 - **Pull requests** (through `gh`): each branch shows its PR's state, checks and review. **Open PR**,
   **Fix CI** (hands the failing checks to an agent), **Merge** once it's green, then **Clean up**
   removes the checkout. It counts the review threads still unresolved ("3 unresolved"), and
@@ -527,8 +537,16 @@ search, ⌘K and the phone.
   branch than main hasn't landed yet. In doubt, it stays. It never uses force, and never touches the main
   checkout or a branch with commits that didn't merge.
   A lead's desk, a merged card and **Settings › Sessions** say why one stays; Settings also lists
-  what went, and has a switch for each machine, on to begin with. A machine new to this waits up to a
+  what went, and has its rules for each machine. Merged is on to begin with. A machine new to this waits up to a
   day, once, to hear from the desktop app which threads you've pinned. The conversations stay on disk.
+- **Unchanged and inactive worktrees can go too**, each off until you turn it on in **Settings ›
+  Sessions**, per machine. Unchanged: nothing was ever committed or left in it, and a day went by.
+  Inactive: nothing happened there for 30 days, or as many as you set. Each rule says how many it
+  matches now and which. A change waits for **Apply**, which names what goes; if another worktree
+  matches by then, nothing changes and you see the list again. One that couldn't be checked then,
+  with GitHub out of reach, waits until you've seen it too. They keep everything the merged rule
+  does, and also one with an open pull request, commits no remote has, or a process at work in it. An
+  inactive one whose work didn't land leaves its local branch behind, so its commits stay.
 - **Each project's main branch keeps up with origin on its own.** 30 s after the app or `observatory
   serve` starts, then every 15 minutes, on window focus (at most every 5 minutes a project), right
   after a PR the app watches merges, and before New task makes a worktree (waited on for 10 s at
@@ -646,7 +664,7 @@ search, ⌘K and the phone.
   **Quiet** (nothing for the stale days set in Settings). A branch with several threads goes where
   its most urgent one puts it. Each card shows the project's icon, the branch, the thread and its
   plate, the PR's number and checks, and how long ago something happened; click it to open the
-  thread. Merged cards offer **Clean up** when the worktree cleanup policy would remove them, or
+  thread. Merged cards offer **Clean up** when nothing keeps them, or
   say why they stay. Narrow the board to one project or one tag.
 - **Task board** (in Stages, or ⌘K) is for a task that's partly an agent's and partly yours: a line
   of steps, each with an owner, on a card in the column of its next one (Backlog, Agent working,
@@ -1075,6 +1093,11 @@ a worktree's threads up to their pull request merging or closing. Only counts, t
 the pull request's number and a code in place of the project are kept, never a name, a title or a message.
 Tasks under way when it starts are left out of the counts that need a whole view of them. It goes off with
 "Note how I use Observatory".
+
+**Deciding on Home**, on the same page: how long you took to a first pick and until your answer arrived, how
+many you answered without opening the thread, and what got in the way (previews missing, sends that failed), by
+the day or the week. The times are yours with the question on screen; time it waited while you were elsewhere is
+told apart. Opening something from Resume is counted, but doesn't prove work went on.
 
 **One alert when errors jump.** When the desktop app, the web page or the phone app fails far more in a day
 than it usually does (ten times or more, and three times its usual), or an error not seen in two weeks

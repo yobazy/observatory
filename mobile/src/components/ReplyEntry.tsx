@@ -13,7 +13,7 @@
 // S106: a reply just in (`land`) has its chips follow it in, 60 ms apart.
 // S111: in the reader, a reply just in grows out of the waiting bubble
 // (`grow`, its size) with its text swept in, and its chips follow that.
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { isCard, readCard } from "@shared/nebula/replycard";
 import { thoughtLine, type Entry } from "@shared/nebula/transcript";
@@ -21,16 +21,20 @@ import type { Agent } from "@shared/nebula/types";
 import { threadKey } from "@shared/nebula/projectThreads";
 import { decisionKey } from "@shared/nebula/waiting";
 import type { Card } from "@shared/nebula/replycard";
-import { sendPicks, sendQuick, setTaps, tapsOf, useTaps } from "@/nebula/cardPicks";
+import { alongQuick, answering, sendPicks, sendQuick, setTaps, tapsOf, answerFor, useTaps } from "@/nebula/cardPicks";
 import { picksLine, type Picks, type Skip } from "@/nebula/replyCards";
 import { holdPicks, tapOption, undoSoon } from "@/nebula/decisionSend";
 import { sendNow, useLater, useUnsent } from "@/nebula/laterSend";
 import type { Main } from "./CardSend";
-import { replyDeliver, type Deliver } from "@/nebula/outbox";
+import { onOutbox, replyDeliver, type Deliver } from "@/nebula/outbox";
 import { sent as sentToast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { same } from "@/lib/same";
-import { Markdown } from "./Markdown";
+import { shotsIn } from "@shared/nebula/replyBlocks";
+import { sendAnswer } from "@/nebula/answer";
+import { alongWith, blocksId, NOTHING } from "@/nebula/replyBlocks";
+import { BlockHomeContext, type BlockHome } from "./blocks/context";
+import { ReplyMd } from "./blocks/ReplyMd";
 import { ReplyCard } from "./ReplyCard";
 import { FileChips } from "./FileChips";
 import { ReplyBubble } from "./Bubble";
@@ -48,20 +52,22 @@ export const typeInto = replyDeliver;
 function sendHeld(hostId: string, agent: Agent, at: { n: number; card: Card }, deliver: Deliver, skip?: Skip) {
   const t = tapsOf(threadKey(hostId, agent.id));
   const picked = t?.n === at.n ? t.picks : {};
-  const said = picksLine(picked);
+  const along = answering(hostId, agent.id, at.n) ? NOTHING : alongWith(blocksId(hostId, agent, at.n), at.card, "");
+  const said = [picksLine(picked), ...along.names].filter(Boolean).join(" · ");
   if (!said) return;
   sendPicks(hostId, agent, at, picked, "", deliver, skip, () => {
     haptic.ok();
     sentToast(`Sent ${said}`);
-  });
+  }, along);
 }
 
 /** Go ahead, Yes…: taken at the tap, its row or card answered at once. */
-function quick(hostId: string, agent: Agent, n: number, text: string, deliver: Deliver) {
+function quick(hostId: string, agent: Agent, at: { n: number; card: Card }, text: string, deliver: Deliver) {
   haptic.press();
-  sendQuick(hostId, agent, n, text, deliver, () => {
+  const { names } = alongQuick(hostId, agent, at);
+  sendQuick(hostId, agent, at, text, deliver, () => {
     haptic.ok();
-    sentToast(`Sent ${text}`);
+    sentToast(`Sent ${[text, ...names].join(" · ")}`);
   });
 }
 
@@ -75,6 +81,8 @@ interface ReplyProps {
   answered?: Picks;
   /** The quick answer this phone sent to it. */
   sentWord?: string;
+  /** Your message after it, whole. */
+  after?: string;
   deliver: Deliver;
   /** S81: the files this reply names, to open full screen. */
   files?: string[];
@@ -95,6 +103,7 @@ export const ReplyEntry = memo(function ReplyEntry({
   live,
   answered,
   sentWord,
+  after,
   deliver,
   files,
   skip,
@@ -115,17 +124,36 @@ export const ReplyEntry = memo(function ReplyEntry({
   const thought = e.thought ? <Text style={styles.note}>{thoughtLine(e.thought.secs)}</Text> : null;
   // After the card's own chips and its Needs you, when it has them.
   const before = isCard(card) ? card.chips.length + (card.asks.length || card.asksNote ? 1 : 0) : 0;
-  const chips = files?.length ? (
+  // Those its own `shots` show aren't offered again under it.
+  const drawn = useMemo(() => shotsIn(e.text).map((p) => p.replace(/^(?:~|\.{1,2})?\//, "/")), [e.text]);
+  const rest = files?.filter((f) => !drawn.some((p) => f === p || f.endsWith(p.startsWith("/") ? p : `/${p}`)));
+  const picks = answered ?? (live && taps?.n === e.n ? taps.picks : {});
+  const onPick = (n: number, letter: string) => void tapOption(held.id, key, e.n, n, letter);
+  // What you'd put in is in the message answering it, sent or to Retry or Edit.
+  const out = useSyncExternalStore(onOutbox, () => answerFor(hostId, agent.id, e.n));
+  const home: BlockHome = {
+    hostId,
+    agentId: agent.id,
+    id: blocksId(hostId, agent, e.n),
+    live: live && !answered && !out,
+    waits: out?.state === "failed",
+    asks: card.asks,
+    picks,
+    pick: onPick,
+    said: out?.text ?? after ?? null,
+    send: () => void sendAnswer(hostId, agent, { n: e.n, card }, deliver, { skip, all: true }),
+  };
+  const chips = rest?.length ? (
     <Land on={!!land} delay={chipDelay(before)}>
-      <FileChips hostId={hostId} paths={files} thread={agent.id} />
+      <FileChips hostId={hostId} paths={rest} thread={agent.id} />
     </Land>
   ) : null;
-  const said = (body: ReactNode) => (!bubble ? body : grow ? <GrowBubble from={grow}>{body}</GrowBubble> : <ReplyBubble>{body}</ReplyBubble>);
+  const said = (body: ReactNode) => <BlockHomeContext.Provider value={home}>{!bubble ? body : grow ? <GrowBubble from={grow}>{body}</GrowBubble> : <ReplyBubble>{body}</ReplyBubble>}</BlockHomeContext.Provider>;
   if (!isCard(card))
     return (
       <View style={{ gap: 8 }}>
         {thought}
-        {said(<Markdown text={e.text} />)}
+        {said(<ReplyMd text={e.text} />)}
         {chips}
       </View>
     );
@@ -135,20 +163,20 @@ export const ReplyEntry = memo(function ReplyEntry({
       {said(
       <ReplyCard
         card={card}
-        picks={answered ?? (live && taps?.n === e.n ? taps.picks : {})}
+        picks={picks}
         answered={!!answered}
         said={sentWord}
         live={live}
         land={land}
-        onPick={(n, letter) => void tapOption(held.id, key, e.n, n, letter)}
+        onPick={onPick}
         hold={{
           later,
           unsent,
-          onMain: (m: Main) => (m.kind === "hold" ? holdPicks(held, m.picks, () => sendHeld(hostId, agent, { n: e.n, card }, deliver, skip), "reader", true) : setTaps(key, e.n, { ...(taps?.n === e.n ? taps.picks : {}), ...m.picks })),
+          onMain: (m: Main) => (m.kind === "hold" ? holdPicks(held, m.picks, () => sendHeld(hostId, agent, { n: e.n, card }, deliver, skip), "reader", true, { names: alongQuick(hostId, agent, { n: e.n, card }).names }) : setTaps(key, e.n, { ...(taps?.n === e.n ? taps.picks : {}), ...m.picks })),
           onNow: () => sendNow(held.id),
           onUndo: () => undoSoon(held),
         }}
-        onQuick={(text) => quick(hostId, agent, e.n, text, deliver)}
+        onQuick={(text) => quick(hostId, agent, { n: e.n, card }, text, deliver)}
       />,
       )}
       {chips}
@@ -165,6 +193,7 @@ function alike(a: ReplyProps, b: ReplyProps): boolean {
     a.e === b.e &&
     a.live === b.live &&
     a.sentWord === b.sentWord &&
+    a.after === b.after &&
     a.skip === b.skip &&
     a.bubble === b.bubble &&
     same(a.answered, b.answered) &&

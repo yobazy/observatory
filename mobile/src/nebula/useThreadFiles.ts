@@ -35,6 +35,46 @@ export async function openFor(hostId: string, path: string): Promise<Opened | nu
   }
 }
 
+/** The files a reply names outright (its `shots` block), each as written to
+ *  where it is on the thread's machine: null when it isn't there, undefined
+ *  until it's known. */
+export function useNamedFiles(hostId: string, agentId: string, paths: readonly string[]): Record<string, string | null | undefined> {
+  const cwd = useApp((s) => {
+    const world = s.live[hostId]?.world;
+    return world?.worktrees[world.agents[agentId]?.worktree_id ?? ""]?.path;
+  });
+  const up = useApp((s) => s.live[hostId]?.socket === "up");
+  const [, setVer] = useState(0);
+  const list = paths.join("\n");
+  useEffect(() => {
+    if (!cwd || !up) return;
+    let live = true;
+    void (async () => {
+      const todo = list.split("\n").filter((p) => !resolved.get(at(hostId, cwd, p)));
+      if (todo.length) {
+        const got = await conn(hostId)
+          .invoke<(string | null)[]>("resolve_paths", { candidates: todo, cwd })
+          .catch(() => null);
+        if (!got) return;
+        todo.forEach((p, i) => resolved.set(at(hostId, cwd, p), got[i] ?? null));
+      }
+      await Promise.all(list.split("\n").map((p) => resolved.get(at(hostId, cwd, p))).filter((p): p is string => !!p).map((p) => openFor(hostId, p)));
+      if (live) setVer((v) => v + 1);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [hostId, cwd, up, list]);
+  return Object.fromEntries(
+    paths.map((p) => {
+      const file = cwd ? resolved.get(at(hostId, cwd, p)) : undefined;
+      // Served once it's been opened; one it won't open isn't there to show.
+      const open = file ? opened.get(`${hostId}\n${file}`) : file;
+      return [p, open === undefined ? undefined : open ? file : null];
+    }),
+  );
+}
+
 export function useThreadFiles(hostId: string, agentId: string, entries: Entry[] | undefined, cwd: string | undefined, moved?: number): ThreadFiles {
   const shown = useShown(`${hostId}/${agentId}`);
   const mentions = useMemo(() => mentionsIn(entries ?? []), [entries]);

@@ -56,7 +56,7 @@ export function AppRail({
     <nav className={`app-rail${bar ? " is-bar" : ""}`} aria-label="Pages" data-tauri-drag-region>
       <div className="rail-group">
         {!bar && (
-          <RailButton label="Home" keys="⇧⌘H" aria="Shift+Meta+H" detail="Say what needs doing. It finds the project and starts it." on={view === "home"} onClick={() => toggle("home")}>
+          <RailButton label="Home" keys="⇧⌘H" aria="Shift+Meta+H" detail="Answer what waits on you, pick work up again, or say what needs doing." on={view === "home"} onClick={() => toggle("home")}>
             <HomeGlyph />
           </RailButton>
         )}

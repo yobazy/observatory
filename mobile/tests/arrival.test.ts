@@ -187,7 +187,7 @@ function draw(r: ReactTestRenderer | null, s: State, at: number): ReactTestRende
     agent: agentOf("a1", "w1", { status: s.status, status_changed_at: at }),
     transcript: { entries: s.entries, dropped: 0, turnEndedAt: null },
     out: s.out,
-    cards: { live: null, card: null, answered: {}, said: {} } as never,
+    cards: { live: null, card: null, answered: {}, said: {}, after: new Map() } as never,
     files: { byEntry: {} },
     tint: "#104247",
     hue: 176,
