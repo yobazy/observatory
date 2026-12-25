@@ -71,3 +71,21 @@ export function LeadAsks({ rows, now }: { rows: LeadAsking[]; now: number }) {
     </section>
   );
 }
+
+/** The same in a list of threads (Home): the lead, and what it asks by name. */
+export function LeadAskRow({ row: { lead, names, at } }: { row: LeadAsking }) {
+  return (
+    <button type="button" className="side-row" onClick={() => openLeadChat(lead.agentId)} title={`Open ${lead.title}'s desk`}>
+      <span className="side-row-name">{lead.title}</span>
+      <span className="side-row-age">{at ? relativeTime(at) : ""}</span>
+      <span className="side-row-sub">
+        <LeadAvatar pet={lead.pet} size={14} />
+        <span className="state-word is-needs">Needs you</span>
+        <span className="row-detail-separator" aria-hidden>
+          ·
+        </span>
+        <span className="side-row-text">{names.join(", ")}</span>
+      </span>
+    </button>
+  );
+}
