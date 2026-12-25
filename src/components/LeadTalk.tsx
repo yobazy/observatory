@@ -5,7 +5,7 @@
 // decisions stay open until you answer or put them away (topTalk.ts), and
 // what you send shows at once: on its way, or queued with a way to take it
 // back.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { systemRows, withSystemRows } from "../nebula/assistant";
 import { restartAssistant } from "../nebula/assistantSync";
 import { isOpening } from "../nebula/chatAside";
@@ -27,7 +27,7 @@ import { chatItems, leadActivity, liveReply, readsScreen, runStarts, splitAsks }
 import { putAwayIn } from "../nebula/putAway";
 import { moveInQueue, unqueue, type Queued } from "../nebula/queue";
 import { reducedMotion } from "../nebula/reducedMotion";
-import { answersIn, answerText, typedAnswers } from "../nebula/replycard";
+import { answersIn, answerText, readCard, typedAnswers } from "../nebula/replycard";
 import { answersGiven, offersOwn, quoteOf } from "../nebula/openDecisions";
 import { readerAnswer } from "../nebula/resolvedDecisions";
 import { recordResolved } from "../nebula/resolvedStore";
@@ -36,10 +36,13 @@ import { flash, getState, useAppState } from "../nebula/store";
 import { talkRows } from "../nebula/talkRows";
 import { acrossCards, backLines, inYourWords, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, sayHint, standingIn, takeLines, talkOf, withSends, yourPicks, type Back, type OnItsWay } from "../nebula/topTalk";
 import type { Agent } from "../nebula/types";
-import { ChatLine, dayLabels, type ReplyBits } from "./ChatLines";
+import { contextAsked, contextLine } from "../nebula/moreContext";
+import { turnedDown, turnedDownWords } from "../nebula/turnDown";
+import { ChatLine, dayLabels, SAID, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
-import { TalkStart, TalkSteps, Typing } from "./TalkParts";
+import { TalkHello } from "./TalkHello";
+import { TalkBody, TalkLatest, TalkSteps, Typing, useDots } from "./TalkParts";
 import { TalkSide } from "./TalkSide";
 import { ThreadTabs } from "./ThreadTabs";
 import { NO_TAPS, OfflineCard, OpenDecisions, PasteChips, ReadError, ReplyBox, SentBody, useDecisions, useDraft, usePasteBox, useSendGate, useTranscriptRead, Where } from "./reader";
@@ -50,6 +53,7 @@ import { useCarried } from "./useCarried";
 import { useInView } from "./useInView";
 import { useScreenAsk } from "./useScreenAsk";
 import { useTalkFold } from "./useTalkFold";
+import { useTalkFollow } from "./useTalkFollow";
 
 import "./leadTalk.css";
 
@@ -68,6 +72,8 @@ type Edit = { text: string; was: number; draft: string; files: string[] };
 const edits = new Map<string, Edit>();
 
 const clip = (s: string, n = 32) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+/** What to change, without the words that say nothing is approved. */
+const inShort = (picks: Record<number, string>) => Object.fromEntries(Object.entries(picks).map(([n, p]) => [n, turnedDown(p) ? turnedDownWords(turnedDown(p)!) : p]));
 const without = (picks: Record<number, string>, n: number) => Object.fromEntries(Object.entries(picks).filter(([k]) => Number(k) !== n));
 
 export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
@@ -151,11 +157,6 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     [dec.undecided, talk, thread, given],
   );
 
-  // What was said when the chat opened sits still; replies after it fade in.
-  const known = useRef<Set<string> | null>(null);
-  if (t && !known.current) known.current = new Set(all.map((it) => it.key));
-  const fresh = (key: string) => !!known.current && !known.current.has(key);
-
   // Picked on earlier replies, on their cards or in the strip over the box; they go with what you say.
   const [back, setBackNow] = useState<Back>(() => backs.get(thread) ?? {});
   const setBack = (next: Back) => (backs.set(thread, next), setBackNow(next));
@@ -189,18 +190,27 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     if (!document.activeElement?.matches(":focus-visible")) box.current?.focus({ preventScroll: true });
   };
   const answeredNow = given[dec.latest] ?? {};
+  // The one set large: the newest reply that still asks.
+  const firstOpen = own.some((a) => !answeredNow[a.n]) ? dec.latest : earlier[earlier.length - 1]?.entry;
   // An answer that went, taken up again: its options are back until the new one goes.
   const change = (entry: number, n: number) => {
     if (changing.has(entry, n)) setBack({ ...back, [entry]: without(back[entry] ?? {}, n) });
     changing.toggle(entry, n);
   };
+  // Your own words are kept on the question: Enter sends from the box.
+  const toBox = () => box.current?.focus({ preventScroll: true });
+  // "More context" isn't an answer: what you've picked and written stays. Until its turn is over, once.
+  const context = (n: number) => {
+    const since = [...mine, ...(agent.status === "running" ? talk.filter((e) => e.kind === "you" && e.n > n).map((e) => e.text) : [])];
+    return { onContext: blocked ? undefined : (q: string, k: number) => void send(contextLine(q, k)), gettingContext: (q: string) => contextAsked(q, since) };
+  };
   const replyOf = (n: number): ReplyBits => {
     const marks = dec.revs.get(n);
     const answered = given[n] ?? {};
     const onConfirm = () => void send();
-    if (n === dec.latest) return { live: true, sent: false, picks: dec.shown, answered, onPick, onConfirm, thread: dec.latestThread, marks, settled: !!dec.latestCard?.asks.some((a) => a.options.length) && dec.latestCard.asks.every((a) => !a.options.length || answered[a.n]) };
+    if (n === dec.latest) return { live: true, sent: false, picks: dec.shown, answered, onPick, onConfirm, onKept: toBox, ...context(n), thread: dec.latestThread, marks, settled: !!dec.latestCard?.asks.some((a) => a.options.length) && dec.latestCard.asks.every((a) => !a.options.length || answered[a.n]) };
     // One before it still waits on you: answered on its own card, or in the strip over the box.
-    if (earlier.some((o) => o.entry === n) || changing.list.some((o) => o.entry === n)) return { live: true, sent: false, onAway: earlier.some((o) => o.entry === n) ? () => putAside({ entry: n }) : undefined, picks: pickedBack[n] ?? {}, answered: changing.without(n, answered), given: answered, onChange: (k) => change(n, k), onPick: (k, letter) => pickEarlier(n, k, letter), onConfirm, marks };
+    if (earlier.some((o) => o.entry === n) || changing.list.some((o) => o.entry === n)) return { live: true, sent: false, small: n !== firstOpen, onAway: earlier.some((o) => o.entry === n) ? () => putAside({ entry: n }) : undefined, picks: pickedBack[n] ?? {}, answered: changing.without(n, answered), given: answered, onChange: (k) => change(n, k), onPick: (k, letter) => pickEarlier(n, k, letter), onConfirm, onKept: toBox, ...context(n), marks };
     const away = putAwayIn(thread).has(n);
     return { live: false, sent: true, onBack: away ? () => (stayPut(), dec.dismiss({ entry: n }, true)) : undefined, picks: answered, onPick, onChange: (k) => change(n, k), marks, settled: true };
   };
@@ -221,42 +231,13 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const working = activity === "working" && !gate.lost && !down;
   const lastItem = items[items.length - 1];
   const lastIsPet = lastItem?.kind === "pet" && !going.length;
+  const dots = useDots(working, !lastIsPet);
 
-  // Kept at the bottom as things land, unless you've scrolled up to read.
-  const pinned = useRef(true);
-  const top = useRef(0);
-  // Nothing moves under the pointer just after a pick, so a second click lands where the first did.
-  const still = useRef(0);
-  const stayPut = () => void (still.current = performance.now() + 600);
-  const [behind, setBehind] = useState(false);
-  const [missed, setMissed] = useState(false);
-  const count = all.length + going.length + queue.length;
-  const was = useRef(count);
-  useLayoutEffect(() => {
-    const el = log.current;
-    if (el && pinned.current) el.scrollTop = el.scrollHeight;
-    else if (count > was.current) setMissed(true);
-    was.current = count;
-  }, [count, working, t, !!screenAsk]);
-  // And as the foot grows or the window shrinks.
-  useEffect(() => {
-    const el = log.current;
-    if (!el) return;
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const seen = new ResizeObserver(() => {
-      const wait = still.current - performance.now();
-      clearTimeout(t);
-      if (wait > 0) t = setTimeout(() => pinned.current && (el.scrollTop = el.scrollHeight), wait);
-      else if (pinned.current) el.scrollTop = el.scrollHeight;
-    });
-    seen.observe(el);
-    return () => (seen.disconnect(), clearTimeout(t));
-  }, []);
+  // Kept at the bottom as things land, unless you've scrolled up to read, and gliding there.
+  const follow = useTalkFollow(log, { ready: !!t || view.kind === "empty", count: all.length + going.length + queue.length, version: [items, going.length, queue, dots, screenAsk, given, changing.list] });
+  const { stayPut } = follow;
   const toLatest = () => {
-    const el = log.current;
-    if (!el) return;
-    pinned.current = true;
-    el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
+    follow.toLatest();
     box.current?.focus({ preventScroll: true });
   };
   const showReply = (n: number) => (reveal(), log.current?.querySelector(`[data-n="${n}"]`)?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }));
@@ -309,6 +290,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const before = { changing: changing.list, draft: d.draft, files: d.files, back, tapped: dec.tapped, pastes: pastes.take() };
     const answers = readerAnswer(dec.latestCard, dec.picks, drafted, earlier);
     const mine: OnItsWay = { text: words, after: lastN, at: Date.now() };
+    follow.sending(box.current);
     d.setDraft("");
     dec.setTapped(NO_TAPS);
     setBack({});
@@ -320,7 +302,6 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     // A command leaves no words of yours in the log to wait for.
     if (!/^\/[\w:-]+(\s|$)/.test(words) && commandOf(words) === null) setPending((s) => [...s, mine]);
     setAnsweringQ(null);
-    pinned.current = true;
     // The next can be written and sent meanwhile; it goes after this one.
     busy.current = false;
     try {
@@ -404,13 +385,17 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const rows = useMemo(() => talkRows(items, (n) => n === dec.latest), [items, dec.latest]);
   const starts = useMemo(() => runStarts(rows.flatMap((r) => (r.kind === "item" ? [r.item] : []))), [rows]);
   const days = dayLabels(items);
+  // Older replies with nothing to answer or fill in: these don't change as you type.
+  const plain = useMemo(() => new Set(items.flatMap((it) => (it.kind === "pet" && !it.text.includes("```") && !readCard(it.text).asks.length ? [it.n] : []))), [items]);
   const toPick = own.filter((a) => !(dec.shown as Record<number, string>)[a.n] && !answeredNow[a.n]);
   const unpicked = toPick.length;
   // The live card, once later lines have pushed it out of sight.
   const above = unpicked > 0 && !cardShown.has(dec.latest) && !(lastItem?.kind === "pet" && lastItem.n === dec.latest);
   const waits = activity === "prompt" || unpicked > 0 || asking >= 0 || earlier.length > 0;
+  // Until its answer goes, a question holds the page.
+  const asked = activity === "prompt" || own.some((a) => !answeredNow[a.n]) || asking >= 0 || earlier.length > 0;
   const status: AvatarStatus = waits ? "calling" : working ? "working" : "idle";
-  const tapped = [answerText(dec.picks, ""), ...answerable.flatMap(({ entry: n, quote }) => (answerText(pickedBack[n] ?? {}, "") ? [`${answerText(pickedBack[n], "").replace(/\n/g, ", ")}, ${answerable.length > 1 ? `on “${clip(quote)}”` : "earlier"}`] : []))].filter(Boolean).join(" · ");
+  const tapped = [answerText(inShort(dec.picks), ""), ...answerable.flatMap(({ entry: n, quote }) => (answerText(pickedBack[n] ?? {}, "") ? [`${answerText(inShort(pickedBack[n]), "").replace(/\n/g, ", ")}, ${answerable.length > 1 ? `on “${clip(quote)}”` : "earlier"}`] : []))].filter(Boolean).join(" · ");
   const waitingOn = unpicked + earlier.reduce((k, o) => k + o.asks.length, 0);
   // One taken up again: how to answer it, or leave it.
   const again = changing.list[changing.list.length - 1];
@@ -423,24 +408,18 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   return (
     <section className="chat talk" style={tintVars(lead.pet)} aria-label={assistant ? "Chat with the assistant" : "Chat with every project's top lead"}>
       <ThreadTabs />
-      <LeadHead lead={lead} agent={agent} status={status} stopped={stopped} />
-      <div className="talk-body">
+      <LeadHead lead={lead} agent={agent} status={status} state={gate.lost ? "Out of reach" : down ? "Reconnecting" : stopped ? "Stopped" : activity === "prompt" ? "Waiting on a prompt" : working ? "Working" : waits ? "Needs your answer" : "Ready"} />
+      <TalkBody asked={asked} ready={!!t || view.kind === "empty"}>
         <div className="talk-main">
           <div
             className="chat-log"
-            ref={log} onKeyDown={(e) => e.key === "Escape" && changing.list.length > 0 && (e.preventDefault(), e.stopPropagation(), changing.clear(), box.current?.focus())}
+            ref={log} onKeyDownCapture={(e) => e.key === "Escape" && e.target instanceof HTMLTextAreaElement && requestAnimationFrame(toBox)} onKeyDown={(e) => e.key === "Escape" && changing.list.length > 0 && (e.preventDefault(), e.stopPropagation(), changing.clear(), box.current?.focus())}
             role="log"
             aria-label="Conversation"
             tabIndex={-1}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              // Only you scrolling up lets go of the bottom, not the log growing or narrowing.
-              pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 || (pinned.current && el.scrollTop >= top.current);
-              top.current = el.scrollTop;
-              setBehind(el.scrollHeight - el.scrollTop - el.clientHeight > 240);
-              if (pinned.current) setMissed(false);
-            }}
+            onScroll={follow.onScroll}
           >
+            <div className="talk-col">
             <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: t?.turnEndedAt ?? null, run: false }}>
               {view.kind === "error" ? (
                 <ReadError reason={view.reason} retrying={read.retrying} onRetry={read.retry} />
@@ -455,9 +434,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                   </button>
                 </p>
               )}
-              {(t || view.kind === "empty") && !screenAsk && !items.length && !sent.length && !queue.length && (
-                <TalkStart assistant={assistant} blocked={!!blocked} onAsk={(q) => void send(q)} />
-              )}
+              {(t || view.kind === "empty") && <TalkHello lead={lead} blocked={!!blocked} onAsk={screenAsk || items.length || sent.length || queue.length ? undefined : (q) => void send(q)} />}
               {hidden > 0 && (
                 <button type="button" className="link-btn talk-earlier" onClick={showAll}>
                   {hidden} earlier {hidden === 1 ? "message" : "messages"}
@@ -475,11 +452,10 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                     lead={lead}
                     day={days.get(it.key)}
                     first={starts.has(it.key)}
-                    fresh={fresh(it.key)}
-                    reply={it.kind === "pet" ? replyOf(it.n) : undefined}
+                    reply={it.kind !== "pet" ? undefined : it.n !== dec.latest && plain.has(it.n) ? SAID : replyOf(it.n)}
                     onAnswer={it.kind === "pet" && it.n === asking ? (q) => (setAnsweringQ(q), box.current?.focus()) : undefined}
                     entries={entries}
-                    yours={{ box: d.draft, going: mine }}
+                    yours={it.kind !== "pet" || plain.has(it.n) ? undefined : { box: d.draft, going: mine }}
                   />
                 );
               })}
@@ -491,7 +467,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                 </div>
               ))}
               <LeadPrompt lead={lead} agent={agent} ask={screenAsk} waits={activity === "prompt"} />
-              {working && <Typing lead={lead} first={!lastIsPet} since={agent.status === "running" ? agent.status_changed_at : null} />}
+              {dots && <Typing lead={lead} first={!lastIsPet} since={agent.status === "running" ? agent.status_changed_at : null} />}
               {queue.map((q, i) => (
                 <div key={q.id} className="chat-say is-me is-queued">
                   <div className="chat-bubble">
@@ -513,13 +489,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                 </div>
               ))}
             </Where.Provider>
-            {(behind || missed) && (
-              <div className="talk-latest-at">
-                <button type="button" className="rd-latest" onClick={toLatest}>
-                  ↓ {missed ? "New reply" : "Latest"}
-                </button>
-              </div>
-            )}
+            </div>
+            <TalkLatest follow={{ ...follow, toLatest }} />
           </div>
           <div className="talk-foot">
             {gate.lost ? (
@@ -564,10 +535,12 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                 open={unseen}
                 onShow={showReply}
                 picked={(u) => pickedBack[u.entry] ?? {}}
-                onAnswer={(u, n, letter) => (pickEarlier(u.entry, n, letter), box.current?.focus({ preventScroll: true }))}
+                // Not while you're writing the answer there.
+                onAnswer={(u, n, letter) => (pickEarlier(u.entry, n, letter), document.activeElement instanceof HTMLTextAreaElement || toBox())}
                 onDismiss={putAside}
                 unfolded={!unpicked && unseen.reduce((k, o) => k + o.asks.length, 0) < 3}
                 onConfirm={() => void send()}
+                onKept={toBox}
               />
             )}
             <form
@@ -590,7 +563,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           </div>
         </div>
         <TalkSide lead={lead} entries={entries} />
-      </div>
+      </TalkBody>
     </section>
   );
 }
