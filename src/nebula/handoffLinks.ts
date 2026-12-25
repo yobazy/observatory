@@ -2,6 +2,7 @@
 // Each becomes a filled-in New task dialog, once the projects have loaded;
 // a lead's follow-up link opens its thread with the prompt in the reply box,
 // and a thread link (Copy link to thread) opens the thread.
+import { isChats } from "./chats";
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
@@ -112,7 +113,8 @@ export function offerTask(agentId: string, prompt: string) {
   const agent = Object.hasOwn(s.agents, agentId) ? s.agents[agentId] : undefined;
   const project = agent && projectOfWorktree(s, agent.worktree_id);
   if (!project) return flash("Couldn't find the thread's project.");
-  handOver({ projectId: listedProject(s, project.id), named: null, prompt, from: `${fromLabel(agentId, s.agents, () => project)}, in its words` });
+  // Out of a chat, it could be for any project: you pick.
+  handOver({ projectId: isChats(project) ? null : listedProject(s, project.id), named: null, prompt, from: `${fromLabel(agentId, s.agents, () => project)}, in its words` });
 }
 
 export function useHandoffLinks(open: (h: Handoff) => void) {

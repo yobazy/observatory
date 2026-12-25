@@ -4,6 +4,7 @@
 // so its tests run under Node.
 import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { isAssistant } from "@shared/nebula/assistant";
+import { isChats } from "@shared/nebula/chats";
 import { lastPromptedAt } from "@shared/nebula/threadOrder";
 import type { HomeProject } from "@shared/nebula/homeRoute";
 import type { NamedLead } from "@shared/nebula/leadNamed";
@@ -22,8 +23,8 @@ export function homeProjects(groups: readonly ProjectGroup[], machines: readonly
     let own = false;
     for (const l of g.locations) {
       const there = machines.find((m) => m.hostId === l.hostId)?.world.projects[l.projectId];
-      // The assistant's folder is its chat, not a project.
-      if (there && isAssistant(there)) own = true;
+      // The assistant's folder is its chat and the chats' is theirs, not projects.
+      if (there && (isAssistant(there) || isChats(there))) own = true;
       of.set(`${l.hostId}\n${l.projectId}`, p);
     }
     if (!own) out.push(p);

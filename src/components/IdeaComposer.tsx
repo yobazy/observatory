@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { byName } from "../nebula/byName";
 import { PRIORITIES, PRIORITY_LABEL, type Idea, type Priority } from "../nebula/ideaList";
 import { addIdea } from "../nebula/ideas";
 import { sparks, type Spark } from "../nebula/ideaSparks";
@@ -115,7 +116,7 @@ export function IdeaComposer({
             <span className="ideas-dot" aria-hidden />
             <select value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
               <option value="">Unsorted</option>
-              {projects.map((p) => (
+              {byName(projects).map((p) => (
                 <option key={p.id} value={p.repo_path}>
                   {p.name}
                 </option>

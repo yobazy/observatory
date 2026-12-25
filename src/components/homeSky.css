@@ -41,11 +41,64 @@
 .sky-dust {
   position: absolute;
   inset: 0 0 35%;
+}
+/* Two sheets, one drifting and one breathing: a sky full of twinkling, for two
+   layers' worth of work. The first is a tile wider, so it comes round unseen. */
+.sky-dust::before,
+.sky-dust::after {
+  content: "";
+  position: absolute;
+  inset: 0 -317px 0 0;
   opacity: 0.32;
   background-image: radial-gradient(circle at 12% 22%, var(--sky-star) 0.7px, transparent 1.2px), radial-gradient(circle at 34% 71%, var(--sky-star) 0.6px, transparent 1.1px),
     radial-gradient(circle at 57% 12%, var(--sky-star) 0.8px, transparent 1.3px), radial-gradient(circle at 73% 55%, var(--sky-star) 0.6px, transparent 1.1px),
     radial-gradient(circle at 91% 34%, var(--sky-star) 0.7px, transparent 1.2px), radial-gradient(circle at 22% 93%, var(--sky-star) 0.6px, transparent 1.1px);
   background-size: 317px 173px;
+}
+.sky-dust::before {
+  animation: sky-drift 150s linear infinite;
+}
+.sky-dust::after {
+  background-position: 141px 67px;
+  animation: sky-breathe 4.5s ease-in-out infinite alternate;
+}
+@keyframes sky-drift {
+  to {
+    transform: translateX(-317px);
+  }
+}
+@keyframes sky-breathe {
+  from {
+    opacity: 0.06;
+  }
+  to {
+    opacity: 0.42;
+  }
+}
+/* By day, and in a light theme, clouds go over instead. */
+.sky-clouds {
+  position: absolute;
+  inset: 0 -30% 30%;
+  display: none;
+  background: radial-gradient(ellipse 13% 16% at 26% 38%, var(--cloud), transparent), radial-gradient(ellipse 9% 12% at 34% 30%, var(--cloud), transparent),
+    radial-gradient(ellipse 15% 13% at 63% 62%, var(--cloud), transparent), radial-gradient(ellipse 8% 12% at 74% 24%, var(--cloud), transparent);
+  --cloud: color-mix(in srgb, #fff 13%, transparent);
+  animation: sky-clouds 70s ease-in-out infinite alternate;
+}
+.sky.is-day .sky-clouds,
+:root[data-mode="light"] .sky-clouds {
+  display: block;
+}
+:root[data-mode="light"] .sky-clouds {
+  --cloud: color-mix(in srgb, #fff 55%, transparent);
+}
+@keyframes sky-clouds {
+  from {
+    transform: translateX(-9%);
+  }
+  to {
+    transform: translateX(9%);
+  }
 }
 .sky.is-day .sky-dust,
 :root[data-mode="light"] .sky-dust {
@@ -96,6 +149,14 @@
   border: 0;
   background: none;
   cursor: pointer;
+  /* They come out one by one as Home opens. */
+  animation: sky-out var(--t-view) calc(var(--wait) * -0.25) var(--ease-smooth) backwards;
+}
+@keyframes sky-out {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
 }
 .sky-star::before {
   content: "";
@@ -270,7 +331,11 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sky-star.is-running::after {
+  .sky-star,
+  .sky-star.is-running::after,
+  .sky-dust::before,
+  .sky-dust::after,
+  .sky-clouds {
     animation: none;
   }
 }
