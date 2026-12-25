@@ -89,7 +89,6 @@ import { GridView } from "./components/Grid";
 import { MapView } from "./components/MapView";
 import { useDesktopShell } from "./nebula/desktop";
 import { useDelight } from "./nebula/delight";
-import { useBudgetWatch } from "./nebula/budget";
 import { useFileDrop } from "./nebula/dropfiles";
 import { useFanOutPrune } from "./nebula/fanout";
 import { useUpdateCheck } from "./nebula/updates";
@@ -229,7 +228,6 @@ export default function App() {
   useGitPolling();
   usePrPolling();
   useDelight();
-  useBudgetWatch();
   useFileDrop();
   useFanOutPrune();
   useUpdateCheck();
