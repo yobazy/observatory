@@ -59,6 +59,17 @@
 .week-item.is-rejected > :not(.week-acts) {
   opacity: 0.55;
 }
+/* Fixes picked in earlier weeks, and whether they helped. */
+.week-fixes {
+  display: grid;
+  gap: 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.week-fixes b {
+  font-weight: 600;
+}
 .week-aims {
   display: grid;
   gap: 4px;
@@ -118,11 +129,16 @@
 .week-acts {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .week-chose {
   color: var(--muted);
   font-size: 13px;
+}
+.week-chose small {
+  display: block;
+  font-size: 12px;
 }
 .week-old {
   padding: 8px 0;

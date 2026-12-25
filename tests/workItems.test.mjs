@@ -73,8 +73,9 @@ test('threads on the main checkout are never put together by branch', () => {
 
 test('whichever thread needs you, the row says so and opens it', () => {
   const pair = (b, r) => [t('build', 1, 'Fix', b), t('rev', 5, REVIEW(12), r)];
+  // The review one you started, so all it says is for you.
   const row = (b, r, asks) => {
-    const [i] = items(pair(b, r), asks);
+    const [i] = items(pair(b, r), asks, {});
     return [i.lead.id, i.opens.id, i.speaks.id, i.asks[0]?.ask ?? null];
   };
   assert.deepEqual(row({}, {}), ['build', 'build', 'build', null]);
@@ -123,7 +124,19 @@ test('with its first prompt no longer kept, a builder stays one and a reviewer g
 
 test('with the work read, a click reaches the review you haven\'t, unless it left nothing', () => {
   const pair = [t('build', 1, 'Fix the cart'), t('rev', 5, REVIEW(12), { unseen: true })];
+  const theirs = { given: (id) => id === 'rev' };
   assert.equal(items(pair)[0].opens.id, 'rev');
   assert.equal(items(pair, { settled: () => true })[0].opens.id, 'build');
   assert.equal(items([{ ...pair[0], unseen: true }, pair[1]])[0].opens.id, 'build');
+  // One that finished for the builder is the builder's to read (S194).
+  assert.equal(items(pair, theirs)[0].opens.id, 'build');
+});
+
+test('a thread whose news went to another agent asks nothing of you, but for a prompt (S194)', () => {
+  const says = { asks: () => true, open: () => true, given: (id) => id === 'rev' };
+  const asks = (over, f = says) => items([t('build', 1, 'Fix the cart'), t('rev', 5, REVIEW(99), { unseen: true, ...over })], f).flatMap((i) => i.asks).filter((a) => a.thread.id === 'rev').map((a) => a.ask);
+  assert.deepEqual(asks(), []);
+  assert.deepEqual(asks({ status: 'terminated' }), []);
+  assert.deepEqual(asks({ status: 'needs_feedback' }), ['waiting']);
+  assert.deepEqual(asks({}, { ...says, given: () => false }), ['asks']);
 });

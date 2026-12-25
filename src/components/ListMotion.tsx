@@ -60,6 +60,10 @@ export function ListMotion({ attr, scope, exit = true, highlight = true }: { att
     f.scope = now.current;
     if (!row) {
       el.style.opacity = "0";
+      // Back to the top once it has faded: left where it was, past the end
+      // of a shorter list (Inbox after Threads), it's still room to scroll.
+      el.style.transform = "";
+      el.classList.add("is-off");
       f.row = null;
       f.place = null;
       return;
@@ -78,6 +82,7 @@ export function ListMotion({ attr, scope, exit = true, highlight = true }: { att
     f.row = row;
     f.place = to;
     if (picked) for (const a of el.getAnimations()) a.cancel();
+    el.classList.remove("is-off");
     el.style.opacity = "1";
     el.style.width = `${to.width}px`;
     el.style.height = `${to.height}px`;

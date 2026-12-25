@@ -1,0 +1,28 @@
+.design-panel {
+  display: grid;
+  gap: 7px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  max-height: 48%;
+  overflow: auto;
+  flex: none;
+}
+.design-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.design-panel textarea {
+  width: 100%;
+  min-height: 82px;
+  font: 12px/1.5 var(--mono);
+  background: var(--night);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px;
+  resize: vertical;
+}
+.design-panel .comment-to select { max-width: 170px; }
+.design-panel[hidden] { display: none; }
+.browser .browser-bar { flex-wrap: wrap; flex-shrink: 0; }
+.design-progress { display: flex; gap: 8px; align-items: center; white-space: nowrap; height: 26px; overflow: auto; }
+.design-panel { grid-template-columns: minmax(0, 1fr); }
+.design-tools { border-top: 1px solid var(--line); padding-top: 6px; }
+.design-actions > * { flex: none; }

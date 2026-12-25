@@ -20,4 +20,4 @@ export function sendToLead(hostId: string, agent: Agent, text: string, opts: Sen
 export const leadDeliver =
   (hostId: string, agent: Pick<Agent, "id" | "status" | "archived" | "status_changed_at">) =>
   (text: string, opts: SendOpts = {}): OutItem =>
-    enqueue(hostId, agent, text, { via: "lead", ...opts, policy: "turn" });
+    enqueue(hostId, agent, text, { via: "lead", findPlace: true, ...opts, policy: "turn" });

@@ -11,6 +11,7 @@ import { githubSlug, groupProjects, hostOfKey, originKey, type Machine, type Ori
 import type { World } from "./reducer";
 import type { Prefs } from "./home";
 import { keepEach } from "@/lib/same";
+import { shownThreads, type Given } from "@shared/nebula/toParent";
 
 const ORIGINS = "observatory.origins";
 
@@ -41,31 +42,41 @@ export interface HostMachine extends Machine {
   world: World;
   prefs: Prefs;
   taskPriorities?: Record<string, string>;
+  /** Its threads whose news went to the thread that started them (given.ts). */
+  given?: Given;
+}
+
+function shownWorld(w: World, given: Given): World {
+  const agents = shownThreads(w.agents, given);
+  return agents === w.agents ? w : { ...w, agents };
 }
 
 /** Every paired machine, in the list's order, with what the phone knows it has. */
-export function machinesOf(s: Pick<AppState, "hosts" | "live">): HostMachine[] {
+export function machinesOf(s: Pick<AppState, "hosts" | "live"> & Partial<Pick<AppState, "given">>): HostMachine[] {
   return s.hosts.map((h: Host) => {
     const l = liveOf(s, h.id);
-    const had = made.get(h.id);
+    const { from, m: had } = made.get(h.id) ?? {};
+    const given = s.given?.[h.id];
     const up = online(s, h.id);
-    if (had && had.name === h.name && had.world === l.world && had.online === up && had.prefs === l.prefs) return had;
+    if (had && had.name === h.name && from === l.world && had.given === given && had.online === up && had.prefs === l.prefs) return had;
     const m: HostMachine = {
       hostId: h.id,
       name: h.name,
-      world: l.world,
+      // What went to another agent has nothing unread in it for you.
+      world: given?.size ? shownWorld(l.world, given) : l.world,
+      given,
       online: up,
       prefs: l.prefs,
       projectPriorities: l.prefs.projectPriorities,
       taskPriorities: l.prefs.taskPriorities,
     };
-    made.set(h.id, m);
+    made.set(h.id, { from: l.world, m });
     return m;
   });
 }
 
 /** Each machine as last made: the same object until something on it changes. */
-const made = new Map<string, HostMachine>();
+const made = new Map<string, { from: World; m: HostMachine }>();
 let across: HostMachine[] = [];
 /** machinesOf, the same list until one of them changes. */
 const machinesAcross = (s: AppState) => {

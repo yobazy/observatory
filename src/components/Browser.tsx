@@ -25,6 +25,8 @@ import { recipients, type Target } from "../nebula/comments";
 import { DEMO_HTML } from "../nebula/preview";
 import type { Spot } from "./Comments";
 import { CameraGlyph, markUp } from "./Markup";
+import { useDesign } from "./Design";
+import { pickTarget, sanitizePick } from "../nebula/pickPayload";
 import { useNativeView } from "./nativeView";
 
 export const WIDTHS = [
@@ -97,8 +99,10 @@ function usePoll(tab: BrowserTab, onEvent: (e: Record<string, unknown>) => void,
     const tick = async () => {
       while (live) {
         try {
-          const got = await invoke<{ events: Record<string, unknown>[]; errors: number; warnings: number }>("browser_poll", { tab: labelOf({ path }) });
+          const got = await invoke<{ url?: string; events: Record<string, unknown>[]; errors: number; warnings: number }>("browser_poll", { tab: labelOf({ path }) });
           const b = getState().preview?.files.find((f) => f.path === path)?.page;
+          if (!live) return;
+          if (b && !b.loading && got.url && got.url !== b.url) patchTab(path, { url: got.url });
           if (b && (b.errors !== got.errors || b.warnings !== got.warnings)) patchTab(path, { errors: got.errors, warnings: got.warnings });
           for (const e of got.events) {
             try {
@@ -132,15 +136,17 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const shown = state.view === "sessions";
 
+  const design = useDesign(file, commenting);
   const key = pageKey(page.url);
   const pins = JSON.stringify((state.comments[key] ?? []).map((c, i) => ({ n: i + 1, selector: c.target.selector, sent: c.sent })));
   useEffect(() => {
-    if (!isPreview() && page.url) void invoke("browser_comment", { tab, on: commenting, pins: JSON.parse(pins) }).catch(() => {});
-  }, [commenting, pins, tab, page.url, page.loading]);
+    if (!isPreview() && page.url) void invoke("browser_comment", { tab, on: commenting, pins: design.open && !commenting ? [] : JSON.parse(pins) }).catch(() => {});
+  }, [commenting, pins, tab, page.url, page.loading, design.open]);
 
   usePoll(file, (e) => {
     // Only while commenting, and only the shape pick.js sends: the page
     // could post these itself.
+    if ((e.type === "design-change" || e.type === "design-target") && design.open) design.receive(e);
     if (!commenting) return;
     if (e.type === "escape") onEscape();
     else if (e.type === "pick" && stage.current) {
@@ -148,11 +154,11 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
       if (!rect || ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)) return;
       const at = stage.current.getBoundingClientRect();
       onPick(
-        { selector: String(e.selector), tag: String(e.tag), text: String(e.text) },
+        { ...pickTarget(e), pick: sanitizePick(e) },
         { x: at.left + rect.x * zoom, y: at.top + rect.y * zoom, w: rect.width * zoom, h: rect.height * zoom },
       );
     }
-  }, commenting);
+  }, commenting || design.open);
 
   const setZoomTo = (z: number) => {
     patchTab(file.path, { zoom: z });
@@ -188,6 +194,8 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
       <Toolbar
         file={file}
         width={width}
+        design={design.open && !commenting}
+        toggleDesign={() => { if (commenting) onEscape(); if (!commenting || !design.open) design.toggle(); }}
         onWidth={setWidth}
         zoom={zoom}
         onZoom={zoomStep}
@@ -196,6 +204,7 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
         drawer={drawer}
         onDrawer={() => setDrawer((d) => !d)}
       />
+      {design.panel}
       {finding && <FindBar tab={tab} onClose={() => setFinding(false)} />}
       <div className="browser-stage">
         {page.target ? (
@@ -263,6 +272,8 @@ async function go(tab: string, to: "back" | "forward" | "reload" | "stop") {
 function Toolbar({
   file,
   width,
+  design,
+  toggleDesign,
   onWidth,
   zoom,
   onZoom,
@@ -273,6 +284,8 @@ function Toolbar({
 }: {
   file: BrowserTab;
   width: Width;
+  design: boolean;
+  toggleDesign: () => void;
   onWidth: (w: Width) => void;
   zoom: number;
   onZoom: (by: number) => void;
@@ -350,6 +363,8 @@ function Toolbar({
           +
         </button>
       </div>
+      {page.url && !isPreview() && <button className={`btn btn-sm${design ? " btn-primary" : ""}`}
+        aria-pressed={design} onClick={toggleDesign} title="Edit and compare page drafts">Design</button>}
       <button
         className="icon-btn"
         onClick={() => void markUp(tab, `the page at ${page.url}`, file.from)}

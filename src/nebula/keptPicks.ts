@@ -18,6 +18,7 @@ export function keptPicks<T>(key: string, empty: (x: T) => boolean) {
   };
   onOtherWindow(key, () => (all = null));
   return {
+    all: (): [string, T][] => [...load()].slice(-MOST),
     get: (thread: string): T | undefined => load().get(thread),
     set(thread: string, x: T) {
       const m = load();

@@ -42,7 +42,7 @@ export async function runQuick(hostId: string, cmd: QuickCommand, agent: Agent) 
     // answered; the phone has none, so it waits for you instead.
     if (agent.status === "needs_feedback") return toast(`${agent.name} is waiting on you: answer it first.`);
     // S84: through the outbox, shown in the thread at once.
-    enqueue(hostId, agent, cmd.text, { policy: "now", via: "quick" });
+    enqueue(hostId, agent, cmd.text, { policy: "now", via: "quick", findPlace: true });
   } catch (e) {
     toast(errText(e));
   }

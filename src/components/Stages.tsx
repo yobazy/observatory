@@ -1,7 +1,7 @@
 // Stages (S92): every agent branch across projects, in a column for where it
 // is (stages.ts): working, needs you, in review, ready, merged, quiet. A card
-// per branch opens its thread; Merged cards offer the cleanup the policy in
-// Settings › Old worktrees would do (cleanupPolicy.ts).
+// per branch opens its thread; Merged cards offer to clean up by hand
+// (cleanupPolicy.ts).
 import { useMemo, useRef, useState } from "react";
 import { SharedBoard } from "./SharedBoard";
 import { useWaitingTasks } from "../nebula/sharedTaskStore";
@@ -27,14 +27,13 @@ import { AgentDot } from "./StatusDot";
 import "../stages.css";
 import { Empty, newTask, ToneMark, type MarkKind } from "./Marks";
 
-/** Merged branches on this machine the cleanup policy would remove now, or why each stays. */
+/** Merged branches on this machine that can go now, or why each stays. */
 function mergedVerdicts(s: State, now: number): Map<string, Verdict> {
-  const policy = { on: true, merged: true, idleDays: null, keepWhen: s.prefs.cleanup?.keepWhen };
-  const verdicts = evaluate({ ...s, pinned: s.prefs.pinnedTasks }, policy, now).filter((v) => !s.machineOf[v.worktreeId]);
+  const verdicts = evaluate({ ...s, pinned: s.prefs.pinnedTasks }, now).filter((v) => !s.machineOf[v.worktreeId]);
   return new Map(verdicts.map((v) => [v.worktreeId, v]));
 }
 
-/** Clean up merged branches the way the policy does: git's last word, then
+/** Clean up merged branches: git's last word, then
  *  the worktree and its branch; `force` once you've said to drop what git
  *  won't on its own (files it ignores, the app's own among them). */
 async function cleanUpMerged(ids: string[], force: boolean) {
@@ -47,7 +46,7 @@ async function cleanUpMerged(ids: string[], force: boolean) {
       flash(`Kept ${wt.branch}: ${v?.keep ?? "its PR no longer reads as merged here"}`);
       continue;
     }
-    const keep = await gitKeeps(wt, { head: v.head, merged: true, anyLocalFiles: (s.prefs.cleanup?.keepWhen ?? "any-local-files") === "any-local-files" });
+    const keep = await gitKeeps(wt, { head: v.head, merged: true, anyLocalFiles: true });
     if (keep) {
       flash(`Kept ${wt.branch}: ${keep}`);
       continue;

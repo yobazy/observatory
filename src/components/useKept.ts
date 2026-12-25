@@ -14,6 +14,9 @@ export function keep(key: string, to: unknown) {
   for (const read of shown.get(key) ?? []) read();
 }
 
+/** What `key` holds now. */
+export const kept = (key: string): unknown => store.get(key);
+
 export const forgetKept = (key: string) => void store.delete(key);
 
 export function useKept<T>(key: string, initial: T): [T, (next: T | ((was: T) => T)) => void] {

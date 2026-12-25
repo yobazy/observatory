@@ -14,6 +14,7 @@ export function OpenDecisions({
   onDismiss,
   onConfirm,
   picked,
+  unfolded,
 }: {
   open: Undecided[];
   onShow: (n: number) => void;
@@ -23,10 +24,12 @@ export function OpenDecisions({
   onConfirm?: () => void;
   /** What the box answers one with so far. */
   picked?: (d: Undecided) => Record<number, string>;
+  /** Open to start with, where they're what the page is for. */
+  unfolded?: boolean;
 }) {
   const count = open.reduce((k, d) => k + d.asks.length, 0);
   return (
-    <details className="rd-open">
+    <details className="rd-open" open={unfolded}>
       {/* Stays at the top while the list scrolls, with Hide at the right to
           fold it from wherever you are. */}
       <summary>

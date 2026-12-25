@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { stoodIn } from "./pane";
+import { answersAgent, learnedMore } from "./given";
 import { getState, subscribe, threadAgents } from "./store";
 import { tellAway } from "./tellAway";
 import { type Card } from "./replycard";
@@ -40,7 +41,7 @@ export function keepPutAway(agentId: string, entry: number) {
 }
 
 /** A thread's transcript as it reads now; null when it can't be read. */
-async function transcriptOf(agent: Agent): Promise<Transcript | null> {
+export async function transcriptOf(agent: Agent): Promise<Transcript | null> {
   // A replayed moment's thread (`scripts/drive replay`) reads as it did then.
   return (
     stoodIn(agent.id) ??
@@ -79,6 +80,8 @@ function idle(): Agent[] {
 
 const found = new Map<string, { at: number; status: Agent["status"]; got: Waiting | null }>();
 let list: Waiting[] | null = null;
+/** Every thread there was at launch has been read once. */
+let readOnce = false;
 /** Threads to read again though their status hasn't moved: a reply can land
  *  without one (a "! cmd" turn, a quick turn the daemon missed), and a card
  *  read before it would stay up as if you'd sent nothing. */
@@ -108,6 +111,8 @@ async function scan() {
       const batch = stale.slice(i, i + 4);
       const got = await Promise.all(batch.map((a) => waitingOn(a).catch(() => null)));
       batch.forEach((a, j) => found.set(a.id, { at: a.status_changed_at, status: a.status, got: got[j] }));
+      // What a reply asks says whose news it is.
+      learnedMore();
       publish(now, i + 4 < stale.length);
     }
     // Kept for a thread that's only cut off for now, so it isn't read again
@@ -133,10 +138,13 @@ function publish(now: Agent[], partial: boolean) {
     return f && f.at === a.status_changed_at && f.status === a.status ? f.got : null;
   };
   const next = now.flatMap((a) => {
+    // What went to another agent is that agent's to act on (S194).
+    if (answersAgent(getState(), a)) return [];
     const w = fresh(a);
     const shown = w && withoutPutAway({ ...w, agent: agents[a.id] ?? w.agent }, away);
     return shown ? [shown] : [];
   });
+  readOnce ||= !partial;
   if (partial && list === null && !next.length) return;
   list = next;
   listeners.forEach((l) => l());
@@ -165,16 +173,18 @@ function schedule() {
 
 let lastAgents: unknown = null;
 let lastQueue: unknown = null;
+let lastFlags: unknown = null;
 let started = false;
 function start() {
   if (started) return;
   started = true;
   const changed = () => {
-    const { agents, queue, loaded } = getState();
+    const { agents, queue, loaded, prefs } = getState();
     // Before the daemon's first list there's nothing to count.
-    if (!loaded || (agents === lastAgents && queue === lastQueue)) return;
+    if (!loaded || (agents === lastAgents && queue === lastQueue && prefs.followUps === lastFlags)) return;
     lastAgents = agents;
     lastQueue = queue;
+    lastFlags = prefs.followUps;
     schedule();
   };
   subscribe(changed);
@@ -194,6 +204,11 @@ export function useWaiting(): Waiting[] | null {
   return useSyncExternalStore(listen, () => list);
 }
 
+/** Whether the list is whole: until then more may come above what's in it. */
+export function useReadOnce(): boolean {
+  return useSyncExternalStore(listen, () => readOnce);
+}
+
 /** Whether `agent`'s latest reply waits on you to decide something, as
  *  Decisions has it: null until its turn as it stands has been read. One
  *  Decisions doesn't read (quiet two weeks, an answer queued) asks nothing. */
@@ -202,7 +217,9 @@ export function asksNow(agent: Agent): boolean | null {
   if (!canAnswer(agent, !!s.queue[agent.id]?.length, Date.now())) return false;
   const f = found.get(agent.id);
   if (!list || !f || f.at !== agent.status_changed_at || f.status !== agent.status) return null;
-  return list.some((w) => w.agent.id === agent.id);
+  // By its reply, not the list: what went to another agent isn't listed, and
+  // what clears finished threads away still has to know it left something.
+  return !!f.got && !!withoutPutAway({ ...f.got, agent }, putAway());
 }
 
 /** asksNow, kept up to date as Decisions reads. */

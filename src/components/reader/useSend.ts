@@ -11,6 +11,7 @@ import { MISSING, pastesBlock } from "../../nebula/pastes";
 import { copyingBlock } from "../../nebula/sendFiles";
 import { draftFor, filesFor } from "../../nebula/drafts";
 import { sendAllText, type SendHow } from "../../nebula/steer";
+import type { Along } from "../blocks/useAlong";
 import { commandOf } from "../../nebula/command";
 import { useWaiting } from "../../nebula/decisions";
 import { readerAnswer } from "../../nebula/resolvedDecisions";
@@ -58,7 +59,9 @@ export function useOutbox(thread: string, entries: Entry[], working: boolean) {
   landed.current = landedN === undefined ? null : outbox!.at;
   useEffect(() => () => void (landed.current !== null && outboxOf(thread)?.at === landed.current && putOutbox(thread, null)), [thread]);
   const ahead = !!outbox && landedN === undefined && !outbox.working;
-  return { outbox, setOutbox, landedN, live: working && !ahead };
+  // Back to the one before, still on its way when another was queued behind it.
+  const putBack = () => putOutbox(thread, landedN === undefined ? outbox : null);
+  return { outbox, setOutbox, putBack, landedN, live: working && !ahead };
 }
 
 export function useSend(o: {
@@ -69,6 +72,9 @@ export function useSend(o: {
   turnEndedAt: number | null;
   waiting: boolean;
   outgoing: string;
+  /** The same without what goes along from the reply's blocks (useAlong.ts). */
+  typed: string;
+  along: Along;
   d: Draft;
   dec: ReturnType<typeof useDecisions>;
   pointed: Pointed | null;
@@ -85,7 +91,7 @@ export function useSend(o: {
 }) {
   const { agent, entries, turnEndedAt, dec } = o;
   // A reply on its way, shown in the thread until the agent's copy lands.
-  const { outbox, setOutbox, landedN } = o.out;
+  const { outbox, setOutbox, putBack, landedN } = o.out;
   // The next thread waiting on you, as Decisions lists them: Send & next
   // answers this one and opens that, so a round of answers needs no hunting.
   // Taken in the list's order from where this thread is, so skipping goes on
@@ -106,8 +112,10 @@ export function useSend(o: {
     const a = nextUp.agent;
     setState((st) => ({ selectedProject: st.worktrees[a.worktree_id]?.project_id ?? st.selectedProject, selectedSession: { Agent: a.id } }));
   };
-  const send = async (thenNext = false, how?: SendHow) => {
-    const text = o.outgoing;
+  // `block`: what a block in the reply says (a form's answers), after the rest.
+  // Anything else you'd put in its blocks goes too, as your picks do.
+  const send = async (thenNext = false, how?: SendHow, block = "") => {
+    const text = block ? [o.typed, block, o.along.beside(block)].filter(Boolean).join("\n\n") : o.outgoing;
     if (sending.current) return text ? flash(`Your last message to ${agent.name} is still going. Press ↵ again once it has.`) : undefined;
     const { stale, latest } = dec;
     // A decision changed after you tapped it: its answer doesn't go, and
@@ -158,7 +166,8 @@ export function useSend(o: {
       dec.setQueued({ entry: latest, picks: dec.picks, text, how: went });
       if (answers) recordResolved({ id: agent.id, name: agent.name, card: dec.latestCard, earlier: dec.undecided, prompt: null }, answers);
       // A queued one shows in the queue instead, a command on the working line.
-      setOutbox(went === "queued" || commandOf(text) !== null ? null : { text, after, at, sent: true });
+      if (went === "queued" || commandOf(text) !== null) putBack();
+      else setOutbox({ text, after, at, sent: true });
       if (went === "queued") flash(`Queued for ${agent.name}: sent when its ${limitHeld(agent.id) ? "usage limit resets" : "turn ends"}`);
       else if (how === "steer") flash(`Steered ${agent.name}: it reads it at its next step`);
       justSent.set(agent.id, agent.status_changed_at);
@@ -169,7 +178,7 @@ export function useSend(o: {
       if (thenNext && sel && "Agent" in sel && sel.Agent === agent.id) goNext();
     } catch {
       sending.current = false;
-      setOutbox(null);
+      putBack();
       // It didn't go: put back what you wrote and picked, before anything typed since.
       const since = draftFor(agent.id);
       o.d.setDraft(was.draft && since.trim() ? `${was.draft}\n${since}` : was.draft || since, [...new Set([...was.files, ...filesFor(agent.id)])]);

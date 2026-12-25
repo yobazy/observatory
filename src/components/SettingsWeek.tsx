@@ -15,7 +15,8 @@ export function WeeklyReview() {
   const { prefs } = useAppState();
   const { week, error } = useWeek();
   const list = useId();
-  const at = metricsHub(prefs)?.name ?? "this machine";
+  const hub = metricsHub(prefs)?.name;
+  const at = hub ?? "this machine";
   const s: WeekSettings = week?.settings ?? { on: false, talk: false, projects: [] };
   const save = (next: Partial<WeekSettings>) => void weekDo({ do: "set", settings: { ...s, ...next } }).catch((e) => flash(`Couldn't save that: ${errText(e)}`));
   // One picked and gone since stays listed, so it can be unpicked.
@@ -34,7 +35,7 @@ export function WeeklyReview() {
                 ? `Couldn't ask ${at}: ${error.replace(/\.$/, "")}.`
                 : `Your own Claude on ${at} reads the week and suggests at most three things. It starts nothing.`}{" "}
             <More>
-              On Monday mornings it&apos;s given the numbers in Metrics, errors by kind, and the notes of the moments you marked on this machine and on {at}, with no tools. That goes to
+              On Monday mornings it&apos;s given the numbers in Metrics, errors by kind, and the notes of the moments you marked on this machine{hub ? ` and on ${hub}` : ""}, with no tools. That goes to
               whoever runs your Claude, as your threads do. What it suggests is kept on {at} only.
             </More>
           </span>

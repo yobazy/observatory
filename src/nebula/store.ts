@@ -14,7 +14,7 @@ import { DEFAULTS_PAGE, FOLDER_PAGE_ROWS, PROJECT_DEFAULT_ROWS } from "./setting
 import type { PrState } from "./prs";
 import type { Queued } from "./queue";
 import type { FanOut } from "./fanout";
-import type { PreviewState } from "./preview";
+import type { PreviewFile, PreviewState } from "./preview";
 import type { ShelfItem } from "./shelf";
 import type { MockComment } from "./comments";
 import type { AgentUrl, PortReach } from "./serving";
@@ -102,8 +102,8 @@ export interface State {
   limits: Record<string, { message: string; since: number; seenAt?: number }>;
   /** Claude agents back at their prompt after a turn that never told the
    *  daemon it ended, by agent id: the daemon's status_changed_at it was read
-   *  against (stallWatch.ts). Shown as finished meanwhile. */
-  stalls: Record<string, { since: number }>;
+   *  against, and when it was seen (stallWatch.ts). Shown as finished meanwhile. */
+  stalls: Record<string, { since: number; seenAt?: number }>;
   /** Claude threads with a question on their screen though nebula has them
    *  working (askHold.ts). Shown as waiting on you meanwhile. */
   asks: Record<string, true>;
@@ -126,6 +126,8 @@ export interface State {
   noticeAction: { label: string; run: () => void } | null;
   /** Projects whose folder is no longer on disk, by id (relocate.ts). */
   missingProjects: Record<string, true>;
+  /** Documents opened in the background from Reader. */
+  readerFiles: PreviewFile[];
   /** The files open in the preview, over or beside the terminal (preview.ts). */
   preview: PreviewState | null;
   /** Files each task has shown, pinned first, by agent id (shelf.ts). */
@@ -231,6 +233,7 @@ let state: State = {
   quiet: {},
   logos: {},
   missingProjects: {},
+  readerFiles: [],
   preview: null,
   shelf: {},
   fileOpened: {},

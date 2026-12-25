@@ -25,6 +25,9 @@ export interface Lineage {
   /** Already there when the record began: isLeadThread() may still go by
    *  its name and prompts. */
   before?: true;
+  /** You started it, in the app: not only taken for yours because nothing
+   *  says otherwise. */
+  sure?: true;
 }
 
 /** What a start path says about the thread it's starting. */
@@ -114,6 +117,9 @@ export interface ReconcileOptions {
   /** When an agent was first seen (Unix ms): the time it's paired with a
    *  spawn line by. */
   seenAt: (id: string) => number;
+  /** Not every machine's threads are in yet, so one that isn't listed may
+   *  only be on its way: nothing is dropped. */
+  partial?: boolean;
 }
 
 /** Whether the record has unknown agents to place, and so needs the spawn
@@ -132,7 +138,7 @@ export function reconcile(rec: LineageRecord, agents: LineageAgent[], lines: Spa
   const present = new Set(agents.map((a) => a.id));
   const first = rec.since === undefined;
   const entries: Record<string, Lineage> = {};
-  for (const [id, e] of Object.entries(rec.entries)) if (present.has(id) || o.now - e.at < ARRIVAL_MS) entries[id] = e;
+  for (const [id, e] of Object.entries(rec.entries)) if (o.partial || present.has(id) || o.now - e.at < ARRIVAL_MS) entries[id] = e;
 
   const used = new Set(rec.used);
   const log = [...(lines ?? [])].sort((a, b) => a.at - b.at);
@@ -158,7 +164,7 @@ export function reconcile(rec: LineageRecord, agents: LineageAgent[], lines: Spa
   // A parent gone from nebula (and not just started): its children stay,
   // with no parent and who started them kept.
   for (const e of Object.values(entries))
-    if (e.parent && !entries[e.parent] && !present.has(e.parent)) entries[e.id] = { ...e, parent: null };
+    if (!o.partial && e.parent && !entries[e.parent] && !present.has(e.parent)) entries[e.id] = { ...e, parent: null };
 
   // Lines that have left the log's tail can't pair again; the rest stay used.
   const inLog = lines ? new Set(log.map(spawnKey)) : null;
@@ -237,10 +243,16 @@ export function allLineage(): Readonly<Record<string, Lineage>> {
   return lineageRecord().entries;
 }
 
+/** Whether a thread's news is for you by the record: you started it in the
+ *  app, or an automation of yours did. */
+export const startedForYou = (e: Lineage | undefined): boolean => !!e && (e.startedBy === "automation" || e.sure === true);
+
 /** Record a thread the app just started (createAgent()); no origin is
  *  you. Read afresh from storage first, so another window's writes aren't
  *  lost. */
 export function recordStart(id: string, origin: Origin = byYou(), now = Date.now()) {
   reloadLineage();
-  saveLineage(withStart(lineageRecord(), id, origin, now));
+  const rec = withStart(lineageRecord(), id, origin, now);
+  if (origin.startedBy === "you") rec.entries[id] = { ...rec.entries[id], sure: true };
+  saveLineage(rec);
 }
