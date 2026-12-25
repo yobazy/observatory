@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const data = new Map();
 globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) };
 
-const { GB, diskFolder, gb, healthParts, heavyLine, memoryFloor, shortage, threadLimit } = await import('../src/nebula/machineLoad.ts');
+const { GB, diskFolder, gb, healthParts, heavyLine, memoryFloor, meters, shortage, threadLimit } = await import('../src/nebula/machineLoad.ts');
 const { launchPlan, waitingWords } = await import('../src/nebula/launchOrder.ts');
 const { cancelPendingTask, loadBatches, updateTask, newTaskBatch, startAnyway, queueNewTask, allBatches } = await import('../src/nebula/batch.ts');
 
@@ -168,4 +168,26 @@ test('cancelling a queued task survives reload and cannot withdraw a launch alre
   const other = queueNewTask({ text: 'already claimed', projectId: 'shop' }, {});
   updateTask(other.id, other.tasks[0].id, { state: 'launching' });
   assert.equal(cancelPendingTask(other.id, other.tasks[0].id), false);
+});
+
+test('a meter says how full it is, and is over only when the machine is', () => {
+  const at = (used, asking, memory = mem(32, 16)) => meters({ ...load(memory, [], 12), cpu: { used, load: asking } });
+  assert.deepEqual(at(0.45, 5), [
+    { id: 'cpu', share: 0.45, level: 'ok', value: '45%', detail: '5.4 of 12 cores', note: undefined },
+    { id: 'memory', share: 0.5, level: 'ok', value: '50%', detail: '16 GB of 32 GB', note: undefined },
+  ]);
+  const cpu = (...a) => [at(...a)[0].level, at(...a)[0].note];
+  assert.deepEqual(cpu(0.85, 12), ['near', undefined]);
+  assert.deepEqual(cpu(0.85, 39.5), ['over', 'Overloaded: 40 processes want its 12 cores']);
+  assert.deepEqual(cpu(1, 11), ['over', 'Overloaded: every core is busy']);
+  // Many waiting for a disk, with the cores free, isn't the CPU's trouble.
+  assert.deepEqual(cpu(0.2, 40), ['ok', undefined]);
+  // Memory is over exactly where new tasks are held: 3.2 GB of 32 here.
+  const memory = (free) => at(0.1, 1, mem(32, free))[1].level;
+  assert.deepEqual([memory(3.1), memory(3.3), memory(5)], ['over', 'near', 'ok']);
+});
+
+test("an older server's load has no CPU meter, and one that can't be read has none", () => {
+  assert.deepEqual(meters(PC).map((m) => m.id), ['memory']);
+  assert.deepEqual(meters({ ...load(null), cpu: null }), []);
 });
