@@ -64,6 +64,9 @@ pub(super) struct Meter {
     compactions: VecDeque<Compaction>,
     limit: Option<Limit>,
     mcp: mcp::Servers,
+    /// Subagents out as the last turn ended, less those that ended since.
+    agents_out: u64,
+    agents_in: Vec<String>,
 }
 
 /// What a read of the transcript says of them, beside its entries.
@@ -78,6 +81,13 @@ pub(super) struct Said {
     limit: Option<Limit>,
     #[serde(skip_serializing_if = "Option::is_none")]
     mcp: Option<mcp::Said>,
+    /// Subagents still out in the background since the last turn ended.
+    #[serde(skip_serializing_if = "is_none_out")]
+    agents_out: u64,
+}
+
+fn is_none_out(n: &u64) -> bool {
+    *n == 0
 }
 
 fn num(v: Option<&Value>, key: &str) -> u64 {
@@ -96,6 +106,10 @@ impl Meter {
                 if let Some(a) = &l.attachment {
                     self.mcp.read(a, ms);
                 }
+            }
+            Some("system") if l.subtype.as_deref() == Some("turn_duration") => {
+                self.agents_out = l.pending_background_agent_count.unwrap_or(0);
+                self.agents_in.clear();
             }
             Some("system") if l.subtype.as_deref() == Some("compact_boundary") => {
                 let meta = l.compact_metadata.as_ref();
@@ -166,6 +180,19 @@ impl Meter {
         }
     }
 
+    /// A subagent's end was noted: the log says it more than once.
+    pub(super) fn agent_in(&mut self, id: &str) {
+        if !self.agents_in.iter().any(|a| a == id) {
+            self.agents_in.push(id.to_string());
+            self.agents_out = self.agents_out.saturating_sub(1);
+        }
+    }
+
+    /// Its session closed: whatever was out is gone.
+    pub(super) fn none_out(&mut self) {
+        self.agents_out = 0;
+    }
+
     /// The recap entry `n` is the newest compaction's.
     pub(super) fn recap(&mut self, n: u64) {
         if let Some(c) = self.compactions.back_mut().filter(|c| c.n.is_none()) {
@@ -185,6 +212,7 @@ impl Meter {
                 .collect(),
             limit: self.limit.clone(),
             mcp: self.mcp.said(),
+            agents_out: self.agents_out,
         }
     }
 }

@@ -40,6 +40,7 @@ writeFileSync(
     ['leadDeskActions', 'sayToLead'],
     ['queue', 'useQueueRunner, enqueue, sendQueued, limitHeld, asleepWith'],
     ['limits', 'useLimitWatch'],
+    ['agentsOutWatch', 'useAgentsOutWatch'],
     ['healthLoad', 'hear'],
     ['actions', 'followUp'],
   ]
@@ -142,9 +143,9 @@ export const HEAD = 'a'.repeat(40);
  *  tells it of its leads and asks whether it acts; `hand` starts the server's
  *  own copy of the rules instead of an app. `dispatch` runs its Dispatch.
  *  `review` runs its check before done, and `queue` its queues and its watch
- *  for usage limits; `machine(cmd, args, app)` answers a
+ *  for usage limits; `subagents` its watch on those still out; `machine(cmd, args, app)` answers a
  *  command first, unless it gives undefined. */
-export async function start({ hand = false, dispatch = false, review = false, queue = false, machine = () => undefined, level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, leadId = 'L', beside = null, serve = beside?.serve ?? null } = {}) {
+export async function start({ hand = false, dispatch = false, review = false, queue = false, subagents = false, machine = () => undefined, level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, leadId = 'L', beside = null, serve = beside?.serve ?? null } = {}) {
   const clock = beside?.clock ?? { ahead: 0 };
   if (!beside) waits = new Set();
   Date.now = () => realNow() + clock.ahead;
@@ -214,6 +215,7 @@ export async function start({ hand = false, dispatch = false, review = false, qu
     m.useQueueRunner();
     m.useLimitWatch();
   }
+  if (subagents) m.useAgentsOutWatch();
   m.useLeadCallRunner();
   m.useLeadRunner();
   await settled();
@@ -241,7 +243,7 @@ export async function start({ hand = false, dispatch = false, review = false, qu
       }
       clock.ahead += Math.max(0, end - Date.now());
       // What it does every few seconds, where a test has a server or Dispatch.
-      if (!app.dead && (serve || dispatch || review || queue)) for (const f of app.every) f();
+      if (!app.dead && (serve || dispatch || review || queue || subagents)) for (const f of app.every) f();
       await settled();
       m.setState({});
       await settled();

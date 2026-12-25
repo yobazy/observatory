@@ -1,11 +1,13 @@
 // The statuses the app shows over an agent row from the daemon until the
 // daemon has news of its own: a prompt you answered (working), a wait on
 // you its screen hasn't shown yet (working, waitCheck.ts), a usage
-// limit (waiting on you), a stalled turn (finished), and a status a CLI's
+// limit (waiting on you), a stalled turn (finished), subagents still out
+// (working, agentsOut.ts), and a status a CLI's
 // own report took over with (programStatusWatch.ts); and a Codex thread's
 // session id found from its log (codexSession.ts). client.ts runs every
 // row it gets through held(). A thread's own window shows what the main one
 // does instead (mainShows.ts): nothing there watches for these.
+import { withAgentsOut } from "./agentsOut.ts";
 import { getState, setState } from "./store.ts";
 import { withSessionStatus } from "./sessionStatus.ts";
 import { withFoundSession } from "./codexSession.ts";
@@ -171,7 +173,7 @@ function overridden(a: Agent): Agent {
 }
 
 function holds(a: Agent): Agent {
-  a = withSessionStatus(a);
+  a = withAgentsOut(withSessionStatus(a));
   const since = answered.get(a.id);
   if (since !== undefined) {
     if (a.status === "needs_feedback" && a.status_changed_at === since) a = { ...a, status: "running" };
