@@ -51,6 +51,7 @@ import { sidebarList } from "../nebula/hiddenProjects";
 import { foldAllProjects, getSidebarPrefs, openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { openThreads } from "../nebula/threadsNav";
 import { useDoRows } from "./PaletteDo";
+import { chooseMode } from "../nebula/home/desk";
 import { getN8n } from "../nebula/n8nLoad";
 
 export interface PaletteContext {
@@ -170,7 +171,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("grid", "Watch tasks in a grid", ctx.toggleGrid, "⌘G");
   act("mini-board", "Mini board: a small window on top with what needs you, what's working and what's done", () => void openMiniBoard());
   act("map", "Map: every agent, who started whom, and who's talking", ctx.toggleMap, "⇧⌘G");
-  act("home", "Home: say what needs doing, and it finds the project", () => setState({ view: "home" }), "⇧⌘H");
+  act("home", "Home: say what needs doing, and it finds the project", () => (chooseMode("new"), setState({ view: "home" })), "⇧⌘H");
   act("usage", "Agent usage", () => setState({ view: "usage" }), "⌘U");
   act("activity", "Activity: what's running in your projects", () => setState({ view: "activity" }), "⌥⌘U");
   act("metrics", "Metrics: how you use Observatory, desktop and phone", () => setState({ view: "metrics" }));

@@ -1,4 +1,6 @@
-import { useKept } from "./useKept";
+import { useAnswers } from "./useAnswers";
+import { homeHolds, stuckAtPrompt, wantsChanges } from "../nebula/home/send";
+import { claimSend, releaseSend } from "../nebula/sendClaims";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { clearNotice } from "../nebula/notices";
@@ -7,7 +9,7 @@ import { askingNow, recheck, useWaiting, type Waiting } from "../nebula/decision
 import { suggested, type Card } from "../nebula/replycard";
 import { useOverlayKeys } from "./Overlay";
 import { InboxItem, PromptItem } from "./InboxItem";
-import { NO_ANSWER, draftStale, dropStale, outgoing, recommendedFor, staleIn, standing, unanswered, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { NO_ANSWER, draftStale, keepWritten, outgoing, recommendedFor, staleIn, standing, unanswered, withPicks, type Answer } from "../nebula/inboxAnswers";
 import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
@@ -78,7 +80,7 @@ export function InboxView() {
   // Each thread's picks and typing, so moving away keeps them. Kept by
   // thread rather than by card: a newer reply landing under your picks
   // shows them as changed instead of dropping them unseen.
-  const [answers, setAnswers] = useKept<Record<string, Answer>>("decisions", {});
+  const [answers, setAnswers] = useAnswers();
   const answerOf = (w: Waiting) => answers[w.agent.id] ?? NO_ANSWER;
   const setAnswer = (k: string, f: (a: Answer) => Answer) => setAnswers((s) => ({ ...s, [k]: f(s[k] ?? NO_ANSWER) }));
   const forget = (w: Waiting) => setAnswers(({ [w.agent.id]: _, ...rest }) => rest);
@@ -120,15 +122,17 @@ export function InboxView() {
   // again while the first is still out.
   const inFlight = useRef(new Set<string>());
   const claim = (k: string) => {
-    if (inFlight.current.has(k)) return false;
+    const agent = k.slice(0, k.lastIndexOf(":"));
+    // Home may be sending this thread's answer too, or not know yet if it did.
+    if (homeHolds(agent, Number(k.slice(agent.length + 1))) || inFlight.current.has(k) || !claimSend(agent)) return false;
     inFlight.current.add(k);
     return true;
   };
-  const release = (k: string) => inFlight.current.delete(k);
+  const release = (k: string) => inFlight.current.delete(k) && releaseSend(k.slice(0, k.lastIndexOf(":")));
   // Cards with an answer ready to go, for sending together. Not the ones put
   // off with Later: that's what Later is for.
   const started = list.flatMap((w) => {
-    if (keyOf(w) === heldKey || leaving.some((l) => keyOf(l.w) === keyOf(w)) || inFlight.current.has(keyOf(w))) return [];
+    if (keyOf(w) === heldKey || leaving.some((l) => keyOf(l.w) === keyOf(w)) || inFlight.current.has(keyOf(w)) || wantsChanges(w.agent.id, w.n)) return [];
     // Not one with a pick made, or words written, for a version of its card that's gone.
     if (w.prompt || staleIn(w.card, w.n, answerOf(w)).length || draftStale(w.card, w.n, answerOf(w)) || !outgoing(w.earlier, answerOf(w))) return [];
     // As its card shows it, what's picked for you too.
@@ -165,7 +169,7 @@ export function InboxView() {
   // Held back: the picks it changed under go, and the card shows what's
   // there now, marked, for picking again.
   const heldBack = (w: Waiting, stale: number[]) => {
-    setAnswer(w.agent.id, (a) => dropStale(a, stale));
+    setAnswer(w.agent.id, (a) => keepWritten(a, stale));
     recheck([w.agent.id]);
   };
   // Its thread went on first: the open card stays, marked, with what you picked.
@@ -186,6 +190,8 @@ export function InboxView() {
     if (sendingAll) return;
     const go = those.filter(({ w }) => claim(keyOf(w)));
     if (!go.length) {
+      // One held back has just said why.
+      if (those.length) return;
       if (started.length) flash(started.length === 1 ? `${started[0].w.agent.name} still has a decision unanswered` : `${started.length} cards still have a decision unanswered`);
       else if (oldWords.length) flash(`What you wrote for ${oldWords[0].agent.name} was for an earlier question. Send it from its card.`, 6000);
       return;
@@ -196,7 +202,7 @@ export function InboxView() {
     const got = await Promise.all(
       go.map(({ w, a, text }) =>
         changedSince(w, a)
-          .then((stale) => {
+          .then(async (stale) => {
             if (stale === "moved") {
               movedOn(w);
               return "moved" as const;
@@ -205,6 +211,8 @@ export function InboxView() {
               heldBack(w, stale === "words" ? [] : stale);
               return "held" as const;
             }
+            // One from Home sits at its prompt: this would land on top of it.
+            if (await stuckAtPrompt(w.agent.id)) return "stuck" as const;
             return enqueue(w.agent, text, { stay: true }).then(
               (how) => {
                 answered(w, how === "queued", answerOf(w));
@@ -218,19 +226,22 @@ export function InboxView() {
       ),
     );
     setSendingAll(false);
-    const ok = got.filter((k): k is string => !!k && k !== "held" && k !== "moved");
+    const ok = got.filter((k): k is string => !!k && k !== "held" && k !== "moved" && k !== "stuck");
     const held = got.filter((k) => k === "held").length;
     setSent((s) => new Set([...s, ...ok]));
     const moved = got.filter((k) => k === "moved").length;
-    const failed = go.length - ok.length - held - moved;
+    const stuck = got.filter((k) => k === "stuck").length;
+    const failed = go.length - ok.length - held - moved - stuck;
     const left = `${failed === 1 ? "its answer is" : "their answers are"} still here`;
     const changed = held ? `. ${held === 1 ? "1 card" : `${held} cards`} changed before ${held === 1 ? "its answer" : "their answers"} went: look again there` : "";
+    const kept = those.length - go.length;
+    const waits = (stuck ? `. ${stuck === 1 ? "1 has" : `${stuck} have`} an earlier answer still typed at the prompt: send it or clear it there first` : "") + (kept ? `. ${kept === 1 ? "1 waits" : `${kept} wait`} on an answer already on its way` : "");
     const went = moved ? `. ${moved === 1 ? "1 thread" : `${moved} threads`} had moved on, so ${moved === 1 ? "its answer" : "their answers"} didn't go` : "";
     flash(
-      !ok.length && !held && !moved
-        ? `Couldn't send ${failed === 1 ? "the answer" : `any of the ${failed} answers`}; ${left}`
-        : `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}${changed}${went}${failed ? `. ${failed} couldn't go; ${left}` : ""}`,
-      failed || held || moved ? 6000 : undefined,
+      !ok.length && !held && !moved && failed
+        ? `Couldn't send ${failed === 1 ? "the answer" : `any of the ${failed} answers`}; ${left}${waits}`
+        : `${ok.length ? `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}` : "Nothing sent"}${changed}${went}${waits}${failed ? `. ${failed} couldn't go; ${left}` : ""}`,
+      failed || held || moved || kept || stuck ? 6000 : undefined,
     );
   };
   useEffect(() => {
