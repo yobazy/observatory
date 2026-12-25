@@ -65,7 +65,9 @@ async function rules(t, more = {}) {
     send: ({ request }) => {
       seen.requests.push(request);
       const kind = Object.keys(request)[0];
-      if (request[kind].req_id) event({ Error: { req_id: request[kind].req_id, message: 'stand-in' } });
+      // As nebula does for a thread with no terminal of its own.
+      if (kind === 'TailOutput') event({ OutputTail: { req_id: request[kind].req_id, session: request[kind].session, tail: null } });
+      else if (request[kind].req_id) event({ Error: { req_id: request[kind].req_id, message: 'stand-in' } });
       return null;
     },
     ...more.answers,

@@ -115,6 +115,15 @@ reply() { # $1 = a prompt, typed or given at start
         return
       fi
       printf '\r\e[8A\e[J  ⎿  Running gh pr checks 114 --watch…\n'; sleep 20; echo "checks passed."; hook Stop ;;
+    # The same menu as an agent CLI the thread ran itself (codex exec) ends:
+    # nebula hears that as the thread's own end, with the menu still up.
+    nested*)
+      hook UserPromptSubmit "$line"
+      printf '────────────────────────────────\n Bash command\n\n   ls ~/career-ops\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n'
+      hook PermissionRequest
+      hook Stop
+      read -rs -n1 key
+      printf '\r\e[8A\e[J  ⎿  resume.pdf\n' ;;
     # Claude Code drawing full screen, after 30 of its subagents' prompts were
     # answered in a row: the question on screen was drawn long before the end of
     # the output, and nebula has the thread working. For a pane of 114x37 or more.
@@ -448,7 +457,7 @@ if [ -z "$1" ] && [ -n "$FAKE_TEAM" ]; then
 fi
 case "$1" in
   "You're working with another agent"*) team_task "$1" ;;
-  ask* | card* | menu* | prompts* | blank* | tall* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | codex* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '*) reply "$1" ;;
+  ask* | card* | menu* | nested* | prompts* | blank* | tall* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | codex* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '*) reply "$1" ;;
   ?*) hook UserPromptSubmit "$1"; echo "task: $1"; sleep 2; hook Stop ;;
 esac
 while IFS= read -r -p $'\e[38;5;244m›\e[0m ' line; do
