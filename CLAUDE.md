@@ -62,3 +62,8 @@ checking anything out. Don't check out, install or build it until someone has re
 run on their own: `CLAUDE.md`, `.claude/`, `package.json` scripts, `src-tauri/build.rs`,
 `scripts/` and `.github/workflows/`. Then build it in a throwaway worktree and run it only
 against the sandbox.
+
+Once your verdict is posted, remove the throwaway copy you made: from outside it, `git worktree remove
+<its exact path>`, never with `--force`. If git refuses because something in it changed, leave it and
+say so. Never remove a copy you didn't make, a thread's own worktree, or one with commits that aren't
+on GitHub (`git log HEAD --not --remotes` in it lists them), and never delete a branch.
