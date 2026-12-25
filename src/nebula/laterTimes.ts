@@ -67,3 +67,9 @@ export function readPutOffs(raw: string | null, now: number): PutOffs {
     return {};
   }
 }
+
+/** `list` as the counts take it: what waits now, and what's put off. */
+export function splitOff<T>(list: readonly T[], keyOf: (x: T) => string, all: PutOffs, now: number): { now: T[]; off: T[] } {
+  const off = list.filter((x) => isOff(all[keyOf(x)], now));
+  return { now: list.filter((x) => !off.includes(x)), off };
+}

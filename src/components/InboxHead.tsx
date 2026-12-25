@@ -31,7 +31,7 @@ export interface Keys {
 }
 
 /** A thread's name, where it is, how long it has waited, and a way in. */
-export function ItemHead({ waiting, project, branch, keys }: { waiting: Waiting; project: string; branch: string; keys: Keys }) {
+export function ItemHead({ waiting, project, branch, keys, more = 0, onMore }: { waiting: Waiting; project: string; branch: string; keys: Keys; /** Decisions its earlier replies left open, under the card. */ more?: number; onMore?: () => void }) {
   const { agent, prompt, lead } = waiting;
   const at = since(waiting);
   // Why it waits, when its CLI said (programStatus.ts): needs permission, has a question, needs sign-in.
@@ -68,6 +68,11 @@ export function ItemHead({ waiting, project, branch, keys }: { waiting: Waiting;
           <span className="inbox-age" title={`Waiting since ${new Date(at).toLocaleString()}`}>
             waiting {relativeTime(at)}
           </span>
+        )}
+        {more > 0 && (
+          <button className="inbox-more" onClick={onMore} title="Earlier replies asked these, and they're still open. Go to them">
+            {more} more from earlier
+          </button>
         )}
       </div>
     </div>

@@ -1,7 +1,7 @@
 // Putting a decision off until a time (laterTimes.ts), at fixed times.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { backWhen, isBack, isOff, laterChoices, nextBack, readPutOffs, untilMs } from '../src/nebula/laterTimes.ts';
+import { backWhen, isBack, isOff, laterChoices, nextBack, readPutOffs, untilMs, splitOff } from '../src/nebula/laterTimes.ts';
 
 const at = (y, mo, d, h, mi = 0) => new Date(y, mo - 1, d, h, mi);
 const off = (until, over = {}) => ({ until, at: 1, name: 'Cart', ...over });
@@ -52,4 +52,12 @@ test('after a restart, one that came due meanwhile is still known, and a broken 
   const due = off('2026-12-24T09:00');
   assert.deepEqual(readPutOffs(JSON.stringify({ due, old: off('2026-11-01T09:00'), bad: { until: 5 }, never: off('soon') }), now), { due });
   for (const raw of [null, '', '{', '[]', 'null']) assert.deepEqual(readPutOffs(raw, now), {});
+});
+
+test('the counts leave out what is put off, and have it again once its time comes', () => {
+  const at = new Date(2026, 11, 25, 9, 0).getTime();
+  const all = { 'a:1': { until: '2026-12-25T10:00', at, name: 'One' } };
+  const list = ['a:1', 'b:2'];
+  assert.deepEqual(splitOff(list, (k) => k, all, at), { now: ['b:2'], off: ['a:1'] });
+  assert.deepEqual(splitOff(list, (k) => k, all, at + 3_600_000), { now: ['a:1', 'b:2'], off: [] });
 });

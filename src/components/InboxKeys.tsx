@@ -27,7 +27,7 @@ export function InboxDone({ later, next, onLater }: { later: number; /** When th
         <circle cx="28" cy="28" r="26" />
         <path d="M17.5 29 25 36.5 39 21" />
       </svg>
-      <h2>Nothing waits on you</h2>
+      <h2>{later ? "That's all for now" : "Nothing waits on you"}</h2>
       <p>{later && next ? `${later === 1 ? "1 is" : `${later} are`} put off. ${later === 1 ? "It's" : "The first is"} back ${backWhen(next, new Date())}.` : "When a thread asks you to choose, the question lands here."}</p>
       <div className="inbox-done-acts">
         <button className="btn btn-primary" onClick={() => setState({ view: "sessions" })}>

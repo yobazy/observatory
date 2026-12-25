@@ -2,7 +2,7 @@
 // of what's true right now (the plans' limits, threads, the branch, dev
 // servers, keep awake, the daemon), each item opening a popover above it.
 // Right-click it to pick the items; Settings hides the whole bar.
-import { useWaiting } from "../nebula/decisions";
+import { useWaitingNow } from "../nebula/laterStore";
 import { oneEach } from "../nebula/itemsNow";
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { reconnectNow } from "../nebula/client";
@@ -124,7 +124,7 @@ function ThreadsItem({ state }: { state: State }) {
   // Failing n8n pipelines need you too (S146).
   const pipes = usePipelineFailures();
   const failing = pipes.rows.length;
-  const decisions = useWaiting()?.length ?? 0;
+  const decisions = useWaitingNow().now?.length ?? 0;
   const rows = agents
     .filter((a) => a.status === "needs_feedback" || a.status === "running")
     .sort((a, b) => (a.status === b.status ? b.status_changed_at - a.status_changed_at : a.status === "needs_feedback" ? -1 : 1))

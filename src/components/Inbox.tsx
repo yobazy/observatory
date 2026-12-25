@@ -5,7 +5,7 @@ import { flash, setState, useAppState } from "../nebula/store";
 import { clearNotice } from "../nebula/notices";
 import { leadStanding } from "../nebula/leadCardSend";
 import { isAway, onWanted, outOf, sendCard, takeWanted, useOuts } from "../nebula/answerSend";
-import { bringBack, putOff as putOffTo, useLater } from "../nebula/laterStore";
+import { bringBack, offWords, putOff as putOffTo, useLater, useWaitingNow } from "../nebula/laterStore";
 import { PanelGlyph } from "./SidebarParts";
 import { showList, useListAway } from "./useListHidden";
 import { onLeadCard } from "../nebula/leadWaiting";
@@ -463,12 +463,13 @@ export function InboxView() {
 export function InboxEntry() {
   const state = useAppState();
   const on = state.view === "inbox";
-  const count = useWaiting()?.length ?? null;
+  const { now, off } = useWaitingNow();
+  const count = now?.length ?? null;
   return (
     <button
       className={`side-stat${count ? " is-hot" : " is-zero"}${on ? " is-on" : ""}`}
       onClick={() => setState({ view: on ? "sessions" : "inbox" })}
-      title={`Decisions: ${count === null ? "" : `${count || "none"} waiting. `}Every thread waiting on you to decide something or answer its terminal, to answer from one place (⌥⌘J)`}
+      title={`Decisions: ${count === null ? "" : `${count || "none"} waiting. ${offWords(off.length)}`}Every thread waiting on you to decide something or answer its terminal, to answer from one place (⌥⌘J)`}
     >
       <span className="side-stat-top">
         <ForkGlyph />

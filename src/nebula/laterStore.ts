@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { showCard } from "./answerSend";
 import { useWaiting } from "./decisions";
 import { Kept } from "./kept";
-import { isBack, isOff, nextBack, readPutOffs, type PutOff, type PutOffs } from "./laterTimes";
+import { isBack, isOff, nextBack, readPutOffs, splitOff, type PutOff, type PutOffs } from "./laterTimes";
 import { OWN_THREAD } from "./ownThread";
 import { decisionKey, type Waiting } from "./waiting";
 import { flash } from "./store";
@@ -43,6 +43,17 @@ export function useLater(): Later {
 }
 
 const keyOf = (w: Waiting) => decisionKey(w.agent.id, w);
+/** Decisions' list without what's put off, which every count here goes by, and what is. */
+export function useWaitingNow(): { now: Waiting[] | null; off: Waiting[] } {
+  const list = useWaiting();
+  // Drawn again as each one's time comes.
+  useLater();
+  const got = splitOff(list ?? [], keyOf, later.get(), Date.now());
+  return { now: list && got.now, off: got.off };
+}
+/** "13 put off. ", for a count's tooltip. */
+export const offWords = (n: number) => (n ? `${n} put off. ` : "");
+
 const agentOf = (key: string) => key.slice(0, key.lastIndexOf(":"));
 
 /** Says who's back, once each: those due now, and those that came due while the app was closed. */

@@ -96,7 +96,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   leaving puts it back as it was. Options that come with pictures show them side by side; click one to
   enlarge it, flip between them and pick from there. **Something else…** (the decision's number, then `n`)
   turns every option down and says what to change, or answers in your own words. **Later** (`l`) puts
-  a card off for an hour, till this evening, tomorrow, Monday or a time you pick, also over a restart.
+  a card off for an hour, till this evening, tomorrow, Monday or a time you pick, also over a restart. It leaves the counts
+  till then, whose tooltips say how many are put off.
 - **An answer is sent once its thread has it.** Until then it says it's on its way or waiting in the thread's
   queue. If the thread doesn't show it, the card comes back first with your picks and words, says what
   went wrong, and **Send again** looks for the earlier one before it types anything.

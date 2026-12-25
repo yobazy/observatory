@@ -192,6 +192,13 @@ export function InboxItem({
   const here = spot.n === waiting.n && (spot.at === "review" ? several : asks.some((x) => x.n === spot.at)) ? spot : { n: waiting.n, at: firstPlace(asks, shown), way: "fwd" as const };
   if (here !== spot) setSpot(here);
   const heading = useRef<HTMLHeadingElement>(null);
+  const showEarlier = () => {
+    const fold = self.current?.querySelector<HTMLDetailsElement>(".inbox-earlier");
+    if (!fold) return;
+    fold.open = true;
+    fold.scrollIntoView({ block: "start" });
+    fold.querySelector("summary")?.focus({ preventScroll: true });
+  };
   const came = useRef(0);
   const soon = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(soon.current), []);
@@ -298,7 +305,7 @@ export function InboxItem({
         if (e.target === e.currentTarget && leaving) onGone();
       }}
     >
-      <ItemHead waiting={waiting} project={project} branch={branch} keys={keys} />
+      <ItemHead waiting={waiting} project={project} branch={branch} keys={keys} more={asksYou(card) ? earlier.reduce((k, d) => k + d.asks.length, 0) : 0} onMore={showEarlier} />
       {keys.held && <HeldNote agent={agent} />}
       {out && <NotThere out={out} onOpen={() => openWaiting(waiting)} />}
       <Where.Provider value={{ from: agent.id, thread: `${agent.id}:${agent.session_id}`, root, prUrl: null, turnEndedAt: null }}>
@@ -338,9 +345,14 @@ export function InboxItem({
                 }
               }}
             />
-            {goesOn && here.at !== "review" ? (
-              <button className={`btn${shown[here.at] ? " btn-primary" : ""}`} onClick={forward} title={shown[here.at] ? "On to the next question (↵)" : "Leave this one for now (→)"}>
-                {shown[here.at] ? "Next" : "Skip"}
+            {goesOn && !shown[here.at as number] && (
+              <button className="link-btn" onClick={forward} title="Leave this one for now (→)">
+                Skip
+              </button>
+            )}
+            {goesOn ? (
+              <button className="btn btn-primary" disabled={!shown[here.at as number]} onClick={forward} title="On to the next question (↵)">
+                Next
               </button>
             ) : (
               <button className="btn btn-primary" disabled={!text || (!!out && (underWay(out.phase) || out.phase === "queued"))} onClick={() => void send()}>
@@ -348,30 +360,30 @@ export function InboxItem({
               </button>
             )}
           </div>
+          {earlier.length > 0 && (
+            <EarlierDecisions
+              agent={agent}
+              earlier={earlier}
+              open={!asksYou(card)}
+              answering={backSaid.length}
+              back={back}
+              setBack={setBack}
+              leaving={leaving}
+              leave={leave}
+              onPutAway={(entry) => {
+                keepPutAway(agent.id, entry);
+                setAway((x) => new Set(x).add(entry));
+                // That was all it waited on: nothing left to answer here.
+                if (earlier.length === 1 && !asksYou(card)) leave();
+                setBack(({ [entry]: _, ...rest }) => rest);
+              }}
+            />
+          )}
           <Report card={plain} from={agent.id}>
             {asked && <Asked text={asked} />}
           </Report>
         </BlockHomeContext.Provider>
       </Where.Provider>
-      {earlier.length > 0 && (
-        <EarlierDecisions
-          agent={agent}
-          earlier={earlier}
-          open={!asksYou(card)}
-          answering={backSaid.length}
-          back={back}
-          setBack={setBack}
-          leaving={leaving}
-          leave={leave}
-          onPutAway={(entry) => {
-            keepPutAway(agent.id, entry);
-            setAway((x) => new Set(x).add(entry));
-            // That was all it waited on: nothing left to answer here.
-            if (earlier.length === 1 && !asksYou(card)) leave();
-            setBack(({ [entry]: _, ...rest }) => rest);
-          }}
-        />
-      )}
     </article>
   );
 }

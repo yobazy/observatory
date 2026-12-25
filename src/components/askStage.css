@@ -233,7 +233,8 @@
 .ask-stage .rd-pick-cell .rd-pick {
   padding: 12px 16px 14px;
 }
-/* A terminal's prompt: what it asks first, then what it's about. */
+/* A terminal's prompt: what it's about is what you're deciding on, so that
+   leads, and "Do you want to proceed?" goes with its choices. */
 .inbox-item > .qa {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -242,17 +243,17 @@
   padding: 0;
   background: none;
 }
-.inbox-item > .qa > .ask-steps {
-  order: -3;
-}
-.inbox-item > .qa > .qa-prompt {
-  order: -2;
-}
 .inbox-item > .qa > .qa-about {
-  order: -1;
   margin: 0;
   color: var(--muted);
   font-size: 15.5px;
+  font-weight: 400;
+}
+.inbox-item > .qa > .rd-ask-detail ~ .qa-prompt {
+  margin-top: 8px;
+  font-size: 19px;
+  line-height: 1.35;
+  letter-spacing: -0.008em;
 }
 /* The whole script is there to be read before a Yes. */
 .inbox-item > .qa > .rd-ask-detail {
@@ -262,6 +263,11 @@
   border-radius: 14px;
   background: var(--term);
   font-size: 13.5px;
+}
+.inbox-item > .qa > .rd-ask-detail.is-short {
+  padding: 18px 20px;
+  font-size: 19px;
+  line-height: 1.5;
 }
 .inbox-item > .qa .qa-choice {
   display: flex;
@@ -306,6 +312,14 @@
 .inbox-item > .qa .qa-reply input:focus-visible {
   border-bottom-color: var(--accent);
   outline: none;
+}
+.inbox-compose > .link-btn {
+  align-self: center;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.inbox-compose > .link-btn:hover {
+  color: var(--text);
 }
 .inbox-compose > .btn {
   min-width: 92px;
@@ -362,9 +376,42 @@
   padding-top: 12px;
   font-size: 14px;
 }
+/* Still waiting on you too, so it's no quieter than the answer box. */
 .inbox-item > .inbox-earlier {
   padding: 0;
   border: 0;
+}
+.inbox-item > .inbox-earlier > summary {
+  display: flex;
+  align-items: baseline;
+  width: auto;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+}
+.inbox-earlier-first {
+  overflow: hidden;
+  min-width: 0;
+  margin-left: 10px;
+  color: var(--muted);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inbox-earlier[open] .inbox-earlier-first {
+  display: none;
+}
+.inbox-where > .inbox-more {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--amber);
+  font: inherit;
+  white-space: nowrap;
+}
+.inbox-where > .inbox-more:hover {
+  text-decoration: underline;
 }
 @container inbox (max-width: 640px) {
   .stage-q,

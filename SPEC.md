@@ -3071,7 +3071,7 @@ Type: feature · Risk: medium (a question that never comes back) · Blocked by: 
 As a user, I want to put a question off until a time I pick, so that it's out of the way till then.
 
 Notes:
-- The time is the clock's own, kept by card on this machine. It leaves the list for its Later group; every count still has it, as it still waits on you.
+- The time is the clock's own, kept by card on this machine. It leaves the list for its Later group, and the counts in this app (the rail, the status bar, Home), whose tooltips say how many are put off. The phone, which doesn't know of it, still counts it.
 - Back at its time it goes first, marked, and a notice says so once. A thread that asks something else meanwhile is back at once.
 
 Acceptance criteria:
