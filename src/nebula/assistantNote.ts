@@ -10,6 +10,7 @@ import { assistantNow } from "./assistantHere";
 import { isPreview } from "./client";
 import { useWaiting } from "./decisions";
 import { useLimitedThreads } from "./healthLoad";
+import { useSendHeld } from "./heldAsksSend";
 import { invokeOn } from "./hubs";
 import { localDay } from "./ideaList";
 import { latestReply, useLeads, useReplyChanges } from "./leadCalls";
@@ -23,6 +24,7 @@ import { chatAsks } from "./topTalk";
 const HERE = "here";
 
 export function useTellAssistant() {
+  useSendHeld();
   const s = useAppState();
   const { agents, worktrees, projects, machineOf, prefs, loaded } = s;
   const machine = assistantNow(s)?.machine ?? null;
