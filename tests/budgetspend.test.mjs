@@ -103,7 +103,7 @@ test("pc's own server counts what the apps say the Mac spent, two apps on one Ma
 });
 
 test('what is said once, and in Settings', () => {
-  assert.equal(machinesTogether(['pc']), 'Your budgets now count pc too, so you may reach them sooner. Over one, queued tasks wait');
+  assert.equal(machinesTogether(['pc']), 'Budgets now count agents on pc too, so queued tasks may wait sooner');
   assert.equal(whoseBudgets('This Mac', ['pc']), 'Every machine counts: This Mac and pc together.');
   assert.equal(whoseBudgets('This Mac', []), '');
 });

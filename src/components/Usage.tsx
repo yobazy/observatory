@@ -7,7 +7,7 @@ import { RailButton } from "./RailButton";
 import { RefreshButton } from "./RefreshButton";
 import { useMachines } from "../web/machineWatch";
 import { budgetLevel, useBudgets } from "../nebula/budget";
-import { countedToo, notCounted } from "../nebula/budgetSpend";
+import { countedToo, notCounted, todayOf } from "../nebula/budgetSpend";
 import { clockTime } from "../nebula/sessionHealth";
 import { BudgetField } from "./BudgetField";
 import { budgetHold, topLine } from "../nebula/budgetHold";
@@ -525,9 +525,9 @@ function TaskTable({ summary }: { summary: UsageSummary }) {
 export function UsageRailButton() {
   const state = useAppState();
   const today = useMemo(
-    () => (state.usage ? summarize(state.usage, state, { days: 1 }).today : null),
+    () => todayOf(state),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.usage, state.minute],
+    [state.usage, state.usageElsewhere, state.hubs, state.minute],
   );
   const on = state.view === "usage";
   const budget = useBudgets(state);
@@ -538,7 +538,7 @@ export function UsageRailButton() {
     level && worst
       ? `${Math.round(worst.share * 100)}% of ${worst.kind} budget`
       : today
-        ? `${spend(today)} today${Object.keys(state.hubs).length ? " on this machine" : ""}`
+        ? `${spend(today)} today${Object.keys(state.hubs).length ? (countedToo(state).length ? " on all machines" : " on this machine") : ""}`
         : state.usage
           ? "No usage today"
           : "";

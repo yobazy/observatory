@@ -8,7 +8,7 @@ import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import { useBudgets } from "../nebula/budget";
 import { budgetHold, budgetLevel, topLine } from "../nebula/budgetHold";
 import { clockTime } from "../nebula/sessionHealth";
-import { countedToo, notCounted } from "../nebula/budgetSpend";
+import { countedToo, notCounted, todayOf } from "../nebula/budgetSpend";
 import { refreshLimits, useLimits } from "../nebula/limitsLoad";
 import {
   barProviders,
@@ -34,7 +34,7 @@ import {
 import { nextTick } from "../nebula/resets";
 import { setState, type State } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
-import { compact, money, summarize } from "../nebula/usageData";
+import { compact, money } from "../nebula/usageData";
 import { Item, ItemContext, PopHead } from "./StatusParts";
 import "../limits.css";
 
@@ -155,13 +155,12 @@ function Chip({ p, mode, now, canHide, failed }: { p: ProviderLimits | null; mod
 function UsagePop({ state, providers, mode, now, error }: { state: State; providers: ProviderLimits[]; mode: ChipMode; now: number; error: string | null }) {
   const { close } = useContext(ItemContext);
   const today = useMemo(
-    () => (state.usage ? summarize(state.usage, state, { days: 1 }).today : null),
+    () => todayOf(state),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.usage, state.minute],
+    [state.usage, state.usageElsewhere, state.hubs, state.minute],
   );
   const list = useBudgets(state);
   const hold = budgetHold(list);
-  const counted = countedToo(state).length ? "all machines" : "";
   const out = list.length ? notCounted(state, (ms) => clockTime(ms)) : [];
   return (
     <>
@@ -179,14 +178,14 @@ function UsagePop({ state, providers, mode, now, error }: { state: State; provid
       </div>
       <div className="limits-foot">
         <dl className="status-facts">
-          <dt>Today{Object.keys(state.hubs).length > 0 && ", this machine"}</dt>
+          <dt>Today{Object.keys(state.hubs).length > 0 && (countedToo(state).length ? ", all machines" : ", this machine")}</dt>
           <dd>{today ? `${compact(today.tokens)} tokens · ${spend(today)}` : state.usage ? "No usage today" : "…"}</dd>
         </dl>
         {list.length > 0 && (
           <ul className="status-meters">
             {list.map((b) => (
               <li key={b.kind} className={b.share >= 1 ? "is-over" : b.share >= 0.8 ? "is-near" : ""}>
-                <span>{b.label}{counted && `, ${counted}`}</span>
+                <span>{b.label}</span>
                 <span className="status-meter" aria-hidden>
                   <span style={{ width: `${Math.min(100, b.share * 100)}%` }} />
                 </span>

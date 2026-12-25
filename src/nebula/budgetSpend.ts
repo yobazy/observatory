@@ -2,7 +2,7 @@
 // which machines aren't in it, and what an app tells each machine's own
 // server of what the others spent (leadHandNote.ts), so a lead's tasks wait
 // there by the same count with every app closed. Pure, so the tests load it.
-import { costOf, mergeReports, totalTokens, type UsageBucket, type UsageReport } from "./usageData.ts";
+import { costOf, mergeReports, summarize, totalTokens, type Tally, type UsageBucket, type UsageReport } from "./usageData.ts";
 import type { Cards } from "./cards.ts";
 import type { State } from "./store";
 
@@ -29,6 +29,12 @@ export function budgetReport(s: SpendState): UsageReport | null {
   const report = others.length ? mergeReports([{ machine: null, report: s.usage }, ...others]) : s.usage;
   last = { usage: s.usage, elsewhere: s.usageElsewhere, hubs, report };
   return report;
+}
+
+/** Today's use, on every machine that has been read. */
+export function todayOf(s: State): Tally | null {
+  const report = budgetReport(s);
+  return report && summarize(report, s, { days: 1 }).today;
 }
 
 /** The other machines the budgets count now. */
