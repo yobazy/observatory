@@ -55,9 +55,11 @@ export async function drawDiagrams(root: HTMLElement, dark: boolean): Promise<vo
     if (!pre.isConnected) continue;
     try {
       const { svg } = await m.render(`obs-mermaid-${++seq}`, code.textContent ?? "");
-      const fig = document.createElement("figure");
+      const fig = document.createElement("section");
       fig.className = "md-diagram";
-      fig.innerHTML = DOMPurify.sanitize(svg, SVG_SANITIZE) as string;
+      // A diagram has a stylesheet of its own, which its text can add to: in
+      // here it styles the diagram and nothing else in the app.
+      fig.attachShadow({ mode: "open" }).innerHTML = `<style>svg{max-width:100%;height:auto}</style>${DOMPurify.sanitize(svg, SVG_SANITIZE)}`;
       pre.replaceWith(fig);
     } catch (e) {
       const why = document.createElement("p");

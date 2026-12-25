@@ -22,11 +22,11 @@ export function mergeDeps(worktree: string, number: number): ReplyMergeDeps {
       }
       return { ok: false, why: "GitHub didn't answer, so nothing merged. Try again in a moment." };
     },
-    merge: async (head) => {
+    merge: async (commit) => {
       const s = getState();
       const wt = s.worktrees[worktree];
       const known = s.prs[worktree];
-      if (!wt || known?.kind !== "found" || known.pr.number !== number || known.pr.headOid !== head) throw new Error(`#${number} changed, so nothing merged. Close this and look again.`);
+      if (!wt || known?.kind !== "found" || known.pr.number !== number || known.pr.headOid !== commit) throw new Error(`#${number} changed, so nothing merged. Close this and look again.`);
       return mergePr(wt, known.pr);
     },
   };

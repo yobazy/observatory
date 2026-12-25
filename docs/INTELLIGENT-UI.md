@@ -113,7 +113,8 @@ Merge: #42
   starts until the user presses Start. It can't begin with a mark such as `/`, `!` or `#`.
 - `Merge:` is for the pull request of the thread's own branch, once it's ready to merge. It asks first,
   naming the pull request, its branch and where it merges, all from GitHub. If any of that changes before
-  the yes, nothing merges.
+  the yes, nothing merges. There's no button when GitHub's branch isn't the checkout's own, comes from a
+  fork, or has a name with anything but plain letters, digits and `-_./+#@=,` in it.
 - A task and a merge are offered on the latest reply only.
 - On the phone they're text for now.
 
@@ -129,6 +130,10 @@ to send. Nothing goes until you send: by the block's button, or with your next r
 filled in goes along with that, named beside the reply box, where `×` leaves it out. In Decisions and a lead's
 chat it's written into the reply box as you go.
 
+The rest of a reply, and a document in the preview, can't get round that either: its HTML keeps no styles,
+classes, controls or names of the app's (`src/nebula/safeHtml.ts`), so it can't reword, cover or imitate a
+button or the question a merge asks.
+
 On the phone they're drawn with its own controls, and what you've put in is named on the line over Send, with
 the same `×`. In its Decisions tab a card with a form opens to be filled in, and is never sent by a swipe.
 
@@ -140,7 +145,8 @@ the same `×`. In its Decisions tab a card with a form opens to be filled in, an
 | Their words, and what's never shown | `src/nebula/blockText.ts` |
 | What you've put in, and the message it makes | `src/nebula/blockHeld.ts` |
 | Next steps: what each may do, and a merge's two looks | `src/nebula/blockDo.ts`, `replyMerge.ts` |
+| What HTML in a reply or a document may be | `src/nebula/safeHtml.ts` |
 | Drawing them on the Mac | `src/components/blocks/` |
 | Drawing them on the phone, and what goes along there | `mobile/src/components/blocks/`, `mobile/src/nebula/replyBlocks.ts`, `answer.ts` |
 | Forms moved under Needs you | `withFormsApart`, used by `readCard` in `replycard.ts` |
-| Tests | `tests/replyBlocks.test.mjs`, `tests/blockDo.test.mjs`, `mobile/tests/replyBlocks.test.ts` |
+| Tests | `tests/replyBlocks.test.mjs`, `tests/blockDo.test.mjs`, `tests/doBlock.test.mjs`, `mobile/tests/replyBlocks.test.ts` |

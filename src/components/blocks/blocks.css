@@ -505,13 +505,13 @@
 }
 /* Next steps: each button by what it's about, as text beside it. */
 .rb-do {
-  gap: 8px;
+  gap: 12px;
 }
 .rb-step {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 10px;
+  gap: 3px 10px;
 }
 .rb-step > .btn {
   flex: none;

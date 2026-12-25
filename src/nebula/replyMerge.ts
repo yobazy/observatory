@@ -1,14 +1,14 @@
 // Merge, from a button a reply offered. GitHub is asked when you press it,
-// and again once you've said yes: if the answer isn't word for word what you
-// said yes to (another commit, another base, a new title), nothing merges.
+// and again once you've said yes: if the answer isn't in every part what
+// you said yes to (another commit, another base, a new title), nothing merges.
 // Free of the app, so its tests run under plain Node.
 import type { MayMerge, Merging } from "./blockDo.ts";
 
 export interface ReplyMergeDeps {
   /** What GitHub says now, and whether the thread may merge it. */
   look: () => Promise<MayMerge>;
-  /** Merges at commit `head` only; resolves with how. */
-  merge: (head: string) => Promise<string>;
+  /** Merges at `commit` only; resolves with how. */
+  merge: (commit: string) => Promise<string>;
 }
 
 /** The question to ask you, or throws why there's none. */
@@ -21,7 +21,7 @@ export async function askToMerge({ look }: Pick<ReplyMergeDeps, "look">): Promis
 /** Your yes to `agreed`. */
 export async function mergeAgreed(agreed: Merging, deps: ReplyMergeDeps): Promise<string> {
   const now = await askToMerge(deps);
-  if (now.head !== agreed.head || now.title !== agreed.title || now.body !== agreed.body)
+  if ((Object.keys(agreed) as (keyof Merging)[]).some((k) => now[k] !== agreed[k]))
     throw new Error(`#${agreed.number} changed on GitHub while this was open, so nothing merged. Close this and look again.`);
-  return deps.merge(agreed.head);
+  return deps.merge(agreed.commit);
 }

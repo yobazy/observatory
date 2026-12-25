@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
-import DOMPurify from "dompurify";
+import { docBody } from "../nebula/safeHtml";
 import { isPreview, IS_WEB } from "../nebula/client";
 import { isTab, newTab, openLink } from "../nebula/browser";
 import { fileKey } from "../nebula/readerFileTabs";
@@ -325,14 +325,13 @@ function FileView({ file, rev, width, steps, ...picking }: { file: PreviewFile; 
  *  images load from beside the doc; links to other docs and pages open
  *  here, and web links where links go. */
 export function renderMarkdown(text: string, path: string, machine?: string): string {
-  const html = DOMPurify.sanitize(marked.parse(text, { async: false }) as string);
-  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+  const doc = docBody(marked.parse(text, { async: false }) as string);
   const dir = path.slice(0, path.lastIndexOf("/"));
   for (const img of doc.querySelectorAll("img")) {
     const src = img.getAttribute("src") ?? "";
     if (src && !/^[a-z]+:/i.test(src)) img.setAttribute("src", previewUrl(joinPath(dir, src), 0, false, machine));
   }
-  return doc.body.innerHTML;
+  return doc.innerHTML;
 }
 
 function joinPath(dir: string, rel: string): string {

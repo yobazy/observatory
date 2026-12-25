@@ -1,8 +1,8 @@
 // A reply's next steps, as buttons. The reply only names them; what each does
 // comes from the app (blockDo.ts), and one that may not be done is its text
 // and why. A file opens, a task fills in New task, and a merge asks first.
-import { useContext, useEffect, useState } from "react";
-import { inside, mayMerge, wanted, type Act, type Merging } from "../../nebula/blockDo";
+import { useContext, useEffect, useId, useState } from "react";
+import { inside, mayMerge, mergeAsk, wanted, type Act, type Merging } from "../../nebula/blockDo";
 import { offerTask } from "../../nebula/handoffLinks";
 import { openPreview } from "../../nebula/preview";
 import { refreshPrs } from "../../nebula/prs";
@@ -33,6 +33,7 @@ export function DoBlock({ acts }: { acts: Act[] }) {
 
 /** One step: its button, or nothing to press, and what it's about. */
 function Row({ press, title, run, said, why }: { press: string | null; title?: string; run?: () => void; said: string; why?: string }) {
+  const about = useId();
   return (
     <div className="rb-step">
       {press && (
@@ -40,6 +41,7 @@ function Row({ press, title, run, said, why }: { press: string | null; title?: s
           type="button"
           className="btn btn-sm"
           title={title}
+          aria-describedby={about}
           // ⌘↵ sends the reply or starts a task; held, it would do that next.
           onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey || e.repeat) && e.preventDefault()}
           onClick={run}
@@ -47,7 +49,9 @@ function Row({ press, title, run, said, why }: { press: string | null; title?: s
           {press}
         </button>
       )}
-      <span className="rb-step-said">{said}</span>
+      <span className="rb-step-said" id={about}>
+        {said}
+      </span>
       {why && <span className="rb-step-why">{why}</span>}
     </div>
   );
@@ -80,7 +84,14 @@ function Merge({ number, live, worktree }: { number: number; live: boolean; work
     setLooking(true);
     try {
       const p = await askToMerge(mergeDeps(worktree, number));
-      setAsk({ kind: "confirm", title: p.title, message: p.body, confirm: `Merge #${number}`, safe: true, onConfirm: () => merge(p) });
+      const { title, said, about } = mergeAsk(p);
+      const message = (
+        <>
+          {said.map((s, i) => (typeof s === "string" ? s : <code key={i}>{s.name}</code>))}
+          <span className="dialog-about">{about}</span>
+        </>
+      );
+      setAsk({ kind: "confirm", title, message, confirm: `Merge #${number}`, safe: true, onConfirm: () => merge(p) });
     } catch (e) {
       flash(e instanceof Error ? e.message : String(e), 6000);
     } finally {

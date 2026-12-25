@@ -3,7 +3,7 @@
 // about, and that's looked up in what the app knows. A file has to be in the
 // thread's own checkout, a pull request has to be its branch's own, and a
 // task only fills in New task. Pure, so each refusal has a test.
-import { oneLine } from "./blockText.ts";
+import { oneLine, seen } from "./blockText.ts";
 import type { PrState } from "./prs.ts";
 import { mergeStep } from "./prReview.ts";
 
@@ -18,9 +18,9 @@ const MOST = 4;
 const LONGEST_TASK = 300;
 
 function readAct(line: string): Act | null {
-  const m = /^(?:[-*] )?(Preview|Task|Merge): (\S.*)$/.exec(oneLine(line));
+  const m = /^(?:[-*] )?(Preview|Task|Merge): (\S.*)$/.exec(line.trim());
   if (!m) return null;
-  const said = m[2];
+  const said = m[1] === "Task" ? oneLine(m[2]) : m[2];
   if (m[1] === "Merge") return /^#[1-9]\d{0,8}$/.test(said) ? { act: "merge", number: Number(said.slice(1)) } : null;
   if (m[1] === "Preview") {
     const path = said.replace(/^`([^`]+)`$/, "$1");
@@ -47,33 +47,61 @@ export const inside = (real: string | null, root: string): real is string => !!r
 /** What pressing Merge would do, all of it from GitHub by way of the app. */
 export interface Merging {
   number: number;
+  /** The commit it merges, and no other. */
+  commit: string;
+  repo: string;
   head: string;
+  base: string;
+  checked: boolean;
   title: string;
-  body: string;
 }
 export type MayMerge = { ok: true; pr: Merging } | { ok: false; why: string };
 
 const no = (why: string): MayMerge => ({ ok: false, why });
 
-/** Whether pull request `number` is the thread's own (its branch's, `known`)
- *  and could merge now; if so, the question to ask before it does. */
+/** A branch or repository name that reads as one in a sentence. Git takes
+ *  spaces that aren't plain ones, and marks that turn the text after them
+ *  round: "x into staging" could be a branch's name. */
+const NAME = /^[\w./+#@=,-]{1,120}$/;
+
+/** Whether pull request `number` is the thread's own (`known`, its branch's)
+ *  and could merge now; if so, what you'd be saying yes to. */
 export function mayMerge(number: number, wt: { branch: string; is_main: boolean } | undefined, known: PrState | undefined): MayMerge {
   const n = `#${number}`;
-  if (!wt || wt.is_main || !known || known.kind !== "found" || known.branch !== wt.branch || known.pr.number !== number) return no(`${n} isn't this thread's own pull request`);
+  const notOwn = no(`${n} isn't this thread's own pull request`);
+  if (!wt || wt.is_main) return notOwn;
+  if (!known || known.kind === "unavailable") return no(`GitHub hasn't said what ${n} is`);
+  if (known.kind !== "found" || known.branch !== wt.branch || known.pr.number !== number) return notOwn;
   const p = known.pr;
-  const repo = /^https:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)$/.exec(p.url);
+  // gh goes by what the checkout's branch is set to follow, which an agent
+  // can point at someone else's.
+  if (p.head !== wt.branch || p.fork) return notOwn;
   if (p.state === "merged") return no(`${n} is merged`);
   if (p.state !== "open") return no(`${n} is ${p.state === "draft" ? "a draft" : "closed"}`);
-  if (!p.head || !p.base || !p.headOid || !repo || Number(repo[2]) !== number) return no(`GitHub hasn't said where ${n} merges`);
+  const at = /^https:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)$/.exec(p.url);
+  if (!p.base || !p.headOid || p.fork !== false || !at || Number(at[2]) !== number) return no(`GitHub hasn't said where ${n} merges`);
+  if (![p.head, p.base, at[1]].every((x) => NAME.test(x))) return no(`${n}'s branch has a name that can't be shown plainly; merge it on GitHub`);
   if (p.mergeQueue || mergeStep(p)?.kind !== "merge") return no(`${n} isn't ready to merge`);
-  const checks = p.checks === "passing" ? "Its checks passed." : "No checks have run on it.";
+  return { ok: true, pr: { number, commit: p.headOid, repo: at[1], head: p.head, base: p.base, checked: p.checks === "passing", title: titleOf(p.title) } };
+}
+
+/** Its title, someone's words: nothing unseen in it, no quote marks to end the
+ *  quote it's shown in, and kept from turning round what's beside it. */
+const titleOf = (t: string) => `\u2068${oneLine(seen(t)).replace(/["“”„‟«»]/g, "'").slice(0, 200)}\u2069`;
+
+/** The question before a merge, piece by piece: names are set apart. */
+export function mergeAsk(m: Merging): { title: string; said: (string | { name: string })[]; about: string } {
   return {
-    ok: true,
-    pr: {
-      number,
-      head: p.headOid,
-      title: `Merge ${n} into ${p.base}?`,
-      body: `Pull request ${n} in ${repo[1]} merges its branch ${p.head} into ${p.base} on GitHub, as a squash where the repository allows one. ${checks} You can't undo it from here. Its title is “${oneLine(p.title)}”.`,
-    },
+    title: `Merge #${m.number} into ${m.base}?`,
+    said: [
+      `Pull request #${m.number} in `,
+      { name: m.repo },
+      " merges its branch ",
+      { name: m.head },
+      " into ",
+      { name: m.base },
+      ` on GitHub, as a squash where the repository allows one. ${m.checked ? "Its checks passed." : "No checks have run on it."} You can't undo it from here.`,
+    ],
+    about: `Its title: “${m.title}”`,
   };
 }
