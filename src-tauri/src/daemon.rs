@@ -113,21 +113,8 @@ pub async fn connect(
     open(sink, &links.of(label), replace.unwrap_or(false)).await
 }
 
-/// What `connect` does, with the events going to `sink`.
-pub async fn open(sink: Arc<dyn Sink>, state: &DaemonState, replace: bool) -> Result<u32, String> {
-    let mut slot = state.tx.lock().await;
-    if slot.as_ref().is_some_and(|tx| !tx.is_closed()) {
-        if !replace {
-            return Err("already connected".into());
-        }
-        // Stopping the reader first keeps it from reporting this as a lost
-        // connection; dropping the sender ends the writer and the socket.
-        if let Some(reader) = state.reader.lock().map_err(|e| e.to_string())?.take() {
-            reader.abort();
-        }
-        *slot = None;
-    }
-
+/// A new connection to the daemon, past its handshake, and the daemon's pid.
+pub async fn dial() -> Result<(UnixStream, u32), String> {
     let sock = paths::socket_path();
     let mut stream = UnixStream::connect(&sock)
         .await
@@ -153,7 +140,25 @@ pub async fn open(sink: Arc<dyn Sink>, state: &DaemonState, replace: bool) -> Re
         Ok(other) => return Err(format!("Unexpected handshake reply: {other:?}")),
         Err(e) => return Err(e.to_string()),
     };
+    Ok((stream, daemon_pid))
+}
 
+/// What `connect` does, with the events going to `sink`.
+pub async fn open(sink: Arc<dyn Sink>, state: &DaemonState, replace: bool) -> Result<u32, String> {
+    let mut slot = state.tx.lock().await;
+    if slot.as_ref().is_some_and(|tx| !tx.is_closed()) {
+        if !replace {
+            return Err("already connected".into());
+        }
+        // Stopping the reader first keeps it from reporting this as a lost
+        // connection; dropping the sender ends the writer and the socket.
+        if let Some(reader) = state.reader.lock().map_err(|e| e.to_string())?.take() {
+            reader.abort();
+        }
+        *slot = None;
+    }
+
+    let (stream, daemon_pid) = dial().await?;
     let (mut read_half, mut write_half) = stream.into_split();
     let (tx, mut rx) = mpsc::channel::<ClientRequest>(256);
 
