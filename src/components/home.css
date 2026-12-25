@@ -155,6 +155,10 @@
   font-weight: 600;
 }
 
+.home-more {
+  margin: 4px 8px 6px;
+}
+
 .continuity {
   display: grid;
   gap: 10px;

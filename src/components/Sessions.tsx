@@ -81,7 +81,7 @@ const filtering = (f: Filter) => f.terms.length > 0 || f.tags.length > 0;
 export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask: NewTask; onHide: () => void; projectId?: string; compact?: boolean }) {
   const state = useAppState();
   useMinuteTick();
-  const rowMenu = useRowMenu(onNewTask);
+  const rowMenu = useRowMenu(onNewTask, true);
   const preview = useHoverPreview();
   const shownId = projectId ?? state.selectedProject;
   const project = shownId ? state.projects[shownId] : undefined;
