@@ -214,3 +214,8 @@
 - A "! command" run from one window says "Running a command" only there (`shellRuns`).
 - ⇧⌘M in a thread's window marks nothing: the moment card is the main window's.
 - Each window tracks its own sends, so one typed in a thread's window in the moment after the main window sends that thread a queued prompt could land on top of it.
+
+## Parts of a reply (S183–S187)
+
+- Look at S185 again (parts that appear as the reply is written) if an agent's log starts recording partial messages. On 2026-12-24 none of the 196 messages in a Claude Code log was written in pieces, and a Codex log had only finished ones. OpenCode wasn't checked.
+- Next steps (S186) as buttons on the phone, where they're text.

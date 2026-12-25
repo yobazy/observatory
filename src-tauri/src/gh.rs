@@ -106,7 +106,7 @@ pub enum PrLookup {
 }
 
 /// What `gh pr view` is asked for.
-const FIELDS: &str = "number,url,title,state,isDraft,mergeable,statusCheckRollup,reviewDecision,headRefName,headRefOid,baseRefName,autoMergeRequest,additions,deletions";
+const FIELDS: &str = "number,url,title,state,isDraft,mergeable,statusCheckRollup,reviewDecision,headRefName,headRefOid,baseRefName,isCrossRepository,autoMergeRequest,additions,deletions";
 
 /// The branch's pull request, or the one at `url` (a PR a thread opened,
 /// for its row in the Read view: no review threads or rebase check, which
