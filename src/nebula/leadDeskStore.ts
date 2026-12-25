@@ -163,7 +163,7 @@ export function waitingOnYou(r: DeskRecord, queued: boolean, now = Date.now()): 
   for (const q of openQuestions(r.desk)) {
     const s = r.sent[wordingOf(q)];
     if (!s || (!queued && now - s.at > SENT_MS)) open.push(q);
-    else if (s.words === null) open.push({ ...q, unclear: true });
+    else if (s.words === null) open.push({ ...q, unclear: true, onItsWay: true });
     else sent.push({ q, words: s.words });
   }
   return { open, sent };
