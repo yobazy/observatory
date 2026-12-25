@@ -737,8 +737,16 @@ search, ⌘K and the phone.
   background subagents once they've been quiet for 30 minutes (one waiting on a permission prompt,
   say), then puts the thread to sleep and the subagents with it. Observatory keeps such a thread
   running, for up to 12 hours after its turn, while the app or the machine's server is on. If its
-  session closes on them all the same, its lead is told (besides that it finished or stalled), and once it's started again the Read view
-  shows them as stopped.
+  session closes on them all the same, its lead is told (besides that it finished or stalled), and
+  once it's started again the Read view shows them as stopped.
+- **A lead hears when a thread didn't take its message.** A NUDGE or REPLY to a thread that's asleep
+  with messages already waiting starts the thread, and says it's waiting rather than sent. A thread
+  that doesn't start in 20 seconds, or starts no turn within a minute, is said once, with why; one
+  that has messages queued is tried again after 1, 5 and 15 minutes, then hourly.
+- **A message isn't lost when its thread closes under it.** nebula puts a thread nobody has open to
+  sleep moments after its turn ends, and a server restarts when it's updated. What was being typed
+  in then goes back to the head of the queue, and is sent once the thread is up. After three times
+  it's given up on, and said. A command (`/clear`, `! npm test`) is never sent twice.
 - **REMOVE** takes a worktree's name or its full path. When the app doesn't know that the work
   there merged, it asks GitHub: the commit checked out must be in main or in a merged PR's final
   head, with nothing uncommitted and no thread at work there.

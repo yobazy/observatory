@@ -38,7 +38,7 @@ writeFileSync(
     ['leadActRunner', 'startedTasks'],
     ['leadDeskStore', 'deskRecord'],
     ['leadDeskActions', 'sayToLead'],
-    ['queue', 'useQueueRunner, enqueue, sendQueued, limitHeld'],
+    ['queue', 'useQueueRunner, enqueue, sendQueued, limitHeld, asleepWith'],
     ['limits', 'useLimitWatch'],
     ['agentsOutWatch', 'useAgentsOutWatch'],
     ['healthLoad', 'hear'],
