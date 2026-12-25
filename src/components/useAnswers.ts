@@ -55,3 +55,16 @@ export function setAnswers(next: (was: Answers) => Answers) {
   keep(KEY, next(store()));
   save();
 }
+
+/** What's kept for `id` now. */
+export const answerIn = (id: string): Answer | undefined => store()[id];
+
+export const setAnswer = (id: string, f: (a: Answer) => Answer) => setAnswers((s) => ({ ...s, [id]: f(s[id] ?? NO_ANSWER) }));
+
+/** Let go of what was picked and written for `id`, unless it has changed since it was `sent`. */
+export const forgetAnswer = (id: string, sent?: Answer) =>
+  setAnswers((s) => {
+    if (sent && JSON.stringify(s[id]) !== JSON.stringify(sent)) return s;
+    const { [id]: _, ...rest } = s;
+    return rest;
+  });

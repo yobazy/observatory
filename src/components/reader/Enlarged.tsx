@@ -33,10 +33,20 @@ interface Opened {
   thumb: HTMLElement;
 }
 
+/** The option a picture is of, and picking it from there. */
+export interface PictureChoice {
+  letter: string;
+  label: string;
+  on: boolean;
+  choose: () => void;
+}
+
 /** For whatever shows a reply's pictures: `open` on a click, `big` where the
  *  enlarged one goes, and `at`, the path enlarged. With one enlarged, a click
- *  on another flips to it, and on the same one puts it back. */
-export function useEnlarged(from: string): { open: (file: PreviewFile, near: string[], e: MouseEvent<HTMLElement>) => void; big: ReactNode; at: string | null } {
+ *  on another flips to it, and on the same one puts it back. `choiceAt`: the
+ *  pictures are options', so it steps through those, says whose each is, and
+ *  picks it. */
+export function useEnlarged(from: string, choiceAt?: (path: string) => PictureChoice | null): { open: (file: PreviewFile, near: string[], e: MouseEvent<HTMLElement>) => void; big: ReactNode; at: string | null } {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [at, setAt] = useState<string | null>(null);
   const close = useCallback(() => {
@@ -48,10 +58,12 @@ export function useEnlarged(from: string): { open: (file: PreviewFile, near: str
     setAt(file.path);
     setOpened({ file, near, thumb: e.currentTarget });
   };
-  const big = opened && <Enlarged opened={opened} path={at ?? opened.file.path} from={from} onAt={setAt} onClose={close} />;
+  const big = opened && <Enlarged opened={opened} path={at ?? opened.file.path} from={from} choice={choiceAt?.(at ?? opened.file.path) ?? null} onAt={setAt} onClose={close} />;
   return { open, big, at };
 }
 
+/** What it scrolls in: the thread, or Decisions' card. */
+const PANE = ".rd-scroll, .inbox-pane";
 const SIZE_KEY = "observatory.pictureSize";
 /** The size you last dragged it to, for every picture after, across
  *  launches; null fits each to the pane. */
@@ -104,7 +116,7 @@ function growFrom(el: HTMLElement, was: DOMRect, kind: "view" | "exit") {
   );
 }
 
-function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path: string; from: string; onAt: (path: string) => void; onClose: () => void }) {
+function Enlarged({ opened, path, from, choice, onAt, onClose }: { opened: Opened; path: string; from: string; choice: PictureChoice | null; onAt: (path: string) => void; onClose: () => void }) {
   const { file: clicked, near, thumb } = opened;
   const { gallery = [], root } = useContext(Where);
   const [files, setFiles] = useState<PreviewFile[]>([clicked]);
@@ -128,7 +140,7 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
         if (has) setFiles(found);
         return has;
       });
-    void ready(gallery).then((has) => !has && ready(near));
+    void ready(choice ? near : gallery).then((has) => !has && ready(near));
     return () => {
       live = false;
     };
@@ -140,7 +152,7 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
   const measure = useCallback(() => {
     const el = hold.current;
     if (!el) return;
-    const pane = el.closest<HTMLElement>(".rd-scroll");
+    const pane = el.closest<HTMLElement>(PANE);
     const own = el.getBoundingClientRect();
     const box = pane?.getBoundingClientRect() ?? own;
     const inset = pane ? parseFloat(getComputedStyle(pane).scrollPaddingBottom) || 0 : 0;
@@ -159,7 +171,7 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
     const el = hold.current;
     if (!el) return;
     const watch = new ResizeObserver(measure);
-    watch.observe(el.closest(".rd-scroll") ?? el);
+    watch.observe(el.closest(PANE) ?? el);
     if (notes.current) watch.observe(notes.current);
     return () => watch.disconnect();
   }, [measure]);
@@ -296,6 +308,7 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
           if (e.key === "Escape") close();
           else if (many && e.key === "ArrowLeft") step(-1);
           else if (many && e.key === "ArrowRight") step(1);
+          else if (choice && (e.key === "Enter" || e.key.toUpperCase() === choice.letter) && !(e.target as HTMLElement).closest("button")) choice.choose();
           else return;
           e.preventDefault();
         }}
@@ -314,10 +327,23 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
               </button>
             </>
           )}
-          <span className="rd-big-name" title={file.path}>
-            {baseName(file.path)}
-          </span>
-          <span className="hint">Click a spot to comment</span>
+          {choice ? (
+            <>
+              <span className="rd-big-name is-choice" title={file.path}>
+                <kbd>{choice.letter}</kbd> {choice.label}
+              </span>
+              <button className={`btn btn-sm${choice.on ? " is-chosen" : ""}`} aria-pressed={choice.on} onClick={choice.choose} title={`Pick ${choice.letter} (↵). Nothing goes until you send`}>
+                {choice.on ? `✓ ${choice.letter} picked` : `Pick ${choice.letter}`}
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="rd-big-name" title={file.path}>
+                {baseName(file.path)}
+              </span>
+              <span className="hint">Click a spot to comment</span>
+            </>
+          )}
           <button className="btn btn-sm" onClick={() => (onClose(), void openPreview(files.map((f) => f.path), from, file.path))} title="Open it in the preview, with its tabs and mark-up">
             Open in preview
           </button>
@@ -382,7 +408,7 @@ function Enlarged({ opened, path, from, onAt, onClose }: { opened: Opened; path:
 }
 
 function tallerThanPane(el: HTMLElement): boolean {
-  const pane = el.closest<HTMLElement>(".rd-scroll");
+  const pane = el.closest<HTMLElement>(PANE);
   if (!pane) return false;
   const inset = parseFloat(getComputedStyle(pane).scrollPaddingBottom) || 0;
   return el.offsetHeight * zoomOf(el) > pane.clientHeight - inset;

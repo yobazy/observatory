@@ -3,31 +3,33 @@ import { claimSend, releaseSend } from "../nebula/sendClaims";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { clearNotice } from "../nebula/notices";
-import { enqueue } from "../nebula/queue";
-import { leadStanding, sendLeadCard } from "../nebula/leadCardSend";
+import { leadStanding } from "../nebula/leadCardSend";
+import { isAway, onWanted, outOf, sendCard, takeWanted, useNotArrived, useOuts } from "../nebula/answerSend";
+import { bringBack, offWords, putOff as putOffTo, useLater, useWaitingNow } from "../nebula/laterStore";
+import { PanelGlyph } from "./SidebarParts";
+import { showList, useListAway } from "./useListHidden";
 import { onLeadCard } from "../nebula/leadWaiting";
 import { askingNow, recheck, useWaiting, type Waiting } from "../nebula/decisions";
 import { suggested, type Card } from "../nebula/replycard";
 import { useOverlayKeys } from "./Overlay";
 import { InboxItem, PromptItem } from "./InboxItem";
-import { NO_ANSWER, draftStale, keepWritten, outgoing, recommendedFor, staleIn, standing, unanswered, withPicks, type Answer } from "../nebula/inboxAnswers";
-import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
+import { NO_ANSWER, draftStale, firstQuestion, keepWritten, outgoing, recommendedFor, staleIn, standing, unanswered, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { ForkGlyph, InboxDone, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
-import { ListMotion } from "./ListMotion";
 import { withPreselect } from "../nebula/confirmPick";
 import { OpenCard, stepIn, strayKey, waitingLine, withHeld } from "../nebula/decisionStep";
 import { modalOpen } from "../nebula/reducedMotion";
 import type { KeyHandler, Keys } from "./InboxHead";
+import { useResolved } from "../nebula/resolvedStore";
+import { CloseOnEsc, InboxStrip } from "./InboxStrip";
 import { InboxRail, keyOf, projectLine } from "./InboxRail";
-import { answered, Moving } from "./InboxMoving";
+import "./decisionsPage.css";
+import { Moving } from "./InboxMoving";
 import { editable, typingIn, useTyping } from "./useTyping";
 import { SendAllDialog } from "./SendAllDialog";
 import { saidLines, takeBack } from "../nebula/bulkAnswers";
 export { ForkGlyph } from "./InboxKeys";
 
-/** Cards put off with Later, until their thread moves on; kept while the
- *  app runs, so closing Decisions doesn't bring them back. */
-const later = new Set<string>();
 /** The open card, kept too: coming back is to the card you left. */
 const opened = new OpenCard();
 /** A thread's newer reply goes on in the same box. Not its terminal's next
@@ -35,10 +37,10 @@ const opened = new OpenCard();
 const sameBox = (a: Waiting, b: Waiting) => a.agent.id === b.agent.id && !a.prompt && !b.prompt;
 
 /** Decisions (⌥⌘J): every thread whose latest reply asks you to decide
- *  something, to answer one after another without opening each. The queue
- *  sits on the left, one line a thread; the card it's on fills the right.
- *  What you pick on a card stays while you move between them, so several
- *  can be answered and sent together. */
+ *  something, to answer one after another without opening each. One question
+ *  has the page; how many are left is a slim strip in its band, and the whole
+ *  list opens from there. What you pick on a card stays while you move
+ *  between them, so several can be answered and sent together. */
 export function InboxView() {
   const state = useAppState();
   const title = useRef<HTMLHeadingElement>(null);
@@ -56,12 +58,16 @@ export function InboxView() {
     }, 60_000);
     return () => window.clearInterval(t);
   }, []);
-  // Answered here: gone from the list while the thread takes it up. The
-  // thread starts working at once and so drops out of `found`; a card on
-  // its way out keeps its place until its animation ends.
+  // Answered here: gone from the list while its answer is on its way, and
+  // back if that doesn't arrive (answerSend.ts). `sent`: let go of without an
+  // answer. A card on its way out keeps its place until its animation ends.
+  useOuts();
+  const later = useLater();
+  const resolved = useResolved().length;
+  const listAway = useListAway();
   const [sent, setSent] = useState<Set<string>>(new Set());
-  const [leaving, setLeaving] = useState<{ w: Waiting; at: number }[]>([]);
-  const gone = (w: Waiting) => sent.has(keyOf(w)) || leaving.some((l) => keyOf(l.w) === keyOf(w));
+  const [leaving, setLeaving] = useState<{ w: Waiting; at: number; out?: true }[]>([]);
+  const gone = (w: Waiting) => sent.has(keyOf(w)) || isAway(w.agent.id, keyOf(w)) || leaving.some((l) => keyOf(l.w) === keyOf(w));
   const shown = (found ?? []).filter((w) => !gone(w));
   // The reply card you're typing in stays when its thread moves on without
   // you, marked, until you move on too. A terminal's goes, box and all.
@@ -76,8 +82,13 @@ export function InboxView() {
   const all = kept.list;
   for (const l of [...leaving].sort((a, b) => a.at - b.at)) all.splice(Math.min(l.at, all.length), 0, l.w);
   const [, bump] = useState(0);
-  const list = all.filter((w) => !later.has(keyOf(w)));
-  const putOff = all.filter((w) => later.has(keyOf(w)));
+  const isOff = (w: Waiting) => later.until(keyOf(w)) !== null;
+  // One whose time has come is back at the top.
+  const here = all.filter((w) => !isOff(w));
+  // So is one whose answer didn't arrive.
+  const first = (w: Waiting) => later.back(keyOf(w)) || outOf(w.agent.id)?.key === keyOf(w);
+  const list = [...here.filter(first), ...here.filter((w) => !first(w))];
+  const putOff = all.filter(isOff);
   // Each thread's picks and typing, so moving away keeps them. Kept by
   // thread rather than by card: a newer reply landing under your picks
   // shows them as changed instead of dropping them unseen.
@@ -87,8 +98,11 @@ export function InboxView() {
   const forget = (w: Waiting) => setAnswers(({ [w.agent.id]: _, ...rest }) => rest);
   // The card keys go to: the one on screen, till it leaves or you move on.
   useState(() => opened.back());
+  // One put off comes up only when you go to it: with nothing else left, you're done.
+  const [atLater, setAtLater] = useState<string | null>(null);
   const goTo = (k: string, waitFrom?: number) => {
     if (k === focus) return;
+    setAtLater(putOff.some((w) => keyOf(w) === k) ? k : null);
     isHeld.current = false;
     hold.current = null;
     opened.goTo(k, waitFrom);
@@ -97,8 +111,14 @@ export function InboxView() {
   // Later cards come last, and can have the keys too.
   const live = [...list, ...putOff].filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)));
   // Where it stands in the list's order, for "3 of 9 ‹ ›" and j/k.
-  const step = found === null ? stepIn([], null, 0) : opened.in(live.map(keyOf), Date.now(), live.filter((w) => !later.has(keyOf(w))).length);
+  const openNow = live.filter((w) => !isOff(w)).length;
+  const finished = found !== null && !openNow && !(atLater && live.some((w) => keyOf(w) === atLater));
+  const step = found === null || finished ? stepIn([], null, 0) : opened.in(live.map(keyOf), Date.now(), openNow);
   const focus = step.key;
+  const missing = useNotArrived(focus);
+  // Which way the next one comes in: from the right as you go on, or answer.
+  const last = useRef<{ key: string | null; at: number; way: "" | "fwd" | "back" | "after" }>({ key: null, at: 0, way: "" });
+  if (focus !== last.current.key) last.current = { key: focus, at: step.at, way: last.current.key === null ? last.current.way : step.at < last.current.at && step.at >= 0 ? "back" : leaving.length ? "after" : "fwd" };
   const openAt = all.findIndex((w) => keyOf(w) === focus);
   was.current = openAt >= 0 ? { card: all[openAt], at: openAt } : null;
   const typing = useTyping();
@@ -107,6 +127,8 @@ export function InboxView() {
   handler.current = null;
   const rail = useRef<HTMLElement>(null);
   const pane = useRef<HTMLDivElement>(null);
+  const laterButton = useRef<HTMLButtonElement>(null);
+  const noButton = useRef<HTMLButtonElement>(null);
   const moveTo = (k: string, waitFrom?: number) => {
     goTo(k, waitFrom);
     requestAnimationFrame(() => rail.current?.querySelector(`[data-key="${CSS.escape(k)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
@@ -115,6 +137,16 @@ export function InboxView() {
   useEffect(() => {
     if (load.phase === "content") rail.current?.querySelector(".inbox-row.is-on")?.scrollIntoView({ block: "nearest" });
   }, [load.phase]);
+  // Asked for from elsewhere: "Show", on an answer that didn't arrive or a card that's back.
+  const wanted = useRef<string | null>(null);
+  useEffect(() => onWanted(() => bump((n) => n + 1)), []);
+  useEffect(() => {
+    wanted.current = takeWanted() ?? wanted.current;
+    const w = wanted.current && live.find((x) => x.agent.id === wanted.current);
+    if (!w) return;
+    wanted.current = null;
+    moveTo(keyOf(w));
+  });
   // A new card starts at its top.
   useLayoutEffect(() => {
     pane.current?.scrollTo({ top: 0 });
@@ -129,6 +161,12 @@ export function InboxView() {
     return true;
   };
   const release = (k: string) => inFlight.current.delete(k) && releaseSend(k.slice(0, k.lastIndexOf(":")));
+  // Claimed and checked: on its way, and the claim goes with it.
+  const deliver = (w: Waiting, a: Answer, text: string, late?: string) => {
+    inFlight.current.delete(keyOf(w));
+    bringBack(keyOf(w));
+    return sendCard(w, a, text, late);
+  };
   // Cards with an answer ready to go, for sending together. Not the ones put
   // off with Later: that's what Later is for.
   const started = list.flatMap((w) => {
@@ -161,6 +199,8 @@ export function InboxView() {
       run: () => setAnswers((s) => takeBack(s, made, before)),
     });
   };
+  // The list opens over the page from its count (InboxStrip.tsx).
+  const [listOpen, setListOpen] = useState(false);
   const [sendingAll, setSendingAll] = useState(false);
   // An answer goes only to the version of each decision you picked on: the
   // thread is read again just before, since a reply can land (or be
@@ -211,32 +251,15 @@ export function InboxView() {
               heldBack(w, stale === "words" ? [] : stale);
               return "held" as const;
             }
-            if (w.lead)
-              return sendLeadCard(w, a).then(
-                (plan) => {
-                  if (plan.answers.length) answered(w);
-                  forget(w);
-                  return plan.answers.length ? keyOf(w) : "said";
-                },
-                () => null,
-              );
-            return enqueue(w.agent, text, { stay: true }).then(
-              (how) => {
-                answered(w, how === "queued", answerOf(w));
-                forget(w);
-                return keyOf(w);
-              },
-              () => null,
-            );
+            const got = deliver(w, a, text);
+            return got.then((h) => (h.phase === "failed" || h.phase === "unknown" ? null : h.phase === "queued" ? "queued" : keyOf(w)));
           })
           .finally(() => release(keyOf(w))),
       ),
     );
     setSendingAll(false);
-    // A message of your own to a lead went, and its questions stay.
     const ok = got.filter((k): k is string => !!k && k !== "held" && k !== "moved");
     const held = got.filter((k) => k === "held").length;
-    setSent((s) => new Set([...s, ...ok.filter((k) => k !== "said")]));
     const moved = got.filter((k) => k === "moved").length;
     const failed = go.length - ok.length - held - moved;
     const left = `${failed === 1 ? "its answer is" : "their answers are"} still here`;
@@ -246,8 +269,8 @@ export function InboxView() {
     const went = moved ? `. ${moved === 1 ? "1 thread" : `${moved} threads`} had moved on, so ${moved === 1 ? "its answer" : "their answers"} didn't go` : "";
     flash(
       !ok.length && !held && !moved && failed
-        ? `Couldn't send ${failed === 1 ? "the answer" : `any of the ${failed} answers`}; ${left}${waits}`
-        : `${ok.length ? `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}` : "Nothing sent"}${changed}${went}${waits}${failed ? `. ${failed} couldn't go; ${left}` : ""}`,
+        ? `${failed === 1 ? "The answer didn't arrive" : `None of the ${failed} answers arrived`}; ${left}${waits}`
+        : `${ok.length ? `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}` : "Nothing sent"}${changed}${went}${waits}${failed ? `. ${failed} didn't arrive; ${left}` : ""}`,
       failed || held || moved || kept ? 6000 : undefined,
     );
   };
@@ -286,20 +309,16 @@ export function InboxView() {
     focused: keyOf(w) === focus,
     held: keyOf(w) === heldKey,
     handler,
-    later: later.has(keyOf(w)),
-    step: keyOf(w) === focus ? step : null,
-    // Its button goes with its card, so a second Enter would land on the page.
-    onStep: (k) => moveTo(k, Date.now()),
-    onLater: () => {
-      if (later.has(keyOf(w))) later.delete(keyOf(w));
-      else {
-        later.add(keyOf(w));
-        isHeld.current = false;
-        hold.current = null;
-        // Put off: on to the card that takes its place, not after it.
-        if (keyOf(w) === focus) opened.letGo();
-      }
-      bump((n) => n + 1);
+    later: later.until(keyOf(w)),
+    back: later.back(keyOf(w)),
+    laterButton: keyOf(w) === focus ? laterButton : noButton,
+    onLater: (until) => {
+      if (!until) return bringBack(keyOf(w));
+      putOffTo(keyOf(w), until, w.agent.name);
+      isHeld.current = false;
+      hold.current = null;
+      // On to the card that takes its place, not after it.
+      if (keyOf(w) === focus) opened.letGo();
     },
   });
   // The pane shows the focused card, and any on their way out above it.
@@ -308,44 +327,63 @@ export function InboxView() {
   return (
     <section className={`usage inbox${load.fresh ? " is-loaded" : ""}`} aria-labelledby="inbox-title">
       <header className="usage-head top-band" data-tauri-drag-region>
-        <div data-tauri-drag-region>
-          <h1 id="inbox-title" ref={title} tabIndex={-1}>Decisions</h1>
-          <p className="usage-sub">
-            {found === null
-              ? "Reading your threads…"
-              : shown.length
-                ? waitingLine(shown.length, shown.filter((w) => w.prompt).length, putOff.length)
-                : "No thread is waiting on you."}
-          </p>
-        </div>
+        {listAway && (
+          <button className="icon-btn inbox-list-btn" onClick={showList} aria-label="Show the project list" title="Show the project list (⌘B)">
+            <PanelGlyph />
+          </button>
+        )}
+        <h1 id="inbox-title" className="inbox-title" ref={title} tabIndex={-1} data-tauri-drag-region>
+          Decisions
+        </h1>
+        {load.phase === "content" && live.length > 0 && !finished && (
+          <InboxStrip
+            step={step}
+            marks={live.map((w) => {
+              const k = keyOf(w);
+              const out = outOf(w.agent.id);
+              return { key: k, title: `${w.agent.name}: ${firstQuestion(w.card)?.text ?? "a prompt in its terminal"}`, is: out?.key === k && (out.phase === "failed" || out.phase === "unknown") ? "lost" : ready.some((r) => keyOf(r.w) === k) ? "ready" : "" };
+            })}
+            open={listOpen}
+            onOpen={setListOpen}
+            // A button pressed twice shouldn't answer the card it brought up.
+            onGo={(k, stepped) => moveTo(k, stepped ? Date.now() : undefined)}
+            title={waitingLine(shown.length, shown.filter((w) => w.prompt).length, putOff.length)}
+          />
+        )}
         <div className="usage-controls">
-          {live.length > 0 && <InboxKeys />}
+          {(ready.length > 1 || sendingAll) && (
+            <button className="btn" disabled={sendingAll} onClick={askSendAll} title="Send every card's answer at once (⇧↵), after a look at what each says">
+              {sendingAll ? "Sending…" : `Send ${ready.length} answers`}
+            </button>
+          )}
+          {live.length > 0 && !finished && <InboxKeys />}
           <button className="btn" onClick={() => setState({ view: "sessions" })}>
             Done
           </button>
         </div>
       </header>
-      <div className="usage-body inbox-body" aria-busy={load.phase !== "content" || undefined}>
-        {load.phase !== "content" && <div className="inbox-rail"><Pending phase={load.phase} rows={5} /></div>}
+      <div className={`usage-body inbox-body${listOpen ? " is-list-open" : ""}`} aria-busy={load.phase !== "content" || undefined}>
+        {load.phase !== "content" && <div className="inbox-pending"><Pending phase={load.phase} rows={5} /></div>}
+        {listOpen && <div className="inbox-shade" onMouseDown={() => setListOpen(false)} />}
+        {/* With nothing left there's no count to hold it. */}
+        {listOpen && finished && <CloseOnEsc onClose={() => setListOpen(false)} />}
         {load.phase === "content" && (
           <InboxRail
             rail={rail}
             open={list.filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)))}
             putOff={putOff.filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)))}
             focus={focus}
+            later={later}
             held={heldKey}
             answerOf={answerOf}
             onPick={(k) => moveTo(k)}
+            onChosen={() => setListOpen(false)}
+            answered={finished && !inPane.length}
             recommendable={recommendable.length}
             onPickRecommended={pickRecommended}
-            ready={ready.length}
-            sendingAll={sendingAll}
-            onSendAll={askSendAll}
           />
         )}
-        <div className="inbox-pane" ref={pane}>
-          <Moving waiting={found} />
-          <ListMotion attr="key" exit={false} highlight={false} />
+        <div className="inbox-pane" ref={pane} data-way={last.current.way || undefined}>
           {inPane.map((w) => {
             const k = keyOf(w);
             const isLeaving = leaving.some((l) => keyOf(l.w) === k);
@@ -376,6 +414,12 @@ export function InboxView() {
                 claim={() => claim(k)}
                 release={() => release(k)}
                 onSendAll={askSendAll}
+                out={outOf(w.agent.id)?.key === k ? outOf(w.agent.id) : undefined}
+                onDeliver={(a, text, late) => {
+                  void deliver(w, a, text, late);
+                  // Words that answer none of a lead's questions leave its card up.
+                  if (!outOf(w.agent.id)?.stays) setLeaving((ls) => [...ls, { w, at: all.findIndex((x) => keyOf(x) === k), out: true }]);
+                }}
                 onSent={(animate) => {
                   const idx = all.findIndex((x) => keyOf(x) === k);
                   if (animate) setLeaving((ls) => [...ls, { w, at: idx }]);
@@ -385,16 +429,21 @@ export function InboxView() {
                   }
                 }}
                 onGone={() => {
-                  // What you picked and typed went with it.
-                  forget(w);
-                  setSent((s) => new Set(s).add(k));
+                  // An answer's picks and words are kept till its thread has it.
+                  if (!leaving.some((l) => l.out && keyOf(l.w) === k)) {
+                    forget(w);
+                    setSent((s) => new Set(s).add(k));
+                  }
                   setLeaving((ls) => ls.filter((l) => keyOf(l.w) !== k));
                 }}
               />
             );
           })}
-          {found !== null && !live.length && <InboxEmpty />}
+          {found !== null && finished && !inPane.length && (
+            <InboxDone later={putOff.length} next={putOff.map((w) => later.until(keyOf(w))!).sort()[0]} onLater={() => putOff[0] && goTo(keyOf(putOff[0]))} resolved={resolved} onResolved={() => setListOpen(true)} lost={missing.length > 0} />
+          )}
         </div>
+        {found !== null && <Moving waiting={found} missing={missing} />}
       </div>
       {listed && (
         <SendAllDialog
@@ -420,12 +469,13 @@ export function InboxView() {
 export function InboxEntry() {
   const state = useAppState();
   const on = state.view === "inbox";
-  const count = useWaiting()?.length ?? null;
+  const { now, off } = useWaitingNow();
+  const count = now?.length ?? null;
   return (
     <button
       className={`side-stat${count ? " is-hot" : " is-zero"}${on ? " is-on" : ""}`}
       onClick={() => setState({ view: on ? "sessions" : "inbox" })}
-      title={`Decisions: ${count === null ? "" : `${count || "none"} waiting. `}Every thread waiting on you to decide something or answer its terminal, to answer from one place (⌥⌘J)`}
+      title={`Decisions: ${count === null ? "" : `${count || "none"} waiting. ${offWords(off.length)}`}Every thread waiting on you to decide something or answer its terminal, to answer from one place (⌥⌘J)`}
     >
       <span className="side-stat-top">
         <ForkGlyph />
