@@ -2,14 +2,16 @@
 //! (schedules/watch.rs), and once a minute, while this process holds the
 //! machine's `autoclean` lease, one look over its worktrees (run.rs).
 
+use super::named::{tie, Folder, User};
 use super::rules::{Thread, Tree, REST_MS};
-use super::run::{tick, Landed, Machine};
+use super::run::{tick, Machine};
 use super::store::{Hold, Script};
 use super::word::{last_word, Word};
 use super::world::{now, trees_of, Acks, Events, Reply, Tails, World};
-use super::{checks, dir, file, key, LEASE};
+use super::{checks, checks::At, dir, file, key, LEASE};
 use crate::cleanup::Places;
 use crate::daemon::{self, DaemonState};
+use crate::gh::landed::{fate, Fate};
 use crate::health::lease::{Lease, Role};
 use crate::health::{
     rules::Screen,
@@ -84,8 +86,10 @@ struct Here {
     req: AtomicU64,
     /// The last "no" on each worktree, by what was asked.
     refused: Mutex<HashMap<String, (Instant, String)>>,
-    /// The last "yes" from GitHub, by the commit.
-    merged: Mutex<HashMap<String, (Instant, Landed)>>,
+    /// GitHub's last answer, by the commit.
+    fates: Mutex<HashMap<String, (Instant, Fate)>>,
+    /// When anything last changed in a worktree, as of when that was asked.
+    touched: Mutex<HashMap<String, (Instant, i64)>>,
     /// What each log's thread last said, by the log's size and time.
     words: Mutex<Words>,
     /// Whether a thread, as it stood when it last changed, has a folder in its log.
@@ -179,6 +183,46 @@ impl Here {
     }
 }
 
+impl Here {
+    /// Whether the thread's log has the folder (named.rs), or for a lead, the
+    /// log of an agent of its at work; None when that can't be read.
+    async fn names(
+        &self,
+        home: &Tree,
+        t: &Thread,
+        tree: &Tree,
+        folder: &Folder,
+        lead: bool,
+    ) -> Result<Option<bool>, String> {
+        use crate::thread_edits::{log_names, subagent_names};
+        // Its log says no more once it has rested.
+        let what = (t.id.clone(), t.changed_at, tree.path.clone());
+        let rested = !lead && t.status == "finished" && now() - t.changed_at >= REST_MS;
+        let known = self.named.lock().ok().and_then(|m| m.get(&what).copied());
+        if let Some(n) = known.filter(|_| rested) {
+            return Ok(Some(n));
+        }
+        let Some(session) = self.session(home, t).await else {
+            return Ok(None);
+        };
+        let (kind, folder) = (t.kind.clone(), folder.clone());
+        let within = Duration::from_millis(REST_MS as u64);
+        let names = off(move || {
+            let has = |line: &str| folder.in_line(line);
+            match lead {
+                true => subagent_names(&session, &kind, has, within),
+                false => log_names(&session, &kind, has),
+            }
+        })
+        .await?;
+        if let (Some(n), Ok(mut m)) = (names, self.named.lock()) {
+            m.retain(|(id, at, _), _| *id != t.id || *at == t.changed_at);
+            m.insert(what, n);
+        }
+        Ok(names)
+    }
+}
+
 impl Machine for Here {
     fn trees(&self) -> Vec<Tree> {
         self.world.lock().map(|w| trees_of(&w)).unwrap_or_default()
@@ -207,7 +251,7 @@ impl Machine for Here {
         Ok(out)
     }
 
-    async fn local(&self, tree: &Tree, head: Option<&str>) -> Result<String, String> {
+    async fn local(&self, tree: &Tree, head: Option<&str>) -> Result<At, String> {
         let (path, repo) = (PathBuf::from(&tree.path), PathBuf::from(&tree.repo));
         let expect = head.map(String::from);
         let ask = async {
@@ -219,68 +263,57 @@ impl Machine for Here {
         }
     }
 
-    async fn landed(&self, tree: &Tree, head: &str) -> Result<Landed, String> {
+    async fn touched(&self, tree: &Tree, now: bool) -> Result<i64, String> {
+        let known = self
+            .touched
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&tree.id).copied());
+        if let Some((_, at)) = known.filter(|(asked, _)| !now && asked.elapsed() < ASK_AGAIN) {
+            return Ok(at);
+        }
+        let path = PathBuf::from(&tree.path);
+        let at = off(move || checks::touched(&path, now)).await??;
+        if let Ok(mut m) = self.touched.lock() {
+            m.retain(|_, (asked, _)| asked.elapsed() < ASK_AGAIN);
+            m.insert(tree.id.clone(), (Instant::now(), at));
+        }
+        Ok(at)
+    }
+
+    async fn fate(&self, tree: &Tree, head: &str, now: bool) -> Result<Fate, String> {
         let (path, at) = (PathBuf::from(&tree.path), head.to_string());
         let what = format!("github {} {head}", tree.id);
-        let known = self.merged.lock().ok().and_then(|m| m.get(&what).cloned());
-        if let Some((_, prs)) = known.filter(|(at, _)| at.elapsed() < ASK_AGAIN) {
-            return Ok(prs);
+        let known = self.fates.lock().ok().and_then(|m| m.get(&what).cloned());
+        if let Some((_, was)) = known.filter(|(at, _)| !now && at.elapsed() < ASK_AGAIN) {
+            return Ok(was);
         }
-        let ask = async { off(move || crate::gh::landed::landed(&path, &at)).await? };
+        let ask = async { off(move || fate(&path, &at)).await? };
         let got = self.unless_refused(what.clone(), ask).await?;
-        if let Ok(mut m) = self.merged.lock() {
+        if let Ok(mut m) = self.fates.lock() {
             m.retain(|_, (at, _)| at.elapsed() < ASK_AGAIN);
             m.insert(what, (Instant::now(), got.clone()));
         }
         Ok(got)
     }
 
-    /// By name or by its folder's, as a path may be put together in a shell.
     /// A lead writes of worktrees it doesn't work in, and is hardly ever done:
     /// only an agent it started, still writing its own log, counts.
-    async fn named_by(&self, tree: &Tree) -> Result<Vec<(Tree, Thread)>, String> {
+    async fn named_by(&self, tree: &Tree) -> Result<Vec<User>, String> {
         let leads = off(leads).await?;
-        let name = Path::new(&tree.path).file_name().unwrap_or_default();
-        let name = name.to_string_lossy().into_owned();
+        let (path, repo) = (PathBuf::from(&tree.path), PathBuf::from(&tree.repo));
+        let folder = off(move || Folder::new(&path, &repo, &crate::scope_guard::home())).await?;
         let mut out = Vec::new();
         for home in self.trees() {
             if home.repo != tree.repo || home.id == tree.id {
                 continue;
             }
-            let open = home.open().filter(|t| t.status != "fresh");
-            for t in open {
-                if leads.contains(&t.id) {
-                    let session = self.session(&home, t).await;
-                    let (kind, name) = (t.kind.clone(), name.clone());
-                    let read = crate::thread_edits::subagent_names;
-                    let within = Duration::from_millis(REST_MS as u64);
-                    let ask = move || session.is_none_or(|s| read(&s, &kind, &name, within));
-                    if off(ask).await? {
-                        out.push((home.clone(), t.clone()));
-                    }
-                    continue;
-                }
-                // Its log says no more once it has rested.
-                let what = (t.id.clone(), t.changed_at, name.clone());
-                let rested = t.status == "finished" && now() - t.changed_at >= REST_MS;
-                let known = self.named.lock().ok().and_then(|m| m.get(&what).copied());
-                let named = match known.filter(|_| rested) {
-                    Some(n) => n,
-                    None => match self.session(&home, t).await {
-                        None => true,
-                        Some(session) => {
-                            let (kind, name) = (t.kind.clone(), name.clone());
-                            let read = crate::thread_edits::log_names;
-                            off(move || read(&session, &kind, &name)).await?
-                        }
-                    },
-                };
-                if let Ok(mut m) = self.named.lock() {
-                    m.retain(|(id, at, _), _| *id != t.id || *at == t.changed_at);
-                    m.insert(what, named);
-                }
-                if named {
-                    out.push((home.clone(), t.clone()));
+            for t in home.open().filter(|t| t.status != "fresh") {
+                let lead = leads.contains(&t.id);
+                let names = self.names(&home, t, tree, &folder, lead).await?;
+                if let Some(tie) = tie(&home, t, &tree.path, names, lead, now()) {
+                    let (home, thread) = (home.clone(), t.clone());
+                    out.push(User { home, thread, tie });
                 }
             }
         }
@@ -419,7 +452,7 @@ impl Machine for Here {
         if done == Some(head.as_str()) {
             return None;
         }
-        self.landed(tree, &head).await.ok()?;
+        self.fate(tree, &head, false).await.ok()?.landed.ok()?;
         let others = self.trees().into_iter().filter(|t| t.id != tree.id);
         let ask = Sweep {
             worktree: path,
@@ -469,7 +502,8 @@ pub async fn run(role: Role) {
                 tails,
                 req: AtomicU64::new(1 << 43),
                 refused: Mutex::default(),
-                merged: Mutex::default(),
+                fates: Mutex::default(),
+                touched: Mutex::default(),
                 words: Mutex::default(),
                 named: Mutex::default(),
             };

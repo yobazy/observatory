@@ -1,0 +1,21 @@
+.dialog.design-generate {
+  margin: auto;
+  color: var(--text);
+  max-height: calc(100vh - 44px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.design-generate::backdrop { background: rgb(8 11 20 / 60%); }
+.design-generate header { display: flex; align-items: center; justify-content: space-between; }
+.design-generate label, .generated-direction { display: grid; gap: 6px; }
+.design-generate textarea, .design-generate select {
+  width: 100%;
+  background: var(--night);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+}
+.design-generate textarea { min-height: 76px; resize: vertical; }
+.generated-direction strong { padding: 10px; border-radius: 6px; }
+.design-generate small, .design-generate code { color: var(--muted); }

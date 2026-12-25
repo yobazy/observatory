@@ -42,7 +42,7 @@ function count(agents, talk = {}, over = {}) {
 
 describe('the icon\'s number, with the app closed', () => {
   it('prompts only: each counts however long it waits, with nothing to read', async () => {
-    assert.deepEqual(await count([prompt('a1'), prompt('a2', 9 * HOUR), agent('a3', 'wg', { status: 'running' })]), { read: [], last: 12, n: 2, until: null });
+    assert.deepEqual(await count([prompt('a1'), prompt('a2', 9 * HOUR), agent('a3', 'wg', { status: 'running' })]), { read: [], last: 12, n: 2, until: null, given: [] });
   });
 
   it('cards only: what asks you now, not what closed, was answered, couldn\'t be read or is under Older', async () => {
@@ -55,11 +55,13 @@ describe('the icon\'s number, with the app closed', () => {
     assert.deepEqual([got.n, got.until], [2, NOW + HOUR + 1]);
   });
 
-  it('both, without a lead\'s chat or an archived thread', async () => {
+  it('both, a project\'s lead by its desk, without the top lead\'s chat or an archived thread', async () => {
     const agents = [prompt('a1'), finished('a2'), finished('l1'), prompt('l2'), { ...prompt('a9'), archived: true }];
     const leads = { roster: { leads: [{ id: 'l1', kind: 'lead', project: 'g', level: 3 }] }, topLead: { agentId: 'l2' } };
     const got = await count(agents, { a2: CARD }, leads);
-    assert.deepEqual([got.read, got.n], [['a2'], 2]);
+    assert.deepEqual([got.read, got.n], [['a2', 'l1'], 2]);
+    const desk = [claude(1, 'QUESTION Retries: Stop after three? | A Yes | B No')];
+    assert.equal((await count(agents, { a2: CARD, l1: desk.map((e) => ({ ...e, at: (NOW - HOUR) / 1000 })) }, leads)).n, 3);
   });
 
   it('without what\'s put away: a card, a prompt, and an earlier reply\'s decision on its own', async () => {
@@ -78,5 +80,22 @@ describe('the icon\'s number, with the app closed', () => {
     const agents = [finished('a1'), prompt('a2')];
     assert.equal((await count(agents, { a1: CARD })).n, 2);
     assert.equal((await count([{ ...agents[0], status: 'running' }, agents[1]], {})).n, 1);
+  });
+
+  it('says whose news went to another agent, which a push isn\'t sent about (S194)', async () => {
+    const lead = agent('lead', 'wg', { status: 'running', status_changed_at: NOW - 2 * HOUR });
+    const dead = (ago) => finished('k3', ago, { status: 'terminated' });
+    const origins = Object.fromEntries(['k1', 'k2', 'k3'].map((id) => [id, { by: 'lead', app: false, wrote: false }]));
+    const agents = [lead, finished('k1'), finished('k2'), dead(HOUR / 2), finished('mine')];
+    const talk = { k1: [claude(2, DONE)], k2: CARD, mine: CARD };
+    const got = await count(agents, talk, { origins });
+    // k2 asks you something; k3 is its lead's for half an hour more.
+    assert.deepEqual([got.n, got.given, got.until], [2, ['k1', 'k3'], NOW + HOUR / 2]);
+    assert.deepEqual((await count([...agents.slice(0, 3), dead(HOUR)], talk, { origins })).given, ['k1']);
+    assert.deepEqual((await count([finished('k1')], talk, { origins })).given, []);
+    // Your own thread's answer to another agent's question.
+    const q = finished('q', HOUR, { recent_prompts: [{ text: '[question from session "Lead"] done?', submitted_at: NOW - 2 * HOUR }] });
+    assert.deepEqual((await count([q], {}, { asked: { q: NOW - 2 * HOUR } })).given, ['q']);
+    assert.deepEqual((await count([q])).given, []);
   });
 });

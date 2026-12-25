@@ -1,0 +1,15 @@
+────────────────────────────────────────────────
+  Ask  Two years out ✔   Trade-offs ✔
+   What blocks it   Submit
+
+  Which would you accept?
+    1. [ ] Contract
+           Six months.
+    2. [ ] On site
+           Four days a week in the office
+           downtown.
+    3. [✔] my own words here that go on for
+           more than one row
+  ❯    Next
+
+  enter to confirm · esc to cancel

@@ -12,6 +12,7 @@ const base = {
   checkout: { branch: 'cart-sync', main: false, machine: null, running: false, note: undefined, clean: false },
   web: false,
   apart: { tab: false, window: false },
+  elsewhere: false,
   hasIssue: false,
   priority: null,
   care: 'Default (Standard)',
@@ -227,4 +228,11 @@ test('opening it apart comes first, where it can', () => {
     'Send a prompt… <prompt>',
   ]);
   assert.equal(lines({ apart: { tab: true, window: false } })[1], '---');
+});
+
+test('a thread listed away from its project can be shown in its place there; an archived one has none', () => {
+  const m = lines({ elsewhere: true, apart: { tab: true, window: true } });
+  assert.deepEqual(m.slice(0, 5), ['Open in new tab [⌥ click] <tab>', 'Open in new window <window>', 'Show in the list <show>', '---', 'Send a prompt… <prompt>']);
+  assert.equal(lines({ elsewhere: true, cloud: true })[0], 'Show in the list <show>');
+  assert.ok(!lines({ elsewhere: true, archived: true }).some((l) => l.includes('<show>')));
 });

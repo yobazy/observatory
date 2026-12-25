@@ -8,7 +8,7 @@
 // and keeping the asks for the dialogue's Yes and No.
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { createAgent, defaultKind } from "./actions";
+import { createAgent } from "./actions";
 import { fromBefore, lineageRecord } from "./lineage";
 import { allCards, homeCard, isFolderKey, saveLead, type CardLead, type ProjectCard } from "./cards";
 import { isPreview, readSettings, request } from "./client";
@@ -16,7 +16,6 @@ import {
   LINE_PREFIX,
   levelLine,
   ciOf,
-  changeLeadModel,
   cleanInstructions,
   cleanPersonality,
   carryUnknown,
@@ -61,7 +60,7 @@ import {
   type PassTarget,
 } from "./leadActions";
 import { watchLeadCalls } from "./leadCalls";
-import { act, actLeft, claimNames, mayStill, refuseOvertaken, tellCutShort, tellReports, wordsQueued } from "./leadActRunner";
+import { act, actLeft, claimNames, mayStill, refuseOvertaken, tellCutShort, tellReports, watchUntaken, wordsQueued } from "./leadActRunner";
 import { answerShared, claimTurn, endTurn, handOverHeld, heardRoster, holdRoster, isMine, keepLead, noteStarted, recordOf, stillMine, yields } from "./leadBook";
 import type { LeadRecord } from "./leadRecord";
 import { appsOwn, inTurn, markOf, missedEvents, missEvents, newsFor, newsLeft, othersTold, projectLead, send, tell, tellNews, watchHeldWakes } from "./leadTell";
@@ -69,6 +68,8 @@ import { mergeAsked } from "./leadMergeRunner";
 import { OVERTAKEN, turnOf, type ToAct } from "./leadTurns";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
 import type { LeadPet } from "./leadChat";
+import { changeLeadRun, newLeadRun, type LeadRun } from "./leadModel";
+import { settingsFor } from "./settingsFor";
 import { checkVerdict, closeThread, onVerdicts, safeMark } from "./verdicts";
 import { openPreview } from "./preview";
 import { followReports } from "./workerReportRunner";
@@ -77,13 +78,15 @@ import { followLater } from "./leadLater";
 import { handNow } from "./leadHandNow";
 import { snapshotFrom, keepSnapshot } from "./leadSnapshot";
 import { syncActs } from "./leadSharedBook";
+import type { AgentKind } from "./types";
 import { IS_HAND } from "../web/platform";
 import { logHandoff } from "./traffic";
 import { heldFinishes } from "./leadFinishedRunner";
 import { isAssistant } from "./assistant";
+import { isChats } from "./chats";
 import { allLanded } from "./landed";
 import { carriedQuestions } from "./leadDesk";
-import { handOver, nameHere, noteDid, standing } from "./leadDeskStore";
+import { handOver, nameHere, noteDid, rulesTold, standing } from "./leadDeskStore";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, leadThreads, subscribe, type State } from "./store";
 import { stallEvents, stallsPaused, stallsTold } from "./stallNews";
@@ -129,18 +132,31 @@ async function retire(lead: CardLead | undefined) {
  *  the start. */
 const heardFrom = (leadId: string) => noteStarted(leadId);
 
+type StartOn = Pick<LeadRun, "model" | "effort"> & { kind?: AgentKind };
+
+/** What a lead in `worktree` is launched on, and how: its agent (Settings'
+ *  usual one when none was picked), model and effort. */
+async function starter(worktree: string, { kind: picked, model, effort }: StartOn) {
+  const settings = await settingsFor(worktree, await readSettings());
+  const kind = picked ?? newLeadRun(settings).kind;
+  return {
+    on: { kind, model, effort },
+    create: (prompt: string, model: string) =>
+      createAgent({ worktree, kind, settings, prompt, preset: { name: "Lead", kind, model: model || null, effort: effort || null }, select: false }),
+  };
+}
+
 /** "Start a lead" (and Restart) on a project's card. `base` is the card as
  *  the dialog has it, for a project with no card saved yet. */
 export async function startProjectLead(
   projectId: string,
-  opts: { model: string; notes: string; base?: ProjectCard; level?: LeadLevel; pet?: LeadPet },
+  opts: StartOn & { notes: string; base?: ProjectCard; level?: LeadLevel; pet?: LeadPet },
 ): Promise<CardLead> {
   const s = getState();
   const project = s.projects[projectId];
   const main = Object.values(s.worktrees).find((w) => w.project_id === projectId && w.is_main);
   if (!project || !main) throw new Error("the project has no main checkout to run its lead in");
-  const settings = await readSettings();
-  const kind = defaultKind(settings);
+  const { on, create } = await starter(main.id, opts);
   const before = allCards()[projectId]?.lead;
   await retire(before);
   // A restarted lead stays the same animal, and keeps its level. A new one
@@ -160,15 +176,14 @@ export async function startProjectLead(
       project: project.name,
       path: main.path,
       notes: opts.notes,
-      model: opts.model,
+      ...on,
       level,
       maxTasks: keep.maxTasks ?? DEFAULT_MAX_TASKS,
       personality: keep.personality,
       instructions: keep.instructions,
     },
     {
-      create: (prompt, model) =>
-        createAgent({ worktree: main.id, kind, settings, prompt, preset: { name: "Lead", kind, model }, select: false }),
+      create,
       save: (lead) => saveLead(projectId, { ...lead, ...keep }, opts.base),
     },
     [...answerRules({ name: leadName(project.name), notes: opts.notes }), carriedQuestions(standing(before?.agentId))],
@@ -242,10 +257,9 @@ const saveTopLead = (top: TopLead | undefined) => savePrefs({ ...getState().pref
 const startedWith = new Map<string, string>();
 
 /** "Start the top lead" (and Restart) in Settings. */
-export async function startTopLead(opts: { path: string; model: string; notes: string }): Promise<CardLead> {
+export async function startTopLead(opts: StartOn & { path: string; notes: string }): Promise<CardLead> {
   const main = await mainCheckoutAt(opts.path);
-  const settings = await readSettings();
-  const kind = defaultKind(settings);
+  const { on, create } = await starter(main.id, opts);
   const before = getState().prefs.topLead;
   await retire(before);
   const pet = before?.pet ? { pet: before.pet } : {};
@@ -256,29 +270,28 @@ export async function startTopLead(opts: { path: string; model: string; notes: s
     notes: opts.notes,
     leads,
     projects: Object.values(s.projects)
-      .filter((p) => !isAssistant(p))
+      .filter((p) => !isAssistant(p) && !isChats(p))
       .map((p) => ({ name: p.name, path: p.repo_path }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     vault: s.prefs.notesFolder,
   });
   return startLeadThread(
     prompt,
-    { model: opts.model, notes: opts.notes },
+    { ...on, notes: opts.notes },
     {
-      create: (text, model) =>
-        createAgent({ worktree: main.id, kind, settings, prompt: text, preset: { name: "Lead", kind, model }, select: false }),
-      save: (lead) => (heardFrom(lead.agentId), startedWith.set(lead.agentId, rosterLine(leads)), void saveTopLead({ ...lead, ...pet, path: opts.path })),
+      create,
+      save: (lead) => (heardFrom(lead.agentId), rulesTold(lead.agentId), startedWith.set(lead.agentId, rosterLine(leads)), void saveTopLead({ ...lead, ...pet, path: opts.path })),
     },
     DEFAULT_TOP_MODEL,
   );
 }
 
-/** The top lead's model field: saved, and a running top lead restarted on it. */
-export function setTopLeadModel(top: TopLead, model: string) {
+/** What the top lead runs on: saved, and a running top lead restarted on it. */
+export function setTopLeadRun(top: TopLead, run: LeadRun) {
   const running = leadState(top, getState().agents) === "running";
-  return changeLeadModel(top, model, running, {
-    save: (next) => void saveTopLead({ ...next, path: top.path }),
-    restart: async (next) => startTopLead({ path: top.path ?? (await defaultTopFolder()), model: next, notes: top.notes }),
+  return changeLeadRun(top, run, running, {
+    save: (next) => void saveTopLead(next),
+    restart: async (next) => startTopLead({ path: top.path ?? (await defaultTopFolder()), ...next, notes: top.notes }),
   });
 }
 
@@ -327,13 +340,12 @@ export async function openAnswersLog() {
   await openPreview([path]);
 }
 
-/** The model field on a card with a lead: saved, and a running lead
- *  restarted on it. */
-export function setLeadModel(projectId: string, lead: CardLead, model: string) {
+/** What a project's lead runs on: saved, and a running lead restarted on it. */
+export function setLeadRun(projectId: string, lead: CardLead, run: LeadRun) {
   const running = leadState(lead, getState().agents) === "running";
-  return changeLeadModel(lead, model, running, {
+  return changeLeadRun(lead, run, running, {
     save: (next) => saveLead(projectId, next),
-    restart: (next) => startProjectLead(projectId, { model: next, notes: lead.notes }),
+    restart: (next) => startProjectLead(projectId, { ...next, notes: lead.notes }),
   });
 }
 
@@ -488,6 +500,7 @@ export function useLeadRunner() {
     newsLeft();
     // Good news that waited out its two minutes wakes the lead (leadSettle.ts).
     watchHeldWakes();
+    watchUntaken();
     let seen: { agents: State["agents"]; prs: State["prs"]; stuck: StuckEntries; reviews: ReviewRecords; verdicts: number } | null = null;
     // Bumped when a verdict is read, which the store doesn't signal.
     let verdicts = 0;

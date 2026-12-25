@@ -14,7 +14,6 @@ import { queueBy, readHandoffs, reviewPrompt, writeHandoff, type ReviewHandoff, 
 import { foldPr, type PullRequest } from "./prFold.ts";
 import { afterLookup } from "./prKept.ts";
 import { looksAfter } from "./leadHandNow";
-import { IS_HAND } from "../web/platform";
 
 export { foldPr, type Checks, type PullRequest } from "./prFold.ts";
 
@@ -96,7 +95,6 @@ export function usePrPolling() {
       return s.selectedProject ? projectWorktrees(s, s.selectedProject).map((w) => w.id) : [];
     };
     const tick = setInterval(() => {
-      if (!IS_HAND) void import("./cleanupRunner").then((m) => m.runCleanup());
       if (document.hidden) return;
       if (document.hasFocus()) void refreshPrs(selected(), FAST_MS - 5_000);
       void refreshPrs(Object.keys(getState().worktrees), SLOW_MS);
@@ -146,7 +144,7 @@ export async function createPr(wt: Worktree, draft = false, text?: { title: stri
  *  it at the commit this app last saw. Resolves with the method used. */
 export async function mergePr(wt: Worktree, pr: PullRequest): Promise<string> {
   if (isPreview()) {
-    setState((s) => ({ prs: { ...s.prs, [wt.id]: { kind: "found", pr: { ...pr, state: "merged" }, at: Date.now() } } }));
+    setState((s) => ({ prs: { ...s.prs, [wt.id]: { kind: "found", pr: { ...pr, state: "merged" }, at: Date.now(), branch: wt.branch } } }));
     return "squash";
   }
   const how = await invoke<string>("gh_pr_merge", { path: wt.path, number: pr.number, head: pr.headOid });

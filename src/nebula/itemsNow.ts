@@ -6,6 +6,7 @@ import { cleanedUp, useAutoclean } from "./autocleanNote";
 import { useEffect, useMemo, useState } from "react";
 import { send } from "./client";
 import { asksNow, useWaiting } from "./decisions";
+import { answersAgent } from "./given";
 import { lineageRecord } from "./lineage";
 import { getState, listedProject, subscribe, threadAgents, type State } from "./store";
 import type { Agent } from "./types";
@@ -67,6 +68,10 @@ export const ASK_FACTS: AskFacts = {
   settled: (id) => {
     const a = getState().agents[id];
     return !!a && verdictOf(a)?.tone === "done" && asksNow(a) !== true;
+  },
+  given: (id) => {
+    const s = getState();
+    return !!s.agents[id] && answersAgent(s, s.agents[id]);
   },
 };
 
@@ -138,7 +143,7 @@ export function useItems(s: ItemState, list: readonly Agent[]): Item[] {
   const facts = useItemFacts();
   const waiting = useWaiting();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => itemsIn(s, list), [s.agents, s.worktrees, s.projects, s.machineOf, s.prs, s.prefs.topLead, list, facts, waiting]);
+  return useMemo(() => itemsIn(s, list), [s.agents, s.worktrees, s.projects, s.machineOf, s.prs, s.prefs.topLead, s.prefs.followUps, s.prefs.autoFollowUps, list, facts, waiting]);
 }
 
 /** Mount once. Reads the verdict of each review you haven't read, and marks

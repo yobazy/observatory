@@ -1,10 +1,12 @@
 //! One look with a stand-in for nebula, git, GitHub and the logs (run.rs): the order things go in, and
 //! what happens when something changes, or nebula goes away, halfway.
 
+use super::checks::At;
 use super::rules::{Thread, Tree};
-use super::run::{tick, Landed, Machine};
+use super::run::{tick, Machine};
 use super::store::{self, Hold, Note, Script};
 use super::word::Word;
+use crate::gh::landed::Fate;
 use crate::health::lease::{Lease, Role};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -44,36 +46,61 @@ pub(super) fn hold(agent: &str, why: &str) -> Hold {
     }
 }
 
+pub(super) fn at(head: &str) -> At {
+    At {
+        head: head.into(),
+        worked: true,
+        unpushed: false,
+    }
+}
+
+pub(super) fn not_landed(why: &str) -> Fate {
+    Fate {
+        landed: Err(why.into()),
+        open: None,
+    }
+}
+
 /// A machine of one worktree, which does what it's told and says in what order.
-struct Fake {
-    trees: Mutex<Vec<Tree>>,
+pub(super) struct Fake {
+    pub(super) trees: Mutex<Vec<Tree>>,
     did: Mutex<Vec<String>>,
-    holds: Mutex<Vec<Hold>>,
-    local: Mutex<Result<String, String>>,
-    landed: Result<Landed, String>,
-    word: Result<Word, String>,
+    pub(super) holds: Mutex<Vec<Hold>>,
+    pub(super) local: Mutex<Result<At, String>>,
+    pub(super) fate: Result<Fate, String>,
+    pub(super) touched: Mutex<i64>,
+    /// A process is in it.
+    pub(super) busy: bool,
+    pub(super) word: Result<Word, String>,
     remove: Result<(), String>,
     branch: Result<(), String>,
     /// The threads elsewhere that name it.
-    named_by: Vec<Thread>,
+    pub(super) named_by: Vec<Thread>,
     typed: bool,
     /// What a sandbox there says of a look, and of being stopped.
     left: [Result<(), String>; 2],
     /// nebula has gone away.
     gone: Mutex<bool>,
+    /// What ties the threads elsewhere to it.
+    tie: super::named::Tie,
     /// Done as soon as a call of this name starts.
     #[allow(clippy::type_complexity)]
     on: (&'static str, Option<Box<dyn Fn(&Fake) + Send + Sync>>),
 }
 
 impl Fake {
-    fn new() -> Fake {
+    pub(super) fn new() -> Fake {
         Fake {
             trees: Mutex::new(vec![tree()]),
             did: Mutex::default(),
             holds: Mutex::default(),
-            local: Mutex::new(Ok("c1".into())),
-            landed: Ok(vec![12]),
+            local: Mutex::new(Ok(at("c1"))),
+            fate: Ok(Fate {
+                landed: Ok(vec![12]),
+                open: None,
+            }),
+            touched: Mutex::new(NOW - 31 * MIN),
+            busy: false,
             word: Ok(Word {
                 reply: "Fixed.\n\n✅ Safe to close".into(),
                 ..Word::default()
@@ -84,11 +111,16 @@ impl Fake {
             typed: false,
             left: [Ok(()), Ok(())],
             gone: Mutex::new(false),
+            tie: super::named::Tie::Named,
             on: ("", None),
         }
     }
 
-    fn when(mut self, call: &'static str, f: impl Fn(&Fake) + Send + Sync + 'static) -> Fake {
+    pub(super) fn when(
+        mut self,
+        call: &'static str,
+        f: impl Fn(&Fake) + Send + Sync + 'static,
+    ) -> Fake {
         self.on = (call, Some(Box::new(f)));
         self
     }
@@ -113,11 +145,11 @@ impl Fake {
         }
     }
 
-    fn did(&self) -> Vec<String> {
+    pub(super) fn did(&self) -> Vec<String> {
         std::mem::take(&mut self.did.lock().unwrap())
     }
 
-    fn archived(&self) -> usize {
+    pub(super) fn archived(&self) -> usize {
         let trees = self.trees.lock().unwrap();
         let all = trees.iter().flat_map(|t| &t.threads);
         all.filter(|a| a.archived).count()
@@ -131,27 +163,33 @@ impl Machine for Fake {
     fn holds(&self) -> Result<Vec<Hold>, String> {
         Ok(self.holds.lock().unwrap().clone())
     }
-    async fn local(&self, _: &Tree, head: Option<&str>) -> Result<String, String> {
+    async fn local(&self, _: &Tree, head: Option<&str>) -> Result<At, String> {
         let now = self.local.lock().unwrap().clone()?;
         match head {
-            Some(h) if h != now => Err("it has new commits since it was checked".into()),
+            Some(h) if h != now.head => Err("it has new commits since it was checked".into()),
             _ => Ok(now),
         }
     }
-    async fn landed(&self, _: &Tree, _: &str) -> Result<Landed, String> {
+    async fn touched(&self, _: &Tree, now: bool) -> Result<i64, String> {
+        if now && self.busy {
+            return Err("a process is working in it".into());
+        }
+        Ok(*self.touched.lock().unwrap())
+    }
+    async fn fate(&self, _: &Tree, _: &str, _: bool) -> Result<Fate, String> {
         self.act("landed", "")?;
-        self.landed.clone()
+        self.fate.clone()
     }
     async fn last_word(&self, _: &Tree, _: &Thread) -> Result<Word, String> {
         self.word.clone()
     }
-    async fn named_by(&self, _: &Tree) -> Result<Vec<(Tree, Thread)>, String> {
-        let home = tree();
-        Ok(self
-            .named_by
-            .iter()
-            .map(|t| (home.clone(), t.clone()))
-            .collect())
+    async fn named_by(&self, _: &Tree) -> Result<Vec<super::named::User>, String> {
+        let user = |t: &Thread| super::named::User {
+            home: tree(),
+            thread: t.clone(),
+            tie: self.tie,
+        };
+        Ok(self.named_by.iter().map(user).collect())
     }
     async fn leftover(&self, _: &Tree, stop: bool) -> Result<(), String> {
         if stop {
@@ -182,7 +220,7 @@ impl Machine for Fake {
     async fn remove(&self, t: &Tree) -> Result<(), String> {
         self.act("remove", &t.path)?;
         self.remove.clone()?;
-        self.trees.lock().unwrap().clear();
+        self.trees.lock().unwrap().retain(|x| x.id != t.id);
         Ok(())
     }
     async fn drop_branch(&self, t: &Tree, head: &str) -> Result<(), String> {
@@ -195,10 +233,10 @@ impl Machine for Fake {
 }
 
 /// A folder of its own for the file and the lease, with the Mac's note in it.
-struct Place(PathBuf);
+pub(super) struct Place(PathBuf);
 
 impl Place {
-    fn new(name: &str) -> Place {
+    pub(super) fn new(name: &str) -> Place {
         let dir = std::env::temp_dir().join(format!("obs-autoclean-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -206,7 +244,7 @@ impl Place {
         p.note(vec![]);
         p
     }
-    fn file(&self) -> PathBuf {
+    pub(super) fn file(&self) -> PathBuf {
         store::path(&self.0, "k")
     }
     fn lease(&self, role: Role) -> Lease {
@@ -222,7 +260,7 @@ impl Place {
         };
         store::change(&self.file(), |s| s.noted(note)).unwrap();
     }
-    async fn look(&self, m: &Fake) -> Option<String> {
+    pub(super) async fn look(&self, m: &Fake) -> Option<String> {
         let mut lease = self.lease(Role::App);
         tick(&self.file(), &mut lease, m, NOW).await.unwrap();
         let kept = store::read(&self.file()).unwrap().kept;
@@ -280,7 +318,7 @@ async fn what_git_github_or_a_log_says_keeps_it_and_nothing_is_touched() {
     assert_eq!(m.did(), NOTHING_DONE);
 
     let mut m = Fake::new();
-    m.landed = Err("its last commit isn't in what #12 merged".into());
+    m.fate = Ok(not_landed("its last commit isn't in what #12 merged"));
     assert_eq!(
         p.look(&m).await.unwrap(),
         "its last commit isn't in what #12 merged"
@@ -311,8 +349,11 @@ async fn what_git_github_or_a_log_says_keeps_it_and_nothing_is_touched() {
 async fn turned_off_nothing_goes() {
     let (p, m) = (Place::new("off"), Fake::new());
     store::change(&p.file(), |s| s.off = true).unwrap();
-    assert_eq!(p.look(&m).await, None);
-    assert!(m.did().is_empty());
+    let why = p.look(&m).await;
+    assert_eq!(why.unwrap(), "cleaning up merged worktrees is off");
+    assert_eq!(m.did(), NOTHING_DONE);
+    // Settings still says what it would take.
+    assert!(store::read(&p.file()).unwrap().matches[0].merged);
 }
 
 #[tokio::test]
@@ -335,45 +376,6 @@ async fn with_no_app_anywhere_the_serve_waits_one_day_then_cleans_by_itself() {
 }
 
 #[tokio::test]
-async fn one_made_elsewhere_needs_no_thread_and_stays_while_someone_uses_it() {
-    let p = Place::new("outside");
-    let mut m = Fake::new();
-    {
-        let t = &mut m.trees.get_mut().unwrap()[0];
-        (t.outside, t.threads) = (true, vec![]);
-    }
-    let mut maker = tree().threads.remove(0);
-    maker.name = "Fix the cart".into();
-    let busy = "Fix the cart may be using it";
-    // At work, only just finished, waiting on your answer, or pinned.
-    for (status, at) in [
-        ("running", 0),
-        ("needs_feedback", 0),
-        ("finished", NOW - MIN),
-    ] {
-        (maker.status, maker.changed_at) = (status.into(), at);
-        m.named_by = vec![maker.clone()];
-        assert_eq!(p.look(&m).await.unwrap(), busy);
-    }
-    (maker.status, maker.changed_at) = ("finished".into(), NOW - 60 * MIN);
-    m.named_by = vec![maker.clone()];
-    let done = std::mem::replace(&mut m.word, Err("asked you something".into()));
-    assert_eq!(p.look(&m).await.unwrap(), busy);
-    m.word = done;
-    m.holds.lock().unwrap().push(Hold {
-        agent: Some(maker.id.clone()),
-        why: "pinned".into(),
-        ..Hold::default()
-    });
-    assert_eq!(p.look(&m).await.unwrap(), busy);
-    m.holds.lock().unwrap().clear();
-    m.did();
-    // Done with itself, it's done with that too.
-    assert_eq!(p.look(&m).await, None);
-    assert_eq!(m.did()[2], "remove /code/shop-worktrees/fix");
-}
-
-#[tokio::test]
 async fn one_that_stays_though_its_done_is_tidied_once() {
     let (p, mut m) = (Place::new("tidy"), Fake::new());
     *m.local.get_mut().unwrap() = Err("it has a file git ignores, .env".into());
@@ -389,7 +391,7 @@ async fn one_that_stays_though_its_done_is_tidied_once() {
 #[tokio::test]
 async fn a_commit_just_before_removal_keeps_it_and_brings_its_threads_back() {
     let p = Place::new("push");
-    let m = Fake::new().when("archive", |m| *m.local.lock().unwrap() = Ok("c2".into()));
+    let m = Fake::new().when("archive", |m| *m.local.lock().unwrap() = Ok(at("c2")));
     assert_eq!(
         p.look(&m).await.unwrap(),
         "it has new commits since it was checked"
@@ -461,7 +463,7 @@ async fn git_refusing_the_removal_brings_its_threads_back() {
     );
     assert!(!m.did().iter().any(|d| d.starts_with("archive")));
     // Until it moves on.
-    *m.local.lock().unwrap() = Ok("c2".into());
+    *m.local.lock().unwrap() = Ok(at("c2"));
     p.look(&m).await;
     assert!(m.did().contains(&"archive a1".to_string()));
 }
@@ -546,24 +548,10 @@ async fn a_removal_that_went_through_unheard_is_logged_later() {
     assert!(s.pending.is_empty());
 }
 
-#[tokio::test]
-async fn a_file_that_cant_be_made_out_cleans_nothing() {
-    let (p, m) = (Place::new("garbled"), Fake::new());
-    std::fs::write(p.file(), "{ half").unwrap();
-    let mut lease = p.lease(Role::App);
-    assert!(tick(&p.file(), &mut lease, &m, NOW).await.is_err());
-    assert!(m.did().is_empty());
-}
-
-#[test]
-fn an_apps_next_note_takes_its_last_ones_place() {
-    let p = Place::new("notes");
-    p.note(vec![hold("a1", "draft")]);
-    p.note(vec![hold("a2", "pinned")]);
-    let notes = store::read(&p.file()).unwrap().notes;
-    assert_eq!(notes.len(), 1);
-    assert_eq!(notes[0].holds, vec![hold("a2", "pinned")]);
-}
-
+#[path = "file_tests.rs"]
+mod file;
 #[path = "left_tests.rs"]
 mod left;
+
+#[path = "elsewhere_tests.rs"]
+mod elsewhere;

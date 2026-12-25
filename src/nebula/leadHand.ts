@@ -3,6 +3,7 @@
 // part: what the apps tell that serve (the project cards are theirs alone),
 // how it picks between what several of them say, and what the desk says of who
 // acts. leadHandNote.ts wires it to the app, src/headless/ to the serve.
+import { toldReport, type Elsewhere, type SpentRow } from "./budgetSpend.ts";
 import type { ProjectCard } from "./cards.ts";
 import { levelOf } from "./leadLevel.ts";
 import type { DesktopPrefs } from "./theme.ts";
@@ -14,7 +15,7 @@ import type { DesktopPrefs } from "./theme.ts";
 export type LeadNote = { projectId: string; at: number; ats?: Record<string, number> } & ({ card: ProjectCard; gone?: undefined } | { gone: string; card?: undefined; limits?: Partial<ProjectCard> });
 
 /** Your prefs that a lead's work goes by, wherever it runs. */
-export const HAND_PREFS = ["dailyBudget", "weeklyBudget", "dispatchCap", "cleanup", "taskBudget", "trustPreflight", "careDefault", "permissionsDefault", "topLead", "triageOn", "reviewOn", "reviewCommand", "careLevels"] as const;
+export const HAND_PREFS = ["dailyBudget", "weeklyBudget", "dispatchCap", "taskBudget", "trustPreflight", "careDefault", "permissionsDefault", "topLead", "triageOn", "reviewOn", "reviewCommand", "careLevels"] as const;
 
 export interface HandNote {
   client: string;
@@ -26,6 +27,9 @@ export interface HandNote {
   /** And when each last changed there. */
   prefs?: Partial<DesktopPrefs>;
   prefsAt?: Record<string, number>;
+  /** What was spent on the machines other than this one (budgetSpend.ts).
+   *  Left out, the machine keeps what it was last told (lead_hand/store.rs). */
+  spent?: SpentRow[];
   /** When each lead's level last changed there (Unix seconds). */
   levelAt?: Record<string, number>;
 }
@@ -185,6 +189,11 @@ export function prefsFrom(notes: readonly HandNote[]): Partial<DesktopPrefs> {
   const marks = said.filter((n) => n.prefs!.careLevels).sort((a, b) => (a.prefsAt?.careLevels ?? -1) - (b.prefsAt?.careLevels ?? -1) || a.at - b.at);
   return marks.length ? { ...prefs, careLevels: Object.assign({}, ...marks.map((n) => n.prefs!.careLevels)) } : prefs;
 }
+
+/** What each app said was spent elsewhere, for the budgets. Two apps on one
+ *  Mac say the same threads' hours, which count once (usageData.ts). */
+export const spentFrom = (notes: readonly HandNote[]): Record<string, Elsewhere> =>
+  Object.fromEntries(notes.flatMap((n) => (n.spent?.length ? [[n.client, { report: toldReport(n.spent), at: n.at, error: null, told: true as const }]] : [])));
 
 /** How long words waiting in an app that's no longer heard from still hold its lead. */
 const WORDS_MS = 24 * 60 * 60_000;

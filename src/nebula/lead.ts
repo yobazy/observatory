@@ -6,9 +6,10 @@
 // follows up with. leadRunner.ts wires it to the store. Kept free of the app
 // so its tests run under plain Node.
 import type { CardLead, Cards } from "./cards";
-import type { AgentStatus } from "./types";
+import type { AgentKind, AgentStatus } from "./types";
 import { levelName, LEVELS, STAY_QUICK, type LeadLevel } from "./leadLevel.ts";
 import { DESK_RULES } from "./leadDeskRules.ts";
+import { DEFAULT_LEAD_MODEL, defaultLeadModel } from "./leadModel.ts";
 
 export type LeadEventKind = "finished" | "failed" | "stalled" | "needs you" | "PR opened" | "CI failed" | "CI passed" | "PR merged" | "safe to close";
 
@@ -213,28 +214,6 @@ export async function deliver(lines: string[], q: LeadQueue): Promise<"sent" | "
 
 // ---- the lead itself ----
 
-/** A lead decides what merges, so a new one starts on the strongest model.
- *  One already running keeps the model saved on its card. */
-export const DEFAULT_LEAD_MODEL = "opus";
-
-/** The models a lead can be picked on: Claude Code's `--model` aliases. */
-export const LEAD_MODELS = [
-  { value: "haiku", label: "Haiku", hint: "cheapest" },
-  { value: "sonnet", label: "Sonnet", hint: "balanced" },
-  { value: "opus", label: "Opus", hint: "strongest, costs most" },
-] as const;
-
-export type ModelOption = { value: string; label: string; hint: string };
-
-/** The picker's options for a lead whose model is `current`: the three
- *  aliases, then a "Custom: <value>" one when a saved model isn't one of
- *  them (an older free-text entry), so it still shows and keeps working. */
-export function leadModelOptions(current: string): ModelOption[] {
-  const options: ModelOption[] = LEAD_MODELS.map((m) => ({ ...m }));
-  const saved = oneLine(current);
-  if (saved && !options.some((o) => o.value === saved)) options.push({ value: saved, label: `Custom: ${saved}`, hint: "" });
-  return options;
-}
 /** Where leads keep their notes: outside every repo. */
 export const LEADS_DIR = "~/.config/observatory/leads";
 
@@ -365,7 +344,7 @@ RELEASE <branch>: <brief>
 START <branch>: <brief>
   Starts a new task in this project on a new branch with that name, with the brief as its whole prompt. Use it when I ask you for work. Make the brief stand alone: the goal, the files involved, what done looks like, to run the project's checks, and to open a PR. At most ${maxTasks} of your tasks run at once; past that, or while a budget holds launches, a START is refused.
 NUDGE <agent id>: <message>
-  A follow-up to one of this project's threads, sent when its turn ends. Use it when I ask, or when an event says a thread you're minding needs one: CI failed on its PR, or what it waited on merged. At most 3 nudges per thread an hour.
+  A follow-up to one of this project's threads, sent when its turn ends. Use it when I ask, or when an event says a thread you're minding needs one: CI failed on its PR, or what it waited on merged. At most 3 nudges per thread an hour. If the thread is stopped at a usage limit you're told it was held and why, and Observatory sends it once the limit resets, so don't send it again.
 REPLY <agent id>: <answer>
   Answers a task you started that asked you something (an [observatory] ASK from … line), once per question. It wakes the task with your answer. With no open question it's refused: use NUDGE. If it's mine to decide, say so in the answer and ask me.
 A task you start on Claude Code or Codex ends with a report: an [observatory] DONE done, DONE blocked or DONE failed line with its summary, evidence and blockers. After a NUDGE it may report again, and the newest report counts. Tasks on other CLIs send none and are never flagged for it. One that stops without a report comes as an [observatory] exited or lost line: look at its branch, then NUDGE it or START it again.
@@ -514,47 +493,32 @@ export interface StartDeps {
   save: (lead: CardLead) => void;
 }
 
+/** What it's launched on (leadModel.ts LeadRun). */
+type LeadStart = { kind?: AgentKind; model: string; effort?: string };
+
 /** Start a lead: the thread with its prompt, launched on its model, and the
  *  card told its id (before anything else, so it's left out of triage from
  *  the start). Also how Restart starts afresh. The model goes in at launch
  *  (CreateAgent's `model`), never as a typed `/model`: Claude Code saves
  *  that as your default for every new session. */
-export async function startLead(p: LeadPromptInput & { model: string }, deps: StartDeps, extra: string[] = []): Promise<CardLead> {
-  return startLeadThread(leadPrompt(p, extra), { model: p.model, notes: p.notes }, deps);
+export async function startLead(p: LeadPromptInput & LeadStart, deps: StartDeps, extra: string[] = []): Promise<CardLead> {
+  return startLeadThread(leadPrompt(p, extra), { kind: p.kind, model: p.model, effort: p.effort, notes: p.notes }, deps);
 }
 
 /** startLead with the prompt given: also how the top lead (leadAsk.ts),
  *  whose prompt isn't a project's, starts. */
 export async function startLeadThread(
   prompt: string,
-  p: { model: string; notes: string },
+  p: LeadStart & { notes: string },
   deps: StartDeps,
   fallbackModel = DEFAULT_LEAD_MODEL,
 ): Promise<CardLead> {
-  const model = oneLine(p.model) || fallbackModel;
+  const model = oneLine(p.model) || (p.kind && p.kind !== "claude" ? defaultLeadModel(p.kind) : fallbackModel);
   const agentId = await deps.create(prompt, model);
   if (!agentId) throw new Error("nebula didn't start the lead's thread");
-  const lead: CardLead = { agentId, model, notes: p.notes };
+  const lead: CardLead = { agentId, ...(p.kind ? { kind: p.kind } : {}), model, ...(p.effort ? { effort: p.effort } : {}), notes: p.notes };
   deps.save(lead);
   return lead;
-}
-
-/** A new model on the card. A running lead is restarted on it (its old
- *  thread archived, as Restart does), since a model is only set at launch;
- *  a stopped one just has it saved for its next start. The same model again
- *  does nothing. */
-export async function changeLeadModel(
-  lead: CardLead,
-  model: string,
-  running: boolean,
-  deps: { save: (lead: CardLead) => void; restart: (model: string) => Promise<CardLead> },
-): Promise<CardLead> {
-  const next = oneLine(model);
-  if (!next || next === lead.model) return lead;
-  if (running) return deps.restart(next);
-  const changed = { ...lead, model: next };
-  deps.save(changed);
-  return changed;
 }
 
 // ---- follow-up links ----

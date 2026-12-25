@@ -25,6 +25,7 @@ import { startRepoIds } from "./nebula/repoIds";
 import { watchAway } from "./nebula/away";
 import { homeCard, homeKeyFor, isFolderKey, setHomeFolder } from "./nebula/cards";
 import { useGitPolling } from "./nebula/git";
+import { useListHidden } from "./components/useListHidden";
 import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
@@ -35,6 +36,7 @@ import { ActivityView } from "./components/Activity";
 import { AutomationsView } from "./components/Automations";
 import { PipelinesView } from "./components/Pipelines";
 import { useN8nFeed } from "./nebula/n8nLoad";
+import { useErrorAlertWatch } from "./nebula/errorAlertsLoad";
 import { usePipelineNotices } from "./nebula/pipelineFailuresLoad";
 import { usePipelineActionsFeed } from "./nebula/pipelineActions";
 import { IdeasView } from "./components/Ideas";
@@ -48,6 +50,7 @@ import { useTheme } from "./nebula/theme";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
 import { useStallWatch } from "./nebula/stallWatch";
+import { useAgentsOutWatch } from "./nebula/agentsOutWatch";
 import { useCodexSessionWatch } from "./nebula/codexSessionWatch";
 import { useWaitWatch } from "./nebula/waitWatch";
 import { useKeepAwake } from "./nebula/awake";
@@ -70,6 +73,7 @@ import { useQueueRunner } from "./nebula/queue";
 import { queueOf } from "./nebula/triageRunner";
 import { useChatLead } from "./nebula/leadCalls";
 import { useBrain } from "./brain";
+import { useGiven } from "./nebula/given";
 import { PhoneBack, usePhone } from "./web/phone";
 import { PhoneTabs } from "./web/PhoneTabs";
 import { ThreadMore } from "./web/ThreadSheet";
@@ -86,7 +90,6 @@ import { GridView } from "./components/Grid";
 import { MapView } from "./components/MapView";
 import { useDesktopShell } from "./nebula/desktop";
 import { useDelight } from "./nebula/delight";
-import { useBudgetWatch } from "./nebula/budget";
 import { useFileDrop } from "./nebula/dropfiles";
 import { useFanOutPrune } from "./nebula/fanout";
 import { useUpdateCheck } from "./nebula/updates";
@@ -226,7 +229,6 @@ export default function App() {
   useGitPolling();
   usePrPolling();
   useDelight();
-  useBudgetWatch();
   useFileDrop();
   useFanOutPrune();
   useUpdateCheck();
@@ -236,9 +238,11 @@ export default function App() {
   useShelf();
   useQueueRunner();
   useBrain();
+  useGiven();
   useReads();
   useN8nFeed();
   usePipelineNotices();
+  useErrorAlertWatch();
   usePipelineActionsFeed();
   useTheme();
   useRunWatch();
@@ -246,6 +250,7 @@ export default function App() {
   useStallWatch();
   useCodexSessionWatch();
   useWaitWatch();
+  useAgentsOutWatch();
   useKeepAwake();
   useProgramStatusWatch();
   useStatusHooks();
@@ -275,15 +280,8 @@ export default function App() {
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
   // Hiding or showing a column slides it (startSlide) rather than snapping.
   const app = useRef<HTMLDivElement>(null);
-  const [hideProjects, setHideProjectsNow] = useHidden("projects");
+  const [hideProjects, setHideProjects] = useListHidden(app, view === "inbox" && !phone.on);
   const [hideTasks, setHideTasksNow] = useHidden("tasks");
-  const setHideProjects = useCallback(
-    (v: boolean | ((h: boolean) => boolean)) => {
-      startSlide(app.current);
-      setHideProjectsNow(v);
-    },
-    [setHideProjectsNow],
-  );
   const setHideTasks = useCallback(
     (v: boolean | ((h: boolean) => boolean)) => {
       startSlide(app.current);
@@ -530,7 +528,7 @@ export default function App() {
         <ViewStage key={view} view={view}>
           {view === "home" && <Home app={quickApp} onDispatch={openDispatch} onMore={(text, project) => startIdea({ id: "", text, project })} onAddProject={openAddProject} />}
           {view === "usage" && <UsageView />}
-          {view === "metrics" && <MetricsView />}
+          {view === "metrics" && <MetricsView onFix={(text, project) => startIdea({ id: "", text, project })} />}
           {view === "activity" && <ActivityView />}
           {view === "automations" && <AutomationsView />}
           {view === "pipelines" && <PipelinesView />}

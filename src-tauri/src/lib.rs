@@ -36,6 +36,7 @@ mod limits;
 mod link_preview;
 mod load;
 mod machine_pair;
+mod machine_send;
 mod machine_window;
 mod markup;
 mod metrics;
@@ -46,6 +47,9 @@ mod nebula_setup;
 mod notes;
 mod open_in_app;
 mod opencode_log;
+mod origins;
+mod outcomes;
+mod page_fit;
 mod pastes;
 mod permission_claude;
 mod permission_hooks;
@@ -69,6 +73,7 @@ mod router;
 mod run_free_launch;
 mod schedules;
 mod scope_guard;
+mod screen_history;
 mod serve;
 mod serving;
 mod settings;
@@ -85,6 +90,7 @@ mod suggest;
 mod suggest_shell;
 mod sync;
 mod team;
+mod test_merge;
 mod thread_edits;
 mod thread_window;
 mod title;
@@ -96,6 +102,7 @@ mod trust;
 mod turns;
 mod usage;
 mod uselog;
+mod week;
 mod window_place;
 mod workspace_hooks;
 
@@ -231,6 +238,7 @@ pub fn run() {
                 let _ = window.hide();
             }
             window_place::on_event(window, event);
+            page_fit::on_event(window, event);
         })
         .setup(|app| {
             main_window(app.handle())?;
@@ -263,6 +271,11 @@ pub fn run() {
             // Merged worktrees clean themselves up (autoclean/), unless a
             // serve does it here.
             tauri::async_runtime::spawn(autoclean::watch::run(health::lease::Role::App));
+            // What becomes of each task here, for Metrics (outcomes/), unless
+            // a serve notes it.
+            tauri::async_runtime::spawn(outcomes::watch::run(health::lease::Role::App));
+            // The weekly review (week/), unless a serve does it.
+            tauri::async_runtime::spawn(week::watch::run(health::lease::Role::App));
             Ok(())
         })
         .manage(window_place::Keeper::default())
@@ -286,6 +299,7 @@ pub fn run() {
             team::team_read,
             traffic::traffic_write,
             decisions_away::decisions_put_away,
+            origins::thread_origins,
             lead_hand::lead_hand_state,
             lead_hand::lead_hand_set,
             lead_hand::lead_hand_note,
@@ -314,6 +328,7 @@ pub fn run() {
             machine_pair::pair_machine,
             machine_pair::machine_hello,
             machine_pair::machine_token,
+            machine_send::send_file_over,
             machine_pair::forget_machine,
             phone_serve::phone_serve_status,
             phone_serve::phone_serve_set,
@@ -323,6 +338,9 @@ pub fn run() {
             metrics::metrics_append,
             metrics::metrics_summary,
             metrics::metrics_off,
+            metrics::metrics_alerts,
+            metrics::metrics_alert_away,
+            week::metrics_week,
             workspace_hooks::workspace_hook,
             shared_files::shared_file_check,
             shared_files::shared_files_suggest,
@@ -402,6 +420,7 @@ pub fn run() {
             health::session_health_settings,
             health::set_session_health,
             health::set_thread_health,
+            health::open_limit_menu,
             sync::sync_project,
             sync::sync_status,
             sync::set_main_sync,
@@ -409,6 +428,7 @@ pub fn run() {
             sync::sync_undo_move,
             autoclean::autoclean_state,
             autoclean::autoclean_set,
+            autoclean::autoclean_rules,
             autoclean::autoclean_note,
             schedules::schedules_list,
             schedules::schedules_save,
@@ -439,6 +459,7 @@ pub fn run() {
             state_commands::thread_edits,
             state_commands::thread_turn,
             state_commands::thread_transcript,
+            screen_history::screen_history,
             codex_find::codex_session_for,
             state_commands::thread_log_path,
             state_commands::subagent_transcript,
@@ -474,6 +495,7 @@ pub fn run() {
             browser::browser_logs,
             browser::browser_clear_logs,
             browser::browser_comment,
+            browser::browser_design,
             snapshot::snapshot,
             markup::save_markup,
             state_commands::quick_open,

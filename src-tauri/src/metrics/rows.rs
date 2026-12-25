@@ -1,6 +1,6 @@
 //! The summary's rows (summary.rs), as the Metrics view reads them (camelCase).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -27,7 +27,7 @@ pub struct Workflow {
     pub failed: usize,
 }
 
-#[derive(Debug, Serialize, Clone, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 pub struct Step {
     pub name: String,
     pub count: usize,
@@ -171,4 +171,7 @@ pub struct Summary {
     pub failed_steps: Vec<FailedStep>,
     pub retries: Vec<Retry>,
     pub reconnects: Reconnects,
+    /// What became of the tasks (tasks.rs); None when only one app is asked about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tasks: Option<super::tasks::Tasks>,
 }

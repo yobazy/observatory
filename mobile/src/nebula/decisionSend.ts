@@ -13,10 +13,12 @@
 // waits longer while a screen reader is on; the held row says "+ note".
 import type { Agent } from "@shared/nebula/types";
 import { picksLine, type Picks } from "./replyCards";
+import { alongWith, blocksId, hasForm, noteBeside } from "./replyBlocks";
 import { answering, pick, sendPicks, setTaps, tapsOf, clearTaps } from "./cardPicks";
 import { draftOf, setDraft } from "./drafts";
 import { replyDeliver, type Deliver } from "./outbox";
 import { answered, type Decision } from "./decisions";
+import { sendLeadCard } from "./leadCardSend";
 import { recommendedOf } from "./decisionView";
 import { heldWords, laterOf, sendLater, undoLater, UNDO_MS, UNDO_READER_MS } from "./laterSend";
 import { announce, screenReaderOn, sent as sentToast } from "./toast";
@@ -38,32 +40,42 @@ const gone = (d: Decision) => (leaving.get(d.id) ?? (() => answered(d)))();
 
 /** Where a Decisions card's note is typed: a box of its own, so the
  *  thread's reply box (whatever was half-typed in the reader) never goes
- *  with it. Edit after Not sent puts the note back here. */
-export const noteKey = (d: Pick<Decision, "id">) => `${d.id}#note`;
+ *  with it. Edit after Not sent puts the note back here. A lead's stays
+ *  through a question answered or asked. */
+export const noteKey = (d: Pick<Decision, "id" | "key" | "w">) => (d.w.lead ? `${d.key}:lead#note` : `${d.id}#note`);
 
 export { answering };
 
 const answeringD = (d: Decision) => answering(d.hostId, d.agent.id, d.w.n);
 
-/** Send the card's picks as tapped now, and the note typed in it: false
+/** Send the card's picks as tapped now, and the note typed in it, with what's
+ *  been put in its forms and lists (`all`: every form as it stands): false
  *  when there's nothing to send, or it's already answered from here. */
-export function sendCard(d: Decision): boolean {
+export function sendCard(d: Decision, all = false): boolean {
   const card = d.w.card;
   if (!card || answeringD(d)) return false;
   const now = tapsOf(d.key);
   const picked = now?.n === d.w.n ? now.picks : {};
-  const said = picksLine(picked);
   const box = noteKey(d);
-  const text = draftOf(box);
+  const typed = draftOf(box);
+  if (d.w.lead) {
+    if (!sendLeadCard(d, picked, typed, box, () => gone(d), (what) => (haptic.ok(), sentToast(what ? `Sent ${what}` : "Sent as a message")))) return false;
+    haptic.press();
+    setDraft(box, "");
+    return true;
+  }
+  const text = noteBeside(typed, all);
+  const along = alongWith(blocksId(d.hostId, d.agent, d.w.n), card, text, all);
+  const said = [picksLine(picked), ...along.names].filter(Boolean).join(" · ");
   if (!said && !text.trim()) return false;
   haptic.press();
-  setDraft(box, "");
+  if (text === typed) setDraft(box, "");
   const deliver: Deliver = (words, opts) => replyDeliver(d.hostId, d.agent)(words, { ...opts, box });
   sendPicks(d.hostId, d.agent, { n: d.w.n, card }, picked, text, deliver, undefined, () => {
     haptic.ok();
     sentToast(said ? `Sent ${said}${text.trim() ? " + note" : ""}` : "Sent");
     gone(d);
-  });
+  }, along);
   return true;
 }
 
@@ -87,7 +99,7 @@ export function holdPicks(
   send: () => void,
   via: "button" | "swipe" | "chip" | "reader",
   recommended: boolean,
-  opts: { before?: Picks | null; note?: boolean } = {},
+  opts: { before?: Picks | null; note?: boolean; names?: readonly string[] } = {},
 ): boolean {
   if (answering(at.hostId, at.agent.id, at.n)) return false;
   const key = `${at.hostId}/${at.agent.id}`;
@@ -98,7 +110,7 @@ export function holdPicks(
     // Sent meanwhile some other way (the reader's Send, Retry): not twice.
     if (!answering(at.hostId, at.agent.id, at.n)) send();
   };
-  const label = `${picksLine(picks)}${opts.note ? " + note" : ""}`;
+  const label = `${[picksLine(picks), ...(opts.names ?? [])].join(" · ")}${opts.note ? " + note" : ""}`;
   // VoiceOver can't see the bar run out: it's told, and given longer.
   const ms = screenReaderOn() ? UNDO_READER_MS : UNDO_MS;
   if (!sendLater(at.id, label, go, ms, Date.now(), restore, { key, n: at.n, picks })) return false;
@@ -133,8 +145,11 @@ const holdOf = (d: Decision): HoldAt => ({ id: d.id, hostId: d.hostId, agent: d.
 /** Hold `picks` for a Decisions card, then send them with its note:
  *  "Send ★ its picks", a swipe right, or a tap completing a one-decision card. */
 export function sendSoon(d: Decision, picks: Picks, via: "button" | "swipe" | "chip", recommended: boolean, before?: Picks | null): boolean {
-  return holdPicks(holdOf(d), picks, () => sendCard(d), via, recommended, { before, note: !!draftOf(noteKey(d)).trim() });
+  return holdPicks(holdOf(d), picks, () => sendCard(d), via, recommended, { before, note: !!draftOf(noteKey(d)).trim(), names: namesOf(d) });
 }
+
+/** The forms and lists that go with its answer, by name. */
+const namesOf = (d: Decision) => (d.w.card ? alongWith(blocksId(d.hostId, d.agent, d.w.n), d.w.card, draftOf(noteKey(d))).names : []);
 
 /** A tap on a Decisions card's chip. On a folded one-decision card
  *  (`answers`) a pick is the answer, held with Undo; the same chip again
@@ -171,8 +186,10 @@ export function takePicks(d: Decision, current: Picks, picks: Picks) {
  *  Nothing once it's answered from here or already held. */
 export function swipeSend(d: Decision, picks: Picks): { label: string; go(): void } | null {
   if (!d.w.card || d.w.prompt || answeringD(d) || laterOf(d.id)) return null;
+  // A form is filled in and sent from the opened card, in full view.
+  if (hasForm(d.w.card)) return null;
   const line = picksLine(picks);
-  const plus = draftOf(noteKey(d)).trim() ? " + note" : "";
+  const plus = `${namesOf(d).map((n) => ` · ${n}`).join("")}${draftOf(noteKey(d)).trim() ? " + note" : ""}`;
   if (line) return { label: `Send ${line}${plus}`, go: () => sendSoon(d, picks, "swipe", false) };
   const rec = recommendedOf(d.w.card);
   return rec.complete ? { label: `Send ★ ${picksLine(rec.picks)}${plus}`, go: () => sendSoon(d, rec.picks, "swipe", true) } : null;

@@ -5,7 +5,7 @@
 // stands. Notes is what its project page says it holds (S95's description)
 // and the notes on its branches (S94), from every machine it's on.
 import { useFoldRows, useItemPrs } from "@/nebula/items";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,7 +17,7 @@ import { useProjectGroups, useMachines } from "@/nebula/fleet";
 import { useApp } from "@/nebula/store";
 import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
 import { useTasks } from "@/nebula/useTasks";
-import { lastReplyOf, useReadTick } from "@/nebula/decisions";
+import { useLastReply } from "@/nebula/decisions";
 import { loadMachines, useMachineSettings } from "@/nebula/machineSettings";
 import { channelHref, projectSettingsHref, threadHref } from "@/nebula/routes";
 import { LeadChat } from "@/components/LeadChat";
@@ -27,9 +27,13 @@ import { ProjectMark } from "@/components/ProjectMark";
 import { Segmented } from "@/components/Segmented";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Empty } from "@/components/Empty";
-import { listStyles } from "@/components/ProjectList";
+import { RowCard } from "@/components/RowCard";
+import { useMinute } from "@/lib/useMinute";
 import { haptic } from "@/lib/haptics";
-import { C, LH, R, T, TAP } from "@/theme";
+import { Button } from "@/components/Button";
+import { C, LH, R, SECTION, T, TAP } from "@/theme";
+import { Reaching } from "@/components/Reaching";
+import { EDGE } from "@/lib/edge";
 
 type View3 = "chat" | "tasks" | "notes";
 const VIEWS: { id: View3; label: string }[] = [
@@ -43,23 +47,26 @@ const COLOR: Record<Exclude<TaskState, "next">, string> = { ready: C.waiting, wo
 const RESOLVED_SHOWN = 10;
 
 export default function Channel() {
-  const { key, tab } = useLocalSearchParams<{ key: string; tab?: View3 }>();
+  const { key, tab, lead: asked } = useLocalSearchParams<{ key: string; tab?: View3; lead?: string }>();
   const group = useProjectGroups().find((g) => g.key === key);
   const [view, setView] = useState<View3>(tab === "tasks" || tab === "notes" ? tab : "chat");
   const leads = useLeadsAcross();
-  const agentsOf = useApp((s) => s.live);
   const insets = useSafeAreaInsets();
-  // Its lead's chat, on the first machine that has one.
-  const lead = useMemo(() => {
-    for (const l of group?.locations ?? []) {
-      const x = (leads[l.hostId] ?? []).find((e) => e.projectId === l.projectId);
-      const agent = x && agentsOf[l.hostId]?.world.agents[x.agentId];
-      if (x && agent) return { hostId: l.hostId, lead: x, agent };
-    }
-    return null;
-  }, [group, leads, agentsOf]);
+  // Its lead's chat: the one you came for, else on the first machine that has one.
+  const entry = useMemo(() => {
+    const all = (group?.locations ?? []).flatMap((l) => (leads[l.hostId] ?? []).filter((e) => e.projectId === l.projectId).map((lead) => ({ hostId: l.hostId, lead })));
+    const came = (e: { hostId: string }) => Number(!!asked?.startsWith(`${e.hostId}/`));
+    return all.sort((a, b) => came(b) - came(a));
+  }, [group, leads, asked]);
+  const at = useApp((s) => entry.findIndex((e) => s.live[e.hostId]?.world.agents[e.lead.agentId]));
+  const agent = useApp((s) => (at < 0 ? undefined : s.live[entry[at]?.hostId]?.world.agents[entry[at]?.lead.agentId]));
+  const lead = agent && entry[at] ? { ...entry[at], agent } : null;
 
-  if (!group) return <Empty title="Not found" body="That project isn't on a paired machine any more." />;
+  // Some machine still to answer may have it.
+  const loaded = useApp((s) => s.hosts.every((h) => s.live[h.id]?.world.loaded));
+  // Its name by the link, till a machine says more.
+  const named = <Stack.Screen options={{ title: key?.split(/[/:]/).pop() || "Project" }} />;
+  if (!group) return <>{named}{loaded ? <Empty title="Not found" body="That project isn't on a paired machine any more." /> : <Reaching rows={5} label="Connecting" />}</>;
   const places = group.locations.map((l) => ({ hostId: l.hostId, path: l.path }));
 
   return (
@@ -75,7 +82,7 @@ export default function Channel() {
             </View>
           ),
           headerRight: () => (
-            <Pressable onPress={() => router.push(projectSettingsHref(group))} hitSlop={10} accessibilityRole="button" accessibilityLabel={`${group.name}: settings`}>
+            <Pressable onPress={() => router.push(projectSettingsHref(group))} hitSlop={{ left: 10, right: 10 }} style={({ pressed }) => [styles.settingsAt, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`${group.name}: settings`}>
               <Text style={styles.settings}>Settings</Text>
             </Pressable>
           ),
@@ -115,7 +122,9 @@ function Threads({ locations }: { locations: Place[] }) {
   const leads = useLeadsAcross();
   const insets = useSafeAreaInsets();
   const fold = useFoldRows(machines);
-  useItemPrs(machines, useIsFocused());
+  const shown = useIsFocused();
+  const now = useMinute(shown);
+  useItemPrs(machines, shown);
   const rows = useMemo(() => {
     const hide = leadKeys(leads);
     return fold(groupThreads(locations, machines).filter((r) => !hide.has(r.key)));
@@ -131,10 +140,10 @@ function Threads({ locations }: { locations: Place[] }) {
       keyExtractor={(r) => r.key}
       contentContainerStyle={{ paddingTop: 6, paddingBottom: insets.bottom + 40 }}
       renderItem={({ item, index }) => (
-        <View style={[listStyles.card, index === 0 && listStyles.cardTop, index === rows.length - 1 && listStyles.cardBottom]}>
-          {index > 0 && <View style={listStyles.sep} />}
+        <RowCard first={index === 0} last={index === rows.length - 1}>
           <ThreadRow
             row={item}
+            now={now}
             of={item.item}
             hostId={item.hostId}
             machine={many ? item.hostName : undefined}
@@ -143,13 +152,16 @@ function Threads({ locations }: { locations: Place[] }) {
               router.push(threadHref(item.hostId, item.agent.id));
             }}
           />
-        </View>
+        </RowCard>
       )}
-      ListEmptyComponent={<Text style={styles.none}>No threads yet.</Text>}
+      ListEmptyComponent={
+        <View style={styles.calm}>
+          <Text style={styles.calmTitle}>No threads yet</Text>
+          <Text style={styles.calmBody}>Start one and it shows here.</Text>
+        </View>
+      }
       ListFooterComponent={
-        <Pressable onPress={start} style={styles.btn} accessibilityRole="button">
-          <Text style={styles.btnText}>New task here</Text>
-        </Pressable>
+        <Button small kind="plain" label="New task here" onPress={start} style={styles.btn} />
       }
     />
   );
@@ -163,7 +175,6 @@ function ChannelTasks({ locations, bottom }: { locations: Place[]; bottom: numbe
     return () => clearInterval(t);
   }, []);
   const tasks = useTasks(now);
-  const readTick = useReadTick();
   const here = useMemo(() => new Set(locations.map((l) => `${l.hostId}\n${l.projectId}`)), [locations]);
   const by = useMemo(() => byState(tasks.all.filter((t) => t.project && here.has(`${t.hostId}\n${t.project.id}`))), [tasks.all, here]);
   const many = new Set(locations.map((l) => l.hostId)).size > 1;
@@ -190,21 +201,19 @@ function ChannelTasks({ locations, bottom }: { locations: Place[]; bottom: numbe
             <Text style={[styles.sectionTitle, styles.count]}>{s.count}</Text>
           </View>
           {s.rows.map((t, i) => (
-            <View key={t.key} style={[listStyles.card, i === 0 && listStyles.cardTop, i === s.rows.length - 1 && listStyles.cardBottom]}>
-              {i > 0 && <View style={[listStyles.sep, { marginLeft: 46 }]} />}
-              <TaskRow
-                task={t}
-                now={now}
-                machine={many ? t.hostName : undefined}
-                parts={{ live: null, waiting: tasks.decisions.get(t.key)?.w ?? null, reply: readTick >= 0 ? lastReplyOf(t.key) : null }}
-                onPress={() => open(t)}
-              />
-            </View>
+            <RowCard key={t.key} first={i === 0} last={i === s.rows.length - 1} inset={46}>
+              <ChannelTask t={t} now={now} machine={many ? t.hostName : undefined} waiting={tasks.decisions.get(t.key)?.w ?? null} onPress={() => open(t)} />
+            </RowCard>
           ))}
         </View>
       ))}
     </ScrollView>
   );
+}
+
+function ChannelTask({ t, now, machine, waiting, onPress }: { t: Task; now: number; machine?: string; waiting: ComponentProps<typeof TaskRow>["parts"]["waiting"]; onPress(): void }) {
+  const reply = useLastReply(t.key);
+  return <TaskRow task={t} now={now} machine={machine} parts={{ live: null, waiting, reply }} onPress={onPress} />;
 }
 
 /** What it holds and the notes on its branches, from each machine it's on. */
@@ -249,7 +258,7 @@ function Notes({ group, bottom }: { group: { key: string; name: string; location
       ) : loaded ? (
         // Written on its settings page.
         <Pressable onPress={() => router.push(projectSettingsHref(group))} style={styles.write} accessibilityRole="button" accessibilityLabel="Write what lives here, on its settings page">
-          <Text style={styles.btnText}>＋ Write what lives here</Text>
+          <Text style={styles.btnText}>Write what lives here</Text>
         </Pressable>
       ) : (
         <View style={styles.note}>
@@ -279,21 +288,21 @@ function Notes({ group, bottom }: { group: { key: string; name: string; location
 const styles = StyleSheet.create({
   title: { flexDirection: "row", alignItems: "center", gap: 8, maxWidth: 240 },
   name: { color: C.text, fontSize: T.body, fontWeight: "700", flexShrink: 1 },
+  settingsAt: { minHeight: TAP, justifyContent: "center" },
   settings: { color: C.accent, fontSize: T.body, paddingHorizontal: 8 },
   seg: { paddingHorizontal: 16, paddingVertical: 8 },
-  none: { color: C.faint, fontSize: T.small, paddingHorizontal: 20, paddingVertical: 8 },
   write: { alignSelf: "flex-start", minHeight: TAP, justifyContent: "center", backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 18 },
-  btn: { alignSelf: "flex-start", marginHorizontal: 16, marginTop: 14, backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 18, paddingVertical: 10 },
+  btn: { alignSelf: "flex-start", marginHorizontal: 16, marginTop: 14 },
   btnText: { color: C.accent, fontSize: T.body, fontWeight: "600" },
-  calm: { margin: 16, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 16, paddingVertical: 18, gap: 4, alignItems: "center" },
+  calm: { ...EDGE, margin: 16, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 16, paddingVertical: 18, gap: 4, alignItems: "center" },
   calmTitle: { color: C.text, fontSize: T.heading, lineHeight: LH.heading, fontWeight: "600" },
   calmBody: { color: C.muted, fontSize: T.small, lineHeight: LH.small, textAlign: "center" },
   sectionHead: { flexDirection: "row", alignItems: "baseline", gap: 7, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 6 },
-  sectionTitle: { fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+  sectionTitle: { fontSize: T.label, fontWeight: "600" },
   count: { color: C.faint, fontVariant: ["tabular-nums"] },
   notes: { paddingHorizontal: 16, paddingTop: 4, gap: 8 },
-  label: { color: C.muted, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 4, paddingTop: 12 },
-  note: { backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
+  label: { ...SECTION, paddingHorizontal: 4, paddingTop: 12 },
+  note: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
   noteText: { color: C.text, fontSize: T.body, lineHeight: LH.body },
   noteFaint: { color: C.faint, fontSize: T.small, lineHeight: LH.small },
   noteWhere: { color: C.faint, fontSize: T.small },

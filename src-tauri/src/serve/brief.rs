@@ -127,25 +127,30 @@ pub fn noted(old: &[Machine], new: &[Machine]) {
     }
 }
 
-/// What waits on you on the other machines, as a phone last noted.
-pub fn waiting_elsewhere(others: &[Machine]) -> Vec<Item> {
-    others
+/// What waits on you on these machines, with what it asks: the oldest first,
+/// since the card shows only the first few.
+pub fn waiting_on(machines: &[Machine]) -> Vec<Item> {
+    let mut out: Vec<(i64, Item)> = machines
         .iter()
-        .flat_map(|m| {
-            m.projects.iter().flat_map(move |p| {
-                p.threads
-                    .iter()
-                    .filter(|t| t.state == State::Waiting)
-                    .map(move |t| Item {
+        .flat_map(|m| m.projects.iter().map(move |p| (m, p)))
+        .flat_map(|(m, p)| {
+            p.threads
+                .iter()
+                .filter(|t| t.state == State::Waiting)
+                .map(move |t| {
+                    let item = Item {
                         project: p.name.clone(),
                         thread: t.name.clone(),
-                        agent: None,
-                        machine: Some(m.name.clone()),
-                        said: None,
-                    })
-            })
+                        agent: t.agent.clone(),
+                        machine: (!m.here).then(|| m.name.clone()),
+                        said: t.asks.clone(),
+                    };
+                    (t.since.unwrap_or(i64::MAX), item)
+                })
         })
-        .collect()
+        .collect();
+    out.sort_by_key(|(since, _)| *since);
+    out.into_iter().map(|(_, i)| i).collect()
 }
 
 /// Days from `today` to `day`, both YYYY-MM-DD.
@@ -250,6 +255,9 @@ mod tests {
                         branch: None,
                         since: None,
                         asks: None,
+                        said: None,
+                        agent: None,
+                        lead: false,
                     })
                     .collect(),
             }],
@@ -279,6 +287,42 @@ mod tests {
             .map(|i| i.thread)
             .collect();
         assert_eq!(got, vec!["Draft post", "Quick fix"]);
+    }
+
+    #[test]
+    fn what_waits_is_told_with_its_question_and_its_machine_when_its_not_this_one() {
+        let mut m = machine(
+            "pc",
+            &[("Fix login", State::Waiting), ("Docs", State::Done)],
+        );
+        m.projects[0].threads[0].asks = Some("Ship today?".into());
+        m.projects[0].threads[0].agent = Some("a1".into());
+        let away = waiting_on(std::slice::from_ref(&m));
+        assert_eq!(away.len(), 1);
+        assert_eq!(away[0].machine.as_deref(), Some("pc"));
+        assert_eq!(away[0].said.as_deref(), Some("Ship today?"));
+        m.here = true;
+        let here = &waiting_on(std::slice::from_ref(&m))[0];
+        assert_eq!((&here.machine, here.agent.as_deref()), (&None, Some("a1")));
+    }
+
+    #[test]
+    fn what_has_waited_longest_comes_first_whatever_its_project_or_machine() {
+        let waits = |name: &str, threads: &[(&str, Option<i64>)]| {
+            let all: Vec<_> = threads.iter().map(|(n, _)| (*n, State::Waiting)).collect();
+            let mut m = machine(name, &all);
+            for (t, (_, since)) in m.projects[0].threads.iter_mut().zip(threads) {
+                t.since = *since;
+            }
+            m
+        };
+        let pc = waits("pc", &[("Newer", Some(9)), ("Oldest", Some(1))]);
+        let mac = waits("mac", &[("Unknown", None), ("Between", Some(5))]);
+        let got: Vec<_> = waiting_on(&[pc, mac])
+            .into_iter()
+            .map(|i| i.thread)
+            .collect();
+        assert_eq!(got, vec!["Oldest", "Between", "Newer", "Unknown"]);
     }
 
     #[test]

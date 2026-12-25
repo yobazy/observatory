@@ -252,6 +252,10 @@ pub enum Out {
 pub struct Schedule {
     pub gathered: Vec<Item>,
     pub held: Vec<Held>,
+    /// Those that wait to see whether they're yours (S194, given.rs).
+    pub back: super::given::Back,
+    /// Whose turn found its thread read, and when it began (given.rs).
+    pub asked: std::collections::BTreeMap<String, i64>,
     /// Pipeline failures seen in the quiet hours, for the next brief (S148).
     pub failed: Vec<Item>,
     /// "YYYY-MM-DD HH:MM" of the last check-in time reached.
@@ -327,10 +331,13 @@ impl Schedule {
             && m < brief_at + BRIEF_LATE_MINUTES
         {
             let (waiting, top) = (now.brief_parts)();
+            // One that finished on a question waits on you: it's told once.
+            let mut finished = std::mem::take(&mut self.gathered);
+            finished.retain(|f| !waiting.iter().any(|w| w.same(f)));
             let brief = Brief {
                 day: day.clone(),
                 at: now.ms,
-                finished: std::mem::take(&mut self.gathered),
+                finished,
                 waiting,
                 top,
                 failed: std::mem::take(&mut self.failed),

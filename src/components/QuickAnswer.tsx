@@ -1,13 +1,25 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { answer, findQuestion, lastRows, looksLikePicker, readScreen, type Choice, type Question } from "../nebula/screen";
 import { deliverPrompt } from "../nebula/actions";
-import { AskDetail } from "./AskDetail";
+import { AskDetail, AskSteps } from "./AskDetail";
 import { ChoiceText } from "./AskStrip";
+import { looksLikeMenu } from "../nebula/limitGate";
+import { enqueue } from "../nebula/queue";
 import { flash } from "../nebula/store";
 import { askKey } from "../nebula/question";
+import { declineCopy, declineOf } from "../nebula/approvals";
+import { denyInWords, sendWords } from "../nebula/answerSend";
+import { promptLeft } from "../nebula/promptLeft";
+import { sayInstead, whoReads } from "./reader/Answered";
 import type { Agent } from "../nebula/types";
 
 const POLL_MS = 1_500;
+/** What's typed at each prompt and not sent, kept while you look elsewhere:
+ *  by thread and when it stopped, so it never waits on a later prompt. */
+const unsent = new Map<string, string>();
+/** By prompt, the reply that didn't show up: the same words again are another try at it. */
+const tried = new Map<string, { text: string; on: string }>();
+const promptOf = (a: Pick<Agent, "id" | "status_changed_at">) => `${a.id}:${a.status_changed_at}`;
 
 /** Answer a waiting agent without opening its terminal: its numbered
  *  choices as buttons when it's showing some (a permission prompt), else
@@ -19,6 +31,7 @@ export function QuickAnswer({
   onAsk,
   every = POLL_MS,
   compact = false,
+  instead = false,
 }: {
   agent: Agent;
   onOpen: () => void;
@@ -32,11 +45,18 @@ export function QuickAnswer({
   /** One line: the question and its choices side by side, the screen
    *  behind Show screen (the Dispatch board's rows). */
   compact?: boolean;
+  /** Under a permission's choices, a line to turn it down in your own words. */
+  instead?: boolean;
 }) {
   // undefined while the first read is out; null when there's no live
   // terminal to read.
   const [screen, setScreen] = useState<string[] | null | undefined>(undefined);
-  const [reply, setReply] = useState("");
+  const at = promptOf(agent);
+  const [reply, setReplyNow] = useState(() => unsent.get(at) ?? "");
+  const setReply = (text: string) => {
+    unsent.set(at, text);
+    setReplyNow(text);
+  };
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -64,14 +84,34 @@ export function QuickAnswer({
       await answer(agent, q, c, { unwrap: compact });
       if (c.typed) onOpen();
       else {
-        flash(`Answered ${agent.name}: ${c.label}`);
         // A box ticked or a step forward leaves it waiting on you still.
+        if (!c.stays && !(await promptLeft(agent, q, { unwrap: compact }))) throw new Error(`${agent.name} still shows the question, so your pick may not have gone. Open its terminal to check`);
+        flash(`Answered ${agent.name}: ${c.label}`);
         if (!c.stays) onPicked?.();
       }
     } catch (e) {
       flash(e instanceof Error ? e.message : String(e));
     } finally {
       setTimeout(() => setBusy(false), 800);
+    }
+  };
+
+  /** Turn it down, then say what to do instead. */
+  const denyWith = async (q: Question, c: Choice, words: string) => {
+    setBusy(true);
+    const deny = () => answer(agent, q, c, { unwrap: compact });
+    const closed = async () => {
+      if (!(await promptLeft(agent, q, { unwrap: compact }))) throw new Error(`${agent.name} still shows the question, so your words didn't go`);
+      onPicked?.();
+      setReply("");
+    };
+    try {
+      await denyInWords(agent.id, words, async () => void (await deny()), closed, () => sayInstead(agent, words));
+      flash(`Told ${agent.name} what to do instead`);
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 8000);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -86,14 +126,23 @@ export function QuickAnswer({
       // A menu may have come up since its screen was last read, and Return
       // would pick its highlighted row unseen.
       const now = await readScreen(agent, undefined, { unwrap: compact }).catch(() => null);
+      // At its usage limit's menu, the queue holds it till there's room.
+      if (now && looksLikeMenu(now)) {
+        flash((await enqueue(agent, text, { stay: true })) === "sent" ? `Replied to ${agent.name}` : `Queued for ${agent.name}: sent when its usage limit resets`);
+        return;
+      }
       if (now && (findQuestion(now) || looksLikePicker(now))) {
         setScreen(now);
         throw new Error(`${agent.name} is asking something else now, so your reply didn't go`);
       }
-      await deliverPrompt(agent, text);
+      const on = tried.get(at)?.text === text ? tried.get(at)!.on : crypto.randomUUID();
+      tried.set(at, { text, on });
+      await sendWords(agent.id, text, on, () => deliverPrompt(agent, text));
+      tried.delete(at);
       flash(`Replied to ${agent.name}`);
     } catch (e) {
-      setReply((next) => (next ? `${text} ${next}` : text));
+      const next = unsent.get(at);
+      setReply(next ? `${text} ${next}` : text);
       flash(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -136,6 +185,7 @@ export function QuickAnswer({
       .join(" · ");
     return (
       <div className="qa qa-compact" role="group" aria-label={`Answer ${agent.name}`}>
+        {q.steps && <AskSteps steps={q.steps} />}
         {/* What it asks about, on one line: never a Yes said blind. */}
         {detail && (
           <p className="qa-detail" title={q.detail!.join("\n")}>
@@ -170,6 +220,7 @@ export function QuickAnswer({
   if (q) {
     return (
       <div className="qa" role="group" aria-label={`Answer ${agent.name}`}>
+        {q.steps && <AskSteps steps={q.steps} />}
         {/* What it asks about: the command, the file. */}
         {q.detail && <AskDetail detail={q.detail} />}
         {q.prompt && <p className="qa-prompt">{q.prompt}</p>}
@@ -187,6 +238,23 @@ export function QuickAnswer({
             </button>
           ))}
         </div>
+        {instead && declineOf(q) && (
+          <form
+            className="qa-reply"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (reply.trim() && !busy) void denyWith(q, declineOf(q)!.choice, reply.trim());
+            }}
+          >
+            <input value={reply} onChange={(e) => setReply(e.target.value)} placeholder={declineCopy(declineOf(q)!.plan, whoReads(agent)).placeholder} aria-label={declineCopy(declineOf(q)!.plan, whoReads(agent)).placeholder} />
+            {reply.trim() && (
+              <button className="btn btn-primary" type="submit" disabled={busy} title={`Picks “${declineOf(q)!.choice.label}”, then sends your words`}>
+                {declineCopy(declineOf(q)!.plan, whoReads(agent)).button}
+              </button>
+            )}
+          </form>
+        )}
+        {!q.detail && screenBox(lastRows(screen, 12))}
       </div>
     );
   }

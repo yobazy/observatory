@@ -1,11 +1,13 @@
 // The statuses the app shows over an agent row from the daemon until the
 // daemon has news of its own: a prompt you answered (working), a wait on
 // you its screen hasn't shown yet (working, waitCheck.ts), a usage
-// limit (waiting on you), a stalled turn (finished), and a status a CLI's
+// limit (waiting on you), a stalled turn (finished), subagents still out
+// (working, agentsOut.ts), and a status a CLI's
 // own report took over with (programStatusWatch.ts); and a Codex thread's
 // session id found from its log (codexSession.ts). client.ts runs every
 // row it gets through held(). A thread's own window shows what the main one
 // does instead (mainShows.ts): nothing there watches for these.
+import { withAgentsOut } from "./agentsOut.ts";
 import { getState, setState } from "./store.ts";
 import { withSessionStatus } from "./sessionStatus.ts";
 import { withFoundSession } from "./codexSession.ts";
@@ -23,6 +25,39 @@ const answered = new Map<string, number>();
 // have, the thread shows as working: nothing is flagged, notified or told
 // to its lead.
 const waits = new Map<string, { since: number; seen: boolean }>();
+
+// Threads whose news went to another agent (given.ts), and those of them
+// whose unread mark is hidden for it: since when.
+let hush: ReadonlyMap<string, unknown> = new Map();
+const hushed = new Map<string, number>();
+
+function hushedAs(a: Agent): Agent {
+  if (!hush.has(a.id) || !a.unseen) {
+    hushed.delete(a.id);
+    return a;
+  }
+  hushed.set(a.id, a.status_changed_at);
+  return { ...a, unseen: false };
+}
+
+/** Show these threads as read, and those no longer among them as they are. */
+export function hushUnseen(given: ReadonlyMap<string, unknown>) {
+  hush = given;
+  const { agents } = getState();
+  const next = { ...agents };
+  let moved = false;
+  for (const a of Object.values(agents)) {
+    const at = hushed.get(a.id);
+    let shown = a;
+    if (given.has(a.id)) shown = a.unseen ? hushedAs(a) : a;
+    else if (at !== undefined) {
+      hushed.delete(a.id);
+      if (at === a.status_changed_at && a.status === "finished") shown = { ...a, unseen: true };
+    }
+    if (shown !== a) [next[a.id], moved] = [shown, true];
+  }
+  if (moved) setState({ agents: next });
+}
 
 // The main window's statuses, in a thread's window; null in the main one.
 let told: Map<string, ShownThread> | null = null;
@@ -85,6 +120,12 @@ export function waitSeen(id: string, since: number) {
   if (w?.since === since) w.seen = true;
 }
 
+/** Whether nebula itself has `a` waiting on you as it stands, and it was seen. */
+export function seenWait(a: Agent): boolean {
+  const w = waits.get(a.id);
+  return w?.since === a.status_changed_at && w.seen;
+}
+
 /** You answered the prompt `a` is waiting on: it shows as working until
  *  the daemon has status news of its own. */
 export function promptAnswered(a: Agent) {
@@ -99,17 +140,20 @@ export function promptAnswered(a: Agent) {
     delete live[a.id];
     const overrides = { ...s.overrides };
     delete overrides[a.id];
+    const asks = { ...s.asks };
+    delete asks[a.id];
     const agent = s.agents[a.id];
-    return { live, overrides, agents: agent ? { ...s.agents, [a.id]: { ...agent, status: "running" } } : s.agents };
+    return { live, overrides, asks, agents: agent ? { ...s.agents, [a.id]: { ...agent, status: "running" } } : s.agents };
   });
 }
 
 /** An agent row from the daemon, kept waiting on you while limits.ts holds
- *  it at a usage limit, finished while stallWatch.ts holds it stopped at
- *  its prompt, or working once you've answered its prompt or while its
- *  wait on you hasn't shown on its screen: until
- *  the daemon has status news of its own. */
+ *  it at a usage limit or askHold.ts has its question on screen, finished
+ *  while stallWatch.ts holds it stopped at its prompt, or working once
+ *  you've answered its prompt or while its wait on you hasn't shown on its
+ *  screen: until the daemon has status news of its own. */
 export function held(a: Agent): Agent {
+  a = hushedAs(a);
   if (told) return asMainShows(a, told);
   // A status shown over these (programStatusWatch.ts) was set against the
   // status they give, so it's compared with that.
@@ -129,7 +173,7 @@ function overridden(a: Agent): Agent {
 }
 
 function holds(a: Agent): Agent {
-  a = withSessionStatus(a);
+  a = withAgentsOut(withSessionStatus(a));
   const since = answered.get(a.id);
   if (since !== undefined) {
     if (a.status === "needs_feedback" && a.status_changed_at === since) a = { ...a, status: "running" };
@@ -140,6 +184,14 @@ function holds(a: Agent): Agent {
     if (w?.since !== a.status_changed_at) waits.set(a.id, (w = { since: a.status_changed_at, seen: false }));
     if (!w.seen) a = { ...a, status: "running" };
   } else waits.delete(a.id);
+  if (getState().asks[a.id]) {
+    if (a.alive && (a.status === "running" || a.status === "needs_feedback")) return { ...a, status: "needs_feedback" };
+    setState((s) => {
+      const asks = { ...s.asks };
+      delete asks[a.id];
+      return { asks };
+    });
+  }
   const stall = getState().stalls[a.id];
   if (stall) {
     if (a.status === "running" && a.status_changed_at === stall.since) return { ...a, status: "finished" };

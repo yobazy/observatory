@@ -1,0 +1,12 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Two years   Trade-offs   Submit
+
+  Which would you pick?
+  ❯ 1. Creative builder
+       Known for making interfaces, visuals, music or AI tools that people love, even if income is less steady and it
+       swings.
+    2. Trusted expert
+       Strong steady pay.
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

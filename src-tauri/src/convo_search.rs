@@ -12,10 +12,11 @@ use grep_searcher::{sinks::UTF8, BinaryDetection, Searcher, SearcherBuilder};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::usage::logs_root;
 
@@ -136,7 +137,7 @@ fn folder_of(cwd: &str) -> String {
 }
 
 /// `cwd` is one of `dirs` or inside one.
-fn under(cwd: &str, dirs: &[String]) -> bool {
+pub(crate) fn under(cwd: &str, dirs: &[String]) -> bool {
     dirs.iter().any(|d| {
         let d = d.trim_end_matches('/');
         !d.is_empty() && (cwd == d || cwd.strip_prefix(d).is_some_and(|r| r.starts_with('/')))
@@ -434,6 +435,70 @@ pub(crate) fn search_in(
         indexed: false,
         ms: started.elapsed().as_millis() as u64,
     })
+}
+
+/// Something you typed in a conversation.
+pub(crate) struct Typed {
+    pub at: i64,
+    pub session: String,
+    pub text: String,
+    /// The conversation's first: what it was started with.
+    pub first: bool,
+}
+
+/// What was typed since `since` (Unix seconds) in the conversations run in
+/// `dirs` or below them, and in none of `but`.
+pub(crate) fn typed_in(dirs: &[String], but: &[String], since: i64) -> Vec<Typed> {
+    typed_under(&roots(), dirs, but, since)
+}
+
+pub(crate) fn typed_under(
+    roots: &Roots,
+    dirs: &[String],
+    but: &[String],
+    since: i64,
+) -> Vec<Typed> {
+    let scope = Scope {
+        sessions: None,
+        cwds: Some(dirs.to_vec()),
+    };
+    let from = UNIX_EPOCH + Duration::from_secs(since.max(0) as u64);
+    let mut out: Vec<Typed> = Vec::new();
+    for log in logs(roots, &scope)
+        .into_iter()
+        .filter(|l| l.modified >= from)
+    {
+        let Ok(f) = std::fs::File::open(&log.path) else {
+            continue;
+        };
+        let mut first = true;
+        for line in BufReader::new(f).split(b'\n').map_while(Result::ok) {
+            let line = serde_json::from_slice(&line).ok();
+            let Some(s) = line.and_then(|v| said(log.source, &v)) else {
+                continue;
+            };
+            if s.role != "you" {
+                continue;
+            }
+            let first = std::mem::replace(&mut first, false);
+            // A line that doesn't say where it ran isn't known to be in them.
+            let cwd = s.cwd.or_else(|| log.cwd.clone()).unwrap_or_default();
+            if s.at < since || !under(&cwd, dirs) || under(&cwd, but) {
+                continue;
+            }
+            // Codex writes some twice, and a forked log has the same again.
+            if out.iter().any(|o| o.at == s.at && o.text == s.text) {
+                continue;
+            }
+            out.push(Typed {
+                at: s.at,
+                session: log.session.clone(),
+                text: s.text,
+                first,
+            });
+        }
+    }
+    out
 }
 
 /// ⌘K's Search conversations: where `query` was said, in any case, newest

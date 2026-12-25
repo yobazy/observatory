@@ -3,6 +3,7 @@
 //! threads as the daemon's world has them.
 
 use super::context::{self, Machine, Project, State, ThreadLine};
+use super::desk::Asked;
 use super::plan::{Proj, Thread, Tree, World};
 use std::collections::HashMap;
 use std::path::Path;
@@ -18,6 +19,9 @@ fn thread(name: &str, state: State) -> ThreadLine {
         branch: None,
         since: None,
         asks: None,
+        said: None,
+        agent: None,
+        lead: false,
     }
 }
 
@@ -100,7 +104,15 @@ fn it_opens_with_what_waits_on_you_everywhere_then_each_machine() {
                     asks: Some("Ship today?\n A today · B Monday".into()),
                     ..ago("Sync config", State::Waiting, 3 * 24 * 60)
                 },
-                ago("Docs pass", State::Ready, 0),
+                ThreadLine {
+                    asks: Some("Ship it anyway?".into()),
+                    said: Some("Import built · 🔴 CI failing".into()),
+                    ..ago("Bank import", State::Waiting, 5)
+                },
+                ThreadLine {
+                    said: Some("Docs match the app · 🔴 one link is dead".into()),
+                    ..ago("Docs pass", State::Ready, 0)
+                },
             ],
         )],
     );
@@ -112,10 +124,15 @@ fn it_opens_with_what_waits_on_you_everywhere_then_each_machine() {
          \n## Waiting on me\n\n\
          - Sync config [sync] · site on mac · 3d · asks: Ship today? A today · B Monday\n\
          - Checkout redesign · garden on pc · 12m\n\
+         - Bank import · site on mac · 5m · asks: Ship it anyway?\n\
          - From an older app · site on mac\n\
          \n## Ready for me\n\n\
          - Docs pass · site on mac · just now\n\
          - Release notes · garden on pc · 3h\n\
+         \n## In the last day\n\n\
+         - Docs pass · site on mac · finished just now · says: Docs match the app · 🔴 one link is dead\n\
+         - Bank import · site on mac · finished 5m ago, waiting on me · says: Import built · 🔴 CI failing\n\
+         - Release notes · garden on pc · finished 3h ago\n\
          \n## Top idea\n\n\
          - Cache the plant images · garden on pc\n\
          - Write the post · mac\n\
@@ -128,7 +145,7 @@ fn it_opens_with_what_waits_on_you_everywhere_then_each_machine() {
          \nNothing open: blog, tools (/home/me/tools), tools (/srv/tools)\n\
          \n## mac (last heard from at minute -4)\n\
          \n### site\n\
-         - Listed above: 2 waiting, 1 ready\n"
+         - Listed above: 3 waiting, 1 ready\n"
     );
 }
 
@@ -269,7 +286,14 @@ fn told(w: &World, asking: &[(&str, &str)]) -> Vec<(String, State, Option<String
         .iter()
         .map(|(id, q)| (id.to_string(), q.to_string()))
         .collect();
-    let m = context::here(w, "pc", Path::new(FOLDER), &asking);
+    let m = context::here(
+        w,
+        "pc",
+        Path::new(FOLDER),
+        &asking,
+        &HashMap::new(),
+        &HashMap::new(),
+    );
     assert_eq!(m.projects.len(), 1);
     let threads = m.projects.into_iter().flat_map(|p| p.threads);
     threads.map(|t| (t.name, t.state, t.asks)).collect()
@@ -287,20 +311,31 @@ fn this_machines_threads_come_from_its_world_without_the_assistants_own() {
             ("a9", "w9", "Assistant", "running", false, false),
         ],
     );
-    let m = context::here(&w, "pc", folder, &HashMap::new());
+    let m = context::here(
+        &w,
+        "pc",
+        folder,
+        &HashMap::new(),
+        &HashMap::new(),
+        &HashMap::new(),
+    );
     assert_eq!(m.projects.len(), 1);
-    let since = |t: ThreadLine| ThreadLine {
+    let since = |id: &str, t: ThreadLine| ThreadLine {
         since: Some(7),
+        agent: Some(id.into()),
         ..t
     };
     assert_eq!(
         m.projects[0].threads,
         vec![
-            since(thread("Read me", State::Ready)),
-            since(ThreadLine {
-                branch: Some("fix-login".into()),
-                ..thread("Fix login", State::Waiting)
-            }),
+            since("a1", thread("Read me", State::Ready)),
+            since(
+                "a2",
+                ThreadLine {
+                    branch: Some("fix-login".into()),
+                    ..thread("Fix login", State::Waiting)
+                }
+            ),
         ]
     );
 }
@@ -310,7 +345,7 @@ fn a_lead_in_a_main_checkout_isnt_a_task_but_a_task_about_leads_is() {
     let w = world(
         Path::new(FOLDER),
         &[
-            ("a1", "w1", "Lead", "needs_feedback", false, false),
+            ("a1", "w1", "Lead", "running", false, false),
             ("a2", "w1", "lead  Garden", "finished", true, false),
             ("a3", "w1", "Lead chat avatars", "running", false, false),
             ("a4", "w2", "Lead garden", "running", false, false),
@@ -321,6 +356,50 @@ fn a_lead_in_a_main_checkout_isnt_a_task_but_a_task_about_leads_is() {
         vec![
             ("Lead chat avatars".into(), State::Working, None),
             ("Lead garden".into(), State::Working, None),
+        ]
+    );
+}
+
+#[test]
+fn a_lead_is_told_of_only_while_it_needs_something_from_you() {
+    let w = world(
+        Path::new(FOLDER),
+        &[
+            ("a1", "w1", "Lead", "running", false, false),
+            ("a2", "w1", "lead  Garden", "needs_feedback", false, false),
+            ("a3", "w2", "Fix login", "running", false, false),
+        ],
+    );
+    let open = |id: &str| {
+        let asked = Asked {
+            since: 3,
+            asks: "Keep retrying?".into(),
+        };
+        HashMap::from([(id.to_string(), asked)])
+    };
+    let lines = |desks| {
+        let m = context::here(
+            &w,
+            "pc",
+            Path::new(FOLDER),
+            &HashMap::new(),
+            &HashMap::new(),
+            &desks,
+        );
+        let threads = m.projects.into_iter().flat_map(|p| p.threads);
+        let waiting = threads.filter(|t| t.state == State::Waiting);
+        waiting
+            .map(|t| (t.name, t.since, t.asks))
+            .collect::<Vec<_>>()
+    };
+    let (name, top) = (|| "garden's lead".to_string(), "All projects lead");
+    // A prompt in its terminal waits whatever its desk says.
+    assert_eq!(lines(HashMap::new()), vec![(name(), Some(7), None)]);
+    assert_eq!(
+        lines(open("a1")),
+        vec![
+            (top.into(), Some(3), Some("Keep retrying?".into())),
+            (name(), Some(7), None),
         ]
     );
 }
@@ -345,4 +424,32 @@ fn a_finished_thread_that_asked_something_waits_read_or_not_until_it_works_again
             ("Quiet".into(), State::Done, None),
         ]
     );
+}
+
+#[test]
+fn the_top_leads_question_is_in_its_last_reply_and_goes_as_it_works_again() {
+    let told = |status: &str| {
+        let w = world(
+            Path::new(FOLDER),
+            &[("a1", "w1", "Lead", status, false, false)],
+        );
+        let asking = HashMap::from([("a1".to_string(), "Ship today?".to_string())]);
+        let m = context::here(
+            &w,
+            "pc",
+            Path::new(FOLDER),
+            &asking,
+            &HashMap::new(),
+            &HashMap::new(),
+        );
+        let threads = m.projects.into_iter().flat_map(|p| p.threads);
+        threads
+            .map(|t| (t.name, t.lead, t.asks))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        told("finished"),
+        vec![("All projects lead".into(), true, Some("Ship today?".into()))]
+    );
+    assert_eq!(told("running"), vec![]);
 }

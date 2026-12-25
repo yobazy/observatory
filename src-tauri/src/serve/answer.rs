@@ -29,7 +29,7 @@ pub fn title(project: &str, thread: &str) -> String {
 }
 
 /// Markdown's marks a lock screen would show as they are.
-fn plain(line: &str) -> String {
+pub fn plain(line: &str) -> String {
     let t = line.trim_start_matches(|c: char| c == '#' || c == '>' || c.is_whitespace());
     let t = t
         .strip_prefix("- ")
@@ -40,7 +40,7 @@ fn plain(line: &str) -> String {
 
 /// Where the first sentence of `s` ends: after a `.`, `!` or `?` that a
 /// space or the end follows (not "e.g." or "i.e.").
-fn sentence_end(s: &str) -> usize {
+pub fn sentence_end(s: &str) -> usize {
     let chars: Vec<(usize, char)> = s.char_indices().collect();
     for (k, &(i, c)) in chars.iter().enumerate() {
         if !matches!(c, '.' | '!' | '?') {
@@ -99,6 +99,29 @@ pub fn question_in(text: &str, max: usize) -> String {
     match asked {
         Some(q) => clip(&q, max),
         None => first_sentence(text, max),
+    }
+}
+
+/// Every numbered question of `text` in a line ("1. Ship today? 2. ..."),
+/// their choices left out; the one it asks when none is numbered.
+pub fn questions_in(text: &str, max: usize) -> String {
+    let asked: Vec<String> = text
+        .lines()
+        .filter_map(|l| {
+            let l = plain(l);
+            let rest = l.trim_start_matches(|c: char| c.is_ascii_digit());
+            let q = rest
+                .strip_prefix(['.', ')'])
+                .filter(|_| rest.len() < l.len())?;
+            let end = q.find("? ").map_or(q.trim_end().len(), |i| i + 1);
+            let q = q.get(..end)?.trim();
+            q.ends_with('?').then(|| q.to_string())
+        })
+        .collect();
+    if asked.len() > 1 {
+        clip(&asked.join(" "), max)
+    } else {
+        question_in(text, max)
     }
 }
 

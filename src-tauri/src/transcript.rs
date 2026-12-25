@@ -342,6 +342,8 @@ struct Line {
     is_api_error_message: bool,
     error: Option<serde_json::Value>,
     compact_metadata: Option<serde_json::Value>,
+    /// On the line that ends a turn: its subagents still out.
+    pending_background_agent_count: Option<u64>,
     /// The window a Codex log names beside its token count (codex_log).
     context_window: Option<u64>,
 }
@@ -658,33 +660,6 @@ impl Reading {
         if let Some(prompt) = typed_prompt(content) {
             self.pending.clear();
             self.push("you", clip_to(&prompt, MAX_PROMPT), at);
-        }
-    }
-
-    /// The CLI's note that something sent to the background stopped: for a
-    /// subagent, how it ended, how long it ran and what it spent.
-    fn notified(&mut self, text: &str, ended: i64) {
-        let Some(id) = between(text, "tool-use-id").map(str::trim) else {
-            return;
-        };
-        let Some(&(n, i)) = self.agents.get(id) else {
-            return;
-        };
-        let status = between(text, "status").map(|s| s.trim().to_string());
-        let Some(step) = self.get_mut(n).and_then(|e| e.steps.get_mut(i)) else {
-            return;
-        };
-        let Some(run) = step.agent.as_mut() else {
-            return;
-        };
-        run.ended = status.or(Some("completed".into()));
-        let usage = between(text, "usage").unwrap_or("");
-        run.tokens = number_after(usage, "subagent_tokens")
-            .map(|t| t as u64)
-            .or(run.tokens);
-        run.ms = number_after(usage, "duration_ms").or(run.ms);
-        if ended > 0 {
-            step.end_ms = Some(ended);
         }
     }
 

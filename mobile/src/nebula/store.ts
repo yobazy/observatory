@@ -2,12 +2,14 @@
 // socket's state, what it said at /hello and its desktop's prefs (S75: all
 // of them at once, no "current machine"), the machine list, and the
 // origins S69 groups projects by. React reads it with useApp().
-import { useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import type { Host } from "@/api/hosts";
 import type { Hello } from "@/api/api";
 import { BLANK, isOnline, type Live } from "@shared/hub/fleet";
 import type { Prefs } from "./home";
 import type { Origin } from "./projectGroups";
+import type { Given } from "@shared/nebula/toParent";
+import { useGated } from "./asleep";
 
 /** One machine, as the phone knows it now. */
 export interface HostLive extends Live {
@@ -29,6 +31,9 @@ export interface AppState {
   focus: { hostId: string; projectId: string; note: string } | null;
   /** Where each machine's projects were cloned from, by originKey. */
   origins: Record<string, Origin>;
+  /** Each machine's threads whose news went to the thread that started them,
+   *  not to you (given.ts). */
+  given: Record<string, Given>;
   /** The machine last picked to run something on: New task's and Add
    *  project's default. */
   lastHost: string | null;
@@ -36,7 +41,7 @@ export interface AppState {
 
 export const NO_LIVE: HostLive = { ...BLANK, hello: null, prefs: {} };
 
-let state: AppState = { live: {}, hosts: [], booted: false, focus: null, origins: {}, lastHost: null };
+let state: AppState = { live: {}, hosts: [], booted: false, focus: null, origins: {}, given: {}, lastHost: null };
 const subs = new Set<() => void>();
 
 export const getApp = () => state;
@@ -52,8 +57,9 @@ export function subscribe(fn: () => void): () => void {
   return () => subs.delete(fn);
 }
 
+/** In a tab that's out of sight, what it was when it last was in sight (asleep.ts). */
 export function useApp<T>(pick: (s: AppState) => T): T {
-  return useSyncExternalStore(subscribe, () => pick(state), () => pick(state));
+  return useGated(subscribe, () => pick(state));
 }
 
 /** One machine's state; a blank one for a machine not (yet) known. */
@@ -68,6 +74,21 @@ export const hostOf = (s: Pick<AppState, "hosts">, hostId: string | null | undef
 
 /** Its socket is up and its daemon answers. */
 export const online = (s: Pick<AppState, "live">, hostId: string) => isOnline(s.live[hostId]);
+
+/** How each machine's socket stands ("up", "down"…), and nothing more: for
+ *  what only marks a machine as reached, so its threads moving don't draw it. */
+export const useSockets = (): Record<string, HostLive["socket"] | undefined> => {
+  const says = useApp((s) => JSON.stringify(Object.fromEntries(Object.entries(s.live).map(([id, l]) => [id, l.socket]))));
+  return useMemo(() => JSON.parse(says) as Record<string, HostLive["socket"] | undefined>, [says]);
+};
+
+let prefs: Record<string, Prefs> = {};
+/** Every machine's prefs, the same object until one of them changes. */
+export function prefsAcross(s: Pick<AppState, "live">): Record<string, Prefs> {
+  const ids = Object.keys(s.live);
+  if (ids.length !== Object.keys(prefs).length || ids.some((id) => prefs[id] !== s.live[id].prefs)) prefs = Object.fromEntries(ids.map((id) => [id, s.live[id].prefs]));
+  return prefs;
+}
 
 export const useLive = (hostId: string | null | undefined) => useApp((s) => liveOf(s, hostId));
 export const useWorld = (hostId: string | null | undefined) => useApp((s) => liveOf(s, hostId).world);

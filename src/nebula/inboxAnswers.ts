@@ -2,8 +2,10 @@
 // apart from the cards so it survives moving between them, and what each
 // would send. The queue beside the card reads it too.
 
+import { withoutFences } from "./replyBlocks.ts";
 import { ENDS_MARKED, MARKED, answerText, suggested, typedAnswers, type Ask, type Card } from "./replycard.ts";
 import { optionText } from "./askOptions.ts";
+import { turnedDown, turnedDownWords } from "./turnDown.ts";
 import { askHash, seenOf, stalePicks, type Seen } from "./askVersions.ts";
 
 /** Your answer to one card so far. */
@@ -61,6 +63,15 @@ export function dropStale(a: Answer, stale: number[]): Answer {
   const picks = Object.fromEntries(Object.entries(a.picks).filter(([n]) => !stale.includes(Number(n))));
   const seen = Object.fromEntries(Object.entries(a.seen).filter(([n]) => !stale.includes(Number(n))));
   return { ...a, picks, seen, changed: [...new Set([...a.changed, ...stale])] };
+}
+
+/** dropStale, with what you wrote as an answer kept: it moves to the box, as
+ *  words for an earlier question. Only the picks go. */
+export function keepWritten(a: Answer, stale: number[]): Answer {
+  const words = stale.map((n) => a.picks[n]?.trim() ?? "").map((t) => turnedDown(t) ?? t).filter((t) => t && !/^[A-Z]$/.test(t));
+  const left = dropStale(a, stale);
+  if (!words.length) return left;
+  return { ...left, draft: [a.draft.trim(), ...words].filter(Boolean).join("\n"), wrote: { on: "earlier", question: "" } };
 }
 
 /** An earlier reply's decisions still open, as Decisions lists them. */
@@ -126,13 +137,14 @@ export function outgoingLate(card: Card, earlier: Earlier[], a: Answer): string 
 
 /** The latest reply's decisions a half-given answer says nothing about, by
  *  number: some picked and these not. Words with no pick at all answer the
- *  reply as a whole, and an answer to nothing leaves none out. */
-export function unanswered(card: Card | null, earlier: Earlier[], a: Answer): number[] {
+ *  reply as a whole, and an answer to nothing leaves none out. `words`: a
+ *  "yes" may answer one; not a lead's, which only letters do. */
+export function unanswered(card: Card | null, earlier: Earlier[], a: Answer, words = true): number[] {
   if (!card || !outgoing(earlier, a)) return [];
-  const typed = typedAnswers(card, a.draft);
+  const typed = typedAnswers(card, a.draft, words);
   const picks: Record<number, string> = { ...typed.picks, ...Object.fromEntries(Object.entries(a.picks).filter(([, l]) => l.trim())) };
   if (!Object.keys(picks).length && a.draft.trim()) return [];
-  return card.asks.filter((q) => q.options.length && !q.superseded && !picks[q.n]).map((q) => q.n);
+  return card.asks.filter((q) => (q.options.length || q.own) && !q.superseded && !picks[q.n]).map((q) => q.n);
 }
 
 /** "Decision 2 is unanswered", "Decisions 2 and 3 are unanswered". */
@@ -187,9 +199,16 @@ export function pickedWords(card: Pick<Card, "asks"> | null, a: Pick<Answer, "pi
     .filter(([, l]) => l.trim())
     .sort(([x], [y]) => Number(x) - Number(y))
     .map(([n, l]) => {
+      const change = turnedDown(l);
+      if (change !== null) return turnedDownWords(change);
       const opt = card?.asks.find((q) => q.n === Number(n))?.options.find((o) => o.letter === l);
       return opt ? plain(opt.label) || l : /^[A-Z]$/.test(l) ? `${n}${l}` : plain(l);
     });
   const typed = a.draft.trim();
   return [...words, typed && `“${typed}”`].filter(Boolean).join(" · ");
 }
+
+/** What a finished thread's reply asks, in a line, for the lists it waits in. */
+export const replyAsks = (w: { card: Card | null; earlier: readonly unknown[] }): string =>
+  firstQuestion(w.card)?.text ??
+  (w.earlier.length ? "Decisions left open earlier" : (withoutFences(w.card?.asksNote ?? "").split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, ""));

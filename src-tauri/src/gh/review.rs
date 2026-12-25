@@ -44,7 +44,7 @@ pub(super) fn pr_repo(url: &str) -> Option<(String, String, String)> {
 
 /// `gh api graphql` against the host `url` is on, with string variables
 /// and number ones.
-pub(super) fn graphql(
+pub(crate) fn graphql(
     dir: &Path,
     url: &str,
     query: &str,

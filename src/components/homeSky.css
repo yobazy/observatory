@@ -1,0 +1,341 @@
+/* The sky over Home (HomeSky.tsx). The hours tint the theme's own night
+   rather than replace it, so it belongs to every theme and mode; the near
+   hill is the page itself, so the sky ends where the page starts. */
+.sky {
+  --sky-high: #3a4fc0;
+  --sky-low: #7f6ae0;
+  --sky-tint: 26%;
+  --sky-star: #fff6e2;
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  height: clamp(184px, 28vh, 280px);
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(
+    color-mix(in oklab, var(--sky-high) var(--sky-tint), var(--night)),
+    color-mix(in oklab, var(--sky-low) calc(var(--sky-tint) * 1.5), var(--night))
+  );
+}
+.sky.is-dawn {
+  --sky-high: #5a63c8;
+  --sky-low: #ff9c7d;
+}
+.sky.is-day {
+  --sky-high: #2f74d0;
+  --sky-low: #6cbdf0;
+}
+.sky.is-dusk {
+  --sky-high: #6746b8;
+  --sky-low: #f27a8f;
+}
+:root[data-mode="black"] .sky {
+  --sky-tint: 18%;
+}
+:root[data-mode="light"] .sky {
+  --sky-tint: 34%;
+  --sky-star: #2a3358;
+}
+
+/* Far-off stars, too faint to be anyone's thread. */
+.sky-dust {
+  position: absolute;
+  inset: 0 0 35%;
+}
+/* Two sheets, one drifting and one breathing: a sky full of twinkling, for two
+   layers' worth of work. The first is a tile wider, so it comes round unseen. */
+.sky-dust::before,
+.sky-dust::after {
+  content: "";
+  position: absolute;
+  inset: 0 -317px 0 0;
+  opacity: 0.32;
+  background-image: radial-gradient(circle at 12% 22%, var(--sky-star) 0.7px, transparent 1.2px), radial-gradient(circle at 34% 71%, var(--sky-star) 0.6px, transparent 1.1px),
+    radial-gradient(circle at 57% 12%, var(--sky-star) 0.8px, transparent 1.3px), radial-gradient(circle at 73% 55%, var(--sky-star) 0.6px, transparent 1.1px),
+    radial-gradient(circle at 91% 34%, var(--sky-star) 0.7px, transparent 1.2px), radial-gradient(circle at 22% 93%, var(--sky-star) 0.6px, transparent 1.1px);
+  background-size: 317px 173px;
+}
+.sky-dust::before {
+  animation: sky-drift 150s linear infinite;
+}
+.sky-dust::after {
+  background-position: 141px 67px;
+  animation: sky-breathe 4.5s ease-in-out infinite alternate;
+}
+@keyframes sky-drift {
+  to {
+    transform: translateX(-317px);
+  }
+}
+@keyframes sky-breathe {
+  from {
+    opacity: 0.06;
+  }
+  to {
+    opacity: 0.42;
+  }
+}
+/* By day, and in a light theme, clouds go over instead. */
+.sky-clouds {
+  position: absolute;
+  inset: 0 -30% 30%;
+  display: none;
+  background: radial-gradient(ellipse 13% 16% at 26% 38%, var(--cloud), transparent), radial-gradient(ellipse 9% 12% at 34% 30%, var(--cloud), transparent),
+    radial-gradient(ellipse 15% 13% at 63% 62%, var(--cloud), transparent), radial-gradient(ellipse 8% 12% at 74% 24%, var(--cloud), transparent);
+  --cloud: color-mix(in srgb, #fff 13%, transparent);
+  animation: sky-clouds 70s ease-in-out infinite alternate;
+}
+.sky.is-day .sky-clouds,
+:root[data-mode="light"] .sky-clouds {
+  display: block;
+}
+:root[data-mode="light"] .sky-clouds {
+  --cloud: color-mix(in srgb, #fff 55%, transparent);
+}
+@keyframes sky-clouds {
+  from {
+    transform: translateX(-9%);
+  }
+  to {
+    transform: translateX(9%);
+  }
+}
+.sky.is-day .sky-dust,
+:root[data-mode="light"] .sky-dust {
+  display: none;
+}
+
+/* Clear of the dome, so no star sits behind it. Over the hills, for a star's name. */
+.sky-open {
+  position: absolute;
+  inset: 0 0 98px;
+  z-index: 1;
+}
+
+.sky-lines,
+.sky-hills {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+.sky-lines {
+  inset-block: 0;
+  height: 100%;
+}
+.sky-lines polyline {
+  fill: none;
+  stroke: var(--sky-star);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  opacity: 0.16;
+  vector-effect: non-scaling-stroke;
+  transition: opacity var(--t-micro) var(--ease-smooth);
+}
+.sky-lines polyline.is-on {
+  opacity: 0.6;
+}
+
+/* A star is small and its button isn't, so it's easy to hit. */
+.sky-star {
+  --size: 4px;
+  --light: var(--sky-star);
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  /* They come out one by one as Home opens. */
+  animation: sky-out var(--t-view) calc(var(--wait) * -0.25) var(--ease-smooth) backwards;
+}
+@keyframes sky-out {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+.sky-star::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: var(--light);
+  opacity: var(--glow);
+  transition: transform var(--t-micro) var(--ease-smooth), opacity var(--t-micro) var(--ease-smooth);
+}
+.sky-star:hover {
+  z-index: 1;
+}
+.sky-star:hover::before {
+  opacity: 1;
+  transform: scale(1.5);
+}
+.sky-star:not(.is-quiet) {
+  --size: 15px;
+  --glow: 1;
+}
+/* What's live has points, and a light around it. */
+.sky-star:not(.is-quiet)::before {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 59% 41%, 100% 50%, 59% 59%, 50% 100%, 41% 59%, 0 50%, 41% 41%);
+}
+.sky-star:not(.is-quiet)::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 34px;
+  height: 34px;
+  margin: -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--light), transparent 65%);
+  opacity: 0.3;
+  pointer-events: none;
+}
+.sky-star.is-waiting {
+  --size: 19px;
+  --light: var(--st-waiting);
+}
+.sky-star.is-running {
+  --light: var(--st-running);
+}
+.sky-star.is-unread {
+  --light: var(--st-done);
+}
+/* Working twinkles for as long as it works. */
+.sky-star.is-running::after {
+  animation: sky-twinkle 1.6s var(--wait) ease-in-out infinite alternate;
+}
+@keyframes sky-twinkle {
+  from {
+    opacity: 0.12;
+  }
+  to {
+    opacity: 0.5;
+  }
+}
+
+.sky-hills {
+  bottom: -1px;
+  height: 72px;
+}
+.sky-far {
+  fill: color-mix(in oklab, var(--sky-low) 14%, var(--panel));
+}
+.sky-near {
+  fill: var(--panel);
+}
+/* On the crest of the near hill. */
+.sky-top {
+  position: absolute;
+  bottom: 36px;
+  left: 50%;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  transform: translateX(-81px);
+}
+.sky-dome-roof {
+  fill: color-mix(in oklab, var(--text) 34%, var(--panel));
+}
+.sky-dome-wall {
+  fill: color-mix(in oklab, var(--text) 24%, var(--panel));
+}
+.sky-dome-rim {
+  fill: color-mix(in oklab, var(--text) 46%, var(--panel));
+}
+.sky-dome :is(.sky-dome-slit, .sky-dome-door, .sky-dome-window) {
+  fill: color-mix(in oklab, var(--text) 10%, var(--night));
+  transition: fill var(--t-view) var(--ease-smooth);
+}
+.sky-dome.is-lit :is(.sky-dome-slit, .sky-dome-window) {
+  fill: #ffce7a;
+}
+.sky-dome {
+  display: block;
+}
+/* Two pixels to each of the cat's. */
+.sky-cat {
+  width: 80px;
+  height: 36px;
+  line-height: 0;
+}
+.sky-cat > * {
+  display: block;
+  transform: scale(1.5);
+  transform-origin: 0 0;
+}
+
+.sky-tip {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  max-width: 260px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, 14px);
+  animation: sky-tip var(--t-micro) var(--ease-smooth);
+}
+.sky-tip > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sky-tip b {
+  color: var(--text);
+  font-weight: 600;
+}
+.sky-tip.is-left {
+  transform: translate(-12px, 14px);
+}
+.sky-tip.is-right {
+  transform: translate(calc(-100% + 12px), 14px);
+}
+@keyframes sky-tip {
+  from {
+    opacity: 0;
+  }
+}
+
+.sky-shoot {
+  position: absolute;
+  top: 12%;
+  left: 78%;
+  width: 130px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--sky-star), transparent);
+  opacity: 0;
+  pointer-events: none;
+  animation: sky-shoot 900ms var(--ease-smooth);
+}
+@keyframes sky-shoot {
+  from {
+    opacity: 0;
+    transform: rotate(-14deg) translateX(0);
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: rotate(-14deg) translateX(-520px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-star,
+  .sky-star.is-running::after,
+  .sky-dust::before,
+  .sky-dust::after,
+  .sky-clouds {
+    animation: none;
+  }
+}

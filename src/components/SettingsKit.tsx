@@ -183,7 +183,7 @@ export function SettingRow({ row, v, save, of }: { row: Row; v: unknown; save: (
   );
 }
 
-export function Switch({ id, on, onChange, describedBy }: { id: string; on: boolean; onChange: (on: boolean) => void; describedBy?: string }) {
+export function Switch({ id, on, onChange, describedBy, disabled }: { id: string; on: boolean; onChange: (on: boolean) => void; describedBy?: string; disabled?: boolean }) {
   return (
     <button
       type="button"
@@ -192,6 +192,7 @@ export function Switch({ id, on, onChange, describedBy }: { id: string; on: bool
       aria-checked={on}
       aria-describedby={describedBy}
       className={`switch${on ? " is-on" : ""}`}
+      disabled={disabled}
       onClick={() => onChange(!on)}
     >
       <span className="switch-knob" aria-hidden />

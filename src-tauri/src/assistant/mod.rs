@@ -22,6 +22,7 @@
 
 mod asking;
 pub mod context;
+mod desk;
 pub mod others;
 pub mod plan;
 pub mod run;
@@ -49,6 +50,8 @@ pub const CLAUDE_MD: &str = include_str!("CLAUDE.md");
 const CLAUDE_MD_BEFORE: &[&str] = &[
     include_str!("shipped/CLAUDE-1.md"),
     include_str!("shipped/CLAUDE-2.md"),
+    include_str!("shipped/CLAUDE-3.md"),
+    include_str!("shipped/CLAUDE-4.md"),
 ];
 /// Its permissions, written beside CLAUDE.md: the orchestrator
 /// commands it starts and reads tasks with, and its own notes, without a
@@ -104,6 +107,26 @@ pub fn home_in(prefs: &Value) -> Option<String> {
         .map(str::trim)
         .filter(|h| !h.is_empty())
         .map(String::from)
+}
+
+/// This machine as the context file last had it, and when, for the brief.
+static HERE: std::sync::Mutex<Option<(std::time::Instant, context::Machine)>> =
+    std::sync::Mutex::new(None);
+/// It's looked at every ten seconds: older than this, the keeper has stopped.
+const HERE_FOR: std::time::Duration = std::time::Duration::from_secs(60);
+
+fn set_here(m: &context::Machine) {
+    if let Ok(mut h) = HERE.lock() {
+        *h = Some((std::time::Instant::now(), m.clone()));
+    }
+}
+
+/// This machine's threads as the context file has them; none while no
+/// assistant is kept here.
+pub fn here_now() -> Option<context::Machine> {
+    let h = HERE.lock().ok()?;
+    let (at, m) = h.as_ref()?;
+    (at.elapsed() < HERE_FOR).then(|| m.clone())
 }
 
 /// Which of its files the serve wrote just now.

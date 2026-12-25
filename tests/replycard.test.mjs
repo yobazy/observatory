@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { withoutPicks } from '../src/nebula/replyPicks.ts';
 import { answerText, isCard, pointerText, readAsk, readCard, readChips, replyQuote, suggested } from '../src/nebula/replycard.ts';
 
 const reply = `**Yes. The Read view already exists, so cards are a small step.**
@@ -710,4 +711,60 @@ test('Reader finds both absolute and sandbox pictures in prose, links and Markdo
     }
   }
   assert.deepEqual(readCard('![x](sandbox://host/a.png) [x](https://host/a.png)').images, []);
+});
+
+test("choices under a heading of the reply's own are a decision, and the heading stays over them", () => {
+  const c = readCard('Yes, it is under way.\n\n**What changes**\n\n- Less noise.\n\n**Still open from yesterday**\n\n1. Should I resend the audit? It may not have started. **A** resend it (my pick) · **B** wait · **C** drop it');
+  assert.equal(c.body, 'Yes, it is under way.\n\n**What changes**\n\n- Less noise.\n\n**Still open from yesterday**');
+  assert.deepEqual(c.asks.map((a) => [a.n, a.options.map((o) => o.letter).join('')]), [[1, 'ABC']]);
+});
+
+test('a numbered list that asks nothing, or a choice shown in a code block, stays as written', () => {
+  for (const text of ['Here.\n\n**Plans**\n\n1. We compared **A** the old one · **B** the new one', 'Here.\n\n**Format**\n\n```\n1. Ship? **A** today · **B** Monday\n```']) {
+    const c = readCard(text);
+    assert.equal(c.asks.length, 0);
+    assert.equal(c.body, text);
+  }
+});
+
+test("a reply's own headline stays when only choices follow it", () => {
+  const c = readCard("**The audit didn't go out**\n\n1. Should I resend it? It may not have started. **A** resend it · **B** drop it");
+  assert.equal(c.headline, "The audit didn't go out");
+  assert.equal(c.asks.length, 1);
+});
+
+test('choices numbered 1 twice, or with more said after them, stay as written', () => {
+  const shop = '**Shop**\n\n1. Ship it? Tests pass. **A** today · **B** Monday';
+  for (const after of ['**Billing**\n\n1. Retry it? It failed twice. **A** retry · **B** drop it', '1. Retry it? It failed twice. **A** retry · **B** drop it', 'The rest is done.']) {
+    const c = readCard(`Two things.\n\n${shop}\n\n${after}`);
+    assert.equal(c.asks.length, 0);
+    assert.equal(c.body, `Two things.\n\n${shop}\n\n${after}`);
+  }
+});
+
+test('a line indented under a choice goes with its question', () => {
+  const c = readCard('Here.\n\n**Open**\n\n1. Ship it? Tests pass. **A** today · **B** Monday\n   B waits for the review.\n2. Tell them? They asked. **A** yes · **B** no');
+  assert.equal(c.body, 'Here.\n\n**Open**');
+  assert.deepEqual(c.asks.map((a) => a.n), [1, 2]);
+  assert.match(c.asks[0].text, /B waits for the review\./);
+});
+
+test('a choice with a colon for its question mark is one, beside others that are', () => {
+  const letters = (t) => readCard(t).asks.map((a) => `${a.n}${a.options.map((o) => o.letter).join('')}`);
+  assert.deepEqual(letters('3 wait on you.\n1. Case study?  A real · B anonymous\n2. Failed cards (storefront, 9h): A retry · B ask first'), ['1AB', '2AB']);
+  assert.deepEqual(letters('1. Failed cards (storefront): A retry · B ask first\n\n2. Case study?  A real · B anonymous'), ['1AB', '2AB']);
+  // A list with no question in it stays a list.
+  assert.deepEqual(letters('Vitamins:\n1. Carrots: A and more · B none'), []);
+  assert.deepEqual(letters('1. Ship today?  A yes · B no\n2. Note: all is well'), ['1AB']);
+  // Nor does one whose number a question has: "1 A" couldn't tell them apart.
+  assert.deepEqual(letters('1. Merged: A header · B footer\n\n1. Ship today?  A yes · B no'), ['1AB']);
+});
+
+test('a line that only repeats the marked picks goes, and one that says more stays', () => {
+  const note = (line) => withoutPicks(readCard(reply.replace("I'd pick **1A, 2B**.", line)));
+  assert.equal(note("I'd pick **1A, 2B**."), '');
+  assert.equal(note('My picks: 1A and 2B'), '');
+  assert.equal(note("I'd pick **1A**, because it's seen first."), "I'd pick **1A**, because it's seen first.");
+  // There's no D to mark, so it's only said here.
+  assert.equal(note("I'd pick 1D."), "I'd pick 1D.");
 });

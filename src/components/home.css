@@ -1,6 +1,9 @@
-/* Home (Home.tsx): the box in the middle, the line that says where it goes,
-   and a few threads under it, kept quiet. */
+/* Home (Home.tsx): the sky (homeSky.css), the box under it, the line that says
+   where it goes, and a few threads after that, kept quiet. */
 .home-body {
+  container-type: inline-size;
+  gap: 0;
+  padding: 0;
   align-items: center;
   overflow-y: auto;
 }
@@ -8,16 +11,76 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  width: min(720px, 100%);
-  /* The box sits a little above the middle, and stays put as rows come under it. */
-  padding: clamp(16px, 13vh, 150px) 0 32px;
+  box-sizing: border-box;
+  width: min(768px, 100%);
+  padding: 4px 24px 32px;
 }
 .home-ask {
-  margin: 0 0 8px;
+  margin: 0 0 12px;
   color: var(--text);
-  font-size: 24px;
+  font-size: clamp(20px, 5.4cqi, 28px);
   font-weight: 600;
+  letter-spacing: -0.02em;
   text-align: center;
+  text-wrap: balance;
+}
+/* The page settles in from the top down. */
+.home-in > * {
+  animation: home-in var(--t-view) var(--ease-smooth) backwards;
+}
+.home-in > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.home-in > :nth-child(3) {
+  animation-delay: 80ms;
+}
+.home-in > :nth-child(n + 4) {
+  animation-delay: 120ms;
+}
+@keyframes home-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise-panel));
+  }
+}
+/* A task or a chat: one thumb, sliding under the two. */
+.home-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-self: center;
+  width: 176px;
+  margin: 0 0 6px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--night);
+  isolation: isolate;
+}
+.home-switch::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px 50% 2px 2px;
+  border-radius: 999px;
+  background: var(--raised);
+  transition: transform var(--t-ui) var(--ease-snappy);
+}
+.home-switch.is-chat::before {
+  transform: translateX(100%);
+}
+.home-switch button {
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  transition: color var(--t-micro) var(--ease-smooth);
+}
+.home-switch button[aria-checked="true"] {
+  color: var(--text);
+  font-weight: 550;
 }
 .home-form {
   border: 1px solid var(--line);
@@ -130,6 +193,9 @@
 }
 .home-out.is-failed small {
   color: var(--st-error);
+}
+.home-out.is-failed small,
+.home-out.is-waiting small {
   white-space: normal;
 }
 .home-below {
@@ -146,3 +212,74 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+.home-more {
+  margin: 4px 8px 6px;
+}
+
+.continuity {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.continuity > :is(header, .continuity-now) {
+  padding: 0 8px;
+}
+.continuity header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.continuity strong, .continuity dt { color: var(--text); }
+.continuity p, .continuity dd { margin: 0; }
+.continuity .link-btn { justify-self: start; text-align: left; }
+.continuity-now {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.continuity-now span { font-variant-numeric: tabular-nums; }
+.continuity-now b { color: var(--light, var(--text)); font-weight: 600; }
+.continuity-now .is-waiting { --light: var(--st-waiting); }
+.continuity-now .is-unread { --light: var(--st-done); }
+.continuity-now .is-running { --light: var(--st-running); }
+/* The one thing to go to first, in the light of its star. */
+.continuity-next {
+  --light: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: color-mix(in oklab, var(--light) 11%, var(--panel));
+  color: var(--muted);
+  text-align: left;
+  transition: background-color var(--t-micro) var(--ease-smooth);
+}
+.continuity-next:hover { background: color-mix(in oklab, var(--light) 18%, var(--panel)); }
+.continuity-next.is-answer { --light: var(--st-waiting); }
+.continuity-next.is-review { --light: var(--st-done); }
+.continuity-next b { flex: none; color: var(--light); font-weight: 600; }
+.continuity-next span { flex: 1; min-width: 0; overflow: hidden; color: var(--text); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.continuity-next small { flex: none; max-width: 40%; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.continuity-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 0 8px;
+}
+.continuity-more > details[open] { flex-basis: 100%; }
+.continuity summary { cursor: pointer; padding: 4px 0; }
+.continuity summary:hover { color: var(--accent); }
+.continuity details details { padding-left: 16px; }
+.continuity article { border-top: 1px solid var(--line); padding: 10px 0; }
+.continuity article header, .continuity article p { margin-bottom: 6px; }
+.continuity header span { flex-shrink: 0; }
+.continuity dl div { margin-top: 8px; }

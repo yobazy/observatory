@@ -6,9 +6,7 @@
 import { useEffect } from "react";
 import { createAgent, defaultKind, followUp } from "./actions";
 import { readSettings, request } from "./client";
-import { settingsThere } from "./harnesses";
-import { invokeOn } from "./hubs";
-import { machineOf } from "./remote";
+import { settingsFor } from "./settingsFor";
 import { allCards, cardFor, homeCard, saveCard } from "./cards";
 import { workBase } from "./startFrom";
 import { takenBranches } from "./fanout";
@@ -38,7 +36,9 @@ import {
   type LaunchDeps,
   type Outcome,
 } from "./batch";
+import { handNow } from "./leadHandNow";
 import { holds, launchPick } from "./budgetHold";
+import { budgeted, stillAdding } from "./budgetSpend";
 import { waitingWords } from "./launchOrder";
 import { limitsNow, waitsNow } from "./launchRoom";
 import { readLoad } from "./machineLoadWatch";
@@ -54,14 +54,6 @@ const READ_MS = 10_000;
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const clip = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-
-/** The settings a task in `worktree` starts with: an agent that's on only on
- *  its machine takes that machine's model and effort, as in New task. */
-async function settingsFor(worktree: string, here: Record<string, unknown>) {
-  const machine = machineOf(getState(), worktree);
-  if (!machine) return here;
-  return settingsThere(here, await invokeOn<Record<string, unknown>>(machine, "read_settings").catch(() => null));
-}
 
 async function deps(batchId: string, taskId: string): Promise<LaunchDeps> {
   const settings = await readSettings().catch(() => ({}) as Record<string, unknown>);
@@ -205,7 +197,9 @@ function tick() {
   const all = allBatches().flatMap((b) => b.tasks.map((t) => ({ batchId: b.id, t })));
   // Worked out only when something is pending: the holds sum the usage report.
   const pending = all.filter((x) => x.t.state === "pending");
-  if (pending.length) {
+  // Under a budget, not before what's been spent on every machine is known. A
+  // serve goes by its own rule, and says so (leadStarts.ts handMay).
+  if (pending.length && (handNow() || !budgeted(s.prefs, cards) || !stillAdding(s, performance.now()))) {
     const limits = limitsNow({ ...s, prefs: { ...s.prefs, dispatchCap: s.prefs.dispatchCap ?? prefsLoaded.dispatchCap } }, cards);
     // What's free moves by itself, so it's read again while tasks wait.
     for (const m of new Set(pending.map((x) => limits.room!.ofTask(x.t)))) void readLoad(m, READ_MS);

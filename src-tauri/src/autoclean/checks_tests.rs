@@ -1,8 +1,9 @@
 //! checks.rs on real git repositories, in temporary folders of their own.
 
-use super::checks::{drop_branch, local};
+use super::checks::{drop_branch, local, touched};
 use crate::cleanup::Places;
 use crate::git::git;
+use crate::test_merge::{merge, Merge};
 use std::path::{Path, PathBuf};
 
 struct Repo {
@@ -78,6 +79,9 @@ impl Repo {
     fn why(&self, at: &Path) -> String {
         local(at, &self.repo, &self.places(), None).unwrap_err()
     }
+    fn head(&self, at: &Path) -> Result<String, String> {
+        local(at, &self.repo, &self.places(), None).map(|a| a.head)
+    }
     fn tip(&self, branch: &str) -> Option<String> {
         git(
             &self.repo,
@@ -102,7 +106,7 @@ impl Drop for Repo {
 fn a_clean_one_answers_its_commit_and_unsaved_work_keeps_it() {
     let r = Repo::new("clean");
     let head = sh(&r.wt, &["rev-parse", "HEAD"]);
-    assert_eq!(local(&r.wt, &r.repo, &r.places(), None), Ok(head.clone()));
+    assert_eq!(r.head(&r.wt), Ok(head.clone()));
     std::fs::write(r.wt.join("new.txt"), "x").unwrap();
     assert_eq!(r.why(&r.wt), "it has uncommitted changes");
     commit(&r.wt, "new.txt");
@@ -270,11 +274,33 @@ fn a_locked_one_and_commits_on_no_branch_stay() {
 }
 
 #[test]
-fn one_where_nothing_was_committed_stays() {
+fn it_says_whether_anything_was_committed_there_and_is_only_here() {
     let r = Repo::new("unused");
     let at = r.home.join("code/shop-worktrees/idea");
     r.add(&at, "idea");
-    assert_eq!(r.why(&at), "nothing was committed in it");
+    let is = |at: &Path| {
+        let a = local(at, &r.repo, &r.places(), None).unwrap();
+        (a.worked, a.unpushed)
+    };
+    assert_eq!(is(&at), (false, false));
+    assert_eq!(is(&r.wt), (true, true));
+    sh(
+        &r.repo,
+        &["update-ref", "refs/remotes/origin/fix", "refs/heads/fix"],
+    );
+    assert_eq!(is(&r.wt), (true, false));
+}
+
+#[test]
+fn a_changed_file_is_when_it_was_last_touched() {
+    let r = Repo::new("touched");
+    let was = touched(&r.wt, false).unwrap();
+    let now = chrono::Utc::now().timestamp_millis();
+    assert!((now - was).abs() < 60_000, "{was} against {now}");
+    let ahead = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    let f = std::fs::File::options().write(true).open(r.wt.join("cart"));
+    f.unwrap().set_modified(ahead).unwrap();
+    assert!(touched(&r.wt, false).unwrap() > now + 3_500_000);
 }
 
 #[test]
@@ -348,7 +374,7 @@ fn an_agents_worktree_and_a_scratch_one_may_go_once_nothing_happens_there() {
             "something changed in it less than 30 minutes ago"
         );
         rested(&r, &at);
-        assert_eq!(local(&at, &r.repo, &r.places(), None), Ok(head));
+        assert_eq!(r.head(&at), Ok(head));
         // A process that works in it, whoever's it is.
         let mut job = std::process::Command::new("sleep")
             .arg("30")
@@ -389,4 +415,69 @@ fn what_git_doesnt_look_at_or_wont_remove_keeps_it() {
     std::fs::create_dir_all(r.wt.join("lib")).unwrap();
     sh(&r.wt, &["commit", "-qm", "lib"]);
     assert_eq!(r.why(&r.wt), "it has a submodule, which git won't remove");
+}
+
+/// main with a commit of its own, as origin has it.
+fn main_moves(r: &Repo, file: &str) -> String {
+    let at = commit(&r.repo, file);
+    sh(&r.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    at
+}
+
+#[test]
+fn a_merge_is_told_from_one_with_work_of_its_own() {
+    let r = Repo::new("merge");
+    let fix = sh(&r.wt, &["rev-parse", "HEAD"]);
+    let main = main_moves(&r, "second");
+    sh(&r.wt, &["checkout", "-q", "--detach"]);
+    let at = |c: &str| merge(&r.wt, c).unwrap();
+    assert_eq!(at(&fix), Merge::No);
+    sh(&r.wt, &["merge", "-q", "--no-edit", "origin/main"]);
+    let plain = sh(&r.wt, &["rev-parse", "HEAD"]);
+    assert_eq!(at(&plain), Merge::Plain([fix, main]));
+    // Something changed along with it.
+    std::fs::write(r.wt.join("cart"), "more").unwrap();
+    sh(&r.wt, &["commit", "-qa", "--amend", "--no-edit"]);
+    assert_eq!(at("HEAD"), Merge::Own);
+    // A conflict someone settled.
+    sh(&r.wt, &["checkout", "-q", "-B", "fix", &plain]);
+    commit(&r.wt, "clash");
+    std::fs::write(r.repo.join("clash"), "main's").unwrap();
+    sh(&r.repo, &["add", "."]);
+    sh(&r.repo, &["commit", "-qm", "clash"]);
+    let merged = git(
+        &r.wt,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "merge",
+            "-q",
+            "main",
+        ],
+    );
+    assert!(merged.is_err());
+    commit(&r.wt, "clash");
+    assert_eq!(at("HEAD"), Merge::Own);
+}
+
+#[test]
+fn a_reviewers_merge_left_behind_doesnt_keep_it_and_work_in_one_does() {
+    let r = Repo::new("left-merge");
+    main_moves(&r, "second");
+    let review = || {
+        sh(&r.wt, &["checkout", "-q", "--detach", "fix"]);
+        sh(&r.wt, &["merge", "-q", "--no-edit", "origin/main"]);
+    };
+    review();
+    // The next round, from the pull request's branch again.
+    sh(&r.wt, &["checkout", "-q", "fix"]);
+    commit(&r.wt, "round two");
+    review();
+    assert!(local(&r.wt, &r.repo, &r.places(), None).is_ok());
+    std::fs::write(r.wt.join("cart"), "a fix of the reviewer's").unwrap();
+    sh(&r.wt, &["commit", "-qa", "--amend", "--no-edit"]);
+    sh(&r.wt, &["checkout", "-q", "fix"]);
+    assert_eq!(r.why(&r.wt), "it has commits on no branch");
 }

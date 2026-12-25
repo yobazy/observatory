@@ -8,6 +8,7 @@
 // ↑ in an empty box brings back what you sent before (promptHistory.ts).
 // Esc shuts a picker, then a pasted text's preview, then drops what you
 // quoted, pointed at or tapped, and only then stops the turn, as ⌃C does.
+import type { Along } from "../blocks/useAlong";
 import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
 import { withoutToken } from "../../nebula/drafts";
 import { stopTurn } from "../../nebula/actions";
@@ -21,7 +22,7 @@ import type { Agent } from "../../nebula/types";
 import type { Choice, Question } from "../../nebula/screen";
 import type { TContext } from "../../nebula/contextGauge";
 import type { Gate } from "../../nebula/offlineThread";
-import { AskDetail } from "../AskDetail";
+import { AskDetail, AskSteps } from "../AskDetail";
 import { Attached } from "../ReaderAttach";
 import { StopButton } from "../ReaderArrival";
 import { QuickButton } from "../QuickMenu";
@@ -59,6 +60,8 @@ export function Composer(p: {
   /** Answers tapped, said as they'll go ("1A 2B"), with a way to clear them. */
   tappedText: string;
   clearTaps: () => void;
+  /** The forms and lists of the reply above that go with it. */
+  along: Along;
   /** What the latest card recommends, offered in the empty box. */
   ghost: string;
   takeGhost: () => void;
@@ -125,7 +128,8 @@ export function Composer(p: {
       // The rungs after the picker's: the pasted text's preview, then what
       // the reply quotes or answers, then the turn itself.
       if (pastes.peek) pastes.closePeek();
-      else if (p.pointed || p.tappedText) {
+      else if (p.pointed || p.tappedText || p.along.names.length) {
+        p.along.leaveOut();
         p.unpoint();
         p.clearTaps();
       } else if (agent.status === "running" && !p.atPrompt) void stop();
@@ -182,6 +186,7 @@ export function Composer(p: {
       {waiting && question ? (
         <div className="rd-ask">
           {p.leaving && <h4 className="rd-ask-leaving">Leaving {p.leaving}</h4>}
+          {question.steps && <AskSteps steps={question.steps} />}
           {question.detail && <AskDetail detail={question.detail} />}
           {question.prompt && <p className="rd-wait">{question.prompt}</p>}
           <AskWithWords key={question.prompt} question={question} decline={decline} agent={agent} onPick={p.onChoice} onDecline={p.onDecline} />
@@ -219,9 +224,18 @@ export function Composer(p: {
               </button>
             </span>
           )}
+          {p.along.names.length > 0 && (
+            <span className="rd-picked rd-along" title={p.along.text}>
+              <span className="rd-picked-text">+ {p.along.names.join(", ")}</span>
+              <button className="link-btn" onClick={p.along.leaveOut} aria-label="Leave these answers out">
+                ×
+              </button>
+            </span>
+          )}
           <PasteChips box={pastes} onFocusBox={() => box.current?.focus()} />
           <Attached
             draft={draft}
+            files={d.files}
             from={agent.id}
             onRemove={(token) => {
               d.setDraft(withoutToken(draft, token));
@@ -232,7 +246,7 @@ export function Composer(p: {
           <ReplyBox
             box={box}
             root={p.root}
-            text={draft}
+            text={d.words}
             caret={d.caret}
             composer
             suggestion={!!p.ghost && !blocked}
@@ -252,7 +266,7 @@ export function Composer(p: {
                     : "What should change about it?"
                   : p.tappedText
                     ? "Add anything else, or just send"
-                    : pastes.list.length
+                    : pastes.list.length || d.files.length
                       ? "Say what it's for, or just send"
                       : isIdle(agent)
                         ? p.messageTo
@@ -260,6 +274,8 @@ export function Composer(p: {
                           : `Reply to ${agent.name}`
                         : canSend
                           ? `Reply to ${agent.name}. Its agents keep working`
+                          : agent.status === "needs_feedback"
+                            ? "Queue a reply for when its usage limit resets"
                           : p.working
                             ? "Queue a reply, or ⌥↵ to steer it in now"
                             : "Queue a reply for when it's done"

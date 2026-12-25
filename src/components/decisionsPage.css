@@ -1,0 +1,364 @@
+/* Decisions (Inbox.tsx): one question in the middle of the page. How many are
+   left is a strip in its band, and the whole list opens under that. */
+.inbox {
+  container: inbox / inline-size;
+}
+.inbox > .usage-head > .inbox-title {
+  margin: 0;
+}
+.inbox > .usage-head {
+  position: relative;
+}
+.inbox-strip {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transform: translateX(-50%);
+}
+.inbox-marks {
+  display: flex;
+}
+/* A thin mark in a tall target. */
+.inbox-marks > button {
+  width: 18px;
+  height: 24px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+}
+.inbox-marks > button::before {
+  content: "";
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+  transition: background-color var(--t-micro) var(--ease-smooth);
+}
+.inbox-marks > button:hover::before {
+  background: color-mix(in srgb, var(--text) 55%, transparent);
+}
+.inbox-marks > button.is-ready::before {
+  background: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.inbox-marks > button.is-lost::before {
+  background: var(--st-error);
+}
+.inbox-marks > button.is-on::before {
+  background: var(--text);
+}
+.inbox-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.inbox-count:hover,
+.inbox-count[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.inbox-count > svg {
+  transition: rotate var(--t-micro) var(--ease-smooth);
+}
+.inbox-count[aria-expanded="true"] > svg {
+  rotate: 180deg;
+}
+.inbox-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  /* A foot for the pet and the answers on their way, clear of what you write. */
+  padding: 0 0 48px;
+  overflow: hidden;
+}
+.inbox-pending {
+  width: min(720px, calc(100% - 64px));
+  margin: 13vh auto 0;
+}
+/* The list, over the page while it's wanted. */
+.inbox-body > .inbox-rail {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  z-index: 21;
+  width: min(380px, calc(100% - 24px));
+  max-height: calc(100% - 40px);
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  translate: -50%;
+  transform-origin: 50% 0;
+  transition:
+    opacity var(--t-micro) var(--ease-smooth),
+    scale var(--t-micro) var(--ease-smooth),
+    visibility 0s;
+}
+.inbox-body:not(.is-list-open) > .inbox-rail {
+  visibility: hidden;
+  opacity: 0;
+  scale: 0.96;
+  transition-delay: 0s, 0s, var(--t-micro);
+}
+.inbox-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+}
+/* It starts at the same height whatever it asks, so nothing jumps as an
+   option is picked or the report opens. */
+.inbox-pane {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+  /* None below: Send, which stays in sight, would stop short of the edge. */
+  padding: 0 32px;
+  scroll-padding-bottom: 72px;
+}
+/* One in the place of another as they change. */
+.inbox-pane > * {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  /* Here, not on what scrolls: an enlarged picture's header sticks under it. */
+  padding-top: clamp(28px, 13vh, 132px);
+}
+.inbox-pane > :has(.is-pictured) {
+  padding-top: clamp(24px, 5vh, 56px);
+}
+.inbox-pane > .inbox-item:has(.is-pictured) {
+  max-width: 1360px;
+}
+.inbox-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 18px;
+  padding-bottom: 32px;
+}
+.inbox-item.is-later > .ask-stage {
+  opacity: 0.7;
+}
+/* The next one comes in from the side you're going to; one you answered goes
+   the other way. */
+.inbox-pane[data-way="fwd"] > .inbox-item {
+  animation: ask-fwd var(--t-view) var(--ease-smooth);
+}
+/* After an answer it waits for that card to go, so their words don't cross. */
+.inbox-pane[data-way="after"] > .inbox-item {
+  animation: ask-after var(--t-view) var(--ease-smooth);
+}
+.inbox-pane[data-way="back"] > .inbox-item {
+  animation: ask-rev var(--t-view) var(--ease-smooth);
+}
+.inbox-pane > .inbox-item.is-leaving {
+  pointer-events: none;
+  animation: ask-gone var(--t-exit) var(--ease-exit) forwards;
+}
+@keyframes ask-fwd {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--shift-view) * 4));
+  }
+}
+@keyframes ask-after {
+  from,
+  20% {
+    opacity: 0;
+    transform: translateX(calc(var(--shift-view) * 4));
+  }
+}
+@keyframes ask-rev {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--shift-view) * -4));
+  }
+}
+@keyframes ask-gone {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--shift-view) * -4));
+  }
+}
+/* Who's asking: one quiet line. */
+.inbox-item > .inbox-head {
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.inbox-item > .inbox-head > .inbox-name {
+  flex: 0 1 auto;
+  color: var(--text);
+}
+.inbox-item > .inbox-head > .inbox-where {
+  flex: 1 1 12ch;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.inbox-item > .inbox-head > .inbox-head-acts {
+  order: 1;
+}
+.inbox-head-acts > .btn {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+.inbox-head-acts > .btn:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+/* Answers on their way, in the foot. */
+.inbox-body > .inbox-moving {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  justify-content: center;
+  padding: 0 80px 12px;
+}
+.inbox-moving-label {
+  display: none;
+}
+/* Something didn't arrive: said till it's dealt with. */
+.inbox-moving:has(> .inbox-missing) {
+  flex-wrap: nowrap;
+}
+.inbox-missing {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--st-error) 16%, var(--panel));
+  font-size: 13px;
+}
+.inbox-missing + span {
+  flex: none;
+}
+.inbox-missing > button:first-child {
+  display: flex;
+  gap: 0.35em;
+  min-width: 0;
+  padding: 5px 4px 5px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+}
+.inbox-missing b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inbox-missing i {
+  margin-left: 4px;
+  color: var(--accent);
+  font-style: normal;
+  font-weight: 500;
+}
+/* Nothing left. */
+.inbox-pane > .inbox-done {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding-top: 19vh;
+  text-align: center;
+}
+.inbox-done > h2 {
+  margin: 10px 0 0;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.inbox-done > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+.inbox-done-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.inbox-done-mark {
+  fill: none;
+  stroke: var(--st-done);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.inbox-done-mark > circle {
+  fill: color-mix(in srgb, var(--st-done) 12%, transparent);
+  stroke: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .inbox-pane[data-way] .inbox-done-mark {
+    animation: ask-done var(--t-view) var(--ease-bouncy);
+  }
+}
+@keyframes ask-done {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@container inbox (max-width: 860px) {
+  .inbox-strip {
+    position: static;
+    margin-inline: auto;
+    transform: none;
+  }
+  .inbox-marks,
+  .inbox-keys-wrap {
+    display: none;
+  }
+  .inbox-pane {
+    padding: 0 20px;
+  }
+  .inbox-pane > :not(.inbox-done) {
+    padding-top: 28px;
+  }
+}
+@container inbox (max-width: 700px) {
+  .inbox-item > .inbox-head > .inbox-where {
+    flex: 1 0 100%;
+    order: 2;
+  }
+  .inbox-item > .inbox-head > .inbox-name {
+    flex: 1 1 10ch;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inbox-body > .inbox-rail,
+  .inbox-count > svg {
+    transition: none;
+  }
+}
+@media (max-height: 740px) {
+  .inbox-pane > .inbox-item,
+  .inbox-pane > :has(.is-pictured) {
+    padding-top: 14px;
+  }
+  .inbox-item {
+    gap: 10px;
+  }
+}

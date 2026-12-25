@@ -2,8 +2,15 @@
 // The line under it says where the words will go before you send them, each
 // part a menu to change it (homeRoute.ts guesses the project). ↵ starts it
 // after a few seconds with Undo (homeOut.ts); ⌘↵ starts it now and opens it.
-// It greets each launch of the app; picking a thread anywhere leaves it.
+// It greets each launch of the app; picking a thread anywhere leaves it. Its
+// switch makes the box a chat instead, in no project (HomeChat.tsx).
+import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
+import { byName } from "../nebula/byName";
+import type { Waiting } from "../nebula/decisions";
+import type { Item } from "../nebula/itemsNow";
+import { useAskedLine } from "./askedLine";
 import { defaultKind, enabledKinds } from "../nebula/actions";
 import { useCards } from "../nebula/cards";
 import { readSettings } from "../nebula/client";
@@ -12,6 +19,9 @@ import { codexModels, petSend } from "../nebula/cornerPetSend";
 import { pasteList } from "../nebula/dispatch";
 import { TASK_DROP } from "../nebula/dropfiles";
 import { settingsThere } from "../nebula/harnesses";
+import { chatMachine, setChatting, startChat, useChatting } from "../nebula/chatsStart";
+import { MOST_HELD } from "../nebula/heldAsks";
+import { holdAsk, useHeldAsks } from "../nebula/heldAsksSend";
 import { homeLeft, homeOut, homeProjects, setHomeDraft, undoHome, useHomeDraft, useHomeOut } from "../nebula/homeDesk";
 import type { Out } from "../nebula/homeOut";
 import { homeRoute, type HomePick, type HomeRoute } from "../nebula/homeRoute";
@@ -24,21 +34,30 @@ import { modalOpen } from "../nebula/reducedMotion";
 import { repoKey } from "../nebula/remote";
 import type { Picked } from "../nebula/startModel";
 import { KIND_LABEL } from "../nebula/status";
+import { useWaitingNow } from "../nebula/laterStore";
 import { openSettings, setState, useAppState, waitingAgents } from "../nebula/store";
 import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
 import { withDropped } from "../nebula/taskExtras";
 import { useThreadIndex } from "../nebula/threadIndex";
 import type { Agent, AgentKind } from "../nebula/types";
+import { ErrorAlerts } from "./ErrorAlerts";
 import { useGrow } from "./launch/useGrow";
 import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
+import { HomeHeld } from "./PetHeld";
 import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
+import { HomeChats, HomeSwitch } from "./HomeChat";
+import { HomeSky, useHour } from "./HomeSky";
+import { LeadAskRow, useLeadsAsking } from "./LeadAsksRow";
 import { SideThreadRow } from "./SideThreadRow";
 import { StartModel } from "./StartModel";
+import { WeekNote } from "./WeekView";
 import "./home.css";
 
 /** Rows under the box: what needs you, and the threads you had open last. */
-const NEEDS = 3;
+const NEEDS = 5;
+/** Of those, leads asking you: they come first, and leave room for threads. */
+const LEADS = 2;
 const RECENT = 5;
 
 /** What's been picked by hand for the words in the box. */
@@ -74,21 +93,29 @@ export function Home<C>({
   const [asked, setAsked] = useState<"send" | "open" | null>(null);
   const [said, setSaid] = useState<{ note: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const waiting = useHeldAsks().length;
+  const chatting = useChatting();
+  const { ask } = useHour();
   useGrow(box, text);
 
   const targets = useMemo(() => quickTargets(), [state.agents, state.worktrees, state.projects, state.prefs, state.hubs, state.machineFilter, state.selectedProject]);
   const projects = useMemo(() => homeProjects(state, cards, index), [state.agents, state.worktrees, state.projects, state.prefs, state.machineOf, state.machineFilter, cards, index]);
   const whole = state.loaded && Object.values(state.hubs).every((h) => h.loaded);
-  const route = useMemo(() => homeRoute(text, targets, projects, byHand.where ?? null, codex, Date.now(), whole), [text, targets, projects, byHand.where, codex, whole]);
+  const route = useMemo(() => homeRoute(text, targets, projects, chatting ? { to: "chat" } : (byHand.where ?? null), codex, Date.now(), whole), [text, targets, projects, chatting, byHand.where, codex, whole]);
+
+  // Kept, to go when the assistant's machine is back, as in the pet's box.
+  const later = route.to === "away" && !!route.keep && waiting < MOST_HELD;
+  const cant = cantSend(route) && !later;
 
   // The project it goes to, or the one picked before there are words.
-  const at = route.to === "project" ? route.id : route.to === "nothing" && byHand.where?.to === "project" ? byHand.where.id : null;
+  const at = route.to === "project" ? route.id : route.to === "nothing" && !chatting && byHand.where?.to === "project" ? byHand.where.id : null;
   const project = at ? state.projects[at] : undefined;
   const runOn = useRunOn(state, project, null);
   const { pick: pickMachine } = runOn;
   // A machine picked for one project says nothing about another.
   useEffect(() => pickMachine(undefined), [at]);
-  const there = useSettingsOn(runOn.machine);
+  const runsOn = chatting ? chatMachine(state) : runOn.machine;
+  const there = useSettingsOn(runsOn);
   const runs = useMemo(() => settingsThere(settings, there), [settings, there]);
   const enabled = enabledKinds(runs);
   const last = useMemo(() => (project ? lastUsed(repoKey(project.repo_path)) : null), [project?.repo_path, text === ""]);
@@ -163,8 +190,22 @@ export function Home<C>({
     return { launch: { kind: openingKind(used, enabledKinds(settings), defaultKind(settings)) }, fresh: opensFresh(used, settings.quick_prompt_new_worktree) };
   }
 
+  async function talk() {
+    setBusy(true);
+    try {
+      await startChat(text, { machine: runsOn, kind, model, settings: runs });
+      clear();
+      setChatting(false);
+    } catch (e) {
+      setSaid({ note: `Couldn't start the chat: ${e instanceof Error ? e.message : String(e)}`, ok: false });
+    }
+    setBusy(false);
+  }
+
   async function send(open: boolean) {
-    if (busy || cantSend(route)) return;
+    if (busy || cant) return;
+    if (route.to === "chat") return talk();
+    if (later) return void (holdAsk(text.trim()) && clear());
     if (route.to === "project") {
       if (!runOn.cantRun) start(route.id, route.text, open);
       return;
@@ -188,6 +229,7 @@ export function Home<C>({
     // A question is a conversation: go on with it in its chat.
     const chat = !r.ok ? null : route.to === "assistant" ? assistantAgent()?.agent : route.to === "lead" ? topLeadAgent() : null;
     if (chat) openAssistant(chat.id);
+    else if (r.ok && route.to === "projectLead") openAssistant(route.agentId);
   }
 
   function choose(id: string) {
@@ -224,18 +266,34 @@ export function Home<C>({
   }, []);
 
   const whereItems: MenuItem[] = [
-    { label: "Guess from what I write", checked: !byHand.where, run: () => setByHand((b) => ({ ...b, where: undefined })) },
+    { label: "A new chat, in no project", run: () => setChatting(true) },
+    { label: "Guess from what I write", separated: true, checked: !byHand.where, run: () => setByHand((b) => ({ ...b, where: undefined })) },
     ...(targets.assistant || targets.away
       ? [{ label: "Ask the assistant", checked: byHand.where?.to === "assistant", run: () => setByHand((b) => ({ ...b, where: { to: "assistant" as const } })) }]
       : []),
-    ...targets.projects.map((p, i) => ({
+    ...byName(targets.projects).map((p, i) => ({
       label: p.name,
       separated: i === 0,
       checked: byHand.where?.to === "project" && byHand.where.id === p.id,
       run: () => setByHand((b) => ({ ...b, where: { to: "project" as const, id: p.id } })),
     })),
   ];
-  const label = SEND[route.to] ?? "Send";
+  const agentParts = (
+    <>
+      {enabled.length > 1 ? (
+        <Part
+          name="Agent"
+          words={KIND_LABEL[kind]}
+          changed={!!byHand.kind}
+          items={enabled.map((k) => ({ label: KIND_LABEL[k], checked: k === kind, run: () => setByHand((b) => ({ ...b, kind: k })) }))}
+        />
+      ) : (
+        <span className="task-run-fixed">{KIND_LABEL[kind]}</span>
+      )}
+      <StartModel kind={kind} settings={runs} picked={model ?? {}} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind } }))} machine={runsOn} />
+    </>
+  );
+  const label = chatting ? "Send" : route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
 
   return (
     <section className="usage home" aria-labelledby="home-title">
@@ -247,10 +305,12 @@ export function Home<C>({
         </div>
       </header>
       <div className="usage-body home-body">
+        <HomeSky />
         <div className="home-in">
-          <h2 className="home-ask" id="home-ask">
-            What needs doing?
+          <h2 key={chatting ? "chat" : "task"} className="home-ask" id="home-ask">
+            {chatting ? "What's on your mind?" : ask}
           </h2>
+          <HomeSwitch onPicked={() => box.current?.focus()} />
           <form
             className="home-form"
             onSubmit={(e) => {
@@ -264,7 +324,7 @@ export function Home<C>({
               rows={3}
               value={text}
               readOnly={busy}
-              placeholder="A task, a question, or a list"
+              placeholder={chatting ? "Think out loud" : "A task, a question, or a list"}
               aria-labelledby="home-ask"
               aria-describedby="home-line"
               data-drop-task
@@ -273,7 +333,9 @@ export function Home<C>({
             />
             <div className="home-foot">
               <div className="home-line" id="home-line" role="status">
-                {project ? (
+                {chatting ? (
+                  <span className="task-run home-run">{agentParts}</span>
+                ) : project ? (
                   <span className="task-run home-run">
                     <Part
                       name="Project"
@@ -283,27 +345,17 @@ export function Home<C>({
                       note={route.to === "project" && route.because.length ? `Guessed from ${route.because.map((w) => `“${w}”`).join(", ")}` : undefined}
                     />
                     <RunOnParts runOn={runOn} fresh={fresh} freshPicked={byHand.fresh !== undefined} onFresh={(v) => setByHand((b) => ({ ...b, fresh: v }))} />
-                    {enabled.length > 1 ? (
-                      <Part
-                        name="Agent"
-                        words={KIND_LABEL[kind]}
-                        changed={!!byHand.kind}
-                        items={enabled.map((k) => ({ label: KIND_LABEL[k], checked: k === kind, run: () => setByHand((b) => ({ ...b, kind: k })) }))}
-                      />
-                    ) : (
-                      <span className="task-run-fixed">{KIND_LABEL[kind]}</span>
-                    )}
-                    <StartModel kind={kind} settings={runs} picked={model ?? {}} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind } }))} machine={runOn.machine} />
+                    {agentParts}
                   </span>
                 ) : (
                   <span className="home-says">
                     {route.to !== "empty" && <Part name="Where it goes" words={byHand.where?.to === "assistant" ? "The assistant" : "Any project"} items={whereItems} changed={!!byHand.where} />}
-                    <span>{lineOf(route, targets)}</span>
+                    <span>{route.to === "away" && route.keep && !later ? `${MOST_HELD} already wait for ${route.machine}` : lineOf(route, targets)}</span>
                     <Fix route={route} />
                   </span>
                 )}
               </div>
-              <button type="submit" className="btn btn-primary" disabled={busy || cantSend(route) || (route.to === "project" && !!runOn.cantRun)} title="↵ sends it. ⌘↵ starts it now and opens the thread. ⇧↵ is a new line.">
+              <button type="submit" className="btn btn-primary" disabled={busy || cant || (route.to === "project" && !!runOn.cantRun)} title="↵ sends it. ⌘↵ starts it now and opens the thread. ⇧↵ is a new line.">
                 {label}
               </button>
             </div>
@@ -334,15 +386,25 @@ export function Home<C>({
               {said.note}
             </p>
           )}
+          <HomeHeld onTakeBack={(words) => (type([text.trim(), words].filter(Boolean).join("\n")), box.current?.focus())} />
           <Sent onUndo={(id) => (undoHome(id), box.current?.focus())} />
-          <Below />
+          {chatting ? (
+            <HomeChats />
+          ) : (
+            <>
+              <ErrorAlerts onFix={onMore} />
+              <WeekNote />
+              <Continuity />
+              <Below />
+            </>
+          )}
         </div>
       </div>
     </section>
   );
 }
 
-const SEND: Partial<Record<HomeRoute["to"], string>> = { project: "Start", pick: "Start", nothing: "Start", list: "Open in Dispatch", assistant: "Ask", away: "Ask", nobody: "Ask", lead: "Ask", empty: "Add a project" };
+const SEND: Partial<Record<HomeRoute["to"], string>> = { project: "Start", pick: "Start", nothing: "Start", list: "Open in Dispatch", assistant: "Ask", away: "Ask", nobody: "Ask", lead: "Ask", projectLead: "Ask", empty: "Add a project" };
 
 const cantSend = (r: HomeRoute) => r.to === "nothing" || r.to === "away" || r.to === "nobody";
 
@@ -358,9 +420,10 @@ function lineOf(r: HomeRoute, targets: ReturnType<typeof quickTargets>): string 
     case "empty":
       return "Add a project to start tasks in";
     case "assistant":
-      return `${petLine(r, targets)}, and opens its chat`;
+    case "projectLead":
+      return "open" in r && r.open ? petLine(r, targets) : `${petLine(r, targets)}, and opens its chat`;
     default:
-      return r.to === "project" ? "" : petLine(r, targets);
+      return r.to === "project" || r.to === "chat" ? "" : petLine(r, targets, true);
   }
 }
 
@@ -465,31 +528,65 @@ function SentRow({ o, onUndo }: { o: Out<unknown>; onUndo: () => void }) {
   );
 }
 
+/** A thread with a question open, with what it asks as Decisions has it. */
+function AskRow({ waiting, item }: { waiting: Waiting; item: Item }) {
+  return <SideThreadRow agent={waiting.agent} item={item} asks={useAskedLine(waiting)} onOpen={() => openThread(waiting.agent.id)} />;
+}
+
 /** What needs you, and the threads you had open last, a few of each. */
 function Below() {
   const state = useAppState();
   useItemFacts();
-  const needs = oneEach(state, waitingAgents(state));
+  const { now: waiting, off } = useWaitingNow();
+  const putOff = new Set(off.filter((w) => w.lead).map((w) => w.agent.id));
+  const asking = useLeadsAsking().filter((l) => !putOff.has(l.lead.agentId));
+  // A prompt before Decisions has been read; then all it lists: prompts, and
+  // the questions replies ask.
+  // The leads among them come first, as rows of their own.
+  const threads = waiting?.filter((w) => !w.lead);
+  const asks = new Map((threads ?? []).map((w) => [w.agent.id, w]));
+  const needs = oneEach(state, threads?.map((w) => w.agent) ?? waitingAgents(state));
+  const [allLeads, setAllLeads] = useState(false);
+  const needsList = useRef<HTMLElement>(null);
+  // The button goes, so the keyboard carries on at the first lead it showed.
+  const showLeads = () => {
+    flushSync(() => setAllLeads(true));
+    needsList.current?.querySelectorAll<HTMLElement>(".side-row")[LEADS]?.focus();
+  };
+  const leads = allLeads ? asking : asking.slice(0, LEADS);
+  const more = asking.length - leads.length;
+  const room = NEEDS - Math.min(asking.length, LEADS);
   const sel = state.selectedSession;
   const open = sel && "Agent" in sel ? state.agents[sel.Agent] : undefined;
-  const shown = new Set(needs.slice(0, NEEDS).map((a) => a.id));
+  const shown = new Set(needs.slice(0, room).map((a) => a.id));
   const recent = itemsHolding(state, [...(open && !open.archived ? [open] : []), ...recentThreads(state)])
     .filter(({ item }) => !item.threads.some((t) => shown.has(t.id)))
     .slice(0, RECENT);
   const row = (agent: Agent, item: (typeof recent)[number]["item"], to = agent) => <SideThreadRow key={item.key} agent={agent} item={item} onOpen={() => openThread(to.id)} />;
   return (
     <div className="home-below">
-      {needs.length > 0 && (
-        <section aria-labelledby="home-needs">
+      {needs.length + leads.length > 0 && (
+        <section aria-labelledby="home-needs" ref={needsList}>
           <h3 id="home-needs">
             Needs you
-            {needs.length > NEEDS && (
+            {(waiting?.length ?? needs.length) > Math.min(room, needs.length) + leads.filter((l) => l.listed).length && (
               <button type="button" className="link-btn" onClick={() => setState({ view: "inbox" })}>
-                All {needs.length}
+                All {waiting?.length ?? needs.length}
               </button>
             )}
           </h3>
-          {itemsHolding(state, needs.slice(0, NEEDS)).map(({ item, found }) => row(found[0], item))}
+          {leads.map((l) => (
+            <LeadAskRow key={l.lead.agentId} row={l} />
+          ))}
+          {more > 0 && (
+            <button type="button" className="link-btn home-more" onClick={showLeads}>
+              {more} more {more === 1 ? "lead asks" : "leads ask"} you
+            </button>
+          )}
+          {itemsHolding(state, needs.slice(0, room)).map(({ item, found }) => {
+            const w = asks.get(found[0].id);
+            return w ? <AskRow key={item.key} waiting={w} item={item} /> : <SideThreadRow key={item.key} agent={found[0]} item={item} asks="" onOpen={() => openThread(found[0].id)} />;
+          })}
         </section>
       )}
       {recent.length > 0 && (

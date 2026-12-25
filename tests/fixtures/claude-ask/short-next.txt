@@ -1,0 +1,10 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Two years out ✔   Trade-offs   What blocks it   Submit
+
+  Which would you accept?
+  ↑ 2. [ ] On site
+           Four days a week in the office downtown.
+    3. [ ] Type something else
+  ❯    Next
+  +1 more option
+  ↑/↓ to navigate · enter to confirm · esc to cancel

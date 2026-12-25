@@ -123,17 +123,6 @@ test("a row folded under a switch counts while that switch is on, whether you tu
   assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { intentModel: { ...model.intentModel, on: true } } }))].sort(), ['do-model', 'do-model-name']);
 });
 
-test("cleanup's rules count as changed only while cleanup is on, and resetting one asks for the list again", () => {
-  const off = ctx({ prefs: { cleanup: { merged: false, idleDays: 14 } } });
-  assert.deepEqual([...changedRows(D, HAND_ROWS, off)], []);
-  const on = ctx({ prefs: { cleanup: { on: true, merged: false, idleDays: 14, confirmed: true } } });
-  assert.deepEqual([...changedRows(D, HAND_ROWS, on)].sort(), ['cleanup', 'cleanup-idle', 'cleanup-merged']);
-  assert.deepEqual(resetFor(D, 'cleanup-merged', on), {
-    kind: 'prefs',
-    prefs: { cleanup: { on: true, merged: undefined, idleDays: 14, confirmed: false } },
-  });
-});
-
 test('each section counts its own changed rows', () => {
   const c = ctx({ prefs: { pet: false, triageOn: true, routerCommand: 'codex exec', keepUseLog: true } });
   const rows = changedRows(D, HAND_ROWS, c);
@@ -143,9 +132,8 @@ test('each section counts its own changed rows', () => {
 test('every hand-written row that holds a value has a default; the rest are actions and lists', () => {
   const without = HAND_ROWS.filter((e) => resetFor(D, e.id, ctx()) === null).map((e) => e.id);
   assert.deepEqual(without, [
-    // Merged worktrees cleaning up (S160): kept by each machine (autoclean/store.rs).
+    // Worktrees cleaning up (S160, S171): kept by each machine (autoclean/store.rs).
     'autoclean',
-    'cleanup-list',
     'launch-table',
     'agent-cli-check-now',
     'status-hooks-remove',
@@ -186,6 +174,10 @@ test('every hand-written row that holds a value has a default; the rest are acti
     // The conversation index: kept by each machine (convo_index.rs).
     'convo-index',
     'metrics-view',
+    // The weekly review's: kept by the machine that holds the metrics (week/store.rs).
+    'week-review',
+    'week-talk',
+    'week-projects',
     'use-log-file',
     'moments',
     // Settings › Shortcuts › ⌘K commands' Test (S143): a button.

@@ -35,6 +35,7 @@ const WINDOW_ONLY: &[&str] = &[
     "browser_logs",
     "browser_clear_logs",
     "browser_comment",
+    "browser_design",
     "snapshot",
     "pick_shot",
     "mockup_open",
@@ -64,6 +65,7 @@ const WINDOW_ONLY: &[&str] = &[
     "machine_hello",
     "machine_token",
     "forget_machine",
+    "send_file_over",
 ];
 
 pub fn not_here(cmd: &str) -> Value {
@@ -155,6 +157,9 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "scan_repos" => res(crate::project_add::scan_repos(arg(a, "path")?).await),
         // Where a checkout was cloned from, for grouping a project's machines.
         "git_origin" => ok(super::clone::git_origin(arg(a, "path")?).await),
+
+        // All a thread's terminal still holds (screenKept.ts).
+        "screen_history" => res(crate::screen_history::screen_history(arg(a, "session")?).await),
 
         // The Read view.
         "thread_transcript" => res(crate::transcript::thread_transcript(
@@ -334,6 +339,8 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "read_desktop_prefs" => ok(settings::read_desktop_prefs()),
         // Which threads are leads, for the phone's project chats (leads.rs).
         "lead_roster" => ok(super::leads::lead_roster()),
+        // Who started which thread, and which you wrote to (origins.rs).
+        "thread_origins" => res(crate::origins::thread_origins(arg(a, "threads")?).await),
         // Decisions put away on the threads here (decisions_away.rs).
         "decisions_away" => ok(crate::decisions_away::list()),
         "decisions_put_away" => res(crate::decisions_away::decisions_put_away(
@@ -466,6 +473,9 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "noCompact")?,
             arg(a, "noContinue")?,
         )),
+        "open_limit_menu" => {
+            res(crate::health::open_limit_menu(arg(a, "agent")?, arg(a, "look")?).await)
+        }
         // Keeping each project's main branch up to date (S87, sync/).
         "sync_project" => res(crate::sync::sync_project(arg(a, "repo")?, arg(a, "why")?).await),
         "sync_status" => ok(crate::sync::sync_status(arg(a, "repos")?)),
@@ -492,6 +502,10 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         // Merged worktrees cleaning themselves up (S160, autoclean/).
         "autoclean_state" => res(crate::autoclean::autoclean_state()),
         "autoclean_set" => res(crate::autoclean::autoclean_set(arg(a, "on")?)),
+        "autoclean_rules" => res(crate::autoclean::autoclean_rules(
+            arg(a, "rules")?,
+            arg(a, "reviewed")?,
+        )),
         "autoclean_note" => res(crate::autoclean::autoclean_note(arg(a, "note")?)),
         // Scheduled tasks (S93, schedules/).
         "schedules_list" => ok(crate::schedules::schedules_list()),
@@ -536,6 +550,15 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "clear_use_log" => res(uselog::clear_use_log()),
         // Workflow metrics (S79): the phone's and the web build's, kept here.
         "metrics_append" => res(super::metrics::append(&crate::metrics::default_dir()?, a)),
+        "metrics_alerts" => res(super::metrics::alerts(&crate::metrics::default_dir()?)),
+        "metrics_alert_away" => res(super::metrics::alert_away(
+            &crate::metrics::default_dir()?,
+            a,
+        )),
+        "metrics_week" => res(super::metrics::week(
+            &crate::metrics::default_dir()?,
+            a.get("body").filter(|b| !b.is_null()),
+        )),
         "metrics_summary" => res(super::metrics::summary(
             &crate::metrics::default_dir()?,
             arg::<Option<i64>>(a, "days")?.unwrap_or(7),

@@ -17,6 +17,7 @@ import { track } from "@/metrics/track";
 import { haptic } from "@/lib/haptics";
 import { StatusDot } from "./StatusDot";
 import { C, MONO, R, T, TAP } from "@/theme";
+import { Glyph } from "@/components/icons";
 
 /** The dot's size, and the gap after its box (StatusDot draws it in a box
  *  8 wider), so what it printed starts under what it's doing. */
@@ -53,7 +54,8 @@ export function LiveLine({ hostId, agentId, step, live, onSeen }: { hostId: stri
           {doing}
         </Text>
         {time ? <Text style={styles.time}>{time}</Text> : null}
-        <Text style={styles.open}>Terminal ›</Text>
+        <Text style={styles.open}>Terminal</Text>
+        <Glyph id="right" color={C.accent} size={11} />
       </View>
       {printed ? (
         <Text style={styles.printed} numberOfLines={2}>

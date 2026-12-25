@@ -12,6 +12,7 @@ import { invokeOn, machineAt } from "./hubs";
 import { flash, getState, setState } from "./store";
 import { addToShelf, noteOpened } from "./shelf";
 import { noteMadePaths } from "./madeStore";
+import { addReaderFile, isMarkdown, sameFile } from "./readerFileTabs";
 import { openInApp } from "./openInApp";
 import { OWN_THREAD } from "./ownThread";
 import { showsFilesOf } from "./windowsOpen";
@@ -68,6 +69,9 @@ export function previewUrl(path: string, rev = 0, pick = false, machine?: string
  *  by its name and labeled with it. */
 function demoPicture(path: string): string {
   const name = baseName(path);
+  // Real ones, when a script serves them (localStorage["mock.pictures"], a base address).
+  const real = localStorage.getItem("mock.pictures");
+  if (real) return real + name;
   let hue = 0;
   for (const c of name) hue = (hue * 31 + c.charCodeAt(0)) % 360;
   const tall = /phone/.test(name);
@@ -79,7 +83,7 @@ function demoPicture(path: string): string {
 function kindOf(path: string): PreviewKind {
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
   if (ext === "html" || ext === "htm") return "html";
-  if (ext === "md" || ext === "markdown" || ext === "mdx") return "markdown";
+  if (isMarkdown(path)) return "markdown";
   if (["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "ico", "bmp"].includes(ext)) return "image";
   if (["mp4", "m4v", "mov", "webm"].includes(ext)) return "video";
   if (ext === "pdf") return "pdf";
@@ -147,8 +151,9 @@ export function useRev(file: PreviewFile | undefined): [number, () => void] {
 
 /** Open `paths` in the preview, `front` (or the first of them) in front.
  *  Files already open stay, so an agent showing three mockups in a row gets
- *  three tabs. `line`: a text file shows at that line. */
-export async function openPreview(paths: string[], from?: string | null, front?: string, line?: number): Promise<void> {
+ *  three tabs. `line`: a text file shows at that line.
+ *  Background opens keep the resolved files in Reader until selected. */
+export async function openPreview(paths: string[], from?: string | null, front?: string, line?: number, background = false): Promise<void> {
   const opened: PreviewFile[] = [];
   for (const path of paths) {
     try {
@@ -160,15 +165,27 @@ export async function openPreview(paths: string[], from?: string | null, front?:
   if (!opened.length) return;
   noteOpened(opened.map((f) => f.path));
   if (from) noteMadePaths(from, opened.map((f) => f.path));
+  if (background) {
+    setState((s) => ({ readerFiles: opened.reduce(addReaderFile, s.readerFiles) }));
+    return;
+  }
+  showFiles(opened, front);
+}
+
+export function closeReaderFile(file: PreviewFile) {
+  setState((s) => ({ readerFiles: s.readerFiles.filter((f) => f !== file) }));
+}
+
+export function showFiles(opened: PreviewFile[], front?: string) {
   setState((s) => {
     const files = [...(s.preview?.files ?? [])];
     let active = -1;
     for (const f of opened) {
-      const at = files.findIndex((g) => g.path === f.path);
+      const at = files.findIndex((g) => sameFile(g, f));
       // Opened again without a source: it keeps the one it had.
       if (at >= 0) files[at] = { ...f, from: f.from ?? files[at].from };
       else files.push(f);
-      if (active < 0) active = files.findIndex((g) => g.path === f.path);
+      if (active < 0) active = at >= 0 ? at : files.length - 1;
     }
     const asked = front ? files.findIndex((g) => g.path === front) : -1;
     if (asked >= 0) active = asked;

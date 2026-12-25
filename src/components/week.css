@@ -1,0 +1,185 @@
+/* Metrics › Your week (WeekView.tsx): one column to read down, and Home's
+   line for a review you haven't seen. */
+.week {
+  display: grid;
+  gap: 28px;
+  max-width: 720px;
+}
+.week h2,
+.week h3,
+.week p {
+  margin: 0;
+}
+.week h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.week h3 {
+  font-size: 13px;
+  font-weight: 650;
+}
+.week-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.week-note {
+  padding: 4px 0 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.week-numbers {
+  margin: 10px 0 0;
+}
+.week-numbers dd span.is-worse {
+  color: var(--text);
+}
+.week-list {
+  display: grid;
+  gap: 12px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.week-item {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--night);
+}
+.week-item > h3 {
+  font-size: 15px;
+}
+.week-item > p {
+  line-height: 1.5;
+}
+.week-item.is-rejected > :not(.week-acts) {
+  opacity: 0.55;
+}
+/* Fixes picked in earlier weeks, and whether they helped. */
+.week-fixes {
+  display: grid;
+  gap: 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.week-fixes b {
+  font-weight: 600;
+}
+.week-aims {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 13px;
+}
+.week-aims > div {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 12px;
+}
+.week-aims dt {
+  color: var(--muted);
+}
+.week-aims dd {
+  margin: 0;
+}
+.week-why {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.week-why ul {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+.week-why li {
+  overflow-wrap: anywhere;
+}
+.week-diff {
+  margin: 0;
+}
+.week-diff figcaption {
+  padding-bottom: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.week-diff pre {
+  display: grid;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.week-diff del {
+  color: var(--st-waiting);
+  text-decoration: none;
+}
+.week-diff ins {
+  color: var(--st-done);
+  text-decoration: none;
+}
+.week-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.week-chose {
+  color: var(--muted);
+  font-size: 13px;
+}
+.week-chose small {
+  display: block;
+  font-size: 12px;
+}
+.week-old {
+  padding: 8px 0;
+  font-size: 13px;
+}
+.week-old summary > span {
+  color: var(--muted);
+}
+.week-home {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin-top: 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  animation: view-in var(--t-ui) var(--ease-snappy);
+}
+.week-home:hover {
+  background: var(--raised);
+}
+.week-home strong {
+  font-weight: 600;
+}
+.week-home span {
+  color: var(--muted);
+  font-size: 12px;
+}
+/* Settings › Weekly review: the projects it may read. */
+.week-projects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.week-projects label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}

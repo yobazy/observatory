@@ -3,7 +3,7 @@
 // comes over into it; a file sent from the Files list lands in it.
 import { useEffect, useState, type RefObject } from "react";
 import { sendInput } from "../../nebula/client";
-import { draftFor, keepDraft, onDraftAdded } from "../../nebula/drafts";
+import { draftFor, filesFor, joinDraft, keepDraft, onDraftAdded, splitDraft } from "../../nebula/drafts";
 import { rubOut, unsentLine } from "../../nebula/typed";
 import { LEFT_IN_TERMINAL, canPickUp } from "../../nebula/termDraft";
 import { readScreen } from "../../nebula/screen";
@@ -11,9 +11,14 @@ import { flash } from "../../nebula/store";
 import type { Agent } from "../../nebula/types";
 
 export interface Draft {
+  /** The whole draft, as it's sent: your words, then what's attached. */
   draft: string;
-  /** Set the draft from outside the box: the caret goes to its end. */
-  setDraft: (text: string) => void;
+  /** What the box shows of it, and the pictures and videos attached. */
+  words: string;
+  files: string[];
+  /** Set the draft from outside the box: the caret goes to its end. What was
+   *  attached stays so while it's named; `files` says what is instead. */
+  setDraft: (text: string, files?: string[]) => void;
   /** The box's own typing, with where the caret is. */
   type: (text: string, caret: number) => void;
   caret: number;
@@ -30,16 +35,23 @@ export interface Pointed {
 }
 
 export function useDraft(agent: Agent, box: RefObject<HTMLTextAreaElement | null>): Draft {
-  const [draft, setDraftState] = useState(() => draftFor(agent.id));
+  const read = () => ({ draft: draftFor(agent.id), files: filesFor(agent.id) });
+  const [{ draft, files }, setState] = useState(read);
+  const { words } = splitDraft(draft, files);
   const [caret, setCaret] = useState(0);
   const type = (text: string, at: number) => {
-    keepDraft(agent.id, text);
-    setDraftState(text);
+    keepDraft(agent.id, joinDraft(text, files), files);
+    setState(read());
     setCaret(at);
   };
   // Text set from elsewhere leaves the caret at its end, so a picker
   // doesn't open on where it used to be. Typing sets it right after.
-  const setDraft = (text: string) => type(text, text.length);
+  const setDraft = (text: string, has?: string[]) => {
+    keepDraft(agent.id, text, has);
+    const now = read();
+    setState(now);
+    setCaret(splitDraft(now.draft, now.files).words.length);
+  };
   // What you typed in the terminal and didn't send comes over into the box,
   // and off the terminal's line: left there, it would go out unseen in
   // front of whatever you send from here.
@@ -70,9 +82,10 @@ export function useDraft(agent: Agent, box: RefObject<HTMLTextAreaElement | null
   // A file sent here from the Files list lands in the box, ready to say why.
   useEffect(
     () =>
-      onDraftAdded((id) => {
+      onDraftAdded((id, focus) => {
         if (id !== agent.id) return;
-        setDraftState(draftFor(id));
+        setState(read());
+        if (!focus) return;
         requestAnimationFrame(() => {
           const el = box.current;
           if (!el) return;
@@ -82,5 +95,5 @@ export function useDraft(agent: Agent, box: RefObject<HTMLTextAreaElement | null
       }),
     [agent.id],
   );
-  return { draft, setDraft, type, caret, setCaret };
+  return { draft, words, files, setDraft, type, caret, setCaret };
 }

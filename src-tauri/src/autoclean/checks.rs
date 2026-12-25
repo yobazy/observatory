@@ -8,6 +8,7 @@ use crate::cleanup::{self, Expect, Places};
 use crate::git::git;
 use crate::load::procs;
 use crate::rebuildable::{self, Named};
+use crate::test_merge::{self, Merge};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -15,25 +16,39 @@ use std::time::{Duration, SystemTime};
 /// project's own folder, as nebula's threads don't say who works there.
 const QUIET: Duration = Duration::from_secs(super::rules::REST_MS as u64 / 1000);
 
-/// Whether something is, or was lately, at work in it: a process in it or
-/// with a file of it open, or a file or git's record of it that just changed.
-fn at_work(path: &Path, admin: &Path) -> Result<Option<&'static str>, String> {
-    let recent = |p: PathBuf| {
-        let m = std::fs::symlink_metadata(&p).ok()?;
-        let at = m.modified().ok()?;
-        let since = SystemTime::now().duration_since(at).unwrap_or_default();
-        (since < QUIET).then_some(())
-    };
+/// When a file there, or git's record of it, last changed. Not git's index:
+/// asking for the status writes that.
+fn changed(path: &Path, admin: &Path) -> Result<Option<SystemTime>, String> {
+    let at = |p: PathBuf| std::fs::symlink_metadata(p).ok()?.modified().ok();
     let files = git(path, &["ls-files", "-z"])?;
     let own = ["HEAD", "logs/HEAD", "ORIG_HEAD", "COMMIT_EDITMSG"].map(|f| admin.join(f));
-    let mut all = own
+    let all = own
         .into_iter()
         .chain([path.to_path_buf()])
         .chain(files.split('\0').map(|f| path.join(f)));
-    if all.any(|p| recent(p).is_some()) {
-        return Ok(Some("something changed in it less than 30 minutes ago"));
+    Ok(all.filter_map(at).max())
+}
+
+/// Whether something was at work in it lately.
+fn at_work(path: &Path, admin: &Path) -> Result<Option<&'static str>, String> {
+    let since = |at| SystemTime::now().duration_since(at).unwrap_or_default();
+    let lately = changed(path, admin)?.is_some_and(|at| since(at) < QUIET);
+    Ok(lately.then_some("something changed in it less than 30 minutes ago"))
+}
+
+/// When anything last changed there (ms), for the rules that go by age.
+/// `now`: it's about to go, so no process may be in it either.
+pub fn touched(path: &Path, now: bool) -> Result<i64, String> {
+    let path = &std::fs::canonicalize(path).map_err(|e| format!("its folder: {e}"))?;
+    let asked = |e: String| format!("couldn't ask git: {e}");
+    let admin = git(path, &["rev-parse", "--absolute-git-dir"]).map_err(asked)?;
+    let at = changed(path, Path::new(admin.trim())).map_err(asked)?;
+    if now && procs::in_use(path)? {
+        return Err("a process is working in it".into());
     }
-    Ok(None)
+    let at = at.ok_or("when it last changed can't be told")?;
+    let at = at.duration_since(SystemTime::UNIX_EPOCH);
+    Ok(at.map_or(0, |d| d.as_millis() as i64))
 }
 
 /// What git doesn't look at when asked what changed, or what it won't remove
@@ -77,21 +92,30 @@ fn left_behind(path: &Path) -> Result<bool, String> {
         if !commit || !seen.insert(from.to_string()) {
             continue;
         }
-        let held = git(
-            path,
-            &[
-                "for-each-ref",
-                "--count=1",
-                "--contains",
-                from,
-                "--format=x",
-            ],
-        )?;
-        if held.trim().is_empty() && !within(path, from, "HEAD")? {
+        if !elsewhere(path, from, test_merge::DEEP)? {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+/// Whether a branch or the commit checked out has all the work in `commit`:
+/// the commit itself, or, when it only merges two others, both of those.
+fn elsewhere(path: &Path, commit: &str, deep: usize) -> Result<bool, String> {
+    let has = ["for-each-ref", "--count=1", "--format=x", "--contains"];
+    let held = git(path, &[&has[..], &[commit]].concat())?;
+    if !held.trim().is_empty() || within(path, commit, "HEAD")? {
+        return Ok(true);
+    }
+    if deep == 0 {
+        return Ok(false);
+    }
+    match test_merge::merge(path, commit)? {
+        Merge::Plain([a, b]) => {
+            Ok(elsewhere(path, &a, deep - 1)? && elsewhere(path, &b, deep - 1)?)
+        }
+        _ => Ok(false),
+    }
 }
 
 /// Whether `a` is part of `b`'s history.
@@ -125,14 +149,19 @@ fn only_here(path: &Path, repo: &Path, named: &[Named]) -> Result<Option<String>
         }))
 }
 
-/// The commit checked out at `path` when nothing there would be lost, or why
+/// A checkout nothing would be lost from but, perhaps, its commits.
+#[derive(Clone, Debug, PartialEq)]
+pub struct At {
+    pub head: String,
+    /// Something was committed in it, or its commit isn't one of main's.
+    pub worked: bool,
+    /// It has commits no remote does, as of the last fetch.
+    pub unpushed: bool,
+}
+
+/// What's checked out at `path` when no file there would be lost, or why
 /// it stays. `head`: the commit that was judged, when one was.
-pub fn local(
-    path: &Path,
-    repo: &Path,
-    places: &Places,
-    head: Option<&str>,
-) -> Result<String, String> {
+pub fn local(path: &Path, repo: &Path, places: &Places, head: Option<&str>) -> Result<At, String> {
     if path == repo {
         return Err("it's the project's main checkout".into());
     }
@@ -180,13 +209,15 @@ pub fn local(
     if left_behind(path).map_err(asked)? {
         return Err("it has commits on no branch".into());
     }
-    if !worked(path).map_err(asked)? {
-        return Err("nothing was committed in it".into());
-    }
-    Ok(git(path, &["rev-parse", "HEAD"])
-        .map_err(asked)?
-        .trim()
-        .into())
+    let own = git(path, &["rev-list", "--count", "HEAD", "--not", "--remotes"]).map_err(asked)?;
+    Ok(At {
+        head: git(path, &["rev-parse", "HEAD"])
+            .map_err(asked)?
+            .trim()
+            .into(),
+        worked: worked(path).map_err(asked)?,
+        unpushed: own.trim() != "0",
+    })
 }
 
 /// Delete the branch the worktree was on, only while its tip is `head`, the

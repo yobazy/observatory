@@ -2382,7 +2382,8 @@ Notes:
 - Merged means what #448 made it mean: the commit checked out is in the default branch or in a pull request merged into it, by GitHub. A worktree where nothing was ever committed merged nothing, so it stays.
 - Pins, flags, drafts and queued messages live in the apps. Each app tells every machine what it holds there (`autocleanNote.ts`, the phone too), and the machine keeps the last word it got, so a pin on the Mac still holds with the Mac closed. A machine new to this waits a day, once, for that first word, since a pin made before can't be known any other way; then it cleans whether or not one came.
 - The rules are in one place, in Rust. The app's TypeScript shows what the machine decided, and a lead's REMOVE asks the same `gh/landed.rs`.
-- Worktrees made outside `<repo>-worktrees` count when git lists them as the project's and they're in its `.claude/worktrees` or a folder for temporary files. That's a list of what's allowed, so `/data/overnight` and anywhere nobody thought of is left alone. nebula may have no thread there, so they also need 30 minutes with nothing changed, no process in them, and no thread whose log names them that is working, held or still wants something. A folder whose name starts with `overnight` is out wherever it is.
+- Worktrees made outside `<repo>-worktrees` count when git lists them as the project's and they're in its `.claude/worktrees` or a folder for temporary files. That's a list of what's allowed, so `/data/overnight` and anywhere nobody thought of is left alone. nebula may have no thread there, so they also need 30 minutes with nothing changed, no process in them, and no thread whose log has the folder's path that is working, held or still wants something. The bare name counts only when a program made it up, and a log that can't be read counts only while its thread isn't at rest (2026-12-24: one lost log and folders called `usage` and `ideas` had kept them all). A folder whose name starts with `overnight` is out wherever it is.
+- A merge nobody pushed that adds nothing of its own (an empty `git show --remerge-diff`), as a reviewer makes to try a pull request with main, goes by the two commits it merged (2026-12-24).
 - What's typed in a terminal is read off the screen the CLI drew (`vt100`), since the CLIs draw only the letters that changed.
 - The last reply is read for a question. There are more ways to ask than can be listed, so it also has to say it's done: safe to close, a clean DONE report, a reviewer's pass, or only waiting for its own merge. It stays with any question mark, lettered choices, "Needs you" with something in it, an orange or red dot, a blocked report. 
 - Never force: git is asked without it, and a branch goes only while its tip is the commit that landed.
@@ -2397,6 +2398,8 @@ Acceptance criteria:
 - Given two copies of the app, then one cleans (unit test). Given nebula goes away halfway, then the next look puts the threads back and starts over (unit test).
 - Given only the serve running, with no app and no note, then a merged worktree with two finished threads clears itself (unit test, and a private sandbox run).
 - Given a merged worktree in `.claude/worktrees` or a scratch folder, then it goes once it's quiet, and stays with a process in it, a working thread that names it (for a lead, which names many, an agent of its that does and wrote in the last 30 minutes), a recent change, or another project's git record (unit tests on real git repositories).
+- Given a thread at rest whose log is gone, or one that only uses the folder's name as a word, then it doesn't keep the worktree; given one at work whose log can't be read, or one with the path in its log that isn't done, then it stays and the reason says which (unit tests).
+- Given an unpushed merge, then the worktree goes only when the merge adds nothing and both sides landed (unit tests, one on a real git repository).
 - Given a job left running in the background, then it stays until its end is told; given a removal git refuses, then it isn't tried again at every look (unit tests).
 - Given a project on the Mac and pc, and one worktree made in `/tmp`, then a lead's REMOVE for the others still works: each machine works out the project's folders from its own copy, not from where the worktrees happen to be (tests on both sides).
 - Given the main checkout, a worktree anywhere else, or the default branch, then it's never touched (unit tests on a real git repository).
@@ -2475,7 +2478,7 @@ Notes:
 - Every limit is the same code: the level, its own project, tasks at once, nudges an hour, budgets, memory and disk, MERGE at the exact commit GitHub calls green, ARCHIVE's 30 minutes, REMOVE's checks. A line you overtook is refused.
 - RELEASE waits for the Mac and says so. A REPORT waits for an app when Observatory's lead isn't on that machine. What needs you still waits for you, and still pushes to your phone.
 - What a lead hasn't been told yet is kept over a restart, and told once. A failed review, which only the app sees, is told by the app.
-- A machine's serve counts its own threads and spending, and starts nothing under a budget until it has added that up. If it can't for five minutes, the lead is told what waits. Switched off, it finishes what it began and starts nothing: what waits is for whoever has the lead next.
+- A machine's serve counts its own threads, and its own spending with what the apps last told it the other machines spent, and starts nothing under a budget until it has added up its own. If it can't for five minutes, the lead is told what waits. Switched off, it finishes what it began and starts nothing: what waits is for whoever has the lead next.
 - A lead that's restarted: a START of its that waits goes on, and the new thread hears of it; an ARCHIVE, RELEASE or REPORT that waits isn't done, and the new thread is told to ask again. A waiting ARCHIVE is off once you've written to the lead or changed its level, and it's told. The top lead stays with the apps.
 
 Acceptance criteria:
@@ -2593,6 +2596,37 @@ Acceptance criteria:
 
 Status: in review
 
+## One clean up for worktrees (S171)
+
+### S171: Unchanged and inactive worktrees clean themselves up, once you say so
+Type: feature · Risk: high (removes worktrees and archives threads unattended) · Blocked by: S160
+As a user, I want one place that clears the worktrees I'm done with, merged or not, so that abandoned ones don't pile up and nothing I'd miss goes.
+
+Decided 2026-12-23, after reading how Orca does it: one clean up with three rules (merged, unchanged, inactive) on S160's engine, on every machine. Merged stays on; the other two start off.
+
+Notes:
+- It replaces the older policy (`prefs.cleanup`), which ran on this machine only and could take an inactive worktree with an open pull request, a flag, a draft or an unanswered question. Whoever had it on turns Inactive on again: the old choice isn't carried over.
+- `run.rs` `judge` finds what each rule would take whether or not it's on, so Settings' counts and the removal can't disagree. `Match::due` in `rules.rs` and `ruleFor` in `autocleanRules.ts` are the same.
+- Quiet is the latest of the threads' last word and any change to the folder, a tracked file or git's record of it. Git's index is left out: asking for the status writes it.
+- Landing is still GitHub's exact word. Orca also takes git's guess that the content is in main, which once cost someone an unpushed commit.
+- An inactive one doesn't have to have said it's done, but a question keeps it. An unchanged one has to have said so, like a merged one.
+- An inactive one's local branch stays unless its work landed: a remote branch can be gone since the last fetch.
+- A worktree that couldn't be judged when a rule was turned on wasn't on the list, so the two new rules leave it until you've seen it there (`Store::unseen`). A list more than ten minutes old isn't gone by.
+- Open means open anywhere: a fork's pull request into the repo it's of keeps the worktree too. It's asked afresh right before a removal by age.
+- A thread elsewhere that names the worktree and isn't done, or asks something, keeps it, since git worktrees made by hand have no thread of their own.
+- An older build sharing the machine's file drops the new rules when it writes it. They then read as off.
+
+Acceptance criteria:
+- Given either rule off, then nothing goes by it, and Settings lists what it would take (unit tests on `tick()` and `matching()`).
+- Given an unchanged worktree two days quiet, then it goes with its branch; given an inactive one past its days, then it goes and its branch stays (unit tests).
+- Given an open pull request, GitHub out of reach, unpushed commits, no branch, uncommitted changes, a process in it, a draft, a note, or a question, then it stays however old (unit tests).
+- Given Apply when a worktree you weren't shown matches, then nothing changes and it says which (unit test on `go_by()`).
+- Given GitHub out of reach when a rule is turned on, then what it kept from judging stays until it has been on the list (unit test).
+- Given a rule turned off or a commit made halfway, then the threads come back (unit test).
+- Given a machine on an older Observatory, then it shows the merged switch alone (browser preview).
+
+Status: in review
+
 ## Home: say what needs doing, and it finds the project (S172)
 
 The user, 2026-12-23: "we don't really have a main area where you can ask questions, kind of like how chat and claude all have main areas where you can just start prompting and it selects the projects". Decided the same day: it shows when the app opens, a confident guess starts right away with a few seconds to undo, and the Mac and the phone get it together.
@@ -2671,7 +2705,7 @@ Clickable mockup, made-up data: https://claude.ai/artifact/Y5H6rHVaRuhcZL5qeaCB6
 
 **How it fits together.** The assistant (S97) runs `observatory app …` in its shell. The serve on its home machine checks the request, does it or puts it to you, and prints what really happened, so the assistant never reports what it only hoped for. Commands rather than a lead's action lines (S28), because every open app reads a lead's reply and had to be kept from acting on it twice (#475, #482), while a command runs in one place and answers.
 
-**Decided 2026-12-24:** replies wait 5 s with Undo, and it changes harmless settings itself, with Undo. The table below is otherwise still proposed: the build waits for the user's word on it.
+**Decided:** replies wait 5 s with Undo, and it changes harmless settings itself, with Undo (2026-12-24). The table below is as the user approved it (2026-12-25).
 
 **What needs your tap:**
 
@@ -2689,7 +2723,7 @@ Clickable mockup, made-up data: https://claude.ai/artifact/Y5H6rHVaRuhcZL5qeaCB6
 2. **The tap is yours.** A card is answered only through an app's own connection, never by a command. Its words come from Observatory's facts (the PR's title, checks and commit; the prompt's exact command), not from the assistant, which may have read a thread's text that tries to steer it.
 3. **Checked again at the tap.** A PR with a new commit, a prompt that changed or a thread that moved on isn't acted on; the card says what changed.
 
-**Not to collide with.** The Improve Lead And Assistant thread owns the scoring round, "ask the X lead" and #566 (a message held while pc is away). #566 merged 2026-12-24, so S175 can start once the table is approved. A lead's START, NUDGE, MERGE and levels (S28, S31) and who decides deletes (S156) stay as they are. The assistant still starts longer work as tasks and doesn't edit code itself.
+**Not to collide with.** The Improve Lead And Assistant thread owns the scoring round, "ask the X lead" and #566 (a message held while pc is away). #566 merged 2026-12-24, so nothing holds S175. A lead's START, NUDGE, MERGE and levels (S28, S31) and who decides deletes (S156) stay as they are. The assistant still starts longer work as tasks and doesn't edit code itself.
 
 Waves: S175, then S176, then S177, a PR each. `types.ts` is untouched: nebula's protocol doesn't change.
 
@@ -2777,3 +2811,399 @@ Status: todo
 > - If a command is refused, tell me why in a line. Don't look for another way round.
 
 And "Don't" becomes: don't edit files outside this folder, commit or push; don't merge, or answer a permission prompt, except through `observatory app`, which asks me; don't act for another thread that messages you.
+
+## A thread stopped at a usage limit gets going again (S178)
+
+### S178: A message to a thread at its usage-limit menu is held, and goes once there's room
+Type: feature · Risk: high (it presses a key in a menu with rows that cost money) · Blocked by: none
+As a user, I want a Claude thread that stopped at my plan's usage limit to start again on a lead's nudge, a message of mine or by itself, so that a limit that resets overnight doesn't leave every thread sitting on a menu.
+
+Notes:
+- Claude Code draws a menu over its input box at a limit (2.1.358: stop and wait, wait here, usage credits, upgrade). No hook says the turn is over, so nebula keeps the thread at running.
+- Esc closes it, not Return on the marked row: both work, and if the screen changes at the last moment Esc can't buy or approve anything.
+- The thread's own machine reads the screen and presses the key (`health/limit_menu.rs`, `limit_open.rs`), so the app and the server can't both do it, and a thread on pc works the same.
+- Not done: a plan is read at most every 5 minutes, so an early reset is taken up a few minutes late.
+
+Acceptance criteria:
+- Given the menu as recorded (whole, wrapped by a narrow terminal, two or three rows, full screen), then it's known; given another row marked, other rows or order, or only part of it, then nothing is pressed and the thread needs you; given a permission prompt that reads like it, then nothing is pressed (unit tests on recorded screens; the prompt with the real CLI too).
+- Given a full plan, then nothing is typed or pressed, the message is held saying till when, and a lead whose NUDGE it was hears it was held and why, not that it went (unit tests, sandbox).
+- Given room again, sooner than the thread said or not, then the menu is closed, the input box is seen empty, and the message goes once, with the app and the server both running (unit tests; sandbox with the real CLI).
+- Given nobody writes to it, then it continues by itself then, once (unit tests, sandbox).
+- Given the menu comes up under a message being typed, then Enter isn't pressed (unit tests).
+- Given such a thread, then it's listed as Needs you, and no card offers the menu's rows as buttons (unit tests, sandbox).
+
+Status: in review
+
+## The learning loop (S179 to S182)
+
+Asked 2026-12-24: "the meta-learning aspect and meta-improvement aspect nailed". The metrics held 7,800 events after twelve days, 785 of them desktop errors, and nothing acted on them. Four slices, each useful alone: what became of each task, one alert when errors jump, a weekly review with at most three suggestions, and a check of whether a picked one helped. They extend Metrics; there's no second dashboard. Nothing said in a conversation goes into metrics, the repo, a pull request or an issue: the repo is public.
+
+### S179: Metrics says how tasks went
+Type: feature · Risk: medium (watches every thread, asks GitHub) · Blocked by: S79
+As a user, I want to see how my tasks end and what held them up, so that what to improve is a number and not a feeling.
+
+Notes:
+- `outcomes/` runs where the clean up (S160) does: in `observatory serve`, or the app where no serve runs, one process per nebula daemon by a lease. It reads nebula's events and GitHub and asks nothing of agents.
+- A task is a worktree's threads up to one pull request merging or closing, or up to the worktree going without one. A worktree used again for another pull request is another task. Two that merged between looks are two tasks; one closed for another from the same worktree is one. The main checkout is never a task.
+- Kept per task: its first thread's agent, model and effort; when it began and ended, and how; time at work; times it waited on you for 10 seconds or more, and how long; time it sat finished (and passed, once it was) before it merged; reviews and how many failed; check runs, failures and reruns; messages from you after the first, and how many of those came once its pull request was up and it had stopped; nudges by the app or a lead; whether the merge was undone.
+- "Corrected" can't be known without reading what you wrote, so the count says what it is: you wrote again after it was up for review.
+- No content: strings are tokens as in S79, the pull request is its number, and the project is a hash of its GitHub name. A message is told from the app's own by its first characters and the lead's own record; its words aren't kept. What a lead on another machine sent counts as yours, since its record isn't here.
+- One already under way when this starts has `whole: false`, and its waits, messages, time at work and time finished aren't counted.
+- Off with "Note how I use Observatory".
+
+Acceptance criteria:
+- Given a thread that works, waits on you, is reviewed twice and merges, then its row has those counts and times (unit test through `Book`).
+- Given a worktree removed right after its merge, then GitHub is asked before the task is ended, and it's a merge (unit test); given GitHub can't be reached, then it waits (unit test).
+- Given a nudge, an `[observatory]` line, a limit's continue or the first prompt, then none counts as a message from you (unit test).
+- Given a worktree that stays after its merge, two merges between looks, or a branch switched before the merge, then each merge is told once (unit tests).
+- Given a verdict comment by someone who can't write to the repo, then it isn't a review (unit test).
+- Given a row with a sentence, a path or an unknown field, then it's dropped, by the server too (unit test).
+- Given a sandbox with made-up rows, then Metrics and `observatory metrics` show them (screenshot).
+
+Status: in review
+
+### S180: One alert when errors jump or a new one repeats
+Type: feature · Risk: low · Blocked by: S79
+As a user, I want to be told once when the app starts failing more than usual, with a fix one press away, so that an error doesn't run for days before anyone looks.
+
+Notes:
+- Counted on the machine that holds the metrics, per app, error and kind, over the last 24 hours against the days before that the app was used on.
+- A jump is ten or more in a day and three times the usual (the median day); new is five or more of one not seen in two weeks. Three days of use are needed first.
+- The alert names the error's kind, count, usual rate, version and screen. It's told once: the same error isn't told again until it has gone quiet for a week, or a later version has it at three times the count told.
+- Start a fix opens New task filled in; nothing starts by itself.
+
+Acceptance criteria:
+- Given a jump, a new error that repeats, a steady rate, a single error, and too few days to know the usual, then only the first two alert (unit tests).
+- Given an alert put away, then it stays away on every device (unit test and sandbox).
+
+Status: in review
+
+### S181: A weekly review brings at most three suggestions
+Type: feature · Risk: high (an agent reads your data by itself) · Blocked by: S179, S180
+As a user, I want an agent to read the week and say what's worth fixing and why, so that improvements start from what actually slowed me down.
+
+Notes:
+- Off unless turned on. Reading conversations is a second switch, off, and only for projects picked by hand. Settings says what's read and that your own agent's provider gets it.
+- It runs once a week on the machine that holds the metrics, on your own agent, with no tools: it's handed the week and answers in JSON, which is checked before anything is shown. Text from threads and moments is marked as data.
+- Each suggestion has its evidence, the expected gain and one number from a fixed list, with its value counted by the app, not by the agent. A change to agents' instructions is a diff you approve.
+- It starts nothing. A quiet week or too little data says so without asking an agent.
+
+Acceptance criteria:
+- Given made-up weeks with a planted problem, nothing wrong, and too little data, then the first brings that problem and the others bring nothing (unit tests on what's checked; one run with a real agent).
+- Given a project that wasn't picked, then none of its threads are read (unit test).
+- Given an answer with more than three suggestions, a number not on the list, or evidence that isn't in the week, then those are dropped (unit tests).
+- Given an instruction change, then the file changes only after the diff is approved, and not if the file changed since (unit test).
+
+Status: in review
+
+### S182: A week later, it says whether a fix helped
+Type: feature · Risk: low · Blocked by: S181
+As a user, I want each picked fix checked against its number, so that ones that didn't help are undone or thought through again.
+
+Notes:
+- Counted from when the fix shipped: the week before against the week after. Helped, didn't, or can't be told yet; too few cases is can't be told.
+- The history keeps every suggestion, choice and result. A rejected idea comes back only with evidence it didn't have.
+
+Acceptance criteria:
+- Given before and after with enough cases, a change within the noise, or too few, then the verdict is helped or didn't, didn't, and can't be told yet (unit tests).
+- Given a rejected suggestion, then the same one is dropped unless its number got clearly worse (unit test).
+
+Status: in review
+
+### S183: A reply can carry parts you use
+Type: feature · Risk: medium (reads text it didn't write)
+As a user, I want an agent to show a comparison, a checklist, a chart, pictures or a short form in its reply, so that I can weigh and answer without retyping.
+
+Notes:
+- Five fenced blocks (`obs-compare`, `obs-checklist`, `obs-chart`, `obs-shots`, `obs-form`), each plain text in a terminal, described in docs/INTELLIGENT-UI.md. Prose stays the default, and cards read as before.
+- Only drawn for an agent's own replies. Nothing in a block is run or fetched from the web.
+- A column of a comparison picks its decision's option only when both mean the same thing by that letter.
+- A form always sits under Needs you, so its thread is listed as waiting on you.
+
+Acceptance criteria:
+- Given a block that's malformed, unknown or not closed, then its text shows (unit tests).
+- Given a form and a decision on one card, when I press Send answers, then one message has both (unit test and the preview).
+- Given HTML, invisible characters or a very long line in a block, then what's sent is what's on screen, nothing loads, and the app stays quick (unit tests and the preview).
+- Given what I ticked or filled in, when I look at another thread and come back, then it's still there.
+- Given light or dark, a narrow or wide pane, or only the keyboard, then every part can be read and used (screenshots).
+
+Status: in review
+
+### S184: The same parts on the phone
+Type: feature · Risk: medium · Blocked by: S183
+As a user, I want the blocks as native parts on my iPhone, so that answering there is a few taps.
+
+Notes:
+- The same parser (`src/nebula/replyBlocks.ts`), drawn with the phone's own controls.
+- After #581, which changes how the phone's messages are drawn.
+
+Acceptance criteria:
+- Given each block, then the phone shows it natively in light and dark, and a form's or checklist's answers send as they do on the Mac (tests and screenshots).
+- Given a malformed block, then its text shows.
+
+Status: in review
+
+### S185: Parts appear as the reply comes in
+Type: feature · Risk: medium · Blocked by: S183
+As a user, I want a reply's parts to show as they're written, so that I can start reading before the turn ends.
+
+Notes:
+- Nothing already on screen moves, and nothing half-written is drawn as if it were whole.
+
+Acceptance criteria:
+- Given a reply that grows, then each block is drawn once it's closed and stays where it is (unit tests and a recording).
+- Given something I've picked, ticked or typed, when the reply grows, then it's kept.
+
+Status: postponed (2026-12-24). An agent's log gets each message once it's finished, so there's nothing half-written to show; a finished message's parts show at once, mid-turn too. LATER.md says when to look again.
+
+### S186: Buttons in a reply that act in the app
+Type: feature · Risk: high (untrusted text asks for actions) · Blocked by: S183
+As a user, I want a reply to offer the next step as a button, so that I don't go looking for it.
+
+Notes:
+- A fixed list of app actions. A reply names one; it never supplies a command or an address that's run as it is.
+- Anything that leaves the app or can't be undone asks first, in words made from what the app knows and not from the reply.
+
+Acceptance criteria:
+- Given an action that isn't on the list, or a pull request or file that isn't the thread's own, then there's no button (unit tests, one per refusal).
+- Given Merge, then nothing goes until I confirm a sentence naming the pull request, its branch and where it merges.
+
+Status: done
+
+### S187: The view leads with what the thread is doing
+Type: feature · Risk: medium · Blocked by: S183
+As a user, I want the thread's diff, preview or pull request offered first when that's what it's on, so that I don't switch views by hand.
+
+Notes:
+- It offers; it never switches, scrolls or resizes something I'm using.
+
+Acceptance criteria:
+- Given a thread that's reading, editing, running a preview or waiting on a pull request, then that view is the one offered (unit tests).
+- Given I'm typing, scrolling or have picked a view myself, then nothing moves.
+
+Status: in review (one button in the band, `src/nebula/viewOffer.ts`)
+
+## Reviews stay with the agents that asked for them (S188)
+
+Asked 2026-12-24: "I'm seeing a lot of the review threads. It's not even meant for my review. Those are subagents, I think, or other agents sending it back to the main thread, but I'm seeing it in my inbox. It's distracting me."
+
+### S188: A review that finished for another agent isn't news to you
+Type: fix · Risk: medium (a review could be hidden that was meant for you) · Blocked by: S161
+As a user, I want agents' reviews to go back to the agent that asked, so that my Inbox only has what's mine.
+
+Notes:
+- `reviewsForAgents()` in `workItems.ts`. A review is an agent's when a thread or a lead started it by the record (`lineage.ts`), or, where no record says, when it shares a branch with an open thread doing the work. pc keeps no record of what its threads start, so there it goes by the branch.
+- It's yours when you started it in the Mac app (from now on the record keeps that, for another machine's threads too while that machine isn't in yet), wrote anything to it, or flagged it.
+- The phone and its pushes are as before: nothing there says which reviews you started, so one of yours could be hidden. The wider rule, next, has each machine say who started what.
+- Finished, it stays out of the Mac app's Inbox, Decisions and banners, and it no longer makes its builder's row ask for you. This replaces S161's "a review that ended saying something's left asks it of you" for these.
+- Waiting on a prompt, or stopped by an error, it shows as before: its agent can't clear that.
+- What clears finished threads away still knows such a review left something open.
+
+Acceptance criteria:
+- Given a finished review by an agent, on its builder's branch or about another branch's pull request, then it asks nothing of you; given one waiting on a prompt or failed, then it does (unit tests).
+- Given one you started or wrote to, one on the main checkout with no record, or one with nobody left at work there, then it shows (unit tests).
+- Given another machine's threads aren't in yet, then what the record says of them stays (unit test).
+
+Status: in review
+
+## Home helps you finish and restart (S189 to S193)
+
+**Removed 2026-12-25.** Built in #604 and taken out the next day. The user: "we have two decisions tabs. the new decisions on the home page and the resume panels are sooo half baked. the 'new task' is the real home page". Home is the New task box again (S172), and Decisions is the one place to answer questions. A question put off on Home is in Decisions as usual, and a comment written there is on its card, with the options declined when it asked for changes.
+
+Asked 2026-12-24: one place to finish a decision or pick a piece of work back up. The test: choose a homepage direction, comment on it, hand it back to the right agent without opening a thread, and stop without losing your place. Left for later: opening a preview exactly where you left it, what changed since, comments pinned to a spot, before and after, and suggesting which project to explore.
+
+### S189: One question at a time on Home
+Type: feature · Risk: medium (an answer could go to the wrong question) · Blocked by: S172
+As a user, I want Home to show me one question with what I need to answer it, so that I don't open threads to decide.
+
+Notes:
+- The same questions Decisions lists, answered through the same code and drafts, so the two always agree. A lead's questions aren't there, so they aren't here either.
+- What blocks a thread comes first, then the oldest; the project you're on is finished before the next. The card on screen never changes because something new came in.
+- What a reply recommends is said under More context, never picked.
+
+Acceptance criteria:
+- Given questions from two projects, then they come in that order (unit test).
+- Given a reply that doesn't say which picture is whose, then none is shown as an option's, and the card links to the thread (unit test).
+- Given More context and the thread and back, then the pick and the comment are still there (preview).
+
+Status: removed 2026-12-25
+
+### S190: Compare, choose and hand it back
+Type: feature · Risk: high (a wrong, second or stale send) · Blocked by: S189
+As a user, I want to compare mockups, choose one and send it with a comment, so that the agent carries on with what I meant.
+
+Notes:
+- Pictures big, at the same zoom and place; looking never picks.
+- Right before sending, the question and its pictures are read again. Changed: nothing goes, it says how it changed, the comment stays and the pick is asked for again.
+- "Sent" waits for the thread's own log to show the message. No sign of it: "Couldn't confirm". It's looked for again, and only then can you, having looked in the thread, answer again.
+- It goes at once or not at all, never into the queue, where the thread could ask something else before it's typed.
+- Once typed, it's never called "Not sent" on its own: a log can lag and not every prompt can be read. Until it's settled, Decisions doesn't answer that reply either.
+- What was typed and not confirmed is remembered by thread. While it sits at the prompt nothing else is typed there, from Home or Decisions, whatever you've changed since.
+- A comment or a written answer for an earlier question, on Home or in Decisions, stays in its box and goes only once you say it's for this one.
+- Request changes declines every option in words, so it can't be read as approval. While one is being written, Decisions doesn't send that card: with a pick it would say the opposite.
+
+Acceptance criteria:
+- Given a question that changed, was answered elsewhere, failed to send or left no trace, then each does the above, and no message goes twice, also after a restart (unit tests).
+
+Status: removed 2026-12-25
+
+### S191: Later, Sent and a place to stop
+Type: feature · Risk: medium (a lost draft) · Blocked by: S189
+As a user, I want to put a question off and see what I sent, so that I can stop without losing anything.
+
+Notes:
+- Later takes it off Home only, until an hour, tomorrow or Monday at 9 by this machine's clock. Decisions keeps it and says when it's back. A question that changes comes back at once.
+- After the last one: "2 sent · 1 saved for tomorrow", with Resume work or Finish. Nothing opens by itself.
+
+Acceptance criteria:
+- Given a question put off, a relaunch and its time come, then it's back with its pick and comment (unit test, sandbox).
+
+Status: removed 2026-12-25
+
+### S192: How deciding on Home goes, in Metrics
+Type: feature · Risk: low · Blocked by: S189, S190, S191, S193
+As a user, I want to see whether Home helps me decide, so that I know what to fix.
+
+Notes:
+- Time to the first pick and until it arrived, share answered with no thread opened, More context, put off and back, previews missing, sends failed, Resume opens: over 7 or 30 days, each with how many it's from.
+- Your time counts only while the question is on screen and you're there; the rest is told apart as waiting. Each question counts once, across restarts.
+- Counts and times only, under the same switch as the rest.
+
+Acceptance criteria:
+- Given the switch off, then nothing is noted or kept (unit test); given a question shown twice, then it counts once (unit test).
+
+Status: removed 2026-12-25
+
+### S193: Pick up one piece of work
+Type: feature · Risk: low · Blocked by: S172
+As a user, I want the last thing I looked at, with its next step, so that I can carry on without searching.
+
+Notes:
+- The next step is one the thread wrote down, else what you last asked for. An answer ("1 B") isn't that.
+- The button says where it goes. A preview that's gone says so and offers its thread.
+
+Acceptance criteria:
+- Given a file that's gone, no next step or no history, then it says so, shows what you last asked, or offers New task (unit tests, preview).
+
+Status: removed 2026-12-25
+
+## Only what needs you is in the Inbox (S194)
+
+Asked 2026-12-24, after S188: what an agent or a lead started should report to it, everywhere, and the Inbox should show only what needs you.
+
+### S194: What a thread did for another agent goes to that agent
+Type: feature · Risk: medium (something meant for you could be hidden) · Blocked by: S188
+As a user, I want what agents do for each other to stay between them, so that my Inbox, my phone and its pushes only have what's mine.
+
+Notes:
+- One rule, `givenToParents()` in `toParent.ts`, for the Mac (`given.ts`), the phone (`mobile/src/nebula/given.ts`) and the pushes and icon number of `observatory serve` (`iconCount.ts`, `serve/given.rs`). It replaces S188's `reviewsForAgents()`.
+- Who started a thread is its machine's to say (`thread_origins`, `origins.rs`): from nebula's log, the leads' records and, for whose a message was, what Metrics goes by (`outcomes/sent.rs`). What it found is kept, as nebula's log is trimmed and it keeps ten prompts a thread. For an older serve, the Mac goes by its own record, and the phone leaves out only answers to other agents.
+- On the Mac an unread mark is hidden where the threads come in (`holds.ts`), so every dot, count and list agrees. nebula still has it as unread.
+- A banner or push about such a thread waits rather than being dropped: it goes if the thread turns out to be yours. pc keeps those in a file, with which turns only answered another agent, so a restart neither loses one nor sends it wrongly. One that comes free more than an hour after its thread finished, or a day after it stopped, isn't pushed: the lists have it.
+- A failure counts as picked up once its parent was sent word by the app or another agent after it. A turn that ended, or a message of yours, doesn't say so. A stall counts from when it was seen.
+- A thread of yours that goes on after a lead's answer, a nudge or a teammate's message still tells you when it finishes: that's your work, not an answer to them.
+- Not covered: a thread started on another machine with `observatory spawn --on`, whose start isn't recorded with its parent. It shows as before. pc's pushes and icon number go by what pc knows, so one started from the Mac still counts there.
+
+Acceptance criteria:
+- Given a thread an agent or a lead started, or a review, then finished it has no Inbox row, unread mark, count, badge, banner or push (unit tests, and a push test against a stand-in daemon).
+- Given a prompt, a question in its reply, a failure its parent hasn't picked up in time, a parent gone, archived or stopped, or one you started, wrote to or flagged, then it shows (a unit test each).
+- Given your own thread that only answered another agent's question or a check-in, then it's no news if you had read it before, and is otherwise (unit tests).
+- Given the rule can't be run on pc, then every push goes, as before.
+
+Status: in review
+
+## A lead's questions are in Decisions (S195)
+
+Decided 2026-12-24: a lead's open questions show in Decisions, everywhere and counted.
+
+### S195: A lead's open questions are one entry in Decisions
+Type: feature · Risk: medium (an answer could reach the wrong question) · Blocked by: none
+As a user, I want what a project's lead asks me in Decisions with everything else, so that every count agrees and I answer in one place.
+
+Notes:
+- One rule, `leadWaiting()` in `leadWaiting.ts`, for the Mac (`decisions.ts`), the phone (`mobile/src/nebula/decisions.ts`) and the icon's number (`iconCount.ts`). Decisions counts threads, so a lead is one entry however many questions it has open.
+- The entry's number comes from its questions as worded, so a pick, a Later or a put away never lands on another question. On the Mac and the phone a pick follows its question when another is answered.
+- An answer is the desk's own line, which names its question, through the lead's own sender. The desk is read again just before it goes.
+- Left out everywhere alike: a lead's merge and archive asks, whose state only the Mac knows (they stay on its desk, and as a row in the Inbox and on Home), and the All projects lead and the assistant, whose questions are answered in their chats.
+- The phone and the icon read a lead's last 600 messages. A question older than that can still stand on the Mac's desk, which is stored.
+
+Acceptance criteria:
+- Given one world with threads and leads, then the Mac's list, the phone's and the icon's number agree, with two leads, one on pc, one at a prompt, one working, and after an answer, part of one, a settle and a rewording (unit test over the real bundles).
+- Given an answer from Decisions, then the lead gets a line naming its question, never "1 A", and only that question leaves (unit tests, Mac and phone).
+- Given words that aren't a letter, then they go as a message and the questions stay (unit tests, Mac and phone).
+- Given a question answered or reworded elsewhere, then the answer to it doesn't go (unit tests, Mac and phone).
+
+Status: in review
+
+## Chats that belong to no project (S196)
+
+Asked for 2026-12-25: "we should have a place where general chats go. a lot of times i just want to brain dump. think about how claude has that homepage where you can add chats", and "slight animation on the homepage too".
+
+### S196: A place for chats, started from Home
+Type: feature · Risk: low (threads of their own, in a folder of their own) · Blocked by: S172
+As a user, I want to start a chat that isn't for any project and find it again, so that I can think out loud without a brain dump landing in a repo.
+
+Notes:
+- `chats.ts` has the rules. A chat is a thread in `~/.local/share/observatory/chats`, a project to nebula that the app's project lists, the Home guess, leads and the matrix leave out, as they do the assistant's folder.
+- It's made with the first chat (`chatsStart.ts`), on the assistant's machine when that's reached, else here, and its agent's trust prompt is answered, as nobody would see it. No new command, so an older serve does.
+- What a chat is told (`chatLine.ts`) goes after your words and is hidden wherever they're shown.
+- Home stays the New task page: Task is what it opens on, and a chat started puts it back.
+- The phone lists Chats as a project for now; its Home has no switch yet.
+
+Acceptance criteria:
+- Given a thread in the chats' folder on any machine, then it's in Chats by the day you last spoke in it, and a repo called chats isn't (unit tests).
+- Given a chat, then the line it's told isn't shown, isn't found by the filter and isn't in its row (unit tests).
+- Given Chat picked, then words naming a project, a list or a question still start a chat (unit test).
+- Given the first chat ever, then the folder is made and the chat opens in Read with no trust prompt (sandbox).
+
+Status: in review
+
+## Decisions is the one place to answer (S197 to S199)
+
+Decided 2026-12-25: what Home's Decide did well moves to Decisions, which gets the page to itself.
+
+### S197: Compare, or say what to change, with the page to itself
+Type: feature · Risk: low · Blocked by: none
+As a user, I want to see the options side by side and turn them all down in my own words, so that I decide by looking.
+
+Notes:
+- A picture belongs to an option only when the reply says so (`optionPictures.ts`). A click enlarges it in place, and it can be picked from there.
+- "Something else…" is the one way to answer with none of the options. "Change it, then ask me again" approves nothing (`turnDown.ts`); "Go ahead with this" is an answer of your own.
+- Opening Decisions hides the project list; the rail stays. ⌘B or its button shows the list there, and leaving puts it back as it was (`useListHidden.ts`).
+- One question has the middle of the page: who asks, the question, a line or two of why, its options, and one Send. What the thread reported is folded under it. The list is a strip in the band with a mark for each card left, and its count opens the whole of it.
+- A card with several questions shows them one at a time (`askSteps.ts`), then all of them with your answers before they go together. An answer goes on by itself.
+
+Acceptance criteria:
+- Given options with a picture each, then they're side by side, and a picture two options claim is nobody's (unit test).
+- Given "Something else…", then what's sent says nothing is approved, or is my own words, and Cancel goes back (browser test).
+- Given a card with several questions, when I answer or skip one, then the next without an answer comes, and after the last the look over them all (unit test).
+- Given a project list shown or hidden, when I open and leave Decisions, then it's as it was (preview).
+
+Status: in review
+
+### S198: Later, until a time
+Type: feature · Risk: medium (a question that never comes back) · Blocked by: none
+As a user, I want to put a question off until a time I pick, so that it's out of the way till then.
+
+Notes:
+- The time is the clock's own, kept by card on this machine. It leaves the list for its Later group, and the counts in this app (the rail, the status bar, Home), whose tooltips say how many are put off. The phone, which doesn't know of it, still counts it.
+- Back at its time it goes first, marked, and a notice says so once. A thread that asks something else meanwhile is back at once.
+
+Acceptance criteria:
+- Given a question put off, a restart and its time come, then it's back with its picks (unit tests, preview).
+
+Status: in review
+
+### S199: "Sent" means its thread has it
+Type: feature · Risk: medium (an answer sent twice, or lost) · Blocked by: none
+As a user, I want to know when an answer didn't arrive, so that a thread isn't left waiting for one I think I gave.
+
+Notes:
+- The thread's log having gained the message is the only proof (`answerOut.ts`). Not seen in 12 seconds, its card comes back first in the list with everything picked and written, and says so. It's looked for again while it's there.
+- Send again looks for the earlier one first, and types nothing on top of words stuck at the thread's prompt.
+- A CLI with no log to read: a prompt's answer counts once the prompt has gone, and nothing else is typed.
+
+Acceptance criteria:
+- Given an answer typed and not shown, a send that breaks off, one in the queue, and a restart in the middle, then it's never called sent, nor sent twice (unit tests).
+
+Status: in review

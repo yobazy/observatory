@@ -6,7 +6,10 @@
 // anything is sent, so a wrong guess is seen and not acted on.
 import { parseIntent, type Action } from "./intent.ts";
 import { helperSaid, NO_THANKS } from "./paletteAsk.ts";
+import { leadAway, leadNamed, noLead, spoken } from "./leadNamed.ts";
+import { changesByLetter } from "./petWords.ts";
 import type { QuickTargets } from "./quickEntry.ts";
+import { answersIn } from "./replycard.ts";
 import type { AgentKind } from "./types";
 
 // ---- which model ----
@@ -111,8 +114,11 @@ export type PetRoute =
   | { to: "assistant"; text: string; answers?: true }
   /** The top lead, asked for by name. */
   | { to: "lead"; text: string; answers?: true }
-  /** The assistant's machine can't be reached: nothing is sent. */
-  | { to: "away"; machine: string }
+  /** A project's lead, by its project's name. */
+  | { to: "projectLead"; name: string; agentId: string; text: string; open?: true }
+  /** The assistant's machine can't be reached. `keep`: it stands on its own,
+   *  so the pet's box can have it wait and go when it's back. */
+  | { to: "away"; machine: string; keep?: true }
   /** Nobody runs who could answer: nothing is sent. */
   | { to: "nobody"; line: string; settings?: true; quiet?: true }
   /** The chat of one of them. */
@@ -146,6 +152,18 @@ const IDEA_SHAPED = /^(?:(?:an?|another|new|some)\s|(?:my\s+)?ideas?\b|(?:i have
 const ERRAND = /^(?:i (?:really |probably )?(?:should|must|need to|have to|ought to) |(?:set |make |add )?(?:me )?an? (?:reminder|note) (?:to |that i (?:should|need to) ))(?:call|phone|ring|text|email|e-mail|message|book|pay|buy|renew|cancel|chase|reply to|get back to|pick up|collect|post)\s(?!.*\b(?:app|game|tracker|widget|website|web|site|page|tool)\b)|^the \w+ should (?:go out|be (?:sent|paid|posted|renewed|booked)) (?:\w+ )?(?:today|tonight|tomorrow|next week|\w+day)[\s.!]*$|^(?:make|write) (?:me )?(?:a|my) (?:(?:to-?do|shopping) list|plan for (?:today|tonight|tomorrow|the (?:day|week|weekend)|\w+day))[\s.!]*$/i;
 const IDEA = /^(what if|(?:how|what) about (?=(?:an?|another|some|making|building|adding)\b)|(an?\s+)?idea\b)/i;
 
+/** Whether `s` still means what it did hours later: a question, or an order
+ *  or a sentence that says what it's about. "B", "yes please" and "the second
+ *  one" are to something. Only so they aren't kept for nothing: what's
+ *  kept answers no card, whatever it says (wroteBefore in heldAsks.ts). */
+export function standsAlone(s: string): boolean {
+  if (ANSWER.test(s) || changesByLetter(s) || /^\W*\d{1,2}\s*[a-z]\b/i.test(s) || Object.keys(answersIn(s)).length) return false;
+  if (/\?\W*$/.test(s)) return true;
+  if (YES_NO.test(s)) return false;
+  if (s.split(/\s+/).length > 4) return true;
+  return (isQuestion(s) || isOrder(s)) && !/\b(?:it|that|this|them|those|these|one|both)\b/i.test(s) && /\s/.test(s);
+}
+
 /** Something to do about work there already is: "merge the login fix". */
 export const isOrder = (text: string) => COMMAND.test(text.trim().replace(OPENER, ""));
 
@@ -160,14 +178,6 @@ export const isRequest = (text: string) => REQUEST.test(text.trim().replace(OPEN
 
 /** Only an answer to something: "1 A, 2 B", "yes". */
 export const isAnswer = (text: string) => ANSWER.test(text.trim());
-
-/** A project's name as it may be typed or dictated: "link-app", "link app". */
-const spoken = (name: string) =>
-  name
-    .split(/[\s_-]+/)
-    .filter(Boolean)
-    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("[\\s_-]*");
 
 /** The project the words name, and the words without its "in storefront,".
  *  `lead`: only when they start with it. */
@@ -210,7 +220,8 @@ export const opensIn = (text: string, projects: QuickTargets["projects"]) => inP
  *  `asking`: who has a question open, for a bare "1 A" or "yes".
  *  `answering`: it picks an option that's up, whatever else it says. */
 export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null, codex: readonly CodexModel[] = [], talking: "assistant" | "lead" | null = null, asking: "assistant" | "lead" | null = null, answering = false): PetRoute {
-  const ask = (words: string): PetRoute | null => (t.away ? { to: "away", machine: t.away } : t.assistant ? { to: "assistant", text: words } : null);
+  const ask = (words: string): PetRoute | null => (t.away ? { to: "away", machine: t.away, ...(canWait(text.trim()) ? { keep: true as const } : {}) } : t.assistant ? { to: "assistant", text: words } : null);
+  const canWait = (s: string) => !answering && standsAlone(s);
   const nobody = (): PetRoute => ({ to: "nobody", line: t.starting ? `The assistant isn't up yet. ${t.starting}` : "No assistant is on to answer" });
   const said = text.trim();
   if (!said) return { to: "nothing" };
@@ -236,6 +247,12 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   if (helper?.kind === "open" && (helper.who === "lead" ? t.lead : t.assistant)) return { to: "open", who: helper.who };
   if (helper?.kind === "settings") return { to: "nobody", line: "That's in the assistant's settings", settings: true };
   if (helper?.kind === "ask") return helper.who === "assistant" ? (ask(said) ?? nobody()) : t.lead ? { to: "lead", text: said } : { to: "nobody", line: "The top lead isn't running" };
+  const minder = t.leads && leadNamed(rest, t.projects);
+  if (minder) {
+    const l = t.leads!.find((x) => x.id === minder.project.id);
+    if (l?.away) return { to: "nobody", line: leadAway(l), quiet: true };
+    return l ? { to: "projectLead", name: l.name, agentId: l.agentId, text: said, ...(minder.open ? { open: true } : {}) } : { to: "nobody", line: noLead(minder.project.name), quiet: true };
+  }
   if (t.world && !rest.includes("\n")) {
     // "Will you start a task in storefront to…" is the command it asks for.
     const intent = parseIntent(rest.replace(/^(?:please|(?:can|could|would|will) you(?: please)?)\s+/i, ""), t.world);
@@ -260,8 +277,9 @@ export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null
   return to === "lead" && t.lead ? { to: "lead", text: said } : (ask(said) ?? nobody());
 }
 
-/** Where it goes, in the line under the box. */
-export function petLine(r: PetRoute, t: QuickTargets): string {
+/** Where it goes, in the line under the box. `waits`: this box has what the
+ *  assistant can't be told now wait for it (the pet's does). */
+export function petLine(r: PetRoute, t: QuickTargets, waits = false): string {
   switch (r.to) {
     case "nothing":
       return "";
@@ -273,8 +291,14 @@ export function petLine(r: PetRoute, t: QuickTargets): string {
       return `${r.answers ? "Answers" : "Asks"} ${t.assistant ?? "the assistant"}`;
     case "lead":
       return r.answers ? "Answers the top lead" : "Asks the top lead";
+    case "projectLead":
+      return r.open ? `Opens ${r.name}'s lead` : `Asks ${r.name}'s lead`;
     case "away":
-      return t.connecting ? `Connecting to ${r.machine}…` : `${r.machine} can't be reached, so the assistant can't answer`;
+      return t.connecting
+        ? `Connecting to ${r.machine}…${r.keep && waits ? " This goes once it is" : ""}`
+        : r.keep && waits
+          ? `${r.machine} can't be reached. This goes to the assistant when it's back`
+          : `${r.machine} can't be reached, so the assistant can't answer`;
     case "open":
       return r.who === "lead" ? "Opens the top lead's chat" : "Opens the assistant's chat";
     case "nobody":

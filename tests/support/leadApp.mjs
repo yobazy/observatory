@@ -36,8 +36,15 @@ writeFileSync(
     ['cards', 'saveCard, allCards'],
     ['leadActions', 'leadActs, updateLeadActs'],
     ['leadActRunner', 'startedTasks'],
-    ['leadDeskStore', 'deskRecord'],
+    ['leadDeskStore', 'deskRecord, noteDesk, waitingOnYou'],
+    ['leadWaiting', 'leadWaiting'],
+    ['leadCardSend', 'sendLeadCard'],
     ['leadDeskActions', 'sayToLead'],
+    ['queue', 'useQueueRunner, enqueue, sendQueued, limitHeld, asleepWith'],
+    ['limits', 'useLimitWatch'],
+    ['agentsOutWatch', 'useAgentsOutWatch'],
+    ['healthLoad', 'hear'],
+    ['actions', 'followUp'],
   ]
     .map(([file, names]) => `export { ${names} } from ${JSON.stringify(join(src, `${file}.ts`))};`)
     .join('\n'),
@@ -76,6 +83,7 @@ Object.assign(globalThis, {
   addEventListener: none,
   removeEventListener: none,
   matchMedia: () => ({ matches: false, addEventListener: none }),
+  Notification: { permission: 'denied', requestPermission: async () => 'denied' },
   location: { search: '', href: 'http://x/', hash: '' },
   document: { ...el(), documentElement: el(), body: el(), head: el(), createElement: el, hidden: false, hasFocus: () => true },
 });
@@ -136,9 +144,10 @@ export const HEAD = 'a'.repeat(40);
  *  shares. `serve`, the lead's machine's server (`pcServe`): with it an app
  *  tells it of its leads and asks whether it acts; `hand` starts the server's
  *  own copy of the rules instead of an app. `dispatch` runs its Dispatch.
- *  `review` runs its check before done; `machine(cmd, args, app)` answers a
+ *  `review` runs its check before done, and `queue` its queues and its watch
+ *  for usage limits; `subagents` its watch on those still out; `machine(cmd, args, app)` answers a
  *  command first, unless it gives undefined. */
-export async function start({ hand = false, dispatch = false, review = false, machine = () => undefined, level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, leadId = 'L', beside = null, serve = beside?.serve ?? null } = {}) {
+export async function start({ hand = false, dispatch = false, review = false, queue = false, subagents = false, machine = () => undefined, level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, leadId = 'L', beside = null, serve = beside?.serve ?? null } = {}) {
   const clock = beside?.clock ?? { ahead: 0 };
   if (!beside) waits = new Set();
   Date.now = () => realNow() + clock.ahead;
@@ -173,6 +182,8 @@ export async function start({ hand = false, dispatch = false, review = false, ma
     if (cmd === 'local_branches') return [];
     if (cmd === 'read_desktop_prefs') return hand ? {} : (m?.getState().prefs ?? {});
     if (cmd.startsWith('lead_hand_')) return serve?.answer(cmd, args, app) ?? null;
+    // Its machine reads the thread's screen for a limit's menu (limitMenu.ts).
+    if (cmd === 'open_limit_menu') return app.limitMenu?.(args) ?? { state: 'none' };
     sent.push([cmd, args]);
     if (app.refuse?.(cmd, args)) throw new Error('it did not go');
     // The daemon answers each request, as it does.
@@ -202,6 +213,11 @@ export async function start({ hand = false, dispatch = false, review = false, ma
   }
   if (dispatch) m.useBatchRunner();
   if (review) m.useReviewRunner();
+  if (queue) {
+    m.useQueueRunner();
+    m.useLimitWatch();
+  }
+  if (subagents) m.useAgentsOutWatch();
   m.useLeadCallRunner();
   m.useLeadRunner();
   await settled();
@@ -229,7 +245,7 @@ export async function start({ hand = false, dispatch = false, review = false, ma
       }
       clock.ahead += Math.max(0, end - Date.now());
       // What it does every few seconds, where a test has a server or Dispatch.
-      if (!app.dead && (serve || dispatch || review)) for (const f of app.every) f();
+      if (!app.dead && (serve || dispatch || review || queue || subagents)) for (const f of app.every) f();
       await settled();
       m.setState({});
       await settled();

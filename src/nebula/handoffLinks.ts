@@ -2,16 +2,18 @@
 // Each becomes a filled-in New task dialog, once the projects have loaded;
 // a lead's follow-up link opens its thread with the prompt in the reply box,
 // and a thread link (Copy link to thread) opens the thread.
+import { isChats } from "./chats";
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
-import { flash, getState, projectOfWorktree, setState, subscribe } from "./store";
+import { flash, getState, listedProject, projectOfWorktree, setState, subscribe } from "./store";
 import { fromLabel, linkAction, matchProject, parseFollowUp, parseHandoff, linkedThread } from "./handoff";
 import { allCards } from "./cards";
 import { addToDraft } from "./drafts";
 import { checkFollowUp, checkNewTask, runningLeads } from "./lead";
 import { levelOf, type LeadLevel } from "./leadLevel";
 import { setPaneMode } from "./pane";
+import { mainOnly } from "./mainOnly";
 
 export interface Handoff {
   projectId: string | null;
@@ -101,9 +103,28 @@ export function openThreadLink(url: string): boolean {
   return true;
 }
 
+const askers = new Set<(h: Handoff) => void>();
+const handOver = mainOnly("a reply's task", (h: Handoff) => askers.forEach((f) => f(h)));
+
+/** A task `agentId`'s reply offers, in New task's box for you to read, change
+ *  and start, in the thread's own project. */
+export function offerTask(agentId: string, prompt: string) {
+  const s = getState();
+  const agent = Object.hasOwn(s.agents, agentId) ? s.agents[agentId] : undefined;
+  const project = agent && projectOfWorktree(s, agent.worktree_id);
+  if (!project) return flash("Couldn't find the thread's project.");
+  // Out of a chat, it could be for any project: you pick.
+  handOver({ projectId: isChats(project) ? null : listedProject(s, project.id), named: null, prompt, from: `${fromLabel(agentId, s.agents, () => project)}, in its words` });
+}
+
 export function useHandoffLinks(open: (h: Handoff) => void) {
   const openRef = useRef(open);
   openRef.current = open;
+  useEffect(() => {
+    const ask = (h: Handoff) => openRef.current(h);
+    askers.add(ask);
+    return () => void askers.delete(ask);
+  }, []);
   useEffect(() => {
     if (isPreview()) return;
     const pending: string[] = [];

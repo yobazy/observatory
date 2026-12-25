@@ -5,10 +5,11 @@
 // that earns one, a ring for a thread just started, a face breathing while
 // it works, a count rolling to its new number, a number tweening, and
 // placeholders that pulse while content loads.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { DUR, POP_SCALE, PRESS_SCALE, SPRING, tweenAt, tweenMs } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
+import { useAwake } from "@/nebula/asleep";
 import { C } from "@/theme";
 
 const APressable = Animated.createAnimatedComponent(Pressable);
@@ -42,6 +43,22 @@ export function Press({ style, pop, scaleTo = PRESS_SCALE, onPressIn, onPressOut
       style={[style, { transform: [{ scale: s }] }]}
     />
   );
+}
+
+/** What's in it changed for something else (`k`): the new one comes up to
+ *  size as it fades in, where the old one was. The first is simply there. */
+export function Swap({ k, children }: { k: string; children: ReactNode }) {
+  const still = useReduceMotion();
+  const t = useRef(new Animated.Value(1)).current;
+  const was = useRef(k);
+  useLayoutEffect(() => {
+    if (was.current === k) return;
+    was.current = k;
+    t.setValue(0);
+    Animated.timing(t, { toValue: 1, duration: DUR.quick, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [k, t]);
+  const grow = still ? null : { transform: [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] };
+  return <Animated.View style={[{ opacity: t }, grow]}>{children}</Animated.View>;
 }
 
 /** Springs from `from` back to its size each time `on` turns true: a tab's
@@ -148,10 +165,11 @@ export function Ripple({ size, color = C.running }: { size: number; color?: stri
 
 /** Breathes, a slow small swell, while `on`. */
 export function Breathe({ on, children }: { on: boolean; children: ReactNode }) {
+  const awake = useAwake();
   const still = useReduceMotion();
   const s = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    if (still) return s.setValue(1);
+    if (still || !awake) return s.setValue(1);
     if (!on) {
       Animated.timing(s, { toValue: 1, duration: DUR.quick, useNativeDriver: native }).start();
       return;
@@ -164,7 +182,7 @@ export function Breathe({ on, children }: { on: boolean; children: ReactNode }) 
     );
     loop.start();
     return () => loop.stop();
-  }, [on, still, s]);
+  }, [on, still, awake, s]);
   return <Animated.View style={{ transform: [{ scale: s }] }}>{children}</Animated.View>;
 }
 
@@ -174,22 +192,22 @@ export function RollingCount({ value, style }: { value: number; style?: StylePro
   const still = useReduceMotion();
   const t = useRef(new Animated.Value(1)).current;
   const last = useRef(value);
-  const dir = useRef(1);
-  if (value !== last.current) {
-    dir.current = value > last.current ? 1 : -1;
+  const [dir, setDir] = useState(1);
+  // Before it's drawn, so the new number is never seen in place first.
+  useLayoutEffect(() => {
+    if (value === last.current) return;
+    setDir(value > last.current ? 1 : -1);
     last.current = value;
-    if (!still) t.setValue(0);
-  }
-  useEffect(() => {
     if (still) return t.setValue(1);
+    t.setValue(0);
     Animated.timing(t, { toValue: 1, duration: DUR.base, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
   }, [value, still, t]);
-  const y = t.interpolate({ inputRange: [0, 1], outputRange: [dir.current * 8, 0] });
+  const y = t.interpolate({ inputRange: [0, 1], outputRange: [dir * 8, 0] });
   return <Animated.Text style={[style, { opacity: t, transform: [{ translateY: y }] }]}>{value}</Animated.Text>;
 }
 
 /** A number that eases from what it was to what it is (ease-out, at most
- *  300 ms),; at once under Reduce Motion. */
+ *  300 ms); at once under Reduce Motion. */
 export function useTween(value: number, still: boolean): number {
   const [shown, setShown] = useState(value);
   const from = useRef(value);
@@ -219,9 +237,10 @@ export function useTween(value: number, still: boolean): number {
  *  spinner, shaped like what's coming. */
 export function Skeleton({ rows = 3, kind = "rows", label = "Loading" }: { rows?: number; kind?: "rows" | "bubbles"; label?: string }) {
   const still = useReduceMotion();
+  const awake = useAwake();
   const o = useRef(new Animated.Value(0.55)).current;
   useEffect(() => {
-    if (still) return o.setValue(0.7);
+    if (still || !awake) return o.setValue(0.7);
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(o, { toValue: 1, duration: 750, easing: Easing.inOut(Easing.sin), useNativeDriver: native }),
@@ -230,7 +249,7 @@ export function Skeleton({ rows = 3, kind = "rows", label = "Loading" }: { rows?
     );
     loop.start();
     return () => loop.stop();
-  }, [still, o]);
+  }, [still, awake, o]);
   return (
     <Animated.View style={{ opacity: o }} accessibilityLabel={label} accessibilityRole="progressbar">
       {Array.from({ length: rows }, (_, i) =>

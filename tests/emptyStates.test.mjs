@@ -26,7 +26,6 @@ const NO_ACTION = {
   'components/Inspector.tsx|No thread open': 'a thread opens from the list beside it',
   'components/InspectorThread.tsx|No thread open': 'a thread opens from the list beside it',
   'components/InspectorThread.tsx|No plan yet': 'the thread keeps its own todo list',
-  'components/InboxKeys.tsx|Nothing waits on you': 'questions come from threads, not from here',
   'components/Uncommitted.tsx|Everything is committed': 'good news: nothing to do',
 };
 

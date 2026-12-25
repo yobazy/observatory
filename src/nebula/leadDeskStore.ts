@@ -4,7 +4,7 @@
 // wake, to show; whether it's been told of the desk; and what it did, for the log.
 import { useSyncExternalStore } from "react";
 import { EMPTY_DESK, openQuestions, readDesk, type Desk, type DeskEntry, type DeskQuestion, wordingOf } from "./leadDesk.ts";
-import { deskRulesLine, RULES_NEWS, RULES_VERSION } from "./leadDeskRules.ts";
+import { deskRulesLine, RULES_NEWS, TOP_ASKS_NEWS, RULES_VERSION } from "./leadDeskRules.ts";
 import { onOtherWindow } from "./ownStorage.ts";
 
 /** One thing the lead did or was told, as its [observatory] line. */
@@ -118,6 +118,8 @@ export function rulesOwed(leadId: string): string[] {
   if (!r.told) return [deskRulesLine()];
   return (r.rules ?? 1) < RULES_VERSION ? [RULES_NEWS] : [];
 }
+/** How the top lead asks you, for one started before its prompt said. */
+export const topAsksOwed = (leadId: string): string[] => (deskRecord(leadId).told ? [] : [TOP_ASKS_NEWS]);
 export const rulesTold = (leadId: string, version = RULES_VERSION) => patch(leadId, { told: true, rules: Math.min(version, RULES_VERSION) });
 
 /** This machine's name, for the log. */
@@ -174,6 +176,8 @@ const watch = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
 };
+/** Called on every change to a desk. */
+export const onDesks = watch;
 export const useDeskRecord = (leadId: string): DeskRecord => useSyncExternalStore(watch, () => deskRecord(leadId));
 /** Every lead's, for counts. */
 export const useDeskRecords = (): All => useSyncExternalStore(watch, records);

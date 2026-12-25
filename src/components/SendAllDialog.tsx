@@ -21,6 +21,10 @@ function hushEnter() {
   window.addEventListener("keydown", onKey, true);
 }
 
+/** ⇧↵ pressed twice opens the list and would press its Send: no ↵ counts this
+ *  soon after it opens, or after one that didn't. */
+const UNREAD_MS = 700;
+
 export interface AboutToGo {
   key: string;
   name: string;
@@ -34,8 +38,14 @@ export function SendAllDialog({ rows, onSend, onClose }: { rows: AboutToGo[]; on
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const send = useRef<HTMLButtonElement>(null);
   useEscape(onClose, false);
+  const dialog = useRef<HTMLDivElement>(null);
+  const quietFrom = useRef(Date.now());
   useEffect(() => send.current?.focus(), []);
   const going = rows.filter((r) => !r.gone && !left.has(r.key)).map((r) => r.key);
+  // Send went dead under the keys, with every row out: they stay in here.
+  useEffect(() => {
+    if (!going.length && !dialog.current?.contains(document.activeElement)) dialog.current?.focus();
+  }, [going.length]);
   const toggle = (k: string) =>
     setLeft((s) => {
       const next = new Set(s);
@@ -45,6 +55,9 @@ export function SendAllDialog({ rows, onSend, onClose }: { rows: AboutToGo[]; on
   return (
     <Scrim returnFocus onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
+        ref={dialog}
+        // A click on its words keeps Tab in here.
+        tabIndex={-1}
         className="dialog send-all"
         role="dialog"
         aria-modal="true"
@@ -53,7 +66,10 @@ export function SendAllDialog({ rows, onSend, onClose }: { rows: AboutToGo[]; on
         onKeyDown={(e) => {
           tabLoop(e);
           if (e.key !== "Enter") return;
-          if (e.repeat) return e.preventDefault();
+          if (e.repeat || Date.now() - quietFrom.current < UNREAD_MS) {
+            quietFrom.current = Date.now();
+            return e.preventDefault();
+          }
           // Just ticked or unticked one: ↵ still sends.
           if (e.target instanceof HTMLInputElement && going.length) {
             e.preventDefault();

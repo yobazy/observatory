@@ -3,20 +3,31 @@
 // thread's Read view in the last day (resolvedDecisions.ts), each showing its
 // first few. The order the rows show in is the one "3 of 9 ‹ ›" and j/k step
 // through.
-import { useMemo, type RefObject } from "react";
-import { useAppState } from "../nebula/store";
+import { type RefObject } from "react";
+import { useAppState, type State } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
 import { draftStale, dropStale, firstQuestion, pickedWords, staleIn, type Answer } from "../nebula/inboxAnswers";
-import { answeringOf, promptLine, type Resolved } from "../nebula/resolvedDecisions";
+import { answeringOf, type Resolved } from "../nebula/resolvedDecisions";
 import { recordResolved as record, useResolved } from "../nebula/resolvedStore";
 import type { Waiting } from "../nebula/decisions";
+import { since } from "../nebula/waiting";
 import { ListMotion } from "./ListMotion";
 import { Group } from "./Group";
 import { openThread } from "./InboxHead";
-import { useTerminalAsk } from "./terminalAsk";
+import { useAskedLine } from "./askedLine";
+import { useOuts } from "../nebula/answerSend";
+import { backWhen } from "../nebula/laterTimes";
+import type { Later } from "../nebula/laterStore";
 import "./inboxRail.css";
 
 export const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
+
+/** Its project; a lead's with its machine too, as a project can have a lead on each. */
+export function projectLine(s: Pick<State, "projects" | "worktrees" | "machineOf">, w: Waiting): string {
+  const name = s.projects[s.worktrees[w.agent.worktree_id]?.project_id ?? ""]?.name ?? "";
+  const at = w.lead && s.machineOf[w.agent.id];
+  return at ? `${name} on ${at}` : name;
+}
 
 /** Rows a group shows before "Show N more". */
 const LIMIT = 5;
@@ -29,47 +40,48 @@ export function InboxRail({
   open,
   putOff,
   focus,
+  later,
   held,
   answerOf,
   onPick,
+  onChosen,
+  answered,
   recommendable,
   onPickRecommended,
-  ready,
-  sendingAll,
-  onSendAll,
 }: {
   rail: RefObject<HTMLElement | null>;
   /** The cards in the list and those put off, leaving ones left out, in order. */
   open: Waiting[];
   putOff: Waiting[];
   focus: string | null;
+  later: Later;
   /** The one still here only because you're typing in it. */
   held: string | null;
   answerOf: (w: Waiting) => Answer;
   onPick: (key: string) => void;
+  /** A row was clicked, not only reached with Tab: a list that's open over the card goes. */
+  onChosen: () => void;
+  /** From the page with nothing left: only what you answered, unfolded. */
+  answered: boolean;
   recommendable: number;
   onPickRecommended: () => void;
-  ready: number;
-  sendingAll: boolean;
-  onSendAll: () => void;
 }) {
   const state = useAppState();
   const done = useResolved();
   if (!open.length && !putOff.length && !done.length) return null;
-  const projectOf = (w: Waiting) => state.projects[state.worktrees[w.agent.worktree_id]?.project_id ?? ""]?.name ?? "";
+  const projectOf = (w: Waiting) => projectLine(state, w);
   const rows = (ws: readonly Waiting[], isLater: boolean) =>
     ws.map((w) => {
       const k = keyOf(w);
-      return <RailRow key={k} k={k} waiting={w} project={projectOf(w)} answer={answerOf(w)} on={k === focus} held={k === held} isLater={isLater} onPick={() => onPick(k)} />;
+      return <RailRow key={k} k={k} waiting={w} project={projectOf(w)} answer={answerOf(w)} on={k === focus} held={k === held} until={isLater ? later.until(k) : null} back={later.back(k)} onPick={() => onPick(k)} onChosen={onChosen} />;
     });
   // The card with the keys shows, even past the first few.
   const at = (ws: Waiting[]) => ws.findIndex((w) => keyOf(w) === focus);
   return (
     <nav className="inbox-rail" ref={rail} aria-label="Waiting threads">
       <ListMotion attr="key" />
-      {(recommendable > 0 || ready > 0 || sendingAll) && (
+      {recommendable > 0 && (
         <div className="inbox-rail-actions">
-          {recommendable > 0 && (
             <button
               className="btn btn-sm"
               onClick={onPickRecommended}
@@ -77,12 +89,6 @@ export function InboxRail({
             >
               Pick recommended · {recommendable}
             </button>
-          )}
-          {(ready > 0 || sendingAll) && (
-            <button className="btn btn-sm btn-primary" disabled={sendingAll} onClick={onSendAll} title="Send every card's answer at once (⇧↵), after a look at what each says">
-              {sendingAll ? "Sending…" : `Send ${ready} ${ready === 1 ? "answer" : "answers"}`}
-            </button>
-          )}
         </div>
       )}
       {open.length > 0 && (
@@ -90,13 +96,13 @@ export function InboxRail({
           {(ws) => rows(ws, false)}
         </Group>
       )}
-      {putOff.length > 0 && (
-        <Group id="decisions.later" title="Later" items={putOff} limit={LIMIT} reveal={at(putOff)} className="inbox-group" hint="Put off with Later: here until each thread moves on">
+      {!answered && putOff.length > 0 && (
+        <Group id="decisions.later" title="Later" items={putOff} limit={LIMIT} reveal={at(putOff)} className="inbox-group" hint="Put off until the time each one says, or until its thread asks something else">
           {(ws) => rows(ws, true)}
         </Group>
       )}
       {done.length > 0 && (
-        <Group id="decisions.resolved" title="Resolved" items={done} limit={LIMIT} folded className="inbox-group" hint="What you answered in the last 24 hours, here or in a thread">
+        <Group id={answered ? "decisions.answered" : "decisions.resolved"} title="Resolved" items={done} limit={LIMIT} folded={!answered} className="inbox-group" hint="What you answered in the last 24 hours, here or in a thread">
           {(rs) => rs.map((r) => <ResolvedRow key={`${r.id}@${r.at}`} r={r} />)}
         </Group>
       )}
@@ -113,8 +119,10 @@ function RailRow({
   answer,
   on,
   held,
-  isLater,
+  until,
+  back,
   onPick,
+  onChosen,
 }: {
   k: string;
   waiting: Waiting;
@@ -122,8 +130,11 @@ function RailRow({
   answer: Answer;
   on: boolean;
   held: boolean;
-  isLater: boolean;
+  /** Put off until then. */
+  until: string | null;
+  back: boolean;
   onPick: () => void;
+  onChosen: () => void;
 }) {
   const { agent, card, prompt } = waiting;
   const q = firstQuestion(card);
@@ -131,22 +142,15 @@ function RailRow({
   const old = !prompt && draftStale(card, waiting.n, answer);
   const said = prompt ? "" : pickedWords(card, { ...dropStale(answer, staleIn(card, waiting.n, answer)), ...(old ? { draft: "" } : {}) });
   const asks = card?.asks.length ?? 0;
-  const about = useMemo(() => (prompt ? promptLine(waiting.said, waiting.asked) : ""), [prompt, waiting.said, waiting.asked]);
-  // The command or file it asks about, once its screen is read.
-  const ask = useTerminalAsk(agent, prompt && !held);
-  const line = prompt
-    ? (ask ?? about)
-    : q
-      ? q.text
-      : waiting.earlier.length
-        ? "Decisions left open earlier"
-        : (card?.asksNote.split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, "");
+  const line = useAskedLine(waiting, held);
+  const out = useOuts()[agent.id];
+  const lost = out?.key === k && (out.phase === "failed" || out.phase === "unknown");
   return (
     <button
-      className={`inbox-row${on ? " is-on" : ""}${isLater ? " is-later" : ""}`}
+      className={`inbox-row${on ? " is-on" : ""}${until ? " is-later" : ""}`}
       data-key={k}
       aria-current={on || undefined}
-      onClick={onPick}
+      onClick={() => (onPick(), onChosen())}
       // Tabbing to a row shows its card; a click leaves the keys on the card.
       onFocus={onPick}
       onMouseDown={(e) => e.preventDefault()}
@@ -154,13 +158,19 @@ function RailRow({
     >
       <span className="inbox-row-top">
         <span className="inbox-row-name">{agent.name}</span>
-        {agent.status_changed_at > 0 && <span className="inbox-row-age">{relativeTime(agent.status_changed_at)}</span>}
+        {since(waiting) > 0 && <span className="inbox-row-age">{relativeTime(since(waiting))}</span>}
       </span>
       <span className="inbox-row-q">{line}</span>
       {said && <span className="inbox-row-said" aria-label={`Your answer: ${said}`}>→ {said}</span>}
       <span className="inbox-row-meta">
         {project && <span>{project}</span>}
-        {held ? (
+        {lost ? (
+          <span className="inbox-row-tag is-lost">didn't arrive</span>
+        ) : until ? (
+          <span className="inbox-row-tag">back {backWhen(until, new Date())}</span>
+        ) : back ? (
+          <span className="inbox-row-tag is-back">back from Later</span>
+        ) : held ? (
           <span className="inbox-row-tag">moved on</span>
         ) : prompt ? (
           line.endsWith("in its terminal") ? null : <span className="inbox-row-tag is-prompt">terminal</span>

@@ -15,6 +15,7 @@ import { threadHref } from "@/nebula/routes";
 import { track } from "@/metrics/track";
 import { haptic } from "@/lib/haptics";
 import { C, R, T } from "@/theme";
+import { Glyph } from "@/components/icons";
 
 /** Opened by Next: the run goes on. */
 export const VIA_NEXT = "next";
@@ -56,12 +57,13 @@ export function NextNeeding({ current }: { current: string }) {
           : `${pipes} ${pipes === 1 ? "pipeline" : "pipelines"} failing: open Tasks`
       }
     >
-      <Text style={styles.text}>{count} ›</Text>
+      <Text style={styles.text}>{count}</Text>
+      <Glyph id="right" color={C.accentInk} size={10} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  btn: { minWidth: 44, height: 30, paddingHorizontal: 10, borderRadius: R.pill, backgroundColor: C.waiting, alignItems: "center", justifyContent: "center" },
+  btn: { flexDirection: "row", gap: 5, minWidth: 44, height: 30, paddingHorizontal: 11, borderRadius: R.pill, backgroundColor: C.waiting, alignItems: "center", justifyContent: "center" },
   text: { color: C.accentInk, fontSize: T.small, fontWeight: "700", fontVariant: ["tabular-nums"] },
 });

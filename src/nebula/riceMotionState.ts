@@ -5,6 +5,7 @@
 // when a started idea names it (to land it). A branch's PR goes on its
 // newest live thread, so one PR isn't counted once per thread.
 import { isAssistant } from "./assistant";
+import { isChats } from "./chats";
 import { underListed } from "./ideaProject";
 import { inMotion, prOwners, type MotionThread } from "./riceMotion";
 import { listedProject, threadAgents, type State } from "./store";
@@ -23,7 +24,7 @@ export function motionThreads(s: MotionState): MotionThread[] {
     const wt = s.worktrees[a.worktree_id];
     if (!wt) continue;
     const project = s.projects[listedProject(s, wt.project_id)] ?? s.projects[wt.project_id];
-    if (isAssistant(project)) continue;
+    if (isAssistant(project) || isChats(project)) continue;
     const pr = s.prs[wt.id]?.kind === "found" ? (s.prs[wt.id] as Extract<State["prs"][string], { kind: "found" }>).pr : null;
     out.push({
       id: a.id,

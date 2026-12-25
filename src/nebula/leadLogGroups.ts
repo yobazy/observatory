@@ -74,6 +74,8 @@ function stepOf(b: string): { word: string; target: string; is: "branch" | "thre
   let m: RegExpMatchArray | null;
   if ((m = b.match(/^(started|queued) ([^\s,:]+)/))) return { word: m[1], target: m[2], is: "branch" };
   if ((m = b.match(/^(nudged|archived) ([\w-]+)$/))) return { word: m[1], target: m[2], is: "thread" };
+  if ((m = b.match(/^held your (nudge|answer) to ([\w-]+), /))) return { word: /, not sent: the thread is asleep/.test(b) ? `${m[1]} waiting for it to start` : /, not sent: the thread stopped with an error/.test(b) ? `${m[1]} waits, it stopped with an error` : `${m[1]} held at a usage limit`, target: m[2], is: "thread" };
+  if ((m = b.match(/^not taken: your message to .*? \(agent ([\w-]+)\): /))) return { word: "message not taken", target: m[1], is: "thread", tone: "bad" };
   if ((m = b.match(/^sent your answer to ([\w-]+)$/))) return { word: "answered", target: m[1], is: "thread" };
   if ((m = b.match(/^removed the worktree on (\S+)$/))) return { word: "removed", target: m[1], is: "branch" };
   if ((m = b.match(/^merged (#\d+)/)) || (m = b.match(/^PR merged (#\d+): /)) || (m = b.match(/^the user merged (#\d+) /))) return { word: `merged ${m[1]}`, target: m[1], is: "pr", tone: "mended" };

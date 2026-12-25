@@ -1,0 +1,48 @@
+/* An app's errors jumped (ErrorAlerts.tsx): on Home and Metrics. */
+.error-alerts {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.error-alerts.is-empty {
+  height: 0;
+}
+.error-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.error-alert-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.error-alert-text strong {
+  font-weight: 600;
+}
+.error-alert-text > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.error-alert .btn {
+  flex: none;
+}
+/* None: no gap for them either. */
+.usage-body > .error-alerts.is-empty {
+  margin-bottom: -16px;
+}
+/* On Home the space above stays, so the last one leaves from its place, and is
+   taken back under it. */
+.home-in > .error-alerts {
+  margin-top: 18px;
+}
+.home-in > .error-alerts.is-empty {
+  margin-bottom: -28px;
+}

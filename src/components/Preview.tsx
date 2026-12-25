@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
-import DOMPurify from "dompurify";
+import { docBody } from "../nebula/safeHtml";
 import { isPreview, IS_WEB } from "../nebula/client";
 import { isTab, newTab, openLink } from "../nebula/browser";
+import { fileKey } from "../nebula/readerFileTabs";
 import { openInApp } from "../nebula/openInApp";
 import { flash, flashSetting, useAppState } from "../nebula/store";
 import {
@@ -110,7 +111,7 @@ export function PreviewPane() {
             const name = isTab(f) ? browserTabName(f.page) : baseName(f.path);
             return (
             <div
-              key={f.path}
+              key={fileKey(f)}
               className={`fpv-tab${i === preview.active ? " is-on" : ""}`}
               title={isTab(f) ? f.page.url || name : f.path}
               // The middle button closes a tab, as in a browser.
@@ -205,7 +206,7 @@ export function PreviewPane() {
           {file.kind === "image"
             ? "Click a spot to note it; drag to move around. Esc when you're done."
             : web
-              ? "Click what should change on the page. Esc when you're done."
+              ? "Click an element or drag a region. Hold Option and hover to measure. Esc to finish."
               : "Click what should change. Esc when you're done."}
         </p>
       )}
@@ -214,7 +215,7 @@ export function PreviewPane() {
           <BrowserView key={file.path} file={file} commenting={commenting} onPick={onPick} onEscape={stopCommenting} />
         ) : (
         <FileView
-          key={file.path}
+          key={fileKey(file)}
           file={file}
           rev={rev}
           steps={steps}
@@ -324,14 +325,13 @@ function FileView({ file, rev, width, steps, ...picking }: { file: PreviewFile; 
  *  images load from beside the doc; links to other docs and pages open
  *  here, and web links where links go. */
 export function renderMarkdown(text: string, path: string, machine?: string): string {
-  const html = DOMPurify.sanitize(marked.parse(text, { async: false }) as string);
-  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+  const doc = docBody(marked.parse(text, { async: false }) as string);
   const dir = path.slice(0, path.lastIndexOf("/"));
   for (const img of doc.querySelectorAll("img")) {
     const src = img.getAttribute("src") ?? "";
     if (src && !/^[a-z]+:/i.test(src)) img.setAttribute("src", previewUrl(joinPath(dir, src), 0, false, machine));
   }
-  return doc.body.innerHTML;
+  return doc.innerHTML;
 }
 
 function joinPath(dir: string, rel: string): string {
@@ -345,10 +345,12 @@ function joinPath(dir: string, rel: string): string {
 }
 
 /** The parts of a doc a comment can be about. */
-const BLOCKS = "h1, h2, h3, h4, h5, h6, li, tr, blockquote, pre, img, p";
+const BLOCKS = "h1, h2, h3, h4, h5, h6, li, tr, blockquote, pre, img, p, .md-diagram";
 
 const textOf = (el: Element) => {
-  const t = (el.textContent || el.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
+  // A diagram's words are inside it, by its stylesheet.
+  const drawn = el.shadowRoot && [...el.shadowRoot.querySelectorAll("text, foreignObject")].map((x) => x.textContent).join(" ");
+  const t = (drawn || el.textContent || el.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
   return t.length > 80 ? t.slice(0, 77) + "…" : t;
 };
 
@@ -440,8 +442,9 @@ function MarkdownView({
             onPick({ selector: "", tag: el.tagName.toLowerCase(), text: textOf(el) }, { x: r.left, y: r.top, w: r.width, h: r.height });
             return;
           }
-          const a = (e.target as HTMLElement).closest("a");
-        const href = a?.getAttribute("href");
+          // A diagram's links are inside it (mermaid.ts), where the click's path goes.
+          const a = e.nativeEvent.composedPath().find((n): n is Element => n instanceof Element && n.localName === "a");
+        const href = a?.getAttribute("href") ?? a?.getAttribute("xlink:href");
         if (!href || href.startsWith("#")) return;
         e.preventDefault();
         if (/^https?:/i.test(href)) {

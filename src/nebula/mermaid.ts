@@ -25,6 +25,10 @@ function mermaid(dark: boolean) {
     m.initialize({
       startOnLoad: false,
       securityLevel: "strict",
+      suppressErrorRendering: true,
+      // What a diagram's text may not set, in a directive or its front matter:
+      // Mermaid's own list, and all that ends up in a stylesheet.
+      secure: ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges", "themeCSS", "themeVariables", "fontFamily", "altFontFamily", "dompurifyConfig"],
       theme: "base",
       fontFamily: "inherit",
       themeVariables: {
@@ -44,20 +48,44 @@ function mermaid(dark: boolean) {
   });
 }
 
+/** How long a picture in a label has to load, before it's drawn without. */
+const PICTURE_MS = 4000;
+
+/** Mermaid draws in the page to measure, stylesheet and all, and leaves it
+ *  there when a diagram is broken: drawn in a box that always goes, as wide
+ *  as the doc, which a Gantt chart fills. It waits on the pictures in labels,
+ *  for good if one never answers, and every diagram after with it. */
+async function svgOf(m: Awaited<ReturnType<typeof mermaid>>, text: string, width: number): Promise<string> {
+  const box = document.createElement("div");
+  box.style.cssText = `position:fixed;left:-9999px;top:0;width:${width}px;visibility:hidden;contain:paint`;
+  document.body.append(box);
+  const late = window.setTimeout(() => box.querySelectorAll("img").forEach((i) => i.complete || (i.src = "data:,")), PICTURE_MS);
+  try {
+    return (await m.render(`obs-mermaid-${++seq}`, text, box)).svg;
+  } finally {
+    window.clearTimeout(late);
+    box.remove();
+  }
+}
+
 /** Draw every ```mermaid block under `root`. A block that doesn't parse
  *  stays as its code, with the error under it. */
 export async function drawDiagrams(root: HTMLElement, dark: boolean): Promise<void> {
   const blocks = [...root.querySelectorAll<HTMLElement>("pre > code.language-mermaid")];
   if (!blocks.length) return;
   const m = await mermaid(dark);
+  // A doc that isn't laid out yet has no width to go by.
+  const width = root.clientWidth ? Math.max(480, root.clientWidth) : 1200;
   for (const code of blocks) {
     const pre = code.parentElement!;
     if (!pre.isConnected) continue;
     try {
-      const { svg } = await m.render(`obs-mermaid-${++seq}`, code.textContent ?? "");
-      const fig = document.createElement("figure");
+      const svg = await svgOf(m, code.textContent ?? "", width);
+      const fig = document.createElement("section");
       fig.className = "md-diagram";
-      fig.innerHTML = DOMPurify.sanitize(svg, SVG_SANITIZE) as string;
+      // A diagram has a stylesheet of its own, which its text can add to: in
+      // here it styles the diagram and nothing else in the app.
+      fig.attachShadow({ mode: "open" }).innerHTML = `<style>svg{max-width:100%;height:auto}</style>${DOMPurify.sanitize(svg, SVG_SANITIZE)}`;
       pre.replaceWith(fig);
     } catch (e) {
       const why = document.createElement("p");

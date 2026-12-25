@@ -2,9 +2,11 @@
 // the popover it opens above itself, and the popover's heading.
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { POP_EXIT, useExit } from "./useExit";
+import { useTopEscape } from "./useTopEscape";
 
-export const ItemContext = createContext<{ open: boolean; toggle: () => void; close: () => void; anchor: RefObject<HTMLDivElement | null> }>({
+export const ItemContext = createContext<{ open: boolean; /** Another item's popover is open. */ other: boolean; toggle: () => void; close: () => void; anchor: RefObject<HTMLDivElement | null> }>({
   open: false,
+  other: false,
   toggle: () => {},
   close: () => {},
   anchor: { current: null },
@@ -51,6 +53,7 @@ export function Item({
 export function Popover({ anchor, onClose, className, children }: { anchor: RefObject<HTMLDivElement | null>; onClose: () => void; className?: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [left, setLeft] = useState<number | null>(null);
+  useTopEscape(onClose);
   useExit(box, `status-pop ${className ?? ""}`, POP_EXIT);
   useLayoutEffect(() => {
     const a = anchor.current?.getBoundingClientRect();
@@ -62,13 +65,10 @@ export function Popover({ anchor, onClose, className, children }: { anchor: RefO
       const t = e.target as Node;
       if (!box.current?.contains(t) && !anchor.current?.contains(t)) onClose();
     };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("mousedown", away, true);
-    window.addEventListener("keydown", esc);
     window.addEventListener("blur", onClose);
     return () => {
       window.removeEventListener("mousedown", away, true);
-      window.removeEventListener("keydown", esc);
       window.removeEventListener("blur", onClose);
     };
   }, [anchor, onClose]);

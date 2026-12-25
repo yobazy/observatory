@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { byName } from "../nebula/byName";
 import {
   dismissMoment,
   focusBack,
@@ -271,7 +272,7 @@ export function MomentCard() {
             <option value="" disabled>
               Project…
             </option>
-            {projects.map((p) => (
+            {byName(projects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

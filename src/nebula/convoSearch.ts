@@ -144,14 +144,6 @@ export function hitThread<A extends { session_id: string | null }>(agents: A[], 
   return agents.find((a) => a.session_id === hit.session) ?? null;
 }
 
-/** What was said, for a list under the projects and the threads found by
- *  name: not the threads already in `named`, and last, marked `shown`, the
- *  ones a project above has a row for. */
-export function saidApart<R extends { agent: { id: string } }>(said: R[], named: ReadonlySet<string>, above: ReadonlySet<string>): (R & { shown: boolean })[] {
-  const rest = said.filter((r) => !named.has(r.agent.id)).map((r) => ({ ...r, shown: above.has(r.agent.id) }));
-  return [...rest.filter((r) => !r.shown), ...rest.filter((r) => r.shown)];
-}
-
 const under = (cwd: string, dir: string) => {
   const d = dir.replace(/\/+$/, "");
   return !!d && (cwd === d || cwd.startsWith(`${d}/`));

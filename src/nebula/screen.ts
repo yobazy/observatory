@@ -3,11 +3,15 @@
 // moves and redraws land where they would on screen, then read back as
 // plain lines. From those, a question with numbered choices — a permission
 // prompt — can be answered from outside the terminal.
+import { invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
-import { promptAnswered, sendInput, tailOutput } from "./client";
+import { decode, promptAnswered, sendInput, tailOutput } from "./client";
 import type { Agent, SessionRef } from "./types";
 import { findQuestion, stillThere, type Choice, type Question } from "./question";
 import { replayScreen } from "./replay";
+import { createKept, type History } from "./screenKept";
+import { onAnySessionExit } from "./taps";
+import { forgetKeys } from "./typed";
 
 export { findQuestion, lastRows, looksLikePicker, type Choice, type Question } from "./question";
 
@@ -29,36 +33,66 @@ export function sizeFor(agentId: string): { cols: number; rows: number } {
   return sizes.get(agentId) ?? lastSize;
 }
 
+/** The screens the end of their output no longer adds up to (screenKept.ts). */
+const kept = createKept(
+  (opts) => new Terminal(opts),
+  async (id) => {
+    const all = await invoke<(Omit<History, "data"> & { data: string }) | null>("screen_history", { session: { Agent: id } });
+    return all && { ...all, data: decode(all.data) };
+  },
+);
+onAnySessionExit((session) => "Agent" in session && kept.drop(session.Agent));
+
 /** The last rows of the agent's screen, trimmed; null when it has no live
  *  terminal to read. `unwrap`: a row the terminal wrapped joins the row
- *  before it, so a long command reads whole instead of split mid-word. */
+ *  before it, so a long command reads whole instead of split mid-word.
+ *  `sure`: for a key about to be pressed, so it goes by nothing kept from
+ *  before, and throws where the end of the output alone may not say it all. */
 export async function readScreen(
   agent: Agent,
   maxBytes = 48_000,
-  { unwrap = false }: { unwrap?: boolean } = {},
+  { unwrap = false, sure = false }: { unwrap?: boolean; sure?: boolean } = {},
 ): Promise<string[] | null> {
-  if (!agent.alive) return null;
+  if (!agent.alive) {
+    kept.drop(agent.id);
+    return null;
+  }
   const tail = await tailOutput({ Agent: agent.id }, maxBytes, null);
   if (!tail) return null;
+  const whole = await kept.read(agent.id, tail, maxBytes, unwrap, sure).catch((e) => {
+    if (sure) throw e;
+    return null;
+  });
+  if (whole) return whole;
   return replayScreen((opts) => new Terminal(opts), tail.data, sizes.get(agent.id) ?? lastSize, unwrap);
 }
 
-/** Pick a choice by its number, as pressing the key in the terminal does —
- *  after checking the same question is still on screen, since the agent
- *  may have moved on (or you answered in the terminal) since it was read. */
+/** `choice` as the terminal has it now, or null when it no longer asks `q`:
+ *  the agent may have moved on, or you answered in the terminal, since `q`
+ *  was read. Throws when its screen can't be read for sure. */
+export async function stillAsked(agent: Agent, q: Question, choice: Choice, opts: { unwrap?: boolean } = {}): Promise<Choice | null> {
+  const lines = await readScreen(agent, undefined, { ...opts, sure: true }).catch(() => {
+    throw new Error(`Couldn't check what ${agent.name} is asking now, so nothing was pressed. Answer it in its terminal.`);
+  });
+  return stillThere(lines && findQuestion(lines), q, choice);
+}
+
+/** Pick a choice by its number, as pressing the key in the terminal does,
+ *  after checking the same question is still on screen. */
 export async function answer(agent: Agent, q: Question, choice: Choice, opts: { unwrap?: boolean } = {}): Promise<void> {
-  const lines = await readScreen(agent, undefined, opts);
   // The fresh copy, since a row choice's arrow keys count from wherever the
   // mark is now.
-  const same = stillThere(lines && findQuestion(lines), q, choice);
+  const same = await stillAsked(agent, q, choice, opts);
   if (!same) throw new Error(`${agent.name} isn't asking that any more`);
   await sendChoice({ Agent: agent.id }, same);
   if (!same.stays) promptAnswered(agent);
 }
 
 /** Type what picks a choice: its key, or its arrow keys and Enter one at a
- *  time, so the CLI reads each as its own press. */
-export const sendChoice = (ref: SessionRef, choice: Choice): Promise<void> => pressKeys(ref, choice.keys ?? [choice.key]);
+ *  time, so the CLI reads each as its own press. The question took them, so
+ *  they aren't words left on the prompt line (typed.ts). */
+export const sendChoice = (ref: SessionRef, choice: Choice): Promise<void> =>
+  pressKeys(ref, choice.keys ?? [choice.key]).finally(() => "Agent" in ref && forgetKeys(ref.Agent));
 
 /** Keys one at a time, each as its own press. */
 export async function pressKeys(ref: SessionRef, keys: string[]): Promise<void> {

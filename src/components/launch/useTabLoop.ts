@@ -12,7 +12,7 @@ export function tabLoop(e: KeyboardEvent<HTMLElement>) {
   const first = stops[0];
   const last = stops[stops.length - 1];
   const at = document.activeElement;
-  if (e.shiftKey ? at === first : at === last) {
+  if (e.shiftKey ? at === first || at === e.currentTarget : at === last) {
     e.preventDefault();
     (e.shiftKey ? last : first).focus();
   }

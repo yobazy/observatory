@@ -15,6 +15,7 @@
 //! (apns.rs) and updates to its code (updates.rs).
 
 mod agents;
+mod alerts;
 pub(crate) mod answer;
 mod apns;
 mod auth;
@@ -25,6 +26,7 @@ mod commands;
 mod devices;
 mod files;
 mod folders;
+mod given;
 pub(crate) mod held;
 pub(crate) mod held_watch;
 mod icon;
@@ -223,6 +225,12 @@ async fn serve(opts: Options) -> Result<(), String> {
     tokio::spawn(crate::autoclean::watch::run(
         crate::health::lease::Role::Serve,
     ));
+    // What becomes of each task here, for Metrics (S179, outcomes/).
+    tokio::spawn(crate::outcomes::watch::run(
+        crate::health::lease::Role::Serve,
+    ));
+    // The week read once a week, when it's turned on (S181, week/).
+    tokio::spawn(crate::week::watch::run(crate::health::lease::Role::Serve));
     // Its project leads' instructions carried out, with the laptop closed too
     // (S165, lead_hand/).
     tokio::spawn(crate::lead_hand::run());

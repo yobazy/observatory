@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { flush, noteTurnEnded, sendToLead, waitingFor } from "@/nebula/leadOutbox";
 import { agent } from "./fixtures";
-import { machines } from "./hostSim";
+import { noteTranscript, outboxOf, restoreUnsent, retry, timing, unsentItems } from "@/nebula/outbox";
+import { machines, said } from "./hostSim";
 import type { Agent } from "@shared/nebula/types";
 
 // S77's outbox, now the phone's outbox (S84), through the real connection
@@ -36,6 +37,46 @@ describe("talking to a busy lead", () => {
     const booting = agent("lead2", "w1", { status: "fresh", status_changed_at: 1_000_000 - 5_000 });
     await m2.up("mac", [booting]);
     expect(await sendToLead("mac", booting, "hello")).toBe("queued");
+  });
+
+  it("asked the same thing again from Home, the earlier copy doesn't take the new one away before its Enter", async () => {
+    const m = machines("pc");
+    const a = lead("finished");
+    await m.up("pc", [a]);
+    const before = [said(3, "how is it going?"), said(4, "Fine.", "claude")];
+    m.transcript("lead", before);
+    await sendToLead("pc", a, "how is it going?");
+    // Its chat opens and reads the log between the words and the Enter.
+    const { wait } = timing;
+    timing.wait = async (ms) => (noteTranscript("pc", "lead", before), wait(ms));
+    await m.answer("pc");
+    expect(m.typed("pc")).toEqual([
+      ["lead", "how is it going?"],
+      ["lead", "\r"],
+    ]);
+    noteTranscript("pc", "lead", [...before, said(5, "how is it going?")]);
+    expect(outboxOf("pc", "lead")).toEqual([]);
+  });
+
+  it("asked again while it's busy, the app closed before it went: Retry sends the words and the Enter", async () => {
+    const m = machines("pc");
+    const a = lead("running");
+    await m.up("pc", [a]);
+    const before = [said(3, "how is it going?"), said(4, "Fine.", "claude")];
+    await sendToLead("pc", a, "how is it going?");
+    const kept = unsentItems();
+    const again = machines("pc");
+    restoreUnsent(kept);
+    await again.up("pc", [lead("finished")]);
+    again.transcript("lead", before);
+    const { wait } = timing;
+    timing.wait = async (ms) => (noteTranscript("pc", "lead", before), wait(ms));
+    retry(outboxOf("pc", "lead")[0].id);
+    await again.answer("pc");
+    expect(again.typed("pc")).toEqual([
+      ["lead", "how is it going?"],
+      ["lead", "\r"],
+    ]);
   });
 
   it("while it works, messages wait, and go as one when its turn ends", async () => {

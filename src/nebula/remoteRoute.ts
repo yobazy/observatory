@@ -58,14 +58,14 @@ const PATH_ARGS = ["path", "root", "repo", "cwd", "folder", "paths", "roots", "r
 const HERE_ONLY = new Set([
   "show_main_window", "update_tray", "set_dock_icon", "open_board", "browser_open", "browser_place", "browser_go",
   "browser_navigate", "browser_zoom", "browser_close", "browser_find", "browser_poll", "browser_logs",
-  "browser_clear_logs", "browser_comment", "snapshot", "pick_shot", "mockup_open", "mockup_place", "mockup_poll", "mockup_pins", "save_moment", "annotate_moment", "moment_screenshot", "moments_dir", "moment_bundle",
+  "browser_clear_logs", "browser_comment", "browser_design", "snapshot", "pick_shot", "mockup_open", "mockup_place", "mockup_poll", "mockup_pins", "save_moment", "annotate_moment", "moment_screenshot", "moments_dir", "moment_bundle",
   "save_markup", "open_in_editor", "open_in_app", "list_editors", "open_worktree", "keep_awake", "control_reply",
   "automations_report", "automations_kickstart", "automations_status", "automations_log_preview", "watch_files",
   "unwatch_files", "read_preview_bytes", "open_machine", "machine_check",
 ]);
 
 /** Never routed: the connection to this Mac's own daemon and the app's own state. */
-const OWN = new Set(["connect", "start_daemon", "stale_daemon", "restart_daemon", "nebula_status", "install_nebula", "read_desktop_prefs", "write_desktop_prefs", "debug_log"]);
+const OWN = new Set(["connect", "start_daemon", "stale_daemon", "restart_daemon", "nebula_status", "install_nebula", "read_desktop_prefs", "write_desktop_prefs", "debug_log", "send_file_over"]);
 
 export type Route = { machine: string } | { refuse: string } | null;
 
@@ -112,7 +112,7 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
   // And what you put away of what it asks (tellAway.ts), which your phone goes by.
   // Its next prompts are suggested by its own agent, whose login is there
   // (nextprompts.ts).
-  if (cmd === "suggest_prompts" || cmd === "thread_health" || cmd === "set_thread_health" || cmd === "decisions_put_away" || cmd === "team_read" || cmd === "review_record_read" || cmd === "review_record_write") {
+  if (cmd === "suggest_prompts" || cmd === "thread_health" || cmd === "set_thread_health" || cmd === "open_limit_menu" || cmd === "decisions_put_away" || cmd === "team_read" || cmd === "review_record_read" || cmd === "review_record_write") {
     byId(args.agent);
     return out;
   }

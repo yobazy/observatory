@@ -106,12 +106,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Sessions", "Worktrees", [
     { id: "code-editor", label: "Code editor", hint: "What a branch's </> button opens its checkout in.", keywords: ["vs code", "cursor", "zed", "ide"] },
-    { id: "autoclean", label: "Clean up merged worktrees on their own", hint: "Half an hour after a change merges and its threads go quiet, its threads are archived and its worktree goes.", keywords: ["merged", "archive", "delete", "remove", "pc", "machine"] },
-    { id: "cleanup", label: "Clean up old worktrees on their own", hint: "Removes a worktree and its branch once it's done with. You see the list and OK it before the first one goes.", keywords: ["delete", "remove"] },
-    { id: "cleanup-merged", label: "When its PR merged", hint: "At the commit checked out, so nothing after the merge is lost.", parent: "cleanup" },
-    { id: "cleanup-idle", label: "When nobody has touched it for", hint: "Days since a thread there last moved or its last commit.", parent: "cleanup", keywords: ["days", "idle"] },
-    { id: "cleanup-keep", label: "Keep one that has", hint: "Files git ignores are things like a .env; build output and node_modules don't count.", parent: "cleanup" },
-    { id: "cleanup-list", label: "What it would remove now", hint: "Nothing goes until you OK this list.", parent: "cleanup" },
+    { id: "autoclean", label: "Clean up worktrees on their own", hint: "On each machine: merged ones half an hour after their threads go quiet and, if you turn them on, unchanged and inactive ones. You see what goes first.", keywords: ["merged", "unchanged", "inactive", "idle", "old", "days", "archive", "delete", "remove", "pc", "machine"] },
   ]),
   ...rows("Sessions", "Drafting messages", [
     { id: "draft-command", label: "Draft command", hint: "Draft beside Commit & push and Open PR runs this in the worktree with the diff on its input.", keywords: ["commit message", "pull request"] },
@@ -134,6 +129,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Dispatch & automations", "Dispatch", [
     { id: "router", label: "Router", hint: "The command that turns a pasted list into a plan." },
     { id: "dispatch-cap", label: "Sessions at once", hint: "The most that work at the same time on each machine, however they were started.", keywords: ["limit", "concurrency", "parallel", "memory", "disk", "automatic"] },
+    { id: "budgets", label: "Budgets", hint: "What all agents may cost in a day or 7 days before queued tasks wait. Every machine counts.", keywords: ["cost", "money", "spend", "daily", "weekly", "limit"] },
     { id: "task-budget", label: "Task budget", hint: "What one thread may spend since your last message to it, in the dollars the usage view shows.", keywords: ["cost", "money", "spend"] },
   ]),
   ...rows("Dispatch & automations", "Helpers", [
@@ -293,6 +289,11 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "metrics", label: "Note how I use Observatory", hint: "The views you open, what you start, answer and try again, terminal fallbacks and errors by kind, for the Metrics view. Never what you type.", keywords: ["metrics", "analytics", "workflows", "telemetry"] },
     { id: "metrics-to", label: "Kept on", hint: "This machine, and the machine they're sent to (pc).", keywords: ["metrics"] },
     { id: "metrics-view", label: "Metrics", hint: "Top workflows, funnels, time to answer, terminal fallbacks and errors.", keywords: ["metrics", "report"] },
+  ]),
+  ...rows("Privacy", "Weekly review", [
+    { id: "week-review", label: "Suggest what to fix, once a week", hint: "Your own Claude reads what was counted and the moments you marked, and suggests at most three things. It starts nothing.", keywords: ["weekly", "review", "suggestions", "learning", "improve"] },
+    { id: "week-talk", label: "Read what I wrote, in projects I pick", hint: "Your messages that week, to find why things went wrong. No other project's threads are read.", parent: "week-review", keywords: ["conversations", "messages", "threads"] },
+    { id: "week-projects", label: "Projects it may read", hint: "Only the ones ticked.", parent: "week-review" },
   ]),
   ...rows("Privacy", "Usage log", [
     { id: "use-log", label: "Keep a usage log", hint: "Notes what you click, the views and dialogs you open, the shortcuts you press and the errors you hit." },

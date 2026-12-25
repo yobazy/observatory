@@ -39,7 +39,7 @@ export function wakes(e: Pick<LeadEvent, "kind" | "threadId">, m: Minding): bool
 /** Whether what came of an action line is for the lead to act on: what was
  *  refused, unless it's done already or the app's to do (leadQuiet.ts), and
  *  your answer to what it asked. */
-export const reportWakes = (r: Report, knew?: Knew) => (r.kind === "refused" && !needsNothing(r, knew)) || r.kind === "answered";
+export const reportWakes = (r: Report, knew?: Knew) => (r.kind === "refused" && !needsNothing(r, knew)) || r.kind === "answered" || r.kind === "held";
 
 /** One event per PR and commit: every thread on its branch raises the same one. */
 export function oncePerPr(events: LeadEvent[]): LeadEvent[] {

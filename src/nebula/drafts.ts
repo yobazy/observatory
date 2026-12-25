@@ -9,6 +9,7 @@
 // src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-persistence.ts,
 // src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-journal.ts
 
+import { withSaid, type Said } from "./blockForm.ts";
 import { textCache } from "./textCache.ts";
 
 const KEY = "observatory.drafts";
@@ -16,14 +17,17 @@ const DEBOUNCE_MS = 250;
 /** A draft left this long on a thread you never went back to is let go. */
 const KEEP_MS = 30 * 24 * 3600_000;
 
-type Saved = { text: string; at: number };
+/** `text` is the whole draft, as it's sent. `files` are the pictures and
+ *  videos attached to it, as they're named at its end: the box shows them as
+ *  thumbnails, not as their paths. */
+type Saved = { text: string; at: number; files?: string[] };
 
 let drafts: Map<string, Saved> | null = null;
 /** Threads whose draft changed since the last write. Only those are written,
  *  over what storage holds, so another window's drafts are left alone. */
 const dirty = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | null = null;
-const listeners = new Set<(agentId: string) => void>();
+const listeners = new Set<(agentId: string, focus: boolean) => void>();
 
 const storage = (): Storage | null => {
   try {
@@ -41,6 +45,8 @@ function stored(): Record<string, Saved> {
     return {};
   }
 }
+
+const saved = (text: string, files: string[], at = Date.now()): Saved => (files.length ? { text, at, files } : { text, at });
 
 /** The drafts, read from this device the first time they're asked for. */
 function all(): Map<string, Saved> {
@@ -66,7 +72,8 @@ function adopt() {
   const got = stored();
   for (const id of [...mine.keys()]) if (!dirty.has(id) && !(id in got)) mine.delete(id);
   for (const [id, d] of Object.entries(got))
-    if (!dirty.has(id) && typeof d?.text === "string" && d.text && typeof d.at === "number" && d.at > since) mine.set(id, { text: d.text, at: d.at });
+    if (!dirty.has(id) && typeof d?.text === "string" && d.text && typeof d.at === "number" && d.at > since)
+      mine.set(id, saved(d.text, Array.isArray(d.files) ? d.files.filter((f) => typeof f === "string") : [], d.at));
 }
 
 /** Write the drafts that changed now, not in a moment: before the app
@@ -98,13 +105,38 @@ export function draftFor(agentId: string): string {
   return all().get(agentId)?.text ?? "";
 }
 
-/** The reply box's own edits: nobody else needs telling. */
-export function keepDraft(agentId: string, text: string) {
-  const had = all().get(agentId)?.text ?? "";
-  if (text === had) return;
+/** What's attached to `agentId`'s draft, as the draft names each. */
+export function filesFor(agentId: string): string[] {
+  return all().get(agentId)?.files ?? [];
+}
+
+/** A draft whole: your words, then what's attached. */
+export function joinDraft(words: string, files: string[]): string {
+  return [words, ...files].filter(Boolean).join(" ");
+}
+
+/** `text` apart again: your words, and those of `files` it still names,
+ *  wherever in it they've ended up (a line added after them, say). */
+export function splitDraft(text: string, files: string[]): { words: string; files: string[] } {
+  const still = files.filter((f) => withoutToken(text, f) !== text);
+  if (!still.length) return { words: text, files: still };
+  const tail = still.join(" ");
+  if (text === tail) return { words: "", files: still };
+  // The one space joinDraft put there, so a space you typed stays.
+  if (text.endsWith(` ${tail}`)) return { words: text.slice(0, -tail.length - 1), files: still };
+  return { words: still.reduce(withoutToken, text).trim(), files: still };
+}
+
+/** The reply box's own edits: nobody else needs telling. `files` are what's
+ *  attached; unsaid, what was attached and is still named stays so. */
+export function keepDraft(agentId: string, whole: string, files = filesFor(agentId)) {
+  const had = all().get(agentId);
+  const parts = splitDraft(whole, files);
+  const text = joinDraft(parts.words, parts.files);
+  if (text === (had?.text ?? "") && parts.files.join(" ") === (had?.files ?? []).join(" ")) return;
   dirty.add(agentId);
   if (text) {
-    all().set(agentId, { text, at: Date.now() });
+    all().set(agentId, saved(text, parts.files));
     timer ??= setTimeout(saveDrafts, DEBOUNCE_MS);
   } else {
     all().delete(agentId);
@@ -115,7 +147,28 @@ export function keepDraft(agentId: string, text: string) {
 /** Add `text` to `agentId`'s draft from outside the box, which picks it up. */
 export function addToDraft(agentId: string, text: string) {
   keepDraft(agentId, withPath(draftFor(agentId), text));
-  listeners.forEach((l) => l(agentId));
+  listeners.forEach((l) => l(agentId, true));
+}
+
+/** Put what a reply's form or list says in `agentId`'s draft, in the place
+ *  of what it said there before. You're still in the form, so the box
+ *  takes it up without taking the focus. */
+export function putSaid(agentId: string, b: Said) {
+  keepDraft(agentId, withSaid(draftFor(agentId), b));
+  listeners.forEach((l) => l(agentId, false));
+}
+
+/** Put files in `agentId`'s draft from outside the box (a drop, the Files
+ *  list, a phone's photo): pictures and videos attached, the rest as paths
+ *  in its words. One your words name already is left as it is. */
+export function attachToDraft(agentId: string, paths: string[]) {
+  for (const path of paths) {
+    const token = shellQuote(path);
+    const text = draftFor(agentId);
+    if (!isMedia(path)) keepDraft(agentId, joinDraft(withPath(splitDraft(text, filesFor(agentId)).words, token), filesFor(agentId)));
+    else if (withoutToken(text, token) === text) keepDraft(agentId, joinDraft(text, [token]), [...filesFor(agentId), token]);
+  }
+  listeners.forEach((l) => l(agentId, true));
 }
 
 /** Every unsent draft, by agent: what a relaunch saves (checkpoint.ts). */
@@ -126,11 +179,12 @@ export function allDrafts(): Record<string, string> {
 /** Put a saved draft back after a relaunch; a box already showing it takes it up. */
 export function restoreDraft(agentId: string, text: string) {
   keepDraft(agentId, text);
-  listeners.forEach((l) => l(agentId));
+  listeners.forEach((l) => l(agentId, true));
 }
 
-/** Called with the agent whose draft changed from outside the box. */
-export function onDraftAdded(fn: (agentId: string) => void): () => void {
+/** Called with the agent whose draft changed from outside the box, and
+ *  whether the box is where you go on from. */
+export function onDraftAdded(fn: (agentId: string, focus: boolean) => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
@@ -183,6 +237,9 @@ export interface Named {
 const NAMED = /(?:^|(?<=\s))(?:'((?:[^']|'\\'')*)'|(\/[^\s'"`]+))(?=\s|$)/g;
 const PICTURE = /\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i;
 export const VIDEO = /\.(?:mp4|m4v|mov|webm)$/i;
+
+/** A picture or a video, by its name. */
+export const isMedia = (path: string) => PICTURE.test(path) || VIDEO.test(path);
 
 /** The pictures `text` names by absolute path, each once, in order: what
  *  the reply box shows as attached, and a sent message shows under it.

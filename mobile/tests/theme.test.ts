@@ -37,9 +37,9 @@ test("a stored theme and appearance come back at launch", async () => {
   expect(t.SHADE).toBe("light");
   expect(t.isLight).toBe(true);
   const p = paletteOf("moss", "light");
-  expect(t.C).toMatchObject({ night: p.night, panel: p.panel, text: p.text, bubble: p.bubble });
+  expect(t.C).toMatchObject({ night: p.night, panel: p.panel, text: p.text });
   expect(t.C.accent).not.toBe(p.accent);
-  expect(t.C.waiting).toBe("#a5442a");
+  expect(t.C.waiting).toBe("#984128");
   expect(t.C.accentInk).toBe("#ffffff");
 });
 
@@ -75,6 +75,14 @@ test("every theme in every shade has every color the app draws with", async () =
       expect(Object.keys(c).sort()).toEqual(keys);
       for (const v of Object.values(c)) expect(v).toMatch(/^(#[0-9a-f]{6}|rgba\(.+\))$/);
     }
+});
+
+test("a light reply's bubble stands off the page", async () => {
+  const { colorsFor } = await launch({});
+  for (const l of LOOKS) {
+    const c = colorsFor(l.id, "light");
+    expect(contrast(c.bubble, c.night), l.id).toBeGreaterThanOrEqual(1.2);
+  }
 });
 
 test("normal text meets AA on each mobile surface and filled actions", async () => {

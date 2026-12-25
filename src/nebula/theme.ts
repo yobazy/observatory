@@ -2,6 +2,7 @@
 // picks the surfaces, text and its own accent; a desktop-only mode picks its
 // shade; and nebula's shared `theme` setting can swap the accent (the same
 // ten names the TUI cycles, so changing it in either app changes both).
+import type { AgentKind } from "./types";
 import { notePrefsIn } from "./landed";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -24,7 +25,6 @@ import type { Idea } from "./ideaList";
 import type { Rice } from "./rice";
 import type { TermFontPrefs } from "./termfont";
 import type { ThreadTagRecord } from "./threadtags";
-import type { CleanupPolicy } from "./cleanupPolicy";
 import type { MachinePrefs } from "./machines";
 import type { RunOnPrefs } from "./runOn";
 import type { QuickPrefs } from "./quickCommands";
@@ -101,6 +101,8 @@ export interface DesktopPrefs
   /** Spend you'd like to stay under, in API-equivalent dollars (budget.ts). */
   dailyBudget?: number;
   weeklyBudget?: number;
+  /** You've been told that they count every machine (budget.ts). */
+  budgetsCountMachines?: boolean;
   /** The editor a band's Open in editor uses: an app name from list_editors. */
   editor?: string;
   /** Icons picked for projects, by repo path (`icons.ts`). */
@@ -260,8 +262,6 @@ export interface DesktopPrefs
   /** The agent CLI that drafts commit messages and PRs, headless and
    *  read-only (drafting.rs); unset is Claude with read-only tools. */
   draftCommand?: string;
-  /** Old worktrees removing themselves (cleanupPolicy.ts); off unless on. */
-  cleanup?: CleanupPolicy;
   /** Label prefixes of the launchd agents the Automations view lists
    *  (automations.ts); unset is every prefix not from Apple, Google, Adobe or Valve. */
   automationLabels?: string[];
@@ -269,7 +269,9 @@ export interface DesktopPrefs
 
 export interface TopLead {
   agentId: string;
+  kind?: AgentKind;
   model: string;
+  effort?: string;
   notes: string;
   path?: string;
   /** Its pixel-pets animal (S27, leadChat.ts); unset is the jaguar. */

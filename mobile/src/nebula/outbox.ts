@@ -43,6 +43,8 @@ import { errText } from "./hostClient";
 import { getApp, liveOf, online, subscribe } from "./store";
 import { draftOf, putBack, setDraft } from "./drafts";
 import { attachmentsOf, claim, freshId, notUp, onAttachments, release, retryAttachments, unsentOf } from "./attachments";
+import { heldError } from "@shared/nebula/limitGate";
+import { limitBlocks, mayBeAtLimit, stoppedAtLimit } from "./limitMenu";
 import { askHolds, heldNow, hold, holdsMessages, takeBackHeld, type HeldView } from "./held";
 import { mediaIn, wordsOf } from "@/lib/media";
 import { shellQuote, withPath } from "@shared/nebula/drafts";
@@ -58,8 +60,9 @@ export type Policy = "now" | "turn";
 /** Where a sending message is: waiting its turn, its machine out of reach,
  *  its photos going up, its thread at a prompt that typing would answer, a
  *  card read again, the thread waking, its words going in, its Enter; or
- *  held on its machine with its files there, to go when its thread can take it. */
-export type Step = "queued" | "offline" | "upload" | "away" | "prompt" | "check" | "wake" | "type" | "enter";
+ *  held on its machine with its files there, to go when its thread can take
+ *  it; or its thread at a usage limit with no room yet. */
+export type Step = "queued" | "offline" | "upload" | "away" | "prompt" | "check" | "wake" | "limit" | "type" | "enter";
 
 export interface OutItem {
   id: string;
@@ -74,6 +77,8 @@ export interface OutItem {
   box: string | null;
   /** The transcript's last entry when it was sent: its copy comes after. */
   after: number;
+  /** Sent from where that isn't known (Home, a push): found before it goes. */
+  unplaced?: boolean;
   /** The card it answers, when it does (S80). */
   card: number | null;
   /** How a row names it ("1 A · 2 B", "Go ahead"). */
@@ -86,6 +91,8 @@ export interface OutItem {
   /** The connection dropped with this in flight: settled on reconnect. */
   unsure: "type" | "enter" | null;
   error: string | null;
+  /** Why its thread can't take it (step "limit"). */
+  why?: string;
   at: number;
   /** When this try began (the tap, or the last Retry): stuck past STUCK_MS, it offers Cancel and Retry. */
   since: number;
@@ -106,6 +113,8 @@ export interface OutItem {
 
 export interface SendOpts {
   after?: number;
+  /** Without `after`: read where the log ends before it goes. */
+  findPlace?: boolean;
   card?: number;
   label?: string;
   draft?: string;
@@ -149,6 +158,12 @@ export const KEY_MS = 15_000;
 export const STUCK_MS = 10_000;
 /** How often a machine is asked about the messages it holds. */
 export const TEND_MS = 1_500;
+
+/** How often a thread at a usage limit is tried again: its machine reads
+ *  the plan again as it answers. */
+export const LIMIT_MS = 60_000;
+/** Until when each such thread is left alone. */
+const limitTill = new Map<string, number>();
 
 const lists = new Map<string, OutItem[]>();
 const hooks = new Map<string, Hooks[]>();
@@ -212,7 +227,7 @@ export const atRest = (hostId: string, a: Pick<Agent, "id" | "status" | "archive
   !a.archived &&
   (a.status !== "fresh" || timing.now() - a.status_changed_at >= BOOTING_MS) &&
   a.status !== "needs_feedback" &&
-  (a.status !== "running" || heldAtPrompt(a, ended.get(keyOf(hostId, a.id)), typedAt.get(keyOf(hostId, a.id)) ?? 0, timing.now()));
+  (a.status !== "running" || stoppedAtLimit(hostId, a.id) || heldAtPrompt(a, ended.get(keyOf(hostId, a.id)), typedAt.get(keyOf(hostId, a.id)) ?? 0, timing.now()));
 
 /** Its log says its turn ended at `at` (ms): what's held may go. */
 export function noteTurnEnded(hostId: string, agentId: string, at: number | null | undefined) {
@@ -241,6 +256,8 @@ export function enqueue(hostId: string, agent: Pick<Agent, "id" | "status" | "ar
     draft: opts.draft ?? text,
     box: opts.box ?? null,
     after: opts.after ?? -1,
+    // With files it's handed to its machine at once, before the app can go.
+    unplaced: !!opts.findPlace && opts.after === undefined && !opts.attach?.length,
     card: opts.card ?? null,
     label: opts.label ?? null,
     policy: opts.policy,
@@ -313,6 +330,7 @@ export function retry(id: string) {
     if (inflight.get(key)?.id === id) inflight.delete(key);
   } else if (it.state !== "failed") return;
   retryAttachments(it.attach);
+  limitTill.delete(keyOf(it.hostId, it.agentId));
   patch(id, { state: "sending", step: "queued", error: null, unsure: null, since: timing.now(), checked: 0 });
   pump();
 }
@@ -502,6 +520,7 @@ function startNext(key: string) {
     if (ahead) return;
   }
   if (next.attach.length && !gathered(next)) return;
+  if (timing.now() < (limitTill.get(key) ?? 0)) return;
   if (!online(getApp(), hostId) || !a) {
     if (next.step !== "offline") patch(next.id, { step: "offline" });
     return;
@@ -728,6 +747,7 @@ const machineName = (hostId: string) => getApp().hosts.find((h) => h.id === host
  *  mustn't, or can't be told now. `mine`: this try still counts. */
 async function checked(id: string, mine: () => boolean): Promise<boolean> {
   const { hostId } = find(id)!;
+  if (find(id)!.unplaced && !(await placed(id, mine))) return false;
   const late = () => (fail(id, `${machineName(hostId)} didn't answer while checking the card.`), false);
   for (const h of hooksOf(id)) {
     if (!h.check) continue;
@@ -752,6 +772,19 @@ async function checked(id: string, mine: () => boolean): Promise<boolean> {
   return true;
 }
 
+/** Find where its thread's log ends before it goes: the same words said
+ *  earlier would pass for its copy, and take it away before its Enter. A
+ *  log that can't be read leaves it as it was. */
+async function placed(id: string, mine: () => boolean): Promise<boolean> {
+  const { hostId, agentId } = find(id)!;
+  const a = liveAgent(hostId, agentId);
+  const t = a ? await within(KEY_MS, conn(hostId).readTranscript(a, null, { last: 1, talk: false })).catch(() => null) : null;
+  if (!mine()) return false;
+  if (!upNow(hostId)) return patch(id, { step: "offline" }), false;
+  patch(id, { unplaced: false, after: t?.entries.length ? t.entries[t.entries.length - 1].n : find(id)!.after });
+  return true;
+}
+
 /** Type one message in and press Enter, waking its thread first. `token`
  *  is this try's: a Retry or Cancel meanwhile lets it go, and from then on
  *  it does nothing more. */
@@ -771,7 +804,7 @@ async function run(id: string, token: number) {
     let it = find(id)!;
     if (!it.typed) {
       // With nothing to check, its words go in the moment of the tap.
-      if (hooksOf(id).some((h) => h.check) && !(await checked(id, mine))) return;
+      if ((it.unplaced || hooksOf(id).some((h) => h.check)) && !(await checked(id, mine))) return;
       if (!liveAgent(hostId, agentId)?.alive) {
         patch(id, { step: "wake" });
         const woke = await wake(hostId, agentId, mine);
@@ -781,6 +814,15 @@ async function run(id: string, token: number) {
       }
       // The check or the waking took a while: it may have stopped to ask since.
       if (liveAgent(hostId, agentId)?.status === "needs_feedback") return void patch(id, { step: "prompt" });
+      // At its usage limit, it goes once its machine says there's room.
+      const to = liveAgent(hostId, agentId);
+      const why = to && mayBeAtLimit(hostId, to) ? await within(KEY_MS, limitBlocks(hostId, to)) : null;
+      if (!mine()) return;
+      if (why) {
+        limitTill.set(key, timing.now() + LIMIT_MS);
+        timing.timer(pump, LIMIT_MS + 1);
+        return void patch(id, { step: "limit", why });
+      }
       it = patch(id, { step: "type" })!;
       if (!upNow(hostId)) return void patch(id, { step: "offline" });
       typedAt.set(key, timing.now());
@@ -794,6 +836,16 @@ async function run(id: string, token: number) {
       // Enter on its own, a moment later, so the CLI reads it as submit.
       await timing.wait(150);
     }
+    // Before every Enter, a Retry's too: a limit's menu can come up under what
+    // was typed, and Enter would pick the row that's marked in it.
+    const now = liveAgent(hostId, agentId);
+    const why = now && mayBeAtLimit(hostId, now) ? await within(KEY_MS, limitBlocks(hostId, now, true)) : null;
+    if (!mine()) return;
+    const unentered = "Enter wasn't pressed, so this may be in its terminal's input. Check, then Retry or Edit.";
+    if (now && why) return fail(id, `${heldError(now.name, why)}. ${unentered}`);
+    // Nor at a question, a permission prompt above all: Enter would answer it.
+    const asks = liveAgent(hostId, agentId);
+    if (asks?.status === "needs_feedback") return fail(id, `${asks.name} is asking you something. ${unentered}`);
     patch(id, { step: "enter" });
     if (!upNow(hostId)) return void patch(id, { step: "offline" });
     try {
@@ -804,7 +856,11 @@ async function run(id: string, token: number) {
     }
     done(id);
   } catch (e) {
-    if (mine()) fail(id, errText(e));
+    // Asking after its usage limit, the one step with no words of its own.
+    // A drop meanwhile: nothing of its next step went, so it goes on from
+    // there once it's back.
+    if (mine() && !(e instanceof TimedOut) && !upNow(hostId)) return void patch(id, { step: "offline" });
+    if (mine()) fail(id, e instanceof TimedOut ? `${name} didn't answer. ${find(id)?.typed ? "It may be in its terminal's input. Check, then" : "Nothing was typed."} Retry or Edit.` : errText(e));
   } finally {
     release?.();
   }
@@ -857,7 +913,8 @@ async function settle(it: OutItem): Promise<boolean> {
   }
   if (it.unsure === "enter") {
     // Working on it: its Enter went. At rest, the words wait in its input.
-    if (a && (a.status === "running" || a.status === "needs_feedback")) {
+    // At a usage limit "running" says nothing: nebula has it so for good.
+    if (a && (a.status === "needs_feedback" || (a.status === "running" && !stoppedAtLimit(it.hostId, a.id)))) {
       done(it.id);
       return true;
     }
@@ -925,12 +982,14 @@ export function restoreUnsent(kept: KeptItem[]) {
       lists.set(key, [...listOf(key), { ...back, state: "sending", step: "upload", unsure: null, error: null }]);
       continue;
     }
+    // Not typed yet: what was said since, or before, isn't its copy.
+    const unplaced = !unsure && !k.typed;
     const why =
       error ??
       (unsure || k.typed
         ? "The app closed as it went, so it may be in its terminal's input. Check, then Retry or Edit."
         : `The app closed before it went.${files ? " Attach its photos again." : ""}`);
-    lists.set(key, [...listOf(key), { ...back, state: "failed", step: null, unsure, error: why }]);
+    lists.set(key, [...listOf(key), { ...back, unplaced, state: "failed", step: null, unsure, error: why }]);
   }
   if (lists.size) watch();
   changed();
@@ -943,6 +1002,7 @@ export function resetOutbox() {
   hooks.clear();
   inflight.clear();
   asking.clear();
+  limitTill.clear();
   tending.clear();
   nextTend.clear();
   ended.clear();

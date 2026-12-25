@@ -13,13 +13,14 @@ import { needsForce } from "../nebula/actions";
 import { ANSI } from "../nebula/pathtext";
 import { NoRunCommand, runTerminal, startRun, stopRun } from "../nebula/runs";
 import { flash, flashSetting, getState, setState } from "../nebula/store";
+import { attempt } from "../nebula/attempt";
 import { archiveItem, busyIn, wholeOf, wholeOfAll } from "../nebula/itemActions";
 import type { Agent, AgentKind, TerminalTab, Worktree } from "../nebula/types";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { openLink, RunSetupDialog } from "./Run";
 import { openReview } from "../nebula/diff";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
-import { isActive, isFollowUp, isPinned, moveTask, setTaskPriority, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
+import { isActive, isPinned, moveTask, setTaskPriority, showsFlag, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
 import { nothingToReview, threadMenuItems, type ThreadAct, type ThreadFacts } from "../nebula/threadMenu";
 import { writeClipboard } from "../nebula/clipboard";
 import { priorityLabel, type Priority } from "../nebula/priority";
@@ -27,6 +28,8 @@ import { careDefaultLabel, careLabel, careOf } from "../nebula/care";
 import { threadCare } from "../nebula/threadCare";
 import { TaskColorDialog, ThreadTagsDialog } from "./Organize";
 import { CareDialog } from "./Care";
+import { selectAgent } from "./selectAgent";
+import { showInList } from "./showInList";
 import { moveThread } from "../nebula/moveThread";
 import { continueReason } from "../nebula/continueThread";
 import { loadStuck } from "../nebula/stuck";
@@ -48,15 +51,6 @@ type Dialog =
   | { kind: "note"; worktree: Worktree };
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** Do `what`, and say so in the notice line if it fails. */
-async function attempt(what: Promise<unknown>) {
-  try {
-    await what;
-  } catch (e) {
-    flash(errText(e));
-  }
-}
 
 const tasks = (n: number) => `${n} ${n === 1 ? "task" : "tasks"}`;
 
@@ -117,8 +111,9 @@ async function openWorktree(wt: Worktree) {
 }
 
 /** The right-click menus for thread, terminal and branch rows. A thread's
- *  items and their order are threadMenu.ts's. */
-export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) {
+ *  items and their order are threadMenu.ts's. `inPlace`: the rows are under
+ *  their own project, so there's nowhere to show them. */
+export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void, inPlace = false) {
   const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string; anchor?: Element } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = useCallback(() => setMenu(null), []);
@@ -139,7 +134,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       archived: a.archived,
       cloud: !!a.cloud_session_id,
       active: row.some((t) => isActive(s, t)),
-      flagged: row.some((t) => isFollowUp(s, t.id)),
+      flagged: row.some((t) => showsFlag(s, t)),
       pinned: row.some((t) => isPinned(s, t)),
       otherPins: pins.length > 1 || (pins.length === 1 && !row.some((t) => t.id === pins[0])),
       checkout: wt
@@ -147,6 +142,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
         : null,
       web: IS_WEB,
       apart: { tab: !phone && !OWN_THREAD, window: HAS_WINDOWS && !phone },
+      elsewhere: !inPlace && !phone && !!wt,
       hasIssue: !!a.issue_url,
       priority: (s.prefs.taskPriorities?.[a.id] as Priority | undefined) ?? null,
       care: care ? careLabel(care) : `Default (${careDefaultLabel(threadCare(s, a.id).level)})`,
@@ -164,6 +160,12 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     const acts: Record<ThreadAct, () => void> = {
       tab: () => openInNewTab(opensAt(a)),
       window: () => void openThreadWindow(opensAt(a)),
+      // Opened too, so its row there is the shaded one.
+      show: () => {
+        if (!wt) return;
+        selectAgent(a);
+        showInList(wt.project_id, a.id);
+      },
       prompt: () =>
         setDialog({
           kind: "text",
@@ -192,7 +194,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       // Arranging it: the desktop app's own marks, kept in its prefs.
       // A mark on one of its reviews shows on its row, and clears from here.
       active: () => void attempt(toggleActive(marked((t) => isActive(s, t)))),
-      flag: () => void attempt(toggleFlag(marked((t) => isFollowUp(s, t.id)))),
+      flag: () => void attempt(toggleFlag(marked((t) => showsFlag(s, t)))),
       pin: () => void attempt(facts.pinned ? unpinTask(marked((t) => isPinned(s, t))) : moveTask(a, 0)),
       unpinAll: () => void attempt(unpinAll(a.worktree_id)),
       rename: () =>

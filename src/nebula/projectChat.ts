@@ -11,7 +11,7 @@ import { LINE_PREFIX, RULES_END, VOICE_END } from "./lead.ts";
 import { actionName, askKey, withoutActions, type AskAction, type Outcome, type StartedState } from "./leadActions.ts";
 import { plainLine } from "./leadChat.ts";
 import { answerText, deskLines, withoutList } from "./leadDesk.ts";
-import { DESK_ON, DESK_RULES_END } from "./leadDeskRules.ts";
+import { DESK_ON, DESK_RULES_END, isTopAsks } from "./leadDeskRules.ts";
 import { splitHeld } from "./leadWake.ts";
 import { checkedCommand, verdictWords } from "./leadChecks.ts";
 import { readCard } from "./replycard.ts";
@@ -139,6 +139,9 @@ export function eventText(line: string, name: (agentId: string) => string | unde
   // "queued fix-a: 2 running, …" is how it was said before S155.
   if ((m = body.match(/^queued ([^\s,:]+)(,|:) (.*)$/))) return `Queued ${m[1]}${m[2]} ${m[3]}`;
   if ((m = body.match(/^nudged ([\w-]+)$/))) return `Nudged ${thread(m[1])}`;
+  if ((m = body.match(/^held your (nudge|answer) to ([\w-]+), not sent: (.*?)(?:\. Don't send it again: .*)?$/))) return `Held the ${m[1]} to ${thread(m[2])}: ${m[3]}`;
+  if ((m = body.match(/^cut off: ([\s\S]*)$/))) return `${oneLine(m[1].match(ABOUT)?.[1] ?? m[1])} closed while its subagents were still out`;
+  if ((m = body.match(/^not taken: your message to (.*?) \(agent [\w-]+\): (.*?)(?:, so don't send it again)?$/))) return `${m[1]} didn't take the lead's message: ${m[2]}`;
   if ((m = body.match(/^refused (START|NUDGE|REPLY|PASS|ASK merge|ASK archive|ARCHIVE|REMOVE|MERGE|RELEASE) (.+?): (.*)$/))) {
     const [, what, target, why] = m;
     const verb = {
@@ -192,10 +195,12 @@ export function eventText(line: string, name: (agentId: string) => string | unde
 export function eventThread(line: string): string | null {
   const body = oneLine(line.startsWith(LINE_PREFIX) ? line.slice(LINE_PREFIX.length) : line);
   let m: RegExpMatchArray | null;
-  if ((m = body.match(/^(?:finished|failed|stalled|needs you|PR opened|CI failed|CI passed|PR merged|safe to close)(?: #\d+)?: ([\s\S]*)$/)))
+  if ((m = body.match(/^(?:finished|failed|stalled|cut off|needs you|PR opened|CI failed|CI passed|PR merged|safe to close)(?: #\d+)?: ([\s\S]*)$/)))
     return m[1].match(ABOUT)?.[3] ?? null;
   if ((m = body.match(/^started \S+ \(agent ([\w-]+)\)$/))) return m[1];
   if ((m = body.match(/^(?:nudged|archived) ([\w-]+)$/))) return m[1];
+  if ((m = body.match(/^held your (?:nudge|answer) to ([\w-]+), /))) return m[1];
+  if ((m = body.match(/^not taken: your message to .*? \(agent ([\w-]+)\): /))) return m[1];
   if ((m = body.match(/^refused (?:NUDGE|ASK archive|ARCHIVE) ([\w-]+): /))) return m[1];
   if ((m = body.match(/^bug report from Lead .+? \(agent ([\w-]+)\): /))) return m[1];
   if ((m = body.match(/^the user archived (\S+) \(your ASK\)$/))) return m[1];
@@ -343,7 +348,7 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
             rules = true;
             return;
           }
-          if (!line.startsWith(LINE_PREFIX)) return;
+          if (!line.startsWith(LINE_PREFIX) || isTopAsks(line)) return;
           const now = rosterNames(line);
           if (now) {
             const change = leads && rosterChange(leads, now);

@@ -76,7 +76,7 @@
 - S86: Suggest scores runs through the thread tagging command (Settings › Dispatch & automations) or Claude Haiku; give it a setting of its own if scoring wants a different model than tagging.
 - S92, Stages on the phone: the same board in the phone app (the grouping in `stages.ts` is pure and could be shared). Why: the story kept to the desktop (2026-12-13).
 - S92: a merged branch whose threads have all stopped is cleaned up on its own (`autoclean.ts`), so the board's Merged column mostly shows what's kept and why; a "Clean up" there only does something once the policy's hour has passed. Say on the card when autoclean already tried and git kept it, if that reads as a dead end.
-- S92 (seen in the sandbox): `git worktree remove` without force refuses a checkout holding ignored files, and nebula's own `.claude/` is one, so the cleanup policy's runs and autoclean (`cleanUp(wt, false, …)`) may fail on worktrees `cleanup.rs` already cleared; the PR line and Stages offer "Clean up anyway" by hand. Check on a Mac, and force when `cleanup_check` found only the app's own files.
+- S92 (seen in the sandbox): `git worktree remove` without force refuses a checkout holding ignored files, and nebula's own `.claude/` is one, so a clean up by hand (`cleanUp(wt, false, …)`) may fail on worktrees `cleanup.rs` already cleared; the PR line and Stages offer "Clean up anyway" by hand. Check on a Mac, and force when `cleanup_check` found only the app's own files.
 - Main sync (S87): fork sync, fast-forwarding a fork's main from `upstream` as Orca's `git-fork-sync.ts` does, isn't built; only origin is.
 - Main sync (S87): a pc project in the Mac's list gets its sync status on focus only (`sync_status` over the hub); pc's serve's `observatory://sync` events don't reach the Mac app. Forward them over the hub socket.
 - Main sync (S87): a failed fetch (offline, a sign-in) shows on hover but puts no ↓ on the row, so a project whose origin went away stays quiet; mark it once fetches have failed for a day.
@@ -214,3 +214,9 @@
 - A "! command" run from one window says "Running a command" only there (`shellRuns`).
 - ⇧⌘M in a thread's window marks nothing: the moment card is the main window's.
 - Each window tracks its own sends, so one typed in a thread's window in the moment after the main window sends that thread a queued prompt could land on top of it.
+
+## Parts of a reply (S183–S187)
+
+- Look at S185 again (parts that appear as the reply is written) if an agent's log starts recording partial messages. On 2026-12-24 none of the 196 messages in a Claude Code log was written in pieces, and a Codex log had only finished ones. OpenCode wasn't checked.
+- Next steps (S186) as buttons on the phone, where they're text.
+- The view a thread is on (S187) offered on the phone too, and in the Mac app for a thread shown only as its terminal by its steps, which only Read has now.

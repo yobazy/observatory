@@ -26,9 +26,10 @@
 // (held.ts), with the phone locked too. An older machine can't: there Start
 // waits for them.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, InputAccessoryView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { byName } from "@shared/nebula/byName";
 import type { AgentKind } from "@shared/nebula/types";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
 import { getApp, useApp } from "@/nebula/store";
@@ -44,6 +45,7 @@ import { startDeps } from "@/nebula/startDeps";
 import { setHomeDraft } from "@/nebula/homeDesk";
 import { afterStart, draftOf, habitOf, openOn, placeFor, runFor, type At, type DraftText } from "@/nebula/taskMemory";
 import { flushDraft, keepDraft, updateTaskMemory, useTaskMemory } from "@/nebula/useTaskMemory";
+import { Reaching } from "@/components/Reaching";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
 import { ProjectMark } from "@/components/ProjectMark";
 import { AttachButton, Attached } from "@/components/Attach";
@@ -57,13 +59,15 @@ import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { markStarted } from "@/lib/joy";
 import { C, MONO, R, SLOP, T, TAP } from "@/theme";
+import { StartBar } from "@/components/StartBar";
+import { useInSight } from "@/lib/inSight";
+import { Chevron } from "@/components/icons/Chevron";
+import { Empty } from "@/components/Empty";
 
 type Settings = Record<string, unknown>;
 type Run = AgentKind | "terminal";
 type Row = "project" | "runOn" | "where" | "base" | "agent";
 const NEW = "new";
-/** Ties the task box to the bar iOS shows over the keyboard. */
-const KEYS_BAR = "new-task-keys";
 
 const sameAt = (l: At, sel: At | null) => !!sel && l.hostId === sel.hostId && l.projectId === sel.projectId;
 const placeOf = (l: At): At => ({ hostId: l.hostId, projectId: l.projectId });
@@ -215,6 +219,8 @@ export default function NewTask() {
   // before the spinner shows, would start two. While it runs nothing is
   // picked: the form stays on the place it's starting in.
   const starting = useRef(false);
+  // The keyboard and the bar over it take their room from the form.
+  const sight = useInSight();
   // A checkout picked: the made worktree stays with the draft only while it's the one.
   const pickWhere = (id: string) => {
     if (starting.current) return;
@@ -368,8 +374,8 @@ export default function NewTask() {
 
   // Start is in the header, and on iOS on a bar over the keyboard too.
   const startButton = (
-    <Pressable disabled={!ready} onPress={() => void start()} hitSlop={SLOP} accessibilityRole="button" accessibilityLabel={busy ? "Starting" : "Start"}>
-      {busy ? <ActivityIndicator color={C.accent} style={styles.headBusy} /> : <Text style={[styles.headStart, !ready && { opacity: 0.4 }]}>Start</Text>}
+    <Pressable disabled={!ready} onPress={() => void start()} hitSlop={SLOP} accessibilityRole="button" accessibilityLabel={busy ? "Starting" : "Start"} style={({ pressed }) => pressed && { opacity: 0.6 }}>
+      {busy ? <ActivityIndicator color={C.accent} style={styles.headBusy} /> : <Text style={[styles.headStart, !ready && { color: C.faint }]}>Start</Text>}
     </Pressable>
   );
 
@@ -378,18 +384,9 @@ export default function NewTask() {
     return (
       <View style={[styles.wrap, styles.empty]}>
         {reached ? (
-          <>
-            <Text style={styles.emptyTitle}>No projects yet</Text>
-            <Text style={[styles.muted, { textAlign: "center" }]}>Add one on any of your machines, then start a task in it.</Text>
-            <Pressable onPress={() => router.replace("/add")} style={styles.go} accessibilityRole="button">
-              <Text style={styles.goText}>Add a project</Text>
-            </Pressable>
-          </>
+          <Empty glyph="stack" title="No projects yet" body="Add one on any of your machines, then start a task in it." action="Add a project" onAction={() => router.replace("/add")} />
         ) : (
-          <>
-            <ActivityIndicator color={C.muted} />
-            <Text style={styles.muted}>Reaching your machines…</Text>
-          </>
+          <Reaching rows={4} label="Reaching your machines" />
         )}
       </View>
     );
@@ -414,7 +411,12 @@ export default function NewTask() {
     .join(" · ");
 
   return (
-    <ScrollView contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 20 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <View style={styles.screen}>
+    <ScrollView
+      {...sight.page}
+      contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 20 }]}
+      keyboardShouldPersistTaps="handled"
+    >
       <Stack.Screen options={{ headerRight: () => startButton }} />
       <PickGroup>
         <PickRow
@@ -425,7 +427,7 @@ export default function NewTask() {
           open={open === "project"}
           onPress={!busy && groups.length > 1 ? () => toggle("project") : undefined}
         >
-          {groups.map((g) => (
+          {byName(groups).map((g) => (
             <Option
               key={g.key}
               label={g.name}
@@ -452,9 +454,9 @@ export default function NewTask() {
             placeholderTextColor={C.faint}
             multiline
             autoFocus
+            {...sight.task}
             style={styles.prompt}
             accessibilityLabel="Task"
-            inputAccessoryViewID={Platform.OS === "ios" ? KEYS_BAR : undefined}
           />
           {dictation && (
             <View style={styles.mic}>
@@ -511,14 +513,14 @@ export default function NewTask() {
                 autoCorrect={false}
                 style={styles.field}
                 accessibilityLabel="Branch"
-                inputAccessoryViewID={Platform.OS === "ios" ? KEYS_BAR : undefined}
+                {...sight.branch}
               />
               <Pressable onPress={() => setOpen((o) => (o === "base" ? "where" : "base"))} style={styles.baseRow} accessibilityRole="button" accessibilityLabel={`From, ${base ?? defaultBase}`}>
                 <Text style={styles.fieldLabel}>From</Text>
                 <Text style={styles.baseValue} numberOfLines={1}>
                   {base ?? defaultBase}
                 </Text>
-                <Text style={styles.chev}>{open === "base" ? "⌃" : "›"}</Text>
+                <Chevron open={open === "base"} size={13} />
               </Pressable>
               {open === "base" ? (
                 <View>
@@ -545,42 +547,21 @@ export default function NewTask() {
       </PickGroup>
 
       {problem ? <Text style={styles.error}>{problem}</Text> : null}
-      {Platform.OS === "ios" ? (
-        // Its placeholder in the form is meant to stay hidden, but React Native
-        // shows a reused one (the form's second opening on), painted over the
-        // Project row. The bar itself is drawn apart, so this doesn't fade it.
-        <InputAccessoryView nativeID={KEYS_BAR} backgroundColor={C.panel} style={styles.keysPlaceholder}>
-          <View style={styles.keysBar}>
-            {/* A failed Start says why here too: the form's own line is under the keyboard. */}
-            {problem ? (
-              <Text style={[styles.keysSummary, styles.keysError]} numberOfLines={2} accessibilityLiveRegion="polite">
-                {problem}
-              </Text>
-            ) : (
-              <Text style={styles.keysSummary} numberOfLines={1}>
-                {summary}
-              </Text>
-            )}
-            <Pressable disabled={!ready} onPress={() => void start()} style={[styles.keysGo, !ready && { opacity: 0.4 }]} accessibilityRole="button" accessibilityLabel={startLabel}>
-              {busy ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.keysGoText}>Start</Text>}
-            </Pressable>
-          </View>
-        </InputAccessoryView>
-      ) : null}
     </ScrollView>
+    <StartBar summary={summary} problem={problem} a11y={startLabel} ready={ready} busy={busy} onStart={() => void start()} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.night },
   wrap: { padding: 16, gap: 12, backgroundColor: C.night, flexGrow: 1 },
-  empty: { justifyContent: "center", alignItems: "center", gap: 14, padding: 28 },
-  emptyTitle: { color: C.text, fontSize: T.heading, fontWeight: "600" },
+  empty: { gap: 4 },
   fields: { paddingLeft: 36, paddingRight: 14, paddingVertical: 6, gap: 6 },
   fieldLabel: { color: C.muted, fontSize: T.note, fontWeight: "600" },
   field: { color: C.text, fontSize: T.body, fontFamily: MONO, backgroundColor: C.panel, borderRadius: R.row, paddingHorizontal: 12, paddingVertical: 10 },
   baseRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: TAP },
   baseValue: { flex: 1, color: C.text, fontSize: T.label, fontFamily: MONO, textAlign: "right" },
-  chev: { color: C.faint, fontSize: T.chevron, width: 14, textAlign: "center" },
   prompt: {
     color: C.text,
     fontSize: T.body,
@@ -598,12 +579,4 @@ const styles = StyleSheet.create({
   headBusy: { paddingHorizontal: 12 },
   muted: { color: C.faint, fontSize: T.small, lineHeight: 20 },
   error: { color: C.error, fontSize: T.label, lineHeight: 21 },
-  keysPlaceholder: { opacity: 0 },
-  keysBar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  keysSummary: { flex: 1, color: C.muted, fontSize: T.small },
-  keysError: { color: C.error },
-  keysGo: { backgroundColor: C.accent, borderRadius: R.pill, minHeight: TAP, minWidth: 88, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
-  keysGoText: { color: C.accentInk, fontSize: T.body, fontWeight: "700" },
-  go: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: 50, paddingHorizontal: 24, alignSelf: "stretch" },
-  goText: { color: C.accentInk, fontSize: T.title, fontWeight: "700" },
 });

@@ -7,7 +7,7 @@ import { useState, useSyncExternalStore } from "react";
 import type { Entry } from "../../nebula/transcript";
 import { MARKS, MARK_TITLE, marksOn, marksVersion, onMarks, toggleMark, type Mark } from "../../nebula/reactions";
 import { REMIND_CHOICES, clearReminder, dueAt, onReminders, reminderFor, remindersVersion, setReminder, whenLabel, type RemindChoice } from "../../nebula/reminders";
-import { flagFollowUp, isFollowUp } from "../../nebula/organize";
+import { flagFollowUp, showsFlag } from "../../nebula/organize";
 import { threadLink } from "../../nebula/handoff";
 import { flash, getState } from "../../nebula/store";
 import { ContextMenu, type MenuItem } from "../Menu";
@@ -22,7 +22,8 @@ function useMarks(agentId: string, n: number): Mark[] {
 
 /** Set or clear a mark; ❓ also puts the thread in Follow up. */
 function mark(agentId: string, n: number, m: Mark) {
-  if (!toggleMark(agentId, n, m) || m !== "❓" || isFollowUp(getState(), agentId)) return;
+  const s = getState();
+  if (!toggleMark(agentId, n, m) || m !== "❓" || (s.agents[agentId] && showsFlag(s, s.agents[agentId]))) return;
   void flagFollowUp(agentId).then((ok) => ok && flash("Added it to Follow up", 2000));
 }
 

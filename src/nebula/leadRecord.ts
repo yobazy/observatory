@@ -196,7 +196,7 @@ export function noteRoster(r: LeadRecord, me: string, now: number, line: string)
 }
 
 /** What the app did with the lead's own action lines: never news to it. */
-const OWN = /^\[observatory\] (?:started|queued|nudged|archived|merged|removed the worktrees?|sent your answer to|reported the bug to|passed to|refused) /;
+const OWN = /^\[observatory\] (?:started|queued|nudged|archived|merged|removed the worktrees?|sent your answer to|held your (?:nudge|answer) to|reported the bug to|passed to|refused) /;
 
 /** The threads and PRs a line names. */
 const named = (line: string) => line.match(/\(agent [\w-]+\)|#\d+\b/g) ?? [];

@@ -10,11 +10,12 @@ import { allCards } from "./cards.ts";
 import { leadIds, withoutLeads } from "./lead.ts";
 import { withFoundLeads } from "./leadChat.ts";
 import { isAssistant, withAssistant } from "./assistant.ts";
+import { isChats } from "./chats.ts";
 import { DEFAULTS_PAGE, FOLDER_PAGE_ROWS, PROJECT_DEFAULT_ROWS } from "./settingsRows.ts";
 import type { PrState } from "./prs";
 import type { Queued } from "./queue";
 import type { FanOut } from "./fanout";
-import type { PreviewState } from "./preview";
+import type { PreviewFile, PreviewState } from "./preview";
 import type { ShelfItem } from "./shelf";
 import type { MockComment } from "./comments";
 import type { AgentUrl, PortReach } from "./serving";
@@ -70,8 +71,8 @@ export interface State {
   /** The last usage scan (`usage.ts`), and why the latest one failed. */
   usage: UsageReport | null;
   usageError: string | null;
-  /** The other machines' reports, by name, read while Usage is open (usage.ts refreshElsewhere). */
-  usageElsewhere: Record<string, { report: UsageReport | null; at: number; error: string | null }>;
+  /** The other machines' reports, by name (usage.ts refreshElsewhere); `told`: by an app, to this server. */
+  usageElsewhere: Record<string, { report: UsageReport | null; at: number; error: string | null; told?: true }>;
   /** The last read of background jobs (`automationsLoad.ts`), and why the
    *  latest one failed. */
   automations: AutomationsReport | null;
@@ -102,8 +103,11 @@ export interface State {
   limits: Record<string, { message: string; since: number; seenAt?: number }>;
   /** Claude agents back at their prompt after a turn that never told the
    *  daemon it ended, by agent id: the daemon's status_changed_at it was read
-   *  against (stallWatch.ts). Shown as finished meanwhile. */
-  stalls: Record<string, { since: number }>;
+   *  against, and when it was seen (stallWatch.ts). Shown as finished meanwhile. */
+  stalls: Record<string, { since: number; seenAt?: number }>;
+  /** Claude threads with a question on their screen though nebula has them
+   *  working (askHold.ts). Shown as waiting on you meanwhile. */
+  asks: Record<string, true>;
   /** What each agent's CLI last said about itself, by agent id: its terminal's
    *  OSC 7501 report and Observatory's own hook events (programStatus.ts). */
   live: Record<string, { osc?: Live; hook?: Live }>;
@@ -123,6 +127,8 @@ export interface State {
   noticeAction: { label: string; run: () => void } | null;
   /** Projects whose folder is no longer on disk, by id (relocate.ts). */
   missingProjects: Record<string, true>;
+  /** Documents opened in the background from Reader. */
+  readerFiles: PreviewFile[];
   /** The files open in the preview, over or beside the terminal (preview.ts). */
   preview: PreviewState | null;
   /** Files each task has shown, pinned first, by agent id (shelf.ts). */
@@ -222,11 +228,13 @@ let state: State = {
   machinePorts: {},
   limits: {},
   stalls: {},
+  asks: {},
   live: {},
   overrides: {},
   quiet: {},
   logos: {},
   missingProjects: {},
+  readerFiles: [],
   preview: null,
   shelf: {},
   fileOpened: {},
@@ -478,8 +486,8 @@ export function sortedProjects(s: State): Project[] {
   // A machine's projects are its own, and this Mac's it has a twin of.
   const on = new Set(filter && filter !== HERE ? [...joined].filter(([r]) => s.machineOf[r] === filter).map(([, here]) => here) : []);
   const shown = (p: Project) => onMachine(filter, s.machineOf?.[p.id] ?? null) || on.has(p.id);
-  // The assistant's folder is its chat (LeadTalk.tsx), not a project.
-  const daemon = Object.values(s.projects).filter((p) => !joined.has(p.id) && shown(p) && !isAssistant(p)).sort(
+  // The assistant's folder is its chat (LeadTalk.tsx), and the chats' is Chats (ChatsList.tsx).
+  const daemon = Object.values(s.projects).filter((p) => !joined.has(p.id) && shown(p) && !isAssistant(p) && !isChats(p)).sort(
     (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
   );
   const ordered = pinnedFirst(daemon, s.prefs.projectOrder, (p) => p.repo_path);

@@ -35,6 +35,20 @@ struct Ev {
 const RETRY_MS: i64 = 5 * 60_000;
 /// A Start up to this long after New task closed still counts as its own.
 const START_GRACE_MS: i64 = 5_000;
+/// Kept for a view of Home that's gone (S192), and not the phone's: left out, or
+/// your time deciding would rank among the slowest things the app does.
+const RETIRED: [&str; 10] = [
+    "home.review",
+    "home.first_pick",
+    "home.sent",
+    "home.waited",
+    "home.context",
+    "home.later",
+    "home.return",
+    "home.preview_missing",
+    "home.send",
+    "home.resume_open",
+];
 const OPENED_GRACE_MS: i64 = 120_000;
 const ANSWER_WITHIN_MS: i64 = 30 * 60_000;
 /// How many of the screens an error happens on are named.
@@ -139,6 +153,7 @@ pub fn summarize(
         .iter()
         .filter_map(|v| serde_json::from_value::<Ev>(v.clone()).ok())
         .filter(|e| e.t >= since && e.t <= until)
+        .filter(|e| e.app == "phone" || !RETIRED.contains(&e.n.as_str()))
         .filter(|e| app.is_none_or(|a| e.app == a))
         .filter(|e| machine.is_none_or(|m| e.m.as_deref() == Some(m)))
         .collect();
@@ -470,5 +485,38 @@ pub fn summarize(
         failed_steps,
         retries,
         reconnects,
+        tasks: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const NOW: i64 = 1_797_033_600_000;
+
+    #[test]
+    fn a_view_that_is_gone_is_left_out_of_the_desktops_numbers_and_the_phones_stay() {
+        let kept = |app: &str, k: &str, n: &str| json!({ "t": NOW, "app": app, "sid": "a1b2c3d4", "k": k, "n": n, "ms": 900_000, "ok": true });
+        let s = summarize(
+            &[
+                kept("desktop", "timing", "home.first_pick"),
+                kept("web", "action", "home.send"),
+                kept("phone", "action", "home.send"),
+            ],
+            7,
+            NOW - super::super::DAY_MS,
+            NOW,
+            None,
+            None,
+        );
+        assert!(s.slowest.is_empty());
+        let left: Vec<_> = s
+            .workflows
+            .iter()
+            .map(|w| (w.app.as_str(), w.name.as_str()))
+            .collect();
+        assert_eq!(left, [("phone", "home.send")]);
     }
 }

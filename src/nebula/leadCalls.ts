@@ -4,10 +4,12 @@
 // which lead's chat is open; and marking a lead seen when you open it. The
 // reply comes from the same `thread_transcript` read the Read view uses,
 // never a parse of its own.
+import type { NamedLead } from "./leadNamed";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { allCards, useCards } from "./cards";
-import { isPreview, send } from "./client";
+import { isPreview } from "./client";
+import { markSeen } from "./markSeen";
 import { ASSISTANT_PET, callState, foundLeadsCached, lastReply, leadsOf, turnReplies, markSeenInChat, QUIET, seenCovers, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
 import { leadActs, useLeadActs } from "./leadActions";
 import { deskRecord, noteDesk, useDeskRecords, waitingOnYou } from "./leadDeskStore";
@@ -125,7 +127,7 @@ export function useIsLead(agentId: string | undefined): boolean {
  *  read, as it does when you look at the thread. */
 export function markLeadSeen(agent: Agent, reply: LeadReply | null) {
   if (reply) markSeenInChat(agent.id, reply.n, reply.at);
-  if (agent.unseen) void send("MarkAgentSeen", { id: agent.id }).catch(() => {});
+  if (agent.unseen) markSeen(agent.id);
   notify();
 }
 
@@ -169,6 +171,18 @@ const placesOf = (s: Pick<State, "agents" | "worktrees" | "projects" | "machineO
 
 const leadsIn = (s: Pick<State, "agents" | "worktrees" | "projects" | "prefs" | "machineOf" | "repoOf">, cards = allCards()) =>
   leadsOf(cards, s.prefs.topLead, s.agents, s.projects, placesOf(s));
+
+/** The projects' running leads, this Mac's and the other machines': not the
+ *  top lead or the assistant, whose questions are answered in their chats. */
+export const projectLeads = (s: State = getState()): Agent[] => leadsIn(s).flatMap((l) => (l.projectId !== null && s.agents[l.agentId] ? [s.agents[l.agentId]] : []));
+
+/** Each project's running lead, for asking it by name: one a project, this
+ *  Mac's first. */
+export function namedLeads(s: State = getState()): NamedLead[] {
+  const out = new Map<string, NamedLead>();
+  for (const l of leadsIn(s)) if (l.listedAs && !out.has(l.listedAs)) out.set(l.listedAs, { id: l.listedAs, name: l.name, agentId: l.agentId });
+  return [...out.values()];
+}
 
 /** What waits on you on a lead's desk: its questions and its asks. */
 export function deskCount(l: Pick<LeadEntry, "agentId" | "projectId" | "acts">, s: State = getState()): number {

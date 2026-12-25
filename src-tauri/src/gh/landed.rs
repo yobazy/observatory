@@ -8,6 +8,7 @@ use super::gh;
 use super::lead::project_repo;
 use super::review::graphql;
 use crate::git::git;
+use crate::test_merge::{self, Merge};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -18,9 +19,10 @@ const QUERY: &str =
     defaultBranchRef { name }
     object(oid: $oid) { ... on Commit { oid associatedPullRequests(first: 20) { nodes { ...pr } } } }
     pullRequests(headRefName: $branch, first: 10, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ...pr } }
+    parent { pullRequests(headRefName: $branch, states: OPEN, first: 20) { nodes { ...pr } } }
   }
 }
-fragment pr on PullRequest { number state headRefOid baseRefName baseRepository { nameWithOwner } }";
+fragment pr on PullRequest { number state headRefOid baseRefName baseRepository { nameWithOwner } headRepository { nameWithOwner } }";
 
 #[derive(Debug, PartialEq)]
 pub struct Pr {
@@ -38,6 +40,26 @@ pub struct Landed {
     known: bool,
     in_main: bool,
     prs: Vec<Pr>,
+    /// An open pull request from here into another repo, a fork's into the
+    /// one it's of: "#5 in acme/shop".
+    elsewhere: Option<String>,
+}
+
+/// The first open pull request from the repo `name` into another.
+fn open_elsewhere(repo: &serde_json::Value, name: &str) -> Option<String> {
+    [
+        &repo["object"]["associatedPullRequests"],
+        &repo["parent"]["pullRequests"],
+    ]
+    .into_iter()
+    .filter_map(|l| l["nodes"].as_array())
+    .flatten()
+    .find_map(|pr| {
+        let base = pr["baseRepository"]["nameWithOwner"].as_str()?;
+        let ours = pr["headRepository"]["nameWithOwner"].as_str() == Some(name);
+        let open = pr["state"].as_str() == Some("OPEN");
+        (ours && open && base != name).then(|| format!("#{} in {base}", pr["number"]))
+    })
 }
 
 /// The facts in GitHub's answer about `head`. `has(to)` says whether `to` (a
@@ -85,6 +107,7 @@ fn facts(
         known,
         in_main,
         prs,
+        elsewhere: open_elsewhere(repo, name),
     })
 }
 
@@ -94,8 +117,54 @@ fn contains(status: &str) -> bool {
     matches!(status.trim(), "ahead" | "identical")
 }
 
+/// The facts about the commit checked out at `path`.
 fn look(path: &Path) -> Result<Landed, String> {
-    let head = git(path, &["rev-parse", "HEAD"])?.trim().to_string();
+    let head = git(path, &["rev-parse", "HEAD"])?;
+    let merge = |c: &str| test_merge::merge(path, c);
+    let look = |c: &str| look_at(path, c);
+    past_merges(look(head.trim())?, test_merge::DEEP, &merge, &look)
+}
+
+/// The same facts, but for a merge that was never pushed and adds nothing of
+/// its own, as a reviewer merges main into a pull request to try the two
+/// together: it has landed when both sides have, and else it's where the side
+/// that hasn't is.
+fn past_merges(
+    mut f: Landed,
+    deep: usize,
+    merge: &dyn Fn(&str) -> Result<Merge, String>,
+    look: &dyn Fn(&str) -> Result<Landed, String>,
+) -> Result<Landed, String> {
+    if f.known || deep == 0 {
+        return Ok(f);
+    }
+    // One git can't make again is taken to have work of its own.
+    let Ok(Merge::Plain(sides)) = merge(&f.head) else {
+        return Ok(f);
+    };
+    let mut prs: Vec<Pr> = Vec::new();
+    for side in &sides {
+        let s = past_merges(look(side)?, deep - 1, merge, look)?;
+        let merged = landed_in(&s, side);
+        f.elsewhere = f.elsewhere.or(s.elsewhere);
+        let Ok(merged) = merged else {
+            (f.known, f.in_main, f.prs) = (s.known, false, s.prs);
+            return Ok(f);
+        };
+        for p in s.prs {
+            // An open one keeps it from the rules that go by age.
+            let counts = merged.contains(&p.number) || p.state == "OPEN";
+            if counts && prs.iter().all(|q| q.number != p.number) {
+                prs.push(p);
+            }
+        }
+    }
+    let in_main = prs.iter().all(|p| p.state != "MERGED");
+    (f.known, f.in_main, f.prs) = (true, in_main, prs);
+    Ok(f)
+}
+
+fn look_at(path: &Path, head: &str) -> Result<Landed, String> {
     // On no branch this is "HEAD", which no pull request's branch is called.
     let branch = git(path, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     let (host, owner, name) = project_repo(path)?;
@@ -106,12 +175,12 @@ fn look(path: &Path) -> Result<Landed, String> {
         &[
             ("owner", &owner),
             ("repo", &name),
-            ("oid", &head),
+            ("oid", head),
             ("branch", branch.trim()),
         ],
         &[],
     )?;
-    facts(&super::lead::repository(&answer)?, &head, |to| {
+    facts(&super::lead::repository(&answer)?, head, |to| {
         let to = to
             .replace('%', "%25")
             .replace('#', "%23")
@@ -168,11 +237,40 @@ fn landed_in(f: &Landed, head: &str) -> Result<Vec<u64>, String> {
     })
 }
 
-/// The merged pull requests that have `head`, the commit checked out at
-/// `path`, or why it isn't known to have landed (autoclean/).
-pub(crate) fn landed(path: &Path, head: &str) -> Result<Vec<u64>, String> {
+/// Where a commit's work is, for a machine's clean up (autoclean/).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fate {
+    /// The merged pull requests that have it in main (none when main does
+    /// without one), or why it isn't known to have landed.
+    pub landed: Result<Vec<u64>, String>,
+    /// The commit or its branch has an open pull request, in words.
+    pub open: Option<String>,
+}
+
+fn fate_in(f: &Landed, head: &str) -> Result<Fate, String> {
+    let landed = landed_in(f, head);
+    if f.head != head {
+        // About another commit: no answer to what was asked.
+        return landed.map(|_| Fate {
+            landed: Ok(vec![]),
+            open: None,
+        });
+    }
+    let own = f.prs.iter().find(|p| p.state == "OPEN");
+    let open = own.map(|p| format!("#{}", p.number));
+    Ok(Fate {
+        landed,
+        open: open
+            .or_else(|| f.elsewhere.clone())
+            .map(|pr| format!("its branch has {pr} open")),
+    })
+}
+
+/// Where the work at `head`, the commit checked out at `path`, is by GitHub;
+/// an error when GitHub can't say.
+pub(crate) fn fate(path: &Path, head: &str) -> Result<Fate, String> {
     let facts = look(path).map_err(|e| format!("GitHub couldn't be asked: {e}"))?;
-    landed_in(&facts, head)
+    fate_in(&facts, head)
 }
 
 /// What a lead's REMOVE hears.
@@ -233,7 +331,8 @@ mod tests {
                 head: "c1".into(),
                 known: true,
                 in_main: false,
-                prs: held(true)
+                prs: held(true),
+                elsewhere: None
             })
         );
         // Force-pushed past it: the PR's final head doesn't have it, and main is asked.
@@ -244,9 +343,32 @@ mod tests {
                 head: "c1".into(),
                 known: true,
                 in_main: true,
-                prs: held(false)
+                prs: held(false),
+                elsewhere: None
             })
         );
+    }
+
+    #[test]
+    fn a_forks_open_pr_into_the_repo_its_of_counts_and_another_forks_doesnt() {
+        let up = |number, state: &str, from: &str| {
+            let mut p = pr(number, state, "c1", "acme/shop");
+            p["headRepository"] = json!({ "nameWithOwner": from });
+            p
+        };
+        let mut repo = answer(json!({"oid": "c1"}), vec![]);
+        repo["nameWithOwner"] = json!("me/shop");
+        let mut ask = |prs: Vec<serde_json::Value>| {
+            repo["parent"] = json!({"pullRequests": {"nodes": prs}});
+            let f = facts(&repo, "c1", |_| Ok(false)).unwrap();
+            fate_in(&f, "c1").unwrap().open
+        };
+        assert_eq!(
+            ask(vec![up(4, "OPEN", "you/shop"), up(5, "OPEN", "me/shop")]).unwrap(),
+            "its branch has #5 in acme/shop open"
+        );
+        assert_eq!(ask(vec![up(4, "OPEN", "you/shop")]), None);
+        assert_eq!(ask(vec![up(5, "MERGED", "me/shop")]), None);
     }
 
     #[test]
@@ -271,6 +393,7 @@ mod tests {
                     into_main: number != 14,
                 })
                 .collect(),
+            elsewhere: None,
         };
         let ask = |f: Landed| landed_in(&f, "c123456789");
         assert_eq!(
@@ -302,6 +425,17 @@ mod tests {
         );
         assert_eq!(ask(facts(true, true, &[(14, "MERGED", true)])), Ok(vec![]));
         assert!(landed_in(&facts(true, true, &[]), "c2").is_err());
+
+        // An open one is said whether or not it has the commit, or main does;
+        // an answer about another commit is none.
+        let open = |f: Landed| fate_in(&f, "c123456789").unwrap().open;
+        assert_eq!(open(facts(true, false, &[(12, "MERGED", true)])), None);
+        for (holds, in_main) in [(true, false), (false, false), (false, true)] {
+            let f = facts(true, in_main, &[(9, "CLOSED", true), (13, "OPEN", holds)]);
+            assert_eq!(open(f).unwrap(), "its branch has #13 open");
+        }
+        assert_eq!(open(facts(true, false, &[(13, "CLOSED", true)])), None);
+        assert!(fate_in(&facts(true, true, &[]), "c2").is_err());
     }
 
     #[test]
@@ -311,5 +445,74 @@ mod tests {
         assert_eq!(got, Err("no network".into()));
         assert!(contains("ahead\n") && contains("identical"));
         assert!(!contains("behind") && !contains("diverged") && !contains(""));
+    }
+
+    /// GitHub, as the test below has it: `m1`, `m2` and `mine` were never pushed.
+    fn github(c: &str) -> Result<Landed, String> {
+        let prs = match c {
+            "main1" => vec![],
+            "head12" => vec![pr(12, "MERGED", c, "acme/shop")],
+            "head13" => vec![pr(13, "OPEN", c, "acme/shop")],
+            "head14" => vec![
+                pr(14, "MERGED", c, "acme/shop"),
+                pr(15, "OPEN", "c9", "acme/shop"),
+            ],
+            "off" => return Err("no network".into()),
+            _ => return facts(&answer(json!(null), vec![]), c, |_| Ok(false)),
+        };
+        let object = json!({"oid": c, "associatedPullRequests": {"nodes": prs}});
+        facts(&answer(object, vec![]), c, |_| Ok(c == "main1"))
+    }
+
+    #[test]
+    fn a_merge_never_pushed_goes_by_what_it_merged() {
+        let ask = |head: &str, made: &[(&str, Option<[&str; 2]>)]| {
+            let merge = |c: &str| {
+                Ok(match made.iter().find(|(m, _)| *m == c) {
+                    Some((_, Some(p))) => Merge::Plain(p.map(String::from)),
+                    Some((_, None)) => Merge::Own,
+                    None => Merge::No,
+                })
+            };
+            landed_in(&past_merges(github(head)?, 8, &merge, &github)?, head)
+        };
+        let one = |a, b| ask("m1", &[("m1", Some([a, b]))]);
+        assert_eq!(one("head12", "main1"), Ok(vec![12]));
+        assert_eq!(one("main1", "main1"), Ok(vec![]));
+        // main merged in a second time.
+        let first = ("m1", Some(["head12", "main1"]));
+        let twice = ("m2", Some(["m1", "main1"]));
+        assert_eq!(ask("m2", &[twice, first]), Ok(vec![12]));
+        // Work of its own in the merge, in the one before, or in a side of it.
+        let unpushed = |c: &str| Err(format!("its last commit ({c}) isn't on GitHub"));
+        assert_eq!(ask("m1", &[]), unpushed("m1"));
+        assert_eq!(ask("m1", &[("m1", None)]), unpushed("m1"));
+        assert_eq!(ask("m2", &[twice, ("m1", None)]), unpushed("m2"));
+        assert_eq!(one("mine", "main1"), unpushed("m1"));
+        assert_eq!(one("head12", "mine"), unpushed("m1"));
+        assert_eq!(
+            one("head13", "main1").unwrap_err(),
+            "its last commit (m1) is in #13, which is still open"
+        );
+        assert_eq!(one("head12", "off"), Err("no network".into()));
+    }
+
+    #[test]
+    fn a_merge_never_pushed_keeps_the_open_pr_of_what_it_merged() {
+        let ask = |side: &str| {
+            let merge = |c: &str| {
+                Ok(match c {
+                    "m1" => Merge::Plain([side.into(), "main1".into()]),
+                    _ => Merge::No,
+                })
+            };
+            let f = past_merges(github("m1").unwrap(), 8, &merge, &github).unwrap();
+            fate_in(&f, "m1").unwrap()
+        };
+        let both = ask("head14");
+        assert_eq!(both.landed, Ok(vec![14]));
+        assert_eq!(both.open.unwrap(), "its branch has #15 open");
+        assert_eq!(ask("head12").open, None);
+        assert_eq!(ask("main1").landed, Ok(vec![]));
     }
 }

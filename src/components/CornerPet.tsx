@@ -7,6 +7,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { COATS, coatFor, FRAMES, SIZE, type CritterKind } from "../vendor/pixel-pets/frames.ts";
 import { CRITTER_W, gaitFor, react, SCALE, START, step, TICK_MS, type Critter } from "../vendor/pixel-pets/brain.ts";
+import { MOST_HELD, type Held } from "../nebula/heldAsks";
+import { holdAsk, useHeldAsks } from "../nebula/heldAsksSend";
 import { petLine, petMood, petRoute, saidLaunch, type CodexModel, type PetMoodNow, type PetRoute, type PetTarget, type SaidLaunch } from "../nebula/cornerPet";
 import { answerThread, codexModels, petSend } from "../nebula/cornerPetSend";
 import { onPetMood } from "../nebula/delight";
@@ -28,12 +30,12 @@ import { openSettings, useAppState } from "../nebula/store";
 import type { Agent, AgentKind } from "../nebula/types";
 import { usePetAsks } from "../nebula/usePetAsks";
 import { nameOf, useCurrent, usePetQuestion, useQuestion } from "../nebula/usePetQuestion";
-import { AgentIcon } from "./AgentIcon";
+import { AgentModel } from "./AgentModel";
 import { LeadAvatar } from "./LeadAvatar";
 import { paletteOf, PixelSprite } from "./Pet";
+import { PetHeld } from "./PetHeld";
 import { PetTalk } from "./PetTalk";
 import { QuickAnswer } from "./QuickAnswer";
-import { StartModel } from "./StartModel";
 import { POP_EXIT, useExit } from "./useExit";
 import { useTopEscape } from "./useTopEscape";
 import "./cornerPet.css";
@@ -154,7 +156,7 @@ function ThreadRow({ card, lane, agent, answerHere, onOpen }: { card: BoardCard;
 }
 
 /** The box and the threads over it. Mounted while it's open. */
-function PetBox<C>({ app, asks, question, onHide, onAsk, onDrop, onClose, onSaid }: { app: QuickApp<C>; asks: Asked[]; question: Asked | null; onHide: () => void; onAsk: (a: Asked, on?: { asked: Asked; picks: string }) => void; onDrop: (at: number) => void; onClose: () => void; onSaid: (note: string, ok: boolean, agentId?: string | null) => void }) {
+function PetBox<C>({ app, asks, held, question, onHide, onAsk, onDrop, onClose, onSaid }: { app: QuickApp<C>; asks: Asked[]; held: Held[]; question: Asked | null; onHide: () => void; onAsk: (a: Asked, on?: { asked: Asked; picks: string }) => void; onDrop: (at: number) => void; onClose: () => void; onSaid: (note: string, ok: boolean, agentId?: string | null) => void }) {
   const state = useAppState();
   const board = useMemo(() => boardNow(), [state.agents, state.worktrees, state.projects]);
   const targets = useMemo(() => quickTargets(), [state.agents, state.worktrees, state.projects, state.prefs, state.hubs, state.selectedProject]);
@@ -194,7 +196,7 @@ function PetBox<C>({ app, asks, question, onHide, onAsk, onDrop, onClose, onSaid
     const top = to.offsetTop - el.offsetTop;
     // Its choices are at its end: those are what must show.
     el.scrollTop = Math.max(top, to.classList.contains("is-answering") || to.querySelector(".cpet-choices") ? top + to.offsetHeight - el.clientHeight : top);
-  }, [shownAsks.length, shownAsks[shownAsks.length - 1]?.answer, answering?.at]);
+  }, [shownAsks.length, held.length, shownAsks[shownAsks.length - 1]?.answer, answering?.at]);
   useExit(pop, "corner-pet", POP_EXIT);
   useTopEscape(onClose);
 
@@ -224,6 +226,8 @@ function PetBox<C>({ app, asks, question, onHide, onAsk, onDrop, onClose, onSaid
   const said = useMemo(() => saidLaunch(text, codex)?.launch, [text, codex]);
   const launch: SaidLaunch | (Picked & { kind: AgentKind }) | undefined = byHand ?? said;
   const kind = launch?.kind ?? defaultKind(settings);
+  // Kept, to go when the assistant's machine is back.
+  const later = route.to === "away" && !!route.keep && held.length < MOST_HELD;
   const starts = route.to === "idea" || route.to === "project";
   const kinds = [...new Set([...enabledKinds(settings), kind])];
   const here = targets.projects.find((p) => p.id === state.selectedProject);
@@ -237,7 +241,11 @@ function PetBox<C>({ app, asks, question, onHide, onAsk, onDrop, onClose, onSaid
   const send = async (chosen?: { asked: Asked; picks: string; about: string }) => {
     const on = chosen ?? (answering && (route.to === "assistant" || route.to === "lead") ? { asked: answering, picks: pickIn(answering, text) ?? text.trim(), about: pickedWords(answering, picked) || text.trim() } : undefined);
     const to = route;
-    if (busy || (!chosen && wrong) || (!on && (to.to === "nothing" || to.to === "away" || to.to === "nobody"))) return;
+    if (busy || (!chosen && wrong) || (!on && (to.to === "nothing" || (to.to === "away" && !later) || to.to === "nobody"))) return;
+    if (!on && later) {
+      if (holdAsk(text.trim())) (type(""), setTarget(null), setByHand(null));
+      return box.current?.focus();
+    }
     setBusy(true);
     // Its place in the log is read before it's sent: a quick answer can be
     // there before the send comes back.
@@ -277,7 +285,8 @@ function PetBox<C>({ app, asks, question, onHide, onAsk, onDrop, onClose, onSaid
   // As the pet's badge counts: a question here is one that needs you.
   const count = (id: Lane) => board[id].length + (id === "needs" && own.some((a) => openIn(a).length > 0) ? 1 : 0);
   const [unfolded, setUnfolded] = useState(false);
-  const folded = shownAsks.length > 0 && !empty && !unfolded;
+  const talked = shownAsks.length + held.length > 0;
+  const folded = talked && !empty && !unfolded;
   const stopped = route.to === "assistant" && answers?.agent.status === "terminated" ? answers.agent : null;
   const open = (id: string) => {
     onClose();
@@ -294,7 +303,7 @@ function PetBox<C>({ app, asks, question, onHide, onAsk, onDrop, onClose, onSaid
         </button>
       ) : (
       <div className="cpet-list">
-        {shownAsks.length > 0 && !empty && (
+        {talked && !empty && (
           <button type="button" className="link-btn cpet-hide" onClick={() => setUnfolded(false)}>
             Hide
           </button>
@@ -316,10 +325,13 @@ function PetBox<C>({ app, asks, question, onHide, onAsk, onDrop, onClose, onSaid
         )}
       </div>
       )}
-      {shownAsks.length > 0 && (
+      {talked && (
         <div className="cpet-talks" ref={talks}>
           {shownAsks.map((a, i) => (
             <PetTalk key={a.at} typed={a === answering ? picked : null} older={i < shownAsks.length - 1 && a !== answering} asked={a} lead={a.agentId === state.prefs.topLead?.agentId} busy={busy} onAnswer={(picks, about) => void send({ asked: a, picks, about })} onChange={(n) => (setAgain({ at: a.at, n }), box.current?.focus())} onOpen={onClose} onDrop={() => (question && nameOf(a) === nameOf(question) ? onHide() : a === leads ? type("") : onDrop(a.at), box.current?.focus())} />
+          ))}
+          {held.map((h) => (
+            <PetHeld key={h.id} held={h} onTakeBack={(words) => (type([text.trim(), words].filter(Boolean).join("\n")), box.current?.focus())} />
           ))}
         </div>
       )}
@@ -351,26 +363,11 @@ function PetBox<C>({ app, asks, question, onHide, onAsk, onDrop, onClose, onSaid
         <div className="cpet-foot">
           <span className="cpet-line" id="cpet-line" role="status">
             {(route.to === "assistant" || route.to === "lead") && <LeadAvatar pet={route.to === "lead" || targets.assistant === TOP_LEAD ? petOf(state.prefs.topLead, null) : ASSISTANT_PET} size={16} />}
-            {busy ? (route.to === "assistant" || route.to === "lead" ? "Sending…" : "Starting…") : stopped ? "Stopped. Your question waits until it restarts" : wrong ? wrong : answering && (route.to === "assistant" || route.to === "lead") ? `Answers: ${pickedWords(answering, picked)}${noteIn(answering, text) ? " + your note" : ""}` : petLine(route, targets)}
+            {busy ? (route.to === "assistant" || route.to === "lead" || route.to === "projectLead" ? "Sending…" : "Starting…") : stopped ? "Stopped. Your question waits until it restarts" : wrong ? wrong : answering && (route.to === "assistant" || route.to === "lead") ? `Answers: ${pickedWords(answering, picked)}${noteIn(answering, text) ? " + your note" : ""}` : route.to === "away" && route.keep && !later ? `${MOST_HELD} already wait for ${route.machine}` : petLine(route, targets, true)}
             {route.to === "assistant" && answers && !stopped && !answering && !wrong ? ` · ${runsOn(answers.agent)}` : ""}
           </span>
           {starts && (
-            <span className="cpet-runs">
-              <span className="cpet-agent">
-                <AgentIcon agent={{ kind, custom_harness: null }} size={14} />
-                <select aria-label="Agent" value={kind} onChange={(e) => setByHand({ kind: e.target.value as AgentKind })} disabled={busy}>
-                  {kinds.map((k) => (
-                    <option key={k} value={k}>
-                      {KIND_LABEL[k]}
-                    </option>
-                  ))}
-                </select>
-                <span className="start-model-caret" aria-hidden>
-                  ▾
-                </span>
-              </span>
-              <StartModel kind={kind} settings={settings} picked={launch ?? {}} onPick={(p) => setByHand({ ...p, kind })} disabled={busy} />
-            </span>
+            <AgentModel kind={kind} kinds={kinds} onKind={(k) => setByHand({ kind: k })} settings={settings} picked={launch ?? {}} onPick={(p) => setByHand({ ...p, kind })} disabled={busy} />
           )}
           {stopped && (
             <button type="button" className="btn" onClick={() => void restartAssistant(stopped.id)}>
@@ -382,8 +379,8 @@ function PetBox<C>({ app, asks, question, onHide, onAsk, onDrop, onClose, onSaid
               {route.to === "away" ? "Check again" : targets.starting || (route.to === "nobody" && route.settings) ? "Its settings" : "Turn it on"}
             </button>
           )}
-          <button type="submit" className="btn btn-primary" disabled={busy || !!wrong || route.to === "nothing" || route.to === "away" || route.to === "nobody"}>
-            Send
+          <button type="submit" className="btn btn-primary" disabled={busy || !!wrong || route.to === "nothing" || (route.to === "away" && !later) || route.to === "nobody"}>
+            {later ? "Send later" : "Send"}
           </button>
         </div>
       </form>
@@ -421,6 +418,7 @@ export function CornerPet<C>({ app }: { app: QuickApp<C> }) {
     return () => clearTimeout(t);
   }, [say]);
 
+  const held = useHeldAsks();
   const asks = useCurrent(talk.asks);
   const { seeAll } = talk;
   // The assistant's question counts as one that needs you, unless you put it away.
@@ -492,7 +490,7 @@ export function CornerPet<C>({ app }: { app: QuickApp<C> }) {
   const label = unread ? (unread === 1 ? "An answer for you" : `${unread} answers for you`) : MOOD_WORDS[mood](count);
   return (
     <div className={`cpet is-${side}${drag !== null ? " is-dragged" : ""}`} style={drag !== null ? { transform: `translateX(${drag}px)` } : undefined}>
-      {open && <PetBox app={app} asks={asks} question={question} onHide={hide} onAsk={talk.ask} onDrop={talk.drop} onClose={close} onSaid={onSaid} />}
+      {open && <PetBox app={app} asks={asks} held={held} question={question} onHide={hide} onAsk={talk.ask} onDrop={talk.drop} onClose={close} onSaid={onSaid} />}
       {say && drag === null && (
         <div className={`cpet-say${say.ok ? "" : " is-error"}`} role={say.ok ? "status" : "alert"}>
           <span>{say.note}</span>

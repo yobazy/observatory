@@ -9,15 +9,15 @@ import { isAssistant } from "@shared/nebula/assistant";
 import { byState, type Task } from "@shared/nebula/taskStates";
 import { lastPromptedAt } from "@shared/nebula/threadOrder";
 import type { ProjectGroup } from "@shared/nebula/projectGroups";
-import type { AgentStatus } from "@shared/nebula/types";
+import type { Agent } from "@shared/nebula/types";
 
 export interface GoToRow extends GoToItem {
   /** Unique in the list: a thread's threadKey, `channel:` and a project group's key. */
   id: string;
   /** The line under its name: where a thread is (project · branch), a channel's repo. */
   detail: string;
-  /** A thread's status, for its dot. */
-  status?: AgentStatus;
+  /** The thread, for its mark. */
+  agent?: Agent;
   /** A thread's machine and id, to open it. */
   hostId?: string;
   agentId?: string;
@@ -66,7 +66,7 @@ export function goToRows(tasks: readonly (Task & { item?: { members: readonly { 
       // Found by its review's name too (S161).
       extra: [project, branch, prompt ? firstLine(withoutAddedLine(prompt)) : null, ...(t.item?.members.map((m) => m.name).filter((n) => n !== t.agent.name) ?? [])].filter((x): x is string => !!x),
       detail: [project, branch].filter(Boolean).join(" · "),
-      status: t.agent.status,
+      agent: t.agent,
       hostId: t.hostId,
       agentId: t.agent.id,
     });

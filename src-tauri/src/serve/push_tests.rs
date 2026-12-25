@@ -341,7 +341,7 @@ const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const world = JSON.parse((await lines.next()).value);
 console.log('{"read":[],"last":12}');
 await lines.next();
-console.log(JSON.stringify({ n: 10 + world.agents.filter((a) => a.status === 'needs_feedback').length, until: null }));
+console.log(JSON.stringify({ n: 10 + world.agents.filter((a) => a.status === 'needs_feedback').length, until: null, given: world.agents.some((a) => a.id === 'a2' && a.status === 'finished') ? ['a4'] : [] }));
 process.stdin.destroy();
 "#;
 
@@ -364,14 +364,28 @@ async fn fake_daemon(dir: &Path) {
         assert!(matches!(sub, Some(ClientRequest::Subscribe)));
         for event in [
             snapshot(),
+            // Another agent's: it stops, and only later turns out to be yours.
+            ServerEvent::EntityUpserted {
+                entity: Entity::Agent(agent("a4", "agent-4", "running", false, "w2")),
+            },
             status("a3", AgentStatus::NeedsFeedback),
             status("a1", AgentStatus::NeedsFeedback),
             status("a2", AgentStatus::Finished),
+            // Now: one long past isn't sent once it's free.
+            ServerEvent::StatusChanged {
+                agent: AgentId("a4".into()),
+                status: AgentStatus::Terminated,
+                changed_at: chrono::Utc::now().timestamp_millis(),
+                unseen: false,
+            },
         ] {
             write_frame(&mut stream, &event).await.unwrap();
         }
         AGAIN.notified().await;
         let going = status("a1", AgentStatus::Running);
+        write_frame(&mut stream, &going).await.unwrap();
+        AGAIN.notified().await;
+        let going = status("a2", AgentStatus::Running);
         write_frame(&mut stream, &going).await.unwrap();
         // Stay connected, as the daemon does.
         tokio::time::sleep(std::time::Duration::from_secs(30)).await;
@@ -421,6 +435,7 @@ async fn the_server_watches_the_daemon_and_pushes_with_no_page_open() {
         lease: None,
         tick: std::time::Duration::from_millis(50),
         n8n: None,
+        alerts: None,
         icon: Some(super::super::icon::count::Counter::with(
             &dir,
             &crate::serve::shared().transcript,
@@ -428,6 +443,7 @@ async fn the_server_watches_the_daemon_and_pushes_with_no_page_open() {
             std::env::var("PATH").ok(),
         )),
         settle: std::time::Duration::from_millis(20),
+        origins: |_| Default::default(),
     };
     let watcher = tokio::spawn(super::super::pusher::run(targets, ctx));
     type Got = Arc<Mutex<std::sync::mpsc::Receiver<(String, Vec<u8>)>>>;
@@ -464,7 +480,11 @@ async fn the_server_watches_the_daemon_and_pushes_with_no_page_open() {
     // agent-1 is answered: the icon drops, and nothing buzzes.
     AGAIN.notify_one();
     let (_, dropped) = wait_apple(Some(10)).await;
+    // Nor was there a word of agent-4 until the rule gave it back.
+    AGAIN.notify_one();
+    let (_, stopped) = wait_apple(None).await;
     watcher.abort();
+    assert_eq!(stopped["aps"]["alert"]["title"], "demo-api · agent-4");
     assert_eq!(dropped, json!({ "aps": { "badge": 10 }, "machine": "pc" }));
     assert!(!web_check_in.is_empty());
     let said: Value = serde_json::from_slice(&decrypt(private, &public, &auth, &body)).unwrap();
@@ -508,4 +528,23 @@ fn a_removed_projects_threads_go_from_the_icon_with_it() {
         id: EntityId::Project(ProjectId("p1".into())),
     });
     assert!(ids(&t).is_empty());
+}
+
+#[test]
+fn what_a_lead_says_in_its_chat_isnt_work_that_finished() {
+    use crate::serve::pusher::{decide, note_of};
+    use crate::serve::schedule::{PushPrefs, Role, Schedule};
+    let mut t = threads();
+    t.agents.get_mut("a1").unwrap().name = "Lead  demo-api".into();
+    let p = PushPrefs::read(&json!({}));
+    let at = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+    let at = at.and_hms_opt(10, 0, 0).unwrap();
+    let mut s = Schedule::default();
+    for id in ["a1", "a2"] {
+        let c = t.apply(status(id, AgentStatus::Finished)).unwrap();
+        let note = note_of(&c, "Done.".into());
+        assert_eq!(decide(&mut s, &c, note, &p, at, Role::Home), None);
+    }
+    let kept: Vec<_> = s.gathered.iter().map(|i| i.thread.as_str()).collect();
+    assert_eq!(kept, ["agent-2"]);
 }

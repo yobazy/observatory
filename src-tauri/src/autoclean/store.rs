@@ -3,11 +3,14 @@
 //! way. One file per nebula daemon, in the installed app's folder whichever
 //! build this is, so every copy of the app on the machine goes by the same.
 
+use super::rules::{Match, Rules};
 use crate::health::lease;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// How old a list may be for you to go by it: a look is due each minute.
+const LOOKED_MS: i64 = 10 * 60_000;
 /// Removals kept in the log.
 const LOG: usize = 200;
 
@@ -74,7 +77,7 @@ pub struct Removed {
     pub project: String,
     /// The commit that was checked out.
     pub head: String,
-    /// "#12 merged", or "it's all in main".
+    /// "#12 merged", "everything in it is in main", "nothing was changed in it".
     pub why: String,
     pub threads: Vec<Gone>,
     /// What else there is to say: "the branch stayed: …".
@@ -103,7 +106,18 @@ pub struct Refused {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Store {
+    /// Merged ones aren't cleaned up.
     pub off: bool,
+    pub unchanged: bool,
+    pub idle_days: Option<u32>,
+    /// When a look last got to the end (ms), and what it found.
+    pub looked: i64,
+    pub matches: Vec<Match>,
+    /// Worktrees the last look couldn't judge, as with GitHub out of reach.
+    pub unsure: Vec<String>,
+    /// Those that were when you turned a rule on: they weren't on the list you
+    /// saw, so the quiet rules leave them until they have been.
+    pub unseen: Vec<String>,
     /// When this machine first looked (ms).
     pub since: i64,
     pub notes: Vec<Note>,
@@ -117,6 +131,48 @@ pub struct Store {
 }
 
 impl Store {
+    pub fn rules(&self) -> Rules {
+        Rules {
+            merged: !self.off,
+            unchanged: self.unchanged,
+            idle_days: self.idle_days,
+        }
+    }
+
+    /// Go by `rules` from now on, unless that takes a worktree you haven't
+    /// seen on the list: `reviewed` are the ones you have.
+    pub fn go_by(&mut self, rules: Rules, reviewed: &[String], now: i64) -> Result<(), String> {
+        let was = self.rules();
+        // Whether a rule that goes by age takes more than it did.
+        let days = |r: &Rules| r.idle_days.filter(|d| *d > 0).unwrap_or(u32::MAX);
+        let more = rules.unchanged && !was.unchanged || days(&rules) < days(&was);
+        if more && now - self.looked > LOOKED_MS {
+            return Err("this machine hasn't looked over its worktrees lately".into());
+        }
+        let new = self.matches.iter().find(|m| {
+            m.due(&was, now).is_none()
+                && m.due(&rules, now).is_some()
+                && !reviewed.contains(&m.worktree)
+        });
+        if let Some(m) = new {
+            return Err(format!(
+                "{} matches now too: look at the list again",
+                m.branch
+            ));
+        }
+        self.unseen.retain(|w| !reviewed.contains(w));
+        if more {
+            let unsure = self.unsure.iter().filter(|w| !reviewed.contains(w));
+            self.unseen.extend(unsure.cloned());
+            self.unseen.sort();
+            self.unseen.dedup();
+        }
+        self.off = !rules.merged;
+        self.unchanged = rules.unchanged;
+        self.idle_days = rules.idle_days.filter(|d| *d > 0);
+        Ok(())
+    }
+
     pub fn logged(&mut self, r: Removed) {
         self.log.push(r);
         let extra = self.log.len().saturating_sub(LOG);

@@ -4,6 +4,7 @@
 // scripts/build-leads.mjs. Only what a lead's work goes by runs here, and the
 // check before "done" for the threads in its leads' projects
 // (reviewRunner.ts); the rest of the app's brain (brain.ts) stays with the app.
+import { useAgentsOutWatch } from "../nebula/agentsOutWatch";
 import { useBatchRunner } from "../nebula/batchRunner";
 import { start } from "../nebula/client";
 import { useCodexSessionWatch } from "../nebula/codexSessionWatch";
@@ -12,6 +13,7 @@ import { notePrefsIn } from "../nebula/landed";
 import { useLeadCallRunner } from "../nebula/leadCalls";
 import { startHand } from "../nebula/leadHandCopy";
 import { useLeadRunner } from "../nebula/leadRunner";
+import { loadHealth } from "../nebula/healthLoad";
 import { useLimitWatch } from "../nebula/limits";
 import { useLineageRunner } from "../nebula/lineageRunner";
 import { useProgramStatusWatch } from "../nebula/programStatusWatch";
@@ -26,6 +28,7 @@ import { useUsagePolling } from "../nebula/usage";
 import { useWaitWatch } from "../nebula/waitWatch";
 
 const STUCK_MS = 2 * 60_000;
+const HEALTH_MS = 10_000;
 
 await startHand();
 notePrefsIn();
@@ -35,6 +38,7 @@ useStatusHooks();
 useLimitWatch();
 useStallWatch();
 useWaitWatch();
+useAgentsOutWatch();
 useCodexSessionWatch();
 useGitPolling();
 usePrPolling();
@@ -51,3 +55,6 @@ setInterval(() => {
   if (getState().loaded && getState().prefs.triageOn === true) void runStuckCheck(() => false).catch(() => {});
 }, STUCK_MS);
 await start();
+// Which threads are stopped at a usage limit (limits.ts). An app hears it.
+void loadHealth();
+setInterval(() => void loadHealth(), HEALTH_MS);

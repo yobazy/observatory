@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { byName } from "../nebula/byName";
 import { due, filterIdeas, groupIdeas, isOpen, localDay, sortIdeas, type Idea, type SortBy } from "../nebula/ideaList";
 import { deleteIdeas, finishIdeas, openIdeas, setDone, setIdeasFocus, useIdeas, useIdeasFocus } from "../nebula/ideas";
 import { byScore, scoreOf } from "../nebula/rice";
@@ -171,7 +172,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
             >
               <option value="">Every project</option>
               <option value={UNSORTED}>Unsorted</option>
-              {projects.map((p) => (
+              {byName(projects).map((p) => (
                 <option key={p.id} value={p.repo_path}>
                   {p.name}
                 </option>
