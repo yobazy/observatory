@@ -2,6 +2,7 @@
 // (S160, S171): three rules, how many each matches now, what goes when you
 // apply a change, what went lately and what stays. The machine keeps the
 // rules and does the work (src-tauri autoclean/).
+import { copyFinished, copyName } from "../nebula/copyName.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { readAutoclean, setAutoclean, setCleanRules, useAutoclean, type AutocleanState } from "../nebula/autocleanNote";
 import { daysOf, going, IDLE_DAYS, matching, sameRules, unseenOf, type CleanMatch, type CleanRule, type CleanRules } from "../nebula/autocleanRules";
@@ -172,7 +173,11 @@ function Rules({ machine, id, rules, s }: { machine: string; id: string; rules: 
 }
 
 function MachineRules({ name, machine, s }: { name: string; machine: string; s: AutocleanState }) {
-  const { prs } = useAppState();
+  const { prs, copies } = useAppState();
+  const [opened, setOpened] = useState(false);
+  const fold = (window as { __copyFold?: boolean }).__copyFold;
+  const isCopy = (r: { branch: string; worktree: string }) => r.branch.startsWith("detached") && copyFinished(copies[r.worktree]);
+  const folded = fold ? s.log.filter(isCopy).length : 0;
   const [open, setOpen] = useState(false);
   // Only the ones whose pull request merged: the rest are simply in use.
   const stays = s.kept.filter((k) => {
@@ -204,9 +209,17 @@ function MachineRules({ name, machine, s }: { name: string; machine: string; s: 
               <code>{k.path.split("/").pop()}</code> stays: {k.why}
             </li>
           ))}
-          {s.log.map((r) => (
+          {folded > 0 && (
+            <li>
+              <button type="button" className="link-btn" aria-expanded={opened} onClick={() => setOpened((v) => !v)}>
+                {folded} finished copies
+              </button>{" "}
+              removed, the last {relativeTime(s.log.find(isCopy)!.at)} ago
+            </li>
+          )}
+          {s.log.filter((r) => opened || !fold || !isCopy(r)).map((r) => (
             <li key={`${r.worktree}.${r.at}`} title={r.threads.map((t) => t.name).join(", ")}>
-              <code>{r.branch}</code> removed: {r.why}
+              {r.branch.startsWith("detached") ? <b title={r.branch}>{copyName(r, copies[r.worktree]).replace(", merged", "")}</b> : <code>{r.branch}</code>} removed: {r.why}
               {r.note && ` (${r.note})`} · {relativeTime(r.at)}
             </li>
           ))}

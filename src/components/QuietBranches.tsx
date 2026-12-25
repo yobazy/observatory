@@ -37,3 +37,16 @@ export function QuietBranches({ worktrees, children }: { worktrees: Worktree[]; 
     </>
   );
 }
+
+export function FinishedCopies({ worktrees, children }: { worktrees: Worktree[]; children: (wt: Worktree) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (!worktrees.length) return null;
+  return (
+    <>
+      <button className="archived-toggle quiet-toggle" aria-expanded={open} title="Copies of pull requests that have merged" onClick={() => setOpen((v) => !v)}>
+        {open ? "Hide " : ""}{worktrees.length} finished {worktrees.length === 1 ? "copy" : "copies"}
+      </button>
+      {open && worktrees.map(children)}
+    </>
+  );
+}

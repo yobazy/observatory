@@ -1,3 +1,4 @@
+import { isDetached } from "../nebula/branches";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProjectIdeas } from "./Ideas";
 import {
@@ -40,7 +41,8 @@ export { ShipButton };
 import { BranchMore } from "./BranchMore";
 import { MachineTag } from "./MachineTag";
 import { PickBar } from "./PickBar";
-import { isQuiet, QuietBranches } from "./QuietBranches";
+import { copyFinished, copyName } from "../nebula/copyName.ts";
+import { FinishedCopies, isQuiet, QuietBranches } from "./QuietBranches";
 import { branchLabel } from "../nebula/quietBranches";
 
 /** Re-render once a minute so relative times stay honest. */
@@ -218,6 +220,9 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
   // a search looks through them all.
   const quiet = compact && !filtering(filter) ? worktrees.filter((wt) => isQuiet(state, wt)) : [];
 
+  // PROTOTYPE: the fold, on by window.__copyFold.
+  const finished = compact && !filtering(filter) && (window as { __copyFold?: boolean }).__copyFold ? worktrees.filter((wt) => copyFinished(state.copies[wt.id])) : [];
+
   return (
     <section
       className={`sessions${colorStyle ? " has-color" : ""}${compact ? " is-compact" : ""}`}
@@ -345,7 +350,8 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
       <PicksContext.Provider value={picks}>
       <div className="bands" ref={bandsRef} data-preview onMouseOver={preview.onMouseOver} onMouseLeave={preview.onMouseLeave}>
         {!compact && <ListMotion attr="agent" />}
-        {worktrees.filter((wt) => !quiet.includes(wt)).map(band)}
+        {worktrees.filter((wt) => !quiet.includes(wt) && !finished.includes(wt)).map(band)}
+        <FinishedCopies worktrees={finished}>{band}</FinishedCopies>
         <QuietBranches worktrees={quiet}>{band}</QuietBranches>
         {on.length > 0 && !firstMatch ? (
           <p className="sessions-no-match">
@@ -437,7 +443,7 @@ function Band({
         <span className="band-title">
           <span className="band-branch" title={compact ? `${worktree.branch}\n${worktree.path}` : worktree.path}>
             <BranchGlyph />
-            <span className="band-branch-name" dir="auto">{compact ? branchLabel(worktree.branch) : worktree.branch}</span>
+            <span className="band-branch-name" dir="auto">{isDetached(worktree) ? copyName(worktree, state.copies[worktree.id]) : compact ? branchLabel(worktree.branch) : worktree.branch}</span>
             {compact && <MachineTag id={worktree.id} />}
           </span>
           {worktree.is_main && <span className="band-note">main checkout</span>}
@@ -484,7 +490,7 @@ function Band({
       <BranchNoteLine worktree={worktree} />
       {/* Where its code and its pull request stand, as one line of chips. */}
       <div className="branch-stats">
-        {git && <GitLine git={git} worktree={worktree} compact={compact} landed={compact && pr?.kind === "found" && (pr.pr.state === "merged" || pr.pr.state === "closed")} />}
+        {git && <GitLine git={git} worktree={worktree} compact={compact} landed={compact && copyFinished(state.copies[worktree.id]) || compact && pr?.kind === "found" && (pr.pr.state === "merged" || pr.pr.state === "closed")} />}
         {git && !("error" in git) && <PrLine worktree={worktree} git={git} />}
       </div>
       <BandRunLine worktree={worktree} />
