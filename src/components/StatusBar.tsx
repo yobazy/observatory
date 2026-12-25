@@ -4,9 +4,10 @@
 // Right-click it to pick the items; Settings hides the whole bar.
 import { useWaiting } from "../nebula/decisions";
 import { oneEach } from "../nebula/itemsNow";
-import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import { reconnectNow } from "../nebula/client";
-import { budgetHold, budgets, topLine } from "../nebula/budgetHold";
+import { useBudgets } from "../nebula/budget";
+import { budgetHold, topLine } from "../nebula/budgetHold";
 import { changedFiles, neverPushed, type GitStatus } from "../nebula/git";
 import { openOutside } from "../nebula/links";
 import { liveUrls, portOf } from "../nebula/serving";
@@ -387,11 +388,7 @@ function NebulaItem({ state }: { state: State }) {
 /** Pinned right, and only there when something needs doing. */
 function Attention({ state }: { state: State }) {
   const update = useUpdateOffer();
-  const hold = useMemo(
-    () => budgetHold(budgets(state)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.usage, state.prefs, state.minute],
-  );
+  const hold = budgetHold(useBudgets(state));
   if (update.kind === "available")
     return (
       <button className="status-attention" onClick={() => void downloadUpdate()} title="Downloads it, then restarts. Your agents keep running.">

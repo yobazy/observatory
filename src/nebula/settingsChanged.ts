@@ -123,6 +123,11 @@ const HAND: Record<string, Default> = {
   // Dispatch & automations
   router: pref("routerCommand", ""),
   "dispatch-cap": pref("dispatchCap", null, (p) => setLimit(p.dispatchCap)),
+  budgets: {
+    read: (c) => [c.prefs.dailyBudget ?? null, c.prefs.weeklyBudget ?? null],
+    def: [null, null],
+    reset: () => ({ kind: "prefs", prefs: { dailyBudget: undefined, weeklyBudget: undefined } }),
+  },
   "task-budget": pref("taskBudget", DEFAULT_TASK_BUDGET),
   "triage-on": pref("triageOn", false),
   "triage-command": pref("triageCommand", ""),

@@ -5,7 +5,11 @@
 // popover's bars carry the colour. Today's tokens and spend, and the
 // budgets, sit in the popover's footer.
 import { Fragment, useContext, useEffect, useMemo, useState } from "react";
-import { budgetHold, budgetLevel, budgets, topLine } from "../nebula/budgetHold";
+import { useBudgets } from "../nebula/budget";
+import { budgetHold, budgetLevel, topLine } from "../nebula/budgetHold";
+import { clockTime } from "../nebula/sessionHealth";
+import { budgeted, notCounted, todayOf, todayWhose } from "../nebula/budgetSpend";
+import { useCards } from "../nebula/cards";
 import { refreshLimits, useLimits } from "../nebula/limitsLoad";
 import {
   barProviders,
@@ -31,7 +35,7 @@ import {
 import { nextTick } from "../nebula/resets";
 import { setState, type State } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
-import { compact, money, summarize } from "../nebula/usageData";
+import { compact, money } from "../nebula/usageData";
 import { Item, ItemContext, PopHead } from "./StatusParts";
 import "../limits.css";
 
@@ -151,17 +155,16 @@ function Chip({ p, mode, now, canHide, failed }: { p: ProviderLimits | null; mod
 /** The popover: every provider, most used first, with coloured bars. */
 function UsagePop({ state, providers, mode, now, error }: { state: State; providers: ProviderLimits[]; mode: ChipMode; now: number; error: string | null }) {
   const { close } = useContext(ItemContext);
+  const cards = useCards();
   const today = useMemo(
-    () => (state.usage ? summarize(state.usage, state, { days: 1 }).today : null),
+    () => todayOf(state, cards),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.usage, state.minute],
+    [cards, state.prefs, state.usage, state.usageElsewhere, state.hubs, state.minute],
   );
-  const list = useMemo(
-    () => budgets(state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.usage, state.prefs, state.minute],
-  );
+  const list = useBudgets(state);
   const hold = budgetHold(list);
+  const whose = todayWhose(state, cards);
+  const out = budgeted(state.prefs, cards) ? notCounted(state, (ms) => clockTime(ms)) : [];
   return (
     <>
       <PopHead>Usage · all agents</PopHead>
@@ -178,7 +181,7 @@ function UsagePop({ state, providers, mode, now, error }: { state: State; provid
       </div>
       <div className="limits-foot">
         <dl className="status-facts">
-          <dt>Today{Object.keys(state.hubs).length > 0 && ", this machine"}</dt>
+          <dt>Today{whose && `, ${whose}`}</dt>
           <dd>{today ? `${compact(today.tokens)} tokens · ${spend(today)}` : state.usage ? "No usage today" : "…"}</dd>
         </dl>
         {list.length > 0 && (
@@ -198,6 +201,7 @@ function UsagePop({ state, providers, mode, now, error }: { state: State; provid
         )}
         {hold && <p className="status-note">Holding new dispatch tasks until spend is back under budget. {topLine(hold)}</p>}
         {!hold && budgetLevel(list) === "near" && <p className="status-note">Near a budget.</p>}
+        {out.length > 0 && <p className="status-note">{out.join(" ")}</p>}
         <div className="status-pop-actions">
           <button
             className="btn btn-sm"

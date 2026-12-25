@@ -45,6 +45,30 @@ fn an_apps_word_is_kept_as_it_said_it_in_place_of_its_last() {
 }
 
 #[test]
+fn an_app_that_doesnt_know_yet_what_was_spent_elsewhere_leaves_what_it_said_last() {
+    let mut s = store::Store::default();
+    let say = |client: &str, at: i64, spent: Option<Value>| {
+        let mut n = note(client, at);
+        if let Some(spent) = spent {
+            n.rest.insert("spent".into(), spent);
+        }
+        n
+    };
+    let of = |s: &store::Store, client: &str| {
+        let n = s.notes.iter().find(|n| n.client == client).unwrap();
+        (n.at, n.rest.get("spent").cloned())
+    };
+    s.noted(say("mac", 1, Some(json!([[1, 8.0]]))));
+    s.noted(say("dev", 2, None));
+    s.noted(say("mac", 3, None));
+    assert_eq!(of(&s, "mac"), (3, Some(json!([[1, 8.0]]))));
+    assert_eq!(of(&s, "dev"), (2, None));
+    // Nothing spent, or no budget any more, is a word of its own.
+    s.noted(say("mac", 4, Some(json!([]))));
+    assert_eq!(of(&s, "mac"), (4, Some(json!([]))));
+}
+
+#[test]
 fn a_file_that_cant_be_made_out_turns_nothing_on() {
     let dir = Dir::new("t2");
     std::fs::write(store::path(dir.path(), "k"), "{").unwrap();
