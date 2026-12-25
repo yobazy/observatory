@@ -301,8 +301,9 @@ function join_() {
   // Straight cuts up to the card, which fades in over the last of them.
   const last = files.length - 1;
   const chain = [
-    `${files.slice(0, last).map((_, i) => `[${i}:v]`).join("")}concat=n=${last}:v=1:a=0[cuts]`,
-    `[cuts][${last}:v]xfade=transition=fade:duration=${melt(scenes.FILM[last])}:offset=${starts[last].toFixed(4)}[film]`,
+    `${files.slice(0, last).map((_, i) => `[${i}:v]`).join("")}concat=n=${last}:v=1:a=0,fps=${FPS},settb=1/${FPS}[cuts]`,
+    `[${last}:v]fps=${FPS},settb=1/${FPS}[card]`,
+    `[cuts][card]xfade=transition=fade:duration=${melt(scenes.FILM[last])}:offset=${starts[last].toFixed(4)}[film]`,
   ];
   const colour = ["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
   const ff = (...a) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...a], { stdio: "inherit" });
