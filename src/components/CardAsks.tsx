@@ -6,6 +6,7 @@
 // Enter on the picked row.
 
 import { Fragment, useContext, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import "./decisionOptions.css";
 import { optionText } from "../nebula/askOptions";
 import { DECLINE, type Card, type Option } from "../nebula/replycard";
@@ -277,8 +278,7 @@ function SomethingElse({ n, pick, change, written, onSet }: { n: number; pick: s
   const [text, setText] = useState(change ?? written);
   const box = useRef<HTMLTextAreaElement>(null);
   useGrow(box, text);
-  const row = useRef<HTMLDivElement>(null);
-  const focus = () => requestAnimationFrame(() => row.current?.querySelector("textarea")?.focus());
+  const focus = () => box.current?.focus();
   // Typed on the way to a longer answer, a lone capital isn't an option's letter.
   const say = (words: string, asMine: boolean, done = false) => {
     setText(words);
@@ -290,12 +290,12 @@ function SomethingElse({ n, pick, change, written, onSet }: { n: number; pick: s
   };
   if (!open)
     return (
-      <button className="rd-else" onClick={() => (say(text, mine), focus())} title={`None of these: say what to change, or answer in your own words (${n} then n)`}>
+      <button className="rd-else" onClick={() => (flushSync(() => say(text, mine)), focus())} title={`None of these: say what to change, or answer in your own words (${n} then n)`}>
         Something else…
       </button>
     );
   return (
-    <div className="rd-else-box" ref={row}>
+    <div className="rd-else-box">
       <textarea
         ref={box}
         className="rd-change-words"

@@ -1,5 +1,6 @@
 // One card in Decisions (Inbox.tsx): a reply's decisions with their options
 // and a box to answer in, or a choice a thread stopped on in its terminal.
+import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flash, useAppState } from "../nebula/store";
 import { withSaid } from "../nebula/blockForm";
@@ -24,8 +25,12 @@ import "./inboxItem.css";
 /** Keys a card takes for itself, so no option letter is picked by them alone. */
 const ACTION_KEYS = new Set(["J", "K", "R", "E", "O", "L"]);
 
-/** The keys go to "What should change?" on decision `n`, once it's drawn. */
-const focusChange = (card: HTMLElement | null, n: number) => requestAnimationFrame(() => card?.querySelector<HTMLElement>(`[data-ask="${n}"] .rd-change-words`)?.focus());
+/** The keys go to "What should change?" on decision `n`, which `open` draws: at
+ *  once, so the next letter typed is a word's and not one of Decisions' keys. */
+const focusChange = (card: HTMLElement | null, n: number, open: () => void) => {
+  flushSync(open);
+  card?.querySelector<HTMLElement>(`[data-ask="${n}"] .rd-change-words`)?.focus();
+};
 
 /** Its thread moved on while you were typing: the card stays for your words. */
 function HeldNote({ agent }: { agent: Agent }) {
@@ -213,8 +218,7 @@ export function InboxItem({
       }
       if (ask && k === "n") {
         // Not over words already there.
-        if (!picks[ask.n] || ask.options.some((o) => o.letter === picks[ask.n])) pick(ask.n, DECLINE);
-        focusChange(self.current, ask.n);
+        focusChange(self.current, ask.n, () => (!picks[ask.n] || ask.options.some((o) => o.letter === picks[ask.n])) && pick(ask.n, DECLINE));
         return true;
       }
       // A letter after a number was meant for that decision, not an action.

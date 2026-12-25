@@ -27,7 +27,8 @@ const open = async (t) => {
 
 test('what should change is asked for, approves nothing, and Cancel goes back to the options', { timeout: 90_000 }, async (t) => {
   const { page, more, answer } = await open(t);
-  await more.click();
+  // The box has the keys at once: a frame later, the first letters are lost.
+  assert.equal(await more.evaluate((b) => (b.click(), document.activeElement?.tagName)), 'TEXTAREA');
   assert.equal(await answer(), 'decline');
   await page.keyboard.type('Dark, but softer');
   assert.equal(await answer(), 'None of these, so nothing here is approved. Change this, then ask me again: Dark, but softer');
