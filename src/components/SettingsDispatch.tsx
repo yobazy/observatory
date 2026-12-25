@@ -10,6 +10,9 @@ import { CODEX_REVIEW_COMMAND, DEFAULT_REVIEW_COMMAND } from "../nebula/review";
 import { DEFAULT_PARK_DAYS } from "../nebula/park";
 import { setLimit } from "../nebula/machineLoad";
 import { defaultPrefixes, parsePrefixes } from "../nebula/automations";
+import { useMachines } from "../web/machineWatch";
+import { whoseBudgets } from "../nebula/budgetWords";
+import { BudgetField } from "./BudgetField";
 import { Group, More, Setting, Switch, TextSetting, Where } from "./SettingsKit";
 
 /** router.rs's DEFAULT_COMMAND: no saved session, no tools. */
@@ -21,7 +24,7 @@ const TAGGER_DEFAULT = "claude -p --model haiku --no-session-persistence";
 /** The agent CLI Dispatch routes a list with (router.rs), the one that tags
  *  threads (tagging.ts), and how many sessions it runs at once (batch.ts). */
 export function DispatchSettings() {
-  const { prefs } = useAppState();
+  const { prefs, hubs } = useAppState();
   return (
     <>
       <Group title="Dispatch">
@@ -77,6 +80,19 @@ export function DispatchSettings() {
               </option>
             ))}
           </select>
+        </Setting>
+        <Setting id="budgets" stack>
+          <div className="setting-text">
+            <span className="setting-label">Budgets</span>
+            <span className="setting-hint">
+              What all agents may cost before queued tasks wait. {whoseBudgets(useMachines()?.here ?? "This Mac", Object.keys(hubs))}{" "}
+              <More>Running threads carry on. Counted in the dollars the usage view shows. While a machine can&apos;t be reached, Usage says what isn&apos;t counted.</More>
+            </span>
+          </div>
+          <div className="budget-pair">
+            <BudgetField kind="dailyBudget" label="Daily" />
+            <BudgetField kind="weeklyBudget" label="Last 7 days" />
+          </div>
         </Setting>
         <Setting id="task-budget">
           <div className="setting-text">

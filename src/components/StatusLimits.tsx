@@ -5,7 +5,10 @@
 // popover's bars carry the colour. Today's tokens and spend, and the
 // budgets, sit in the popover's footer.
 import { Fragment, useContext, useEffect, useMemo, useState } from "react";
-import { budgetHold, budgetLevel, budgets, topLine } from "../nebula/budgetHold";
+import { useBudgets } from "../nebula/budget";
+import { budgetHold, budgetLevel, topLine } from "../nebula/budgetHold";
+import { clockTime } from "../nebula/sessionHealth";
+import { countedToo, notCounted } from "../nebula/budgetSpend";
 import { refreshLimits, useLimits } from "../nebula/limitsLoad";
 import {
   barProviders,
@@ -156,12 +159,10 @@ function UsagePop({ state, providers, mode, now, error }: { state: State; provid
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.usage, state.minute],
   );
-  const list = useMemo(
-    () => budgets(state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.usage, state.prefs, state.minute],
-  );
+  const list = useBudgets(state);
   const hold = budgetHold(list);
+  const counted = countedToo(state).length ? "all machines" : "";
+  const out = list.length ? notCounted(state, (ms) => clockTime(ms)) : [];
   return (
     <>
       <PopHead>Usage · all agents</PopHead>
@@ -185,7 +186,7 @@ function UsagePop({ state, providers, mode, now, error }: { state: State; provid
           <ul className="status-meters">
             {list.map((b) => (
               <li key={b.kind} className={b.share >= 1 ? "is-over" : b.share >= 0.8 ? "is-near" : ""}>
-                <span>{b.label}</span>
+                <span>{b.label}{counted && `, ${counted}`}</span>
                 <span className="status-meter" aria-hidden>
                   <span style={{ width: `${Math.min(100, b.share * 100)}%` }} />
                 </span>
@@ -198,6 +199,7 @@ function UsagePop({ state, providers, mode, now, error }: { state: State; provid
         )}
         {hold && <p className="status-note">Holding new dispatch tasks until spend is back under budget. {topLine(hold)}</p>}
         {!hold && budgetLevel(list) === "near" && <p className="status-note">Near a budget.</p>}
+        {out.length > 0 && <p className="status-note">{out.join(" ")}</p>}
         <div className="status-pop-actions">
           <button
             className="btn btn-sm"

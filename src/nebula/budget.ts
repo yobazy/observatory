@@ -6,8 +6,11 @@
 // pending tasks (budgetHold.ts).
 import { useEffect, useMemo } from "react";
 import { budgets, costBySession, holds, type Holds } from "./budgetHold";
-import { useCards } from "./cards";
-import { flash, getState, subscribe, useAppState } from "./store";
+import { allCards, subscribe as onCards, useCards } from "./cards";
+import { budgeted, countedToo } from "./budgetSpend";
+import { flash, getState, setState, subscribe, useAppState, type State } from "./store";
+import { savePrefs } from "./theme";
+import { machinesTogether } from "./budgetWords";
 import { notify } from "./notify";
 import { money } from "./usage";
 
@@ -22,8 +25,33 @@ export function useHolds(): Holds {
   return useMemo(
     () => holds(s, cards),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.usage, s.prefs, s.projects, cards, s.minute],
+    [s.usage, s.usageElsewhere, s.hubs, s.prefs, s.projects, cards, s.minute],
   );
+}
+
+/** Where spend stands against your budgets, worked out again only when
+ *  something it goes by moves. */
+export function useBudgets(state: State) {
+  return useMemo(
+    () => budgets(state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.usage, state.usageElsewhere, state.hubs, state.prefs, state.minute],
+  );
+}
+
+/** Once, for a budget set before it counted the other machines: that it does
+ *  now. Saved with the prefs, so another copy of the app doesn't say it again.
+ *  With no budget there's nothing to tell, now or later. */
+let telling = false;
+function tellMachines() {
+  const s = getState();
+  const counted = countedToo(s);
+  if (telling || !s.loaded || s.prefs.budgetsCountMachines) return;
+  const has = budgeted(s.prefs, allCards());
+  if (has ? !counted.length : !Object.keys(s.hubs).length || !Object.keys(s.prefs).length) return;
+  telling = true;
+  void savePrefs({ ...s.prefs, budgetsCountMachines: true });
+  if (has) flash(machinesTogether(counted), 20_000, { label: "See budgets", run: () => setState({ view: "usage" }) });
 }
 
 const ALERTS_KEY = "observatory.budget-alerts";
@@ -56,9 +84,13 @@ export function useBudgetWatch() {
   useEffect(() => {
     let usage = getState().usage;
     let prefs = getState().prefs;
-    return subscribe(() => {
+    let elsewhere = getState().usageElsewhere;
+    tellMachines();
+    const offs = [onCards(tellMachines), subscribe(() => {
+      tellMachines();
       const s = getState();
-      if (s.usage === usage && s.prefs === prefs) return;
+      if (s.usage === usage && s.usageElsewhere === elsewhere && s.prefs === prefs) return;
+      elsewhere = s.usageElsewhere;
       usage = s.usage;
       prefs = s.prefs;
       const done = sent();
@@ -77,7 +109,8 @@ export function useBudgetWatch() {
         void notify(title, body);
       }
       if (changed) remember(done);
-    });
+    })];
+    return () => offs.forEach((f) => f());
   }, []);
 }
 

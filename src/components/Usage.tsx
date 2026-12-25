@@ -6,9 +6,11 @@ import { refreshLimits } from "../nebula/limitsLoad";
 import { RailButton } from "./RailButton";
 import { RefreshButton } from "./RefreshButton";
 import { useMachines } from "../web/machineWatch";
-import { budgetLevel, budgets } from "../nebula/budget";
+import { budgetLevel, useBudgets } from "../nebula/budget";
+import { countedToo, notCounted } from "../nebula/budgetSpend";
+import { clockTime } from "../nebula/sessionHealth";
+import { BudgetField } from "./BudgetField";
 import { budgetHold, topLine } from "../nebula/budgetHold";
-import { savePrefs } from "../nebula/theme";
 import { listedProject, setState, threadListedUnder, useAppState } from "../nebula/store";
 import { KIND_LABEL, relativeTime } from "../nebula/status";
 import {
@@ -231,7 +233,7 @@ export function UsageView() {
             </section>
           </div>
 
-          <Budgets here={read.length ? here : null} />
+          <Budgets here={here} names={(machines?.peers ?? []).map((m) => m.name)} />
 
           <section className="usage-card" aria-labelledby="by-task">
             <header className="usage-card-head">
@@ -306,48 +308,20 @@ function SourceCoverage({ report, days, selected, onSelect }: {
 
 /** Budgets you'd like to stay under, and how close you are: set right
  *  where you look at spend. Saved with the desktop prefs. */
-function Budgets({ here }: { here: string | null }) {
+function Budgets({ here, names }: { here: string; names: string[] }) {
   const state = useAppState();
-  const list = useMemo(
-    () => budgets(state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.usage, state.prefs, state.minute],
-  );
-  const { prefs } = state;
-  const field = (kind: "dailyBudget" | "weeklyBudget", label: string) => (
-    <label className="budget-field">
-      <span>{label}</span>
-      <span className="budget-input">
-        $
-        <input
-          // Re-read when the pref changes elsewhere (or loads late).
-          key={prefs[kind] ?? "none"}
-          type="number"
-          min={0}
-          step={5}
-          inputMode="decimal"
-          defaultValue={prefs[kind] ?? ""}
-          placeholder="none"
-          aria-label={`${label} budget in dollars`}
-          onBlur={(e) => {
-            const v = Number(e.target.value);
-            const next = e.target.value.trim() && v > 0 ? v : undefined;
-            if (next !== prefs[kind]) void savePrefs({ ...prefs, [kind]: next });
-          }}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-        />
-      </span>
-    </label>
-  );
+  const list = useBudgets(state);
+  const all = [here, ...countedToo(state)];
+  const out = list.length ? notCounted(state, (ms) => clockTime(ms), names) : [];
   return (
     <section className="usage-card budgets" aria-labelledby="budgets-title">
       <header className="usage-card-head">
         <h2 id="budgets-title">Budgets</h2>
-        <span className="usage-note">all agents{here && ` on ${here} only`} · known costs only</span>
+        <span className="usage-note">{all.length > 1 ? `${all.join(" and ")}'s agents` : "all agents"} · known costs only</span>
       </header>
       <div className="budget-row">
-        {field("dailyBudget", "Daily")}
-        {field("weeklyBudget", "Last 7 days")}
+        <BudgetField kind="dailyBudget" label="Daily" />
+        <BudgetField kind="weeklyBudget" label="Last 7 days" />
         <div className="budget-bars">
           {list.length === 0 ? (
             <p className="usage-note">Set one to see how close you are. Over it, Dispatch&apos;s waiting tasks hold; running threads go on.</p>
@@ -364,6 +338,7 @@ function Budgets({ here }: { here: string | null }) {
               </div>
             ))
           )}
+          {out.length > 0 && <p className="usage-note">{out.join(" ")}</p>}
         </div>
       </div>
     </section>
@@ -555,11 +530,7 @@ export function UsageRailButton() {
     [state.usage, state.minute],
   );
   const on = state.view === "usage";
-  const budget = useMemo(
-    () => budgets(state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.usage, state.prefs, state.minute],
-  );
+  const budget = useBudgets(state);
   const level = budgetLevel(budget);
   const worst = budget.reduce<(typeof budget)[number] | null>((w, b) => (!w || b.share > w.share ? b : w), null);
   const over = budgetHold(budget);
@@ -571,13 +542,14 @@ export function UsageRailButton() {
         : state.usage
           ? "No usage today"
           : "";
+  const left = budget.length ? notCounted(state, (ms) => clockTime(ms)).join(" ") : "";
   const hold = over ? `Holding new tasks: Dispatch's pending tasks wait until spend is back under budget.${over.top.length > 0 ? ` ${topLine(over)}` : ""}` : "";
   return (
     <RailButton
       label="Usage"
       keys="⌘U"
       aria="Meta+U"
-      detail={[now, hold].filter(Boolean).join(". ") || "What your agents have spent, by project, day and task, against your budgets"}
+      detail={[now, hold, left].filter(Boolean).join(". ") || "What your agents have spent, by project, day and task, against your budgets"}
       on={on}
       onClick={() => setState({ view: on ? "sessions" : "usage" })}
       dot={over ? "bad" : level === "near" ? "warn" : level === "over" ? "bad" : null}

@@ -70,8 +70,8 @@ export interface State {
   /** The last usage scan (`usage.ts`), and why the latest one failed. */
   usage: UsageReport | null;
   usageError: string | null;
-  /** The other machines' reports, by name, read while Usage is open (usage.ts refreshElsewhere). */
-  usageElsewhere: Record<string, { report: UsageReport | null; at: number; error: string | null }>;
+  /** The other machines' reports, by name (usage.ts refreshElsewhere); `told`: by an app, to this server. */
+  usageElsewhere: Record<string, { report: UsageReport | null; at: number; error: string | null; told?: true }>;
   /** The last read of background jobs (`automationsLoad.ts`), and why the
    *  latest one failed. */
   automations: AutomationsReport | null;

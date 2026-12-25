@@ -2478,7 +2478,7 @@ Notes:
 - Every limit is the same code: the level, its own project, tasks at once, nudges an hour, budgets, memory and disk, MERGE at the exact commit GitHub calls green, ARCHIVE's 30 minutes, REMOVE's checks. A line you overtook is refused.
 - RELEASE waits for the Mac and says so. A REPORT waits for an app when Observatory's lead isn't on that machine. What needs you still waits for you, and still pushes to your phone.
 - What a lead hasn't been told yet is kept over a restart, and told once. A failed review, which only the app sees, is told by the app.
-- A machine's serve counts its own threads and spending, and starts nothing under a budget until it has added that up. If it can't for five minutes, the lead is told what waits. Switched off, it finishes what it began and starts nothing: what waits is for whoever has the lead next.
+- A machine's serve counts its own threads, and its own spending with what the apps last told it the other machines spent, and starts nothing under a budget until it has added up its own. If it can't for five minutes, the lead is told what waits. Switched off, it finishes what it began and starts nothing: what waits is for whoever has the lead next.
 - A lead that's restarted: a START of its that waits goes on, and the new thread hears of it; an ARCHIVE, RELEASE or REPORT that waits isn't done, and the new thread is told to ask again. A waiting ARCHIVE is off once you've written to the lead or changed its level, and it's told. The top lead stays with the apps.
 
 Acceptance criteria:

@@ -5,14 +5,16 @@
 // Settings › Machines.
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { budgetReport, budgeted, spentElsewhere, type SpentRow } from "./budgetSpend";
 import { allCards, subscribe as onCards } from "./cards";
 import { isPreview } from "./client";
 import { invokeOn } from "./hubs";
 import { wordsQueued } from "./leadActRunner";
 import { leadActs } from "./leadActions";
 import { HAND_PREFS, noteLeads, stamp, times, untimed, type Hand, type HandNote, type Stamps } from "./leadHand";
-import { flash, getState, subscribe, type State } from "./store";
+import { flash, getState, listedProject, subscribe, type State } from "./store";
 import type { DesktopPrefs } from "./theme";
+import { placeOf } from "./usageData";
 
 const EVERY_MS = 10_000;
 /** Told again though nothing changed: a machine that lost its file has it back. */
@@ -42,6 +44,19 @@ function clientId(): string {
   return id;
 }
 
+/** What the other machines spent, for `machine`'s server to count too: only
+ *  under a budget. A project it has a clone of is told as that clone. */
+function spentFor(s: State, machine: string): SpentRow[] | undefined {
+  const report = budgeted(s.prefs, allCards()) ? budgetReport(s) : null;
+  if (!report) return undefined;
+  const its = new Map(Object.values(s.projects).flatMap((p) => ((s.machineOf[p.id] ?? HERE) === machine ? [[listedProject(s, p.id), p.repo_path]] : [])));
+  const at = placeOf(s);
+  return spentElsewhere(report, machine || null, (b) => {
+    const p = at(b);
+    return p ? (its.get(listedProject(s, p.id)) ?? p.name) : b.cwd;
+  });
+}
+
 function noteFor(s: State, machine: string, prefs: DesktopPrefs, now: number): Omit<HandNote, "client" | "at"> {
   const all = known();
   const was = all[machine] ?? { leads: {} };
@@ -60,6 +75,7 @@ function noteFor(s: State, machine: string, prefs: DesktopPrefs, now: number): O
     prefs: mine,
     prefsAt: times(kept),
     words: ids.filter(wordsQueued),
+    spent: spentFor(s, machine),
     levelAt: Object.fromEntries(ids.flatMap((id) => (levelAt[id] ? [[id, levelAt[id]]] : []))),
   };
 }

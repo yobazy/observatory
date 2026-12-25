@@ -129,6 +129,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Dispatch & automations", "Dispatch", [
     { id: "router", label: "Router", hint: "The command that turns a pasted list into a plan." },
     { id: "dispatch-cap", label: "Sessions at once", hint: "The most that work at the same time on each machine, however they were started.", keywords: ["limit", "concurrency", "parallel", "memory", "disk", "automatic"] },
+    { id: "budgets", label: "Budgets", hint: "What all agents may cost in a day or 7 days before queued tasks wait. Every machine counts.", keywords: ["cost", "money", "spend", "daily", "weekly", "limit"] },
     { id: "task-budget", label: "Task budget", hint: "What one thread may spend since your last message to it, in the dollars the usage view shows.", keywords: ["cost", "money", "spend"] },
   ]),
   ...rows("Dispatch & automations", "Helpers", [
