@@ -10,6 +10,7 @@ use nebula_core::{paths, ClientRequest, ServerEvent, SessionRef, PROTOCOL_VERSIO
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, Webview};
@@ -351,9 +352,36 @@ pub fn spawn_daemon() -> Result<(), StartError> {
     spawn_logged(&log)
 }
 
+/// `exec <nebula> daemon` in `shell`, with what of `vars` isn't only this
+/// app's (daemon_env.rs): threads get the daemon's environment.
+fn daemon_command(
+    shell: &str,
+    nebula: &str,
+    vars: impl IntoIterator<Item = (OsString, OsString)>,
+) -> std::process::Command {
+    use std::os::unix::process::CommandExt;
+    let mut cmd = std::process::Command::new(shell);
+    cmd.args(["-l", "-i", "-c", &format!("exec {nebula} daemon")])
+        .env_clear()
+        .envs(crate::daemon_env::for_daemon(vars))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null());
+    unsafe {
+        cmd.pre_exec(|| {
+            extern "C" {
+                fn setsid() -> i32;
+            }
+            if setsid() < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    cmd
+}
+
 /// `spawn_daemon`, its stderr in `log`.
 pub fn spawn_logged(log: &std::path::Path) -> Result<(), StartError> {
-    use std::os::unix::process::CommandExt;
     let failed = |message: String| StartError::Failed { message };
     if let Some(stale) = crate::stale::find() {
         return Err(StartError::Stale(stale));
@@ -368,22 +396,8 @@ pub fn spawn_logged(log: &std::path::Path) -> Result<(), StartError> {
         std::fs::create_dir_all(dir).map_err(|e| failed(e.to_string()))?;
     }
     let stderr = std::fs::File::create(log).map_err(|e| failed(e.to_string()))?;
-    let mut cmd = std::process::Command::new(shell);
-    cmd.args(["-l", "-i", "-c", &format!("exec {nebula} daemon")])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(stderr);
-    unsafe {
-        cmd.pre_exec(|| {
-            extern "C" {
-                fn setsid() -> i32;
-            }
-            if setsid() < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
+    let mut cmd = daemon_command(&shell, &nebula, std::env::vars_os());
+    cmd.stderr(stderr);
     let mut child = cmd.spawn().map_err(|e| failed(e.to_string()))?;
     let until = std::time::Instant::now() + START_GRACE;
     let status = loop {
@@ -481,7 +495,7 @@ pub fn inspect_folder(path: PathBuf) -> FolderInfo {
 
 #[cfg(test)]
 mod tests {
-    use super::start_failure;
+    use super::{daemon_command, start_failure};
 
     #[test]
     fn a_failed_start_shows_nebulas_error_not_the_shells() {
@@ -497,5 +511,42 @@ mod tests {
             Some("zsh:1: command not found: nebula")
         );
         assert_eq!(start_failure("zsh: no job control in this shell\n"), None);
+    }
+
+    /// A stand-in nebula that writes down the environment it's started with.
+    #[test]
+    fn a_daemon_starts_without_the_apps_own_environment() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("daemon-env-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (nebula, out) = (dir.join("nebula"), dir.join("env"));
+        let script = format!("#!/bin/sh\nenv > '{}'\n", out.display());
+        std::fs::write(&nebula, script).unwrap();
+        std::fs::set_permissions(&nebula, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let home = dir.display().to_string();
+        let vars = [
+            ("HOME", home.as_str()),
+            ("PATH", "/usr/bin:/bin"),
+            ("NEBULA_RUNTIME_DIR", "/tmp/x"),
+            ("OBSERVATORY_CONTROL", "/live/control.sock"),
+            ("TAURI_CONFIG", "{}"),
+            ("CARGO_TARGET_DIR", "/live/target"),
+        ];
+        let status = daemon_command(
+            "/bin/sh",
+            &format!("'{}'", nebula.display()),
+            vars.map(|(k, v)| (k.into(), v.into())),
+        )
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap();
+        let env = std::fs::read_to_string(&out).unwrap_or_default();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(status.success());
+        let has = |name: &str| env.lines().any(|l| l.starts_with(&format!("{name}=")));
+        assert!(has("NEBULA_RUNTIME_DIR") && has("HOME"));
+        for name in ["OBSERVATORY_CONTROL", "TAURI_CONFIG", "CARGO_TARGET_DIR"] {
+            assert!(!has(name), "{name} reached the daemon");
+        }
     }
 }

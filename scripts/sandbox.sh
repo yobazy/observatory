@@ -18,6 +18,20 @@
 # and sockets, and for scripts/drive too, which then finds that one.
 set -euo pipefail
 
+# A thread started from the live dev app can have that app's own environment
+# (daemon_env.rs; a daemon already running keeps it): its control socket, the
+# config and npm folders it was started with, the target folder it builds in.
+# None of it is the sandbox's. `run-app` keeps the port `up` gives it.
+for v in $(compgen -e); do
+  case "$v" in
+    OBSERVATORY_DEV_PORT) [ "${1:-}" = run-app ] || unset "$v" ;;
+    OBSERVATORY_CONTROL | TAURI_* | npm_* | CARGO | CARGO_MANIFEST_* | CARGO_PKG_* | OUT_DIR | RUSTUP_TOOLCHAIN*) unset "$v" ;;
+  esac
+done
+# On the always-on PC the daemon can be started by the phone's server, whose
+# unit names itself and its port: that port is the real one.
+if [ -n "${OBSERVATORY_SERVE_UNIT:-}" ]; then unset OBSERVATORY_SERVE_PORT OBSERVATORY_HTTPS_PORT; fi
+
 # Unix socket paths are capped near 104 bytes on macOS, so the sockets live
 # in a short directory of their own. It's never taken from the environment,
 # where NEBULA_RUNTIME_DIR could be your real daemon's.
@@ -36,6 +50,11 @@ if [ -n "${NEBULA_SANDBOX:-}" ]; then
   echo "$RUNTIME" >"$NEBULA_SANDBOX/runtime-dir"
 fi
 cd "$(dirname "$0")/.."
+# Another checkout's own target is inherited; a folder you chose is kept.
+case "${CARGO_TARGET_DIR:-}" in
+  "$PWD"/*) ;;
+  */src-tauri/target | */src-tauri/target/) unset CARGO_TARGET_DIR ;;
+esac
 
 ROOT="${NEBULA_SANDBOX:-$PWD/.sandbox}"
 export NEBULA_RUNTIME_DIR="$RUNTIME"
@@ -165,6 +184,9 @@ run_app() {
   exec "$@"
 }
 
+# Vite listens on `localhost`, which can be IPv6 only.
+port_taken() { (echo >"/dev/tcp/127.0.0.1/$1") 2>/dev/null || (echo >"/dev/tcp/::1/$1") 2>/dev/null; }
+
 # The app in the background, its log in the sandbox, back once scripts/drive
 # can reach it (the first build takes minutes).
 up() {
@@ -175,7 +197,7 @@ up() {
   prebuild
   # Vite's port, past any dev build already running (the usual one is 1420).
   local port=1430
-  while (echo >"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do port=$((port + 1)); done
+  while port_taken "$port"; do port=$((port + 1)); done
   local config="{\"build\":{\"devUrl\":\"http://localhost:$port\"}}"
   # Linux with no screen (the always-on PC over ssh): a virtual one, the
   # size of a laptop window, for the app and its screenshots.
