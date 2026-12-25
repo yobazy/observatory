@@ -6,6 +6,7 @@
 import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
+import { byName } from "../nebula/byName";
 import type { Waiting } from "../nebula/decisions";
 import type { Item } from "../nebula/itemsNow";
 import { useAskedLine } from "./askedLine";
@@ -251,7 +252,7 @@ export function Home<C>({
     ...(targets.assistant || targets.away
       ? [{ label: "Ask the assistant", checked: byHand.where?.to === "assistant", run: () => setByHand((b) => ({ ...b, where: { to: "assistant" as const } })) }]
       : []),
-    ...targets.projects.map((p, i) => ({
+    ...byName(targets.projects).map((p, i) => ({
       label: p.name,
       separated: i === 0,
       checked: byHand.where?.to === "project" && byHand.where.id === p.id,
