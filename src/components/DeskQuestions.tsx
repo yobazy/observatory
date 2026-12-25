@@ -4,7 +4,7 @@
 // answer carries. Asks to merge or archive (S28) are answered the same way.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { answerWords, wordingOf, type DeskQuestion } from "../nebula/leadDesk";
-import { answerQuestions, askPlainly } from "../nebula/leadDeskActions";
+import { answerQuestions, askContext } from "../nebula/leadDeskActions";
 import type { OpenAsk } from "../nebula/leadOpenAsks";
 import { answerLeadAsk } from "../nebula/leadRunner";
 import { DECLINE, type Ask } from "../nebula/replycard";
@@ -20,7 +20,7 @@ export interface DeskItem {
   /** Changes when what it asks does, so a pick stays with its wording. */
   wording: string;
   name: string;
-  q: Pick<DeskQuestion, "text" | "why" | "wait" | "about" | "options" | "pick" | "unclear">;
+  q: Pick<DeskQuestion, "text" | "why" | "wait" | "about" | "options" | "pick">;
   /** Unix seconds. */
   askedAt: number;
   question?: DeskQuestion;
@@ -111,6 +111,9 @@ export function DeskQuestions({
   // Reworded under your pick: it doesn't go, and the question says so.
   const changed = !!had && had.wording !== it.wording;
   const pick = had && !changed ? had.pick : "";
+
+  // Until the lead's turn is over: one that ends without asking again can be asked twice.
+  const asking = !!it?.question?.unclear && (!!it.question.onItsWay || agent.status === "running");
 
   const focusPlate = () => requestAnimationFrame(() => plate.current?.focus({ preventScroll: true }));
   const show = (key: string) => {
@@ -204,15 +207,15 @@ export function DeskQuestions({
               {pick && !busy && <kbd aria-hidden>↵</kbd>}
             </button>
           )}
-          {it.question && !it.question.listed && (
+          {it.question && (
             <button
               type="button"
-              className="link-btn desk-plain"
-              disabled={it.q.unclear || busy}
-              onClick={() => void askPlainly(agent, it.question!).catch((e) => flash(`Couldn't ask: ${e instanceof Error ? e.message : String(e)}`))}
-              title="The lead words this same question again, for someone who hasn't seen the work"
+              className="btn desk-context"
+              disabled={asking || busy}
+              onClick={() => void askContext(agent, it.question!).catch((e) => flash(`Couldn't ask: ${e instanceof Error ? e.message : String(e)}`))}
+              title="Not an answer: the lead asks this again, with what it's about and what each choice changes"
             >
-              {it.q.unclear ? "Being reworded…" : "Put it more plainly"}
+              {asking ? "Getting more context…" : "More context"}
             </button>
           )}
           {items.length > 1 && (
