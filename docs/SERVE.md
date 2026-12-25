@@ -666,6 +666,22 @@ Whether a machine keeps it is `assistantOn` in its `desktop.json`, which the pho
 Assistant writes (on at the machine picked, off at the rest). Unset, a Linux machine keeps it and a
 Mac doesn't. An `assistant-<daemon>.lock` lease in the config folder keeps it to one serve per daemon.
 
+### It opens things in the app (S175)
+
+`observatory app state` and `observatory app open thread|project|page|setting <name or id>` are for the
+assistant's thread alone, over `assistant.sock` beside the agent socket (0600). The serve passes the ask
+to the app you wrote from, over that app's own connection, and prints what it answered:
+
+- Every app says it's there, and tells the serve each message you send the assistant just before typing
+  it (`assistant_app`). `open` acts only while that message is the newest one in the assistant's log, so
+  a turn another thread or a finished task began opens nothing. `state` only reads.
+- The app finds the place by name and moves only if you haven't touched it since you pressed Send, within
+  two minutes, and are on the same screen. Otherwise it shows a button for the place.
+- "Open the login thread", with one thread it can mean, goes there without asking the assistant.
+
+An app or serve from before S175 just doesn't move, and the assistant says why. `drive/` has the serve's
+side, `src/nebula/appDrive.ts` the rules both apps share.
+
 ## A thread starting a thread on another machine (S138)
 
 An agent in one of the Mac's threads can hand work to pc without you pasting a prompt:

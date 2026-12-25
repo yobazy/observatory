@@ -37,6 +37,8 @@ import { keep, keepEach } from "@/lib/same";
 import { mix } from "@/lib/colors";
 import { AskPanel } from "./AskPanel";
 import { tintOf } from "./ChatParts";
+import { PlaceButton } from "./AppMover";
+import { goPlainly } from "@/nebula/appMove";
 import { LeadBox } from "./LeadBox";
 import { LeadFace, type FaceStatus } from "./LeadFace";
 import { LeadTitle, LeadTools } from "./LeadHead";
@@ -298,6 +300,7 @@ export function LeadChat({
           sendWord={working || waiting ? "Queue" : "Send"}
         />
       ) : null}
+      {assistant ? <PlaceButton /> : null}
       {!asking && !cards.card && (
         <LeadBox
           ref={input}
@@ -311,6 +314,7 @@ export function LeadChat({
           sendWord={working || waiting ? "Queue" : "Send"}
           deliver={toLead}
           onSent={() => setAnswering(null)}
+          instead={assistant ? goPlainly : undefined}
         />
       )}
       <Sheet open={menu} title={lead.title} groups={menu ? threadActions(hostId, agent, { here: "thread", machine: hostName }) : []} onClose={() => setMenu(false)} />

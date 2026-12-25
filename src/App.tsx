@@ -62,6 +62,7 @@ import { useMainSyncWatch } from "./nebula/mainSyncRunner";
 import { useSchedulesWatch } from "./nebula/schedulesLoad";
 import { useMiniBoardBridge } from "./nebula/miniBoardBridge";
 import { useTellAssistant } from "./nebula/assistantNote";
+import { useAppMove } from "./nebula/appMove";
 import { useQuickEntryBridge } from "./nebula/quickEntryBridge";
 import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
@@ -346,6 +347,7 @@ export default function App() {
   // Quick entry's sends; its commands run as ⌘K's "Do:" rows do (S144).
   const quickApp = { deps: (say: typeof flash) => doDeps(paletteCtx.showMap, say), openPalette: setPalette };
   useQuickEntryBridge(quickApp);
+  useAppMove(() => quickApp.deps(flash));
 
   // The list comes back from the rail (or ⌘B); the tasks column from here.
   const reveal = [hideTasks && !river && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) }].filter(Boolean) as {

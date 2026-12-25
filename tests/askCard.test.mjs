@@ -139,3 +139,13 @@ test('a number waits only a moment for its letter', T, async (t) => {
   // On its own, Enter takes every recommendation; just after a number, that question's.
   assert.deepEqual(await picks(), { 1: 'A', 2: 'A', 3: 'A' });
 });
+
+test('a card with nothing to pick, only something to do, comes up and takes a reply', T, async (t) => {
+  const { page, ready } = await openPage(t, PAGE.replace(/readCard\(.*\);/, 'readCard("**Ready to try.**\\n\\n**Needs you**\\n\\nRun it on the Mac and tell me what you see.");').replace(/card\.asks\.push.*/, ''));
+  const box = page.getByRole('textbox', { name: 'Reply to agent-1' });
+  await ready(box);
+  await box.fill('It works');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await page.waitForFunction(() => window.sent.length, null, { timeout: 10_000 });
+  assert.deepEqual(await page.evaluate(() => window.sent), ['It works']);
+});

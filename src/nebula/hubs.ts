@@ -27,6 +27,8 @@ import { machineOfPath, routeIndex, routeOf, type RouteIndex } from "./remoteRou
 import { routeInvokes } from "./routedCore";
 import { hear, takeAll } from "./healthLoad";
 import { HEALTH_EVENT, type ThreadHealth } from "./sessionHealth.ts";
+import { APP_EVENT } from "./appDrive.ts";
+import { hearAsk } from "./appAsks.ts";
 import type { PortReach } from "./serving";
 import type { LinkState, PtyChunk, ServerEvent } from "./types";
 
@@ -143,6 +145,8 @@ function open(peer: Peer): Hub {
     handle(event, name);
   });
   hub.socket.listen(HEALTH_EVENT, (e) => hear(e.payload as ThreadHealth));
+  // The assistant, asking this app to go somewhere (S175).
+  hub.socket.listen(APP_EVENT, (e) => hearAsk(name, e.payload));
   hub.socket.listen("nebula://pty", (e) => ptyIn(e.payload as PtyChunk));
   hub.socket.listen("nebula://link", (e) => {
     const link = e.payload as LinkState;

@@ -70,7 +70,7 @@ async fn alive(path: &Path) -> bool {
 }
 
 /// Listen on `path`, taking over a socket file nobody answers on.
-async fn bind(path: &Path) -> Result<UnixListener, String> {
+pub(crate) async fn bind(path: &Path) -> Result<UnixListener, String> {
     if path.exists() {
         if alive(path).await {
             return Err("in use".into());

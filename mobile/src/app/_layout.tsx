@@ -8,6 +8,8 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useAutocleanNote } from "@/nebula/autocleanNote";
 import { boot } from "@/nebula/boot";
+import { Arrived } from "@/components/AppMover";
+import { noteTouch } from "@/nebula/appSaid";
 import { Toast } from "@/components/Toast";
 import { ThreadSettings } from "@/components/ThreadSettings";
 import { BugReport } from "@/components/BugReport";
@@ -32,7 +34,8 @@ export default function Layout() {
     <SafeAreaProvider>
       <ThemeProvider value={theme}>
         <StatusBar style={isLight ? "dark" : "light"} />
-        <View style={{ flex: 1, backgroundColor: C.night }}>
+        {/* A touch anywhere since you wrote: the assistant leaves the screen be (S175). */}
+        <View style={{ flex: 1, backgroundColor: C.night }} onStartShouldSetResponderCapture={() => (noteTouch(), false)}>
           <Stack
             screenOptions={{
               headerStyle: { backgroundColor: C.night },
@@ -67,6 +70,7 @@ export default function Layout() {
                 that could start the same task again. */}
             <Stack.Screen name="new" dangerouslySingular options={{ title: "New task", presentation: "modal" }} />
           </Stack>
+          <Arrived />
           <ThreadSettings />
           {/* A screenshot, or Settings › Report a bug: the report sheet. */}
           <BugReport />

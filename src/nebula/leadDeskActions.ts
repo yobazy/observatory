@@ -3,6 +3,7 @@
 // lines held for the lead (S150), so it answers from how things are now.
 // Through enqueue(), so a busy lead gets it when its turn ends and one that's
 // asleep wakes for it, on any machine.
+import { pressedSend } from "./appSaid";
 import { answerLine, answerWords, unclearLine, type DeskQuestion } from "./leadDesk";
 import { withHeldLines } from "./leadBook";
 import { noteDid, noteSent } from "./leadDeskStore";
@@ -78,6 +79,10 @@ export async function askPlainly(agent: Agent, q: DeskQuestion) {
 /** Your own words to a lead, with what was held for it; `lines`: answers that
  *  go along. */
 export async function sayToLead(agent: Agent, words: string, turnEndedAt?: number | null, lines: string[] = []): Promise<"sent" | "queued"> {
-  const say = (held: string[]) => enqueue(getState().agents[agent.id] ?? agent, withHeld(words, [...lines, ...held]), { stay: true, turnEndedAt });
+  const say = (held: string[]) => {
+    const text = withHeld(words, [...lines, ...held]);
+    pressedSend(agent.id, text);
+    return enqueue(getState().agents[agent.id] ?? agent, text, { stay: true, turnEndedAt });
+  };
   return hasRecord(agent.id) && !COMMAND.test(words) ? withHeldLines(agent.id, say) : say([]);
 }

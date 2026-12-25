@@ -803,7 +803,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: var(--shade-cursor);
   box-shadow: var(--ring-cursor);
 }
-.side-row.is-active-thread:focus-visible {
+:is(.side-row, .feed-row).is-active-thread:focus-visible {
   box-shadow: inset 2px 0 0 var(--active-mark), var(--ring-cursor);
 }
 .side-row-name {
@@ -1088,7 +1088,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   padding: 0;
   list-style: none;
 }
-.side-row.is-active-thread {
+:is(.side-row, .feed-row).is-active-thread {
   box-shadow: inset 2px 0 0 var(--active-mark);
   border-radius: 0 var(--r-md) var(--r-md) 0;
 }

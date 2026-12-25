@@ -26,6 +26,7 @@ import { endRun, startRun } from "./shellruns";
 import { flash, getState, setState } from "./store";
 import { isReport, promptKeys } from "./typed";
 import { track } from "./metricsDesktop";
+import { tellSaid } from "./appSaid";
 import type { Agent } from "./types";
 import { inWindow } from "./windowsOpen";
 import { IS_HAND } from "../web/platform";
@@ -227,6 +228,8 @@ async function type(agent: Agent, item: Queued, select: boolean, guarded = false
   const run = command === null ? null : startRun(agent.id, command);
   try {
     if (room) await needsRoom(agent);
+    // Yours to the assistant: its serve hears so before it reads it (S175).
+    await tellSaid(agent.id, text);
     // Mid-turn, into a live agent: watching for a prompt coming up.
     if (guarded && agent.alive) await deliverGuarded(agent, text);
     else await followUp(agent, text, { select });
