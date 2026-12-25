@@ -209,6 +209,9 @@ thread is tied to a folder by its path in the thread's log, however it's written
 shell. The folder's bare name isn't enough, since `usage` is a word in nearly every log, unless a
 program made the name up (`agent-a5dab5da4fc370713`). A log that can't be found or read counts only
 while its thread is at work, waiting on you, or changed in the last 30 minutes.
+A message you haven't sent in a thread's box keeps the worktree the thread is listed in, and any
+folder that worktree is inside, but not the other folders its log has. Everything else that holds a
+thread (a pin, a queued message, a reply that isn't done) holds those too.
 
 A commit that was never pushed keeps a worktree, but for a merge that adds nothing
 (`test_merge.rs`): when `git show --remerge-diff` has nothing to show, both sides of it have to have
