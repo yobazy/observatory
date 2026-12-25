@@ -1,11 +1,11 @@
 // A card's decisions (Reader.tsx's CardReply): each question with its
 // options as radio rows (a bold label, what picking it does in grey under
 // it, its letter at the right), the reply's own pick first among equals,
-// Something else… (or Other… and Decline in the reader), and the folded line a decision asked again later
+// Something else… (or Other… and Decline in a thread's reader), and the folded line a decision asked again later
 // leaves behind. A pick waits for Confirm (CardReply), or a double-click or
 // Enter on the picked row.
 
-import { Fragment, useContext, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import "./decisionOptions.css";
 import { optionText } from "../nebula/askOptions";
@@ -59,6 +59,9 @@ export function AskRow({
   roving = true,
   staged = false,
   onKept,
+  noOwn,
+  onContext,
+  asking,
   pictures,
   from,
 }: {
@@ -74,6 +77,12 @@ export function AskRow({
   onChange?: () => void;
   /** The answer that went, while it's being changed. */
   was?: string;
+  /** Asks for this question again with the background, on a lead's pages. */
+  onContext?: () => void;
+  /** That's on its way. */
+  asking?: boolean;
+  /** Only a yes or a no is carried out, so your own words can't be gone ahead with. */
+  noOwn?: boolean;
   /** Its question is shown by the caller, which has the keys too (a lead's
    *  desk): only its options. */
   bare?: boolean;
@@ -82,7 +91,8 @@ export function AskRow({
   roving?: boolean;
   /** Its question stands over it, and Enter is the page's (AskStage.tsx). */
   staged?: boolean;
-  /** Enter in an answer of your own there: done with this question. */
+  /** Enter in an answer of your own: done with this question. Given, as in
+   *  Decisions and on the leads' pages, "Something else" is where it's written. */
   onKept?: (n: number) => void;
   /** In Decisions: each option's pictures by its letter (optionPictures.ts),
    *  and one "Something else" for an answer of your own. */
@@ -103,7 +113,7 @@ export function AskRow({
   });
   const change = turnedDown(pick);
   const declined = change !== null;
-  const inDecisions = !!pictures && live && a.options.length > 0;
+  const oneElse = (!!pictures || !!onKept) && live && a.options.length > 0;
   const written = !declined && !a.options.some((o) => o.letter === pick) ? pick : "";
   const takesEnter = !bare && !staged && live && !!def && a.options.length > 0;
   /** The option a click began on: a second one lands on another if the page moved. */
@@ -234,9 +244,13 @@ export function AskRow({
           })}
         </div>
       )}
-      {inDecisions && <SomethingElse n={a.n} pick={pick} change={change} written={written} onSet={(v) => onPick(a.n, v)} onKept={() => onKept?.(a.n)} />}
+      {oneElse && (
+        <Beside more={onContext && <MoreContext asking={asking} onAsk={onContext} />}>
+          <SomethingElse n={a.n} pick={pick} was={was} noOwn={noOwn} onSet={(v) => onPick(a.n, v)} onKept={() => onKept?.(a.n)} />
+        </Beside>
+      )}
       {staged && a.own && <OwnAnswer value={written} onSet={(v) => onPick(a.n, v)} onKept={() => onKept?.(a.n)} />}
-      {!inDecisions && !(staged && a.own) && (a.options.length > 0 || a.own) && (live || written || declined) && (
+      {!oneElse && !(staged && a.own) && (a.options.length > 0 || a.own) && (live || written || declined) && (
         <span className="rd-opts">
           {(live || written) && <OtherAnswer value={written} was={was && was.length > 1 && turnedDown(was) === null ? was : undefined} live={live} sent={sent} label={a.own ? "Write an answer…" : undefined} onSet={(v) => onPick(a.n, v)} />}
           {!a.own && (live || declined) && (
@@ -272,17 +286,46 @@ export function AskRow({
 
 const plainLabel = (s: string) => withoutImages(s).replace(/(\*\*|__|`)/g, "").trim();
 
-/** In Decisions, the one way to answer with none of the options: a line to
+/** "Something else…", with "More context" beside it where there is one. */
+function Beside({ more, children }: { more: ReactNode; children: ReactNode }) {
+  return more ? <div className="rd-else-row">{children}{more}</div> : children;
+}
+
+/** Not an answer: the lead asks the question again, with the background. */
+export function MoreContext({ asking = false, disabled = false, onAsk }: { asking?: boolean; disabled?: boolean; onAsk: () => void }) {
+  return (
+    <button type="button" className="rd-else rd-context" disabled={asking || disabled} onClick={onAsk} title="Not an answer: it asks this again, with what it's about and what each choice changes">
+      {asking ? "Getting more context…" : "More context"}
+    </button>
+  );
+}
+
+/** In Decisions and on the leads' pages, the one way to answer with none of the options: a line to
  *  write on, and whether that's to change and ask you again, which approves
  *  nothing, or your answer, to go ahead with. Left empty, it turns them all
  *  down. Enter keeps it and gives the keys back to the card, where Enter sends. */
-function SomethingElse({ n, pick, change, written, onSet, onKept }: { n: number; pick: string; change: string | null; written: string; onSet: (v: string) => void; onKept: () => void }) {
+export function SomethingElse({ n, pick, was = "", noOwn, onSet, onKept }: { n: number; pick: string; noOwn?: boolean; /** What went, while it's being changed. */ was?: string; onSet: (v: string) => void; onKept: () => void }) {
+  const change = turnedDown(pick);
+  const written = change === null && !/^[A-Z]?$/.test(pick) ? pick : "";
+  const before = turnedDown(was) ?? (/^[A-Z]?$/.test(was) ? "" : was);
   const open = !!written || change !== null;
-  const [mine, setMine] = useState(!!written);
-  const [text, setText] = useState(change ?? written);
+  const [mine, setMine] = useState(!!written || (!!before && turnedDown(was) === null));
+  const [text, setText] = useState((change ?? written) || before);
   const box = useRef<HTMLTextAreaElement>(null);
   useGrow(box, text);
   const focus = () => box.current?.focus();
+  // Written somewhere else (the strip over a lead's box, or the box itself): said here too.
+  const last = useRef(pick);
+  useLayoutEffect(() => {
+    if (pick === last.current) return;
+    const before = last.current;
+    last.current = pick;
+    // Cancelled there: your words don't come back here.
+    if (!pick && !/^[A-Z]?$/.test(before)) setText("");
+    if (!open || document.activeElement === box.current) return;
+    setText(change ?? written);
+    setMine(!!written);
+  }, [pick, open, change, written]);
   // Typed on the way to a longer answer, a lone capital isn't an option's letter.
   const say = (words: string, asMine: boolean, done = false) => {
     setText(words);
@@ -290,7 +333,7 @@ function SomethingElse({ n, pick, change, written, onSet, onKept }: { n: number;
     const said = words.replace(/\s*\n\s*/g, " ");
     const to = !asMine ? turnDown(said) : !said.trim() || (!done && /^[A-Z]$/.test(said.trim())) ? DECLINE : said;
     // The same answer again would take it back.
-    if (to !== pick) onSet(to);
+    if (to !== pick) onSet((last.current = to));
   };
   if (!open)
     return (
@@ -321,9 +364,11 @@ function SomethingElse({ n, pick, change, written, onSet, onKept }: { n: number;
         <button aria-pressed={!mine} onClick={() => say(text, false)} title="Nothing is approved. It changes this, then asks you again">
           Change it, then ask me again
         </button>
-        <button aria-pressed={mine} onClick={() => (say(text, true), !text.trim() && focus())} title="Your words are the answer: it goes ahead with them">
-          Go ahead with this
-        </button>
+        {!noOwn && (
+          <button aria-pressed={mine} onClick={() => (say(text, true), !text.trim() && focus())} title="Your words are the answer: it goes ahead with them">
+            Go ahead with this
+          </button>
+        )}
         <button className="rd-else-undo" onClick={() => (setText(""), onSet(pick))} aria-label={`Decision ${n}: back to the options`}>
           Cancel
         </button>

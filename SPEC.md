@@ -3229,3 +3229,27 @@ Acceptance criteria:
 - Given an answer typed and not shown, a send that breaks off, one in the queue, and a restart in the middle, then it's never called sent, nor sent twice (unit tests).
 
 Status: in review
+
+## The lead, All projects and assistant pages (S201)
+
+Asked for 2026-12-25: "we're missing a lot of animations on the lead and assistant panels. That includes all projects as well. It's just a bit jarring when I send messages and stuff. I think the layout of it could use some enhancements".
+
+### S201: One calm layout for every lead's page
+Type: improvement · Risk: medium (three pages share it) · Blocked by: none
+As a user, I want sending to feel like one movement and the page to put my open question first, so that talking to a lead isn't jarring.
+
+Notes:
+- "Stage" was picked over "Front page", which put the work on top: that took half the height and pushed down what was being read.
+- `talkMotion.ts` says what moves, with no DOM; `useTalkMotion.ts` measures only the rows near the view.
+- Answering with none of the options is Decisions' own "Something else…" (S197). On a Yes or No to merge or archive, the only choice there is what to change; the lead hears your words, then no, and words that don't go stay on the question.
+- "More context" (#644) sits beside "Something else…" on every question with something to pick, on all three pages. All projects and the Assistant have no desk, so there it's a message (`moreContext.ts`) that no reading takes for an answer; asked again in the same words, the question replaces the old one. A Yes or No to merge or archive has none.
+- The phone keeps its own pages for now.
+
+Acceptance criteria:
+- Given a message sent, then it goes from the box to its place, and nothing already on the page jumps (unit and browser tests).
+- Given an open question, then it's the largest thing on the page, others are small under it, and the hello is gone (browser test).
+- Given nothing open, then the talk has the page and the pane is narrower.
+- Given Reduce motion, then nothing slides (browser test).
+- Given a talk of 600 messages, then typing and sending are no slower than before.
+
+Status: in review

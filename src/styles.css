@@ -13956,18 +13956,6 @@ button.care-mark.is-inherited {
   font-weight: 600;
   color: color-mix(in oklab, var(--t) 60%, var(--text));
 }
-.chat-meta .chat-raw {
-  font-size: 12px;
-}
-.chat-acts {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--muted);
-  cursor: pointer;
-}
 
 .chat-log {
   display: flex;

@@ -4,14 +4,15 @@
 // answer carries. Asks to merge or archive (S28) are answered the same way.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { answerWords, wordingOf, type DeskQuestion } from "../nebula/leadDesk";
-import { answerQuestions, askContext } from "../nebula/leadDeskActions";
+import { answerQuestions, askContext, sayToLead } from "../nebula/leadDeskActions";
 import type { OpenAsk } from "../nebula/leadOpenAsks";
 import { answerLeadAsk } from "../nebula/leadRunner";
 import { DECLINE, type Ask } from "../nebula/replycard";
 import { relativeTime } from "../nebula/status";
 import { flash, useAppState } from "../nebula/store";
+import { turnedDown, turnedDownWords } from "../nebula/turnDown";
 import type { Agent } from "../nebula/types";
-import { AskRow } from "./CardAsks";
+import { AskRow, MoreContext } from "./CardAsks";
 import { toHtml } from "./reader";
 
 /** One thing to answer: a question, or an ask to merge or archive. */
@@ -65,7 +66,22 @@ export function deskItems(open: DeskQuestion[], asks: OpenAsk[], agents: Record<
  *  survives going to look at a thread. */
 const picks = new Map<string, { wording: string; pick: string }>();
 
-const pickWords = (it: DeskItem, pick: string) => answerWords(it.q, pick);
+export const pickWords = (it: DeskItem, pick: string) => (turnedDown(pick) ? turnedDownWords(turnedDown(pick)!) : answerWords(it.q, pick));
+
+/** Words that went ahead of a no that didn't, by question. */
+const told = new Map<string, string>();
+
+/** An ask takes a yes or a no, and leaves the desk with it, even when the lead
+ *  couldn't be told (leadActions.ts). So your words go first: if they don't go,
+ *  the question and they stay. Any later try doesn't say them twice. */
+export async function noWithWords(key: string, words: string, say: (words: string) => Promise<unknown>, answer: () => Promise<unknown>) {
+  if (words && told.get(key) !== words) {
+    await say(words);
+    told.set(key, words);
+  }
+  await answer();
+  told.delete(key);
+}
 
 /** Send an answer. Resolves to what was said, or null when it didn't go.
  *  `once`: the question stays till it's gone (answerQuestions). */
@@ -73,7 +89,10 @@ export async function answerItem(agent: Agent, it: DeskItem, pick: string, once 
   const words = pickWords(it, pick);
   try {
     if (it.question) await answerQuestions(agent, [{ q: it.question, pick, note: "" }], { once });
-    else if (it.ask) await answerLeadAsk(agent.id, it.ask.n, it.ask.ask, pick === "A", it.ask.at);
+    else if (it.ask) {
+      const { n, ask, at } = it.ask;
+      await noWithWords(it.key, pick.length > 1 && pick !== DECLINE ? `${it.name}: ${pick}` : "", (text) => sayToLead(agent, text), () => answerLeadAsk(agent.id, n, ask, pick === "A", at));
+    }
     picks.delete(it.key);
     return words;
   } catch (e) {
@@ -104,7 +123,9 @@ export function DeskQuestions({
   fact: (about: string) => ReactNode;
 }) {
   const [, redraw] = useState(0);
-  const [busy, setBusy] = useState(false);
+  // Which one is on its way: the next can be answered meanwhile.
+  const [sending, setSending] = useState<string | null>(null);
+  const busy = !!it && sending === it.key;
   const plate = useRef<HTMLElement>(null);
   const at = it ? items.indexOf(it) : 0;
   const had = it && picks.get(it.key);
@@ -123,7 +144,7 @@ export function DeskQuestions({
   // The keys start on the question, so a letter and ↵ answer it.
   useEffect(() => plate.current?.focus({ preventScroll: true }), []);
 
-  if (!it) return receipt && <Receipt {...receipt} />;
+  if (!it) return null;
 
   const setPick = (p: string) => {
     picks.set(it.key, { wording: it.wording, pick: p });
@@ -131,14 +152,17 @@ export function DeskQuestions({
   };
   const send = async (p = pick) => {
     if (!p || busy) return;
-    setBusy(true);
-    const went = await onAnswer(it, p);
-    setBusy(false);
-    if (went && items.length > 1) focusPlate();
+    // It leaves as something answered, not as one you looked past.
+    if (plate.current) plate.current.dataset.leave = "answered";
+    setSending(it.key);
+    const went = onAnswer(it, p);
+    if (items.length > 1) focusPlate();
+    if (!(await went) && plate.current) delete plate.current.dataset.leave;
+    setSending((k) => (k === it.key ? null : k));
   };
   const step = (by: number) => items.length > 1 && show(items[(at + by + items.length) % items.length].key);
   const keys = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
     const option = e.key.length === 1 ? it.q.options.find((o) => o.letter === e.key.toUpperCase()) : undefined;
     if (option) setPick(option.letter);
     else if (e.key === "ArrowRight" || e.key === "ArrowLeft") step(e.key === "ArrowRight" ? 1 : -1);
@@ -152,6 +176,10 @@ export function DeskQuestions({
     e.stopPropagation();
   };
 
+  // A yes or no to merge or archive says what it's about.
+  const { question } = it;
+  const onContext = question && (() => void askContext(agent, question).catch((e) => flash(`Couldn't ask: ${e instanceof Error ? e.message : String(e)}`)));
+
   const ask: Ask = {
     n: 1,
     text: it.q.text,
@@ -160,10 +188,10 @@ export function DeskQuestions({
   // The tab above says its name, unless there's only this one.
   const named = items.length === 1 && it.name.toLowerCase() !== it.q.text.replace(/[?.!]+$/, "").toLowerCase();
   return (
-    <section className="desk-needs" aria-label={`${items.length} ${items.length === 1 ? "question" : "questions"} for you`}>
-      {receipt && <Receipt {...receipt} />}
+    <section className="desk-needs" data-rows aria-label={`${items.length} ${items.length === 1 ? "question" : "questions"} for you`}>
+      {receipt && <Receipt key={receipt.name} {...receipt} over />}
       {items.length > 1 && (
-        <div className="desk-names" role="tablist" aria-label="Questions by name">
+        <div className="desk-names" data-rows role="tablist" aria-label="Questions by name">
           {items.map((x) => {
             const p = picks.get(x.key);
             const on = x.key === it.key;
@@ -180,13 +208,16 @@ export function DeskQuestions({
                 title={x.q.text}
               >
                 {x.name}
-                {p && p.wording === x.wording && <span className="desk-name-pick" aria-label={`picked ${p.pick}`}>{p.pick.length === 1 ? p.pick : "✓"}</span>}
+                {/* Its room is kept, so a pick doesn't move the names after it. */}
+                <span className="desk-name-pick" aria-label={p && p.wording === x.wording ? `picked ${p.pick}` : undefined}>
+                  {p && p.wording === x.wording ? (p.pick.length === 1 ? p.pick : "✓") : ""}
+                </span>
               </button>
             );
           })}
         </div>
       )}
-      <article key={it.key} ref={plate} className="desk-plate" tabIndex={-1} onKeyDown={keys} aria-label={it.name}>
+      <article key={it.key} ref={plate} className="desk-plate" tabIndex={-1} onKeyDownCapture={(e) => e.key === "Escape" && e.target instanceof HTMLTextAreaElement && focusPlate()} onKeyDown={keys} aria-label={it.name}>
         <p className="desk-plate-top">
           {named && <b>{it.name}</b>}
           {it.askedAt > 0 && <span>Asked {ago(it.askedAt)}</span>}
@@ -195,7 +226,7 @@ export function DeskQuestions({
         <h2 dangerouslySetInnerHTML={{ __html: toHtml(it.q.text, true) }} />
         {it.q.why && <p className="desk-why" dangerouslySetInnerHTML={{ __html: toHtml(it.q.why, true) }} />}
         {it.q.options.length > 0 ? (
-          <AskRow bare from={agent.id} ask={ask} def={it.q.pick} changed={changed} live={!busy} sent={false} pick={pick} onPick={(_n, p) => setPick(p)} onConfirm={() => void send()} />
+          <AskRow bare from={agent.id} ask={ask} def={it.q.pick} changed={changed} live={!busy} sent={false} pick={pick} onPick={(_n, p) => setPick(p === pick ? "" : p)} onConfirm={() => void send()} onKept={focusPlate} noOwn={!!it.ask} onContext={onContext} asking={asking} />
         ) : (
           <OwnWords key={it.wording} value={pick} busy={busy} onSet={setPick} onSend={(v) => void send(v)} />
         )}
@@ -203,21 +234,11 @@ export function DeskQuestions({
         <div className="desk-foot">
           {it.q.options.length > 0 && (
             <button type="button" className="btn chat-yes" disabled={!pick || busy} onClick={() => void send()}>
-              {busy ? "Sending…" : pick ? `Confirm ${pick === DECLINE ? "none of these" : pick.length === 1 ? pick : "your answer"}` : "Pick an answer"}
+              {busy ? "Sending…" : pick ? `Confirm ${pick === DECLINE ? "none of these" : turnedDown(pick) ? "what to change" : pick.length === 1 ? pick : "your answer"}` : "Pick an answer"}
               {pick && !busy && <kbd aria-hidden>↵</kbd>}
             </button>
           )}
-          {it.question && (
-            <button
-              type="button"
-              className="btn desk-context"
-              disabled={asking || busy}
-              onClick={() => void askContext(agent, it.question!).catch((e) => flash(`Couldn't ask: ${e instanceof Error ? e.message : String(e)}`))}
-              title="Not an answer: the lead asks this again, with what it's about and what each choice changes"
-            >
-              {asking ? "Getting more context…" : "More context"}
-            </button>
-          )}
+          {onContext && !it.q.options.length && <MoreContext asking={asking} disabled={busy} onAsk={onContext} />}
           {items.length > 1 && (
             <span className="desk-step">
               {at + 1} of {items.length}
@@ -242,10 +263,10 @@ export function ago(seconds: number): string {
   return t === "now" ? "just now" : `${t} ago`;
 }
 
-/** What you just said, in the question's own name. */
-function Receipt({ name, words }: Said) {
+/** What you just said, in the question's own name. `over`: it's above the next one. */
+export function Receipt({ name, words, over }: Said & { over?: boolean }) {
   return (
-    <p className="desk-receipt" role="status">
+    <p className="desk-receipt" role="status" data-hop={over ? "" : undefined}>
       <span aria-hidden>✓</span> <b>{name}</b> {words}
     </p>
   );

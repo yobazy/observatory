@@ -15,7 +15,6 @@ import { relativeTime } from "../nebula/status";
 import { flash, setState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
-import { Group } from "./Group";
 import { newTaskIn } from "./Marks";
 import { AgentIcon } from "./AgentIcon";
 import { selectAgent } from "./selectAgent";
@@ -30,7 +29,7 @@ const DO: Record<Does, { label: string; hint: string }> = {
   remove: { label: "Remove…", hint: "Asks first. Nothing in it would be lost." },
 };
 
-function Row({ row, lead, confirm }: { row: LeftRow; lead: Agent; confirm: (d: ConfirmDialogSpec) => void }) {
+export function LeftOne({ row, lead, confirm }: { row: LeftRow; lead: Agent; confirm: (d: ConfirmDialogSpec) => void }) {
   const { agents, machineOf, worktrees } = useAppState();
   // Done here, and not yet showing in the app's state.
   const [did, setDid] = useState<string | null>(null);
@@ -70,7 +69,7 @@ function Row({ row, lead, confirm }: { row: LeftRow; lead: Agent; confirm: (d: C
   const open = () => (agent ? selectAgent(agent) : setState({ view: "sessions", selectedProject: worktrees[row.worktree]?.project_id ?? null }));
   const what = row.does && DO[row.does];
   return (
-    <div className="desk-left">
+    <div className="desk-left" data-lane={`w:${row.key}`}>
       <button type="button" className="desk-row" onClick={open} title={`Open ${row.title}`}>
         {agent ? <AgentDot agent={agent} plate={<AgentIcon agent={agent} size={20} />} /> : <span className="desk-row-gap" aria-hidden />}
         <span className="desk-row-name">{row.title}</span>
@@ -91,30 +90,15 @@ function Row({ row, lead, confirm }: { row: LeftRow; lead: Agent; confirm: (d: C
   );
 }
 
-export function DeskLeft({ projectId, lead, rows, lane }: { projectId: string; lead: Agent; rows: LeftRow[]; lane: LeftRow["lane"] }) {
+/** Asks before removing one, and gives the focus back to what asked. */
+export function useLeftConfirm() {
   const [dialog, setDialog] = useState<ConfirmDialogSpec | null>(null);
-  // What asked, to go back to.
   const from = useRef<HTMLElement | null>(null);
-  const confirm = (d: ConfirmDialogSpec) => {
-    from.current = document.activeElement as HTMLElement | null;
-    setDialog(d);
+  return {
+    confirm: (d: ConfirmDialogSpec) => {
+      from.current = document.activeElement as HTMLElement | null;
+      setDialog(d);
+    },
+    dialog: dialog && createPortal(<ConfirmDialog d={dialog} onClose={() => (setDialog(null), from.current?.focus())} />, document.body),
   };
-  const mine = rows.filter((r) => r.lane === lane);
-  if (!mine.length && !dialog) return null;
-  const stalled = lane === "stalled";
-  return (
-    <>
-      <Group
-        id={`desk.${projectId}.${lane}`}
-        title={stalled ? "Stalled" : "Left over"}
-        hint={stalled ? "Cut off mid-work. They won't go on by themselves." : "Worktrees nobody is working in"}
-        items={mine}
-        limit={stalled ? 6 : 4}
-        className={`desk-lane is-${lane}`}
-      >
-        {(shown) => shown.map((r) => <Row key={`${r.key}.${r.at}`} row={r} lead={lead} confirm={confirm} />)}
-      </Group>
-      {dialog && createPortal(<ConfirmDialog d={dialog} onClose={() => (setDialog(null), from.current?.focus())} />, document.body)}
-    </>
-  );
 }
