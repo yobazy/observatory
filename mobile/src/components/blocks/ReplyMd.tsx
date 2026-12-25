@@ -36,5 +36,8 @@ function Drawn({ block, raw }: { block: Block; raw: string }) {
       return <ShotsBlock shots={block} />;
     case "form":
       return <FormBlock form={block} raw={raw} />;
+    // Its buttons are the Mac's: here the next steps are text.
+    case "do":
+      return <Markdown text={`\`\`\`\n${raw}\n\`\`\``} />;
   }
 }

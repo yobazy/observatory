@@ -1,5 +1,5 @@
 // The parts a reply can carry besides prose: a comparison, a checklist, a
-// chart, pictures with captions, a form. Each is a fenced block that reads
+// chart, pictures with captions, a form, buttons for a next step. Each is a fenced block that reads
 // as plain text where nothing draws it (docs/INTELLIGENT-UI.md). One that
 // isn't written right, or that this version doesn't know, is given back as
 // that text. Shared with the phone, and kept free of the app so its tests
@@ -7,6 +7,7 @@
 import { textCache } from "./textCache.ts";
 import { readChart, type Chart } from "./blockChart.ts";
 import { readForm, type Form } from "./blockForm.ts";
+import { readDo, type Do } from "./blockDo.ts";
 import { oneLine, seen } from "./blockText.ts";
 
 export interface CompareOption {
@@ -44,7 +45,7 @@ export interface Shots {
   title: string;
   shots: Shot[];
 }
-export type Block = Compare | Checklist | Chart | Shots | Form;
+export type Block = Compare | Checklist | Chart | Shots | Form | Do;
 
 /** Markdown as it was written, or a block with its own text (`raw`), which
  *  what you do to it is kept by. */
@@ -133,6 +134,8 @@ export function readBlock(name: string, lines: string[], how = ""): Block | null
       return readShots(said);
     case "form":
       return readForm(said);
+    case "do":
+      return readDo(said);
     default:
       return null;
   }
