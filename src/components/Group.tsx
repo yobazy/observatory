@@ -5,6 +5,7 @@
 // and the remembering are nebula/group.ts.
 import { useState, type ReactNode } from "react";
 import { Fold } from "./Fold";
+import { RollingNumber } from "./RollingNumber";
 import { cut, isFolded, moreLabel, readFolds, withFold, type Folds } from "../nebula/group";
 import "../group.css";
 
@@ -79,14 +80,14 @@ export function Group<T>({ id, title, count, items, limit, reveal, folded: byDef
   const n = count ?? items.length;
   return (
     <section className={`group${folded ? " is-folded" : ""}${className ? ` ${className}` : ""}`} aria-label={`${title}, ${n}`}>
-      <h3 className="group-head">
+      <h3 className="group-head" data-lane={`head:${id}`}>
         <button className="group-btn" aria-expanded={!folded} onClick={toggle} title={hint ?? (folded ? `Show ${title}` : `Fold ${title}`)}>
           <span className="group-chev" aria-hidden>
             ▸
           </span>
           {title}
           <span className="group-count">
-            <span aria-hidden>·</span> {n}
+            <span aria-hidden>·</span> <RollingNumber value={n} />
           </span>
         </button>
       </h3>

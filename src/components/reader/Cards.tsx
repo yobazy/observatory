@@ -123,6 +123,11 @@ interface CardReplyProps {
   onPick: (n: number, letter: string) => void;
   /** Sends the picks: Confirm, and a double-click or Enter on a picked option. */
   onConfirm?: () => void;
+  /** Enter in an answer of your own (CardAsks.tsx AskRow). */
+  onKept?: (n: number) => void;
+  /** Asks for a question again with the background, and whether that's on its way. */
+  onContext?: (question: string, n: number) => void;
+  gettingContext?: (question: string) => boolean;
   onClose?: () => void;
   /** The PRs its verdict waits on, once they've all landed: "#134 merged". */
   landed?: string | null;
@@ -167,6 +172,9 @@ function CardParts({
   onChange,
   onPick,
   onConfirm,
+  onKept,
+  onContext,
+  gettingContext,
   onClose,
   landed,
   checkIn,
@@ -219,6 +227,9 @@ function CardParts({
                 onChange={onChange && (given?.[a.n] ?? answered?.[a.n] ?? (sent && picks[a.n])) ? () => onChange(a.n) : undefined}
                 // With a form beside it, only the button sends: a double-click would send the form half filled in.
                 onConfirm={sendAll ? undefined : onConfirm}
+                onKept={onKept}
+                onContext={onContext && (() => onContext(a.text, a.n))}
+                asking={gettingContext?.(a.text)}
                 from={from}
               />
             ),
@@ -300,6 +311,9 @@ export function Reply(props: {
   onChange?: (n: number) => void;
   onPick: (n: number, letter: string) => void;
   onConfirm?: () => void;
+  onKept?: (n: number) => void;
+  onContext?: (question: string, n: number) => void;
+  gettingContext?: (question: string) => boolean;
   onClose?: () => void;
   landed?: string | null;
   checkIn?: CheckInView | null;

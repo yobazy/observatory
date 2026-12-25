@@ -4,14 +4,14 @@
 // the project's work, live, and a fold of what the lead did. What you say to
 // each other is under the questions, and only that: its replies to events are
 // in the log.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useLeadActs } from "../nebula/leadActions";
 import { markLeadSeen, noteReply } from "../nebula/leadCalls";
 import { lastReply, type LeadEntry } from "../nebula/leadChat";
 import { answerWords, closedQuestions, spokenAnswer } from "../nebula/leadDesk";
 import { sayToLead } from "../nebula/leadDeskActions";
 import { noteDesk, useDeskRecord, waitingOnYou } from "../nebula/leadDeskStore";
-import { lastExchange, talkFrom, unlogged } from "../nebula/deskSends";
+import { unlogged } from "../nebula/deskSends";
 import { useHandLine } from "../nebula/leadHandLine";
 import { leadLog } from "../nebula/leadLog";
 import { sentLines } from "../nebula/leadLogGroups";
@@ -23,16 +23,26 @@ import { chatItems, deskTalk, leadActivity, readsScreen, runStarts } from "../ne
 import { prWord } from "../nebula/stages";
 import { flash, getState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
-import { ChatLine, SayAvatar } from "./ChatLines";
-import { ago, answerItem, DeskQuestions, useDeskItems, type DeskItem, type Said } from "./DeskQuestions";
+import { ChatLine, type ReplyBits } from "./ChatLines";
+import { ago, answerItem, DeskQuestions, pickWords, Receipt, useDeskItems, type DeskItem, type Said } from "./DeskQuestions";
 import { DeskLog } from "./DeskLog";
+import { useSendGate } from "./reader/OfflineCard";
 import { cardAbout, DeskWork, openCard, useDeskWork } from "./DeskWork";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
+import { TalkFace, TalkStarters } from "./TalkHello";
+import { TalkBody, TalkLatest, TalkPane, Typing, useDots } from "./TalkParts";
 import { ThreadTabs } from "./ThreadTabs";
 import { toHtml, useTranscript, Where } from "./reader";
 import { useScreenAsk } from "./useScreenAsk";
+import { useTalkFold } from "./useTalkFold";
+import { useTalkFollow } from "./useTalkFollow";
 import "./leadDesk.css";
+import "./leadTalk.css";
+import "./talkSide.css";
+
+/** Its replies are only read here: what it asks is over the talk. */
+const READ: ReplyBits = { live: false, sent: false, picks: {}, onPick: () => {} };
 
 export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const state = useAppState();
@@ -62,14 +72,14 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
 
   const chat = useMemo(() => chatItems(entries ?? [], { leadId: agent.id, name: (id) => state.agents[id]?.name }), [entries, agent.id, state.agents]);
   const { talk, notes } = useMemo(() => deskTalk(chat), [chat]);
-  const log = useMemo(() => leadLog(entries ?? [], record.did, notes, record.desk, (id) => state.agents[id]?.name), [entries, record, notes, state.agents]);
+  const did = useMemo(() => leadLog(entries ?? [], record.did, notes, record.desk, (id) => state.agents[id]?.name), [entries, record, notes, state.agents]);
   const lines = useMemo(() => sentLines(entries ?? [], record.did), [entries, record.did]);
   const main = useMemo(() => Object.values(state.worktrees).find((w) => w.project_id === wt?.project_id && w.is_main), [state.worktrees, wt?.project_id]);
   // When you last wrote to it, for what has happened since.
   const wrote = useMemo(() => talk.reduce<number | null>((at, it) => (it.kind === "me" ? it.at * 1000 : at), null), [talk]);
 
   // What you sent, shown at once, until the log has it.
-  const [pending, setSent] = useState<{ text: string; after: number }[]>([]);
+  const [pending, setSent] = useState<{ text: string; after: number; at: number }[]>([]);
   const sent = useMemo(() => unlogged(pending, entries), [pending, entries]);
   const lastN = entries?.length ? entries[entries.length - 1].n : -1;
   useEffect(() => {
@@ -83,24 +93,13 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const answering = working && (sent.length > 0 || talk[talk.length - 1]?.kind === "me");
   const status: AvatarStatus = activity === "prompt" || items.length ? "calling" : working ? "working" : "idle";
 
-  const [earlier, setEarlier] = useState(false);
-  // What you and the lead said last, shown without asking. It stays put while
-  // the desk is open: what you say next adds below it.
-  const anchor = useRef<string | null | undefined>(undefined);
-  if (t && anchor.current === undefined) anchor.current = talk[lastExchange(talk)]?.key ?? null;
-  const from = earlier ? 0 : talkFrom(talk, anchor.current ?? null);
-  const shown = talk.slice(from);
+  // What you and the lead said last, shown without asking; what you say next
+  // adds below it.
+  const log = useRef<HTMLDivElement>(null);
+  const { items: shown, hidden, showAll } = useTalkFold(talk, !!t, log);
   const starts = useMemo(() => runStarts(shown), [shown]);
-  // Said while the desk is open: it fades in, and is brought into view.
-  const known = useRef<Set<string> | null>(null);
-  if (t && !known.current) known.current = new Set(talk.map((it) => it.key));
-  const end = useRef<HTMLDivElement>(null);
-  const said = useRef(0);
-  useLayoutEffect(() => {
-    const n = talk.length + sent.length;
-    if (said.current && n > said.current) end.current?.scrollIntoView({ block: "nearest" });
-    if (t) said.current = n;
-  }, [talk.length, sent.length, t]);
+  const mineLast = sent.length > 0 || talk[talk.length - 1]?.kind === "me";
+  const dots = useDots(answering, mineLast);
 
   const input = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState(() => draftFor(agent.id));
@@ -114,14 +113,30 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const current = items.find((it) => it.key === chosen) ?? items[0];
   const [receipt, setReceipt] = useState<Said | null>(null);
+  const [going, setGoing] = useState(0);
   const answerOne = async (it: DeskItem, pick: string) => {
     const at = items.indexOf(it);
     const next = it === current ? (items[at + 1] ?? items[at - 1]) : current;
+    let mine: Said | null = null;
+    const took = (words: string) => {
+      setReceipt((mine = { name: it.name, words }));
+      setChosen(next?.key ?? null);
+      if (!next) focusInput();
+    };
+    // A question leaves the desk as you answer it, so its receipt comes then
+    // too; an ask stays until it's carried out, and the last receipt with it.
+    const before = receipt;
+    if (it.question) took(pickWords(it, pick));
+    setGoing((n) => n + 1);
     const words = await answerItem(agent, it, pick);
-    if (words === null) return false;
-    setReceipt({ name: it.name, words });
-    setChosen(next?.key ?? null);
-    if (!next) focusInput();
+    setGoing((n) => n - 1);
+    if (words === null) {
+      // Unless another has gone since.
+      setReceipt((now) => (now === mine ? before : now));
+      if (it.question) setChosen(it.key);
+      return false;
+    }
+    if (!it.question) took(words);
     return true;
   };
   // "Cart retries, B": words that name a question answer it, and a letter
@@ -139,7 +154,11 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       if (!(await answerOne(spoken.q.item, spoken.pick))) say(words);
       return;
     }
-    const mine = { text: words, after: lastN };
+    await tellIt(words, input.current);
+  };
+  const tellIt = async (words: string, from: Element | null) => {
+    const mine = { text: words, after: lastN, at: Date.now() };
+    follow.sending(from);
     setSent((s) => [...s, mine]);
     try {
       const how = await sayToLead(agent, words, t?.turnEndedAt);
@@ -169,98 +188,90 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   // questions that are gone: the desk says so itself until the lead speaks.
   const answeredAt = Math.max(0, ...Object.values(record.sent).map((s) => s.at / 1000), ...closedQuestions(record.desk).map((q) => q.seq[0]));
   const clear = !!t && !items.length && activity !== "prompt" && (!now || answeredAt >= now.at || !!receipt);
+  // A question holds the page; without one the talk has it.
+  const asked = items.length > 0 || activity === "prompt";
+  const { lost } = useSendGate(agent, false, queued);
+  const says = lost ? "Out of reach" : state.link.state !== "connected" ? "Reconnecting" : activity === "prompt" ? "Waiting on a prompt" : working ? "Working" : items.length ? "Needs your answer" : asleep ? "Asleep until needed" : "Ready";
+  // It opens on what needs you, at the top; once you've said something, it follows the talk.
+  const follow = useTalkFollow(log, { ready: !!t, count: talk.length + sent.length, version: [shown, sent.length, dots, items, current, receipt, going, clear, now, work.facts, hand?.text, working, screenAsk], from: asked ? "top" : "end" });
 
   return (
-    <section className="chat desk" style={tintVars(lead.pet)} aria-label={`${lead.name}'s lead`}>
+    <section className="chat talk desk" style={tintVars(lead.pet)} aria-label={`${lead.name}'s lead`}>
       <ThreadTabs />
-      <LeadHead lead={lead} agent={agent} status={status} />
+      <LeadHead lead={lead} agent={agent} status={status} state={says} hand={hand?.text} />
       <Where.Provider value={{ from: agent.id, root: wt?.path ?? "", prUrl: work.cards.find((c) => c.pr)?.pr?.url ?? null, turnEndedAt: t?.turnEndedAt ?? null, run: false }}>
-        <div className="desk-body">
-          <div className="desk-main">
-            <header className="desk-brief">
-              {clear ? (
-                <p className="desk-now">Nothing needs you from the lead.</p>
-              ) : now ? (
-                <p className="desk-now" dangerouslySetInnerHTML={{ __html: toHtml(now.text, true) }} />
-              ) : (
-                t && items.length > 0 && <p className="desk-now is-unsaid">The lead needs a decision from you.</p>
-              )}
-              <p className="desk-facts">
-                {now && !clear && <span title={new Date(now.at * 1000).toLocaleString()}>Lead, {ago(now.at)}</span>}
-                {working ? <span>The lead is working</span> : asleep ? <span title="It wakes when you answer, or when something needs it">Asleep until needed</span> : null}
-                {work.facts.map((f) => (
-                  <span key={f.text} className={f.tone && `tone-${f.tone}`}>
-                    {f.text}
-                  </span>
-                ))}
-              </p>
-              {hand && <p className={`desk-hand${hand.trouble ? " is-trouble" : ""}`}>{hand.text}</p>}
-            </header>
-            <LeadPrompt lead={lead} agent={agent} ask={screenAsk} waits={activity === "prompt"} />
-            {!t && !screenAsk && <p className="desk-reading">Reading what the lead has said…</p>}
-            <DeskQuestions agent={agent} items={items} it={current} onShow={setChosen} receipt={receipt} onAnswer={answerOne} fact={fact} />
-            {(talk.length > 0 || sent.length > 0) && (
-              <div className="desk-talk" aria-live="polite" aria-label={`You and ${lead.title}`}>
-                {from > 0 && (
-                  <button type="button" className="link-btn desk-earlier" onClick={() => setEarlier(true)}>
-                    {from} earlier {from === 1 ? "message" : "messages"}
-                  </button>
-                )}
-                {shown.map((it) => (
-                  <ChatLine
-                    key={it.key}
-                    item={it}
-                    lead={lead}
-                    day={undefined}
-                    first={starts.has(it.key)}
-                    fresh={!!known.current && !known.current.has(it.key)}
-                    reply={{ live: false, sent: false, picks: {}, onPick: () => {} }}
-                    entries={entries}
-                  />
-                ))}
-                {sent.map((m, i) => (
-                  <div key={`sent${i}`} className="chat-say is-me is-sending">
-                    <div className="chat-bubble">{m.text}</div>
-                  </div>
-                ))}
-                {answering && (
-                  <div className="chat-say is-pet">
-                    <SayAvatar lead={lead} first />
-                    <div className="chat-bubble">
-                      <span className="chat-typing" aria-label={`${lead.title} is answering`}>
-                        <i />
-                        <i />
-                        <i />
+        <TalkBody asked={asked} ready={!!t}>
+          <div className="talk-main">
+            <div className="chat-log" ref={log} tabIndex={-1} onScroll={follow.onScroll}>
+              <div className="talk-col">
+                <header className="desk-brief" data-rows>
+                  {!asked && <TalkFace key="face" lead={lead} />}
+                  {/* Small over a question, and the page's own line without one. */}
+                  {clear ? (
+                    <p key="clear" className="desk-now is-big">The lead has nothing to ask you.</p>
+                  ) : now ? (
+                    <p key={`${asked}:${now.text}`} className={`desk-now${asked ? "" : " is-big"}`}>
+                      <span dangerouslySetInnerHTML={{ __html: toHtml(now.text, true) }} />{" "}
+                      <span className="desk-when" title={new Date(now.at * 1000).toLocaleString()}>
+                        {ago(now.at)}
                       </span>
+                    </p>
+                  ) : t && !asked ? (
+                    <p key="new" className="desk-now is-big">Ask about {lead.name}, or give it work.</p>
+                  ) : null}
+                  {/* With no question left to be over, it's under what the desk says. */}
+                  {receipt && !going && !items.length && <Receipt key={`did:${receipt.name}`} {...receipt} />}
+                  {t && !talk.length && !sent.length && !asked && <TalkStarters key="starters" onAsk={(q) => void tellIt(q, null)} />}
+                  {hand?.trouble && <p className="desk-hand" data-hop>{hand.text}</p>}
+                </header>
+                <LeadPrompt lead={lead} agent={agent} ask={screenAsk} waits={activity === "prompt"} />
+                {!t && !screenAsk && <p className="desk-reading">Reading what the lead has said…</p>}
+                <DeskQuestions agent={agent} items={items} it={current} onShow={setChosen} receipt={receipt} onAnswer={answerOne} fact={fact} />
+                {asked && <div className="desk-gap" data-still aria-hidden />}
+                <div className="desk-talk" data-rows aria-live="polite" aria-label={`You and ${lead.title}`}>
+                  {hidden > 0 && (
+                    <button type="button" className="link-btn talk-earlier" onClick={showAll}>
+                      {hidden} earlier {hidden === 1 ? "message" : "messages"}
+                    </button>
+                  )}
+                  {shown.map((it) => (
+                    <ChatLine key={it.key} item={it} lead={lead} day={undefined} first={starts.has(it.key)} reply={READ} entries={entries} />
+                  ))}
+                  {sent.map((m) => (
+                    <div key={m.at} className="chat-say is-me is-sending">
+                      <div className="chat-bubble">{m.text}</div>
                     </div>
-                  </div>
-                )}
-                <div ref={end} />
+                  ))}
+                  {dots && <Typing lead={lead} first since={agent.status === "running" ? agent.status_changed_at : null} />}
+                </div>
               </div>
-            )}
+              <TalkLatest follow={follow} />
+            </div>
+            <div className="talk-foot">
+              <form className="chat-compose" onSubmit={(e) => void submit(e)} autoComplete="off">
+                {spoken && (
+                  <p className="desk-spoken" role="status">
+                    Answers <b>{spoken.q.name}</b>: {answerWords(spoken.q, spoken.pick)}
+                  </p>
+                )}
+                <input ref={input} value={typed} onChange={(e) => say(e.target.value)} placeholder={current ? `Ask ${lead.name}'s lead, give it work, or say "${current.name}${current.q.options.length ? ", A" : ": …"}"` : `Ask ${lead.name}'s lead, or give it work`} aria-label={`Message ${lead.title}`} spellCheck />
+                <button type="submit" className="btn chat-send" disabled={!typed.trim()}>
+                  {spoken ? "Answer" : agent.status === "running" ? "Queue" : "Send"}
+                </button>
+              </form>
+            </div>
           </div>
-          <aside className="desk-side" aria-label="Work in this project">
+          <TalkPane label="Work in this project" facts={work.facts.map((f) => f.text).join(" · ")}>
             <DeskWork projectId={listed} work={work} lead={agent} />
-            <DeskLog id={listed} log={log} lines={lines} main={main && worktreeName(main)} since={wrote} />
+            <DeskLog id={listed} log={did} lines={lines} main={main && worktreeName(main)} since={wrote} />
             {held > 0 && (
-              <p className="desk-held" title="Routine updates don't wake the lead. They go to it, a line per thread, with the next thing it has to act on, or your next message.">
+              <p className="desk-held" data-lane="held" title="Routine updates don't wake the lead. They go to it, a line per thread, with the next thing it has to act on, or your next message.">
                 {held} routine {held === 1 ? "update" : "updates"} held for its next wake
               </p>
             )}
-          </aside>
-        </div>
+          </TalkPane>
+        </TalkBody>
       </Where.Provider>
-      <form className="chat-compose desk-compose" onSubmit={(e) => void submit(e)} autoComplete="off">
-        {spoken && (
-          <p className="desk-spoken" role="status">
-            Answers <b>{spoken.q.name}</b>: {answerWords(spoken.q, spoken.pick)}
-          </p>
-        )}
-        <input ref={input} value={typed} onChange={(e) => say(e.target.value)} placeholder={current ? `Ask ${lead.name}'s lead, give it work, or say "${current.name}${current.q.options.length ? ", A" : ": …"}"` : `Ask ${lead.name}'s lead, or give it work`} aria-label={`Message ${lead.title}`} spellCheck />
-        <button type="submit" className="btn chat-send">
-          {spoken ? "Answer" : agent.status === "running" ? "Queue" : "Send"}
-        </button>
-      </form>
     </section>
   );
 }
