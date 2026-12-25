@@ -6,6 +6,7 @@
 
 use super::asking::{Asking, Finished};
 use super::context::{self, Machine};
+use super::desk::{Desks, Lead};
 use super::plan::{Proj, Thread, Tree, World};
 use super::run::{self, Did, Nebula, Runner};
 use super::{Status, LEASE};
@@ -306,14 +307,17 @@ fn status_of(did: &Did, on: bool, folder: &Path) -> Status {
 }
 
 impl Daemon {
-    /// The finished threads the context file tells of, with the conversation
+    /// The finished threads the context file tells of, and the top lead, with the conversation
     /// each is in.
     fn finished(&self, w: &World, folder: &Path) -> Vec<Finished> {
         let Ok(seen) = self.seen.lock() else {
             return Vec::new();
         };
+        let top = context::leads(w, folder).into_iter();
+        let top = top.filter(|(_, _, a)| context::is_top(a));
         context::listed(w, folder)
             .into_iter()
+            .chain(top)
             .filter(|(_, _, a)| a.status == "finished")
             .filter_map(|(_, _, a)| {
                 Some(Finished {
@@ -325,14 +329,39 @@ impl Daemon {
             })
             .collect()
     }
+
+    /// The projects' leads that are running, each with its conversation.
+    fn leads(&self, w: &World, folder: &Path) -> Vec<Lead> {
+        let Ok(seen) = self.seen.lock() else {
+            return Vec::new();
+        };
+        context::leads(w, folder)
+            .into_iter()
+            .filter(|(_, _, a)| !context::is_top(a))
+            .filter_map(|(_, _, a)| {
+                Some(Lead {
+                    agent: a.id.clone(),
+                    session: seen.agents.get(&a.id)?.session_id.clone()?,
+                    kind: a.kind.clone(),
+                })
+            })
+            .collect()
+    }
 }
 
-/// This machine for the context file: its threads, and its Matrix's top idea.
-async fn this_machine(d: &Daemon, asking: &mut Asking, folder: &Path, now: i64) -> Machine {
+/// This machine for the context file: its threads, what its leads need from
+/// you, and its Matrix's top idea.
+async fn this_machine(
+    d: &Daemon,
+    (asking, desks): &mut (Asking, Desks),
+    folder: &Path,
+    now: i64,
+) -> Machine {
     let w = d.world();
     asking.catch_up(d.finished(&w, folder), now).await;
+    let open = desks.catch_up(d.leads(&w, folder)).await;
     let name = crate::serve::machines::here();
-    let mut m = context::here(&w, &name, folder, &asking.now());
+    let mut m = context::here(&w, &name, folder, &asking.now(), &open);
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     m.top = crate::serve::brief::top_idea(&crate::settings::read_desktop_prefs(), &today);
     m
@@ -364,7 +393,7 @@ pub async fn run() {
     let mut lease = Lease::named(&dir, LEASE, &key, Role::Serve);
     let mut runner = Runner::new(folder.clone());
     let mut last: Option<Did> = None;
-    let mut asking = Asking::default();
+    let mut read = (Asking::default(), Desks::default());
     loop {
         let (gone_tx, mut gone) = mpsc::unbounded_channel();
         let seen = Arc::new(Mutex::new(Seen::default()));
@@ -395,7 +424,7 @@ pub async fn run() {
                         }
                         super::set_status(status_of(&did, on, &folder));
                         if !matches!(did, Did::Off | Did::NotHeld) {
-                            let mut machines = vec![this_machine(&d, &mut asking, &folder, now).await];
+                            let mut machines = vec![this_machine(&d, &mut read, &folder, now).await];
                             machines.extend(super::others::others());
                             let text = context::render(&machines, now, &local_time);
                             if let Err(e) = super::refresh_context(&folder, &text) {

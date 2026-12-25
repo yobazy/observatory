@@ -135,6 +135,7 @@ export const ThreadChat = memo(function ThreadChat({
           live={cards.live === item.n && !!cards.card}
           answered={cards.answered[item.n]}
           sentWord={cards.said[item.n]}
+          after={cards.after.get(item.n)}
           files={files.byEntry[item.n]}
           deliver={deliver}
           fresh={freshRef.current(item.n)}
@@ -282,6 +283,8 @@ interface ChatRowProps {
   live: boolean;
   answered?: Picks;
   sentWord?: string;
+  /** Your message after it, whole. */
+  after?: string;
   files?: string[];
   deliver: Deliver;
   /** Just in: it lands, or grows out of the waiting bubble. */
@@ -291,14 +294,14 @@ interface ChatRowProps {
 
 /** An entry of the conversation. Its thread's status moving, or another
  *  entry coming, draws it again only where that changes what it shows. */
-const ChatRow = memo(function ChatRow({ hostId, agent, e, last, tint, time, seen, live, answered, sentWord, files, deliver, fresh, dotsSize }: ChatRowProps) {
+const ChatRow = memo(function ChatRow({ hostId, agent, e, last, tint, time, seen, live, answered, sentWord, after, files, deliver, fresh, dotsSize }: ChatRowProps) {
   return (
     <GlideRow id={String(e.n)} own={e.kind === "claude" && fresh ? SWEEP_MS : null} above={time ? <View style={styles.time}><TimeDivider label={time} /></View> : null}>
       {
         // S80: a reply written as a card reads as one. S106: a reply just in
         // lands, its chips following; S111: growing out of the waiting bubble.
         e.kind === "claude" ? (
-          <ReplyEntry hostId={hostId} agent={agent} e={e} live={live} answered={answered} sentWord={sentWord} deliver={deliver} files={files} bubble land={fresh} grow={fresh ? dotsSize.current : undefined} />
+          <ReplyEntry hostId={hostId} agent={agent} e={e} live={live} answered={answered} sentWord={sentWord} after={after} deliver={deliver} files={files} bubble land={fresh} grow={fresh ? dotsSize.current : undefined} />
         ) : e.kind === "summary" ? (
           <View>
             <IdleDivider hostId={hostId} agentId={agent.id} entry={e} />
@@ -327,6 +330,7 @@ function alike(a: ChatRowProps, b: ChatRowProps): boolean {
     a.sentWord === b.sentWord &&
     (a.last === b.last || b.e.kind !== "steps") &&
     same(a.answered, b.answered) &&
+    a.after === b.after &&
     same(a.files, b.files) &&
     (!b.live || (a.agent === b.agent && a.deliver === b.deliver))
   );

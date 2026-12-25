@@ -6,6 +6,7 @@
 use crate::transcript::{thread_transcript, TranscriptState};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -33,8 +34,11 @@ struct Reads {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-struct Counted {
-    n: usize,
+pub struct Counted {
+    pub n: usize,
+    /// Threads whose news went to the thread that started them (toParent.ts).
+    #[serde(default)]
+    pub given: HashSet<String>,
     until: Option<i64>,
 }
 
@@ -84,12 +88,12 @@ impl Counter {
 
     /// The count of `world` (iconCount.ts, IconWorld, without its `now`);
     /// none when it can't be worked out, which the log says once.
-    pub async fn count(&mut self, world: Value, now: i64) -> Option<usize> {
+    pub async fn count(&mut self, world: Value, now: i64) -> Option<Counted> {
         if let Some(last) = &self.last {
             let still = last.world == world && last.counted.until.is_none_or(|u| now < u);
             // A reply can land without its thread's status moving.
             if still && self.talk(&last.reads).await == last.talk {
-                return Some(last.counted.n);
+                return Some(last.counted.clone());
             }
         }
         if now < self.retry {
@@ -98,10 +102,10 @@ impl Counter {
         let got = tokio::time::timeout(LONGEST, self.run(world, now)).await;
         match got.unwrap_or_else(|_| Err("it took too long".into())) {
             Ok(last) => {
-                let n = last.counted.n;
+                let counted = last.counted.clone();
                 self.last = Some(last);
                 self.said.clear();
-                Some(n)
+                Some(counted)
             }
             Err(e) => {
                 self.last = None;

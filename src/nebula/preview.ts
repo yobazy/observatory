@@ -12,6 +12,7 @@ import { invokeOn, machineAt } from "./hubs";
 import { flash, getState, setState } from "./store";
 import { addToShelf, noteOpened } from "./shelf";
 import { noteMadePaths } from "./madeStore";
+import { addReaderFile, isMarkdown, sameFile } from "./readerFileTabs";
 import { openInApp } from "./openInApp";
 import { OWN_THREAD } from "./ownThread";
 import { showsFilesOf } from "./windowsOpen";
@@ -79,7 +80,7 @@ function demoPicture(path: string): string {
 function kindOf(path: string): PreviewKind {
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
   if (ext === "html" || ext === "htm") return "html";
-  if (ext === "md" || ext === "markdown" || ext === "mdx") return "markdown";
+  if (isMarkdown(path)) return "markdown";
   if (["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "ico", "bmp"].includes(ext)) return "image";
   if (["mp4", "m4v", "mov", "webm"].includes(ext)) return "video";
   if (ext === "pdf") return "pdf";
@@ -92,6 +93,7 @@ function kindOf(path: string): PreviewKind {
  *  checkout there or not. A path that isn't there is looked for where its
  *  checkout is, else here. */
 export async function describe(path: string, from?: string | null): Promise<PreviewFile> {
+  if (isPreview() && path.includes("/gone/")) throw new Error("no such file");
   if (isPreview()) return { path, kind: kindOf(path), size: 0, modified: 0 };
   const on = async (machine: string | null) => {
     const file = await invokeOn<PreviewFile>(machine, "open_preview", { path });
@@ -145,10 +147,16 @@ export function useRev(file: PreviewFile | undefined): [number, () => void] {
   return [rev, useCallback(() => setRev((r) => r + 1), [])];
 }
 
+/** Told of each file you open, for Home's Resume (home/resume.ts). */
+let tellReviewed: ((f: PreviewFile) => void) | null = null;
+export const onReviewed = (f: typeof tellReviewed) => void (tellReviewed = f);
+
 /** Open `paths` in the preview, `front` (or the first of them) in front.
  *  Files already open stay, so an agent showing three mockups in a row gets
- *  three tabs. `line`: a text file shows at that line. */
-export async function openPreview(paths: string[], from?: string | null, front?: string, line?: number): Promise<void> {
+ *  three tabs. `line`: a text file shows at that line.
+ *  Background opens keep the resolved files in Reader until selected.
+ *  `byAgent`: you didn't ask to see it, so it isn't something you looked at. */
+export async function openPreview(paths: string[], from?: string | null, front?: string, line?: number, background = false, byAgent = false): Promise<void> {
   const opened: PreviewFile[] = [];
   for (const path of paths) {
     try {
@@ -160,15 +168,28 @@ export async function openPreview(paths: string[], from?: string | null, front?:
   if (!opened.length) return;
   noteOpened(opened.map((f) => f.path));
   if (from) noteMadePaths(from, opened.map((f) => f.path));
+  if (background) {
+    setState((s) => ({ readerFiles: opened.reduce(addReaderFile, s.readerFiles) }));
+    return;
+  }
+  showFiles(opened, front, byAgent);
+}
+
+export function closeReaderFile(file: PreviewFile) {
+  setState((s) => ({ readerFiles: s.readerFiles.filter((f) => f !== file) }));
+}
+
+export function showFiles(opened: PreviewFile[], front?: string, byAgent = false) {
+  if (!byAgent) for (const f of opened.filter((f) => !front || f.path === front)) tellReviewed?.(f);
   setState((s) => {
     const files = [...(s.preview?.files ?? [])];
     let active = -1;
     for (const f of opened) {
-      const at = files.findIndex((g) => g.path === f.path);
+      const at = files.findIndex((g) => sameFile(g, f));
       // Opened again without a source: it keeps the one it had.
       if (at >= 0) files[at] = { ...f, from: f.from ?? files[at].from };
       else files.push(f);
-      if (active < 0) active = files.findIndex((g) => g.path === f.path);
+      if (active < 0) active = at >= 0 ? at : files.length - 1;
     }
     const asked = front ? files.findIndex((g) => g.path === front) : -1;
     if (asked >= 0) active = asked;
@@ -213,7 +234,7 @@ export function usePreviewEvents() {
         addToShelf(agent, [...paths].reverse(), true);
         const { prefs, selectedSession: sel } = getState();
         if (prefs.previewShownFiles === false || !showsFilesOf(agent, OWN_THREAD, sel && "Agent" in sel ? sel.Agent : null)) return;
-        void openPreview(paths, agent);
+        void openPreview(paths, agent, undefined, undefined, false, true);
       }),
     [],
   );

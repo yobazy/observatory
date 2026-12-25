@@ -26,7 +26,7 @@
 // (held.ts), with the phone locked too. An older machine can't: there Start
 // waits for them.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, InputAccessoryView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { AgentKind } from "@shared/nebula/types";
@@ -58,7 +58,8 @@ import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { markStarted } from "@/lib/joy";
 import { C, MONO, R, SLOP, T, TAP } from "@/theme";
-import { Button } from "@/components/Button";
+import { StartBar } from "@/components/StartBar";
+import { useInSight } from "@/lib/inSight";
 import { Chevron } from "@/components/icons/Chevron";
 import { Empty } from "@/components/Empty";
 
@@ -66,8 +67,6 @@ type Settings = Record<string, unknown>;
 type Run = AgentKind | "terminal";
 type Row = "project" | "runOn" | "where" | "base" | "agent";
 const NEW = "new";
-/** Ties the task box to the bar iOS shows over the keyboard. */
-const KEYS_BAR = "new-task-keys";
 
 const sameAt = (l: At, sel: At | null) => !!sel && l.hostId === sel.hostId && l.projectId === sel.projectId;
 const placeOf = (l: At): At => ({ hostId: l.hostId, projectId: l.projectId });
@@ -219,6 +218,8 @@ export default function NewTask() {
   // before the spinner shows, would start two. While it runs nothing is
   // picked: the form stays on the place it's starting in.
   const starting = useRef(false);
+  // The keyboard and the bar over it take their room from the form.
+  const sight = useInSight();
   // A checkout picked: the made worktree stays with the draft only while it's the one.
   const pickWhere = (id: string) => {
     if (starting.current) return;
@@ -409,7 +410,12 @@ export default function NewTask() {
     .join(" · ");
 
   return (
-    <ScrollView contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 20 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <View style={styles.screen}>
+    <ScrollView
+      {...sight.page}
+      contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 20 }]}
+      keyboardShouldPersistTaps="handled"
+    >
       <Stack.Screen options={{ headerRight: () => startButton }} />
       <PickGroup>
         <PickRow
@@ -447,9 +453,9 @@ export default function NewTask() {
             placeholderTextColor={C.faint}
             multiline
             autoFocus
+            {...sight.task}
             style={styles.prompt}
             accessibilityLabel="Task"
-            inputAccessoryViewID={Platform.OS === "ios" ? KEYS_BAR : undefined}
           />
           {dictation && (
             <View style={styles.mic}>
@@ -506,7 +512,7 @@ export default function NewTask() {
                 autoCorrect={false}
                 style={styles.field}
                 accessibilityLabel="Branch"
-                inputAccessoryViewID={Platform.OS === "ios" ? KEYS_BAR : undefined}
+                {...sight.branch}
               />
               <Pressable onPress={() => setOpen((o) => (o === "base" ? "where" : "base"))} style={styles.baseRow} accessibilityRole="button" accessibilityLabel={`From, ${base ?? defaultBase}`}>
                 <Text style={styles.fieldLabel}>From</Text>
@@ -540,31 +546,14 @@ export default function NewTask() {
       </PickGroup>
 
       {problem ? <Text style={styles.error}>{problem}</Text> : null}
-      {Platform.OS === "ios" ? (
-        // Its placeholder in the form is meant to stay hidden, but React Native
-        // shows a reused one (the form's second opening on), painted over the
-        // Project row. The bar itself is drawn apart, so this doesn't fade it.
-        <InputAccessoryView nativeID={KEYS_BAR} backgroundColor={C.panel} style={styles.keysPlaceholder}>
-          <View style={styles.keysBar}>
-            {/* A failed Start says why here too: the form's own line is under the keyboard. */}
-            {problem ? (
-              <Text style={[styles.keysSummary, styles.keysError]} numberOfLines={2} accessibilityLiveRegion="polite">
-                {problem}
-              </Text>
-            ) : (
-              <Text style={styles.keysSummary} numberOfLines={1}>
-                {summary}
-              </Text>
-            )}
-            <Button small label="Start" a11y={startLabel} disabled={!ready} busy={busy} onPress={() => void start()} style={styles.keysGo} />
-          </View>
-        </InputAccessoryView>
-      ) : null}
     </ScrollView>
+    <StartBar summary={summary} problem={problem} a11y={startLabel} ready={ready} busy={busy} onStart={() => void start()} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.night },
   wrap: { padding: 16, gap: 12, backgroundColor: C.night, flexGrow: 1 },
   empty: { gap: 4 },
   fields: { paddingLeft: 36, paddingRight: 14, paddingVertical: 6, gap: 6 },
@@ -589,9 +578,4 @@ const styles = StyleSheet.create({
   headBusy: { paddingHorizontal: 12 },
   muted: { color: C.faint, fontSize: T.small, lineHeight: 20 },
   error: { color: C.error, fontSize: T.label, lineHeight: 21 },
-  keysPlaceholder: { opacity: 0 },
-  keysBar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  keysSummary: { flex: 1, color: C.muted, fontSize: T.small },
-  keysError: { color: C.error },
-  keysGo: { minWidth: 88 },
 });

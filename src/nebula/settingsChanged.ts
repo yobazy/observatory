@@ -10,7 +10,6 @@ import { lookOf } from "./palettes.ts";
 import type { DesktopPrefs } from "./theme";
 import type { Row, Settings } from "./settings";
 import type { SettingEntry } from "./settingsRows";
-import type { CleanupPolicy } from "./cleanupPolicy";
 import { PERMISSIONS_DEFAULT, type ProjectCard } from "./cards.ts";
 import { LINE_DEFAULT, SIZE_DEFAULT, TERM_FONTS, termFont } from "./termfont.ts";
 import { setLimit } from "./machineLoad.ts";
@@ -62,14 +61,6 @@ const pref = (key: PrefKey, def: unknown, read?: (p: DesktopPrefs) => unknown): 
   reset: () => ({ kind: "prefs", prefs: { [key]: undefined } }),
 });
 
-/** A field of the worktree cleanup policy. Any change to the policy is a new
- *  list to OK, as WorktreeCleanup's own switches make it. */
-const cleanup = (field: keyof CleanupPolicy, def: unknown): Default => ({
-  read: (c) => c.prefs.cleanup?.[field] ?? def,
-  def,
-  reset: (c) => ({ kind: "prefs", prefs: { cleanup: { ...c.prefs.cleanup, [field]: undefined, confirmed: false } } }),
-});
-
 /** One of the selected project's commands; empty uses its .nebula.json. */
 const projectCommand = (field: string): Default => ({
   read: (c) => {
@@ -116,10 +107,6 @@ const HAND: Record<string, Default> = {
   "auto-close": pref("autoCloseSafe", true),
   "made-under-rows": pref("madeUnderRows", true),
   "code-editor": pref("editor", ""),
-  cleanup: cleanup("on", false),
-  "cleanup-merged": cleanup("merged", true),
-  "cleanup-idle": cleanup("idleDays", null),
-  "cleanup-keep": cleanup("keepWhen", "any-local-files"),
   "draft-command": pref("draftCommand", ""),
   // Reading & previews
   "reader-text-size": pref("readerText", "medium"),

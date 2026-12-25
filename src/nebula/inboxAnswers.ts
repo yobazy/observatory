@@ -2,7 +2,8 @@
 // apart from the cards so it survives moving between them, and what each
 // would send. The queue beside the card reads it too.
 
-import { ENDS_MARKED, MARKED, answerText, suggested, typedAnswers, type Ask, type Card } from "./replycard.ts";
+import { withoutFences } from "./replyBlocks.ts";
+import { DECLINE, ENDS_MARKED, MARKED, answerText, suggested, typedAnswers, type Ask, type Card } from "./replycard.ts";
 import { optionText } from "./askOptions.ts";
 import { askHash, seenOf, stalePicks, type Seen } from "./askVersions.ts";
 
@@ -61,6 +62,15 @@ export function dropStale(a: Answer, stale: number[]): Answer {
   const picks = Object.fromEntries(Object.entries(a.picks).filter(([n]) => !stale.includes(Number(n))));
   const seen = Object.fromEntries(Object.entries(a.seen).filter(([n]) => !stale.includes(Number(n))));
   return { ...a, picks, seen, changed: [...new Set([...a.changed, ...stale])] };
+}
+
+/** dropStale, with what you wrote as an answer kept: it moves to the box, as
+ *  words for an earlier question. Only the picks go. */
+export function keepWritten(a: Answer, stale: number[]): Answer {
+  const words = stale.map((n) => a.picks[n]?.trim() ?? "").filter((t) => t && t !== DECLINE && !/^[A-Z]$/.test(t));
+  const left = dropStale(a, stale);
+  if (!words.length) return left;
+  return { ...left, draft: [a.draft.trim(), ...words].filter(Boolean).join("\n"), wrote: { on: "earlier", question: "" } };
 }
 
 /** An earlier reply's decisions still open, as Decisions lists them. */
@@ -197,4 +207,4 @@ export function pickedWords(card: Pick<Card, "asks"> | null, a: Pick<Answer, "pi
 /** What a finished thread's reply asks, in a line, for the lists it waits in. */
 export const replyAsks = (w: { card: Card | null; earlier: readonly unknown[] }): string =>
   firstQuestion(w.card)?.text ??
-  (w.earlier.length ? "Decisions left open earlier" : (w.card?.asksNote.split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, ""));
+  (w.earlier.length ? "Decisions left open earlier" : (withoutFences(w.card?.asksNote ?? "").split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, ""));

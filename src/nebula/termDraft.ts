@@ -25,6 +25,35 @@ export function promptRows(screen: string[]): string[] {
   return screen.slice(rules[1] + 1, rules[0]);
 }
 
+/** The input box's mark at the left edge: Claude Code's `❯` or `>` (in its
+ *  older box too), Codex's `›`. A draft's own lines are set in. */
+const MARK = /^(│ ?)?[›❯>](\s|$)/;
+/** Below its box a CLI draws only a few lines. */
+const FOOTER = 12;
+const lastRow = (rows: string[], is: RegExp) => rows.map((r) => is.test(r)).lastIndexOf(true);
+
+/** The rows of the input box on a screen, or null when it can't be told. The
+ *  lowest mark is the box, as the machine reads it (health/screen.rs): Codex
+ *  may draw no rules around it, while its output has some. */
+export function inputBox(screen: string[]): string[] | null {
+  const at = lastRow(screen, MARK);
+  if (at >= 0) {
+    const end = screen.slice(at + 1).findIndex((r) => RULE.test(r));
+    return screen.slice(at, end < 0 ? undefined : at + 1 + end);
+  }
+  // OpenCode's: a bar down its left side, closed by "╹▀▀▀".
+  const foot = lastRow(screen, /^\s*╹▀/);
+  if (foot > 0) {
+    let top = foot;
+    while (top > 0 && /^\s*┃/.test(screen[top - 1])) top--;
+    if (top < foot) return screen.slice(top, foot);
+  }
+  // A tall draft's first row may be scrolled out of its box.
+  const rows = screen.slice(0, lastRow(screen, /\S/) + 1);
+  const low = lastRow(rows, RULE);
+  return low >= rows.length - FOOTER && rows.filter((r) => RULE.test(r)).length >= 2 ? promptRows(rows) : null;
+}
+
 /** Whether `text` holds a folded paste or picture the box can't take. */
 export function holdsFolded(text: string): boolean {
   return FOLDED.test(text);

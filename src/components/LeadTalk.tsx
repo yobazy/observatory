@@ -5,8 +5,8 @@
 // decisions stay open until you answer or put them away (topTalk.ts), and
 // what you send shows at once: on its way, or queued with a way to take it
 // back.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { assistantTasks, systemRows, withSystemRows } from "../nebula/assistant";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { systemRows, withSystemRows } from "../nebula/assistant";
 import { restartAssistant } from "../nebula/assistantSync";
 import { isOpening } from "../nebula/chatAside";
 import { commandOf } from "../nebula/command";
@@ -29,20 +29,25 @@ import { answersIn, answerText, typedAnswers } from "../nebula/replycard";
 import { answersGiven, offersOwn, quoteOf } from "../nebula/openDecisions";
 import { readerAnswer } from "../nebula/resolvedDecisions";
 import { recordResolved } from "../nebula/resolvedStore";
+import { startedHere } from "../nebula/startedHere";
 import { flash, getState, useAppState } from "../nebula/store";
+import { talkRows } from "../nebula/talkRows";
 import { acrossCards, backLines, inYourWords, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, sayHint, standingIn, takeLines, talkOf, withSends, yourPicks, type Back, type OnItsWay } from "../nebula/topTalk";
 import type { Agent } from "../nebula/types";
-import { ChatLine, dayLabels, SayAvatar, type ReplyBits } from "./ChatLines";
+import { ChatLine, dayLabels, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
+import { TalkStart, TalkSteps, Typing } from "./TalkParts";
+import { TalkSide } from "./TalkSide";
 import { ThreadTabs } from "./ThreadTabs";
-import { NO_TAPS, OfflineCard, OpenDecisions, PasteChips, ReadError, ReplyBox, SentBody, useDecisions, useDraft, useNow, usePasteBox, useSendGate, useTranscriptRead, Where } from "./reader";
+import { NO_TAPS, OfflineCard, OpenDecisions, PasteChips, ReadError, ReplyBox, SentBody, useDecisions, useDraft, usePasteBox, useSendGate, useTranscriptRead, Where } from "./reader";
 import { Attached } from "./ReaderAttach";
 import { StopButton } from "./ReaderArrival";
 import { useChanging } from "./useChanging";
 import { useCarried } from "./useCarried";
 import { useInView } from "./useInView";
 import { useScreenAsk } from "./useScreenAsk";
+import { useTalkFold } from "./useTalkFold";
 
 import "./leadTalk.css";
 
@@ -63,9 +68,6 @@ const edits = new Map<string, Edit>();
 const clip = (s: string, n = 32) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const without = (picks: Record<number, string>, n: number) => Object.fromEntries(Object.entries(picks).filter(([k]) => Number(k) !== n));
 
-/** What to ask first, in an empty chat. */
-const STARTERS = ["What's waiting on me?", "What should I do next?", "What changed since yesterday?"];
-
 export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const state = useAppState();
   const { agents, projects, worktrees } = state;
@@ -82,18 +84,20 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   // What's held for its next wake shows now, not when it goes.
   const held = useDeskRecord(agent.id).held;
   const lastN = entries?.length ? entries[entries.length - 1].n : -1;
-  const items = useMemo(() => {
+  const all = useMemo(() => {
     const said = entries ?? [];
     const named = { leadId: agent.id, name: (id: string) => agents[id]?.name };
     if (assistant) {
-      // What it starts runs on its own machine, which may have a project of the same name as another.
-      const its = <T,>(rows: Record<string, T>) => Object.fromEntries(Object.entries(rows).filter(([id]) => (state.machineOf[id] ?? null) === lead.machine));
-      const started = assistantTasks(said, { projects: its(projects), worktrees: its(worktrees), agents: its(agents) }, Date.now());
+      const started = startedHere({ projects, worktrees, agents, machineOf: state.machineOf }, lead.machine, said);
       return withSystemRows(chatItems(said, { ...named, tasks: started.map((x) => x.task), noOpening: true }), systemRows(started));
     }
     const waiting = held.length ? [{ n: lastN + 0.5, kind: "you" as const, text: held.join("\n"), at: said[said.length - 1]?.at ?? 0 }] : [];
     return chatItems([...said, ...waiting], { ...named, noOpening: said[0]?.n === 0 && !isOpening(said[0].text) });
   }, [entries, assistant, held, lastN, agent.id, agents, projects, worktrees, state.machineOf, lead.machine]);
+
+  // It opens on what you said last; the log is found again by its ref.
+  const log = useRef<HTMLDivElement>(null);
+  const { items, hidden, showAll, reveal } = useTalkFold(all, !!t, log);
 
   // The queue as you wrote it: the lines held for it went along underneath.
   const line = state.queue[agent.id];
@@ -147,7 +151,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
 
   // What was said when the chat opened sits still; replies after it fade in.
   const known = useRef<Set<string> | null>(null);
-  if (t && !known.current) known.current = new Set(items.map((it) => it.key));
+  if (t && !known.current) known.current = new Set(all.map((it) => it.key));
   const fresh = (key: string) => !!known.current && !known.current.has(key);
 
   // Picked on earlier replies, on their cards or in the strip over the box; they go with what you say.
@@ -217,7 +221,6 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const lastIsPet = lastItem?.kind === "pet" && !going.length;
 
   // Kept at the bottom as things land, unless you've scrolled up to read.
-  const log = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const top = useRef(0);
   // Nothing moves under the pointer just after a pick, so a second click lands where the first did.
@@ -225,7 +228,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const stayPut = () => void (still.current = performance.now() + 600);
   const [behind, setBehind] = useState(false);
   const [missed, setMissed] = useState(false);
-  const count = items.length + going.length + queue.length;
+  const count = all.length + going.length + queue.length;
   const was = useRef(count);
   useLayoutEffect(() => {
     const el = log.current;
@@ -254,7 +257,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
     box.current?.focus({ preventScroll: true });
   };
-  const showReply = useCallback((n: number) => log.current?.querySelector(`[data-n="${n}"]`)?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }), []);
+  const showReply = (n: number) => (reveal(), log.current?.querySelector(`[data-n="${n}"]`)?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }));
   useEffect(() => box.current?.focus({ preventScroll: true }), [agent.id]);
 
   const answerable = changing.withOpen(earlier);
@@ -390,16 +393,17 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     }
   };
 
-  const cardShown = useInView(log, earlier.map((o) => o.entry), items.length);
+  const cardShown = useInView(log, [...earlier.map((o) => o.entry), dec.latest], items.length);
   const unseen = earlier.filter((o) => !cardShown.has(o.entry));
   const lastSaid = lastItem?.kind === "pet" ? quoteOf(talk, lastItem.n) : null;
   const shortHere = (text: string) => saidShort(text).replaceAll(` · on “${lastSaid}”`, "");
+  const rows = useMemo(() => talkRows(items, (n) => n === dec.latest), [items, dec.latest]);
+  const starts = useMemo(() => runStarts(rows.flatMap((r) => (r.kind === "item" ? [r.item] : []))), [rows]);
   const days = dayLabels(items);
-  const starts = useMemo(() => runStarts(items), [items]);
   const toPick = own.filter((a) => !(dec.shown as Record<number, string>)[a.n] && !answeredNow[a.n]);
   const unpicked = toPick.length;
-  // The live card, once later lines have pushed it up.
-  const above = unpicked > 0 && !(lastItem?.kind === "pet" && lastItem.n === dec.latest);
+  // The live card, once later lines have pushed it out of sight.
+  const above = unpicked > 0 && !cardShown.has(dec.latest) && !(lastItem?.kind === "pet" && lastItem.n === dec.latest);
   const waits = activity === "prompt" || unpicked > 0 || asking >= 0 || earlier.length > 0;
   const status: AvatarStatus = waits ? "calling" : working ? "working" : "idle";
   const tapped = [answerText(dec.picks, ""), ...answerable.flatMap(({ entry: n, quote }) => (answerText(pickedBack[n] ?? {}, "") ? [`${answerText(pickedBack[n], "").replace(/\n/g, ", ")}, ${answerable.length > 1 ? `on “${clip(quote)}”` : "earlier"}`] : []))].filter(Boolean).join(" · ");
@@ -416,183 +420,172 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     <section className="chat talk" style={tintVars(lead.pet)} aria-label={assistant ? "Chat with the assistant" : "Chat with every project's top lead"}>
       <ThreadTabs />
       <LeadHead lead={lead} agent={agent} status={status} stopped={stopped} />
-      <div
-        className="chat-log"
-        ref={log} onKeyDown={(e) => e.key === "Escape" && changing.list.length > 0 && (e.preventDefault(), e.stopPropagation(), changing.clear(), box.current?.focus())}
-        role="log"
-        aria-label="Conversation"
-        tabIndex={-1}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          // Only you scrolling up lets go of the bottom, not the log growing or narrowing.
-          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 || (pinned.current && el.scrollTop >= top.current);
-          top.current = el.scrollTop;
-          setBehind(el.scrollHeight - el.scrollTop - el.clientHeight > 240);
-          if (pinned.current) setMissed(false);
-        }}
-      >
-        <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: t?.turnEndedAt ?? null, run: false }}>
-          {view.kind === "error" ? (
-            <ReadError reason={view.reason} retrying={read.retrying} onRetry={read.retry} />
-          ) : view.kind === "loading" && view.cue && !screenAsk ? (
-            <p className="chat-empty">Reading the conversation…</p>
-          ) : null}
-          {!!t?.dropped && (
-            <p className="chat-event">
-              Earlier messages aren't shown.{" "}
-              <button type="button" className="link-btn" onClick={() => openLeadTerminal(agent.id)}>
-                Open its terminal
-              </button>
-            </p>
-          )}
-          {(t || view.kind === "empty") && !screenAsk && !items.length && !sent.length && !queue.length && (
-            <div className="chat-empty talk-start">
-              <p>{assistant ? "Quick answers about every project, on every machine. Longer work, it starts as a task." : "One lead over every project. Ask it anything, or hand it work to pass on."}</p>
-              <div className="talk-starters">
-                {STARTERS.map((q) => (
-                  <button key={q} type="button" className="btn btn-sm" disabled={!!blocked} onClick={() => void send(q)}>
-                    {q}
+      <div className="talk-body">
+        <div className="talk-main">
+          <div
+            className="chat-log"
+            ref={log} onKeyDown={(e) => e.key === "Escape" && changing.list.length > 0 && (e.preventDefault(), e.stopPropagation(), changing.clear(), box.current?.focus())}
+            role="log"
+            aria-label="Conversation"
+            tabIndex={-1}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              // Only you scrolling up lets go of the bottom, not the log growing or narrowing.
+              pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 || (pinned.current && el.scrollTop >= top.current);
+              top.current = el.scrollTop;
+              setBehind(el.scrollHeight - el.scrollTop - el.clientHeight > 240);
+              if (pinned.current) setMissed(false);
+            }}
+          >
+            <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: t?.turnEndedAt ?? null, run: false }}>
+              {view.kind === "error" ? (
+                <ReadError reason={view.reason} retrying={read.retrying} onRetry={read.retry} />
+              ) : view.kind === "loading" && view.cue && !screenAsk ? (
+                <p className="chat-empty">Reading the conversation…</p>
+              ) : null}
+              {!!t?.dropped && (
+                <p className="chat-event">
+                  Earlier messages aren't shown.{" "}
+                  <button type="button" className="link-btn" onClick={() => openLeadTerminal(agent.id)}>
+                    Open its terminal
                   </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {items.map((it, i) => (
-            <ChatLine
-              key={it.key}
-              item={it}
-              under={it.kind === "me" && items[i - 1]?.kind === "pet" ? quoteOf(talk, (items[i - 1] as { n: number }).n) : null}
-              lead={lead}
-              day={days.get(it.key)}
-              first={starts.has(it.key)}
-              fresh={fresh(it.key)}
-              reply={it.kind === "pet" ? replyOf(it.n) : undefined}
-              onAnswer={it.kind === "pet" && it.n === asking ? (q) => (setAnsweringQ(q), box.current?.focus()) : undefined}
-              entries={entries}
-            />
-          ))}
-          {going.map((m) => (
-            <div key={m.at} className="chat-say is-me is-sending">
-              <div className="chat-bubble">
-                <SentBody text={shortHere(m.text)} from={agent.id} fold={`${agent.id}:${m.at}`} />
-              </div>
-            </div>
-          ))}
-          <LeadPrompt lead={lead} agent={agent} ask={screenAsk} waits={activity === "prompt"} />
-          {working && <Typing lead={lead} first={!lastIsPet} since={agent.status === "running" ? agent.status_changed_at : null} />}
-          {queue.map((q, i) => (
-            <div key={q.id} className="chat-say is-me is-queued">
-              <div className="chat-bubble">
-                <SentBody text={shortHere(q.text)} from={agent.id} fold={`${agent.id}:${q.id}`} />
-              </div>
-              <p className="talk-queued" role="status">
-                {q.sending ? "Sending…" : i === queue.length - 1 ? (queue.length > 1 ? sendsWhen.replace("It sends", "They send").replace("It goes", "They go") : sendsWhen) : null}
-                {!q.sending && (
-                  <>
-                    <button type="button" className="link-btn" onClick={() => takeBack(q, true)}>
-                      Edit
-                    </button>
-                    <button type="button" className="link-btn" onClick={() => takeBack(q, false)}>
-                      Remove
-                    </button>
-                  </>
-                )}
-              </p>
-            </div>
-          ))}
-        </Where.Provider>
-        {(behind || missed) && (
-          <div className="talk-latest-at">
-            <button type="button" className="rd-latest" onClick={toLatest}>
-              ↓ {missed ? "New reply" : "Latest"}
-            </button>
-          </div>
-        )}
-      </div>
-      <div className="talk-foot">
-        {gate.lost ? (
-          <OfflineCard {...gate.lost} />
-        ) : (
-          down && (
-            <p className="talk-down" role="status">
-              Observatory lost its connection to nebula and is reconnecting. What you send waits here.
-            </p>
-          )
-        )}
-        {stopped && (
-          <p className="talk-down" role="status">
-            {assistant ? "The assistant" : "The top lead"} has stopped. {waitingOn > 0 ? "Your decisions keep, and what you send waits for it." : "What you send waits for it."}
-            <button type="button" className="btn btn-sm" onClick={() => void restartAssistant(agent.id, assistant ? "the assistant" : "the top lead")}>
-              Restart
-            </button>
-          </p>
-        )}
-        {above && (
-          <button type="button" className="talk-above" onClick={() => showReply(dec.latest)}>
-            {unpicked === 1 ? "1 decision is" : `${unpicked} decisions are`} waiting on you<span>Show ↑</span>
-          </button>
-        )}
-        {/* Over the strip, which stays put as a pick shows here. */}
-        {(tapped || pastes.list.length > 0 || pastes.note) && (
-          <div className="talk-carries">
-            {tapped && (
-              <span className="rd-picked" title={tapped}>
-                <span className="rd-picked-text">{tapped}</span>
-                <button type="button" className="link-btn" onClick={() => (dec.setTapped(NO_TAPS), setBack({}), changing.clear(), pickedBack !== back && d.setDraft(typedBack!.rest), box.current?.focus())} aria-label="Clear the answers">
-                  ×
+                </p>
+              )}
+              {(t || view.kind === "empty") && !screenAsk && !items.length && !sent.length && !queue.length && (
+                <TalkStart assistant={assistant} blocked={!!blocked} onAsk={(q) => void send(q)} />
+              )}
+              {hidden > 0 && (
+                <button type="button" className="link-btn talk-earlier" onClick={showAll}>
+                  {hidden} earlier {hidden === 1 ? "message" : "messages"}
                 </button>
-              </span>
+              )}
+              {rows.map((r) => {
+                if (r.kind === "steps") return <TalkSteps key={r.key} steps={r.steps} day={days.get(r.steps[0].key)} />;
+                const { item: it, at } = r;
+                const before = items[at - 1];
+                return (
+                  <ChatLine
+                    key={r.key}
+                    item={it}
+                    under={it.kind === "me" && before?.kind === "pet" ? quoteOf(talk, before.n) : null}
+                    lead={lead}
+                    day={days.get(it.key)}
+                    first={starts.has(it.key)}
+                    fresh={fresh(it.key)}
+                    reply={it.kind === "pet" ? replyOf(it.n) : undefined}
+                    onAnswer={it.kind === "pet" && it.n === asking ? (q) => (setAnsweringQ(q), box.current?.focus()) : undefined}
+                    entries={entries}
+                    yours={{ box: d.draft, going: mine }}
+                  />
+                );
+              })}
+              {going.map((m) => (
+                <div key={m.at} className="chat-say is-me is-sending">
+                  <div className="chat-bubble">
+                    <SentBody text={shortHere(m.text)} from={agent.id} fold={`${agent.id}:${m.at}`} />
+                  </div>
+                </div>
+              ))}
+              <LeadPrompt lead={lead} agent={agent} ask={screenAsk} waits={activity === "prompt"} />
+              {working && <Typing lead={lead} first={!lastIsPet} since={agent.status === "running" ? agent.status_changed_at : null} />}
+              {queue.map((q, i) => (
+                <div key={q.id} className="chat-say is-me is-queued">
+                  <div className="chat-bubble">
+                    <SentBody text={shortHere(q.text)} from={agent.id} fold={`${agent.id}:${q.id}`} />
+                  </div>
+                  <p className="talk-queued" role="status">
+                    {q.sending ? "Sending…" : i === queue.length - 1 ? (queue.length > 1 ? sendsWhen.replace("It sends", "They send").replace("It goes", "They go") : sendsWhen) : null}
+                    {!q.sending && (
+                      <>
+                        <button type="button" className="link-btn" onClick={() => takeBack(q, true)}>
+                          Edit
+                        </button>
+                        <button type="button" className="link-btn" onClick={() => takeBack(q, false)}>
+                          Remove
+                        </button>
+                      </>
+                    )}
+                  </p>
+                </div>
+              ))}
+            </Where.Provider>
+            {(behind || missed) && (
+              <div className="talk-latest-at">
+                <button type="button" className="rd-latest" onClick={toLatest}>
+                  ↓ {missed ? "New reply" : "Latest"}
+                </button>
+              </div>
             )}
-            <PasteChips box={pastes} onFocusBox={() => box.current?.focus()} />
           </div>
-        )}
-        {unseen.length > 0 && (
-          <OpenDecisions
-            open={unseen}
-            onShow={showReply}
-            picked={(u) => pickedBack[u.entry] ?? {}}
-            onAnswer={(u, n, letter) => (pickEarlier(u.entry, n, letter), box.current?.focus({ preventScroll: true }))}
-            onDismiss={putAside}
-            onConfirm={() => void send()}
-          />
-        )}
-        <form
-          className="chat-compose"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send();
-          }}
-        >
-          <Attached draft={d.draft} files={d.files} from={agent.id} onRemove={(token) => (d.setDraft(withoutToken(d.draft, token)), box.current?.focus())} />
-          <ReplyBox box={box} root={root} text={d.words} caret={d.caret} composer label={`Message ${assistant ? "the assistant" : "the top lead"}`} onType={d.type} onCaret={d.setCaret} onPaste={pastes.onPaste} onKeyDown={onKey} placeholder={placeholder} />
-          {agent.status === "running" && !said && !gate.lost ? (
-            <StopButton agent={agent} />
-          ) : (
-            <button type="submit" className="btn chat-send" disabled={!said || !!blocked} title={blocked ?? "↵ sends, ⇧↵ starts a new line"}>
-              {agent.status === "running" || down || stopped || prompted ? "Queue" : "Send"}
-            </button>
-          )}
-        </form>
+          <div className="talk-foot">
+            {gate.lost ? (
+              <OfflineCard {...gate.lost} />
+            ) : (
+              down && (
+                <p className="talk-down" role="status">
+                  Observatory lost its connection to nebula and is reconnecting. What you send waits here.
+                </p>
+              )
+            )}
+            {stopped && (
+              <p className="talk-down" role="status">
+                {assistant ? "The assistant" : "The top lead"} has stopped. {waitingOn > 0 ? "Your decisions keep, and what you send waits for it." : "What you send waits for it."}
+                <button type="button" className="btn btn-sm" onClick={() => void restartAssistant(agent.id, assistant ? "the assistant" : "the top lead")}>
+                  Restart
+                </button>
+              </p>
+            )}
+            {above && (
+              <button type="button" className="talk-above" onClick={() => showReply(dec.latest)}>
+                {unpicked === 1 ? "1 decision is" : `${unpicked} decisions are`} waiting on you<span>Show ↑</span>
+              </button>
+            )}
+            {/* Over the strip, which stays put as a pick shows here. */}
+            {(tapped || pastes.list.length > 0 || pastes.note) && (
+              <div className="talk-carries">
+                {tapped && (
+                  <span className="rd-picked" title={tapped}>
+                    <span className="rd-picked-text">{tapped}</span>
+                    <button type="button" className="link-btn" onClick={() => (dec.setTapped(NO_TAPS), setBack({}), changing.clear(), pickedBack !== back && d.setDraft(typedBack!.rest), box.current?.focus())} aria-label="Clear the answers">
+                      ×
+                    </button>
+                  </span>
+                )}
+                <PasteChips box={pastes} onFocusBox={() => box.current?.focus()} />
+              </div>
+            )}
+            {unseen.length > 0 && (
+              <OpenDecisions
+                open={unseen}
+                onShow={showReply}
+                picked={(u) => pickedBack[u.entry] ?? {}}
+                onAnswer={(u, n, letter) => (pickEarlier(u.entry, n, letter), box.current?.focus({ preventScroll: true }))}
+                onDismiss={putAside}
+                unfolded={!unpicked && unseen.reduce((k, o) => k + o.asks.length, 0) < 3}
+                onConfirm={() => void send()}
+              />
+            )}
+            <form
+              className="chat-compose"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
+            >
+              <Attached draft={d.draft} files={d.files} from={agent.id} onRemove={(token) => (d.setDraft(withoutToken(d.draft, token)), box.current?.focus())} />
+              <ReplyBox box={box} root={root} text={d.words} caret={d.caret} composer label={`Message ${assistant ? "the assistant" : "the top lead"}`} onType={d.type} onCaret={d.setCaret} onPaste={pastes.onPaste} onKeyDown={onKey} placeholder={placeholder} />
+              {agent.status === "running" && !said && !gate.lost ? (
+                <StopButton agent={agent} />
+              ) : (
+                <button type="submit" className="btn chat-send" disabled={!said || !!blocked} title={blocked ?? "↵ sends, ⇧↵ starts a new line"}>
+                  {agent.status === "running" || down || stopped || prompted ? "Queue" : "Send"}
+                </button>
+              )}
+            </form>
+          </div>
+        </div>
+        <TalkSide lead={lead} entries={entries} />
       </div>
     </section>
-  );
-}
-
-/** It's working: its dots, and after a while for how long. */
-function Typing({ lead, first, since }: { lead: LeadEntry; first: boolean; since: number | null }) {
-  const now = useNow(since !== null);
-  const s = since === null ? 0 : Math.floor((now - since) / 1000);
-  return (
-    <div className={`chat-say is-pet${first ? "" : " is-more"}`} role="status">
-      <SayAvatar lead={lead} first={first} />
-      <div className="chat-bubble talk-typing">
-        <span className="chat-typing" aria-label={`${lead.title} is working`}>
-          <i />
-          <i />
-          <i />
-        </span>
-        {s >= 10 && <span aria-hidden>{s < 60 ? `${s}s` : `${Math.floor(s / 60)}m`}</span>}
-      </div>
-    </div>
   );
 }

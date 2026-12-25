@@ -3,7 +3,8 @@
 // face, and a small line for an event. Under a reply, a chip for each thread
 // it names (ThreadChips.tsx).
 import { startedIn } from "../nebula/assistant";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
+import { messageAfter } from "../nebula/replyPassage";
 import type { LeadEntry } from "../nebula/leadChat";
 import { splitAsks, taskStep, withoutClose, type ChatItem, type ChatTask } from "../nebula/projectChat";
 import { setState, useAppState } from "../nebula/store";
@@ -56,6 +57,7 @@ export function ChatLine({
   reply,
   onAnswer,
   entries,
+  yours,
 }: {
   item: ChatItem;
   /** How the reply just above starts: an answer to it needn't name it. */
@@ -70,7 +72,10 @@ export function ChatLine({
   onAnswer?: (question: string) => void;
   /** The lead's thread, for the commands behind a reply (the threads it names). */
   entries?: readonly Entry[];
+  /** What's in the reply box, and what you've sent that isn't in the thread yet. */
+  yours?: { box: string; going: string[] };
 }) {
+  const after = useMemo(() => messageAfter(entries ?? []), [entries]);
   const said = useRef<HTMLDivElement>(null);
   useReveal(said, fresh && item.kind === "pet");
   const line = (() => {
@@ -92,7 +97,7 @@ export function ChatLine({
             {body && (
               <div className={`chat-say is-pet${first ? "" : " is-more"}${settled ? " is-settled" : Object.keys(reply?.answered ?? {}).length ? " is-part" : ""}`} data-n={item.n}>
                 <SayAvatar lead={lead} first={first} />
-                {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} prose="chat-bubble chat-md" {...(bits as Omit<ReplyBits, "settled" | "onBack" | "onAway">)} />}
+                {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} home={{ id: `${lead.agentId}:${item.n}`, said: after.get(item.n) ?? (yours?.going.join("\n\n") || null), box: yours?.box }} prose="chat-bubble chat-md" {...(bits as Omit<ReplyBits, "settled" | "onBack" | "onAway">)} />}
                 <SaidAt at={item.at} />
               </div>
             )}

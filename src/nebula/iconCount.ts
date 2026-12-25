@@ -6,8 +6,9 @@
 import type { Agent, Project, Worktree } from "./types";
 import type { Entry } from "./transcript";
 import { findLeads, readRoster, readTopLead } from "./findLeads.ts";
-import { decisionsAcross, leavesAt, READ_LAST, readForNow, toRead, triage, waitingFrom, type Waiting } from "./waiting.ts";
+import { decisionsAcross, leavesAt, READ_LAST, readForNow, toRead, triage, waitingFrom, withoutPutAway, type Waiting } from "./waiting.ts";
 import { threadKey, type ThreadMachine } from "./projectThreads.ts";
+import { givenToParents, readOrigins } from "./toParent.ts";
 
 /** What the serve knows of its own machine. */
 export interface IconWorld {
@@ -20,6 +21,10 @@ export interface IconWorld {
   topLead: unknown;
   /** What's put away here: decisionKey()s with the thread's own id. */
   away: string[];
+  /** Who started which thread (origins.rs), and when each turn began that
+   *  found its thread read (serve/given.rs). */
+  origins?: unknown;
+  asked?: Record<string, number>;
 }
 
 /** The threads whose replies the count needs, and how much of each. */
@@ -32,6 +37,8 @@ export interface IconCount {
   n: number;
   /** When the next card goes under Older by itself; null when none will. */
   until: number | null;
+  /** The threads whose news went to another agent: no push about them. */
+  given: string[];
 }
 
 const HERE = "here";
@@ -55,12 +62,24 @@ export function iconReads(w: IconWorld): IconReads {
 export function iconCount(w: IconWorld, talk: Record<string, Pick<Entry, "n" | "kind" | "text">[] | null>): IconCount {
   const { machines, hide } = machineOf(w);
   const found = new Map<string, Waiting | null>();
+  const gone = new Set(w.away);
   for (const a of w.agents) {
     const entries = talk[a.id];
     if (entries) found.set(threadKey(HERE, a.id), waitingFrom(a, entries));
   }
   const away = new Set(w.away.map((k) => threadKey(HERE, k)));
+  const { given, next } = givenToParents(w.agents, {
+    worktrees: machines[0].world.worktrees,
+    origins: readOrigins(w.origins),
+    asks: (id) => {
+      const got = found.get(threadKey(HERE, id));
+      return !!got && !!withoutPutAway(got, gone);
+    },
+    began: (id) => w.asked?.[id],
+    now: w.now,
+  });
+  machines[0].given = given;
   const { fresh } = triage(decisionsAcross(machines, found, away, w.now, hide), w.now);
-  const ends = fresh.map(leavesAt).filter((at) => at > 0);
-  return { n: fresh.length, until: ends.length ? Math.min(...ends) : null };
+  const ends = [...fresh.map(leavesAt), next ?? 0].filter((at) => at > 0);
+  return { n: fresh.length, until: ends.length ? Math.min(...ends) : null, given: [...given.keys()] };
 }
