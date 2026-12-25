@@ -56,7 +56,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   finished while you were away, or flagged to follow up, across projects. Each row has the
   thread's agent icon and name (bold while unread), what kind it is, its age, what it's asking or what
   it did, and its project and branch. Click one to open it. On hover, **Answer** replies from the
-  feed, ✓ clears a flag and **Archive** archives it (with Undo). The rail's Inbox shows how many
+  feed, ✓ clears a flag and **Archive** archives it (with Undo). Right-click one for its thread's
+  menu; one marked active (`⇧`-click, or `A`) has the active edge. The rail's Inbox shows how many
   are waiting on you.
 - **Projects sidebar** (the rail's Threads): filter it with `⌥⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
   segment per session, a spinner with the number of tasks in progress, and badges for tasks waiting
