@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanEvent, durationText, makeEvent, token } from '../src/nebula/metricsSchema.ts';
 import { MetricsQueue } from '../src/nebula/metricsQueue.ts';
-import { taskLines } from '../src/nebula/metricsRows.ts';
+import { homeLines, homeSpans, taskLines } from '../src/nebula/metricsRows.ts';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
 const DAY = 86_400_000;
@@ -360,4 +360,25 @@ test("the tasks' lines say only what there is something to say about", () => {
       'You wrote again once it was up for review: 0 of 2 watched',
     ],
   );
+});
+
+test("Home's lines say what each number is from, and its spans skip the empty ones", () => {
+  const took = (count, medianMs, p90Ms = medianMs) => ({ count, medianMs, p90Ms });
+  const none = took(0, null);
+  const h = {
+    reviews: 4, visual: 2, inline: 3, withThread: 1, firstPick: took(4, 5000, 9000), sent: took(4, 20000, 61000), waited: took(4, 3_600_000),
+    context: 1, later: 2, returnedDue: 1, returnedEarly: 1, returnedChanged: 0, missing: 1, sends: 5, failed: 1, resumePreview: 2, resumeThread: 1,
+    spans: [
+      { since: NOW - 2 * DAY, until: NOW - DAY, reviews: 0, inline: 0, firstPick: none, sent: none },
+      { since: NOW - DAY, until: NOW, reviews: 4, inline: 3, firstPick: took(4, 5000), sent: took(4, 20000) },
+    ],
+  };
+  const by = Object.fromEntries(homeLines(h).map((l) => [l.what, `${l.value} ${l.of}`]));
+  assert.equal(by['Answered without opening the thread'], '75% 3 of 4 shown');
+  assert.equal(by['Your time to the first pick'], '5s median of 4, 9 in 10 under 9s');
+  assert.equal(by['Put off'], '2 back: 1 when due, 1 early');
+  assert.equal(by['Sends that failed'], '1 of 5');
+  assert.deepEqual(homeSpans(h).map((s) => s.cells), [['3 of 4', '5s (4)', '20s (4)']]);
+  // Nothing shown is no share, not 0%.
+  assert.ok(!homeLines({ ...h, reviews: 0, inline: 0 }).some((l) => l.what.startsWith('Answered')));
 });
