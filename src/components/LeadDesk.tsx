@@ -222,7 +222,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                   {/* With no question left to be over, it's under what the desk says. */}
                   {receipt && !going && !items.length && <Receipt key={`did:${receipt.name}`} {...receipt} />}
                   {t && !talk.length && !sent.length && !asked && <TalkStarters key="starters" onAsk={(q) => void tellIt(q, null)} />}
-                  {hand?.trouble && <p className="desk-hand">{hand.text}</p>}
+                  {hand?.trouble && <p className="desk-hand" data-hop>{hand.text}</p>}
                 </header>
                 <LeadPrompt lead={lead} agent={agent} ask={screenAsk} waits={activity === "prompt"} />
                 {!t && !screenAsk && <p className="desk-reading">Reading what the lead has said…</p>}

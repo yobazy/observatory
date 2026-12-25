@@ -79,6 +79,10 @@ export function talkPlan<K>(was: ReadonlyMap<K, Spot>, now: ReadonlyMap<K, Spot>
       flown = true;
     } else enter.set(key, at.kind === "pet" ? "land" : "fade");
   }
+  // What came with a reply under it (its threads, what it asks) travels with it: they'd cross.
+  const reply = came.find(([key, kind]) => kind === "pet" && took.has(key) && now.has(key))?.[0];
+  const by = reply === undefined ? undefined : glide.get(reply);
+  if (by) for (const [key, at] of now) if (joined.has(key) && !took.has(key) && enter.get(key) !== "send" && at.top > now.get(reply!)!.top) glide.set(key, { x: 0, y: by.y });
   const over = new Set(took.values());
   return { glide, enter, took, leave: gone.filter(([key]) => !over.has(key) && was.has(key) && shows(was.get(key)!)).map(([key]) => key) };
 }

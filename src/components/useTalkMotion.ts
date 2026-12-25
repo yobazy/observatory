@@ -76,6 +76,8 @@ export function useTalkMotion(
   const box = useRef<{ rect: DOMRect; at: number; answered: Answered[] } | null>(null);
   const flier = useRef<Flier | null>(null);
   const gliding = useRef(new Set<Animation>());
+  /** What's coming in, some of it still waiting to. */
+  const coming = useRef(new Set<Animation>());
   /** When what was answered has cleared. */
   const clear = useRef(0);
   const pass = useRef<(play: boolean) => void>(() => {});
@@ -157,6 +159,12 @@ export function useTalkMotion(
     // A receipt comes in once the rest has made room for it: later the further that goes.
     const room = still ? 0 : dur("chat") * ([...plan.glide.values()].some(({ y }) => Math.abs(y) > 60) ? 1.1 : 0.5);
 
+    const bring = (el: Element, frames: PropertyIndexedKeyframes, ms: number, delay: number) => {
+      const anim = el.animate(frames, { duration: ms, delay, easing: ease("smooth"), fill: "backwards" });
+      coming.current.add(anim);
+      const done = () => coming.current.delete(anim);
+      anim.finished.then(done, done);
+    };
     const glide = (row: HTMLElement, x: number, y: number) => {
       const anim = row.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "translate(0, 0)" }], { duration: dur("chat"), delay: clearing, easing: ease("smooth"), composite: "add", fill: "backwards" });
       gliding.current.add(anim);
@@ -167,7 +175,7 @@ export function useTalkMotion(
       for (const [row, { x, y }] of plan.glide) {
         // It would run through what's between: it comes in where it goes, once that has made room.
         if (row.dataset.hop !== undefined && Math.abs(y) > row.offsetHeight * 2) {
-          row.animate({ opacity: [0, 1] }, { duration: dur("ui"), delay: clearing + room, easing: ease("smooth"), fill: "backwards" });
+          bring(row, { opacity: [0, 1] }, dur("ui"), clearing + room);
           continue;
         }
         glide(row, x, y);
@@ -208,8 +216,9 @@ export function useTalkMotion(
       // The face was beside the dots already.
       const over = plan.took.get(row);
       const parts = over ? ([...row.children].filter((c) => !c.classList.contains("chat-say-pet")) as HTMLElement[]) : [row];
-      const rise = still ? "none" : how === "land" ? "translateY(8px)" : "translateY(4px)";
-      for (const part of parts) part.animate({ opacity: [0, 1], transform: [rise, "none"] }, { duration: dur(how === "land" ? "chat" : "ui"), delay: clearing + (row.dataset.hop !== undefined ? room : 0), easing: ease("smooth"), fill: "backwards" });
+      // One that glides in has its way there: a rise would take its place.
+      const rise = still || (!over && plan.glide.has(row)) ? "none" : how === "land" ? "translateY(8px)" : "translateY(4px)";
+      for (const part of parts) bring(part, rise === "none" ? { opacity: [0, 1] } : { opacity: [0, 1], transform: [rise, "none"] }, dur(how === "land" ? "chat" : "ui"), clearing + (row.dataset.hop !== undefined ? room : 0));
     }
     // Answered on a reply: your picks stay a beat, then give way to the answer.
     if (left?.answered.length && sent) {
@@ -219,7 +228,7 @@ export function useTalkMotion(
         col.appendChild(copy);
         fold(copy, still);
         // And what's under it in the reply, which has moved up into its room.
-        for (let part: Element | null = needs; part; part = part.nextElementSibling) part.animate({ opacity: [0, 1] }, { duration: dur("ui"), delay: clearing, easing: ease("smooth"), fill: "backwards" });
+        for (let part: Element | null = needs; part; part = part.nextElementSibling) bring(part, { opacity: [0, 1] }, dur("ui"), clearing);
       }
       left.answered = [];
     }
@@ -258,8 +267,14 @@ export function useTalkMotion(
     };
     // Your hand on it stops what's moving.
     const stop = () => {
-      for (const a of gliding.current) a.cancel();
-      gliding.current.clear();
+      if (gliding.current.size) {
+        for (const a of [...gliding.current, ...coming.current]) a.cancel();
+        gliding.current.clear();
+        coming.current.clear();
+        // And what was on its way out: the rest is in its place already.
+        for (const ghost of col.querySelectorAll("[data-ghost]")) ghost.remove();
+        clear.current = 0;
+      }
       land();
     };
     el.addEventListener("scroll", scrolled, { passive: true });

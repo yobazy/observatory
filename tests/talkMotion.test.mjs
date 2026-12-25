@@ -41,6 +41,14 @@ test('the reply lands where the dots were, and two sent messages keep their orde
   assert.deepEqual(plan.leave, []);
 });
 
+test('what a reply brings under it travels with it', () => {
+  const now = new Map([['chips', spot('other', 520)], ['r', spot('pet', 100, 400)], ['above', spot('other', 60)]]);
+  const plan = talkPlan(new Map([['dots', spot('typing', 540)]]), now, [['dots', 'typing']], [['above', 'other'], ['r', 'pet'], ['chips', 'other']], VIEW, false);
+  assert.deepEqual(plan.glide.get('r'), { x: 0, y: 440 });
+  assert.deepEqual(plan.glide.get('chips'), { x: 0, y: 440 });
+  assert.equal(plan.glide.has('above'), false);
+});
+
 test('a message of yours that is already in the log is never taken over', () => {
   assert.equal(takeovers([['old', 'me']], [['new', 'me']]).size, 0);
 });
