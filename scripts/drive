@@ -5,6 +5,10 @@ needs to see a change working without you (control.rs, control.ts).
 Start the app with `scripts/sandbox.sh up` (or `app`), then the commands
 below. With NEBULA_SANDBOX set, both use that folder's own sandbox.
 
+`scripts/drive --live ...` drives the live Observatory Dev instead, the one the
+user works in (scripts/dev-app.sh live), at OBSERVATORY_CONTROL if that's set.
+Without --live that variable is ignored: a thread can inherit it.
+
   scripts/drive state                  what's on screen, and every thread
   scripts/drive text                   the window's text, to read
   scripts/drive shot [OUT.png]         a screenshot of the window; prints its path
@@ -67,7 +71,11 @@ def runtime():
 
 
 RUNTIME = runtime()
-SOCKET = os.environ.get("OBSERVATORY_CONTROL", str(RUNTIME / "control.sock"))
+# The sandbox's, whatever OBSERVATORY_CONTROL says: a thread started from the
+# live app may have inherited that app's. main() changes it for --live.
+SOCKET = str(RUNTIME / "control.sock")
+LIVE = Path.home() / "Library/Application Support/Observatory Dev/live-control.sock"
+START = "scripts/sandbox.sh up"
 SHOTS = Path(os.environ.get("OBSERVATORY_SHOTS", str(RUNTIME / "shots")))
 
 
@@ -84,7 +92,7 @@ def call(req, timeout=30):
                     break
                 buf += chunk
     except OSError as e:
-        sys.exit(f"can't reach the app at {SOCKET} ({e}). Start it with scripts/sandbox.sh up")
+        sys.exit(f"can't reach the app at {SOCKET} ({e}). Start it with {START}")
     reply = json.loads(buf or b'{"ok": false, "error": "no answer"}')
     if not reply.get("ok"):
         sys.exit(reply.get("error", "failed"))
@@ -256,7 +264,15 @@ def run(a):
 
 
 def main():
-    answer = do(parser().parse_args())
+    global SOCKET, START
+    p = parser()
+    # Here and not in parser(), so no line of a run can change apps.
+    p.add_argument("--live", action="store_true", help="the live Observatory Dev, not the sandbox")
+    a = p.parse_args()
+    if a.live:
+        SOCKET = os.environ.get("OBSERVATORY_CONTROL") or str(LIVE)
+        START = "scripts/dev-app.sh live"
+    answer = do(a)
     if answer is not None:
         show(answer)
 
