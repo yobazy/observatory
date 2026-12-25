@@ -7,11 +7,11 @@ import { useEffect, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { setState, useAppState } from "../nebula/store";
 import { metricsHub, metricsOn, metricsSummary } from "../nebula/metricsDesktop";
-import { durationText, type MetricsSummary, type MetricsTasks } from "../nebula/metricsSchema";
+import { durationText, type MetricsHome, type MetricsSummary, type MetricsTasks } from "../nebula/metricsSchema";
 import { nameOf } from "../nebula/metricsWords";
 import { modelName } from "../nebula/composerStrip";
 import { changes, type Changes } from "../nebula/metricsChange";
-import { errorPlace, lastDay, screenLines, taskLines } from "../nebula/metricsRows";
+import { errorPlace, homeLines, homeSpans, lastDay, screenLines, taskLines } from "../nebula/metricsRows";
 import { ErrorAlerts } from "./ErrorAlerts";
 import { Empty } from "./Marks";
 import { RefreshButton } from "./RefreshButton";
@@ -232,6 +232,7 @@ function Body({ s, change }: { s: MetricsSummary; change: Changes | null }) {
       <div className="usage-grid metrics-grid">
         <div>
           {s.tasks && <TasksCard t={s.tasks} />}
+          {s.home && <HomeCard h={s.home} />}
           <Card id="m-workflows" title="What you do most">
             <Ranked rows={s.workflows.slice(0, 10).map((w) => ({ key: `${w.app}:${w.name}`, label: nameOf(w.name), tag: w.app, value: w.count, note: w.failed ? `${w.failed} failed` : "" }))} />
           </Card>
@@ -307,16 +308,7 @@ function TasksCard({ t }: { t: MetricsTasks }) {
     <Card id="m-tasks" title="How tasks went" note={`${t.merged} merged`}>
       {t.merged > 0 && (
         <>
-          <dl className="metrics-facts">
-            {taskLines(t).map((l) => (
-              <div key={l.what}>
-                <dt>{l.what}</dt>
-                <dd>
-                  <b>{l.value}</b> <span>{l.of}</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <Facts lines={taskLines(t)} />
           <Table
             nums={3}
             head={["Agent", "Merged", "Start to merge", "Failed a review"]}
@@ -326,6 +318,33 @@ function TasksCard({ t }: { t: MetricsTasks }) {
       )}
       {(more.length > 0 || !t.merged) && <p className="usage-note">{more.join(" · ") || "None ended in these days. Each is counted when its pull request merges or closes."}</p>}
     </Card>
+  );
+}
+
+/** How Home's questions and Resume went (S192). */
+function HomeCard({ h }: { h: MetricsHome }) {
+  return (
+    <Card id="m-home" title="Deciding on Home" note={`${h.reviews} ${h.reviews === 1 ? "question" : "questions"} shown`}>
+      <Facts lines={homeLines(h)} />
+      <Table nums={3} head={["When", "No thread opened", "First pick", "Arrived"]} rows={homeSpans(h).map((x) => [x.when, ...x.cells])} />
+      <p className="usage-note">Times are yours with a question on screen, medians with how many they&apos;re from. Opening something from Resume doesn&apos;t prove work went on.</p>
+    </Card>
+  );
+}
+
+/** One line each: what, its number, what that's of. */
+function Facts({ lines }: { lines: { what: string; value: string; of: string }[] }) {
+  return (
+    <dl className="metrics-facts">
+      {lines.map((l) => (
+        <div key={l.what}>
+          <dt>{l.what}</dt>
+          <dd>
+            <b>{l.value}</b> <span>{l.of}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
