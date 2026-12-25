@@ -6,6 +6,10 @@
 // leaves it.
 import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
+import type { Waiting } from "../nebula/decisions";
+import type { Item } from "../nebula/itemsNow";
+import { useAskedLine } from "./askedLine";
 import { defaultKind, enabledKinds } from "../nebula/actions";
 import { useCards } from "../nebula/cards";
 import { readSettings } from "../nebula/client";
@@ -27,7 +31,6 @@ import { repoKey } from "../nebula/remote";
 import type { Picked } from "../nebula/startModel";
 import { KIND_LABEL } from "../nebula/status";
 import { useWaiting } from "../nebula/decisions";
-import { firstQuestion } from "../nebula/inboxAnswers";
 import { openSettings, setState, useAppState, waitingAgents } from "../nebula/store";
 import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
 import { withDropped } from "../nebula/taskExtras";
@@ -475,6 +478,11 @@ function SentRow({ o, onUndo }: { o: Out<unknown>; onUndo: () => void }) {
   );
 }
 
+/** A thread with a question open, with what it asks as Decisions has it. */
+function AskRow({ waiting, item }: { waiting: Waiting; item: Item }) {
+  return <SideThreadRow agent={waiting.agent} item={item} asks={useAskedLine(waiting)} onOpen={() => openThread(waiting.agent.id)} />;
+}
+
 /** What needs you, and the threads you had open last, a few of each. */
 function Below() {
   const state = useAppState();
@@ -483,9 +491,15 @@ function Below() {
   const asking = useLeadsAsking();
   // A prompt before Decisions has been read; then all it lists: prompts, and
   // the questions replies ask.
-  const asks = new Map((waiting ?? []).map((w) => [w.agent.id, w.prompt ? "" : (firstQuestion(w.card)?.text ?? "")]));
+  const asks = new Map((waiting ?? []).map((w) => [w.agent.id, w]));
   const needs = oneEach(state, waiting?.map((w) => w.agent) ?? waitingAgents(state));
   const [allLeads, setAllLeads] = useState(false);
+  const needsList = useRef<HTMLElement>(null);
+  // The button goes, so the keyboard carries on at the first lead it showed.
+  const showLeads = () => {
+    flushSync(() => setAllLeads(true));
+    needsList.current?.querySelectorAll<HTMLElement>(".side-row")[LEADS]?.focus();
+  };
   const leads = allLeads ? asking : asking.slice(0, LEADS);
   const more = asking.length - leads.length;
   const room = NEEDS - Math.min(asking.length, LEADS);
@@ -495,14 +509,14 @@ function Below() {
   const recent = itemsHolding(state, [...(open && !open.archived ? [open] : []), ...recentThreads(state)])
     .filter(({ item }) => !item.threads.some((t) => shown.has(t.id)))
     .slice(0, RECENT);
-  const row = (agent: Agent, item: (typeof recent)[number]["item"], to = agent, text?: string) => <SideThreadRow key={item.key} agent={agent} item={item} text={text} onOpen={() => openThread(to.id)} />;
+  const row = (agent: Agent, item: (typeof recent)[number]["item"], to = agent) => <SideThreadRow key={item.key} agent={agent} item={item} onOpen={() => openThread(to.id)} />;
   return (
     <div className="home-below">
       {needs.length + leads.length > 0 && (
-        <section aria-labelledby="home-needs">
+        <section aria-labelledby="home-needs" ref={needsList}>
           <h3 id="home-needs">
             Needs you
-            {needs.length > room && (
+            {(waiting?.length ?? needs.length) > Math.min(room, needs.length) && (
               <button type="button" className="link-btn" onClick={() => setState({ view: "inbox" })}>
                 All {waiting?.length ?? needs.length}
               </button>
@@ -512,11 +526,14 @@ function Below() {
             <LeadAskRow key={l.lead.agentId} row={l} />
           ))}
           {more > 0 && (
-            <button type="button" className="link-btn home-more" onClick={() => setAllLeads(true)}>
+            <button type="button" className="link-btn home-more" onClick={showLeads}>
               {more} more {more === 1 ? "lead asks" : "leads ask"} you
             </button>
           )}
-          {itemsHolding(state, needs.slice(0, room)).map(({ item, found }) => row(found[0], item, found[0], asks.get(found[0].id)))}
+          {itemsHolding(state, needs.slice(0, room)).map(({ item, found }) => {
+            const w = asks.get(found[0].id);
+            return w ? <AskRow key={item.key} waiting={w} item={item} /> : <SideThreadRow key={item.key} agent={found[0]} item={item} asks="" onOpen={() => openThread(found[0].id)} />;
+          })}
         </section>
       )}
       {recent.length > 0 && (
