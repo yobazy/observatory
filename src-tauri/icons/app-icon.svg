@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Regenerate desktop assets with npx tauri icon src-tauri/icons/app-icon.svg -->
+  <!-- Regenerate the desktop icons in two steps, so the grain is drawn once and scaled down
+       (docs/DEVELOPING.md): drawn again at 16 px it's grey specks. -->
   <defs>
     <clipPath id="tile">
       <rect x="100" y="100" width="824" height="824" rx="186"/>
