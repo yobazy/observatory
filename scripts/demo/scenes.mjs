@@ -151,6 +151,40 @@ export const limit = {
   },
 };
 
+/** The same hand-over in one take of the whole window, for a camera to move
+ *  over. Clicks land on the music's beat (0.6 s); `mark` notes where things are. */
+export const handover = {
+  solo: true,
+  finer: -1,
+  view: { width: 1120, height: 630 },
+  storage: about("limit"),
+  async play({ hold, click, look, mark, words, offstage, page, whole, shows }) {
+    const spot = (tone, l) => mark([l], { lasts: 0, tone });
+    look(whole);
+    await spot("picked", await words("7 or fewer"));
+    await spot("said", await words("You've hit your session limit"));
+    await spot("bar", await words("Limit reached"));
+    await spot("with", button(page, /^Continue with/).first());
+    await hold(1.32);
+    await click(button(page, /^Continue with/).first(), { from: { x: -150, y: -60 }, takes: 0.36 });
+    await hold(0.4);
+    await spot("dialog", dialog(page));
+    await spot("codex", inDialog(page, /^Codex/));
+    await hold(0.21);
+    await click(inDialog(page, /^Codex/), { inset: 0.8, takes: 0.4 });
+    await hold(0.55);
+    await offstage(async () => {
+      await page.mouse.move(700, 8);
+      await hold(1.35);
+    });
+    await hold(1);
+    await spot("reply", await words("I'll show the stock count at 7 or fewer."));
+    await spot("again", await words("7 or fewer"));
+    await hold(2.7);
+    await shows("the stock count at 7 or fewer");
+  },
+};
+
 /** The checkout: enlarge what the agent made, and say what to change on it. */
 export const pictures = {
   // The zoom settles a frame sooner or later each time, so one browser shoots it all.
