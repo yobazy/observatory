@@ -3,7 +3,10 @@
 // for screen readers. InboxDone is its page with nothing waiting; ForkGlyph
 // is Decisions' mark, in the sidebar and the rail.
 import { backWhen } from "../nebula/laterTimes";
+import { runWords } from "../nebula/decisionRun";
+import type { Resolved } from "../nebula/resolvedDecisions";
 import { setState } from "../nebula/store";
+import { RunRecap } from "./DecisionDeck";
 
 export function InboxKeys() {
   return (
@@ -20,7 +23,7 @@ export function InboxKeys() {
 }
 
 /** Decisions with nothing left: said plainly, with what's put off and a way on. */
-export function InboxDone({ later, next, onLater, resolved, onResolved, lost }: { /** Something you wrote didn't reach its thread: the foot says which. */ lost: boolean; /** Answered lately, in the list. */ resolved: number; onResolved: () => void; later: number; /** When the first of those is back. */ next: string | undefined; onLater: () => void }) {
+export function InboxDone({ later, next, onLater, resolved, onResolved, lost, run }: { /** Something you wrote didn't reach its thread: the foot says which. */ lost: boolean; /** The answers you gave to get here. */ run: Resolved[]; /** Answered lately, in the list. */ resolved: number; onResolved: () => void; later: number; /** When the first of those is back. */ next: string | undefined; onLater: () => void }) {
   return (
     <div className="inbox-done" role="status">
       {!lost && <svg className="inbox-done-mark" width="56" height="56" viewBox="0 0 56 56" aria-hidden>
@@ -29,6 +32,12 @@ export function InboxDone({ later, next, onLater, resolved, onResolved, lost }: 
       </svg>}
       <h2>{lost ? "Something you wrote didn't arrive" : later ? "That's all for now" : "Nothing waits on you"}</h2>
       <p>{lost ? "It's kept. Press Show below to see it and send it again." : later && next ? `${later === 1 ? "1 is" : `${later} are`} put off. ${later === 1 ? "It's" : "The first is"} back ${backWhen(next, new Date())}.` : "When a thread asks you to choose, the question lands here."}</p>
+      {!lost && run.length > 1 && (
+        <>
+          <p className="inbox-done-run">{runWords(run)}</p>
+          <RunRecap run={run} />
+        </>
+      )}
       <div className="inbox-done-acts">
         <button className="btn btn-primary" onClick={() => setState({ view: "sessions" })}>
           Back to your threads
