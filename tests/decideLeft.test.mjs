@@ -37,6 +37,9 @@ test('if the question changed since, neither the declining nor the words go unas
   const now = asking('Push it tonight?');
   assert.deepEqual(staleIn(now, 6, got), [1, 2]);
   assert.ok(draftStale(now, 6, got));
+  // Answered in Decisions since: that answer stands.
+  const since = withDraft(withPicks(NO_ANSWER, now, 6, { 1: 'B' }), now, 6, 'go on');
+  assert.equal(taken(since).picks[1], 'B');
 });
 
 test('the rest is as it was, kept before the old records go, once', () => {
@@ -60,5 +63,5 @@ test('storage that is full or unreadable loses nothing', () => {
   assert.equal(got.a.picks[1], 'decline');
   assert.ok(full.getItem('observatory.home.looked'));
   const answers = { a: { ...NO_ANSWER, draft: 'words' } };
-  for (const bad of ['not json', 'null', '[]', '{"a":null}', '{"a":{"changes":true}}']) assert.deepEqual(takeOver(answers, storage({ 'observatory.home.looked': bad }), () => {}), answers);
+  for (const bad of ['not json', 'null', '[]', '{"a":null}', '{"a":{"changes":true}}', '{"a":{"changes":true,"of":"x","n":1,"asks":[null]}}']) assert.deepEqual(takeOver(answers, storage({ 'observatory.home.looked': bad }), () => {}), answers);
 });

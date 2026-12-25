@@ -45,7 +45,10 @@ export function fromDecide(answers: Record<string, Answer>, looked: string | nul
   return Object.fromEntries(
     Object.entries(answers).map(([id, a]) => {
       const l = was[id];
-      return [id, l?.changes && a.draft.trim() && typeof l.of === "string" && Array.isArray(l.asks) ? declined(a, l) : a];
+      const whole = l?.changes && typeof l.of === "string" && Array.isArray(l.asks) && l.asks.every((q) => Array.isArray(q?.options));
+      // Picked since on a newer question: that stands.
+      const newer = whole && Object.values(a.seen).some((v) => v.entry > l.n);
+      return [id, whole && !newer && a.draft.trim() ? declined(a, l) : a];
     }),
   );
 }
