@@ -294,7 +294,10 @@ export function SomethingElse({ n, pick, was = "", noOwn, onSet, onKept }: { n: 
   const last = useRef(pick);
   useLayoutEffect(() => {
     if (pick === last.current) return;
+    const before = last.current;
     last.current = pick;
+    // Cancelled there: your words don't come back here.
+    if (!pick && !/^[A-Z]?$/.test(before)) setText("");
     if (!open || document.activeElement === box.current) return;
     setText(change ?? written);
     setMine(!!written);

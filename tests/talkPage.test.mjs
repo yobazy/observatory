@@ -136,6 +136,10 @@ test('an answer of your own can be typed in the strip over the box, and its card
   assert.equal(await page.locator('.chat-log .rd-change-words').inputValue(), 'Only the old ones');
   await page.keyboard.press('Enter');
   assert.ok(await page.locator('.chat-compose textarea').evaluate((el) => el === document.activeElement));
+  // Cancelled in the strip, the words are gone from the card too.
+  await strip.getByRole('button', { name: 'Decision 1: back to the options' }).click();
+  await page.locator('.chat-log').getByRole('button', { name: 'Something else…' }).first().evaluate((el) => el.click());
+  assert.equal(await page.locator('.chat-log .rd-change-words').inputValue(), '');
 });
 
 test('a reply that only asks you to do something, with nothing to pick, is on the page and can be answered', { timeout: 90_000 }, async (t) => {

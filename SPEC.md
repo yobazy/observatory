@@ -3239,7 +3239,7 @@ As a user, I want sending to feel like one movement and the page to put my open 
 Notes:
 - "Stage" was picked over "Front page", which put the work on top: that took half the height and pushed down what was being read.
 - `talkMotion.ts` says what moves, with no DOM; `useTalkMotion.ts` measures only the rows near the view.
-- Answering with none of the options is Decisions' own "Something else…" (S197). On a Yes or No to merge or archive, the only choice there is what to change; the lead hears your words, then no, and a failure keeps the question.
+- Answering with none of the options is Decisions' own "Something else…" (S197). On a Yes or No to merge or archive, the only choice there is what to change; the lead hears your words, then no, and words that don't go stay on the question.
 - The phone keeps its own pages for now.
 
 Acceptance criteria:

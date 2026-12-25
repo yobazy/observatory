@@ -71,9 +71,9 @@ export const pickWords = (it: DeskItem, pick: string) => (turnedDown(pick) ? tur
 /** Words that went ahead of a no that didn't, by question. */
 const told = new Map<string, string>();
 
-/** An ask takes a yes or a no, and leaves the desk with it. Words go first, so
- *  they're never lost with it: either failing keeps the question, and the
- *  next try doesn't say them twice. */
+/** An ask takes a yes or a no, and leaves the desk with it, even when the lead
+ *  couldn't be told (leadActions.ts). So your words go first: if they don't go,
+ *  the question and they stay. Any later try doesn't say them twice. */
 export async function noWithWords(key: string, words: string, say: (words: string) => Promise<unknown>, answer: () => Promise<unknown>) {
   if (words && told.get(key) !== words) {
     await say(words);
