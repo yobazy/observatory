@@ -29,6 +29,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { byName } from "@shared/nebula/byName";
 import type { AgentKind } from "@shared/nebula/types";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
 import { getApp, useApp } from "@/nebula/store";
@@ -426,7 +427,7 @@ export default function NewTask() {
           open={open === "project"}
           onPress={!busy && groups.length > 1 ? () => toggle("project") : undefined}
         >
-          {groups.map((g) => (
+          {byName(groups).map((g) => (
             <Option
               key={g.key}
               label={g.name}

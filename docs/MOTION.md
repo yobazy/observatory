@@ -94,5 +94,6 @@ rather than move.
 - Animate layout properties per frame, `backdrop-filter`, or blur.
 - Leave `will-change` on; add it only while something moves.
 - Use View Transitions for anything frequent: they swallow clicks while they run.
-- Loop for decoration where a status isn't ongoing. Loops (working, the pet, the welcome) keep their
+- Loop for decoration where a status isn't ongoing. Home's sky is the one place that does (`homeSky.css`: far
+  stars and clouds, three layers, transform and opacity). Loops (working, the pet, the welcome) keep their
   own slower timings.

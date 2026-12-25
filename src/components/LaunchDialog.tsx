@@ -1,4 +1,6 @@
+import { isChats } from "../nebula/chats";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { byName } from "../nebula/byName";
 import { readPresets, readSettings, request } from "../nebula/client";
 import { createAgent, defaultKind, enabledKinds } from "../nebula/actions";
 import { flash, getState, listedProject, setState, sortedProjects, useAppState } from "../nebula/store";
@@ -93,7 +95,9 @@ export function LaunchDialog({
   // which needn't be the one that's open.
   const openedIn = initialWorktree ? state.worktrees[initialWorktree]?.project_id : undefined;
   const projectId =
-    [pickedProject, openedIn && listedProject(state, openedIn), openedOn, state.selectedProject].find((id) => id && state.projects[id]) ??
+    [pickedProject, openedIn && listedProject(state, openedIn)].find((id) => id && state.projects[id]) ??
+    // Beside an open chat, a new task still goes to a project.
+    [openedOn, state.selectedProject].find((id) => id && state.projects[id] && !isChats(state.projects[id])) ??
     projects[0]?.id ??
     null;
   const project = projectId ? state.projects[projectId] : undefined;
@@ -453,7 +457,7 @@ export function LaunchDialog({
               }}
               aria-label="Project"
             >
-              {projects.map((p) => (
+              {byName(projects).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>

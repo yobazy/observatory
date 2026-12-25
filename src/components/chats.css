@@ -1,0 +1,28 @@
+/* The list column's Chats page (ChatsList.tsx). */
+.chats {
+  padding-bottom: 16px;
+}
+.chats-new {
+  display: block;
+  width: calc(100% - 20px);
+  margin: 4px 10px 10px;
+}
+.chats-day {
+  margin: 0 10px 12px;
+}
+.chats-day h3 {
+  margin: 0 0 2px;
+  padding: 0 10px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 600;
+}
+.chats-day .side-row {
+  padding-inline: 10px;
+}
+.chats-none {
+  margin: 8px 20px;
+  color: var(--muted);
+  font-size: 13px;
+  text-wrap: pretty;
+}

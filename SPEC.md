@@ -3020,11 +3020,34 @@ Acceptance criteria:
 
 Status: in review
 
-## Decisions is the one place to answer (S196 to S198)
+## Chats that belong to no project (S196)
+
+Asked for 2026-12-25: "we should have a place where general chats go. a lot of times i just want to brain dump. think about how claude has that homepage where you can add chats", and "slight animation on the homepage too".
+
+### S196: A place for chats, started from Home
+Type: feature · Risk: low (threads of their own, in a folder of their own) · Blocked by: S172
+As a user, I want to start a chat that isn't for any project and find it again, so that I can think out loud without a brain dump landing in a repo.
+
+Notes:
+- `chats.ts` has the rules. A chat is a thread in `~/.local/share/observatory/chats`, a project to nebula that the app's project lists, the Home guess, leads and the matrix leave out, as they do the assistant's folder.
+- It's made with the first chat (`chatsStart.ts`), on the assistant's machine when that's reached, else here, and its agent's trust prompt is answered, as nobody would see it. No new command, so an older serve does.
+- What a chat is told (`chatLine.ts`) goes after your words and is hidden wherever they're shown.
+- Home stays the New task page: Task is what it opens on, and a chat started puts it back.
+- The phone lists Chats as a project for now; its Home has no switch yet.
+
+Acceptance criteria:
+- Given a thread in the chats' folder on any machine, then it's in Chats by the day you last spoke in it, and a repo called chats isn't (unit tests).
+- Given a chat, then the line it's told isn't shown, isn't found by the filter and isn't in its row (unit tests).
+- Given Chat picked, then words naming a project, a list or a question still start a chat (unit test).
+- Given the first chat ever, then the folder is made and the chat opens in Read with no trust prompt (sandbox).
+
+Status: in review
+
+## Decisions is the one place to answer (S197 to S199)
 
 Decided 2026-12-25: what Home's Decide did well moves to Decisions, which gets the page to itself.
 
-### S196: Compare, or say what to change, with the page to itself
+### S197: Compare, or say what to change, with the page to itself
 Type: feature · Risk: low · Blocked by: none
 As a user, I want to see the options side by side and turn them all down in my own words, so that I decide by looking.
 
@@ -3040,7 +3063,7 @@ Acceptance criteria:
 
 Status: in review
 
-### S197: Later, until a time
+### S198: Later, until a time
 Type: feature · Risk: medium (a question that never comes back) · Blocked by: none
 As a user, I want to put a question off until a time I pick, so that it's out of the way till then.
 
@@ -3053,7 +3076,7 @@ Acceptance criteria:
 
 Status: in review
 
-### S198: "Sent" means its thread has it
+### S199: "Sent" means its thread has it
 Type: feature · Risk: medium (an answer sent twice, or lost) · Blocked by: none
 As a user, I want to know when an answer didn't arrive, so that a thread isn't left waiting for one I think I gave.
 

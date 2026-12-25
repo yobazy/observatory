@@ -61,7 +61,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Projects sidebar** (the rail's Threads): filter it with `⌥⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
   segment per session, a spinner with the number of tasks in progress, and badges for tasks waiting
   on you and finished ones you haven't read. Your last few projects sit above the list under
-  **Recent**.
+  **Recent**. The filter searches every project, whatever chip is on or Needs you says: the ones
+  whose name matches first (`↵` opens the best), then the ones holding a thread it found, each with
+  those threads under it (`↵` opens the first when no project's name matches). Hidden projects are
+  found too, marked Hidden. Clearing it brings the list
+  back as it was, the chip and the open projects too.
 - **Add a project** (`⌘O`, the sidebar's ＋, the palette): **Browse folder** picks a folder, with
   the TUI's checks (already a project opens it; a missing folder or one outside git offers to
   create it or run git init); a folder that holds repos instead lists them (three levels down, up
@@ -266,8 +270,15 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   the sky, made of your own work: each thread is a star, each of your liveliest projects a constellation in a place
   of its own. Warm stars need you, blue ones are working, green ones have a turn you haven't read. Point at one for
   its name, click it to open it. The colors follow the hour, the cat is at its telescope while anything works and
-  asleep when nothing does, and a task that starts crosses as a shooting star. The iPhone app opens
+  asleep when nothing does, and a task that starts crosses as a shooting star. The far stars drift and twinkle, and
+  by day clouds go over; under Reduce motion they keep still. The iPhone app opens
   to the same page: putting the phone away starts what's held, and a list goes to the assistant.
+- **Chats** are for talk that belongs to no project: a brain dump, a question, an idea to turn over. Switch
+  Home's box from **Task** to **Chat** (or New chat, in `⌘K` or at the top of the list) and press `↵`: it starts at
+  once and opens to read. The bubble on the rail lists every chat by day, with a filter once there are more than
+  eight. A chat is an ordinary thread, on any agent, told to talk rather than build; when part of it becomes work it
+  offers that as a task, and you pick the project. They live in `~/.local/share/observatory/chats` on your
+  assistant's machine, or on this Mac when that's away. The iPhone app has them under Projects, as Chats.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
@@ -283,8 +294,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Index my conversations**: the sidebar's filter and Search conversations ask once whether to index
   what your threads said; **Not now** puts the question away, and Settings › Privacy has a switch for
   each machine. With it on, typing in the filter lists the threads where you or the agent said those
-  words, under the projects and the threads with a matching name, on every connected machine that
-  keeps an index. Each shows its project first, under its name. Right-click one for its thread's menu. The words as you typed them come first, then messages that have them all. Each
+  words, under their projects, after the threads with a matching name, on every connected machine that
+  keeps an index. Right-click one for its thread's menu. The words as you typed them come first, then messages that have them all. Each
   index is a file on its own machine that only you can read, with your prompts and the agents'
   replies as written, never tool output. It's kept current as you search. Turning it off deletes it.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the
