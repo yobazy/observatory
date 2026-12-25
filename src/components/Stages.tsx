@@ -4,6 +4,7 @@
 // (cleanupPolicy.ts).
 import { useMemo, useRef, useState } from "react";
 import { SharedBoard } from "./SharedBoard";
+import { byName } from "../nebula/byName";
 import { useWaitingTasks } from "../nebula/sharedTaskStore";
 import { needsForce } from "../nebula/actions";
 import { holdsPrWork } from "../nebula/autoclean";
@@ -133,7 +134,7 @@ function Branches() {
           </button>
           <select value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project" title="Show one project's branches, or every project's">
             <option value={ALL}>Every project</option>
-            {projects.map((p) => (
+            {byName(projects).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

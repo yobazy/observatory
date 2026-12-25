@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { byName } from "../nebula/byName";
 import { PRIORITIES, PRIORITY_LABEL, type Priority } from "../nebula/ideaList";
 import { addIdea, openIdeas } from "../nebula/ideas";
 import { flash, sortedProjects, useAppState } from "../nebula/store";
@@ -71,7 +72,7 @@ export function IdeaDialog({ onClose }: { onClose: () => void }) {
         <div className="idea-dialog-row">
           <select value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project" title="The project it's for, or Unsorted">
             <option value="">Unsorted</option>
-            {projects.map((p) => (
+            {byName(projects).map((p) => (
               <option key={p.id} value={p.repo_path}>
                 {p.name}
               </option>

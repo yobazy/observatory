@@ -3,6 +3,7 @@
 // Every change saves as it's made, like the rest of Settings.
 import { useEffect, useRef, useState } from "react";
 import { Group, More, Setting, Switch } from "./SettingsKit";
+import { byName } from "../nebula/byName";
 import { flash, getState, sortedProjects, useAppState } from "../nebula/store";
 import {
   finishQuick,
@@ -236,7 +237,7 @@ function QuickEditor(p: {
         >
           <option value="">Every project</option>
           {missing && <option value={draft.project}>Project not in list</option>}
-          {p.projects.map((x) => (
+          {byName(p.projects).map((x) => (
             <option key={x.repo} value={x.repo}>
               {x.name}
             </option>
