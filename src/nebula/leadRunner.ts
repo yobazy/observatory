@@ -85,7 +85,7 @@ import { heldFinishes } from "./leadFinishedRunner";
 import { isAssistant } from "./assistant";
 import { allLanded } from "./landed";
 import { carriedQuestions } from "./leadDesk";
-import { handOver, nameHere, noteDid, standing } from "./leadDeskStore";
+import { handOver, nameHere, noteDid, rulesTold, standing } from "./leadDeskStore";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, leadThreads, subscribe, type State } from "./store";
 import { stallEvents, stallsPaused, stallsTold } from "./stallNews";
@@ -279,7 +279,7 @@ export async function startTopLead(opts: StartOn & { path: string; notes: string
     { ...on, notes: opts.notes },
     {
       create,
-      save: (lead) => (heardFrom(lead.agentId), startedWith.set(lead.agentId, rosterLine(leads)), void saveTopLead({ ...lead, ...pet, path: opts.path })),
+      save: (lead) => (heardFrom(lead.agentId), rulesTold(lead.agentId), startedWith.set(lead.agentId, rosterLine(leads)), void saveTopLead({ ...lead, ...pet, path: opts.path })),
     },
     DEFAULT_TOP_MODEL,
   );

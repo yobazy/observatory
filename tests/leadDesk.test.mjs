@@ -5,7 +5,7 @@ const data = new Map();
 globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k), clear: () => data.clear() };
 
 const { answerLine, answerWords, openQuestions, readDesk, spokenAnswer, unclearLine, withoutList, wordingOf } = await import('../src/nebula/leadDesk.ts');
-const { deskRulesLine, DESK_RULES } = await import('../src/nebula/leadDeskRules.ts');
+const { deskRulesLine, DESK_RULES, TOP_ASKS_NEWS } = await import('../src/nebula/leadDeskRules.ts');
 const { hold, oncePerPr, reportWakes, splitHeld, wakes, withHeld } = await import('../src/nebula/leadWake.ts');
 const store = await import('../src/nebula/leadDeskStore.ts');
 const { chatItems, chatPreview, deskTalk, splitAsks } = await import('../src/nebula/projectChat.ts');
@@ -130,6 +130,19 @@ test('three threads on one PR raise one event, and a thread that ends three turn
   assert.deepEqual(oncePerPr([e('a', 'CI passed', 5), e('b', 'CI passed', 5), e('b', 'PR merged', 5), e('c', 'finished')]).map((x) => [x.threadId, x.kind]), [['a', 'CI passed'], ['b', 'PR merged'], ['c', 'finished']]);
   const fin = (id, what) => `[observatory] finished: T on b (agent ${id}): ${what}`;
   assert.deepEqual(hold([fin('a', 'one'), fin('b', 'one')], [fin('a', 'two')]), [fin('b', 'one'), fin('a', 'two')]);
+});
+
+test('a top lead started before its prompt said how to ask is told once', () => {
+  assert.deepEqual(store.topAsksOwed('T'), [TOP_ASKS_NEWS]);
+  assert.match(TOP_ASKS_NEWS, /^\[observatory\] [^\n]*A today · B Monday[^\n]*$/);
+  store.rulesTold('T');
+  assert.deepEqual(store.topAsksOwed('T'), []);
+  // Not shown in the chat or its log, above your words or with other news.
+  const row = (x) => `${x.kind}: ${x.text}`;
+  const sent = withHeld('What needs me?', [TOP_ASKS_NEWS, '[observatory] nudged a1']);
+  assert.deepEqual(chatItems(said(['you', withHeld('What needs me?', [TOP_ASKS_NEWS])]), { leadId: 'T' }).map(row), ['me: What needs me?']);
+  assert.equal(chatItems(said(['you', sent]), { leadId: 'T' }).length, 2);
+  assert.ok(!chatItems(said(['you', sent]), { leadId: 'T' }).some((x) => /how you ask/i.test(x.text)));
 });
 
 test("the desk's rules go once, and lines this copy of the app kept held aren't sent from it after a restart", () => {
