@@ -1151,7 +1151,9 @@ than it usually does (ten times or more, and three times its usual), or an error
 happens five times, Observatory says so once: a notification (after the quiet hours), and a card on Home, at
 the top of Metrics and at the top of the phone's Tasks. It says how many, what's usual, on which screens and
 in which version. **Start a fix** opens New task with that filled in, when you have Observatory's own project;
-nothing starts by itself. × puts it away on every device. The same error isn't told again unless it stopped
+nothing starts by itself. Once a thread is on it, on any device, the card names that thread and where it stands,
+with **Open fix**; **Start another** comes back when it's put away or stops with an error. × puts the card
+away on every device. The same error isn't told again unless it stopped
 for a week, or a later version has it three times as much. It needs three days of use to know what's usual.
 
 **Your week**, the other page of Metrics and a page on the phone (from its Home or Settings), is a week in
