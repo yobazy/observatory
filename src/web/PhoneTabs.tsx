@@ -1,10 +1,12 @@
 // The phone's home (S51): a tab bar along the bottom for Threads, Waiting,
 // Usage and Settings, over the one-column layout (phone.tsx). Threads is the
-// thread list as it was; Waiting lists only the threads waiting on you,
-// across projects; Usage and Settings are the app's own views. The bar
+// thread list as it was; Waiting lists only the threads waiting on you, at
+// a prompt or with a question in their reply, across projects; Usage and Settings are the app's own views. The bar
 // hides while a thread is open and while the keyboard is up. Pull down on
 // Threads or Waiting to connect afresh. Only the web build at phone width
 // mounts this. Waiting lists the serve's failing n8n pipelines too (S148).
+import { useWaiting } from "../nebula/decisions";
+import { replyAsks } from "../nebula/inboxAnswers";
 import { oneEach } from "../nebula/itemsNow";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { setState, useAppState, waitingAgents } from "../nebula/store";
@@ -41,7 +43,12 @@ export function PhoneTabs({ pane, onNewTask }: { pane: PhonePane; onNewTask: () 
     state.view === "usage" ? "usage" : state.view === "settings" ? "settings" : state.view === "sessions" ? list : null;
   const keyboard = useKeyboardUp();
   const shown = pane === "list" && tab !== null && !keyboard;
-  const waiting = useMemo(() => oneEach(state, waitingAgents(state)).sort((a, b) => b.status_changed_at - a.status_changed_at), [state]);
+  // Decisions' list has what a finished thread's reply asks.
+  const found = useWaiting();
+  const waiting = useMemo(() => {
+    const all = new Map([...waitingAgents(state), ...(found ?? []).map((w) => state.agents[w.agent.id] ?? w.agent)].map((a) => [a.id, a]));
+    return oneEach(state, [...all.values()]).sort((a, b) => b.status_changed_at - a.status_changed_at);
+  }, [state, found]);
   const pipes = usePipelineFailures();
   const badge = waiting.length + pipes.rows.length;
 
@@ -111,9 +118,11 @@ export function PhoneTabs({ pane, onNewTask }: { pane: PhonePane; onNewTask: () 
  *  screen. A tap opens it (phone.tsx opens any `[data-agent]` row), and back
  *  comes here again. */
 function WaitingScreen({ agents }: { agents: Agent[] }) {
-  const questions = useQuestions(agents);
+  const screens = useQuestions(agents);
+  const inReply = new Map((useWaiting() ?? []).filter((w) => !w.prompt).map((w) => [w.agent.id, replyAsks(w)]));
   const pipes = usePipelineFailures();
   const n8n = useN8n();
+  const asked = (a: Agent) => (a.status === "needs_feedback" ? screens[a.id] : inReply.get(a.id));
   return (
     <section className="phone-waiting" aria-label="Waiting on you">
       <header className="phone-screen-head">
@@ -131,7 +140,7 @@ function WaitingScreen({ agents }: { agents: Agent[] }) {
             {agents.map((a) => (
               <li key={a.id}>
                 <SideThreadRow agent={a} />
-                {questions[a.id] && <p className="phone-waiting-q">{questions[a.id]}</p>}
+                {asked(a) && <p className="phone-waiting-q">{asked(a)}</p>}
               </li>
             ))}
           </ul>
@@ -147,7 +156,7 @@ function WaitingScreen({ agents }: { agents: Agent[] }) {
  *  question's line when there's a picker, else its last line. */
 function useQuestions(agents: Agent[]): Record<string, string> {
   const [out, setOut] = useState<Record<string, string>>({});
-  const ids = agents.map((a) => `${a.id}:${a.alive}`).join(",");
+  const ids = agents.map((a) => `${a.id}:${a.alive}:${a.status}`).join(",");
   const latest = useRef(agents);
   latest.current = agents;
   useEffect(() => {
@@ -156,6 +165,8 @@ function useQuestions(agents: Agent[]): Record<string, string> {
     const read = async () => {
       const next: Record<string, string> = {};
       for (const a of latest.current) {
+        // One at rest asks in its reply, not on its screen.
+        if (a.status !== "needs_feedback") continue;
         const lines = document.hidden ? null : await readScreen(a).catch(() => null);
         if (!lines) continue;
         // What it asks about first (a command, a file), then the question.
