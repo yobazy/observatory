@@ -283,9 +283,10 @@ Before each release:
 
 1. Read [docs/release/film-notes.md](release/film-notes.md): what earlier rounds taught, and what was
    left for this one.
-2. Merge main. Run `node scripts/screenshots.mjs`, then `film.mjs try` on each scene, and look at the sheets. A
-   scene that can't find what it clicks, or doesn't end as it should, stops and says so: fix it. If this release has something
-   better to show than the weakest scene, swap it in. The film stays at about a minute.
+2. Merge main. Run `node scripts/screenshots.mjs`, then `film.mjs try` on each scene but `end`, a
+   still card, and look at the sheets. A scene that can't find what it clicks, or doesn't end as it
+   should, stops and says so: fix it. If this release has something better to show than the weakest
+   scene, swap it in. The film stays at about a minute.
 3. Run `DRAFT=1 node scripts/demo/film.mjs all`. Give the draft and the README to a fresh, read-only
    subagent that hasn't seen the notes or an earlier verdict, with the brief in film-notes.md.
 4. Fix what it found, or write down why not. While there's something it would hold the release for,
@@ -293,8 +294,8 @@ Before each release:
    time.
 5. Run `node scripts/demo/film.mjs all` for the 4K film and the README's clips. GitHub plays a video
    in a README only once it's attached: open the PR with `gh pr edit <number> --attach
-   docs/film/film.mp4` (a recent `gh`; 10 MB at most on a free plan) and put the link it makes on a
-   line of its own in the README.
+   docs/film/film.mp4` (`gh` 2.108 has `--attach`, 2.45 doesn't; 10 MB at most on a free plan) and
+   put the link it makes on a line of its own in the README.
 6. Add this release to film-notes.md: the scores, what changed, what's left, and one change to these
    steps or the brief that would have caught something sooner.
 7. Merge it once the release is out: the README's download is the last published one.

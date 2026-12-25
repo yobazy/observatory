@@ -133,7 +133,8 @@ export const dispatch = {
     await click(page.locator("button").filter({ hasText: /^Dispatch$/ }).last());
     say("Dispatch, and the agents start");
     look(PANEL, 1280, 200);
-    await hold(3.4);
+    // They wait their turn for a good two seconds first.
+    await hold(5);
     await shows("3 running");
   },
 };
