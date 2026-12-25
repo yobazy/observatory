@@ -218,7 +218,7 @@ function other(id: string): Transcript | null {
     ],
   };
   if (stopped.has(id)) delete said[id];
-  if (filming && ASKS[id] && !stopped.has(id)) said[id] = [entry(1, "claude", WORKING[id]), entry(2, "steps", "", [step("Bash", "npm test", null)])];
+  if (filming && (filmAsks(id) ?? ASKS[id]) && !stopped.has(id)) said[id] = [entry(1, "claude", WORKING[id] ?? filmFirst(asked) ?? ""), entry(2, "steps", "", [step("Bash", "npm test", null)])];
   // The film has time for one question from each, and a new one on the phone.
   const asks = filmAsks(id) ?? (filming ? ASKS[id]?.replace(/\n2\. .*/, "").replace("1A, 2A", "1A") : ASKS[id]);
   const done = ((scene() === "story-decisions" || filming) && asks) || "Done, and the tests pass.";

@@ -1,8 +1,8 @@
 // The film's scenes, played on the preview's story (src/nebula/mockStory.ts).
 //
-// One morning: five threads, three with a question. Then a to-do list, and
-// what comes of its three tasks: one runs out of usage and goes on in Codex,
-// one you comment on, one you merge. The app's window is small, so its text is
+// One morning, and one piece of work: five threads, three with a question. You
+// say when a badge should appear; Claude runs out of usage, Codex carries on
+// and knows what you said. The clips are tasks of their own. The app's window is small, so its text is
 // large on film, and each shot shows one whole part of it (`look`). The camera
 // is still when a click lands. `offstage` is a cut: the wait, or the click
 // nobody needs to see, happens without being filmed.
@@ -28,46 +28,57 @@ const inside = async (page) => {
 /** Three threads have stopped with a question, and you answer them on one page. */
 export const decisions = {
   view: { width: 1480, height: 760 },
-  storage: story,
+  storage: { ...about("decisions"), "observatory.sidebar.layout": JSON.stringify({ expanded: ["p0", "p1"] }) },
   async before({ page, stop, pass }) {
-    for (const id of ["a4", "a7", "menu"]) {
+    for (const id of ["a4", "a7", "stock"]) {
       await stop(id);
       await pass(0.3);
     }
     await page.mouse.move(900, 750);
     await pass(1.5);
   },
-  async play({ shows, page, hold, click, glide, say, look, mark, offstage, around }) {
+  async play({ shows, page, hold, click, glide, say, look, mark, words, offstage, around }) {
     const named = (text) => page.locator(".sidebar").getByText(text, { exact: true }).first();
-    const five = await around([named("Search Synonyms"), named("Orders Command Menu")], { top: 14, bottom: 34 });
+    const row = (text) => page.locator(".sidebar .agent-row, .sidebar [role=treeitem], .sidebar button").filter({ hasText: text }).first();
+    const five = await around(["Search Synonyms", "Cart Sync Retries", "Low Stock Badge", "Invoice Webhooks", "Lighthouse Fixes"].map(named), { top: 14, bottom: 34 });
     const threads = { ...five, x: 46, width: 314 };
+    const three = ["Low Stock Badge", "Invoice Webhooks", "Lighthouse Fixes"].map(row);
     say("Five coding agents. *Three* need you.");
     look(threads, { beside: true });
-    await hold(0.5);
-    await mark(["Invoice Webhooks", "Lighthouse Fixes", "Orders Command Menu"].map((t) => page.locator(".sidebar .agent-row, .sidebar [role=treeitem], .sidebar button").filter({ hasText: t }).first()), { lasts: 1.2, gap: 0.09 });
-    await hold(1.2);
+    await hold(0.4);
+    await mark(three, { lasts: 1.7, gap: 0.1, dim: true });
+    await hold(1.7);
     await offstage(async () => {
       await page.locator('.app-rail button[aria-label^="Decisions"]').click();
       await hold(1);
     });
     const list = await page.locator(".inbox-row").first().boundingBox();
-    say("Answer *all three* at once.");
-    look({ x: list.x - 10, y: 38, width: list.width + 20, height: 330 }, { beside: true });
+    say("Answer all three at once.");
+    look({ x: list.x - 10, y: 38, width: list.width + 20, height: 161 }, { own: true });
     await hold(0.5);
     await click(button(page, /^Pick recommended/).first(), { inset: 0.93 });
-    await hold(0.9);
-    await click(page.locator(".inbox-rail-actions .btn-primary"), { inset: 0.9, takes: 0.2, cut: true });
-    await offstage(() => hold(0.4));
-    look(await inside(page), { own: true });
+    await hold(0.25);
+    await mark([await words("7 or fewer")], { lasts: 1.3, tone: "words" });
     await hold(1);
+    await click(page.locator(".inbox-rail-actions .btn-primary"), { inset: 0.9, takes: 0.25, cut: true });
+    await offstage(() => hold(0.4));
+    // The dialog says it.
+    say("");
+    look(await inside(page), { own: true });
+    await hold(0.5);
+    await mark([await words("7 or fewer")], { lasts: 1.1, tone: "words" });
+    await hold(1.7);
     await click(inDialog(page, /^Send 3 answers/), { inset: 0.88, cut: true });
     await offstage(async () => {
       await glide({ x: 900, y: 750 });
       await hold(1.4);
     });
-    say("All five *working*.");
+    say("All five working.");
     look(threads, { beside: true });
+    await mark(three, { lasts: 1, gap: 0.1, after: 0.1, tone: "done" });
     await hold(1.4);
+    await mark([row("Low Stock Badge")], { lasts: 0.6, dim: true });
+    await hold(0.6);
     await shows("No thread is waiting");
   },
 };
@@ -79,7 +90,7 @@ export const dispatch = {
   home: true,
   view: { width: 1040, height: 612 },
   storage: { ...story, "observatory.prefs": JSON.stringify({ dispatchCap: 9 }) },
-  async play({ shows, page, hold, click, say, look, offstage }) {
+  async play({ shows, page, hold, click, say, look, mark, offstage }) {
     say("Paste your *to-do list*.");
     look({ x: PANE, y: 102, width: 680, height: 343 });
     await hold(0.5);
@@ -90,52 +101,53 @@ export const dispatch = {
       await hold(0.5);
       await click(button(page, /^Route 4 items/).first());
       await hold(1.8);
-      const box = await inside(page);
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      for (let i = 0; i < 30; i++) {
-        await page.mouse.wheel(0, 30);
-        await hold(1 / 60);
-      }
+      // Each has its project; nothing to change.
+      await click(button(page, /^Dispatch$/).last());
+      await page.mouse.move(700, 20);
+      await hold(2.4);
     });
-    say("Observatory finds the *right project*.");
-    const box = await inside(page);
-    const third = await dialog(page).locator("textarea").nth(2).boundingBox();
-    look({ ...box, y: third.y - 12, height: box.y + box.height - third.y + 12 }, { own: true });
-    await hold(1.4);
-    await click(button(page, /^Dispatch$/).last(), { inset: 0.88, cut: true });
-    await offstage(() => hold(2.4));
     say("*Three* for the agents. One for you.");
-    look({ x: PANE, y: 0, width: 680, height: 343 });
+    const row = (text) => page.getByText(text, { exact: true }).filter({ visible: true }).last();
+    const names = await Promise.all(["Checkout Layout", "Low Stock Badge", "Orders Menu Speed", "book the dentist"].map((t) => row(t).boundingBox()));
+    const wide = (b, height) => ({ boundingBox: async () => ({ x: PANE + 14, y: b.y - 10, width: 652, height }) });
+    look({ x: PANE, y: names[0].y - 46, width: 680, height: names[3].y - names[0].y + 84 }, { own: true });
+    await hold(0.4);
+    await mark(names.slice(0, 3).map((b) => wide(b, 78)), { lasts: 1, gap: 0.08 });
+    await hold(1);
+    await mark([wide(names[3], 36)], { lasts: 1.2, tone: "done" });
     await hold(1.2);
-    look({ x: PANE, y: 100, width: 680, height: 343 }, { takes: 0.5 });
-    await hold(1.3);
     await shows("3 running");
   },
 };
 
-/** The orders menu: Claude is out of usage, so the thread goes on in Codex. */
+/** Claude is out of usage, so the thread goes on in Codex, which knows what you answered. */
 export const limit = {
   solo: true,
-  view: { width: 1040, height: 438 },
-  storage: about("limit", { "observatory.sidebar.layout": JSON.stringify({ expanded: ["p2"] }) }),
-  async play({ shows, hold, click, glide, say, look, offstage, page }) {
-    const pane = { x: PANE, y: 0, width: 680, height: 318 };
-    say("~Orders menu.~ Claude hits its *limit*.");
+  view: { width: 960, height: 420 },
+  storage: about("limit"),
+  async play({ shows, hold, click, glide, say, look, mark, words, offstage, page }) {
+    const pane = { x: PANE, y: 0, width: 600, height: 300 };
+    say("Claude Code hits its limit.");
     look(pane, { own: true });
-    await hold(1.3);
+    await hold(1.8);
     await click(button(page, /^Continue with/).first(), { from: { x: -90, y: 4 }, cut: true });
     await offstage(() => hold(0.4));
+    say("Switch to Codex.");
     look(await inside(page), { own: true });
-    await hold(0.9);
+    await hold(1.4);
     await click(inDialog(page, /^Codex/), { inset: 0.8, from: { x: -60, y: 40 }, cut: true });
     await offstage(async () => {
       await glide({ x: 420, y: 12 });
       await hold(3.2);
     });
-    say("Same checkout. *Codex* takes over.");
+    say("No need to explain it again.");
     look(pane, { own: true });
+    await hold(0.7);
+    look({ x: PANE + 8, y: 36, width: 480, height: 240 }, { takes: 0.45, own: true });
+    await hold(0.4);
+    await mark([await words("7 or fewer")], { lasts: 2.1, tone: "words" });
     await hold(2.1);
-    await shows("Picking this up where Claude stopped");
+    await shows("the stock count at 7 or fewer");
   },
 };
 
@@ -156,13 +168,13 @@ export const pictures = {
       return { x: b.x + (b.width - width) / 2, y: b.y + (b.height - height) / 2, width, height };
     };
     /** The button and the total above it: the same part of any picture. */
-    const total = (b) => ({ x: b.x + b.width * 0.535, y: b.y + b.height * 0.5, width: b.width * 0.45, height: b.height * 0.36 });
+    const total = (b) => ({ x: b.x + b.width * 0.42, y: b.y + b.height * 0.4, width: b.width * 0.57, height: b.height * 0.46 });
     say("~Checkout.~ Point at what should *change*.");
     const both = await around(await page.locator(".rd-pics img").all(), { pad: 10, bottom: 34 });
     look(both, { own: true });
     await hold(1.3);
-    look(total(await drawn(page.locator(".rd-pics img").last())), { takes: 0.45 });
-    await hold(0.45);
+    look(total(await drawn(page.locator(".rd-pics img").last())), { takes: 0.55 });
+    await hold(0.55);
     await offstage(async () => {
       await click(page.locator(".rd-pics img").last());
       await hold(0.9);
@@ -171,12 +183,11 @@ export const pictures = {
     const pin = { x: big.x + big.width * 0.76, y: big.y + big.height * 0.8 };
     look(total(big));
     await hold(0.3);
-    await click({ boundingBox: async () => ({ ...pin, width: 0, height: 0 }) }, { from: { x: 60, y: 30 }, cut: true });
-    await offstage(() => hold(0.3));
-    look({ x: pin.x - 312, y: pin.y - 180, width: 624, height: 315 });
-    await hold(0.2);
+    await click({ boundingBox: async () => ({ ...pin, width: 0, height: 0 }) }, { from: { x: 60, y: 30 } });
+    look({ x: pin.x - 250, y: pin.y - 150, width: 560, height: 283 }, { takes: 0.45 });
+    await hold(0.4);
     await type("Put the total on the button");
-    await hold(0.5);
+    await hold(0.85);
     /** The last picture in the thread. */
     const redrawn = async () => {
       let last;
@@ -202,7 +213,7 @@ export const pictures = {
   },
 };
 
-/** The orders menu again: its question, answered in a phone's browser. */
+/** The orders menu, done: its question, answered in a phone's browser. */
 export const phone = {
   phone: true,
   storage: about("phone", { "observatory.sidebar.layout": JSON.stringify({ expanded: ["p2"] }) }),
@@ -211,10 +222,17 @@ export const phone = {
     await pass(1);
     await page.locator(".sidebar").getByText("Orders Menu Speed").first().click();
     await pass(2.5);
+    // From its first line.
+    await page.getByText("The orders menu opens in 40 ms now.").last().evaluate((el) => {
+      let box = el.parentElement;
+      while (box && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      if (box) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 24;
+    });
+    await pass(0.5);
   },
   async play({ shows, page, hold, click, say }) {
-    say("~Orders menu.~ Answer from your *phone*.");
-    await hold(1.2);
+    say("~Orders menu.~ Done. Answer from your *phone*.");
+    await hold(1.6);
     await click(page.locator(".rd-pick").filter({ hasText: "it opens on the newest" }).first());
     await hold(0.4);
     await click(button(page, /^Confirm/).first());
@@ -227,20 +245,29 @@ export const phone = {
 export const review = {
   view: { width: 1400, height: 720 },
   storage: { ...about("review"), "observatory.inspector.main": JSON.stringify({ open: true, tab: "pr", width: 480 }) },
-  async play({ shows, page, hold, click, say, look, offstage }) {
+  async before({ page, pass }) {
+    for (let i = 0; i < 20 && !(await page.getByText("Checks failing").count()); i++) await pass(0.5);
+  },
+  async play({ shows, page, hold, click, say, look, dip, words, offstage }) {
     const panel = { x: 920, y: 104, width: 480, height: 242 };
-    say("~Stock badge.~ Two comments, one *failed check*.");
+    dip();
+    say("Two comments. One failed check.");
     look(panel);
-    await hold(1.5);
-    say("~Stock badge.~ Send *all three* to the agent.");
+    await hold(2.1);
     const send = await button(page, /to the agent$/).first().boundingBox();
+    say("Send all three to Codex.");
     look({ ...panel, y: send.y + send.height + 10 - panel.height }, { takes: 0.4 });
-    await hold(1.6);
+    await hold(2.2);
     await click(button(page, /to the agent$/).first(), { inset: 0.88, cut: true });
-    await offstage(() => hold(5));
-    say("~Stock badge.~ Fixed, passing, *approved*.");
+    await offstage(() => hold(2.6));
+    say("");
+    look({ x: PANE + 14, y: 470, width: 480, height: 116 }, { own: true });
+    await hold(1.4);
+    await offstage(() => hold(3));
+    dip();
+    say("Checks pass. Review approved.");
     look(panel);
-    await hold(1.3);
+    await hold(1.7);
     await click(button(page, /^Merge$/).last(), { inset: 0.8, cut: true });
     await offstage(async () => {
       await hold(0.4);
@@ -251,7 +278,7 @@ export const review = {
       if (await later.count()) await click(later);
       await hold(0.6);
     });
-    say("~Stock badge.~ *Merged*.");
+    say("Merged.");
     look(panel);
     await hold(1.5);
     await shows("Merged");
@@ -260,7 +287,7 @@ export const review = {
 };
 
 /** What it's called, and what it's for. */
-export const end = { card: 2.8 };
+export const end = { card: 2.5 };
 
 /** Threads in tabs, and a search across them: a clip for the README only. */
 export const tools = {
@@ -287,5 +314,5 @@ export const tools = {
 };
 
 /** The film, in order, and the clips that are only in the README. */
-export const FILM = ["decisions", "dispatch", "limit", "pictures", "phone", "review", "end"];
-export const CLIPS = ["tools"];
+export const FILM = ["decisions", "limit", "end"];
+export const CLIPS = ["dispatch", "pictures", "review", "phone", "tools"];

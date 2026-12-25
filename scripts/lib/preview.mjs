@@ -56,7 +56,7 @@ export async function startPreview({ phone = false } = {}) {
     browser = await chromium.launch({ channel: "chromium", args: gpu });
     const context = await browser.newContext({ colorScheme: "dark", deviceScaleFactor: 2, timezoneId: lateMorning(), ...options });
     const page = await context.newPage();
-    page.setDefaultTimeout(8000);
+    page.setDefaultTimeout(30_000);
     page.on("pageerror", (e) => console.warn(`  page error: ${e.message}`));
     await page.addInitScript((kept) => {
       for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v);

@@ -48,7 +48,8 @@ async function play(preview, { from, to, dir, density = DENSITY + (scene.finer ?
   const page = await preview.open({
     viewport: scene.phone ? HAND : (scene.view ?? VIEW), ...(scene.phone ? { isMobile: true, hasTouch: true } : {}), pictures, deviceScaleFactor: density, timezoneId: "America/New_York", film: TIME, settle: 1500, storage: scene.storage,
   });
-  await page.clock.pauseAt(TIME.getTime() + 10_000);
+  // A busy machine can take a while to get this far.
+  await page.clock.pauseAt(TIME.getTime() + 90_000);
   const cam = await camera(page, { dir, from, to, density, every });
   const stop = (id = null) => page.evaluate((detail) => void dispatchEvent(new CustomEvent("story:ask", { detail })), id);
   /** Time the film doesn't show. */
@@ -60,7 +61,7 @@ async function play(preview, { from, to, dir, density = DENSITY + (scene.finer ?
   // No red lines under what's typed.
   await page.evaluate(() => void (document.documentElement.spellcheck = false));
   await scene.before?.({ page, stop, pass });
-  const log = { length: 0, cursor: [], clicks: [], keys: [], looks: [], captions: [], cuts: [], marks: [], hands: [] };
+  const log = { length: 0, cursor: [], clicks: [], keys: [], looks: [], captions: [], cuts: [], marks: [], hands: [], dips: [] };
   let filming = true;
   /** The pointer is out of sight until it has something to do. */
   let hand = false;
@@ -104,7 +105,8 @@ async function play(preview, { from, to, dir, density = DENSITY + (scene.finer ?
     await hold(0.12);
     if (filming) log.clicks.push(cam.now());
     await page.mouse.down();
-    await hold(0.07);
+    // Long enough to see it go down.
+    await hold(cut ? 0.16 : 0.07);
     // The film cuts on the click: what it does is the next shot.
     if (cut) filming = false;
     await page.mouse.up();
@@ -155,15 +157,36 @@ async function play(preview, { from, to, dir, density = DENSITY + (scene.finer ?
     const r = (n) => +n.toFixed(2);
     log.looks.push({ t: cam.now(), x: r(x), y: r(y), w: r(w), h: r(h), takes, beside });
   };
-  /** Outlines these, one after another. */
-  const mark = async (things, { lasts = 1, gap = 0.12 } = {}) => {
+  /** Lights these up, one after another; `dim` darkens the rest. */
+  const mark = async (things, { lasts = 1, gap = 0.12, after = 0, tone = "ask", dim = false } = {}) => {
     for (const [i, l] of things.entries()) {
-      const b = await l.boundingBox();
-      log.marks.push({ t: cam.now() + i * gap, until: cam.now() + lasts, x: b.x, y: b.y, w: b.width, h: b.height });
+      const b = "width" in l ? l : await l.boundingBox();
+      log.marks.push({ t: cam.now() + after + i * gap, until: cam.now() + lasts, tone, dim, x: b.x, y: b.y, w: b.width, h: b.height });
     }
   };
+  /** Time passes here. */
+  const dip = () => log.dips.push(cam.now());
+  /** Where these words are on the page, for a mark or a look. */
+  const words = async (text, pad = 5) => {
+    const box = await page.evaluate((want) => {
+      let found;
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const at = walk.currentNode.data.indexOf(want);
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(walk.currentNode, at);
+        range.setEnd(walk.currentNode, at + want.length);
+        const b = range.getBoundingClientRect();
+        if (b.width) found = { x: b.x, y: b.y, width: b.width, height: b.height };
+      }
+      return found;
+    }, text);
+    if (!box) throw new Error(`"${text}" isn't on the page`);
+    return { x: box.x - pad, y: box.y - pad / 2, width: box.width + 2 * pad, height: box.height + pad };
+  };
   const played = scene.play({
-    page, type, hold, glide, click, shows, offstage, stop, around, look, mark, whole,
+    page, type, hold, glide, click, shows, offstage, stop, around, look, mark, dip, words, whole,
     say: (text) => log.captions.push({ t: cam.now(), text }),
   });
   // A rehearsal that trips still leaves its stills.

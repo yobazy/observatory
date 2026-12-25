@@ -35,12 +35,24 @@ export function filmSent(text: string) {
 
 const name = (): string | null => (typeof localStorage === "undefined" ? null : localStorage.getItem("mock.film"));
 
-/** The task that Claude starts, Codex carries on, and you answer from the phone. */
+/** The film's one task: Claude starts it, Codex carries it on, and you merge it. */
+const BADGE_TASK = "storefront: badge when nearly sold out";
+const stockTree = (tree: Tree) => tree("wstock", "p0", "storefront-worktrees/stock-badge", "stock-badge", 1);
+/** The task you answer from the phone. */
 const MENU = "admin-dashboard: faster orders menu";
 const menuTree = (tree: Tree) => tree("wmenu", "p2", "admin-dashboard-worktrees/orders-menu", "orders-menu", 1);
 
 export function film(tree: Tree, thread: Thread): Film | null {
   switch (name()) {
+    case "decisions":
+      return {
+        trees: [stockTree(tree)],
+        threads: [thread("stock", "wstock", "Low Stock Badge", "running", 9, BADGE_TASK)],
+        open: "a1",
+        instead: ["menu"],
+        turn: 0,
+        looks: [],
+      };
     case "pictures":
       return {
         trees: [tree("wcheckout", "p0", "storefront-worktrees/checkout-layout", "checkout-layout", 1)],
@@ -52,8 +64,8 @@ export function film(tree: Tree, thread: Thread): Film | null {
       };
     case "review":
       return {
-        trees: [tree("wstock", "p0", "storefront-worktrees/stock-badge", "stock-badge", 1)],
-        threads: [thread("stock", "wstock", "Low Stock Badge", "finished", 9, "storefront: badge when nearly sold out")],
+        trees: [stockTree(tree)],
+        threads: [thread("stock", "wstock", "Low Stock Badge", "finished", 9, BADGE_TASK, { kind: "codex", model: "gpt-5.5" })],
         open: "stock",
         instead: ["story", "wstory"],
         turn: 3_300,
@@ -61,9 +73,9 @@ export function film(tree: Tree, thread: Thread): Film | null {
       };
     case "limit":
       return {
-        trees: [menuTree(tree)],
-        threads: [thread("speed", "wmenu", "Orders Menu Speed", "finished", 3, MENU)],
-        open: "speed",
+        trees: [stockTree(tree)],
+        threads: [thread("badge", "wstock", "Low Stock Badge", "finished", 3, BADGE_TASK)],
+        open: "badge",
         instead: ["menu"],
         turn: 0,
         looks: [],
@@ -102,8 +114,8 @@ const REVIEWED = `**Both comments and the failed check are fixed.**
 
 The badge hides once something sells out, and a product with no stock count has a test. The e2e test was failing on a sold-out mug.`;
 
-const BADGE = `- if (left < 5) return <Badge>Only {left} left</Badge>;
-+ if (left > 0 && left < 5) return <Badge>Only {left} left</Badge>;`;
+const BADGE = `- if (left <= 7) return <Badge>Only {left} left</Badge>;
++ if (left > 0 && left <= 7) return <Badge>Only {left} left</Badge>;`;
 
 const BADGE_TEST = `  it("shows the badge", () => {
 +  it("shows nothing without a stock count", () => {
@@ -138,7 +150,7 @@ export function filmRead(agent: Agent | undefined, now: number): Transcript | un
     const root = `${CODE}/storefront-worktrees/stock-badge`;
     add("you", asked, 1_500_000);
     add("steps", "", 1_490_000, [step("Read", `${root}/src/product/Product.tsx`), step("Write", `${root}/src/product/StockBadge.tsx`), step("Bash", "git push -u origin stock-badge && gh pr create --fill")]);
-    add("claude", "**Product pages say when fewer than five are left, and #134 is open.**\n\n✅ Pushed · ⚪ Waiting for review", 540_000);
+    add("claude", "**Product pages say when 7 or fewer are left, and #134 is open.**\n\n✅ Pushed · ⚪ Waiting for review", 540_000);
     if (!sent) return { entries: out, dropped: 0 };
     add("you", sent.text, ms + (ms > 3_200 ? CUT : 0));
     if (ms > 400) {
@@ -153,12 +165,14 @@ export function filmRead(agent: Agent | undefined, now: number): Transcript | un
     return { entries: out, dropped: 0 };
   }
   if (scene === "limit") {
-    const root = `${CODE}/admin-dashboard-worktrees/orders-menu`;
-    if (agent.id === "speed") {
+    const root = `${CODE}/storefront-worktrees/stock-badge`;
+    if (agent.id === "badge") {
       add("you", asked, 900_000);
-      add("claude", "I'll time how long the menu takes to open.", 890_000);
-      add("steps", "", 880_000, [step("Read", `${root}/src/orders/menu.ts`), step("Bash", "npm run bench -- menu")]);
-      add("claude", "It loads every order before it opens. I'll have it load the last 50.", 200_000);
+      add("claude", "I'll start with where stock counts come from.", 890_000);
+      add("steps", "", 880_000, [step("Read", `${root}/src/product/Product.tsx`), step("Read", `${root}/src/product/stock.ts`)]);
+      add("claude", QUESTION, 700_000);
+      add("you", "1 A", 690_000);
+      add("steps", "", 680_000, [step("Edit", `${root}/src/product/stock.ts`)]);
       const text = "You've hit your session limit · resets 3pm";
       add("claude", text, 180_000);
       return { entries: out, dropped: 0, turnEndedAt: now - 180_000, limit: { text, at: now - 180_000 } };
@@ -167,8 +181,8 @@ export function filmRead(agent: Agent | undefined, now: number): Transcript | un
     if (agent.id.startsWith("af")) {
       const age = now - agent.status_changed_at;
       add("you", asked, age);
-      if (age > 700) add("claude", "Picking this up where Claude stopped: the menu should load only the last 50 orders.", age - 700);
-      if (age > 1_300) add("steps", "", age - 1_300, [step("Read", `${root}/src/orders/menu.ts`, age > 1_900 || null), ...(age > 1_900 ? [step("Edit", `${root}/src/orders/menu.ts`, null)] : [])]);
+      if (age > 700) add("claude", "I'll show the stock count at 7 or fewer.", age - 700);
+      if (age > 1_300) add("steps", "", age - 1_300, [step("Read", `${root}/src/product/stock.ts`, age > 1_900 || null), ...(age > 1_900 ? [step("Write", `${root}/src/product/StockBadge.tsx`, null)] : [])]);
       return { entries: out, dropped: 0 };
     }
   }
@@ -192,13 +206,13 @@ const comments = () =>
   since() > 2_200
     ? []
     : [
-        comment("f1", "src/product/StockBadge.tsx", 12, "maya", 'This says "Only 0 left" once it\'s sold out. Can it hide then?', "@@ -11,1 +11,2 @@\n   const left = product.stock;\n+  if (left < 5) return <Badge>Only {left} left</Badge>;"),
+        comment("f1", "src/product/StockBadge.tsx", 12, "maya", 'This says "Only 0 left" once it\'s sold out. Can it hide then?', "@@ -11,1 +11,2 @@\n   const left = product.stock;\n+  if (left <= 7) return <Badge>Only {left} left</Badge>;"),
         comment("f2", "src/product/StockBadge.test.tsx", 20, "devon", "Can we cover a product with no stock count?", '@@ -18,1 +18,2 @@\n   it("shows the badge", () => {\n+    render(<StockBadge product={mug} />);'),
       ];
 
 /** What a thread started in the film calls itself, by what it was asked. */
 export const filmName = (prompt: string): string | null =>
-  ([["order summary", "Checkout Layout"], ["nearly sold out", "Low Stock Badge"], ["orders menu", "Orders Menu Speed"], ["Orders Menu Speed", "Orders Menu Speed"]] as const).find(([said]) => prompt.includes(said))?.[1] ?? null;
+  ([["order summary", "Checkout Layout"], ["nearly sold out", "Low Stock Badge"], ["orders menu", "Orders Menu Speed"], ["Low Stock Badge", "Low Stock Badge"]] as const).find(([said]) => prompt.includes(said))?.[1] ?? null;
 
 /** And the first thing it says. */
 export const filmFirst = (prompt: string): string | null =>
@@ -210,9 +224,21 @@ export const filmHead = (worktreeId: string): string | null => (name() !== "revi
 /** The open comments on the scene's pull request, for the PR panel. */
 export const filmPanel = () => (name() === "review" ? { pullRequest: { reviewThreads: { nodes: comments() } } } : null);
 
-/** The phone's question: the other scenes have answered theirs. */
+/** What the film's one task asks you. */
+const QUESTION = `**The badge is ready to go on product pages.**
+
+✅ Tests pass
+
+**Needs you**
+1. When should the badge appear?  A 7 or fewer: about a day's sales · B 3 or fewer: only the last few
+
+I'd pick **1A**.`;
+
+/** What a scene's own thread asks. */
 export const filmAsks = (id: string) =>
-  name() === "phone" && id === "menu"
+  name() === "decisions" && id === "stock"
+    ? QUESTION
+    : name() === "phone" && id === "menu"
     ? `**The orders menu opens in 40 ms now.**
 
 ✅ Tests pass · ✅ Pushed
