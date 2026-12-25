@@ -5,10 +5,10 @@
 import { useSyncExternalStore } from "react";
 import { router } from "expo-router";
 import { answerAsks } from "@shared/nebula/appAsks";
-import { appState, mayMove, openAnswer, plainGo, readAsk, type Place } from "@shared/nebula/appDrive";
+import { appState, mayMove, openAnswer, plainGo, readAct, readAsk, TOO_LATE, type AppAct, type Place } from "@shared/nebula/appDrive";
 import { onTheMac, placeHref } from "./appPlaces";
-import { HERE, lastTouch, lastWrote, mover, tellServe } from "./appSaid";
-import { toast } from "./toast";
+import { HERE, lastTouch, lastWrote, mover, tellServe, undoAct } from "./appSaid";
+import { announce, dropToast, toast } from "./toast";
 
 const BACK_MS = 8_000;
 
@@ -45,8 +45,28 @@ export function goPlainly(text: string): boolean {
   return !!p && goPlace(p);
 }
 
+/** What it says while Undo is there, by act: the toast outlasts it otherwise. */
+const lines = new Map<number, string>();
+
+/** What it's writing to a thread for you, with Undo while that's there. */
+function acting(it: AppAct, hostId: string) {
+  if ("acted" in it) {
+    const { id, line, ok } = it.acted;
+    const was = lines.get(id);
+    lines.delete(id);
+    if (was) dropToast(was);
+    announce(line);
+    return toast(line, ok ? 3_000 : 6_000, ok || undefined);
+  }
+  const { id, line, ms } = it.act;
+  lines.set(id, line);
+  toast(line, ms, undefined, { label: "Undo", run: () => void undoAct(hostId, id).then((ok) => ok || toast(TOO_LATE)) });
+}
+
 /** Does what the assistant's serve on `hostId` asks (conns.ts hears it). */
 function answer(hostId: string | null, raw: unknown) {
+  const act = hostId ? readAct(raw) : null;
+  if (act) return acting(act, hostId!);
   const got = readAsk(raw);
   const now = mover();
   if (!got || !now || !hostId) return;

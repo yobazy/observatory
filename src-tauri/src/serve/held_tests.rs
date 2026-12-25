@@ -225,3 +225,20 @@ fn codex_and_several_lines_get_a_paste() {
     assert_eq!(keys("claude", "two\nlines"), "\x1b[200~two\nlines\x1b[201~");
     assert_eq!(keys("codex", "one line"), "\x1b[200~one line\x1b[201~");
 }
+
+#[test]
+fn a_restart_ends_what_the_assistant_was_sending_and_keeps_yours() {
+    let mut b = Book::default();
+    for id in ["act-1-1", "mine"] {
+        let ask = Ask {
+            id: id.into(),
+            agent: "t1".into(),
+            text: "2 A".into(),
+            ..Ask::default()
+        };
+        b.hold(ask, 0).unwrap();
+    }
+    assert!(b.restarted());
+    assert_eq!(b.view_of("act-1-1").unwrap().state, State::Failed);
+    assert_eq!(b.view_of("mine").unwrap().state, State::Waiting);
+}

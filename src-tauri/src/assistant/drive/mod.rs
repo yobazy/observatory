@@ -16,10 +16,17 @@
 //! - **Only from your words.** `open` runs only while the newest message in the
 //!   assistant's log (turn.rs) is one an app says it sent. Another thread's
 //!   message (`nebula ask`), a timer or a notice opens nothing.
+//! - **`tell` and `answer` (S176)** write to a thread on this machine, by the
+//!   same rule, after five seconds with Undo (act.rs).
 
+mod act;
 pub mod cli;
+mod find;
+mod log;
 mod turn;
 
+#[cfg(test)]
+mod act_tests;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +34,7 @@ use crate::daemon::Sink;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
@@ -84,6 +92,8 @@ pub enum Note {
         device: String,
         answer: Value,
     },
+    /// You pressed Undo on act `id` (act.rs).
+    Undo { id: u64 },
 }
 
 /// What the assistant asks for.
@@ -92,6 +102,8 @@ pub enum Note {
 pub enum Ask {
     State,
     Open { what: What, name: String },
+    Tell { thread: String, text: String },
+    Answer { thread: String, picks: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -184,6 +196,13 @@ impl Apps {
                 .is_some_and(|s| s.text != compared(&newest.text) || newest.at < s.at - EARLY_MS)
     }
 
+    /// An app has sent the assistant something since `of`.
+    fn newer(&self, of: &turn::Heard) -> bool {
+        self.said
+            .last()
+            .is_some_and(|s| s.at - EARLY_MS > of.at && s.text != compared(&of.text))
+    }
+
     fn sent_lately(&self, now: i64) -> bool {
         self.said.last().is_some_and(|s| now - s.at < LANDS_MS)
     }
@@ -208,7 +227,8 @@ fn now() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
-/// `assistant_app`: what an app says. True once it's taken.
+/// `assistant_app`: what an app says. True once it's taken; for an Undo,
+/// when it was in time.
 pub fn note(it: Note, sink: &Arc<dyn Sink>) -> bool {
     match it {
         Note::Here(app) => apps().here(app, sink),
@@ -218,6 +238,7 @@ pub fn note(it: Note, sink: &Arc<dyn Sink>) -> bool {
             a.heard(said, now());
         }
         Note::Did { id, device, answer } => apps().did(id, &device, answer),
+        Note::Undo { id } => return act::undo(id),
     }
     true
 }
@@ -234,10 +255,10 @@ async fn put(to: &Here, sink: &Arc<dyn Sink>, ask: &Ask) -> Option<Value> {
     got.ok()?.ok()
 }
 
-/// The app that sent the message the assistant is answering. Its log is
+/// The message the assistant is answering, and the app that sent it. Its log is
 /// written a moment behind it: until the last message an app sent is there,
 /// what's newest in it may be the one before, from another app.
-async fn written_from(agent: &str) -> Result<String, String> {
+async fn written(agent: &str) -> Result<(String, turn::Heard), String> {
     let session = super::watch::session_of(agent).ok_or("your conversation can't be read")?;
     let until = tokio::time::Instant::now() + LOG_WAIT;
     loop {
@@ -245,7 +266,7 @@ async fn written_from(agent: &str) -> Result<String, String> {
         let from = {
             let a = apps();
             match &newest {
-                Ok(n) if !a.behind(n, now()) => return a.wrote(n, now()),
+                Ok(n) if !a.behind(n, now()) => return a.wrote(n, now()).map(|d| (d, n.clone())),
                 Err(why) if !a.sent_lately(now()) => return Err(why.clone()),
                 Ok(_) => Err("a newer message from the user hasn't reached you yet".to_string()),
                 Err(why) => Err(why.clone()),
@@ -289,15 +310,21 @@ async fn state(from: Option<String>) -> Result<Value, String> {
 }
 
 /// What to print for an ask from `agent`.
-async fn answer(agent: &str, ask: &Ask) -> Result<Value, String> {
+async fn answer(agent: &str, ask: &Ask, gone: impl Future<Output = ()>) -> Result<Value, String> {
     let st = super::status();
     if !st.kept || st.agent_id.as_deref() != Some(agent) {
         return Err("only the assistant can use observatory app".into());
     }
-    let from = written_from(agent).await;
+    let from = written(agent).await;
     match ask {
-        Ask::State => state(from.ok()).await,
-        Ask::Open { .. } => open(from?, ask).await,
+        Ask::State => state(from.ok().map(|(d, _)| d)).await,
+        Ask::Open { .. } => open(from?.0, ask).await,
+        Ask::Tell { .. } | Ask::Answer { .. } => {
+            let (device, of) = from?;
+            act::act(agent, &device, of, ask, gone)
+                .await
+                .map(Value::from)
+        }
     }
 }
 
@@ -327,7 +354,14 @@ async fn client(stream: tokio::net::UnixStream) {
         .flatten();
     let reply = match asked {
         Some(v) => match serde_json::from_value::<Ask>(v.clone()) {
-            Ok(ask) => answer(v["from"].as_str().unwrap_or(""), &ask).await,
+            Ok(ask) => {
+                // It says nothing more: its end closing is the command stopped.
+                let gone = async {
+                    let mut more = [0u8; 64];
+                    while matches!(reader.read(&mut more).await, Ok(n) if n > 0) {}
+                };
+                answer(v["from"].as_str().unwrap_or(""), &ask, gone).await
+            }
             Err(_) => Err("that wasn't a request Observatory reads".into()),
         },
         None => Err("that wasn't a request Observatory reads".into()),

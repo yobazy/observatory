@@ -2747,7 +2747,7 @@ Acceptance criteria:
 - Given "open settings for leads", then Settings opens on Leads (the phone: its nearest page, or a line saying it's on the Mac).
 - Given a turn opened by `nebula ask`, or any thread but the assistant's, then `app open` is refused and says why (unit test).
 
-Status: in review
+Status: done (merged 2026-12-25, #638 and #643)
 
 ### S176: Say what to do, and it's done, with Undo
 Type: feature · Risk: high (types into threads and archives them) · Blocked by: S175
@@ -2756,7 +2756,9 @@ As a user, I want to dictate a reply, an answer, a task or an archive and have t
 Notes:
 - **Commands:** `app tell <thread> "<text>"`, `app answer <thread> "2 A"`, `app start <project> "<task>"`, `app done <thread>`, `app archive <thread>`, `app set <row> <value>`.
 - **Harmless settings** are a list in code, by row id, and a row not on it is refused and opened instead, so a new setting starts out refused. On it: how the app looks and reads (`app-mode`, `app-theme`, `color-theme`, `sidebar-cat`, `status-bar`, `one-column-sidebar`, `terminal-size`, `terminal-line-spacing`, `terminal-font`, `reader-text-size`, `reader-width`, `chat-bubbles`, `read-detail`, `made-under-rows`, `preview-placement`, `preview-hover`), and what you hear (`sounds`, `sand-sound`, `quiet-hours`, `quiet-days`). Not on it: anything that decides what an agent may do, what gets removed, sent, spent or answered, or what reaches another machine. It changes on the device you wrote from, through that Settings row's own save, and Undo puts the old value back. A row that device doesn't have is said so.
-- **Who does it:** the serve, through the app's own rules in the Node process it already runs for leads (S165, `src/headless/`): `enqueue`, `askingNow` and `checkAnswer`, `markDone`, `ArchiveAgent`. So it works with every app closed. That process must run for this even with leads' "acts for it" switch off, without acting for a lead. A thread on the Mac goes through the Mac app while it's connected; otherwise the assistant says the Mac can't be reached, and nothing waits unsaid.
+- **In three PRs:** first `tell` and `answer`, with Undo and the log on disk; then `start`, `done` and `archive`, threads on the Mac, and the log on screen; then `set`.
+- **Who does it:** the serve itself, in Rust (`assistant/drive/act.rs`), on the messages it already holds and types for the phone (`serve/held.rs`, S164). So it works with every app closed, and with leads' "acts for it" switch off, which the Node process that was planned here doesn't. A thread on the Mac is to go through the Mac app while it's connected; until then the assistant says it's on the Mac and offers to open it, and nothing waits unsaid.
+- **Claude Code's own `SendMessage`** is off in the assistant's folder: it reaches the same threads with no Undo and no log.
 - **Undo:** a reply or answer is held 5 s before it's typed, as Home holds a task (S172), with "Telling Login fix: 2 A · Undo" on the device you wrote from. The serve does the holding, so locking the phone doesn't stop it. Archive and done happen at once, and Undo takes them back.
 - **An answer is checked twice,** when asked and when typed: the thread must still ask that question and have that letter, else nothing goes and the assistant says so.
 - **At most five actions a turn.** More become one card (S177).
@@ -2773,7 +2775,7 @@ Acceptance criteria:
 - Given a sixth action in one turn, then it isn't run but put on a card (unit test).
 - Given any action, done, refused or undone, then the log has one line for it (unit test).
 
-Status: todo
+Status: in review (`tell` and `answer`; the rest is todo)
 
 ### S177: The big ones wait for one tap
 Type: feature · Risk: high (merges and approves) · Blocked by: S176

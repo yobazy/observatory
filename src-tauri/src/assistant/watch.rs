@@ -96,6 +96,13 @@ pub(super) fn session_of(agent: &str) -> Option<String> {
     s.agents.get(agent).and_then(|a| a.session_id.clone())
 }
 
+/// The projects, worktrees and threads now; none while the daemon is away.
+pub(super) fn world_now() -> Option<World> {
+    let seen = SEEN.lock().ok()?.clone()?;
+    let w = seen.lock().ok()?.world();
+    Some(w)
+}
+
 fn set_seen(seen: Option<Arc<Mutex<Seen>>>) {
     if let Ok(mut s) = SEEN.lock() {
         *s = seen;
