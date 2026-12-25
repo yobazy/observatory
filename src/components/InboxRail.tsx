@@ -3,11 +3,11 @@
 // thread's Read view in the last day (resolvedDecisions.ts), each showing its
 // first few. The order the rows show in is the one "3 of 9 ‹ ›" and j/k step
 // through.
-import { useMemo, type RefObject } from "react";
+import { type RefObject } from "react";
 import { useAppState } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
-import { draftStale, dropStale, firstQuestion, pickedWords, replyAsks, staleIn, type Answer } from "../nebula/inboxAnswers";
-import { answeringOf, promptLine, type Resolved } from "../nebula/resolvedDecisions";
+import { draftStale, dropStale, firstQuestion, pickedWords, staleIn, type Answer } from "../nebula/inboxAnswers";
+import { answeringOf, type Resolved } from "../nebula/resolvedDecisions";
 import { recordResolved as record, useResolved } from "../nebula/resolvedStore";
 import type { Waiting } from "../nebula/decisions";
 import { putOffs } from "../nebula/home/desk";
@@ -15,7 +15,7 @@ import { backWhen, stillOff } from "../nebula/home/later";
 import { ListMotion } from "./ListMotion";
 import { Group } from "./Group";
 import { openThread } from "./InboxHead";
-import { useTerminalAsk } from "./terminalAsk";
+import { useAskedLine } from "./askedLine";
 import "./inboxRail.css";
 
 export const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
@@ -135,12 +135,7 @@ function RailRow({
   const asks = card?.asks.length ?? 0;
   // Put off on Home: it stays here, saying when it's back there.
   const off = putOffs.use()[agent.id];
-  const about = useMemo(() => (prompt ? promptLine(waiting.said, waiting.asked) : ""), [prompt, waiting.said, waiting.asked]);
-  // The command or file it asks about, once its screen is read.
-  const ask = useTerminalAsk(agent, prompt && !held);
-  const line = prompt
-    ? (ask ?? about)
-    : replyAsks(waiting);
+  const line = useAskedLine(waiting, held);
   return (
     <button
       className={`inbox-row${on ? " is-on" : ""}${isLater ? " is-later" : ""}`}
