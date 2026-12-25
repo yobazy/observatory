@@ -3,7 +3,7 @@
 // thread's Read view in the last day (resolvedDecisions.ts), each showing its
 // first few. The order the rows show in is the one "3 of 9 ‹ ›" and j/k step
 // through.
-import { useMemo, type RefObject } from "react";
+import { type RefObject } from "react";
 import { useAppState } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
 import { draftStale, dropStale, firstQuestion, pickedWords, staleIn, type Answer } from "../nebula/inboxAnswers";
