@@ -13,11 +13,11 @@
 ### Worth knowing before you update
 
 - **Run free now allows every call** a project's Claude Code threads make, anywhere on the machine. Before, it still stopped for some, such as deletes outside the project. For those checks, pick **Reviewer approves** for the project.
-- **Merged worktrees clean themselves up**, on each machine. Half an hour after the work has merged and its threads have finished, the threads are archived, and the worktree and its local branch are removed. The conversations stay on disk.
-  - A thread's worktree goes once each thread in it ends on a reply that says it's done, such as "✅ Safe to close". New Codex threads are asked for that line. For Claude Code, ask for it in your `CLAUDE.md`. Other agents' replies can't be read, so theirs stay until you archive the threads.
+- **Merged worktrees clean themselves up**, on each machine. Half an hour after the work has merged and its threads have finished, the worktree, its local branch and its threads are removed from Observatory, archived threads included. The conversations stay on disk. Worktrees that already qualify start going within minutes of updating. On another machine, that's once the updated Mac app has connected to it, or after a day.
+  - A thread's worktree goes once each thread in it is archived, or ends on a reply that says it's done, such as "✅ Safe to close". New Codex threads are asked for that line. For Claude Code, ask for it in your `CLAUDE.md`. Other agents' replies can't be read, so theirs stay until you archive the threads.
   - Merged worktrees made in the project's `.claude/worktrees`, or in a temporary folder such as `/tmp`, go too, even with no thread in them. Nothing may have changed there for half an hour, and no process or unfinished thread may be using them.
-  - A worktree stays with uncommitted or unmerged work, a file git ignores that the main checkout doesn't have (build output aside), an open question, an unsent draft, or a pinned or flagged thread.
-  - When a thread's merged worktree has to stay, for a `.env` say, the servers its threads left running are stopped and its git-ignored build output, such as `target`, `dist` and `.next`, is deleted.
+  - A worktree stays with uncommitted or unmerged work, a file git ignores that isn't the same in the main checkout (build output and installed packages aside), an open question, an unsent draft, or a pinned or flagged thread.
+  - When a merged worktree's threads are done but it has to stay, for a `.env` say, the servers its threads left running are stopped and its git-ignored build output, such as `target`, `dist` and `.next`, is deleted.
   - To stop all of this, turn off **Merged**, under **Clean up worktrees on their own** in Settings › Sessions, for each machine, then **Apply**.
 - **Codex threads are now asked to say when they're safe to close**, and a finished Claude Code or Codex thread that says so is archived a day later. Pinned and flagged ones stay. To stop that, turn off **Close safe threads after a day** in Settings › Sessions.
 - **Next-prompt suggestions are on**, even if you'd turned them off before. Your likely next prompt waits in the reply box as faint text, and **Tab** or **→** takes it. Each is a small extra request to the thread's own agent, on a small model: Claude Code, Codex or OpenCode. If you've set a suggestions command of your own, that's used instead. A thread on another machine needs its server on 0.28.0. The switch is **Next-prompt suggestions** in Settings › Dispatch & automations.
@@ -26,9 +26,8 @@
 - **The Inbox, Decisions and notifications leave out what isn't yours.** When a thread that an agent or a lead started finishes, it reports to the one that started it. You still see it if it stops on a prompt, asks you to decide something (a review's questions go to the thread that asked for it), or fails and nobody picks that up. Threads you started, wrote to or flagged still show. For threads on another machine, its server needs 0.28.0.
 - **The old clean-up of idle worktrees is off**, even if you'd turned it on. **Inactive** and **Unchanged**, beside **Merged** in Settings › Sessions, replace it. Both are off until you turn them on, and **Apply** first names what would go.
 - **A lead on another machine that stays on now works while your Mac sleeps**, merges included, once that machine's server is on 0.28.0. It's on to begin with. The switch for each machine is in Settings › Machines, and what it needs is under **Leads and the assistant have a desk**, below.
-- **The Mac app opens on a new page, Home.** **Esc** takes you to your threads.
-- **⌘K's local model is off** until you turn it on in Settings › Shortcuts and enter its address.
-- **Updates ask first**, from this version on.
+
+Smaller changes: the Mac app opens on a new page, **Home** (**Esc** takes you to your threads). **⌘K**'s local model is off until you turn it on in Settings › Shortcuts and enter its address. Updates ask first, from this version on.
 
 ### Home: say what needs doing
 
