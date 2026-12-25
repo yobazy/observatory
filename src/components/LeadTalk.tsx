@@ -202,7 +202,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   // "More context" isn't an answer: what you've picked and written stays. Until its turn is over, once.
   const context = (n: number) => {
     const since = [...mine, ...(agent.status === "running" ? talk.filter((e) => e.kind === "you" && e.n > n).map((e) => e.text) : [])];
-    return { onContext: blocked ? undefined : (q: string) => void send(contextLine(q)), gettingContext: (q: string) => contextAsked(q, since) };
+    return { onContext: blocked ? undefined : (q: string, k: number) => void send(contextLine(q, k)), gettingContext: (q: string) => contextAsked(q, since) };
   };
   const replyOf = (n: number): ReplyBits => {
     const marks = dec.revs.get(n);

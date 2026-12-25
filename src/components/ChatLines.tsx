@@ -42,7 +42,7 @@ export type ReplyBits = {
   /** Enter in an answer of your own: done with that question. */
   onKept?: () => void;
   /** Asks for a question again with the background, and whether that's on its way. */
-  onContext?: (question: string) => void;
+  onContext?: (question: string, n: number) => void;
   gettingContext?: (question: string) => boolean;
   landed?: string | null;
   thread?: { n: number; entries: Entry[] };
