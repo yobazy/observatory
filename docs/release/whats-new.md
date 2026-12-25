@@ -54,7 +54,7 @@ On the iPhone, Home is the first tab. It has the box, with the same guess and Un
 
 ### Leads and the assistant have a desk
 
-Open a project's lead and answer its questions there, without reading its thread. The desk also shows what's stalled or left over. In a project set to **Reviewer approves**, you can switch on **Let the lead decide deletes**, so you're asked only when the lead isn't sure or can't answer.
+Open a project's lead and answer its questions there, or in Decisions, without reading its thread. The desk also shows what's stalled or left over. In a project set to **Reviewer approves**, you can switch on **Let the lead decide deletes**, so you're asked only when the lead isn't sure or can't answer.
 
 On the Mac, **All projects** and the assistant open on a desk too, beside the chat: what each lead asks you, the threads waiting on you and what's running.
 
@@ -87,7 +87,8 @@ A lead is woken less often, and hears when a thread didn't take its message.
 
 ### Decisions, Ideas and the other pages
 
-- **Decisions** lists every answer before it sends several at once, and **Pick recommended** has an Undo. A key you press answers only the card you were looking at, never one that has just come up.
+- **Decisions** has your leads' questions too, on the Mac and the iPhone. A project's lead is one card and counts once, however much it asks, and each answer goes to the question it's for. What a lead asks to merge or archive stays on its desk, and the All projects lead's questions stay in its chat.
+- **Decisions** also lists every answer before it sends several at once, and **Pick recommended** has an Undo. A key you press answers only the card you were looking at, never one that has just come up.
 - **Ideas** is a wall of cards in their projects' colors, and can show only what's overdue or due soon.
 - **Stages has a task board** on the Mac, for work that's partly an agent's and partly yours. A card moves as Claude Code and Codex threads report their steps done, and a failed step waits under **Needs you**. The phone doesn't show it.
 - **Usage counts every connected machine**, together or one at a time, and sets today beside yesterday at the same hour. Budgets can be set there or in Settings › Dispatch & automations.
@@ -132,10 +133,10 @@ The sidebar's filter finds threads by what you or the agent said, on every conne
 
 Updating the Mac app doesn't update the iPhone app. This version needs [a new build from Xcode](https://github.com/yobazy/observatory/blob/v0.28.0/mobile/README.md); an over-the-air update can't bring it to a 0.27.0 build. The phone features above need it too.
 
-- The number on the app's icon counts every open decision: prompts, and recent questions in replies. To keep it right with the app closed, the machine's server needs 0.28.0, Node.js 20 or later and Apple notifications set up.
+- The number on the app's icon counts what waits on you: prompts, and recent questions from threads and leads. A lead counts once. To keep it right with the app closed, the machine's server needs 0.28.0, Node.js 20 or later and Apple notifications set up.
 - New task offers every agent installed on the machine, Codex included, unless you've turned it off there. That machine's server needs 0.28.0.
 - Attach photos and videos to a reply, a new task or a chat with a lead or the assistant. Tap Send and lock the phone: the thread's machine sends the message once they arrive. That machine needs 0.28.0 too.
-- The phone's web page, which needs no build, lists questions asked in a reply under **Waiting**, not only prompts.
+- The phone's web page, which needs no build, lists questions from threads and leads under **Waiting**, not only prompts.
 - The app stutters far less while your machines are busy, and the chat stays still unless a message really moves.
 - Drafts survive a restart.
 
