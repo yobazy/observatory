@@ -13,7 +13,7 @@ import type { Entry, TStep, Transcript } from "./transcript";
 import type { GitStatus } from "./git";
 import { reloadBatches } from "./batch";
 import { draftCard, saveCard } from "./cards";
-import { film, filmAsks, filmHead, filmName, filmPr, filmRead, filmSent } from "./mockFilm";
+import { film, filmAsks, filmFirst, filmHead, filmName, filmPr, filmRead, filmSent } from "./mockFilm";
 
 const HOME = "/Users/dev/code";
 const THREAD = "story";
@@ -160,8 +160,16 @@ const REPLY = `**Failed cart syncs now retry five times, then tell the shopper.*
 
 It waits 1, 2, 4, 8 and 16 seconds between tries. If the last one fails, the items stay in the cart and the page says it isn't saved.`;
 
-/** What the finished threads ask, in the "story-decisions" scene. */
+/** What the finished threads ask, in the "story-decisions" scene; the film has a Codex one ask too. */
 const ASKS: Record<string, string> = {
+  a4: `**Each invoice.paid event is handled once now.**
+
+✅ Tests pass · ✅ Pushed
+
+**Needs you**
+1. How long should it remember an event?  A 30 days: as long as Stripe can resend it · B Always: the table keeps growing
+
+I'd pick **1A**.`,
   a7: `**Lighthouse scores the home page 97, up from 81.**
 
 ✅ Build passes · 🟠 Not committed
@@ -183,6 +191,7 @@ I'd pick **1B**.`,
 
 /** What they say in the film while they're still at it. */
 const WORKING: Record<string, string> = {
+  a4: "Stripe can send the same event twice, so I'll record each event id before handling it.",
   a7: "The images are fetched again on every visit. I'll let the browser cache them for a year.",
   menu: "I'll cache the last 50 orders, so the menu opens at once.",
 };
@@ -208,12 +217,16 @@ function other(id: string): Transcript | null {
       entry(2, "steps", "", [step("Edit", `${root}/src/webhooks/seen.ts`), step("Bash", "npm test -- webhooks", null)]),
     ],
   };
+  if (stopped.has(id)) delete said[id];
   if (filming && ASKS[id] && !stopped.has(id)) said[id] = [entry(1, "claude", WORKING[id]), entry(2, "steps", "", [step("Bash", "npm test", null)])];
   // The film has time for one question from each, and a new one on the phone.
   const asks = filmAsks(id) ?? (filming ? ASKS[id]?.replace(/\n2\. .*/, "").replace("1A, 2A", "1A") : ASKS[id]);
   const done = ((scene() === "story-decisions" || filming) && asks) || "Done, and the tests pass.";
   return { entries: [entry(0, "you", asked), ...(said[id] ?? [entry(1, "claude", done)])], dropped: 0 };
 }
+
+/** The first thing a thread started in the preview says. */
+export const storyFirst = (prompt: string): string => (filming && filmFirst(prompt)) || "I'll read the code around this first.";
 
 /** One of the story's projects, for the usage page's sample costs. */
 export const storyPath = (i: number) => (storyOn() ? PROJECTS[i % PROJECTS.length].repo_path : null);

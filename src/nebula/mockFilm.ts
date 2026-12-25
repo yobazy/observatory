@@ -40,7 +40,7 @@ export function film(tree: Tree, thread: Thread): Film | null {
     case "pictures":
       return {
         trees: [tree("wcheckout", "p0", "storefront-worktrees/checkout-layout", "checkout-layout", 1)],
-        threads: [thread("checkout", "wcheckout", "Checkout Layout", "finished", 1, "put the order summary beside the checkout form, and show me before and after")],
+        threads: [thread("checkout", "wcheckout", "Checkout Layout", "finished", 1, "put the order summary beside the storefront checkout form")],
         open: "checkout",
         instead: ["story", "wstory"],
         turn: 2_600,
@@ -49,7 +49,7 @@ export function film(tree: Tree, thread: Thread): Film | null {
     case "review":
       return {
         trees: [tree("wstock", "p0", "storefront-worktrees/stock-badge", "stock-badge", 1)],
-        threads: [thread("stock", "wstock", "Low Stock Badge", "finished", 9, "show how many are left on product pages when stock is low, and open a PR")],
+        threads: [thread("stock", "wstock", "Low Stock Badge", "finished", 9, "show when storefront items are nearly sold out")],
         open: "stock",
         instead: ["story", "wstory"],
         turn: 3_300,
@@ -61,6 +61,15 @@ export function film(tree: Tree, thread: Thread): Film | null {
         threads: [thread("synonyms", "s0", "Search Synonyms", "finished", 3, "why does search ignore synonyms like tee and t-shirt?")],
         open: "synonyms",
         instead: ["a1"],
+        turn: 0,
+        looks: [],
+      };
+    case "phone":
+      return {
+        trees: [],
+        threads: [thread("menu", "s4", "Orders Menu Speed", "running", 8, "open the admin dashboard's orders menu faster")],
+        open: "a1",
+        instead: ["menu"],
         turn: 0,
         looks: [],
       };
@@ -185,7 +194,11 @@ const comments = () =>
 
 /** What a thread started in the film calls itself, by what it was asked. */
 export const filmName = (prompt: string): string | null =>
-  ([["cart badge", "Cart Badge Count"], ["pricing link", "Pricing Link"], ["dark mode", "Dashboard Dark Mode"], ["Search Synonyms", "Synonym Filter Fix"]] as const).find(([said]) => prompt.includes(said))?.[1] ?? null;
+  ([["order summary", "Checkout Layout"], ["nearly sold out", "Low Stock Badge"], ["orders menu", "Orders Menu Speed"], ["Search Synonyms", "Synonym Filter Fix"]] as const).find(([said]) => prompt.includes(said))?.[1] ?? null;
+
+/** And the first thing it says. */
+export const filmFirst = (prompt: string): string | null =>
+  ([["order summary", "I'll split the checkout into two columns."], ["nearly sold out", "I'll start with where stock counts come from."], ["orders menu", "I'll time how long the menu takes to open."]] as const).find(([said]) => prompt.includes(said))?.[1] ?? null;
 
 /** The commit the scene's branch is at. */
 export const filmHead = (worktreeId: string): string | null => (name() !== "review" || worktreeId !== "wstock" ? null : since() < 2_200 ? "c4d81f2" : "e07b3aa");
@@ -218,7 +231,7 @@ export function filmPr(worktreeId: string) {
     pr: {
       url: "https://github.com/acme/storefront/pull/134",
       number: 134,
-      title: "Say when only a few are left",
+      title: "Show when items are nearly sold out",
       state: "OPEN",
       isDraft: false,
       mergeable: "MERGEABLE",

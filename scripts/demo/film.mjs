@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Films the browser preview's made-up story a frame at a time.
 //
-//   node scripts/demo/film.mjs try decisions       play it once, a still every half second
+//   node scripts/demo/film.mjs try decisions       play it once, three stills a second
 //   node scripts/demo/film.mjs shoot decisions     take its frames
 //   node scripts/demo/film.mjs cut decisions       lay them out and encode
 //   node scripts/demo/film.mjs cut decisions 5.2   one frame, as a still
@@ -29,10 +29,12 @@ const takes = process.env.FILM_DIR ?? join(root, "scripts/demo/take");
 const base = join(takes, name ?? "");
 /** What a phone's browser is given, for a scene on one. */
 const HAND = { width: 390, height: 700 };
-/** Four pixels to one, so a close-up is still at full size in 4K. */
+/** Where a shot sits: the frame under its caption, and how much of it. */
+const STAGE = { w: 1728, h: 872 };
+/** The window, unless the scene has its own. */
 export const VIEW = { width: 1280, height: 720 };
 const DRAFT = !!process.env.DRAFT;
-const DENSITY = DRAFT ? 2 : 4;
+const DENSITY = DRAFT ? 3 : 5;
 const SHARP = DRAFT ? 1 : 2;
 /** When the film is set: late morning, for the theme that follows the clock. */
 const TIME = new Date("2026-12-22T15:40:00Z");
@@ -42,9 +44,9 @@ const HANDS = scene?.solo ? 1 : Number(process.env.HANDS ?? 4);
 const spare = (h) => join(base, `join-${h}`);
 
 /** Plays the scene once through, keeping the frames from `from` up to `to`. */
-async function play(preview, { from, to, dir, density = DENSITY, every }) {
+async function play(preview, { from, to, dir, density = DENSITY + (scene.finer ?? 0), every }) {
   const page = await preview.open({
-    viewport: scene.phone ? HAND : VIEW, ...(scene.phone ? { isMobile: true, hasTouch: true } : {}), pictures, deviceScaleFactor: density, timezoneId: "America/New_York", film: TIME, settle: 1500, storage: scene.storage,
+    viewport: scene.phone ? HAND : (scene.view ?? VIEW), ...(scene.phone ? { isMobile: true, hasTouch: true } : {}), pictures, deviceScaleFactor: density, timezoneId: "America/New_York", film: TIME, settle: 1500, storage: scene.storage,
   });
   await page.clock.pauseAt(TIME.getTime() + 10_000);
   const cam = await camera(page, { dir, from, to, density, every });
@@ -56,8 +58,10 @@ async function play(preview, { from, to, dir, density = DENSITY, every }) {
   if (scene.home) await page.keyboard.press("Shift+Meta+h");
   await pass(6);
   await scene.before?.({ page, stop, pass });
-  const log = { length: 0, cursor: [], clicks: [], keys: [], looks: [], captions: [], cuts: [], spots: [] };
+  const log = { length: 0, cursor: [], clicks: [], keys: [], looks: [], captions: [], cuts: [], marks: [], hands: [] };
   let filming = true;
+  /** The pointer is out of sight until it has something to do. */
+  let hand = false;
   let at = scene.from ?? { x: 640, y: 420 };
   await page.mouse.move(at.x, at.y);
   const frame = async () => {
@@ -84,16 +88,23 @@ async function play(preview, { from, to, dir, density = DENSITY, every }) {
       await frame();
     }
   }
-  async function click(target, { inset = 0.5, takes, spot = false } = {}) {
+  async function click(target, { inset = 0.5, down = 0.5, takes = 0.35, cut = false, from = { x: 90, y: 4 } } = {}) {
     const box = await target.boundingBox();
     if (!box) throw new Error("nothing there to click");
-    await glide({ x: box.x + box.width * inset, y: box.y + box.height / 2 }, takes);
-    // The one thing to look at: the rest dims for a moment.
-    if (filming && spot) log.spots.push({ t: cam.now(), x: box.x, y: box.y, w: box.width, h: box.height });
-    await hold(spot ? 0.25 : 0.1);
+    const to = { x: box.x + box.width * inset, y: box.y + box.height * down };
+    if (filming && !hand) {
+      // In from the side, so it lights up nothing on its way.
+      at = { x: to.x + from.x, y: to.y + from.y };
+      hand = true;
+      log.hands.push({ t: cam.now(), on: true });
+    }
+    await glide(to, takes);
+    await hold(0.12);
     if (filming) log.clicks.push(cam.now());
     await page.mouse.down();
     await hold(0.07);
+    // The film cuts on the click: what it does is the next shot.
+    if (cut) filming = false;
     await page.mouse.up();
   }
   /** Typing, a key every few frames. */
@@ -114,12 +125,43 @@ async function play(preview, { from, to, dir, density = DENSITY, every }) {
     filming = false;
     await f();
     filming = true;
+    hand = false;
     log.cuts.push(cam.count());
+    log.hands.push({ t: cam.now(), on: false });
+  };
+  /** The part of the page these things take up, with room around it. */
+  const around = async (things, { pad = 14, left = pad, right = pad, top = pad, bottom = pad } = {}) => {
+    const boxes = await Promise.all([things].flat().map(async (l) => ("width" in l ? l : l.boundingBox())));
+    if (boxes.some((b) => !b)) throw new Error("nothing there to look at");
+    const x = Math.min(...boxes.map((b) => b.x)) - left, y = Math.min(...boxes.map((b) => b.y)) - top;
+    return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) + right - x, height: Math.max(...boxes.map((b) => b.y + b.height)) + bottom - y };
+  };
+  const { width: PW, height: PH } = scene.view ?? VIEW;
+  const whole = { x: 0, y: 0, width: PW, height: PH };
+  /** Shows a part of the page and nothing else: cut to, or moved to in
+   *  `takes` seconds. `full` widens it to the shape of the stage. */
+  const look = (part, { takes = 0, full = false } = {}) => {
+    let { x, y, width: w, height: h } = part;
+    if (full) {
+      const shape = STAGE.w / STAGE.h;
+      if (w / h < shape) [x, w] = [x - (h * shape - w) / 2, h * shape];
+      else [y, h] = [y - (w / shape - h) / 2, w / shape];
+    }
+    w = Math.min(w, PW), h = Math.min(h, PH);
+    x = Math.max(0, Math.min(PW - w, x)), y = Math.max(0, Math.min(PH - h, y));
+    const r = (n) => +n.toFixed(2);
+    log.looks.push({ t: cam.now(), x: r(x), y: r(y), w: r(w), h: r(h), takes });
+  };
+  /** Outlines these, one after another. */
+  const mark = async (things, { lasts = 1, gap = 0.12 } = {}) => {
+    for (const [i, l] of things.entries()) {
+      const b = await l.boundingBox();
+      log.marks.push({ t: cam.now() + i * gap, until: cam.now() + lasts, x: b.x, y: b.y, w: b.width, h: b.height });
+    }
   };
   const played = scene.play({
-    page, type, hold, glide, click, shows, offstage, stop,
+    page, type, hold, glide, click, shows, offstage, stop, around, look, mark, whole,
     say: (text) => log.captions.push({ t: cam.now(), text }),
-    look: (zoom, x = 640, y = 360, takes = 0.5) => log.looks.push({ t: cam.now(), zoom, x, y, takes }),
   });
   // A rehearsal that trips still leaves its stills.
   await (every ? played.catch((e) => console.log(`  stopped at ${cam.now().toFixed(1)}s: ${e.message.split("\n")[0]}`)) : played);
@@ -135,16 +177,21 @@ async function rehearse() {
   mkdirSync(dir, { recursive: true });
   const preview = await startPreview({ phone: scene.phone });
   try {
-    const log = await play(preview, { from: 0, to: Infinity, dir, density: 1, every: FPS / 2 });
-    const wide = scene.phone ? "scale=300:-1,tile=6x3" : "scale=640:-1,tile=4x8";
-    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-pattern_type", "glob", "-i", join(dir, "*.png"), "-vf", wide, "-frames:v", "1", join(base, "sheet.png")]);
+    const log = await play(preview, { from: 0, to: Infinity, dir, density: 2, every: FPS / 3 });
+    keep(log);
+    const sheet = join(base, "sheet");
+    rmSync(sheet, { recursive: true, force: true });
+    mkdirSync(sheet);
+    const shot = readdirSync(dir).map((f) => Number.parseInt(f)).filter((f) => f < log.cursor.length).sort((x, y) => x - y);
+    await stage(shot, (f) => join(sheet, `${String(f).padStart(5, "0")}.png`), { sharp: 0.5, shots: "try" });
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-pattern_type", "glob", "-i", join(sheet, "*.png"), "-vf", "tile=4x8", "-frames:v", "1", join(base, "sheet.png")]);
     console.log(`  ${(log.length / FPS).toFixed(1)}s, ${join(base, "sheet.png")}`);
   } finally {
     await preview.close();
   }
 }
 
-const keep = (log) => writeFileSync(join(base, "log.json"), JSON.stringify({ ...log, view: scene.phone ? HAND : VIEW, fps: FPS }));
+const keep = (log) => writeFileSync(join(base, "log.json"), JSON.stringify({ ...log, view: scene.phone ? HAND : (scene.view ?? VIEW), stage: STAGE, fps: FPS }));
 
 /** Once through for its length, then a few browsers at a time, each keeping
  *  its own stretch and one frame of the next, to check they line up. */
@@ -192,38 +239,42 @@ async function shoot() {
   }
 }
 
+/** Lays a scene's frames out on the stage, each to its file. */
+async function stage(frames, file, { sharp = SHARP, shots = "shots" } = {}) {
+  copyFileSync(join(root, "src-tauri/icons/icon.png"), join(base, "icon.png"));
+  copyFileSync(join(root, "node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2"), join(base, "geist.woff2"));
+  copyFileSync(join(root, "scripts/demo/film.html"), join(base, "film.html"));
+  const log = { ...JSON.parse(readFileSync(join(base, "log.json"), "utf8")), first: name === scenes.FILM[0], shots };
+  writeFileSync(join(base, "log.js"), `window.LOG = ${JSON.stringify(log)};\n`);
+  const gpu = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=vulkan", "--enable-features=Vulkan", "--allow-file-access-from-files"];
+  const lay = async (own) => {
+    const browser = await chromium.launch({ channel: "chromium", args: process.platform === "linux" ? gpu : [] });
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: sharp });
+    await page.goto(`file://${join(base, "film.html")}`);
+    await page.evaluate(() => window.ready);
+    const cdp = await page.context().newCDPSession(page);
+    for (const f of own) {
+      await page.evaluate((n) => window.show(n), f);
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true, clip: { x: 0, y: 0, width: 1920, height: 1080, scale: sharp } });
+      writeFileSync(file(f), Buffer.from(data, "base64"));
+    }
+    await browser.close();
+  };
+  // A few browsers at once, each with its own stretch.
+  const each = Math.ceil(frames.length / HANDS);
+  await Promise.all(Array.from({ length: Math.ceil(frames.length / each) }, (_, h) => lay(frames.slice(h * each, (h + 1) * each))));
+}
+
 async function cut() {
   if (scene.card) {
     mkdirSync(base, { recursive: true });
     writeFileSync(join(base, "log.json"), JSON.stringify({ card: true, length: scene.card * FPS, clicks: [], fps: FPS }));
   }
-  copyFileSync(join(root, "src-tauri/icons/icon.png"), join(base, "icon.png"));
-  const log = readFileSync(join(base, "log.json"), "utf8");
-  const { length } = JSON.parse(log);
-  copyFileSync(join(root, "node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2"), join(base, "geist.woff2"));
-  writeFileSync(join(base, "log.js"), `window.LOG = ${log};\nwindow.LOG.first = ${name === scenes.FILM[0]};\n`);
-  copyFileSync(join(root, "scripts/demo/film.html"), join(base, "film.html"));
+  const { length } = JSON.parse(readFileSync(join(base, "log.json"), "utf8"));
   const out = join(base, "out");
   mkdirSync(out, { recursive: true });
-  const gpu = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=vulkan", "--enable-features=Vulkan", "--allow-file-access-from-files"];
-  async function lay(frames, file) {
-    const browser = await chromium.launch({ channel: "chromium", args: process.platform === "linux" ? gpu : [] });
-    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: SHARP });
-    await page.goto(`file://${join(base, "film.html")}`);
-    await page.evaluate(() => window.ready);
-    const cdp = await page.context().newCDPSession(page);
-    for (const f of frames) {
-      await page.evaluate((n) => window.show(n), f);
-      const { data } = await cdp.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true, clip: { x: 0, y: 0, width: 1920, height: 1080, scale: SHARP } });
-      writeFileSync(file(f), Buffer.from(data, "base64"));
-    }
-    await browser.close();
-  }
-  if (still) return lay([Math.round(Number(still) * FPS)], () => join(base, `still-${still}.png`));
-  // A few browsers at once, each with its own stretch.
-  const each = Math.ceil(length / HANDS);
-  await Promise.all(Array.from({ length: HANDS }, (_, h) =>
-    lay(Array.from({ length: Math.max(0, Math.min(each, length - h * each)) }, (_, i) => h * each + i), (f) => join(out, `${String(f).padStart(5, "0")}.png`))));
+  if (still) return stage([Math.round(Number(still) * FPS)], () => join(base, `still-${still}.png`));
+  await stage(Array.from({ length }, (_, f) => f), (f) => join(out, `${String(f).padStart(5, "0")}.png`));
   const ff = (...a) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", join(out, "%05d.png"), ...a], { stdio: "inherit" });
   const colour = ["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
   const to709 = "scale=out_color_matrix=bt709:out_range=tv";
@@ -231,10 +282,9 @@ async function cut() {
   console.log(`  ${join(base, `${name}-4k.mp4`)}`);
 }
 
-/** Every scene, over the music. The window stays put from one to the next, so
- *  what's in it changes fast; the phone and the card take longer. */
+/** Every scene, cut one to the next, over the music. Only the card fades in. */
 function join_() {
-  const melt = (f) => (scenes[f].card ? 0.4 : scenes[f].phone ? 0.35 : 0.13);
+  const melt = (f) => (scenes[f].card ? 0.3 : 0);
   const logs = scenes.FILM.map((f) => JSON.parse(readFileSync(join(takes, f, "log.json"), "utf8")));
   const starts = [];
   let t = 0;
@@ -248,12 +298,19 @@ function join_() {
   const sound = join(takes, "music.wav");
   writeFileSync(sound, score({ seconds, clicks: all("clicks"), keys: all("keys") }));
   const files = scenes.FILM.map((f) => join(takes, f, `${f}-4k.mp4`));
-  const chain = files.slice(1).map((_, i) => `[${i ? `v${i}` : "0"}][${i + 1}]xfade=transition=${scenes[scenes.FILM[i + 1]].card ? "fadeblack" : "fade"}:duration=${melt(scenes.FILM[i + 1])}:offset=${starts[i + 1].toFixed(4)}[v${i + 1}]`);
+  // Straight cuts up to the card, which fades in over the last of them.
+  const last = files.length - 1;
+  const chain = [
+    `${files.slice(0, last).map((_, i) => `[${i}:v]`).join("")}concat=n=${last}:v=1:a=0[cuts]`,
+    `[cuts][${last}:v]xfade=transition=fade:duration=${melt(scenes.FILM[last])}:offset=${starts[last].toFixed(4)}[film]`,
+  ];
   const colour = ["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
   const ff = (...a) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...a], { stdio: "inherit" });
   const whole = join(takes, "film-4k.mp4");
-  ff(...files.flatMap((f) => ["-i", f]), "-i", sound, "-filter_complex", chain.join(";"), "-map", `[v${files.length - 1}]`, "-map", `${files.length}:a`,
+  ff(...files.flatMap((f) => ["-i", f]), "-i", sound, "-filter_complex", chain.join(";"), "-map", "[film]", "-map", `${files.length}:a`,
     "-af", "loudnorm=I=-18:TP=-2:LRA=9", "-ar", "48000", "-c:v", "libx264", "-threads", "4", "-preset", "medium", "-crf", "17", ...colour, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", whole);
+  const lasts = (stream) => Number(execFileSync("ffprobe", ["-v", "error", "-select_streams", stream, "-show_entries", "stream=duration", "-of", "csv=p=0", whole], { encoding: "utf8" }));
+  if (Math.abs(lasts("v") - lasts("a")) > 0.2 || Math.abs(lasts("v") - seconds) > 0.2) throw new Error(`the picture lasts ${lasts("v")}s, the sound ${lasts("a")}s, of ${seconds.toFixed(1)}s`);
   // Under 10 MB, the most GitHub takes for an attached video on a free plan.
   ff("-i", whole, "-vf", "scale=1920:1080:flags=lanczos", "-c:v", "libx264", "-threads", "4", "-preset", "veryslow", "-crf", "26", ...colour, "-c:a", "copy", "-movflags", "+faststart", join(takes, "film.mp4"));
   console.log(`  ${seconds.toFixed(1)}s, ${whole}`);

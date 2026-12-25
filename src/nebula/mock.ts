@@ -18,7 +18,7 @@ import { longThread } from "./mockThread";
 import { mockTyped, withArrival } from "./mockArrival";
 import { withMockReview } from "./mockReview";
 import { mockGitStatus } from "./mockGit";
-import { storyOn, storyPath, storyRead } from "./mockStory";
+import { storyOn, storyPath, storyRead, storyFirst } from "./mockStory";
 import { INBOX_AGENTS, inboxTurn, seedInboxFlags } from "./mockInbox";
 import { HOME_AGENTS, homeOnly, homeRead } from "./mockHome";
 
@@ -422,7 +422,7 @@ function screenFor(session: SessionRef): string {
         ]
       : agent.status === "running"
         ? [
-            `${c(215, "●")} I'll read the code around this first.`,
+            `${c(215, "●")} ${storyFirst(prompt)}`,
             "",
             `  ${bold("Search")}(pattern: "export", path: "src")`,
             `  ${c(244, "⎿  Found 14 files")}`,

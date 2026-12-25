@@ -39,7 +39,7 @@ clicked. [More on reading a thread](docs/FEATURES.md#reading-a-thread)
 
 ## Start from a to-do list
 
-**New task** on Home is one box. Type a task and it works out which project it's for. Paste a
+**Home** is one box. Type a task and it works out which project it's for. Paste a
 bulleted list and **Dispatch** does that for each item: you check it before anything runs, then it
 starts a few agents at a time, each on its own branch in its own copy of the repository unless you
 say otherwise. Dispatch sorts the list with Claude Code, so it needs that installed.
