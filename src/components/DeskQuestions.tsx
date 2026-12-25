@@ -4,7 +4,7 @@
 // answer carries. Asks to merge or archive (S28) are answered the same way.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { answerWords, wordingOf, type DeskQuestion } from "../nebula/leadDesk";
-import { answerQuestion, askPlainly } from "../nebula/leadDeskActions";
+import { answerQuestions, askPlainly } from "../nebula/leadDeskActions";
 import type { OpenAsk } from "../nebula/leadOpenAsks";
 import { answerLeadAsk } from "../nebula/leadRunner";
 import { DECLINE, type Ask } from "../nebula/replycard";
@@ -67,11 +67,12 @@ const picks = new Map<string, { wording: string; pick: string }>();
 
 const pickWords = (it: DeskItem, pick: string) => answerWords(it.q, pick);
 
-/** Send an answer. Resolves to what was said, or null when it didn't go. */
-export async function answerItem(agent: Agent, it: DeskItem, pick: string): Promise<string | null> {
+/** Send an answer. Resolves to what was said, or null when it didn't go.
+ *  `once`: the question stays till it's gone (answerQuestions). */
+export async function answerItem(agent: Agent, it: DeskItem, pick: string, once = false): Promise<string | null> {
   const words = pickWords(it, pick);
   try {
-    if (it.question) await answerQuestion(agent, it.question, pick);
+    if (it.question) await answerQuestions(agent, [{ q: it.question, pick, note: "" }], { once });
     else if (it.ask) await answerLeadAsk(agent.id, it.ask.n, it.ask.ask, pick === "A", it.ask.at);
     picks.delete(it.key);
     return words;

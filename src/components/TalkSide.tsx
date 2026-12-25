@@ -50,7 +50,8 @@ export function TalkSide({ lead, entries = NO_ENTRIES }: { lead: LeadEntry; entr
   const leads = useMemo(() => all.filter((l) => l.projectId !== null), [all]);
   const asking = useLeadsAsking();
   const waiting = useWaiting();
-  const threads = waiting ?? [];
+  // The leads among them have their own list.
+  const threads = useMemo(() => (waiting ?? []).filter((w) => !w.lead), [waiting]);
   const working = useMemo(
     () => itemsIn(state, threadAgents(state).filter((a) => !a.archived && a.status === "running")).map(asOne),
     // eslint-disable-next-line react-hooks/exhaustive-deps

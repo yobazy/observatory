@@ -15,7 +15,8 @@
 // connection.
 import type { Agent } from "@shared/nebula/types";
 import type { Entry, Transcript } from "@shared/nebula/transcript";
-import { READ_LAST, waitingFrom, type Waiting } from "@shared/nebula/waiting";
+import { leadFrom } from "@shared/nebula/leadWaiting";
+import { LEAD_LAST, READ_LAST, waitingFrom, type Waiting } from "@shared/nebula/waiting";
 
 /** Messages asked for on a thread's first read, and at most after a gap. */
 export const TAIL = READ_LAST;
@@ -63,31 +64,33 @@ export class ThreadReads {
   /** What `agent` (by threadKey `key`) waits on, reading only what's new;
    *  undefined when it can't be read. `changed`: its status moved since the
    *  last read, so the newest message held is asked for again too, to
-   *  catch a log that was started over. */
-  async waiting(hostId: string, key: string, agent: Agent, changed: boolean): Promise<Waiting | null | undefined> {
-    const entries = await this.messages(hostId, key, agent, changed);
+   *  catch a log that was started over. `lead`: a project's lead, by what's
+   *  open on its desk, for which all its machine keeps is read once. */
+  async waiting(hostId: string, key: string, agent: Agent, changed: boolean, lead = false): Promise<Waiting | null | undefined> {
+    const entries = await this.messages(hostId, key, agent, changed, lead);
     if (!entries) return undefined;
     const top = entries.at(-1)?.n ?? -1;
     const p = this.parsed.get(key);
     if (p && p.status === agent.status && p.last === top && p.count === entries.length) return p.w;
-    const w = waitingFrom(agent, entries);
+    const w = (lead ? leadFrom : waitingFrom)(agent, entries);
     this.parsed.set(key, { status: agent.status, last: top, count: entries.length, w });
     return w;
   }
 
   /** The thread's messages as now held, after reading what's new. */
-  private async messages(hostId: string, key: string, agent: Agent, changed: boolean, again = false): Promise<Entry[] | null> {
+  private async messages(hostId: string, key: string, agent: Agent, changed: boolean, lead: boolean, again = false): Promise<Entry[] | null> {
+    const [tail, keep] = lead ? [LEAD_LAST, LEAD_LAST] : [TAIL, KEEP];
     const session = agent.session_id ?? "";
     const had = this.held.get(key);
     const prev = had && had.session === session ? had.entries : [];
     const anchor = prev.at(-1);
     if (!anchor) {
-      const got = await this.tail(hostId, agent);
-      if (got) this.held.set(key, { session, entries: got.slice(-KEEP) });
-      return got && got.slice(-KEEP);
+      const got = await this.tail(hostId, agent, lead);
+      if (got) this.held.set(key, { session, entries: got.slice(-keep) });
+      return got && got.slice(-keep);
     }
     const from = changed ? anchor.n : anchor.n + 1;
-    const t = await this.read(hostId, agent, from, { last: TAIL, talk: true });
+    const t = await this.read(hostId, agent, from, { last: tail, talk: true });
     if (!t) return null;
     const cuts = t.last !== undefined;
     this.tails.set(hostId, cuts);
@@ -97,22 +100,22 @@ export class ThreadReads {
     else if (got.length && got[0].n > anchor.n && !(changed && !cuts)) {
       // More came than the tail holds: what's read replaces what was held.
       // Otherwise (nothing held after the anchor was cut) it follows on.
-      next = cuts && got.length >= TAIL ? got : [...prev, ...got];
+      next = cuts && got.length >= tail ? got : [...prev, ...got];
     } else if (!changed) next = prev;
     else {
       // The message held last isn't where it was: the log was started over.
       if (again) return null;
       this.held.delete(key);
-      return this.messages(hostId, key, agent, changed, true);
+      return this.messages(hostId, key, agent, changed, lead, true);
     }
-    const kept = next.slice(-KEEP);
+    const kept = next.slice(-keep);
     this.held.set(key, { session, entries: kept });
     return kept;
   }
 
   /** A thread's newest messages, read for the first time. */
-  private async tail(hostId: string, agent: Agent): Promise<Entry[] | null> {
-    const win = { last: TAIL, talk: true };
+  private async tail(hostId: string, agent: Agent, lead: boolean): Promise<Entry[] | null> {
+    const win = { last: lead ? LEAD_LAST : TAIL, talk: true };
     let dropped = 0;
     if (this.tails.get(hostId) === undefined) {
       const t = await this.read(hostId, agent, PAST_END, win);
@@ -130,7 +133,7 @@ export class ThreadReads {
     }
     // An older server: back from the end until enough messages came.
     const end = dropped + SERVER_KEEPS;
-    for (const back of [...BACK, end]) {
+    for (const back of lead ? [end] : [...BACK, end]) {
       const from = Math.max(dropped, end - back);
       const t = await this.read(hostId, agent, from, win);
       if (!t) return null;

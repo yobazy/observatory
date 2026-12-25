@@ -21,6 +21,7 @@ import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } fro
 import { router } from "expo-router";
 import type { Decision } from "@/nebula/decisions";
 import { relativeTime } from "@shared/nebula/age";
+import { since } from "@shared/nebula/waiting";
 import { tapsOf, useTaps } from "@/nebula/cardPicks";
 import { useLater } from "@/nebula/laterSend";
 import { useOutbox } from "@/nebula/outbox";
@@ -157,7 +158,7 @@ export const DecisionCard = memo(function DecisionCard({
 
   const { agent } = d;
   const where = [work.review ? `${work.name}, its review` : work.name, d.project?.name, machine ? `on ${machine}` : null].filter(Boolean).join(", ");
-  const age = relativeTime(agent.status_changed_at, now);
+  const age = relativeTime(since(d.w), now);
   // VoiceOver can't swipe: the same two as actions on the card's head.
   const sendAct = swipeSend(d, taps?.n === d.w.n ? taps.picks : {});
   const actions = [...(sendAct ? [{ name: "send", label: sendAct.label.replace("★ ", "its picks: ").replace(/ · /g, ", ") }] : []), { name: "putAway", label: "Put away" }];

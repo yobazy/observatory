@@ -86,7 +86,7 @@ export function AskRow({
   const pictured = shown.length > 0;
   const { open: enlarge, big, at } = useEnlarged(from);
   const declined = pick === DECLINE;
-  const written = pick.length > 1 && !declined ? pick : "";
+  const written = !declined && !a.options.some((o) => o.letter === pick) ? pick : "";
   const takesEnter = !bare && live && !!def && a.options.length > 0;
   /** The option a click began on: a second one lands on another if the page moved. */
   const pressed = useRef("");
@@ -216,10 +216,10 @@ export function AskRow({
           })}
         </div>
       )}
-      {a.options.length > 0 && (live || written || declined) && (
+      {(a.options.length > 0 || a.own) && (live || written || declined) && (
         <span className="rd-opts">
-          {(live || written) && <OtherAnswer value={written} was={was && was.length > 1 && was !== DECLINE ? was : undefined} live={live} sent={sent} onSet={(v) => onPick(a.n, v)} />}
-          {(live || declined) && (
+          {(live || written) && <OtherAnswer value={written} was={was && was.length > 1 && was !== DECLINE ? was : undefined} live={live} sent={sent} label={a.own ? "Write an answer…" : undefined} onSet={(v) => onPick(a.n, v)} />}
+          {!a.own && (live || declined) && (
             <button
               className={`rd-opt rd-decline${declined ? (sent ? " is-on is-sent" : " is-on") : ""}`}
               disabled={!live}
@@ -293,7 +293,7 @@ export function SupersededAsk({ ask: a, said }: { ask: Card["asks"][number]; sai
 }
 
 /** "Other…" after a decision's options: an answer of your own, written in. */
-function OtherAnswer({ value, was = "", live, sent, onSet }: { value: string; /** What you wrote, while it's being changed. */ was?: string; live: boolean; sent: boolean; onSet: (v: string) => void }) {
+function OtherAnswer({ value, was = "", live, sent, label = "Other…", onSet }: { value: string; /** What you wrote, while it's being changed. */ was?: string; live: boolean; sent: boolean; label?: string; onSet: (v: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(value);
   if (editing)
@@ -331,7 +331,7 @@ function OtherAnswer({ value, was = "", live, sent, onSet }: { value: string; /*
         setEditing(true);
       }}
     >
-      {value || "Other…"}
+      {value || label}
       {live && !value && was && <small className="rd-was">your answer: {was}</small>}
     </button>
   );

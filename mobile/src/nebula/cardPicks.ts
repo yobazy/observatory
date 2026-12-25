@@ -120,9 +120,7 @@ export function sendPicks(
     }
   };
   const text = [replyFor(picks, note), along.text].filter(Boolean).join("\n\n");
-  sent.set(key, { n: at.n, picks, text });
-  taps.delete(key);
-  changed();
+  noteCardSent(key, { n: at.n, picks, text });
   return deliver(text, {
     after: at.n,
     card: at.n,
@@ -173,8 +171,15 @@ export function sendQuick(hostId: string, agent: Agent, at: { n: number; card: C
   });
 }
 
+/** An answer to the card at `n` is on its way: its taps go with it. */
+export function noteCardSent(key: string, it: Sent) {
+  sent.set(key, it);
+  taps.delete(key);
+  changed();
+}
+
 /** It didn't go: the card takes taps again. */
-function unsend(key: string, n: number) {
+export function unsend(key: string, n: number) {
   if (sent.get(key)?.n !== n) return;
   sent.delete(key);
   changed();
