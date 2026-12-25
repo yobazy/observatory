@@ -22,6 +22,7 @@ export function SideThreadRow({
   at,
   ageTitle,
   text,
+  asks,
   error,
   inProject,
   onOpen,
@@ -38,6 +39,8 @@ export function SideThreadRow({
   ageTitle?: string;
   /** What it did or is doing, last on its second line. */
   text?: string | null;
+  /** What it asks you, said as that whatever its stage: for a list of what needs you. */
+  asks?: string;
   /** The second line in the error color: it stopped with an error. */
   error?: boolean;
   onOpen?: () => void;
@@ -96,7 +99,23 @@ export function SideThreadRow({
             </span>
           </>
         )}
-        {item ? <ItemLine item={item} plain={plain} /> : plain}
+        {asks !== undefined ? (
+          <>
+            <span className="state-word is-needs">Needs you</span>
+            {asks && (
+              <>
+                <span className="row-detail-separator" aria-hidden>
+                  ·
+                </span>
+                <span className="side-row-text">{asks}</span>
+              </>
+            )}
+          </>
+        ) : item ? (
+          <ItemLine item={item} plain={plain} />
+        ) : (
+          plain
+        )}
       </span>
       {active && <span className="sr-only">, marked active</span>}
     </button>

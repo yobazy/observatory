@@ -98,12 +98,18 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Top band**: every page starts with one slim row, level with the window's traffic lights and
   draggable like a title bar. A thread's holds its agent icon, name, project and status, its views (**Read**,
   **Terminal**, **Browser** when it has started a dev server, and **Files**, the file tree in the
-  inspector, `⇧⌘E`), then **Follow up**, **Restart** and **Archive** (in **…** when the window is
-  narrow), and at its right end the split button and the inspector's toggle. **Read**,
+  inspector, `⇧⌘E`), then **Follow up**, **Restart** and **Archive** (in **…** unless the band is
+  wide), and at its right end the split button and the inspector's toggle. **Read**,
   **Terminal** and **Browser** open in the focused card (or light up the card already showing
   them), and drag onto a card to put them there. Click the project to see the thread in the
   sidebar's list, whatever it was filtered to (a narrow band leaves it out). Hover the icon for the project, branch, agent and
   how long it's been as it is.
+- **What the thread is on**: beside the views, one button offers the view that matters now: its changes
+  while it edits files, the file it's reading, **Preview** while it works on its dev server, or its
+  pull request while it waits on one. It only offers: nothing opens, switches or scrolls until you
+  click it, the button keeps the same room whatever it says, and it doesn't change while you point at
+  it, type or scroll. Unless the band is wide it's an icon; hover it for the words. When Read isn't on
+  screen it goes by git, the pull request and the dev server, not the thread's steps.
 - **Tabs**: open threads side by side as tabs, the way a browser does. `⌥`-click or middle-click a
   thread in any list, pick **Open in new tab** from its menu, or press `⌥↵` in `⌘K`. The tabs show
   above the thread from the second one on. An ordinary click still opens a thread in the current tab,
@@ -161,6 +167,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   line (or its branch). Only the thread you have open is shaded. One marked active (`⇧`-click,
   `A`, or `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their
   marks. `⌘`-click picks several to act on together, and `⇧⌘`-click picks a run of them.
+  From a search, the Active chip or All threads, **Show in the list** in a thread's right-click
+  menu goes to its row under its project; the open thread's **⋯** has it too, with **Mark active**.
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
   did and the end of its screen. The Active chip's threads and the phone's list read the same way. In
   the one-column sidebar, a project's **+** (on hover or keyboard focus) starts a task there.
@@ -252,7 +260,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
   guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
-  pasted list goes to Dispatch. Under the box, what needs you and the threads you had open last. Over it is
+  pasted list goes to Dispatch. Under the box, what needs you (the leads with a question open, then the threads in
+  Decisions, each with what it asks) and the threads you had open last. Over it is
   the sky, made of your own work: each thread is a star, each of your liveliest projects a constellation in a place
   of its own. Warm stars need you, blue ones are working, green ones have a turn you haven't read. Point at one for
   its name, click it to open it. The colors follow the hour, the cat is at its telescope while anything works and

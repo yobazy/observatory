@@ -37,7 +37,8 @@ import { showInList } from "./showInList";
 import { NoteDialog, noteLabel } from "./BranchNote";
 import { noteOf } from "../nebula/branchNotes";
 import { READ_DETAILS, readDetailOf } from "../nebula/readDetail";
-import { setThreadDetail } from "../nebula/organize";
+import { isActive, setThreadDetail, toggleActive } from "../nebula/organize";
+import { ViewOffer } from "./ViewOffer";
 import { useIsPhone } from "../web/phone";
 import { PhoneTitle } from "../web/PhoneTitle";
 
@@ -98,11 +99,14 @@ export function ThreadBand({
   };
   // How much of the work its Read view shows, for this thread only (S137).
   const detail = agent && canRead ? readDetailOf(state.prefs, agent.id) : null;
-  // The branch's note is always here, with the Read view's detail and
+  // First, the thread's own mark and its place in the list, for one opened
+  // from a search. The branch's note is always here too, with the Read view's detail and
   // Restart, which the band leaves to this menu; the rest is what a narrow
   // band drops.
   const more: MenuItem[] = [
-    ...(wt ? [{ label: noteLabel(noteOf(state.prefs, wt.path)), run: () => setNoting(true) }] : []),
+    ...(live ? [{ label: isActive(state, agent) ? "Clear active mark" : "Mark active", keys: "⇧⌘A", run: () => void toggleActive(agent) }] : []),
+    ...(live && project && !phone ? [{ label: "Show in the list", run: () => showInList(project.id, agent.id) }] : []),
+    ...(wt ? [{ label: noteLabel(noteOf(state.prefs, wt.path)), separated: !!live, run: () => setNoting(true) }] : []),
     ...(agent && detail
       ? READ_DETAILS.map((d, i) => ({
           label: `${d.label} detail`,
@@ -118,6 +122,12 @@ export function ThreadBand({
         ]
       : []),
   ];
+
+  const openBrowser = () => {
+    // "Beside" in Settings: a lone card splits for it, as the preview used to.
+    if (state.prefs.previewPlacement === "beside" && onSplit && !showing("browser") && splitAt(null, "right", { view: "browser" })) return;
+    openView("browser");
+  };
 
   return (
     <header className="pane-head top-band thread-band" data-tauri-drag-region>
@@ -170,6 +180,7 @@ export function ThreadBand({
         </span>
       </div>
 
+      {live && !phone && <ViewOffer agent={agent} onBrowser={openBrowser} />}
       <nav className="band-tabs" aria-label="Views">
         <div className="band-tab-pair" role="group" aria-label="Show the thread as">
           {canRead && (
@@ -197,11 +208,7 @@ export function ThreadBand({
           <AgentServerLink
             agentId={agent.id}
             tab={browsing}
-            onOpen={() => {
-              // "Beside" in Settings: a lone card splits for it, as the preview used to.
-              if (state.prefs.previewPlacement === "beside" && onSplit && !showing("browser") && splitAt(null, "right", { view: "browser" })) return;
-              openView("browser");
-            }}
+            onOpen={openBrowser}
             onPointerDown={(e) => startViewDrag(e, "browser", "Browser")}
           />
         )}

@@ -73,11 +73,11 @@ export function Continuity() {
       {lead && <button className="link-btn" disabled={busy} onClick={brief}>Ask top Lead for briefing</button>}
     </header>
     <p className="continuity-now">
-      {count(0) > 0 && <span className="is-waiting"><b>{count(0)}</b> waiting</span>}
+      {count(0) > 0 && <span className="is-waiting"><b>{count(0)}</b> at a prompt</span>}
       {count(1) > 0 && <span className="is-unread"><b>{count(1)}</b> unread</span>}
       {count(5) > 0 && <span className="is-running"><b>{count(5)}</b> running</span>}
       {active > 0 && <span><b>{active}</b> active{active > 3 && ", consider focusing on three"}</span>}
-      {!count(0) && !count(1) && !count(5) && <span>Nothing waiting on you, nothing running</span>}
+      {!count(0) && !count(1) && !count(5) && <span>Nothing at a prompt, nothing running</span>}
     </p>
     {next && <button className={`continuity-next is-${actions[next.rank].toLowerCase()}`} onClick={() => openThread(next.agent.id)}>
       <b>{actions[next.rank]}</b>
