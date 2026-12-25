@@ -215,9 +215,18 @@ thread is tied to a folder by its path in the thread's log, however it's written
 shell. The folder's bare name isn't enough, since `usage` is a word in nearly every log, unless a
 program made the name up (`agent-a5dab5da4fc370713`). A log that can't be found or read counts only
 while its thread is at work, waiting on you, or changed in the last 30 minutes.
-A message you haven't sent in a thread's box keeps the worktree the thread is listed in, and any
-folder that worktree is inside, but not the other folders its log has. Everything else that holds a
-thread (a pin, a queued message, a reply that isn't done) holds those too.
+Two things keep only the worktree the thread is listed in, and any folder that worktree is inside, not
+the other folders its log has: a message you haven't sent in its box, and a last reply that says it
+isn't finished ("🟠 Keep open: a review is running") without asking you anything. Everything else that
+holds a thread (a pin, a queued message, a question, a "Needs you", a list for you to tick) holds those
+too. So does a status that isn't plainly the agents' own business: one with any word
+`autoclean/status.rs` doesn't know counts as waiting on you.
+
+A message a thread hasn't taken up also holds it. Claude Code keeps that queue in memory and logs what
+goes in and out, so when the process ends, what waited is gone and no line says so
+(`autoclean/waiting.rs`). Once another process takes the conversation up (its `SessionStart:resume` hook
+is in the log), the last one's notices that a thread is idle and news of background jobs stop
+counting. A message, or anything that can't be told from one, goes on counting.
 
 A commit that was never pushed keeps a worktree, but for a merge that adds nothing
 (`test_merge.rs`): when `git show --remerge-diff` has nothing to show, both sides of it have to have

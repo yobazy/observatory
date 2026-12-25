@@ -567,7 +567,8 @@ search, ⌘K and the phone.
   `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once
   nothing has changed there for 30 minutes, no process is in them and every thread whose conversation
   has the folder's path is done too. A message you haven't sent keeps only the worktree its
-  thread is in. A thread at work whose conversation can't be read holds them all; one
+  thread is in, and so does a last reply that says it isn't finished but asks you nothing. A thread at
+  work whose conversation can't be read holds them all; one
   at rest doesn't. A reviewer's copy that only merged main into a pull request to try it goes once
   that pull request has merged, though its merge was never pushed.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
