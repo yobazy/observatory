@@ -23,23 +23,21 @@
 - **Budgets count the agents on every connected machine**, not only this one, so queued tasks may wait sooner. When a machine can't be reached, Usage says what isn't counted.
 - **The Inbox, Decisions and notifications leave out what isn't yours.** When a thread that an agent or a lead started finishes, it reports to the one that started it. You still see it if it stops on a prompt, asks you to decide something (a review's questions go to the thread that asked for it), or fails and nobody picks that up. Threads you started, wrote to or flagged still show. For threads on another machine, its server needs 0.28.0.
 - **The old clean-up of idle worktrees is off**, even if you'd turned it on. **Inactive** and **Unchanged**, beside **Merged** in Settings › Sessions, replace it. Both are off until you turn them on, and **Apply** first names what would go.
-- **The Mac app opens on a new page, Home.** **Esc** or **Threads** on the rail takes you to your threads.
+- **The Mac app opens on a new page, Home**, with one box for any task or question. **Esc** or **Threads** on the rail takes you to your threads.
 - **⌘K's local model is off until you set it up.** For words it can't read, ⌘K can ask a model you run yourself: turn on **Read commands with a local model** in Settings › Shortcuts and enter its address.
 - **Updates ask first.** From this version on, the app offers an update, shows the download, then restarts.
 
-### Home: decide, resume or start something
+### Home: say what needs doing
 
-![Home's New task on the Mac: a starry sky over a small observatory and a cat at a telescope, then a box with a task typed in. A row inside the box says it will start in storefront, in the main checkout, with Claude.](docs/release/home.jpg)
+![Home on the Mac: a starry sky over a small observatory and a cat at a telescope, then a box with a task typed in. A row inside the box says it will start in storefront, in the main checkout, with Claude.](docs/release/home.jpg)
 
-On the Mac, Home has three views. It opens on **Decide** when a thread has a question for you (leads' questions are under New task), else on **Resume**. **⇧⌘H** opens it any time.
-
-- **Decide** shows one question at a time, with its options and their pictures. Click a picture to compare them at the same zoom and spot. A letter picks and **⌘↵** sends. If the question has changed since, nothing is sent and it tells you. **Later** brings it back at a time you choose.
-- **Resume** has the last file you looked at in a project, and the next step its thread wrote down.
-- **New task** is one box for a task, a question or a list. It guesses the project without asking a model, and a row in the box lets you change the project, checkout, agent or model. **Start** or **Return** begins the task after five seconds, with **Undo**. **⌘↵** starts it at once and opens it.
+- Home is one box for a task, a question or a list. It guesses the project from your projects' names and what their threads have been on, without asking a model.
+- On the Mac, a row in the box lets you change the project, checkout, agent or model before you send. **Start** or **Return** begins the task after five seconds, with **Undo**. **⌘↵** starts it at once and opens it.
 - A question goes to your assistant, or to your top lead when there's no assistant, if one is running. A pasted list goes to Dispatch.
-- Each star over the box is one of your threads: click it to open it. Under the box are a short briefing and what needs you: leads with a question first, then the threads in Decisions, each with what it asks.
+- Each star over the box is one of your threads: click it to open it. Under the box are a short briefing and what needs you: leads first, then threads, each with what it asks. **All** opens Decisions, where you answer them.
+- **⇧⌘H** opens Home any time.
 
-On the iPhone, Home is the first tab. It has the box, with the same guess and Undo, and there a pasted list goes to the assistant.
+On the iPhone, Home is the first tab. It has the box, with the same guess and Undo, and there questions and pasted lists go to the assistant.
 
 ### Threads in tabs and windows, on the Mac
 
