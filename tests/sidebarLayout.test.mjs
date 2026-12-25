@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clickProject, isOpen, openOnPick, parseSidebarPrefs, pinChange, setAllOpen, setOpen } from '../src/nebula/sidebarLayout.ts';
+import { clickProject, foldAllInSearch, foldAllProjects, getSidebarPrefs, isOpen, openOnPick, parseSidebarPrefs, pinChange, setAllOpen, setOpen } from '../src/nebula/sidebarLayout.ts';
 
 const DEFAULTS = { layout: 'river', page: 'threads', pinned: [], collapsed: [], expanded: [] };
 
@@ -71,4 +71,16 @@ test('clicking the project you are in folds it, and again opens it; another proj
 test('pinning a folded project opens it; unpinning leaves its fold alone', () => {
   assert.deepEqual(pinChange({ ...DEFAULTS, collapsed: ['a', 'b'] }, 'a'), { pinned: ['a'], collapsed: ['b'] });
   assert.deepEqual(pinChange({ ...DEFAULTS, pinned: ['a'], collapsed: ['b'] }, 'a'), { pinned: [] });
+});
+
+test('folding every project during a search is the search\'s own, and saves nothing', () => {
+  const before = getSidebarPrefs();
+  const asked = [];
+  foldAllInSearch((open) => asked.push(open));
+  foldAllProjects(['p1', 'p2'], true);
+  assert.deepEqual(asked, [true]);
+  assert.equal(getSidebarPrefs(), before);
+  foldAllInSearch(null);
+  foldAllProjects(['p1', 'p2'], false);
+  assert.deepEqual(getSidebarPrefs().collapsed, ['p1', 'p2']);
 });

@@ -61,7 +61,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Projects sidebar** (the rail's Threads): filter it with `⌥⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
   segment per session, a spinner with the number of tasks in progress, and badges for tasks waiting
   on you and finished ones you haven't read. Your last few projects sit above the list under
-  **Recent**.
+  **Recent**. The filter searches every project, whatever chip is on or Needs you says: the ones
+  whose name matches first (`↵` opens the best), then the ones holding a thread it found, each with
+  those threads under it (`↵` opens the first when no project's name matches). Hidden projects are
+  found too, marked Hidden. Clearing it brings the list
+  back as it was, the chip and the open projects too.
 - **Add a project** (`⌘O`, the sidebar's ＋, the palette): **Browse folder** picks a folder, with
   the TUI's checks (already a project opens it; a missing folder or one outside git offers to
   create it or run git init); a folder that holds repos instead lists them (three levels down, up
@@ -275,8 +279,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Index my conversations**: the sidebar's filter and Search conversations ask once whether to index
   what your threads said; **Not now** puts the question away, and Settings › Privacy has a switch for
   each machine. With it on, typing in the filter lists the threads where you or the agent said those
-  words, under the projects and the threads with a matching name, on every connected machine that
-  keeps an index. Each shows its project first, under its name. Right-click one for its thread's menu. The words as you typed them come first, then messages that have them all. Each
+  words, under their projects, after the threads with a matching name, on every connected machine that
+  keeps an index. Right-click one for its thread's menu. The words as you typed them come first, then messages that have them all. Each
   index is a file on its own machine that only you can read, with your prompts and the agents'
   replies as written, never tool output. It's kept current as you search. Turning it off deletes it.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the
