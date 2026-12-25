@@ -11,8 +11,6 @@ import { answeringOf, type Resolved } from "../nebula/resolvedDecisions";
 import { recordResolved as record, useResolved } from "../nebula/resolvedStore";
 import type { Waiting } from "../nebula/decisions";
 import { since } from "../nebula/waiting";
-import { putOffs } from "../nebula/home/desk";
-import { backWhen, stillOff } from "../nebula/home/later";
 import { ListMotion } from "./ListMotion";
 import { Group } from "./Group";
 import { openThread } from "./InboxHead";
@@ -141,8 +139,6 @@ function RailRow({
   const old = !prompt && draftStale(card, waiting.n, answer);
   const said = prompt ? "" : pickedWords(card, { ...dropStale(answer, staleIn(card, waiting.n, answer)), ...(old ? { draft: "" } : {}) });
   const asks = card?.asks.length ?? 0;
-  // Put off on Home: it stays here, saying when it's back there.
-  const off = putOffs.use()[agent.id];
   const line = useAskedLine(waiting, held);
   return (
     <button
@@ -163,11 +159,6 @@ function RailRow({
       {said && <span className="inbox-row-said" aria-label={`Your answer: ${said}`}>→ {said}</span>}
       <span className="inbox-row-meta">
         {project && <span>{project}</span>}
-        {stillOff(off, waiting, Date.now()) && (
-          <span className="inbox-row-tag" title="You put it off on Home. It can still be answered here">
-            Home {backWhen(off.until, new Date())}
-          </span>
-        )}
         {held ? (
           <span className="inbox-row-tag">moved on</span>
         ) : prompt ? (
