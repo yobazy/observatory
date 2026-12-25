@@ -9,7 +9,7 @@ import { isChats } from "@shared/nebula/chats";
 import type { Page, World as Said } from "@shared/nebula/intent";
 import { HAND_ROWS, SETTINGS_TABS, type SettingsTab } from "@shared/nebula/settingsRows";
 import type { Machine, ProjectGroup } from "./projectGroups";
-import { treeName } from "./copyFacts";
+import type { Worktree } from "@shared/nebula/types";
 import type { World } from "./reducer";
 import { channelHref, threadHref } from "./routes";
 
@@ -40,7 +40,7 @@ const SETTINGS: Partial<Record<SettingsTab, Href>> = {
 
 export type PlaceMachine = Pick<Machine, "hostId" | "name"> & { world: World };
 
-export function placesWorld(machines: readonly PlaceMachine[], groups: readonly ProjectGroup[], waiting: ReadonlySet<string>, openThread: string | null): Said {
+export function placesWorld(machines: readonly PlaceMachine[], groups: readonly ProjectGroup[], waiting: ReadonlySet<string>, openThread: string | null, nameOf = (_hostId: string, wt: Worktree) => wt.branch): Said {
   const many = machines.length > 1;
   const groupOf = new Map(groups.flatMap((g) => g.locations.map((l) => [`${l.hostId}\n${l.projectId}`, g] as const)));
   const own = (hostId: string, id: string) => {
@@ -61,7 +61,7 @@ export function placesWorld(machines: readonly PlaceMachine[], groups: readonly 
             name: a.name,
             project: g?.key ?? project.id,
             projectName: g?.name ?? project.name,
-            branch: treeName(m.hostId, wt, m.world.agents),
+            branch: nameOf(m.hostId, wt),
             machine: many ? m.name : null,
             busy: a.status === "running",
             needsYou: a.status === "needs_feedback" || waiting.has(`${m.hostId}/${a.id}`),

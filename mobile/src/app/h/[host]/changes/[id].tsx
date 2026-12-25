@@ -38,7 +38,7 @@ export default function ChangesScreen() {
   const { world, socket } = useLive(hostId);
   const agent = world.agents[id];
   const wt = agent ? world.worktrees[agent.worktree_id] : undefined;
-  const nameOf = useTreeNames(hostId, [wt]);
+  const nameOf = useTreeNames();
   const up = socket === "up";
   const insets = useSafeAreaInsets();
   const [scope, setScope] = useState<Scope>("uncommitted");
@@ -105,7 +105,7 @@ export default function ChangesScreen() {
           <View style={{ gap: 12, marginBottom: 4 }}>
             <View style={styles.summary}>
               <Text style={styles.branch} numberOfLines={1}>
-                {status?.branch ?? nameOf(wt)}
+                {status?.branch ?? nameOf(hostId, wt)}
               </Text>
               <Text style={styles.meta}>
                 {[

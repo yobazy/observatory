@@ -31,15 +31,12 @@ export const nameIn = (wt: Worktree | undefined): string | undefined => wt && tr
 /** What a checkout is on now, as git has it: one on a branch can be off it
  *  for a while, as in a rebase, before nebula lists it so. */
 export function headName(wt: Worktree, g: { branch: string | null; head: string | null }): string {
-  return g.branch ?? treeName(isDetached(wt) || !g.head ? wt : { ...wt, branch: `detached @ ${g.head.slice(0, 7)}` });
+  return g.branch ?? (isDetached(wt) ? treeName(wt) : "On no branch");
 }
 
 /** Whether a copy is over with, and can be folded away. */
 export function finishedCopy(s: State, wt: Worktree): boolean {
-  if (!isDetached(wt)) return false;
-  const threads = Object.values(s.agents).filter((a) => a.worktree_id === wt.id && !a.archived).length;
-  const shells = Object.values(s.terminals).filter((t) => t.worktree_id === wt.id).length;
-  return copyFinished(wt, factsOf(s, wt), s.git[wt.id], threads + shells);
+  return copyFinished(wt, factsOf(s, wt), s.git[wt.id], s);
 }
 
 /** Whether its commits are news no more: its pull request merged or closed. */

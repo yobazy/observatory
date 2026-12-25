@@ -94,7 +94,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const { world, socket } = useLive(hostId);
   const agent = world.agents[id];
   const wt = agent ? world.worktrees[agent.worktree_id] : undefined;
-  const nameOf = useTreeNames(hostId, [wt]);
+  const nameOf = useTreeNames();
   const project = wt ? world.projects[wt.project_id] : undefined;
   const loaded = world.loaded;
   const up = socket === "up";
@@ -200,7 +200,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
     );
 
   // Which machine, when there's more than one to tell apart.
-  const where = [project?.name, wt && !wt.is_main ? nameOf(wt) : null, many ? host?.name : null].filter(Boolean).join(" · ");
+  const where = [project?.name, wt && !wt.is_main ? nameOf(hostId, wt) : null, many ? host?.name : null].filter(Boolean).join(" · ");
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { copyDue, copyFinished, copyName, dueCopies, goneName, keepCopy } from '../src/nebula/copyName.ts';
 
-const wt = (folder, over = {}) => ({ branch: 'detached @ 6e20c94', path: `/data/build/${folder}`, project_id: 'p', is_main: false, ...over });
+const wt = (folder, over = {}) => ({ id: 'w', branch: 'detached @ 6e20c94', path: `/data/build/${folder}`, project_id: 'p', is_main: false, ...over });
 const facts = (number, state, over = {}) => ({ pr: number ? { number, state } : null, main: null, asked: true, at: 0, ...over });
 const thread = (prompt) => ({ id: 'a', name: 'Thread', worktree_id: 'w', status: 'finished', unseen: false, archived: false, status_changed_at: 0, recent_prompts: [{ text: prompt, submitted_at: 0 }] });
 
@@ -13,6 +13,7 @@ test('a copy is named for its pull request and how that stands', () => {
   assert.equal(copyName(wt('x'), facts(621, 'open')), 'Copy of #621, still open');
   assert.equal(copyName(wt('x'), facts(621, 'closed')), 'Copy of #621, closed');
   assert.equal(copyName(wt('x'), facts(0, '', { main: 'main' })), 'Copy of main');
+  assert.equal(copyName(wt('shop', { is_main: true }), facts(596, 'merged')), 'Main checkout at 6e20c94');
   assert.equal(copyName(wt('x', { branch: 'fix-login' }), facts(596, 'merged')), 'fix-login');
 });
 
@@ -34,6 +35,8 @@ test("a reviewer's copy is one its folder or its threads show to be that", () =>
   const review = thread('Review PR #596 and post your verdict');
   assert.equal(copyName(wt('x'), merged, [review]), 'Reviewer’s copy of #596, merged');
   assert.equal(copyName(wt('x'), merged, [thread('Review PR #12')]), 'Copy of #596, merged');
+  assert.equal(copyName(wt('x'), merged, [thread('Review the open pull request')]), 'Copy of #596, merged', 'it names none');
+  assert.equal(copyName(wt('x'), facts(0, '', { main: 'main' }), [thread('Review PR #12')]), 'Copy of main');
   // The builder's own checkout, which a reviewer joined.
   assert.equal(copyName(wt('x'), merged, [thread('Fix the login loop'), review]), 'Copy of #596, merged');
 });
@@ -65,14 +68,19 @@ test('when GitHub is out of reach a merge is kept, and an open one is not called
 });
 
 test('only a merged copy with nothing unsaved and nobody in it is finished', () => {
-  const clean = { staged: 0, unstaged: 0, untracked: 0, conflicted: 0 };
+  const clean = { head: '6e20c94aaaa', staged: 0, unstaged: 0, untracked: 0, conflicted: 0 };
   const merged = facts(596, 'merged');
-  assert.equal(copyFinished(wt('x'), merged, clean, 0), true);
-  assert.equal(copyFinished(wt('x'), merged, clean, 1), false, 'a thread is in it');
-  assert.equal(copyFinished(wt('x'), merged, { ...clean, untracked: 1 }, 0), false);
-  assert.equal(copyFinished(wt('x'), merged, undefined, 0), false, 'git has not said');
-  assert.equal(copyFinished(wt('x'), merged, { error: 'x' }, 0), false);
-  assert.equal(copyFinished(wt('x'), facts(596, 'closed'), clean, 0), false);
-  assert.equal(copyFinished(wt('x'), facts(0, '', { main: 'main' }), clean, 0), false);
-  assert.equal(copyFinished(wt('x', { branch: 'fix' }), merged, clean, 0), false);
+  const empty = { agents: {}, terminals: {} };
+  const inside = (a) => ({ ...empty, agents: { a: { worktree_id: 'w', ...a } } });
+  assert.equal(copyFinished(wt('x'), merged, clean, empty), true);
+  assert.equal(copyFinished(wt('x'), merged, clean, inside({ archived: false })), false, 'a thread is in it');
+  assert.equal(copyFinished(wt('x'), merged, clean, inside({ archived: true })), true, 'only an archived one is');
+  assert.equal(copyFinished(wt('x'), merged, clean, { agents: {}, terminals: { t: { worktree_id: 'w' } } }), false, 'a shell is in it');
+  assert.equal(copyFinished(wt('x'), merged, { ...clean, head: 'bbbbbbbbbb' }, empty), false, 'it has moved on');
+  assert.equal(copyFinished(wt('x'), merged, { ...clean, untracked: 1 }, empty), false);
+  assert.equal(copyFinished(wt('x'), merged, undefined, empty), false, 'git has not said');
+  assert.equal(copyFinished(wt('x'), merged, { error: 'x' }, empty), false);
+  assert.equal(copyFinished(wt('x'), facts(596, 'closed'), clean, empty), false);
+  assert.equal(copyFinished(wt('x'), facts(0, '', { main: 'main' }), clean, empty), false);
+  assert.equal(copyFinished(wt('x', { branch: 'fix' }), merged, clean, empty), false);
 });

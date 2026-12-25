@@ -175,7 +175,7 @@ export default function NewTask() {
   const kinds = kindsOffered(settings);
   const chosen: Run = run ?? runFor(habit, kinds);
   const local = localBy[atKey] ?? [];
-  const nameOf = useTreeNames(at?.hostId, trees);
+  const nameOf = useTreeNames();
   const main = trees.find((t) => t.is_main);
   const wherePicked = where ?? (habit?.where === "main" && main ? main.id : NEW);
   const checkout = wherePicked === NEW ? null : (trees.find((t) => t.id === wherePicked) ?? null);
@@ -406,7 +406,7 @@ export default function NewTask() {
   const summary = [
     group.name,
     hosts.length > 1 ? at.hostName : null,
-    checkout ? (checkout.is_main ? "main checkout" : checkout.branch) : "new worktree",
+    checkout ? (checkout.is_main ? "main checkout" : nameOf(at.hostId, checkout)) : "new worktree",
     chosen === "terminal" ? "terminal" : agentLabel,
   ]
     .filter(Boolean)
@@ -444,7 +444,7 @@ export default function NewTask() {
 
       {chosen === "terminal" ? (
         <Text style={styles.muted}>
-          Opens a shell in {checkout ? checkout.branch : `the new worktree ${branch}`} on {at.hostName}.
+          Opens a shell in {checkout ? nameOf(at.hostId, checkout) : `the new worktree ${branch}`} on {at.hostName}.
         </Text>
       ) : (
         <View>
@@ -493,7 +493,7 @@ export default function NewTask() {
         </PickRow>
         <PickRow
           label="Where"
-          value={checkout ? (checkout.is_main ? `${nameOf(checkout)} (main)` : nameOf(checkout)) : `New worktree · ${branch}`}
+          value={checkout ? (checkout.is_main ? `${nameOf(at?.hostId, checkout)} (main)` : nameOf(at?.hostId, checkout)) : `New worktree · ${branch}`}
           open={open === "where" || open === "base"}
           onPress={busy ? undefined : () => toggle("where")}
         >
@@ -537,7 +537,7 @@ export default function NewTask() {
             </View>
           ) : null}
           {trees.map((t) => (
-            <Option key={t.id} label={t.is_main ? `${nameOf(t)} (main)` : nameOf(t)} detail="Existing checkout" on={t.id === checkout?.id} onPress={() => (pickWhere(t.id), setOpen(null))} />
+            <Option key={t.id} label={t.is_main ? `${nameOf(at?.hostId, t)} (main)` : nameOf(at?.hostId, t)} detail="Existing checkout" on={t.id === checkout?.id} onPress={() => (pickWhere(t.id), setOpen(null))} />
           ))}
         </PickRow>
         <PickRow label="Agent" value={agentLabel} open={open === "agent"} onPress={busy ? undefined : () => toggle("agent")}>

@@ -192,6 +192,8 @@ function GoneRow({ r }: { r: Cleaned }) {
   );
 }
 
+const ago = (at: number) => (relativeTime(at) === "now" ? "just now" : `${relativeTime(at)} ago`);
+
 /** What went, the latest first: the copies of merged pull requests as one row
  *  that opens, where the sidebar folds them too. */
 function Gone({ log }: { log: Cleaned[] }) {
@@ -205,7 +207,7 @@ function Gone({ log }: { log: Cleaned[] }) {
         <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? "Hide" : "Show"} {copies.length} finished copies
         </button>{" "}
-        removed, the last {relativeTime(copies[0].at)} ago
+        removed, the last {ago(copies[0].at)}
       </li>
       {open && copies.map(row)}
       {log.filter((r) => !copies.includes(r)).map(row)}

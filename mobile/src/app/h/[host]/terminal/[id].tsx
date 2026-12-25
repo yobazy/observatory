@@ -9,6 +9,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { keyBytes, readScale, scaledSize, stepScale, typedWithCtrl, type TermKeyId } from "@shared/web/termKeyBytes";
+import { useTreeNames } from "@/nebula/copies";
 import { useLive } from "@/nebula/store";
 import { conn, errText } from "@/nebula/client";
 import { useHostId } from "@/nebula/routes";
@@ -37,7 +38,8 @@ export default function Terminal() {
   const hostId = useHostId();
   const c = conn(hostId);
   const { world, socket } = useLive(hostId);
-  const name = tab ? (shellPlace(world, world.terminals[id], hostId) ?? world.terminals[id]?.name) : world.agents[id]?.name;
+  const nameOf = useTreeNames();
+  const name = tab ? (shellPlace(world, world.terminals[id], (wt) => nameOf(hostId, wt)) ?? world.terminals[id]?.name) : world.agents[id]?.name;
   const [menu, setMenu] = useState(false);
   const up = socket === "up" && world.loaded && world.link.state === "connected";
   // What it last showed stays when the line drops; before that, why there's nothing.

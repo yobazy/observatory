@@ -555,7 +555,7 @@ export function LaunchDialog({
           />
         )}
 
-        <TaskMore extras={extras} onChange={setExtras} noteFor={newTree ? effectiveBranch.trim() || null : (worktrees.find((w) => w.id === where)?.branch ?? null)} setup={newTree && hasSetup(runProject ?? projectId!)} />
+        <TaskMore extras={extras} onChange={setExtras} noteFor={newTree ? effectiveBranch.trim() || null : (worktrees.find((w) => w.id === where) ?? null)} setup={newTree && hasSetup(runProject ?? projectId!)} />
 
         {/* Keyed by project: "Not now" for one mustn't hide the offer for the next one picked. */}
         {choices.length > 1 && <PushHint key={project.id} project={project} projectIds={choices.map((c) => c.projectId)} />}

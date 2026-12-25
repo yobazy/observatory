@@ -219,7 +219,8 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
   // The narrow list folds away branches with nothing on them or left to do;
   // a search looks through them all.
   const folds = compact && !filtering(filter);
-  const finished = FOLD_COPIES && folds ? worktrees.filter((wt) => isFinishedCopy(state, wt)) : [];
+  const over = FOLD_COPIES && folds ? worktrees.filter((wt) => isFinishedCopy(state, wt)) : [];
+  const finished = over.length > 1 ? over : [];
   const quiet = folds ? worktrees.filter((wt) => !finished.includes(wt) && isQuiet(state, wt)) : [];
 
   return (

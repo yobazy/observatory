@@ -9,8 +9,7 @@ import { isAssistant } from "@shared/nebula/assistant";
 import { byState, type Task } from "@shared/nebula/taskStates";
 import { lastPromptedAt } from "@shared/nebula/threadOrder";
 import type { ProjectGroup } from "@shared/nebula/projectGroups";
-import type { Agent } from "@shared/nebula/types";
-import { treeName } from "./copyFacts";
+import type { Agent, Worktree } from "@shared/nebula/types";
 
 export interface GoToRow extends GoToItem {
   /** Unique in the list: a thread's threadKey, `channel:` and a project group's key. */
@@ -43,7 +42,7 @@ const firstLine = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 140);
 
 /** Every channel and thread as a Go to row. A channel names its machine
  *  only when it's on one; goToLabel says it only when more than one is paired. */
-export function goToRows(tasks: readonly (Task & { item?: { members: readonly { name: string }[] } })[], groups: readonly ProjectGroup[]): GoToRow[] {
+export function goToRows(tasks: readonly (Task & { item?: { members: readonly { name: string }[] } })[], groups: readonly ProjectGroup[], nameOf = (_hostId: string, wt: Worktree) => wt.branch): GoToRow[] {
   const groupOf = new Map<string, ProjectGroup>();
   for (const g of groups) for (const l of g.locations) groupOf.set(`${l.hostId}\n${l.projectId}`, g);
   const latest = new Map<string, number>();
@@ -52,7 +51,7 @@ export function goToRows(tasks: readonly (Task & { item?: { members: readonly { 
     if (t.agent.archived) continue;
     const g = t.project ? groupOf.get(`${t.hostId}\n${t.project.id}`) : undefined;
     const project = g?.name ?? t.project?.name ?? null;
-    const branch = t.worktree && !t.worktree.is_main ? treeName(t.hostId, t.worktree) : null;
+    const branch = t.worktree && !t.worktree.is_main ? nameOf(t.hostId, t.worktree) : null;
     const prompt = t.agent.recent_prompts[t.agent.recent_prompts.length - 1]?.text;
     const recentAt = Math.max(t.since, lastPromptedAt(t.agent));
     if (g) latest.set(g.key, Math.max(latest.get(g.key) ?? 0, recentAt));

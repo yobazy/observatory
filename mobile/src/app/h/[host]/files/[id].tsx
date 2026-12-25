@@ -26,7 +26,7 @@ export default function FilesScreen() {
   const { world, socket } = useLive(hostId);
   const agent = world.agents[id];
   const wt = agent ? world.worktrees[agent.worktree_id] : undefined;
-  const nameOf = useTreeNames(hostId, [wt]);
+  const nameOf = useTreeNames();
   const up = socket === "up";
   const insets = useSafeAreaInsets();
   const [entries, setEntries] = useState<DirEntry[] | null>(null);
@@ -72,7 +72,7 @@ export default function FilesScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: dir ? dir.split("/").pop()! : nameOf(wt) }} />
+      <Stack.Screen options={{ title: dir ? dir.split("/").pop()! : nameOf(hostId, wt) }} />
       <OfflineBar hosts={[hostId]} />
       <View style={styles.searchWrap}>
         <TextInput

@@ -108,7 +108,8 @@ fn copies_of(
                 .flatten()
                 .filter(|s| !on_main(s))
                 .collect();
-            if !more.is_empty() {
+            // Two sides off main are two pieces of work: neither names it.
+            if more.len() == 1 {
                 next.push((c, more));
             }
         }
@@ -227,7 +228,11 @@ mod tests {
             &commits,
             Some("main"),
             |c| c == "m1",
-            |c| (c == "t1").then(|| ["p1".into(), "m1".into()]),
+            |c| match c {
+                "t1" => Some(["p1".into(), "m1".into()]),
+                "t2" => Some(["p1".into(), "p2".into()]),
+                _ => None,
+            },
             |asked| {
                 Ok(known
                     .iter()
@@ -270,6 +275,15 @@ mod tests {
     }
 
     #[test]
+    fn a_merge_of_two_pull_requests_is_a_copy_of_neither() {
+        let known = [
+            ("p1", vec![pr(621, "open", true)]),
+            ("p2", vec![pr(7, "merged", true)]),
+        ];
+        assert_eq!(ask_with(&["t2"], &known).commits["t2"], of(None, None));
+    }
+
+    #[test]
     fn without_github_only_what_git_knows_is_said() {
         let commits = ["m1".to_string(), "p1".to_string()];
         let got = copies_of(
@@ -305,5 +319,8 @@ mod tests {
         for bad in ["", "HEAD", "00663e", "00663e6\") { x }", "main~1"] {
             assert!(!commit(bad), "{bad}");
         }
+        let asked = vec!["00663e6".into(), "00663e6\") { x }".into()];
+        let got = look(Path::new("/nowhere-at-all"), asked);
+        assert_eq!(got.commits.keys().collect::<Vec<_>>(), ["00663e6"]);
     }
 }

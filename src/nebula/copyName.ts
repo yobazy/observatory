@@ -66,9 +66,9 @@ function madeBy(folder: string, threads: readonly WorkThread[], pr: number | nul
   if (named && pr !== null && Number(named[2]) === pr) return /^rev/i.test(named[1]) ? "reviewer" : "test";
   const reviews = (t: WorkThread) => {
     const of = t.recent_prompts.length ? prAsked(t.recent_prompts[0].text) : prAsked(t.name);
-    return isReview(t) && (of === null || pr === null || of === pr);
+    return isReview(t) && of === pr;
   };
-  return threads.length > 0 && threads.every(reviews) ? "reviewer" : null;
+  return pr !== null && threads.length > 0 && threads.every(reviews) ? "reviewer" : null;
 }
 
 // ---- the name ----
@@ -80,8 +80,10 @@ const STATE = { open: ", still open", merged: ", merged", closed: ", closed" };
  *  main", "Copy at 6e20c94, not in a pull request". One on a branch is called
  *  by that. `threads` are the ones in it; `bare` leaves out how its pull
  *  request stands, where the line says that itself. */
-export function copyName(wt: { branch: string; path: string }, facts?: Omit<CopyFacts, "at">, threads: readonly WorkThread[] = [], bare = false): string {
+export function copyName(wt: { branch: string; path: string; is_main?: boolean }, facts?: Omit<CopyFacts, "at">, threads: readonly WorkThread[] = [], bare = false): string {
   if (!isDetached(wt)) return wt.branch;
+  // The project's own checkout, moved off its branch: no copy of anything.
+  if (wt.is_main) return `Main checkout${copyCommit(wt) && ` at ${copyCommit(wt)}`}`;
   const folder = wt.path.replace(/\/+$/, "").split("/").pop() ?? "";
   const pr = facts?.pr ?? null;
   const by = madeBy(folder, threads, pr?.number ?? null);
@@ -106,9 +108,17 @@ export function goneName(r: { branch: string; path: string; why: string; threads
   return copyName(r, { pr: n ? { number: Number(n[1]), state: "merged" } : null, main: null, asked: false }, threads, true);
 }
 
+/** What can be in a checkout. */
+interface Inside {
+  agents: Record<string, { worktree_id: string; archived: boolean }>;
+  terminals: Record<string, { worktree_id: string }>;
+}
+
 /** Whether a copy is over with: its pull request merged, everything in it is
- *  saved, and no thread or shell is in it. One closed without merging isn't. */
-export function copyFinished(wt: { branch: string; is_main: boolean }, facts: CopyFacts | undefined, git: GitState | undefined, inIt: number): boolean {
-  if (!isDetached(wt) || wt.is_main || inIt || facts?.pr?.state !== "merged") return false;
-  return !!git && !("error" in git) && git.staged + git.unstaged + git.untracked + git.conflicted === 0;
+ *  saved, git still has it at that commit, and no thread or shell is in it.
+ *  One closed without merging isn't. */
+export function copyFinished(wt: { id: string; branch: string; is_main: boolean }, facts: CopyFacts | undefined, git: GitState | undefined, s: Inside): boolean {
+  if (!isDetached(wt) || wt.is_main || facts?.pr?.state !== "merged") return false;
+  if (Object.values(s.agents).some((a) => a.worktree_id === wt.id && !a.archived) || Object.values(s.terminals).some((t) => t.worktree_id === wt.id)) return false;
+  return !!git && !("error" in git) && !!git.head?.startsWith(copyCommit(wt)) && git.staged + git.unstaged + git.untracked + git.conflicted === 0;
 }

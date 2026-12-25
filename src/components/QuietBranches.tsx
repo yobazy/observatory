@@ -57,7 +57,7 @@ export function FinishedCopies({ worktrees, children }: { worktrees: Worktree[];
   return (
     <>
       <button className="archived-toggle quiet-toggle" aria-expanded={open} title="Their pull requests have merged, with nothing unsaved and no thread in them" onClick={() => setOpen((v) => !v)}>
-        {open ? "Hide" : "Show"} {worktrees.length} finished {worktrees.length === 1 ? "copy" : "copies"}
+        {open ? "Hide" : "Show"} {worktrees.length} finished copies
       </button>
       {open && worktrees.map(children)}
     </>

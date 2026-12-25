@@ -50,8 +50,8 @@ export const ThreadRow = memo(function ThreadRow({
   const sending = useSendMark(hostId, agent.id);
   const delivery = sending === "failed" ? "Not sent" : sending === "held" ? "Queued" : sending ? "Sending" : "";
   const last = why ? null : withoutAddedLine((agent.recent_prompts[agent.recent_prompts.length - 1]?.text ?? "").replace(/\s+/g, " ").trim());
-  const nameOf = useTreeNames(hostId, [worktree]);
-  const where = [showProject ? project?.name : null, worktree && !worktree.is_main ? nameOf(worktree) : null].filter(Boolean).join(" · ");
+  const nameOf = useTreeNames();
+  const where = [showProject ? project?.name : null, worktree && !worktree.is_main ? nameOf(hostId, worktree) : null].filter(Boolean).join(" · ");
   return (
     <Pressable
       onPress={onPress}
