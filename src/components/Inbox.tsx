@@ -24,6 +24,10 @@ import { useResolved } from "../nebula/resolvedStore";
 import { CloseOnEsc, InboxStrip } from "./InboxStrip";
 import { InboxRail, keyOf, projectLine } from "./InboxRail";
 import "./decisionsPage.css";
+import { BEHIND, Behind, Trail } from "./DecisionDeck";
+import { runOf } from "../nebula/decisionRun";
+import { underWay } from "../nebula/answerOut";
+import { RollingNumber } from "./RollingNumber";
 import { Moving } from "./InboxMoving";
 import { editable, typingIn, useTyping } from "./useTyping";
 import { SendAllDialog } from "./SendAllDialog";
@@ -61,9 +65,13 @@ export function InboxView() {
   // Answered here: gone from the list while its answer is on its way, and
   // back if that doesn't arrive (answerSend.ts). `sent`: let go of without an
   // answer. A card on its way out keeps its place until its animation ends.
-  useOuts();
+  const outs = useOuts();
   const later = useLater();
-  const resolved = useResolved().length;
+  const resolved = useResolved();
+  // A prompt's is counted as its card goes, not while that's still up.
+  const stillUp = (id: string, at: number) => (found ?? []).some((w) => w.prompt && w.agent.id === id && at > w.agent.status_changed_at);
+  const run = runOf(resolved, Date.now()).filter((r) => !stillUp(r.id, r.at));
+  const going = Object.values(outs).filter((h) => !h.stays && (underWay(h.phase) || h.phase === "queued")).map((h) => h.agent);
   const listAway = useListAway();
   const [sent, setSent] = useState<Set<string>>(new Set());
   const [leaving, setLeaving] = useState<{ w: Waiting; at: number; out?: true }[]>([]);
@@ -115,6 +123,7 @@ export function InboxView() {
   const finished = found !== null && !openNow && !(atLater && live.some((w) => keyOf(w) === atLater));
   const step = found === null || finished ? stepIn([], null, 0) : opened.in(live.map(keyOf), Date.now(), openNow);
   const focus = step.key;
+  const behind = live.filter((w, i) => i > step.at && !isOff(w)).slice(0, BEHIND).map((w) => ({ key: keyOf(w), agent: w.agent.id, name: w.agent.name }));
   const missing = useNotArrived(focus);
   // Which way the next one comes in: from the right as you go on, or answer.
   const last = useRef<{ key: string | null; at: number; way: "" | "fwd" | "back" | "after" }>({ key: null, at: 0, way: "" });
@@ -335,14 +344,14 @@ export function InboxView() {
         <h1 id="inbox-title" className="inbox-title" ref={title} tabIndex={-1} data-tauri-drag-region>
           Decisions
         </h1>
+        {run.length + going.length > 0 && (
+          <span className="inbox-tally" title="Answered one after another, here or in a thread">
+            <RollingNumber value={run.length + going.length} /> answered
+          </span>
+        )}
         {load.phase === "content" && live.length > 0 && !finished && (
           <InboxStrip
             step={step}
-            marks={live.map((w) => {
-              const k = keyOf(w);
-              const out = outOf(w.agent.id);
-              return { key: k, title: `${w.agent.name}: ${firstQuestion(w.card)?.text ?? "a prompt in its terminal"}`, is: out?.key === k && (out.phase === "failed" || out.phase === "unknown") ? "lost" : ready.some((r) => keyOf(r.w) === k) ? "ready" : "" };
-            })}
             open={listOpen}
             onOpen={setListOpen}
             // A button pressed twice shouldn't answer the card it brought up.
@@ -364,6 +373,19 @@ export function InboxView() {
       </header>
       <div className={`usage-body inbox-body${listOpen ? " is-list-open" : ""}`} aria-busy={load.phase !== "content" || undefined}>
         {load.phase !== "content" && <div className="inbox-pending"><Pending phase={load.phase} rows={5} /></div>}
+        {load.phase === "content" && live.length > 0 && !finished && (
+          <Trail
+            run={run}
+            going={going}
+            marks={live.map((w) => {
+              const k = keyOf(w);
+              const out = outOf(w.agent.id);
+              return { key: k, agent: w.agent.id, title: `${w.agent.name}: ${firstQuestion(w.card)?.text ?? "a prompt in its terminal"}`, is: out?.key === k && (out.phase === "failed" || out.phase === "unknown") ? "lost" : ready.some((r) => keyOf(r.w) === k) ? "ready" : "" };
+            })}
+            at={focus}
+            onGo={(k) => moveTo(k, Date.now())}
+          />
+        )}
         {listOpen && <div className="inbox-shade" onMouseDown={() => setListOpen(false)} />}
         {/* With nothing left there's no count to hold it. */}
         {listOpen && finished && <CloseOnEsc onClose={() => setListOpen(false)} />}
@@ -384,6 +406,7 @@ export function InboxView() {
           />
         )}
         <div className="inbox-pane" ref={pane} data-way={last.current.way || undefined}>
+          {step.at >= 0 && <Behind next={behind} onGo={(k) => moveTo(k, Date.now())} />}
           {inPane.map((w) => {
             const k = keyOf(w);
             const isLeaving = leaving.some((l) => keyOf(l.w) === k);
@@ -440,7 +463,7 @@ export function InboxView() {
             );
           })}
           {found !== null && finished && !inPane.length && (
-            <InboxDone later={putOff.length} next={putOff.map((w) => later.until(keyOf(w))!).sort()[0]} onLater={() => putOff[0] && goTo(keyOf(putOff[0]))} resolved={resolved} onResolved={() => setListOpen(true)} lost={missing.length > 0} />
+            <InboxDone later={putOff.length} next={putOff.map((w) => later.until(keyOf(w))!).sort()[0]} onLater={() => putOff[0] && goTo(keyOf(putOff[0]))} resolved={resolved.length} run={run} onResolved={() => setListOpen(true)} lost={missing.length > 0} />
           )}
         </div>
         {found !== null && <Moving waiting={found} missing={missing} />}

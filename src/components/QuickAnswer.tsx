@@ -60,6 +60,8 @@ export function QuickAnswer({
     setReplyNow(text);
   };
   const [busy, setBusy] = useState(false);
+  /** The choice on its way, marked while it goes. */
+  const [going, setGoing] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -82,6 +84,7 @@ export function QuickAnswer({
 
   const pick = async (q: Question, c: Choice) => {
     setBusy(true);
+    setGoing(c.key);
     try {
       await answer(agent, q, c, { unwrap: compact });
       if (c.typed) onOpen();
@@ -94,7 +97,7 @@ export function QuickAnswer({
     } catch (e) {
       flash(e instanceof Error ? e.message : String(e));
     } finally {
-      setTimeout(() => setBusy(false), 800);
+      setTimeout(() => (setBusy(false), setGoing(null)), 800);
     }
   };
 
@@ -220,7 +223,7 @@ export function QuickAnswer({
             {q.choices.map((c) => (
               <button
                 key={c.key}
-                className={`qa-choice${c.selected ? " is-current" : ""}`}
+                className={`qa-choice${c.selected ? " is-current" : ""}${going === c.key ? " is-picked" : ""}`}
                 disabled={busy}
                 aria-pressed={c.checked}
                 onClick={() => void pick(q, c)}
@@ -246,7 +249,7 @@ export function QuickAnswer({
           {q.choices.map((c) => (
             <button
               key={c.key}
-              className={`qa-choice${c.selected ? " is-current" : ""}`}
+              className={`qa-choice${c.selected ? " is-current" : ""}${going === c.key ? " is-picked" : ""}`}
               disabled={busy}
               aria-pressed={c.checked}
               onClick={() => void pick(q, c)}
