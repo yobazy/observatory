@@ -2893,7 +2893,7 @@ Status: in review
 
 ## Home helps you finish and restart (S189 to S193)
 
-**Removed 2026-12-25.** Built in #604 and taken out the next day. The user: "we have two decisions tabs. the new decisions on the home page and the resume panels are sooo half baked. the 'new task' is the real home page". Home is the New task box again (S172), and Decisions is the one place to answer questions. A question put off on Home is in Decisions as usual, and a comment written there is on its card, asking before it goes when it asked for changes.
+**Removed 2026-12-25.** Built in #604 and taken out the next day. The user: "we have two decisions tabs. the new decisions on the home page and the resume panels are sooo half baked. the 'new task' is the real home page". Home is the New task box again (S172), and Decisions is the one place to answer questions. A question put off on Home is in Decisions as usual, and a comment written there is on its card, with the options declined when it asked for changes.
 
 Asked 2026-12-24: one place to finish a decision or pick a piece of work back up. The test: choose a homepage direction, comment on it, hand it back to the right agent without opening a thread, and stop without losing your place. Left for later: opening a preview exactly where you left it, what changed since, comments pinned to a spot, before and after, and suggesting which project to explore.
 

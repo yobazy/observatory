@@ -35,7 +35,7 @@ struct Ev {
 const RETRY_MS: i64 = 5 * 60_000;
 /// A Start up to this long after New task closed still counts as its own.
 const START_GRACE_MS: i64 = 5_000;
-/// Kept for a view of the desktop app's Home that's gone (S192): left out, or
+/// Kept for a view of Home that's gone (S192), and not the phone's: left out, or
 /// your time deciding would rank among the slowest things the app does.
 const RETIRED: [&str; 10] = [
     "home.review",
@@ -153,7 +153,7 @@ pub fn summarize(
         .iter()
         .filter_map(|v| serde_json::from_value::<Ev>(v.clone()).ok())
         .filter(|e| e.t >= since && e.t <= until)
-        .filter(|e| e.app != "desktop" || !RETIRED.contains(&e.n.as_str()))
+        .filter(|e| e.app == "phone" || !RETIRED.contains(&e.n.as_str()))
         .filter(|e| app.is_none_or(|a| e.app == a))
         .filter(|e| machine.is_none_or(|m| e.m.as_deref() == Some(m)))
         .collect();
@@ -502,7 +502,7 @@ mod tests {
         let s = summarize(
             &[
                 kept("desktop", "timing", "home.first_pick"),
-                kept("desktop", "action", "home.send"),
+                kept("web", "action", "home.send"),
                 kept("phone", "action", "home.send"),
             ],
             7,
