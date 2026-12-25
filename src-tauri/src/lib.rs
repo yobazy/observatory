@@ -214,6 +214,10 @@ pub fn run() {
     if args.first().map(String::as_str) == Some(team::TEAM) {
         std::process::exit(team::run_cli(&args[1..]));
     }
+    // The assistant moving the app you wrote from (assistant/drive/).
+    if args.first().map(String::as_str) == Some(assistant::drive::cli::APP) {
+        std::process::exit(assistant::drive::cli::run(&args[1..]));
+    }
     let builder = tauri::Builder::default();
     // After an update's relaunch made behind another app, the app starts
     // without taking focus from it (relaunch.rs).

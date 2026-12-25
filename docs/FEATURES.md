@@ -933,6 +933,9 @@ See [the server guide](SERVE.md) for scope rules and setup.
   channels. **Tasks** shows progress and failed pipelines. Hold a failure to retry or dismiss it. **Decisions** answers questions
   and terminal prompts. Search across machines or jump to the next thread waiting.
   **Projects** groups checkouts by remote. Add projects, start tasks and open shells with extra terminal keys.
+- Ask the assistant, on the phone or the Mac, to open a thread, project, page or setting:
+  "open the login thread", "open settings for leads". The app you wrote on goes there, with
+  **Back**. If you've touched it since, it leaves you a button instead.
 - Read and stop turns, use saved quick commands and retry failed sends. Attach photos or
   videos to a reply, a chat or a new task, press Send and lock the phone: the thread's machine
   sends the message once they've arrived. Dictation needs Whisper configured on the machine running the thread.

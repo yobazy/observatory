@@ -9,6 +9,7 @@ import { useIsFocused } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useReduceMotion } from "@/lib/motion";
 import { SPRING } from "@/lib/joy";
+import { AppMover } from "@/components/AppMover";
 import { AssistantNotes } from "@/components/AssistantNotes";
 import { TabBar } from "@/components/TabBar";
 import { usePipelinesFeed } from "@/nebula/pipelines";
@@ -51,6 +52,7 @@ export default function TabsLayout() {
   return (
     <>
     <AssistantNotes />
+    <AppMover />
     <Tabs
       tabBar={(props) => <TabBar {...props} />}
       screenLayout={inTab}

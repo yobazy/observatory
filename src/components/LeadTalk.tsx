@@ -18,6 +18,8 @@ import { chatThread, markLeadSeen, noteReply, openLeadTerminal } from "../nebula
 import type { LeadEntry } from "../nebula/leadChat";
 import { copyingBlock } from "../nebula/sendFiles";
 import { sayToLead } from "../nebula/leadDeskActions";
+import { goPlainly } from "../nebula/appMove";
+import { PlaceButton } from "./PlaceButton";
 import { useDeskRecord } from "../nebula/leadDeskStore";
 import { splitHeld } from "../nebula/leadWake";
 import { MISSING, pastesBlock, withPastes } from "../nebula/pastes";
@@ -284,6 +286,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const send = async (given?: string) => {
     const words = (given ?? named()).trim();
     if (!words || blocked || busy.current) return;
+    // "Open the login thread": there at once, with nothing to ask (S175).
+    if (assistant && !d.files.length && !pastes.list.length && words === d.draft.trim() && goPlainly(words)) return d.setDraft("");
     // Something to ask first leaves what you were writing where it was.
     if (given) {
       setPending((s) => [...s, { text: words, after: lastN, at: Date.now() }]);
@@ -535,6 +539,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                 </button>
               </p>
             )}
+            {assistant && <PlaceButton />}
             {above && (
               <button type="button" className="talk-above" onClick={() => showReply(dec.latest)}>
                 {unpicked === 1 ? "1 decision is" : `${unpicked} decisions are`} waiting on you<span>Show ↑</span>
