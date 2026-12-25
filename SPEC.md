@@ -2596,6 +2596,37 @@ Acceptance criteria:
 
 Status: in review
 
+## One clean up for worktrees (S171)
+
+### S171: Unchanged and inactive worktrees clean themselves up, once you say so
+Type: feature · Risk: high (removes worktrees and archives threads unattended) · Blocked by: S160
+As a user, I want one place that clears the worktrees I'm done with, merged or not, so that abandoned ones don't pile up and nothing I'd miss goes.
+
+Decided 2026-12-23, after reading how Orca does it: one clean up with three rules (merged, unchanged, inactive) on S160's engine, on every machine. Merged stays on; the other two start off.
+
+Notes:
+- It replaces the older policy (`prefs.cleanup`), which ran on this machine only and could take an inactive worktree with an open pull request, a flag, a draft or an unanswered question. Whoever had it on turns Inactive on again: the old choice isn't carried over.
+- `run.rs` `judge` finds what each rule would take whether or not it's on, so Settings' counts and the removal can't disagree. `Match::due` in `rules.rs` and `ruleFor` in `autocleanRules.ts` are the same.
+- Quiet is the latest of the threads' last word and any change to the folder, a tracked file or git's record of it. Git's index is left out: asking for the status writes it.
+- Landing is still GitHub's exact word. Orca also takes git's guess that the content is in main, which once cost someone an unpushed commit.
+- An inactive one doesn't have to have said it's done, but a question keeps it. An unchanged one has to have said so, like a merged one.
+- An inactive one's local branch stays unless its work landed: a remote branch can be gone since the last fetch.
+- A worktree that couldn't be judged when a rule was turned on wasn't on the list, so the two new rules leave it until you've seen it there (`Store::unseen`). A list more than ten minutes old isn't gone by.
+- Open means open anywhere: a fork's pull request into the repo it's of keeps the worktree too. It's asked afresh right before a removal by age.
+- A thread elsewhere that names the worktree and isn't done, or asks something, keeps it, since git worktrees made by hand have no thread of their own.
+- An older build sharing the machine's file drops the new rules when it writes it. They then read as off.
+
+Acceptance criteria:
+- Given either rule off, then nothing goes by it, and Settings lists what it would take (unit tests on `tick()` and `matching()`).
+- Given an unchanged worktree two days quiet, then it goes with its branch; given an inactive one past its days, then it goes and its branch stays (unit tests).
+- Given an open pull request, GitHub out of reach, unpushed commits, no branch, uncommitted changes, a process in it, a draft, a note, or a question, then it stays however old (unit tests).
+- Given Apply when a worktree you weren't shown matches, then nothing changes and it says which (unit test on `go_by()`).
+- Given GitHub out of reach when a rule is turned on, then what it kept from judging stays until it has been on the list (unit test).
+- Given a rule turned off or a commit made halfway, then the threads come back (unit test).
+- Given a machine on an older Observatory, then it shows the merged switch alone (browser preview).
+
+Status: in review
+
 ## Home: say what needs doing, and it finds the project (S172)
 
 The user, 2026-12-23: "we don't really have a main area where you can ask questions, kind of like how chat and claude all have main areas where you can just start prompting and it selects the projects". Decided the same day: it shows when the app opens, a confident guess starts right away with a few seconds to undo, and the Mac and the phone get it together.
@@ -2857,5 +2888,84 @@ Acceptance criteria:
 - Given a finished review by an agent, on its builder's branch or about another branch's pull request, then it asks nothing of you; given one waiting on a prompt or failed, then it does (unit tests).
 - Given one you started or wrote to, one on the main checkout with no record, or one with nobody left at work there, then it shows (unit tests).
 - Given another machine's threads aren't in yet, then what the record says of them stays (unit test).
+
+Status: in review
+
+## Home helps you finish and restart (S189 to S193)
+
+Asked 2026-12-24: one place to finish a decision or pick a piece of work back up. The test: choose a homepage direction, comment on it, hand it back to the right agent without opening a thread, and stop without losing your place. Left for later: opening a preview exactly where you left it, what changed since, comments pinned to a spot, before and after, and suggesting which project to explore.
+
+### S189: One question at a time on Home
+Type: feature · Risk: medium (an answer could go to the wrong question) · Blocked by: S172
+As a user, I want Home to show me one question with what I need to answer it, so that I don't open threads to decide.
+
+Notes:
+- The same questions Decisions lists, answered through the same code and drafts, so the two always agree. A lead's questions aren't there, so they aren't here either.
+- What blocks a thread comes first, then the oldest; the project you're on is finished before the next. The card on screen never changes because something new came in.
+- What a reply recommends is said under More context, never picked.
+
+Acceptance criteria:
+- Given questions from two projects, then they come in that order (unit test).
+- Given a reply that doesn't say which picture is whose, then none is shown as an option's, and the card links to the thread (unit test).
+- Given More context and the thread and back, then the pick and the comment are still there (preview).
+
+Status: in review
+
+### S190: Compare, choose and hand it back
+Type: feature · Risk: high (a wrong, second or stale send) · Blocked by: S189
+As a user, I want to compare mockups, choose one and send it with a comment, so that the agent carries on with what I meant.
+
+Notes:
+- Pictures big, at the same zoom and place; looking never picks.
+- Right before sending, the question and its pictures are read again. Changed: nothing goes, it says how it changed, the comment stays and the pick is asked for again.
+- "Sent" waits for the thread's own log to show the message. No sign of it: "Couldn't confirm". It's looked for again, and only then can you, having looked in the thread, answer again.
+- It goes at once or not at all, never into the queue, where the thread could ask something else before it's typed.
+- Once typed, it's never called "Not sent" on its own: a log can lag and not every prompt can be read. Until it's settled, Decisions doesn't answer that reply either.
+- What was typed and not confirmed is remembered by thread. While it sits at the prompt nothing else is typed there, from Home or Decisions, whatever you've changed since.
+- A comment or a written answer for an earlier question, on Home or in Decisions, stays in its box and goes only once you say it's for this one.
+- Request changes declines every option in words, so it can't be read as approval. While one is being written, Decisions doesn't send that card: with a pick it would say the opposite.
+
+Acceptance criteria:
+- Given a question that changed, was answered elsewhere, failed to send or left no trace, then each does the above, and no message goes twice, also after a restart (unit tests).
+
+Status: in review
+
+### S191: Later, Sent and a place to stop
+Type: feature · Risk: medium (a lost draft) · Blocked by: S189
+As a user, I want to put a question off and see what I sent, so that I can stop without losing anything.
+
+Notes:
+- Later takes it off Home only, until an hour, tomorrow or Monday at 9 by this machine's clock. Decisions keeps it and says when it's back. A question that changes comes back at once.
+- After the last one: "2 sent · 1 saved for tomorrow", with Resume work or Finish. Nothing opens by itself.
+
+Acceptance criteria:
+- Given a question put off, a relaunch and its time come, then it's back with its pick and comment (unit test, sandbox).
+
+Status: in review
+
+### S192: How deciding on Home goes, in Metrics
+Type: feature · Risk: low · Blocked by: S189, S190, S191, S193
+As a user, I want to see whether Home helps me decide, so that I know what to fix.
+
+Notes:
+- Time to the first pick and until it arrived, share answered with no thread opened, More context, put off and back, previews missing, sends failed, Resume opens: over 7 or 30 days, each with how many it's from.
+- Your time counts only while the question is on screen and you're there; the rest is told apart as waiting. Each question counts once, across restarts.
+- Counts and times only, under the same switch as the rest.
+
+Acceptance criteria:
+- Given the switch off, then nothing is noted or kept (unit test); given a question shown twice, then it counts once (unit test).
+
+Status: in review
+
+### S193: Pick up one piece of work
+Type: feature · Risk: low · Blocked by: S172
+As a user, I want the last thing I looked at, with its next step, so that I can carry on without searching.
+
+Notes:
+- The next step is one the thread wrote down, else what you last asked for. An answer ("1 B") isn't that.
+- The button says where it goes. A preview that's gone says so and offers its thread.
+
+Acceptance criteria:
+- Given a file that's gone, no next step or no history, then it says so, shows what you last asked, or offers New task (unit tests, preview).
 
 Status: in review

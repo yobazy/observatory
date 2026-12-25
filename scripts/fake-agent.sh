@@ -377,6 +377,14 @@ for c in (f"<command-name>{name}</command-name>\n<command-message>{name[1:]}</co
       log_said "$line" "$said${more:+
 $more}"
       hook Stop ;;
+    # A reply of your own, from a file: "say /abs/reply.md" logs what it holds,
+    # for a card with options and pictures (Home's Decide).
+    say\ /*)
+      hook UserPromptSubmit "$line"
+      said="${line#say }"; said="${said%%$'\n'*}"; said="${said%% *}"
+      echo "⏺ $(head -1 "$said")"
+      log_said "$line" "$(cat "$said")"
+      hook Stop ;;
     # Anything else: a short turn, logged, that says what its @ paths held.
     *)
       hook UserPromptSubmit "$line"

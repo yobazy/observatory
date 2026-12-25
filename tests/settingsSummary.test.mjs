@@ -15,18 +15,18 @@ test('Appearance says the theme, the light or dark it follows, and the terminal 
   );
 });
 
-test('Sessions says when idle sessions stop, whether safe threads close, and whether worktrees clean up', () => {
+test('Sessions says when idle sessions stop and whether safe threads close', () => {
   assert.equal(
     summaryFor('Sessions', {}, fresh),
-    'Idle sessions stop after 5 minutes; safe threads close after a day; unmerged worktrees stay until you remove them.',
+    'Idle sessions stop after 5 minutes; safe threads close after a day.',
   );
   assert.equal(
-    summaryFor('Sessions', { autoCloseSafe: false, cleanup: { on: true } }, at({ settings: { session_idle_timeout: 'off' } })),
-    'Idle sessions keep running; finished threads stay open; old worktrees remove themselves.',
+    summaryFor('Sessions', { autoCloseSafe: false }, at({ settings: { session_idle_timeout: 'off' } })),
+    'Idle sessions keep running; finished threads stay open.',
   );
   assert.equal(
     summaryFor('Sessions', {}, at({ settings: { session_idle_timeout: '1h' } })),
-    'Idle sessions stop after an hour; safe threads close after a day; unmerged worktrees stay until you remove them.',
+    'Idle sessions stop after an hour; safe threads close after a day.',
   );
 });
 
@@ -177,7 +177,7 @@ test('Shortcuts says the hotkeys that work from any app', () => {
 
 test('every tab in the list has a sentence under 120 characters, untouched and with everything set', () => {
   const busy = {
-    look: 'ember', mode: 'black', terminalFontSize: 18, autoCloseSafe: false, cleanup: { on: true }, chatBubbles: false,
+    look: 'ember', mode: 'black', terminalFontSize: 18, autoCloseSafe: false, chatBubbles: false,
     readerText: 'small', previewPlacement: 'beside', dispatchCap: 12, triageOn: true, reviewOn: true, parkOn: true,
     quickCommands: [{ id: 'a', name: 'x'.repeat(80), kind: 'prompt', text: 'x', project: 'p' }, { id: 'b', name: 'y', kind: 'prompt', text: 'y' }],
     topLead: { agentId: 'top', model: 'opus', notes: '' }, permissionsDefault: 'review', careDefault: 'careful',

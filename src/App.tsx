@@ -29,7 +29,7 @@ import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, 
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
 import { MetricsView } from "./components/MetricsView";
-import { Home } from "./components/Home";
+import { HomeHub } from "./components/home/HomeHub";
 import { clearHome } from "./nebula/homeDesk";
 import { ActivityView } from "./components/Activity";
 import { AutomationsView } from "./components/Automations";
@@ -532,7 +532,7 @@ export default function App() {
       </div>
       {view !== "sessions" && (
         <ViewStage key={view} view={view}>
-          {view === "home" && <Home app={quickApp} onDispatch={openDispatch} onMore={(text, project) => startIdea({ id: "", text, project })} onAddProject={openAddProject} />}
+          {view === "home" && <HomeHub app={quickApp} onDispatch={openDispatch} onMore={(text, project) => startIdea({ id: "", text, project })} onAddProject={openAddProject} />}
           {view === "usage" && <UsageView />}
           {view === "metrics" && <MetricsView onFix={(text, project) => startIdea({ id: "", text, project })} />}
           {view === "activity" && <ActivityView />}

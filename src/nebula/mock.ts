@@ -1,5 +1,4 @@
-// Browser preview (`npm run dev` outside Tauri): demo projects and a canned
-// terminal, so the UI can be styled without a daemon. Never loaded in the app.
+// Browser preview (`npm run dev` outside Tauri): demo projects, a canned terminal. Never loaded in the app.
 import { byId, fromDaemon, getState, setState } from "./store";
 import type { UsageBucket, UsageReport } from "./usage";
 import type { AutomationsReport, RawJob } from "./automations";
@@ -21,6 +20,7 @@ import { withMockReview } from "./mockReview";
 import { mockGitStatus } from "./mockGit";
 import { storyOn, storyRead } from "./mockStory";
 import { INBOX_AGENTS, inboxTurn, seedInboxFlags } from "./mockInbox";
+import { HOME_AGENTS, homeOnly, homeRead } from "./mockHome";
 
 const now = Date.now();
 const min = 60_000;
@@ -90,8 +90,8 @@ function agent(
   };
 }
 
-const agents: Agent[] = [
-  ...INBOX_AGENTS(agent),
+const agents: Agent[] = homeOnly([
+  ...INBOX_AGENTS(agent), ...HOME_AGENTS(agent),
   agent("a1", "w0", "Search Synonyms", "running", 1, ["why does search ignore synonyms like tee and t-shirt?"]),
   agent("a2", "w1", "Sequential Cart Sync", "needs_feedback", 4, ["make cart sync apply one update at a time"]),
   agent("a3", "w1", "Sync Retry Backoff", "finished", 12, ["add exponential backoff when a cart sync fails"], { unseen: true, effort: "high" }),
@@ -113,7 +113,7 @@ const agents: Agent[] = [
   // trust it before its first turn.
   agent("lead6", "wm4", "Lead design-system", "running", 0, ["[observatory] You're the lead for design-system."], { model: "sonnet" }),
   agent("leadtop", "wm5", "Lead", "finished", 15, ["[observatory] leads: Lead storefront, Lead marketing-site, Lead billing-api"], { model: "opus" }),
-];
+]);
 
 /** Leads that haven't started their first turn, by project: no thread yet,
  *  and the folder trust prompt on screen until you pick a row. */
@@ -977,7 +977,7 @@ function leadTranscript(s: State, agentId: string): Transcript {
 export function mockTranscript(s: State, agentId: string): Transcript | null {
   if (FRESH_LEADS[agentId] || storyOn()) return storyRead(agentId);
   if (LEADS[agentId]) return leadTranscript(s, agentId);
-  // A long thread, for the Read view's timestamps, steps, diffs and media.
+  if (agentId.startsWith("home-")) return homeRead(agentId); // Home's questions
   if (agentId === "a5") return { entries: longThread(s.worktrees[s.agents.a5?.worktree_id ?? ""]?.path ?? HOME, Math.floor(now / 1000)), dropped: 0 };
   const turn = mockTurn(s, agentId);
   if (!turn) return null;
