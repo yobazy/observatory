@@ -69,9 +69,9 @@ A busy lead reads less: routine updates come as a line per thread, and good news
 - Type it in ⌘K or Quick entry and the app does it: open, start, tell, mark done or archive. Archiving waits for a second Enter.
 - Click the pet in the corner to give it an idea, a task or a question, and it starts in the right place. Once you've turned on an assistant in Settings › Assistant, most of what you say to the pet goes to it, and the answer comes back there. Naming a project still starts a task in it.
 - Ask a project's lead by name, such as "ask the storefront lead for a status", from Home, the pet, Quick entry or the iPhone. It goes to that lead, if it's running, and opens its chat.
-- Ask the assistant what's waiting on you, and it answers for every connected machine, leads' questions included. Ask what happened overnight, and it says what the threads on its own machine reported, such as failing checks. That needs its machine's server on 0.28.0. The morning brief, if you've turned it on, lists the same questions.
+- Ask the assistant what's waiting on you, and it answers for every connected machine, leads' questions included. Ask what happened overnight, and it says what the threads on its own machine reported, such as failing checks. That needs its machine's server on 0.28.0, and an assistant that was already running needs a restart, in Settings › Assistant. The morning brief, if you've turned it on, lists the same questions.
 - If the assistant's machine is away, a question you ask it from Home or the pet on the Mac waits, up to five in all, and goes when it's back. Quitting the app drops it.
-- Tell the assistant to note or remember something and it keeps it. It can't alert you at a set time: it brings a reminder up the next time you talk. This needs 0.28.0 there too, and an assistant that was already running needs a restart, in Settings › Assistant.
+- Tell the assistant to note or remember something and it keeps it. It can't alert you at a set time: it brings a reminder up the next time you talk. This needs 0.28.0 and the restart too.
 - Answer the All projects chat or the assistant in words, such as "1 A, 2 B", and change an answer later.
 
 ### Replies you can use
@@ -82,7 +82,7 @@ A busy lead reads less: routine updates come as a line per thread, and good news
 
 ### Edit a page in the app's browser, on the Mac
 
-- **Design**, in a browser tab with a page open, lets you click an element to restyle it, double-click text to rewrite it, and switch between the original and three drafts. **Generate** asks an agent for variations, and you review them before they're applied.
+- **Design**, in a browser tab with a page open, lets you click an element to restyle it, double-click text to rewrite it, and switch between the original and three drafts. **Generate** asks one of the project's threads for variations, and you review them before they're applied.
 - Drafts change only what you see. **Review** shows the changes before you send them to a task.
 
 ### Decisions, Ideas and the other pages
