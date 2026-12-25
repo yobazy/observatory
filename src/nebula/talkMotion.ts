@@ -45,6 +45,14 @@ export function takeovers<K>(gone: readonly [K, TalkKind][], came: readonly [K, 
   return took;
 }
 
+/** The reply that just landed: new, and after all that had been said. Older
+ *  ones brought back over the talk haven't. */
+export function justLanded<K>(rows: readonly [K, TalkKind][], had: ReadonlySet<K>): K | null {
+  let last = rows.length - 1;
+  while (last >= 0 && !(had.has(rows[last][0]) && (rows[last][1] === "me" || rows[last][1] === "pet"))) last--;
+  return rows.slice(last + 1).find(([key, kind]) => kind === "pet" && !had.has(key))?.[0] ?? null;
+}
+
 /** `was` and `now`: the rows near the view, by key. `gone` and `came`: every
  *  row that left or joined, measured or not. `sent`: a message of yours just
  *  left the box. */

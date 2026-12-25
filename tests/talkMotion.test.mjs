@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { followTo, takeovers, talkPlan } from '../src/nebula/talkMotion.ts';
+import { followTo, justLanded, takeovers, talkPlan } from '../src/nebula/talkMotion.ts';
 import { greeting } from '../src/nebula/talkRows.ts';
 
 const spot = (kind, top, height = 40, left = 0) => ({ kind, top, left, height });
@@ -63,6 +63,13 @@ test('the talk follows its end, but a reply longer than the view is read from it
   assert.equal(followTo({ end: 900, scroll: 500, landed: 1000 }), 900);
   // Never back up from where you are.
   assert.equal(followTo({ end: 900, scroll: 800, landed: 700 }), 800);
+});
+
+test('only a reply after all that was said has just landed, not older ones brought back', () => {
+  const had = new Set(['q', 'a', 'dots']);
+  assert.equal(justLanded([['old', 'pet'], ['q', 'me'], ['a', 'pet'], ['dots', 'typing']], had), null);
+  assert.equal(justLanded([['old', 'pet'], ['q', 'me'], ['a', 'pet'], ['new', 'pet'], ['newer', 'pet']], had), 'new');
+  assert.equal(justLanded([['first', 'pet']], new Set()), 'first');
 });
 
 test('the hello goes by the time of day', () => {

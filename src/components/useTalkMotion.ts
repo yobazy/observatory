@@ -10,7 +10,7 @@
 // change mid-way carries on from where things are.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
-import { talkPlan, type Spot, type TalkKind } from "../nebula/talkMotion";
+import { justLanded, talkPlan, type Spot, type TalkKind } from "../nebula/talkMotion";
 import { placeIn, type Place } from "./useFlip";
 
 type Seen = Spot & { place: Place };
@@ -18,7 +18,7 @@ type Seen = Spot & { place: Place };
 type Flier = { row: HTMLElement; copy: HTMLElement; hide: Animation };
 
 /** A reply's questions with what you picked, as they were when you sent it. */
-type Answered = { needs: HTMLElement; copy: HTMLElement; place: Place };
+type Answered = { needs: HTMLElement; copy: HTMLElement; /** `top` is in the view. */ place: Place };
 
 const kindOf = (row: HTMLElement): TalkKind => {
   const c = row.classList;
@@ -76,6 +76,8 @@ export function useTalkMotion(
   const box = useRef<{ rect: DOMRect; at: number; answered: Answered[] } | null>(null);
   const flier = useRef<Flier | null>(null);
   const gliding = useRef(new Set<Animation>());
+  /** When what was answered has cleared. */
+  const clear = useRef(0);
   const pass = useRef<(play: boolean) => void>(() => {});
 
   const land = () => {
@@ -121,7 +123,7 @@ export function useTalkMotion(
     const came = rows.filter((r) => !had.has(r)).map((r) => [r, kindOf(r)] as [HTMLElement, TalkKind]);
     const gone = [...had].filter((r) => !now.has(r)).map((r) => [r, kindOf(r)] as [HTMLElement, TalkKind]);
     known.current = now;
-    pin(came.find(([, kind]) => kind === "pet")?.[0] ?? null);
+    pin(justLanded(rows.map((r) => [r, kindOf(r)] as [HTMLElement, TalkKind]), had));
     const before = was.current;
     const seen = measure(el, col, rows);
     was.current = seen;
@@ -137,14 +139,37 @@ export function useTalkMotion(
     const bubbleAt = sent?.querySelector(".chat-bubble")?.getBoundingClientRect();
     const mainAt = sent ? main.getBoundingClientRect() : null;
 
+    // One sent that didn't go: its words are back in the box, so it just fades from where it got to.
+    const f = flier.current;
+    if (f && !now.has(f.row) && ![...plan.took.values()].includes(f.row)) {
+      flier.current = null;
+      plan.leave = plan.leave.filter((row) => row !== f.row);
+      const away = f.copy.animate({ opacity: [1, 0] }, { duration: dur("exit"), easing: ease("smooth"), fill: "forwards" });
+      const done = () => f.copy.remove();
+      away.finished.then(done, done);
+    }
+    // What was answered clears first; then the rest moves and what's new comes in. Two at once can't be read.
+    const answered = plan.leave.some((row) => row.dataset.leave === "answered") || (sent && left?.answered.length);
+    const goes = answered ? dur("ui") * 0.6 : plan.leave.some((row) => row.dataset.hop !== undefined) ? dur("exit") : 0;
+    // One change can take a few passes: the later ones wait it out too.
+    clear.current = Math.max(clear.current, performance.now() + goes);
+    const clearing = Math.max(0, clear.current - performance.now());
+    // A receipt comes in once the rest has made room for it: later the further that goes.
+    const room = still ? 0 : dur("chat") * ([...plan.glide.values()].some(({ y }) => Math.abs(y) > 60) ? 1.1 : 0.5);
+
     const glide = (row: HTMLElement, x: number, y: number) => {
-      const anim = row.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "translate(0, 0)" }], { duration: dur("chat"), easing: ease("smooth"), composite: "add" });
+      const anim = row.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "translate(0, 0)" }], { duration: dur("chat"), delay: clearing, easing: ease("smooth"), composite: "add", fill: "backwards" });
       gliding.current.add(anim);
       const done = () => gliding.current.delete(anim);
       anim.finished.then(done, done);
     };
     if (!still)
       for (const [row, { x, y }] of plan.glide) {
+        // It would run through what's between: it comes in where it goes, once that has made room.
+        if (row.dataset.hop !== undefined && Math.abs(y) > row.offsetHeight * 2) {
+          row.animate({ opacity: [0, 1] }, { duration: dur("ui"), delay: clearing + room, easing: ease("smooth"), fill: "backwards" });
+          continue;
+        }
         glide(row, x, y);
         const f = flier.current;
         if (f && (f.row === row || plan.took.get(row) === f.row)) {
@@ -166,8 +191,6 @@ export function useTalkMotion(
         row.querySelector(".chat-bubble")?.animate({ opacity: [0.72, 1] }, { duration: dur("micro"), easing: ease("smooth") });
       }
     }
-    // What takes its place waits for the answered one to clear: two at once can't be read.
-    const clearing = plan.leave.some((row) => row.dataset.leave === "answered") ? dur("ui") / 2 : 0;
     for (const [row, how] of plan.enter) {
       if (how === "send" && from && rowAt && bubbleAt && mainAt && !still) {
         box.current = null;
@@ -186,16 +209,17 @@ export function useTalkMotion(
       const over = plan.took.get(row);
       const parts = over ? ([...row.children].filter((c) => !c.classList.contains("chat-say-pet")) as HTMLElement[]) : [row];
       const rise = still ? "none" : how === "land" ? "translateY(8px)" : "translateY(4px)";
-      for (const part of parts) part.animate({ opacity: [0, 1], transform: [rise, "none"] }, { duration: dur(how === "land" ? "chat" : "ui"), delay: row.matches(".desk-plate, .desk-brief > *") ? clearing : 0, easing: ease("smooth"), fill: "backwards" });
+      for (const part of parts) part.animate({ opacity: [0, 1], transform: [rise, "none"] }, { duration: dur(how === "land" ? "chat" : "ui"), delay: clearing + (row.dataset.hop !== undefined ? room : 0), easing: ease("smooth"), fill: "backwards" });
     }
     // Answered on a reply: your picks stay a beat, then give way to the answer.
     if (left?.answered.length && sent) {
       for (const { needs, copy, place } of left.answered) {
         if (!needs.isConnected) continue;
-        at(copy, place);
+        at(copy, { ...place, top: place.top + el.scrollTop - col.offsetTop });
         col.appendChild(copy);
         fold(copy, still);
-        needs.animate({ opacity: [0, 1] }, { duration: dur("ui"), delay: dur("ui") / 2, easing: ease("smooth"), fill: "backwards" });
+        // And what's under it in the reply, which has moved up into its room.
+        for (let part: Element | null = needs; part; part = part.nextElementSibling) part.animate({ opacity: [0, 1] }, { duration: dur("ui"), delay: clearing, easing: ease("smooth"), fill: "backwards" });
       }
       left.answered = [];
     }
@@ -250,13 +274,16 @@ export function useTalkMotion(
 
   return {
     /** Your words are leaving `el`, the box they were typed in. */
-    sendFrom: (el: Element | null) => {
-      const col = log.current?.querySelector<HTMLElement>(":scope > .talk-col");
+    sendFrom: (from: Element | null) => {
+      const el = log.current;
+      const col = el?.querySelector<HTMLElement>(":scope > .talk-col");
       const answered = [...was.current.keys()].flatMap((row): Answered[] => {
         const needs = row.isConnected && row.querySelector<HTMLElement>(".rd-needs:has(.rd-pick.is-on:not(.is-sent))");
-        return needs && col ? [{ needs, copy: copyOf(needs), place: placeIn(needs, col) }] : [];
+        if (!needs || !col) return [];
+        const place = placeIn(needs, col);
+        return [{ needs, copy: copyOf(needs), place: { ...place, top: place.top + col.offsetTop - el!.scrollTop } }];
       });
-      box.current = el ? { rect: el.getBoundingClientRect(), at: performance.now(), answered } : null;
+      box.current = from ? { rect: from.getBoundingClientRect(), at: performance.now(), answered } : null;
     },
     /** After the view changed size: follow the end, gliding there. */
     settle: () => pass.current(true),

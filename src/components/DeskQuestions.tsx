@@ -123,13 +123,7 @@ export function DeskQuestions({
   useEffect(() => plate.current?.focus({ preventScroll: true }), []);
 
   if (!it)
-    return (
-      receipt && (
-        <section className="desk-needs" data-rows>
-          <Receipt key={receipt.name} {...receipt} />
-        </section>
-      )
-    );
+    return null;
 
   const setPick = (p: string) => {
     picks.set(it.key, { wording: it.wording, pick: p });
@@ -170,7 +164,7 @@ export function DeskQuestions({
   const named = items.length === 1 && it.name.toLowerCase() !== it.q.text.replace(/[?.!]+$/, "").toLowerCase();
   return (
     <section className="desk-needs" data-rows aria-label={`${items.length} ${items.length === 1 ? "question" : "questions"} for you`}>
-      {receipt && <Receipt key={receipt.name} {...receipt} />}
+      {receipt && <Receipt key={receipt.name} {...receipt} over />}
       {items.length > 1 && (
         <div className="desk-names" data-rows role="tablist" aria-label="Questions by name">
           {items.map((x) => {
@@ -254,10 +248,10 @@ export function ago(seconds: number): string {
   return t === "now" ? "just now" : `${t} ago`;
 }
 
-/** What you just said, in the question's own name. */
-function Receipt({ name, words }: Said) {
+/** What you just said, in the question's own name. `over`: it's above the next one. */
+export function Receipt({ name, words, over }: Said & { over?: boolean }) {
   return (
-    <p className="desk-receipt" role="status">
+    <p className="desk-receipt" role="status" data-hop={over ? "" : undefined}>
       <span aria-hidden>✓</span> <b>{name}</b> {words}
     </p>
   );

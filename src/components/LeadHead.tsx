@@ -72,8 +72,11 @@ export function LeadHead({ lead, agent, status, state, hand }: { lead: LeadEntry
         <p className="chat-meta">
           {/* Two leads of one project are told apart by where they run. */}
           {lead.where && `${lead.where} · `}
-          <span key={state} className={`talk-state is-${state === "Working" ? "working" : status}`} role="status">
-            {state}
+          {/* The outer one stays, so a change in it is read out. */}
+          <span role="status">
+            <span key={state} className={`talk-state is-${state === "Working" ? "working" : status}`}>
+              {state}
+            </span>
           </span>
         </p>
       </div>

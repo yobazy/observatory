@@ -310,9 +310,10 @@
   line-height: 1.5;
   text-align: center;
   text-wrap: pretty;
+  /* It comes back once an answered question has cleared and the talk is in place. */
   transition:
-    opacity var(--t-ui) var(--ease-smooth),
-    visibility var(--t-ui);
+    opacity var(--t-ui) var(--ease-smooth) var(--t-chat),
+    visibility 0s var(--t-chat);
 }
 .talk-hello h2 {
   margin: 18px 0 4px;
@@ -332,6 +333,9 @@
 .is-asked .talk-hello {
   visibility: hidden;
   opacity: 0;
+  transition:
+    opacity var(--t-exit) var(--ease-smooth),
+    visibility 0s var(--t-exit);
 }
 @container (max-height: 190px) {
   .talk-room:not(.is-empty) > .talk-hello {

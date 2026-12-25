@@ -393,7 +393,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   return (
     <section className="chat talk" style={tintVars(lead.pet)} aria-label={assistant ? "Chat with the assistant" : "Chat with every project's top lead"}>
       <ThreadTabs />
-      <LeadHead lead={lead} agent={agent} status={status} state={stopped ? "Stopped" : activity === "prompt" ? "Waiting on a prompt" : working ? "Working" : waits ? "Needs your answer" : "Ready"} />
+      <LeadHead lead={lead} agent={agent} status={status} state={gate.lost ? "Out of reach" : down ? "Reconnecting" : stopped ? "Stopped" : activity === "prompt" ? "Waiting on a prompt" : working ? "Working" : waits ? "Needs your answer" : "Ready"} />
       <TalkBody asked={asked} ready={!!t || view.kind === "empty"}>
         <div className="talk-main">
           <div

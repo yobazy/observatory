@@ -24,8 +24,9 @@ import { prWord } from "../nebula/stages";
 import { flash, getState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { ChatLine, type ReplyBits } from "./ChatLines";
-import { ago, answerItem, DeskQuestions, useDeskItems, type DeskItem, type Said } from "./DeskQuestions";
+import { ago, answerItem, DeskQuestions, Receipt, useDeskItems, type DeskItem, type Said } from "./DeskQuestions";
 import { DeskLog } from "./DeskLog";
+import { useSendGate } from "./reader/OfflineCard";
 import { cardAbout, DeskWork, openCard, useDeskWork } from "./DeskWork";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
@@ -112,22 +113,26 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const current = items.find((it) => it.key === chosen) ?? items[0];
   const [receipt, setReceipt] = useState<Said | null>(null);
+  const [going, setGoing] = useState(0);
   const answerOne = async (it: DeskItem, pick: string) => {
     const at = items.indexOf(it);
     const next = it === current ? (items[at + 1] ?? items[at - 1]) : current;
+    let mine: Said | null = null;
     const took = (words: string) => {
-      setReceipt({ name: it.name, words });
+      setReceipt((mine = { name: it.name, words }));
       setChosen(next?.key ?? null);
       if (!next) focusInput();
     };
     // A question leaves the desk as you answer it, so its receipt comes then
-    // too; an ask stays until it's carried out.
+    // too; an ask stays until it's carried out, and the last receipt with it.
     const before = receipt;
     if (it.question) took(answerWords(it.q, pick));
-    else setReceipt(null);
+    setGoing((n) => n + 1);
     const words = await answerItem(agent, it, pick);
+    setGoing((n) => n - 1);
     if (words === null) {
-      setReceipt(before);
+      // Unless another has gone since.
+      setReceipt((now) => (now === mine ? before : now));
       if (it.question) setChosen(it.key);
       return false;
     }
@@ -185,9 +190,10 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const clear = !!t && !items.length && activity !== "prompt" && (!now || answeredAt >= now.at || !!receipt);
   // A question holds the page; without one the talk has it.
   const asked = items.length > 0 || activity === "prompt";
-  const says = activity === "prompt" ? "Waiting on a prompt" : working ? "Working" : items.length ? "Needs your answer" : asleep ? "Asleep until needed" : "Ready";
+  const { lost } = useSendGate(agent, false, queued);
+  const says = lost ? "Out of reach" : state.link.state !== "connected" ? "Reconnecting" : activity === "prompt" ? "Waiting on a prompt" : working ? "Working" : items.length ? "Needs your answer" : asleep ? "Asleep until needed" : "Ready";
   // It opens on what needs you, at the top; once you've said something, it follows the talk.
-  const follow = useTalkFollow(log, { ready: !!t, count: talk.length + sent.length, version: [shown, sent.length, dots, items, current, receipt, clear, now, work.facts, hand?.text, working, screenAsk], from: asked ? "top" : "end" });
+  const follow = useTalkFollow(log, { ready: !!t, count: talk.length + sent.length, version: [shown, sent.length, dots, items, current, receipt, going, clear, now, work.facts, hand?.text, working, screenAsk], from: asked ? "top" : "end" });
 
   return (
     <section className="chat talk desk" style={tintVars(lead.pet)} aria-label={`${lead.name}'s lead`}>
@@ -202,7 +208,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                   {!asked && <TalkFace key="face" lead={lead} />}
                   {/* Small over a question, and the page's own line without one. */}
                   {clear ? (
-                    <p key="clear" className="desk-now is-big">Nothing needs you from the lead.</p>
+                    <p key="clear" className="desk-now is-big">The lead has nothing to ask you.</p>
                   ) : now ? (
                     <p key={`${asked}:${now.text}`} className={`desk-now${asked ? "" : " is-big"}`}>
                       <span dangerouslySetInnerHTML={{ __html: toHtml(now.text, true) }} />{" "}
@@ -213,6 +219,8 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                   ) : t && !asked ? (
                     <p key="new" className="desk-now is-big">Ask about {lead.name}, or give it work.</p>
                   ) : null}
+                  {/* With no question left to be over, it's under what the desk says. */}
+                  {receipt && !going && !items.length && <Receipt key={`did:${receipt.name}`} {...receipt} />}
                   {t && !talk.length && !sent.length && !asked && <TalkStarters key="starters" onAsk={(q) => void tellIt(q, null)} />}
                   {hand?.trouble && <p className="desk-hand">{hand.text}</p>}
                 </header>
