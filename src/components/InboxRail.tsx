@@ -4,12 +4,13 @@
 // first few. The order the rows show in is the one "3 of 9 ‹ ›" and j/k step
 // through.
 import { type RefObject } from "react";
-import { useAppState } from "../nebula/store";
+import { useAppState, type State } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
 import { draftStale, dropStale, firstQuestion, pickedWords, staleIn, type Answer } from "../nebula/inboxAnswers";
 import { answeringOf, type Resolved } from "../nebula/resolvedDecisions";
 import { recordResolved as record, useResolved } from "../nebula/resolvedStore";
 import type { Waiting } from "../nebula/decisions";
+import { since } from "../nebula/waiting";
 import { ListMotion } from "./ListMotion";
 import { Group } from "./Group";
 import { openThread } from "./InboxHead";
@@ -17,6 +18,13 @@ import { useAskedLine } from "./askedLine";
 import "./inboxRail.css";
 
 export const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
+
+/** Its project; a lead's with its machine too, as a project can have a lead on each. */
+export function projectLine(s: Pick<State, "projects" | "worktrees" | "machineOf">, w: Waiting): string {
+  const name = s.projects[s.worktrees[w.agent.worktree_id]?.project_id ?? ""]?.name ?? "";
+  const at = w.lead && s.machineOf[w.agent.id];
+  return at ? `${name} on ${at}` : name;
+}
 
 /** Rows a group shows before "Show N more". */
 const LIMIT = 5;
@@ -56,7 +64,7 @@ export function InboxRail({
   const state = useAppState();
   const done = useResolved();
   if (!open.length && !putOff.length && !done.length) return null;
-  const projectOf = (w: Waiting) => state.projects[state.worktrees[w.agent.worktree_id]?.project_id ?? ""]?.name ?? "";
+  const projectOf = (w: Waiting) => projectLine(state, w);
   const rows = (ws: readonly Waiting[], isLater: boolean) =>
     ws.map((w) => {
       const k = keyOf(w);
@@ -145,7 +153,7 @@ function RailRow({
     >
       <span className="inbox-row-top">
         <span className="inbox-row-name">{agent.name}</span>
-        {agent.status_changed_at > 0 && <span className="inbox-row-age">{relativeTime(agent.status_changed_at)}</span>}
+        {since(waiting) > 0 && <span className="inbox-row-age">{relativeTime(since(waiting))}</span>}
       </span>
       <span className="inbox-row-q">{line}</span>
       {said && <span className="inbox-row-said" aria-label={`Your answer: ${said}`}>→ {said}</span>}

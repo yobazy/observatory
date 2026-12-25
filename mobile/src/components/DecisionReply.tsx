@@ -52,7 +52,8 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
   const picks = useMemo(() => (taps?.n === d.w.n ? taps.picks : {}), [taps, d.w.n]);
   const live = useMemo(() => liveAsks(card), [card]);
   const lettered = live.length > 0;
-  const quick = useMemo(() => quickReplies(card), [card]);
+  // A lead's question is answered by its letters, not a word sent to its thread.
+  const quick = useMemo(() => (d.w.lead ? [] : quickReplies(card)), [card, !d.w.lead]);
   const rec = useMemo(() => recommendedOf(card), [card]);
   const later = useLater(d.id);
   // S84: what was sent from here, from the tap: Sending…, then Sent (and

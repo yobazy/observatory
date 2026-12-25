@@ -18,6 +18,7 @@ import { answering, pick, sendPicks, setTaps, tapsOf, clearTaps } from "./cardPi
 import { draftOf, setDraft } from "./drafts";
 import { replyDeliver, type Deliver } from "./outbox";
 import { answered, type Decision } from "./decisions";
+import { sendLeadCard } from "./leadCardSend";
 import { recommendedOf } from "./decisionView";
 import { heldWords, laterOf, sendLater, undoLater, UNDO_MS, UNDO_READER_MS } from "./laterSend";
 import { announce, screenReaderOn, sent as sentToast } from "./toast";
@@ -39,8 +40,9 @@ const gone = (d: Decision) => (leaving.get(d.id) ?? (() => answered(d)))();
 
 /** Where a Decisions card's note is typed: a box of its own, so the
  *  thread's reply box (whatever was half-typed in the reader) never goes
- *  with it. Edit after Not sent puts the note back here. */
-export const noteKey = (d: Pick<Decision, "id">) => `${d.id}#note`;
+ *  with it. Edit after Not sent puts the note back here. A lead's stays
+ *  through a question answered or asked. */
+export const noteKey = (d: Pick<Decision, "id" | "key" | "w">) => (d.w.lead ? `${d.key}:lead#note` : `${d.id}#note`);
 
 export { answering };
 
@@ -56,6 +58,12 @@ export function sendCard(d: Decision, all = false): boolean {
   const picked = now?.n === d.w.n ? now.picks : {};
   const box = noteKey(d);
   const typed = draftOf(box);
+  if (d.w.lead) {
+    if (!sendLeadCard(d, picked, typed, box, () => gone(d), (what) => (haptic.ok(), sentToast(what ? `Sent ${what}` : "Sent as a message")))) return false;
+    haptic.press();
+    setDraft(box, "");
+    return true;
+  }
   const text = noteBeside(typed, all);
   const along = alongWith(blocksId(d.hostId, d.agent, d.w.n), card, text, all);
   const said = [picksLine(picked), ...along.names].filter(Boolean).join(" · ");

@@ -55,11 +55,13 @@ describe('the icon\'s number, with the app closed', () => {
     assert.deepEqual([got.n, got.until], [2, NOW + HOUR + 1]);
   });
 
-  it('both, without a lead\'s chat or an archived thread', async () => {
+  it('both, a project\'s lead by its desk, without the top lead\'s chat or an archived thread', async () => {
     const agents = [prompt('a1'), finished('a2'), finished('l1'), prompt('l2'), { ...prompt('a9'), archived: true }];
     const leads = { roster: { leads: [{ id: 'l1', kind: 'lead', project: 'g', level: 3 }] }, topLead: { agentId: 'l2' } };
     const got = await count(agents, { a2: CARD }, leads);
-    assert.deepEqual([got.read, got.n], [['a2'], 2]);
+    assert.deepEqual([got.read, got.n], [['a2', 'l1'], 2]);
+    const desk = [claude(1, 'QUESTION Retries: Stop after three? | A Yes | B No')];
+    assert.equal((await count(agents, { a2: CARD, l1: desk.map((e) => ({ ...e, at: (NOW - HOUR) / 1000 })) }, leads)).n, 3);
   });
 
   it('without what\'s put away: a card, a prompt, and an earlier reply\'s decision on its own', async () => {

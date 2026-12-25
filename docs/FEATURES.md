@@ -82,7 +82,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, with an Undo, and
   **Send** (`⇧↵`) answers them all at once, after listing what each thread is about to be told; untick
   one to leave it. `↵` on a card you haven't started picks its defaults (after a
-  decision's number, just that one's).
+  decision's number, just that one's). A project's lead is there too, as one card of the questions
+  open on its desk, with its picks marked. Each answer goes to the lead by its question's name, and
+  only a letter answers: other words go as your own message and the questions stay. It counts once in
+  every number here, on the phone and on its icon, and leaves them all once it's answered or settled.
 - **Resolved** keeps answers sent from Decisions or the thread itself. Step between cards with
   the arrows by the count. Groups fold up and long lists show the first five with a way to see all.
   A key acts only on the card you're looking at: after an answer the next card takes a fresh press once
@@ -250,8 +253,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
   guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
-  pasted list goes to Dispatch. Under the box, what needs you (the leads with a question open, then the threads in
-  Decisions, each with what it asks) and the threads you had open last. Over it is
+  pasted list goes to Dispatch. Under the box, what needs you (the leads in
+  Decisions, then its threads, each with what it asks) and the threads you had open last. Over it is
   the sky, made of your own work: each thread is a star, each of your liveliest projects a constellation in a place
   of its own. Warm stars need you, blue ones are working, green ones have a turn you haven't read. Point at one for
   its name, click it to open it. The colors follow the hour, the cat is at its telescope while anything works and
@@ -911,7 +914,7 @@ See [the server guide](SERVE.md) for scope rules and setup.
   previews. Change thread and project settings or set defaults across connected machines.
   Settings has plan limits and a switch for celebrations.
 - The number on the app's icon is the one on its **Decisions** tab: prompts, and questions replies
-  asked in the last few hours, on every machine, less what you put away. It follows with the app
+  and leads asked in the last few hours, on every machine, less what you put away. It follows with the app
   closed, down as well as up, and never buzzes for it. Something put away on the Mac leaves the
   phone's list too. With several machines the closed app's number has what the others had when you
   last opened it.

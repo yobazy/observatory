@@ -25,6 +25,9 @@ struct Read {
     id: String,
     session: String,
     kind: String,
+    /// More of this one than of the rest: a lead's desk (iconCount.ts).
+    #[serde(default)]
+    last: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -166,7 +169,7 @@ impl Counter {
                 r.session.clone(),
                 None,
                 Some(r.kind.clone()),
-                Some(reads.last),
+                Some(r.last.unwrap_or(reads.last)),
                 Some(true),
                 self.transcripts,
             )
