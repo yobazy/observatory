@@ -74,6 +74,12 @@ fn config(url: &str, token: Option<&str>, path: &str) -> String {
         // A name with [ or { in it is a name, not a pattern.
         "globoff\n".into(),
         format!("upload-file = {}\n", quote(path)),
+        // The file waits until that machine says to send it, so a refusal is
+        // read before any of it goes. Sent straight away, it could still be on
+        // its way when the refusal came and the connection closed, which reads
+        // as no answer. HTTP/1.1, as tailscale's proxy asks only in that.
+        format!("header = {}\n", quote("Expect: 100-continue")),
+        "expect100-timeout = 10\nhttp1.1\n".into(),
         "connect-timeout = 10\n".into(),
         format!("speed-limit = 1\nspeed-time = {QUIET_SECS}\n"),
     ]
@@ -149,5 +155,81 @@ mod tests {
         assert!(sent(&url, &dir, None).await.unwrap_err().contains("folder"));
         assert!(sent(&url, &dir.join("gone.png"), None).await.is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A machine that takes only a send without a token, and whose refusal is
+    /// lost when the file is already on its way: on a Mac, the connection
+    /// closing under what's still being sent throws away an answer curl hasn't
+    /// read yet. Gives its address, and each request's token and file bytes.
+    fn refuses_early() -> (String, std::sync::mpsc::Receiver<(bool, usize)>) {
+        use std::io::{Read, Write};
+        let on = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", on.local_addr().unwrap());
+        let (say, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for conn in on.incoming() {
+                let mut conn = conn.unwrap();
+                let (mut got, mut buf) = (Vec::new(), [0u8; 16 * 1024]);
+                let head = loop {
+                    let n = conn.read(&mut buf).unwrap();
+                    assert!(n > 0, "it hung up before asking");
+                    got.extend_from_slice(&buf[..n]);
+                    if let Some(at) = got.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break at + 4;
+                    }
+                };
+                let asked = String::from_utf8_lossy(&got[..head]).to_lowercase();
+                let mut body = got.len() - head;
+                if asked.contains("authorization:") {
+                    // Time for a file that isn't waiting for an answer to come.
+                    let wait = std::time::Duration::from_millis(500);
+                    conn.set_read_timeout(Some(wait)).unwrap();
+                    body += conn.read(&mut buf).unwrap_or(0);
+                    say.send((true, body)).unwrap();
+                    if body == 0 {
+                        let no =
+                            "HTTP/1.1 401 Unauthorized\r\ncontent-length: 10\r\n\r\nnot paired";
+                        conn.write_all(no.as_bytes()).unwrap();
+                    }
+                    continue;
+                }
+                conn.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").unwrap();
+                while body < 300_000 {
+                    body += conn.read(&mut buf).unwrap();
+                }
+                say.send((false, body)).unwrap();
+                let yes = "HTTP/1.1 200 OK\r\ncontent-length: 14\r\n\r\n{\"path\":\"/up\"}";
+                conn.write_all(yes.as_bytes()).unwrap();
+            }
+        });
+        (url, heard)
+    }
+
+    #[tokio::test]
+    async fn an_old_token_is_refused_before_the_file_goes_and_it_goes_once_without_it() {
+        let file = std::env::temp_dir().join(format!("obs-send-old-{}", std::process::id()));
+        std::fs::write(&file, vec![7u8; 300_000]).unwrap();
+        let (url, heard) = refuses_early();
+        assert_eq!(sent(&url, &file, Some("old")).await.unwrap(), "/up");
+        let asked: Vec<_> = heard.try_iter().collect();
+        assert_eq!(asked, [(true, 0), (false, 300_000)]);
+        std::fs::remove_file(&file).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_machine_that_isnt_there_didnt_answer() {
+        let file = std::env::temp_dir().join(format!("obs-send-none-{}", std::process::id()));
+        std::fs::write(&file, vec![7u8; 300_000]).unwrap();
+        let on = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", on.local_addr().unwrap());
+        // It takes the call and hangs up, once: it isn't asked again.
+        let calls = std::thread::spawn(move || drop(on.accept().unwrap()));
+        let why = sent(&url, &file, Some("old")).await.unwrap_err();
+        assert!(why.contains("didn't answer"), "{why}");
+        calls.join().unwrap();
+        // And nothing listens there at all.
+        let why = sent(&url, &file, None).await.unwrap_err();
+        assert!(why.contains("didn't answer"), "{why}");
+        std::fs::remove_file(&file).unwrap();
     }
 }
