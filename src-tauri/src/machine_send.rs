@@ -77,7 +77,7 @@ fn config(url: &str, token: Option<&str>, path: &str) -> String {
         // The file waits until that machine says to send it, so a refusal is
         // read before any of it goes. Sent straight away, it could still be on
         // its way when the refusal came and the connection closed, which reads
-        // as no answer. HTTP/1.1, as tailscale's proxy asks only in that.
+        // as no answer. HTTP/1.1, as curl doesn't wait in HTTP/2.
         format!("header = {}\n", quote("Expect: 100-continue")),
         "expect100-timeout = 10\nhttp1.1\n".into(),
         "connect-timeout = 10\n".into(),
@@ -195,7 +195,9 @@ mod tests {
                 }
                 conn.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").unwrap();
                 while body < 300_000 {
-                    body += conn.read(&mut buf).unwrap();
+                    let n = conn.read(&mut buf).unwrap();
+                    assert!(n > 0, "it hung up before the file was whole");
+                    body += n;
                 }
                 say.send((false, body)).unwrap();
                 let yes = "HTTP/1.1 200 OK\r\ncontent-length: 14\r\n\r\n{\"path\":\"/up\"}";
@@ -222,12 +224,22 @@ mod tests {
         std::fs::write(&file, vec![7u8; 300_000]).unwrap();
         let on = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", on.local_addr().unwrap());
-        // It takes the call and hangs up, once: it isn't asked again.
-        let calls = std::thread::spawn(move || drop(on.accept().unwrap()));
+        // It takes the call and hangs up: it isn't asked again.
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = calls.clone();
+        std::thread::spawn(move || {
+            for conn in on.incoming() {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                drop(conn);
+            }
+        });
         let why = sent(&url, &file, Some("old")).await.unwrap_err();
         assert!(why.contains("didn't answer"), "{why}");
-        calls.join().unwrap();
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
         // And nothing listens there at all.
+        let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", gone.local_addr().unwrap());
+        drop(gone);
         let why = sent(&url, &file, None).await.unwrap_err();
         assert!(why.contains("didn't answer"), "{why}");
         std::fs::remove_file(&file).unwrap();
