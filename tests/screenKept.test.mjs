@@ -57,7 +57,7 @@ test('each prompt reads as it comes up, with all of it asked for once', async ()
 
 test('reads at once take turns, and a late one changes nothing', async () => {
   const k = keeper(() => ups[20]);
-  const [a, b, late] = await Promise.all([20, 24, 22].map((n) => k.read('A', tailAt(ups[n]), MAX)));
+  const [a, b, late] = await Promise.all([20, 22, 21].map((n) => k.read('A', tailAt(ups[n]), MAX)));
   assert.notDeepEqual(a, b);
   assert.deepEqual(late, b);
   assert.equal(k.asked.length, 1);
@@ -72,6 +72,8 @@ test('output missed between two reads, or a new run of the CLI, starts it over',
   k.drop('A');
   await k.read('A', tailAt(end), MAX);
   assert.equal(k.asked.length, 3);
+  await k.read('A', tailAt(end), MAX, false, true);
+  assert.equal(k.asked.length, 4, 'a fresh read goes by nothing kept');
   assert.equal(await k.read('A', tailAt(end, 1000), MAX), null, 'all of a short output is read as it is');
 });
 
@@ -83,5 +85,56 @@ test('a CLI that scrolls, a server that gives no size and a sleeping thread are 
   assert.equal(await k.read('A', { end_seq: inline.length, ...size, data: inline }, 10), null);
   assert.equal(await k.read('A', { end_seq: all.length, data: tailAt(all.length).data }, MAX), null);
   assert.deepEqual(k.asked, []);
-  assert.equal(await k.read('A', tailAt(all.length), MAX), null);
+  await assert.rejects(k.read('A', tailAt(all.length), MAX), /no live terminal/);
+});
+
+// A restarted CLI counts from 0 again, and nobody hears the old one end when
+// its terminal isn't open.
+const spin = (n) => `\x1b[22;107H${n % 10}\x1b[34;2H`;
+const upTo = (head, end, tick = spin) => {
+  const parts = [head];
+  for (let len = head.length, n = 0; len < end; n++) len += parts[parts.push(Buffer.from(tick(n))) - 1].length;
+  return Buffer.concat(parts).subarray(0, end);
+};
+const FULL = 48_000;
+const first = upTo(all, 150_001);
+/** A run that asks nothing. */
+const quiet = (end) => upTo(Buffer.from('\x1b[2J\x1b[1;1HWorking on it'), end, (n) => `\x1b[5;3HStep ${n}\x1b[34;2H`);
+const of = (run) => ({ end_seq: run.length, ...size, data: run.subarray(-FULL) });
+
+for (const end of [90_001, 110_001, 149_001, 150_001, 151_001, 190_001, 197_501, 210_001]) {
+  test(`a new run that ends at ${end}, after one at ${first.length}, is read as itself`, async () => {
+    let run = first;
+    let asked = 0;
+    const k = createKept(make, async () => (asked++, { end_seq: run.length, ...size, data: run }));
+    assert.equal(asksWhileWorking(await k.read('A', of(run), FULL)), true);
+    run = quiet(end);
+    const lines = await k.read('A', of(run), FULL);
+    assert.equal(findQuestion(lines), null);
+    assert.deepEqual(lines, await replayScreen(make, run, size));
+    assert.equal(asked, 2);
+  });
+}
+
+test("a CLI that ends while its screen is drawn isn't kept", async () => {
+  let end = ups[0];
+  let ends = false;
+  let asked = 0;
+  const dies = (o) => {
+    const term = make(o);
+    const write = term.write.bind(term);
+    term.write = (data, done) => {
+      if (ends) k.drop('A');
+      write(data, done);
+    };
+    return term;
+  };
+  const k = createKept(dies, async () => (asked++, { end_seq: end, ...size, data: all.subarray(0, end) }));
+  await k.read('A', tailAt(end), MAX);
+  ends = true;
+  end = ups[1];
+  await assert.rejects(k.read('A', tailAt(end), MAX), /terminal ended/);
+  ends = false;
+  assert.equal(asksWhileWorking(await k.read('A', tailAt(end), MAX)), true);
+  assert.equal(asked, 2);
 });

@@ -44,28 +44,44 @@ onAnySessionExit((session) => "Agent" in session && kept.drop(session.Agent));
 
 /** The last rows of the agent's screen, trimmed; null when it has no live
  *  terminal to read. `unwrap`: a row the terminal wrapped joins the row
- *  before it, so a long command reads whole instead of split mid-word. */
+ *  before it, so a long command reads whole instead of split mid-word.
+ *  `sure`: for a key about to be pressed, so it goes by nothing kept from
+ *  before, and throws where the end of the output alone may not say it all. */
 export async function readScreen(
   agent: Agent,
   maxBytes = 48_000,
-  { unwrap = false }: { unwrap?: boolean } = {},
+  { unwrap = false, sure = false }: { unwrap?: boolean; sure?: boolean } = {},
 ): Promise<string[] | null> {
-  if (!agent.alive) return null;
+  if (!agent.alive) {
+    kept.drop(agent.id);
+    return null;
+  }
   const tail = await tailOutput({ Agent: agent.id }, maxBytes, null);
   if (!tail) return null;
-  const whole = await kept.read(agent.id, tail, maxBytes, unwrap).catch(() => null);
+  const whole = await kept.read(agent.id, tail, maxBytes, unwrap, sure).catch((e) => {
+    if (sure) throw e;
+    return null;
+  });
   if (whole) return whole;
   return replayScreen((opts) => new Terminal(opts), tail.data, sizes.get(agent.id) ?? lastSize, unwrap);
 }
 
-/** Pick a choice by its number, as pressing the key in the terminal does —
- *  after checking the same question is still on screen, since the agent
- *  may have moved on (or you answered in the terminal) since it was read. */
+/** `choice` as the terminal has it now, or null when it no longer asks `q`:
+ *  the agent may have moved on, or you answered in the terminal, since `q`
+ *  was read. Throws when its screen can't be read for sure. */
+export async function stillAsked(agent: Agent, q: Question, choice: Choice, opts: { unwrap?: boolean } = {}): Promise<Choice | null> {
+  const lines = await readScreen(agent, undefined, { ...opts, sure: true }).catch(() => {
+    throw new Error(`Couldn't check what ${agent.name} is asking now, so nothing was pressed. Answer it in its terminal.`);
+  });
+  return stillThere(lines && findQuestion(lines), q, choice);
+}
+
+/** Pick a choice by its number, as pressing the key in the terminal does,
+ *  after checking the same question is still on screen. */
 export async function answer(agent: Agent, q: Question, choice: Choice, opts: { unwrap?: boolean } = {}): Promise<void> {
-  const lines = await readScreen(agent, undefined, opts);
   // The fresh copy, since a row choice's arrow keys count from wherever the
   // mark is now.
-  const same = stillThere(lines && findQuestion(lines), q, choice);
+  const same = await stillAsked(agent, q, choice, opts);
   if (!same) throw new Error(`${agent.name} isn't asking that any more`);
   await sendChoice({ Agent: agent.id }, same);
   if (!same.stays) promptAnswered(agent);
