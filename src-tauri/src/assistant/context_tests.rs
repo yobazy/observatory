@@ -105,6 +105,11 @@ fn it_opens_with_what_waits_on_you_everywhere_then_each_machine() {
                     ..ago("Sync config", State::Waiting, 3 * 24 * 60)
                 },
                 ThreadLine {
+                    asks: Some("Ship it anyway?".into()),
+                    said: Some("Import built · 🔴 CI failing".into()),
+                    ..ago("Bank import", State::Waiting, 5)
+                },
+                ThreadLine {
                     said: Some("Docs match the app · 🔴 one link is dead".into()),
                     ..ago("Docs pass", State::Ready, 0)
                 },
@@ -119,12 +124,14 @@ fn it_opens_with_what_waits_on_you_everywhere_then_each_machine() {
          \n## Waiting on me\n\n\
          - Sync config [sync] · site on mac · 3d · asks: Ship today? A today · B Monday\n\
          - Checkout redesign · garden on pc · 12m\n\
+         - Bank import · site on mac · 5m · asks: Ship it anyway?\n\
          - From an older app · site on mac\n\
          \n## Ready for me\n\n\
          - Docs pass · site on mac · just now\n\
          - Release notes · garden on pc · 3h\n\
          \n## In the last day\n\n\
          - Docs pass · site on mac · finished just now · says: Docs match the app · 🔴 one link is dead\n\
+         - Bank import · site on mac · finished 5m ago, waiting on me · says: Import built · 🔴 CI failing\n\
          - Release notes · garden on pc · finished 3h ago\n\
          \n## Top idea\n\n\
          - Cache the plant images · garden on pc\n\
@@ -138,7 +145,7 @@ fn it_opens_with_what_waits_on_you_everywhere_then_each_machine() {
          \nNothing open: blog, tools (/home/me/tools), tools (/srv/tools)\n\
          \n## mac (last heard from at minute -4)\n\
          \n### site\n\
-         - Listed above: 2 waiting, 1 ready\n"
+         - Listed above: 3 waiting, 1 ready\n"
     );
 }
 

@@ -360,14 +360,19 @@ fn section(out: &mut String, title: &str, rows: &[Row], keep: usize, asks: bool,
 }
 
 /// What finished or stopped in the last day, newest first, with what each
-/// reported: for "what happened overnight?".
+/// reported: for "what happened overnight?". One that finished on a question
+/// is here too, for what it reported besides.
 fn last_day(out: &mut String, machines: &[Machine], keep: usize, words: bool, now: i64) {
     let mut rows: Vec<(i64, Row)> = machines
         .iter()
         .flat_map(|m| m.projects.iter().map(move |p| (m, p)))
         .flat_map(|(m, p)| {
             p.threads.iter().filter_map(move |t| {
-                let over = matches!(t.state, State::Ready | State::Done | State::Stopped);
+                let over = match t.state {
+                    State::Ready | State::Done | State::Stopped => true,
+                    State::Waiting => t.said.is_some(),
+                    State::Working => false,
+                };
                 let at = t.since.filter(|at| over && now - at < DAY_MS)?;
                 Some((
                     at,
@@ -394,8 +399,12 @@ fn last_day(out: &mut String, machines: &[Machine], keep: usize, words: bool, no
             a if a == "just now" => a,
             a => format!("{a} ago"),
         };
+        let waits = match r.t.state {
+            State::Waiting => ", waiting on me",
+            _ => "",
+        };
         out.push_str(&format!(
-            "- {} · {} on {} · {how} {when}",
+            "- {} · {} on {} · {how} {when}{waits}",
             named(r.t),
             clip(r.project, MAX_NAME),
             r.machine

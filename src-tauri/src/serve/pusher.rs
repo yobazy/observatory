@@ -191,9 +191,19 @@ fn brief_parts(
     let others = crate::assistant::others::others();
     // What the assistant's file says waits here: prompts, questions asked in
     // a reply and the leads'. Without it, the prompts.
-    let here = crate::assistant::here_now().map(|m| super::brief::waiting_on(&m));
-    let mut waiting = here.unwrap_or_else(|| threads.waiting_items());
-    waiting.extend(super::brief::waiting_elsewhere(&others));
+    let waiting = match crate::assistant::here_now() {
+        Some(here) => {
+            let all: Vec<_> = std::iter::once(here)
+                .chain(others.iter().cloned())
+                .collect();
+            super::brief::waiting_on(&all)
+        }
+        None => {
+            let mut prompts = threads.waiting_items();
+            prompts.extend(super::brief::waiting_on(&others));
+            prompts
+        }
+    };
     let today = at.date().format("%Y-%m-%d").to_string();
     let top = super::brief::best_top(super::brief::top_idea(prefs, &today), &others);
     (waiting, top)

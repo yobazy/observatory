@@ -5,8 +5,11 @@
 //! (autoclean/word.rs). What you put away in an app's Decisions isn't known
 //! here, so it still counts.
 
-use crate::autoclean::{reply::asks_you, word::last_word};
-use crate::serve::answer::{clip, first_sentence, questions_in};
+use crate::autoclean::{
+    reply::{asks_you, prose},
+    word::last_word,
+};
+use crate::serve::answer::{clip, first_sentence, plain, questions_in, sentence_end};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -45,16 +48,64 @@ pub struct Asking {
     read: HashMap<String, (i64, Said)>,
 }
 
-/// What a reply reports: its first sentence, then what it marks as broken or
-/// left (🔴, 🟠), so a failing check isn't passed over for a good headline.
+/// The dots a status line is written with; the first two need telling.
+const DOTS: [char; 7] = ['🔴', '🟠', '✅', '⚪', '🟡', '🟢', '🔵'];
+
+/// What `line` marks as broken or left (🔴, 🟠), wherever in it the dot is: a
+/// list, a heading, a table's cell, after a sentence. "CI: 🔴 failing" keeps
+/// what the dot is about.
+fn marks_in(line: &str) -> Vec<String> {
+    let line = plain(line);
+    let line = match line.strip_prefix('|') {
+        Some(row) => row.split('|').map(str::trim).collect::<Vec<_>>().join(" "),
+        None => line,
+    };
+    let number = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    let line = match number.strip_prefix(['.', ')']) {
+        Some(rest) if number.len() < line.len() => rest,
+        _ => &line,
+    };
+    let mut out = Vec::new();
+    for part in line.split('·') {
+        let dots: Vec<(usize, char)> = part
+            .char_indices()
+            .filter(|(_, c)| DOTS.contains(c))
+            .collect();
+        for (k, &(at, dot)) in dots.iter().enumerate() {
+            if !matches!(dot, '🔴' | '🟠') {
+                continue;
+            }
+            let after = &part[at + dot.len_utf8()..dots.get(k + 1).map_or(part.len(), |d| d.0)];
+            let after = after.trim_start_matches('\u{fe0f}').trim();
+            // The sentence it's in, unless another dot's words come before it.
+            let mut before = if k == 0 { part[..at].trim() } else { "" };
+            while !before.is_empty() {
+                let end = sentence_end(before);
+                let whole = before[..end].ends_with(['.', '!', '?']);
+                if !whole {
+                    break;
+                }
+                before = before[end..].trim();
+            }
+            let said = format!("{before} {dot} {}", &after[..sentence_end(after)]);
+            let said = said.trim();
+            if said.chars().count() > 1 {
+                out.push(clip(said, 110));
+            }
+        }
+    }
+    out
+}
+
+/// What a reply reports: its first sentence, then what it marks as broken,
+/// then as left, so a failing check isn't passed over for a good headline.
 fn reported(reply: &str) -> String {
-    let mut out = first_sentence(reply, 160);
-    let marks = reply.lines().flat_map(|l| l.split('·')).filter_map(|s| {
-        let s = s.trim().trim_matches('*').trim();
-        s.starts_with(['🔴', '🟠']).then(|| s.replace("**", ""))
-    });
+    let mut marks: Vec<String> = prose(reply).into_iter().flat_map(marks_in).collect();
+    marks.sort_by_key(|m| !m.contains('🔴'));
+    let mut out = first_sentence(reply, if marks.is_empty() { 160 } else { 110 });
     for m in marks {
-        if !out.contains(&m) {
+        let start: String = m.chars().take(40).collect();
+        if !out.contains(&start) {
             out = format!("{out} · {m}");
         }
     }
@@ -248,6 +299,49 @@ mod tests {
             "Import is live · 🔴 e2e failing on main · 🟠 Keep open: CI is red"
         );
         assert_eq!(reported("Fixed it. Tests pass."), "Fixed it.");
+    }
+
+    #[test]
+    fn a_red_dot_is_reported_wherever_in_the_reply_it_is() {
+        for (reply, report) in [
+            (
+                "**Import built**\n\n- 🔴 CI failing on 3 date tests",
+                "Import built · 🔴 CI failing on 3 date tests",
+            ),
+            (
+                "Three things looked at.\n\n1. ✅ Docs\n2. 🔴 CI fails on main",
+                "Three things looked at. · 🔴 CI fails on main",
+            ),
+            (
+                "Import built\n\n## 🔴 CI is failing",
+                "Import built · 🔴 CI is failing",
+            ),
+            (
+                "Import built. 🔴 CI is failing. I'll look later.",
+                "Import built. · 🔴 CI is failing.",
+            ),
+            (
+                "Import built.\n\nCI: 🔴 failing on 3 tests",
+                "Import built. · CI: 🔴 failing on 3 tests",
+            ),
+            (
+                "Import built.\n\n| Check | State |\n|---|---|\n| CI | 🔴 failing |\n| Docs | ✅ |",
+                "Import built. · CI 🔴 failing",
+            ),
+            (
+                "✅ built 🔴 e2e failing 🟠 waiting on you",
+                "✅ built 🔴 e2e failing 🟠 waiting on you",
+            ),
+            // Its own words, not a log it shows.
+            ("Import built.\n\n```\n🔴 1 failed\n```", "Import built."),
+            ("🔴 CI fails on main.", "🔴 CI fails on main."),
+        ] {
+            assert_eq!(reported(reply), report, "{reply}");
+        }
+        // What's broken is there though a long headline and what's left come first.
+        let long = "word ".repeat(60);
+        let got = reported(&format!("{long}\n\n🟠 {long}\n\n🔴 CI is failing"));
+        assert!(got.contains("🔴 CI is failing"), "{got}");
     }
 
     #[test]
