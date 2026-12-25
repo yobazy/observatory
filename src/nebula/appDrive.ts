@@ -50,10 +50,10 @@ export interface Place {
 export type Found = { fits: Place[]; near: string[] };
 
 const tokens = (s: string) => plain(s).split(/[^\p{L}\p{N}#]+/u).filter(Boolean);
-const said = (name: string, hay: string) => {
+const said = (name: string, hay: string, whole = false) => {
   const its = tokens(hay);
   const words = tokens(name);
-  return words.length > 0 && words.every((w) => its.some((t) => t.startsWith(w)));
+  return words.length > 0 && words.every((w) => its.some((t) => (whole ? t === w : t.startsWith(w))));
 };
 
 type Item = Place & { hay: string; recentAt: number };
@@ -73,12 +73,13 @@ const projectsOf = (w: World): Item[] =>
 
 /** What `name` fits: the one it's the id or whole name of, else every one
  *  whose name has all its words; `wide`, else every one whose project,
- *  branch and machine have them too. A loose match opens nothing. */
+ *  branch and machine have them too. A loose match opens nothing. Not
+ *  `wide`, a word is a whole one: "PR" isn't Preview. */
 function fitting(name: string, items: Item[], wide: boolean): Item[] {
   const by = [
     (i: Item) => i.id === name.trim(),
     (i: Item) => plain(i.name) === plain(name),
-    (i: Item) => said(name, i.name),
+    (i: Item) => said(name, i.name, !wide),
     ...(wide ? [(i: Item) => said(name, i.hay)] : []),
   ];
   for (const fits of by) {
@@ -129,6 +130,8 @@ export function plainGo(text: string, w: World): Place | null {
   const m = GO.exec(cleanSaid(text));
   const rest = m?.[1].trim();
   if (!rest || rest.split(/\s+/).length > 8) return null;
+  // "Open a PR", "show me a summary": something to make, not a place.
+  if (/^(?:an?|some|any|another|new)\b/i.test(rest)) return null;
   const n = nameOf(rest);
   const one = (found: Place[]) => (found.length === 1 ? found[0] : null);
   if (/\bsettings?\b/i.test(rest)) {
@@ -137,7 +140,7 @@ export function plainGo(text: string, w: World): Place | null {
     // Only by the name of a page or row of it, not by what it's about.
     const about = rest.replace(/\bsettings?\b/gi, " ").replace(/^\s*(?:for|on|about|in|of)\s+/i, "");
     const row = got.to.row ? w.settings.find((e) => e.id === (got.to as { row?: string }).row)?.label : got.to.tab;
-    return !about.trim() || (row && said(about, row)) ? got : null;
+    return !about.trim() || (row && said(about, row, true)) ? got : null;
   }
   if (n.kind === null || n.kind === "page") {
     const page = one(findPlace("page", rest, w).fits);

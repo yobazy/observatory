@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { cancel, canCancel, outboxOf, replyDeliver, retry, sendingTo, STUCK_MS, type OutItem } from "@/nebula/outbox";
+import { cancel, canCancel, outboxOf, enqueue, replyDeliver, retry, sendingTo, STUCK_MS, type OutItem } from "@/nebula/outbox";
 import { draftOf, setDraft } from "@/nebula/drafts";
+import { keepMover } from "@/nebula/appSaid";
 import { sendPicks, sentOf, tapsOf } from "@/nebula/cardPicks";
 import { outWords } from "@/nebula/outWords";
 import { readCard } from "@shared/nebula/replycard";
@@ -203,5 +204,22 @@ describe("Cancel and Retry on a send that's stuck", () => {
     m.release("thread_transcript");
     await m.answer("mac");
     expect(sendingTo("mac")).toBe(false);
+  });
+});
+
+describe("a message to the assistant", () => {
+  it("isn't typed when the assistant stopped to ask while its serve was being told", async () => {
+    const m = machines("mac");
+    await m.up("mac", [a1]);
+    keepMover({ at: { hostId: "mac", agentId: "agent-1" }, path: "/chat", world: {} as never, machines: [], waiting: null });
+    enqueue("mac", a1, "open garden", { policy: "now" });
+    await m.answer("mac");
+    expect(state()).toEqual([["open garden", "sending", "type"]]);
+    m.world("mac", [{ ...a1, status: "needs_feedback" }]);
+    await m.respond("mac", "assistant_app", () => true);
+    await m.answer("mac");
+    expect(m.typed("mac")).toEqual([]);
+    expect(state()).toEqual([["open garden", "sending", "prompt"]]);
+    keepMover(null);
   });
 });

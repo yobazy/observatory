@@ -123,7 +123,13 @@ keep their prefs in one folder.
 clicking for it: `state`, `view`, `select`, `click`, `type`, `key`, `shot` and more (run it with
 `-h`). `scripts/drive replay <moment dir>` puts a marked moment's view and thread back on screen.
 `scripts/drive run <steps>` does a whole list of those in one go, one per line, and stops at the
-first that fails; its `shot before` and `shot after` land numbered in one folder.
+first that fails; its `shot before` and `shot after` land numbered in one folder. It reaches only a
+sandbox: `scripts/drive --live` is for the live Observatory Dev, the one you work in, and nothing in
+the environment stands in for the flag.
+
+The sandbox app on a Mac still shares the dev build's prefs folder with Observatory Dev, so it
+connects to the machines paired there and shows their threads. Give it a throwaway `HOME`
+(with `CARGO_HOME` and `RUSTUP_HOME` still naming the real ones, for the build).
 
 To try threads working together (`observatory team`) there, start the sandbox with `FAKE_TEAM` set
 to the dev build's command, `FAKE_TEAM=~/.config/observatory/dev/bin/observatory scripts/sandbox.sh
