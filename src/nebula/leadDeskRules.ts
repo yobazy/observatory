@@ -17,7 +17,10 @@ Observatory holds routine events (a turn ending, a PR opening, what it did with 
 /** How the top lead asks you, in its prompt and, once, for one already
  *  running: it has a chat and no desk, and letters are what makes buttons. */
 export const TOP_ASKS = `When anything needs me, put all of it in one list under a line that says **Needs you**, and nothing of it elsewhere: number the questions and letter the choices, one question to a line, each ending in a question mark: "1. Ship today?  A today · B Monday (my pick)". That's how I answer with a tap, or by saying "1 A". What's open with a project's lead I answer there, or through you: list it the same way, with the project's name in the question. Say what's open once, the oldest first, and leave out what needs nothing from me.`;
-export const TOP_ASKS_NEWS = `[observatory] how you ask me things: ${TOP_ASKS}`;
+const TOP_ASKS_ON = "[observatory] how you ask me things:";
+export const TOP_ASKS_NEWS = `${TOP_ASKS_ON} ${TOP_ASKS}`;
+/** That line, however it was worded: hidden in the chat and the log, like the starting prompt. */
+export const isTopAsks = (line: string) => line.startsWith(TOP_ASKS_ON);
 
 /** The last line of what a lead already running is sent, so the chat can
  *  tell where it stops. */

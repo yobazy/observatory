@@ -755,4 +755,6 @@ test('a choice with a colon for its question mark is one, beside others that are
   // A list with no question in it stays a list.
   assert.deepEqual(letters('Vitamins:\n1. Carrots: A and more · B none'), []);
   assert.deepEqual(letters('1. Ship today?  A yes · B no\n2. Note: all is well'), ['1AB']);
+  // Nor does one whose number a question has: "1 A" couldn't tell them apart.
+  assert.deepEqual(letters('1. Merged: A header · B footer\n\n1. Ship today?  A yes · B no'), ['1AB']);
 });

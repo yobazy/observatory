@@ -137,6 +137,12 @@ test('a top lead started before its prompt said how to ask is told once', () => 
   assert.match(TOP_ASKS_NEWS, /^\[observatory\] [^\n]*A today · B Monday[^\n]*$/);
   store.rulesTold('T');
   assert.deepEqual(store.topAsksOwed('T'), []);
+  // Not shown in the chat or its log, above your words or with other news.
+  const row = (x) => `${x.kind}: ${x.text}`;
+  const sent = withHeld('What needs me?', [TOP_ASKS_NEWS, '[observatory] nudged a1']);
+  assert.deepEqual(chatItems(said(['you', withHeld('What needs me?', [TOP_ASKS_NEWS])]), { leadId: 'T' }).map(row), ['me: What needs me?']);
+  assert.equal(chatItems(said(['you', sent]), { leadId: 'T' }).length, 2);
+  assert.ok(!chatItems(said(['you', sent]), { leadId: 'T' }).some((x) => /how you ask/i.test(x.text)));
 });
 
 test("the desk's rules go once, and lines this copy of the app kept held aren't sent from it after a restart", () => {

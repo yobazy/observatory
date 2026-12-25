@@ -211,7 +211,8 @@ function splitAsks(line: string): string[] {
 /** A short reply's own choices, asked without a heading as the assistant is
  *  told to ("1. Ship today?  A today · B Monday"), taken out of `lines`. One
  *  beside those that names its subject with a colon in place of the question
- *  mark ("2. Failed cards (storefront): A retry · B ask") is one of them. */
+ *  mark ("2. Failed cards (storefront): A retry · B ask") is one of them, unless its
+ *  number is taken: "1 A" couldn't tell the two apart. */
 function bareAsks(lines: string[]): string[] {
   const said = lines.filter((l) => l.trim());
   if (said.length > 8 || said.some((l) => /^\s*(?:```|~~~|>)/.test(l))) return [];
@@ -219,9 +220,15 @@ function bareAsks(lines: string[]): string[] {
     const m = ITEM.exec(l);
     return !!m && after.test(m[3]) && readAsk(0, m[3]).options.length > 1;
   };
-  const beside = (l: string | undefined) => l !== undefined && (!l.trim() || offers(l, /[?:]\s+(?:\*\*|__)?\(?A\b/));
+  const taken = new Set<string>();
+  const beside = (l: string | undefined) => {
+    if (!l?.trim()) return l !== undefined;
+    const n = ITEM.exec(l)?.[2] ?? "";
+    return !taken.has(n) && offers(l, /[?:]\s+(?:\*\*|__)?\(?A\b/) && !!taken.add(n);
+  };
   let from = lines.findIndex((l) => offers(l, /\?\s+(?:\*\*|__)?\(?A\b/));
   if (from < 0) return [];
+  taken.add(ITEM.exec(lines[from])![2]);
   let to = from;
   while (beside(lines[to + 1])) to++;
   while (from > 0 && beside(lines[from - 1])) from--;
