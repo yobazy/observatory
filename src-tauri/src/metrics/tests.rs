@@ -593,23 +593,3 @@ fn an_error_says_when_it_last_happened_in_which_version_and_on_which_screens() {
         .collect();
     assert_eq!(on, [("inbox", 2), ("board", 1), ("reader", 1)]);
 }
-
-#[test]
-fn a_view_that_is_gone_is_left_out_of_the_desktops_numbers_and_the_phones_stay() {
-    let kept = |app: &str, k: &str, n: &str| json!({ "t": NOW, "app": app, "sid": "a1b2c3d4", "k": k, "n": n, "ms": 900_000, "ok": true });
-    let s = summarize(
-        &[
-            kept("desktop", "timing", "home.first_pick"),
-            kept("desktop", "action", "home.send"),
-            kept("phone", "action", "home.send"),
-        ],
-        7,
-        NOW - 7 * 86_400_000,
-        NOW,
-        None,
-        None,
-    );
-    assert!(s.slowest.is_empty());
-    let left: Vec<_> = s.workflows.iter().map(|w| (w.app.as_str(), w.name.as_str())).collect();
-    assert_eq!(left, [("phone", "home.send")]);
-}

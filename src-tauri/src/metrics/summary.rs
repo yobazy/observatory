@@ -488,3 +488,35 @@ pub fn summarize(
         tasks: None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const NOW: i64 = 1_797_033_600_000;
+
+    #[test]
+    fn a_view_that_is_gone_is_left_out_of_the_desktops_numbers_and_the_phones_stay() {
+        let kept = |app: &str, k: &str, n: &str| json!({ "t": NOW, "app": app, "sid": "a1b2c3d4", "k": k, "n": n, "ms": 900_000, "ok": true });
+        let s = summarize(
+            &[
+                kept("desktop", "timing", "home.first_pick"),
+                kept("desktop", "action", "home.send"),
+                kept("phone", "action", "home.send"),
+            ],
+            7,
+            NOW - super::super::DAY_MS,
+            NOW,
+            None,
+            None,
+        );
+        assert!(s.slowest.is_empty());
+        let left: Vec<_> = s
+            .workflows
+            .iter()
+            .map(|w| (w.app.as_str(), w.name.as_str()))
+            .collect();
+        assert_eq!(left, [("phone", "home.send")]);
+    }
+}
