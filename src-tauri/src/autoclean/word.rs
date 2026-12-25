@@ -1,6 +1,7 @@
 //! What a finished thread last said, read from its own log on this machine.
 //! reply.rs judges it.
 
+use super::waiting::{is_resumed, Waiting};
 use crate::codex_log;
 use crate::health::context::is_limit_text;
 use crate::turns::typed_prompt;
@@ -34,8 +35,8 @@ struct Reading {
     open: bool,
     /// Tool calls with no result.
     pending: HashSet<String>,
-    /// Messages queued in its terminal and not taken up.
-    queued: i64,
+    /// What's queued in its terminal and not taken up.
+    waiting: Waiting,
     /// When it set itself to go on (ms); far off for one with no end.
     wakes: Option<i64>,
     crons: i64,
@@ -44,7 +45,7 @@ struct Reading {
     jobs: HashMap<String, String>,
 }
 
-fn text(v: &Value, key: &str) -> String {
+pub(super) fn text(v: &Value, key: &str) -> String {
     v.get(key).and_then(Value::as_str).unwrap_or("").to_string()
 }
 
@@ -98,7 +99,8 @@ fn goes_on(result: &Value) -> Option<String> {
         })
 }
 
-fn at(l: &Value) -> i64 {
+/// When the line was logged (ms), 0 when it doesn't say.
+pub(super) fn at(l: &Value) -> i64 {
     chrono::DateTime::parse_from_rfc3339(&text(l, "timestamp")).map_or(0, |t| t.timestamp_millis())
 }
 
@@ -130,11 +132,9 @@ impl Reading {
             }
         }
         match text(&l, "type").as_str() {
-            "queue-operation" => match text(&l, "operation").as_str() {
-                "enqueue" => self.queued += 1,
-                "popAll" => self.queued = 0,
-                _ => self.queued = (self.queued - 1).max(0),
-            },
+            "queue-operation" => self.waiting.operation(&l),
+            "system" if text(&l, "subtype") == "informational" => self.waiting.notice(&l),
+            "attachment" if is_resumed(&l) => self.waiting.resumed(&l),
             "user" => self.user(content, is("isMeta") || is("isCompactSummary"), at(&l)),
             "assistant" => self.assistant(content, is("isApiErrorMessage"), &l),
             _ => {}
@@ -248,7 +248,7 @@ impl Reading {
             "was stopped midway"
         } else if self.open || !self.pending.is_empty() {
             "hasn't ended its turn"
-        } else if self.queued > 0 {
+        } else if self.waiting.any() {
             "has a message it hasn't taken up"
         } else if self.wakes.is_some() || self.crons > 0 {
             "is set to carry on by itself later"
