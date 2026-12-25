@@ -7,7 +7,7 @@ import { allBatches } from "./batch";
 import { allCards, reloadCards, type ProjectCard } from "./cards";
 import { leadActs, updateLeadActs } from "./leadActions";
 import { isMine, letGo } from "./leadBook";
-import { leadsFrom, limitsFrom, prefsFrom, wordsWaiting, type HandNote } from "./leadHand";
+import { leadsFrom, limitsFrom, prefsFrom, spentFrom, wordsWaiting, type HandNote } from "./leadHand";
 import { setHand } from "./leadHandNow";
 import { laterUnderWay } from "./leadLater";
 import { levelOf } from "./leadLevel";
@@ -30,6 +30,8 @@ const REFRESH_MS = 2_000;
 const BEAT_MS = 5_000;
 let got: HandNotes | null = null;
 let own: DesktopPrefs = {};
+/** The apps' words on what was spent elsewhere, as last taken in. */
+let spentAs = "";
 /** Leads it acts for no more: let go of once what's under way for them is done. */
 const leaving = new Set<string>();
 function leave() {
@@ -59,6 +61,11 @@ function apply() {
   // Check before done is on once an app of yours says so: this machine's own file, or an app from before it said, doesn't turn it on.
   const prefs = { ...own, ...told, reviewOn: told.reviewOn === true, ...(told.careLevels ? { careLevels: { ...own.careLevels, ...told.careLevels } } : {}) };
   if (JSON.stringify(prefs) !== JSON.stringify(s.prefs)) setState({ prefs });
+  const said = got.notes.map((n) => `${n.client} ${n.spent ? n.at : ""}`).join();
+  if (said !== spentAs) {
+    spentAs = said;
+    setState({ usageElsewhere: spentFrom(got.notes) });
+  }
   const leads = got.on ? leadsFrom(got.notes, s.agents) : {};
   const cards = Object.fromEntries(Object.entries(leads).flatMap(([id, l]) => (s.projects[id] && l.card.lead!.agentId !== prefs.topLead?.agentId ? [[id, atLevel(l.card, l.levelAt)]] : [])));
   // A lead that's gone, or left to the apps: its project's limits still hold for what waits to start.

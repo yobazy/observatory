@@ -795,11 +795,12 @@ Open it with `⌘U`.
 Usage across Claude Code, Codex, Pi, and OpenCode, on this machine and every other one that's
 connected: today, 7 or 30 days, by machine, agent, project, task, and day, with today beside
 yesterday by the same hour and 7 days beside the 7 before. A project cloned on two machines is one
-row. Budgets count this machine's agents only. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
+row. Budgets count the agents on every machine together, a log that's on two of them once. While a
+machine can't be reached they say it isn't counted, or since when. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
 today's known cost across agents, and a dot there means a budget is near or over. Recent activity covers the current hour and the previous four hours;
-it is not a provider's quota window. Set a daily or weekly budget to see how close you are.
+it is not a provider's quota window. Set a daily or weekly budget here or in Settings › Dispatch to see how close you are.
 
-Over a daily or weekly budget, pending Dispatch tasks wait. A project's daily budget holds
+Over a daily or weekly budget, pending Dispatch tasks wait, also those a lead's own machine starts with the app closed: the app tells it what the others spent. A project's daily budget holds
 that project's launches. Running threads continue. The status bar separately shows Claude and
 Codex plan limits and reset times when available. Its coffee cup can keep the Mac awake while
 threads work.
