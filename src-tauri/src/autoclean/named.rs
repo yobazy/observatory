@@ -32,14 +32,20 @@ impl User {
     /// last reply.
     pub fn busy(&self, holds: &[Hold], now: i64) -> Option<String> {
         let t = &self.thread;
-        let hold = || holds.iter().find(|h| h.agent.as_deref() == Some(&t.id));
+        // What you've typed to a thread and not sent is about where it works,
+        // not about every folder it ever wrote of.
+        let counts = |h: &&Hold| self.tie != Tie::Named || h.why != "draft";
+        let mut its = holds
+            .iter()
+            .filter(|h| h.agent.as_deref() == Some(&t.id))
+            .filter(counts);
         if let Some(at) = unfinished(t) {
             return Some(format!("it {at}"));
         }
         if now - t.changed_at < REST_MS {
             return Some("it finished less than 30 minutes ago".into());
         }
-        hold().map(|h| held(&h.why, "it"))
+        its.next().map(|h| held(&h.why, "it"))
     }
 
     /// It, in "… may be using it", with what it's at and what ties it there.

@@ -1,6 +1,6 @@
 //! run.rs with a worktree made outside the project's own folder.
 
-use super::super::named::Tie;
+use super::super::named::{Tie, User};
 use super::*;
 
 #[tokio::test]
@@ -81,4 +81,153 @@ async fn why_one_made_elsewhere_stays_names_what_ties_a_thread_to_it() {
         assert_eq!(p.look(&m).await.unwrap(), why);
     }
     assert!(!m.did().iter().any(|d| d.starts_with("remove")));
+}
+
+/// A machine whose one worktree was made elsewhere, with no thread in it, and
+/// a thread at rest whose log has it and that has a message you haven't sent.
+fn drafted() -> Fake {
+    let mut m = Fake::new();
+    let t = &mut m.trees.get_mut().unwrap()[0];
+    (t.outside, t.threads) = (true, vec![]);
+    m.named_by = vec![thread("a7", "Cart")];
+    m.holds.get_mut().unwrap().push(hold("a7", "draft"));
+    m
+}
+
+fn went(m: &Fake) -> bool {
+    m.did().iter().any(|d| d.starts_with("remove"))
+}
+
+#[tokio::test]
+async fn an_unsent_message_doesnt_keep_a_folder_only_the_threads_log_has() {
+    let (p, m) = (Place::new("draft-named"), drafted());
+    assert_eq!(p.look(&m).await, None);
+    assert!(went(&m));
+}
+
+#[tokio::test]
+async fn an_unsent_message_keeps_the_threads_own_worktree_and_one_its_in() {
+    let (p, mut m) = (Place::new("draft-own"), drafted());
+    m.tie = Tie::Inside;
+    assert_eq!(
+        p.look(&m).await.unwrap(),
+        "Cart (it has a message you haven't sent, and it works in this folder) may be using it"
+    );
+    assert!(!went(&m));
+    for outside in [false, true] {
+        let mut m = drafted();
+        m.named_by.clear();
+        let t = &mut m.trees.get_mut().unwrap()[0];
+        (t.outside, t.threads) = (outside, vec![thread("a7", "Cart")]);
+        let why = p.look(&m).await.unwrap();
+        assert_eq!(why, "Cart has a message you haven't sent");
+        assert!(!went(&m));
+    }
+}
+
+#[tokio::test]
+async fn past_an_unsent_message_the_threads_other_reasons_still_count() {
+    let p = Place::new("draft-more");
+    let why = |at: &str| {
+        format!("Cart ({at}, and its conversation has this folder in it) may be using it")
+    };
+    for (status, at, says) in [
+        ("running", 0, "it is working"),
+        ("needs_feedback", 0, "it is waiting on your answer"),
+        ("disconnected", 0, "it stopped before it finished"),
+        (
+            "finished",
+            NOW - 29 * MIN,
+            "it finished less than 30 minutes ago",
+        ),
+    ] {
+        let mut m = drafted();
+        (m.named_by[0].status, m.named_by[0].changed_at) = (status.into(), at);
+        assert_eq!(p.look(&m).await.unwrap(), why(says));
+        assert!(!went(&m));
+    }
+    // Another hold on it, whichever comes first.
+    for (other, says) in [
+        ("pinned", "it is pinned"),
+        ("flagged", "it is flagged to follow up"),
+        ("reminder", "you asked to be reminded of it"),
+        ("queued", "it has a message queued"),
+        ("open", "it is open in front of you"),
+        ("lead", "it is a lead"),
+        ("mail", "it has mail from another thread"),
+        ("message", "it has a message from your phone on its way"),
+        ("new", "the app is holding it"),
+    ] {
+        for first in [0, 1] {
+            let mut m = drafted();
+            m.holds.get_mut().unwrap().insert(first, hold("a7", other));
+            assert_eq!(p.look(&m).await.unwrap(), why(says));
+            assert!(!went(&m));
+        }
+    }
+    let mut m = drafted();
+    m.word = Err("said it isn't finished with".into());
+    let says = "it said it isn't finished with";
+    assert_eq!(p.look(&m).await.unwrap(), why(says));
+    let mut m = drafted();
+    m.typed = true;
+    let says = "it may have words typed in its terminal";
+    assert_eq!(p.look(&m).await.unwrap(), why(says));
+}
+
+#[tokio::test]
+async fn past_a_thread_with_an_unsent_message_the_others_still_count() {
+    let (p, mut m) = (Place::new("draft-next"), drafted());
+    let mut other = thread("a8", "Checkout");
+    other.status = "running".into();
+    m.named_by.push(other);
+    assert_eq!(
+        p.look(&m).await.unwrap(),
+        "Checkout (it is working, and its conversation has this folder in it) may be using it"
+    );
+    assert!(!went(&m));
+}
+
+#[tokio::test]
+async fn past_an_unsent_message_what_would_be_lost_or_is_open_still_stays() {
+    let p = Place::new("draft-lost");
+    for why in [
+        "it has uncommitted changes",
+        "it has a file git ignores, .env",
+        "a process is working in it",
+    ] {
+        let mut m = drafted();
+        *m.local.get_mut().unwrap() = Err(why.into());
+        assert_eq!(p.look(&m).await.unwrap(), why);
+        assert!(!went(&m));
+    }
+    let mut m = drafted();
+    m.fate = Ok(not_landed("its last commit isn't on GitHub"));
+    let why = p.look(&m).await.unwrap();
+    assert_eq!(why, "its last commit isn't on GitHub");
+    let mut m = drafted();
+    m.fate = Ok(Fate {
+        landed: Err("it isn't in main".into()),
+        open: Some("its branch has #9 open".into()),
+    });
+    assert_eq!(p.look(&m).await.unwrap(), "its branch has #9 open");
+    assert!(!went(&m));
+}
+
+#[test]
+fn an_unsent_message_counts_for_every_tie_but_the_log() {
+    for (tie, counts) in [
+        (Tie::Named, false),
+        (Tie::Inside, true),
+        (Tie::Agent, true),
+        (Tie::Unread, true),
+    ] {
+        let user = User {
+            home: tree(),
+            thread: thread("a7", "Cart"),
+            tie,
+        };
+        let busy = user.busy(&[hold("a7", "draft")], NOW);
+        assert_eq!(busy.is_some(), counts, "{tie:?}");
+    }
 }
