@@ -31,6 +31,7 @@ mod launch_tests;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use endpoint::bind as bind_socket;
 pub use endpoint::run as run_endpoint;
 pub use env_hook::sync as sync_env_hook;
 
