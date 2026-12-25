@@ -60,6 +60,8 @@ export function AskRow({
   staged = false,
   onKept,
   noOwn,
+  onContext,
+  asking,
   pictures,
   from,
 }: {
@@ -75,6 +77,10 @@ export function AskRow({
   onChange?: () => void;
   /** The answer that went, while it's being changed. */
   was?: string;
+  /** Asks for this question again with the background, on a lead's pages. */
+  onContext?: () => void;
+  /** That's on its way. */
+  asking?: boolean;
   /** Only a yes or a no is carried out, so your own words can't be gone ahead with. */
   noOwn?: boolean;
   /** Its question is shown by the caller, which has the keys too (a lead's
@@ -238,7 +244,11 @@ export function AskRow({
           })}
         </div>
       )}
-      {oneElse && <SomethingElse n={a.n} pick={pick} was={was} noOwn={noOwn} onSet={(v) => onPick(a.n, v)} onKept={() => onKept?.(a.n)} />}
+      {oneElse && (
+        <Beside more={onContext && <MoreContext asking={asking} onAsk={onContext} />}>
+          <SomethingElse n={a.n} pick={pick} was={was} noOwn={noOwn} onSet={(v) => onPick(a.n, v)} onKept={() => onKept?.(a.n)} />
+        </Beside>
+      )}
       {staged && a.own && <OwnAnswer value={written} onSet={(v) => onPick(a.n, v)} onKept={() => onKept?.(a.n)} />}
       {!oneElse && !(staged && a.own) && (a.options.length > 0 || a.own) && (live || written || declined) && (
         <span className="rd-opts">
@@ -275,6 +285,20 @@ export function AskRow({
 }
 
 const plainLabel = (s: string) => withoutImages(s).replace(/(\*\*|__|`)/g, "").trim();
+
+/** "Something else…", with "More context" beside it where there is one. */
+function Beside({ more, children }: { more: ReactNode; children: ReactNode }) {
+  return more ? <div className="rd-else-row">{children}{more}</div> : children;
+}
+
+/** Not an answer: the lead asks the question again, with the background. */
+export function MoreContext({ asking = false, disabled = false, onAsk }: { asking?: boolean; disabled?: boolean; onAsk: () => void }) {
+  return (
+    <button type="button" className="rd-else rd-context" disabled={asking || disabled} onClick={onAsk} title="Not an answer: it asks this again, with what it's about and what each choice changes">
+      {asking ? "Getting more context…" : "More context"}
+    </button>
+  );
+}
 
 /** In Decisions and on the leads' pages, the one way to answer with none of the options: a line to
  *  write on, and whether that's to change and ask you again, which approves

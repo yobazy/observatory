@@ -74,3 +74,19 @@ test('something to do, with nothing to pick, is up and takes your words', { time
   await page.waitForFunction(() => window.sent.length, null, { timeout: 10_000 });
   assert.deepEqual((await page.evaluate(() => window.sent))[0].slice(0, 2), ['Try it', 'It works']);
 });
+
+test('More context is on every question of the lead, with or without choices, and not on a yes or no to merge', { timeout: 90_000 }, async (t) => {
+  const { page, ready } = await openPage(t, PAGE.replaceAll('askedAt: 0, q:', 'askedAt: 0, ...(name === "Size" ? { ask: { n: 1, ask: { what: "merge", pr: 1 } } } : { question: { name, text, options: [] } }), q:'));
+  const more = page.getByRole('button', { name: 'More context', exact: true });
+  // The keys are the question's once it has the focus, which each one takes a frame to get.
+  const held = (name) => page.waitForFunction((name) => document.activeElement?.matches(`.desk-plate[aria-label="${name}"]`), name);
+  await ready(more);
+  await held('Theme');
+  await page.keyboard.press('B');
+  await page.keyboard.press('ArrowRight');
+  await held('Size');
+  assert.equal(await more.count(), 0);
+  await page.keyboard.press('ArrowLeft');
+  await more.waitFor();
+  assert.equal(await page.getByRole('radio', { checked: true }).count(), 1);
+});

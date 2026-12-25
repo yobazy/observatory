@@ -41,6 +41,9 @@ export type ReplyBits = {
   onConfirm?: () => void;
   /** Enter in an answer of your own: done with that question. */
   onKept?: () => void;
+  /** Asks for a question again with the background, and whether that's on its way. */
+  onContext?: (question: string) => void;
+  gettingContext?: (question: string) => boolean;
   landed?: string | null;
   thread?: { n: number; entries: Entry[] };
   marks?: Record<number, "revised" | "superseded">;

@@ -3240,6 +3240,7 @@ Notes:
 - "Stage" was picked over "Front page", which put the work on top: that took half the height and pushed down what was being read.
 - `talkMotion.ts` says what moves, with no DOM; `useTalkMotion.ts` measures only the rows near the view.
 - Answering with none of the options is Decisions' own "Something else…" (S197). On a Yes or No to merge or archive, the only choice there is what to change; the lead hears your words, then no, and words that don't go stay on the question.
+- "More context" (#644) sits beside "Something else…" on every question with something to pick, on all three pages. All projects and the Assistant have no desk, so there it's a message (`moreContext.ts`) that no reading takes for an answer; asked again in the same words, the question replaces the old one. A Yes or No to merge or archive has none.
 - The phone keeps its own pages for now.
 
 Acceptance criteria:

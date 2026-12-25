@@ -147,6 +147,22 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.rd-else:disabled {
+  color: var(--faint);
+  text-decoration: none;
+}
+.rd-else-row {
+  display: flex;
+  gap: 18px;
+}
+.rd-else-row > .rd-else-box {
+  flex: 1;
+  min-width: 0;
+}
+/* You're writing the answer: Cancel has it back. */
+.rd-else-row > .rd-else-box ~ .rd-context {
+  display: none;
+}
 .rd-else-box {
   display: grid;
   gap: 8px;

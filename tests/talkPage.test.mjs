@@ -34,8 +34,8 @@ const hello = (page, there) =>
     }, there, { timeout: 15_000 })
     .catch(() => assert.fail(there ? 'the hello never showed with nothing open' : 'the hello is still over the question'));
 
-const open = async (t, reduced = false) => {
-  const { page, ready } = await openPage(t, PAGE);
+const open = async (t, reduced = false, more = {}) => {
+  const { page, ready } = await openPage(t, more.swap ? `${PAGE}\n// swapped` : PAGE, more);
   if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page.getByText('All well.'));
   // The app's own styles, under the parts' as the app has them.
@@ -154,4 +154,26 @@ test('a reply that only asks you to do something, with nothing to pick, is on th
   await box.fill('It works');
   assert.ok(await page.locator('.chat-send').isEnabled());
   assert.deepEqual(wrong, []);
+});
+
+test('More context asks about one question only, and leaves what you picked and wrote alone', { timeout: 90_000 }, async (t) => {
+  const page = await open(t, false, { swap: { 'nebula/leadDeskActions.ts': (code) => code.replace(/export async function sayToLead\([^{]*\{/, (m) => `${m}\n  (window.told ??= []).push(words); if (Date.now()) return "sent";`) } });
+  await page.evaluate((ask) => window.say(['you', 'What now?'], ['claude', ask]), ASK);
+  const more = page.getByRole('button', { name: 'More context', exact: true });
+  await more.nth(2).waitFor();
+  await page.getByRole('radio').nth(2).click();
+  await page.locator('.chat-compose textarea').fill('and one more thing');
+  await more.first().click();
+  await page.getByRole('button', { name: 'Getting more context…' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Getting more context…' }).count(), 1);
+  assert.equal(await more.count(), 2);
+  assert.equal(await page.getByRole('radio', { checked: true }).count(), 1);
+  assert.equal(await page.locator('.chat-compose textarea').inputValue(), 'and one more thing');
+  const told = await page.evaluate(() => window.told);
+  assert.equal(told.length, 1);
+  assert.match(told[0], /^More context, please, before I answer "Send the invoices\?"/);
+  await page.evaluate((line) => window.say(['you', line], ['claude', '**Here it is**\n\n**Needs you**\n\n1. Send the invoices? They stopped halfway last night.  A Tonight · B Wait']), told[0]);
+  await page.getByText('They stopped halfway').waitFor();
+  assert.equal(await more.count(), 3, 'the new one, and the two that were left alone');
+  assert.equal(await page.getByRole('radio', { checked: true }).count(), 1);
 });

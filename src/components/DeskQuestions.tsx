@@ -12,7 +12,7 @@ import { relativeTime } from "../nebula/status";
 import { flash, useAppState } from "../nebula/store";
 import { turnedDown, turnedDownWords } from "../nebula/turnDown";
 import type { Agent } from "../nebula/types";
-import { AskRow } from "./CardAsks";
+import { AskRow, MoreContext } from "./CardAsks";
 import { toHtml } from "./reader";
 
 /** One thing to answer: a question, or an ask to merge or archive. */
@@ -176,6 +176,10 @@ export function DeskQuestions({
     e.stopPropagation();
   };
 
+  // A yes or no to merge or archive says what it's about.
+  const { question } = it;
+  const onContext = question && (() => void askContext(agent, question).catch((e) => flash(`Couldn't ask: ${e instanceof Error ? e.message : String(e)}`)));
+
   const ask: Ask = {
     n: 1,
     text: it.q.text,
@@ -222,7 +226,7 @@ export function DeskQuestions({
         <h2 dangerouslySetInnerHTML={{ __html: toHtml(it.q.text, true) }} />
         {it.q.why && <p className="desk-why" dangerouslySetInnerHTML={{ __html: toHtml(it.q.why, true) }} />}
         {it.q.options.length > 0 ? (
-          <AskRow bare from={agent.id} ask={ask} def={it.q.pick} changed={changed} live={!busy} sent={false} pick={pick} onPick={(_n, p) => setPick(p === pick ? "" : p)} onConfirm={() => void send()} onKept={focusPlate} noOwn={!!it.ask} />
+          <AskRow bare from={agent.id} ask={ask} def={it.q.pick} changed={changed} live={!busy} sent={false} pick={pick} onPick={(_n, p) => setPick(p === pick ? "" : p)} onConfirm={() => void send()} onKept={focusPlate} noOwn={!!it.ask} onContext={onContext} asking={asking} />
         ) : (
           <OwnWords key={it.wording} value={pick} busy={busy} onSet={setPick} onSend={(v) => void send(v)} />
         )}
@@ -234,17 +238,7 @@ export function DeskQuestions({
               {pick && !busy && <kbd aria-hidden>↵</kbd>}
             </button>
           )}
-          {it.question && (
-            <button
-              type="button"
-              className="btn desk-context"
-              disabled={asking || busy}
-              onClick={() => void askContext(agent, it.question!).catch((e) => flash(`Couldn't ask: ${e instanceof Error ? e.message : String(e)}`))}
-              title="Not an answer: the lead asks this again, with what it's about and what each choice changes"
-            >
-              {asking ? "Getting more context…" : "More context"}
-            </button>
-          )}
+          {onContext && !it.q.options.length && <MoreContext asking={asking} disabled={busy} onAsk={onContext} />}
           {items.length > 1 && (
             <span className="desk-step">
               {at + 1} of {items.length}

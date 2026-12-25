@@ -36,6 +36,7 @@ import { flash, getState, useAppState } from "../nebula/store";
 import { talkRows } from "../nebula/talkRows";
 import { acrossCards, backLines, inYourWords, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, sayHint, standingIn, takeLines, talkOf, withSends, yourPicks, type Back, type OnItsWay } from "../nebula/topTalk";
 import type { Agent } from "../nebula/types";
+import { contextAsked, contextLine } from "../nebula/moreContext";
 import { turnedDown, turnedDownWords } from "../nebula/turnDown";
 import { ChatLine, dayLabels, SAID, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
@@ -198,13 +199,18 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   };
   // Your own words are kept on the question: Enter sends from the box.
   const toBox = () => box.current?.focus({ preventScroll: true });
+  // "More context" isn't an answer: what you've picked and written stays. Until its turn is over, once.
+  const context = (n: number) => {
+    const since = [...mine, ...(agent.status === "running" ? talk.filter((e) => e.kind === "you" && e.n > n).map((e) => e.text) : [])];
+    return { onContext: blocked ? undefined : (q: string) => void send(contextLine(q)), gettingContext: (q: string) => contextAsked(q, since) };
+  };
   const replyOf = (n: number): ReplyBits => {
     const marks = dec.revs.get(n);
     const answered = given[n] ?? {};
     const onConfirm = () => void send();
-    if (n === dec.latest) return { live: true, sent: false, picks: dec.shown, answered, onPick, onConfirm, onKept: toBox, thread: dec.latestThread, marks, settled: !!dec.latestCard?.asks.some((a) => a.options.length) && dec.latestCard.asks.every((a) => !a.options.length || answered[a.n]) };
+    if (n === dec.latest) return { live: true, sent: false, picks: dec.shown, answered, onPick, onConfirm, onKept: toBox, ...context(n), thread: dec.latestThread, marks, settled: !!dec.latestCard?.asks.some((a) => a.options.length) && dec.latestCard.asks.every((a) => !a.options.length || answered[a.n]) };
     // One before it still waits on you: answered on its own card, or in the strip over the box.
-    if (earlier.some((o) => o.entry === n) || changing.list.some((o) => o.entry === n)) return { live: true, sent: false, small: n !== firstOpen, onAway: earlier.some((o) => o.entry === n) ? () => putAside({ entry: n }) : undefined, picks: pickedBack[n] ?? {}, answered: changing.without(n, answered), given: answered, onChange: (k) => change(n, k), onPick: (k, letter) => pickEarlier(n, k, letter), onConfirm, onKept: toBox, marks };
+    if (earlier.some((o) => o.entry === n) || changing.list.some((o) => o.entry === n)) return { live: true, sent: false, small: n !== firstOpen, onAway: earlier.some((o) => o.entry === n) ? () => putAside({ entry: n }) : undefined, picks: pickedBack[n] ?? {}, answered: changing.without(n, answered), given: answered, onChange: (k) => change(n, k), onPick: (k, letter) => pickEarlier(n, k, letter), onConfirm, onKept: toBox, ...context(n), marks };
     const away = putAwayIn(thread).has(n);
     return { live: false, sent: true, onBack: away ? () => (stayPut(), dec.dismiss({ entry: n }, true)) : undefined, picks: answered, onPick, onChange: (k) => change(n, k), marks, settled: true };
   };

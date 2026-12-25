@@ -743,7 +743,8 @@ search, ⌘K and the phone.
   pane says what needs you, then what's working, with the rest a line each to open: what landed and
   what's left over for a project's lead, what it handed over for the top lead, the tasks it started for
   the assistant. **Something else…** under the options is the one in Decisions: say what to change, or answer
-  in your own words. In a narrow window the pane is a line over the talk. **⋯** at the top right has the
+  in your own words. **More context** beside it isn't an answer: that one question is asked again with
+  its background, and the others stay as they are. In a narrow window the pane is a line over the talk. **⋯** at the top right has the
   terminal, the lead's level, its settings and its project's lead on another machine.
 - **Threads can work with other agents.** Off until you turn on **Let threads work with other
   agents** in Settings › Agents. Then ask any thread to bring in another agent ("get Codex to review
