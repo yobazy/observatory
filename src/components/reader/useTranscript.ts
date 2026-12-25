@@ -8,7 +8,7 @@ import { merge, type Transcript } from "../../nebula/transcript";
 import { keepMeter } from "../../nebula/contextGauge";
 import { waitingFrom } from "../../nebula/subagents";
 import { noteMadeFrom } from "../../nebula/madeStore";
-import { noteDoing } from "../../nebula/viewOfferStore";
+import { noteDoing, readingLog } from "../../nebula/viewOfferStore";
 import { LOADING_CUE_MS, NOTHING_SAID, readError, readerView, type ReaderView } from "../../nebula/readerView";
 import type { Agent } from "../../nebula/types";
 
@@ -116,6 +116,7 @@ export function useTranscriptRead(agent: Agent): TranscriptRead {
   }, [entries, agent.id]);
 
   // What its turn is on, for the band's offer (ViewOffer.tsx).
+  useEffect(() => readingLog(agent.id), [agent.id]);
   const said = standIn?.entries ?? entries;
   useEffect(() => {
     if (said) noteDoing(agent.id, said);

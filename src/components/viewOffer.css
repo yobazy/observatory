@@ -39,8 +39,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Short of room it's its mark alone; its name and tooltip still say it. */
-@container band (max-width: 980px) {
+/* Short of room it's its mark alone, its tooltip saying the rest, and Archive
+   (in "…" too) gives way for it: the thread's name comes first. */
+@container band (max-width: 1240px) {
+  .thread-band .pane-actions .btn-rare.band-wide {
+    display: none;
+  }
   .view-offer {
     width: 28px;
   }

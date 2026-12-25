@@ -98,8 +98,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Top band**: every page starts with one slim row, level with the window's traffic lights and
   draggable like a title bar. A thread's holds its agent icon, name, project and status, its views (**Read**,
   **Terminal**, **Browser** when it has started a dev server, and **Files**, the file tree in the
-  inspector, `⇧⌘E`), then **Follow up**, **Restart** and **Archive** (in **…** when the window is
-  narrow), and at its right end the split button and the inspector's toggle. **Read**,
+  inspector, `⇧⌘E`), then **Follow up**, **Restart** and **Archive** (in **…** unless the band is
+  wide), and at its right end the split button and the inspector's toggle. **Read**,
   **Terminal** and **Browser** open in the focused card (or light up the card already showing
   them), and drag onto a card to put them there. Click the project to see the thread in the
   sidebar's list, whatever it was filtered to (a narrow band leaves it out). Hover the icon for the project, branch, agent and
@@ -108,7 +108,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   while it edits files, the file it's reading, **Preview** while it works on its dev server, or its
   pull request while it waits on one. It only offers: nothing opens, switches or scrolls until you
   click it, the button keeps the same room whatever it says, and it doesn't change while you point at
-  it, type or scroll. A narrow band shows its icon alone; hover it for the words. When Read isn't on
+  it, type or scroll. Unless the band is wide it's an icon; hover it for the words. When Read isn't on
   screen it goes by git, the pull request and the dev server, not the thread's steps.
 - **Tabs**: open threads side by side as tabs, the way a browser does. `⌥`-click or middle-click a
   thread in any list, pick **Open in new tab** from its menu, or press `⌥↵` in `⌘K`. The tabs show

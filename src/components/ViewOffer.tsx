@@ -3,12 +3,11 @@
 // whatever it says, or with nothing to say, so nothing beside it moves.
 import { useEffect, useRef, useState } from "react";
 import { changedFiles } from "../nebula/git";
-import { toggleInspectorTab, showInspectorTab, useInspector } from "../nebula/inspectorStore";
+import { toggleInspectorTab, useInspector } from "../nebula/inspectorStore";
 import { openDevServer } from "../nebula/browser";
 import { openFileAt } from "../nebula/preview";
-import { liveUrls } from "../nebula/serving";
+import { liveUrls, portOf } from "../nebula/serving";
 import { useAppState } from "../nebula/store";
-import { resolve } from "../nebula/termpaths";
 import type { Agent } from "../nebula/types";
 import { offerOf, shownOffer, STILL_MS, type Offer, type OfferKind } from "../nebula/viewOffer";
 import { useDoing } from "../nebula/viewOfferStore";
@@ -53,36 +52,37 @@ export function ViewOffer({ agent, onBrowser }: { agent: Agent; onBrowser: () =>
     serving: urls.length > 0,
   });
   const busy = useBusy();
-  const [at, setAt] = useState(false);
+  const [over, setOver] = useState(false);
+  const [focused, setFocused] = useState(false);
   const was = useRef<{ thread: string; offer: Offer | null } | null>(null);
-  const offer = shownOffer(was.current, agent.id, next, busy || at);
+  const offer = shownOffer(was.current, agent.id, next, busy || over || focused);
   useEffect(() => void (was.current = { thread: agent.id, offer }));
 
   const tab = offer?.kind === "changes" || offer?.kind === "pr" ? offer.kind : null;
   const on = !!tab && inspector.open && inspector.tab === tab;
-  const open = async (e: { metaKey: boolean; ctrlKey: boolean }) => {
+  const open = (e: { metaKey: boolean; ctrlKey: boolean }) => {
     if (!offer) return;
     if (tab) return toggleInspectorTab(tab);
     if (offer.kind === "preview") {
-      if (!urls[0]) return;
+      const url = urls.find((u) => String(portOf(u)) === offer.port) ?? urls[0];
+      if (!url) return;
       onBrowser();
-      return openDevServer(urls[0], agent.id);
+      return openDevServer(url, agent.id);
     }
-    const keys = { metaKey: e.metaKey, ctrlKey: e.ctrlKey };
-    const [abs] = await resolve([offer.path!], wt?.path ?? null, true);
-    if (abs) openFileAt(keys, abs, undefined, agent.id);
-    else showInspectorTab("files");
+    // On whichever machine the thread is (preview.ts).
+    const path = offer.path!;
+    openFileAt(e, path.startsWith("/") || !wt ? path : `${wt.path}/${path}`, undefined, agent.id);
   };
   return (
     <span
       className="view-offer"
-      onPointerEnter={() => setAt(true)}
-      onPointerLeave={() => setAt(false)}
-      onFocus={(e) => e.target.matches(":focus-visible") && setAt(true)}
-      onBlur={() => setAt(false)}
+      onPointerEnter={() => setOver(true)}
+      onPointerLeave={() => setOver(false)}
+      onFocus={(e) => e.target.matches(":focus-visible") && setFocused(true)}
+      onBlur={() => setFocused(false)}
     >
       {offer && (
-        <button type="button" className={`view-offer-btn${on ? " is-on" : ""}`} aria-pressed={tab ? on : undefined} aria-label={`${offer.label}. ${offer.why}`} title={offer.why} onClick={(e) => void open(e)}>
+        <button type="button" className={`view-offer-btn${on ? " is-on" : ""}`} aria-pressed={tab ? on : undefined} aria-label={`${offer.label}. ${offer.why}${on ? "" : ` ${offer.act}`}`} title={`${offer.why} ${on ? offer.act.replace("Show", "Hide") : offer.act}`} onClick={open}>
           <Glyph kind={offer.kind} />
           <span className="view-offer-word">{offer.label}</span>
         </button>

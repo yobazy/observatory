@@ -10,7 +10,7 @@ import { turnStart } from "./subagents.ts";
 /** A path's last part. */
 const base = (path: string) => path.split("/").pop() || path;
 
-export type Doing = { on: "changes" | "preview" | "pr" } | { on: "file"; path: string };
+export type Doing = { on: "changes" } | { on: "preview"; port?: string } | { on: "pr"; number?: number } | { on: "file"; path: string };
 
 export interface OfferFacts {
   status: AgentStatus;
@@ -31,15 +31,21 @@ export interface Offer {
   kind: OfferKind;
   /** The button's words. */
   label: string;
-  /** Why it's the one offered, and what a click does. */
+  /** Why it's the one offered. */
   why: string;
+  /** What a click does. */
+  act: string;
   path?: string;
+  /** The dev server's port, when its steps name one of several. */
+  port?: string;
 }
 
-/** A command about the branch's pull request: its checks, its review, its merge. */
-const PR_COMMAND = /(?:^|[\s;&|(])gh\s+(?:pr\s+(?:create|checks|view|ready|edit|comment|merge)|run\s+(?:watch|view|list))\b/;
+// Where a command starts: not a word in the middle of another's arguments.
+const START = String.raw`(?:^|[;&|(])\s*(?:\w+=\S*\s+)*`;
+/** A command about a pull request, and the one it names: its checks, its review, its merge. */
+const PR_COMMAND = new RegExp(String.raw`${START}gh\s+(?:pr\s+(?:create|checks|view|ready|edit|comment|merge)(?:\s+(?:\S*/pull/)?(\d+)\b)?|run\s+(?:watch|view|list)\b)`, "m");
 /** A command that starts what a preview shows. */
-const SERVE_COMMAND = /(?:^|[\s;&|(])(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview)|vite|next\s+dev|astro\s+dev)(?=\s|$)/;
+const SERVE_COMMAND = new RegExp(String.raw`${START}(?:npx\s+)?(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview)|vite(?!\s+(?:build|optimize))|next\s+dev|astro\s+dev)(?=\s|$)`, "m");
 /** A tool that drives a browser: it's looking at what it made. */
 const BROWSER_TOOL = /^mcp__[^_].*(?:playwright|chrome|browser)/i;
 
@@ -47,8 +53,11 @@ function doingOf(s: TStep, ports: string[]): Doing | null {
   if (EDITS.has(s.tool)) return { on: "changes" };
   if (BROWSER_TOOL.test(s.tool)) return { on: "preview" };
   if (s.tool === "Bash") {
-    if (PR_COMMAND.test(s.target)) return { on: "pr" };
-    if (SERVE_COMMAND.test(s.target) || ports.some((p) => new RegExp(`(?:localhost|127\\.0\\.0\\.1):${p}\\b`).test(s.target))) return { on: "preview" };
+    const pr = PR_COMMAND.exec(s.target);
+    if (pr) return pr[1] ? { on: "pr", number: Number(pr[1]) } : { on: "pr" };
+    const port = ports.find((p) => new RegExp(`(?:localhost|127\\.0\\.0\\.1):${p}\\b`).test(s.target));
+    if (port) return { on: "preview", port };
+    if (SERVE_COMMAND.test(s.target)) return { on: "preview" };
   }
   return null;
 }
@@ -73,22 +82,20 @@ export function doingIn(entries: Entry[], ports: string[]): Doing | null {
 
 /** The view to offer, or null when there's nothing to say. */
 export function offerOf(f: OfferFacts): Offer | null {
-  const working = f.status === "running";
-  const changed = f.files > 0 || f.ahead;
-  const changes = (why: string): Offer => ({ kind: "changes", label: f.files ? `${f.files} changed` : "Changes", why: `${why} Show its changes` });
-  const preview = (why: string): Offer => ({ kind: "preview", label: "Preview", why: `${why} Open it` });
-  const pr = (why: string): Offer => ({ kind: "pr", label: `PR #${f.pr}`, why: `${why} Show the pull request` });
-  if (working && f.doing) {
-    if (f.doing.on === "changes") return changes("It's editing files.");
-    if (f.doing.on === "preview" && f.serving) return preview("It's on its preview.");
-    if (f.doing.on === "pr" && f.pr !== null) return pr("It's on its pull request.");
-    if (f.doing.on === "file") return { kind: "file", label: base(f.doing.path), why: `It's reading ${base(f.doing.path)}. Open the file`, path: f.doing.path };
-  }
-  // Uncommitted work is newer than its pull request.
-  if (f.pr !== null && !f.files) return pr(working ? "It has a pull request open." : "It's waiting on its pull request.");
+  const changes = (why: string): Offer => ({ kind: "changes", label: f.files ? `${f.files} changed` : "Changes", why, act: "Show the changes" });
+  const preview = (why: string, port?: string): Offer => ({ kind: "preview", label: "Preview", why, act: "Open it", port });
+  const pr = (why: string): Offer => ({ kind: "pr", label: `PR #${f.pr}`, why, act: "Show the pull request" });
+  const d = f.status === "running" ? f.doing : null;
+  if (d?.on === "changes") return changes("It's editing files.");
+  if (d?.on === "preview" && f.serving) return preview("It's on its preview.", d.port);
+  if (d?.on === "pr" && f.pr !== null && (d.number ?? f.pr) === f.pr) return pr("It's on its pull request.");
+  if (d?.on === "file") return { kind: "file", label: base(d.path), why: `It's reading ${base(d.path)}.`, act: "Open the file", path: d.path };
+  // What's there, and not who left it: a checkout can be shared. Uncommitted
+  // work is newer than its pull request.
+  if (f.pr !== null && !f.files) return pr("Its pull request is open.");
   if (f.serving) return preview("Its preview is running.");
-  if (changed) return changes(working ? "It has changed files." : "It left changes here.");
-  return f.pr !== null ? pr("It has a pull request open.") : null;
+  if (f.files || f.ahead) return changes(f.files ? "Its checkout has uncommitted changes." : "Its branch has new commits.");
+  return null;
 }
 
 /** How long after your last key, click or scroll the offer stays as it was. */
@@ -96,7 +103,7 @@ export const STILL_MS = 1500;
 
 /** What the button says now. While it's pointed at or focused it keeps what it
  *  said, so a click opens what you read; while you type, click or scroll it
- *  waits. Another thread's is never kept. */
+ *  waits. Another thread's is never kept, nor having had nothing to say. */
 export function shownOffer(was: { thread: string; offer: Offer | null } | null, thread: string, next: Offer | null, held: boolean): Offer | null {
-  return was?.thread === thread && held ? was.offer : next;
+  return held && was?.thread === thread && was.offer ? was.offer : next;
 }
