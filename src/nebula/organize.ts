@@ -5,7 +5,7 @@
 import { allLanded } from "./landed";
 import { useEffect } from "react";
 import { onAgentStatus } from "./client";
-import { answersAgent } from "./itemsNow";
+import { answersAgent } from "./given";
 import { afterStatus, inFollowUpOrder, settled } from "./followupRules";
 import { isWatching } from "./notify";
 import { flash, getState, leadThreads, projectWorktrees, sortedProjects, subscribe, threadAgents, worktreeAgents, type State } from "./store";
@@ -367,8 +367,8 @@ export function flagFollowUp(agentId: string, at = Date.now()) {
   });
 }
 
-/** Whether a task shows as flagged: the app's own flag on a review that's
- *  another agent's to read shows nowhere (S188), so flagging it is still
+/** Whether a task shows as flagged: the app's own flag on a thread whose
+ *  news went to another agent shows nowhere (S194), so flagging it is still
  *  yours to do. */
 export const showsFlag = (s: State, a: Agent): boolean => isFollowUp(s, a.id) && !(isAutoFollowUp(s, a.id) && answersAgent(s, a));
 

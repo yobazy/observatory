@@ -8,17 +8,21 @@ import { statusWord } from "@/nebula/home";
 import type { useThreadWork } from "@/nebula/items";
 import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
+import { useApp } from "@/nebula/store";
+import { asShown } from "@shared/nebula/toParent";
 import { ThreadMark } from "./ThreadMark";
 import { C, R, T, TAP } from "@/theme";
 
 export function WorkBar({ hostId, work, agent }: { hostId: string; work: ReturnType<typeof useThreadWork>; agent: Agent }) {
   const { builder, reviewers } = work;
   const all = [...(builder ? [{ t: builder, label: "Builder" }] : []), ...reviewers.map((t, i) => ({ t, label: reviewers.length > 1 ? `Review ${i + 1}` : "Review" }))];
+  const given = useApp((s) => s.given[hostId]);
   if (all.length < 2) return null;
   return (
     <View style={styles.bar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
-          {all.map(({ t, label }) => {
+          {all.map(({ t: at, label }) => {
+            const t = asShown(at, given);
             const here = t.id === agent.id;
             return (
               <Pressable
