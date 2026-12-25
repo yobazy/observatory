@@ -144,7 +144,7 @@ export async function createPr(wt: Worktree, draft = false, text?: { title: stri
  *  it at the commit this app last saw. Resolves with the method used. */
 export async function mergePr(wt: Worktree, pr: PullRequest): Promise<string> {
   if (isPreview()) {
-    setState((s) => ({ prs: { ...s.prs, [wt.id]: { kind: "found", pr: { ...pr, state: "merged" }, at: Date.now() } } }));
+    setState((s) => ({ prs: { ...s.prs, [wt.id]: { kind: "found", pr: { ...pr, state: "merged" }, at: Date.now(), branch: wt.branch } } }));
     return "squash";
   }
   const how = await invoke<string>("gh_pr_merge", { path: wt.path, number: pr.number, head: pr.headOid });

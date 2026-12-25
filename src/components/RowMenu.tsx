@@ -27,6 +27,8 @@ import { careDefaultLabel, careLabel, careOf } from "../nebula/care";
 import { threadCare } from "../nebula/threadCare";
 import { TaskColorDialog, ThreadTagsDialog } from "./Organize";
 import { CareDialog } from "./Care";
+import { selectAgent } from "./selectAgent";
+import { showInList } from "./showInList";
 import { moveThread } from "../nebula/moveThread";
 import { continueReason } from "../nebula/continueThread";
 import { loadStuck } from "../nebula/stuck";
@@ -117,8 +119,9 @@ async function openWorktree(wt: Worktree) {
 }
 
 /** The right-click menus for thread, terminal and branch rows. A thread's
- *  items and their order are threadMenu.ts's. */
-export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) {
+ *  items and their order are threadMenu.ts's. `inPlace`: the rows are under
+ *  their own project, so there's nowhere to show them. */
+export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void, inPlace = false) {
   const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string; anchor?: Element } | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = useCallback(() => setMenu(null), []);
@@ -147,6 +150,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
         : null,
       web: IS_WEB,
       apart: { tab: !phone && !OWN_THREAD, window: HAS_WINDOWS && !phone },
+      elsewhere: !inPlace && !phone && !!wt,
       hasIssue: !!a.issue_url,
       priority: (s.prefs.taskPriorities?.[a.id] as Priority | undefined) ?? null,
       care: care ? careLabel(care) : `Default (${careDefaultLabel(threadCare(s, a.id).level)})`,
@@ -164,6 +168,12 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     const acts: Record<ThreadAct, () => void> = {
       tab: () => openInNewTab(opensAt(a)),
       window: () => void openThreadWindow(opensAt(a)),
+      // Opened too, so its row there is the shaded one.
+      show: () => {
+        if (!wt) return;
+        selectAgent(a);
+        showInList(wt.project_id, a.id);
+      },
       prompt: () =>
         setDialog({
           kind: "text",

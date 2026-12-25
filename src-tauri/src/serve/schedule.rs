@@ -331,10 +331,13 @@ impl Schedule {
             && m < brief_at + BRIEF_LATE_MINUTES
         {
             let (waiting, top) = (now.brief_parts)();
+            // One that finished on a question waits on you: it's told once.
+            let mut finished = std::mem::take(&mut self.gathered);
+            finished.retain(|f| !waiting.iter().any(|w| w.same(f)));
             let brief = Brief {
                 day: day.clone(),
                 at: now.ms,
-                finished: std::mem::take(&mut self.gathered),
+                finished,
                 waiting,
                 top,
                 failed: std::mem::take(&mut self.failed),

@@ -29,7 +29,7 @@ pub fn title(project: &str, thread: &str) -> String {
 }
 
 /// Markdown's marks a lock screen would show as they are.
-fn plain(line: &str) -> String {
+pub fn plain(line: &str) -> String {
     let t = line.trim_start_matches(|c: char| c == '#' || c == '>' || c.is_whitespace());
     let t = t
         .strip_prefix("- ")
@@ -40,7 +40,7 @@ fn plain(line: &str) -> String {
 
 /// Where the first sentence of `s` ends: after a `.`, `!` or `?` that a
 /// space or the end follows (not "e.g." or "i.e.").
-fn sentence_end(s: &str) -> usize {
+pub fn sentence_end(s: &str) -> usize {
     let chars: Vec<(usize, char)> = s.char_indices().collect();
     for (k, &(i, c)) in chars.iter().enumerate() {
         if !matches!(c, '.' | '!' | '?') {

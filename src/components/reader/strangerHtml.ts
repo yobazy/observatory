@@ -5,14 +5,13 @@
 // it wear the app's classes, or name a file to open through a data attribute.
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import { plainParts, TEXT_ONLY } from "../../nebula/safeHtml";
 import { textCache } from "../../nebula/textCache";
 
 const RULES = {
-  USE_PROFILES: { html: true },
-  FORBID_TAGS: ["style", "video", "audio", "source", "track", "picture", "form", "button", "select", "textarea", "dialog", "label", "map", "area"],
-  FORBID_ATTR: ["style", "id", "name", "srcset", "background", "poster", "popover", "popovertarget", "for", "role", "usemap", "tabindex", "accesskey", "autofocus", "contenteditable"],
-  ALLOW_DATA_ATTR: false,
-  ALLOW_ARIA_ATTR: false,
+  ...TEXT_ONLY,
+  FORBID_TAGS: [...TEXT_ONLY.FORBID_TAGS, "video", "audio", "source", "track", "picture"],
+  FORBID_ATTR: [...TEXT_ONLY.FORBID_ATTR, "id", "name", "srcset", "poster"],
 };
 
 const make = textCache((md) => {
@@ -35,13 +34,7 @@ const make = textCache((md) => {
   // Only a link to the web or a mail address is one to click: an empty one
   // would reload the app, and a path could open any file here under another name.
   for (const a of body.querySelectorAll("a")) if (!/^(https?:\/\/|mailto:)/i.test(a.getAttribute("href") ?? "")) a.removeAttribute("href");
-  // Only a task list's ticks.
-  for (const i of body.querySelectorAll("input")) if (i.getAttribute("type") !== "checkbox") i.remove();
-  for (const el of body.querySelectorAll("[class]")) {
-    const lang = [...el.classList].find((c) => el.tagName === "CODE" && /^language-[\w+-]+$/.test(c));
-    if (lang) el.className = lang;
-    else el.removeAttribute("class");
-  }
+  plainParts(body);
   return body.innerHTML;
 });
 

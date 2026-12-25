@@ -36,7 +36,9 @@ import {
   type LaunchDeps,
   type Outcome,
 } from "./batch";
+import { handNow } from "./leadHandNow";
 import { holds, launchPick } from "./budgetHold";
+import { budgeted, stillAdding } from "./budgetSpend";
 import { waitingWords } from "./launchOrder";
 import { limitsNow, waitsNow } from "./launchRoom";
 import { readLoad } from "./machineLoadWatch";
@@ -195,7 +197,9 @@ function tick() {
   const all = allBatches().flatMap((b) => b.tasks.map((t) => ({ batchId: b.id, t })));
   // Worked out only when something is pending: the holds sum the usage report.
   const pending = all.filter((x) => x.t.state === "pending");
-  if (pending.length) {
+  // Under a budget, not before what's been spent on every machine is known. A
+  // serve goes by its own rule, and says so (leadStarts.ts handMay).
+  if (pending.length && (handNow() || !budgeted(s.prefs, cards) || !stillAdding(s, performance.now()))) {
     const limits = limitsNow({ ...s, prefs: { ...s.prefs, dispatchCap: s.prefs.dispatchCap ?? prefsLoaded.dispatchCap } }, cards);
     // What's free moves by itself, so it's read again while tasks wait.
     for (const m of new Set(pending.map((x) => limits.room!.ofTask(x.t)))) void readLoad(m, READ_MS);

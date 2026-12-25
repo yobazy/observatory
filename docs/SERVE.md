@@ -291,7 +291,7 @@ goes back to the phone as Not sent. They're kept 8 days in `~/.config/observator
 
 On a phone-width page the app opens on a home with a tab bar (S51): Threads (the list, with New
 task floating over it), Waiting (only the threads waiting on you, across projects, newest first,
-each with the question on its screen; the tab's badge counts them), Usage and Settings. The bar
+each with the question on its screen or in its reply; the tab's badge counts them), Usage and Settings. The bar
 hides while a thread is open and while the keyboard is up. Pull down on Threads or Waiting to
 connect to the daemon afresh. The status bar and the sidebar's foot icons don't show at this width.
 
@@ -653,11 +653,12 @@ attached so nebula's idle reaper leaves it, and restarts it (resumed) if it ends
 in ten minutes. A new one starts on Sonnet unless nebula's settings name a Claude model.
 
 `context.md` beside them is the serve's, checked every 10 s and kept under 20 KB: what's waiting on
-you on every machine, oldest first, what's ready for you, each machine's top idea, then each
+you on every machine, oldest first, what's ready for you, what finished or stopped in the last day
+(with what this machine's threads reported, and anything they marked 🔴 or 🟠), each machine's top idea, then each
 machine's projects. This machine's finished threads count as waiting when their last reply asks you
 something, and a lead while it's on a prompt, or while a project's lead has a question open on its desk
 or the top lead's last reply asks you something. The Mac app and the phone tell of their machines' top lead by
-all its chat still counts, and only the Mac app of what a lead asks to merge or archive. The other machines are as the phone or the Mac last told it (on a change, after a
+all its chat still counts (the phone also by what you put away on the Mac), and only the Mac app of what a lead asks to merge or archive. The other machines are as the phone or the Mac last told it (on a change, after a
 reconnect and every ten minutes), kept in `assistant-machines.json` in the app's data folder so a
 restart doesn't lose them; one not heard from in two weeks is dropped.
 

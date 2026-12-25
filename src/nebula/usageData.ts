@@ -43,10 +43,26 @@ export interface UsageSource {
 
 const RANK: UsageSource["status"][] = ["available", "error", "empty", "unsupported"];
 
+/** Whose each thread's hour is, where more than one report has it: the one
+ *  with the most in it. A log copied to another machine, or a machine listed
+ *  under two names, then counts once. */
+function onceEach(all: readonly { report: UsageReport }[]): (b: UsageBucket, i: number) => boolean {
+  const hourOf = (b: UsageBucket) => `${b.hour}:${sessionKey(b.source, b.session)}`;
+  const best = new Map<string, { i: number; tokens: number }>();
+  all.forEach(({ report }, i) => {
+    const its = new Map<string, number>();
+    for (const b of report.buckets) if (b.session) its.set(hourOf(b), (its.get(hourOf(b)) ?? 0) + totalTokens(b));
+    for (const [k, tokens] of its) if (tokens > (best.get(k)?.tokens ?? -1)) best.set(k, { i, tokens });
+  });
+  return (b, i) => !b.session || best.get(hourOf(b))!.i === i;
+}
+
 /** Several machines' reports as one (null: this machine's), each bucket
- *  saying whose it is. An agent is as readable as where it reads best. */
+ *  saying whose it is and counted once. An agent is as readable as where it
+ *  reads best. */
 export function mergeReports(all: readonly { machine: string | null; report: UsageReport }[]): UsageReport {
   if (all.length === 1 && all[0].machine === null) return all[0].report;
+  const mine = onceEach(all);
   const sources = new Map<AgentKind, UsageSource>();
   for (const { machine, report } of all)
     for (const s of report.sources) {
@@ -63,7 +79,7 @@ export function mergeReports(all: readonly { machine: string | null; report: Usa
   return {
     sources: [...sources.values()],
     files: all.reduce((n, a) => n + a.report.files, 0),
-    buckets: all.flatMap(({ machine, report }) => (machine ? report.buckets.map((b) => ({ ...b, machine })) : report.buckets)),
+    buckets: all.flatMap(({ machine, report }, i) => report.buckets.filter((b) => mine(b, i)).map((b) => (machine ? { ...b, machine } : b))),
     rateLimits: all.find((a) => a.machine === null)?.report.rateLimits,
   };
 }
@@ -232,6 +248,12 @@ function locator(s: State) {
     return { wt: null, project: repos.find((p) => within(cwd, p.repo_path) && on(p.id, machine)) ?? null };
   };
   return { place, agents };
+}
+
+/** The project each log is in, on its own machine. */
+export function placeOf(s: State): (b: UsageBucket) => Project | null {
+  const { place } = locator(s);
+  return (b) => place(b.cwd, sessionKey(b.source, b.session), b.machine).project;
 }
 
 /** Rolling five-hour activity estimate; never a provider quota/reset window.

@@ -6,10 +6,10 @@ import { searchConvos, useIndexes } from "../nebula/convoIndex";
 import { hitDate, hitThread, saidApart, type ConvoFound, type ConvoHit } from "../nebula/convoSearch";
 import { itemOf, itemsHolding, useItemFacts } from "../nebula/itemsNow";
 import { rank } from "../nebula/goTo";
-import { activeClick, threadRowKey } from "../nebula/organize";
+import { activeClick, isActive, threadRowKey } from "../nebula/organize";
 import { machineFilterOf, projectAgents, projectOfWorktree, threadAgents, useAppState, type State } from "../nebula/store";
 import { onMachine } from "../nebula/remote";
-import type { Agent } from "../nebula/types";
+import { sameSession, type Agent } from "../nebula/types";
 import { IndexOffer } from "./ConvoIndex";
 import { openThread } from "./ConvoSearch";
 import { Group } from "./Group";
@@ -140,8 +140,18 @@ function SaidRow({ agent, hit, inProject, onMenu }: { agent: Agent; hit: ConvoHi
   const state = useAppState();
   const project = inProject ? undefined : projectOfWorktree(state, agent.worktree_id);
   const { lead } = itemOf(state, agent);
+  const selected = sameSession(state.selectedSession, { Agent: agent.id });
+  const active = isActive(state, agent);
   return (
-    <button className="side-row found-said" data-agent={agent.id} onClick={(e) => activeClick(e, agent) || openThread(agent, hit.matched, hit.at)} onContextMenu={(e) => onMenu(e, { Agent: agent })} onKeyDown={(e) => void threadRowKey(e, agent)}>
+    <button
+      className={`side-row found-said${selected ? " is-selected" : ""}${active ? " is-active-thread" : ""}`}
+      data-agent={agent.id}
+      aria-current={selected ? "true" : undefined}
+      aria-keyshortcuts={agent.archived ? "F" : "F A P"}
+      onClick={(e) => activeClick(e, agent) || openThread(agent, hit.matched, hit.at)}
+      onContextMenu={(e) => onMenu(e, { Agent: agent })}
+      onKeyDown={(e) => void threadRowKey(e, agent)}
+    >
       <span className="side-row-name">
         <StatusDot look={statusLook(agent, statusReason(agent))} /> {lead.name}
         {lead.id !== agent.id && <span className="found-review">, its review</span>}
@@ -154,6 +164,7 @@ function SaidRow({ agent, hit, inProject, onMenu }: { agent: Agent; hit: ConvoHi
         <mark>{hit.matched}</mark>
         {hit.after}
       </span>
+      {active && <span className="sr-only">, marked active</span>}
     </button>
   );
 }

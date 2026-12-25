@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readCard, suggested } from '../src/nebula/replycard.ts';
-import { NO_ANSWER, draftStale, firstQuestion, outgoing, outgoingLate, pickedWords, recommendedFor, standing, unanswered, unansweredLine, unmarked, withDraft, withPicks } from '../src/nebula/inboxAnswers.ts';
+import { NO_ANSWER, draftStale, firstQuestion, outgoing, outgoingLate, pickedWords, recommendedFor, replyAsks, standing, unanswered, unansweredLine, unmarked, withDraft, withPicks } from '../src/nebula/inboxAnswers.ts';
 
 const card = readCard(`**Retries back off now.**
 
@@ -96,4 +96,11 @@ test('a card says "recommended" once, and still recommends it', () => {
   assert.deepEqual(plain.asks.map((q) => q.options.map((o) => o.label)), [['Drop it', '**Keep it**'], ['today', 'Monday']]);
   assert.deepEqual(suggested(plain), suggested(marked));
   assert.deepEqual(suggested(plain), { 1: 'A', 2: 'B' });
+});
+
+test('what a reply asks reads in a line, whichever way it asks', () => {
+  assert.equal(replyAsks({ card, earlier: [] }), 'Commit and push this?');
+  assert.equal(replyAsks({ card: readCard('**Done.**\n\n**Needs you**\nTry `npm start` and say if it **works**.'), earlier: [] }), 'Try npm start and say if it works.');
+  assert.equal(replyAsks({ card: null, earlier: [{}] }), 'Decisions left open earlier');
+  assert.equal(replyAsks({ card: null, earlier: [] }), 'Waits on your reply');
 });

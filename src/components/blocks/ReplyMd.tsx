@@ -10,6 +10,7 @@ import { ChecklistBlock } from "./ChecklistBlock";
 import { ChartBlock } from "./ChartBlock";
 import { ShotsBlock } from "./ShotsBlock";
 import { FormBlock } from "./FormBlock";
+import { DoBlock } from "./DoBlock";
 import "./blocks.css";
 
 export const ReplyMd = memo(function ReplyMd({ text, className = "" }: { text: string; className?: string }) {
@@ -48,5 +49,7 @@ function Drawn({ block, raw }: { block: Block; raw: string }) {
       return <ShotsBlock shots={block} />;
     case "form":
       return <FormBlock form={block} raw={raw} />;
+    case "do":
+      return <DoBlock acts={block.acts} />;
   }
 }

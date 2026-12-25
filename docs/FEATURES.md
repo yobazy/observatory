@@ -131,12 +131,18 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
 - **Top band**: every page starts with one slim row, level with the window's traffic lights and
   draggable like a title bar. A thread's holds its agent icon, name, project and status, its views (**Read**,
   **Terminal**, **Browser** when it has started a dev server, and **Files**, the file tree in the
-  inspector, `⇧⌘E`), then **Follow up**, **Restart** and **Archive** (in **…** when the window is
-  narrow), and at its right end the split button and the inspector's toggle. **Read**,
+  inspector, `⇧⌘E`), then **Follow up**, **Restart** and **Archive** (in **…** unless the band is
+  wide), and at its right end the split button and the inspector's toggle. **Read**,
   **Terminal** and **Browser** open in the focused card (or light up the card already showing
   them), and drag onto a card to put them there. Click the project to see the thread in the
   sidebar's list, whatever it was filtered to (a narrow band leaves it out). Hover the icon for the project, branch, agent and
   how long it's been as it is.
+- **What the thread is on**: beside the views, one button offers the view that matters now: its changes
+  while it edits files, the file it's reading, **Preview** while it works on its dev server, or its
+  pull request while it waits on one. It only offers: nothing opens, switches or scrolls until you
+  click it, the button keeps the same room whatever it says, and it doesn't change while you point at
+  it, type or scroll. Unless the band is wide it's an icon; hover it for the words. When Read isn't on
+  screen it goes by git, the pull request and the dev server, not the thread's steps.
 - **Tabs**: open threads side by side as tabs, the way a browser does. `⌥`-click or middle-click a
   thread in any list, pick **Open in new tab** from its menu, or press `⌥↵` in `⌘K`. The tabs show
   above the thread from the second one on. An ordinary click still opens a thread in the current tab,
@@ -194,6 +200,8 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   line (or its branch). Only the thread you have open is shaded. One marked active (`⇧`-click,
   `A`, or `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their
   marks. `⌘`-click picks several to act on together, and `⇧⌘`-click picks a run of them.
+  From a search, the Active chip or All threads, **Show in the list** in a thread's right-click
+  menu goes to its row under its project; the open thread's **⋯** has it too, with **Mark active**.
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
   did and the end of its screen. The Active chip's threads and the phone's list read the same way. In
   the one-column sidebar, a project's **+** (on hover or keyboard focus) starts a task there.
@@ -285,7 +293,8 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
   guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
-  pasted list goes to Dispatch. Under the box, what needs you and the threads you had open last. Over it is
+  pasted list goes to Dispatch. Under the box, what needs you (the leads with a question open, then the threads in
+  Decisions, each with what it asks) and the threads you had open last. Over it is
   the sky, made of your own work: each thread is a star, each of your liveliest projects a constellation in a place
   of its own. Warm stars need you, blue ones are working, green ones have a turn you haven't read. Point at one for
   its name, click it to open it. The colors follow the hour, the cat is at its telescope while anything works and
@@ -404,6 +413,10 @@ search, ⌘K and the phone.
   about, open checklist items are yours to tick and send, `←`/`→` read a line chart, and a form's
   answers go as one message with your picks. One written wrong shows as its text. The iPhone draws
   the same parts.
+- **Next steps as buttons.** A reply can offer to open a file from its checkout, start a task (New task
+  opens filled in, for you to start) or merge its own pull request (it asks first, naming the branch and
+  where it merges). The reply only names the step: what it does comes from the app, and a file or pull
+  request that isn't the thread's own has no button. On the iPhone they're text for now.
 - **Replies written as cards** (a bold headline, status dots, a **Needs you** list, folded
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick
@@ -819,11 +832,12 @@ Open it with `⌘U`.
 Usage across Claude Code, Codex, Pi, and OpenCode, on this machine and every other one that's
 connected: today, 7 or 30 days, by machine, agent, project, task, and day, with today beside
 yesterday by the same hour and 7 days beside the 7 before. A project cloned on two machines is one
-row. Budgets count this machine's agents only. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
+row. Budgets count the agents on every machine together, a log that's on two of them once. While a
+machine can't be reached they say it isn't counted, or since when. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
 today's known cost across agents, and a dot there means a budget is near or over. Recent activity covers the current hour and the previous four hours;
-it is not a provider's quota window. Set a daily or weekly budget to see how close you are.
+it is not a provider's quota window. Set a daily or weekly budget here or in Settings › Dispatch to see how close you are.
 
-Over a daily or weekly budget, pending Dispatch tasks wait. A project's daily budget holds
+Over a daily or weekly budget, pending Dispatch tasks wait, also those a lead's own machine starts with the app closed: the app tells it what the others spent. A project's daily budget holds
 that project's launches. Running threads continue. The status bar separately shows Claude and
 Codex plan limits and reset times when available. Its coffee cup can keep the Mac awake while
 threads work.
@@ -864,8 +878,8 @@ that machine (S44):
   reason if reached another way.
 - If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
   since 14:02" with **Retry**; the reply box waits for the machine. It reconnects on its own too.
-- What you ask the assistant from the pet's box while its machine is away waits there, up to five,
-  and goes when it's back. It waits only while Observatory stays open: quitting or restarting the app
+- What you ask the assistant from Home or the pet's box while its machine is away waits there, up to five
+  in all, and goes when it's back. It waits only while Observatory stays open: quitting or restarting the app
   drops it. **Take back** puts the words in the box again. After 12 hours, or if it couldn't be sent,
   it asks before sending. A message that waited never picks a lettered answer. A question asked only
   in words leaves the lists when it lands, as after any message.

@@ -1,6 +1,6 @@
 # Parts in a reply
 
-A reply is prose. Where using something beats reading it, an agent can add one of five parts as a
+A reply is prose. Where using something beats reading it, an agent can add one of six parts as a
 fenced block. In a terminal, on GitHub or in an older app the block is plain text that still makes
 sense; in Observatory it's drawn as part of the app.
 
@@ -96,6 +96,28 @@ Note on every invoice: [ ]
 - Two forms in one reply need two titles: a second with the same one shows as text.
 - For a choice between a few options, use a lettered decision. Never ask for a password or a key.
 
+## Next steps
+
+````
+```obs-do
+Preview: docs/plan.html
+Task: Fix the import test that fails at random
+Merge: #42
+```
+````
+
+- One to four lines, each one of these three actions, written just so. Anything else and the block is text.
+- `Preview:` opens a file from the thread's own checkout beside it. One that isn't there, or is a link to
+  somewhere else, has no button.
+- `Task:` opens New task filled in with those words (up to 300 characters), in the thread's project. Nothing
+  starts until the user presses Start. It can't begin with a mark such as `/`, `!` or `#`.
+- `Merge:` is for the pull request of the thread's own branch, once it's ready to merge. It asks first,
+  naming the pull request, its branch and where it merges, all from GitHub. If any of that changes before
+  the yes, nothing merges. There's no button when GitHub's branch isn't the checkout's own, comes from a
+  fork, or has a name with anything but plain letters, digits and `-_./+#@=,` in it.
+- A task and a merge are offered on the latest reply only.
+- On the phone they're text for now.
+
 ## When a block isn't right
 
 A block that doesn't follow the rules above, that this version doesn't know, or that's never closed shows
@@ -103,10 +125,15 @@ as its text. Nothing is guessed: a chart with one unreadable number is text, not
 
 A block is text from an agent, so it's treated as untrusted. Its words are drawn as they're written: only
 `` `code` ``, `**bold**` and, where nothing is sent back, a `[link](https://…)` mean anything, and HTML shows
-as its characters. So a block can't run anything, load anything from the web or hide words in what it asks you
+as its characters. So a block can't run anything on its own, load anything from the web or hide words in what it asks you
 to send. Nothing goes until you send: by the block's button, or with your next reply. What you've ticked or
 filled in goes along with that, named beside the reply box, where `×` leaves it out. In Decisions and a lead's
 chat it's written into the reply box as you go.
+
+The rest of a reply, and a document in the preview, can't get round that either: its HTML keeps no styles,
+classes, controls or names of the app's (`src/nebula/safeHtml.ts`), so it can't reword, cover or imitate a
+button or the question a merge asks. A document's diagram can colour its own parts, but nothing
+outside it, drawn or broken (`src/nebula/mermaid.ts`).
 
 On the phone they're drawn with its own controls, and what you've put in is named on the line over Send, with
 the same `×`. In its Decisions tab a card with a form opens to be filled in, and is never sent by a swipe.
@@ -118,7 +145,9 @@ the same `×`. In its Decisions tab a card with a form opens to be filled in, an
 | Reading blocks (pure, shared with the phone) | `src/nebula/replyBlocks.ts`, `blockChart.ts`, `blockForm.ts` |
 | Their words, and what's never shown | `src/nebula/blockText.ts` |
 | What you've put in, and the message it makes | `src/nebula/blockHeld.ts` |
+| Next steps: what each may do, and a merge's two looks | `src/nebula/blockDo.ts`, `replyMerge.ts` |
+| What HTML in a reply or a document may be | `src/nebula/safeHtml.ts` |
 | Drawing them on the Mac | `src/components/blocks/` |
 | Drawing them on the phone, and what goes along there | `mobile/src/components/blocks/`, `mobile/src/nebula/replyBlocks.ts`, `answer.ts` |
 | Forms moved under Needs you | `withFormsApart`, used by `readCard` in `replycard.ts` |
-| Tests | `tests/replyBlocks.test.mjs`, `mobile/tests/replyBlocks.test.ts` |
+| Tests | `tests/replyBlocks.test.mjs`, `tests/blockDo.test.mjs`, `tests/doBlock.test.mjs`, `mobile/tests/replyBlocks.test.ts` |

@@ -35,8 +35,15 @@ pub struct Store {
 }
 
 impl Store {
-    /// Each app's last word takes the place of its one before.
-    pub fn noted(&mut self, note: Note) {
+    /// Each app's last word takes the place of its one before, but for what
+    /// it doesn't know yet: what was spent elsewhere, while it's added up.
+    pub fn noted(&mut self, mut note: Note) {
+        if !note.rest.contains_key("spent") {
+            let was = self.notes.iter().find(|n| n.client == note.client);
+            if let Some(spent) = was.and_then(|n| n.rest.get("spent")) {
+                note.rest.insert("spent".into(), spent.clone());
+            }
+        }
         self.notes
             .retain(|n| n.client != note.client && note.at - n.at < KEEP_MS);
         self.notes.push(note);

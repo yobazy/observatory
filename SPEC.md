@@ -2478,7 +2478,7 @@ Notes:
 - Every limit is the same code: the level, its own project, tasks at once, nudges an hour, budgets, memory and disk, MERGE at the exact commit GitHub calls green, ARCHIVE's 30 minutes, REMOVE's checks. A line you overtook is refused.
 - RELEASE waits for the Mac and says so. A REPORT waits for an app when Observatory's lead isn't on that machine. What needs you still waits for you, and still pushes to your phone.
 - What a lead hasn't been told yet is kept over a restart, and told once. A failed review, which only the app sees, is told by the app.
-- A machine's serve counts its own threads and spending, and starts nothing under a budget until it has added that up. If it can't for five minutes, the lead is told what waits. Switched off, it finishes what it began and starts nothing: what waits is for whoever has the lead next.
+- A machine's serve counts its own threads, and its own spending with what the apps last told it the other machines spent, and starts nothing under a budget until it has added up its own. If it can't for five minutes, the lead is told what waits. Switched off, it finishes what it began and starts nothing: what waits is for whoever has the lead next.
 - A lead that's restarted: a START of its that waits goes on, and the new thread hears of it; an ARCHIVE, RELEASE or REPORT that waits isn't done, and the new thread is told to ask again. A waiting ARCHIVE is off once you've written to the lead or changed its level, and it's told. The top lead stays with the apps.
 
 Acceptance criteria:
@@ -2839,7 +2839,7 @@ Acceptance criteria:
 - Given a reply that grows, then each block is drawn once it's closed and stays where it is (unit tests and a recording).
 - Given something I've picked, ticked or typed, when the reply grows, then it's kept.
 
-Status: todo
+Status: postponed (2026-12-24). An agent's log gets each message once it's finished, so there's nothing half-written to show; a finished message's parts show at once, mid-turn too. LATER.md says when to look again.
 
 ### S186: Buttons in a reply that act in the app
 Type: feature · Risk: high (untrusted text asks for actions) · Blocked by: S183
@@ -2853,7 +2853,7 @@ Acceptance criteria:
 - Given an action that isn't on the list, or a pull request or file that isn't the thread's own, then there's no button (unit tests, one per refusal).
 - Given Merge, then nothing goes until I confirm a sentence naming the pull request, its branch and where it merges.
 
-Status: todo
+Status: done
 
 ### S187: The view leads with what the thread is doing
 Type: feature · Risk: medium · Blocked by: S183
@@ -2866,7 +2866,7 @@ Acceptance criteria:
 - Given a thread that's reading, editing, running a preview or waiting on a pull request, then that view is the one offered (unit tests).
 - Given I'm typing, scrolling or have picked a view myself, then nothing moves.
 
-Status: todo
+Status: in review (one button in the band, `src/nebula/viewOffer.ts`)
 
 ## Reviews stay with the agents that asked for them (S188)
 
