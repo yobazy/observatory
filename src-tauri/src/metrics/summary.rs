@@ -7,34 +7,48 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// One event as kept (mod.rs's `clean`).
 #[derive(Clone, Debug, Default, Deserialize)]
-pub(super) struct Ev {
-    pub(super) t: i64,
-    pub(super) app: String,
+struct Ev {
+    t: i64,
+    app: String,
     #[serde(default)]
-    pub(super) v: Option<String>,
-    pub(super) sid: String,
+    v: Option<String>,
+    sid: String,
     #[serde(default)]
-    pub(super) m: Option<String>,
-    pub(super) k: String,
-    pub(super) n: String,
+    m: Option<String>,
+    k: String,
+    n: String,
     #[serde(default)]
-    pub(super) ms: Option<i64>,
+    ms: Option<i64>,
     #[serde(default)]
-    pub(super) ok: Option<bool>,
+    ok: Option<bool>,
     #[serde(default)]
-    pub(super) step: Option<String>,
+    step: Option<String>,
     #[serde(default)]
-    pub(super) via: Option<String>,
+    via: Option<String>,
     #[serde(default)]
-    pub(super) from: Option<String>,
+    from: Option<String>,
     #[serde(default)]
-    pub(super) kind: Option<String>,
+    kind: Option<String>,
 }
 
 /// An action that failed and was tried again within this long counts as retried.
 const RETRY_MS: i64 = 5 * 60_000;
 /// A Start up to this long after New task closed still counts as its own.
 const START_GRACE_MS: i64 = 5_000;
+/// Kept for a view of Home that's gone (S192), and not the phone's: left out, or
+/// your time deciding would rank among the slowest things the app does.
+const RETIRED: [&str; 10] = [
+    "home.review",
+    "home.first_pick",
+    "home.sent",
+    "home.waited",
+    "home.context",
+    "home.later",
+    "home.return",
+    "home.preview_missing",
+    "home.send",
+    "home.resume_open",
+];
 const OPENED_GRACE_MS: i64 = 120_000;
 const ANSWER_WITHIN_MS: i64 = 30 * 60_000;
 /// How many of the screens an error happens on are named.
@@ -55,7 +69,7 @@ pub fn p90(sorted: &[i64]) -> Option<i64> {
     })
 }
 
-pub(super) fn sorted(mut v: Vec<i64>) -> Vec<i64> {
+fn sorted(mut v: Vec<i64>) -> Vec<i64> {
     v.sort_unstable();
     v
 }
@@ -139,6 +153,7 @@ pub fn summarize(
         .iter()
         .filter_map(|v| serde_json::from_value::<Ev>(v.clone()).ok())
         .filter(|e| e.t >= since && e.t <= until)
+        .filter(|e| e.app == "phone" || !RETIRED.contains(&e.n.as_str()))
         .filter(|e| app.is_none_or(|a| e.app == a))
         .filter(|e| machine.is_none_or(|m| e.m.as_deref() == Some(m)))
         .collect();
@@ -287,8 +302,6 @@ pub fn summarize(
     by_count(&mut timings, |t| t.count);
     let mut slowest: Vec<Slow> = timings
         .iter()
-        // Those are your time, not the app's.
-        .filter(|t| !super::home::is_yours(&t.name))
         .filter_map(|t| {
             t.median_ms.map(|m| Slow {
                 app: t.app.clone(),
@@ -473,6 +486,37 @@ pub fn summarize(
         retries,
         reconnects,
         tasks: None,
-        home: super::home::home(&evs, days, until),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const NOW: i64 = 1_797_033_600_000;
+
+    #[test]
+    fn a_view_that_is_gone_is_left_out_of_the_desktops_numbers_and_the_phones_stay() {
+        let kept = |app: &str, k: &str, n: &str| json!({ "t": NOW, "app": app, "sid": "a1b2c3d4", "k": k, "n": n, "ms": 900_000, "ok": true });
+        let s = summarize(
+            &[
+                kept("desktop", "timing", "home.first_pick"),
+                kept("web", "action", "home.send"),
+                kept("phone", "action", "home.send"),
+            ],
+            7,
+            NOW - super::super::DAY_MS,
+            NOW,
+            None,
+            None,
+        );
+        assert!(s.slowest.is_empty());
+        let left: Vec<_> = s
+            .workflows
+            .iter()
+            .map(|w| (w.app.as_str(), w.name.as_str()))
+            .collect();
+        assert_eq!(left, [("phone", "home.send")]);
     }
 }

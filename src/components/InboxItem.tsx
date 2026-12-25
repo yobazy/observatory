@@ -3,8 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flash, useAppState } from "../nebula/store";
 import { withSaid } from "../nebula/blockForm";
-import { STUCK } from "../nebula/home/handoff";
-import { stuckAtPrompt } from "../nebula/home/send";
 import { enqueue } from "../nebula/queue";
 import { sayToLead } from "../nebula/leadDeskActions";
 import { leadSentLine, sendLeadCard } from "../nebula/leadCardSend";
@@ -162,7 +160,6 @@ export function InboxItem({
         answered(waiting);
         return leave();
       }
-      if (await stuckAtPrompt(agent.id)) return flash(`${STUCK}.`, 6000);
       const late = keys.held && outgoingLate(card, earlier, { ...answer, picks });
       const how = late && waiting.lead ? await sayToLead(agent, late) : await enqueue(agent, late || text, { stay: true });
       flash(how === "queued" ? `Queued for ${agent.name}` : `Sent to ${agent.name}`);

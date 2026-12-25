@@ -47,7 +47,7 @@ export function keepPutAway(agentId: string, entry: number) {
 }
 
 /** A thread's transcript as it reads now; null when it can't be read. */
-export async function transcriptOf(agent: Agent): Promise<Transcript | null> {
+async function transcriptOf(agent: Agent): Promise<Transcript | null> {
   // A replayed moment's thread (`scripts/drive replay`) reads as it did then.
   return (
     stoodIn(agent.id) ??
@@ -253,11 +253,6 @@ function listen(l: () => void) {
 /** Every thread waiting on you, newest first; null until the first read. */
 export function useWaiting(): Waiting[] | null {
   return useSyncExternalStore(listen, () => list);
-}
-
-/** Whether the list is whole: until then more may come above what's in it. */
-export function useReadOnce(): boolean {
-  return useSyncExternalStore(listen, () => readOnce);
 }
 
 /** Whether `agent`'s latest reply waits on you to decide something, as
