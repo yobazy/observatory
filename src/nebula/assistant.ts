@@ -278,24 +278,6 @@ export function leadAsksOf(questions: readonly { text: string; options: readonly
   return line.length > ASKS_MAX ? `${line.slice(0, ASKS_MAX - 1)}…` : line;
 }
 
-/** What a project's lead has open for you, for the context file. */
-export interface LeadAsks {
-  hostId: string;
-  /** The project its thread is in: the top lead's is just where it was started. */
-  projectId: string;
-  top?: boolean;
-  /** Since when (ms). */
-  since: number;
-  asks: string;
-}
-
-/** A lead's open questions as one line, as the serve writes its own leads'
- *  (assistant/desk.rs): each with its choices, what each does left out. */
-export function leadAsksOf(questions: readonly { text: string; options: readonly { letter: string; label: string }[] }[]): string {
-  const line = questions.map((q) => [q.text, q.options.map((o) => `${o.letter} ${o.label}`).join(" · ")].filter(Boolean).join(" ")).join("; ");
-  return line.length > ASKS_MAX ? `${line.slice(0, ASKS_MAX - 1)}…` : line;
-}
-
 /** A task's state in the context file's words: waiting on you is what
  *  Decisions lists or a prompt; finished unread is ready; archived isn't
  *  listed. */
