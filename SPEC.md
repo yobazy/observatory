@@ -3103,6 +3103,7 @@ As a user, I want to know when an answer didn't arrive, so that a thread isn't l
 Notes:
 - The thread's log having gained the message is the only proof (`answerOut.ts`). Not seen in 12 seconds, its card comes back first in the list with everything picked and written, and says so. It's looked for again while it's there.
 - Send again looks for the earlier one first, and types nothing on top of words stuck at the thread's prompt.
+- A command ("/compact", "! git status") is never logged as your message: it counts as sent once typed and gone from the prompt.
 - A CLI with no log to read: a prompt's answer counts once the prompt has gone, and nothing else is typed.
 
 Acceptance criteria:

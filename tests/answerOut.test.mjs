@@ -112,6 +112,33 @@ test('the same words to an earlier question, landing late, are no answer to this
   assert.deepEqual([(await r.go({ on: 'prompt 2' }, prior)).phase, r.log.sends], ['sent', 2]);
 });
 
+test('a command is sent once typed, though the log never has it', async () => {
+  for (const text of ['/compact', '! git status', 'exit']) {
+    const r = rig();
+    r.thread.takes = false;
+    assert.deepEqual([(await r.go({ text })).phase, r.log.sends, r.io.now()], ['sent', 1, 1000], text);
+  }
+});
+
+test('a command still at the prompt has not gone', async () => {
+  const r = rig();
+  r.io.send = async () => ((r.thread.prompt = ['> /compact']), null);
+  const got = await r.go({ text: '/compact' });
+  assert.deepEqual([got.phase, got.why], ['unknown', "It's typed at the thread's prompt, and not sent"]);
+});
+
+test('a command whose sending broke off is not called sent', async () => {
+  const r = rig();
+  r.io.send = async () => { throw new Error('link dropped'); };
+  const got = await r.go({ text: '/compact' });
+  assert.deepEqual([got.phase, got.why], ['unknown', 'link dropped']);
+});
+
+test('a command that waited in the queue is sent once it leaves', async () => {
+  const r = rig();
+  assert.equal((await confirm(h({ text: '/compact', phase: 'queued', queued: 'q1', before: { session: 's1', n: 2 } }), r.io)).phase, 'sent');
+});
+
 test('another log than the one it was typed into proves nothing: it may be a copy', async () => {
   const r = rig();
   r.io.send = async () => ((r.thread.log = { session: 's2', entries: [you(8, TEXT)] }), null);
