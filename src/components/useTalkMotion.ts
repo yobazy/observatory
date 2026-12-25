@@ -166,7 +166,7 @@ export function useTalkMotion(
         row.querySelector(".chat-bubble")?.animate({ opacity: [0.72, 1] }, { duration: dur("micro"), easing: ease("smooth") });
       }
     }
-    // The next question waits for the answered one to clear: two at once can't be read.
+    // What takes its place waits for the answered one to clear: two at once can't be read.
     const clearing = plan.leave.some((row) => row.dataset.leave === "answered") ? dur("ui") / 2 : 0;
     for (const [row, how] of plan.enter) {
       if (how === "send" && from && rowAt && bubbleAt && mainAt && !still) {
@@ -186,7 +186,7 @@ export function useTalkMotion(
       const over = plan.took.get(row);
       const parts = over ? ([...row.children].filter((c) => !c.classList.contains("chat-say-pet")) as HTMLElement[]) : [row];
       const rise = still ? "none" : how === "land" ? "translateY(8px)" : "translateY(4px)";
-      for (const part of parts) part.animate({ opacity: [0, 1], transform: [rise, "none"] }, { duration: dur(how === "land" ? "chat" : "ui"), delay: row.matches(".desk-plate") ? clearing : 0, easing: ease("smooth"), fill: "backwards" });
+      for (const part of parts) part.animate({ opacity: [0, 1], transform: [rise, "none"] }, { duration: dur(how === "land" ? "chat" : "ui"), delay: row.matches(".desk-plate, .desk-brief > *") ? clearing : 0, easing: ease("smooth"), fill: "backwards" });
     }
     // Answered on a reply: your picks stay a beat, then give way to the answer.
     if (left?.answered.length && sent) {

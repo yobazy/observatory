@@ -1,7 +1,7 @@
 // What the lead did, at the foot of its desk (S149), a row per piece of work
 // (leadLogGroups.ts): a branch that was started, merged and cleaned up reads
-// as one row, and opens to its steps. Over it, what all of it comes to since
-// you last wrote, so the fold needn't be opened to know.
+// as one row, and opens to its steps. First in it, what all of it comes to
+// since you last wrote.
 import { useMemo, useState } from "react";
 import type { LogRow } from "../nebula/leadLog";
 import { logGroups, tally } from "../nebula/leadLogGroups";
@@ -40,15 +40,14 @@ export function DeskLog({ id, log, lines, main, since }: { id: string; log: LogR
     );
   };
   return (
-    <>
-      {sum && (
-        <p className="desk-tally" data-lane="tally">
-          {since ? "Since you last wrote" : "So far"}: {sum}
-        </p>
-      )}
-      <Group id={`desk.${id}.log`} title="What the lead did" items={items} limit={8} folded className="desk-lane desk-log">
-        {(shown) =>
-          shown.map((it) => {
+      <Group id={`desk.${id}.log`} title="What the lead did" items={items} limit={8} folded className="desk-lane is-line desk-log">
+        {(shown) => [
+          sum && (
+            <p key="tally" className="desk-tally">
+              {since ? "Since you last wrote" : "So far"}: {sum}
+            </p>
+          ),
+          ...shown.map((it) => {
             if ("row" in it) return row(it.row);
             const g = it.group;
             const shows = open === g.key;
@@ -66,9 +65,8 @@ export function DeskLog({ id, log, lines, main, since }: { id: string; log: LogR
                 {shows && g.rows.map((r) => row(r, true))}
               </div>
             );
-          })
-        }
+          }),
+        ]}
       </Group>
-    </>
   );
 }

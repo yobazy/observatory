@@ -10,8 +10,12 @@
 }
 .talk-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(240px, 27cqi, 300px);
+  grid-template-columns: minmax(0, 1fr) 300px;
   min-height: 0;
+}
+/* Nothing to answer: the talk takes the room (TalkParts.tsx PANE_GIVES). */
+.talk-body.is-quiet {
+  grid-template-columns: minmax(0, 1fr) 232px;
 }
 .talk-main {
   position: relative;
@@ -25,20 +29,94 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-left: 1px solid var(--line);
-  background: var(--grain), color-mix(in oklab, var(--night) 70%, var(--panel));
 }
 .talk-side-in {
-  padding: 20px 14px 28px;
+  padding: 36px 20px 28px 4px;
 }
 /* The page is there at once; what's on it comes in (docs/MOTION.md). */
 .talk > .chat-head > *,
 .talk-side-in > :not([data-ghost]) {
   animation: fade var(--t-ui) var(--ease-smooth);
 }
-.talk-side-in :is(.group, .desk-work) + :is(.group, .desk-work),
-.talk-side-all + .group {
-  margin-top: 18px;
+/* What needs you is the largest thing here; what's working reads as a list
+   under it; the rest is a quiet line each, until it's opened. */
+.talk-side .group,
+.talk-side .desk-work > .group {
+  gap: 2px;
+  margin-top: 26px;
+}
+.talk-side :is(.talk-side-in, .desk-work) > section:first-of-type {
+  margin-top: 0;
+}
+.talk-side .group-more {
+  margin-left: 6px;
+  padding-left: 0;
+}
+.talk-side .is-line .group-btn {
+  padding-left: 6px;
+}
+.talk-side .group-btn {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.talk-side .group:not(.is-line) .group-chev {
+  position: absolute;
+  margin-left: -14px;
+  opacity: 0;
+}
+.talk-side .group:not(.is-line) .group-btn {
+  padding-left: 6px;
+}
+.talk-side .group:not(.is-line) .group-btn:is(:hover, :focus-visible) .group-chev,
+.talk-side .group.is-folded .group-chev {
+  opacity: 1;
+}
+.talk-side .is-needs .group-btn {
+  color: var(--st-waiting);
+  font-size: 13px;
+}
+.talk-side .is-needs .desk-row {
+  padding-block: 8px;
+}
+.talk-side .is-needs .desk-row-name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.talk-side .is-needs .desk-row-sub {
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+.talk-side .group:not(.is-needs) .desk-row {
+  padding-block: 4px;
+}
+.talk-side .group:not(.is-needs) .desk-row-name {
+  font-weight: 400;
+}
+.talk-side .group:not(.is-needs) .desk-row-sub {
+  -webkit-line-clamp: 1;
+  font-size: 11.5px;
+}
+.talk-side .group.is-line {
+  margin-top: 6px;
+}
+.talk-side .group:not(.is-line) + .is-line,
+.talk-side .desk-work > :not(.is-line) + .is-line {
+  margin-top: 26px;
+}
+.talk-side-in > .desk-work ~ .is-line:first-of-type {
+  margin-top: 6px;
+}
+.talk-side .is-line .group-btn {
+  color: var(--faint);
+  font-weight: 400;
+}
+.talk-side .is-line .group-btn:hover {
+  color: var(--text);
+}
+.talk-body.is-quiet .is-needs .desk-row-name {
+  font-size: 13.5px;
 }
 .talk-side-where {
   color: var(--muted);
@@ -137,7 +215,9 @@
     order: -1;
     overflow: visible;
     border-bottom: 1px solid var(--line);
-    border-left: 0;
+  }
+  .talk-body.is-quiet {
+    grid-template-columns: minmax(0, 1fr);
   }
   .talk-side-bar {
     display: flex;
@@ -184,9 +264,5 @@
     opacity: 0;
     transform: translateY(calc(var(--rise-panel) * -1));
     transition-duration: var(--t-exit);
-  }
-  /* The line says these already. */
-  .desk-fact {
-    display: none;
   }
 }

@@ -10,6 +10,10 @@ import { useTalkMotion } from "./useTalkMotion";
  *  else changes the rows. `from`: where it opens. */
 export function useTalkFollow(log: RefObject<HTMLElement | null>, { ready, count, version, from = "end" }: { ready: boolean; count: number; version: unknown[]; from?: "end" | "top" }) {
   const pinned = useRef(from === "end");
+  // Where it opens is known once it's read.
+  const opened = useRef(false);
+  if (!opened.current) pinned.current = from === "end";
+  if (ready) opened.current = true;
   const top = useRef(0);
   const landed = useRef<HTMLElement | null>(null);
   // Nothing moves under the pointer just after a pick, so a second click lands where the first did.

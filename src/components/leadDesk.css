@@ -1,41 +1,51 @@
 /* A project lead's desk (LeadDesk.tsx, S149): the lead's line, what needs you
    and what you've said to each other, then its work beside them. The layout is
    the one every lead's page has (leadTalk.css, talkSide.css). */
-/* The lead's line and, under it, what the app knows. */
+/* The lead's line: small over a question, which holds the page, and the
+   page's own line when there's none. */
 .desk-now {
   margin: 0;
-  color: var(--text);
-  font-size: 15px;
-  line-height: 1.45;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
   text-wrap: pretty;
 }
-.desk-now.is-unsaid {
-  color: var(--muted);
-}
-.desk-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-  margin: 6px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
 .desk-when {
-  min-width: 8.5em;
-}
-.desk-when.is-working {
-  color: var(--st-running);
-}
-/* Who carries out what it asks for. */
-.desk-hand {
-  margin: 4px 0 0;
   color: var(--faint);
   font-size: 12px;
-  line-height: 1.5;
+  white-space: nowrap;
 }
-.desk-hand.is-trouble {
+.is-quiet .desk-brief {
+  display: grid;
+  flex: 1 0 auto;
+  align-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding-block: 24px;
+  text-align: center;
+}
+.desk-now.is-big {
+  max-width: 560px;
+  color: var(--text);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+.is-big .desk-when {
+  display: block;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* Something is wrong with who carries out what it asks for. */
+.desk-hand {
+  margin: 6px 0 0;
   color: var(--amber);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 .desk .tone-run,
 .desk .tone-running {
@@ -59,39 +69,39 @@
   color: var(--muted);
 }
 
-/* The questions: their names, then the open one on the one raised plate. */
+/* The questions: their names, then the open one, set on the page itself. Its
+   size and the room around it are what make it the centre. */
 .desk-needs {
   display: grid;
-  gap: 10px;
+  gap: 18px;
 }
 .desk-names {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 4px 18px;
 }
 .desk-name {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  padding: 5px 10px;
+  padding: 4px 0;
   border: 0;
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   background: transparent;
-  color: var(--muted);
-  font: 500 12.5px var(--ui);
+  color: var(--faint);
+  font: 500 13px var(--ui);
   cursor: pointer;
   transition:
     background-color var(--t-micro) var(--ease-smooth),
     color var(--t-micro) var(--ease-smooth);
 }
 .desk-name:hover {
-  background: color-mix(in oklab, var(--raised) 60%, transparent);
   color: var(--text);
 }
 .desk-name.is-on {
-  background: var(--raised);
   color: var(--st-waiting);
+  font-weight: 600;
 }
 .desk-name:focus-visible {
   outline: 2px solid var(--accent);
@@ -104,18 +114,15 @@
 }
 .desk-plate {
   display: grid;
-  gap: 12px;
-  padding: 16px 18px;
-  border-radius: var(--r-lg);
-  border: 1px solid color-mix(in oklab, var(--st-waiting) 34%, transparent);
-  background: var(--grain), var(--talk-plate);
-  transition: border-color var(--t-micro) var(--ease-smooth);
+  gap: 16px;
 }
 .desk-plate:focus {
   outline: none;
 }
-.desk-plate:focus-visible {
-  border-color: color-mix(in oklab, var(--accent) 62%, transparent);
+/* The keys are on it: its letters answer. */
+.talk .desk-plate:focus-visible .rd-pick .rd-pick-key {
+  border-color: color-mix(in srgb, var(--text) 60%, transparent);
+  color: var(--text);
 }
 .desk-plate-top {
   display: flex;
@@ -136,14 +143,15 @@
 }
 .desk-plate h2 {
   margin: 0;
-  font: 600 19px/1.35 var(--ui);
+  font: 600 28px/1.24 var(--ui);
   color: var(--text);
-  text-wrap: pretty;
+  letter-spacing: -0.014em;
+  text-wrap: balance;
 }
 .desk-why {
-  margin: -6px 0 0;
+  margin: -6px 0 4px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.5;
 }
 .desk-wait {
@@ -166,9 +174,6 @@
 }
 /* Only your pick looks picked; the lead's is said in words. The letters sit
    by the labels they stand for. */
-.desk-plate .rd-pick.is-default:not(.is-on) {
-  border-color: color-mix(in srgb, var(--text) 12%, transparent);
-}
 .desk-plate .rd-pick {
   grid-template-columns: auto auto minmax(0, 1fr);
 }
@@ -265,18 +270,27 @@
   font-weight: 600;
 }
 
-/* What you two said, under what needs you. */
-.desk-brief + .desk-needs,
-.desk-needs + .desk-talk:not(:empty) {
-  margin-top: 12px;
+/* What you two said. */
+.is-asked .desk-brief + .desk-needs {
+  margin-top: 18px;
 }
-.desk-brief + .desk-talk {
-  margin-top: 16px;
+.is-quiet .desk-needs {
+  justify-items: center;
 }
+/* Just above the box, so the question over it stays where it is as you talk. */
 .desk-talk {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  margin-top: auto;
+}
+/* Quiet under a question. */
+.is-asked .desk-talk:not(:empty) {
+  padding-top: 28px;
+}
+.desk .is-asked .chat-say > .chat-bubble {
+  color: color-mix(in srgb, var(--text) 72%, transparent);
+  font-size: 13px;
 }
 
 /* The work: one lane after another, each row a thread or a branch. */
@@ -285,14 +299,8 @@
   text-transform: none;
   font-size: 12px;
 }
-.desk-work .group + .group {
-  margin-top: 18px;
-}
 .desk-lane.is-needs .group-btn {
   color: var(--st-waiting);
-}
-.desk-lane.is-failed .group-btn {
-  color: var(--st-error);
 }
 .desk-row {
   display: grid;
@@ -346,9 +354,6 @@
 }
 /* Stalled and left over: the row, and under it what can be done about it,
    quiet until you reach for it. */
-.desk-lane.is-stalled .group-btn {
-  color: var(--st-waiting);
-}
 .desk-left .desk-row {
   padding-bottom: 1px;
 }
@@ -387,7 +392,8 @@
   margin-top: 0;
 }
 .desk-quiet {
-  margin: 12px 6px 0;
+  display: block;
+  margin: 8px 0 0 21px;
   font-size: 12px;
 }
 .desk-log-row {
@@ -426,7 +432,7 @@ button.desk-log-row {
   font-size: 11.5px;
 }
 .desk-tally {
-  margin: 14px 6px 0;
+  margin: 2px 6px 4px;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
@@ -452,11 +458,6 @@ button.desk-log-row {
   font-weight: 600;
 }
 
-@container talk (max-width: 800px) {
-  .chat-acts {
-    display: none;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .desk-name {
     transition: none;

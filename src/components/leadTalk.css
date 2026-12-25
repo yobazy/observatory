@@ -5,16 +5,11 @@
 .talk {
   --talk-w: 720px;
   --talk-edge: max(24px, calc((100% - var(--talk-w)) / 2));
-  /* What a question stands on. */
-  --talk-plate: var(--raised);
-}
-:root[data-mode="light"] .talk {
-  --talk-plate: color-mix(in oklab, var(--raised) 45%, var(--panel));
 }
 .talk .chat-log {
   position: relative;
   display: block;
-  padding: 24px var(--talk-edge) 20px;
+  padding: 36px var(--talk-edge) 20px;
   /* The log follows its end itself (useTalkFollow.ts). */
   overflow-anchor: none;
 }
@@ -56,33 +51,82 @@
 .talk .chat-say.is-sending .chat-bubble {
   opacity: 0.72;
 }
-/* A reply with parts is set on the page, not boxed: what it asks is the one
-   raised thing in it, as a question is on a desk. */
+/* Said on the page itself: a face, and its words. Only yours are in a bubble. */
+.talk .chat-say.is-pet > .chat-bubble:not(.talk-typing) {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+}
+.talk .chat-say.is-pet {
+  font-size: 15px;
+}
 .talk .chat-say > .rd-card {
+  gap: 12px;
   padding: 3px 0 0;
   border: 0;
   background: none;
   box-shadow: none;
 }
+/* What it asks is the largest thing in it, by size and not by a box. */
 .talk .rd-needs {
-  gap: 18px;
-  padding: 16px 18px 18px;
-  border: 1px solid color-mix(in oklab, var(--st-waiting) 34%, transparent);
-  border-radius: var(--r-lg);
-  background: var(--grain), var(--talk-plate);
+  gap: 30px;
+  padding: 10px 0 6px;
+  border-radius: 0;
+  background: none;
 }
 .talk .rd-change {
   animation: fade var(--t-micro) var(--ease-smooth);
 }
 .talk .rd-needs h4 {
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: 0;
   text-transform: none;
 }
-.talk .rd-q-text {
-  font-weight: 600;
+.talk .rd-needs .rd-q {
+  gap: 12px;
 }
-/* The letter by the label it stands for, on every question here. */
+.talk .rd-needs .rd-q-text {
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.talk .rd-card:has(> .rd-needs) > .rd-head {
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 400;
+}
+.talk .rd-chips {
+  gap: 4px 16px;
+}
+.talk .rd-chip {
+  padding: 0;
+  background: none;
+}
+/* The choices: large, filled and without a line, the letter by its label. */
+.talk .rd-picks {
+  gap: 6px;
+}
+.talk .rd-pick,
+.talk .rd-pick.is-default:not(.is-on) {
+  gap: 12px;
+  padding: 12px 16px;
+  border-color: transparent;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  font-size: 14.5px;
+}
+.talk .rd-pick:hover:not(:disabled, .is-on) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.talk .rd-pick.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+.talk .rd-pick-detail {
+  font-size: 13px;
+}
 .talk .rd-picks:not(.is-pictured) > .rd-pick {
   grid-template-columns: auto auto minmax(0, 1fr);
 }
@@ -215,27 +259,109 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Nothing said yet: its face, what it's for, and a few things to ask. */
-.talk-start {
+/* The quiet page: only the room the talk leaves, so a long talk never moves
+   for it, and it goes before it's crowded. */
+.talk-col > .talk-room {
+  display: grid;
+  flex: 1 1 0;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+  container-type: size;
+}
+.talk-col > .talk-room.is-empty {
+  flex: 1 0 auto;
+  container-type: inline-size;
+}
+.talk-hello {
   display: grid;
   justify-items: center;
-  max-width: 400px;
-  margin: auto;
-  padding-block: 24px;
+  max-width: 480px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.5;
   text-align: center;
   text-wrap: pretty;
+  transition:
+    opacity var(--t-ui) var(--ease-smooth),
+    visibility var(--t-ui);
 }
-.talk-start p {
-  margin: 12px 0 16px;
+.talk-hello h2 {
+  margin: 18px 0 4px;
+  color: var(--text);
+  font: 600 28px/1.24 var(--ui);
+  letter-spacing: -0.014em;
+}
+.talk-hello p {
+  margin: 0;
+}
+.talk .talk-hello .link-btn {
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+/* Over a question it's a smaller hello: the question holds the page. */
+.is-asked .talk-hello {
+  font-size: 13.5px;
+}
+.is-asked .talk-hello h2 {
+  margin-top: 12px;
+  font-size: 17px;
+  letter-spacing: 0;
+}
+@container (max-height: 190px) {
+  .talk-room:not(.is-empty) > .talk-hello {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+.talk-hello .talk-for {
+  margin-top: 28px;
+  color: var(--faint);
+  font-size: 12.5px;
 }
 .talk-starters {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
+  display: grid;
+  gap: 6px;
+  width: min(100%, 340px);
+  margin-top: 24px;
+}
+.talk-starter {
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
+  font: 14px var(--ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--t-micro) var(--ease-smooth);
+}
+.talk-starter:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.talk-starter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.talk-starter:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+/* Its state by its name, and one menu for the rest. */
+.talk-state {
+  display: inline-block;
+  animation: fade var(--t-ui) var(--ease-smooth);
+}
+.talk-state.is-calling {
+  color: var(--st-waiting);
+}
+.talk-state.is-working {
+  color: var(--st-running);
+}
+.talk-more {
+  flex: none;
+  font-size: 16px;
 }
 .talk-latest-at {
   position: sticky;
@@ -295,14 +421,14 @@
 .talk .chat-compose :is(input, textarea) {
   flex: 1 1 280px;
   min-width: 0;
-  min-height: 42px;
+  min-height: 48px;
   max-height: 200px;
-  padding: 10px 13px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  padding: 12px 16px;
+  border: 1px solid transparent;
+  border-radius: 16px;
   background: var(--raised);
   color: var(--text);
-  font: 14px/1.45 var(--ui);
+  font: 15px/1.45 var(--ui);
   resize: none;
   field-sizing: content;
   transition: border-color var(--t-micro) var(--ease-smooth);
@@ -319,8 +445,8 @@
 .talk .chat-send,
 .talk .rd-stop {
   position: static;
-  height: 42px;
-  border-radius: 14px;
+  height: 48px;
+  border-radius: 16px;
   transform: none;
 }
 .talk .rd-stop {
@@ -358,9 +484,12 @@
   justify-content: space-between;
 }
 /* Every decision answered: it's part of the talk again, and asks for nothing. */
-.is-settled .rd-needs {
-  border-color: transparent;
-  background: none;
+.talk .is-settled .rd-needs {
+  gap: 12px;
+}
+.talk .is-settled .rd-needs .rd-q-text {
+  font-size: 14.5px;
+  letter-spacing: 0;
 }
 .is-settled .rd-needs h4,
 .is-settled .rd-chip.is-wait.is-asks,
@@ -380,10 +509,6 @@
 }
 .talk .chat-send {
   animation: fade var(--t-micro) var(--ease-smooth);
-}
-.chat-stopped {
-  color: var(--st-waiting);
-  font-weight: 500;
 }
 .chat-row .chat-row-sub {
   color: color-mix(in srgb, var(--text) 64%, transparent);
@@ -426,7 +551,7 @@
   font-size: 12px;
 }
 /* Ink enough for small words by day. */
-:root[data-mode="light"] .talk .rd-needs h4 {
+:root[data-mode="light"] .talk :is(.rd-needs h4, .desk-name.is-on, .talk-state.is-calling) {
   color: color-mix(in srgb, var(--st-waiting) 82%, var(--text));
 }
 /* A low window: what an option does follows its name, so the question stays in view. */

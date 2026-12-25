@@ -1,13 +1,13 @@
-// The top of a lead's page, its chat or its desk: its face and name, where it
-// runs, what it's cost today and its level; and the prompt its terminal is
-// stopped on, to answer in place.
+// The top of a lead's page, its chat or its desk: its face, name and state,
+// and one menu for the rest; and the prompt its terminal is stopped on, to
+// answer in place.
 import { modelWord } from "../nebula/inspectorThread";
 import { useMemo, useState } from "react";
 import { costBySession, dollars } from "../nebula/budgetHold";
 import { useCards } from "../nebula/cards";
-import { openLeadTerminal } from "../nebula/leadCalls";
-import type { LeadEntry } from "../nebula/leadChat";
-import { levelOf } from "../nebula/leadLevel";
+import { openLeadChat, openLeadTerminal, useLeads } from "../nebula/leadCalls";
+import { leadsUnder, type LeadEntry } from "../nebula/leadChat";
+import { LEVELS, levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
 import { sinceToday } from "../nebula/projectChat";
 import { reducedMotion } from "../nebula/reducedMotion";
@@ -15,68 +15,83 @@ import { answer, type Choice, type Question } from "../nebula/screen";
 import { flash, openSettings, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { sessionKey } from "../nebula/usageData";
-import { avatarStatusLabel, LeadAvatar, type AvatarStatus } from "./LeadAvatar";
-import { LevelPicker } from "./LeadCard";
+import { LeadAvatar, type AvatarStatus } from "./LeadAvatar";
 import { openLeadSettings } from "./LeadDialog";
-import { LeadWhere } from "./LeadWhere";
+import { ContextMenu, type MenuItem } from "./Menu";
 import { useBlink } from "./useBlink";
 
-export function LeadHead({ lead, agent, status, stopped }: { lead: LeadEntry; agent: Agent; status: AvatarStatus; stopped?: boolean }) {
+/** Its name and state. The rest is behind one menu: its terminal and what it
+ *  runs on, its level and who carries that out, its settings, and the
+ *  project's leads on other machines. */
+export function LeadHead({ lead, agent, status, state, hand }: { lead: LeadEntry; agent: Agent; status: AvatarStatus; state: string; hand?: string }) {
   const { usage } = useAppState();
   const projectId = lead.projectId;
   const card = useCards()[projectId ?? ""]?.lead;
+  const leads = useLeads();
   const costs = useMemo(() => costBySession(sinceToday(usage)), [usage]);
   const cost = agent.session_id ? (costs.get(sessionKey(agent.kind, agent.session_id)) ?? 0) : 0;
   const reduced = useMemo(reducedMotion, []);
   const frame = useBlink(!reduced);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const others = lead.listedAs ? leadsUnder(leads, lead.listedAs).filter((l) => l.agentId !== lead.agentId) : [];
+  const runs = [lead.model && modelWord(lead.model), cost && `${dollars(cost)} today`].filter(Boolean).join(" · ");
+  const items = (): MenuItem[] => {
+    const level = card && levelOf(card);
+    return [
+      { label: "Open terminal", hint: runs || undefined, run: () => openLeadTerminal(agent.id) },
+      ...(card && projectId && level
+        ? [
+            {
+              label: `Level ${level}: ${LEVELS[level - 1].name}`,
+              hint: hand,
+              run: () => {},
+              sub: LEVELS.map((l) => ({
+                label: `${l.level}. ${l.name}`,
+                hint: l.what,
+                radio: true,
+                checked: l.level === level,
+                run: () => {
+                  setLeadLevel(projectId, card, l.level);
+                  flash(levelFlash(lead.name, l.level));
+                },
+              })),
+            },
+            { label: "Lead settings", run: () => openLeadSettings(projectId) },
+          ]
+        : []),
+      ...(projectId === null ? [{ label: "Settings", run: () => openSettings(lead.assistant ? { tab: "Assistant", row: "assistant-home" } : { tab: "Leads", row: "top-lead" }) }] : []),
+      ...(lead.found ? [{ label: "Level and settings", disabled: `on ${lead.where ?? "its machine"}`, run: () => {} }] : []),
+      ...others.map((o, i) => ({ label: o.where ? `Go to the lead on ${o.where}` : "Go to the other lead", separated: i === 0, run: () => openLeadChat(o.agentId) })),
+    ];
+  };
   return (
     <header className="chat-head top-band" data-tauri-drag-region>
       <LeadAvatar pet={lead.pet} size={28} frame={frame} status={status} className="chat-head-pet" />
       <div className="chat-head-text" data-tauri-drag-region>
-        <h1>
-          {lead.name}
-          <span className="sr-only">, {avatarStatusLabel(status).toLowerCase()}</span>
-        </h1>
+        <h1>{lead.name}</h1>
         <p className="chat-meta">
-          {stopped && <b className="chat-stopped">Stopped · </b>}
-          <LeadWhere lead={lead} />
-          {lead.model ? ` · ${modelWord(lead.model)}` : ""}{cost ? ` · ${dollars(cost)} today` : ""}
-          {" · "}
-          <button type="button" className="link-btn chat-raw" onClick={() => openLeadTerminal(agent.id)} title="The lead's raw session, as a thread's terminal">
-            Open terminal
-          </button>
-          {projectId === null && (
-            <>
-              {" · "}
-              <button type="button" className="link-btn chat-raw" onClick={() => openSettings(lead.assistant ? { tab: "Assistant", row: "assistant-home" } : { tab: "Leads", row: "top-lead" })}>
-                Settings
-              </button>
-            </>
-          )}
-          {card && projectId && (
-            <>
-              {" · "}
-              <button type="button" className="link-btn chat-raw" onClick={() => openLeadSettings(projectId)} title="What the lead may do, how it talks, and its model">
-                Lead settings
-              </button>
-            </>
-          )}
+          {/* Two leads of one project are told apart by where they run. */}
+          {lead.where && `${lead.where} · `}
+          <span key={state} className={`talk-state is-${state === "Working" ? "working" : status}`} role="status">
+            {state}
+          </span>
         </p>
       </div>
-      {card && projectId && (
-        <label className="chat-acts" htmlFor={`chat-level-${projectId}`}>
-          Level
-          <LevelPicker
-            id={`chat-level-${projectId}`}
-            compact
-            level={levelOf(card)}
-            onPick={(level) => {
-              setLeadLevel(projectId, card, level);
-              flash(levelFlash(lead.name, level));
-            }}
-          />
-        </label>
-      )}
+      <button
+        type="button"
+        className="icon-btn talk-more"
+        aria-haspopup="menu"
+        aria-expanded={!!menu}
+        aria-label={`${lead.title}: terminal, level and settings`}
+        title="Terminal, level and settings"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setMenu({ x: r.right - 250, y: r.bottom + 4 });
+        }}
+      >
+        ⋯
+      </button>
+      {menu && <ContextMenu items={items()} label={lead.title} {...menu} onClose={() => setMenu(null)} />}
     </header>
   );
 }

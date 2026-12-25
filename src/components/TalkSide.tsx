@@ -23,7 +23,7 @@ import { AgentIcon } from "./AgentIcon";
 import { openThread } from "./ChatLines";
 import { Group } from "./Group";
 import { LeadAvatar } from "./LeadAvatar";
-import { useLeadsAsking } from "./LeadAsksRow";
+import { useLeadsAsking, type LeadAsking } from "./LeadAsksRow";
 import { selectAgent } from "./selectAgent";
 import { AgentDot } from "./StatusDot";
 import { TalkPane } from "./TalkParts";
@@ -64,12 +64,14 @@ export function TalkSide({ lead, entries = NO_ENTRIES }: { lead: LeadEntry; entr
   );
   // One it started is under its tasks already.
   const others = useMemo(() => working.filter((a) => !started.some((x) => x.agent?.id === a.id)), [working, started]);
-  // Those that ask you first, then those at work, the rest by name.
-  const inOrder = useMemo(() => {
-    const at = new Map(asking.map((x, i) => [x.lead.agentId, i - asking.length]));
-    const rank = (l: LeadEntry) => at.get(l.agentId) ?? ({ needs_feedback: -0.5, running: 0, terminated: 2 } as Record<string, number>)[agents[l.agentId]?.status ?? ""] ?? 1;
-    return [...leads].sort((a, b) => rank(a) - rank(b));
-  }, [leads, asking, agents]);
+  // What waits on you is one list, the leads' questions first.
+  const needs = useMemo<(LeadAsking | Waiting)[]>(() => [...asking, ...threads], [asking, threads]);
+  const busy = (l: LeadEntry) => agents[l.agentId]?.status === "running";
+  const quiet = assistant ? [] : leads.filter((l) => !asking.some((x) => x.lead.agentId === l.agentId));
+  const resting = quiet.filter((l) => !busy(l));
+  const underWay = started.filter((x) => taskStep(x.task).tone === "running");
+  const past = started.filter((x) => !underWay.includes(x));
+  const atWork = [...underWay, ...quiet.filter(busy), ...others];
 
   const facts = [
     asking.length ? count(asking.length, "lead asks you", "leads ask you") : "",
@@ -87,66 +89,63 @@ export function TalkSide({ lead, entries = NO_ENTRIES }: { lead: LeadEntry; entr
     </button>
   );
 
+  const startedRow = ({ task, agent, projectName }: (typeof started)[number]) => {
+    const { text, tone } = taskStep(task);
+    return (
+      <button key={task.taskId} type="button" className="desk-row" data-lane={task.agentId ? `t:${task.agentId}` : `s:${task.taskId}`} disabled={!task.agentId} onClick={() => task.agentId && openThread(task.agentId)}>
+        {agent ? <AgentDot agent={agent} plate={<AgentIcon agent={agent} size={20} />} /> : <span className="desk-row-gap" aria-hidden />}
+        <span className="desk-row-name">{agent?.name ?? task.branch.split(" · ")[0]}</span>
+        <span className="desk-row-age">{relativeTime(task.at)}</span>
+        <span className="desk-row-sub">
+          <span className={`tone-${tone}`}>{text}</span> · {projectName}
+        </span>
+      </button>
+    );
+  };
+
   return (
     <TalkPane label={assistant ? "What's going on everywhere" : "Your projects' leads"} facts={facts.join(" · ")}>
-        {!assistant &&
-          (leads.length ? (
-            <Group id="talk.leads" title="Leads" items={inOrder} limit={8} className="desk-lane">
-              {(shown) => shown.map((l) => <LeadRow key={l.agentId} lead={l} asks={asking.find((x) => x.lead.agentId === l.agentId)?.names} />)}
+        {needs.length > 0 && (
+          <>
+            <Group id="talk.needsyou" title="Needs you" items={needs} limit={6} className="desk-lane is-needs">
+              {(shown) => shown.map((x) => ("lead" in x && !("agent" in x) ? <LeadRow key={x.lead.agentId} lead={x.lead} asks={x.names} /> : threadRow((x as Waiting).agent, [asksOf(x as Waiting), where((x as Waiting).agent)].filter(Boolean).join(" · "))))}
             </Group>
-          ) : (
-            <p className="desk-none" data-lane="none">
-              No project has a lead yet, so there's nobody to pass work to.{" "}
-              <button type="button" className="link-btn" onClick={() => openSettings({ tab: "Leads" })}>
-                Leads settings
+            {threads.length > 0 && (
+              <button type="button" className="link-btn talk-side-all" data-lane="all" onClick={() => setState({ view: "inbox" })}>
+                Answer them in Decisions
               </button>
-            </p>
-          ))}
+            )}
+          </>
+        )}
+        {atWork.length > 0 && (
+          <Group id="talk.working" title="Working" items={atWork} limit={6} className="desk-lane">
+            {(shown) => shown.map((x) => ("agentId" in x ? <LeadRow key={x.agentId} lead={x} /> : "task" in x ? startedRow(x) : threadRow(x, where(x))))}
+          </Group>
+        )}
+        {assistant && !needs.length && !atWork.length && waiting && <p className="desk-none" data-lane="none">Nothing waits on you, and nothing is running.</p>}
+        {!assistant && !leads.length && (
+          <p className="desk-none" data-lane="nolead">
+            No project has a lead yet, so there's nobody to pass work to.{" "}
+            <button type="button" className="link-btn" onClick={() => openSettings({ tab: "Leads" })}>
+              Leads settings
+            </button>
+          </p>
+        )}
         {handed.length > 0 && (
-          <Group id="talk.handed" title="Handed over" items={handed} limit={4} className="desk-lane">
+          <Group id="talk.handedover" title="Handed over" items={handed} limit={4} folded={!handed.some((h) => h.went === false)} className="desk-lane is-line">
             {(shown) => shown.map((h) => <HandedRow key={h.key} handed={h} lead={leads.find((l) => l.name.toLowerCase() === h.project.toLowerCase())} />)}
           </Group>
         )}
-        {started.length > 0 && (
-          <Group id="talk.started" title="Tasks it started" items={started} limit={4} className="desk-lane">
-            {(shown) =>
-              shown.map(({ task, agent, projectName }) => {
-                const { text, tone } = taskStep(task);
-                return (
-                  <button key={task.taskId} type="button" className="desk-row" data-lane={task.agentId ? `t:${task.agentId}` : `s:${task.taskId}`} disabled={!task.agentId} onClick={() => task.agentId && openThread(task.agentId)}>
-                    {agent ? <AgentDot agent={agent} plate={<AgentIcon agent={agent} size={20} />} /> : <span className="desk-row-gap" aria-hidden />}
-                    <span className="desk-row-name">{agent?.name ?? task.branch.split(" · ")[0]}</span>
-                    <span className="desk-row-age">{relativeTime(task.at)}</span>
-                    <span className="desk-row-sub">
-                      <span className={`tone-${tone}`}>{text}</span> · {projectName}
-                    </span>
-                  </button>
-                );
-              })
-            }
+        {past.length > 0 && (
+          <Group id="talk.startedtasks" title="Tasks it started" items={past} limit={4} folded={!past.some((x) => taskStep(x.task).tone === "bad")} className="desk-lane is-line">
+            {(shown) => shown.map(startedRow)}
           </Group>
         )}
-        {assistant && asking.length > 0 && (
-          <Group id="talk.asking" title="Leads asking you" items={asking} limit={4} className="desk-lane is-needs">
-            {(shown) => shown.map((x) => <LeadRow key={x.lead.agentId} lead={x.lead} asks={x.names} />)}
+        {resting.length > 0 && (
+          <Group id="talk.otherleads" title={resting.length === leads.length ? "Leads" : "Other leads"} items={resting} limit={8} folded={needs.length + atWork.length > 0} className="desk-lane is-line">
+            {(shown) => shown.map((l) => <LeadRow key={l.agentId} lead={l} />)}
           </Group>
         )}
-        {threads.length > 0 && (
-          <>
-            <Group id="talk.waiting" title="Threads waiting on you" items={threads} limit={4} className="desk-lane is-needs">
-              {(shown) => shown.map((w) => threadRow(w.agent, [asksOf(w), where(w.agent)].filter(Boolean).join(" · ")))}
-            </Group>
-            <button type="button" className="link-btn talk-side-all" data-lane="all" onClick={() => setState({ view: "inbox" })}>
-              Answer them in Decisions
-            </button>
-          </>
-        )}
-        {others.length > 0 && (
-          <Group id="talk.working" title="Working" items={others} limit={5} className="desk-lane">
-            {(shown) => shown.map((a) => threadRow(a, where(a)))}
-          </Group>
-        )}
-        {assistant && !asking.length && !threads.length && !working.length && waiting && <p className="desk-none" data-lane="none">Nothing waits on you, and nothing is running.</p>}
     </TalkPane>
   );
 }
@@ -180,9 +179,7 @@ function LeadRow({ lead, asks }: { lead: LeadEntry; asks?: string[] }) {
         {lead.where && <span className="talk-side-where"> {lead.where}</span>}
       </span>
       <span className="desk-row-age">{agent ? relativeTime(agent.status_changed_at) : ""}</span>
-      {/* Only the word is in the waiting colour: a list of names in it is a wall. */}
       <span className={`desk-row-sub${says.tone && !says.asks ? ` tone-${says.tone}` : ""}`}>
-        {says.asks && <span className="tone-wait">Asks </span>}
         {says.text}
       </span>
     </button>

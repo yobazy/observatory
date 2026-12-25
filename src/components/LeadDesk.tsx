@@ -29,7 +29,8 @@ import { DeskLog } from "./DeskLog";
 import { cardAbout, DeskWork, openCard, useDeskWork } from "./DeskWork";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
-import { TalkLatest, TalkPane, TalkStart, Typing, useDots } from "./TalkParts";
+import { TalkFace, TalkStarters } from "./TalkHello";
+import { TalkBody, TalkLatest, TalkPane, Typing, useDots } from "./TalkParts";
 import { ThreadTabs } from "./ThreadTabs";
 import { toHtml, useTranscript, Where } from "./reader";
 import { useScreenAsk } from "./useScreenAsk";
@@ -120,9 +121,11 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     // too; an ask stays until it's carried out.
     const before = receipt;
     if (it.question) took(answerWords(it.q, pick));
+    else setReceipt(null);
     const words = await answerItem(agent, it, pick);
     if (words === null) {
-      if (it.question) (setReceipt(before), setChosen(it.key));
+      setReceipt(before);
+      if (it.question) setChosen(it.key);
       return false;
     }
     if (!it.question) took(words);
@@ -177,48 +180,42 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   // questions that are gone: the desk says so itself until the lead speaks.
   const answeredAt = Math.max(0, ...Object.values(record.sent).map((s) => s.at / 1000), ...closedQuestions(record.desk).map((q) => q.seq[0]));
   const clear = !!t && !items.length && activity !== "prompt" && (!now || answeredAt >= now.at || !!receipt);
+  // A question holds the page; without one the talk has it.
+  const asked = items.length > 0 || activity === "prompt";
+  const says = activity === "prompt" ? "Waiting on a prompt" : working ? "Working" : items.length ? "Needs your answer" : asleep ? "Asleep until needed" : "Ready";
   // It opens on what needs you, at the top; once you've said something, it follows the talk.
-  const follow = useTalkFollow(log, { ready: !!t, count: talk.length + sent.length, version: [shown, sent.length, dots, items, current, receipt, clear, now, work.facts, hand, working, screenAsk], from: "top" });
+  const follow = useTalkFollow(log, { ready: !!t, count: talk.length + sent.length, version: [shown, sent.length, dots, items, current, receipt, clear, now, work.facts, hand, working, screenAsk], from: asked ? "top" : "end" });
 
   return (
     <section className="chat talk desk" style={tintVars(lead.pet)} aria-label={`${lead.name}'s lead`}>
       <ThreadTabs />
-      <LeadHead lead={lead} agent={agent} status={status} />
+      <LeadHead lead={lead} agent={agent} status={status} state={says} hand={hand?.text} />
       <Where.Provider value={{ from: agent.id, root: wt?.path ?? "", prUrl: work.cards.find((c) => c.pr)?.pr?.url ?? null, turnEndedAt: t?.turnEndedAt ?? null, run: false }}>
-        <div className="talk-body">
+        <TalkBody asked={asked} ready={!!t}>
           <div className="talk-main">
             <div className="chat-log" ref={log} tabIndex={-1} onScroll={follow.onScroll}>
               <div className="talk-col">
                 <header className="desk-brief" data-rows>
+                  {!asked && <TalkFace key="face" lead={lead} />}
+                  {/* Small over a question, and the page's own line without one. */}
                   {clear ? (
-                    <p className="desk-now">Nothing needs you from the lead.</p>
+                    <p key="clear" className="desk-now is-big">Nothing needs you from the lead.</p>
                   ) : now ? (
-                    <p key={now.text} className="desk-now" dangerouslySetInnerHTML={{ __html: toHtml(now.text, true) }} />
-                  ) : (
-                    t && items.length > 0 && <p className="desk-now is-unsaid">The lead needs a decision from you.</p>
-                  )}
-                  <p className="desk-facts" data-rows>
-                    {/* One place, whichever it says, so the facts after it don't move. */}
-                    <span className={`desk-when${working ? " is-working" : ""}`} title={now ? new Date(now.at * 1000).toLocaleString() : undefined}>
-                      {working ? "Lead, working" : now ? `Lead, ${ago(now.at)}` : asleep ? "Lead, asleep" : "Lead, ready"}
-                    </span>
-                    {work.facts.map((f) => (
-                      <span key={f.text.replace(/^\d+ /, "")} className={`desk-fact${f.tone && ` tone-${f.tone}`}`}>
-                        {f.text}
+                    <p key={`${asked}:${now.text}`} className={`desk-now${asked ? "" : " is-big"}`}>
+                      <span dangerouslySetInnerHTML={{ __html: toHtml(now.text, true) }} />{" "}
+                      <span className="desk-when" title={new Date(now.at * 1000).toLocaleString()}>
+                        {ago(now.at)}
                       </span>
-                    ))}
-                    {asleep && now && (
-                      <span key="asleep" title="It wakes when you answer, or when something needs it">
-                        Asleep until needed
-                      </span>
-                    )}
-                  </p>
-                  {hand && <p className={`desk-hand${hand.trouble ? " is-trouble" : ""}`}>{hand.text}</p>}
+                    </p>
+                  ) : t && !asked ? (
+                    <p key="new" className="desk-now is-big">Ask about {lead.name}, or give it work.</p>
+                  ) : null}
+                  {t && !talk.length && !sent.length && !asked && <TalkStarters key="starters" onAsk={(q) => void tellIt(q, null)} />}
+                  {hand?.trouble && <p className="desk-hand">{hand.text}</p>}
                 </header>
                 <LeadPrompt lead={lead} agent={agent} ask={screenAsk} waits={activity === "prompt"} />
                 {!t && !screenAsk && <p className="desk-reading">Reading what the lead has said…</p>}
                 <DeskQuestions agent={agent} items={items} it={current} onShow={setChosen} receipt={receipt} onAnswer={answerOne} fact={fact} />
-                {t && !talk.length && !sent.length && !items.length && !screenAsk && <TalkStart lead={lead} blocked={false} onAsk={(q) => void tellIt(q, null)} />}
                 <div className="desk-talk" data-rows aria-live="polite" aria-label={`You and ${lead.title}`}>
                   {hidden > 0 && (
                     <button type="button" className="link-btn talk-earlier" onClick={showAll}>
@@ -261,7 +258,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
               </p>
             )}
           </TalkPane>
-        </div>
+        </TalkBody>
       </Where.Provider>
     </section>
   );

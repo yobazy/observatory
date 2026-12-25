@@ -1,38 +1,14 @@
 // The parts a lead's desk (LeadDesk.tsx) and the top lead's and the
-// assistant's talk (LeadTalk.tsx) share: the empty talk, the dots while it
-// works, the notes on the way to an answer, and the desk down the side.
-import { useEffect, useState, type ReactNode } from "react";
+// assistant's talk (LeadTalk.tsx) share: the page's two shapes, the dots while
+// it works, the notes on the way to an answer, and the desk down the side.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
 import type { LeadEntry } from "../nebula/leadChat";
 import type { TalkRow } from "../nebula/talkRows";
 import { SayAvatar } from "./ChatLines";
 import { Fold } from "./Fold";
-import { LeadAvatar } from "./LeadAvatar";
 import { ListMotion } from "./ListMotion";
 import { Md, useNow } from "./reader";
-
-/** What to ask first, in an empty talk. */
-const STARTERS = ["What's waiting on me?", "What should I do next?", "What changed since yesterday?"];
-
-export function TalkStart({ lead, blocked, onAsk }: { lead: LeadEntry; blocked: boolean; onAsk: (q: string) => void }) {
-  const says = lead.assistant
-    ? "Quick answers about every project, on every machine. Longer work, it starts as a task."
-    : lead.projectId === null
-      ? "One lead over every project. Ask it anything, or hand it work to pass on."
-      : `Ask about ${lead.name}, or give it work: it starts the threads and keeps an eye on them.`;
-  return (
-    <div className="talk-start">
-      <LeadAvatar pet={lead.pet} size={44} />
-      <p>{says}</p>
-      <div className="talk-starters">
-        {STARTERS.map((q) => (
-          <button key={q} type="button" className="btn btn-sm" disabled={blocked} onClick={() => onAsk(q)}>
-            {q}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /** What it said on the way to its answer, folded. */
 export function TalkSteps({ steps, day }: { steps: Extract<TalkRow, { kind: "steps" }>["steps"]; day: string | undefined }) {
@@ -97,6 +73,35 @@ export function TalkLatest({ follow: { behind, missed, toLatest } }: { follow: {
       <button type="button" className="rd-latest" onClick={toLatest}>
         ↓ {missed ? "New reply" : "Latest"}
       </button>
+    </div>
+  );
+}
+
+/** How much narrower the pane is with nothing to answer (talkSide.css). */
+const PANE_GIVES = 68;
+
+/** The talk and the pane beside it. `asked`: a question is open and holds the
+ *  page; without one the talk has it, and the pane gives it room. The talk
+ *  glides across as that changes. */
+export function TalkBody({ asked, ready, children }: { asked: boolean; /** It has been read, so what changes now is news. */ ready: boolean; children: ReactNode }) {
+  const body = useRef<HTMLDivElement>(null);
+  const was = useRef(asked);
+  const read = useRef(false);
+  useLayoutEffect(() => {
+    const news = read.current && was.current !== asked;
+    was.current = asked;
+    read.current = ready;
+    if (!news) return;
+    const el = body.current;
+    const bar = el?.querySelector(".talk-side-bar");
+    // A narrow page has no pane beside it to give way.
+    if (!el || reducedMotion() || (bar && getComputedStyle(bar).display !== "none")) return;
+    const from = (asked ? 1 : -1) * (PANE_GIVES / 2);
+    for (const part of el.querySelectorAll(".talk-col, .talk-foot")) part.animate([{ transform: `translateX(${from}px)` }, { transform: "none" }], { duration: dur("chat"), easing: ease("smooth"), composite: "add" });
+  }, [asked, ready]);
+  return (
+    <div className={`talk-body ${asked ? "is-asked" : "is-quiet"}`} ref={body}>
+      {children}
     </div>
   );
 }

@@ -37,7 +37,8 @@ import type { Agent } from "../nebula/types";
 import { ChatLine, dayLabels, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
-import { TalkLatest, TalkStart, TalkSteps, Typing, useDots } from "./TalkParts";
+import { TalkHello } from "./TalkHello";
+import { TalkBody, TalkLatest, TalkSteps, Typing, useDots } from "./TalkParts";
 import { TalkSide } from "./TalkSide";
 import { ThreadTabs } from "./ThreadTabs";
 import { NO_TAPS, OfflineCard, OpenDecisions, PasteChips, ReadError, ReplyBox, SentBody, useDecisions, useDraft, usePasteBox, useSendGate, useTranscriptRead, Where } from "./reader";
@@ -372,6 +373,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   // The live card, once later lines have pushed it out of sight.
   const above = unpicked > 0 && !cardShown.has(dec.latest) && !(lastItem?.kind === "pet" && lastItem.n === dec.latest);
   const waits = activity === "prompt" || unpicked > 0 || asking >= 0 || earlier.length > 0;
+  // Until its answer goes, a question holds the page.
+  const asked = activity === "prompt" || own.some((a) => !answeredNow[a.n]) || asking >= 0 || earlier.length > 0;
   const status: AvatarStatus = waits ? "calling" : working ? "working" : "idle";
   const tapped = [answerText(dec.picks, ""), ...answerable.flatMap(({ entry: n, quote }) => (answerText(pickedBack[n] ?? {}, "") ? [`${answerText(pickedBack[n], "").replace(/\n/g, ", ")}, ${answerable.length > 1 ? `on “${clip(quote)}”` : "earlier"}`] : []))].filter(Boolean).join(" · ");
   const waitingOn = unpicked + earlier.reduce((k, o) => k + o.asks.length, 0);
@@ -386,8 +389,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   return (
     <section className="chat talk" style={tintVars(lead.pet)} aria-label={assistant ? "Chat with the assistant" : "Chat with every project's top lead"}>
       <ThreadTabs />
-      <LeadHead lead={lead} agent={agent} status={status} stopped={stopped} />
-      <div className="talk-body">
+      <LeadHead lead={lead} agent={agent} status={status} state={stopped ? "Stopped" : activity === "prompt" ? "Waiting on a prompt" : working ? "Working" : waits ? "Needs your answer" : "Ready"} />
+      <TalkBody asked={asked} ready={!!t || view.kind === "empty"}>
         <div className="talk-main">
           <div
             className="chat-log"
@@ -412,9 +415,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                   </button>
                 </p>
               )}
-              {(t || view.kind === "empty") && !screenAsk && !items.length && !sent.length && !queue.length && (
-                <TalkStart lead={lead} blocked={!!blocked} onAsk={(q) => void send(q)} />
-              )}
+              {(t || view.kind === "empty") && <TalkHello lead={lead} blocked={!!blocked} onAsk={screenAsk || items.length || sent.length || queue.length ? undefined : (q) => void send(q)} />}
               {hidden > 0 && (
                 <button type="button" className="link-btn talk-earlier" onClick={showAll}>
                   {hidden} earlier {hidden === 1 ? "message" : "messages"}
@@ -540,7 +541,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           </div>
         </div>
         <TalkSide lead={lead} entries={entries} />
-      </div>
+      </TalkBody>
     </section>
   );
 }
