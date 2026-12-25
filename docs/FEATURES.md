@@ -56,7 +56,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   finished while you were away, or flagged to follow up, across projects. Each row has the
   thread's agent icon and name (bold while unread), what kind it is, its age, what it's asking or what
   it did, and its project and branch. Click one to open it. On hover, **Answer** replies from the
-  feed, ✓ clears a flag and **Archive** archives it (with Undo). The rail's Inbox shows how many
+  feed, ✓ clears a flag and **Archive** archives it (with Undo). Right-click one for its thread's
+  menu; one marked active (`⇧`-click, or `A`) has the active edge. The rail's Inbox shows how many
   are waiting on you.
 - **Projects sidebar** (the rail's Threads): filter it with `⌥⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
   segment per session, a spinner with the number of tasks in progress, and badges for tasks waiting
@@ -563,7 +564,8 @@ search, ⌘K and the phone.
   Observatory cleans a machine at a time. Worktrees made elsewhere for the project count too, in its
   `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once
   nothing has changed there for 30 minutes, no process is in them and every thread whose conversation
-  has the folder's path is done too. A thread at work whose conversation can't be read holds them all; one
+  has the folder's path is done too. A message you haven't sent keeps only the worktree its
+  thread is in. A thread at work whose conversation can't be read holds them all; one
   at rest doesn't. A reviewer's copy that only merged main into a pull request to try it goes once
   that pull request has merged, though its merge was never pushed.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays

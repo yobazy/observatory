@@ -307,7 +307,7 @@ export function Sidebar({
         <ListMotion attr="agent" scope={page} />
         <ParkNotice />
         {page !== "threads" ? (
-          inbox ? <InboxFeed /> : <ChatsList onMenu={rowMenu.openFor} />
+          inbox ? <InboxFeed onMenu={rowMenu.openFor} /> : <ChatsList onMenu={rowMenu.openFor} />
         ) : (
           <>
         {!river && <RecentPanel projects={projects} onMenu={projectMenu.openFor} />}

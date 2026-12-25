@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { awayAgents, feedGroups, feedTime, inboxFeed } from '../src/nebula/inboxFeed.ts';
 
 const agent = (id, status, at, more = {}) => ({ id, status, status_changed_at: at, archived: false, unseen: false, ...more });
@@ -86,4 +87,9 @@ test("a row's time says what its heading leaves out", () => {
   assert.equal(feedTime('yesterday', at, ago, 'en-GB'), '22:31');
   assert.equal(feedTime('week', at, ago, 'en-GB'), 'Wed');
   assert.equal(feedTime('earlier', at, ago, 'en-GB'), '9 Dec');
+});
+
+test("the Inbox's rows have the thread controls every other list has", () => {
+  const feed = readFileSync(new URL('../src/components/InboxFeed.tsx', import.meta.url), 'utf8');
+  for (const control of ['onContextMenu=', 'threadRowKey(', 'activeClick(']) assert.ok(feed.includes(control), control);
 });
