@@ -76,6 +76,8 @@ async function stills() {
     await still(main, "usage", { pane: true });
 
     const home = await open({}, { home: true });
+    // It opens on Decide while something waits.
+    await home.getByRole("radio", { name: /^New task/ }).click();
     await home.keyboard.type("In storefront, make cart sync retry when the API times out");
     await still(home, "home", { dir: "docs/release" });
 
