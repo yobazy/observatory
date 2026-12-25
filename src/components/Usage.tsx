@@ -7,7 +7,8 @@ import { RailButton } from "./RailButton";
 import { RefreshButton } from "./RefreshButton";
 import { useMachines } from "../web/machineWatch";
 import { budgetLevel, useBudgets } from "../nebula/budget";
-import { countedToo, notCounted, todayOf } from "../nebula/budgetSpend";
+import { budgeted, countedToo, notCounted, todayOf, todayWhose } from "../nebula/budgetSpend";
+import { useCards } from "../nebula/cards";
 import { clockTime } from "../nebula/sessionHealth";
 import { BudgetField } from "./BudgetField";
 import { budgetHold, topLine } from "../nebula/budgetHold";
@@ -524,10 +525,12 @@ function TaskTable({ summary }: { summary: UsageSummary }) {
  *  with a dot once a budget is near or over; opens the full view. */
 export function UsageRailButton() {
   const state = useAppState();
+  const cards = useCards();
+  const whose = todayWhose(state, cards);
   const today = useMemo(
-    () => todayOf(state),
+    () => todayOf(state, cards),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.usage, state.usageElsewhere, state.hubs, state.minute],
+    [cards, state.prefs, state.usage, state.usageElsewhere, state.hubs, state.minute],
   );
   const on = state.view === "usage";
   const budget = useBudgets(state);
@@ -538,11 +541,11 @@ export function UsageRailButton() {
     level && worst
       ? `${Math.round(worst.share * 100)}% of ${worst.kind} budget`
       : today
-        ? `${spend(today)} today${Object.keys(state.hubs).length ? (countedToo(state).length ? " on all machines" : " on this machine") : ""}`
+        ? `${spend(today)} today${whose && ` on ${whose}`}`
         : state.usage
           ? "No usage today"
           : "";
-  const left = budget.length ? notCounted(state, (ms) => clockTime(ms)).join(" ") : "";
+  const left = budgeted(state.prefs, cards) ? notCounted(state, (ms) => clockTime(ms)).join(" ") : "";
   const hold = over ? `Holding new tasks: Dispatch's pending tasks wait until spend is back under budget.${over.top.length > 0 ? ` ${topLine(over)}` : ""}` : "";
   return (
     <RailButton

@@ -8,7 +8,8 @@ import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import { useBudgets } from "../nebula/budget";
 import { budgetHold, budgetLevel, topLine } from "../nebula/budgetHold";
 import { clockTime } from "../nebula/sessionHealth";
-import { countedToo, notCounted, todayOf } from "../nebula/budgetSpend";
+import { budgeted, notCounted, todayOf, todayWhose } from "../nebula/budgetSpend";
+import { useCards } from "../nebula/cards";
 import { refreshLimits, useLimits } from "../nebula/limitsLoad";
 import {
   barProviders,
@@ -154,14 +155,16 @@ function Chip({ p, mode, now, canHide, failed }: { p: ProviderLimits | null; mod
 /** The popover: every provider, most used first, with coloured bars. */
 function UsagePop({ state, providers, mode, now, error }: { state: State; providers: ProviderLimits[]; mode: ChipMode; now: number; error: string | null }) {
   const { close } = useContext(ItemContext);
+  const cards = useCards();
   const today = useMemo(
-    () => todayOf(state),
+    () => todayOf(state, cards),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.usage, state.usageElsewhere, state.hubs, state.minute],
+    [cards, state.prefs, state.usage, state.usageElsewhere, state.hubs, state.minute],
   );
   const list = useBudgets(state);
   const hold = budgetHold(list);
-  const out = list.length ? notCounted(state, (ms) => clockTime(ms)) : [];
+  const whose = todayWhose(state, cards);
+  const out = budgeted(state.prefs, cards) ? notCounted(state, (ms) => clockTime(ms)) : [];
   return (
     <>
       <PopHead>Usage · all agents</PopHead>
@@ -178,7 +181,7 @@ function UsagePop({ state, providers, mode, now, error }: { state: State; provid
       </div>
       <div className="limits-foot">
         <dl className="status-facts">
-          <dt>Today{Object.keys(state.hubs).length > 0 && (countedToo(state).length ? ", all machines" : ", this machine")}</dt>
+          <dt>Today{whose && `, ${whose}`}</dt>
           <dd>{today ? `${compact(today.tokens)} tokens · ${spend(today)}` : state.usage ? "No usage today" : "…"}</dd>
         </dl>
         {list.length > 0 && (

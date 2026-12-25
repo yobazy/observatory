@@ -131,6 +131,20 @@ export function projectHolds(s: UsageState, cards: Cards, now = Date.now() / 100
   return out;
 }
 
+/** `cards` with a project's budget on its clones' cards too, for a machine's
+ *  server: it's told of its own projects alone, and holds by the same rule. */
+export function cardsWithBudgets(s: UsageState, cards: Cards): Cards {
+  const listed = listing(s);
+  const lowest = new Map<string, number>();
+  for (const [id, c] of Object.entries(cards)) if ((c.dailyBudget ?? 0) > 0) lowest.set(listed(id), Math.min(c.dailyBudget!, lowest.get(listed(id)) ?? Infinity));
+  return Object.fromEntries(
+    Object.entries(cards).map(([id, c]) => {
+      const budget = (c.dailyBudget ?? 0) > 0 ? undefined : lowest.get(listed(id));
+      return [id, budget ? { ...c, dailyBudget: budget } : c];
+    }),
+  );
+}
+
 /** Everything holding launches right now. */
 export function holds(s: UsageState, cards: Cards, now = Date.now() / 1000): Holds {
   return { budget: budgetHold(budgets(s, now)), projects: projectHolds(s, cards, now) };

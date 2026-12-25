@@ -5,7 +5,8 @@
 // Settings › Machines.
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { budgetReport, budgeted, spentElsewhere, type SpentRow } from "./budgetSpend";
+import { cardsWithBudgets } from "./budgetHold";
+import { spentElsewhere, tellSpent, type SpentRow } from "./budgetSpend";
 import { allCards, subscribe as onCards } from "./cards";
 import { isPreview } from "./client";
 import { invokeOn } from "./hubs";
@@ -44,23 +45,23 @@ function clientId(): string {
   return id;
 }
 
-/** What the other machines spent, for `machine`'s server to count too: only
- *  under a budget. A project it has a clone of is told as that clone. */
+/** What the other machines spent, for `machine`'s server to count too. A
+ *  project it has a clone of is told as that clone. */
 function spentFor(s: State, machine: string): SpentRow[] | undefined {
-  const report = budgeted(s.prefs, allCards()) ? budgetReport(s) : null;
-  if (!report) return undefined;
-  const its = new Map(Object.values(s.projects).flatMap((p) => ((s.machineOf[p.id] ?? HERE) === machine ? [[listedProject(s, p.id), p.repo_path]] : [])));
-  const at = placeOf(s);
-  return spentElsewhere(report, machine || null, (b) => {
-    const p = at(b);
-    return p ? (its.get(listedProject(s, p.id)) ?? p.name) : b.cwd;
+  return tellSpent(s, allCards(), performance.now(), (report) => {
+    const its = new Map(Object.values(s.projects).flatMap((p) => ((s.machineOf[p.id] ?? HERE) === machine ? [[listedProject(s, p.id), p.repo_path]] : [])));
+    const at = placeOf(s);
+    return spentElsewhere(report, machine || null, (b) => {
+      const p = at(b);
+      return p ? (its.get(listedProject(s, p.id)) ?? p.name) : b.cwd;
+    });
   });
 }
 
 function noteFor(s: State, machine: string, prefs: DesktopPrefs, now: number): Omit<HandNote, "client" | "at"> {
   const all = known();
   const was = all[machine] ?? { leads: {} };
-  const cards = Object.fromEntries(Object.entries(allCards()).filter(([id]) => s.projects[id] && (s.machineOf[id] ?? HERE) === machine));
+  const cards = Object.fromEntries(Object.entries(cardsWithBudgets(s, allCards())).filter(([id]) => s.projects[id] && (s.machineOf[id] ?? HERE) === machine));
   const { leads, known: next } = noteLeads(cards, was.leads, now, leadActs().levels, !all[machine]);
   // The check before done and its reviewer are said either way: off, or the usual reviewer, isn't "ask the machine's own file".
   const mine = { ...Object.fromEntries(HAND_PREFS.flatMap((k) => (prefs[k] === undefined ? [] : [[k, prefs[k]]]))), reviewOn: prefs.reviewOn === true, reviewCommand: prefs.reviewCommand ?? "" } as Partial<DesktopPrefs>;

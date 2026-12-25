@@ -51,7 +51,9 @@ function tellMachines() {
   if (has ? !counted.length : !Object.keys(s.hubs).length || !Object.keys(s.prefs).length) return;
   telling = true;
   void savePrefs({ ...s.prefs, budgetsCountMachines: true });
-  if (has) flash(machinesTogether(counted), 20_000, { label: "See budgets", run: () => setState({ view: "usage" }) });
+  // Usage shows your own budgets; a project's is on its card.
+  const yours = (s.prefs.dailyBudget ?? 0) > 0 || (s.prefs.weeklyBudget ?? 0) > 0;
+  if (has) flash(machinesTogether(counted), 20_000, yours ? { label: "See budgets", run: () => setState({ view: "usage" }) } : undefined);
 }
 
 const ALERTS_KEY = "observatory.budget-alerts";

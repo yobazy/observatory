@@ -31,10 +31,20 @@ export function budgetReport(s: SpendState): UsageReport | null {
   return report;
 }
 
-/** Today's use, on every machine that has been read. */
-export function todayOf(s: State): Tally | null {
-  const report = budgetReport(s);
+/** Today's use, and whose: every machine's while a budget is set, which keeps
+ *  the others read. With none they're read only while Usage is open, so it's
+ *  this machine's alone. */
+export function todayOf(s: State, cards: Cards): Tally | null {
+  const report = budgeted(s.prefs, cards) ? budgetReport(s) : s.usage;
   return report && summarize(report, s, { days: 1 }).today;
+}
+
+/** The machines todayOf() counts, in words; "" when there's only this one. */
+export function todayWhose(s: SpendState, cards: Cards): string {
+  const others = Object.keys(s.hubs ?? {}).length;
+  if (!others) return "";
+  const n = budgeted(s.prefs, cards) ? countedToo(s).length : 0;
+  return n === others ? "all machines" : n ? `${n + 1} of ${others + 1} machines` : "this machine";
 }
 
 /** The other machines the budgets count now. */
@@ -70,6 +80,15 @@ export function stillAdding(s: SpendState, sinceOpened: number): boolean {
 export type SpentRow = [hour: number, cost: number, tokens: number, source: UsageBucket["source"], session: string, place: string];
 
 const TOLD_S = 8 * 86_400;
+
+/** What to tell a machine's server was spent elsewhere: nothing without a
+ *  budget; undefined, which leaves what it was last told, while it's still
+ *  being added up here or can't be read. */
+export function tellSpent(s: SpendState, cards: Cards, sinceOpened: number, rows: (r: UsageReport) => SpentRow[]): SpentRow[] | undefined {
+  if (!budgeted(s.prefs, cards)) return [];
+  const report = stillAdding(s, sinceOpened) ? null : budgetReport(s);
+  return report ? rows(report) : undefined;
+}
 
 /** The last week on every machine but `machine` itself (null: this one), an
  *  hour of a thread a row. `place` gives a log's folder as that machine has it. */

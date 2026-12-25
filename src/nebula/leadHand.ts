@@ -27,7 +27,8 @@ export interface HandNote {
   /** And when each last changed there. */
   prefs?: Partial<DesktopPrefs>;
   prefsAt?: Record<string, number>;
-  /** What was spent on the machines other than this one (budgetSpend.ts). */
+  /** What was spent on the machines other than this one (budgetSpend.ts).
+   *  Left out, the machine keeps what it was last told (lead_hand/store.rs). */
   spent?: SpentRow[];
   /** When each lead's level last changed there (Unix seconds). */
   levelAt?: Record<string, number>;
