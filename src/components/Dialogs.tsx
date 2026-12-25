@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Scrim } from "./Scrim";
 import { useTopEscape } from "./useTopEscape";
 
@@ -20,7 +20,7 @@ export type TextDialogSpec = {
 export type ConfirmDialogSpec = {
   kind: "confirm";
   title: string;
-  message: string;
+  message: ReactNode;
   confirm: string;
   /** Not destructive: the confirm button is the primary one. */
   safe?: boolean;
@@ -134,7 +134,7 @@ export function ConfirmDialog({ d, onClose }: { d: ConfirmDialogSpec; onClose: (
   }, [d, busy]);
 
   return (
-    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <Scrim returnFocus onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="dialog dialog-narrow" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
         <h2 id="confirm-title">{d.title}</h2>
         <p id="confirm-body" className="dialog-body">

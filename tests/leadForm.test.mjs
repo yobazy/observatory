@@ -3,13 +3,9 @@
 // not take the focus with them; a picture enlarges to the reply's width. The chat is the app's own
 // (LeadTalk.tsx), bundled on its own with its one thread stood in.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
-import { rolldown } from 'rolldown';
+import { openPage, src } from './support/page.mjs';
 
-const src = fileURLToPath(new URL('../src/', import.meta.url));
 const F = '```';
 const REPLY = `**Pick**\n\n${F}obs-form\nDeploy\nBranch: [ ]\nNote: [ ]\n${F}\n\n${F}obs-checklist\nBefore\n[ ] One\n[ ] Two\n${F}\n\n${F}obs-shots\nBefore: /shots/before.png\nAfter: /shots/after.png\n${F}`;
 
@@ -25,53 +21,12 @@ standIn("lead", { entries: [{ n: 0, kind: "you", text: "go", at: 900, steps: [] 
 createRoot(document.getElementById("root")).render(createElement(LeadTalk, { agent, lead: { agentId: "lead", projectId: null, machine: null, pet: { kind: "jaguar", coat: "jaguar" }, name: "Lead", title: "Top lead", model: null, acts: false, level: null, listedAs: null, where: null } }));
 `;
 
-/** The chat's code, and its styles. They load in no fixed order, so the blocks'
- *  own go last, where one that's too broad wins and shows. */
-async function bundle() {
-  const css = [];
-  const b = await rolldown({
-    input: 'page',
-    platform: 'browser',
-    logLevel: 'silent',
-    // Vite's own imports (a worker, a file's address) have nothing to do here.
-    plugins: [
-      {
-        name: 'page',
-        resolveId: (id) => (id === 'page' ? `${src}page.tsx` : /\?(worker|url|raw)/.test(id) ? `\0none:${id}` : null),
-        load(id) {
-          if (id.endsWith('.css')) css[id.endsWith('/blocks.css') ? 'push' : 'unshift'](readFileSync(id, 'utf8'));
-          return id === `${src}page.tsx` ? PAGE : id.startsWith('\0none:') ? 'export default class {}' : null;
-        },
-      },
-    ],
-    moduleTypes: { '.css': 'empty', '.svg': 'text', '.png': 'dataurl', '.woff2': 'empty' },
-    transform: { define: { 'import.meta.env.DEV': 'false', 'import.meta.env.MODE': '"test"', 'process.env.NODE_ENV': '"production"' } },
-  });
-  const { output } = await b.generate({ format: 'esm', codeSplitting: false });
-  return { code: output[0].code, css: css.join('\n') };
-}
-
-/** Playwright's own Chromium, or the Chrome already there, as on GitHub's machines. */
-const launch = () => chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
-
-let built;
 /** The chat, open in a page of its own. */
-async function open(t) {
-  const { code, css } = await (built ??= bundle());
-  const browser = await launch();
-  t.after(() => browser.close());
-  const page = await browser.newPage();
-  const wrong = [];
-  page.on('pageerror', (e) => wrong.push(e.message));
-  await page.route('http://localhost/**', (r) =>
-    r.request().url().endsWith('/page.js')
-      ? r.fulfill({ contentType: 'text/javascript', body: code })
-      : r.fulfill({ contentType: 'text/html', body: `<!doctype html><style>${css}</style><div id="root"></div><script type="module" src="/page.js"></script>` }),
-  );
-  await page.goto('http://localhost/');
-  await page.getByRole('textbox', { name: 'Branch' }).waitFor({ timeout: 20_000 }).catch((e) => assert.fail(`${e.message}\n${wrong.join('\n')}`));
+const open = async (t) => {
+  const { page, ready } = await openPage(t, PAGE);
+  await ready(page.getByRole('textbox', { name: 'Branch' }));
   return page;
-}
+};
 
 test("typing in a form in a lead's chat stays in the form", { timeout: 90_000 }, async (t) => {
   const page = await open(t);
