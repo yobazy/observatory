@@ -351,6 +351,10 @@ search, ⌘K and the phone.
   about, open checklist items are yours to tick and send, `←`/`→` read a line chart, and a form's
   answers go as one message with your picks. One written wrong shows as its text. The iPhone draws
   the same parts.
+- **Next steps as buttons.** A reply can offer to open a file from its checkout, start a task (New task
+  opens filled in, for you to start) or merge its own pull request (it asks first, naming the branch and
+  where it merges). The reply only names the step: what it does comes from the app, and a file or pull
+  request that isn't the thread's own has no button. On the iPhone they're text for now.
 - **Replies written as cards** (a bold headline, status dots, a **Needs you** list, folded
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick

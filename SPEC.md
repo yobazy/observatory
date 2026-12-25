@@ -2839,7 +2839,7 @@ Acceptance criteria:
 - Given a reply that grows, then each block is drawn once it's closed and stays where it is (unit tests and a recording).
 - Given something I've picked, ticked or typed, when the reply grows, then it's kept.
 
-Status: todo
+Status: postponed (2026-12-24). An agent's log gets each message once it's finished, so there's nothing half-written to show; a finished message's parts show at once, mid-turn too. LATER.md says when to look again.
 
 ### S186: Buttons in a reply that act in the app
 Type: feature · Risk: high (untrusted text asks for actions) · Blocked by: S183
@@ -2853,7 +2853,7 @@ Acceptance criteria:
 - Given an action that isn't on the list, or a pull request or file that isn't the thread's own, then there's no button (unit tests, one per refusal).
 - Given Merge, then nothing goes until I confirm a sentence naming the pull request, its branch and where it merges.
 
-Status: todo
+Status: in review
 
 ### S187: The view leads with what the thread is doing
 Type: feature · Risk: medium · Blocked by: S183

@@ -503,6 +503,31 @@
     text-align: left;
   }
 }
+/* Next steps: each button by what it's about, as text beside it. */
+.rb-do {
+  gap: 8px;
+}
+.rb-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.rb-step > .btn {
+  flex: none;
+}
+.rb-step-said {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rb-step > .btn + .rb-step-said {
+  flex: 1 1 200px;
+}
+.rb-step-why {
+  color: var(--muted);
+  font-size: 12.5px;
+}
 /* What goes along with your reply, by its box. */
 .rd-along {
   max-width: 34%;
