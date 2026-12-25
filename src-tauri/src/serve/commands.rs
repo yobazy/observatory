@@ -35,6 +35,7 @@ const WINDOW_ONLY: &[&str] = &[
     "browser_logs",
     "browser_clear_logs",
     "browser_comment",
+    "browser_design",
     "snapshot",
     "pick_shot",
     "mockup_open",
@@ -496,6 +497,10 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         // Merged worktrees cleaning themselves up (S160, autoclean/).
         "autoclean_state" => res(crate::autoclean::autoclean_state()),
         "autoclean_set" => res(crate::autoclean::autoclean_set(arg(a, "on")?)),
+        "autoclean_rules" => res(crate::autoclean::autoclean_rules(
+            arg(a, "rules")?,
+            arg(a, "reviewed")?,
+        )),
         "autoclean_note" => res(crate::autoclean::autoclean_note(arg(a, "note")?)),
         // Scheduled tasks (S93, schedules/).
         "schedules_list" => ok(crate::schedules::schedules_list()),

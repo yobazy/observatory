@@ -6,7 +6,7 @@ import { cleanedUp, useAutoclean } from "./autocleanNote";
 import { useEffect, useMemo, useState } from "react";
 import { send } from "./client";
 import { asksNow, useWaiting } from "./decisions";
-import { lineageRecord } from "./lineage";
+import { lineageRecord, startedForYou } from "./lineage";
 import { getState, listedProject, subscribe, threadAgents, type State } from "./store";
 import type { Agent } from "./types";
 import { checkVerdict, onVerdicts, verdictOf } from "./verdicts";
@@ -24,7 +24,7 @@ interface Grouped {
 
 let last: { key: unknown[]; got: Grouped } | null = null;
 function grouped(s: ItemState): Grouped {
-  const key = [s.agents, s.worktrees, s.projects, s.machineOf, s.prs, s.prefs.topLead, lineageRecord()];
+  const key = [s.agents, s.worktrees, s.projects, s.machineOf, s.prs, s.prefs.topLead, lineageRecord(), s.prefs.followUps, s.prefs.autoFollowUps];
   if (last && key.every((k, i) => k === last!.key[i])) return last.got;
   const { entries } = lineageRecord();
   const of = workGroups(threadAgents(s), {
@@ -34,6 +34,8 @@ function grouped(s: ItemState): Grouped {
       return p?.kind === "found" ? p.pr.number : null;
     },
     startedBy: (id) => entries[id]?.by ?? entries[id]?.parent ?? null,
+    // Flagging one yourself makes it yours too.
+    byYou: (id) => startedForYou(entries[id]) || (s.prefs.followUps?.[id] !== undefined && !s.prefs.autoFollowUps?.[id]),
     listedAs: (id) => listedProject(s, id),
   });
   const byTree = new Map<string, WorkGroup[]>();
@@ -52,6 +54,10 @@ function grouped(s: ItemState): Grouped {
 const members = (g: WorkGroup) => (g.builder ? [g.builder, ...g.reviewers] : g.reviewers);
 
 export const groupsNow = (s: ItemState): ReadonlyMap<string, WorkGroup> => grouped(s).of;
+
+/** Whether a thread is a review that finished for another agent: that agent
+ *  reads it, so it's no news to you. Stuck on a prompt or an error, it is. */
+export const answersAgent = (s: ItemState, a: Agent): boolean => a.status === "finished" && !!grouped(s).of.get(a.id)?.forAgents?.has(a.id);
 
 /** What a thread asks, by its last reply (askOf). */
 export const ASK_FACTS: AskFacts = {
@@ -138,7 +144,7 @@ export function useItems(s: ItemState, list: readonly Agent[]): Item[] {
   const facts = useItemFacts();
   const waiting = useWaiting();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => itemsIn(s, list), [s.agents, s.worktrees, s.projects, s.machineOf, s.prs, s.prefs.topLead, list, facts, waiting]);
+  return useMemo(() => itemsIn(s, list), [s.agents, s.worktrees, s.projects, s.machineOf, s.prs, s.prefs.topLead, s.prefs.followUps, s.prefs.autoFollowUps, list, facts, waiting]);
 }
 
 /** Mount once. Reads the verdict of each review you haven't read, and marks

@@ -102,6 +102,29 @@ pub fn question_in(text: &str, max: usize) -> String {
     }
 }
 
+/// Every numbered question of `text` in a line ("1. Ship today? 2. ..."),
+/// their choices left out; the one it asks when none is numbered.
+pub fn questions_in(text: &str, max: usize) -> String {
+    let asked: Vec<String> = text
+        .lines()
+        .filter_map(|l| {
+            let l = plain(l);
+            let rest = l.trim_start_matches(|c: char| c.is_ascii_digit());
+            let q = rest
+                .strip_prefix(['.', ')'])
+                .filter(|_| rest.len() < l.len())?;
+            let end = q.find("? ").map_or(q.trim_end().len(), |i| i + 1);
+            let q = q.get(..end)?.trim();
+            q.ends_with('?').then(|| q.to_string())
+        })
+        .collect();
+    if asked.len() > 1 {
+        clip(&asked.join(" "), max)
+    } else {
+        question_in(text, max)
+    }
+}
+
 /// The question the turn's last step asks you, while it waits on the
 /// answer (AskUserQuestion, or a plan to approve).
 fn asking(turn: &Turn) -> Option<&str> {

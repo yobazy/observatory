@@ -4,13 +4,14 @@
 
 use super::named::{tie, Folder, User};
 use super::rules::{Thread, Tree, REST_MS};
-use super::run::{tick, Landed, Machine};
+use super::run::{tick, Machine};
 use super::store::{Hold, Script};
 use super::word::{last_word, Word};
 use super::world::{now, trees_of, Acks, Events, Reply, Tails, World};
-use super::{checks, dir, file, key, LEASE};
+use super::{checks, checks::At, dir, file, key, LEASE};
 use crate::cleanup::Places;
 use crate::daemon::{self, DaemonState};
+use crate::gh::landed::{fate, Fate};
 use crate::health::lease::{Lease, Role};
 use crate::health::{
     rules::Screen,
@@ -85,8 +86,10 @@ struct Here {
     req: AtomicU64,
     /// The last "no" on each worktree, by what was asked.
     refused: Mutex<HashMap<String, (Instant, String)>>,
-    /// The last "yes" from GitHub, by the commit.
-    merged: Mutex<HashMap<String, (Instant, Landed)>>,
+    /// GitHub's last answer, by the commit.
+    fates: Mutex<HashMap<String, (Instant, Fate)>>,
+    /// When anything last changed in a worktree, as of when that was asked.
+    touched: Mutex<HashMap<String, (Instant, i64)>>,
     /// What each log's thread last said, by the log's size and time.
     words: Mutex<Words>,
     /// Whether a thread, as it stood when it last changed, has a folder in its log.
@@ -248,7 +251,7 @@ impl Machine for Here {
         Ok(out)
     }
 
-    async fn local(&self, tree: &Tree, head: Option<&str>) -> Result<String, String> {
+    async fn local(&self, tree: &Tree, head: Option<&str>) -> Result<At, String> {
         let (path, repo) = (PathBuf::from(&tree.path), PathBuf::from(&tree.repo));
         let expect = head.map(String::from);
         let ask = async {
@@ -260,16 +263,34 @@ impl Machine for Here {
         }
     }
 
-    async fn landed(&self, tree: &Tree, head: &str) -> Result<Landed, String> {
+    async fn touched(&self, tree: &Tree, now: bool) -> Result<i64, String> {
+        let known = self
+            .touched
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&tree.id).copied());
+        if let Some((_, at)) = known.filter(|(asked, _)| !now && asked.elapsed() < ASK_AGAIN) {
+            return Ok(at);
+        }
+        let path = PathBuf::from(&tree.path);
+        let at = off(move || checks::touched(&path, now)).await??;
+        if let Ok(mut m) = self.touched.lock() {
+            m.retain(|_, (asked, _)| asked.elapsed() < ASK_AGAIN);
+            m.insert(tree.id.clone(), (Instant::now(), at));
+        }
+        Ok(at)
+    }
+
+    async fn fate(&self, tree: &Tree, head: &str, now: bool) -> Result<Fate, String> {
         let (path, at) = (PathBuf::from(&tree.path), head.to_string());
         let what = format!("github {} {head}", tree.id);
-        let known = self.merged.lock().ok().and_then(|m| m.get(&what).cloned());
-        if let Some((_, prs)) = known.filter(|(at, _)| at.elapsed() < ASK_AGAIN) {
-            return Ok(prs);
+        let known = self.fates.lock().ok().and_then(|m| m.get(&what).cloned());
+        if let Some((_, was)) = known.filter(|(at, _)| !now && at.elapsed() < ASK_AGAIN) {
+            return Ok(was);
         }
-        let ask = async { off(move || crate::gh::landed::landed(&path, &at)).await? };
+        let ask = async { off(move || fate(&path, &at)).await? };
         let got = self.unless_refused(what.clone(), ask).await?;
-        if let Ok(mut m) = self.merged.lock() {
+        if let Ok(mut m) = self.fates.lock() {
             m.retain(|_, (at, _)| at.elapsed() < ASK_AGAIN);
             m.insert(what, (Instant::now(), got.clone()));
         }
@@ -431,7 +452,7 @@ impl Machine for Here {
         if done == Some(head.as_str()) {
             return None;
         }
-        self.landed(tree, &head).await.ok()?;
+        self.fate(tree, &head, false).await.ok()?.landed.ok()?;
         let others = self.trees().into_iter().filter(|t| t.id != tree.id);
         let ask = Sweep {
             worktree: path,
@@ -481,7 +502,8 @@ pub async fn run(role: Role) {
                 tails,
                 req: AtomicU64::new(1 << 43),
                 refused: Mutex::default(),
-                merged: Mutex::default(),
+                fates: Mutex::default(),
+                touched: Mutex::default(),
                 words: Mutex::default(),
                 named: Mutex::default(),
             };

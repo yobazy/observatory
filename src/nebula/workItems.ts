@@ -33,6 +33,9 @@ export interface WorkFacts {
   prOf: (worktreeId: string) => number | null;
   /** The thread that started one, when a thread did (lineage.ts). */
   startedBy?: (id: string) => string | null;
+  /** Whether you started a thread yourself, where that's on record
+   *  (lineage.ts): what it says is for you, a review's too. */
+  byYou?: (id: string) => boolean;
   /** The project a branch is listed under, when it isn't its own. */
   listedAs?: (projectId: string) => string;
 }
@@ -44,6 +47,8 @@ export interface WorkGroup {
   worktree: string;
   builder: string | null;
   reviewers: string[];
+  /** Those of its reviewers that answer to another agent (reviewsForAgents). */
+  forAgents?: ReadonlySet<string>;
 }
 
 // ---- what a thread was asked ----
@@ -105,6 +110,26 @@ function reviews(t: WorkThread, f: WorkFacts): boolean {
   if (asked !== null) return asksReview(asked);
   const name = t.name.trim();
   return f.startedBy?.(t.id) && !t.recent_prompts.length ? REVIEW_TITLE.test(name) : REVIEW_OF_PR.test(name) && (!!f.startedBy?.(t.id) || f.prOf(t.worktree_id) !== null);
+}
+
+/** A message another thread, a lead or the app sent, not you: "[question from
+ *  session …", "[observatory] …". */
+const SENT_BY_AGENT = /^\[(?:question|message|reply|answer|mail|observatory)\b/i;
+
+/** The reviews whose verdict goes to another agent, not to you: one a thread
+ *  or a lead started, or, where nothing on record says who did, one sharing a
+ *  branch with an open thread that was doing the work before it. One you
+ *  started, or wrote anything to since, is yours. On a main checkout only the
+ *  record tells. */
+export function reviewsForAgents(threads: readonly WorkThread[], f: WorkFacts): Set<string> {
+  const found = threads.filter((t) => reviews(t, f));
+  const is = new Set(found.map((t) => t.id));
+  const workers = threads.filter((t) => !t.archived && t.status !== "terminated" && !is.has(t.id) && f.worktrees[t.worktree_id]?.is_main === false);
+  const worked = (t: WorkThread) => workers.some((w) => w.worktree_id === t.worktree_id && after(t, w));
+  // nebula keeps the last few prompts: with the first gone, all of them are later ones.
+  const wroteTo = (t: WorkThread) =>
+    t.recent_prompts.slice(t.recent_prompts.length < PROMPTS_KEPT ? 1 : 0).some((p) => !SENT_BY_AGENT.test(plain(p.text)));
+  return new Set(found.filter((t) => !f.byYou?.(t.id) && !wroteTo(t) && (!!f.startedBy?.(t.id) || worked(t))).map((t) => t.id));
 }
 
 // ---- the rule ----
@@ -178,6 +203,10 @@ export function workGroups(threads: readonly WorkThread[], f: WorkFacts): Map<st
     }
     groups.set(t.id, g);
   }
+  // Only where it's known which you started: anywhere else a review of yours
+  // could be taken for an agent's.
+  const forAgents = f.byYou ? reviewsForAgents(threads, f) : new Set<string>();
+  for (const g of groups.values()) if (g.reviewers.some((id) => forAgents.has(id))) g.forAgents = forAgents;
   return groups;
 }
 
@@ -199,12 +228,13 @@ export interface AskFacts {
 /** What a thread asks, by the app's facts. `reviews` is the builder whose
  *  work it reviews, null for one with none left, unset for a builder. A
  *  review that ended saying something's left, and that you haven't read, asks
- *  it of you, until the builder is at work again since. */
-export function askOf(t: ItemThread, f: AskFacts = {}, reviews?: ItemThread | null): Ask | null {
+ *  it of you, until the builder is at work again since. One that answers to
+ *  another agent (`forAgent`) only asks when it's stuck: on a prompt, or an error. */
+export function askOf(t: ItemThread, f: AskFacts = {}, reviews?: ItemThread | null, forAgent = false): Ask | null {
   if (t.archived) return null;
   if (t.status === "needs_feedback") return "waiting";
   if (t.status === "terminated" && t.unseen) return "failed";
-  if (t.status !== "finished") return null;
+  if (t.status !== "finished" || forAgent) return null;
   if (f.asks?.(t.id)) return "asks";
   if (!t.unseen) return null;
   const taken = reviews?.status === "running" && reviews.status_changed_at >= t.status_changed_at;
@@ -255,7 +285,7 @@ export function itemsOf<T extends ItemThread>(list: readonly T[], groups: Readon
     const reviewers = group.reviewers.map(find).filter((t): t is T => !!t);
     const threads = builder ? [builder, ...reviewers] : reviewers;
     const lead = builder ?? reviewers[reviewers.length - 1];
-    const heard = threads.map((thread) => ({ thread, ask: askOf(thread, f, group.reviewers.includes(thread.id) ? builder : undefined) }));
+    const heard = threads.map((thread) => ({ thread, ask: askOf(thread, f, group.reviewers.includes(thread.id) ? builder : undefined, !!group.forAgents?.has(thread.id)) }));
     const asks = heard.filter((h): h is { thread: T; ask: Ask } => h.ask !== null).sort((a, b) => ASK_ORDER.indexOf(a.ask) - ASK_ORDER.indexOf(b.ask));
     let speaks = lead;
     let best = loudness(lead, heard.find((h) => h.thread === lead)!.ask);

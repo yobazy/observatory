@@ -54,14 +54,10 @@ fn a_thread_still_at_it_keeps_the_worktree() {
 }
 
 #[test]
-fn the_main_checkout_an_unused_one_and_one_with_a_terminal_open_stay() {
+fn the_main_checkout_and_one_with_a_terminal_open_stay() {
     assert_eq!(
         why(|t| t.is_main = true).as_deref(),
         Some("it's the project's main checkout")
-    );
-    assert_eq!(
-        why(|t| t.threads.clear()).as_deref(),
-        Some("no thread has worked in it")
     );
     assert_eq!(
         why(|t| t.terminal = true).as_deref(),

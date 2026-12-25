@@ -128,7 +128,7 @@ async function remove(projectId: string, where: string, head: string | undefined
   const g = s.git[wt.id];
   const at = head ?? (g && !("error" in g) ? g.head : null);
   if (!at) throw new Error("git didn't say which commit it's at");
-  const keeps = async () => (await gitKeeps(wt, { head: at, merged: true, anyLocalFiles: s.prefs.cleanup?.keepWhen === "any-local-files" })) ?? (await may());
+  const keeps = async () => (await gitKeeps(wt, { head: at, merged: true, anyLocalFiles: false })) ?? (await may());
   const keep = await keeps();
   if (keep) throw new Error(keep);
   const pr = s.prs[wt.id];

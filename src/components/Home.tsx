@@ -35,6 +35,7 @@ import { useGrow } from "./launch/useGrow";
 import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
 import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
+import { HomeSky, useHour } from "./HomeSky";
 import { SideThreadRow } from "./SideThreadRow";
 import { StartModel } from "./StartModel";
 import { WeekNote } from "./WeekView";
@@ -77,6 +78,7 @@ export function Home<C>({
   const [asked, setAsked] = useState<"send" | "open" | null>(null);
   const [said, setSaid] = useState<{ note: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const { ask } = useHour();
   useGrow(box, text);
 
   const targets = useMemo(() => quickTargets(), [state.agents, state.worktrees, state.projects, state.prefs, state.hubs, state.machineFilter, state.selectedProject]);
@@ -191,6 +193,7 @@ export function Home<C>({
     // A question is a conversation: go on with it in its chat.
     const chat = !r.ok ? null : route.to === "assistant" ? assistantAgent()?.agent : route.to === "lead" ? topLeadAgent() : null;
     if (chat) openAssistant(chat.id);
+    else if (r.ok && route.to === "projectLead") openAssistant(route.agentId);
   }
 
   function choose(id: string) {
@@ -238,7 +241,7 @@ export function Home<C>({
       run: () => setByHand((b) => ({ ...b, where: { to: "project" as const, id: p.id } })),
     })),
   ];
-  const label = SEND[route.to] ?? "Send";
+  const label = route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
 
   return (
     <section className="usage home" aria-labelledby="home-title">
@@ -250,9 +253,10 @@ export function Home<C>({
         </div>
       </header>
       <div className="usage-body home-body">
+        <HomeSky />
         <div className="home-in">
           <h2 className="home-ask" id="home-ask">
-            What needs doing?
+            {ask}
           </h2>
           <form
             className="home-form"
@@ -348,7 +352,7 @@ export function Home<C>({
   );
 }
 
-const SEND: Partial<Record<HomeRoute["to"], string>> = { project: "Start", pick: "Start", nothing: "Start", list: "Open in Dispatch", assistant: "Ask", away: "Ask", nobody: "Ask", lead: "Ask", empty: "Add a project" };
+const SEND: Partial<Record<HomeRoute["to"], string>> = { project: "Start", pick: "Start", nothing: "Start", list: "Open in Dispatch", assistant: "Ask", away: "Ask", nobody: "Ask", lead: "Ask", projectLead: "Ask", empty: "Add a project" };
 
 const cantSend = (r: HomeRoute) => r.to === "nothing" || r.to === "away" || r.to === "nobody";
 
@@ -364,7 +368,8 @@ function lineOf(r: HomeRoute, targets: ReturnType<typeof quickTargets>): string 
     case "empty":
       return "Add a project to start tasks in";
     case "assistant":
-      return `${petLine(r, targets)}, and opens its chat`;
+    case "projectLead":
+      return "open" in r && r.open ? petLine(r, targets) : `${petLine(r, targets)}, and opens its chat`;
     default:
       return r.to === "project" ? "" : petLine(r, targets);
   }

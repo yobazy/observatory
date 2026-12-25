@@ -30,7 +30,12 @@
       }
     },
     "android": {
-      "package": "dev.bazil.observatory.mobile"
+      "package": "dev.bazil.observatory.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-foreground.png",
+        "backgroundImage": "./assets/adaptive-background.png",
+        "backgroundColor": "#0f1320"
+      }
     },
     "web": {
       "output": "single",

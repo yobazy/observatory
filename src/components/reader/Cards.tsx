@@ -1,7 +1,7 @@
 // A reply as the Read view sets it: a card (headline, status, pictures,
 // decisions to tap, Details, the verdict) when it's written as one, else
 // prose. The Inbox and the project chat draw replies with these too.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IS_WEB } from "../../nebula/client";
 import { reveal } from "../../nebula/reveal";
 import { untilText } from "../../nebula/checkin";
@@ -15,6 +15,11 @@ import type { Entry } from "../../nebula/transcript";
 import { reducedMotion } from "../ReaderArrival";
 import { AskRow, SupersededAsk } from "../CardAsks";
 import { Md, openLink, toHtml } from "./Md";
+import { BlockHomeContext, type BlockHome } from "../blocks/context";
+import { BlockView, ReplyMd } from "../blocks/ReplyMd";
+import { askingIn, heldIn, heldText } from "../../nebula/blockHeld";
+import { formSaid } from "../../nebula/blockForm";
+import { partsOf, shotsIn } from "../../nebula/replyBlocks";
 import { Pictures, Videos } from "./Media";
 
 /** How the reply closes: safe to close, with the button that does it while
@@ -92,28 +97,12 @@ function CheckInButton({ view }: { view: CheckInView }) {
 /** A chip that says it waits on you ("Two choices are yours"), not how something is going. */
 const ASKS_CHIP = /\b(?:you|yours?|decisions?|choices?|questions?|picks?|answers?|approv\w+)\b/i;
 
-/** A reply written as a card: headline, status, pictures, decisions to tap,
- *  and details folded away. Decisions only take taps on the latest reply. */
-export function CardReply({
-  card,
-  pair,
-  ship = null,
-  compact = false,
-  from,
-  live,
-  sent,
-  picks,
-  answered,
-  given,
-  onChange,
-  onPick,
-  onConfirm,
-  onClose,
-  landed,
-  checkIn,
-  changed,
-  flashKey,
-}: {
+/** Which reply it is, your message after it, and how its blocks send. */
+export type ReplyHome = Pick<BlockHome, "id" | "said" | "send" | "put" | "box">;
+
+interface CardReplyProps {
+  /** What its blocks need of the thread it's in (blocks/context.ts). */
+  home?: ReplyHome;
   card: Card;
   /** Its two pictures as before and after, when it says which is which. */
   pair: [string, string] | null;
@@ -145,15 +134,60 @@ export function CardReply({
   changed?: number[];
   /** Bumped to play the changed mark again. */
   flashKey?: number;
-}) {
+}
+
+/** A reply written as a card: headline, status, pictures, decisions to tap,
+ *  and details folded away. Decisions only take taps on the latest reply. */
+export function CardReply(props: CardReplyProps) {
+  const { card, from, live, sent, picks, answered, onPick, home, compact } = props;
+  const asks = card.asks;
+  // One you've answered takes no more picks, as its rows don't.
+  const pick = (n: number, letter: string) => !answered?.[n] && onPick(n, letter);
+  const { id = from, send, said = null, box = "" } = home ?? {};
+  // A form beside decisions, or another form, goes with them from the card's one button.
+  const asking = useMemo(() => askingIn(card), [card]);
+  const forms = asking.filter((p) => p.block.kind === "form" && !formSaid(p.block, said)).length;
+  const open = live && !sent && asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]);
+  const sendAll = live && !sent && forms > (open ? 0 : 1) && send && !compact ? () => send(heldText(asking, (raw) => heldIn(id, raw), `${said ?? ""}\n\n${box}`, true)) : undefined;
+  return (
+    <BlockHomeContext.Provider value={{ id, from, live: live && !sent, asks, picks: { ...picks, ...answered }, pick, said, send, put: home?.put, box, sendAll }}>
+      <CardParts {...props} />
+    </BlockHomeContext.Provider>
+  );
+}
+
+function CardParts({
+  card,
+  pair,
+  ship = null,
+  compact = false,
+  from,
+  live,
+  sent,
+  picks,
+  answered,
+  given,
+  onChange,
+  onPick,
+  onConfirm,
+  onClose,
+  landed,
+  checkIn,
+  changed,
+  flashKey,
+}: CardReplyProps) {
   const headline = useMemo(() => (card.headline ? toHtml(card.headline, true) : ""), [card.headline]);
+  const home = useContext(BlockHomeContext);
+  const { sendAll } = home;
   // The option each decision's reply marks as its pick, offered first.
   const defaults = useMemo(() => suggested(card), [card]);
   // An option's own pictures are by the option (CardAsks.tsx), not up here.
   const pictures = useMemo(() => {
-    const theirs = new Set(card.asks.flatMap((a) => (a.superseded ? [] : a.options.flatMap((o) => imagesIn(optionText(o))))));
+    const theirs = new Set([...shotsIn(`${card.body}\n\n${card.asksNote}\n\n${card.details ?? ""}`), ...card.asks.flatMap((a) => (a.superseded ? [] : a.options.flatMap((o) => imagesIn(optionText(o)))))]);
     return card.images.filter((p) => !theirs.has(p));
   }, [card]);
+  // Decisions shows the comparisons its decisions are about, not folded away.
+  const compares = useMemo(() => (compact ? partsOf(card.body).flatMap((p) => ("block" in p && p.block.kind === "compare" && card.asks.some((a) => p.block.kind === "compare" && a.n === p.block.ask) ? [p] : [])) : []), [card, compact]);
   return (
     <article className="rd-card" data-thread={from}>
       {headline && <h3 className="rd-head" dangerouslySetInnerHTML={{ __html: headline }} onClick={openLink} />}
@@ -169,8 +203,11 @@ export function CardReply({
       {/* Small in Decisions' list, but there: what it looks like is often what decides it. */}
       <Pictures paths={pictures} from={from} pair={pair} small={compact} />
       {!compact && <Videos paths={card.videos} from={from} />}
-      {!compact && card.body && <Md text={card.body} />}
+      {!compact && card.body && <ReplyMd text={card.body} />}
       {compact && <More card={card} from={from} />}
+      {compares.map((p) => (
+        <BlockView key={`${home.id} ${p.raw}`} block={p.block} raw={p.raw} />
+      ))}
       {/* Needs you without numbered decisions still says what to do: a command to run, a file to look at. */}
       {(card.asks.length > 0 || card.asksNote) && (
         <section className="rd-needs" aria-label="Needs you">
@@ -191,22 +228,23 @@ export function CardReply({
                 onPick={onPick}
                 was={given?.[a.n]}
                 onChange={onChange && (given?.[a.n] ?? answered?.[a.n] ?? (sent && picks[a.n])) ? () => onChange(a.n) : undefined}
-                onConfirm={onConfirm}
+                // With a form beside it, only the button sends: a double-click would send the form half filled in.
+                onConfirm={sendAll ? undefined : onConfirm}
                 from={from}
               />
             ),
           )}
-          {card.asksNote && <Md text={markReasons(card.asksNote)} />}
+          {card.asksNote && <ReplyMd text={markReasons(card.asksNote)} />}
           {/* One Confirm for the card, off until something's picked. Decisions has its Send for it. */}
-          {onConfirm && live && !sent && !compact && card.asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]) && (
+          {(sendAll || (onConfirm && live && !sent && !compact && card.asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]))) && (
             <div className="rd-confirm-row">
               <button
                 className="btn btn-primary btn-sm rd-confirm"
-                disabled={!canConfirm(card, picks)}
-                onClick={onConfirm}
-                title={canConfirm(card, picks) ? "Send your picks, with anything typed in the reply box" : "Pick an option first"}
+                disabled={!sendAll && !canConfirm(card, picks)}
+                onClick={sendAll ?? onConfirm}
+                title={sendAll ? "Send your picks and the form's answers, with anything typed in the reply box" : canConfirm(card, picks) ? "Send your picks, with anything typed in the reply box" : "Pick an option first"}
               >
-                Confirm
+                {sendAll ? "Send answers" : "Confirm"}
               </button>
             </div>
           )}
@@ -215,7 +253,7 @@ export function CardReply({
       {!compact && card.details && (
         <details className="rd-fold">
           <summary>Details</summary>
-          <Md text={card.details} />
+          <ReplyMd text={card.details} />
         </details>
       )}
       {card.verdict && <VerdictLine verdict={card.verdict} onClose={onClose} ship={ship} landed={landed} checkIn={checkIn} />}
@@ -249,8 +287,8 @@ function More({ card, from }: { card: Card; from: string }) {
         {open && (
           <>
             <Videos paths={card.videos} from={from} />
-            {card.body && <Md text={card.body} />}
-            {card.details && <Md text={card.details} />}
+            {card.body && <ReplyMd text={card.body} />}
+            {card.details && <ReplyMd text={card.details} />}
           </>
         )}
       </details>
@@ -291,6 +329,7 @@ export function Revealed({ on, whole, children, ...rest }: { on: boolean; whole:
 /** A reply as the Read view sets it: a card when it's written as one, else
  *  prose. The project chat draws its lead's replies with it too. */
 export function Reply(props: {
+  home?: ReplyHome;
   ship?: Ship | null;
   text: string;
   from: string;
@@ -324,12 +363,17 @@ export function Reply(props: {
     [props.text, thread, marks],
   );
   const pair = useMemo(() => beforeAfter(card.images, props.text), [card.images, props.text]);
+  const loose = useMemo(() => {
+    const drawn = shotsIn(props.text);
+    return card.images.filter((p) => !drawn.includes(p));
+  }, [card.images, props.text]);
   if (isCard(card)) return <CardReply card={card} pair={pair} {...rest} />;
+  const { home, from, live, sent } = props;
   return (
-    <>
-      <Md className={prose} text={props.text} />
-      <Pictures paths={card.images} from={props.from} pair={pair} />
-      <Videos paths={card.videos} from={props.from} />
-    </>
+    <BlockHomeContext.Provider value={{ id: home?.id ?? from, from, live: live && !sent, asks: [], picks: {}, said: home?.said ?? null, send: home?.send, put: home?.put, box: home?.box }}>
+      <ReplyMd className={prose} text={props.text} />
+      <Pictures paths={loose} from={from} pair={pair} />
+      <Videos paths={card.videos} from={from} />
+    </BlockHomeContext.Provider>
   );
 }

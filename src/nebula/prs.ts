@@ -14,7 +14,6 @@ import { queueBy, readHandoffs, reviewPrompt, writeHandoff, type ReviewHandoff, 
 import { foldPr, type PullRequest } from "./prFold.ts";
 import { afterLookup } from "./prKept.ts";
 import { looksAfter } from "./leadHandNow";
-import { IS_HAND } from "../web/platform";
 
 export { foldPr, type Checks, type PullRequest } from "./prFold.ts";
 
@@ -96,7 +95,6 @@ export function usePrPolling() {
       return s.selectedProject ? projectWorktrees(s, s.selectedProject).map((w) => w.id) : [];
     };
     const tick = setInterval(() => {
-      if (!IS_HAND) void import("./cleanupRunner").then((m) => m.runCleanup());
       if (document.hidden) return;
       if (document.hasFocus()) void refreshPrs(selected(), FAST_MS - 5_000);
       void refreshPrs(Object.keys(getState().worktrees), SLOW_MS);
