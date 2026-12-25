@@ -4,6 +4,7 @@
 // scripts/build-leads.mjs. Only what a lead's work goes by runs here, and the
 // check before "done" for the threads in its leads' projects
 // (reviewRunner.ts); the rest of the app's brain (brain.ts) stays with the app.
+import { useAgentsOutWatch } from "../nebula/agentsOutWatch";
 import { useBatchRunner } from "../nebula/batchRunner";
 import { start } from "../nebula/client";
 import { useCodexSessionWatch } from "../nebula/codexSessionWatch";
@@ -37,6 +38,7 @@ useStatusHooks();
 useLimitWatch();
 useStallWatch();
 useWaitWatch();
+useAgentsOutWatch();
 useCodexSessionWatch();
 useGitPolling();
 usePrPolling();
