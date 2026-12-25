@@ -112,7 +112,10 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, with an Undo, and
   **Send** (`⇧↵`) answers them all at once, after listing what each thread is about to be told; untick
   one to leave it. `↵` on a card you haven't started picks its defaults (after a
-  decision's number, just that one's).
+  decision's number, just that one's). A project's lead is there too, as one card of the questions
+  open on its desk, with its picks marked. Each answer goes to the lead by its question's name, and
+  only a letter answers: other words go as your own message and the questions stay. It counts once in
+  every number here, on the phone and on its icon, and leaves them all once it's answered or settled.
 
   ![Decisions, with three threads waiting and answers picked for two questions about a Lighthouse score](screenshots/decisions.jpg)
 
@@ -276,25 +279,15 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   A local model can read what the parser can't. It's off until you turn it on in Settings › Shortcuts and enter
   the address of your own Ollama or another OpenAI-compatible server. Your words and your project and thread names
   then go to that address only; nothing is sent while it's off or the address is empty.
-- **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to, in three views. It opens on Decide
-  when a question waits, else on Resume; once you pick a view, new questions don't take you off it.
-  - **Decide** shows one question at a time from the threads waiting on you, with its goal and its options' pictures.
-    Click a picture to look closer: `A`, `B` and the arrows switch between them at the same zoom and spot, and
-    Choose picks. On the card a letter picks, `⌘↵` sends and goes on to the next. The answer goes only if the
-    question is still what you saw, and counts as sent once the thread has it. **More context** has what you asked,
-    your last decision there and **Request changes**, for when none of them is right. **Later** takes a question off
-    Home until a time you pick, with your pick and comment kept; it stays in Decisions.
-  - **Resume** shows the last file of a project's you looked at and the next step its thread wrote down.
-  - **New task** is described next.
-- **New task on Home** is one box, whichever
+- **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to: one box, whichever
   project it's for. The line in the box says where your words will go before you send them, going by
   each project's name and what its threads have been on; click any part of it to change the project,
   checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
   guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
-  pasted list goes to Dispatch. Under the box, what needs you (the leads with a question open, then the threads in
-  Decisions, each with what it asks) and the threads you had open last. Over it is
+  pasted list goes to Dispatch. Under the box, what needs you (the leads in
+  Decisions, then its threads, each with what it asks) and the threads you had open last. Over it is
   the sky, made of your own work: each thread is a star, each of your liveliest projects a constellation in a place
   of its own. Warm stars need you, blue ones are working, green ones have a turn you haven't read. Point at one for
   its name, click it to open it. The colors follow the hour, the cat is at its telescope while anything works and
@@ -958,7 +951,7 @@ See [the server guide](SERVE.md) for scope rules and setup.
   previews. Change thread and project settings or set defaults across connected machines.
   Settings has plan limits and a switch for celebrations.
 - The number on the app's icon is the one on its **Decisions** tab: prompts, and questions replies
-  asked in the last few hours, on every machine, less what you put away. It follows with the app
+  and leads asked in the last few hours, on every machine, less what you put away. It follows with the app
   closed, down as well as up, and never buzzes for it. Something put away on the Mac leaves the
   phone's list too. With several machines the closed app's number has what the others had when you
   last opened it.
@@ -1160,11 +1153,6 @@ a worktree's threads up to their pull request merging or closing. Only counts, t
 the pull request's number and a code in place of the project are kept, never a name, a title or a message.
 Tasks under way when it starts are left out of the counts that need a whole view of them. It goes off with
 "Note how I use Observatory".
-
-**Deciding on Home**, on the same page: how long you took to a first pick and until your answer arrived, how
-many you answered without opening the thread, and what got in the way (previews missing, sends that failed), by
-the day or the week. The times are yours with the question on screen; time it waited while you were elsewhere is
-told apart. Opening something from Resume is counted, but doesn't prove work went on.
 
 **One alert when errors jump.** When the desktop app, the web page or the phone app fails far more in a day
 than it usually does (ten times or more, and three times its usual), or an error not seen in two weeks

@@ -1,9 +1,8 @@
-// Home's New task (S172): one box to say what needs doing, whichever project it's for.
+// Home (S172): one box to say what needs doing, whichever project it's for.
 // The line under it says where the words will go before you send them, each
 // part a menu to change it (homeRoute.ts guesses the project). ↵ starts it
 // after a few seconds with Undo (homeOut.ts); ⌘↵ starts it now and opens it.
-// Decide and Resume are beside it (home/HomeHub.tsx); picking a thread anywhere
-// leaves it.
+// It greets each launch of the app; picking a thread anywhere leaves it.
 import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
@@ -262,7 +261,14 @@ export function Home<C>({
   const label = route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
 
   return (
-    <>
+    <section className="usage home" aria-labelledby="home-title">
+      <header className="usage-head top-band" data-tauri-drag-region>
+        <div data-tauri-drag-region>
+          <h1 id="home-title" title="Say what needs doing, whichever project it's for. ⇧⌘H opens and closes it.">
+            Home
+          </h1>
+        </div>
+      </header>
       <div className="usage-body home-body">
         <HomeSky />
         <div className="home-in">
@@ -360,7 +366,7 @@ export function Home<C>({
           <Below />
         </div>
       </div>
-    </>
+    </section>
   );
 }
 
@@ -501,8 +507,10 @@ function Below() {
   const asking = useLeadsAsking();
   // A prompt before Decisions has been read; then all it lists: prompts, and
   // the questions replies ask.
-  const asks = new Map((waiting ?? []).map((w) => [w.agent.id, w]));
-  const needs = oneEach(state, waiting?.map((w) => w.agent) ?? waitingAgents(state));
+  // The leads among them come first, as rows of their own.
+  const threads = waiting?.filter((w) => !w.lead);
+  const asks = new Map((threads ?? []).map((w) => [w.agent.id, w]));
+  const needs = oneEach(state, threads?.map((w) => w.agent) ?? waitingAgents(state));
   const [allLeads, setAllLeads] = useState(false);
   const needsList = useRef<HTMLElement>(null);
   // The button goes, so the keyboard carries on at the first lead it showed.
@@ -526,7 +534,7 @@ function Below() {
         <section aria-labelledby="home-needs" ref={needsList}>
           <h3 id="home-needs">
             Needs you
-            {(waiting?.length ?? needs.length) > Math.min(room, needs.length) && (
+            {(waiting?.length ?? needs.length) > Math.min(room, needs.length) + leads.filter((l) => l.listed).length && (
               <button type="button" className="link-btn" onClick={() => setState({ view: "inbox" })}>
                 All {waiting?.length ?? needs.length}
               </button>

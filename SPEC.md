@@ -2893,6 +2893,8 @@ Status: in review
 
 ## Home helps you finish and restart (S189 to S193)
 
+**Removed 2026-12-25.** Built in #604 and taken out the next day. The user: "we have two decisions tabs. the new decisions on the home page and the resume panels are sooo half baked. the 'new task' is the real home page". Home is the New task box again (S172), and Decisions is the one place to answer questions. A question put off on Home is in Decisions as usual, and a comment written there is on its card, with the options declined when it asked for changes.
+
 Asked 2026-12-24: one place to finish a decision or pick a piece of work back up. The test: choose a homepage direction, comment on it, hand it back to the right agent without opening a thread, and stop without losing your place. Left for later: opening a preview exactly where you left it, what changed since, comments pinned to a spot, before and after, and suggesting which project to explore.
 
 ### S189: One question at a time on Home
@@ -2909,7 +2911,7 @@ Acceptance criteria:
 - Given a reply that doesn't say which picture is whose, then none is shown as an option's, and the card links to the thread (unit test).
 - Given More context and the thread and back, then the pick and the comment are still there (preview).
 
-Status: in review
+Status: removed 2026-12-25
 
 ### S190: Compare, choose and hand it back
 Type: feature · Risk: high (a wrong, second or stale send) · Blocked by: S189
@@ -2928,7 +2930,7 @@ Notes:
 Acceptance criteria:
 - Given a question that changed, was answered elsewhere, failed to send or left no trace, then each does the above, and no message goes twice, also after a restart (unit tests).
 
-Status: in review
+Status: removed 2026-12-25
 
 ### S191: Later, Sent and a place to stop
 Type: feature · Risk: medium (a lost draft) · Blocked by: S189
@@ -2941,7 +2943,7 @@ Notes:
 Acceptance criteria:
 - Given a question put off, a relaunch and its time come, then it's back with its pick and comment (unit test, sandbox).
 
-Status: in review
+Status: removed 2026-12-25
 
 ### S192: How deciding on Home goes, in Metrics
 Type: feature · Risk: low · Blocked by: S189, S190, S191, S193
@@ -2955,7 +2957,7 @@ Notes:
 Acceptance criteria:
 - Given the switch off, then nothing is noted or kept (unit test); given a question shown twice, then it counts once (unit test).
 
-Status: in review
+Status: removed 2026-12-25
 
 ### S193: Pick up one piece of work
 Type: feature · Risk: low · Blocked by: S172
@@ -2968,7 +2970,7 @@ Notes:
 Acceptance criteria:
 - Given a file that's gone, no next step or no history, then it says so, shows what you last asked, or offers New task (unit tests, preview).
 
-Status: in review
+Status: removed 2026-12-25
 
 ## Only what needs you is in the Inbox (S194)
 
@@ -2992,5 +2994,28 @@ Acceptance criteria:
 - Given a prompt, a question in its reply, a failure its parent hasn't picked up in time, a parent gone, archived or stopped, or one you started, wrote to or flagged, then it shows (a unit test each).
 - Given your own thread that only answered another agent's question or a check-in, then it's no news if you had read it before, and is otherwise (unit tests).
 - Given the rule can't be run on pc, then every push goes, as before.
+
+Status: in review
+
+## A lead's questions are in Decisions (S195)
+
+Decided 2026-12-24: a lead's open questions show in Decisions, everywhere and counted.
+
+### S195: A lead's open questions are one entry in Decisions
+Type: feature · Risk: medium (an answer could reach the wrong question) · Blocked by: none
+As a user, I want what a project's lead asks me in Decisions with everything else, so that every count agrees and I answer in one place.
+
+Notes:
+- One rule, `leadWaiting()` in `leadWaiting.ts`, for the Mac (`decisions.ts`), the phone (`mobile/src/nebula/decisions.ts`) and the icon's number (`iconCount.ts`). Decisions counts threads, so a lead is one entry however many questions it has open.
+- The entry's number comes from its questions as worded, so a pick, a Later or a put away never lands on another question. On the Mac and the phone a pick follows its question when another is answered.
+- An answer is the desk's own line, which names its question, through the lead's own sender. The desk is read again just before it goes.
+- Left out everywhere alike: a lead's merge and archive asks, whose state only the Mac knows (they stay on its desk, and as a row in the Inbox and on Home), and the All projects lead and the assistant, whose questions are answered in their chats.
+- The phone and the icon read a lead's last 600 messages. A question older than that can still stand on the Mac's desk, which is stored.
+
+Acceptance criteria:
+- Given one world with threads and leads, then the Mac's list, the phone's and the icon's number agree, with two leads, one on pc, one at a prompt, one working, and after an answer, part of one, a settle and a rewording (unit test over the real bundles).
+- Given an answer from Decisions, then the lead gets a line naming its question, never "1 A", and only that question leaves (unit tests, Mac and phone).
+- Given words that aren't a letter, then they go as a message and the questions stay (unit tests, Mac and phone).
+- Given a question answered or reworded elsewhere, then the answer to it doesn't go (unit tests, Mac and phone).
 
 Status: in review

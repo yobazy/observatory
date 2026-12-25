@@ -22,10 +22,13 @@
 // is kept on the phone as it changes, not only on going to the background
 // (killed from the app switcher, the app never gets there); back, each
 // machine's held answers wait for it, then count down only if their card
-// is still listed, else go back on their card as Not sent.
+// is still listed, else go back on their card as Not sent. A project's
+// lead is one card, of what's open on its desk (leadWaiting.ts).
 import { useMemo } from "react";
 import { AppState as RNAppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { wordingOf, type DeskQuestion } from "@shared/nebula/leadDesk";
+import { leadWaiting, movePicks } from "@shared/nebula/leadWaiting";
 import { decisionsAcross, putAwayKeys, toRead, withoutPutAway, type Decision, type Waiting } from "@shared/nebula/waiting";
 import { threadKey, type HostThread } from "@shared/nebula/projectThreads";
 import { getApp, online, subscribe, type AppState } from "./store";
@@ -70,31 +73,73 @@ const listeners = new Set<() => void>();
 /** Machines up with their world in: the others' threads can't be answered now. */
 const reachedOf = (s: AppState): HostMachine[] => machinesOf(s).filter((m) => s.live[m.hostId]?.socket === "up" && m.world.loaded);
 
-/** The leads' threads, which are their projects' chats (S77), not decisions. */
-function leadsOf(s: AppState): Set<string> {
-  const out = new Set<string>();
-  for (const [id, l] of Object.entries(s.live)) for (const lead of findLeads(l.world, { roster: l.prefs.leadRoster, top: l.prefs.topLead })) out.add(threadKey(id, lead.agentId));
-  return out;
+/** The leads' threads, which are their chats (S77), not decisions; `leads`,
+ *  the projects' own, whose desks are. */
+function leadsOf(s: AppState): { hide: Set<string>; leads: Set<string> } {
+  const hide = new Set<string>();
+  const leads = new Set<string>();
+  for (const [id, l] of Object.entries(s.live))
+    for (const lead of findLeads(l.world, { roster: l.prefs.leadRoster, top: l.prefs.topLead })) {
+      hide.add(threadKey(id, lead.agentId));
+      if (lead.projectId !== null) leads.add(threadKey(id, lead.agentId));
+    }
+  return { hide, leads };
+}
+
+/** Questions on a lead's desk answered from here, by lead then wording: gone
+ *  at once, while its log takes the answer up. */
+const onDesk = new Map<string, Map<string, number>>();
+/** Past this one never arrived, and the question is back (leadDeskStore.ts). */
+const DESK_MS = 10 * 60_000;
+/** What the answer on its way from a lead's card answers, by decision id. */
+const goingTo = new Map<string, readonly DeskQuestion[]>();
+export const leadAnswers = (d: Decision, questions: readonly DeskQuestion[]) => void goingTo.set(d.id, questions);
+/** It didn't go after all: its questions are open again. */
+export function leadUnanswered(d: Decision) {
+  for (const q of goingTo.get(d.id) ?? []) onDesk.get(d.key)?.delete(wordingOf(q));
+  publish(snap.ready);
+}
+
+/** What a lead's desk has open, as last read, but for what's answered from here. */
+function deskNow(key: string, w: Waiting | null, now: number): Waiting | null {
+  const sent = onDesk.get(key);
+  if (!w?.lead || w.prompt || !sent?.size) return w;
+  return leadWaiting(w.agent, w.lead.questions.filter((q) => now - (sent.get(wordingOf(q)) ?? -Infinity) > DESK_MS));
 }
 
 function publish(ready: boolean) {
   const s = getApp();
   const machines = reachedOf(s);
-  const hide = leadsOf(s);
+  const { hide, leads } = leadsOf(s);
   const now = Date.now();
   const fresh = new Map<string, Waiting | null>();
-  for (const row of toRead(machines, now, hide)) {
+  for (const row of toRead(machines, now, hide, leads)) {
     const f = found.get(row.key);
-    if (f && f.at === row.agent.status_changed_at && f.status === row.agent.status) fresh.set(row.key, f.got);
+    if (leads.has(row.key)) {
+      // Its desk stands while it works; not a prompt that's gone, or behind one.
+      const prompt = row.agent.status === "needs_feedback";
+      if (f && prompt === !!f.got?.prompt && (!f.got || f.got.lead)) fresh.set(row.key, deskNow(row.key, f.got && { ...f.got, agent: row.agent }, now));
+    } else if (f && f.at === row.agent.status_changed_at && f.status === row.agent.status) fresh.set(row.key, f.got);
   }
-  const list = decisionsAcross(machines, fresh, away.current, now, hide).filter((d) => !gone.has(d.id));
+  const list = decisionsAcross(machines, fresh, away.current, now, hide, leads).filter((d) => !gone.has(d.id));
+  followPicks(list);
   const reached = machines.map((m) => m.hostId).join(",");
   // Only a change anyone would see makes a new list.
-  const sig = [ready, reached, ...list.map((d) => `${d.id}|${d.agent.name}|${d.agent.alive}|${d.w.card ? d.w.n : d.w.said.length}`)].join("\n");
+  const sig = [ready, reached, ...list.map((d) => `${d.id}|${d.agent.name}|${d.agent.alive}|${d.w.card ? d.w.n : d.w.said.length}${d.w.lead ? `|${d.agent.status}` : ""}`)].join("\n");
   if (sig === lastSig) return;
   lastSig = sig;
   snap = { list, ready, reached };
   listeners.forEach((l) => l());
+}
+
+/** A lead's card has another number once a question is answered or asked:
+ *  what you'd picked on the others goes along. */
+function followPicks(list: readonly Decision[]) {
+  for (const d of list) {
+    const t = d.w.lead && tapsOf(d.key);
+    const was = t && t.n !== d.w.n && snap.list.find((x) => x.key === d.key && x.w.n === t.n);
+    if (was && !laterOf(was.id)) setTaps(d.key, d.w.n, movePicks(was.w.card, d.w.card, t.picks));
+  }
 }
 
 const reads = new ThreadReads((hostId, agent, from, win) => conn(hostId).readTranscript(agent, from, win));
@@ -152,11 +197,11 @@ let firstDone = false;
 
 /** Read `rows` of one machine, `lanesOf` at a time; false when it was
  *  held back before the end. */
-function readMachine(hostId: string, rows: HostThread[]): Promise<boolean> {
+function readMachine(hostId: string, rows: HostThread[], leads: ReadonlySet<string>): Promise<boolean> {
   return inLanes(rows, lanesOf(hostId), () => held(hostId), async (r) => {
     const f = found.get(r.key);
     const changed = !f || f.at !== r.agent.status_changed_at || f.status !== r.agent.status;
-    const got = await reads.waiting(hostId, r.key, r.agent, changed).catch(() => undefined);
+    const got = await reads.waiting(hostId, r.key, r.agent, changed, leads.has(r.key)).catch(() => undefined);
     // Unreadable: a prompt still shows; a reply waits for the next read.
     if (got !== undefined) {
       found.set(r.key, { at: r.agent.status_changed_at, status: r.agent.status, got });
@@ -199,7 +244,8 @@ async function scan() {
     const gen = backGen;
     const machines = reachedOf(s);
     const on = machines.filter((m) => online(s, m.hostId)).map((m) => m.hostId);
-    const rows = toRead(machines, Date.now(), leadsOf(s));
+    const { hide, leads } = leadsOf(s);
+    const rows = toRead(machines, Date.now(), hide, leads);
     reads.keepOnly(new Set(rows.map((r) => r.key)));
     const stale = rows.filter((r) => {
       const f = found.get(r.key);
@@ -209,7 +255,7 @@ async function scan() {
     const by = new Map<string, HostThread[]>();
     for (const r of stale) by.set(r.hostId, [...(by.get(r.hostId) ?? []), r]);
     // The machines side by side, each at its own pace.
-    const done = await Promise.all([...by].map(([hostId, list]) => readMachine(hostId, list)));
+    const done = await Promise.all([...by].map(([hostId, list]) => readMachine(hostId, list, leads)));
     later = done.includes(false);
     if (machines.length) firstDone = true;
     publish(firstDone);
@@ -506,7 +552,9 @@ export function setShown(on: boolean) {
 
 /** Answered from here: it goes from the list at once. */
 export function answered(d: Decision) {
-  gone.add(d.id);
+  const qs = goingTo.get(d.id);
+  if (qs) onDesk.set(d.key, new Map([...(onDesk.get(d.key) ?? []), ...qs.map((q) => [wordingOf(q), Date.now()] as const)]));
+  else gone.add(d.id);
   publish(snap.ready);
 }
 

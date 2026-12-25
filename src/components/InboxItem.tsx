@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flash, useAppState } from "../nebula/store";
 import { withSaid } from "../nebula/blockForm";
-import { STUCK } from "../nebula/home/handoff";
-import { stuckAtPrompt } from "../nebula/home/send";
 import { enqueue } from "../nebula/queue";
+import { sayToLead } from "../nebula/leadDeskActions";
+import { leadSentLine, sendLeadCard } from "../nebula/leadCardSend";
 import { keepPutAway, type Waiting } from "../nebula/decisions";
 import { answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
 import { backLines, draftStale, dropStale, outgoing, outgoingLate, recommendedFor, staleIn, unanswered, unansweredLine, unmarked, withDraft, withPicks, type Answer } from "../nebula/inboxAnswers";
@@ -16,7 +16,7 @@ import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
 import { SETTLE_MS } from "../nebula/decisionStep";
 import { useGrow } from "./useGrow";
-import { ItemHead, openByKey, openThread, type Keys } from "./InboxHead";
+import { ItemHead, openByKey, openWaiting, type Keys } from "./InboxHead";
 import { answered } from "./InboxMoving";
 import "./inboxItem.css";
 
@@ -105,7 +105,8 @@ export function InboxItem({
   const setBack = (f: (b: Answer["back"]) => Answer["back"]) => onAnswer((a) => ({ ...a, back: f(a.back) }));
   const [away, setAway] = useState<Set<number>>(new Set());
   const earlier = waiting.earlier.filter((d) => !away.has(d.entry));
-  const typed = oldWords ? { picks: {}, rest: draft } : typedAnswers(card, draft);
+  // A lead's questions are answered by letters only.
+  const typed = oldWords ? { picks: {}, rest: draft } : typedAnswers(card, draft, !waiting.lead);
   const shown = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l)) };
   const backSaid = backLines(earlier, answer);
   // Answers to earlier replies keep a paragraph of their own, as in the Read view.
@@ -113,7 +114,7 @@ export function InboxItem({
   // Answering only earlier replies sends the thread off with its latest
   // decisions unsaid, and it won't wait here for them again.
   const latestLeft = backSaid.length > 0 && card.asks.some((a) => a.options.length) && !answerText(picks, draft);
-  const left = latestLeft ? [] : unanswered(card, earlier, { ...answer, picks });
+  const left = latestLeft ? [] : unanswered(card, earlier, { ...answer, picks }, !waiting.lead);
   const ghost = !draft && !answerText(picks, "") && !backSaid.length ? answerText(recommended, "") : "";
   const self = useRef<HTMLElement>(null);
   // Answered: the card fades where it stands, then leaves the list and the
@@ -151,8 +152,16 @@ export function InboxItem({
         setFlashKey((k) => k + 1);
         return askFirst("The question changed before your answer went. Read the new one, then send again.", "next");
       } else if (changedNow.length) return holdBack(changedNow);
-      if (await stuckAtPrompt(agent.id)) return flash(`${STUCK}.`, 6000);
-      const how = await enqueue(agent, keys.held ? outgoingLate(card, earlier, { ...answer, picks }) : text, { stay: true });
+      if (waiting.lead && !keys.held) {
+        const plan = await sendLeadCard(waiting, mine);
+        flash(leadSentLine(agent.name, plan, waiting.lead.questions.length));
+        // Words of your own leave its questions open: the card stays.
+        if (!plan.answers.length) return setDraft("");
+        answered(waiting);
+        return leave();
+      }
+      const late = keys.held && outgoingLate(card, earlier, { ...answer, picks });
+      const how = late && waiting.lead ? await sayToLead(agent, late) : await enqueue(agent, late || text, { stay: true });
       flash(how === "queued" ? `Queued for ${agent.name}` : `Sent to ${agent.name}`);
       answered(waiting, how === "queued", { ...answer, picks });
       leave();
@@ -207,7 +216,7 @@ export function InboxItem({
       if (chorded) return true;
       if (k === "r" && Object.keys(recommended).length) setPicks(recommended);
       else if (k === "e") box.current?.focus();
-      else if (k === "o") openByKey(agent);
+      else if (k === "o") openByKey(waiting);
       else if (k === "l") keys.onLater();
       else return false;
       return true;
@@ -224,7 +233,7 @@ export function InboxItem({
         if (e.target === e.currentTarget && leaving) onGone();
       }}
     >
-      <ItemHead agent={agent} project={project} branch={branch} keys={keys} />
+      <ItemHead waiting={waiting} project={project} branch={branch} keys={keys} />
       {keys.held && <HeldNote agent={agent} />}
       {asked && <Asked text={asked} />}
       <Where.Provider value={{ from: agent.id, thread: `${agent.id}:${agent.session_id}`, root, prUrl: null, turnEndedAt: null }}>
@@ -328,7 +337,7 @@ export function PromptItem({
         choice?.click();
         return !!choice;
       }
-      if (e.key === "o") openByKey(agent);
+      if (e.key === "o") openByKey(waiting);
       else if (e.key === "e") self.current?.querySelector<HTMLInputElement>(".qa-reply input")?.focus();
       else if (e.key === "l") keys.onLater();
       else return false;
@@ -342,7 +351,7 @@ export function PromptItem({
       onFocusCapture={onFocus}
       onMouseDown={onFocus}
     >
-      <ItemHead agent={agent} project={project} branch={branch} keys={keys} prompt />
+      <ItemHead waiting={waiting} project={project} branch={branch} keys={keys} />
       {asked && <Asked text={asked} />}
       {said && card && (
         <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
@@ -353,7 +362,7 @@ export function PromptItem({
           )}
         </Where.Provider>
       )}
-      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} />
+      <QuickAnswer agent={agent} onOpen={() => openWaiting(waiting)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} />
     </article>
   );
 }

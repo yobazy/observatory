@@ -4,14 +4,13 @@
 // first few. The order the rows show in is the one "3 of 9 ‹ ›" and j/k step
 // through.
 import { type RefObject } from "react";
-import { useAppState } from "../nebula/store";
+import { useAppState, type State } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
 import { draftStale, dropStale, firstQuestion, pickedWords, staleIn, type Answer } from "../nebula/inboxAnswers";
 import { answeringOf, type Resolved } from "../nebula/resolvedDecisions";
 import { recordResolved as record, useResolved } from "../nebula/resolvedStore";
 import type { Waiting } from "../nebula/decisions";
-import { putOffs } from "../nebula/home/desk";
-import { backWhen, stillOff } from "../nebula/home/later";
+import { since } from "../nebula/waiting";
 import { ListMotion } from "./ListMotion";
 import { Group } from "./Group";
 import { openThread } from "./InboxHead";
@@ -19,6 +18,13 @@ import { useAskedLine } from "./askedLine";
 import "./inboxRail.css";
 
 export const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
+
+/** Its project; a lead's with its machine too, as a project can have a lead on each. */
+export function projectLine(s: Pick<State, "projects" | "worktrees" | "machineOf">, w: Waiting): string {
+  const name = s.projects[s.worktrees[w.agent.worktree_id]?.project_id ?? ""]?.name ?? "";
+  const at = w.lead && s.machineOf[w.agent.id];
+  return at ? `${name} on ${at}` : name;
+}
 
 /** Rows a group shows before "Show N more". */
 const LIMIT = 5;
@@ -58,7 +64,7 @@ export function InboxRail({
   const state = useAppState();
   const done = useResolved();
   if (!open.length && !putOff.length && !done.length) return null;
-  const projectOf = (w: Waiting) => state.projects[state.worktrees[w.agent.worktree_id]?.project_id ?? ""]?.name ?? "";
+  const projectOf = (w: Waiting) => projectLine(state, w);
   const rows = (ws: readonly Waiting[], isLater: boolean) =>
     ws.map((w) => {
       const k = keyOf(w);
@@ -133,8 +139,6 @@ function RailRow({
   const old = !prompt && draftStale(card, waiting.n, answer);
   const said = prompt ? "" : pickedWords(card, { ...dropStale(answer, staleIn(card, waiting.n, answer)), ...(old ? { draft: "" } : {}) });
   const asks = card?.asks.length ?? 0;
-  // Put off on Home: it stays here, saying when it's back there.
-  const off = putOffs.use()[agent.id];
   const line = useAskedLine(waiting, held);
   return (
     <button
@@ -149,17 +153,12 @@ function RailRow({
     >
       <span className="inbox-row-top">
         <span className="inbox-row-name">{agent.name}</span>
-        {agent.status_changed_at > 0 && <span className="inbox-row-age">{relativeTime(agent.status_changed_at)}</span>}
+        {since(waiting) > 0 && <span className="inbox-row-age">{relativeTime(since(waiting))}</span>}
       </span>
       <span className="inbox-row-q">{line}</span>
       {said && <span className="inbox-row-said" aria-label={`Your answer: ${said}`}>→ {said}</span>}
       <span className="inbox-row-meta">
         {project && <span>{project}</span>}
-        {stillOff(off, waiting, Date.now()) && (
-          <span className="inbox-row-tag" title="You put it off on Home. It can still be answered here">
-            Home {backWhen(off.until, new Date())}
-          </span>
-        )}
         {held ? (
           <span className="inbox-row-tag">moved on</span>
         ) : prompt ? (

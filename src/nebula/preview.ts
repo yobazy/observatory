@@ -96,7 +96,6 @@ function kindOf(path: string): PreviewKind {
  *  checkout there or not. A path that isn't there is looked for where its
  *  checkout is, else here. */
 export async function describe(path: string, from?: string | null): Promise<PreviewFile> {
-  if (isPreview() && path.includes("/gone/")) throw new Error("no such file");
   if (isPreview()) return { path, kind: kindOf(path), size: 0, modified: 0 };
   const on = async (machine: string | null) => {
     const file = await invokeOn<PreviewFile>(machine, "open_preview", { path });
@@ -150,16 +149,11 @@ export function useRev(file: PreviewFile | undefined): [number, () => void] {
   return [rev, useCallback(() => setRev((r) => r + 1), [])];
 }
 
-/** Told of each file you open, for Home's Resume (home/resume.ts). */
-let tellReviewed: ((f: PreviewFile) => void) | null = null;
-export const onReviewed = (f: typeof tellReviewed) => void (tellReviewed = f);
-
 /** Open `paths` in the preview, `front` (or the first of them) in front.
  *  Files already open stay, so an agent showing three mockups in a row gets
  *  three tabs. `line`: a text file shows at that line.
- *  Background opens keep the resolved files in Reader until selected.
- *  `byAgent`: you didn't ask to see it, so it isn't something you looked at. */
-export async function openPreview(paths: string[], from?: string | null, front?: string, line?: number, background = false, byAgent = false): Promise<void> {
+ *  Background opens keep the resolved files in Reader until selected. */
+export async function openPreview(paths: string[], from?: string | null, front?: string, line?: number, background = false): Promise<void> {
   const opened: PreviewFile[] = [];
   for (const path of paths) {
     try {
@@ -175,15 +169,14 @@ export async function openPreview(paths: string[], from?: string | null, front?:
     setState((s) => ({ readerFiles: opened.reduce(addReaderFile, s.readerFiles) }));
     return;
   }
-  showFiles(opened, front, byAgent);
+  showFiles(opened, front);
 }
 
 export function closeReaderFile(file: PreviewFile) {
   setState((s) => ({ readerFiles: s.readerFiles.filter((f) => f !== file) }));
 }
 
-export function showFiles(opened: PreviewFile[], front?: string, byAgent = false) {
-  if (!byAgent) for (const f of opened.filter((f) => !front || f.path === front)) tellReviewed?.(f);
+export function showFiles(opened: PreviewFile[], front?: string) {
   setState((s) => {
     const files = [...(s.preview?.files ?? [])];
     let active = -1;
@@ -237,7 +230,7 @@ export function usePreviewEvents() {
         addToShelf(agent, [...paths].reverse(), true);
         const { prefs, selectedSession: sel } = getState();
         if (prefs.previewShownFiles === false || !showsFilesOf(agent, OWN_THREAD, sel && "Agent" in sel ? sel.Agent : null)) return;
-        void openPreview(paths, agent, undefined, undefined, false, true);
+        void openPreview(paths, agent);
       }),
     [],
   );
