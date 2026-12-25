@@ -205,10 +205,24 @@ export function yourWords(text: string): string {
 // ---- the desk ----
 
 /** Whether an entry of yours is another thread's `nebula ask`: the reply to
- *  it goes to that thread, so nothing in it is asked of you here. Not when
- *  an answer of yours went in with it: then the reply is to you as well. */
-export const askedByThread = (text: string) =>
-  /^\s*(?:<pasted_content[^>]*>\s*)?\[question from session "/.test(text) && !/\[observatory\] the user (?:answered|didn't follow) "/.test(text);
+ *  it goes to that thread, so nothing in it is asked of you here. */
+export const askedByThread = (text: string) => /^\s*(?:<pasted_content[^>]*>\s*)?\[question from session "/.test(text);
+
+/** Where a thread's ask ends and a line typed in right behind it starts. */
+const ASK_END = /Answer concisely; your reply is returned to the asking session\.(?:\s*<\/pasted_content\b[^>]*>)?\s*(?=\[observatory\] )/;
+
+/** An entry of yours as its lines, one joined to the end of a thread's ask on
+ *  a line of its own. `forThread`: the reply is only that thread's, as no
+ *  answer of yours went in behind its question. */
+function yourLines(text: string): { lines: string[]; forThread: boolean } {
+  const asked = askedByThread(text);
+  const end = asked ? ASK_END.exec(text) : null;
+  if (!end) return { lines: text.split("\n"), forThread: asked };
+  const at = end.index + end[0].length;
+  const behind = text.slice(at).split("\n");
+  const yours = behind.some((l) => l.startsWith(LINE_PREFIX) && answerText(l.slice(LINE_PREFIX.length)) !== null);
+  return { lines: [...text.slice(0, at).trimEnd().split("\n"), ...behind], forThread: !yours };
+}
 
 const sameQuestion = (a: Pick<DeskQuestion, "text" | "options" | "why" | "wait">, b: typeof a) => {
   const key = (q: typeof a) => JSON.stringify([q.text, q.why ?? "", q.wait ?? "", q.options.map((o) => [o.label, o.detail ?? ""])]);
@@ -243,8 +257,9 @@ export function readDesk(entries: readonly DeskEntry[], prior: Desk = EMPTY_DESK
   let forThread = false;
   for (const e of [...entries].sort((a, b) => a.n - b.n)) {
     if (e.kind === "you") {
-      forThread = askedByThread(e.text);
-      e.text.split("\n").forEach((line, i) => {
+      const yours = yourLines(e.text);
+      forThread = yours.forThread;
+      yours.lines.forEach((line, i) => {
         if (!line.startsWith(LINE_PREFIX)) return;
         const body = line.slice(LINE_PREFIX.length);
         const seq: Seq = [e.at, e.n, i];
@@ -254,7 +269,7 @@ export function readDesk(entries: readonly DeskEntry[], prior: Desk = EMPTY_DESK
       });
       // Your own words after a list are how such a lead gets its answer.
       const words = e.text.trim();
-      if (e.n > 0 && words && !words.startsWith(LINE_PREFIX) && !forThread) dropListed([e.at, e.n, 0]);
+      if (e.n > 0 && words && !words.startsWith(LINE_PREFIX) && !askedByThread(e.text)) dropListed([e.at, e.n, 0]);
       continue;
     }
     if (e.kind !== "claude" || forThread) continue;

@@ -7,6 +7,7 @@ globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v)
 const { answerLine, answerWords, openQuestions, readDesk, spokenAnswer, unclearLine, withoutList, wordingOf } = await import('../src/nebula/leadDesk.ts');
 const { deskRulesLine, DESK_RULES, TOP_ASKS_NEWS } = await import('../src/nebula/leadDeskRules.ts');
 const { hold, oncePerPr, reportWakes, splitHeld, wakes, withHeld } = await import('../src/nebula/leadWake.ts');
+const { turnReplies } = await import('../src/nebula/leadChat.ts');
 const store = await import('../src/nebula/leadDeskStore.ts');
 const { chatItems, chatPreview, deskTalk, splitAsks } = await import('../src/nebula/projectChat.ts');
 const { leadLog } = await import('../src/nebula/leadLog.ts');
@@ -77,11 +78,45 @@ test('more context on a listed question asks for a short name, and the new quest
   assert.equal(openQuestions(same)[0].unclear, undefined);
 });
 
-test("a reply to another thread's question is yours too when your answer went in with it", () => {
-  const thread = '[question from session "Other"]\nAre you back?';
-  const reply = 'QUESTION Jaguar walk: Add the new walk?';
-  assert.deepEqual(names(readDesk(said(['you', thread], ['claude', reply]))), []);
-  assert.deepEqual(names(readDesk(said(['you', `${thread}${answerLine({ name: 'Sync', text: 'Sync?' }, 'no idea')}`], ['claude', reply]))), ['Jaguar walk']);
+// As the log has it when an answer is typed in right behind a thread's ask.
+const askThen = (line) => `[question from session "external nebula CLI"]\nAre you back? Reply in one line.\n\nAnswer concisely; your reply is returned to the asking session.${line}`;
+const LIST = '**Needs you**\n1. Ship the "new footer"?  A Ship · B Wait\n2. Rename the shop?  A Yes · B No';
+const states = (d) => d.questions.map((q) => [q.name, q.state, !!q.unclear]);
+
+test("an answer joined to the end of a thread's ask is read, and leaves the rest of the list open", () => {
+  const [first] = openQuestions(readDesk(said(['claude', LIST])));
+  assert.deepEqual(states(readDesk(said(['claude', LIST], ['you', askThen(answerLine(first, 'A, Ship'))]))), [
+    ['Ship the "new footer"', 'answered', false],
+    ['Rename the shop', 'open', false],
+  ]);
+  assert.deepEqual(states(readDesk(said(['claude', LIST], ['you', askThen(unclearLine(first))]))), [
+    ['Ship the "new footer"', 'open', true],
+    ['Rename the shop', 'open', false],
+  ]);
+  // The same on a line of its own, inside a paste, and for a named question.
+  const pasted = `<pasted_content id="x">\n${askThen('')}\n</pasted_content id="x">\n${answerLine(first, 'A, Ship')}`;
+  assert.deepEqual(names(readDesk(said(['claude', LIST], ['you', pasted]))), ['Rename the shop']);
+  const named = readDesk(said(['claude', RETRIES], ['you', askThen(answerLine({ name: 'Cart retries', text: 'x' }, 'B, Keep trying'))]));
+  assert.equal(named.questions[0].outcome, 'B, Keep trying');
+});
+
+test("a reply to a thread's ask is yours too only when your answer went in behind it", () => {
+  const reply = 'QUESTION New footer: Show the new footer?';
+  const after = (you) => names(readDesk(said(['you', you], ['claude', reply])));
+  const answer = answerLine({ name: 'Sync', text: 'Sync?' }, 'no idea');
+  assert.deepEqual(after(askThen('')), []);
+  assert.deepEqual(after(askThen('[observatory] finished: A on a (agent a1)')), []);
+  assert.deepEqual(after(askThen(answer)), ['New footer']);
+  // A thread that quotes such a line in its question isn't you answering.
+  assert.deepEqual(after(`[question from session "Fix"]\nWhat is ${answer}\n\nAnswer concisely; your reply is returned to the asking session.`), []);
+});
+
+test("an answer in with a thread's ask isn't words of yours, so the lead's action lines still stand", () => {
+  const act = 'MERGE #12: checks pass';
+  const since = (you) => turnReplies(said(['claude', act], ['you', you]))[0].since;
+  assert.equal(since(askThen(answerLine({ name: 'Sync', text: 'Sync?' }, 'A, Yes'))), 'app');
+  assert.equal(since(askThen('')), 'app');
+  assert.equal(since('Wait, not yet'), 'words');
 });
 
 test('a question written again under its name with other words is the same question, reworded, and opens again if it was answered', () => {
