@@ -3042,3 +3042,25 @@ Acceptance criteria:
 - Given the first chat ever, then the folder is made and the chat opens in Read with no trust prompt (sandbox).
 
 Status: in review
+
+## The lead, All projects and assistant pages (S199)
+
+Asked for 2026-12-25: "we're missing a lot of animations on the lead and assistant panels. That includes all projects as well. It's just a bit jarring when I send messages and stuff. I think the layout of it could use some enhancements".
+
+### S199: One calm layout for every lead's page
+Type: improvement · Risk: medium (three pages share it) · Blocked by: none
+As a user, I want sending to feel like one movement and the page to put my open question first, so that talking to a lead isn't jarring.
+
+Notes:
+- "Stage" was picked over "Front page", which put the work on top: that took half the height and pushed down what was being read.
+- `talkMotion.ts` says what moves, with no DOM; `useTalkMotion.ts` measures only the rows near the view.
+- The phone keeps its own pages for now.
+
+Acceptance criteria:
+- Given a message sent, then it goes from the box to its place, and nothing already on the page jumps (unit and browser tests).
+- Given an open question, then it's the largest thing on the page, others are small under it, and the hello is gone (browser test).
+- Given nothing open, then the talk has the page and the pane is narrower.
+- Given Reduce motion, then nothing slides (browser test).
+- Given a talk of 600 messages, then typing and sending are no slower than before.
+
+Status: in review

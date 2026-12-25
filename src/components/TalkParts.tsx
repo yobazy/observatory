@@ -80,6 +80,36 @@ export function TalkLatest({ follow: { behind, missed, toLatest } }: { follow: {
 /** How much narrower the pane is with nothing to answer (talkSide.css). */
 const PANE_GIVES = 68;
 
+/** What the pane is made of, down to what moves as one. */
+const PANE_PARTS = ".group-head, .group-btn, .desk-row, .desk-left-do, .desk-quiet, .desk-held, .desk-none, .desk-log-row, .desk-tally, .talk-side-all, .group-more";
+
+/** The pane at its new width wraps its lines anew: it glides across whole,
+ *  its rows go up or down to their places, and words that fall differently
+ *  fade in as they go. */
+function recast(body: HTMLElement, side: HTMLElement, asked: boolean) {
+  const all = [...side.querySelectorAll<HTMLElement>(PANE_PARTS)].filter((el) => !el.closest("[data-ghost]"));
+  const parts = all.filter((el) => !el.parentElement!.closest(PANE_PARTS));
+  const places = () => parts.map((el) => ({ box: el.getBoundingClientRect(), high: el.querySelector<HTMLElement>(".desk-row-sub")?.offsetHeight ?? 0 }));
+  const shape = (is: boolean) => (body.classList.toggle("is-asked", is), body.classList.toggle("is-quiet", !is));
+  // Both widths are measured now, before anything is drawn.
+  shape(!asked);
+  const from = places();
+  shape(asked);
+  const to = places();
+  const view = side.getBoundingClientRect();
+  const glide = { duration: dur("chat"), easing: ease("smooth"), composite: "add" } as const;
+  side.animate([{ transform: `translateX(${asked ? PANE_GIVES : -PANE_GIVES}px)` }, { transform: "none" }], glide);
+  parts.forEach((el, i) => {
+    const [a, b] = [from[i], to[i]];
+    if (Math.min(a.box.top, b.box.top) > view.bottom || Math.max(a.box.bottom, b.box.bottom) < view.top) return;
+    const y = a.box.top - b.box.top;
+    // One that's moving as the list changes (ListMotion) has its way there already.
+    const moving = el.getAnimations().some((x) => !(x instanceof CSSAnimation || x instanceof CSSTransition));
+    if (y && !moving) el.animate([{ transform: `translateY(${y}px)` }, { transform: "none" }], glide);
+    if (a.high !== b.high) el.querySelector(".desk-row-sub")?.animate({ opacity: [0, 1] }, { duration: dur("ui"), easing: ease("smooth") });
+  });
+}
+
 /** The talk and the pane beside it. `asked`: a question is open and holds the
  *  page; without one the talk has it, and the pane gives it room. The talk
  *  glides across as that changes. */
@@ -95,8 +125,14 @@ export function TalkBody({ asked, ready, children }: { asked: boolean; /** It ha
     const el = body.current;
     const bar = el?.querySelector(".talk-side-bar");
     // A narrow page has no pane beside it to give way.
-    if (!el || reducedMotion() || (bar && getComputedStyle(bar).display !== "none")) return;
+    if (!el || (bar && getComputedStyle(bar).display !== "none")) return;
+    if (reducedMotion()) {
+      for (const part of el.querySelectorAll(".talk-col, .talk-side")) part.animate({ opacity: [0, 1] }, { duration: dur("ui"), easing: ease("smooth") });
+      return;
+    }
     const from = (asked ? 1 : -1) * (PANE_GIVES / 2);
+    const side = el.querySelector<HTMLElement>(":scope > .talk-side");
+    if (side) recast(el, side, asked);
     for (const part of el.querySelectorAll(".talk-col, .talk-foot")) part.animate([{ transform: `translateX(${from}px)` }, { transform: "none" }], { duration: dur("chat"), easing: ease("smooth"), composite: "add" });
   }, [asked, ready]);
   return (

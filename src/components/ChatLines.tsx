@@ -3,7 +3,7 @@
 // face, and a small line for an event. Under a reply, a chip for each thread
 // it names (ThreadChips.tsx).
 import { startedIn } from "../nebula/assistant";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { messageAfter } from "../nebula/replyPassage";
 import type { LeadEntry } from "../nebula/leadChat";
 import { splitAsks, taskStep, withoutClose, type ChatItem, type ChatTask } from "../nebula/projectChat";
@@ -32,6 +32,8 @@ export type ReplyBits = {
   onBack?: () => void;
   /** It still waits on you: stop asking. */
   onAway?: () => void;
+  /** Another reply's question comes first: its own are set small. */
+  small?: boolean;
   /** Nothing of it waits on you any more: answered, asked again or put away. */
   settled?: boolean;
   onPick: (n: number, letter: string) => void;
@@ -42,13 +44,18 @@ export type ReplyBits = {
   marks?: Record<number, "revised" | "superseded">;
 };
 
+/** A reply with nothing on it to answer, change or fill in. */
+export const SAID: ReplyBits = { live: false, sent: true, picks: {}, settled: true, onPick: () => {} };
+
 /** The lead's face beside the first reply of a run; the space it takes
  *  beside the rest, so their bubbles line up. */
 export function SayAvatar({ lead, first }: { lead: LeadEntry; first: boolean }) {
   return first ? <LeadAvatar pet={lead.pet} size={30} className="chat-say-pet" /> : <span className="chat-say-pet is-gap" aria-hidden />;
 }
 
-export function ChatLine({
+/** Drawn again only when what it shows changes: a long talk has hundreds, and
+ *  each letter you type redraws the page they're on. */
+export const ChatLine = memo(function ChatLine({
   item,
   under,
   lead,
@@ -87,13 +94,13 @@ export function ChatLine({
         );
       case "pet": {
         const { body, asks } = splitAsks(item.text);
-        const { settled, onBack, onAway, ...bits } = reply ?? {};
+        const { settled, onBack, onAway, small, ...bits } = reply ?? {};
         return (
           <div className="chat-said" data-rows>
             {body && (
-              <div className={`chat-say is-pet${first ? "" : " is-more"}${settled ? " is-settled" : Object.keys(reply?.answered ?? {}).length ? " is-part" : ""}`} data-n={item.n}>
+              <div className={`chat-say is-pet${first ? "" : " is-more"}${settled ? " is-settled" : Object.keys(reply?.answered ?? {}).length ? " is-part" : ""}${small ? " is-small" : ""}`} data-n={item.n}>
                 <SayAvatar lead={lead} first={first} />
-                {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} home={{ id: `${lead.agentId}:${item.n}`, said: after.get(item.n) ?? (yours?.going.join("\n\n") || null), box: yours?.box }} prose="chat-bubble chat-md" {...(bits as Omit<ReplyBits, "settled" | "onBack" | "onAway">)} />}
+                {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} home={{ id: `${lead.agentId}:${item.n}`, said: after.get(item.n) ?? (yours?.going.join("\n\n") || null), box: yours?.box }} prose="chat-bubble chat-md" {...(bits as Omit<ReplyBits, "settled" | "onBack" | "onAway" | "small">)} />}
                 <SaidAt at={item.at} />
               </div>
             )}
@@ -135,11 +142,12 @@ export function ChatLine({
       {line}
     </>
   );
-}
+});
 
 /** When it was said, beside it while the pointer is there. */
+const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const SaidAt = ({ at }: { at: number }) =>
-  at ? <time className="chat-at">{new Date(at * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</time> : null;
+  at ? <time className="chat-at">{clock.format(at * 1000)}</time> : null;
 
 /** Another thread's question, with what it was told folded in. */
 function AskedLine({ text, answer }: { text: string; answer: string }) {

@@ -92,6 +92,34 @@
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
+/* One at a time: the first that's open is large, and those after it, or on an
+   earlier reply, are a line for the question and one for each choice. */
+.talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)),
+.talk .is-small .rd-q {
+  gap: 8px;
+}
+.talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)) .rd-q-text,
+.talk .is-small .rd-q-text {
+  font-size: 15px;
+  letter-spacing: 0;
+  text-wrap: pretty;
+}
+.talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)) .rd-pick,
+.talk .is-small .rd-pick {
+  padding: 6px 14px;
+  font-size: 13.5px;
+}
+.talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)) .rd-pick-text,
+.talk .is-small .rd-pick-text {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  align-items: baseline;
+}
+.talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)) .rd-pick-detail,
+.talk .is-small .rd-pick-detail {
+  font-size: 12.5px;
+}
 .talk .rd-card:has(> .rd-needs) > .rd-head {
   color: var(--muted);
   font-size: 15px;
@@ -300,14 +328,10 @@
   font: inherit;
   font-weight: 600;
 }
-/* Over a question it's a smaller hello: the question holds the page. */
+/* A question holds the page alone: the hello is for when nothing is open. */
 .is-asked .talk-hello {
-  font-size: 13.5px;
-}
-.is-asked .talk-hello h2 {
-  margin-top: 12px;
-  font-size: 17px;
-  letter-spacing: 0;
+  visibility: hidden;
+  opacity: 0;
 }
 @container (max-height: 190px) {
   .talk-room:not(.is-empty) > .talk-hello {

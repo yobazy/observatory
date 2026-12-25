@@ -23,7 +23,7 @@ import { chatItems, deskTalk, leadActivity, readsScreen, runStarts } from "../ne
 import { prWord } from "../nebula/stages";
 import { flash, getState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
-import { ChatLine } from "./ChatLines";
+import { ChatLine, type ReplyBits } from "./ChatLines";
 import { ago, answerItem, DeskQuestions, useDeskItems, type DeskItem, type Said } from "./DeskQuestions";
 import { DeskLog } from "./DeskLog";
 import { cardAbout, DeskWork, openCard, useDeskWork } from "./DeskWork";
@@ -39,6 +39,9 @@ import { useTalkFollow } from "./useTalkFollow";
 import "./leadDesk.css";
 import "./leadTalk.css";
 import "./talkSide.css";
+
+/** Its replies are only read here: what it asks is over the talk. */
+const READ: ReplyBits = { live: false, sent: false, picks: {}, onPick: () => {} };
 
 export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const state = useAppState();
@@ -184,7 +187,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const asked = items.length > 0 || activity === "prompt";
   const says = activity === "prompt" ? "Waiting on a prompt" : working ? "Working" : items.length ? "Needs your answer" : asleep ? "Asleep until needed" : "Ready";
   // It opens on what needs you, at the top; once you've said something, it follows the talk.
-  const follow = useTalkFollow(log, { ready: !!t, count: talk.length + sent.length, version: [shown, sent.length, dots, items, current, receipt, clear, now, work.facts, hand, working, screenAsk], from: asked ? "top" : "end" });
+  const follow = useTalkFollow(log, { ready: !!t, count: talk.length + sent.length, version: [shown, sent.length, dots, items, current, receipt, clear, now, work.facts, hand?.text, working, screenAsk], from: asked ? "top" : "end" });
 
   return (
     <section className="chat talk desk" style={tintVars(lead.pet)} aria-label={`${lead.name}'s lead`}>
@@ -216,6 +219,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                 <LeadPrompt lead={lead} agent={agent} ask={screenAsk} waits={activity === "prompt"} />
                 {!t && !screenAsk && <p className="desk-reading">Reading what the lead has said…</p>}
                 <DeskQuestions agent={agent} items={items} it={current} onShow={setChosen} receipt={receipt} onAnswer={answerOne} fact={fact} />
+                {asked && <div className="desk-gap" data-still aria-hidden />}
                 <div className="desk-talk" data-rows aria-live="polite" aria-label={`You and ${lead.title}`}>
                   {hidden > 0 && (
                     <button type="button" className="link-btn talk-earlier" onClick={showAll}>
@@ -223,7 +227,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                     </button>
                   )}
                   {shown.map((it) => (
-                    <ChatLine key={it.key} item={it} lead={lead} day={undefined} first={starts.has(it.key)} reply={{ live: false, sent: false, picks: {}, onPick: () => {} }} entries={entries} />
+                    <ChatLine key={it.key} item={it} lead={lead} day={undefined} first={starts.has(it.key)} reply={READ} entries={entries} />
                   ))}
                   {sent.map((m) => (
                     <div key={m.at} className="chat-say is-me is-sending">

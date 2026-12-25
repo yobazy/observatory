@@ -721,9 +721,12 @@ search, ⌘K and the phone.
   the task. Configure the command with read-only access.
 - Optional project leads can start tasks and receive their reports, within the level you set.
   A top lead can coordinate across projects.
-  **All projects** (the top lead) and **Assistant** open on what you two said last, with a desk beside
-  the chat: each project's lead and what it asks you, the threads waiting on you and what's running.
-  The top lead's also has what it handed over and whether that went; the assistant's, the tasks it started.
+  **A lead's page, All projects and Assistant share one layout.** An open question holds the page, the
+  first one large and any others small under it; with nothing open, the talk has the page. Beside it a
+  pane says what needs you, then what's working, with the rest a line each to open: what landed and
+  what's left over for a project's lead, what it handed over for the top lead, the tasks it started for
+  the assistant. In a narrow window the pane is a line over the talk. **⋯** at the top right has the
+  terminal, the lead's level, its settings and its project's lead on another machine.
 - **Threads can work with other agents.** Off until you turn on **Let threads work with other
   agents** in Settings › Agents. Then ask any thread to bring in another agent ("get Codex to review
   this"): it starts a teammate on Claude Code, Codex, Cursor, Pi or OpenCode as a thread of its own,
@@ -756,7 +759,7 @@ search, ⌘K and the phone.
   tells it what happened, while your Mac sleeps. An open app then shows what's done and doesn't act;
   it takes over when the serve is off, gone or too old, and hands back. The rules and limits are the
   app's own, and what they count is kept beside the lead, so a handover starts nothing over. A
-  release waits for the Mac. The desk says which machine acts, or in amber that nothing can, since
+  release waits for the Mac. The desk's **⋯** menu says which machine acts, and the page itself, in amber, when nothing can, since
   when and why; its log says which machine did each thing. **Settings › Machines › Project leads**
   has a switch for each machine, on to begin with. The machine needs Node.js 20 or later, and to
   have heard of the lead from the desktop app once.

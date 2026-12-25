@@ -1,0 +1,98 @@
+// The top lead's page in a real browser: what holds it, and that nothing you
+// are reading jumps as a reply lands. The page is the app's own
+// (LeadTalk.tsx), bundled with its one thread stood in.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { openPage, src } from './support/page.mjs';
+
+const ASK = '**Two things**\n\n**Needs you**\n\n1. Send the invoices?  A Tonight · B Wait\n2. Merge the fix?  A Yes · B No\n3. Tell the team?  A Yes · B No';
+
+const PAGE = `
+import { createRoot } from "react-dom/client";
+import { createElement } from "react";
+import { LeadTalk } from "${src}components/LeadTalk.tsx";
+import { standIn } from "${src}nebula/pane.ts";
+import { setState } from "${src}nebula/store.ts";
+const agent = { id: "lead", worktree_id: "w", name: "Lead", kind: "claude", status: "finished", archived: false, archived_at: 0, alive: true, unseen: false, session_id: "s", claude_session_id: "s", status_changed_at: 1000, model: null, effort: null, recent_prompts: [] };
+setState({ agents: { lead: agent }, link: { state: "connected" } });
+const lines = [];
+const say = (kind, text) => { lines.push({ n: lines.length, kind, text, at: 1000 + lines.length, steps: [] }); };
+window.say = (...all) => { for (const [kind, text] of all) say(kind, text); standIn("lead", { entries: [...lines], dropped: 0, turnEndedAt: 1000000 }); };
+window.say(["you", "How is it going?"], ["claude", "All well."]);
+document.getElementById("root").style.cssText = "display:grid;grid-template:700px / 1100px";
+createRoot(document.getElementById("root")).render(createElement(LeadTalk, { agent, lead: { agentId: "lead", projectId: null, machine: null, pet: { kind: "jaguar", coat: "jaguar" }, name: "All projects", title: "Top lead", model: null, acts: false, level: null, listedAs: null, where: null } }));
+`;
+
+const open = async (t, reduced = false) => {
+  const { page, ready } = await openPage(t, PAGE);
+  if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page.getByText('All well.'));
+  // The app's own styles, under the parts' as the app has them.
+  await page.evaluate((css) => document.head.prepend(Object.assign(document.createElement('style'), { textContent: css })), readFileSync(`${src}styles.css`, 'utf8'));
+  await page.waitForTimeout(800);
+  return page;
+};
+
+test('an open question holds the page: the hello goes, and only the first is large', { timeout: 90_000 }, async (t) => {
+  const page = await open(t);
+  const hello = page.locator('.talk-hello');
+  assert.ok(await hello.isVisible(), 'the hello shows while nothing is open');
+  await page.evaluate((ask) => window.say(['you', 'What now?'], ['claude', ask]), ASK);
+  await page.locator('.rd-q').nth(2).waitFor();
+  await page.waitForTimeout(800);
+  assert.equal(await hello.isVisible(), false, 'the hello is still over the question');
+  const sizes = await page.locator('.rd-q-text').evaluateAll((all) => all.map((el) => parseFloat(getComputedStyle(el).fontSize)));
+  assert.equal(sizes.length, 3);
+  assert.ok(sizes[0] > sizes[1] * 1.4 && sizes[1] === sizes[2], `sizes: ${sizes}`);
+  assert.match(await page.locator('.talk-state').innerText(), /Needs your answer/);
+});
+
+// Where the first reply is just after two more lines land, and once it's all still.
+const landing = (page) =>
+  page.evaluate(async () => {
+    const row = document.querySelector('[data-n="1"]');
+    const top = () => row.getBoundingClientRect().top;
+    const frame = () => new Promise(requestAnimationFrame);
+    const before = top();
+    window.say(['you', 'And the rest?'], ['claude', 'Nothing else is open.']);
+    while (!document.querySelector('[data-n="3"]')) await frame();
+    const first = top();
+    const glides = row.getAnimations().map((a) => Number(a.effect.getTiming().duration));
+    await new Promise((r) => setTimeout(r, 1200));
+    return { before, first, glides, after: top() };
+  });
+
+test('what you read glides as a reply lands, with no jump', { timeout: 90_000 }, async (t) => {
+  const { before, first, glides, after } = await landing(await open(t));
+  assert.ok(before - after > 40, `it should have moved up: ${before} to ${after}`);
+  assert.ok(Math.abs(first - before) < (before - after) / 2, `it jumped: ${before}, then ${first}, on its way to ${after}`);
+  // The first frame alone can't tell a glide from a cut.
+  assert.ok(glides.some((ms) => ms > 300), `it moves for ${glides} ms`);
+});
+
+test('under Reduce motion it is in its place at once', { timeout: 90_000 }, async (t) => {
+  const { first, glides, after } = await landing(await open(t, true));
+  assert.deepEqual(glides, []);
+  assert.ok(Math.abs(first - after) < 1, `${first} is not ${after}`);
+});
+
+test('older lines are not drawn again as you type', { timeout: 90_000 }, async (t) => {
+  const page = await open(t);
+  // A line drawn again runs its date through this.
+  await page.evaluate(() => {
+    window.drawn = 0;
+    const create = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, 'format').get;
+    Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', { configurable: true, get() { window.drawn++; return create.call(this); } });
+    window.say(...Array.from({ length: 60 }, (_, i) => (i % 2 ? ['claude', `Answer ${i}`] : ['you', `Question ${i}`])));
+  });
+  await page.getByText('Answer 59').waitFor();
+  await page.waitForTimeout(400);
+  assert.ok(await page.evaluate(() => window.drawn) > 30, 'the lines were drawn');
+  await page.evaluate(() => (window.drawn = 0));
+  await page.locator('textarea').last().focus();
+  await page.keyboard.type('hello there', { delay: 20 });
+  const drawn = await page.evaluate(() => window.drawn);
+  // The newest reply can still be answered in words, so it may be.
+  assert.ok(drawn <= 11 * 2, `${drawn} lines were drawn again for 11 letters`);
+});

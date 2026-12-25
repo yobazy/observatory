@@ -25,7 +25,7 @@ import { chatItems, leadActivity, liveReply, readsScreen, runStarts, splitAsks }
 import { putAwayIn } from "../nebula/putAway";
 import { moveInQueue, unqueue, type Queued } from "../nebula/queue";
 import { reducedMotion } from "../nebula/reducedMotion";
-import { answersIn, answerText, typedAnswers } from "../nebula/replycard";
+import { answersIn, answerText, readCard, typedAnswers } from "../nebula/replycard";
 import { answersGiven, offersOwn, quoteOf } from "../nebula/openDecisions";
 import { readerAnswer } from "../nebula/resolvedDecisions";
 import { recordResolved } from "../nebula/resolvedStore";
@@ -34,7 +34,7 @@ import { flash, getState, useAppState } from "../nebula/store";
 import { talkRows } from "../nebula/talkRows";
 import { acrossCards, backLines, inYourWords, notLanded, openCount, questionsIn, pickBack, replyIn, saidShort, sayHint, standingIn, takeLines, talkOf, withSends, yourPicks, type Back, type OnItsWay } from "../nebula/topTalk";
 import type { Agent } from "../nebula/types";
-import { ChatLine, dayLabels, type ReplyBits } from "./ChatLines";
+import { ChatLine, dayLabels, SAID, type ReplyBits } from "./ChatLines";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
 import { TalkHello } from "./TalkHello";
@@ -184,6 +184,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     if (!document.activeElement?.matches(":focus-visible")) box.current?.focus({ preventScroll: true });
   };
   const answeredNow = given[dec.latest] ?? {};
+  // The one set large: the newest reply that still asks.
+  const firstOpen = own.some((a) => !answeredNow[a.n]) ? dec.latest : earlier[earlier.length - 1]?.entry;
   // An answer that went, taken up again: its options are back until the new one goes.
   const change = (entry: number, n: number) => {
     if (changing.has(entry, n)) setBack({ ...back, [entry]: without(back[entry] ?? {}, n) });
@@ -195,7 +197,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const onConfirm = () => void send();
     if (n === dec.latest) return { live: true, sent: false, picks: dec.shown, answered, onPick, onConfirm, thread: dec.latestThread, marks, settled: !!dec.latestCard?.asks.some((a) => a.options.length) && dec.latestCard.asks.every((a) => !a.options.length || answered[a.n]) };
     // One before it still waits on you: answered on its own card, or in the strip over the box.
-    if (earlier.some((o) => o.entry === n) || changing.list.some((o) => o.entry === n)) return { live: true, sent: false, onAway: earlier.some((o) => o.entry === n) ? () => putAside({ entry: n }) : undefined, picks: pickedBack[n] ?? {}, answered: changing.without(n, answered), given: answered, onChange: (k) => change(n, k), onPick: (k, letter) => pickEarlier(n, k, letter), onConfirm, marks };
+    if (earlier.some((o) => o.entry === n) || changing.list.some((o) => o.entry === n)) return { live: true, sent: false, small: n !== firstOpen, onAway: earlier.some((o) => o.entry === n) ? () => putAside({ entry: n }) : undefined, picks: pickedBack[n] ?? {}, answered: changing.without(n, answered), given: answered, onChange: (k) => change(n, k), onPick: (k, letter) => pickEarlier(n, k, letter), onConfirm, marks };
     const away = putAwayIn(thread).has(n);
     return { live: false, sent: true, onBack: away ? () => (stayPut(), dec.dismiss({ entry: n }, true)) : undefined, picks: answered, onPick, onChange: (k) => change(n, k), marks, settled: true };
   };
@@ -368,6 +370,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const rows = useMemo(() => talkRows(items, (n) => n === dec.latest), [items, dec.latest]);
   const starts = useMemo(() => runStarts(rows.flatMap((r) => (r.kind === "item" ? [r.item] : []))), [rows]);
   const days = dayLabels(items);
+  // Older replies with nothing to answer or fill in: these don't change as you type.
+  const plain = useMemo(() => new Set(items.flatMap((it) => (it.kind === "pet" && !it.text.includes("```") && !readCard(it.text).asks.length ? [it.n] : []))), [items]);
   const toPick = own.filter((a) => !(dec.shown as Record<number, string>)[a.n] && !answeredNow[a.n]);
   const unpicked = toPick.length;
   // The live card, once later lines have pushed it out of sight.
@@ -433,10 +437,10 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                     lead={lead}
                     day={days.get(it.key)}
                     first={starts.has(it.key)}
-                    reply={it.kind === "pet" ? replyOf(it.n) : undefined}
+                    reply={it.kind !== "pet" ? undefined : it.n !== dec.latest && plain.has(it.n) ? SAID : replyOf(it.n)}
                     onAnswer={it.kind === "pet" && it.n === asking ? (q) => (setAnsweringQ(q), box.current?.focus()) : undefined}
                     entries={entries}
-                    yours={{ box: d.draft, going: mine }}
+                    yours={it.kind !== "pet" || plain.has(it.n) ? undefined : { box: d.draft, going: mine }}
                   />
                 );
               })}

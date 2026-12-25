@@ -284,9 +284,14 @@
   gap: 12px;
   margin-top: auto;
 }
-/* Quiet under a question. */
-.is-asked .desk-talk:not(:empty) {
-  padding-top: 28px;
+/* Quiet under a question, and near it however tall the window: the gap gives
+   way as you talk, so the question stays where it is. */
+.desk-gap {
+  flex: 1 0 28px;
+  max-height: 88px;
+}
+.is-asked .desk-talk {
+  margin-top: 0;
 }
 .desk .is-asked .chat-say > .chat-bubble {
   color: color-mix(in srgb, var(--text) 72%, transparent);
