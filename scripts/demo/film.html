@@ -27,11 +27,12 @@
       #caption em { font-style: normal; color: #f2a394; }
       /* Which of the list's tasks this is. */
       #caption i { font-style: normal; color: #8f95a8; }
-      .is-phone #caption i { display: block; }
+      .is-beside #caption i { display: block; }
       /* A phone, with its caption beside it. */
       .is-phone #window { border-radius: 88px; box-shadow: 0 0 0 12px #05070c, 0 0 0 14px #3a4156, 0 30px 80px #0009; }
       .is-phone .lights { display: none; }
-      .is-phone #caption { left: 190px; right: auto; top: 390px; width: 780px; text-align: left; font-size: 108px; line-height: 118px; letter-spacing: -4px; }
+            /* A narrow part of the app, or a phone: the caption goes beside it. */
+      .is-beside #caption { left: 120px; right: auto; top: 0; height: 1080px; width: 780px; display: grid; align-content: center; text-align: left; font-size: 104px; line-height: 114px; letter-spacing: -4px; }
       #card { display: none; position: absolute; inset: 0; place-content: center; justify-items: center; text-align: center; color: #f4f0e8; font-family: "Geist Variable", sans-serif; }
       .is-card #window, .is-card #caption { display: none; }
       .is-card #card { display: grid; }
@@ -63,7 +64,7 @@
       const { fps, view, stage, cursor, clicks, looks, captions, marks, hands, card } = window.LOG;
       const portrait = !card && view.height > view.width;
       if (card) document.body.className = "is-card";
-      if (portrait) document.body.className = "is-phone";
+      if (portrait) document.body.className = "is-phone is-beside";
       const $ = (id) => document.getElementById(id);
       const clamp = (v) => Math.min(1, Math.max(0, v));
       const ease = (t) => 1 - (1 - t) ** 5;
@@ -80,6 +81,7 @@
           const p = l.takes ? ease(clamp((until - l.t) / l.takes)) : 1;
           now = Object.fromEntries(["x", "y", "w", "h"].map((k) => [k, now[k] + (l[k] - now[k]) * p]));
         });
+        now.beside = looks.findLast((l) => l.t <= t + 1e-6)?.beside ?? false;
         return now;
       }
 
@@ -104,9 +106,11 @@
         await img.decode();
         const at = lens(t);
         // The phone runs off the bottom; anything else sits whole on the stage.
-        const zoom = portrait ? 668 / view.width : Math.min(stage.w / at.w, stage.h / at.h);
-        const [w, h] = portrait ? [668, view.height * zoom] : [at.w * zoom, at.h * zoom];
-        const [left, top] = portrait ? [1060, 64] : [(1920 - w) / 2, 152 + (stage.h - h) / 2];
+        const box = at.beside ? { x: 950, y: 60, w: 850, h: 960 } : { x: 96, y: 152, ...stage };
+        if (!portrait) document.body.className = at.beside ? "is-beside" : "";
+        const zoom = portrait ? 780 / view.width : Math.min(box.w / at.w, box.h / at.h);
+        const [w, h] = portrait ? [780, view.height * zoom] : [at.w * zoom, at.h * zoom];
+        const [left, top] = portrait ? [1010, 64] : [box.x + (box.w - w) / 2, box.y + (box.h - h) / 2];
         const [x, y] = portrait ? [0, 0] : [-at.x * zoom, -at.y * zoom];
         Object.assign($("window").style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
         document.querySelector(".layer").style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
@@ -132,7 +136,7 @@
         const i = captions.findLastIndex((c) => c.t <= t + 1e-6);
         const c = $("caption");
         if (i < 0) return void (c.style.opacity = 0);
-        c.innerHTML = captions[i].text.replace(/\*(.+?)\*/g, "<em>$1</em>").replace(/~(.+?)~/g, "<i>$1</i>");
+        c.innerHTML = "<span>" + captions[i].text.replace(/\*(.+?)\*/g, "<em>$1</em>").replace(/~(.+?)~/g, "<i>$1</i>") + "</span>";
         // At a cut the caption cuts too; within a shot it fades.
         const cut = (at) => at < 1e-6 || hands.some((h) => !h.on && Math.abs(h.t - at) < 1e-6);
         const inn = cut(captions[i].t) ? 1 : soft(clamp((t - captions[i].t) / 0.2));

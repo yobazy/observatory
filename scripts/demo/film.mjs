@@ -57,6 +57,8 @@ async function play(preview, { from, to, dir, density = DENSITY + (scene.finer ?
   };
   if (scene.home) await page.keyboard.press("Shift+Meta+h");
   await pass(6);
+  // No red lines under what's typed.
+  await page.evaluate(() => void (document.documentElement.spellcheck = false));
   await scene.before?.({ page, stop, pass });
   const log = { length: 0, cursor: [], clicks: [], keys: [], looks: [], captions: [], cuts: [], marks: [], hands: [] };
   let filming = true;
@@ -139,10 +141,11 @@ async function play(preview, { from, to, dir, density = DENSITY + (scene.finer ?
   const { width: PW, height: PH } = scene.view ?? VIEW;
   const whole = { x: 0, y: 0, width: PW, height: PH };
   /** Shows a part of the page and nothing else: cut to, or moved to in
-   *  `takes` seconds. `full` widens it to the shape of the stage. */
-  const look = (part, { takes = 0, full = false } = {}) => {
+   *  `takes` seconds. It widens to the shape of the stage, unless it's to keep
+   *  its `own`; `beside` puts the caption to its left. */
+  const look = (part, { takes = 0, beside = false, own = beside } = {}) => {
     let { x, y, width: w, height: h } = part;
-    if (full) {
+    if (!own && !scene.phone) {
       const shape = STAGE.w / STAGE.h;
       if (w / h < shape) [x, w] = [x - (h * shape - w) / 2, h * shape];
       else [y, h] = [y - (w / shape - h) / 2, w / shape];
@@ -150,7 +153,7 @@ async function play(preview, { from, to, dir, density = DENSITY + (scene.finer ?
     w = Math.min(w, PW), h = Math.min(h, PH);
     x = Math.max(0, Math.min(PW - w, x)), y = Math.max(0, Math.min(PH - h, y));
     const r = (n) => +n.toFixed(2);
-    log.looks.push({ t: cam.now(), x: r(x), y: r(y), w: r(w), h: r(h), takes });
+    log.looks.push({ t: cam.now(), x: r(x), y: r(y), w: r(w), h: r(h), takes, beside });
   };
   /** Outlines these, one after another. */
   const mark = async (things, { lasts = 1, gap = 0.12 } = {}) => {
@@ -272,6 +275,8 @@ async function cut() {
   }
   const { length } = JSON.parse(readFileSync(join(base, "log.json"), "utf8"));
   const out = join(base, "out");
+  // A longer cut's last frames would end up on the end of this one.
+  rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   if (still) return stage([Math.round(Number(still) * FPS)], () => join(base, `still-${still}.png`));
   await stage(Array.from({ length }, (_, f) => f), (f) => join(out, `${String(f).padStart(5, "0")}.png`));
@@ -282,14 +287,12 @@ async function cut() {
   console.log(`  ${join(base, `${name}-4k.mp4`)}`);
 }
 
-/** Every scene, cut one to the next, over the music. Only the card fades in. */
+/** Every scene, cut one to the next, over the music. */
 function join_() {
-  const melt = (f) => (scenes[f].card ? 0.3 : 0);
   const logs = scenes.FILM.map((f) => JSON.parse(readFileSync(join(takes, f, "log.json"), "utf8")));
   const starts = [];
   let t = 0;
-  logs.forEach((log, i) => {
-    if (i) t -= melt(scenes.FILM[i]);
+  logs.forEach((log) => {
     starts.push(t);
     t += log.length / FPS;
   });
@@ -298,17 +301,11 @@ function join_() {
   const sound = join(takes, "music.wav");
   writeFileSync(sound, score({ seconds, clicks: all("clicks"), keys: all("keys") }));
   const files = scenes.FILM.map((f) => join(takes, f, `${f}-4k.mp4`));
-  // Straight cuts up to the card, which fades in over the last of them.
-  const last = files.length - 1;
-  const chain = [
-    `${files.slice(0, last).map((_, i) => `[${i}:v]`).join("")}concat=n=${last}:v=1:a=0,fps=${FPS},settb=1/${FPS}[cuts]`,
-    `[${last}:v]fps=${FPS},settb=1/${FPS}[card]`,
-    `[cuts][card]xfade=transition=fade:duration=${melt(scenes.FILM[last])}:offset=${starts[last].toFixed(4)}[film]`,
-  ];
+  const chain = `${files.map((_, i) => `[${i}:v]`).join("")}concat=n=${files.length}:v=1:a=0[film]`;
   const colour = ["-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
   const ff = (...a) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...a], { stdio: "inherit" });
   const whole = join(takes, "film-4k.mp4");
-  ff(...files.flatMap((f) => ["-i", f]), "-i", sound, "-filter_complex", chain.join(";"), "-map", "[film]", "-map", `${files.length}:a`,
+  ff(...files.flatMap((f) => ["-i", f]), "-i", sound, "-filter_complex", chain, "-map", "[film]", "-map", `${files.length}:a`,
     "-af", "loudnorm=I=-18:TP=-2:LRA=9", "-ar", "48000", "-c:v", "libx264", "-threads", "4", "-preset", "medium", "-crf", "17", ...colour, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", whole);
   const lasts = (stream) => Number(execFileSync("ffprobe", ["-v", "error", "-select_streams", stream, "-show_entries", "stream=duration", "-of", "csv=p=0", whole], { encoding: "utf8" }));
   if (Math.abs(lasts("v") - lasts("a")) > 0.2 || Math.abs(lasts("v") - seconds) > 0.2) throw new Error(`the picture lasts ${lasts("v")}s, the sound ${lasts("a")}s, of ${seconds.toFixed(1)}s`);

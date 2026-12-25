@@ -35,12 +35,16 @@ export function filmSent(text: string) {
 
 const name = (): string | null => (typeof localStorage === "undefined" ? null : localStorage.getItem("mock.film"));
 
+/** The task that Claude starts, Codex carries on, and you answer from the phone. */
+const MENU = "admin-dashboard: faster orders menu";
+const menuTree = (tree: Tree) => tree("wmenu", "p2", "admin-dashboard-worktrees/orders-menu", "orders-menu", 1);
+
 export function film(tree: Tree, thread: Thread): Film | null {
   switch (name()) {
     case "pictures":
       return {
         trees: [tree("wcheckout", "p0", "storefront-worktrees/checkout-layout", "checkout-layout", 1)],
-        threads: [thread("checkout", "wcheckout", "Checkout Layout", "finished", 1, "put the order summary beside the storefront checkout form")],
+        threads: [thread("checkout", "wcheckout", "Checkout Layout", "finished", 1, "storefront: order summary beside checkout")],
         open: "checkout",
         instead: ["story", "wstory"],
         turn: 2_600,
@@ -49,7 +53,7 @@ export function film(tree: Tree, thread: Thread): Film | null {
     case "review":
       return {
         trees: [tree("wstock", "p0", "storefront-worktrees/stock-badge", "stock-badge", 1)],
-        threads: [thread("stock", "wstock", "Low Stock Badge", "finished", 9, "show when storefront items are nearly sold out")],
+        threads: [thread("stock", "wstock", "Low Stock Badge", "finished", 9, "storefront: badge when nearly sold out")],
         open: "stock",
         instead: ["story", "wstory"],
         turn: 3_300,
@@ -57,17 +61,17 @@ export function film(tree: Tree, thread: Thread): Film | null {
       };
     case "limit":
       return {
-        trees: [],
-        threads: [thread("synonyms", "s0", "Search Synonyms", "finished", 3, "why does search ignore synonyms like tee and t-shirt?")],
-        open: "synonyms",
-        instead: ["a1"],
+        trees: [menuTree(tree)],
+        threads: [thread("speed", "wmenu", "Orders Menu Speed", "finished", 3, MENU)],
+        open: "speed",
+        instead: ["menu"],
         turn: 0,
         looks: [],
       };
     case "phone":
       return {
-        trees: [],
-        threads: [thread("menu", "s4", "Orders Menu Speed", "running", 8, "open the admin dashboard's orders menu faster")],
+        trees: [menuTree(tree)],
+        threads: [thread("menu", "wmenu", "Orders Menu Speed", "running", 8, MENU, { kind: "codex", model: "gpt-5.5" })],
         open: "a1",
         instead: ["menu"],
         turn: 0,
@@ -149,12 +153,12 @@ export function filmRead(agent: Agent | undefined, now: number): Transcript | un
     return { entries: out, dropped: 0 };
   }
   if (scene === "limit") {
-    const root = `${CODE}/storefront`;
-    if (agent.id === "synonyms") {
+    const root = `${CODE}/admin-dashboard-worktrees/orders-menu`;
+    if (agent.id === "speed") {
       add("you", asked, 900_000);
-      add("claude", 'I\'ll check how the index is built, then what a search for "tee" matches.', 890_000);
-      add("steps", "", 880_000, [step("Grep", "synonym"), step("Read", `${root}/src/search/analyzer.ts`), step("Read", `${root}/src/search/index.ts`)]);
-      add("claude", "The synonym filter is dropped whenever the index is rebuilt. I'll put it back, then add a test that rebuilds first.", 200_000);
+      add("claude", "I'll time how long the menu takes to open.", 890_000);
+      add("steps", "", 880_000, [step("Read", `${root}/src/orders/menu.ts`), step("Bash", "npm run bench -- menu")]);
+      add("claude", "It loads every order before it opens. I'll have it load the last 50.", 200_000);
       const text = "You've hit your session limit · resets 3pm";
       add("claude", text, 180_000);
       return { entries: out, dropped: 0, turnEndedAt: now - 180_000, limit: { text, at: now - 180_000 } };
@@ -163,8 +167,8 @@ export function filmRead(agent: Agent | undefined, now: number): Transcript | un
     if (agent.id.startsWith("af")) {
       const age = now - agent.status_changed_at;
       add("you", asked, age);
-      if (age > 700) add("claude", "Picking this up from the synonym filter: it goes missing when the index is rebuilt.", age - 700);
-      if (age > 1_300) add("steps", "", age - 1_300, [step("Read", `${root}/src/search/analyzer.ts`, age > 1_900 || null), ...(age > 1_900 ? [step("Edit", `${root}/src/search/analyzer.ts`, null)] : [])]);
+      if (age > 700) add("claude", "Picking this up where Claude stopped: the menu should load only the last 50 orders.", age - 700);
+      if (age > 1_300) add("steps", "", age - 1_300, [step("Read", `${root}/src/orders/menu.ts`, age > 1_900 || null), ...(age > 1_900 ? [step("Edit", `${root}/src/orders/menu.ts`, null)] : [])]);
       return { entries: out, dropped: 0 };
     }
   }
@@ -194,7 +198,7 @@ const comments = () =>
 
 /** What a thread started in the film calls itself, by what it was asked. */
 export const filmName = (prompt: string): string | null =>
-  ([["order summary", "Checkout Layout"], ["nearly sold out", "Low Stock Badge"], ["orders menu", "Orders Menu Speed"], ["Search Synonyms", "Synonym Filter Fix"]] as const).find(([said]) => prompt.includes(said))?.[1] ?? null;
+  ([["order summary", "Checkout Layout"], ["nearly sold out", "Low Stock Badge"], ["orders menu", "Orders Menu Speed"], ["Orders Menu Speed", "Orders Menu Speed"]] as const).find(([said]) => prompt.includes(said))?.[1] ?? null;
 
 /** And the first thing it says. */
 export const filmFirst = (prompt: string): string | null =>
